@@ -3303,6 +3303,11 @@ type ChatAuthor struct {
 	Name string `json:"name"`
 }
 
+type ChatBack struct {
+	// BringsBack corresponds to the JSON schema field "brings_back".
+	BringsBack bool `json:"brings_back"`
+}
+
 type ChatBackgroundKind string
 
 const ChatBackgroundKindAgent ChatBackgroundKind = "agent"
@@ -3321,6 +3326,20 @@ type ChatBackgroundTask struct {
 
 	// Since corresponds to the JSON schema field "since".
 	Since *int `json:"since,omitempty,omitzero"`
+}
+
+type ChatBringBackMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// GoBack corresponds to the JSON schema field "go_back".
+	GoBack int `json:"go_back"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
 }
 
 type ChatCallApproval struct {
@@ -4052,6 +4071,9 @@ type ChatResultMessage struct {
 }
 
 type ChatRowsMessage struct {
+	// Aside corresponds to the JSON schema field "aside".
+	Aside *int `json:"aside,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
@@ -4106,6 +4128,9 @@ const ChatRunOutcomeNoReply ChatRunOutcome = "no_reply"
 type ChatSendMessage struct {
 	// AfterTurn corresponds to the JSON schema field "after_turn".
 	AfterTurn *bool `json:"after_turn,omitempty,omitzero"`
+
+	// BackTo corresponds to the JSON schema field "back_to".
+	BackTo *int `json:"back_to,omitempty,omitzero"`
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -4418,6 +4443,9 @@ type ChatUserRow struct {
 	// Author corresponds to the JSON schema field "author".
 	Author *ChatAuthor `json:"author,omitempty,omitzero"`
 
+	// Back corresponds to the JSON schema field "back".
+	Back *ChatBack `json:"back,omitempty,omitzero"`
+
 	// Entry corresponds to the JSON schema field "entry".
 	Entry int `json:"entry"`
 
@@ -4443,6 +4471,26 @@ type ChatWatchMessage struct {
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
+}
+
+type ChatWentBackRow struct {
+	// Tag corresponds to the JSON schema field "_tag".
+	Tag string `json:"_tag"`
+
+	// At corresponds to the JSON schema field "at".
+	At *int `json:"at,omitempty,omitzero"`
+
+	// BringsBack corresponds to the JSON schema field "brings_back".
+	BringsBack bool `json:"brings_back"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry int `json:"entry"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Turns corresponds to the JSON schema field "turns".
+	Turns int `json:"turns"`
 }
 
 type ChatWithdrawnInput struct {

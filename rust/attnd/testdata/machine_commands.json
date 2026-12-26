@@ -425,6 +425,26 @@
    {}
   ]
  },
+ "chat_bring_back": {
+  "Call": [
+   {
+    "cmd": "",
+    "go_back": 0,
+    "request_id": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "go_back": -7,
+    "request_id": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
  "chat_continue": {
   "Call": [
    {
@@ -720,6 +740,7 @@
     "session_id": ""
    },
    {
+    "aside": -7,
     "cmd": "a <b> & é\u2028",
     "from": -7,
     "limit": -7,

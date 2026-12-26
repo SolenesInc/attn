@@ -60,6 +60,45 @@ pub trait Mapper: Send + Sync {
     fn offered(&self, agent_config: &str) -> Offered;
 
     fn resolve_model(&self, agent_config: &str, id: &str) -> String;
+
+    /// Keeps the session as it is now, safe from a cut. None where going back is final.
+    fn keep<'a>(
+        &'a mut self,
+        _ctx: &'a CancelCtx,
+        _session: &'a str,
+    ) -> BoxFuture<'a, Result<Option<SessionRef>, Error>> {
+        Box::pin(async { Err(NotSupported.into()) })
+    }
+
+    /// Gives what the chat opens next: the session with nothing after the mark. Cutting twice changes nothing.
+    fn cut<'a>(
+        &'a mut self,
+        _ctx: &'a CancelCtx,
+        _session: &'a str,
+        _at: &'a str,
+    ) -> BoxFuture<'a, Result<SessionRef, Error>> {
+        Box::pin(async { Err(NotSupported.into()) })
+    }
+}
+
+/// The harness has no way to do what was asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotSupported;
+
+impl std::fmt::Display for NotSupported {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        to.write_str("not supported")
+    }
+}
+
+impl std::error::Error for NotSupported {}
+
+/// A place in one of the harness's sessions, in the harness's own words.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SessionRef {
+    pub session: String,
+    /// Empty for the whole session.
+    pub at: String,
 }
 
 /// The model an agent runs, and those it offers when it says so.
@@ -150,6 +189,7 @@ pub struct Step {
     compacted: Vec<harness::Compaction>,
     model_calls: Vec<(i64, ModelCall)>,
     start_refusal: String,
+    pub mark: Option<String>,
 }
 
 impl Step {
@@ -307,6 +347,11 @@ impl Step {
             .filter(|hold| hold.answer.choice.is_empty());
         let mut asked = self.batch.hold.iter().chain(unanswered);
         asked.any(|hold| !self.released(&hold.call))
+    }
+
+    /// Names the place in the harness's session that the newest entry ends at.
+    pub fn mark(&mut self, at: impl Into<String>) {
+        self.mark = Some(at.into());
     }
 
     pub fn change(&mut self, change: Change) {
@@ -498,6 +543,7 @@ impl Conn {
             compacted: Vec::new(),
             model_calls: Vec::new(),
             start_refusal: String::new(),
+            mark: None,
         };
         let journaled = lines.last().map(|line| line.end);
         let (mut passed, mut ended) = (0, false);

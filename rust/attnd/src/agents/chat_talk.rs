@@ -9,8 +9,8 @@ use attn_harness::Named;
 use attn_harness::harness::{Approval, ApprovalChoice, Choice, Kind};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
-    ChatApproveMessage, ChatContinueMessage, ChatModelMessage, ChatPermissionModeMessage,
-    ChatSendMessage, ChatStopMessage, Command, SpawnSessionMessage,
+    ChatApproveMessage, ChatBringBackMessage, ChatContinueMessage, ChatModelMessage,
+    ChatPermissionModeMessage, ChatSendMessage, ChatStopMessage, Command, SpawnSessionMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -48,6 +48,7 @@ macro_rules! to_chat {
 
 to_chat!(
     ChatApproveMessage,
+    ChatBringBackMessage,
     ChatContinueMessage,
     ChatModelMessage,
     ChatPermissionModeMessage,
@@ -79,6 +80,7 @@ fn app<M: ToChat, F: Future<Output = ()> + Send + 'static>(
 pub fn register(f: &mut Features) {
     app(f, Daemon::receive_chat_send);
     app(f, Daemon::receive_chat_approve);
+    app(f, Daemon::receive_to_chat::<ChatBringBackMessage>);
     app(f, Daemon::receive_to_chat::<ChatStopMessage>);
     app(f, Daemon::receive_to_chat::<ChatContinueMessage>);
     app(f, Daemon::receive_to_chat::<ChatModelMessage>);
@@ -166,6 +168,10 @@ impl Daemon {
         profile: &str,
         m: &ChatSendMessage,
     ) -> Result<(), PartError> {
+        if m.back_to.is_some() {
+            self.require_go_back()?;
+            return Err("attn cannot go back in a chat yet".into());
+        }
         let ids = m.pictures.as_deref().unwrap_or_default();
         let compacts = m.text.trim() == COMPACT;
         if compacts && !ids.is_empty() {

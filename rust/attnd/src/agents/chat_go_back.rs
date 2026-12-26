@@ -1,0 +1,34 @@
+//! Going back to an earlier message of a chat, and bringing back the turns that left.
+
+use std::sync::Arc;
+
+use attn_foundation::setting::{self, CHAT_GO_BACK_ENABLED};
+use attn_protocol::ChatBringBackMessage;
+use attn_rt::CancelCtx;
+use attn_rt::receive::PartError;
+
+use crate::daemon::{Daemon, Features, Nothing};
+
+pub fn register(f: &mut Features) {
+    f.commands.machine(false, Daemon::bring_chat_back);
+}
+
+impl Daemon {
+    pub(super) fn require_go_back(&self) -> Result<(), PartError> {
+        if setting::parse_bool(&self.setting(&CHAT_GO_BACK_ENABLED)) {
+            return Ok(());
+        }
+        let key = &CHAT_GO_BACK_ENABLED.key;
+        Err(format!("going back in a chat is off: turn on {key}").into())
+    }
+
+    async fn bring_chat_back(
+        self: Arc<Self>,
+        _: CancelCtx,
+        m: ChatBringBackMessage,
+    ) -> Result<Nothing, PartError> {
+        self.require_go_back()?;
+        self.chat_of(&m.session_id).await?;
+        Err("attn cannot bring turns back yet".into())
+    }
+}

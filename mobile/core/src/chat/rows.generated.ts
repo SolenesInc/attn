@@ -215,6 +215,7 @@ export interface ChatUserRow {
     readonly ask?:      string;
     readonly at?:       number;
     readonly author?:   Author;
+    readonly back?:     Back;
     readonly entry:     number;
     readonly id:        string;
     readonly pictures?: ChatPicture[];
@@ -223,6 +224,23 @@ export interface ChatUserRow {
 }
 
 export type ChatUserRowTag = "user";
+
+export interface Back {
+    readonly brings_back: boolean;
+    [property: string]: unknown;
+}
+
+export interface ChatWentBackRow {
+    readonly _tag:        ChatWentBackRowTag;
+    readonly at?:         number;
+    readonly brings_back: boolean;
+    readonly entry:       number;
+    readonly id:          string;
+    readonly turns:       number;
+    [property: string]: unknown;
+}
+
+export type ChatWentBackRowTag = "went_back";
 
 export interface ChatWorkRow {
     readonly _tag:  ChatWorkRowTag;

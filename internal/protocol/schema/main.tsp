@@ -13314,6 +13314,9 @@ model ChatRowsMessage {
   // The calls that wait on an answer, oldest first, a subagent's calls among
   // them; from, to, limit and work are ignored.
   waiting?: boolean;
+  // The rows of the turns that this go-back set aside, by the entry of its
+  // ChatWentBackRow; from, to, limit and work then read within them.
+  aside?: safeint;
 }
 
 // A chat_rows read that failed, and why.
@@ -13329,7 +13332,7 @@ model ChatRowsResultMessage {
 model ChatTimeline {
   conversation: string;
   // Oldest first. Each row is the Chat*Row model its _tag names: user,
-  // assistant, reasoning, call, work, notice, turn, end or card. A screen skips
+  // assistant, reasoning, call, work, notice, turn, end, card or went_back. A screen skips
   // a row whose _tag it does not know.
   rows: unknown[];
   // The entry just before the window: chat_rows with it as to answers the
@@ -13388,7 +13391,29 @@ model ChatUserRow {
   pictures?: ChatPicture[];
   // The ask this message answers, whose card shows the answer.
   ask?: string;
+  // Present only while the chat can go back to this message.
+  back?: ChatBack;
   // When it was written, ms since the epoch.
+  at?: safeint;
+}
+
+// What going back to a message offers.
+model ChatBack {
+  // chat_bring_back can return them. When false, going back is final.
+  brings_back: boolean;
+}
+
+// The chat went back here: the turns that left are read with chat_rows and aside.
+model ChatWentBackRow {
+  _tag: "went_back";
+  id: string;
+  // Names the go-back in chat_bring_back and in chat_rows' aside.
+  entry: safeint;
+  // How many of the user's messages left.
+  turns: int32;
+  // Whether chat_bring_back can return them now.
+  brings_back: boolean;
+  // When, ms since the epoch.
   at?: safeint;
 }
 
@@ -13790,6 +13815,19 @@ model ChatSendMessage {
   // True makes the words wait for the end of the run that works. Without it
   // they join that run.
   after_turn?: boolean;
+  // The entry of the ChatUserRow that these words replace. It and everything
+  // after it leave the chat, and the run that works stops.
+  back_to?: safeint;
+}
+
+// Returns the turns that a go-back set aside, and sets aside those since.
+// go_back is the entry of its ChatWentBackRow. chat_result answers.
+@extension("x-on", #{ session: "session_id" })
+model ChatBringBackMessage {
+  cmd: "chat_bring_back";
+  request_id: string;
+  session_id: SessionID;
+  go_back: safeint;
 }
 
 // Stops the run of a chat. What it said stays. The chat's interrupted row names
@@ -13868,8 +13906,8 @@ model ChatPermissionModeMessage {
   mode: ChatPermissionMode;
 }
 
-// Answers chat_send, chat_stop, chat_approve, chat_continue, chat_model,
-// chat_permission_mode, approval_rules and approval_rule_revoke.
+// Answers chat_send, chat_bring_back, chat_stop, chat_approve, chat_continue,
+// chat_model, chat_permission_mode, approval_rules and approval_rule_revoke.
 model ChatResultMessage {
   event: "chat_result";
   request_id: string;
