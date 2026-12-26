@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "037638661ca97780fb3adc6bc84a24ee548cea0a",
+  "head": "ad02b564b28ee3460d7f8d3ca6f03f9af8a0d42f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 180.263,
+    "ranOn": "ad02b564b28ee3460d7f8d3ca6f03f9af8a0d42f"
+  },
+  "fixesBugs": [
+    "9c466d3",
+    "2138576"
+  ],
+  "noMediaReason": "Nothing changes on the computer's screen; the slider's fix shows only under a finger on the phone",
+  "recordings": []
+}
