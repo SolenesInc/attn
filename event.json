@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Rust plugin replacement test deadlock",
+  "at": "2026-12-26T15:35:29.556Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51915365521",
+  "repairs": "24348fecea"
+}
