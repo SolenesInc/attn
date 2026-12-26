@@ -99,7 +99,7 @@ commands:
 
       A folder that `module_pull` wrote is refused when the module changed since. After a push, the same folder can be pushed again without a new pull. A folder with no `.attn-pull`, such as one kept in a repository, replaces whatever the module holds. When no version holds the files the module's folder held, attn first keeps them as a version that did not run, and `kept` names it. Files the same as an earlier version run that version again.
 
-      A changed program stops. A person's push starts again the programs they had started; an agent's push leaves them stopped. `waiting` names each program that only the person can start.
+      A push can run new code on the home's machine. A changed program that the person had started stops, and a push from outside an agent session starts it again at once on the new files, also when someone else wrote them: the push is the person's consent. To push without running them, stop the program first with `module_stop`. A push from an agent session, also one the person typed there, leaves the program stopped until the person starts it. A new program, or one that waited before the push, still waits. `started` names each program the push started again, and `waiting` each one that only the person can start, with `module_start`.
     args:
       - {name: folder, type: path, required: true, cli: pos, placeholder: "<folder>", doc: "the folder that holds module.toml"}
     result: ModulePushResult

@@ -4,9 +4,13 @@ A module program is a home-machine process declared under `[program.<name>]` tha
 
 ## Lifecycle and files
 
-- Programs start only when the user starts them from outside an agent session (agents cannot start them). Check status and stderr log paths with `attn module programs`.
+- Only the user starts a program, from outside an agent session: with `attn module start <module>`, or **Start** above the module's screen. `attn module stop <module>` stops its programs until the user starts them again. `attn module programs` lists each program's state and stderr log path.
 - Each program runs in a fresh copy of the running version's files. Store durable state (caches, sessions, pictures its screens draw) in the folder named by `ATTN_MODULE_FILES`; a user-run setup script can locate that folder with `attn module files <module>`.
-- A version that changes only Luau files or data leaves running programs running, unless a program's `run` line or another non-Luau file mentions `luau` (in which case every `.luau` and `.luaurc` file counts). Changing `[program.<name>]` or any other file stops the program in state `changed` until the user starts it again. So does a change that lets one of its commands do more unasked: another `effect`, a caller added to `allow`, or a new command that is not an `act` for `person` alone.
+- A version that changes only Luau files or data leaves running programs running, unless a program's `run` line or another non-Luau file mentions `luau` (in which case every `.luau` and `.luaurc` file counts). Changing `[program.<name>]` or any other file changes the program. So does letting one of its commands do more unasked: another `effect`, a caller added to `allow`, or a new command that is not an `act` for `person` alone. attn compares files and declarations: it cannot tell what code does.
+- A changed program that the user had started stops. What happens next depends on where the change came from:
+  - **The user's push, from a shell outside an agent session (a shell in attn counts),** starts it again at once on the new files, on the home's machine, also when someone else wrote them: the push is the user's consent. To push without running them, the user first runs `attn module stop <module>`.
+  - **Any other change** leaves it `changed` until the user starts it: a push from an agent session, also one the user typed there, a save in the module's folder, or an undo. A version that brings back what the user started runs the program again.
+- A new program, or one that was stopped or `changed` before the push, waits for the user's start after any push.
 - `when`: `"always"` restarts on crash (stopping in `crashed` if it crashes repeatedly). `when`: `"on-call"` spawns only while a command run is open and closes stdin when idle (never running two instances at once). `every`: `"1m"` runs periodically and cannot handle `[command]` entries.
 - With `every` and `when = "shown"`, a run whose time comes while no tile or sidebar shows the module starts as soon as one does, and a run already going finishes.
 - On stop, attn closes stdin and terminates the process 3 seconds later; stdout lines written before exit still apply.
