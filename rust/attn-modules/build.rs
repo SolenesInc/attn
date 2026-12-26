@@ -6,15 +6,15 @@ use std::fs;
 use std::path::Path;
 
 fn main() {
-    let repo = Path::new(&env::var("CARGO_MANIFEST_DIR").expect("cargo sets it")).join("../..");
+    let repo = Path::new("../..");
     let out = Path::new(&env::var("OUT_DIR").expect("cargo sets it")).to_path_buf();
-    embed(&repo, "internal/modules/builtin", &out.join("builtin.rs"));
+    embed(repo, "internal/modules/builtin", &out.join("builtin.rs"));
     embed(
-        &repo,
+        repo,
         "internal/catalog/content",
         &out.join("catalog_content.rs"),
     );
-    guide(&repo, &out.join("guide.rs"));
+    guide(repo, &out.join("guide.rs"));
 }
 
 /// Writes the guide's pages and diagram texts as a list of (path, content), by path, as Go's patterns pick them.
@@ -39,8 +39,10 @@ fn guide(repo: &Path, to: &Path) {
     files.sort();
     let mut list = String::from("&[\n");
     for (name, path) in files {
-        let path = path.canonicalize().expect("a listed file exists");
-        let _ = writeln!(list, "    ({name:?}, include_str!({path:?})),");
+        let _ = writeln!(
+            list,
+            "    ({name:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/\", {path:?}))),"
+        );
     }
     list.push_str("]\n");
     fs::write(to, list).expect("the output folder can be written");
@@ -77,9 +79,8 @@ fn embed(repo: &Path, folder: &str, to: &Path) {
         let name = path.strip_prefix(&root).expect("under the folder");
         let _ = writeln!(
             list,
-            "    ({:?}, include_bytes!({:?}).as_slice()),",
-            name.to_string_lossy(),
-            path.canonicalize().expect("a listed file exists")
+            "    ({:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/\", {path:?})).as_slice()),",
+            name.to_string_lossy()
         );
     }
     list.push_str("]\n");

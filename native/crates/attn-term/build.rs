@@ -11,10 +11,8 @@ fn main() {
         ("linux", "aarch64") => "linux_arm64",
         _ => panic!("attn-term has no libghostty-vt for {target_os}/{target_arch}"),
     };
-    let repo = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("manifest dir"))
-        .join("../../..")
-        .canonicalize()
-        .expect("the attn checkout holds native/");
+    let repo =
+        PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("manifest dir")).join("../../..");
     let native = repo.join("third_party/ghostty-vt").join(platform);
     let archive = native.join("lib/libghostty-vt.a");
     assert!(

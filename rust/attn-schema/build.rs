@@ -29,12 +29,11 @@ fn main() {
         });
         let (version, slug) =
             parts.unwrap_or_else(|| panic!("malformed migration filename {name:?}"));
-        let path = std::fs::canonicalize(Path::new(SQL).join(&name)).unwrap();
         writeln!(
             out,
-            "    ({version}, {:?}, include_str!({:?})),",
+            "    ({version}, {:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), {:?}))),",
             slug.replace('_', " "),
-            path.display().to_string()
+            format!("/{SQL}/{name}")
         )
         .unwrap();
     }

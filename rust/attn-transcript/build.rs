@@ -4,22 +4,22 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
+const PROMPTS: &str = "../../internal/prompts";
+
 /// Writes a table of every file that Go embeds from internal/prompts, so both languages read the same prompt texts.
 fn main() {
-    let prompts =
-        Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../internal/prompts");
-    let prompts = prompts.canonicalize().unwrap();
-    println!(
-        "cargo::rerun-if-changed={}",
-        prompts.join("content").display()
-    );
+    println!("cargo::rerun-if-changed={PROMPTS}/content");
     let mut files = Vec::new();
-    collect(&prompts.join("content"), &mut files);
+    collect(&Path::new(PROMPTS).join("content"), &mut files);
     files.sort();
     let mut table = String::from("&[\n");
     for file in files {
-        let name = file.strip_prefix(&prompts).unwrap();
-        writeln!(table, "    ({name:?}, include_bytes!({file:?})),").unwrap();
+        let name = file.strip_prefix(PROMPTS).unwrap();
+        writeln!(
+            table,
+            "    ({name:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/\", {file:?}))),"
+        )
+        .unwrap();
     }
     table.push_str("]\n");
     let out = Path::new(&env::var("OUT_DIR").unwrap()).join("content.rs");
