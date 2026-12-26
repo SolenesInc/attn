@@ -143,7 +143,7 @@ fn open(dir: &Path, mirror: &[String]) -> Store {
             Ok(connect(path))
         }),
     };
-    here(|fs| Store::over(fs, opened, options)).unwrap()
+    here(|_| Store::over(opened, options)).unwrap()
 }
 
 /// What a call is given, taken from the front.

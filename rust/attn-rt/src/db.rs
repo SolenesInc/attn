@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::Poll;
 use std::time::Duration;
 
@@ -19,7 +20,7 @@ use crate::golang::text::PathError;
 use crate::{BoxFuture, golang, panics};
 
 enum Job {
-    OverFiles(Box<dyn FnOnce(&mut Connections) + Send>),
+    OverFiles(Box<dyn FnOnce(rusqlite::Result<&mut Connections>) + Send>),
     /// One turn of a future of `near`, whose reads find the files of the thread themselves.
     Turn(Box<dyn FnOnce() + Send>),
 }
@@ -36,6 +37,14 @@ thread_local! {
 thread_local! {
     /// Set while a worker polls a future of `near`: whether the future asked for a thread that reads the database.
     static ASKED_TO_MOVE: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+/// Opens the files of a thread that reads. The thread calls it when it first gets work, and again if that failed.
+pub type Opening = Box<dyn FnMut() -> rusqlite::Result<Connections> + Send>;
+
+enum Serves {
+    Open(Box<Connections>),
+    Opens(Opening),
 }
 
 /// The files that one database thread has open. Every thread of a `Database` has the same ones, and one lock covers them,
@@ -168,9 +177,9 @@ impl From<rusqlite::Error> for DbError {
 /// memory is in place, so a `read` finds either all of a write or nothing of it, in rows and in memory. A `snapshot` takes
 /// no lock: it sees the rows of one moment, never waits for a write, and may find memory ahead of or behind its rows.
 pub struct Database {
-    write: Queue,
-    read: Queue,
-    snapshot: Queue,
+    write: Pool,
+    read: Pool,
+    snapshot: Pool,
     /// A permit for each thread of `snapshot`, held by the work of `near` that is there.
     room: Arc<Semaphore>,
     lock: Arc<RwLock<()>>,
@@ -178,6 +187,58 @@ pub struct Database {
 }
 
 type Queue = Mutex<Option<mpsc::Sender<Job>>>;
+
+type Called = std::sync::mpsc::Receiver<()>;
+
+/// A queue and the threads that serve it. Only the first of them works from the start; each other one rests until there
+/// is more work than the threads at work, so a connection is opened only when none is free.
+struct Pool {
+    queue: Queue,
+    threads: usize,
+    resting: Mutex<Vec<std::sync::mpsc::Sender<()>>>,
+    /// The work that is queued or running.
+    load: Arc<AtomicUsize>,
+}
+
+/// One piece of a pool's load, until it is dropped.
+struct Load(Arc<AtomicUsize>);
+
+impl Drop for Load {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl Pool {
+    fn new(
+        queue: mpsc::Sender<Job>,
+        threads: usize,
+        resting: Vec<std::sync::mpsc::Sender<()>>,
+    ) -> Pool {
+        Pool {
+            queue: Mutex::new(Some(queue)),
+            threads,
+            resting: Mutex::new(resting),
+            load: Arc::default(),
+        }
+    }
+
+    fn take_on(&self) -> Load {
+        let load = self.load.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut resting = self.resting.lock();
+        if load > self.threads - resting.len()
+            && let Some(call) = resting.pop()
+        {
+            let _ = call.send(());
+        }
+        Load(self.load.clone())
+    }
+
+    fn close(&self) {
+        self.queue.lock().take();
+        self.resting.lock().clear();
+    }
+}
 
 /// A connection for the caller's own thread, such as one that creates a database before the daemon opens it.
 pub fn connect(fs: &Fs, path: &Path, home_setting: HomeSetting) -> rusqlite::Result<Connection> {
@@ -305,23 +366,49 @@ fn open_connection(
 #[allow(clippy::disallowed_methods)]
 fn serve(
     name: String,
-    files: Connections,
+    files: Serves,
     of: Arc<RwLock<()>>,
     jobs: Arc<Mutex<mpsc::Receiver<Job>>>,
     serving: TaskTrackerToken,
+    called: Option<Called>,
 ) -> std::io::Result<()> {
     let serve = move || {
-        OPEN_HERE.set(Some(OpenHere { files, of }));
+        let open_here = |files| {
+            let of = of.clone();
+            OPEN_HERE.set(Some(OpenHere { files, of }));
+        };
+        let mut opening = match files {
+            Serves::Open(files) => {
+                open_here(*files);
+                None
+            }
+            Serves::Opens(opening) => Some(opening),
+        };
+        if let Some(called) = called
+            && called.recv().is_err()
+        {
+            return;
+        }
         loop {
             let job = jobs.lock().blocking_recv();
-            match job {
-                Some(Job::Turn(turn)) => turn(),
-                Some(Job::OverFiles(job)) => OPEN_HERE.with_borrow_mut(|open| {
+            let Some(job) = job else { break };
+            let failed = match opening.as_mut().map(|open| open()) {
+                Some(Ok(files)) => {
+                    open_here(files);
+                    opening = None;
+                    None
+                }
+                Some(Err(err)) => Some(err),
+                None => None,
+            };
+            match (job, failed) {
+                (Job::Turn(turn), _) => turn(),
+                (Job::OverFiles(job), Some(err)) => job(Err(err)),
+                (Job::OverFiles(job), None) => OPEN_HERE.with_borrow_mut(|open| {
                     if let Some(open) = open {
-                        job(&mut open.files);
+                        job(Ok(&mut open.files));
                     }
                 }),
-                None => break,
             }
         }
         drop(OPEN_HERE.take());
@@ -345,75 +432,94 @@ impl Database {
     ) -> Result<Database, String> {
         let failed = |err: &dyn std::fmt::Display| format!("open {}: {err}", path.display());
         let writer = connect(fs, path, home_setting).map_err(|err| failed(&err))?;
-        let reading = || -> rusqlite::Result<Vec<Connections>> {
+        let reading = || -> Vec<Opening> {
             if path == Path::new(":memory:") {
-                return Ok(Vec::new());
+                return Vec::new();
             }
             (0..readers)
-                .map(|_| connect_reader(fs, path, home_setting).map(Connections::from))
+                .map(|_| {
+                    let path = path.to_path_buf();
+                    #[allow(clippy::disallowed_methods)]
+                    let open = move || {
+                        files::here(|fs| connect_reader(fs, &path, home_setting))
+                            .map(Connections::from)
+                    };
+                    Box::new(open) as Opening
+                })
                 .collect()
         };
-        let (readers, snapshots) = (
-            reading().map_err(|err| failed(&err))?,
-            reading().map_err(|err| failed(&err))?,
-        );
-        Database::over(writer.into(), readers, snapshots).map_err(|err| failed(&err))
+        Database::over(writer.into(), reading(), reading()).map_err(|err| failed(&err))
     }
 
-    /// Serves connections that are open already. Without `readers` or without `snapshots`, the writer's thread serves
+    /// Writes on a connection that is open already. Without `readers` or without `snapshots`, the writer's thread serves
     /// those too.
     pub fn over(
         writer: Connections,
-        readers: Vec<Connections>,
-        snapshots: Vec<Connections>,
+        readers: Vec<Opening>,
+        snapshots: Vec<Opening>,
     ) -> std::io::Result<Database> {
         let threads = TaskTracker::new();
         let lock = Arc::<RwLock<()>>::default();
         let (write, writes) = mpsc::channel(QUEUED_JOBS);
         serve(
             "db-writer".into(),
-            writer,
+            Serves::Open(Box::new(writer)),
             lock.clone(),
             Arc::new(Mutex::new(writes)),
             threads.token(),
+            None,
         )?;
-        let reading = |name: &str, serving: Vec<Connections>| {
+        let reading = |name: &str, serving: Vec<Opening>| {
             if serving.is_empty() {
-                return Ok(write.clone());
+                return Ok(Pool::new(write.clone(), 1, Vec::new()));
             }
             let (read, reads) = mpsc::channel(QUEUED_JOBS);
             let reads = Arc::new(Mutex::new(reads));
+            let count = serving.len();
+            let mut resting = Vec::new();
             for (n, files) in serving.into_iter().enumerate() {
+                let called = (n > 0).then(|| {
+                    let (call, called) = std::sync::mpsc::channel();
+                    resting.push(call);
+                    called
+                });
                 serve(
                     format!("db-{name}-{n}"),
-                    files,
+                    Serves::Opens(files),
                     lock.clone(),
                     reads.clone(),
                     threads.token(),
+                    called,
                 )?;
             }
-            Ok::<_, std::io::Error>(read)
+            Ok::<_, std::io::Error>(Pool::new(read, count, resting))
         };
         let room = Arc::new(Semaphore::new(snapshots.len().max(1)));
         Ok(Database {
             room,
-            read: Mutex::new(Some(reading("reader", readers)?)),
-            snapshot: Mutex::new(Some(reading("snapshot", snapshots)?)),
-            write: Mutex::new(Some(write)),
+            read: reading("reader", readers)?,
+            snapshot: reading("snapshot", snapshots)?,
+            write: Pool::new(write, 1, Vec::new()),
             lock,
             threads,
         })
     }
 
     async fn submit<T: Send + 'static, E: From<DbError> + Send + 'static>(
-        queue: &Queue,
+        pool: &Pool,
         job: impl FnOnce(&mut Connections) -> Result<T, E> + Send + 'static,
     ) -> Result<T, E> {
-        let queue = queue.lock().clone().ok_or(DbError::Closed)?;
+        let queue = pool.queue.lock().clone().ok_or(DbError::Closed)?;
         let (answer, answered) = oneshot::channel();
         let running = panics::running_job();
+        let load = pool.take_on();
         let job = Job::OverFiles(Box::new(move |files| {
-            let _ = answer.send(panics::carrying(running, || job(files)));
+            let done = match files {
+                Ok(files) => panics::carrying(running, || job(files)),
+                Err(err) => Err(DbError::from(err).into()),
+            };
+            drop(load);
+            let _ = answer.send(done);
         }));
         queue.send(job).await.map_err(|_| DbError::Closed)?;
         drop(queue);
@@ -423,7 +529,7 @@ impl Database {
     /// A read in `near` runs where the work is, once that is a thread of the database. Any other goes to a thread of the queue.
     async fn ask<T: Send + 'static, E: From<DbError> + Send + 'static>(
         &self,
-        queue: &Queue,
+        pool: &Pool,
         job: impl FnOnce(&mut Connections) -> Result<T, E> + Send + 'static,
     ) -> Result<T, E> {
         std::future::poll_fn(|cx| match ASKED_TO_MOVE.get() {
@@ -435,14 +541,14 @@ impl Database {
             _ => Poll::Ready(()),
         })
         .await;
-        let open = queue.lock().is_some();
+        let open = pool.queue.lock().is_some();
         let here = OPEN_HERE.with_borrow_mut(|here| match here {
             Some(here) if open && Arc::ptr_eq(&here.of, &self.lock) => Ok(job(&mut here.files)),
             _ => Err(job),
         });
         match here {
             Ok(done) => done,
-            Err(job) => Database::submit(queue, job).await,
+            Err(job) => Database::submit(pool, job).await,
         }
     }
 
@@ -471,11 +577,12 @@ impl Database {
             let Ok(room) = self.room.clone().try_acquire_owned() else {
                 continue;
             };
-            let queue = self.snapshot.lock().clone();
+            let queue = self.snapshot.queue.lock().clone();
             let Some(queue) = queue else {
                 return work.await;
             };
-            work = match Database::turn(queue, room, work).await {
+            let load = self.snapshot.take_on();
+            work = match Database::turn(queue, room, load, work).await {
                 Ok(done) => return done,
                 Err(waiting) => waiting,
             };
@@ -486,6 +593,7 @@ impl Database {
     async fn turn<T: Send + 'static>(
         queue: mpsc::Sender<Job>,
         room: OwnedSemaphorePermit,
+        load: Load,
         mut work: BoxFuture<T>,
     ) -> Result<T, BoxFuture<T>> {
         let waker = std::future::poll_fn(|cx| Poll::Ready(cx.waker().clone())).await;
@@ -496,7 +604,7 @@ impl Database {
             let _runtime = runtime.enter();
             let mut cx = std::task::Context::from_waker(&waker);
             let polled = panics::carrying(running, || work.as_mut().poll(&mut cx));
-            drop(room);
+            drop((room, load));
             let _ = hand_back.send(match polled {
                 Poll::Ready(done) => Ok(done),
                 Poll::Pending => Err(work),
@@ -620,7 +728,7 @@ impl Database {
         work: impl FnOnce(&Fs) -> Result<T, E> + Send + 'static,
     ) -> Result<T, E> {
         let running = {
-            let open = self.write.lock();
+            let open = self.write.queue.lock();
             open.as_ref().map(|_| self.threads.token())
         };
         let running = running.ok_or(DbError::Closed)?;
@@ -633,8 +741,8 @@ impl Database {
 
     /// Refuses new jobs, then waits until the queued ones have run and every connection is closed. Each caller waits.
     pub async fn close(&self) {
-        for queue in [&self.write, &self.read, &self.snapshot] {
-            queue.lock().take();
+        for pool in [&self.write, &self.read, &self.snapshot] {
+            pool.close();
         }
         self.threads.close();
         self.threads.wait().await;

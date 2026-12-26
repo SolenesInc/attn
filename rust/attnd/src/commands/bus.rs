@@ -501,7 +501,7 @@ fn open_store() -> Store {
     let path = config::db_path();
     let opened = disk(|fs| {
         let opened = open_current_store(fs, Path::new(&path)).map_err(|err| err.to_string())?;
-        store_over(fs, &path, opened)
+        store_over(&path, opened)
     });
     opened.unwrap_or_else(|err| {
         errprintln!("bus: {err}");
