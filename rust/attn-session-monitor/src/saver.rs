@@ -311,6 +311,7 @@ impl Monitor {
                     let host = &monitor.registry.host;
                     host.conversation_applied(&monitor, outcome).await;
                 }
+                pausepoint::at(pausepoints::CONVERSATION_SETTLED).await;
             }
             let gate = monitor.commit_gate.lock().await;
             let (saved, refreshes) = {

@@ -1,11 +1,13 @@
 package main_test
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/testworld"
@@ -88,6 +90,31 @@ func TestADaemonRestartDropsOvertimeAndTheRunCountsItsTwentyMinutesAgain(t *test
 	}
 	codex.ProgramStatus("state=done:app=codex")
 	endedIdle(app, session, codex)
+}
+
+func TestAReasonThatChangesWhileTheConversationSettlesReachesTheApp(t *testing.T) {
+	if os.Getenv("ATTN_E2E_GO_BIN") == "" {
+		t.Skip("the Go daemon drops this reason and is about to be removed: run scripts/rust-target-tests.sh")
+	}
+	t.Parallel()
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	settling := s.PauseAt(pausepoint.ConversationSettled)
+	s.AskAtEveryPoint()
+	s.Start()
+	app := s.App()
+	session := s.Spawn(app, fakeagent.Codex, s.Path("shop"))
+	codex := s.Launched(session)
+	app.TypeLine(session, "find the flaky checkout test")
+	settling.Await()
+	codex.Prompted()
+	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return protocol.Deref(x.StateReason) == "bracket_open" })
+
+	saved := s.PauseAt(pausepoint.MonitorRuntimeSaved + ":" + string(protocol.SessionStateWorking))
+	codex.ProgramStatus("state=working:app=codex")
+	saved.Await()
+	saved.Release()
+	settling.Release()
+	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return protocol.Deref(x.StateReason) == "program_working" })
 }
 
 func TestASharedCodexOnAnOutpostPastTwentyMinutesTakesItsMailInItsRunningTurn(t *testing.T) {

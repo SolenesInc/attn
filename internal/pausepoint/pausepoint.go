@@ -135,6 +135,7 @@ const (
 	ConversationDropped            = "conversation-dropped"
 	ConversationReportReady        = "conversation-report-ready"
 	ConversationApplyAwaited       = "conversation-apply-awaited"
+	ConversationSettled            = "conversation-settled"
 	InputPlacementAwaited          = "input-placement-awaited"
 	InboxDeliveryAwaited           = "inbox-delivery-awaited"
 	OutpostConversationApplied     = "outpost-conversation-applied"

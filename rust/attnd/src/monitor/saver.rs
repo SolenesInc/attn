@@ -112,13 +112,13 @@ impl Daemon {
         {
             bundle.file_reports = Some(encode_file_reports(view));
         }
-        let mut facts = Vec::new();
+        let facts = match copied {
+            true => Vec::new(),
+            false => self.monitor_runtime_facts(session, saved, view).await,
+        };
         let runtime = runtime_of(view);
-        if runtime != runtime_of(saved) {
+        if runtime != runtime_of(saved) || !facts.is_empty() {
             bundle.runtime = Some(runtime);
-            if !copied {
-                facts = self.monitor_runtime_facts(session, saved, view).await;
-            }
         }
         let kept = bundle.exit_screen.as_ref().map(|exit| exit.screen.clone());
         let (index, bus) = (self.monitors.index.clone(), self.bus.clone());

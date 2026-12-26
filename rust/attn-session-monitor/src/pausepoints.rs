@@ -13,6 +13,7 @@ pub const CONVERSATION_INPUT_LOOKUP: &str = "conversation-input-lookup";
 pub const TRANSCRIPT_USAGE_READ: &str = "transcript-usage-read";
 pub const TRANSCRIPT_USAGE_DRAINING: &str = "transcript-usage-draining";
 pub const CONVERSATION_APPLY_AWAITED: &str = "conversation-apply-awaited";
+pub const CONVERSATION_SETTLED: &str = "conversation-settled";
 pub const INPUT_PLACEMENT_AWAITED: &str = "input-placement-awaited";
 pub const CLASSIFIER_VERDICT_REACHED: &str = "classifier-verdict-reached";
 pub const CLASSIFIER_VERDICT_APPLIED: &str = "classifier-verdict-applied";

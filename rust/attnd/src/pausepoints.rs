@@ -113,6 +113,7 @@ pub const MEMBER_RETIRED_CLEAR_CLOSE: &str = "member-retired-clear-close";
 pub const CONVERSATION_DROPPED: &str = "conversation-dropped";
 pub const CONVERSATION_REPORT_READY: &str = "conversation-report-ready";
 pub const CONVERSATION_APPLY_AWAITED: &str = "conversation-apply-awaited";
+pub const CONVERSATION_SETTLED: &str = "conversation-settled";
 pub const INPUT_PLACEMENT_AWAITED: &str = "input-placement-awaited";
 pub const INBOX_DELIVERY_AWAITED: &str = "inbox-delivery-awaited";
 pub const OUTPOST_CONVERSATION_APPLIED: &str = "outpost-conversation-applied";
