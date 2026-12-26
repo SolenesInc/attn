@@ -498,21 +498,29 @@ pub fn kill_group(leader: &Child) {
 }
 
 /// Waits for a process that leads a group, and kills what is left of the group until it has no member.
-#[allow(clippy::disallowed_methods)]
 pub async fn reap_group(leader: &mut Child) -> std::io::Result<ExitStatus> {
     let group = group_of(leader);
     let ended = leader.wait().await;
-    if let Some(group) = group.filter(|group| kill_members(*group)) {
-        Handle::current().spawn(async move {
-            let emptied = async {
-                while kill_members(group) {
-                    tokio::time::sleep(GROUP_RETRY).await;
-                }
-            };
-            let _ = tokio::time::timeout(GROUP_LIMIT, emptied).await;
-        });
+    if let Some(group) = group {
+        end_group(group);
     }
     ended
+}
+
+/// Kills a group until it has no member. Its leader may have ended, as long as a member still holds the group's number.
+#[allow(clippy::disallowed_methods)]
+pub fn end_group(group: i32) {
+    if !kill_members(group) {
+        return;
+    }
+    Handle::current().spawn(async move {
+        let emptied = async {
+            while kill_members(group) {
+                tokio::time::sleep(GROUP_RETRY).await;
+            }
+        };
+        let _ = tokio::time::timeout(GROUP_LIMIT, emptied).await;
+    });
 }
 
 // 2026-12-26, macOS 26.5.2, 24 trials at once: a process that a child of the leader was forking outlived the kill of its

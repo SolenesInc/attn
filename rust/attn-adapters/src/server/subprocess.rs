@@ -144,8 +144,7 @@ async fn run(
                 }
                 Some(Ask::Kill) | None => {
                     if let Some(group) = group {
-                        // SAFETY: it takes two numbers. A member of the group still holds its number.
-                        unsafe { libc::kill(-group, libc::SIGKILL) };
+                        process::end_group(group);
                     }
                     let ended = match ended {
                         Some(ended) => ended,
