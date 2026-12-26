@@ -27,6 +27,7 @@ type world struct {
 	host                        string
 	protocol                    string
 	launches                    *bufio.Reader
+	launched                    *os.File
 	fifo                        *os.File
 	daemon                      *exec.Cmd
 	exited                      chan error
@@ -57,7 +58,15 @@ func newWorld(opts options, e engine, root string) (*world, error) {
 	if err != nil {
 		return nil, err
 	}
-	w.fifo, w.launches = fifo, bufio.NewReader(fifo)
+	read, write, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	go func() {
+		defer write.Close()
+		_, _ = io.Copy(write, fifo)
+	}()
+	w.fifo, w.launched, w.launches = fifo, read, bufio.NewReader(read)
 	standIn := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in *\" --version \"*) echo '2.1.200 (Claude Code)'; exit 0;; esac\necho launched 1<>%q\necho stand-in ready\nexec cat\n", mark)
 	if err := os.WriteFile(filepath.Join(w.bin, "claude"), []byte(standIn), 0o755); err != nil {
 		return nil, err
@@ -152,7 +161,9 @@ func (w *world) stop() {
 
 func (w *world) close() error {
 	w.stop()
-	err := errors.Join(w.reapHosts(), w.fifo.Close())
+	err := errors.Join(w.reapHosts(), w.launched.Close())
+	_, wake := w.fifo.WriteString("\n")
+	err = errors.Join(err, wake, w.fifo.Close())
 	openWorlds.Delete(w)
 	return err
 }
@@ -196,7 +207,7 @@ func (w *world) terminalsHosts() []int {
 func alive(pid int) bool { return pid > 0 && syscall.Kill(pid, 0) == nil }
 
 func (w *world) awaitLaunch() error {
-	if err := w.fifo.SetReadDeadline(time.Now().Add(hangGuard)); err != nil {
+	if err := w.launched.SetReadDeadline(time.Now().Add(hangGuard)); err != nil {
 		return err
 	}
 	if _, err := w.launches.ReadString('\n'); err != nil {
