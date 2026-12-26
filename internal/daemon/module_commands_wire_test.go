@@ -148,3 +148,119 @@ func TestAModuleCommandAnswersOkRefusedOrUnknownAndNeverRunsARunTwice(t *testing
 		t.Fatalf("the program received run r-hang %d times, want once: a run the home stopped watching is unknown, not run again", n)
 	}
 }
+
+// heldAdapter answers a "hold" only once a "release" comes, and puts the id of the run it holds in its data.
+const heldAdapter = `#!/bin/sh
+while IFS= read -r line; do
+  id=$(printf '%%s\n' "$line" | sed 's/.*"run":"\([^"]*\)".*/\1/')
+  printf '%%s\n' "$line" >> %[1]q/calls
+  case "$line" in
+    *'"command":"hold"'*) held=$id; printf '{"put":["inbox","held"],"value":"%%s"}\n' "$id" ;;
+    *'"command":"release"'*) printf '{"run":"%%s","outcome":"ok","result":"held"}\n{"run":"%%s","outcome":"ok"}\n' "$held" "$id" ;;
+    *) printf '{"run":"%%s","outcome":"ok"}\n' "$id" ;;
+  esac
+done
+`
+
+const heldManifest = `name  = "%s"
+title = "Held"
+
+[data.inbox]
+
+[program.adapter]
+run  = ["./adapter"]
+when = "always"
+
+[command.hold]
+effect  = "record"
+allow   = ["person"]
+program = "adapter"
+result  = "string"
+
+[command.other]
+effect  = "record"
+allow   = ["person"]
+program = "adapter"
+
+[command.release]
+effect  = "record"
+allow   = ["person"]
+program = "adapter"
+`
+
+func newHeldModule(t *testing.T, w *world, app *testworld.Peer, cli *client.Client, name string) (calls, profile string) {
+	t.Helper()
+	ctl := w.Path(name + "-control")
+	if err := os.MkdirAll(ctl, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	folder := newModuleFolder(t, cli, name)
+	if err := os.Remove(filepath.Join(folder, name+".luau")); err != nil {
+		t.Fatal(err)
+	}
+	writeModuleFiles(t, folder, map[string]string{"module.toml": fmt.Sprintf(heldManifest, name), "adapter": fmt.Sprintf(heldAdapter, ctl)})
+	if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mark := len(app.Log())
+	runFolder(t, cli, name)
+	profile = awaitModuleSource(app, mark, name, 1).ProfileID
+	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: name, Program: "adapter"})
+	return filepath.Join(ctl, "calls"), profile
+}
+
+func TestARunIDIsRefusedForAnotherCommandWhileItsRunIsHeldAndAfterItEnds(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	calls, profile := newHeldModule(t, w, app, cli, "holder")
+	otherCalls, _ := newHeldModule(t, w, app, cli, "bystander")
+
+	run := func(module, name, runID string) protocol.RunModuleCommandMessage {
+		return protocol.RunModuleCommandMessage{Cmd: protocol.CmdRunModuleCommand, ProfileID: profile,
+			Module: module, Command: name, RunID: runID, RequestID: protocol.Ptr(uuid.NewString())}
+	}
+	answered := func(asked protocol.RunModuleCommandMessage) func(protocol.RunModuleCommandResultEvent) bool {
+		return func(e protocol.RunModuleCommandResultEvent) bool {
+			return protocol.Deref(e.RequestID) == *asked.RequestID
+		}
+	}
+	refusesOthers := func(when string) {
+		t.Helper()
+		for _, other := range []struct{ module, command string }{{"holder", "other"}, {"bystander", "hold"}} {
+			asked := run(other.module, other.command, "r-held")
+			got := testworld.Request(app, asked, protocol.EventRunModuleCommandResult, answered(asked))
+			if got.Success || got.Result != nil || !strings.Contains(protocol.Deref(got.Error), "command hold of holder") {
+				t.Fatalf("%s of %s under the id of a run of hold of holder %s: success %t, error %q, want a refusal that names that run", other.command, other.module, when, got.Success, protocol.Deref(got.Error))
+			}
+		}
+	}
+
+	mark := len(app.Log())
+	first, retry := run("holder", "hold", "r-held"), run("holder", "hold", "r-held")
+	app.Send(first)
+	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/held" && m.Changes[0].Value == "r-held"
+	})
+	app.Send(retry)
+	refusesOthers("while it is held")
+
+	release := run("holder", "release", "r-release")
+	app.Send(release)
+	for _, asked := range []protocol.RunModuleCommandMessage{first, retry} {
+		got := testworld.AwaitSince(app, mark, protocol.EventRunModuleCommandResult, answered(asked))
+		ranAs(t, got, protocol.ModuleCommandOutcomeOk, "")
+		if got.Result.Command != "hold" || got.Result.Result != "held" {
+			t.Fatalf("a caller of the held run got %+v, want hold with result held", *got.Result)
+		}
+	}
+	refusesOthers("after it ended")
+
+	if n := callsOf(t, calls, "r-held"); n != 1 {
+		t.Fatalf("holder received run r-held %d times, want once", n)
+	}
+	if n := callsOf(t, otherCalls, "r-held"); n != 0 {
+		t.Fatalf("bystander received run r-held %d times, want never", n)
+	}
+}

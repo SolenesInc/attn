@@ -62,8 +62,8 @@ impl std::error::Error for Shared {
     }
 }
 
-/// A run that the home watches: claimed under its id before anything else happens, so a second caller with the same id
-/// waits for the first one's answer instead of running it again.
+/// A run that the home watches: claimed under its id before anything else happens, so a second caller of the
+/// command with the same id waits for the first one's answer instead of running it again.
 pub struct CommandRun {
     key: RunKey,
     command: Command,
@@ -146,6 +146,20 @@ pub fn argument_object(text: &str) -> Result<Value, HandlerError> {
         let message = format!("the arguments are not one JSON object: {text}");
         refuse(codes::BAD_VALUE, message).into()
     })
+}
+
+fn refuse_the_id_of_another_command(
+    call: &ModuleCall,
+    run_id: &str,
+    (command, module): (&str, &str),
+) -> Result<(), HandlerError> {
+    if call.command == command && call.module == module {
+        return Ok(());
+    }
+    let message = format!(
+        "run {run_id} was a run of command {command} of {module}; give this run an id of its own"
+    );
+    Err(refuse(codes::BAD_VALUE, message).into())
 }
 
 fn kept_json(text: &str) -> Option<Box<RawValue>> {
@@ -309,6 +323,12 @@ impl Daemon {
             earlier
         };
         if let Some(earlier) = earlier {
+            let first = earlier.state.lock().result.clone();
+            refuse_the_id_of_another_command(
+                &call,
+                &first.run_id,
+                (&first.command, &first.module),
+            )?;
             return earlier.answer(ctx).await;
         }
         if let Err(err) = self
@@ -332,13 +352,7 @@ impl Daemon {
         let (declared, RunKey { profile, run_id }) = (&run.command, &run.key);
         let (module, name) = (call.module.as_str(), call.command.as_str());
         if let Some(recorded) = self.store.module_command_run(profile, run_id).await? {
-            if recorded.module != module || recorded.command != name {
-                let message = format!(
-                    "run {run_id} was a run of command {} of {}; give this run an id of its own",
-                    recorded.command, recorded.module
-                );
-                return Err(refuse(codes::BAD_VALUE, message).into());
-            }
+            refuse_the_id_of_another_command(call, run_id, (&recorded.command, &recorded.module))?;
             {
                 let mut state = run.state.lock();
                 let told = &mut state.result;
