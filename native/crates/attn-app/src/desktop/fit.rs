@@ -27,7 +27,7 @@ pub(crate) struct Widths {
 }
 
 impl Widths {
-    fn at(&self, level: Level) -> Option<f32> {
+    pub(super) fn at(&self, level: Level) -> Option<f32> {
         match level {
             Level::Full => Some(self.full),
             Level::Short => self.short,

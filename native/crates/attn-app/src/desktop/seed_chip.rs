@@ -332,6 +332,12 @@ pub(super) fn piece(leaf: &str, session: &str, chip: &Chip, titled: bool, t: &To
     HeaderPiece::flush(header_pop::hovers(button, leaf, session, What::Seed))
 }
 
+pub(super) fn mark_width(chip: &Chip) -> f32 {
+    HeaderPiece::new()
+        .mark(attn_ui::icon::seed(&chip.status), Color::TRANSPARENT)
+        .width()
+}
+
 /// How wide a seed's mark and title want to stand, up to where the title may be cut.
 pub(super) fn wanted_width(chip: &Chip) -> f32 {
     HeaderPiece::new()

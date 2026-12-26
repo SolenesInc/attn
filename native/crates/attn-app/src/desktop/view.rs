@@ -365,6 +365,7 @@ struct AgentHeader {
     levels: Vec<(Piece, Level)>,
     host_below: bool,
     about_is_a_mark: bool,
+    actions_over_name: bool,
 }
 
 impl AgentHeader {
@@ -411,8 +412,14 @@ impl AgentHeader {
         } else {
             NAME_WANTED
         };
-        let name = width_of(self.name.clone(), Type::Name).min(name_wanted);
-        let about = (self.untold_seed()).map_or(OTHERWISE_WANTED, super::seed_chip::wanted_width);
+        let whole_name = width_of(self.name.clone(), Type::Name);
+        let least_name = TileHeader::title_under_hover(HOVER_ACTIONS);
+        let name = whole_name.clamp(least_name, name_wanted);
+        let about = if self.about_is_a_mark {
+            (self.seed.as_ref()).map_or(0.0, super::seed_chip::mark_width)
+        } else {
+            (self.untold_seed()).map_or(OTHERWISE_WANTED, super::seed_chip::wanted_width)
+        };
         let line = |pieces: &[Option<(Piece, Widths)>], first: f32, rank| {
             let pieces: Vec<(Piece, Widths)> = pieces.iter().copied().flatten().collect();
             fit(&Row {
@@ -425,6 +432,17 @@ impl AgentHeader {
             })
         };
         self.levels = line(&above, name, super::fit::HEADLINE_RANK);
+        let shown = |piece: Piece| {
+            let (_, widths) = above.iter().flatten().find(|(p, _)| *p == piece)?;
+            widths.at(self.level(piece))
+        };
+        self.actions_over_name = shown(Piece::Role).is_some_and(|role| {
+            let all = |pieces: &[Piece]| pieces.iter().copied().filter_map(shown).collect();
+            let facts: Vec<f32> = all(&[Piece::Routing, Piece::Host]);
+            let signals: Vec<f32> = all(&[Piece::Settling, Piece::Verdict, Piece::Ask]);
+            TileHeader::spare_room(room, whole_name, role, &facts, &signals)
+                < TileHeader::hover_room(HOVER_ACTIONS)
+        });
         self.levels
             .extend(line(&below, about, super::fit::SUBLINE_RANK));
     }
@@ -440,6 +458,8 @@ const NARROW_ROOM: f32 = 260.0;
 const NAME_WANTED_NARROW: f32 = 100.0;
 const NAME_WANTED: f32 = 200.0;
 const OTHERWISE_WANTED: f32 = 110.0;
+/// The most an agent's header shows under the pointer: rename, copy id, focus and pop out.
+const HOVER_ACTIONS: usize = 4;
 
 /// `title` without the role its last part repeats, which the header draws beside the name.
 fn without_role(title: String, session: &Session) -> String {
@@ -524,6 +544,7 @@ fn agent_headers(
                 levels: Vec::new(),
                 host_below: false,
                 about_is_a_mark: false,
+                actions_over_name: false,
             };
             if let Some([_, _, width, _]) = desk.rects.get(&format!("tile.{}", p.pane_id)) {
                 let settling = settles
@@ -2066,6 +2087,7 @@ fn agent_lines(
         None => header,
     };
     header
+        .hover_over_title(agent.actions_over_name)
         .facts(routing.into_iter().chain(host_above).collect())
         .signals(settling.into_iter().chain(verdict).chain(ask).collect())
         .subline(

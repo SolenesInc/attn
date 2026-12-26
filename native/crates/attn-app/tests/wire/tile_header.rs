@@ -516,38 +516,81 @@ fn a_header_of_any_width_shows_every_signal_inside_its_tile_and_an_offline_machi
 fn a_piece_that_a_narrow_header_drops_stays_while_its_popover_is_open() {
     let mut world = start_sized_from(full_header("reachable"), (2400.0, 900.0));
     let narrow = (420.0, 900.0);
-    world.resize(narrow);
-    assert!(!draws(&world, "tile.a.usage"), "a narrow header drops it");
+    for piece in ["usage", "role"] {
+        let (button, popover) = (format!("tile.a.{piece}"), format!("tile.a.{piece}.popover"));
+        world.resize(narrow);
+        assert!(!draws(&world, &button), "a narrow header drops {piece}");
 
-    world.resize((2400.0, 900.0));
-    world.gesture(|app| app.click(Target::key("tile.a.usage")));
-    world.resize(narrow);
-    assert!(draws(&world, "tile.a.usage.popover"));
-    let [left, _, tile, _] = world.rect("tile.a");
-    let [x, _, w, _] = world.rect("tile.a.usage");
-    assert!(w > 0.0 && x >= left && x + w <= left + tile);
+        world.resize((2400.0, 900.0));
+        world.gesture(|app| app.click(Target::key(button.as_str())));
+        world.resize(narrow);
+        assert!(draws(&world, &popover));
+        let [left, _, tile, _] = world.rect("tile.a");
+        let [x, _, w, _] = world.rect(&button);
+        assert!(w > 0.0 && x >= left && x + w <= left + tile, "{piece}");
 
-    key(&mut world, Key::Escape);
-    assert!(!draws(&world, "tile.a.usage.popover"));
-    assert!(!draws(&world, "tile.a.usage"));
+        key(&mut world, Key::Escape);
+        assert!(!draws(&world, &popover));
+        assert!(!draws(&world, &button), "{piece} goes with its popover");
+    }
     rest(&mut world);
 }
 
 #[test]
+fn a_header_of_any_width_opens_the_chain_from_the_role_and_renames_from_the_actions() {
+    for signals in [true, false] {
+        let mut home = full_header("reachable");
+        if !signals {
+            for session in home.sessions.iter_mut().flatten() {
+                session.auto_settle_held = None;
+                session.attention = None;
+            }
+        }
+        let mut world = start_sized_from(home, (2400.0, 900.0));
+        let mut pressed = 0;
+        for width in [
+            2400.0, 1400.0, 1100.0, 900.0, 800.0, 700.0, 600.0, 500.0, 420.0,
+        ] {
+            world.resize((width, 900.0));
+            if draws(&world, "tile.a.role") {
+                world.gesture(|app| app.click(Target::key("tile.a.role")));
+                assert!(draws(&world, "tile.a.role.popover"), "the role at {width}");
+                key(&mut world, Key::Escape);
+                pressed += 1;
+            }
+            world.gesture(|app| app.click(Target::key("tile.a.rename")));
+            assert!(draws(&world, "session.rename.field"), "rename at {width}");
+            key(&mut world, Key::Escape);
+        }
+        assert!(pressed > 4, "the role shows at most widths, not {pressed}");
+    }
+}
+
+#[test]
 fn a_header_copies_its_agents_whole_session_id_by_pointer_and_by_keyboard() {
-    let mut world = start(
-        session("a", "ledger sweep", None),
-        session("b", "docs", None),
-    );
+    let ids = [
+        "3c167c11-05cf-4e3b-8097-fe8e8292d806",
+        "79852a17-ae89-4105-9fd4-d8666d4db016",
+    ];
+    let mut shown = desktop("a");
+    let sessions = ["a", "b"].iter().zip(ids).zip(&mut shown.panes);
+    let sessions = sessions.map(|((pane, id), shown)| {
+        shown.session_id = id.into();
+        Session {
+            id: id.into(),
+            ..session(pane, "ledger sweep", None)
+        }
+    });
+    let mut world = start_on(sessions.collect(), vec![shown]);
     world.gesture(|app| app.click(Target::key("tile.b.id")));
     let copied = |world: &World| world.clipboard.text().map(|t| t.to_string());
-    assert_eq!(copied(&world).as_deref(), Some("s-b"));
+    assert_eq!(copied(&world).as_deref(), Some(ids[1]));
 
     world.gesture(|app| app.update(|_, tx| tx.focus("tile.a.rename", true)));
     key(&mut world, Key::Tab);
     assert_eq!(focused(&world).as_deref(), Some("tile.a.id"));
     world.gesture(|app| app.press("space"));
-    assert_eq!(copied(&world).as_deref(), Some("s-a"));
+    assert_eq!(copied(&world).as_deref(), Some(ids[0]));
     rest(&mut world);
 }
 
@@ -1153,7 +1196,7 @@ fn outposts(world: &mut World, outposts: Vec<OutpostInfo>) {
 fn host_mark(world: &World, leaf: &str) -> Option<String> {
     world
         .screen()
-        .find(Target::key(format!("tile.{leaf}.host")))?
+        .find(Target::key(format!("tile.{leaf}.host.name")))?
         .name
 }
 

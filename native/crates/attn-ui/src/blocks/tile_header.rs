@@ -30,6 +30,7 @@ pub struct TileHeader {
     beside_title: Option<El>,
     hover: Vec<El>,
     hover_ground: Color,
+    hover_over_title: bool,
     facts: Vec<El>,
     signals: Vec<El>,
     items: Vec<El>,
@@ -67,6 +68,7 @@ impl TileHeader {
             beside_title: None,
             hover: Vec::new(),
             hover_ground: Color::TRANSPARENT,
+            hover_over_title: false,
             facts: Vec::new(),
             signals: Vec::new(),
             items: Vec::new(),
@@ -202,12 +204,45 @@ impl TileHeader {
         ))
     }
 
-    /// Controls shown over the title's end while the pointer is on the header, on `ground` so
-    /// the title they cover does not show through.
+    /// Controls shown at the end of the title's room while the pointer is on the header, on
+    /// `ground` so the title they cover does not show through.
     pub fn hover(mut self, controls: Vec<El>, ground: Color) -> Self {
         self.hover = controls;
         self.hover_ground = ground;
         self
+    }
+
+    /// Moves the hover controls onto the title itself, clear of what stands beside it, for a
+    /// headline with less than [`TileHeader::hover_room`] left over.
+    pub fn hover_over_title(mut self, over: bool) -> Self {
+        self.hover_over_title = over;
+        self
+    }
+
+    /// The room `controls` hover controls take between an agent's title and its facts.
+    pub fn hover_room(controls: usize) -> f32 {
+        let gaps = Space::S2.pt() * controls.saturating_sub(1) as f32;
+        Size::Small.height() * controls as f32 + gaps + Space::S4.pt()
+    }
+
+    /// The least a title stands wide with `controls` hover controls over it, which also reach
+    /// back over the state's dot and the inset before it.
+    pub fn title_under_hover(controls: usize) -> f32 {
+        (Size::Small.height() * controls as f32 - subline_start()).max(0.0)
+    }
+
+    /// The room an agent's headline has left in `room` once its title, `beside` it, its facts and
+    /// its signals stand at these widths.
+    pub fn spare_room(room: f32, title: f32, beside: f32, facts: &[f32], signals: &[f32]) -> f32 {
+        let group = |widths: &[f32], gap: f32| match widths.len() {
+            0 => 0.0,
+            n => widths.iter().sum::<f32>() + gap * (n - 1) as f32 + Space::S8.pt(),
+        };
+        room - title
+            - Space::S6.pt()
+            - beside
+            - group(facts, FACT_GAP)
+            - group(signals, Space::S6.pt())
     }
 
     /// A chip or a control after the title, such as a turn settling.
@@ -264,23 +299,37 @@ impl TileHeader {
         } else {
             door::sides(headline.h(TILE_HEADLINE), TILE_START, TILE_END)
         };
+        let controls = self.hover.len();
+        let (between, before) = if self.hover_over_title {
+            (Space::S0, Space::S0)
+        } else {
+            (Space::S2, Space::S4)
+        };
         let hover = (!self.hover.is_empty()).then(|| {
-            door::sides(
-                door::gap(row().items_center(), Space::S2),
-                Space::S4,
-                Space::S0,
-            )
-            .key(format!("{}.actions", self.key))
-            .pin(None, Some(0.0), Some(0.0), Some(0.0))
-            .fill(self.hover_ground)
-            .group_opacity(0.0, 1.0)
-            .children(self.hover)
+            door::sides(door::gap(row().items_center(), between), before, Space::S0)
+                .key(format!("{}.actions", self.key))
+                .pin(None, Some(0.0), Some(0.0), Some(0.0))
+                .fill(self.hover_ground)
+                .group_opacity(0.0, 1.0)
+                .children(self.hover)
         });
+        let (title, hover) = if self.hover_over_title {
+            let covered = row()
+                .h_full()
+                .items_center()
+                .shrink()
+                .min_w(TileHeader::title_under_hover(controls))
+                .children(self.title)
+                .children(hover);
+            (Some(covered), None)
+        } else {
+            (self.title, hover)
+        };
         let title = door::gap(row().h_full().items_center(), Space::S6)
             .grow(1.0)
             .flex_basis(0.0)
             .min_w(0.0)
-            .children(self.title)
+            .children(title)
             .children(self.beside_title)
             .children(hover);
         let before = (!self.before.is_empty())

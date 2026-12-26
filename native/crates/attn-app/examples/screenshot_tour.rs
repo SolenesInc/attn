@@ -2432,10 +2432,15 @@ fn header_cases(dark: bool) {
         );
     }
     snap(&mut world, "header-cases", dark);
-    let hovered = world.runtime().find("tile.b.header");
-    if let Some(at) = hovered {
-        world.gesture(|app| app.move_to(at));
-        snap(&mut world, "header-cases-hovered", dark);
+    for (case, scene) in [
+        ("b", "header-cases-hovered"),
+        ("d", "header-cases-hovered-at-355"),
+        ("h", "header-cases-hovered-at-180"),
+    ] {
+        if let Some(at) = world.runtime().find(&format!("tile.{case}.header")) {
+            world.gesture(|app| app.move_to(at));
+            snap(&mut world, scene, dark);
+        }
     }
 }
 
