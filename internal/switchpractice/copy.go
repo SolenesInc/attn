@@ -19,6 +19,7 @@ import (
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/store"
 )
 
 // Databases, Files and ModuleFiles are all that a copy takes from a data folder.
@@ -85,7 +86,7 @@ var notSecret = map[string]bool{
 var keyShapes = regexp.MustCompile(`(\b|\\[nrtbf]|\\u[0-9a-fA-F]{4}|\[[0-9;]*m)` +
 	`(?:sk-[\w-]{20,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|npm_\w{30,}` +
 	`|xox[a-z]-[\w-]{10,}|A(?:KIA|SIA)[0-9A-Z]{16}|AIza[\w-]{30,}|ya29\.[\w-]{20,}|tskey-[\w-]{10,}|hvs\.[\w-]{20,}` +
-	`|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}|AGE-SECRET-KEY-1\w{20,}|(?i:bearer\s+)[\w.~+/=-]{20,}` +
+	`|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}|AGE-SECRET-KEY-1\w{20,}|(?i:bearer(?:\s|\\+[nrt])+)[\w.~+/=-]{20,}` +
 	`)|-----BEGIN [A-Z ]*PRIVATE KEY-----(?s:.*?)(?:-----END [A-Z ]*PRIVATE KEY-----|$)`)
 
 func withoutKeys(text []byte) []byte {
@@ -108,12 +109,13 @@ func init() {
 // Copied counts what a copy left out.
 type Copied struct {
 	Tables, Rows, SecretRows, SecretValues, PastedKeys, ModuleFiles int
+	pieces                                                          map[string]bool
 }
 
 // Copy writes the databases of the data folder `from` into the new folder `to` without keys and tokens. It opens the
 // originals to read only, and edits each copy in memory, so that no key reaches the disk.
 func Copy(ctx context.Context, from, to string) (Copied, error) {
-	var out Copied
+	out := Copied{pieces: map[string]bool{}}
 	if err := os.Mkdir(to, 0o700); err != nil {
 		return out, err
 	}
@@ -271,7 +273,7 @@ func backup(ctx context.Context, from, to *sql.DB) error {
 }
 
 func (c *Copied) empty(db *sql.DB) error {
-	tables, err := columnOf(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+	tables, err := columnOf(db, ownTables)
 	if err != nil {
 		return err
 	}
@@ -298,22 +300,83 @@ func (c *Copied) empty(db *sql.DB) error {
 			}
 		}
 	}
-	searched, err := columnOf(db, "SELECT name FROM sqlite_master WHERE sql LIKE 'CREATE VIRTUAL TABLE%'")
-	if err != nil {
+	if err := c.overwriteAllPasted(db); err != nil {
 		return err
-	}
-	for _, table := range tables {
-		if slices.ContainsFunc(searched, func(owner string) bool { return strings.HasPrefix(table, owner+"_") }) {
-			continue
-		}
-		c.Tables++
-		if err := c.overwritePasted(db, table, slices.Contains(searched, table)); err != nil {
-			return fmt.Errorf("table %s: %w", table, err)
-		}
 	}
 	for _, trigger := range triggers {
 		if _, err := db.Exec(trigger); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// overwriteAllPasted makes the text indexes again from the documents, because an index holds a key in another form: without
+// its underscores, in small letters and cut into words.
+func (c *Copied) overwriteAllPasted(db *sql.DB) error {
+	indexes, err := columnOf(db, textIndexes)
+	if err != nil {
+		return err
+	}
+	for _, index := range indexes {
+		if _, err := db.Exec(fmt.Sprintf("DROP TABLE %q", index)); err != nil {
+			return err
+		}
+	}
+	tables, err := columnOf(db, ownTables)
+	if err != nil {
+		return err
+	}
+	for _, table := range tables {
+		c.Tables++
+		if err := c.overwritePasted(db, table); err != nil {
+			return fmt.Errorf("table %s: %w", table, err)
+		}
+	}
+	if len(indexes) > 0 {
+		if err := store.CreateTextIndexes(db); err != nil {
+			return errors.New("the text indexes cannot be made again")
+		}
+	}
+	made, err := columnOf(db, textIndexes)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(made, indexes) {
+		return fmt.Errorf("the copy has %d text indexes and the original %d", len(made), len(indexes))
+	}
+	return requireNoPiece(db, c.pieces)
+}
+
+const (
+	ownTables   = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+	textIndexes = "SELECT name FROM sqlite_master WHERE sql LIKE 'CREATE VIRTUAL TABLE%' ORDER BY name"
+)
+
+// keyPiece is long enough that a word of a language does not match it.
+var keyPiece = regexp.MustCompile("[A-Za-z0-9]{16,}")
+
+// requireNoPiece looks in every table for what a changed form of an overwritten key still has: its unbroken pieces.
+func requireNoPiece(db *sql.DB, pieces map[string]bool) error {
+	tables, err := columnOf(db, ownTables)
+	if err != nil {
+		return err
+	}
+	for _, table := range tables {
+		columns, err := columnOf(db, "SELECT name FROM pragma_table_info(?)", table)
+		if err != nil {
+			return err
+		}
+		for _, column := range columns {
+			for piece := range pieces {
+				var left int
+				if err := db.QueryRow(fmt.Sprintf("SELECT count(*) FROM %q WHERE instr(lower(%q), ?)", table, column), piece).Scan(&left); err != nil {
+					return fmt.Errorf("table %s, column %s: %w", table, column, err)
+				}
+				if left > 0 {
+					return fmt.Errorf("%d values of %s.%s still hold a piece of a pasted key", left, table, column)
+				}
+			}
 		}
 	}
 	return nil
@@ -354,7 +417,7 @@ func (c *Copied) leaveOut(db *sql.DB, secret Secret) error {
 	return nil
 }
 
-func (c *Copied) overwritePasted(db *sql.DB, table string, searched bool) error {
+func (c *Copied) overwritePasted(db *sql.DB, table string) error {
 	var rows int
 	if err := db.QueryRow(fmt.Sprintf("SELECT count(*) FROM %q", table)).Scan(&rows); err != nil {
 		return err
@@ -364,19 +427,32 @@ func (c *Copied) overwritePasted(db *sql.DB, table string, searched bool) error 
 	if err != nil {
 		return err
 	}
-	before := c.PastedKeys
 	for _, column := range columns {
 		for _, kind := range []string{"text", "blob"} {
-			update := fmt.Sprintf("UPDATE %q SET %q = %s_without_keys(%[2]q) WHERE CASE typeof(%[2]q) WHEN '%[3]s' THEN has_key(%[2]q) ELSE 0 END", table, column, kind)
+			where := fmt.Sprintf("CASE typeof(%q) WHEN '%s' THEN has_key(%[1]q) ELSE 0 END", column, kind)
+			pasted, err := columnOf(db, fmt.Sprintf("SELECT %q FROM %q WHERE %s", column, table, where))
+			if err != nil {
+				return fmt.Errorf("column %s: %w", column, err)
+			}
+			if len(pasted) == 0 {
+				continue
+			}
+			for _, value := range pasted {
+				for _, key := range keyShapes.FindAllString(value, -1) {
+					for _, piece := range keyPiece.FindAllString(key, -1) {
+						if piece = strings.ToLower(piece); strings.Trim(piece, "x") != "" {
+							c.pieces[piece] = true
+						}
+					}
+				}
+			}
+			update := fmt.Sprintf("UPDATE %q SET %q = %s_without_keys(%[2]q) WHERE %[4]s", table, column, kind, where)
 			if err := count(&c.PastedKeys, db, update); err != nil {
 				return fmt.Errorf("column %s: %w", column, err)
 			}
 		}
 	}
-	if searched && c.PastedKeys != before {
-		_, err = db.Exec(fmt.Sprintf("INSERT INTO %q(%[1]q) VALUES ('rebuild')", table))
-	}
-	return err
+	return nil
 }
 
 func count(total *int, db *sql.DB, statement string) error {

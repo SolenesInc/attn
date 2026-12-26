@@ -3,6 +3,7 @@ package switchpractice_test
 import (
 	"bytes"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -10,9 +11,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	_ "github.com/mattn/go-sqlite3"
 
+	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/switchpractice"
 )
@@ -134,6 +137,103 @@ func TestACopyHoldsNoKeyOfTheOriginal(t *testing.T) {
 	}
 	if _, err := os.Stat(private); !os.IsNotExist(err) {
 		t.Errorf("after the delete the private folder is there: %v", err)
+	}
+}
+
+func TestACopyHoldsNoPartOfAKeyThatWasPastedIntoAnIndexedDocument(t *testing.T) {
+	const tail = "Kwyjibo0123456789Zyxwvut98Qponmlk"
+	parts := []string{"kwyji", "zyxwv", "qponm"}
+	from := t.TempDir()
+	opened, _, err := store.Open(filepath.Join(from, "home.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	collection := docstore.CollectionSchema{Namespace: "core/practice", Collection: "notes", Text: []string{"title", "body"}}
+	if _, err := opened.DefineDocumentCollection(collection, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	stored, _, err := opened.DocumentCollection(collection.Namespace, collection.Collection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, form := range []string{"sk-ant-%s", "ghp_%s", "github_pat_%s", "npm_%s", "glpat-%s", "xoxb-%s", "tskey-%s", "hvs.%s",
+		"Bearer %s", "Bearer\n%s", "Bearer\\n%s", "sk-XXXXXXXXXXXXXXXXXXXXXXXX %.0s", "ghp_xxxxxxxxxxxxxxxxxxxxxxxx %.0s", "-----BEGIN PRIVATE KEY-----\n%s\n-----END PRIVATE KEY-----"} {
+		key := fmt.Sprintf(form, tail)
+		body, err := json.Marshal(map[string]string{"title": "Harmless " + key, "body": "The key is\n" + key + "\nand it is harmless"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := opened.PutDocument(*stored, fmt.Sprint("note-", i), body, time.Now(), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	opened.Close()
+	held := func(folder string) (out []string) {
+		for path, raw := range contents(t, folder) {
+			for _, part := range parts {
+				if bytes.Contains(bytes.ToLower(raw), []byte(part)) {
+					out = append(out, filepath.Base(path)+" holds "+part)
+				}
+			}
+		}
+		return out
+	}
+	if len(held(from)) < len(parts) {
+		t.Fatal("the original holds no planted key, so this test proves nothing")
+	}
+
+	private := filepath.Join(t.TempDir(), "private")
+	if _, err := switchpractice.New(t.Context(), from, private); err != nil {
+		t.Fatal(err)
+	}
+
+	if left := held(private); len(left) > 0 {
+		t.Errorf("the copy holds parts of a pasted key: %v", left)
+	}
+	copied, _, err := store.Open(filepath.Join(private, "original", "home.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copied.Close()
+	for word, want := range map[string]int{"harmless": 14, "kwyjibo0123456789": 0, "zyxwvut98": 0, "qponmlk": 0} {
+		found, err := copied.MatchText(collection, []string{word}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(found) != want {
+			t.Errorf("a search of the copy for %q finds %d documents, want %d", word, len(found), want)
+		}
+	}
+}
+
+func TestACopyIsRefusedWhenAKeyIsLeftInAnotherForm(t *testing.T) {
+	from := t.TempDir()
+	opened, _, err := store.Open(filepath.Join(from, "home.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened.Close()
+	db, err := sql.Open("sqlite3", filepath.Join(from, "home.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, author := range []string{"the key ghp_Kwyjibo0123456789Zyxwvut98", "a branch kwyjibo0123456789zyxwvut98"} {
+		if _, err := db.Exec("INSERT INTO authors (author, muted) VALUES (?, 0)", author); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	private := filepath.Join(t.TempDir(), "private")
+	_, err = switchpractice.New(t.Context(), from, private)
+
+	if err == nil || !strings.Contains(err.Error(), "authors.author") || strings.Contains(strings.ToLower(err.Error()), "kwyj") {
+		t.Errorf("the copy ends with %v, want a refusal that names the column and not its text", err)
+	}
+	if _, err := os.Stat(private); !os.IsNotExist(err) {
+		t.Errorf("after the refusal the private folder is there: %v", err)
 	}
 }
 

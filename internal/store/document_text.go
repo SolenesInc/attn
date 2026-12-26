@@ -38,6 +38,27 @@ func createTextIndex(tx *sql.Tx, table string, schema docstore.CollectionSchema)
 	return rows.Err()
 }
 
+// CreateTextIndexes makes the text index of every collection that has one, in a database from which they were dropped.
+func CreateTextIndexes(db *sql.DB) error {
+	collections, err := (&Store{home: &HomeStore{db: db}}).ListDocumentCollections()
+	if err != nil {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, collection := range collections {
+		if len(collection.Text) > 0 {
+			if err := createTextIndex(tx, collection.Table, collection); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
 func putTextIndex(q execer, table string, schema docstore.CollectionSchema, id string, body []byte, createdAt string, rev int64) error {
 	if rev != docstore.FirstRev {
 		if _, err := q.Exec(`DELETE FROM `+table+`_text WHERE id = ?`, id); err != nil {
