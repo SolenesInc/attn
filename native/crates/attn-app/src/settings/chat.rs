@@ -432,7 +432,7 @@ fn new_chats(state: &State, t: &Tokens) -> Block {
             SettingRow::new(
                 "settings.chat.launcher-lists",
                 "Show in launcher",
-                "All adds the harnesses that run only in a chat. With Chat only, every harness starts in a chat.",
+                "All adds the harnesses that run only in a chat. With Chat only, each harness that can run in a chat starts in one.",
                 segmented(
                     LAUNCHER_LISTS,
                     "Show in launcher",

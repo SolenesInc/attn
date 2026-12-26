@@ -2580,12 +2580,12 @@ fn continues(state: &State, session: &str, spawn: &Spawn) -> Option<String> {
         }
         _ => false,
     };
-    same_place.then(|| {
-        if any_harness {
-            failed.agent.clone()
-        } else {
-            spawn.agent.clone()
-        }
+    let failed_is_listed_as_a_chat =
+        crate::picker::kind_of(state, &failed.agent) == Some(crate::harness::catalog::CHAT_KIND);
+    same_place.then(|| match (any_harness, failed_is_listed_as_a_chat) {
+        (true, true) => String::new(),
+        (true, false) => failed.agent.clone(),
+        (false, _) => spawn.agent.clone(),
     })
 }
 

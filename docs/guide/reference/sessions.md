@@ -18,8 +18,8 @@ and you can still use its bare CLI whenever you want.
 
 - While `chat_agents_enabled` is on, the launcher lists the terminal harnesses and
   **Chat** beside Terminal and Note. **Show in launcher** in Settings → Chat
-  adds the harnesses that run only in a chat, lists every harness as a chat, or
-  lists only the terminal harnesses.
+  adds the harnesses that run only in a chat, lists **Chat** and each harness that
+  can run in a chat and starts it in one, or lists only the terminal harnesses.
 - Type a project or a path, and use ↑ and ↓ to move through the list. Enter
   starts on the selected row. The launcher searches your recent projects, and
   lists folders once the text starts with `~` or `/`.

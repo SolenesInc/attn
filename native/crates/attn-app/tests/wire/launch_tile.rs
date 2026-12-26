@@ -427,6 +427,7 @@ fn change_to_another_harness_in_the_worktree_the_failed_launch_made_goes_on_with
 fn change_on_a_failed_chat_opens_on_its_harness_and_goes_on_with_another_that_runs_in_a_chat() {
     change_a_failed_chat("all", ["opencode", "OpenCode"], ["pi", "Pi"]);
     change_a_failed_chat("chat", ["claude", "Claude Code"], ["codex", "Codex"]);
+    change_a_failed_chat("chat", ["claude", "Claude Code"], ["", "Chat"]);
 }
 
 fn change_a_failed_chat(lists: &str, failed: [&str; 2], other: [&str; 2]) {
