@@ -1,12 +1,8 @@
-use std::cell::Cell;
-use std::rc::Rc;
-
 use crate::reads::Reads as _;
 use attn_client::{Desktop, Reply, TileKey};
 use attn_protocol::{TilePoint, TileRequestMessage, TileResultMessage};
-use attn_tile::DrawnBy;
 use base64::Engine as _;
-use rune::{Key, KeyEvent, Mods, Pick, Picked, Tx, input_tag};
+use rune::{Key, KeyEvent, Mods, Tx, input_tag};
 
 use crate::State;
 use crate::markdown::Shows;
@@ -18,8 +14,6 @@ use crate::visibility::SurfaceVisibility;
 /// How long a tile out of view may take to draw before attn acts on it as it is: half of the
 /// daemon's `tileTimeout`, so the answer still reaches the agent.
 const DRAWS_WITHIN_S: f64 = 5.0;
-
-const ATTNS_PART: &str = "nothing was pressed: attn itself draws what is at these coordinates, and a press there would count as the user's own. Only the user can press it";
 
 /// The shots and presses that wait on a tile the person does not see, whose tile counts as shown
 /// and is drawn unseen until its request is answered, and the pictures being taken.
@@ -381,7 +375,8 @@ fn picture_key(target: Target, tile: &str) -> String {
 
 fn pressable_key(target: Target, tile: &str) -> Option<String> {
     match target.kind {
-        TargetKind::Surface | TargetKind::Module => Some(scripts::key(tile)),
+        TargetKind::Surface => Some(scripts::key(tile)),
+        TargetKind::Module => Some(crate::module::body_key(tile)),
         TargetKind::Drawn => None,
     }
 }
@@ -514,66 +509,19 @@ fn press(
         }
     };
     let tile = picture_key(target, &place.tile);
-    let place = place.clone();
     tx.layout_of(tile.clone(), move |state: &mut State, rect, tx: &mut Tx| {
         let Some([x, y, ..]) = rect else {
             return answer(state, &id, refused("not_shown"));
         };
-        let pointer = pointer.moved_by([x, y]);
-        let on_attns = on_a_part_of_attns(&tile, &pointer, tx);
-        tx.layout_of(tile.clone(), move |state: &mut State, rect, tx: &mut Tx| {
-            if rect.is_none() {
-                let why = sight(state, &place, tx).err().unwrap_or("not_shown");
-                return answer(state, &id, refused(why));
-            }
-            if on_attns.get() {
-                return answer(state, &id, failed(ATTNS_PART.into()));
-            }
-            let _tag = input_tag::scope(Some(id.as_str().into()));
-            match pointer {
-                Pointer::Hover(at) => tx.point_in(within, at),
-                Pointer::Press(at) => tx.press_in(within, at),
-                Pointer::Drag(from, to) => tx.drag_in(within, from, to),
-            }
-            answer_once_given(id, tile, tx);
-        });
+        let at = |p: &TilePoint| [x + p.x as f32, y + p.y as f32];
+        let _tag = input_tag::scope(Some(id.as_str().into()));
+        match &pointer {
+            Pointer::Hover(p) => tx.point_in(within, at(p)),
+            Pointer::Press(p) => tx.press_in(within, at(p)),
+            Pointer::Drag(from, to) => tx.drag_in(within, at(from), at(to)),
+        }
+        answer_once_given(id, tile, tx);
     });
-}
-
-/// Whether `pointer` meets a part that attn draws in `tile`: known once the reads it asks for are
-/// answered, which is before the answer to any read asked for after it.
-fn on_a_part_of_attns(tile: &str, pointer: &Pointer<[f32; 2]>, tx: &mut Tx) -> Rc<Cell<bool>> {
-    let met = Rc::new(Cell::new(false));
-    for at in pointer.points() {
-        let drawn = met.clone();
-        tx.all_under(
-            tile,
-            at,
-            Pick::new().transparent(true),
-            move |_, under, _| {
-                let on_top = under.first().map(DrawnBy::of);
-                if on_top.is_some_and(|by| by != Some(DrawnBy::Script)) || holds_attns(&under) {
-                    drawn.set(true);
-                }
-            },
-        );
-        let taking = met.clone();
-        tx.all_under(
-            tile,
-            at,
-            Pick::new().interactive(true),
-            move |_, under, _| {
-                if holds_attns(&under) {
-                    taking.set(true);
-                }
-            },
-        );
-    }
-    met
-}
-
-fn holds_attns(under: &[Picked]) -> bool {
-    (under.iter()).any(|picked| DrawnBy::of(picked) == Some(DrawnBy::Host))
 }
 
 fn answer_once_given(id: String, tile: String, tx: &mut Tx) {
@@ -589,31 +537,10 @@ fn answer_once_given(id: String, tile: String, tx: &mut Tx) {
     });
 }
 
-enum Pointer<P> {
-    Hover(P),
-    Press(P),
-    Drag(P, P),
-}
-
-impl Pointer<TilePoint> {
-    /// The pointer in the window, whose tile's top left is at `[x, y]`.
-    fn moved_by(&self, [x, y]: [f32; 2]) -> Pointer<[f32; 2]> {
-        let at = |p: &TilePoint| [x + p.x as f32, y + p.y as f32];
-        match self {
-            Pointer::Hover(p) => Pointer::Hover(at(p)),
-            Pointer::Press(p) => Pointer::Press(at(p)),
-            Pointer::Drag(from, to) => Pointer::Drag(at(from), at(to)),
-        }
-    }
-}
-
-impl Pointer<[f32; 2]> {
-    fn points(&self) -> Vec<[f32; 2]> {
-        match *self {
-            Pointer::Hover(at) | Pointer::Press(at) => vec![at],
-            Pointer::Drag(from, to) => vec![from, to],
-        }
-    }
+enum Pointer {
+    Hover(TilePoint),
+    Press(TilePoint),
+    Drag(TilePoint, TilePoint),
 }
 
 fn give_key(state: &mut State, place: &TileKey, name: &str, tx: &mut Tx) -> bool {

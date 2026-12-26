@@ -9,9 +9,9 @@ use std::sync::Arc;
 
 use attn_client::TileKey;
 use attn_protocol::{Ask, AskReply};
-use attn_tile::{AskPart, Data, HostDrawn};
+use attn_tile::{AskPart, Data};
 use attn_ui::system::LongText;
-use rune::{ClipboardContent, Key, KeyEvent, TextEdit, Tx};
+use rune::{ClipboardContent, El, Key, KeyEvent, TextEdit, Tx};
 
 use super::inline::Line;
 use super::{Draft, Kind, Stop, view};
@@ -136,7 +136,7 @@ fn unfocused(edit: &LongText) -> LongText {
 }
 
 /// `ui.ask` in a module screen: an open ask, or an answered one that the screen was opened for.
-pub(crate) fn part(state: &State, part: &AskPart<TileKey>) -> Option<HostDrawn> {
+pub(crate) fn part(state: &State, part: &AskPart<TileKey>) -> Option<El> {
     let ask = state.facts.ask(part.ask)?;
     if ask.reply.is_some() && !names(part.subject, part.ask) {
         return None;
@@ -150,7 +150,7 @@ pub(crate) fn part(state: &State, part: &AskPart<TileKey>) -> Option<HostDrawn> 
         },
     };
     let t = crate::colors(&state.facts.settings, part.dark).ui;
-    Some(view::part(state, ask, &at, &t).into())
+    Some(view::part(state, ask, &at, &t))
 }
 
 fn names(subject: &Data, ask: &str) -> bool {

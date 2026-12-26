@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use attn_client::{Commands, Facts, Reply, TileKey};
-use rune::{OwnedIcon, input_tag};
+use rune::OwnedIcon;
 
 use crate::keymap::Keymap;
 use crate::{Update, UpdateIf, WallClock};
@@ -271,9 +271,7 @@ impl AppStore {
         let Some(deliver) = deliver else {
             return false;
         };
-        let tag = input_tag::current().map(|tag| tag.to_string());
         deliver(Box::new(move |state, tx| {
-            let _tag = input_tag::scope(tag.map(Into::into));
             update(state, tx);
             true
         }));

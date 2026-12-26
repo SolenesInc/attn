@@ -482,14 +482,6 @@ pub(super) fn a_crew_member() -> CrewUpdatedMessage {
 
 const OUT_OF_VIEW: &str = "refused: The person does not see this screen, so it cannot open or move anything in their window. Ask them to go to it.";
 
-/// What a screen reads when an agent's press runs one of the person's commands.
-fn the_persons(command: &str) -> String {
-    let name = command.split('"').nth(1).expect("the command's name");
-    format!(
-        "refused: An agent sent this press, and attn runs {name} only for the person. Ask them to press it."
-    )
-}
-
 #[test]
 fn a_command_that_confirms_is_refused_out_of_view_and_asks_the_person_who_sees_its_tile() {
     for command in [
@@ -515,11 +507,11 @@ fn a_command_that_confirms_is_refused_out_of_view_and_asks_the_person_who_sees_i
         unnoticed_in_any_frame(&mut world, "asks", a_press());
 
         go_to(&mut world, "module-tile");
-        let refused = match command.contains("pr.approve") {
-            true => the_persons(command),
-            false => OUT_OF_VIEW.to_owned(),
-        };
-        assert_eq!(says(&world, "far.said"), Some(refused), "{command}");
+        assert_eq!(
+            says(&world, "far.said").as_deref(),
+            Some(OUT_OF_VIEW),
+            "{command}"
+        );
         world.gesture(|app| app.click(Target::key("far.opens")));
         world.settle();
         let asks = world.screen().find(Target::role("dialog")).is_some();
@@ -668,8 +660,7 @@ fn a_command_that_opens_or_moves_something_is_refused_out_of_view() {
 }
 
 #[test]
-fn a_command_that_changes_attn_is_refused_to_an_agent_out_of_view_and_runs_for_the_person_in_view()
-{
+fn a_command_that_changes_attn_does_so_out_of_view_and_opens_nothing() {
     for (command, sends, opens) in [
         (r#""crew.start", { member = "scout" }"#, "crew_start", true),
         (r#""bot.new", { name = "Ledger" }"#, "bot_new", true),
@@ -708,19 +699,26 @@ fn a_command_that_changes_attn_is_refused_to_an_agent_out_of_view_and_runs_for_t
             vec![json!({"event": "command_outcome", "request_id": request["request_id"], "outcome": "ok"})]
         });
         unnoticed_in_any_frame(&mut world, "changes", a_press_over_the_chat());
-        assert_eq!(world.daemon.sent_of(sends).len(), 0, "{command}");
-        assert_eq!(shown_agents(&world), [json!(null); 0], "{command}");
-
-        unfold(&mut world, "module-tile", 3);
-        assert_eq!(
-            says(&world, "far.said"),
-            Some(the_persons(command)),
-            "{command}"
-        );
-        world.gesture(|app| app.click(Target::key("far.opens")));
-        world.settle();
         assert_eq!(world.daemon.sent_of(sends).len(), 1, "{command}");
+        assert_eq!(shown_agents(&world), [json!(null); 0], "{command}");
+        if sends == "crew_start" {
+            let sent = &world.daemon.sent_of(sends)[0];
+            assert_eq!(
+                sent["no_focus"], true,
+                "the home shows the member it starts"
+            );
+        }
+
         if opens {
+            unfold(&mut world, "module-tile", 3);
+            assert_eq!(
+                says(&world, "far.said").as_deref(),
+                Some("ok: -"),
+                "{command}"
+            );
+            world.gesture(|app| app.click(Target::key("far.opens")));
+            world.settle();
+            assert_eq!(world.daemon.sent_of(sends).len(), 2, "{command}");
             assert_eq!(shown_agents(&world), [ELSEWHERE], "{command}");
         }
     }
@@ -755,19 +753,40 @@ const ENDS_THE_CHATS_TURN: [(&str, &str); 3] = [
 ];
 
 #[test]
-fn an_agents_press_out_of_view_ends_no_turn_and_the_persons_in_view_does() {
+fn a_turn_that_a_press_out_of_view_ends_leaves_the_window_on_its_agent() {
     for (command, sends) in ENDS_THE_CHATS_TURN {
         let mut world = over_a_chat(command);
         the_chats_turn(&mut world, true);
         unnoticed_in_any_frame(&mut world, "ends", a_press_over_the_chat());
-        assert_eq!(world.daemon.sent_of(sends).len(), 0, "{command}");
+        assert_eq!(world.daemon.sent_of(sends).len(), 1, "{command}");
+        the_chats_turn(&mut world, false);
+        assert_eq!(shown_agents(&world), [json!(null); 0], "{command}");
 
+        the_chats_turn(&mut world, true);
         arrange_far(&mut world, false, "c", 3);
         world.gesture(|app| app.click(Target::key("far.opens")));
         world.settle();
-        assert_eq!(world.daemon.sent_of(sends).len(), 1, "{command}");
+        assert_eq!(world.daemon.sent_of(sends).len(), 2, "{command}");
         the_chats_turn(&mut world, false);
         assert_eq!(shown_agents(&world), ["next"], "{command}, in view");
+    }
+}
+
+#[test]
+fn the_window_moves_on_when_the_person_ends_a_turn_that_a_press_out_of_view_was_to_end() {
+    let [_, _, (wait, _)] = ENDS_THE_CHATS_TURN;
+    for presses in [
+        &["queue-turn.sess-chat.settle"][..],
+        &["queue-turn.sess-chat.snooze", "snooze.menu.snooze.30m"],
+    ] {
+        let mut world = over_a_chat(wait);
+        the_chats_turn(&mut world, true);
+        unnoticed_in_any_frame(&mut world, "ends", a_press_over_the_chat());
+        for &key in presses {
+            world.gesture(|app| app.click(Target::key(key)));
+        }
+        the_chats_turn(&mut world, false);
+        assert_eq!(shown_agents(&world), ["next"], "{presses:?}");
     }
 }
 
@@ -820,11 +839,11 @@ fn a_command_that_opens_attns_menu_is_refused_out_of_view() {
         assert_eq!(focus(&world).as_deref(), Some(COMPOSER), "{command}");
 
         unfold(&mut world, "module-tile", 3);
-        let refused = match command.contains("pr.newSession") {
-            true => the_persons(command),
-            false => OUT_OF_VIEW.to_owned(),
-        };
-        assert_eq!(says(&world, "far.said"), Some(refused), "{command}");
+        assert_eq!(
+            says(&world, "far.said").as_deref(),
+            Some(OUT_OF_VIEW),
+            "{command}"
+        );
         world.gesture(|app| app.click(Target::key("far.opens")));
         world.settle();
         let bounds = world.screen().bounds(Target::key(menu));

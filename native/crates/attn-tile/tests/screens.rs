@@ -3484,12 +3484,7 @@ fn draw_asks(window: &mut Window) {
         world.scripts.draw_asks(attn_tile::AsksOf {
             draw: |world: &World, part| {
                 let said = world.asks.get(part.ask)?;
-                Some(
-                    rune::text(said.clone())
-                        .label(said.clone())
-                        .key(part.key)
-                        .into(),
-                )
+                Some(rune::text(said.clone()).label(said.clone()).key(part.key))
             },
             reads: |world| {
                 use std::hash::{DefaultHasher, Hash, Hasher};

@@ -15,7 +15,6 @@ use crate::by::By;
 use crate::cards::{CardShown, PartAt, Parts, PartsOf};
 use crate::controls::Controls;
 use crate::doors::{self, Done, Doors, Failure, Popover, SharedDoors};
-use crate::drawn_by::{DrawnBy, HostDrawn};
 use crate::fences::{self, Account, entered};
 use crate::fields::{Fields, FieldsOf, Paste, PastesOf};
 use crate::give_way::GivesWay;
@@ -796,7 +795,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let mount_screen = tile.screen.clone();
         let frame = col()
             .key(format!("tile.{}.script", tile.name.borrow()))
-            .data(DrawnBy::Script)
             .w_full()
             .grow(1.0)
             .min_h(0.0);
@@ -2016,7 +2014,7 @@ fn card<S: 'static, K>(tile: &Tile<K>, title: &str, said: &str, again: &str, dar
     )
     .action(button.build(&t))
     .build(&t);
-    HostDrawn::from(Reader::new().push(notice).bare(&t)).into_el()
+    Reader::new().push(notice).bare(&t)
 }
 
 /// Whether the element under a point is one a tile drags, so a host's own scrolling leaves it be.
