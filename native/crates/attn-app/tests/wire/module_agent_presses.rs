@@ -344,3 +344,45 @@ fn an_agents_press_opens_and_moves_things_in_the_window() {
         said(&world)
     );
 }
+
+const ASKS_FOR_THE_KEYBOARD: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local heard = ""
+return {
+	render = function()
+		return ui.keys({ key = "takes.keys", keys = { { "f", "Write" }, { "g", "After" } }, onKey = function(e)
+			heard ..= e.name
+			if e.name == "f" then attn.focus("takes.note") end
+		end }, { ui.col({ grow = 1, minH = 0 }, {
+			ui.text("heard " .. heard, {}),
+			ui.field({ key = "takes.note", label = "Note" }),
+		}) })
+	end,
+}
+"#;
+
+#[test]
+fn an_agents_press_leaves_the_keyboard_in_the_terminal_the_person_types_in() {
+    let mut state = drawing_state(None);
+    let desktop = &mut state.desktops.as_mut().unwrap()[0];
+    desktop.active_pane_id = "p0".into();
+    desktop.panes[0].runtime_id = "r-p0".into();
+    let mut world = drawn_by(ASKS_FOR_THE_KEYBOARD, state);
+    let typed = |world: &mut World, when: &str| {
+        let before = world.daemon.sent_of("pty_input").len();
+        world.gesture(|app| app.type_text("x"));
+        world.settle();
+        let typed = world.daemon.sent_of("pty_input").len() - before;
+        assert_eq!(typed, 1, "{when}");
+    };
+    typed(&mut world, "before the agent");
+    for key in ["f", "g"] {
+        assert_eq!(agent_presses_keys(&mut world, &[key]), json!([]), "{key}");
+        world.settle();
+        typed(&mut world, key);
+    }
+    assert!(said(&world).contains("heard fg"), "{}", said(&world));
+    agent_presses_part(&mut world, "note", Target::role("text-input").name("Note"));
+    typed(&mut world, "after the agent's press on the field");
+}

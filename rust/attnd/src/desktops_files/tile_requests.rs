@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use attn_foundation::command::{
     CODE_APP_UNAVAILABLE, CODE_BAD_CAPTURE, CODE_NOT_SHOWN, CODE_REFUSED, CODE_UNKNOWN_KEY,
-    CODE_WRITE_FAILED, HandlerError, Refusal, TilePressArgs, refuse, usage,
+    CODE_WRITE_FAILED, Caller, HandlerError, Refusal, TilePressArgs, refuse, usage,
 };
 use attn_protocol::{
     TileDrag, TilePoint, TileRequestMessage, TileResultMessage, TileShotWriteMessage,
@@ -181,6 +181,13 @@ impl Daemon {
         let asking = tiles.ask(app, TILE_TIMEOUT, send, unavailable, timed_out);
         let answered = asking.await;
         answered.map_err(|reason| refuse(CODE_APP_UNAVAILABLE, reason))
+    }
+
+    /// The agent that presses, as what its press submits names it, or none outside a session.
+    pub async fn presser(&self, caller: &Caller) -> Option<String> {
+        let session = Some(&caller.session[..]).filter(|session| !session.is_empty())?;
+        let name = self.launch_requester(session, session).await;
+        Some(format!("Agent {name}"))
     }
 
     /// Asks each window of the profile about each of the tiles until one draws it. The tiles are those that show the target.

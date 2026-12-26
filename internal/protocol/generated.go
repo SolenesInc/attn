@@ -20914,6 +20914,9 @@ type SurfaceActionMessage struct {
 	// Action corresponds to the JSON schema field "action".
 	Action string `json:"action"`
 
+	// Agent corresponds to the JSON schema field "agent".
+	Agent *string `json:"agent,omitempty,omitzero"`
+
 	// Args corresponds to the JSON schema field "args".
 	Args RecordUnknown `json:"args,omitempty,omitzero"`
 
@@ -21944,6 +21947,9 @@ const TileRefusalWindowHidden TileRefusal = "window_hidden"
 type TileRequestMessage struct {
 	// Action corresponds to the JSON schema field "action".
 	Action TileAction `json:"action"`
+
+	// Agent corresponds to the JSON schema field "agent".
+	Agent *string `json:"agent,omitempty,omitzero"`
 
 	// At corresponds to the JSON schema field "at".
 	At *TilePoint `json:"at,omitempty,omitzero"`

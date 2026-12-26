@@ -1,2 +1,2 @@
-The user submitted {{title}} ({{surface}}):
+{{sender}} submitted {{title}} ({{surface}}):
 {{summary}}

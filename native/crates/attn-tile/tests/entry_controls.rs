@@ -798,3 +798,68 @@ fn a_step_not_shown_opens_nothing_in_a_row_or_around_a_list() {
     click(&mut window, &part_key("s", "whole.back"));
     assert_eq!(popovers(&mut window), (0, 0, 0));
 }
+
+const FOCUSES_A_ROW: &str = r#"
+local attn = require("@attn/attn")
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local heard = ""
+
+local items = store.list("items", {
+	order = function(it) return { it.section, it.id } end,
+	row = function(it)
+		return ui.keys({ key = "keys-" .. it.id, keys = { { "x", "Mark" } }, onKey = function() heard ..= " " .. it.id end }, {
+			ui.field({ key = "field-" .. it.id, label = it.id }),
+		})
+	end,
+})
+
+return {
+	render = function()
+		return ui.keys({ key = "outer", keys = { { "f", "Go to b" } }, onKey = function() attn.focus("field-b") end }, {
+			ui.col({ grow = 1, minH = 0 }, {
+				ui.text("heard" .. heard, {}),
+				ui.field({ key = "persons", label = "persons" }),
+				ui.list({ key = "entries", from = items, rowHeight = 40 }),
+			}),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn an_agents_key_reaches_the_row_that_its_last_one_asked_the_keyboard_for() {
+    let mut window = Window::screens(&[("s", FOCUSES_A_ROW)], (600.0, 400.0), |world| {
+        world
+            .scripts
+            .keep_fields(|world| world.scripts.fields_mut());
+        world
+            .scripts
+            .apply(vec![item("a", "one", 1, false), item("b", "one", 2, false)]);
+    });
+    window.frames(2);
+    window.frames_until_placed();
+    window.frames(2);
+    click(&mut window, &part_key("s", "persons.input"));
+    let agent_gives = |window: &mut Window, key: &str| {
+        let mut taken = false;
+        window.update_tx(|world, tx| {
+            let _tag = rune::input_tag::scope(Some("agent's".into()));
+            let ev = KeyEvent {
+                key: Key::Text(key.into()),
+                mods: Mods::default(),
+            };
+            let keys = world.scripts.agents_keys(&"s".to_owned(), tx);
+            taken = keys.iter().any(|keys| keys.press(world, &ev, tx));
+        });
+        window.frames(2);
+        taken
+    };
+    assert!(!agent_gives(&mut window, "x"), "no row hears it yet");
+    assert!(agent_gives(&mut window, "f"));
+    assert!(agent_gives(&mut window, "x"));
+    assert_eq!(heard(&window), "b");
+    press(&mut window, Key::Text("x".into()));
+    assert_eq!(text_in(&window, "persons"), "x");
+    assert_eq!(heard(&window), "b", "the person's key stays in their field");
+}

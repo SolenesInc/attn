@@ -1773,6 +1773,45 @@ fn steps_walks_items_with_press_surface_key_and_submits_verdicts_and_values() {
 }
 
 #[test]
+fn an_agents_key_in_a_surface_leaves_the_keyboard_in_the_field_the_person_types_in() {
+    let _turn = pointer();
+    let mut window = boards(&["left", "right"]);
+    let marks = map(&[("keys", map(&[("x", Data::from("mark"))]))]);
+    let mut nodes = vec![
+        node("review", "steps", "", "a", map(&[])),
+        node("item", "col", "review", "a", map(&[])),
+        node("note", "field", "item", "a", map(&[])),
+        node("marks", "col", "", "b", marks),
+        text("marked", "marks", "a", "Mark me"),
+    ];
+    nodes.extend(clearing_form());
+    apply(&mut window, nodes);
+    press_at(&mut window, "right/kanban.board/entry");
+
+    for key in ["e", "x", "x"] {
+        window.update_tx(|world, tx| {
+            let _tag = rune::input_tag::scope(Some("agent's".into()));
+            let ev = KeyEvent {
+                key: Key::Text(key.into()),
+                mods: Mods::default(),
+            };
+            assert!((world.scripts).press_surface_key(&"left".to_owned(), &ev, tx));
+        });
+        window.frames(2);
+        if key == "x" {
+            let marked = the_only_call(&mut window);
+            assert_eq!(marked.command, "mark");
+            answer(&mut window, marked, attn_tile::Outcome::ok);
+        }
+        type_text(&mut window, key);
+    }
+    assert_eq!(
+        drawn_field(&window, "right", "entry"),
+        ("exx".to_owned(), true)
+    );
+}
+
+#[test]
 fn steps_stay_with_the_item_the_person_sees_when_the_program_adds_one_before_it() {
     let _turn = pointer();
     let mut window = boards(&["board"]);

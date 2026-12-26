@@ -156,12 +156,15 @@ impl SurfaceStream {
         run_id: &str,
         command: &str,
         args: &Value,
+        agent: Option<&str>,
     ) -> CallOutcome {
         #[derive(Serialize)]
         struct Call<'a> {
             call: &'a str,
             command: &'a str,
             args: Decoded<'a>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            agent: Option<&'a str>,
         }
         let ended = || CallOutcome::new(UNKNOWN, "the script stream ended");
         let (answer, answered) = oneshot::channel();
@@ -177,6 +180,7 @@ impl SurfaceStream {
             call: run_id,
             command,
             args,
+            agent,
         };
         if let Err(err) = self.say(&call).await {
             self.state.lock().calls.remove(run_id);

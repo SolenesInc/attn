@@ -592,6 +592,7 @@ func (d *Daemon) deliverSurfaceAnswers(s *sessionSurface, action, nodeID string,
 	}
 	summary := formatSurfaceAnswers(recorded)
 	text := prompts.RenderText("surface", "answers-sent", prompts.Values{
+		"sender":  "The user",
 		"title":   strconv.Quote(title),
 		"surface": id,
 		"summary": summary,

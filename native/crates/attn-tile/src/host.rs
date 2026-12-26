@@ -352,6 +352,16 @@ impl<K> Tile<K> {
         in_entries.chain(&doors.keys).cloned().collect()
     }
 
+    /// The `ui.keys` that can hear an agent's key: those of the row or the head with the part that
+    /// its last input asked the keyboard for, then those that hear the person's.
+    fn agents_keys(&self, tx: &Tx) -> Vec<TileKeys> {
+        let doors = self.doors.borrow();
+        let asked = (doors.agents_part.iter())
+            .flat_map(|part| (doors.standing.values()).filter(|controls| controls.hold(part)))
+            .flat_map(|controls| controls.keys.iter().cloned());
+        asked.chain(self.keys(tx)).collect()
+    }
+
     /// The `ui.field`s drawn now.
     fn fields(&self) -> Vec<FieldEscape> {
         let doors = self.doors.borrow();
@@ -1578,6 +1588,14 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .unwrap_or_default()
     }
 
+    /// The same for a key that an agent gives the tile, which never has the keyboard itself.
+    pub fn agents_keys(&self, key: &K, tx: &Tx) -> Vec<TileKeys> {
+        (self.tiles.borrow().get(key))
+            .filter(|tile| tile.running())
+            .map(|tile| tile.agents_keys(tx))
+            .unwrap_or_default()
+    }
+
     /// Whether any `ui.keys` that the tile at `key` draws hears text, while its script runs.
     pub fn hears_text(&self, key: &K) -> bool {
         (self.tiles.borrow().get(key))
@@ -2109,11 +2127,15 @@ pub(crate) fn flush_doors_focus(doors: &SharedDoors, screen: &Screen, tx: &mut T
         let mut d = doors.borrow_mut();
         (d.focus.take(), d.name.clone(), d.reveal.take())
     };
-    let focused = if let Some((key, ring)) = asked.filter(|_| !doors.borrow().unseen) {
-        let on_a_row = screen.cursor_into(&key);
-        let target = screen.drawn_key(key);
-        tx.focus_when_shown(target, ring || on_a_row);
-        true
+    let focused = if let Some(ask) = asked.filter(|ask| ask.agents || !doors.borrow().unseen) {
+        let on_a_row = screen.cursor_into(&ask.key);
+        let target = screen.drawn_key(ask.key);
+        if ask.agents {
+            doors.borrow_mut().agents_part = Some(target);
+        } else {
+            tx.focus_when_shown(target, ask.ring || on_a_row);
+        }
+        !ask.agents
     } else {
         false
     };

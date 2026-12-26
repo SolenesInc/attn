@@ -39,6 +39,14 @@ pub(crate) struct Controls {
     pub(crate) overlays: Rc<[Overlay]>,
 }
 
+impl Controls {
+    /// Whether the part drawn under `key` is one of its fields or `ui.keys`.
+    pub(crate) fn hold(&self, key: &str) -> bool {
+        self.keys.iter().any(|keys| &*keys.at == key)
+            || self.escapes.iter().any(|field| &*field.at == key)
+    }
+}
+
 /// `drawn`, what `entry` built and the list draws under the key `drawn_as`, with its controls
 /// standing in `doors` while it is mounted. An entry built again where it stands mounts nothing, so
 /// its controls take the place of the ones before at once.

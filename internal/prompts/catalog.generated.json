@@ -11434,17 +11434,28 @@
     },
     {
       "id": "surface",
-      "description": "Session surfaces: trees of UI nodes an agent opens for one task, and the answers the user submits back.",
+      "description": "Session surfaces: trees of UI nodes an agent opens for one task, and the answers submitted back.",
       "events": [
         {
           "id": "answers-sent",
           "delivery": "inbox_content",
-          "description": "The user submitted a form or steps surface owned by a session, typed into the session's inbox.",
+          "description": "The user, or an agent's press, submitted a form or steps surface owned by a session, typed into the session's inbox.",
           "body": {
             "kind": "text",
             "id": "surface.answers-sent",
             "source": "content/surface/answers-sent.md",
             "bindings": [
+              {
+                "name": "sender",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "sender",
+                    "kind": "text",
+                    "description": "The user, or the agent whose press submitted it, such as Agent Fix the build."
+                  }
+                }
+              },
               {
                 "name": "title",
                 "node": {
@@ -11474,7 +11485,7 @@
                   "field": {
                     "name": "summary",
                     "kind": "text",
-                    "description": "The values and item verdicts the user submitted, formatted for the agent."
+                    "description": "The submitted values and item verdicts, formatted for the agent."
                   }
                 }
               }
@@ -13207,5 +13218,5 @@
       ]
     }
   ],
-  "definitions_hash": "1185eec55b7f9ae80c879f09ea9d07c04b25742cc6003cad0b6335bb60d03ee0"
+  "definitions_hash": "9988e826a5c427b357c34d0c567fd07d6dabc1246942e11db0a8230c67c57a80"
 }
