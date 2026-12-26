@@ -263,10 +263,14 @@ func TestGardenPushUnchangedDuringAProfileSwitchDoesNotLeakTheProfileLeft(t *tes
 	})
 
 	switched := w.PauseAt(pausepoint.ProfileActionRan)
-	beforeNote := len(app.Log())
 	request := uuid.NewString()
 	app.Send(protocol.ProfileSelectMessage{Cmd: protocol.CmdProfileSelect, RequestID: request, ProfileID: side.ID})
 	switched.Await()
+	setSetting(t, otherOnHome, "theme", "light")
+	testworld.Await(app, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+		return m.Settings["theme"] == "light"
+	})
+	sinceSelected := len(app.Log())
 
 	beforeOther := len(otherOnHome.Log())
 	if _, err := home.SeedNote("", homeSeed, "note during profile switch", "", false, nil); err != nil {
@@ -280,7 +284,7 @@ func TestGardenPushUnchangedDuringAProfileSwitchDoesNotLeakTheProfileLeft(t *tes
 	testworld.Await(app, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool { return m.RequestID == request })
 	testworld.Await(app, protocol.EventGardenSeedsUpdated, func(m protocol.GardenSeedsUpdatedMessage) bool { return m.ProfileID == side.ID })
 
-	for _, raw := range app.Log()[beforeNote:] {
+	for _, raw := range app.Log()[sinceSelected:] {
 		var changed protocol.GardenSeedsChangedMessage
 		if json.Unmarshal(raw, &changed) != nil || changed.Event != protocol.EventGardenSeedsChanged {
 			continue
