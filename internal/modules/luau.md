@@ -37,7 +37,7 @@ return {
 - `order(item, read, key)` returns a comparison tuple starting with the section name, or `nil` to omit the item. Wrap a part in `store.desc(value)` for reverse order.
 - `read.value(...parts)` subscribes to that exact path; read the narrowest value needed. The `read` passed to `order` and `row` reads that list's owner; call `store.read` or `store.of(other).read` for another owner. Items and `read` results are read-only.
 - `ui.list` scrolls on its own, so keep it the last child of a column with `grow = 1, minH = 0`. Pass `scrollY = false` to share scroll with an enclosing `ui.col({ scrollY = true })`.
-- Draw `ui.field`, `ui.keys`, `ui.popover`, and `ui.menu` from `render` (anchored to a row part by key when needed), never inside `row` or `head`, because cached rows drop those parts on redraw.
+- `row` and `head` may draw `ui.field`, `ui.keys`, `ui.menu` and `ui.popover`, as in [Controls in a row](#controls-in-a-row). Draw `ui.nameCard` from `render` only.
 - Use `attn.size()` for layout size (treat `0, 0` before first layout as wide). Per-frame motion uses `attn.everyFrame(true)` with exported `frame(dt)`: return `true` only when parts must rebuild (`nil` or `false` updates canvases and `ui.live` values without rebuilding parts). `task.wait(seconds)` and `task.delay(seconds, fn)` are for waiting.
 - `attn.run(command, args)` and a write to home data (`store.put(...parts, value)`, `store.remove(...parts)`) run only from a user act (press, key/text, submit, paste, menu pick, drop, link press, or `action` call — not `frame`, `reappear`, hover, `onFocus`, drag move, or scroll) and return `{ outcome, result, reason, run }`. The module's own commands with `effect = "read"` also run with no such act: from a scroll, a hover, a timer, or a task (in `frame` and `reappear`, wrap it in `task.spawn`), but never while a screen draws or orders a list. A handler may run at most one command or home write first; after it answers, only `store.put`, `store.remove` and reads may run (sequentially). Writes to window and machine data answer at once from any handler, timer, or `frame`, outside that limit.
 - Bind `Escape` in a screen only while it has somewhere to go back to (such as closing a detail view), so `Escape` still lets the user leave the tile.
@@ -46,6 +46,26 @@ return {
 - Each tile keeps its own `attn.subject()` for life, along with separate field drafts and list cursors.
 - In a sidebar screen, put the main agent list first: ⌘↓ / ⌘↑ walk it. A sidebar screen draws inside attn's sidebar frame (with its resize edge) in the attention queue flow only, and keeps its state across flow switches and daemon reconnects.
 - attn calls a screen's `action(id)` for the attn actions that act on what the screen's place shows, whether run from their keys or `attn.run`. The sidebar hands over `sidebar.agentList` while a screen draws it; no other place has any. Without `action`, that opens the Agents palette.
+
+## Controls in a row
+
+A row's controls work while the row is in view, and its shortcuts run before those of a `ui.keys` around the list. Put the item's key in each control's key, because a screen's parts share one set of keys. attn runs `row` again only when the item, its selection or a value it read changes, so keep which menu is open in data the row reads (here `[data.open]` with `in = "window"`), not in a local variable:
+
+```luau
+local tasks = store.list("tasks", {
+	order = function(task, read, key) return { "all", key } end,
+	row = function(task, read, at)
+		local id = at.key
+		local function remove() store.remove("tasks", id) end
+		return ui.keys({ key = "row-" .. id, keys = { { "x", "Remove" } }, onKey = remove }, {
+			ui.field({ key = "note-" .. id, label = "Note on " .. task.title, onSubmit = function(e) store.put("notes", id, e.text) end }),
+			ui.button({ key = "more-" .. id, label = "More", onPress = function() store.put("open", id) end }),
+			ui.menu({ key = "menu-" .. id, anchor = "more-" .. id, open = read.value("open") == id, label = task.title,
+				items = { { key = "remove", label = "Remove" } }, onPick = remove, onDismiss = function() store.remove("open") end }),
+		})
+	end,
+})
+```
 
 ## Draw with @rune/ui
 

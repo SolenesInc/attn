@@ -634,3 +634,72 @@ fn a_hovered_card_goes_at_escape_before_the_field_lets_go_and_as_the_screen_open
     assert!(world.screen().find(Target::key("mine.menu")).is_some());
     assert!(!card(&world), "the card goes under the screen's menu");
 }
+
+const CONTROLS_IN_ROWS: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local attn = require("@attn/attn")
+local said, outer = "", ""
+local agents = store.of("attn").list("sessions", {
+	order = function(s) return { "all", s.id } end,
+	row = function(s)
+		return ui.row({ w = "full", h = 40 }, {
+			ui.field({ key = "rows.field", label = "Note", keys = { { "Escape", "Revert" }, { "Down", "Keys" } }, onKey = function(e)
+				if e.name == "Down" then attn.focus("rows.keys") else said ..= "[field]" end
+			end }),
+			ui.keys({ key = "rows.keys", keys = { { "Escape", "Back" } }, onKey = function() said ..= "[row]" end,
+				onText = function(e) said ..= e.text end }, { ui.text(s.id, {}) }),
+		})
+	end,
+})
+return {
+	render = function()
+		return ui.keys({ key = "rows.outer", keys = { { "Escape", "Close" } }, onKey = function() outer ..= "[outer]" end,
+			onText = function(e) outer ..= e.text end }, {
+			ui.col({ grow = 1, minH = 0 }, {
+				ui.text("row: " .. said, { key = "rows.said" }),
+				ui.text("outer: " .. outer, { key = "rows.outer-said" }),
+				ui.list({ key = "rows.list", from = agents, rowHeight = 40 }),
+			}),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn a_rows_field_and_keys_hear_escape_and_text_before_the_keys_around_the_list_after_a_redraw() {
+    let mut world = in_a_tile_beside_an_agent(module("rows", CONTROLS_IN_ROWS));
+    world.settle_until("the row draws its field", |world| {
+        text_input(world, "rows.field").is_some()
+    });
+    press(&mut world, Action::TerminalFocusRight);
+    world.gesture(|app| app.type_text("a"));
+    world.settle();
+    assert_eq!(
+        says(&world, "rows.outer-said").as_deref(),
+        Some("outer: a"),
+        "the row's keys hear nothing while the keyboard is outside them"
+    );
+
+    world.gesture(|app| app.click(Target::key("rows.field")));
+    world.gesture(|app| app.type_text("hi"));
+    world.gesture(|app| app.press("escape"));
+    world.gesture(|app| app.press("escape"));
+    world.settle();
+    let row = |world: &World| says(world, "rows.said");
+    assert_eq!(row(&world).as_deref(), Some("row: [field][field]"));
+    assert!(focused_in(&world, "rows.field"));
+    let field = text_input(&world, "rows.field").and_then(|field| field.value);
+    assert_eq!(field.as_deref(), Some("hi"));
+
+    world.gesture(|app| app.press("down"));
+    world.gesture(|app| app.type_text("b"));
+    world.clipboard.set_text("cd");
+    world.gesture(|app| app.press("mod+v"));
+    world.gesture(|app| app.press("escape"));
+    world.settle();
+    assert_eq!(row(&world).as_deref(), Some("row: [field][field]bcd[row]"));
+    assert_eq!(says(&world, "rows.outer-said").as_deref(), Some("outer: a"));
+    world.settle();
+    assert!(world.runtime_is_at_rest());
+}

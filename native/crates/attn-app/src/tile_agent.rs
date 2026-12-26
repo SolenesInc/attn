@@ -621,7 +621,7 @@ fn give_key(state: &mut State, place: &TileKey, name: &str, tx: &mut Tx) -> bool
     if state.scripts.press_surface_key(place, &ev, tx) {
         return true;
     }
-    let script = state.scripts.keys(place);
+    let script = state.scripts.keys(place, tx);
     script.iter().any(|keys| keys.press(state, &ev, tx))
 }
 

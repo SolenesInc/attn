@@ -12,6 +12,7 @@ use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 
 use crate::asks::{AsksAt, AsksOf};
 use crate::cards::{CardShown, PartAt, Parts, PartsOf};
+use crate::controls::Controls;
 use crate::doors::{self, Done, Doors, Failure, Popover, SharedDoors};
 use crate::drawn_by::{DrawnBy, HostDrawn};
 use crate::fences::{self, Account};
@@ -19,7 +20,7 @@ use crate::fields::{Fields, FieldsOf, Paste, PastesOf};
 use crate::give_way::GivesWay;
 use crate::kinds;
 use crate::local::{Kept, Saved};
-use crate::nodes::{self, Dragged};
+use crate::nodes::{self, Dragged, FieldEscape, TileKeys};
 use crate::pictures::{Drawn, Pictures};
 use crate::places::{self, PlacesOf};
 use crate::screen::{self, LookAt, Screen, Shared};
@@ -335,6 +336,23 @@ impl<K> Tile<K> {
         matches!(*self.life.borrow(), Life::Running)
     }
 
+    /// The `ui.keys` that can hear a key with the keyboard where `tx` says, innermost first: those
+    /// of a row or a head with the keyboard inside them, then the render's own.
+    fn keys(&self, tx: &Tx) -> Vec<TileKeys> {
+        let doors = self.doors.borrow();
+        let in_entries = (doors.standing.values())
+            .flat_map(|controls| controls.keys.iter())
+            .filter(|keys| tx.focus_within(&keys.at));
+        in_entries.chain(&doors.keys).cloned().collect()
+    }
+
+    /// The `ui.field`s drawn now.
+    fn fields(&self) -> Vec<FieldEscape> {
+        let doors = self.doors.borrow();
+        let in_entries = (doors.standing.values()).flat_map(|controls| controls.escapes.iter());
+        doors.field_keys.iter().chain(in_entries).cloned().collect()
+    }
+
     /// The asks its last build named, none once it no longer runs.
     fn asks_named(&self) -> BTreeSet<String> {
         match self.running() {
@@ -558,22 +576,32 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let Some(tile) = tiles.get(key).filter(|tile| tile.running()) else {
             return Vec::new();
         };
+        let place = |popover| match popover {
+            Popover::Opened { anchor, beside } => beside(tile.screen.drawn_key(anchor)),
+            Popover::Placed(layers) => layers,
+        };
         let opened = std::mem::take(&mut tile.doors.borrow_mut().popovers);
-        let placed: Vec<El> = (opened.into_iter())
-            .flat_map(|popover| match popover {
-                Popover::Opened { anchor, beside } => beside(tile.screen.drawn_key(anchor)),
-                Popover::Placed(layer) => vec![layer],
-            })
-            .collect();
-        tile.doors.borrow_mut().popovers = placed.iter().cloned().map(Popover::Placed).collect();
+        let mut placed: Vec<El> = opened.into_iter().flat_map(place).collect();
+        tile.doors.borrow_mut().popovers = match placed.is_empty() {
+            true => Vec::new(),
+            false => vec![Popover::Placed(placed.clone())],
+        };
+        let standing: Vec<Controls> = tile.doors.borrow().standing.values().cloned().collect();
+        for overlay in standing
+            .iter()
+            .flat_map(|controls| controls.overlays.iter())
+        {
+            let layers = place(overlay.popover.replace(Popover::Placed(Vec::new())));
+            placed.extend(layers.iter().cloned());
+            overlay.popover.replace(Popover::Placed(layers));
+        }
         placed
     }
 
-    /// The screens that opened a menu, or a popover that holds the keyboard, in their last render,
-    /// in view or not.
+    /// The screens that hold open a menu, or a popover that holds the keyboard, in view or not.
     pub fn with_modals(&self) -> Vec<K> {
         (self.tiles.borrow().iter())
-            .filter(|(_, tile)| tile.running() && tile.doors.borrow().modal)
+            .filter(|(_, tile)| tile.running() && tile.doors.borrow().has_modal())
             .map(|(key, _)| key.clone())
             .collect()
     }
@@ -584,10 +612,10 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         (self.tiles.borrow().get(key)).is_some_and(|tile| tile.doors.borrow().on_a_control(tx))
     }
 
-    /// The screens that opened a popover in their last render, in view or not.
+    /// The screens that hold a popover open, in view or not.
     pub fn with_popovers(&self) -> Vec<K> {
         (self.tiles.borrow().iter())
-            .filter(|(_, tile)| tile.running() && !tile.doors.borrow().popovers.is_empty())
+            .filter(|(_, tile)| tile.running() && tile.doors.borrow().has_popover())
             .map(|(key, _)| key.clone())
             .collect()
     }
@@ -1432,19 +1460,31 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         if tile.screen.disarm() {
             return nodes::Escape::Disarmed;
         }
-        let doors = tile.doors.borrow();
         let name = tile.name.borrow();
-        nodes::escape(&doors.field_keys, &doors.keys, tx, |field| {
+        nodes::escape(&tile.fields(), &tile.keys(tx), tx, |field| {
             self.fields.is_empty(&name, field)
         })
     }
 
-    /// The `ui.keys` that the tile at `key` drew last, while its script runs.
-    pub fn keys(&self, key: &K) -> Vec<nodes::TileKeys> {
+    /// The `ui.keys` that the tile at `key` drew and that can hear a key, while its script runs:
+    /// each after those inside it. Those of a list's row or head hear one only with the keyboard
+    /// inside them.
+    pub fn keys(&self, key: &K, tx: &Tx) -> Vec<TileKeys> {
         (self.tiles.borrow().get(key))
             .filter(|tile| tile.running())
-            .map(|tile| tile.doors.borrow().keys.clone())
+            .map(|tile| tile.keys(tx))
             .unwrap_or_default()
+    }
+
+    /// Whether any `ui.keys` that the tile at `key` draws hears text, while its script runs.
+    pub fn hears_text(&self, key: &K) -> bool {
+        (self.tiles.borrow().get(key))
+            .filter(|tile| tile.running())
+            .is_some_and(|tile| {
+                let doors = tile.doors.borrow();
+                let in_entries = (doors.standing.values()).flat_map(|c| c.keys.iter());
+                in_entries.chain(&doors.keys).any(TileKeys::hear_text)
+            })
     }
 
     /// What the script running at `key` raised and [`Scripts::reports`] says: none while it runs
@@ -1936,7 +1976,7 @@ pub(crate) fn flush_doors_focus(doors: &SharedDoors, screen: &Screen, tx: &mut T
     };
     let focused = if let Some((key, ring)) = asked.filter(|_| !doors.borrow().unseen) {
         let on_a_row = screen.cursor_into(&key);
-        let target = doors.borrow().root_drawn_as(&key).unwrap_or(key);
+        let target = screen.drawn_key(key);
         tx.focus_when_shown(target, ring || on_a_row);
         true
     } else {

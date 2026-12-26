@@ -102,7 +102,10 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
         }
         grid = grid.child(cells);
     }
-    grid
+    let opened = shown
+        .iter()
+        .flat_map(|(key, ..)| world.scripts.popovers(key));
+    grid.children(opened)
 }
 
 fn poll(world: &mut World, now: f64, tx: &mut Tx) -> bool {
