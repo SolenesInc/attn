@@ -6,6 +6,13 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-26]
+
+### Changed
+- **A module's screen opens a file on an outpost at once, without waiting for a
+  copy.** `attn open` on an outpost and an app away from the home now use the
+  opener you chose, too.
+
 ## [2026-12-25]
 
 ### Changed

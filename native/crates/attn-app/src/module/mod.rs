@@ -578,12 +578,6 @@ fn tile_screen(facts: &Facts, params: &str) -> Result<Screen, String> {
     screen(facts, &named).ok_or_else(|| format!("No module screen {named} in this profile"))
 }
 
-pub(crate) fn file_params(opener: &str, path: &str) -> String {
-    let (module, screen) = opener.split_once('/').unwrap_or((opener, ""));
-    serde_json::json!({ "module": module, "screen": screen, "subject": { "path": path } })
-        .to_string()
-}
-
 /// What the tile with `params` was opened for, when it was opened for something.
 fn tile_subject(params: &str) -> Option<serde_json::Value> {
     let mut named: serde_json::Value = serde_json::from_str(params).ok()?;

@@ -377,6 +377,8 @@ impl Daemon {
             );
             return Err(refuse(codes::NOT_RUNNING, message).into());
         }
+        let tile = self.run_tile(ctx, profile, module, call.tile.as_ref());
+        let tile = tile.await?;
         if run.is_recorded() {
             let started = ModuleCommandRun {
                 profile_id: profile.clone(),
@@ -411,7 +413,7 @@ impl Daemon {
             run: run_id,
             command: name,
             args: raw(&args),
-            tile: self.run_tile(profile, module, call.tile.as_ref()).await,
+            tile,
         };
         let process = run.state.lock().process.clone();
         let Some(process) = process else {
@@ -427,18 +429,36 @@ impl Daemon {
     }
 
     async fn run_tile(
-        &self,
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
         profile: &str,
         module: &str,
         from: Option<&ModuleRunTile>,
-    ) -> Option<ProgramTile> {
-        let from = from?;
-        if let Some(subject) = &from.subject {
-            return Some(ProgramTile {
-                id: format!("{}/{}", from.desktop_id, from.tile_id),
-                subject: kept_json(&subject.to_string()),
-            });
-        }
+    ) -> Result<Option<ProgramTile>, HandlerError> {
+        let Some(from) = from else {
+            return Ok(None);
+        };
+        let subject = match &from.subject {
+            Some(subject) => Some(subject.to_string()),
+            None => self.subject_of_tile(profile, module, from).await,
+        };
+        let Some(subject) = subject else {
+            return Ok(None);
+        };
+        let subject = self.subject_for_program(ctx, profile, &subject).await?;
+        Ok(Some(ProgramTile {
+            id: format!("{}/{}", from.desktop_id, from.tile_id),
+            subject: kept_json(&subject),
+        }))
+    }
+
+    /// The subject that the module's tile keeps, empty for a tile without one. None when the module shows no such tile.
+    async fn subject_of_tile(
+        &self,
+        profile: &str,
+        module: &str,
+        from: &ModuleRunTile,
+    ) -> Option<String> {
         let store = self.store.for_profile(profile);
         let desktop = store.get_desktop(&from.desktop_id).await.ok()?;
         let mut leaves = tile_leaves(&desktop.tree).into_iter();
@@ -448,10 +468,7 @@ impl Daemon {
         if leaf.tile_kind != TILE_KIND_MODULE || shown.module != module {
             return None;
         }
-        Some(ProgramTile {
-            id: format!("{}/{}", from.desktop_id, leaf.tile_id),
-            subject: kept_json(shown.subject.text()),
-        })
+        Some(shown.subject.text().to_owned())
     }
 
     /// The version that the program started from, when it takes calls.

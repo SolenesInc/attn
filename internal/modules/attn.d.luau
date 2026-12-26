@@ -441,7 +441,7 @@ declare attn: {
 	-- What the screen's tile or chat card was opened for, kept for its life; nil without one. A file whose
 	-- type the screen's opens in module.toml names, as a lower-case extension, opens the screen for
 	-- { path }, the file's absolute path, unless the user chose another opener in Settings; needs
-	-- tile_calls_enabled.
+	-- tile_calls_enabled. Pass it on as it is, because attn knows where the file is.
 	subject: () -> any?,
 	drawing: () -> string, -- names this drawing of the screen, the same across versions; window data is shared by every drawing in the window, so put what is one drawing's own under it: store.put("filter", attn.drawing(), text)
 	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes

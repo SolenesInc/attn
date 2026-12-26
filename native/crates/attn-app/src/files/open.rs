@@ -225,7 +225,6 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
         None => address,
     };
     let text_at = file.leads_to.as_deref().unwrap_or(&place.path);
-    let at_home = String::new();
     let app_host = Machines::of(&state.facts).app_host().unwrap_or_default();
     let with = match with {
         With::Tile if state.readings.openers.tile(&file.name) == Some(EDITOR) => With::Editor,
@@ -257,22 +256,16 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
             say(state, from_copy, tx);
         }
         With::Tile => {
-            let host = place.host;
-            let show = move |state: &mut State, path: String, tx: &mut Tx| match state
-                .readings
-                .openers
-                .tile(&path)
-                .map(str::to_owned)
-            {
-                Some(opener) => {
-                    let file = ScreenFile { opener, host, path };
-                    place::show(state, Thing::ModuleScreen(file), from, tx);
-                    say(state, from_copy, tx);
-                    Ok(())
-                }
-                None => Err("the tile that opens it is gone".to_owned()),
+            let Some(opener) = state.readings.openers.tile(&file.name) else {
+                return;
             };
-            bring(state, address, file, at_home, show, tx)
+            let file = ScreenFile {
+                opener: opener.to_owned(),
+                host: place.host,
+                path: place.path,
+            };
+            place::show(state, Thing::ModuleScreen(file), from, tx);
+            say(state, from_copy, tx);
         }
         With::Editor => {
             let thing = Thing::Text {

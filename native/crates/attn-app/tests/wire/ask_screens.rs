@@ -273,7 +273,8 @@ fn a_table_on_another_machine_names_it_on_its_tab_and_moves_to_a_tile_of_the_des
     follow(&mut world, Shown::Ask, "cities.csv", 0);
     assert_eq!(notice(&world), None);
     assert_eq!(name(&world, "asks.panel.tab.0"), "cities.csv · box");
-    assert_eq!(row(&world), Some("/brought/cities.csv row 1".into()));
+    assert_eq!(row(&world), at_row(1));
+    assert!(world.daemon.sent_of("file_bring").is_empty());
 
     click(&mut world, "asks.panel.move");
     assert!(!has(&world, "asks.sheet"));
@@ -281,7 +282,7 @@ fn a_table_on_another_machine_names_it_on_its_tab_and_moves_to_a_tile_of_the_des
     assert_eq!(tiles.len(), 1);
     assert_eq!(tiles[0]["tile_kind"], "module");
     let params: Value = serde_json::from_str(tiles[0]["tile_params"].as_str().unwrap()).unwrap();
-    let subject = json!({"path": "/brought/cities.csv"});
+    let subject = json!({"path": "/far/cities.csv", "machine": "box"});
     assert_eq!(
         params,
         json!({"module": "tables", "screen": "grid", "subject": subject})

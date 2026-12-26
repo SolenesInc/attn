@@ -778,7 +778,7 @@ fn open_file(state: &mut State, tile: &TileKey, args: &Args, tx: &mut Tx) -> Res
         ));
     };
     let from = From::screen(state, tile);
-    crate::markdown::links::open_path(state, &path, from, tx);
+    crate::markdown::links::open_path(state, args.text("machine"), &path, from, tx);
     Ok(())
 }
 

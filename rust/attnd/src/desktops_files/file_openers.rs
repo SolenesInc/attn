@@ -3,10 +3,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use attn_documents::files::Viewer;
 use attn_documents::notebook;
 use attn_foundation::command::HandlerError;
 use attn_foundation::{filetypes, setting};
 use attn_garden::layouttree::{TILE_KIND_MODULE, TILE_KIND_NOTEBOOK};
+use attn_protocol::{FileAddress, PathAddress};
+use attn_rt::CancelCtx;
 use attn_rt::files::outside;
 use attn_rt::golang::{self, filepath, quote};
 use serde::Serialize;
@@ -110,6 +113,16 @@ fn validate_file_openers(value: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub fn file_on(host: &str, path: &str) -> FileAddress {
+    FileAddress {
+        path: Some(PathAddress {
+            host: Some(host.into()),
+            path: path.into(),
+        }),
+        ..FileAddress::default()
+    }
+}
+
 impl Daemon {
     async fn file_openers_of(&self, profile: &str) -> BTreeMap<String, FileOpeners> {
         if profile.is_empty() || !setting::parse_bool(&self.setting(&setting::TILE_CALLS_ENABLED)) {
@@ -173,9 +186,28 @@ impl Daemon {
         }
     }
 
+    /// The machine and the path that the app shows the file under. None when it cannot be read.
+    async fn place_on_outpost(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        profile: &str,
+        host: &str,
+        path: &str,
+    ) -> Option<(String, String)> {
+        let at = self.file_address(profile, file_on(host, path)).await.ok()?;
+        let by = Viewer {
+            profile_id: profile.into(),
+        };
+        let files = self.addressed_files().await;
+        let file = files.open(ctx, &by, &at).await.ok()?;
+        Some(files.place(&at, &*file)).filter(|(_, path)| !path.is_empty())
+    }
+
     /// Opens the file in the tile that the user or a module chose for its type. False when there is none, or no such file.
     pub(super) async fn open_in_chosen_tile(
-        &self,
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        host: &str,
         path: &str,
         caller: &str,
         profile: &str,
@@ -188,15 +220,24 @@ impl Daemon {
         if opener.is_empty() {
             return Ok(false);
         }
-        let named = path.clone();
-        if !outside(move |fs| fs.metadata(&named).is_ok_and(|info| info.is_file())).await {
-            return Ok(false);
-        }
+        let (host, path) = if host.is_empty() {
+            let named = path.clone();
+            if !outside(move |fs| fs.metadata(&named).is_ok_and(|info| info.is_file())).await {
+                return Ok(false);
+            }
+            (String::new(), path)
+        } else {
+            let found = self.place_on_outpost(ctx, &location.profile, host, &path);
+            match found.await {
+                Some(place) => place,
+                None => return Ok(false),
+            }
+        };
         let tile = AgentTile {
             session: location.session.clone(),
-            ..self.file_tile(&opener, &path)?
+            ..self.file_tile(&opener, &host, &path)?
         };
-        self.record_opened_file(&location, "", &path).await;
+        self.record_opened_file(&location, &host, &path).await;
         let _opening = self.desktops_files.opening_tiles.lock().await;
         let (desktop, tile) = self.open_agent_tile(location, &tile, false).await?;
         let desktop = desktop.id;
@@ -206,10 +247,10 @@ impl Daemon {
         Ok(true)
     }
 
-    fn file_tile(&self, opener: &str, path: &str) -> Result<AgentTile, HandlerError> {
+    fn file_tile(&self, opener: &str, host: &str, path: &str) -> Result<AgentTile, HandlerError> {
         if opener == TILE_KIND_NOTEBOOK {
             let shown = NotebookTile {
-                host: String::new(),
+                host: host.into(),
                 root: filepath::dir(path),
                 path: filepath::base(path).into(),
             };
@@ -221,7 +262,11 @@ impl Daemon {
             });
         }
         let (module, screen) = parse_module_screen(opener)?;
-        let requested = json!({"module": module, "screen": screen, "subject": {"path": path}});
+        let mut subject = json!({"path": path});
+        if !host.is_empty() {
+            subject["machine"] = host.into();
+        }
+        let requested = json!({"module": module, "screen": screen, "subject": subject});
         let params = self.module_tile_params(&requested.to_string())?;
         let hash = notebook::hash(params.as_bytes());
         Ok(AgentTile {
