@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: The PTY upgrade CI steps and testworld without ATTN_E2E_BIN still build and test the Go daemon",
+  "at": "2026-12-26T15:20:49.801Z",
+  "detail": "- Commit: 69a7bcbdd4c4275245beacd182427e0789bc1c25\n- Location: internal/testworld/binary.go:115-123, .github/workflows/pty-upgrade.yml:84-88\n- Severity: P1\n- Title: two PTY upgrade CI steps and plain go test still check the Go daemon\n- Trigger: pty-upgrade.yml's \"shared host output and resize order on the daemon wire\" and \"shared host stack tests on macOS\" run bare go test with ATTN_E2E_BIN unset (test-pty-upgrade.sh sets it only in its own subshell), so testworld builds ./cmd/attnd. So does any go test ./internal/daemon or ./cmd/attnd outside the test scripts.\n- Effect: the checks of how sessions survive an upgrade report on a daemon that no longer ships.\n- Fix: have testworld provide the Rust attnd through scripts/lib/rust-build-store.sh, or run those steps through test-go.sh.\n- Confirmed: reviewer and a fresh subagent; still on origin/main f27dd2dd46.\n"
+}
