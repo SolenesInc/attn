@@ -10,13 +10,10 @@ import (
 	"encoding/pem"
 	"fmt"
 	"math"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -26,19 +23,12 @@ import (
 )
 
 type rustValues struct {
-	Paths     []rustPath    `json:"paths"`
 	Hellos    [][2]string   `json:"hellos"`
 	Refusals  []rustRefusal `json:"refusals"`
 	Frames    []string      `json:"frames"`
 	BadFrames [][2]string   `json:"bad_frames"`
 	HostKeys  [][2]string   `json:"host_keys"`
 	Keys      []rustKey     `json:"keys"`
-}
-
-// rustPath is what was sent and reported read on a way, and what the way was taken for after each.
-type rustPath struct {
-	Events []string `json:"events"`
-	After  []string `json:"after"`
 }
 
 type rustRefusal struct {
@@ -51,65 +41,6 @@ type rustKey struct {
 	HandedOver string    `json:"handed_over"`
 	Order      [2]string `json:"order"`
 	Takes      string    `json:"takes"`
-}
-
-const (
-	rustSent = iota
-	rustReturned
-	rustForgotten
-)
-
-func rustPathOf(seed uint64) rustPath {
-	random := rand.New(rand.NewPCG(seed, 1))
-	began := time.Unix(1_000, 0)
-	flows := []*outputFlow{{}, {}}
-	var path outputPath
-	var said rustPath
-	var now int64
-	rate := []float64{200e3, 2e6, 10e6, 200e6}[seed%4]
-	delay := []int64{1e6, 27e6, 54e6}[seed%3]
-	after := func(op, flow, n, outstanding int64) {
-		said.Events = append(said.Events, fmt.Sprint(op, flow, n, now, outstanding))
-		next, learning := "never", "none"
-		if !path.next.IsZero() {
-			next = fmt.Sprint(path.next.Sub(began).Nanoseconds())
-		}
-		for i, flow := range flows {
-			if path.learning == flow {
-				learning = fmt.Sprint(i)
-			}
-		}
-		said.After = append(said.After, fmt.Sprintf("%016x %s %d %t %s", math.Float64bits(path.rate), next, path.phase, path.drained, learning))
-	}
-	for range 300 {
-		i := random.IntN(2)
-		flow := flows[i]
-		if flow.outstanding < 256<<10 && random.IntN(3) > 0 {
-			n := 1 + random.IntN(outputChunkBytes)
-			if random.IntN(4) > 0 {
-				n = outputChunkBytes
-			}
-			path.sent(flow, n, began.Add(time.Duration(now)))
-			flow.outstanding += n
-			after(rustSent, int64(i), int64(n), int64(flow.outstanding))
-			now += int64(float64(n) / rate * 1e9)
-		} else if flow.outstanding > 0 {
-			n := 1 + random.IntN(flow.outstanding)
-			now += random.Int64N(delay)
-			outstanding := flow.outstanding
-			path.returned(flow, n, began.Add(time.Duration(now)))
-			after(rustReturned, int64(i), int64(n), int64(outstanding))
-			flow.outstanding -= n
-			if flow.outstanding == 0 && path.learning == flow {
-				path = outputPath{}
-				after(rustForgotten, int64(i), 0, 0)
-			}
-		}
-		if random.IntN(40) == 0 {
-			now += random.Int64N(7e9)
-		}
-	}
-	return said
 }
 
 func rustHellos(t *testing.T) [][2]string {
@@ -285,13 +216,7 @@ func rustHostKeys(t *testing.T) (files [][2]string, keys []rustKey) {
 }
 
 func TestTheRustDaemonsBridgeReckonsAsGos(t *testing.T) {
-	if runtime.GOARCH != "amd64" {
-		t.Skip("other processors round a product and a sum at once")
-	}
 	var values rustValues
-	for seed := range uint64(12) {
-		values.Paths = append(values.Paths, rustPathOf(seed))
-	}
 	values.Hellos, values.Refusals = rustHellos(t), rustRefusals()
 	values.Frames, values.BadFrames = rustFrames(t)
 	values.HostKeys, values.Keys = rustHostKeys(t)

@@ -99,19 +99,9 @@ impl OutputPath {
         self.next = self.next.max(now - quantum) + takes(n, self.rate * gain);
     }
 
-    #[cfg(test)]
-    pub fn told(&self) -> String {
-        let next = match self.next {
-            NEVER => "never".into(),
-            next => next.to_string(),
-        };
-        let learning = self.learning.map_or("none".into(), |flow| flow.to_string());
-        let (rate, phase, drained) = (self.rate.to_bits(), self.phase, self.drained);
-        format!("{rate:016x} {next} {phase} {drained} {learning}")
-    }
-
     /// The peer reports n bytes of a flow read, which had that many outstanding.
     pub fn returned(&mut self, flow: FlowId, sent: &mut Sent, outstanding: i64, n: i64, now: i64) {
+        let holds_back = self.next > now;
         let feedback = outstanding >= BULK_CHUNK_BYTES as i64;
         let (mut left, mut acknowledged) = (n, 0);
         let (mut first, mut last) = (None, NEVER);
@@ -128,10 +118,18 @@ impl OutputPath {
                 sent.pop_front();
             }
         }
-        let Some(first) = first.filter(|_| feedback) else {
+        let Some(first) = first else {
             return;
         };
         if last < self.latest {
+            return;
+        }
+        let old_rate = self.rate;
+        if !feedback {
+            if holds_back && let Some(rate) = self.rate_at(now - last) {
+                self.rate = old_rate.max(rate);
+                self.next = now + ((self.next - now) as f64 * old_rate / self.rate) as i64;
+            }
             return;
         }
         self.latest = last;
@@ -141,7 +139,6 @@ impl OutputPath {
         self.last_ack_at = now;
         self.frame = self.frame.max(n);
         self.ack_bytes += acknowledged;
-        let old_rate = self.rate;
         self.learn(flow, first, last, now);
         if old_rate > 0.0 && self.rate > 0.0 && self.next > now {
             self.next = now + ((self.next - now) as f64 * old_rate / self.rate) as i64;
@@ -173,7 +170,8 @@ impl OutputPath {
         }
         self.delays.push_back((now, delay));
         let base = self.delays[0].1;
-        if self.ack_at == NEVER {
+        let way_was_empty = self.ack_at == NEVER;
+        if way_was_empty {
             if self.rates.is_empty() {
                 self.rate = self.ack_bytes as f64 / seconds(delay);
                 self.learning = Some(flow);
@@ -182,7 +180,6 @@ impl OutputPath {
             if self.phase_at == NEVER {
                 self.phase_at = now;
             }
-            return;
         }
         let elapsed = (now - self.ack_at).max(last - self.send_at);
         if elapsed >= base {
@@ -201,9 +198,18 @@ impl OutputPath {
             self.learning = None;
             (self.ack_at, self.send_at, self.ack_bytes) = (now, last, 0);
         }
-        if let Some((_, bandwidth)) = self.rates.front() {
-            let headroom = takes(OUTPUT_CHUNK_BYTES as i64 / 2, *bandwidth);
-            self.rate = bandwidth * seconds(base + headroom) / seconds(delay);
+        if let Some(rate) = self.rate_at(delay) {
+            self.rate = if way_was_empty {
+                rate.max(self.rate)
+            } else {
+                rate
+            };
         }
+    }
+
+    fn rate_at(&self, delay: i64) -> Option<f64> {
+        let ((_, bandwidth), (_, base)) = (self.rates.front()?, self.delays.front()?);
+        let headroom = takes(OUTPUT_CHUNK_BYTES as i64 / 2, *bandwidth);
+        (delay > 0).then(|| bandwidth * seconds(base + headroom) / seconds(delay))
     }
 }

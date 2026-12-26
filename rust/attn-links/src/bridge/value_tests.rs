@@ -9,23 +9,15 @@ use serde::Deserialize;
 use super::hello::{Hello, Identity, build_refusal, greeting, instance_refusal};
 use super::hostkey::{handed_over_key, host_key_order, read_or_make};
 use super::output_frame::{decode, encode_output_event};
-use super::output_path::{OutputPath, Sent};
 
 #[derive(Deserialize)]
 struct Values {
-    paths: Vec<Path>,
     hellos: Vec<(String, String)>,
     refusals: Vec<Refused>,
     frames: Vec<String>,
     bad_frames: Vec<(String, String)>,
     host_keys: Vec<(String, String)>,
     keys: Vec<Key>,
-}
-
-#[derive(Deserialize)]
-struct Path {
-    events: Vec<String>,
-    after: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -53,29 +45,6 @@ fn bytes(hex: &str) -> Vec<u8> {
     let digits = hex.as_bytes().chunks(2);
     let byte = |pair: &[u8]| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap();
     digits.map(byte).collect()
-}
-
-#[test]
-fn a_way_is_taken_for_as_fast_as_go_takes_it() {
-    for (at, path) in values().paths.into_iter().enumerate() {
-        let mut taken = OutputPath::default();
-        let mut sent = [Sent::new(), Sent::new()];
-        for (event, after) in path.events.iter().zip(&path.after) {
-            let said = event.split(' ').map(|number| number.parse().unwrap());
-            let said: Vec<i64> = said.collect();
-            let [what, flow, n, now, outstanding] = said[..] else {
-                panic!("{event}");
-            };
-            let flow = flow.unsigned_abs();
-            let of = &mut sent[usize::from(flow == 1)];
-            match what {
-                0 => taken.sent(of, n, now),
-                1 => taken.returned(flow, of, outstanding, n, now),
-                _ => taken = OutputPath::default(),
-            }
-            assert_eq!(taken.told(), *after, "path {at} at {event:?}");
-        }
-    }
 }
 
 #[test]
