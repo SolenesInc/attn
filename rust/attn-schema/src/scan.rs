@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::fmt::{self, Display, Formatter};
 
 use attn_rt::golang;
-use rusqlite::types::{ToSql, ToSqlOutput, ValueRef};
+use rusqlite::types::{Assign, ToSql, ValueRef};
 use rusqlite::{Connection, Params, Row};
 
 use crate::error::{Error, Result};
@@ -60,8 +60,8 @@ impl Display for Text {
 }
 
 impl ToSql for Text {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::Borrowed(ValueRef::Text(&self.0)))
+    fn to_sql(&self, to: Assign) -> rusqlite::Result<()> {
+        ValueRef::Text(&self.0).to_sql(to)
     }
 }
 

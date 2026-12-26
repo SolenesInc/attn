@@ -8,6 +8,7 @@ use std::sync::mpsc::TryRecvError;
 
 use attn_rt::db::{self, DbError};
 use attn_rt::{Database, files};
+use rusqlite::StatementStatus;
 
 const GO: &str = include_str!("../testdata/sqlite.json");
 
@@ -71,6 +72,26 @@ fn insert(
         )?;
         Ok(())
     }
+}
+
+#[test]
+fn a_cached_join_runs_again_without_being_prepared_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("home.db");
+    let conn = files::here(|fs| db::connect(fs, &path, home_setting)).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE sessions (id TEXT PRIMARY KEY);
+         CREATE TABLE session_runtime (session_id TEXT PRIMARY KEY, state TEXT);",
+    )
+    .unwrap();
+    let query = "SELECT r.state FROM sessions s
+        LEFT JOIN session_runtime r ON r.session_id = s.id WHERE s.id = ?";
+    for id in ["one", "another"] {
+        let mut statement = conn.prepare_cached(query).unwrap();
+        assert!(!statement.exists([id]).unwrap());
+    }
+    let statement = conn.prepare_cached(query).unwrap();
+    assert_eq!(statement.get_status(StatementStatus::RePrepare), 0);
 }
 
 #[test]

@@ -58,7 +58,7 @@ fn sqlite_text(err: &rusqlite::Error) -> String {
     match err {
         rusqlite::Error::SqliteFailure(_, Some(message)) => message.clone(),
         rusqlite::Error::SqliteFailure(code, None) => {
-            rusqlite::ffi::code_to_str(code.extended_code).to_string()
+            rusqlite::ffi::code_to_str(code.extended_code.get()).to_string()
         }
         rusqlite::Error::SqlInputError { msg, .. } => msg.clone(),
         rusqlite::Error::UserFunctionError(cause) => cause.to_string(),
