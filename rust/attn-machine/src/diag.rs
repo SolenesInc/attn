@@ -27,7 +27,7 @@ use darwin as system;
 use linux as system;
 
 pub use process_memory::*;
-pub use sample::{ProcessSample, sample};
+pub use sample::{ProcessSample, cpu_time, sample};
 pub use system::boot_time;
 
 const INDEX: &str = "attn diagnostics\n\n/debug/vars    process + session/worker snapshot (JSON)\n";

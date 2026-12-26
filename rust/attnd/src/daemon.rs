@@ -13,6 +13,7 @@ mod diagnostics;
 mod enrollment;
 pub mod facts;
 mod features;
+mod freed_memory;
 mod held_work;
 mod home_name;
 mod home_role;
@@ -42,6 +43,7 @@ mod ws_hello;
 mod ws_settings;
 
 pub use features::{End, Features, FirstPart, Runs, Unconverted, WHOLE_MACHINE};
+pub use freed_memory::FreedMemory;
 pub use home_name::home_display_name;
 pub use machine_names::refuse_machine_name;
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
