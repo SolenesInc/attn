@@ -116,11 +116,10 @@ func TestARestartAsksForAVerdictOnlyOnAReplyThatHadNone(t *testing.T) {
 			app.TypeLine(session, "add a discount field")
 			run.Prompted()
 			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-			waiting := func() {
-				testworld.AwaitSession(app, session, func(s protocol.Session) bool {
-					return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed)
-				})
+			owesTheUser := func(s protocol.Session) bool {
+				return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed)
 			}
+			waiting := func() { testworld.AwaitSession(app, session, owesTheUser) }
 			if tc.beforeStop != nil {
 				tc.beforeStop(run, nextAsk, waiting)
 			}
@@ -148,7 +147,7 @@ func TestARestartAsksForAVerdictOnlyOnAReplyThatHadNone(t *testing.T) {
 			if got := asks.Load(); got != tc.asks {
 				t.Fatalf("the restarted daemon asked for %d verdicts, want %d", got, tc.asks)
 			}
-			waiting()
+			testworld.AwaitSessionFromConnect(app, session, owesTheUser)
 		})
 	}
 }
