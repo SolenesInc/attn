@@ -20,7 +20,6 @@ use crate::fences::{self, Account, entered};
 use crate::fields::{Fields, FieldsOf, Paste, PastesOf};
 use crate::give_way::GivesWay;
 use crate::kinds;
-use crate::local::{Kept, Saved};
 use crate::nodes::{self, Dragged, FieldEscape, TileKeys};
 use crate::pictures::{Drawn, Pictures};
 use crate::places::{self, PlacesOf};
@@ -67,8 +66,6 @@ pub struct Raised {
 pub struct Follow<K = String> {
     pub changed: bool,
     pub called: Vec<Called<K>>,
-    /// The data screens keep on this machine that the host saves now.
-    pub saved: Vec<Saved>,
 }
 
 impl<K> Default for Follow<K> {
@@ -76,7 +73,6 @@ impl<K> Default for Follow<K> {
         Follow {
             changed: false,
             called: Vec::new(),
-            saved: Vec::new(),
         }
     }
 }
@@ -1144,16 +1140,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 waiting = true;
             }
         }
-        let written = self.shared.take_written();
-        follow.changed |= !written.paths.is_empty();
-        for tile in &tiles {
-            tile.touched(&written);
-        }
-        let (saved, next_save_s) = self.shared.saves_due(now);
-        follow.saved = saved;
-        if let Some(s) = next_save_s {
-            tx.wake_after(Duration::from_secs_f64(s));
-        }
         let (still_waiting, placed_any) = self.place(&tiles, shown, tx);
         waiting |= still_waiting;
         follow.changed |= placed_any;
@@ -1271,39 +1257,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         {
             waker();
         }
-    }
-
-    /// Keeps the data `names` of `profile` in this window: screens write them at once, and a write to
-    /// any other name goes to the home. A name kept as before keeps its value, any other starts
-    /// from what `saved` gives for it on this machine or empty, and one no longer kept goes, all
-    /// of them when `profile` is another. What it returns is still to be saved.
-    #[must_use]
-    pub fn keep(
-        &self,
-        profile: &str,
-        names: Kept,
-        saved: impl Fn(&str, &str) -> Option<Data>,
-    ) -> Vec<Saved> {
-        let (changes, unsaved) = self.shared.keep(profile, names, saved);
-        if !changes.is_empty() {
-            self.apply(changes);
-        }
-        unsaved
-    }
-
-    /// Takes in what the screens of another window of the app `saved` on this machine.
-    pub fn hear_saved(&self, saved: Vec<Saved>) {
-        let changes = self.shared.heard(saved);
-        if !changes.is_empty() {
-            self.apply(changes);
-        }
-    }
-
-    /// The data screens keep on this machine that [`Scripts::follow`] has yet to give the host to
-    /// save, for a window that closes or stops drawing.
-    #[must_use]
-    pub fn take_unsaved(&self) -> Vec<Saved> {
-        self.shared.take_unsaved()
     }
 
     /// The time screens read, as RFC 3339 in UTC.
@@ -1988,7 +1941,7 @@ fn forget_memos(script: &Script) {
     script.set_reduced_motion(false);
 }
 
-/// Runs a handler of the script, which may run a command or write home data when it answers a press,
+/// Runs a handler of the script, which may run a command or write its module's data when it answers a press,
 /// key or drop, as `pressed` says, then carries out the focus and the scroll it asked for.
 fn handled(
     doors: &SharedDoors,

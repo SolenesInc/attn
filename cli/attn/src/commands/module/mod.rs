@@ -436,11 +436,10 @@ fn shown_module(shown: &ModuleShowResult) -> String {
 }
 
 fn where_kept(data: &ModuleData) -> String {
-    let at_home = match data.r#in.as_deref() {
-        Some("window") => return "window".into(),
-        Some("machine") => return "machine, saved".into(),
-        _ if data.saved => "home, saved",
-        _ => "home, in memory",
+    let at_home = if data.saved {
+        "home, saved"
+    } else {
+        "home, in memory"
     };
     if data.allow.is_empty() {
         return format!("{at_home}, allow none");

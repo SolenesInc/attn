@@ -2,8 +2,7 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     Bot, BotVersionsMessage, BotsUpdatedMessage, GardenSeedsUpdatedMessage, InitialStateMessage,
-    ModuleDataChange, ModuleDataChangedEvent, ModuleLocalData, ModuleRemovedEvent, ModuleScreen,
-    ModuleSourceEvent,
+    ModuleDataChange, ModuleDataChangedEvent, ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent,
 };
 use attn_testkit::{Daemon, Node, Target, World};
 use rune::Key;
@@ -278,17 +277,13 @@ fn a_card_whose_screen_is_not_a_chat_screen_or_whose_modules_are_off_shows_its_t
 
 const KEPT: &str = r#"
 local ui = require("@rune/ui")
-local store = require("@attn/store")
 local pressed = 0
 return {
 	render = function()
-		local read = store.read
 		return ui.col({}, {
-			ui.text(`pressed {pressed} window {read.value("window") or "-"} machine {read.value("machine") or "-"}`, { key = "pinned.seed" }),
+			ui.text(`pressed {pressed}`, { key = "pinned.seed" }),
 			ui.button({ key = "pinned.press", label = "Press", onPress = function()
 				pressed += 1
-				store.put("window", "seen")
-				store.put("machine", "kept")
 			end }),
 		})
 	end,
@@ -296,15 +291,9 @@ return {
 "#;
 
 #[test]
-fn a_card_keeps_its_window_and_machine_data_and_its_screen_across_a_reconnect() {
+fn a_card_keeps_its_screen_across_a_reconnect() {
     let mut keeping = notes();
     keeping.files = BTreeMap::from([("pinned.luau".to_owned(), KEPT.to_owned())]);
-    keeping.local_data = ["machine", "window"]
-        .map(|place| ModuleLocalData {
-            name: place.into(),
-            r#in: place.into(),
-        })
-        .into();
     let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
     world.open_desktop();
     world.daemon.emit(every_module(vec![keeping.clone()]));
@@ -312,18 +301,15 @@ fn a_card_keeps_its_window_and_machine_data_and_its_screen_across_a_reconnect() 
     emit(&mut world, 1, true, timeline(rows(), idle()));
     world.settle_until("the card draws its screen", |world| drawn(world).is_some());
     world.gesture(|app| app.click(Target::key("pinned.press")));
-    world.settle_until("the card reads what its press kept", |world| {
-        drawn(world).as_deref() == Some("pressed 1 window seen machine kept")
+    world.settle_until("the card draws again after the press", |world| {
+        drawn(world).as_deref() == Some("pressed 1")
     });
 
     world.reconnect();
     world.daemon.emit(every_module(vec![keeping]));
     seed_arrives(&mut world);
     world.settle();
-    assert_eq!(
-        drawn(&world).as_deref(),
-        Some("pressed 1 window seen machine kept")
-    );
+    assert_eq!(drawn(&world).as_deref(), Some("pressed 1"));
 }
 
 const SAID: &str = r#"

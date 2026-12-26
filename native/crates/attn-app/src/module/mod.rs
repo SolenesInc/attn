@@ -10,7 +10,7 @@ use attn_protocol::{
 };
 use attn_tile::give_way;
 use attn_tile::store::Change;
-use attn_tile::{Called, Data, Keep, Kept, Opens, PartAt, PartCall, PlacePart};
+use attn_tile::{Called, Data, Opens, PartAt, PartCall, PlacePart};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Reader, cut_past_badge};
 use rune::{El, Tx, col};
@@ -23,7 +23,6 @@ use crate::shell::Holder;
 mod app_data;
 mod escape;
 mod file_drop;
-pub(crate) mod machine;
 pub(crate) mod offered;
 mod problems;
 mod programs;
@@ -901,8 +900,6 @@ pub(crate) fn unseen(
 #[derive(Default)]
 pub(crate) struct Feed {
     profile: Option<String>,
-    modules: Option<Arc<Modules>>,
-    kept: Kept,
     sessions_at: usize,
     revisions_at: usize,
     desktops_at: usize,
@@ -1014,8 +1011,6 @@ impl Feed {
             self.own_data(&BTreeMap::new(), &mut changes);
             *self = Feed {
                 profile: Some(profile.clone()),
-                modules: self.modules.take(),
-                kept: std::mem::take(&mut self.kept),
                 ..Feed::default()
             };
         }
@@ -1213,29 +1208,18 @@ impl Feed {
 
     /// Feeds the data the home holds for each module under `[<module>, <name>, ...]`, compared map
     /// by map down to what differs and skipping every part whose pointer is unchanged, so a put
-    /// of one message inside one chat reaches the screen as that message's change. A name the
-    /// app keeps itself is not the home's to change.
+    /// of one message inside one chat reaches the screen as that message's change.
     fn own_data(&mut self, now: &BTreeMap<String, Arc<ModuleData>>, changes: &mut Vec<Change>) {
         let empty = Arc::new(ModuleData::default());
-        let mut own = Vec::new();
         let gone = (self.module_data.keys()).filter(|module| !now.contains_key(*module));
         for module in now.keys().chain(gone) {
             diff(
                 &mut path(&[module]),
                 self.module_data.get(module).unwrap_or(&empty),
                 now.get(module).unwrap_or(&empty),
-                &mut own,
+                changes,
             );
         }
-        changes.extend(
-            own.into_iter()
-                .filter(|change| match change.path.as_slice() {
-                    [module, name, ..] => {
-                        (self.kept.get(module)).is_none_or(|names| !names.contains_key(name))
-                    }
-                    _ => true,
-                }),
-        );
         self.module_data = now.clone();
     }
 }
@@ -1425,7 +1409,6 @@ pub(crate) fn feed(
     let modules_on = enabled(&state.facts);
     let bots = &state.facts.bots;
     (state.modules.versions_asked).retain(|id, _| bots.iter().any(|bot| bot.id == *id));
-    keep_local_data(state);
     let surfaces_on = crate::surface::enabled(&state.facts);
     if !modules_on && !surfaces_on {
         return false;
@@ -1705,46 +1688,9 @@ pub(crate) fn reconnected(state: &mut State) {
     state.modules.asks_asked.clear();
 }
 
-/// Tells the scripts which data names the modules of the selected profile keep in the window and on
-/// this machine, before the home's data is fed.
-fn keep_local_data(state: &mut State) {
-    let facts = &state.facts;
-    let profile = &facts.profiles.selected;
-    if state.modules.profile.as_ref() == Some(profile)
-        && (state.modules.modules.as_ref()).is_some_and(|had| Arc::ptr_eq(had, &facts.modules))
-    {
-        return;
-    }
-    let kept: Kept = (facts.modules.iter())
-        .map(|(module, source)| {
-            let names = (source.local_data.iter())
-                .map(|data| (data.name.clone(), keep_of(&data.r#in)))
-                .collect();
-            (module.clone(), names)
-        })
-        .collect();
-    let unsaved = (state.scripts).keep(profile, kept.clone(), machine::of(profile));
-    state.modules.modules = Some(facts.modules.clone());
-    state.modules.kept = kept;
-    machine::save(state, unsaved);
-}
-
-/// Lets go of this window's screens and what they keep, for a window that closes or shows another
-/// tile.
+/// Lets go of this window's screens, for a window that closes or shows another tile.
 pub(crate) fn forget_screens(state: &mut State) {
-    let profile = &state.facts.profiles.selected;
-    let unsaved = (state.scripts).keep(profile, Kept::new(), |_, _| None);
     state.scripts.forget(&HashSet::new());
-    state.modules.modules = None;
-    state.modules.kept = Kept::new();
-    machine::save(state, unsaved);
-}
-
-fn keep_of(place: &str) -> Keep {
-    match place {
-        "machine" => Keep::Machine,
-        _ => Keep::Window,
-    }
 }
 
 fn until_of(until: &str, now_ms: i64) -> Option<String> {

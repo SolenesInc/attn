@@ -19,21 +19,20 @@ use attn_protocol::{
     GetRepoInfoResultMessage, Harness, HarnessModel, HarnessModelsResultMessage,
     InitialStateMessage, InstallCodexUpdateResultMessage, LaunchDesktopResultMessage,
     LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity, MachineDisk, MachineReading,
-    MachineVitals, MachinesReadResultMessage, ModuleLocalData, ModuleScreen, ModuleSourceEvent,
-    Notification, NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView,
-    PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage,
-    RecentLocation, RecentLocationsResultMessage, RecordCommandUsageResultMessage,
-    RefreshPRsResultMessage, RepoInfo, RepositoriesReadResultMessage, Repository,
-    RepositoryCheckout, RepositoryPlace, ResolveSessionsResultMessage, ResolvedSession,
-    ReviewBundle, ReviewFile, ReviewFlow, ReviewFlowGroup, ReviewFlowMessage,
-    ReviewFlowParticipant, ReviewNotShown, ReviewNote, ReviewRow, ReviewStop, Seed, SeedCheck,
-    SeedContinuation, SeedDocument, SeedDocumentGetResultMessage, SeedEdge, SeedNote,
-    SeedPlotProgress, Session, SessionLaunch, SessionLedgerEntry, SessionListResult,
-    SessionListResultMessage, SessionMessage, SessionMessagesGetResultMessage, SessionPullRequest,
-    SessionReopen, SessionReopenResultMessage, SessionUsage, SessionUsageModel,
-    SettingsUpdatedMessage, SharedCodexBlocker, SharedCodexState, TerminalBinding,
-    UpdateChangedMessage, UpdateOutpostProgress, UpdateRun, Worktree, WorktreeListResult,
-    WorktreeListResultEvent,
+    MachineVitals, MachinesReadResultMessage, ModuleScreen, ModuleSourceEvent, Notification,
+    NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView, PhoneLink,
+    PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage, RecentLocation,
+    RecentLocationsResultMessage, RecordCommandUsageResultMessage, RefreshPRsResultMessage,
+    RepoInfo, RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
+    ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
+    ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
+    ReviewRow, ReviewStop, Seed, SeedCheck, SeedContinuation, SeedDocument,
+    SeedDocumentGetResultMessage, SeedEdge, SeedNote, SeedPlotProgress, Session, SessionLaunch,
+    SessionLedgerEntry, SessionListResult, SessionListResultMessage, SessionMessage,
+    SessionMessagesGetResultMessage, SessionPullRequest, SessionReopen, SessionReopenResultMessage,
+    SessionUsage, SessionUsageModel, SettingsUpdatedMessage, SharedCodexBlocker, SharedCodexState,
+    TerminalBinding, UpdateChangedMessage, UpdateOutpostProgress, UpdateRun, Worktree,
+    WorktreeListResult, WorktreeListResultEvent,
 };
 use attn_term::{FONT_SIZE, Metrics};
 use attn_testkit::tree::{below, pane, row};
@@ -9335,16 +9334,6 @@ fn sidebar_bot_marks(dark: bool, module: bool) {
             built_in_files!("sessions": "sessions.luau", "rules.luau", "desktops.luau", "groups.luau", "row.luau"),
         );
         sessions.screens[0].place = "sidebar".into();
-        sessions.local_data = [
-            ("filter", "window"),
-            ("lists", "window"),
-            ("view", "machine"),
-        ]
-        .map(|(name, place)| ModuleLocalData {
-            name: name.into(),
-            r#in: place.into(),
-        })
-        .into();
         world.daemon.emit(sessions);
         world.daemon.emit(SettingsUpdatedMessage {
             settings: Some(in_module),

@@ -34,10 +34,6 @@ const forms = {
       { name: 'vote', script: 'vote.luau' },
       { name: 'form', surface: 'answers' },
     ],
-    local_data: [
-      { name: 'draft', in: 'machine' },
-      { name: 'open', in: 'window' },
-    ],
   },
   reset: true,
   changes: [{ path: ['poll', 'votes', 'a'], value: 2 }],
@@ -60,12 +56,9 @@ const showsChat = (w: World, cards: ReadonlyArray<ChatRow>) =>
 
 const inChat = <E>(
   body: (w: World) => Effect.Effect<void, E, any>,
-  {
-    cards = [row()],
-    keychain,
-  }: { cards?: ReadonlyArray<ChatRow>; keychain?: ReadonlyMap<string, string> } = {},
+  { cards = [row()] }: { cards?: ReadonlyArray<ChatRow> } = {},
 ) =>
-  phone({ pairings: [personal], ...(keychain ? { keychain } : {}) }, (w) =>
+  phone({ pairings: [personal] }, (w) =>
     Effect.gen(function* () {
       yield* w.home(personal).welcome(homeCardsApi)
       yield* w.home(personal).garden([])
@@ -292,32 +285,6 @@ describe('a module’s card in a chat', () => {
         yield* sees(w, 'Fix the gap')
       }),
     ),
-  )
-
-  it.effect('keeps what its module keeps on this phone, for its own pairing', () =>
-    Effect.gen(function* () {
-      let left: ReadonlyMap<string, string> = new Map()
-      yield* inChat((w) =>
-        Effect.gen(function* () {
-          yield* drawn(w)
-          const instance = String(yield* w.prop(screen, 'instance'))
-          yield* w.savedByCard(instance, [{ module: 'poll', name: 'draft', value: 'Tern' }])
-          left = w.keychain
-        }),
-      )
-      yield* inChat(
-        (w) =>
-          Effect.gen(function* () {
-            yield* drawn(w)
-            assert.deepStrictEqual(JSON.parse(String(yield* w.prop(screen, 'moduleKept'))), {
-              module: 'poll',
-              names: { draft: 'machine', open: 'window' },
-              saved: { draft: 'Tern' },
-            })
-          }),
-        { keychain: left },
-      )
-    }),
   )
 
   it.effect('draws a surface with the phone’s own controls and runs its actions at the module', () =>

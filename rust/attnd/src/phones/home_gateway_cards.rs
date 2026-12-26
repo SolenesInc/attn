@@ -123,12 +123,6 @@ fn card_source(source: &Source) -> HomeGatewayCardSource {
     let files = wire_files(&source.files).into_iter();
     let screens = source.manifest.screens.iter();
     let screens = screens.filter(|screen| screen.place == Place::Chat);
-    let local = source.manifest.data.iter().filter_map(|data| {
-        Some(HomeGatewayModuleLocalData {
-            name: data.name.clone(),
-            r#in: data.held_in?.text().into(),
-        })
-    });
     HomeGatewayCardSource {
         version: source.version,
         files: files
@@ -141,7 +135,7 @@ fn card_source(source: &Source) -> HomeGatewayCardSource {
                 surface: some_text(&screen.surface),
             })
             .collect(),
-        local_data: local.collect(),
+        local_data: Vec::new(),
     }
 }
 

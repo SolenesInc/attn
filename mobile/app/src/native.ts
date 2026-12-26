@@ -111,10 +111,6 @@ export type AttnTileView = {
   /** Tells the screen how a command or write it asked for ended. */
   readonly answer: (instance: string, answer: string) => void
   readonly moduleTiming: (instance: string) => Promise<string | null>
-  readonly addListener: (
-    event: 'onSave',
-    listener: (event: { readonly instance: string; readonly saves: string }) => void,
-  ) => NativeSubscription
 }
 
 type AttnFiles = {

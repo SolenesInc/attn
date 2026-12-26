@@ -12,10 +12,9 @@ return {
 	render = function()
 		local count = store.read.value("count")
 		return ui.col({}, {
-			ui.text(`count {count or "-"} open {store.read.value("open") or "-"}`, { key = "said" }),
+			ui.text(`count {count or "-"}`, { key = "said" }),
 			ui.button({ key = "add", label = "Add", onPress = function()
 				store.put("count", (count or 0) + 1)
-				store.put("open", "yes")
 			end }),
 			ui.button({ key = "clear", label = "Clear", onPress = function() store.remove("count") end }),
 		})
@@ -62,17 +61,6 @@ fn module(name: &str, source: &str) -> View {
     view
 }
 
-/// The phone app opening the module's screen with what it `saved` of the module's data.
-fn opened(saved: &Value) -> View {
-    let mut view = module("counter", COUNTER);
-    let names = json!({ "count": "machine", "open": "window" });
-    view.set_kept(&json!({ "module": "counter", "names": names, "saved": saved }).to_string())
-        .unwrap();
-    view.shown(true);
-    frames(&mut view);
-    view
-}
-
 fn frames(view: &mut View) {
     for _ in 0..3 {
         view.frame();
@@ -91,48 +79,27 @@ fn says(view: &View, text: &str) -> bool {
     (view.host.runtime().accessibility_json().to_string()).contains(text)
 }
 
-/// Puts what the screen saved since the last call into `saved`, as the phone app does.
-fn save(view: &mut View, saved: &mut Value) {
-    let saves = view.take_saves().expect("the screen saved");
-    for save in serde_json::from_str::<Vec<Value>>(&saves).unwrap() {
-        assert_eq!(save["module"], "counter");
-        let name = save["name"].as_str().unwrap();
-        match save.get("value") {
-            Some(value) => saved[name] = value.clone(),
-            None => drop(saved.as_object_mut().unwrap().remove(name)),
-        }
-    }
-}
-
 #[test]
-fn machine_data_a_screen_writes_outlasts_the_app_and_window_data_does_not() {
-    let mut saved = json!({});
-    let mut view = opened(&saved);
-    assert!(says(&view, "count - open -"));
+fn a_card_writes_its_data_at_the_home_and_shows_what_the_home_sends_back() {
+    let mut view = module("counter", COUNTER);
+    view.shown(true);
+    frames(&mut view);
     tap(&mut view, "add");
-    tap(&mut view, "add");
-    assert!(says(&view, "count 2 open yes"));
-    view.shown(false);
-    save(&mut view, &mut saved);
+    let write = asked(&mut view);
     assert_eq!(
-        saved,
-        json!({ "count": 2 }),
-        "as the app goes to the background right behind a press"
+        (&write["path"], &write["value"]),
+        (&json!(["count"]), &json!(1))
     );
-    drop(view);
-
-    let mut view = opened(&saved);
-    assert!(says(&view, "count 2 open -"), "after the app starts again");
-    let mut other = opened(&saved);
+    assert!(says(&view, "count -"), "the home has not taken it yet");
+    let took =
+        json!({ "module": "counter", "changes": [{ "path": ["counter", "count"], "value": 1 }] });
+    view.feed(&took.to_string()).unwrap();
+    answer(&mut view, &json!({ "id": write["id"], "outcome": "ok" }));
+    assert!(says(&view, "count 1"));
     tap(&mut view, "clear");
-    view.shown(false);
-    let cleared = view.take_saves().unwrap();
-    other.feed(&format!("{{\"saves\":{cleared}}}")).unwrap();
-    frames(&mut other);
-    assert!(says(&other, "count - open -"), "in another card in view");
-    assert_eq!(other.take_saves(), None, "it is saved already");
-    assert!(cleared.contains("\"count\"") && !cleared.contains("value"));
-    assert!(says(&opened(&json!({})), "count - open -"));
+    let removal = asked(&mut view);
+    assert_eq!(removal["path"], json!(["count"]));
+    assert!(removal.get("value").is_none());
 }
 
 #[test]

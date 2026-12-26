@@ -32,10 +32,6 @@ pub(crate) const OPS: usize = 50_000;
 /// The most a tile is charged for one frame, so one slow entry costs it a few turns and no more: an
 /// entry past [`OVERRUN_MS`] is stopped by its strikes, not by what it is charged.
 pub(crate) const CHARGE_MS: f64 = 16.0;
-/// The least time between two saves of what screens keep on the machine. A save rewrites the
-/// preferences file: 6 ms median and 60 ms p99 on an M5 Mac under load (2026-12-22), so a timer
-/// that writes every frame costs the window under 1% of its time.
-pub(crate) const SAVE_EVERY_S: f64 = 1.0;
 /// Reference tiles draw on at most two canvases (Paint).
 pub(crate) const CANVASES: usize = 16;
 /// A tripwire for fill on the GPU, which the update time does not see: no reference tile covers

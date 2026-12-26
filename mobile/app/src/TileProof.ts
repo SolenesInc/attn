@@ -1,37 +1,37 @@
 import { KeyboardAvoidingView, SafeArea } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
+import * as Command from '@effect/ui/Command'
 import * as UiSchema from '@effect/ui/UiSchema'
-import * as Subscription from '@effect/ui/Subscription'
-import { ModuleSave } from 'attn-phone-core/moduleData'
-import { Effect, Queue, Schema, Stream } from 'effect'
+import { Effect, Schema } from 'effect'
 import * as native from './native'
 import { card } from './tileProof/proof.generated'
 import { tileView } from './TileView'
 import { light } from './ui'
 
 const Message = UiSchema.TaggedEnum({
-  Saved: { instance: Schema.String, saves: Schema.Array(ModuleSave) },
+  Asked: { asks: Schema.String },
   Measured: { height: Schema.Finite },
 })
 
-const saves = Subscription.make(
-  'tile-proof-saves',
-  Stream.callback<typeof Message.Type>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() =>
-        native
-          .tileView()
-          .addListener('onSave', ({ instance, saves }) =>
-            Queue.offerUnsafe(
-              queue,
-              Message.Saved({ instance, saves: JSON.parse(saves) as ReadonlyArray<ModuleSave> }),
-            ),
-          ),
-      ),
-      (listening) => Effect.sync(() => listening.remove()),
-    ).pipe(Effect.andThen(Effect.never)),
-  ),
-)
+const Write = Schema.Struct({
+  id: Schema.String,
+  path: Schema.Array(Schema.String),
+  value: Schema.optionalKey(Schema.Unknown),
+})
+const readWrites = Schema.decodeSync(Schema.fromJsonString(Schema.Array(Write)))
+
+export class AnswerWrites extends Command.Service<AnswerWrites>()('attn/AnswerWrites', {
+  args: { ids: Schema.Array(Schema.String) },
+  success: Schema.Void,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ ids }) =>
+      Effect.sync(() => {
+        for (const id of ids) native.tileView().answer('card', JSON.stringify({ id, outcome: 'ok' }))
+      }),
+    ),
+  )
+}
 
 const cardView = (height: number) =>
   tileView
@@ -41,12 +41,9 @@ const cardView = (height: number) =>
     .prop('moduleName', 'card')
     .prop('moduleEntry', 'card.luau')
     .prop('moduleFiles', JSON.stringify({ 'card.luau': card }))
-    .prop(
-      'moduleKept',
-      JSON.stringify({ module: 'card', names: { typed: 'machine', notes: 'machine' }, saved: {} }),
-    )
     .style({ height, marginHorizontal: 12 })
     .on('height', (event: { readonly height: number }) => Message.Measured({ height: event.height }))
+    .on('ask', ({ asks }: { readonly asks: string }) => Message.Asked({ asks }))
 
 export const TileProof = Native.component({
   name: 'TileProof',
@@ -59,18 +56,20 @@ export const TileProof = Native.component({
 }).make({
   init: () => ({ heights: [], typed: '', notes: '' }),
   update: {
-    Saved: ($, { saves }) => {
+    Asked: ($, { asks }) => {
+      const writes = readWrites(asks)
       let { typed, notes } = $.model
-      for (const { name, value } of saves) {
-        if (name === 'typed') typed = String(value ?? '')
-        if (name === 'notes') notes = String(value ?? '')
+      for (const { path, value } of writes) {
+        if (path[0] === 'typed') typed = String(value ?? '')
+        if (path[0] === 'notes') notes = String(value ?? '')
       }
-      return $.set({ ...$.model, typed, notes })
+      return $.set({ ...$.model, typed, notes }).run(
+        AnswerWrites.make({ ids: writes.map(({ id }) => id) }).pipe(Command.asNoop),
+      )
     },
     Measured: ($, { height }) =>
       $.set({ ...$.model, heights: [...$.model.heights, Math.round(height * 10) / 10] }),
   },
-  subscriptions: () => [saves],
   view: (h, model) => {
     const line = (name: string, value: string) =>
       h.text

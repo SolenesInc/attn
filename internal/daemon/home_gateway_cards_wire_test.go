@@ -24,7 +24,6 @@ import (
 
 const deskCardManifest = deskManifest + `
 [data.draft]
-in = "window"
 
 [screen.reply]
 place  = "chat"
@@ -194,9 +193,8 @@ func TestAPhoneGetsAModulesCardAndDataOnlyWhileItWatchesTheModule(t *testing.T) 
 	phone.watches("desk", map[string]any{"chat": "12"})
 	first := phone.told("desk")
 	if !first.Reset || first.Source == nil || first.Source.Files["reply.luau"] != deskCardScript ||
-		!reflect.DeepEqual(first.Source.Screens, []homegateway.HomeGatewayCardScreen{{Name: "reply", Script: protocol.Ptr("reply.luau")}}) ||
-		!reflect.DeepEqual(first.Source.LocalData, []homegateway.HomeGatewayModuleLocalData{{Name: "draft", In: "window"}}) {
-		t.Fatalf("watching desk answered %+v, want its files, its one chat screen and its window data", first)
+		!reflect.DeepEqual(first.Source.Screens, []homegateway.HomeGatewayCardScreen{{Name: "reply", Script: protocol.Ptr("reply.luau")}}) {
+		t.Fatalf("watching desk answered %+v, want its files and its one chat screen", first)
 	}
 	if want := any(map[string]any{"12": map[string]any{"text": "hi", "at": []any{1.0, 2.0}}}); !reflect.DeepEqual(phone.at("desk", "inbox"), want) {
 		t.Fatalf("the phone holds %v of desk, want inbox %v", phone.held["desk"], want)

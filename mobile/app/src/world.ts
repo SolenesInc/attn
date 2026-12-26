@@ -43,8 +43,7 @@ import type {
 } from 'attn-phone-core/link'
 import type { FileLink } from 'attn-phone-core/files'
 import type { HomeGatewayModuleChanged } from 'attn-phone-core/homeGateway/generated'
-import { cardSurface, moduleCards } from 'attn-phone-core/moduleCards'
-import type { ModuleSave } from 'attn-phone-core/moduleData'
+import { cardSurface, moduleCards, type CardShown } from 'attn-phone-core/moduleCards'
 import type { Box } from 'attn-phone-core/surface/places'
 import type { ImageSource } from 'attn-phone-core/images'
 import type { Pairing } from 'attn-phone-core/pairing'
@@ -57,7 +56,7 @@ import { composerKey } from './chatDrafts'
 import { OnScreen } from './onScreen'
 import { AppRoute } from './routes'
 import { islandName } from './terminal/Island'
-import { tileCards, type CardAnswer, type CardView } from './tileCards'
+import { tileCards, type CardAnswer } from './tileCards'
 import { deliverWebViewMessage } from './webViewMessages'
 import {
   ImageRefusedError,
@@ -497,8 +496,6 @@ type Options = {
   readonly unreadablePairings?: string
   readonly pairingsLoad?: 'answered' | 'pending'
   readonly platform?: 'android' | 'ios'
-  /** What an earlier run of the app left in the keychain, as `keychain` gives it. */
-  readonly keychain?: ReadonlyMap<string, string>
   readonly drafts?: ReadonlyArray<DraftCopy>
 }
 
@@ -510,7 +507,6 @@ const makeWorld = (options: Options) =>
     const saves: Array<ReadonlyArray<Pairing>> = []
     let saveFailure: string | null = null
     const drafts = new Map((options.drafts ?? []).map((copy) => [composerKey(copy), copy]))
-    const keychain = new Map(options.keychain)
     const calls: Array<Call> = []
     const sent: Array<{ readonly pairingId: string; readonly command: HomeCommand }> = []
     const reconciled: Array<{
@@ -550,32 +546,16 @@ const makeWorld = (options: Options) =>
     const fed: Array<{ readonly instance: string; readonly fed: Record<string, unknown> }> = []
     const cardAnswers: Array<CardAnswer> = []
     const cardViews = new Set<string>()
-    let kept: () => void = () => {}
-    let saved: (event: { readonly instance: string; readonly saves: string }) => void = () => {}
-    const cards = tileCards(
-      () => ({
-        feed: (instance, text) => {
-          cardViews.add(instance)
-          fed.push({ instance, fed: JSON.parse(text) as Record<string, unknown> })
-        },
-        answer: (_, text) => void cardAnswers.push(JSON.parse(text) as CardAnswer),
-        forget: (instance) => void cardViews.delete(instance),
-        timing: () => Promise.reject(new Error('no timing')),
-        moduleTiming: () => Promise.resolve(null),
-        addListener: (_, listener) => {
-          saved = listener
-          return { remove: () => {} }
-        },
-      }),
-      {
-        get: (key) => Promise.resolve(keychain.get(key) ?? null),
-        set: (key, value) => {
-          keychain.set(key, value)
-          kept()
-          return Promise.resolve()
-        },
+    const cards = tileCards(() => ({
+      feed: (instance, text) => {
+        cardViews.add(instance)
+        fed.push({ instance, fed: JSON.parse(text) as Record<string, unknown> })
       },
-    )
+      answer: (_, text) => void cardAnswers.push(JSON.parse(text) as CardAnswer),
+      forget: (instance) => void cardViews.delete(instance),
+      timing: () => Promise.reject(new Error('no timing')),
+      moduleTiming: () => Promise.resolve(null),
+    }))
     const links = new Map<string, Queue.Queue<LinkEvent>>()
     const linkLog: Array<string> = []
     const linkOf = (pairingId: string) =>
@@ -697,21 +677,17 @@ const makeWorld = (options: Options) =>
           }),
         ),
       openCard: (pairingId, instance, card) =>
-        Stream.unwrap(
-          Effect.promise(() => cards.ready()).pipe(
-            Effect.map(() => {
-              const drawing = cards.draw(pairingId, instance, card)
-              return Stream.callback<CardView>((queue) =>
-                Effect.acquireRelease(
-                  Effect.sync(() =>
-                    drawing.on(cardsOf(pairingId), (view) => void Queue.offerUnsafe(queue, view)),
-                  ),
-                  (stop) => Effect.sync(stop),
-                ).pipe(Effect.andThen(Effect.never)),
-              ).pipe(Stream.ensuring(Effect.sync(drawing.done)))
-            }),
-          ),
-        ),
+        Stream.suspend(() => {
+          const drawing = cards.draw(instance, card)
+          return Stream.callback<CardShown>((queue) =>
+            Effect.acquireRelease(
+              Effect.sync(() =>
+                drawing.on(cardsOf(pairingId), (view) => void Queue.offerUnsafe(queue, view)),
+              ),
+              (stop) => Effect.sync(stop),
+            ).pipe(Effect.andThen(Effect.never)),
+          ).pipe(Stream.ensuring(Effect.sync(drawing.done)))
+        }),
       feedCard: (instance) => Effect.sync(() => cards.feed(instance)),
       answerCard: (instance, answer) => Effect.sync(() => cards.answer(instance, answer)),
       confirm: (question) => Effect.orDie(pending((answer) => ({ kind: 'confirm', question, ...answer }))),
@@ -1076,18 +1052,6 @@ const makeWorld = (options: Options) =>
       cardAnswers: () => cardAnswers,
       /** The native views of cards that hold data now. */
       cardViews: () => cardViews.size,
-      savedByCard: (instance: string, saves: ReadonlyArray<ModuleSave>) =>
-        Effect.andThen(
-          Effect.promise(
-            () =>
-              new Promise<void>((resolve) => {
-                kept = resolve
-                saved({ instance, saves: JSON.stringify(saves) })
-              }),
-          ),
-          settle,
-        ),
-      keychain,
       /** Says where a view stands on the screen, by its testID, for what measures it. */
       stands: (id: string, box: Box) => Effect.sync(() => void boxes.set(id, box)),
       openedLinks: () => openedLinks,

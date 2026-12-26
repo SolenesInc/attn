@@ -99,8 +99,8 @@ pub fn decode_value(raw: &[u8]) -> Result<Value, Error> {
 }
 
 impl Manifest {
-    /// Refuses a change whose path does not start with a declared name that the home holds or has an empty key, so a
-    /// refused change leaves the data as it was.
+    /// Refuses a change whose path does not start with a declared name or has an empty key, so a refused
+    /// change leaves the data as it was.
     pub fn check_change(&self, change: &Change) -> Result<&DataName, Error> {
         let Some(first) = change.path.first() else {
             let message = "a path starts with one of the module's data names";
@@ -110,15 +110,6 @@ impl Manifest {
             let message = format!("{} declares no data {}", self.name, quote(first));
             return Err(refused(codes::NOT_DECLARED, message).into());
         };
-        if let Some(held_in) = declared.held_in {
-            let message = format!(
-                "{} keeps its data {} in the app (in = {}), where only its screens read and write it",
-                self.name,
-                quote(&declared.name),
-                quote(held_in.text())
-            );
-            return Err(refused(codes::NOT_ALLOWED, message).into());
-        }
         if change.path.iter().any(String::is_empty) {
             let message = format!("the path {} has an empty key", format_path(&change.path));
             return Err(refused(codes::BAD_PATH, message).into());

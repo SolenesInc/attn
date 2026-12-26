@@ -5,7 +5,7 @@
 mod world;
 
 use attn_tile::store::{Change, path};
-use attn_tile::{Data, Escape, Keep, Kept, part_key};
+use attn_tile::{Data, Escape, part_key};
 use rune::{Key, KeyEvent, Mods};
 use world::Window;
 
@@ -91,8 +91,6 @@ fn window(items: Vec<Change>) -> Window {
         world
             .scripts
             .keep_fields(|world| world.scripts.fields_mut());
-        let names = Kept::from([("s".to_owned(), [("open".to_owned(), Keep::Window)].into())]);
-        let _ = world.scripts.keep("p", names, |_, _| None);
         world.scripts.apply(items);
     });
     window.frames(2);
@@ -145,6 +143,18 @@ fn click(window: &mut Window, key: &str) {
     window.rt.pointer_down(x, y);
     window.rt.pointer_up(x, y);
     window.frames(2);
+    keep_writes(window);
+}
+
+/// Keeps what the screen wrote and sends it back before the answer, as the home does.
+fn keep_writes(window: &mut Window) {
+    for called in std::mem::take(&mut window.world_mut().called) {
+        let mut change = called.write.expect("the screen runs no command");
+        change.path.insert(0, "s".into());
+        apply(window, vec![change]);
+        called.outcome.ok();
+        window.frames(2);
+    }
 }
 
 fn press(window: &mut Window, key: Key) {
@@ -153,6 +163,7 @@ fn press(window: &mut Window, key: Key) {
         mods: Mods::default(),
     });
     window.frames(2);
+    keep_writes(window);
 }
 
 fn text_in(window: &Window, field: &str) -> String {
@@ -512,9 +523,6 @@ return {
 #[test]
 fn a_popover_alone_inside_a_rows_keys_opens_and_closes() {
     let mut window = Window::screens(&[("s", ONLY_A_POPOVER)], (600.0, 400.0), |world| {
-        let names = [("open".to_owned(), Keep::Window)];
-        let names = Kept::from([("s".to_owned(), names.into())]);
-        let _ = world.scripts.keep("p", names, |_, _| None);
         world.scripts.apply(vec![item("a", "one", 1, false)]);
     });
     window.frames(2);
@@ -594,9 +602,6 @@ return {{
         world
             .scripts
             .keep_fields(|world| world.scripts.fields_mut());
-        let kept = ["tasks", "notes"].map(|name| (name.to_owned(), Keep::Window));
-        let names = Kept::from([("s".to_owned(), kept.into())]);
-        let _ = world.scripts.keep("p", names, |_, _| None);
         let title = [("title".to_owned(), Data::from("Buy milk"))];
         let task = Change::put(path(&["s", "tasks", "milk"]), Data::Map(title.into()));
         world.scripts.apply(vec![task]);

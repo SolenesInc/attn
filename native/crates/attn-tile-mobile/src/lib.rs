@@ -10,9 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use attn_tile::store::Change;
-use attn_tile::{
-    AskPart, AsksOf, Called, Data, Given, HostDrawn, Keep, Kept, Outcome, Saved, Scripts,
-};
+use attn_tile::{AskPart, AsksOf, Called, Data, Given, HostDrawn, Outcome, Scripts};
 use attn_ui::blocks::Stack;
 use attn_ui::colors::scheme_for;
 use attn_ui::system::{Button, RING_REACH, Type, words};
@@ -72,7 +70,6 @@ pub struct Phone {
     update_ms: f64,
     asked: Vec<Value>,
     waiting: HashMap<String, Outcome>,
-    saves: Vec<Saved>,
     fits: bool,
     height: f32,
     pictures: Pictures,
@@ -98,7 +95,6 @@ impl Phone {
             update_ms: 0.0,
             asked: Vec::new(),
             waiting: HashMap::new(),
-            saves: Vec::new(),
             fits: false,
             height: 0.0,
             pictures: Pictures::new(scale),
@@ -114,7 +110,6 @@ impl Phone {
             self.tell_time();
         }
         let follow = self.scripts.follow(&shown, now, self.update_ms, tx);
-        self.saves.extend(follow.saved);
         for called in follow.called {
             self.carry_out(called);
         }
@@ -208,19 +203,7 @@ impl Phone {
     /// Takes changes to the data of a module, or of attn under the name `attn`,
     /// `{"module", "reset": bool, "changes": [{"path": [...], "value"?: ...}]}`. A reset holds
     /// every item, and removes what the phone was given of that module before and it lacks.
-    /// `{"saves": [...]}`, as [`View::take_saves`] gives them, is what another card on this phone
-    /// saved of the data they both keep.
     fn feed(&mut self, fed: &Value) {
-        if let Some(saves) = fed["saves"].as_array() {
-            let text = |save: &Value, field| save[field].as_str().unwrap_or_default().to_owned();
-            let saved = saves.iter().map(|save| Saved {
-                profile: String::new(),
-                module: text(save, "module"),
-                name: text(save, "name"),
-                value: save.get("value").map(data),
-            });
-            return self.scripts.hear_saved(saved.collect());
-        }
         let mut changes = Vec::new();
         let mut put = HashSet::new();
         for change in fed["changes"].as_array().into_iter().flatten() {
@@ -276,26 +259,6 @@ impl Phone {
         } else if (self.asks.get(id)).is_some_and(|ask| ask.answered == answered) {
             self.asks.remove(id);
         }
-    }
-
-    /// Takes which data names of a module the phone keeps, and what it saved of them,
-    /// `{"module": name, "names": {name: "window" | "machine"}, "saved": {name: value}}`.
-    fn keep(&mut self, kept: &Value) {
-        let module = kept["module"].as_str().unwrap_or_default().to_owned();
-        let names = (kept["names"].as_object().into_iter().flatten())
-            .filter_map(|(name, place)| {
-                let keep = match place.as_str()? {
-                    "window" => Keep::Window,
-                    "machine" => Keep::Machine,
-                    _ => return None,
-                };
-                Some((name.clone(), keep))
-            })
-            .collect();
-        let unsaved = (self.scripts).keep("", Kept::from([(module, names)]), |_, name| {
-            kept["saved"].get(name).map(data)
-        });
-        self.saves.extend(unsaved);
     }
 
     fn wanted_height(&self) -> f32 {
@@ -469,7 +432,7 @@ impl View {
             drew,
             animating,
             wake_after: wake_after_secs,
-            asked: !phone.asked.is_empty() || !phone.saves.is_empty(),
+            asked: !phone.asked.is_empty(),
             edited,
             height: phone.wanted_height(),
         }
@@ -559,7 +522,6 @@ impl View {
             phone.shown = shown;
             if !shown {
                 phone.follow(tx.clock(), tx);
-                phone.saves.extend(phone.scripts.take_unsaved());
                 phone.pictures.let_go();
             }
         });
@@ -601,15 +563,6 @@ impl View {
         Ok(())
     }
 
-    /// The module data the phone keeps, as [`Phone::keep`] takes it.
-    pub fn set_kept(&mut self, kept: &str) -> Result<(), String> {
-        let kept: Value = serde_json::from_str(kept).map_err(|e| e.to_string())?;
-        self.host
-            .runtime_mut()
-            .update(move |phone, _| phone.keep(&kept));
-        Ok(())
-    }
-
     /// How something the screen asked ended, as [`Phone::answer`] takes it.
     pub fn answer(&mut self, answer: &str) -> Result<(), String> {
         let answer: Value = serde_json::from_str(answer).map_err(|e| e.to_string())?;
@@ -644,26 +597,6 @@ impl View {
     pub fn take_asks(&mut self) -> Option<String> {
         let asked = std::mem::take(&mut self.host.runtime_mut().state.asked);
         (!asked.is_empty()).then(|| Value::Array(asked).to_string())
-    }
-
-    /// The data for the phone app to save since the last call, as a JSON array of
-    /// `{"module", "name", "value"?}` with no value for a name that was removed, or none.
-    pub fn take_saves(&mut self) -> Option<String> {
-        let saves = std::mem::take(&mut self.host.runtime_mut().state.saves);
-        (!saves.is_empty()).then(|| {
-            Value::Array(
-                (saves.into_iter())
-                    .map(|saved| {
-                        let mut save = json!({ "module": saved.module, "name": saved.name });
-                        if let Some(value) = saved.value {
-                            save["value"] = value.to_json();
-                        }
-                        save
-                    })
-                    .collect(),
-            )
-            .to_string()
-        })
     }
 
     #[cfg(target_os = "android")]

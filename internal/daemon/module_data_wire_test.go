@@ -109,56 +109,6 @@ func TestModulesLetAScreenChangeItsModulesDataAsThePerson(t *testing.T) {
 	}
 }
 
-func TestModulesTellAnAppWhichDataItKeepsAndTheHomeHoldsNoneOfIt(t *testing.T) {
-	requireModuleChecker(t)
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
-	files := tasksModuleFiles(t)
-	files["module.toml"] += "\n[data.filter]\nin = \"window\"\n\n[data.folded]\nin = \"machine\"\n"
-	writeModuleFiles(t, newModuleFolder(t, cli, "tasks"), files)
-	mark := len(app.Log())
-	runFolder(t, cli, "tasks")
-	applied := awaitModuleSource(app, mark, "tasks", 1)
-	want := []protocol.ModuleLocalData{{Name: "filter", In: protocol.ModuleDataInWindow}, {Name: "folded", In: protocol.ModuleDataInMachine}}
-	if !slices.Equal(applied.LocalData, want) {
-		t.Fatalf("the applied module names the data the app keeps as %+v, want %+v", applied.LocalData, want)
-	}
-
-	for _, kept := range want {
-		id, path := kept.Name, []string{kept.Name, "k"}
-		written := testworld.Request(app, protocol.ChangeModuleDataMessage{Cmd: protocol.CmdChangeModuleData, ProfileID: applied.ProfileID, Module: "tasks", Path: path, Value: "v", RequestID: &id},
-			protocol.EventChangeModuleDataResult, func(m protocol.ChangeModuleDataResultEvent) bool { return protocol.Deref(m.RequestID) == id })
-		reason := fmt.Sprintf("keeps its data %q in the app (in = %q)", kept.Name, kept.In)
-		if written.Success || !strings.Contains(protocol.Deref(written.Error), reason) {
-			t.Errorf("a screen's write of %s to the home = %+v (%s), want it refused: %s", kept.Name, written, protocol.Deref(written.Error), reason)
-		}
-		raw, _ := json.Marshal(path)
-		for name, args := range map[string]any{
-			"module data get":    command.ModuleDataGetArgs{Module: "tasks", Path: raw},
-			"module data put":    command.ModuleDataPutArgs{Module: "tasks", Path: raw, Value: "1"},
-			"module data remove": command.ModuleDataRemoveArgs{Module: "tasks", Path: raw},
-		} {
-			if code, message := refusedModule(t, cli, name, args); code != "not_allowed" || !strings.Contains(message, reason) {
-				t.Errorf("%s %s = %s %q, want not_allowed: %s", name, raw, code, message, reason)
-			}
-		}
-	}
-	shown := map[string]string{}
-	for _, data := range runModule[protocol.ModuleShowResult](t, cli, "module show", command.ModuleShowArgs{Module: "tasks"}).Data {
-		shown[data.Name] = string(protocol.Deref(data.In))
-	}
-	if fmt.Sprint(shown) != "map[done: filter:window folded:machine todo:]" {
-		t.Errorf("module show says the data lives %v, want filter in the window, folded on the machine and the rest at the home", shown)
-	}
-
-	fresh := w.App()
-	if loaded := awaitLoadedModule(fresh, 0, "tasks", 1); !slices.Equal(loaded.LocalData, want) {
-		t.Errorf("an app connecting now is told %+v, want %+v", loaded.LocalData, want)
-	}
-}
-
 func TestModulesCannotTakeTheNameOfAttnsOwnData(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()

@@ -10,6 +10,7 @@ Differences from Go:
 
 - TOML syntax errors are worded by `toml_edit`. An unterminated table header names the line before the one Go names, and of several syntax errors a later one can be reported.
 - A table that is defined twice in a way TOML forbids is refused, such as `data.cards.saved = true` followed by `[data.cards]`, or a table added to an inline one. Go reads it, so a module that has one stops running until its `module.toml` is corrected.
+- `in` in `[data.<name>]` is refused as a key that `module.toml` does not take: the home holds all module data. Go reads `in = "window"` and `in = "machine"`.
 - TOML nested or dotted past 80 levels is refused.
 - With several values of a wrong type in `module.toml`, the first in the document is reported; Go picks one at random.
 - A date written where a type belongs is quoted as written; Go prints its `time.Time`.

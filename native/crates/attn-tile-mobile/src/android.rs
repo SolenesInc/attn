@@ -376,23 +376,6 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_setModule(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_codes_attn_tileview_TileNative_setKept(
-    mut env: JNIEnv,
-    _: JClass,
-    h: jlong,
-    kept: JString,
-) {
-    let kept = string(&mut env, &kept);
-    if let Some(handle) = handle(h) {
-        guard((), || {
-            if let Err(e) = handle.view.set_kept(&kept) {
-                log(&format!("kept data is not JSON: {e}"));
-            }
-        });
-    }
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_codes_attn_tileview_TileNative_feed(
     mut env: JNIEnv,
     _: JClass,
@@ -434,18 +417,6 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_takeAsks(
 ) -> jstring {
     let asks = handle(h).and_then(|handle| guard(None, || handle.view.take_asks()));
     asks.and_then(|asks| env.new_string(asks).ok())
-        .map_or(std::ptr::null_mut(), |s| s.into_raw())
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_codes_attn_tileview_TileNative_takeSaves(
-    env: JNIEnv,
-    _: JClass,
-    h: jlong,
-) -> jstring {
-    let saves = handle(h).and_then(|handle| guard(None, || handle.view.take_saves()));
-    saves
-        .and_then(|saves| env.new_string(saves).ok())
         .map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
 

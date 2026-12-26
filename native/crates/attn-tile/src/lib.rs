@@ -19,7 +19,6 @@ pub mod give_way;
 mod host;
 mod inks;
 mod kinds;
-mod local;
 pub mod module;
 mod nodes;
 pub mod order;
@@ -43,7 +42,6 @@ pub use fields::{Fields, FieldsOf, PastesOf};
 pub use host::{
     Called, Follow, Given, Outcome, Raised, Report, Scripts, Stats, drags, part_key, screen_names,
 };
-pub use local::{Keep, Kept, Saved};
 pub use nodes::{Escape, TileKeys};
 pub use pictures::{Drawn, Pictures, load_across, load_across_still};
 pub use places::{PlacePart, Placed, PlacesOf};

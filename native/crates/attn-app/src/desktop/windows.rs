@@ -674,7 +674,6 @@ fn report_frame(state: &State) {
 }
 
 pub fn on_quit(state: &mut State, _: &mut Tx) {
-    crate::module::machine::save_the_rest(state);
     report_frame(state);
     if let Some(tile) = &mut state.window.tile {
         tile.quitting = true;

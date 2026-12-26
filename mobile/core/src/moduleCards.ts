@@ -1,6 +1,8 @@
 import type { HomeGatewayFileShownBy, HomeGatewayModuleChanged } from './homeGateway/generated'
-import type { DataChange } from './moduleData'
 import { same } from './surface/tree'
+
+/** One item of a module's data, or of attn's, or with no value one that is gone. */
+type DataChange = { readonly path: ReadonlyArray<string>; readonly value?: unknown }
 
 /** What a chat card row names: a screen of a module, and what that screen is about. */
 export type CardOf = { readonly module: string; readonly screen: string; readonly subject?: unknown }
@@ -12,8 +14,6 @@ export type CardShown =
       readonly status: 'script'
       readonly entry: string
       readonly files: Readonly<Record<string, string>>
-      /** The data names this phone keeps itself: while the card is in view, or saved for the pairing too. */
-      readonly keeps: Readonly<Record<string, 'window' | 'machine'>>
     }
   | { readonly status: 'surface'; readonly surfaceId: string }
 
@@ -102,12 +102,7 @@ export const moduleCards = (send: (command: object) => void) => {
     if (named.surface !== undefined)
       return { status: 'surface', surfaceId: cardSurfaceId(module, named.surface) }
     if (named.script === undefined) return asText
-    return {
-      status: 'script',
-      entry: named.script,
-      files: source.files,
-      keeps: Object.fromEntries((source.local_data ?? []).map((kept) => [kept.name, kept.in])),
-    }
+    return { status: 'script', entry: named.script, files: source.files }
   }
 
   const show = (card: Card) => {

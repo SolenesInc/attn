@@ -261,7 +261,7 @@ impl Daemon {
             let names: Vec<String> = tree.0.keys().cloned().collect();
             let gone = names
                 .into_iter()
-                .filter(|name| manifest.home_data(name).is_none());
+                .filter(|name| manifest.data_named(name).is_none());
             let mut changes = Vec::new();
             for name in gone {
                 tree.0.remove(&name);

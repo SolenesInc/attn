@@ -5,13 +5,14 @@ import * as Subscription from '@effect/ui/Subscription'
 import * as UiSchema from '@effect/ui/UiSchema'
 import type { ChatCardRow } from 'attn-phone-core/chat/rows.generated'
 import type { HomeGatewayCardOpens } from 'attn-phone-core/homeGateway/generated'
+import type { CardShown } from 'attn-phone-core/moduleCards'
 import { Effect, Schema, Stream } from 'effect'
 import { Owner } from '../Owner'
 import { paletteOf } from '../Page'
 import { Phone, type HomeCommand } from '../Phone'
 import { AppRoute, open } from '../routes'
 import { Surface } from '../Surface'
-import { cardInstance, type CardAnswer, type CardView } from '../tileCards'
+import { cardInstance, type CardAnswer } from '../tileCards'
 import { tileView } from '../TileView'
 
 /** What a script asked for, as `View::take_asks` in `native/crates/attn-tile-mobile` gives it: a command, a write or a picture. */
@@ -35,7 +36,7 @@ const HomeAsk = Schema.declare((input): input is HomeAsk => typeof input === 'ob
 
 const readAsks = Schema.decodeSync(Schema.fromJsonString(Schema.Array(CardAsk)))
 
-const View = Schema.declare((input): input is CardView => typeof input === 'object')
+const View = Schema.declare((input): input is CardShown => typeof input === 'object')
 const Opens = Schema.declare((input): input is HomeGatewayCardOpens => typeof input === 'object')
 
 const Message = UiSchema.TaggedEnum({
@@ -305,7 +306,6 @@ export const Card = Native.component({
             .prop('moduleEntry', view.entry)
             .prop('moduleFiles', JSON.stringify(view.files))
             .prop('moduleSubject', row.subject === undefined ? '' : JSON.stringify(row.subject))
-            .prop('moduleKept', view.kept)
             .style(
               height > 0
                 ? { height, margin: -ringReach }

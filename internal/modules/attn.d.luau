@@ -410,7 +410,7 @@ declare attn: {
 	-- session.follow, pr.newSession and bot.cancel are refused too. In a screen the person does not
 	-- see, such a press runs none of attn's commands. The outcome says why.
 	-- Any other name runs the module's own [command.<name>] with args as given.
-	-- A handler's first call is one command or write to home data. After its answer, the handler
+	-- A handler's first call is one command or write to the module's data. After its answer, the handler
 	-- may call only store.put, store.remove and reads, any number of times, each after the one
 	-- before it answered.
 	run: (command: string, args: { [string]: any }?) -> Outcome,

@@ -78,14 +78,6 @@ words!(
     }
 );
 
-words!(
-    /// Where a data name lives, when not at the home.
-    DataIn {
-        Window = "window",
-        Machine = "machine",
-    }
-);
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Manifest {
     pub name: String,
@@ -119,8 +111,6 @@ impl Screen {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DataName {
     pub name: String,
-    /// None for data at the home.
-    pub held_in: Option<DataIn>,
     pub saved: bool,
     pub allow: Vec<Caller>,
 }
@@ -166,11 +156,6 @@ impl Manifest {
 
     pub fn data_named(&self, name: &str) -> Option<&DataName> {
         self.data.iter().find(|data| data.name == name)
-    }
-
-    /// The data name when the home holds it.
-    pub fn home_data(&self, name: &str) -> Option<&DataName> {
-        self.data_named(name).filter(|data| data.held_in.is_none())
     }
 
     pub fn program_named(&self, name: &str) -> Option<&Program> {
@@ -270,7 +255,6 @@ struct RawScreen {
 
 #[derive(Default)]
 struct RawData {
-    held_in: Option<String>,
     saved: bool,
     allow: Option<Vec<String>>,
 }
@@ -347,10 +331,9 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
                 data,
                 &mut raw.data,
                 "modules.rawData",
-                &["in", "saved", "allow"],
+                &["saved", "allow"],
                 |decoder, held, name, data| {
                     match name {
-                        "in" => held.held_in = Some(decoder.string(data)?),
                         "saved" => held.saved = decoder.bool(data)?,
                         _ => held.allow = Some(decoder.strings(data)?),
                     }
@@ -450,7 +433,7 @@ pub fn parse_manifest(name: &str, files: &Files) -> Result<Manifest, Error> {
         problems.push("title is required".into());
     }
     parse_screens(&raw, files, &mut manifest, &mut problems);
-    parse_data(&raw, &parsed.root, &mut manifest, &mut problems);
+    parse_data(&raw, &mut manifest, &mut problems);
     parse_programs(&raw, &mut manifest, &mut problems);
     parse_commands(&raw, &mut manifest, &mut problems);
     parse_events(&raw, &mut manifest, &mut problems);
@@ -490,20 +473,11 @@ fn parse_screens(
         if !surface.is_empty() && !script.is_empty() {
             problems.push(format!("{at}: give script or surface, not both"));
         } else if !surface.is_empty() {
-            match raw.data.get(surface) {
-                None => problems.push(format!(
+            if !raw.data.contains_key(surface) {
+                problems.push(format!(
                     "{at}: surface {} is not a [data] the module declares",
                     quote(surface)
-                )),
-                Some(RawData {
-                    held_in: Some(held_in),
-                    ..
-                }) => problems.push(format!(
-                    "{at}: surface {} is data with in = {}, and a program draws a surface only in data at the home",
-                    quote(surface),
-                    quote(held_in)
-                )),
-                Some(_) => {}
+                ));
             }
         } else if script.is_empty() {
             problems.push(format!(
@@ -561,38 +535,10 @@ fn parse_screens(
     }
 }
 
-fn parse_data(
-    raw: &RawManifest,
-    root: &toml_read::Table,
-    manifest: &mut Manifest,
-    problems: &mut Vec<String>,
-) {
+fn parse_data(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec<String>) {
     for (key, data) in &raw.data {
         let at = format!("data.{key}");
         problems.extend(bad_key(&at, key));
-        if let Some(written) = &data.held_in {
-            let held_in = DataIn::named(written.trim());
-            if held_in.is_none() {
-                problems.push(format!(
-                    "{at}: in {} is not window or machine; leave in out for data at the home",
-                    quote(written)
-                ));
-            }
-            for home_only in ["saved", "allow"] {
-                if defines(root, &["data", key, home_only]) {
-                    problems.push(format!(
-                        "{at}: {home_only} is for data at the home; leave it out with in = {}",
-                        quote(written)
-                    ));
-                }
-            }
-            manifest.data.push(DataName {
-                name: key.clone(),
-                held_in,
-                ..DataName::default()
-            });
-            continue;
-        }
         let mut allow = vec![Caller::Person];
         if let Some(written) = &data.allow {
             let (callers, bad) = parse_callers(&at, written);
@@ -601,24 +547,10 @@ fn parse_data(
         }
         manifest.data.push(DataName {
             name: key.clone(),
-            held_in: None,
             saved: data.saved,
             allow,
         });
     }
-}
-
-fn defines(root: &toml_read::Table, key: &[&str]) -> bool {
-    let Some((last, above)) = key.split_last() else {
-        return false;
-    };
-    let table = above
-        .iter()
-        .try_fold(root, |table, name| match table.get(name) {
-            Some(Toml::Table(table)) => Some(table),
-            _ => None,
-        });
-    table.is_some_and(|table| table.get(last).is_some())
 }
 
 fn parse_programs(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec<String>) {

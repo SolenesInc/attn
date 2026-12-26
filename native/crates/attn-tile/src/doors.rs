@@ -637,32 +637,20 @@ pub(crate) fn parse_parts(fn_name: &str, values: &[mlua::Value]) -> mlua::Result
 
 type ReadChange = fn(&mlua::Lua, mlua::MultiValue) -> mlua::Result<Change>;
 
-/// What `store.put` and `store.remove` run: `put_here` and `remove_here` for the names `kept_here` says
-/// the app keeps itself, `put_home` and `remove_home` for the others.
+/// What `store.put` and `store.remove` run.
 pub(crate) fn bind_store_writes(
     host: &Host<'_>,
-    screen: &Rc<Screen>,
     doors: SharedDoors,
     at_press: mlua::Table,
-) -> mlua::Result<mlua::Table> {
-    let here = |called: &'static str, read: ReadChange| {
-        let screen = screen.clone();
-        host.lua()
-            .create_function(move |lua, args: mlua::MultiValue| {
-                screen.write_here(called, read(lua, args)?)?;
-                let done = lua.create_table()?;
-                done.raw_set("outcome", "ok")?;
-                Ok(done)
-            })
-    };
-    let home = |called: &'static str, read: ReadChange| {
+) -> mlua::Result<(mlua::Function, mlua::Function)> {
+    let write = |called: &'static str, read: ReadChange| {
         let (doors, at_press) = (doors.clone(), at_press.clone());
         host.async_function(called, move |lua, args, done| {
             let change = read(lua, args)?;
             let mut d = doors.borrow_mut();
             if !claim_press(lua, &at_press, &mut d, true)? {
                 return Err(mlua::Error::runtime(format!(
-                    "{called}: a write to data at the home runs from the person's own press or key"
+                    "{called}: a write to the module's data runs from the person's own press or key"
                 )));
             }
             d.calls.push(Call {
@@ -676,22 +664,10 @@ pub(crate) fn bind_store_writes(
             Ok(())
         })
     };
-    let writes = host.lua().create_table()?;
-    let kept = screen.clone();
-    writes.raw_set(
-        "kept_here",
-        host.lua().create_function(move |_, name: mlua::Value| {
-            Ok(match name {
-                mlua::Value::String(name) => kept.kept_here(&name.to_str()?),
-                _ => false,
-            })
-        })?,
-    )?;
-    writes.raw_set("put_here", here("store.put", put_change)?)?;
-    writes.raw_set("remove_here", here("store.remove", remove_change)?)?;
-    writes.raw_set("put_home", home("store.put", put_change)?)?;
-    writes.raw_set("remove_home", home("store.remove", remove_change)?)?;
-    Ok(writes)
+    Ok((
+        write("store.put", put_change)?,
+        write("store.remove", remove_change)?,
+    ))
 }
 
 fn put_change(lua: &mlua::Lua, args: mlua::MultiValue) -> mlua::Result<Change> {

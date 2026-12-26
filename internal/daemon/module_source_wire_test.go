@@ -394,9 +394,6 @@ func TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndone(t *testing.T) {
 		if !protocol.Deref(shippedEvent.BuiltIn) {
 			t.Fatalf("shipped built-in sessions source = %+v, want built_in=true", shippedEvent)
 		}
-		if len(shippedEvent.LocalData) != 0 {
-			t.Fatalf("shipped sessions keeps %+v in the app, want nothing", shippedEvent.LocalData)
-		}
 		shipped := shippedEvent.Files
 		folder := moduleFolder(t, cli, "sessions")
 		edited := strings.Replace(shipped["sessions.luau"].(string), "Nothing owed", "All clear", 1)

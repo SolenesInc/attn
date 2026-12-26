@@ -48,7 +48,7 @@ func dumpManifest(m modules.Manifest) any {
 		screens = append(screens, map[string]any{"name": s.Name, "title": s.Title, "script": s.Script, "surface": s.Surface, "place": s.Place, "at": s.At, "opens": list(s.Opens)})
 	}
 	for _, d := range m.Data {
-		data = append(data, map[string]any{"name": d.Name, "in": d.In, "saved": d.Saved, "allow": list(d.Allow)})
+		data = append(data, map[string]any{"name": d.Name, "saved": d.Saved, "allow": list(d.Allow)})
 	}
 	for _, p := range m.Programs {
 		programs = append(programs, map[string]any{"name": p.Name, "run": list(p.Run), "when": p.When, "every": p.Every.Nanoseconds()})
@@ -100,9 +100,6 @@ func manifestCases() []string {
 		head + "[command.go]\neffect = \"write\"\nallow = [\"robot\"]\nprogram = \"none\"\n",
 		head + "[program.p]\nwhen = \"always\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nprogram = \"p\"\n",
 		head + "[data.cards]\nallow = [\"robot\"]\n", head + "[data.cards]\nallow = []\n",
-		head + "[data.filter]\nin = \"window\"\n[data.folded]\nin = \"machine\"\n", head + "[data.filter]\nin = \"home\"\n",
-		head + "[data.filter]\nin = \"window\"\nsaved = true\n[data.folded]\nin = \"machine\"\nallow = [\"person\"]\n",
-		head + "[data.cards]\nin = \"window\"\n[screen.a]\nsurface = \"cards\"\nplace = \"tile\"\n",
 		command + "args = { path = \"string\", \"limit?\" = \"integer\", at = { x = \"number\" } }\nresult = [{ id = \"string\", tags = [\"string\"], \"done?\" = \"boolean\" }]\n",
 		command + "args = { path = \"text\", at = { x = 1 }, id = \"string\", \"id?\" = \"string\" }\nresult = [\"string\", \"integer\"]\n",
 		command + "args = \"string\"\n", command + "args = 1.5\n", command + "args = true\n",

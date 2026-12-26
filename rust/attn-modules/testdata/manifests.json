@@ -159,7 +159,6 @@
        "person",
        "agent"
       ],
-      "in": "",
       "name": "cards",
       "saved": true
      }
@@ -561,7 +560,6 @@
     "data": [
      {
       "allow": [],
-      "in": "",
       "name": "cards",
       "saved": false
      }
@@ -572,79 +570,6 @@
     "programs": [],
     "screens": [],
     "title": "Board"
-   }
-  },
-  {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.filter]\nin = \"window\"\n[data.folded]\nin = \"machine\"\n",
-   "read": {
-    "commands": [],
-    "data": [
-     {
-      "allow": [],
-      "in": "window",
-      "name": "filter",
-      "saved": false
-     },
-     {
-      "allow": [],
-      "in": "machine",
-      "name": "folded",
-      "saved": false
-     }
-    ],
-    "events": [],
-    "forPerson": [],
-    "name": "board",
-    "programs": [],
-    "screens": [],
-    "title": "Board"
-   }
-  },
-  {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.filter]\nin = \"home\"\n",
-   "refusal": {
-    "code": "bad_manifest",
-    "message": "module.toml: data.filter: in \"home\" is not window or machine; leave in out for data at the home",
-    "problems": [
-     {
-      "file": "module.toml",
-      "line": 0,
-      "text": "data.filter: in \"home\" is not window or machine; leave in out for data at the home"
-     }
-    ]
-   }
-  },
-  {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.filter]\nin = \"window\"\nsaved = true\n[data.folded]\nin = \"machine\"\nallow = [\"person\"]\n",
-   "refusal": {
-    "code": "bad_manifest",
-    "message": "module.toml: data.filter: saved is for data at the home; leave it out with in = \"window\"; module.toml: data.folded: allow is for data at the home; leave it out with in = \"machine\"",
-    "problems": [
-     {
-      "file": "module.toml",
-      "line": 0,
-      "text": "data.filter: saved is for data at the home; leave it out with in = \"window\""
-     },
-     {
-      "file": "module.toml",
-      "line": 0,
-      "text": "data.folded: allow is for data at the home; leave it out with in = \"machine\""
-     }
-    ]
-   }
-  },
-  {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nin = \"window\"\n[screen.a]\nsurface = \"cards\"\nplace = \"tile\"\n",
-   "refusal": {
-    "code": "bad_manifest",
-    "message": "module.toml: screen.a: surface \"cards\" is data with in = \"window\", and a program draws a surface only in data at the home",
-    "problems": [
-     {
-      "file": "module.toml",
-      "line": 0,
-      "text": "screen.a: surface \"cards\" is data with in = \"window\", and a program draws a surface only in data at the home"
-     }
-    ]
    }
   },
   {
@@ -1279,7 +1204,6 @@
       "allow": [
        "person"
       ],
-      "in": "",
       "name": "cards",
       "saved": true
      }
@@ -1301,7 +1225,6 @@
       "allow": [
        "person"
       ],
-      "in": "",
       "name": "cards",
       "saved": true
      }
