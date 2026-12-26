@@ -158,6 +158,9 @@ func TestAWatchedRootOutlivesAClientThatVanishesWithoutUnwatching(t *testing.T) 
 	fsMustWatch(t, vanishing, shared)
 	fsMustWatch(t, staying, shared)
 
+	for range 50 {
+		vanishing.Send(protocol.FsListMessage{Cmd: protocol.CmdFsList, Path: protocol.Ptr(""), Root: protocol.Ptr(shared)})
+	}
 	vanish()
 	fsWriteFile(t, filepath.Join(shared, "still-watched.txt"), []byte("x"))
 	fsAwaitChanged(staying, func(m protocol.FsChangedMessage) bool {

@@ -884,6 +884,11 @@ impl Daemon {
                     stalled = true;
                     break;
                 }
+                Some(Ok(Err(SocketError::AlreadyClosed))) => {
+                    gone.cancelled().await;
+                    broken = !client.stopped_sending.load(Ordering::Relaxed);
+                    break;
+                }
                 Some(Ok(Err(_))) | None => {
                     broken = true;
                     break;
