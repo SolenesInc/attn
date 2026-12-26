@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use attn_documents::files::Viewer;
+use attn_documents::files::{Address, Error, Viewer};
 use attn_documents::notebook;
 use attn_foundation::command::HandlerError;
 use attn_foundation::{filetypes, setting};
@@ -113,6 +113,13 @@ fn validate_file_openers(value: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub struct PlacedFile {
+    pub at: Address,
+    /// Empty for this machine.
+    pub host: String,
+    pub path: String,
+}
+
 impl Daemon {
     async fn file_openers_of(&self, profile: &str) -> BTreeMap<String, FileOpeners> {
         if profile.is_empty() || !setting::parse_bool(&self.setting(&setting::TILE_CALLS_ENABLED)) {
@@ -187,14 +194,14 @@ impl Daemon {
         })
     }
 
-    /// The machine and the path that the app shows the file under. None when it cannot be read.
-    async fn place_on_outpost(
+    /// The file at the path on the machine, opened, with the machine and the path that the app shows it under.
+    pub async fn placed_file(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         profile: &str,
         host: &str,
         path: &str,
-    ) -> Option<(String, String)> {
+    ) -> Result<PlacedFile, Error> {
         let address = FileAddress {
             path: Some(PathAddress {
                 host: Some(host.into()),
@@ -202,13 +209,14 @@ impl Daemon {
             }),
             ..FileAddress::default()
         };
-        let at = self.file_address(profile, address).await.ok()?;
+        let at = self.file_address(profile, address).await?;
         let by = Viewer {
             profile_id: profile.into(),
         };
         let files = self.addressed_files().await;
-        let file = files.open(ctx, &by, &at).await.ok()?;
-        Some(files.place(&at, &*file)).filter(|(_, path)| !path.is_empty())
+        let file = files.open(ctx, &by, &at).await?;
+        let (host, path) = files.place(&at, &*file);
+        Ok(PlacedFile { at, host, path })
     }
 
     /// Opens the file in the tile that the user or a module chose for its type. False when there is
@@ -239,10 +247,10 @@ impl Daemon {
             if !self.takes_remote_files(&location.profile, &opener).await {
                 return Ok(false);
             }
-            let found = self.place_on_outpost(ctx, &location.profile, host, &path);
+            let found = self.placed_file(ctx, &location.profile, host, &path);
             match found.await {
-                Some(place) => place,
-                None => return Ok(false),
+                Ok(found) if !found.path.is_empty() => (found.host, found.path),
+                _ => return Ok(false),
             }
         };
         let tile = AgentTile {

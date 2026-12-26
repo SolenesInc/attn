@@ -158,6 +158,31 @@ fn manifests_are_read_or_refused_as_go_does() {
 }
 
 #[test]
+fn a_file_is_only_for_the_args_of_a_command() {
+    let head = "name = \"board\"\ntitle = \"Board\"\n[program.p]\nrun = [\"./p\"]\nwhen = \"always\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nprogram = \"p\"\n";
+    let of = |rest: &str| {
+        let files = files_of(format!("{head}{rest}").as_bytes());
+        modules::parse_manifest("board", &files).map_err(|err| err.to_string())
+    };
+    let taken = of("args = { \"sides?\" = [{ clip = \"file\" }] }\n").unwrap();
+    let args = taken.command_named("go").unwrap().args.as_ref();
+    assert!(args.unwrap().takes_files());
+    for (rest, says) in [
+        (
+            "result = { clip = \"file\" }\n",
+            "command.go: result: \"file\" is only for a command's args",
+        ),
+        (
+            "[event.moved]\nvalue = [\"file\"]\n",
+            "event.moved: value: \"file\" is only for a command's args",
+        ),
+    ] {
+        let refused = of(rest).unwrap_err();
+        assert!(refused.contains(says), "{rest}: {refused}");
+    }
+}
+
+#[test]
 fn a_manifest_that_nests_thousands_of_tables_is_read_as_go_does() {
     let printed = &values("manifests.json")["deep"];
     let manifest = text(&printed["manifest"]).as_bytes();

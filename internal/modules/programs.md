@@ -30,7 +30,7 @@ Agents and users can also read and write the same data directly with `attn modul
 
 ## Command arguments and results
 
-In `[command.<name>]`, `args` is a table of names to types, and `result` a type. A type is `"string"`, `"integer"`, `"number"`, `"boolean"`, a list such as `["string"]`, or a table; a name ending in `?` may be left out:
+In `[command.<name>]`, `args` is a table of names to types, and `result` a type. A type is `"string"`, `"integer"`, `"number"`, `"boolean"`, `"file"` (in `args` only), a list such as `["string"]`, or a table; a name ending in `?` may be left out:
 
 ```toml
 args   = { text = "string", "limit?" = "integer" }
@@ -38,6 +38,7 @@ result = [{ id = "string", title = "string" }]
 ```
 
 - attn refuses arguments that do not match, naming the field, before the program sees them. Without `args`, a command takes any object.
+- For a `"file"`, the caller gives a path as it is on the caller's own machine, relative or full, and the program gets `{ path }`, a full path that it can read. attn copies a file of another machine to the home first, and refuses a path that leads to no file.
 - An `ok` answer whose `result` does not match ends the run `unknown`, and the caller gets the field's name but no result. A `result` the command does not declare is dropped.
 - A `read` may change only what the module's own screens show, such as the selected row: screens run it without a press, as on a scroll, and agents run it without asking the user. Any other change, such as to the user's file, makes it a `record` or an `act`.
 

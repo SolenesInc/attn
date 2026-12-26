@@ -308,6 +308,59 @@ func TestAProgramHearsTheTileARunCameFromOnlyWhenItShowsItsModule(t *testing.T) 
 	}
 }
 
+const compareCommand = `
+[command.compare]
+effect  = "record"
+allow   = ["person", "agent"]
+program = "adapter"
+args    = { left = "file", "also?" = ["file"], "pair?" = { right = "file" } }
+`
+
+func TestACommandGetsTheFilesACallerNamesByTheirPath(t *testing.T) {
+	m := newMailWorld(t, mailManifest+compareCommand)
+	shop := m.Path("shop")
+	for _, name := range []string{"a.mp4", "b.mp4"} {
+		if err := os.WriteFile(filepath.Join(shop, name), []byte("take"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := func(name string) map[string]any { return map[string]any{"path": filepath.Join(shop, name)} }
+	hears := func(who string, want map[string]any) {
+		t.Helper()
+		calls := m.heard(t)
+		if got := jsonOf(t, calls[len(calls)-1]["args"]); got != jsonOf(t, want) {
+			t.Errorf("for %s the program heard %s, want %s", who, got, jsonOf(t, want))
+		}
+	}
+
+	if _, refused := m.fromAgent(t, "attn_do", command.ModuleRunArgs{Command: "compare", Args: `{"left": "a.mp4", "also": ["./b.mp4", "a.mp4"], "pair": {"right": "b.mp4"}}`}); refused != "" {
+		t.Fatalf("an agent's files were refused: %s", refused)
+	}
+	hears("an agent", map[string]any{"left": at("a.mp4"), "also": []any{at("b.mp4"), at("a.mp4")}, "pair": map[string]any{"right": at("b.mp4")}})
+
+	subject := protocol.RecordUnknown{"left": map[string]any{"path": filepath.Join(shop, "b.mp4"), "machine": homeMachineID(t, m.world)}}
+	if ran := m.fromScreen(protocol.RunModuleCommandMessage{Command: "compare", Args: subject}); !ran.Success {
+		t.Fatalf("a file that attn gave a screen was refused: %s", protocol.Deref(ran.Error))
+	}
+	hears("a screen that passes on its subject", map[string]any{"left": at("b.mp4")})
+
+	before := len(m.heard(t))
+	for _, tc := range []struct{ args, says string }{
+		{`{"left": "gone.mp4"}`, "args.left: there is no file at " + filepath.Join(shop, "gone.mp4") + " on "},
+		{`{"left": "a.mp4", "also": ["b.mp4", "gone.mp4"]}`, "args.also[1]: there is no file at "},
+		{`{"left": 7}`, "args.left must be the path of a file, not the number 7"},
+		{`{"left": {"name": "a.mp4"}}`, "args.left must be the path of a file, not a table"},
+		{`{}`, "args.left is missing; it must be the path of a file"},
+	} {
+		if _, refused := m.fromAgent(t, "attn_do", command.ModuleRunArgs{Command: "compare", Args: tc.args}); !strings.Contains(refused, tc.says) || !strings.Contains(refused, "bad_value") {
+			t.Errorf("compare with %s = %q, want bad_value saying %q", tc.args, refused, tc.says)
+		}
+	}
+	if heard := len(m.heard(t)); heard != before {
+		t.Fatalf("the program heard %d calls, want none of the refused ones after the first %d", heard, before)
+	}
+}
+
 func homeMachineID(t *testing.T, w *world) string {
 	t.Helper()
 	response, err := http.Get("http://" + w.WSAddr + "/health")

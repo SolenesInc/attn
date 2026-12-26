@@ -311,10 +311,7 @@ impl Daemon {
         if let Some(earlier) = earlier {
             return earlier.answer(ctx).await;
         }
-        if let Err(err) = self
-            .hand_over_run(ctx, &source, &run, &call, kind.text())
-            .await
-        {
+        if let Err(err) = self.hand_over_run(ctx, &source, &run, &call, caller).await {
             self.settle_command_run(&run, Some(err));
         }
         run.answer(ctx).await
@@ -327,7 +324,7 @@ impl Daemon {
         source: &Source,
         run: &Arc<CommandRun>,
         call: &ModuleCall,
-        caller: &str,
+        caller: &Caller,
     ) -> Result<(), HandlerError> {
         let (declared, RunKey { profile, run_id }) = (&run.command, &run.key);
         let (module, name) = (call.module.as_str(), call.command.as_str());
@@ -377,6 +374,8 @@ impl Daemon {
             );
             return Err(refuse(codes::NOT_RUNNING, message).into());
         }
+        self.hand_over_files(ctx, caller, profile, declared, &mut args)
+            .await?;
         if run.is_recorded() {
             let started = ModuleCommandRun {
                 profile_id: profile.clone(),
@@ -384,7 +383,7 @@ impl Daemon {
                 module: module.into(),
                 command: name.into(),
                 program: of_program.clone(),
-                caller: caller.into(),
+                caller: caller_kind(caller).text().into(),
                 outcome: String::new(),
                 reason: String::new(),
                 result: None,

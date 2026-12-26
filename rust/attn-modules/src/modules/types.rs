@@ -12,6 +12,7 @@ pub enum TypeKind {
     Integer,
     Number,
     Boolean,
+    File,
     List,
     Table,
 }
@@ -23,6 +24,7 @@ impl TypeKind {
             TypeKind::Integer => "integer",
             TypeKind::Number => "number",
             TypeKind::Boolean => "boolean",
+            TypeKind::File => "file",
             TypeKind::List => "list",
             TypeKind::Table => "table",
         }
@@ -43,7 +45,7 @@ pub struct Field {
     pub field_type: Type,
 }
 
-const TYPE_FORMS: &str = r#""string", "integer", "number", "boolean", a list such as ["string"], or a table of names to types"#;
+const TYPE_FORMS: &str = r#""string", "integer", "number", "boolean", "file", a list such as ["string"], or a table of names to types"#;
 
 pub(super) fn parse_type(at: &str, raw: &Data) -> (Type, Vec<String>) {
     match raw {
@@ -53,6 +55,7 @@ pub(super) fn parse_type(at: &str, raw: &Data) -> (Type, Vec<String>) {
                 TypeKind::Integer,
                 TypeKind::Number,
                 TypeKind::Boolean,
+                TypeKind::File,
             ]
             .into_iter()
             .find(|kind| kind.text() == declared);
@@ -188,6 +191,7 @@ impl Type {
         match self.kind {
             TypeKind::Integer => "an integer".into(),
             TypeKind::List => "a list".into(),
+            TypeKind::File => "the path of a file".into(),
             kind => format!("a {}", kind.text()),
         }
     }
@@ -288,9 +292,55 @@ impl Type {
             TypeKind::Boolean => matches!(value, Value::Bool(_)),
             TypeKind::Number => number_of(value).is_some(),
             TypeKind::Integer => number_of(value).is_some_and(|number| number == number.trunc()),
+            TypeKind::File => value.as_str().is_some() || is_file_of_attn(value),
             TypeKind::List | TypeKind::Table => false,
         }
     }
+
+    pub fn takes_files(&self) -> bool {
+        deep(|| {
+            self.kind == TypeKind::File
+                || self.of.as_ref().is_some_and(|of| of.takes_files())
+                || self
+                    .fields
+                    .iter()
+                    .any(|field| field.field_type.takes_files())
+        })
+    }
+
+    /// Each file in a value of this type, with where it stands.
+    pub fn files_in<'a>(&self, at: &str, value: &'a mut Value) -> Vec<(String, &'a mut Value)> {
+        deep(|| match (self.kind, value) {
+            (TypeKind::File, value) => vec![(at.to_owned(), value)],
+            (TypeKind::List, Value::Array(items)) => {
+                let of = self.of.as_ref();
+                let files = items
+                    .iter_mut()
+                    .enumerate()
+                    .filter_map(|(i, item)| Some(of?.files_in(&format!("{at}[{i}]"), item)));
+                files.flatten().collect()
+            }
+            (TypeKind::Table, Value::Object(given)) => {
+                let files = given.iter_mut().filter_map(|(name, item)| {
+                    let field = self.fields.iter().find(|field| field.name == *name)?;
+                    Some(field.field_type.files_in(&format!("{at}.{name}"), item))
+                });
+                files.flatten().collect()
+            }
+            _ => Vec::new(),
+        })
+    }
+}
+
+/// Whether the value is a file as attn gives one to a module: `{ path, machine? }`.
+fn is_file_of_attn(value: &Value) -> bool {
+    let Some(file) = value.as_object() else {
+        return false;
+    };
+    let is_text = |(name, value): (&String, &Value)| {
+        (name == "path" || name == "machine") && value.as_str().is_some()
+    };
+    file.contains_key("path") && file.iter().all(is_text)
 }
 
 impl Field {

@@ -690,12 +690,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = { path = \"text\", at = { x = 1 }, id = \"string\", \"id?\" = \"string\" }\nresult = [\"string\", \"integer\"]\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: command.go: args.at.x: 1 is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types; module.toml: command.go: args: give id or id?, not both; module.toml: command.go: args.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types; module.toml: command.go: result: a list type holds the one type of its items, such as [\"string\"]",
+    "message": "module.toml: command.go: args.at.x: 1 is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", \"file\", a list such as [\"string\"], or a table of names to types; module.toml: command.go: args: give id or id?, not both; module.toml: command.go: args.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", \"file\", a list such as [\"string\"], or a table of names to types; module.toml: command.go: result: a list type holds the one type of its items, such as [\"string\"]",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "command.go: args.at.x: 1 is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types"
+      "text": "command.go: args.at.x: 1 is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", \"file\", a list such as [\"string\"], or a table of names to types"
      },
      {
       "file": "module.toml",
@@ -705,7 +705,7 @@
      {
       "file": "module.toml",
       "line": 0,
-      "text": "command.go: args.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types"
+      "text": "command.go: args.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", \"file\", a list such as [\"string\"], or a table of names to types"
      },
      {
       "file": "module.toml",
@@ -733,12 +733,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = 1.5\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: command.go: args: 1.5 is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types",
+    "message": "module.toml: command.go: args: 1.5 is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", \"file\", a list such as [\"string\"], or a table of names to types",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "command.go: args: 1.5 is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types"
+      "text": "command.go: args: 1.5 is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", \"file\", a list such as [\"string\"], or a table of names to types"
      }
     ]
    }
@@ -747,12 +747,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = true\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: command.go: args: true is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types",
+    "message": "module.toml: command.go: args: true is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", \"file\", a list such as [\"string\"], or a table of names to types",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "command.go: args: true is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types"
+      "text": "command.go: args: true is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", \"file\", a list such as [\"string\"], or a table of names to types"
      }
     ]
    }
@@ -855,7 +855,7 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[event.Selected]\nkind = \"x\"\n[event.moved]\nvalue = { path = \"text\" }\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: event.Selected.kind is not a key module.toml takes; module.toml: event.Selected: \"Selected\" is not a name of lowercase letters, digits and dashes; module.toml: event.moved: value.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types",
+    "message": "module.toml: event.Selected.kind is not a key module.toml takes; module.toml: event.Selected: \"Selected\" is not a name of lowercase letters, digits and dashes; module.toml: event.moved: value.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", \"file\", a list such as [\"string\"], or a table of names to types",
     "problems": [
      {
       "file": "module.toml",
@@ -870,7 +870,7 @@
      {
       "file": "module.toml",
       "line": 0,
-      "text": "event.moved: value.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types"
+      "text": "event.moved: value.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", \"file\", a list such as [\"string\"], or a table of names to types"
      }
     ]
    }
