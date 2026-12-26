@@ -99,3 +99,12 @@ runs:
       with:
         version: ${{ steps.pins.outputs.zig }}
         use-cache: false
+
+    # setup-zig sets both to .zig-cache in the checkout, where the cache counts as changed source and every build
+    # carries the identity of a changed tree.
+    - name: Keep Zig's caches out of the checkout
+      if: inputs.zig == 'true'
+      shell: bash
+      run: |
+        echo "ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zig-cache" >> "$GITHUB_ENV"
+        echo "ZIG_LOCAL_CACHE_DIR=$RUNNER_TEMP/zig-cache" >> "$GITHUB_ENV"
