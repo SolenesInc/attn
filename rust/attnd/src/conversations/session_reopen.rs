@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use attn_garden::garden::Execution;
 use attn_git::checkout::{Admission, Verdict};
-use attn_git::git::{Client, WorktreeEntry, generate_worktree_path};
-use attn_git::{Error, Result, disk};
+use attn_git::git::{Client, WorktreeEntry, generate_worktree_path, repository_top};
+use attn_git::{Error, Result};
 use attn_harness::harness::{Availability, ConversationRef, Kind};
 use attn_protocol::{
     Command, ReopenInspectMessage, ReopenInspection, ReopenTarget, ReopenWorktreeMessage,
@@ -236,20 +236,7 @@ pub fn subdir_within(root: &str, cwd: &str) -> String {
 }
 
 async fn inside_a_checkout(dir: String) -> bool {
-    files::outside(move |fs| {
-        let mut dir = dir;
-        loop {
-            if disk::lstat(fs, filepath::join(&[&dir, ".git"])).is_ok() {
-                return true;
-            }
-            let parent = filepath::dir(&dir);
-            if parent == dir {
-                return false;
-            }
-            dir = parent;
-        }
-    })
-    .await
+    files::outside(move |fs| !repository_top(fs, &dir).is_empty()).await
 }
 
 /// The checkout of another branch that git has registered at the folder, though it is gone.

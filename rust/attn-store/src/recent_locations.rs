@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 use std::task::Poll;
 use std::time::{Duration, SystemTime};
 
-use attn_git::git::main_repo_from_worktree;
+use attn_git::git::{main_repo_from_worktree, repository_top};
 use attn_protocol::RecentLocation;
 use attn_rt::files::{self, Fs};
-use attn_rt::golang::{filepath, parse_rfc3339, rfc3339_local};
+use attn_rt::golang::{parse_rfc3339, rfc3339_local};
 use rusqlite::params;
 
 use crate::error::Result;
@@ -20,19 +20,13 @@ const HOUR: Duration = Duration::from_hours(1);
 
 /// The folder that stands for the path, and its repository: the main repository when the path is in a linked worktree.
 fn recent_location_target(fs: &Fs, path: &str) -> (String, String) {
-    let mut dir = filepath::clean(path);
-    loop {
-        if fs.symlink_metadata(filepath::join(&[&dir, ".git"])).is_ok() {
-            return match main_repo_from_worktree(fs, &dir) {
-                Some(main_repo) => (main_repo.clone(), main_repo),
-                None => (path.into(), dir),
-            };
-        }
-        let parent = filepath::dir(&dir);
-        if parent == dir {
-            return (path.into(), String::new());
-        }
-        dir = parent;
+    let top = repository_top(fs, path);
+    if top.is_empty() {
+        return (path.into(), top);
+    }
+    match main_repo_from_worktree(fs, &top) {
+        Some(main_repo) => (main_repo.clone(), main_repo),
+        None => (path.into(), top),
     }
 }
 

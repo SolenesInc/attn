@@ -275,6 +275,9 @@ func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
 			app, cli := w.App(), w.Client()
 			repo := reopenRepoWithOrigin(t)
 			worktree, _, delegated := worktreeTender(t, w, repo, "feat/tended")
+			if err := os.Mkdir(filepath.Join(filepath.Dir(worktree), ".git"), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			runGit(t, worktree, "switch", "-q", "--detach")
 			onlyHere := commitFile(t, worktree, "later.md", "kept by the registration alone\n")
 			removeOutsideAttn(t, worktree)

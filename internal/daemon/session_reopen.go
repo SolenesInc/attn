@@ -345,23 +345,10 @@ func (d *Daemon) worktreeRootOf(execution garden.Execution, registered []string)
 			return root, true
 		}
 	}
-	if checkout.Local(filepath.Dir(cwd)).Present() && !insideACheckout(filepath.Dir(cwd)) {
+	if checkout.Local(filepath.Dir(cwd)).Present() && attngit.RepositoryTop(filepath.Dir(cwd)) == "" {
 		return cwd, true
 	}
 	return "", false
-}
-
-func insideACheckout(dir string) bool {
-	for {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
-			return true
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return false
-		}
-		dir = parent
-	}
 }
 
 func subdirWithin(root, cwd string) string {

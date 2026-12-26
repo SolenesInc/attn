@@ -314,6 +314,7 @@ async fn a_worktree_counts_for_its_repository_and_a_folder_that_is_gone_is_forgo
             b"../..\n",
             0o644,
         )?;
+        fs.write(at("main/.git/HEAD"), b"ref: refs/heads/main\n", 0o644)?;
         fs.create_dir_all(at("linked/inside"), 0o755)?;
         fs.write(at("linked/.git"), git_dir, 0o644)?;
         fs.create_dir_all(at("gone"), 0o755)
@@ -335,6 +336,27 @@ async fn a_worktree_counts_for_its_repository_and_a_folder_that_is_gone_is_forgo
     let rows = &play::read_rows(dir.path())["home.recent_locations"];
     let paths: Vec<_> = rows.iter().map(|row| row["path"].clone()).collect();
     assert_eq!(paths, [json!(main)]);
+}
+
+#[tokio::test]
+async fn a_folder_under_an_empty_git_folder_counts_for_no_repository() {
+    let (dir, world) = a_folder();
+    let store = &world.store;
+    let photos = dir.path().join("downloads/photos");
+    files::here(|fs| {
+        fs.create_dir_all(dir.path().join("downloads/.git"), 0o755)?;
+        fs.create_dir_all(&photos, 0o755)
+    })
+    .unwrap();
+    let photos = photos.to_str().unwrap();
+    store
+        .upsert_recent_location("work", store.machine_id(), photos, "")
+        .await;
+    let found = store.recent_locations("work", 0, true).await;
+    let [location] = &found[..] else {
+        panic!("one folder: {found:?}");
+    };
+    assert_eq!((&*location.path, &location.repo_root), (photos, &None));
 }
 
 #[tokio::test]

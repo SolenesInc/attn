@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
@@ -2375,19 +2374,14 @@ func (s *Store) CopiedSettings(home string) map[string]string {
 }
 
 func recentLocationTarget(path string) (string, string) {
-	for dir := filepath.Clean(path); ; {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
-			if mainRepo := git.GetMainRepoFromWorktree(dir); mainRepo != "" {
-				return mainRepo, mainRepo
-			}
-			return path, dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return path, ""
-		}
-		dir = parent
+	top := git.RepositoryTop(path)
+	if top == "" {
+		return path, ""
 	}
+	if mainRepo := git.GetMainRepoFromWorktree(top); mainRepo != "" {
+		return mainRepo, mainRepo
+	}
+	return path, top
 }
 
 func resolveRecentLocationPath(path string) string {
