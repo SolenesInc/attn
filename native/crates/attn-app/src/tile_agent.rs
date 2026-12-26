@@ -318,6 +318,7 @@ fn caught_up(state: &State, target: TargetKind, place: &TileKey) -> bool {
         TargetKind::Surface | TargetKind::Module => {
             state.scripts.caught_up(place)
                 && !(state.pictures).loading(&state.scripts.pictures(place))
+                && !crate::files::parts::loading(state, place)
         }
         TargetKind::Drawn => !loading(state, place),
     }

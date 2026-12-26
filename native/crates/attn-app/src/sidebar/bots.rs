@@ -262,7 +262,7 @@ pub(crate) fn open_page(state: &mut State, bot_ref: &str, tx: &mut Tx) -> Result
     };
     let beside = chat_placement(&state.facts, &bot.session_id);
     let subject = serde_json::json!({ "bot": bot.id }).to_string();
-    crate::module::show_tile_beside(state, "bots", "page", Some(&subject), beside, tx)
+    crate::module::show_tile_beside(state, "bots", "page", Some(&subject), beside, tx).map(|_| ())
 }
 
 pub(crate) fn request_remove(state: &mut State, bot_ref: &str, _tx: &mut Tx) -> Result<(), String> {

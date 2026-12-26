@@ -1,7 +1,8 @@
-use rune::{El, col, row};
+use rune::{El, col, el, row};
 
+use super::{Inline, Refusal, Stack};
 use crate::Tokens;
-use crate::system::{Radius, Space, door};
+use crate::system::{Button, Look, Radius, Size, Space, Type, door, words};
 
 /// How wide the controls stand over a picture that fills the window.
 const OVER: f32 = 640.0;
@@ -9,12 +10,71 @@ const OVER: f32 = 640.0;
 /// How tall the hint of a key stands, its cap beside its words.
 const HINT: f32 = 15.0;
 
+/// How wide the picture stands to its height before the recording says so.
+const USUAL_SIZE: (u32, u32) = (16, 9);
+
 /// The parts around a player's picture: its controls, on one line over the hints of its keys,
 /// and what it says while there is no picture. The controls stand as tall under the picture as
 /// over it, so a picture that starts, pauses or fills the window never moves them.
 pub struct PlayerFrame;
 
 impl PlayerFrame {
+    /// The room of the picture, as large as fits in the shape of a recording of `size`.
+    pub fn picture(key: impl Into<String>, size: Option<(u32, u32)>) -> El {
+        let (width, height) = match size {
+            None | Some((0, _) | (_, 0)) => USUAL_SIZE,
+            Some(size) => size,
+        };
+        el().key(key.into())
+            .aspect_fit(width as f32 / height as f32)
+    }
+
+    /// Turns while the recording loads or waits for more of itself.
+    pub fn spinner(key: impl Into<String>, t: &Tokens) -> El {
+        rune_kit::Spinner::new()
+            .size(14.0)
+            .build(crate::kit(t))
+            .key(key.into())
+    }
+
+    /// What stands in the picture's room while the recording loads, `spinner` the key of the spinner.
+    pub fn loading(spinner: impl Into<String>, t: &Tokens) -> El {
+        let said = words("Loading the video…", Type::Body, t.text_secondary);
+        let spinner = PlayerFrame::spinner(spinner, t);
+        PlayerFrame::said(Inline::joined().child(spinner).child(said), t)
+    }
+
+    /// What stands in the picture's room when the recording cannot play, with `again` to try again.
+    pub fn failed(key: impl Into<String>, why: &str, again: El, t: &Tokens) -> El {
+        let said = format!("Could not play this video: {why}");
+        let refusal = Refusal::new(key.into(), said).retry(again).build(t);
+        PlayerFrame::said(Stack::tight().max_w(360.0).child(refusal), t)
+    }
+
+    /// What stands where attn plays no video: why, and `open` to play it elsewhere.
+    pub fn elsewhere(said: impl Into<String>, open: Option<El>, t: &Tokens) -> El {
+        Stack::loose()
+            .items_center()
+            .child(words(said.into(), Type::Body, t.text_secondary))
+            .children(open)
+    }
+
+    /// A button in the picture's room.
+    pub fn button<S: 'static>(
+        key: impl Into<String>,
+        label: &'static str,
+        press: impl Fn(&mut S, &mut rune::Tx) + 'static,
+        t: &Tokens,
+    ) -> El {
+        Button::new(label)
+            .size(Size::Compact)
+            .look(Look::Quiet)
+            .on_press(press)
+            .build(t)
+            .key(key.into())
+            .into()
+    }
+
     /// What acts on the recording, on one line: play, the position and the time.
     pub fn line(parts: impl IntoIterator<Item = El>) -> El {
         door::gap(row().items_center(), Space::S8)

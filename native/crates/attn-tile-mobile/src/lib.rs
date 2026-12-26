@@ -10,7 +10,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use attn_tile::store::Change;
-use attn_tile::{AskPart, AsksOf, Called, Data, Given, Keep, Kept, Outcome, Saved, Scripts};
+use attn_tile::{
+    AskPart, AsksOf, Called, Data, Given, Keep, Kept, NoVideos, Outcome, Saved, Scripts,
+};
 use attn_ui::blocks::Stack;
 use attn_ui::colors::scheme_for;
 use attn_ui::system::{Button, RING_REACH, Type, words};
@@ -84,6 +86,10 @@ impl Phone {
             draw: ask_link,
             reads: |phone| phone.asks_moved,
         });
+        scripts.play_no_videos(Some(NoVideos {
+            said: "attn plays video on the Mac",
+            opens_elsewhere: false,
+        }));
         Phone {
             scripts,
             module: None,

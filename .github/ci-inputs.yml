@@ -179,6 +179,7 @@ native_macos:
   - '!native/crates/attn-app/tests/tauri_settings.rs'
   - '!native/crates/attn-app/tests/wire/chrome_import.rs'
   - '!native/crates/attn-app/tests/wire/chromium_key.rs'
+  - '!native/crates/attn-app/tests/wire/module_videos.rs'
   - '!native/crates/attn-app/tests/wire/video_player.rs'
   - '!native/crates/attn-cef-helper/**'
   - '!native/crates/attn-term/Cargo.toml'

@@ -148,6 +148,7 @@ pub(crate) fn nodes<S: 'static>(
         button::<S>(doors.clone()),
         toggle::<S>(doors.clone()),
         crate::slider::node::<S>(doors.clone()),
+        crate::video::node::<S>(screen.clone(), doors.clone()),
         words(doors.clone()),
         icon(doors.clone()),
         image(screen.clone(), doors.clone()),

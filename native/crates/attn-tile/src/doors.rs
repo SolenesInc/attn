@@ -48,6 +48,9 @@ pub(crate) struct Doors {
     pub(crate) root: Option<String>,
     pub(crate) canvases: BTreeMap<String, Shared>,
     pub(crate) sliders: crate::slider::Sliders,
+    pub(crate) videos: crate::video::Videos,
+    /// Why the host plays no videos, while it plays none.
+    pub(crate) no_videos: Option<crate::video::NoVideos>,
     pub(crate) drawn: Rc<Cell<usize>>,
     pub(crate) animate: bool,
     pub(crate) has_reappear: bool,
@@ -343,7 +346,7 @@ impl Doors {
 
     /// Whether the screen asked for something that the host takes in its next poll.
     pub(crate) fn asks(&self) -> bool {
-        !self.calls.is_empty() || !self.names_submitted.is_empty()
+        !self.calls.is_empty() || !self.names_submitted.is_empty() || self.videos.asks()
     }
 
     /// Forgets why each name card submitted since the last call was refused before, so that a
@@ -365,7 +368,10 @@ impl Doors {
     }
 
     pub(crate) fn restart(&mut self) {
+        self.videos.restart();
         *self = Doors {
+            videos: std::mem::take(&mut self.videos),
+            no_videos: self.no_videos.take(),
             size: self.size,
             dark: self.dark,
             inks: self.inks.clone(),
@@ -541,6 +547,7 @@ pub(crate) fn bind(
             Ok(d.borrow().held.contains(&name.to_lowercase()))
         })?,
     )?;
+    crate::video::bind(host.lua(), &m, doors.clone())?;
     let waited = at_press.clone();
     let run = host.async_function("attn.run", move |lua, args, done| {
         let mut args = args.into_iter();

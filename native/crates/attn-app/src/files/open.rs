@@ -26,6 +26,8 @@ pub(crate) struct Link {
     pub(crate) session: Option<String>,
     pub(crate) from: From,
     pub(crate) editor: Option<TerminalEditor>,
+    /// What opens it in place of what the person chose for its type.
+    pub(crate) with: Option<With>,
 }
 
 pub(crate) struct TerminalEditor {
@@ -43,6 +45,14 @@ impl Link {
             session: None,
             from: From::Desktop,
             editor: None,
+            with: None,
+        }
+    }
+
+    pub(crate) fn in_system_app(address: FileAddress) -> Link {
+        Link {
+            with: Some(With::SystemApp),
+            ..Link::to(address)
         }
     }
 
@@ -188,6 +198,7 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
         session,
         from,
         editor,
+        with,
     } = link;
     if from.is_gone(state) {
         return;
@@ -198,7 +209,7 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
     };
     let copied = (file.copy_made_at.as_deref()).map(|at| super::copy_made(state, at));
     let from_copy = (copied.as_ref()).map(|made| format!("{} opened from the {made}", file.name));
-    let with = With::of(&file.name, &state.readings.openers);
+    let with = with.unwrap_or_else(|| With::of(&file.name, &state.readings.openers));
     let asked_there = address
         .path
         .as_ref()
@@ -266,7 +277,7 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
             {
                 Some(opener) => {
                     let file = ScreenFile { opener, host, path };
-                    place::show(state, Thing::ModuleScreen(file), from, tx);
+                    place::show(state, Thing::ModuleScreen { file, start }, from, tx);
                     say(state, from_copy, tx);
                     Ok(())
                 }

@@ -306,6 +306,7 @@ pub(crate) fn show_opened(
                 session,
                 from,
                 editor,
+                with: None,
             };
             files::open(state, link, tx)
         }

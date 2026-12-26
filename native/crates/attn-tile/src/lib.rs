@@ -33,6 +33,7 @@ pub mod store;
 mod surface;
 mod times;
 pub mod timing;
+mod video;
 
 pub use asks::{AskPart, AsksOf};
 pub use by::By;
@@ -47,3 +48,4 @@ pub use pictures::{Drawn, Pictures, load_across, load_across_still};
 pub use places::{PlacePart, Placed, PlacesOf};
 pub use rune_luau::{Data, Row};
 pub use times::ChangeSummary;
+pub use video::{DrawnVideo, NoVideos, VideoAct, VideoFile, VideoNow, VideoStage};
