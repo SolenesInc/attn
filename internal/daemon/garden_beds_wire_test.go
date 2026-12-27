@@ -315,7 +315,7 @@ func TestGardenBedsOverTheWebSocketAndInTheLaunchPrompt(t *testing.T) {
 
 	// Launch instructions for spawned session name the profile's beds and say how to write a pulse.
 	launchArgs := strings.Join(w.Launched(session).Argv, " ")
-	if !strings.Contains(launchArgs, "Profile beds: Payments.") || !strings.Contains(launchArgs, "one-line pulse") {
+	if !strings.Contains(launchArgs, "Profile beds: Payments.") || !strings.Contains(launchArgs, "one-line status pulse") {
 		t.Errorf("launch instructions missing beds/pulse guidance: %s", launchArgs)
 	}
 

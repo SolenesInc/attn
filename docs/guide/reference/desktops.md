@@ -169,7 +169,7 @@ list, j, k, gg and G walk the rows and / goes to the search. Fullscreen, with
 the seed beside the list, Ctrl+D and Ctrl+U scroll the open seed from the list, and l
 or Enter on the open seed's row moves the keys into the seed, as a click on it
 does. There the reading keys and Cmd+F work as in a tile, and h or Esc goes back
-to the row once the find bar is closed. In the drawer, the reading keys act on the
+to the row once the find bar is closed. In the side drawer, the reading keys act on the
 seed as soon as you open one, until you search again.
 
 Cmd+Option+arrows (Ctrl+Shift+arrows on Linux) move between tiles. At the edge of

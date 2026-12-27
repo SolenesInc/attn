@@ -448,25 +448,34 @@ write seeds and plots.
 
 ### Beds, lenses and pulses
 
-Beds group your seeds, for example by project. In the garden, press **+** beside
-**Beds**, name the bed, and list its repositories. From then on, a new seed goes
-to the bed that lists its repository. To move a seed, select it and press B. A
-seed inside a plot is always in the plot's bed. **Unassigned** has the seeds
-without a bed, and **Automations** those that automations planted. In a
-terminal, `attn seed bed` lists and changes beds.
+A bed groups your seeds, for example one bed per project. To create a bed, open
+the garden, press **+** beside **Beds**, name the bed, and list the
+repositories that belong to it. From then on, new seeds planted from those
+repositories land in that bed automatically. A seed inside a plot always stays
+in its plot's bed. To move a seed to another bed, select the seed and press B.
+Seeds without a bed sit in **Unassigned**, and seeds planted by automations
+have their own **Automations** group. From a terminal, `attn seed bed` lists
+and manages beds.
 
-The garden opens on **Now**. A lens chooses which open seeds the list shows:
+When you open the garden, the list starts on the **Now** lens so you see active
+work first instead of every open seed. Three lenses control which open seeds
+the list shows:
 
 | Lens | Shows |
 |---|---|
-| **Now** | Seeds that wait for you, and seeds an agent has in hand |
-| **Triage** | Parked seeds, seeds whose agent is gone, and seeds without a bed once you have beds |
-| **All** | Every open seed |
+| **Now** | Seeds waiting on you (such as an approval or open ask), and seeds held by a live agent or waiting to resume |
+| **Triage** | Parked seeds, in-progress seeds whose agent closed without a wait, and seeds without a bed once you have created a bed |
+| **All** | Every open seed in the selected bed |
 
-In the drawer, one button switches between **Now** and **All**.
+If **Now** or **Triage** is empty while other seeds are open, the list tells
+you how many are open and offers **Show all open**. When you open the garden in
+its side drawer instead of fullscreen, a single button switches between **Now**
+and **All**.
 
-A pulse is one line that says where a seed stands. Its agent keeps it current,
-and you read it in the list, on the board and on the seed's page.
+A pulse is a one-line status that says where a seed stands right now, such as
+`Tests pass, waiting on review`. An agent updates the pulse with
+`attn seed pulse`, and you see it in the list, on the board, and on the seed's
+page.
 
 ### Waits
 
@@ -529,16 +538,23 @@ yourself comes back when its wait ends. To keep an agent closed, clear its wait,
 or park or wither its seed. A closed session whose seed has no wait stays
 closed, and its mail waits for the next tender.
 
-An agent that waits on you asks with `attn ask` and ends its turn, and its
-session stays open, so you can find it, talk to it and run commands in its
-terminal. Attn refuses a wait that would close a session while the session has
-an open ask with a question, whichever seed it is about, or any open ask about no
-seed. Attn also refuses such a wait while the agent has another growing seed
-without a wait. When you tell an agent with an open ask to close and its ask is
-about the seed, it sets the wait with `--stay` and then closes itself, and your
-answer resumes it. Attn refuses the agent's close of itself when your answer
-would then reach no agent: the ask is about no seed, or the setting below does
-not resume closed agents. The agent stays open, waiting for you.
+An agent that waits on you asks with `attn ask` and ends its turn. Its session
+stays open so you can find it, talk to it, and run commands in its terminal. To
+keep that session reachable, Attn refuses a wait that would close a session
+while the session has an open ask with a question about a seed, or any open ask
+about no seed (questions and `attn tell` alike). If you tell an agent to close
+while it has an open ask about its seed, the agent sets the wait with `--stay`
+and then closes itself, and your answer ends the wait and resumes the agent.
+Attn refuses that self-close when your answer would reach no agent, such as when
+the ask is about no seed or when **Resume closed agents** (below) is off. When
+Attn refuses, the agent stays open until you answer.
+
+Attn also refuses a wait that would close a session while the agent tends
+another growing seed that has no open wait, because closing would leave the
+second seed untended. For example, if one agent tends two seeds and tries to
+wait on the first, Attn refuses until the agent finishes or parks the second
+seed, or sets the first wait with `--stay` and lets the second wait close the
+session.
 
 Attn refuses a wait that it already knows cannot wake the agent, and says how
 to fix it: the agent's closed session has no conversation to resume, its
@@ -588,23 +604,34 @@ that tends the seed gets a session either way.
 
 A resumed agent takes its mail the same way as an agent that never closed.
 
-`attn seed wait` shrinks the conversation before it closes the session when
-the session can compact, as `attn agent close --self --compact` does. Attn
-waits for the agent's turn to end, has the harness compact the conversation,
-then closes the session, so the next run resumes the compacted conversation.
-Work the agent leaves running in the background, such as a shell or a monitor,
-does not hold the close. If the agent reads what ends its wait before the
-compact finishes, the wait ends and the session stays open. An ask the agent
-opens before the compact ends, about no seed or about a seed that no agent
-would take your answer for, also keeps the session open, and Attn tells the
-agent why. Unread mail that would end the wait also keeps the session open.
-Nothing you type or send stops the close. Notes you send from the app or a
-phone while the compact runs are not delivered, and Attn tells you that the
-session is closing. If the compact fails, the session still closes once the
-turn ends, and its reason says the compact did not run. Restarting the daemon
-on the machine that runs the session drops a close that still waits for its
-compact, and the session stays open. If the home is offline or unreachable when
-the compact ends on an outpost, the session closes when the link returns.
+When a session can compact, `attn seed wait` shrinks the conversation before
+closing the session, just as `attn agent close --self --compact` does. Attn
+waits for the agent's turn to end, asks the harness to compact the conversation,
+and then closes the session so the next run resumes from the shorter history.
+Background work the agent left running, such as a shell or a monitor, does not
+hold the close.
+
+Attn cancels the close and keeps the session open if any of these happen before
+the compact finishes:
+
+- the agent reads what ends its wait, which ends the wait itself
+- unread mail arrives that would end the wait (such as a message to the seed or
+  your answer to an ask about the seed)
+- the agent has an open ask whose answer no agent would receive, such as an ask
+  about no seed or about a seed that cannot resume
+- the agent tends a growing seed that has no open wait
+
+In the last three cases, Attn leaves a notice in the agent's inbox explaining
+why the session stayed open.
+
+Typing in the agent's terminal does not stop the close. Notes you send to the
+session from the app or a phone while the compact runs do not stop the close
+either: Attn does not deliver them and tells you that the session is closing. If
+the compact fails, the session still closes once the turn ends, and its close
+reason says the compact did not run. Restarting the daemon on the machine that
+runs the session cancels a close that is still waiting on its compact, so the
+session stays open. If the home is unreachable when the compact finishes on an
+outpost, the session closes once the link returns.
 
 [Harnesses](harnesses.md) lists which harnesses can compact, and where. A
 session whose harness can't compact closes without compacting, and
@@ -692,13 +719,15 @@ Attn maintains the text of its own roles and updates the text with releases, whi
 <details>
 <summary>What happens to a delegate's seed when the delegate closes?</summary>
 
-It depends on who closes the delegate:
+It depends on who closes the delegate, and whether the seed has an open [wait](#waits).
 
-- **You close it.** Its growing seeds stay as they are, and any agent can take them without `--force`. If you resume the session before that, it has them again.
-- **Another agent closes it.** Attn parks its growing seeds and adds a note that says who closed the delegate and why.
-- **It closes itself.** It can't while it has a growing seed. First it harvests, parks or withers the seed.
+When a seed is growing (in progress) with no open wait:
 
-A seed with an open wait stays with the delegate in every case, and the end of the wait resumes the session.
+- **You close the delegate.** The seed stays growing and still lists the closed session, but any agent can take or delegate it without `--force`. If you resume the closed session first, the seed stays with that session.
+- **Another agent closes the delegate.** Attn parks the seed so another agent can pick it up, and adds a note saying who closed the delegate and why.
+- **The delegate tries to close itself.** Attn refuses. The delegate must first harvest, park, or wither the seed, or set a wait on it.
+
+If a seed has an open wait, it stays with the closed session no matter who closed the delegate, and the end of the wait resumes that session. When an agent closes the delegate, Attn also notes who closed the session and why on the waiting seed.
 </details>
 
 <details>

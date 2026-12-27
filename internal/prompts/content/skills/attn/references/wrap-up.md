@@ -19,8 +19,8 @@ context now, also run `attn agent msg <seed-id> "…"`.
 
 ## Clean up without asking
 
-- Attach the files a reader needs to the seed they support. Scratch
-  directories do not outlive you.
+- Attach the files a reader needs to the seed they support. Scratch directories
+  do not outlive you.
 - Bring seed bodies and handoff notes up to date with what you learned.
 - Settle each growing seed you tend that has no open wait: harvest seeds whose
   outcome and verification are complete, park unfinished work, wither abandoned
@@ -52,11 +52,14 @@ When nothing is left to raise, run:
 The close is immediate, so write everything first. Your session stays in the
 ledger, and attn notes the reason on any seed you still tend.
 
-attn refuses the close when it would leave something behind, such as a growing
-seed without a wait or an ask that nobody can answer, and says what to settle. A
-crew member's session, the Chief's included, stays open after the wrap-up.
+attn refuses the close when it would leave work or mail behind, such as a
+growing seed without a wait or an ask whose answer no agent would receive, and
+says what to settle. See "Closing a session" in
+`attn skill --reference converse-and-observe` for the full list of refusal
+rules. A crew member's session, the Chief's included, stays open after the
+wrap-up.
 
 A wait on a seed you tend stays open after you close, so attn resumes your
-session when the wait ends. To stop that, clear the wait with
+session when the wait ends. If you do not want to resume, clear the wait with
 `attn seed wait <id> --clear`, then park, harvest, or wither the seed before
 closing.

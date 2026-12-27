@@ -86,10 +86,10 @@ commands:
       attn refuses to close your own session in three cases (a close by another session still goes through):
 
       - A seed you tend has an open wait and unread mail that would end its wait. Read it with `agent_inbox` first.
-      - You have an open ask that nobody can answer after the close: an ask about no seed, an undismissed `tell` about no seed, or an ask on a seed with no other tender or open wait. attn names each one. End your turn and wait for the answer, or withdraw the ask with `ask_close`.
+      - You have an open ask whose answer no agent would receive after you close: an ask about no seed, an undismissed `tell` about no seed, or an ask about a seed that has no other live tender and cannot resume on a wait. attn names each one. End your turn and wait for the answer, or withdraw the ask with `ask_close`.
       - You tend a growing seed with no open wait. Harvest, park, wither, or set a wait on each one first.
 
-      With `compact`, attn runs these checks again after the compact finishes. If any check fails, your session stays open and attn leaves a notice in your inbox explaining why.
+      With `compact`, attn runs these three checks again after the compact finishes. If any check fails, your session stays open and attn leaves a notice in your inbox explaining why.
 
       `compact` goes only with `self`: attn waits for your turn to end, compacts your conversation through the harness, then closes the session. End your turn right after: you get no turn after the compact. When the compact fails, the session still closes, and the reason says the compact did not run. Only a session whose harness can compact it compacts; attn refuses any other session, and the refusal says why. Compact only a session that will resume as itself, as a seed's tender does when its wait ends. A crew member's next session starts fresh.
     args:
