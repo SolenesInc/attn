@@ -204,7 +204,7 @@ func TestModulesReplaceNoFolderThatHoldsWhatIsNoPartOfThem(t *testing.T) {
 	awaitModuleSource(app, mark, "board", 3)
 }
 
-func TestAPushNamesTheProgramsItStartedAgainAndThoseThatWaitForAStart(t *testing.T) {
+func TestAPushNamesTheProgramsItStartedAndThoseThatStayStopped(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
@@ -225,14 +225,14 @@ func TestAPushNamesTheProgramsItStartedAgainAndThoseThatWaitForAStart(t *testing
 		}
 	}
 	save("one")
-	if first := pushModule(t, cli, folder); !slices.Equal(first.Waiting, []string{"adapter", "sweeper"}) || len(first.Started) != 0 {
-		t.Fatalf("the first push = %s, want both programs waiting for a start", jsonOf(t, first))
+	if first := pushModule(t, cli, folder); !slices.Equal(first.Started, []string{"adapter", "sweeper"}) || len(first.Waiting) != 0 {
+		t.Fatalf("the first push = %s, want both programs started", jsonOf(t, first))
 	}
-	runModule[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
+	runModule[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "sweeper"})
 
 	save("two")
 	if next := pushModule(t, cli, folder); !slices.Equal(next.Started, []string{"adapter"}) || !slices.Equal(next.Waiting, []string{"sweeper"}) {
-		t.Fatalf("a push with adapter started = %s, want adapter started again and sweeper waiting", jsonOf(t, next))
+		t.Fatalf("a push with sweeper stopped = %s, want adapter started again and sweeper still stopped", jsonOf(t, next))
 	}
 }
 

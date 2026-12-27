@@ -92,7 +92,6 @@ func newBoardModule(t *testing.T, app *testworld.Peer, cli *client.Client, frame
 	mark := len(app.Log())
 	runFolder(t, cli, "board")
 	awaitModuleSource(app, mark, "board", 1)
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "board", Program: "board"})
 }
 
 // play runs the frame named and returns once the app holds it: the program puts the run's id
@@ -490,8 +489,6 @@ func TestTurningSurfacesOnDrawsTheSurfaceOfAProgramAlreadyRunning(t *testing.T) 
 	mark := len(app.Log())
 	runFolder(t, cli, "drawn")
 	awaitModuleSource(app, mark, "drawn", 1)
-	mark = len(app.Log())
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "drawn", Program: "drawn"})
 	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
 		return m.Module == "drawn" && len(m.Changes) > 0 && m.Changes[0].Path[0] == "heard"
 	})

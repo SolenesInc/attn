@@ -16,8 +16,8 @@ use attn_foundation::setting::{
 use attn_garden::profiles;
 use attn_garden::profiles::Code;
 use attn_modules::modules::{
-    CHECKER_NAME, Error, Files, MANIFEST_NAME, Manifest, Module, Problem, Source, Start, Store,
-    When, codes, wire_files,
+    CHECKER_NAME, Error, Files, MANIFEST_NAME, Manifest, Module, Problem, Source, Store, When,
+    codes, wire_files,
 };
 use attn_modules::{modules, surface};
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
@@ -35,6 +35,7 @@ use serde::Serialize;
 use serde_json::value::RawValue;
 use tokio::sync::oneshot;
 
+use crate::module_copies::ProgramsBefore;
 use crate::module_folders::{maker_of, wire_problems};
 use crate::module_programs::is_person;
 use crate::prelude::*;
@@ -621,7 +622,7 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let (key, _turn) = self.module_turn(caller, module).await?;
         self.settle_module_in_turn(&key).await;
-        let started = self.started_programs(&key).await;
+        let before = self.programs_before(&key).await;
         let check = self.module_check().await;
         let (of, now) = (key.clone(), self.clock.wall());
         let undo = self
@@ -629,7 +630,7 @@ impl Daemon {
             .checking(move |store, fs| store.undo(fs, &of.profile, &of.module, to, &*check, now));
         let (undone, result) = undo.await;
         if undone.ran {
-            self.module_version_changed(&key, &started).await;
+            self.module_version_changed(&key, &before).await;
         }
         if undone.problems_changed {
             self.to_profile_clients(&key.profile, &self.module_folder_event(&key));
@@ -675,14 +676,15 @@ impl Daemon {
         Then::answer(&ModuleRemoveResult { module: a.module })
     }
 
-    /// Tells the apps of the version that runs now and runs the started programs on it. The answer names those it changed.
+    /// Tells the apps of the version that runs now and runs its programs. The answer names those that it started, the new
+    /// ones and the started ones that changed.
     pub(super) async fn module_version_changed(
         self: &Arc<Self>,
         key: &ModuleKey,
-        started: &BTreeMap<String, Start>,
+        before: &ProgramsBefore,
     ) -> Vec<String> {
         let (profile, name) = (key.profile.as_str(), key.module.as_str());
-        let restarted = self.carry_starts(key, started).await;
+        let started = self.carry_starts(key, before).await;
         match self.running_module(profile, name).await {
             Err(err) => {
                 self.logf(&format!(
@@ -700,7 +702,7 @@ impl Daemon {
         }
         self.card_module_changed(name);
         self.send_file_openers().await;
-        restarted
+        started
     }
 
     /// The modules that the client's profile shows, with what is wrong with the folder of each.

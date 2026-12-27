@@ -68,7 +68,6 @@ func newDeskModule(t *testing.T, w *world, app *testworld.Peer, cli *client.Clie
 	mark := len(app.Log())
 	runFolder(t, cli, "desk")
 	profile = awaitModuleSource(app, mark, "desk", 1).ProfileID
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "desk", Program: "adapter"})
 	return filepath.Join(ctl, "calls"), profile
 }
 
@@ -207,7 +206,6 @@ func TestACommandThatComesWhileAChangedProgramStartsAgainIsAnsweredByItsNewProce
 	}
 	pushModule(t, cli, folder)
 	profile := awaitModuleSource(app, 0, "desk", 1).ProfileID
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "desk", Program: "adapter"})
 	ranAs(t, runReply(app, profile, "r-1", "hello"), protocol.ModuleCommandOutcomeOk, "")
 	if err := os.WriteFile(filepath.Join(ctl, "linger"), nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -264,7 +262,6 @@ func newHeldModule(t *testing.T, w *world, app *testworld.Peer, cli *client.Clie
 	mark := len(app.Log())
 	runFolder(t, cli, name)
 	profile = awaitModuleSource(app, mark, name, 1).ProfileID
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: name, Program: "adapter"})
 	return filepath.Join(ctl, "calls"), profile
 }
 

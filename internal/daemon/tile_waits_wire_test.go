@@ -95,7 +95,6 @@ func startFilesModule(t *testing.T, person *client.Client, name string) filesMod
 		t.Fatal(err)
 	}
 	m.push(t, strings.Replace(filesManifest, `"files"`, strconv.Quote(name), 1))
-	asPerson[protocol.ModuleProgramsResult](t, person, "module start", command.ModuleStartArgs{Module: name})
 	return m
 }
 

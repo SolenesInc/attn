@@ -58,7 +58,7 @@ func TestAnAgentOnAnotherMachineChangesAModuleWithPullAndPush(t *testing.T) {
 	saveModuleFile(t, filepath.Join(source, "module.toml"), manifest, 0o644)
 	saveModuleFile(t, filepath.Join(source, "bin", "fetch"), "#!/bin/sh\nexit 0\n", 0o755)
 	saveModuleFile(t, filepath.Join(source, "bin", "data", "bytes"), "\x00\xff", 0o644)
-	requireStdout(t, o.home.Attn("module", "push", source), "feed: version 1 runs now", "not running: attn module start feed fetch")
+	requireStdout(t, o.home.Attn("module", "push", source), "feed: version 1 runs now", "started: fetch\n")
 	requireStdout(t, o.home.Attn("module", "show", "feed"),
 		"  inbox: home, in memory, allow person\n",
 		"  kept: home, saved, allow person, agent\n",

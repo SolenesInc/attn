@@ -282,7 +282,7 @@ fn pushed_module(pushed: &ModulePushResult) -> String {
         );
     }
     if !pushed.started.is_empty() {
-        let _ = writeln!(out, "started again: {}", pushed.started.join(", "));
+        let _ = writeln!(out, "started: {}", pushed.started.join(", "));
     }
     for program in &pushed.waiting {
         let _ = writeln!(out, "not running: attn module start {module} {program}");

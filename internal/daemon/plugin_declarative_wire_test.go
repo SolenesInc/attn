@@ -941,6 +941,35 @@ path = "modules/acme-feed"
 		if info.Mode().Perm()&0o111 == 0 {
 			t.Fatalf("a pull and a push at version 0 dropped executable bits on plugin adapter: mode=%v", info.Mode())
 		}
+		if listed := asPerson[protocol.ModuleProgramsResult](t, cli, "module programs", command.ModuleProgramsArgs{Module: "acme-feed"}).Programs; listed[0].State != protocol.ModuleProgramStateStopped || listed[0].Pid != nil {
+			t.Fatalf("after its plugin was installed and an unchanged copy pushed, the program is %+v, want it waiting for a start", listed[0])
+		}
+
+		own := w.Path("own-feed")
+		pushOwn := func(manifest, version string) protocol.ModulePushResult {
+			t.Helper()
+			writeModuleFiles(t, own, map[string]string{"module.toml": manifest, "status.luau": "return function() return {} end\n", "adapter": strings.ReplaceAll(adapterV1, "v1", version)})
+			if err := os.Chmod(filepath.Join(own, "adapter"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return pushModule(t, cli, own)
+		}
+		restoreShipped := func() {
+			t.Helper()
+			mark := len(app.Log())
+			runModule[protocol.ModuleUndoResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "acme-feed"})
+			awaitModuleSource(app, mark, "acme-feed", 0)
+		}
+		adapterState := func() protocol.ModuleProgramState {
+			t.Helper()
+			return asPerson[protocol.ModuleProgramsResult](t, cli, "module programs", command.ModuleProgramsArgs{Module: "acme-feed"}).Programs[0].State
+		}
+		withoutProgram, _, _ := strings.Cut(moduleManifest, "[program.adapter]")
+		pushOwn(withoutProgram, "none")
+		restoreShipped()
+		if state := adapterState(); state != protocol.ModuleProgramStateStopped {
+			t.Fatalf("a restore of the plugin's version, whose program the own version did not have, left it %s, want it waiting for a start", state)
+		}
 
 		awaitStatusVer := func(mark int, want string) {
 			t.Helper()
@@ -958,6 +987,21 @@ path = "modules/acme-feed"
 		var started protocol.ModuleProgramsResult
 		if err := cli.RunCommand("module start", "", command.ModuleStartArgs{Module: "acme-feed", Program: "adapter"}, &started); err != nil {
 			t.Fatalf("module start plugin program at version 0: %v", err)
+		}
+		awaitStatusVer(mark, "v1")
+
+		mark = len(app.Log())
+		if pushed := pushOwn(moduleManifest, "own"); !slices.Equal(pushed.Started, []string{"adapter"}) {
+			t.Fatalf("a push of an own version that changes the started program = %+v, want it started", pushed)
+		}
+		awaitStatusVer(mark, "own")
+		restoreShipped()
+		if state := adapterState(); state != protocol.ModuleProgramStateChanged {
+			t.Fatalf("a restore of the plugin's version, which changes the started program, left it %s, want it changed and waiting for a start", state)
+		}
+		mark = len(app.Log())
+		if err := cli.RunCommand("module start", "", command.ModuleStartArgs{Module: "acme-feed", Program: "adapter"}, &started); err != nil {
+			t.Fatalf("module start plugin program after a restore: %v", err)
 		}
 		awaitStatusVer(mark, "v1")
 

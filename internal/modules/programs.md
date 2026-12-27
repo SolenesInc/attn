@@ -4,13 +4,13 @@ A module program is a home-machine process declared under `[program.<name>]` tha
 
 ## Lifecycle and files
 
-- Start programs with `attn module start <module> [<program>]` and stop them with `attn module stop`. New programs wait for a start. Stopped ones stay stopped across pushes and restarts. Check state and stderr log paths with `attn module programs`.
+- New programs start by themselves, except in a plugin's version. Stopped ones stay stopped across pushes and restarts. Start with `attn module start <module> [<program>]`, stop with `attn module stop`. Check state and stderr log paths with `attn module programs`.
 - Each program runs in a fresh copy of the running version's files. Store durable state (caches, sessions, pictures its screens draw) in the folder named by `ATTN_MODULE_FILES`; a user-run setup script can locate that folder with `attn module files <module>`.
-- Luau or data edits alone keep a started program running, unless `run` or a non-Luau file mentions `luau` (then `.luau` and `.luaurc` count). A push, folder save, or undo restarts the program if `[program.<name>]`, another file, or `effect` changes, a caller is added to `allow`, or a new command is not a `person` `act`.
+- A push, folder save, or undo starts new programs and restarts a started one if `[program.<name>]`, another file, or `effect` changes, `allow` gains a caller, or a new command is not `person` `act`. Luau or data edits restart no program unless `run` or a non-Luau file mentions `luau` (then `.luau` and `.luaurc` count).
 - `when`: `"always"` restarts on crash (stopping in `crashed` if it crashes repeatedly). `when`: `"on-call"` spawns only while a command run is open and closes stdin when idle (never running two instances at once). `every`: `"1m"` runs periodically and cannot handle `[command]` entries.
 - With `every` and `when = "shown"`, a run whose time comes while no tile or sidebar shows the module starts as soon as one does, and a run already going finishes.
 - On stop, attn closes stdin and terminates the process 3 seconds later; stdout lines written before exit still apply.
-- Screens read a program's state in `store.of("attn").read.value("programs", "<module>/<program>", "state")`: `stopped`, `changed`, `crashed`, or `started`. A plugin update that changes a program stops it in `changed` until someone starts it again.
+- Screens read a program's state in `store.of("attn").read.value("programs", "<module>/<program>", "state")`: `stopped`, `changed`, `crashed`, or `started`. A plugin update or restore that changes a program stops it in `changed` until someone starts it again.
 - For a screen's pictures, write to a temp file in `ATTN_MODULE_FILES`, rename atomically, and only then reference the name in module data. Use a new filename when replacing an image, because attn caches a loaded picture while the screen stays shown.
 
 ## Stdout / stdin JSON protocol
