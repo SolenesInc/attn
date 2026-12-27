@@ -62,11 +62,9 @@ via `Attn-Seed:` trailers):
 - `scripts/linux-bundle.sh` refuses a bundle that is missing, expired, damaged,
   or built from another commit, a changed tree or other settings. The release
   then compiles the programs with the same profile, which is much slower
-  than taking a bundle. The run
-  shows a notice, and the step's log says why.
-- The Mac app keeps the `release` profile. On GitHub's `macos-15` runner with
-  7 GB of memory the `public` attnd was still compiling after 59 minutes
-  (run 52018557042).
+  than taking a bundle. The run shows a notice, and the step's log says why.
+- The Mac app keeps the `release` profile. The `public` profile is too
+  slow on GitHub's `macos-15` runner.
 
 ## The Chromium engine in a release
 
