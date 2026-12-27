@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: module tests broken by auto-start",
+  "at": "2026-12-27T15:34:56.034Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52127431895",
+  "repairs": "18c92c6216"
+}
