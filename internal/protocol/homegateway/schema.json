@@ -1134,6 +1134,9 @@
         "format": "date-time",
         "type": "string"
       },
+      "answered_by": {
+        "type": "string"
+      },
       "ask_id": {
         "type": "string"
       },

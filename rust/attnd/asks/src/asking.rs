@@ -237,6 +237,7 @@ impl Daemon {
         {
             thread.answer = Some(ask::answered(&earlier.wire)?);
             thread.answered_at = Some(reply.answered_at.clone());
+            thread.answered_by = reply.answered_by.clone();
         }
         Ok(Some(thread))
     }

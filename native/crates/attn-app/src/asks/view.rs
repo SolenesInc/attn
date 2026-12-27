@@ -1359,7 +1359,8 @@ fn follows(state: &State, ask_id: &str, re: &AskThread, prose: &Prose, t: &Token
     };
     let answered = match &re.answered_at {
         Some(at) => format!(
-            "you answered {}",
+            "{} answered {}",
+            re.answered_by.as_deref().unwrap_or("you"),
             crate::garden::model::ago(at, state.window.now_ms)
         ),
         None => "not answered".to_owned(),

@@ -28017,6 +28017,7 @@
      {
       "address": "",
       "answered_at": "",
+      "answered_by": "",
       "answers": "",
       "base_dir": "",
       "created_at": "",
@@ -28030,6 +28031,7 @@
       "put_away": 0,
       "re_answer": "",
       "re_answered_at": "",
+      "re_answered_by": "",
       "re_ask_id": "",
       "re_subject": "",
       "session_id": "s-kept",
@@ -28038,6 +28040,7 @@
      {
       "address": "member:m-kept",
       "answered_at": "",
+      "answered_by": "",
       "answers": "",
       "base_dir": "",
       "created_at": "",
@@ -28051,6 +28054,7 @@
       "put_away": 0,
       "re_answer": "",
       "re_answered_at": "",
+      "re_answered_by": "",
       "re_ask_id": "",
       "re_subject": "",
       "session_id": "other",

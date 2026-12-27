@@ -1167,12 +1167,14 @@ describe('asks on the phone', () => {
           subject: 'Cache store',
           answer: '**1. Which store should keep the cache?**\n\nAnswer: Postgres (the recommended choice)',
           answeredAt: now - 10 * 60_000,
+          answeredBy: null,
         },
       }
       const afterGone = {
         ...ask('a-after-gone', 1, [{ markdown: null, question: choiceQuestion }], 'And the pool size?'),
-        re: { askId: 'a-earlier', subject: null, answer: null, answeredAt: null },
+        re: { askId: 'a-earlier', subject: null, answer: null, answeredAt: null, answeredBy: null },
       }
+      const afterClient = { ...followUp, re: { ...followUp.re, answeredBy: 'Scout' } }
       yield* onPhone((w) =>
         Effect.gen(function* () {
           yield* arrive(w, personal, [followUp, afterGone])
@@ -1188,6 +1190,13 @@ describe('asks on the phone', () => {
           yield* arrive(w, personal, [afterGone])
           yield* openFirstAsk(w)
           yield* w.expect(testId('ask-follows')).toHaveText('Follows a-earlier')
+        }),
+      )
+      yield* onPhone((w) =>
+        Effect.gen(function* () {
+          yield* arrive(w, personal, [afterClient])
+          yield* openFirstAsk(w)
+          yield* w.expect(testId('ask-follows')).toHaveText(/Follows Cache store · Scout answered 10m ago/)
         }),
       )
     }),

@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "86a5b9e6fc69";
+pub const PROTOCOL_VERSION: &str = "380e71c6169d";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -1446,6 +1446,8 @@ pub type AskReferenceKind = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AskReply {
     pub answered_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered_by: Option<String>,
     pub answers: Vec<AskAnswer>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<Attachment>>,
@@ -1455,7 +1457,7 @@ pub struct AskReply {
     pub note: Option<String>,
 }
 
-read_object!(AskReply requires [0, 1] reads [0 "answered_at" answered_at required, 1 "answers" answers many, 2 "attachments" attachments many_or_none, 3 "dismissed" dismissed plain, 4 "note" note plain]);
+read_object!(AskReply requires [0, 2] reads [0 "answered_at" answered_at required, 1 "answered_by" answered_by plain, 2 "answers" answers many, 3 "attachments" attachments many_or_none, 4 "dismissed" dismissed plain, 5 "note" note plain]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AskSeedMention {
     pub seed_id: String,
@@ -1541,12 +1543,14 @@ pub struct AskThread {
     pub answer: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answered_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered_by: Option<String>,
     pub ask_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subject: Option<String>,
 }
 
-read_object!(AskThread requires [2] reads [0 "answer" answer plain, 1 "answered_at" answered_at plain, 2 "ask_id" ask_id required, 3 "subject" subject plain]);
+read_object!(AskThread requires [3] reads [0 "answer" answer plain, 1 "answered_at" answered_at plain, 2 "answered_by" answered_by plain, 3 "ask_id" ask_id required, 4 "subject" subject plain]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AskWhen {
     pub key: String,

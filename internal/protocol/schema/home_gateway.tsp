@@ -735,6 +735,9 @@ model HomeGatewayAskThread {
   subject?: string;
   answer?: string;
   answered_at?: utcDateTime;
+  // Since api 44 (additive; absent on earlier api 44 homes): the MCP client that
+  // answered in its own name; absent when the answer is yours.
+  answered_by?: string;
 }
 
 // too_large_bytes is set, and parts left empty, when the ask does not fit one

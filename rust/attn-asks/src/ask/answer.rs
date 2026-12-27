@@ -225,7 +225,15 @@ pub fn outcome(ask: &Ask) -> Result<String, String> {
     if reply.is_some_and(|reply| reply.dismissed == Some(true)) {
         return Ok(dismissed(ask));
     }
-    answered(ask)
+    let answer = answered(ask)?;
+    let client = reply.and_then(|reply| reply.answered_by.as_deref());
+    Ok(match client {
+        Some(client) => {
+            let by = render_text("ask", "answered-by", &[("client", client)]);
+            format!("{by}\n\n{answer}")
+        }
+        None => answer,
+    })
 }
 
 /// The questions with their answers, in markdown. Empty without a reply.

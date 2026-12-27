@@ -10551,6 +10551,29 @@
           }
         },
         {
+          "id": "answered-by",
+          "delivery": "message_fragment",
+          "description": "Who answered an ask when an MCP client did, in its own name: the first line of the answer that attn ask show prints.",
+          "body": {
+            "kind": "text",
+            "id": "ask.answered-by",
+            "source": "content/ask/answered-by.md",
+            "bindings": [
+              {
+                "name": "client",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "client",
+                    "kind": "text",
+                    "description": "Name of the MCP client that answered in its own name; absent when the answer is the user's."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
           "id": "follow-up",
           "delivery": "inbox_content",
           "description": "The user's follow-up on an ask they already answered or dismissed, typed into the conversation of whoever holds the ask now, as the answer was. A seed also keeps it as a note.",
@@ -13497,5 +13520,5 @@
       ]
     }
   ],
-  "definitions_hash": "d5a61f1f0443a5aa8531e6531dbbbe9183b4176a44ac33436ded2c61535dd36e"
+  "definitions_hash": "e8e136b96866167113a4ed1f9c9f046a5a0b8e9229b1ac92acf09f7b8906abc7"
 }

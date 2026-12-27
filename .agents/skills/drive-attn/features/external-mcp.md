@@ -31,7 +31,7 @@ profile's sessions and garden over HTTP on loopback. The setting
 
 ### Agents
 
-- An agent reads who wrote to it in the message and in its inbox (`internal/prompts/content/session/peer-sender-client.md`, `internal/prompts/content/ask/answer-from-client.md`).
+- An agent reads who wrote to it in the message and in its inbox (`internal/prompts/content/session/peer-sender-client.md`, `internal/prompts/content/ask/answer-from-client.md`), and who answered an ask when it looks the ask up with `ask show` (`internal/prompts/content/ask/answered-by.md`).
 
 
 ## Driving it
@@ -53,6 +53,7 @@ mcp() { curl -s -X POST "$(./attn client url 2>/dev/null)" -H "Authorization: Be
 - **The other profile.** `seed_show` of Other's seed answers as it does for an id that does not exist, and `seed_search` for its title finds nothing.
 - **Refused at the door.** A wrong token gets 401. A right token with an `Origin` header, or with a foreign `Host`, gets 403.
 - **Names.** Add an agent with `wsctl add-session --cwd <folder> --agent claude --label Robin --id <uuid>`, and send it `agent_msg` twice from `attn_do`, once with `as_user: true`. `./attn agent inbox --session <uuid>` shows the first from Dots and the second without a name.
+- **Who answered.** Have Robin open an ask, and answer it from `attn_do` with `ask_answer({ask, note})`. `./attn ask show <ask> --session <uuid>` starts the answer with `Answered by Dots`. An ask opened with `--re <ask>` shows `Dots answered` in its `asks.follows` line, in the app and on the phone. With `as_user: true` neither names Dots.
 - **A real MCP client.** `./attn mcp connect claude-code` prints the setup steps. Follow them with a scratch `CLAUDE_CONFIG_DIR`: `claude mcp list` reports attn as connected.
 - **Settings.** Open Settings and press `settings.nav.senders`: `settings.mcp.url` shows the address `./attn client url` prints, and `settings.senders.list` lists Dots as an MCP client.
 - **Revoke under a running script.** Start an `attn_read` script that loops over `seed_ls`, and run `./attn client revoke Dots`: the script stops with `not_allowed`, and the next call gets 401. Pair again and press `settings.senders.revoke-all`: `settings.senders.empty` appears and the call gets 401.
