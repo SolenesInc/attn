@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "ea095f0a03bd1d29b6b978a9089e41bd56af7913",
+  "head": "8ffa9d7f7cfb48293afa79fca4c3b51b761eb2e2",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 425.195,
+    "ranOn": "8ffa9d7f7cfb48293afa79fca4c3b51b761eb2e2"
+  },
+  "noMediaReason": "the note shows what the check prints; the rest changes nothing on a screen",
+  "recordings": []
+}
