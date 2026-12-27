@@ -19,8 +19,7 @@ func TestTheAppsStartNamingNoProgramStartsAStoppedProgramAndLeavesARunningOneAsI
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
-	ctl := newFeedModule(t, w, cli)
-	folder := moduleFolder(t, cli, "feed")
+	folder, ctl := newFeedFolder(t, w, cli)
 	writeModuleFiles(t, folder, map[string]string{"module.toml": feedManifest + pollProgram, "poll": pollScript})
 	if err := os.Chmod(filepath.Join(folder, "poll"), 0o755); err != nil {
 		t.Fatal(err)
