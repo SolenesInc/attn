@@ -10,6 +10,7 @@ import (
 
 	"github.com/victorarias/attn/internal/fakeclaudeapi"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/sessionstate"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -160,8 +161,14 @@ func TestEscWhileRealClaudesGoalKeepsTheTurnGoingEndsTheTurnWithNoStopJudged(t *
 	tool = toolReading(t, afterTheCheck)
 	defer tool.Close()
 
+	pressed := len(app.Log())
+	stopReadingTranscripts := s.FireTimers(sessionmonitor.TranscriptPoll)
+	s.FirePending(sessionmonitor.TranscriptPoll)
 	app.Type(recipient, "\x1b", "agent")
-	app.AwaitScreen(recipient, "Interrupted")
+	testworld.AwaitSessionSince(app, pressed, recipient, func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateIdle && protocol.Deref(s.StateReason) == string(sessionstate.ReasonTurnAborted)
+	})
+	stopReadingTranscripts()
 
 	const next = "carry on with the receipts"
 	mark, asked := model.Mark(), len(app.Log())
