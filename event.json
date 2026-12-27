@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: phone-falls-behind daemon test race",
+  "at": "2026-12-27T06:42:36.758Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52064868075"
+}
