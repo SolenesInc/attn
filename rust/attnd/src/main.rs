@@ -131,5 +131,17 @@ fn main() {
     attn_rt::process::raise_open_files();
     let args = std::env::args_os().skip(1);
     let args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
+    #[cfg(debug_assertions)]
+    if args == ["registered-features"] {
+        print_registered_features();
+        return;
+    }
     commands::run(&args)
+}
+
+#[cfg(debug_assertions)]
+fn print_registered_features() {
+    let question = std::io::read_to_string(std::io::stdin()).expect("read the question");
+    let answer = daemon::features::registered::answer(&question).expect("answer the question");
+    commands::output::outprintln!("{answer}");
 }

@@ -1,5 +1,8 @@
 //! What each feature brings to the daemon. A feature says it once, in its own `register`; the core names each feature once.
 
+#[cfg(debug_assertions)]
+pub mod registered;
+
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -636,92 +639,4 @@ pub fn all() -> Features {
     crate::home::register(&mut f);
     f.commands.account_for(attn_protocol::COMMANDS);
     f
-}
-
-#[cfg(test)]
-mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
-    use std::sync::Weak;
-
-    use attn_foundation::setting;
-    use serde_json::Value;
-
-    use super::super::steps;
-
-    #[derive(serde::Deserialize)]
-    #[serde(rename_all = "PascalCase")]
-    struct Printed {
-        call: [Value; 2],
-        answer: [Value; 2],
-    }
-
-    /// The value without what a machine of either build reads as nothing.
-    fn said(value: &Value) -> Value {
-        let nothing = |value: &Value| match value {
-            Value::Null => true,
-            Value::Bool(yes) => !yes,
-            Value::Number(number) => number.as_f64() == Some(0.0),
-            Value::String(text) => text.is_empty(),
-            Value::Array(items) => items.is_empty(),
-            Value::Object(fields) => fields.is_empty(),
-        };
-        match value {
-            Value::Object(fields) => {
-                let fields = fields
-                    .iter()
-                    .map(|(name, value)| (name.clone(), said(value)));
-                Value::Object(fields.filter(|(_, value)| !nothing(value)).collect())
-            }
-            Value::Array(items) => items.iter().map(said).collect(),
-            other => other.clone(),
-        }
-    }
-
-    #[test]
-    fn a_machine_of_the_go_build_and_this_one_read_each_others_commands() {
-        const PRINTED: &str = include_str!("../../testdata/machine_commands.json");
-        let printed: BTreeMap<String, Printed> = serde_json::from_str(PRINTED).unwrap();
-        let commands = super::all().commands;
-        let mut wrong = Vec::new();
-        let here: BTreeSet<&str> = commands.parts().collect();
-        let both = printed
-            .iter()
-            .filter(|(cmd, _)| here.contains(cmd.as_str()));
-        for (cmd, Printed { call, answer }) in both {
-            for (call, answer) in call.iter().zip(answer) {
-                match commands.reread_part(cmd, &call.to_string(), &answer.to_string()) {
-                    Err(err) => wrong.push(format!("{cmd}: {err}")),
-                    Ok(reread) => {
-                        for (go, rust) in [(call, reread.0), (answer, reread.1)] {
-                            if said(go) != said(&rust) {
-                                wrong.push(format!("{cmd}: Go {go}\n  this build {rust}"));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        let go: BTreeSet<&str> = printed.keys().map(String::as_str).collect();
-        for cmd in here.difference(&go) {
-            wrong.push(format!(
-                "{cmd}: only this build runs it for another machine"
-            ));
-        }
-        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    }
-
-    #[test]
-    fn every_command_step_and_checked_setting_has_a_feature() {
-        let mut features = super::all();
-        for step in steps::all() {
-            assert!(features.steps.contains_key(&step), "{step:?}");
-        }
-        for setting in setting::all().filter(|setting| setting.kind == setting::Kind::Checked) {
-            let checked = features.setting_checks.contains_key(&*setting.key);
-            assert!(checked, "{setting}");
-        }
-        if let Err(problems) = features.layer(&Weak::new()) {
-            panic!("{problems}");
-        }
-    }
 }

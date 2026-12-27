@@ -1,0 +1,114 @@
+//! Asks the attnd of this build what its features register.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+use serde::Deserialize;
+use serde_json::Value;
+
+#[derive(Deserialize)]
+struct Registered {
+    machine_commands: BTreeSet<String>,
+    reread: BTreeMap<String, Vec<Result<(Value, Value), String>>>,
+    steps: BTreeMap<String, bool>,
+    checked_settings: BTreeMap<String, bool>,
+    catalog_problems: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Printed {
+    call: [Value; 2],
+    answer: [Value; 2],
+}
+
+#[allow(clippy::disallowed_methods)]
+fn registered(printed: &BTreeMap<String, Printed>) -> Registered {
+    let written = printed.iter().map(|(cmd, Printed { call, answer })| {
+        let written = serde_json::json!({"call": call, "answer": answer});
+        (cmd.clone(), written)
+    });
+    let question = Value::Object(written.collect()).to_string();
+    let mut attnd = Command::new(env!("CARGO_BIN_EXE_attnd"))
+        .arg("registered-features")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let asked = attnd.stdin.take().unwrap().write_all(question.as_bytes());
+    let answered = attnd.wait_with_output().unwrap();
+    let said = String::from_utf8_lossy(&answered.stderr);
+    assert!(answered.status.success(), "{}: {said}", answered.status);
+    asked.unwrap();
+    serde_json::from_slice(&answered.stdout).unwrap()
+}
+
+/// The value without what a machine of either build reads as nothing.
+fn said(value: &Value) -> Value {
+    let nothing = |value: &Value| match value {
+        Value::Null => true,
+        Value::Bool(yes) => !yes,
+        Value::Number(number) => number.as_f64() == Some(0.0),
+        Value::String(text) => text.is_empty(),
+        Value::Array(items) => items.is_empty(),
+        Value::Object(fields) => fields.is_empty(),
+    };
+    match value {
+        Value::Object(fields) => {
+            let fields = fields
+                .iter()
+                .map(|(name, value)| (name.clone(), said(value)));
+            Value::Object(fields.filter(|(_, value)| !nothing(value)).collect())
+        }
+        Value::Array(items) => items.iter().map(said).collect(),
+        other => other.clone(),
+    }
+}
+
+#[test]
+fn a_machine_of_the_go_build_and_this_one_read_each_others_commands() {
+    const PRINTED: &str = include_str!("../testdata/machine_commands.json");
+    let printed: BTreeMap<String, Printed> = serde_json::from_str(PRINTED).unwrap();
+    let here = registered(&printed);
+    let mut wrong = Vec::new();
+    let both = printed
+        .iter()
+        .filter(|(cmd, _)| here.machine_commands.contains(*cmd));
+    for (cmd, Printed { call, answer }) in both {
+        let reread = &here.reread[cmd];
+        assert_eq!(reread.len(), call.len(), "{cmd}");
+        for ((call, answer), reread) in call.iter().zip(answer).zip(reread) {
+            match reread {
+                Err(err) => wrong.push(format!("{cmd}: {err}")),
+                Ok(reread) => {
+                    for (go, rust) in [(call, &reread.0), (answer, &reread.1)] {
+                        if said(go) != said(rust) {
+                            wrong.push(format!("{cmd}: Go {go}\n  this build {rust}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let go: BTreeSet<String> = printed.into_keys().collect();
+    for cmd in here.machine_commands.difference(&go) {
+        wrong.push(format!(
+            "{cmd}: only this build runs it for another machine"
+        ));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn every_command_step_and_checked_setting_has_a_feature() {
+    let here = registered(&BTreeMap::new());
+    assert!(!here.steps.is_empty() && !here.checked_settings.is_empty());
+    for (name, has_feature) in here.steps.iter().chain(&here.checked_settings) {
+        assert!(has_feature, "{name}");
+    }
+    if let Some(problems) = here.catalog_problems {
+        panic!("{problems}");
+    }
+}

@@ -11,7 +11,7 @@ mod desktop_audio_settings;
 mod diagnostics;
 mod enrollment;
 pub mod facts;
-mod features;
+pub mod features;
 mod freed_memory;
 mod held_work;
 mod home_name;

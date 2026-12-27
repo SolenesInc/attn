@@ -7,6 +7,7 @@ publish = false
 [[bin]]
 name = "attnd"
 path = "src/main.rs"
+test = false
 
 [lints]
 workspace = true

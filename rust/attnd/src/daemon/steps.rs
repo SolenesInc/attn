@@ -288,7 +288,7 @@ pub const LEAVE_HOME: Order = &[
     (StopEmptyDesktopRemoval, Always),
 ];
 
-#[cfg(test)]
+#[cfg(debug_assertions)]
 const ORDERS: &[Order] = &[
     BEFORE_HOME,
     START,
@@ -304,7 +304,7 @@ const ORDERS: &[Order] = &[
 ];
 
 /// The steps that every list names, to check that each has an owner.
-#[cfg(test)]
+#[cfg(debug_assertions)]
 pub fn all() -> impl Iterator<Item = Step> {
     ORDERS.iter().copied().flatten().map(|(step, _)| *step)
 }
