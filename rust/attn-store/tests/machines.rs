@@ -10,7 +10,7 @@ use std::net::{TcpListener, TcpStream};
 use std::process::Command;
 use std::sync::{Arc, Condvar, Mutex};
 
-use attn_foundation::setting::{SECRET_IN_DATABASE, SECRET_IN_KEYCHAIN};
+use attn_foundation::setting::{self, Kind, SECRET_IN_DATABASE, SECRET_IN_KEYCHAIN};
 use attn_rt::CancelCtx;
 use attn_store::{
     PhonePushBell, Secrets, effective_phone_push_bell, forget_secrets_in_keychain,
@@ -23,7 +23,6 @@ const SCENE: &str = "KEYCHAIN_SCENE";
 const BROUT: &str = "brout.secrets";
 const OPENAI: &str = "attnx.openai_key";
 const ANTHROPIC: &str = "attnx.anthropic_key";
-const OPEN_CODE: &str = "attnx.opencode_key";
 
 fn a_folder() -> (tempfile::TempDir, World) {
     let dir = tempfile::tempdir().unwrap();
@@ -225,10 +224,12 @@ fn secrets_go_to_the_keychain_of_a_machine_that_has_one() {
     );
     let mut forgotten = asked[4..].to_vec();
     forgotten.sort();
-    assert_eq!(
-        forgotten,
-        [ANTHROPIC, OPENAI, OPEN_CODE, BROUT].map(|key| format!("DELETE {key}"))
-    );
+    let mut every_secret: Vec<String> = setting::all()
+        .filter(|known| known.kind == Kind::Secret)
+        .map(|known| format!("DELETE {}", known.key))
+        .collect();
+    every_secret.sort();
+    assert_eq!(forgotten, every_secret);
     assert!(kept.is_empty(), "{kept:?}");
 }
 
