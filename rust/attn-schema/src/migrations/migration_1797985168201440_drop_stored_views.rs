@@ -11,11 +11,12 @@ use attn_rt::golang::filepath;
 use attn_rt::golang::text::os_error;
 use rusqlite::Connection;
 
+use crate::Log;
 use crate::documents::table_name;
 use crate::error::{Context, Result};
 use crate::scan;
 
-pub(super) fn apply(tx: &Connection) -> Result<()> {
+pub(super) fn apply(tx: &Connection, log: Log<'_>) -> Result<()> {
     for table in [
         "view_files",
         "view_versions",
@@ -38,18 +39,18 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
     )
     .context(|| "find the database file".to_string())?;
     #[allow(clippy::disallowed_methods)]
-    attn_rt::files::here(|fs| remove_view_folders(fs, &database.lossy()));
+    attn_rt::files::here(|fs| remove_view_folders(fs, &database.lossy(), log));
     Ok(())
 }
 
-fn remove_view_folders(fs: &Fs, database: &str) {
+fn remove_view_folders(fs: &Fs, database: &str, log: Log<'_>) {
     if !in_data_dir(fs, database) {
         return;
     }
     for name in ["views", "view-values"] {
         let folder = filepath::join(&[&config::data_dir(), name]);
         if let Err(err) = remove_all(fs, Path::new(&folder)) {
-            crate::log(format_args!(
+            log(format!(
                 "[store] the folder {folder} stays, remove it by hand: {}",
                 os_error(&err)
             ));

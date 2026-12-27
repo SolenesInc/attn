@@ -9,6 +9,7 @@ use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
 use rusqlite::{Connection, params_from_iter};
 
+use crate::Log;
 use crate::error::{Context, Error, Result, path_error};
 use crate::migrations::Body;
 use crate::sqlite::{self, MEMORY, begin, in_memory, parent};
@@ -208,6 +209,7 @@ pub(crate) fn run_migrations(
     path: &Path,
     label: &str,
     migrations: &[AuxMigration],
+    log: Log<'_>,
 ) -> Result<()> {
     let applied = check_versions(conn, path, label, migrations)?;
     conn.execute_batch("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)")
@@ -220,6 +222,7 @@ pub(crate) fn run_migrations(
         let applied = match migration.body {
             Body::Sql(sql) => tx.execute_batch(sql).map_err(Error::from),
             Body::Code(apply) => apply(&tx),
+            Body::Logged(apply) => apply(&tx, log),
         };
         applied.context(|| {
             format!(
@@ -257,10 +260,10 @@ pub(crate) fn check_schema(fs: &Fs, path: &Path) -> Result<()> {
 }
 
 /// Go's openMachineDB.
-pub fn open(fs: &Fs, path: &Path) -> Result<Connection> {
+pub fn open(fs: &Fs, path: &Path, log: Log<'_>) -> Result<Connection> {
     let conn = connect_aux(fs, path)
         .context(|| format!("reading machine.db schema version of {}", path.display()))?;
-    run_migrations(&conn, path, FILE_NAME, MIGRATIONS)?;
+    run_migrations(&conn, path, FILE_NAME, MIGRATIONS, log)?;
     Ok(conn)
 }
 

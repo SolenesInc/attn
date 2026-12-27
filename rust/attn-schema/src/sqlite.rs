@@ -10,7 +10,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::error::{Context, Error, Result};
 use crate::migrations::{self, check_schema};
-use crate::{scan, schema_image};
+use crate::{Log, scan, schema_image};
 
 /// The path that stands for a database in memory.
 pub const MEMORY: &str = ":memory:";
@@ -124,14 +124,15 @@ pub fn checkpoint(fs: &Fs, path: &Path) -> Result<()> {
 pub fn open_upgraded_db(
     fs: &Fs,
     path: &Path,
+    log: Log<'_>,
 ) -> std::result::Result<Connection, (SchemaUpgrade, Error)> {
     let mut upgrade = SchemaUpgrade::of(path);
     let opened = (|| {
         let mut conn = open_sqlite(fs, path)?;
         if is_empty_database(&conn)? {
-            schema_image::copy_migrated_schema(fs, &mut conn)?;
+            schema_image::copy_migrated_schema(fs, &mut conn, log)?;
         }
-        migrations::upgrade_schema(fs, &conn, path, &mut upgrade)?;
+        migrations::upgrade_schema(fs, &conn, path, &mut upgrade, log)?;
         Ok(conn)
     })();
     opened.map_err(|err| (upgrade, err))

@@ -50,7 +50,7 @@ use rusqlite::{Connection, OpenFlags};
 
 use crate::error::{Context, Error, Result, path_error};
 use crate::sqlite::{self, SchemaUpgrade, begin, in_memory};
-use crate::{backup, machine_db, scan, schema_image, storage_split};
+use crate::{Log, backup, machine_db, scan, schema_image, storage_split};
 
 pub const LAST_LEGACY_VERSION: i64 = 171;
 
@@ -74,6 +74,7 @@ const SQL_MIGRATIONS: &[(i64, &str, &str)] =
 pub enum Body {
     Sql(&'static str),
     Code(fn(&Connection) -> Result<()>),
+    Logged(fn(&Connection, Log<'_>) -> Result<()>),
 }
 
 #[derive(Clone, Copy)]
@@ -84,10 +85,11 @@ pub struct Migration {
 }
 
 impl Migration {
-    fn run(&self, tx: &Connection) -> Result<()> {
+    fn run(&self, tx: &Connection, log: Log<'_>) -> Result<()> {
         match self.body {
             Body::Sql(sql) => Ok(tx.execute_batch(sql)?),
             Body::Code(apply) => apply(tx),
+            Body::Logged(apply) => apply(tx, log),
         }
     }
 }
@@ -286,16 +288,21 @@ pub fn schema_of_this_build(fs: &Fs, path: &Path) -> Result<()> {
 }
 
 /// Makes the databases of an older attn.
-pub fn open_db_at_schema_version(fs: &Fs, path: &Path, version: i64) -> Result<Connection> {
+pub fn open_db_at_schema_version(
+    fs: &Fs,
+    path: &Path,
+    version: i64,
+    log: Log<'_>,
+) -> Result<Connection> {
     let mut conn = sqlite::open_sqlite(fs, path)?;
     if sqlite::is_empty_database(&conn)?
-        && let Some(image) = schema_image::image_at(fs, version)?
+        && let Some(image) = schema_image::image_at(fs, version, log)?
     {
         schema_image::copy_schema_image(fs, &mut conn, &image)?;
         return Ok(conn);
     }
     let history = read_history(&conn)?;
-    apply_pending(&conn, &history, version)?;
+    apply_pending(&conn, &history, version, log)?;
     Ok(conn)
 }
 
@@ -306,6 +313,7 @@ pub(crate) fn back_up_before_upgrade(
     path: &Path,
     history: &History,
     upgrade: &mut SchemaUpgrade,
+    log: Log<'_>,
 ) -> Result<()> {
     let version = history.recorded.max(history.legacy);
     if version > 0 && !path.as_os_str().is_empty() && !in_memory(path) {
@@ -317,7 +325,7 @@ pub(crate) fn back_up_before_upgrade(
             )
         })?;
         upgrade.backup_path = taken.to_string_lossy().into_owned();
-        crate::log(format_args!(
+        log(format!(
             "[store] pre-migration backup written to {} (schema v{version} -> v{})",
             upgrade.backup_path, upgrade.to
         ));
@@ -331,14 +339,15 @@ pub fn upgrade_schema(
     conn: &Connection,
     path: &Path,
     upgrade: &mut SchemaUpgrade,
+    log: Log<'_>,
 ) -> Result<()> {
     let history = read_history(conn).context(|| "getting schema version".to_string())?;
     upgrade.from = history.recorded;
     if history.pending(upgrade.to).next().is_none() {
         return Ok(());
     }
-    back_up_before_upgrade(fs, conn, path, &history, upgrade)?;
-    apply_pending(conn, &history, upgrade.to)
+    back_up_before_upgrade(fs, conn, path, &history, upgrade, log)?;
+    apply_pending(conn, &history, upgrade.to, log)
 }
 
 const BASE_SCHEMA: &str = r"
@@ -416,7 +425,12 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 ";
 
 /// Go's applyPendingMigrations: all of them in one transaction, or none.
-pub(crate) fn apply_pending(conn: &Connection, history: &History, through: i64) -> Result<()> {
+pub(crate) fn apply_pending(
+    conn: &Connection,
+    history: &History,
+    through: i64,
+    log: Log<'_>,
+) -> Result<()> {
     db::writing_copies(conn, sqlite::home_setting, |conn| {
         let tx = begin(conn)?;
         tx.execute_batch(BASE_SCHEMA)
@@ -424,7 +438,7 @@ pub(crate) fn apply_pending(conn: &Connection, history: &History, through: i64) 
         sqlite::record_legacy_schema_versions(&tx, history.legacy_recorded, history.legacy)?;
         for migration in history.pending(through) {
             migration
-                .run(&tx)
+                .run(&tx, log)
                 .context(|| format!("migration {} ({})", migration.version, migration.desc))?;
             tx.execute(
                 "INSERT INTO schema_migrations (version, applied_at) VALUES (?, datetime('now'))",

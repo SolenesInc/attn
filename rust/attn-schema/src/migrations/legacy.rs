@@ -1035,7 +1035,7 @@ CREATE TABLE IF NOT EXISTS document_collections (
     Migration {
         version: 91,
         desc: "store document timestamps in an encoding that sorts",
-        body: Body::Code(sqlite::apply_migration_91),
+        body: Body::Logged(sqlite::apply_migration_91),
     },
     Migration {
         version: 92,
@@ -1050,12 +1050,12 @@ CREATE TABLE IF NOT EXISTS document_collections (
     Migration {
         version: 94,
         desc: "store job and notification timestamps in an encoding that sorts",
-        body: Body::Code(sqlite::apply_migration_94),
+        body: Body::Logged(sqlite::apply_migration_94),
     },
     Migration {
         version: 95,
         desc: "store turn, cursor and listing timestamps in an encoding that sorts",
-        body: Body::Code(sqlite::apply_migration_95),
+        body: Body::Logged(sqlite::apply_migration_95),
     },
     Migration {
         version: 96,
@@ -1295,7 +1295,7 @@ CREATE TABLE IF NOT EXISTS document_collections (
     Migration {
         version: 152,
         desc: "file long-context session cost observations under their tier",
-        body: Body::Code(sqlite::apply_migration_152),
+        body: Body::Logged(sqlite::apply_migration_152),
     },
     Migration {
         version: 153,
@@ -1350,7 +1350,7 @@ CREATE TABLE IF NOT EXISTS document_collections (
     Migration {
         version: 163,
         desc: "file GPT-6.1 Sol long-context observations under their tier",
-        body: Body::Code(sqlite::apply_migration_163),
+        body: Body::Logged(sqlite::apply_migration_163),
     },
     Migration {
         version: 164,

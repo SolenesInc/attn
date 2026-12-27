@@ -12,6 +12,7 @@ use rusqlite::types::{Assign, ToSql, ValueRef};
 use rusqlite::{Connection, params};
 
 use super::{legacy_migration_policy, profile_conversion};
+use crate::Log;
 use crate::documents::{FieldSpec, collection_id, decode_fields, table_name};
 use crate::error::{Context, Error, Result};
 use crate::go_json::{self, Target};
@@ -814,7 +815,7 @@ pub(super) fn apply_migration_99(conn: &Connection) -> Result<()> {
     Ok(conn.execute_batch(MIGRATION_99_SQL)?)
 }
 
-pub(super) fn apply_migration_91(conn: &Connection) -> Result<()> {
+pub(super) fn apply_migration_91(conn: &Connection, log: Log<'_>) -> Result<()> {
     let mut unreadable = 0;
     for id in collection_table_ids(conn)? {
         let table = table_name(id);
@@ -824,7 +825,7 @@ pub(super) fn apply_migration_91(conn: &Connection) -> Result<()> {
     unreadable += restamp_table(conn, "document_collections", "id", &["updated_at"])
         .context(|| "restamping document_collections".to_string())?;
     if unreadable > 0 {
-        crate::log(format_args!(
+        log(format!(
             "[store] migration 91: left {unreadable} document timestamp(s) as they were; they are not RFC3339 and cannot be re-encoded"
         ));
     }
@@ -841,7 +842,7 @@ fn collection_table_ids(conn: &Connection) -> Result<Vec<i64>> {
     Ok(ids)
 }
 
-pub(super) fn apply_migration_94(conn: &Connection) -> Result<()> {
+pub(super) fn apply_migration_94(conn: &Connection, log: Log<'_>) -> Result<()> {
     let mut unreadable = restamp_table(
         conn,
         "jobs",
@@ -852,14 +853,14 @@ pub(super) fn apply_migration_94(conn: &Connection) -> Result<()> {
     unreadable += restamp_table(conn, "notifications", "id", &["created_at", "read_at"])
         .context(|| "restamping notifications".to_string())?;
     if unreadable > 0 {
-        crate::log(format_args!(
+        log(format!(
             "[store] migration 94: left {unreadable} job/notification timestamp(s) as they were; they are not RFC3339 and cannot be re-encoded"
         ));
     }
     Ok(())
 }
 
-pub(super) fn apply_migration_95(conn: &Connection) -> Result<()> {
+pub(super) fn apply_migration_95(conn: &Connection, log: Log<'_>) -> Result<()> {
     let restamps: [(&str, &str, &[&str]); 8] = [
         (
             "sessions",
@@ -895,7 +896,7 @@ pub(super) fn apply_migration_95(conn: &Connection) -> Result<()> {
             restamp_table(conn, table, key, columns).context(|| format!("restamping {table}"))?;
     }
     if unreadable > 0 {
-        crate::log(format_args!(
+        log(format!(
             "[store] migration 95: left {unreadable} turn/cursor/listing timestamp(s) as they were; they are not RFC3339 and cannot be re-encoded"
         ));
     }
@@ -2279,15 +2280,20 @@ pub(super) fn apply_migration_151(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn apply_migration_152(conn: &Connection) -> Result<()> {
-    migrate_session_cost_tiers(conn, 152, "")
+pub(super) fn apply_migration_152(conn: &Connection, log: Log<'_>) -> Result<()> {
+    migrate_session_cost_tiers(conn, 152, "", log)
 }
 
-pub(super) fn apply_migration_163(conn: &Connection) -> Result<()> {
-    migrate_session_cost_tiers(conn, 163, "gpt-6.1-sol")
+pub(super) fn apply_migration_163(conn: &Connection, log: Log<'_>) -> Result<()> {
+    migrate_session_cost_tiers(conn, 163, "gpt-6.1-sol", log)
 }
 
-fn migrate_session_cost_tiers(conn: &Connection, version: i64, only_model: &str) -> Result<()> {
+fn migrate_session_cost_tiers(
+    conn: &Connection,
+    version: i64,
+    only_model: &str,
+    log: Log<'_>,
+) -> Result<()> {
     let mut costs = BTreeMap::new();
     let mut statement =
         conn.prepare("SELECT id, session_cost_json FROM sessions WHERE session_cost_json != ''")?;
@@ -2299,7 +2305,7 @@ fn migrate_session_cost_tiers(conn: &Connection, version: i64, only_model: &str)
         let mut state = match decode_session_cost_state(&raw.0) {
             Ok(state) => state,
             Err(err) => {
-                crate::log(format_args!(
+                log(format!(
                     "[store] migration {version}: skipped unreadable session cost for {id}: {err}"
                 ));
                 continue;

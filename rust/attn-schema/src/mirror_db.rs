@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use attn_rt::files::Fs;
 use rusqlite::Connection;
 
+use crate::Log;
 use crate::error::{Context, Error, Result, rename_error};
 use crate::machine_db::{self, AuxMigration, connect_aux, copy_table_rows, run_migrations};
 use crate::migrations::Body;
@@ -129,11 +130,11 @@ fn sql_of(conn: &Connection, kind: &str, name: &str) -> Result<String> {
 static SCHEMA: OnceLock<Schema> = OnceLock::new();
 
 /// The tables that mirror.db shares with home.db, as the schema image has them.
-fn canonical(fs: &Fs) -> Result<&'static Schema> {
+fn canonical(fs: &Fs, log: Log<'_>) -> Result<&'static Schema> {
     if let Some(schema) = SCHEMA.get() {
         return Ok(schema);
     }
-    let image = schema_image::migrated_image(fs)
+    let image = schema_image::migrated_image(fs, log)
         .context(|| "load canonical home schema for mirror.db".to_string())?;
     let conn = schema_image::open_image(fs, &image)?;
     let mut tables = Vec::new();
@@ -243,7 +244,12 @@ const MIGRATIONS: &[AuxMigration] = &[AuxMigration {
     body: Body::Code(create),
 }];
 
-fn migrate(fs: &Fs, conn: &Connection, path: &Path) -> std::result::Result<(), Failure> {
+fn migrate(
+    fs: &Fs,
+    conn: &Connection,
+    path: &Path,
+    log: Log<'_>,
+) -> std::result::Result<(), Failure> {
     let inspect = || "inspect mirror.db schema".to_string();
     if !sqlite::table_exists(conn, "schema_migrations").context(inspect)? {
         let objects: i64 = conn
@@ -260,45 +266,51 @@ fn migrate(fs: &Fs, conn: &Connection, path: &Path) -> std::result::Result<(), F
             )));
         }
     }
-    let schema = canonical(fs)?;
-    run_migrations(conn, path, FILE_NAME, MIGRATIONS).map_err(mismatch)?;
+    let schema = canonical(fs, log)?;
+    run_migrations(conn, path, FILE_NAME, MIGRATIONS, log).map_err(mismatch)?;
     verify(conn, schema)
 }
 
 /// Go's openMirrorDB: a mirror.db of another schema is rebuilt, with what of its rows fits.
-pub fn open(fs: &Fs, path: &Path) -> Result<Connection> {
+pub fn open(fs: &Fs, path: &Path, log: Log<'_>) -> Result<Connection> {
     let conn = connect_aux(fs, path).context(|| "inspect mirror.db schema".to_string())?;
-    let mismatched = match migrate(fs, &conn, path) {
+    let mismatched = match migrate(fs, &conn, path, log) {
         Ok(()) => return Ok(conn),
         Err(Failure::Mismatch(err)) if !in_memory(path) => err,
         Err(Failure::Mismatch(err) | Failure::Other(err)) => return Err(err),
     };
-    crate::log(format_args!(
+    log(format!(
         "[store] rebuilding mirror.db at {} with this build's schema: {mismatched}",
         path.display()
     ));
-    rebuild(fs, conn, path).context(|| format!("rebuild mirror.db at {}", path.display()))?;
+    rebuild(fs, conn, path, log).context(|| format!("rebuild mirror.db at {}", path.display()))?;
     let conn = connect_aux(fs, path)?;
-    match migrate(fs, &conn, path) {
+    match migrate(fs, &conn, path, log) {
         Ok(()) => Ok(conn),
         Err(Failure::Mismatch(err) | Failure::Other(err)) => Err(err),
     }
 }
 
-fn rebuild(fs: &Fs, previous: Connection, path: &Path) -> Result<()> {
+fn rebuild(fs: &Fs, previous: Connection, path: &Path, log: Log<'_>) -> Result<()> {
     let staging = storage_split::suffixed(path, ".migrating");
     storage_split::remove_database(fs, &staging);
-    let done = build_and_move(fs, previous, path, &staging);
+    let done = build_and_move(fs, previous, path, &staging, log);
     storage_split::remove_database(fs, &staging);
     done
 }
 
-fn build_and_move(fs: &Fs, previous: Connection, path: &Path, staging: &Path) -> Result<()> {
+fn build_and_move(
+    fs: &Fs,
+    previous: Connection,
+    path: &Path,
+    staging: &Path,
+    log: Log<'_>,
+) -> Result<()> {
     let rebuilt = connect_aux(fs, staging)?;
-    let migrated = match migrate(fs, &rebuilt, staging) {
+    let migrated = match migrate(fs, &rebuilt, staging, log) {
         Ok(()) => {
             if let Err(err) = carry_rows(&previous, &rebuilt) {
-                crate::log(format_args!(
+                log(format!(
                     "[store] the rebuilt mirror.db at {} starts empty: {err}",
                     path.display()
                 ));

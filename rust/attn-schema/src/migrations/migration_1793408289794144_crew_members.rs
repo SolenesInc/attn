@@ -6,11 +6,12 @@ use attn_rt::golang::{self, text::to_lower};
 use regex::Regex;
 use rusqlite::{Connection, params};
 
+use crate::Log;
 use crate::documents::{collection_id, table_name};
 use crate::error::{Error, Result};
 use crate::scan::{self, Text};
 
-pub(super) fn apply(tx: &Connection) -> Result<()> {
+pub(super) fn apply(tx: &Connection, log: Log<'_>) -> Result<()> {
     tx.execute_batch(
         r"ALTER TABLE crew_profiles RENAME TO crew_members;
  ALTER TABLE crew_members RENAME COLUMN member_id TO member_key;
@@ -21,7 +22,7 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
  DROP TRIGGER launch_review_crew_insert;
  DROP TRIGGER launch_review_crew_profile;",
     )?;
-    name_members(tx)?;
+    name_members(tx, log)?;
     tx.execute_batch(
         r"CREATE INDEX idx_crew_members_profile ON crew_members(profile_id);
  CREATE UNIQUE INDEX idx_crew_members_name ON crew_members(profile_id, name COLLATE NOCASE);
@@ -44,7 +45,7 @@ fn lower(name: &[u8]) -> String {
     to_lower(&golang::tolerant_text(name))
 }
 
-fn name_members(tx: &Connection) -> Result<()> {
+fn name_members(tx: &Connection, log: Log<'_>) -> Result<()> {
     let mut members = Vec::new();
     {
         let mut statement = tx.prepare(
@@ -78,7 +79,7 @@ fn name_members(tx: &Connection) -> Result<()> {
             .is_ok_and(|name| name_pattern.is_match(name) && !id_pattern.is_match(name));
         if reserved || !shaped {
             name = [&member.key.0, &b"-crew"[..]].concat();
-            crate::log(format_args!(
+            log(format!(
                 "crew migration: member {} is named {}",
                 member.key,
                 String::from_utf8_lossy(&name)
@@ -105,7 +106,7 @@ fn name_members(tx: &Connection) -> Result<()> {
                     break;
                 }
             }
-            crate::log(format_args!(
+            log(format!(
                 "crew migration: member {} is named {}; {} was taken in its profile",
                 member.key,
                 String::from_utf8_lossy(&name),

@@ -10,7 +10,7 @@ use attn_rt::files::{Fs, here};
 use attn_schema::{backup, open_current_store, open_upgraded_store};
 
 fn identity(fs: &Fs, path: &Path) -> String {
-    let store = open_current_store(fs, path).unwrap();
+    let store = open_current_store(fs, path, &|_| ()).unwrap();
     store
         .machine
         .query_row("SELECT id FROM machine_identity", [], |row| row.get(0))
@@ -23,7 +23,7 @@ fn a_new_folder_gets_its_own_identity_and_keeps_it() {
     let other = tempfile::tempdir().unwrap();
     here(|fs| {
         let home = dir.path().join("home.db");
-        let made = open_upgraded_store(fs, &home).unwrap();
+        let made = open_upgraded_store(fs, &home, &|_| ()).unwrap();
         let machine: String = made
             .home
             .query_row(
@@ -34,11 +34,11 @@ fn a_new_folder_gets_its_own_identity_and_keeps_it() {
             .unwrap();
         drop(made);
         assert_eq!(identity(fs, &home), machine);
-        open_upgraded_store(fs, &home).unwrap();
+        open_upgraded_store(fs, &home, &|_| ()).unwrap();
         assert_eq!(identity(fs, &home), machine);
 
         let second = other.path().join("home.db");
-        open_upgraded_store(fs, &second).unwrap();
+        open_upgraded_store(fs, &second, &|_| ()).unwrap();
         assert_ne!(identity(fs, &second), machine);
     });
 }
@@ -48,7 +48,7 @@ fn a_database_of_a_newer_attn_is_refused_and_left_as_it_is() {
     let dir = tempfile::tempdir().unwrap();
     here(|fs| {
         let home = dir.path().join("home.db");
-        let made = open_upgraded_store(fs, &home).unwrap();
+        let made = open_upgraded_store(fs, &home, &|_| ()).unwrap();
         made.home
             .execute(
                 "INSERT INTO schema_migrations (version, applied_at) VALUES (9999999999999999, '')",
@@ -58,7 +58,7 @@ fn a_database_of_a_newer_attn_is_refused_and_left_as_it_is() {
         drop(made);
         let before = fs.read(&home).unwrap();
 
-        let refused = open_upgraded_store(fs, &home).err().unwrap();
+        let refused = open_upgraded_store(fs, &home, &|_| ()).err().unwrap();
         assert!(
             refused
                 .error
@@ -67,7 +67,7 @@ fn a_database_of_a_newer_attn_is_refused_and_left_as_it_is() {
             "{}",
             refused.error
         );
-        assert!(open_current_store(fs, &home).is_err());
+        assert!(open_current_store(fs, &home, &|_| ()).is_err());
         assert_eq!(fs.read(&home).unwrap(), before);
     });
 }

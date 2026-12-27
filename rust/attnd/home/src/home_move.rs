@@ -869,9 +869,11 @@ impl Daemon {
         let disabled_plugins = self.store.setting(&setting::DISABLED_PLUGINS.key);
         let mirror = homemove::staged_mirror(&root, &id);
         let (snapshot_at, mirror) = (Path::new(&snapshot), Path::new(&mirror));
-        let built = build_moved_outpost(ctx, snapshot_at, mirror, &home_id, &from.id, |fs, at| {
-            mirror_db::open(fs, at).map_err(|err| err.to_string())
-        });
+        let d = self.clone();
+        let open_mirror = move |fs: &files::Fs, at: &Path| {
+            mirror_db::open(fs, at, &|line| d.logf(&line)).map_err(|err| err.to_string())
+        };
+        let built = build_moved_outpost(ctx, snapshot_at, mirror, &home_id, &from.id, open_mirror);
         built
             .await
             .map_err(|err| format!("build this machine's mirror database as an outpost: {err}"))?;
