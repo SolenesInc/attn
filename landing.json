@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "68f3516e4c37b979b9f35602c38ed0178281a908",
+  "head": "add36dfd366f4eefeef6fbd572fd52076d6b5885",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 61.029,
+    "ranOn": "add36dfd366f4eefeef6fbd572fd52076d6b5885"
+  },
+  "noMediaReason": "The note shows the refusal in a code block and the rule in a diagram",
+  "recordings": []
+}
