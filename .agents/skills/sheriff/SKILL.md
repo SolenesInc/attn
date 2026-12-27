@@ -335,11 +335,14 @@ Write every question for a reader with **no context on the run, test, or seed**:
 ## Gotchas
 
 - An unacquired macOS job (`cancelled`, `runner_id` 0, no steps) turns
-  `Full macOS run` red: escalate it as a runner outage. On the Rune fork, it
-  fails the `fork tests` run without running a test:
-  `scripts/ci-main-red.sh` does not report it, and the fork's track is green
-  when its newest run whose jobs all ran passed. The next push to the fork's
-  `main` runs macOS again.
+  `Full macOS run` red. In a nightly or release run where no other macOS job
+  failed, the workflow `Restart lost macOS jobs` starts it again until six
+  hours after the run was created. Leave such a run alone until then, and
+  escalate a runner outage if the job is still lost. In any other run, escalate
+  it at once. On the Rune fork, an unacquired job fails the
+  `fork tests` run without running a test: `scripts/ci-main-red.sh` does not
+  report it, and the fork's track is green when its newest run whose jobs all
+  ran passed. The next push to the fork's `main` runs macOS again.
 - `Acceptance` and `macOS acceptance` also fail in a run that someone cancelled
   by hand. That is no failure of `main`: `scripts/ci-main-red.sh` reads only
   the jobs that started before the cancel.

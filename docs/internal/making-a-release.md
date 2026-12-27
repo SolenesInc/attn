@@ -35,8 +35,10 @@ via `Attn-Seed:` trailers):
   ```
 
 - If `Acceptance` or `Full macOS run` fails on the release commit, fix on `main`
-  and re-run `release.sh` with the same version (if a macOS job failed only
-  because no runner picked it up, rerun that job instead).
+  and re-run `release.sh` with the same version. A macOS job that no runner
+  picked up needs no fix: the workflow `Restart lost macOS jobs` starts it
+  again, within the limits in the `sheriff` skill's Gotchas. If the job is
+  still lost after that, rerun it yourself.
 
 - **Rehearse the Linux programs without releasing.** Give it a commit and a
   run whose preflight built that commit with the `public` profile. The

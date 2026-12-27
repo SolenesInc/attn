@@ -1,0 +1,29 @@
+name: Restart lost macOS jobs
+
+on:
+  workflow_run:
+    workflows: [CI macOS]
+    types: [completed]
+    branches: [main]
+
+jobs:
+  restart:
+    name: Restart lost macOS jobs
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      contains(fromJSON('["schedule", "push"]'), github.event.workflow_run.event)
+    permissions:
+      actions: write
+      contents: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the macOS jobs again that no runner picked up
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          RUN_CREATED_AT: ${{ github.event.workflow_run.created_at }}
+        run: ./scripts/restart-lost-macos-jobs.sh
