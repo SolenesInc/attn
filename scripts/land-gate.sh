@@ -192,22 +192,33 @@ run_landing_tests() {
   landing_tests_beside_the_checks "${units[@]}"
 }
 
-run_go_checks_beside_landing_tests() {
-  local go_checks_log go_checks_job status=0
+jobs_beside=()
+logs_beside=()
+beside_the_landing_tests() {
+  local log
+  log="$(mktemp "${TMPDIR:-/tmp}/attn-land-beside.XXXXXX")"
+  timed_step "$@" >"$log" 2>&1 &
+  jobs_beside+=("$!")
+  logs_beside+=("$log")
+}
+
+# In 41 gates of 24 to 27 December neither check of Rust failed, so the landing tests need not wait for them.
+run_landing_tests_beside_the_long_checks() {
+  local job status=0
+  if touches "$native_paths"; then beside_the_landing_tests check-native scripts/in-gate-clone app-clippy make check-native; fi
+  if touches "$rust_paths"; then beside_the_landing_tests check-rust scripts/in-gate-clone clippy make check-rust; fi
   if [ "${#go_checks[@]}" -gt 0 ]; then
-    timed_step compile-go make -s compile-go "GO_PACKAGES=$packages $(landing_test_packages)" || return
-    go_checks_log="$(mktemp "${TMPDIR:-/tmp}/attn-land-go-checks.XXXXXX")"
-    timed_make "${go_checks[@]}" >"$go_checks_log" 2>&1 &
-    go_checks_job=$!
+    timed_step compile-go make -s compile-go "GO_PACKAGES=$packages $(landing_test_packages)" || status=$?
+    [ "$status" -ne 0 ] || beside_the_landing_tests "${go_checks[0]}" make "${go_checks[@]}"
   fi
-  if [ "${#landing_groups[@]}" -gt 0 ]; then
+  if [ "$status" -eq 0 ] && [ "${#landing_groups[@]}" -gt 0 ]; then
     timed_step landing-tests run_landing_tests "$units_file" "${landing_groups[@]}" || status=$?
   fi
-  if [ "${#go_checks[@]}" -gt 0 ]; then
-    wait "$go_checks_job" || status=$?
-    cat "$go_checks_log"
-    rm -f "$go_checks_log"
-  fi
+  for ((job = 0; job < ${#jobs_beside[@]}; job++)); do
+    wait "${jobs_beside[job]}" || status=$?
+    cat "${logs_beside[job]}"
+    rm -f "${logs_beside[job]}"
+  done
   return "$status"
 }
 
@@ -246,14 +257,12 @@ run_checks() {
   touches '^app/' && timed_make check-harness
   touches '^app/|^sdk/|^cmd/prompt-editor/(web|test)/|^lint/|^\.oxlintrc\.json$' && timed_make lint-js
   touches '^native/browser-runtime/|^native/crates/attn-app/src/browser/runtime\.js$' && timed_make check-browser-runtime
-  touches "$native_paths" && timed_step check-native scripts/in-gate-clone app-clippy make check-native
-  touches "$rust_paths" && timed_step check-rust scripts/in-gate-clone clippy make check-rust
   touches '^mobile/|^lint/|^internal/cloudlink/testdata/|^native/crates/attn-(app/src/desktop/role_icon|ui/src/icon)\.rs$' && timed_make check-mobile
   script_tests="$(script_tests_for "$changed")"
   if [ -n "$script_tests" ]; then
     timed_make test-scripts "SCRIPT_TESTS=$script_tests"
   fi
-  run_go_checks_beside_landing_tests
+  run_landing_tests_beside_the_long_checks
 }
 
 sync_history() {

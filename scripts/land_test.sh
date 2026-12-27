@@ -37,6 +37,7 @@ if [ -p "${LAND_GATE_AWAITS_SOAK:-}" ]; then
   read -r _ <"$LAND_GATE_AWAITS_SOAK"
   rm "$LAND_GATE_AWAITS_SOAK"
 fi
+[ "$1" != "${LAND_FAILING_CHECK:-}" ] || exit 1
 exit "${LAND_CHECK_EXIT:-0}"
 EOF
 chmod +x "$work/bin/make"
@@ -349,13 +350,14 @@ gate() {
   git push -q origin HEAD:main
 }
 
-go_checks_last() {
-  awk '/^check-go / { last = last $0 "\n"; next } { print } END { printf "%s", last }' "$1"
+checks_beside_the_tests_last() {
+  awk '!/^check-(go|native|rust)( |$)/' "$1"
+  awk '/^check-(go|native|rust)( |$)/' "$1" | LC_ALL=C sort
 }
 
 expect_checks() {
   printf '%s\n' "$@" >"$work/expected"
-  diff -u <(go_checks_last "$work/expected") <(go_checks_last "$LAND_CHECK_LOG")
+  diff -u <(checks_beside_the_tests_last "$work/expected") <(checks_beside_the_tests_last "$LAND_CHECK_LOG")
 }
 
 printf '\n' >>internal/example/example.go
@@ -684,6 +686,12 @@ refuses() {
 
 refuses 'a failed Go check' LAND_CHECK_EXIT=1 internal/example/example.go
 grep -qF 'make ran: check-go' "$work/failure" || { echo 'the failed Go check left no output' >&2; cat "$work/failure" >&2; exit 1; }
+mkdir -p native/crates/demo/src rust/attnd/src
+for rust_source in native/crates/demo/src/lib.rs rust/attnd/src/main.rs; do
+  rust_check="${rust_source%%/*}"
+  refuses "a failed check-$rust_check beside passing landing tests" "LAND_FAILING_CHECK=check-$rust_check" "$rust_source"
+  grep -qF "make ran: check-$rust_check" "$work/failure" || { echo "the failed check-$rust_check left no output" >&2; cat "$work/failure" >&2; exit 1; }
+done
 refuses 'a failed landing test beside passing Go checks' LAND_TESTS_EXIT=1 internal/example/example.go
 grep -qF 'make ran: check-go' "$work/failure" || { echo 'the Go checks left no output' >&2; cat "$work/failure" >&2; exit 1; }
 refuses 'a changed scenario that fails on CI' LAND_SOAK_EXIT=1 app/scripts/real-app-harness/scenario-native-row-overview.mjs
