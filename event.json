@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: the asks fixture lacked the guide's Sounds heading",
+  "at": "2026-12-27T15:36:19.666Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52129110456",
+  "repairs": "8f17431bbe"
+}
