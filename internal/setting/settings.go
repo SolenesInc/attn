@@ -127,7 +127,7 @@ var (
 		Since:   "2026-12-06",
 		Search:  "delegation routing machines outposts groups auto balance pool here",
 	})
-	IdleWorktreeCleanupEnabled = feature("idle_worktree_cleanup_enabled", "Let the hourly worktree sweep on every machine remove any tracked worktree idle for worktree_cleanup_idle_days, or idle a few days while its disk runs low, saving it to local Git first so attn puts it back when you return; off, the sweep removes only merged, pushed and clean worktrees: true or false. Experimental; off by default.", Info{
+	IdleWorktreeCleanupEnabled = feature("idle_worktree_cleanup_enabled", "Let the hourly worktree sweep on every machine remove any tracked worktree idle for worktree_cleanup_idle_days, or idle 3 days while disk space is low: true or false. attn saves each worktree to local Git first so resuming puts it back, and notifies you 3 days before a machine first removes an unmerged worktree. Off, the sweep removes only merged, pushed, and clean worktrees. Experimental; off by default.", Info{
 		Name:    "Idle worktree cleanup",
 		Summary: "Let the hourly sweep remove idle worktrees whether or not their branch is merged, after saving each one to local Git. Resuming a session or seed puts the worktree back. attn worktree preview shows what the sweep would do.",
 		Group:   Data,
