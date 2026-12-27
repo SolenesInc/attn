@@ -102,6 +102,21 @@ pub const STOPPING: &str = "the daemon is stopping; retry once it is back";
 
 pub use bus::COMPACTABLE;
 
+// SAFETY: is_shared checks each field. Without the impls rustc proves the same again for each future that holds a Daemon:
+// 196 s for this crate, against 136 s (landing-runner, quiet, debug, 2026-12-27).
+macro_rules! shared_between_threads {
+    (pub struct $name:ident { $($(#[$about:meta])* $access:vis $field:ident: $held:ty,)* }) => {
+        pub struct $name { $($(#[$about])* $access $field: $held,)* }
+        unsafe impl Send for $name {}
+        unsafe impl Sync for $name {}
+        const _: () = {
+            const fn is_shared<T: Send + Sync>() {}
+            $(is_shared::<$held>();)*
+        };
+    };
+}
+
+shared_between_threads! {
 pub struct Daemon {
     /// The folder of the socket, and of what belongs to the daemon that serves it.
     pub data_root: PathBuf,
@@ -162,6 +177,7 @@ pub struct Daemon {
     started: AtomicBool,
     log: Arc<Logger>,
     pub pid_file: File,
+}
 }
 
 // Go's own numbers and receipts. A gone daemon's child keeps the lock only until its exec closes the inherited descriptor:
