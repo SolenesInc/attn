@@ -266,7 +266,7 @@ impl Pushing {
             }
         }
         let kind = match &session.state[..] {
-            WAITING_INPUT if d.failed_run_is_newest(id, &said).await => WAITING,
+            WAITING_INPUT if d.standalone_is_newest(id, &said).await => WAITING,
             WAITING_INPUT if bot_chat || attention::run_failed(&view.state.reason) => RUN_FAILED,
             WAITING_INPUT if !view.notification_stop => WAITING,
             WAITING_INPUT | IDLE if unannounced => WAITING,

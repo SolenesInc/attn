@@ -305,29 +305,52 @@ func TestWhatABotSendsInWorkThatAttnOpensNoRunForArrivesAloneMarksTheBotAndRings
 	phone.expectLoud("waiting", "after the gate")
 }
 
-func TestWhatABotSendsAfterARunThatShowedNothingRingsThePhone(t *testing.T) {
+func TestWhatABotSendsAfterASilentOrFailedRunRingsThePhone(t *testing.T) {
 	b, phone := textsBot(t, "sent")
 	session := string(b.bot.SessionID)
+	bot := launchedWith(t, b.world, b.bot.SessionID, "?shows=sent")
+	owed := func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) }
+	waitingOwed := func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed)
+	}
 	registerSessions(t, b.world, b.cli, "reviewer")
 	turnEnded(b.app, session, sendToChat(t, b.app, session, "words-1", "noted say "+strconv.Quote(noWords)))
 	phone.expect("waiting", "noted")
-	settleFromApp(b.app, testworld.AwaitSession(b.app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) }))
+	settleFromApp(b.app, testworld.AwaitSession(b.app, session, owed))
 	mark := len(b.app.Log())
 	sendAgentMessage(t, b.cli, "reviewer", session, "the review is in")
 	if rested := turnEnded(b.app, session, mark); protocol.Deref(rested.TurnOwed) {
 		t.Fatalf("a run that showed nothing marked the bot: %+v", rested)
 	}
 
-	launchedWith(t, b.world, b.bot.SessionID, "?shows=sent").says(t, "The build is done.")
+	bot.says(t, "The build is done.")
 	phone.expectLoud("waiting", "The build is done.")
 
 	readInbox(t, b.cli, session, 0)
 	mark = len(b.app.Log())
 	sendAgentMessage(t, b.cli, "reviewer", session, "the second review is in")
 	turnEnded(b.app, session, mark)
-	settleFromApp(b.app, testworld.AwaitSession(b.app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) }))
-	turnEnded(b.app, session, sendToChat(t, b.app, session, "words-2", "say "+strconv.Quote("And the tests.")))
+	settleFromApp(b.app, testworld.AwaitSession(b.app, session, owed))
+	mark = sendToChat(t, b.app, session, "words-2", "say "+strconv.Quote("And the tests."))
+	turnEnded(b.app, session, mark)
 	phone.expectLoud("waiting", "And the tests.")
+	settleFromApp(b.app, testworld.AwaitSessionSince(b.app, mark, session, owed))
+
+	mark = sendToChat(t, b.app, session, "fail-1", fakeagent.RecordedPrompt)
+	failed := testworld.AwaitSessionSince(b.app, mark, session, waitingOwed)
+	phone.expectLoud("run_failed", "")
+	settleFromApp(b.app, failed)
+
+	mark = len(b.app.Log())
+	bot.says(t, "The retry is done.")
+	surfaced := testworld.AwaitSessionSince(b.app, mark, session, waitingOwed)
+	phone.expectLoud("waiting", "The retry is done.")
+	b.awaitLastLine("The retry is done.")
+
+	sendToChat(t, b.app, session, "fail-2", fakeagent.RecordedPrompt)
+	working := testworld.AwaitStateAfter(b.app, surfaced, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	testworld.AwaitStateAfter(b.app, working, waitingOwed)
+	phone.expectLoud("run_failed", "")
 }
 
 func TestWhatABotSendsAfterTheUserStoppedItsRunArrivesAndLosesNoSteer(t *testing.T) {

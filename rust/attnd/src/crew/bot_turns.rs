@@ -42,12 +42,12 @@ pub struct BotSaid {
     row: Line,
     /// It is a card that asks something.
     pub asks: bool,
-    /// The card's entry in the chat. Empty for words of the bot.
-    pub card: String,
     /// The entry that rings once by itself, whatever run ended: a card, or a message that no run was open for.
     pub rings_as: String,
     /// A run was open when it was said, which then rings as it ends.
     in_run: bool,
+    /// A message that no run was open for, written with its own end.
+    sent_alone: bool,
     seq: i64,
     pub at: Option<SystemTime>,
 }
@@ -63,7 +63,6 @@ fn said_by(last: Option<&Entry>) -> BotSaid {
                 ..Line::default()
             },
             asks: is_card(last, BOT_ASK_CARDS),
-            card: last.id.clone(),
             rings_as: last.id.clone(),
             in_run: !card.run.is_empty(),
             seq: last.seq,
@@ -77,6 +76,7 @@ fn said_by(last: Option<&Entry>) -> BotSaid {
                 false => String::new(),
             },
             in_run: true,
+            sent_alone: last.is_sent_alone(),
             seq: last.seq,
             at: Some(said_time(said.at)),
             ..BotSaid::default()
@@ -296,18 +296,33 @@ impl Daemon {
         }
     }
 
-    /// Whether a run of the bot's failed before it said anything, so that its card is the news.
-    pub async fn failed_run_is_newest(&self, session: &str, said: &BotSaid) -> bool {
-        if said.card.is_empty() {
+    /// Whether a card or standalone message arrived after any ended run, so that it is the news.
+    pub async fn standalone_is_newest(&self, session: &str, said: &BotSaid) -> bool {
+        if said.rings_as.is_empty() {
             return false;
         }
         let Ok(log) = self.open_chat_log().await else {
             return false;
         };
-        let ended = log.chat(session).shown_end_after(said.seq).await;
+        let chat = log.chat(session);
+        let after = if said.sent_alone {
+            match chat.first(said.seq, Kind::End).await {
+                Ok(Some(own)) => own.seq,
+                Ok(None) => return false,
+                Err(err) => {
+                    self.logf(&format!(
+                        "bots: read the end of the message in {session}: {err}"
+                    ));
+                    return false;
+                }
+            }
+        } else {
+            said.seq
+        };
+        let ended = chat.shown_end_after(after).await;
         let ended = ended.unwrap_or_else(|err| {
             self.logf(&format!(
-                "bots: read whether a run of the chat {session} ended after its newest card: {err}"
+                "bots: read whether a run of the chat {session} ended after its newest news: {err}"
             ));
             true
         });
