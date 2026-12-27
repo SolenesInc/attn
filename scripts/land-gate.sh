@@ -208,7 +208,8 @@ stop_the_jobs_beside() {
   done
 }
 
-# In 41 gates of 24 to 27 December neither check of Rust failed, so the landing tests need not wait for them.
+# In 41 gates of 24 to 27 December neither check of Rust failed, so the landing tests need not wait for them. In 107
+# gates to 27 December the script tests failed in 1 of 82 runs and the phone checks in 0 of 13.
 run_landing_tests_beside_the_long_checks() {
   local job status=0
   if touches "$native_paths"; then beside_the_landing_tests check-native scripts/in-gate-clone app-clippy make check-native; fi
@@ -261,10 +262,10 @@ run_checks() {
   touches '^app/' && timed_make check-harness
   touches '^app/|^sdk/|^cmd/prompt-editor/(web|test)/|^lint/|^\.oxlintrc\.json$' && timed_make lint-js
   touches '^native/browser-runtime/|^native/crates/attn-app/src/browser/runtime\.js$' && timed_make check-browser-runtime
-  touches '^mobile/|^lint/|^internal/cloudlink/testdata/|^native/crates/attn-(app/src/desktop/role_icon|ui/src/icon)\.rs$' && timed_make check-mobile
+  touches '^mobile/|^lint/|^internal/cloudlink/testdata/|^native/crates/attn-(app/src/desktop/role_icon|ui/src/icon)\.rs$' && beside_the_landing_tests check-mobile make check-mobile
   script_tests="$(timed_step choose-script-tests script_tests_for "$changed")"
   if [ -n "$script_tests" ]; then
-    timed_make test-scripts "SCRIPT_TESTS=$script_tests"
+    beside_the_landing_tests test-scripts make test-scripts "SCRIPT_TESTS=$script_tests"
   fi
   run_landing_tests_beside_the_long_checks
 }

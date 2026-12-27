@@ -367,8 +367,8 @@ gate() {
 }
 
 checks_beside_the_tests_last() {
-  awk '!/^check-(go|native|rust)( |$)/' "$1"
-  awk '/^check-(go|native|rust)( |$)/' "$1" | LC_ALL=C sort
+  awk '!/^(check-(go|mobile|native|rust)|test-scripts)( |$)/' "$1"
+  awk '/^(check-(go|mobile|native|rust)|test-scripts)( |$)/' "$1" | LC_ALL=C sort
 }
 
 expect_checks() {
@@ -725,6 +725,12 @@ for rust_source in native/crates/demo/src/lib.rs rust/attnd/src/main.rs; do
   refuses "a failed check-$rust_check beside passing landing tests" "LAND_FAILING_CHECK=check-$rust_check" "$rust_source"
   grep -qF "make ran: check-$rust_check" "$work/failure" || { echo "the failed check-$rust_check left no output" >&2; cat "$work/failure" >&2; exit 1; }
 done
+for source in check-mobile:mobile/core/src/example.ts test-scripts:scripts/example.sh; do
+  failing="${source%%:*}"
+  printf '// so that landing tests run\n' >>internal/example/example.go
+  refuses "a failed $failing beside passing landing tests" "LAND_FAILING_CHECK=$failing" "${source#*:}"
+  grep -qF "make ran: $failing" "$work/failure" || { echo "the failed $failing left no output" >&2; cat "$work/failure" >&2; exit 1; }
+done
 refuses 'a failed landing test beside passing Go checks' LAND_TESTS_EXIT=1 internal/example/example.go
 node -e '
   const fs = require("node:fs")
@@ -762,7 +768,8 @@ git reset -q --hard origin/main
 
 mkdir "$work/held-check" "$work/stopped-gate"
 mkfifo "$work/held-check/alive" "$work/held-check/started" "$work/held-check/release"
-for held in check-native:native/crates/demo/src/lib.rs check-rust:rust/attnd/src/main.rs check-go:internal/example/example.go; do
+for held in check-native:native/crates/demo/src/lib.rs check-rust:rust/attnd/src/main.rs check-go:internal/example/example.go check-mobile:mobile/core/src/example.ts test-scripts:scripts/example.sh; do
+  printf '// so that landing tests run\n' >>internal/example/example.go
   exec 5<>"$work/held-check/alive" 6<"$work/held-check/alive" 5>&-
   refuses "a stop while ${held%%:*} runs beside the landing tests" "TMPDIR=$work/stopped-gate" "${held#*:}" LAND_HELD_CHECK="${held%%:*}" LAND_HELD_CHECK_FIFOS="$work/held-check"
   exec 4<>"$work/held-check/release"
