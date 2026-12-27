@@ -8,7 +8,7 @@ use attn_foundation::setting::{
 };
 use attn_harness::chatlog::{self, Author, Batch, CannotGoBack, CompactTrigger, Head, InputChange};
 use attn_harness::harness::{
-    AdapterFacts, AgentTools, Approval, AssistantWindow, Availability, Card, Conversation,
+    AdapterFacts, AgentTools, Approval, AssistantWindow, Availability, BackTo, Card, Conversation,
     ConversationRef, ConversationStore, Custody, Ending, Health, Host, ID, Input, Kind,
     LaunchConversation, LaunchRequest, Lifetime, NoChat, Outcome, Planned, RecoverPoint, RowsQuery,
     SessionID, TurnUse, Voice,
@@ -525,8 +525,8 @@ impl ChatConversation {
     }
 
     async fn try_deliver(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
-        if input.back_to.is_some() {
-            return self.go_back(ctx, input).await;
+        if let Some(to) = input.back_to.clone() {
+            return self.go_back(ctx, to, input).await;
         }
         let chat = self.h.held_chat(&self.session).await?;
         let users = input.voice == Voice::User;
@@ -595,11 +595,8 @@ impl ChatConversation {
         Ok(self.taken(took))
     }
 
-    async fn go_back(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
+    async fn go_back(&self, ctx: &CancelCtx, to: BackTo, input: Input) -> Result<Custody, Error> {
         let chat = self.h.held_chat(&self.session).await?;
-        let Some(to) = input.back_to else {
-            return Ok(deferred("no message to go back to"));
-        };
         if let Err(err) = self.h.require_go_back() {
             return Ok(rejected(&err));
         }

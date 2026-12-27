@@ -3,8 +3,6 @@ ALTER TABLE input ADD COLUMN go_back TEXT NOT NULL DEFAULT '';
 ALTER TABLE chat ADD COLUMN open_from TEXT NOT NULL DEFAULT '';
 ALTER TABLE chat ADD COLUMN turned_at INTEGER NOT NULL DEFAULT 0;
 
-CREATE INDEX entry_aside ON entry (chat, aside, seq) WHERE aside != 0;
-
 CREATE TABLE session_mark (
 	chat TEXT NOT NULL,
 	entry INTEGER NOT NULL,

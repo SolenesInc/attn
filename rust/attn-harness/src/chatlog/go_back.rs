@@ -53,7 +53,6 @@ pub struct Place {
 /// Where the chat's session was when an entry ended.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionMark {
-    pub harness: harness::ID,
     pub place: SessionRef,
     applied: String,
 }
@@ -364,17 +363,16 @@ impl Chat {
 
 fn mark_before(tx: &Transaction, chat: &str, point: i64) -> Result<SessionMark> {
     Ok(tx.query_row(
-        "SELECT harness, session, at, applied FROM session_mark JOIN entry ON entry.chat = session_mark.chat AND entry.seq = session_mark.entry AND entry.aside = 0
+        "SELECT session, at, applied FROM session_mark JOIN entry ON entry.chat = session_mark.chat AND entry.seq = session_mark.entry AND entry.aside = 0
         WHERE session_mark.chat = ? AND session_mark.entry < ? ORDER BY session_mark.entry DESC LIMIT 1",
         params![chat, point],
         |row| {
             Ok(SessionMark {
-                harness: text(row, 0)?,
                 place: SessionRef {
-                    session: text(row, 1)?,
-                    at: text(row, 2)?,
+                    session: text(row, 0)?,
+                    at: text(row, 1)?,
                 },
-                applied: text(row, 3)?,
+                applied: text(row, 2)?,
             })
         },
     )?)

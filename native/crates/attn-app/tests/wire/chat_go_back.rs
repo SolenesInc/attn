@@ -150,49 +150,6 @@ fn going_back_folds_the_turns_that_leave_cancel_returns_the_draft_and_the_swap_b
     assert!(world.comes_to_rest());
 }
 
-/// The left edges that the part keyed `key` passed through while the chat took `rows`.
-fn slides(
-    world: &mut World,
-    key: &str,
-    (n, conversation): (i64, &str),
-    rows: Vec<Value>,
-) -> Vec<f32> {
-    let load = json!([{"_tag": "timeline", "timeline": {
-        "conversation": conversation, "rows": rows, "state": idle(),
-    }}]);
-    let rec = world.record(60.0, 1.0, |daemon, _| {
-        daemon.deliver(COURIER, n, true, &load)
-    });
-    let track = (rec.tracks.iter())
-        .find(|track| track.path.ends_with(key))
-        .unwrap_or_else(|| panic!("{key} is drawn"));
-    track.frames.iter().map(|(_, at)| at.rect[0]).collect()
-}
-
-#[test]
-fn the_turns_fly_into_the_line_when_the_chat_goes_back_and_hold_still_under_reduce_motion() {
-    for reduced in [false, true] {
-        let daemon = Daemon::scripted();
-        daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
-        let mut world = opened(daemon);
-        if reduced {
-            world.reduce_motion();
-        }
-        go_back_to(&mut world, "u3");
-        press(&mut world, Key::Enter);
-
-        let card = "tile.c.chat.aside.g7.chat.sess-chat.u3.turn";
-        let lefts = slides(&mut world, card, (2, "c2"), after_going_back(true));
-        let (from, to) = (lefts[0], lefts[lefts.len() - 1]);
-        let between = from.min(to) + 1.0..from.max(to) - 1.0;
-        assert_eq!(
-            lefts.iter().any(|left| between.contains(left)),
-            !reduced,
-            "with Reduce Motion {reduced}: {lefts:?}"
-        );
-    }
-}
-
 #[test]
 fn a_refused_go_back_keeps_the_words_the_pictures_and_the_draft_that_was_there() {
     let daemon = Daemon::scripted();

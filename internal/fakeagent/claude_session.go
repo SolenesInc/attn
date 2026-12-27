@@ -15,7 +15,8 @@ import (
 
 // claudeSession is what a stand-in claude chat remembers, on disk as Claude Code keeps a session: each message under its
 // uuid, oldest first. A fork copies the messages with their uuids under an id of its own, and a resume at a message holds
-// nothing after it, as 2.1.353 did (sdkparity corpus sessions/fork, sessions/resume-at-message, sessions/gone).
+// nothing after it, as 2.1.353 did (sdkparity corpus sessions/fork, sessions/resume-at-message). A resume of a session it
+// never kept starts empty, where Claude Code refuses (sessions/gone).
 type claudeSession struct {
 	path     string
 	mu       sync.Mutex
