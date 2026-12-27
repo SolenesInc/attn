@@ -55,14 +55,19 @@ pub fn reply(ask: &Ask, sent: Sent, names: &ArtifactNames) -> Result<String, Str
     ))
 }
 
-/// Words the user's answer for the bot that asked from its own chat: one line for each question.
+/// Words the user's answer for the bot that asked from its own chat: one line for each question. A client's note on
+/// what the bot told without a question is a line too, because the line names the client.
 pub fn reply_to_bot(ask: &Ask, sent: Sent, names: &ArtifactNames) -> Result<String, String> {
-    let answered = Answered::read(ask, sent, names)?;
-    let lines: Vec<String> = answered
+    let mut answered = Answered::read(ask, sent, names)?;
+    let mut lines: Vec<String> = answered
         .visible
         .iter()
         .map(|entry| entry.bot_line(sent.client))
         .collect();
+    if lines.is_empty() && !sent.client.is_empty() {
+        lines.push(bot_line(sent.client, &ask.subject, sent.note.trim()));
+        answered.note.clear();
+    }
     within_limit(render_text(
         "ask",
         "answer-bot",
@@ -187,14 +192,18 @@ impl Entry<'_> {
         if !self.files.is_empty() {
             said.push(file_lines(&self.files).trim().into());
         }
-        let question = plain(&self.question.prompt);
-        let values = [
-            ("client", client),
-            ("question", &question),
-            ("answer", &said.join(", ")),
-        ];
-        render_text("ask", "answer-bot-line", &values)
+        bot_line(client, &self.question.prompt, &said.join(", "))
     }
+}
+
+fn bot_line(client: &str, question: &str, answer: &str) -> String {
+    let question = plain(question);
+    let values = [
+        ("client", client),
+        ("question", &question),
+        ("answer", answer),
+    ];
+    render_text("ask", "answer-bot-line", &values)
 }
 
 fn truth(value: bool) -> &'static str {

@@ -1325,25 +1325,48 @@ func TestAnExternalClientNamesItselfUnlessItPassesOnTheUsersWords(t *testing.T) 
 		}
 	})
 	t.Run("an answer in a bot's chat", func(t *testing.T) {
-		for name, tc := range map[string]struct{ asUser, answerer string }{
-			"in its own name": {"false", outsideAgent + ","},
-			"as the user":     {"true", "The user"},
+		pairedWithBot := func(t *testing.T) (*routineWorld, agentToolsCaller) {
+			r := newRoutineWorld(t)
+			setSetting(t, r.app, "external_mcp_enabled", "true")
+			setSetting(t, r.app, "asks_enabled", "true")
+			ext := externalCaller(r.world, pairMCPClientInApp(t, r.world, r.world.TrustedApp(), r.app.SelectedProfile(), "Duet").Token)
+			does(t, ext, `return session_rename({target: %q, name: "Mail desk"})`, r.bot.SessionID)
+			return r, ext
+		}
+		botReads := func(t *testing.T, r *routineWorld, answer func()) string {
+			t.Helper()
+			mark := len(r.app.Log())
+			answer()
+			task := r.world.HeadlessTask()
+			task.Answer("On it.")
+			turnEnded(r.app, string(r.bot.SessionID), mark)
+			return task.Prompt
+		}
+		for name, tc := range map[string]struct{ asUser, toQuestion, toTell string }{
+			"in its own name": {"false", outsideAgent + ", answered \"What first?\": Find renewals", outsideAgent + ", answered \"Three renewals are due.\": Cancel the oldest."},
+			"as the user":     {"true", "The user answered \"What first?\": Find renewals", "They added:\n\n> Cancel the oldest."},
 		} {
 			t.Run(name, func(t *testing.T) {
-				r := newRoutineWorld(t)
-				w, app, cli, ledger := r.world, r.app, r.cli, r.bot
-				setSetting(t, app, "external_mcp_enabled", "true")
-				setSetting(t, app, "asks_enabled", "true")
-				ext := externalCaller(w, pairMCPClientInApp(t, w, w.TrustedApp(), app.SelectedProfile(), "Duet").Token)
-				does(t, ext, `return session_rename({target: %q, name: "Mail desk"})`, ledger.SessionID)
-				asked := askFrom(t, cli, ledger.SessionID, "", firstJobAsk, "What first?", w.Path("shop"))
-				mark := len(app.Log())
-				does(t, ext, `return ask_answer({ask: %q, answers: [{key: "q1", picked: ["Find renewals"]}], as_user: %s})`, asked.ID, tc.asUser)
-				task := w.HeadlessTask()
-				task.Answer("On it.")
-				turnEnded(app, string(ledger.SessionID), mark)
-				if want := tc.answerer + " answered \"What first?\": Find renewals"; !strings.HasSuffix(task.Prompt, want) {
-					t.Errorf("the bot was given %q, want it to end with %q", task.Prompt, want)
+				r, ext := pairedWithBot(t)
+				asked := askFrom(t, r.cli, r.bot.SessionID, "", firstJobAsk, "What first?", r.world.Path("shop"))
+				got := botReads(t, r, func() {
+					does(t, ext, `return ask_answer({ask: %q, answers: [{key: "q1", picked: ["Find renewals"]}], as_user: %s})`, asked.ID, tc.asUser)
+				})
+				if !strings.HasSuffix(got, tc.toQuestion) {
+					t.Errorf("the bot was given %q, want it to end with %q", got, tc.toQuestion)
+				}
+			})
+			t.Run("to what the bot told, "+name, func(t *testing.T) {
+				r, ext := pairedWithBot(t)
+				var told protocol.Ask
+				if err := r.cli.RunCommand("tell", r.bot.SessionID, map[string]any{"markdown": "Three renewals are due."}, &told); err != nil {
+					t.Fatal(err)
+				}
+				got := botReads(t, r, func() {
+					does(t, ext, `return ask_answer({ask: %q, note: "Cancel the oldest.", as_user: %s})`, told.ID, tc.asUser)
+				})
+				if !strings.HasSuffix(got, tc.toTell) {
+					t.Errorf("the bot was given %q, want it to end with %q", got, tc.toTell)
 				}
 			})
 		}
