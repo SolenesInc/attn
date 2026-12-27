@@ -34,7 +34,6 @@ type DialConfig struct {
 	HandlersAfter <-chan struct{}
 	Recognize     func(hostKey string) (Recognized, *Refusal)
 	Claimed       string
-	SSH           bool
 }
 
 type Recognized struct {
@@ -59,7 +58,7 @@ func Dial(ctx context.Context, cfg DialConfig) (*Conn, *Pin, error) {
 }
 
 type authenticatedPeer struct {
-	transport transport
+	transport *linkedTransport
 	control   Channel
 	decoder   *json.Decoder
 	peer      Identity
@@ -101,13 +100,7 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 		}
 		return nil
 	}
-	var transport transport
-	var err error
-	if cfg.SSH {
-		transport, err = dialSSH(raw, pinned, checkHostKey)
-	} else {
-		transport, err = dialLinked(raw, pinned, checkHostKey)
-	}
+	transport, err := dialLinked(raw, pinned, checkHostKey)
 	if err != nil {
 		if pinErr != nil {
 			return nil, seen, pinErr
@@ -129,13 +122,7 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 			closeTransport()
 		}
 	}()
-	var control Channel
-	var channelRequests <-chan *Request
-	if early, ok := transport.(*linkedTransport); ok {
-		control, channelRequests, err = early.openEarly(controlChannel, nil)
-	} else {
-		control, channelRequests, err = openChannel(handshakeCtx, transport, controlChannel, nil)
-	}
+	control, channelRequests, err := transport.openEarly(controlChannel, nil)
 	if err != nil {
 		return nil, seen, err
 	}

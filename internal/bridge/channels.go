@@ -59,7 +59,7 @@ func (c *Conn) Open(ctx context.Context, kind string, payload []byte) (Channel, 
 	return channel, requests, err
 }
 
-func openChannel(ctx context.Context, transport transport, kind string, payload []byte) (Channel, <-chan *Request, error) {
+func openChannel(ctx context.Context, transport *linkedTransport, kind string, payload []byte) (Channel, <-chan *Request, error) {
 	type opened struct {
 		channel  Channel
 		requests <-chan *Request

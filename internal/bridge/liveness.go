@@ -75,7 +75,7 @@ type Conn struct {
 	input        *inputSender
 	heartbeatGap atomic.Int64
 	peer         Identity
-	transport    transport
+	transport    *linkedTransport
 	states       chan State
 	done         chan struct{}
 	cancel       context.CancelFunc
@@ -88,13 +88,13 @@ func (c *Conn) Done() <-chan struct{}    { return c.done }
 func (c *Conn) Err() error               { <-c.done; return c.err }
 func (c *Conn) Close() error             { c.cancel(); <-c.done; return nil }
 
-func newConn(ctx context.Context, transport transport, handlers Handlers, handlersAfter <-chan struct{}, channel Channel, decoder *json.Decoder, peer Identity) *Conn {
+func newConn(ctx context.Context, transport *linkedTransport, handlers Handlers, handlersAfter <-chan struct{}, channel Channel, decoder *json.Decoder, peer Identity) *Conn {
 	c := newConnPending(ctx, transport, peer)
 	c.start(handlers, handlersAfter, channel, decoder)
 	return c
 }
 
-func newConnPending(ctx context.Context, transport transport, peer Identity) *Conn {
+func newConnPending(ctx context.Context, transport *linkedTransport, peer Identity) *Conn {
 	ctx, cancel := context.WithCancel(ctx)
 	return &Conn{ctx: ctx, peer: peer, transport: transport, states: make(chan State, 1), done: make(chan struct{}), cancel: cancel}
 }
@@ -121,7 +121,7 @@ func (c *Conn) publish(state State) {
 	c.states <- state
 }
 
-func (c *Conn) run(ctx context.Context, transport transport, handlers Handlers, handlersAfter <-chan struct{}, channel Channel, decoder *json.Decoder) {
+func (c *Conn) run(ctx context.Context, transport *linkedTransport, handlers Handlers, handlersAfter <-chan struct{}, channel Channel, decoder *json.Decoder) {
 	defer close(c.states)
 	defer c.cancel()
 	life := make(chan struct{})

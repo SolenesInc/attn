@@ -25,16 +25,8 @@ func PublicHostKey(path string) (string, error) {
 }
 
 type bridgeHostKeys struct {
-	mldsa   ssh.Signer
-	ed25519 ssh.Signer
-	pkcs8   [][]byte
-}
-
-func (k bridgeHostKeys) signers() []ssh.Signer {
-	if k.ed25519 == nil {
-		return []ssh.Signer{k.mldsa}
-	}
-	return []ssh.Signer{k.mldsa, k.ed25519}
+	mldsa ssh.Signer
+	pkcs8 [][]byte
 }
 
 func authorizedKey(key ssh.PublicKey) string {
@@ -74,7 +66,6 @@ func hostKeys(path string) (bridgeHostKeys, error) {
 		case ssh.KeyAlgoMLDSA65:
 			keys.mldsa = signer
 		case ssh.KeyAlgoED25519:
-			keys.ed25519 = signer
 		default:
 			return bridgeHostKeys{}, fmt.Errorf("bridge host key %s holds an unexpected %s key", path, signer.PublicKey().Type())
 		}
