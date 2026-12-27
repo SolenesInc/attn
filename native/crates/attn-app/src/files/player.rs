@@ -372,10 +372,31 @@ struct Strip {
     wait: Option<f64>,
 }
 
+pub(crate) fn fills_from_an_ask(state: &State) -> bool {
+    (state.pictures.full_video.as_ref()).is_some_and(|full| is_beside_an_ask(&full.place))
+}
+
+fn is_beside_an_ask(place: &Place) -> bool {
+    match place {
+        Place::Ask { .. } => true,
+        Place::Tile(tile) | Place::Part { screen: tile, .. } => {
+            tile.desktop == attn_client::ASKS_DESKTOP
+        }
+    }
+}
+
 fn follow_full(state: &mut State, now: f64, tx: &mut Tx) -> Strip {
     let Some(full) = &state.pictures.full_video else {
         return Strip::default();
     };
+    if !crate::visibility::may_go_on_filling(state, is_beside_an_ask(&full.place)) {
+        state.pictures.full_video = None;
+        state.window.leave_overlay(Overlay::VideoPlayer);
+        return Strip {
+            changed: true,
+            wait: None,
+        };
+    }
     let playing = {
         let videos = videos(state);
         (videos.get(&full.place))

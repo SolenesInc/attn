@@ -120,12 +120,14 @@ fn webm_opens_in_the_systems_app_though_attn_plays_other_recordings() {
 pub(super) mod on_the_mac {
     use std::time::Duration;
 
+    use attn_app::Action;
     use attn_protocol::{
         Desktop, InitialStateMessage, LeafMoved, OutpostInfo, OutpostsUpdatedMessage, Profile,
         ProfileArrangementChangedMessage, TileRequestMessage,
     };
     use attn_testkit::tree::{pane, row};
 
+    use super::super::browser::chord_of;
     use super::super::module_shots::{toggle_maximize, unnoticed};
     use super::*;
     use crate::wire::markdown;
@@ -531,5 +533,48 @@ pub(super) mod on_the_mac {
                 .is_none()
         );
         assert!(world.screen().get(Target::key(PANEL)).is("focused"));
+    }
+
+    fn fills(world: &World) -> bool {
+        let full = world.screen().find(Target::key("player.full-screen"));
+        full.is_some()
+    }
+
+    #[test]
+    fn no_key_sends_the_ask_that_a_video_filling_the_window_covers() {
+        for send in ["mod+enter", "ctrl+enter"] {
+            let mut world = watching("clip.mp4");
+            press(&mut world, "f");
+            assert!(fills(&world));
+            press(&mut world, send);
+            assert!(world.daemon.sent_of("ask_dismiss").is_empty(), "{send}");
+            assert!(fills(&world));
+
+            press(&mut world, "escape");
+            assert!(!fills(&world));
+            press(&mut world, send);
+            assert_eq!(world.daemon.sent_of("ask_dismiss").len(), 1, "{send}");
+        }
+    }
+
+    #[test]
+    fn arrange_ends_a_video_filling_the_window_and_has_its_keys() {
+        let mut world = tiled();
+        world.gesture(|app| app.click(Target::key("player.m.screen")));
+        world.settle();
+        assert!(fills(&world));
+
+        world.gesture(|app| app.key(chord_of(Action::ArrangeToggle)));
+        world.settle();
+        let arranging = |world: &World| {
+            let hints = world.screen().find(Target::key("arrange.hints"));
+            hints.is_some()
+        };
+        assert!(arranging(&world));
+        assert!(!fills(&world));
+        press(&mut world, "space");
+        assert_eq!(said(&world, "player.m.play").as_deref(), Some("Play"));
+        press(&mut world, "escape");
+        assert!(!arranging(&world));
     }
 }

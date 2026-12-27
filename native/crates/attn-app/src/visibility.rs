@@ -333,10 +333,10 @@ fn layer_over_asks(state: &State) -> bool {
     }
 }
 
-/// Whether a module's screen that fills the window covers the ask it is beside, which then hears no
-/// key.
+/// Whether a module's screen or a video that fills the window covers the ask it is beside, which
+/// then hears no key.
 pub(crate) fn ask_is_filled_over(state: &State) -> bool {
-    crate::module::fill::fills_from_an_ask(state)
+    crate::module::fill::fills_from_an_ask(state) || crate::files::player::fills_from_an_ask(state)
 }
 
 /// Whether what fills the window from a tile, or from beside an ask, may go on. Overview and Arrange
