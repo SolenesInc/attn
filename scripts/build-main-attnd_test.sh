@@ -11,7 +11,7 @@ fail() { echo "$1" >&2; cat "$XDG_CACHE_HOME/attn/main-clone.log" >&2 || true; e
 mkdir -p "$HOME/.local/share/mbx/bin"
 cat >"$HOME/.local/share/mbx/bin/cargo" <<'EOF'
 #!/usr/bin/env bash
-echo "$1 $(cat version) shared:$MBX_SHARED_INCREMENTAL as the gate:${MBX_INCREMENTAL-}${MBX_SHARE_OUT_DIR-}${MBX_SHARE_WORKSPACE_ROOT-}" >>"$SHARED"
+echo "${PWD##*/} $1 $(cat version) shared:$MBX_SHARED_INCREMENTAL as the gate:${MBX_INCREMENTAL-}${MBX_SHARE_OUT_DIR-}${MBX_SHARE_WORKSPACE_ROOT-}" >>"$SHARED"
 EOF
 chmod +x "$HOME/.local/share/mbx/bin/cargo"
 export MBX_INCREMENTAL=1 MBX_SHARE_OUT_DIR=0 MBX_SHARE_WORKSPACE_ROOT=0
@@ -21,7 +21,7 @@ git clone -q "$work/origin" "$work/landing" 2>/dev/null
 cd "$work/landing"
 git config user.name test
 git config user.email test@example.invalid
-mkdir -p scripts/lib rust .githooks
+mkdir -p scripts/lib rust native .githooks
 cp "$root/scripts/build-main-attnd" scripts/
 cp "$root/.githooks/post-checkout" .githooks/
 sed -i 's/^memory_for_two_builds_gb=.*/memory_for_two_builds_gb=${FREE_MEMORY_WANTED:-0}/' scripts/build-main-attnd
@@ -29,8 +29,10 @@ cp "$root/scripts/lib/"{libghostty-vt,lock-fd,machine-cargo,machine-clone,sha256
 cat >scripts/lib/rust-build-store.sh <<'EOF'
 echo "$* $(cat rust/version) in place:$ATTN_RUST_ATTND_IN_PLACE $ATTN_RUST_ATTND_PROFILE nice:$(nice)" >>"$BUILT"
 EOF
+printf '#!/bin/sh\n' >scripts/build-libghostty-vt.sh
+chmod +x scripts/build-libghostty-vt.sh
 land() {
-  echo "$1" >rust/version
+  echo "$1" | tee rust/version >native/version
   git add .
   git commit -qm "$1"
   git push -q origin HEAD:main
@@ -49,7 +51,7 @@ echo unpushed >rust/version
 echo >"$work/push"
 wait "$first" "$second" || fail 'a build failed'
 [ "$(sort -u "$BUILT")" = 'provide rust-attnd two in place:1 debug nice:19' ] || fail "after the push this was built: $(cat "$BUILT")"
-[ "$(sort -u "$SHARED")" = $'build two shared:1 as the gate:\ncheck two shared:1 as the gate:' ] || fail "after the push this was shared: $(cat "$SHARED")"
+[ "$(cut -d' ' -f1-3 "$SHARED" | LC_ALL=C sort -u | tr '\n' ';')" = 'native clippy two;native test two;rust build two;rust check two;' ] && ! grep -v ' shared:1 as the gate:$' "$SHARED" || fail "after the push this was shared: $(cat "$SHARED")"
 
 : >"$BUILT"
 FREE_MEMORY_WANTED=1000000 scripts/build-main-attnd "$landing" || fail 'too little memory is not a success'

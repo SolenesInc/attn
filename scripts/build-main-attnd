@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # usage: scripts/build-main-attnd [<process id of land>]
 # Builds the debug attnd of the newest main once and ends. The gate of the next landing without a Rust change finds it in
-# this machine's build store, and a new worktree finds its crates in mbx's. A gate that passed starts it with its land,
+# this machine's build store, and a new worktree finds its crates and the app's in mbx's. A gate that passed starts it with its land,
 # whose end it waits for, because that is after the push. .githooks/post-checkout starts it without one, and then it builds
 # only when main has moved. It builds at idle priority in a clone of its own, so no gate waits for it. Linux only.
 set -euo pipefail
@@ -26,10 +26,16 @@ share_the_crates() (
   use_the_machines_cargo
   [ "$machine_cargo" = mbx ] || return 0
   unset MBX_INCREMENTAL MBX_SHARE_OUT_DIR MBX_SHARE_WORKSPACE_ROOT
-  export MBX_SHARED_INCREMENTAL=1 CARGO_TARGET_DIR="$clone/rust/target/shared"
+  export MBX_SHARED_INCREMENTAL=1
   cd rust
+  export CARGO_TARGET_DIR="$clone/rust/target/shared"
   cargo build --locked -p attnd
   cargo check --locked -p attnd
+  ../scripts/build-libghostty-vt.sh
+  cd ../native
+  export CARGO_TARGET_DIR="$clone/native/target/shared"
+  cargo test --locked -p attn-app --test wire --no-run
+  cargo clippy --locked --workspace --all-targets
 )
 
 mkdir -p "$(dirname "$clone")"
