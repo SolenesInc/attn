@@ -57,12 +57,79 @@ jobs:
         with:
           instance: ${{ env.ATTN_INSTANCE }}
 
+      - name: Upload the app tree
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-acceptance-tree
+          path: ${{ steps.build-app.outputs.archive }}
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+
+  # These ran in the job Build, where the shards waited 211 s for them (2026-12-27, run 52049864052).
+  native-app-stack:
+    name: Native app stack
+    needs: build
+    if: inputs.os == 'ubuntu-24.04'
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 40
+    env:
+      ATTN_INSTANCE: app-acceptance
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Report runner class
+        run: ./scripts/ci-runner-class.sh
+
+      - name: Install Linux desktop dependencies
+        uses: ./.github/actions/setup-linux-app-deps
+
+      - name: Set up Go
+        uses: ./.github/actions/setup-toolchains
+        with:
+          go: 'true'
+          go-cache: 'false'
+
+      - name: Resolve Go cache paths
+        id: go-cache-paths
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Go build cache of the Daemon jobs
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ steps.go-cache-paths.outputs.build }}
+            ${{ steps.go-cache-paths.outputs.modules }}
+          key: go-build-github-hosted-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'go-cgo-cflags') }}
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+
+      - name: Ensure ghostty-vt artifacts
+        uses: ./.github/actions/cache-ghostty-vt
+
+      - name: Download the app tree
+        uses: actions/download-artifact@v4
+        with:
+          name: app-acceptance-tree
+          path: ${{ runner.temp }}
+
+      - name: Unpack the app tree
+        run: tar -xzf "$RUNNER_TEMP/app-tree.tar.gz"
+
       - name: Ensure the Rust library that Go's bridge links
-        if: runner.os == 'Linux'
         uses: ./.github/actions/cache-attnd-linked
 
       - name: Native app stack tests
-        if: runner.os == 'Linux'
         run: |
           app_name="$(./attn instance resolve --instance "${{ env.ATTN_INSTANCE }}" --field appName)"
           bin_dir="$PWD/native/target/staged/linux-tree/${app_name}/bin"
@@ -74,28 +141,19 @@ jobs:
             ./scripts/test-go.sh --packages -run '^TestTheNativeApp' -v ./cmd/attnd
 
       - name: Module script check tests
-        if: runner.os == 'Linux'
         run: |
           app_name="$(./attn instance resolve --instance "${{ env.ATTN_INSTANCE }}" --field appName)"
           bin_dir="$PWD/native/target/staged/linux-tree/${app_name}/bin"
           ATTN_MODULE_CHECK_BIN="$bin_dir/attn-module-check" \
           ATTN_E2E_BIN="$bin_dir/attn" \
+          ATTN_TEST_PTY_HOST="$bin_dir/attn-pty-host" \
             ./scripts/test-go.sh --packages -run '^TestModules' -v ./internal/daemon
 
       - name: Upload native app stack receipts
-        if: always() && runner.os == 'Linux'
+        if: always()
         uses: ./.github/actions/upload-test-receipts
         with:
           name: native-app-stack-${{ inputs.os }}
-
-      - name: Upload the app tree
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-acceptance-tree
-          path: ${{ steps.build-app.outputs.archive }}
-          retention-days: 1
-          compression-level: 0
-          overwrite: true
 
   app-acceptance-shard:
     name: App acceptance shard ${{ matrix.shard }}/${{ strategy.job-total }}
