@@ -22,7 +22,7 @@
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
     "rows": [
-      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.tools_hash=d574529a5e024bbba9e8f9b9a78551a7 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=opencode | desired.instructions_version=1 | desired.tools_hash=d574529a5e024bbba9e8f9b9a78551a7 | desired_gen=1",
+      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.tools_hash=ecc403cffe675ab1d890098efdeeb48f | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=opencode | desired.instructions_version=1 | desired.tools_hash=ecc403cffe675ab1d890098efdeeb48f | desired_gen=1",
       "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
     ],
     "at": [
@@ -47,7 +47,7 @@
     ],
     "rows": [
       "chat chat: position=7 | journal_offset=1023 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
-      "new table=waiting | chat=chat | rpc_id=2 | method=session/new | input.tools_hash=d574529a5e024bbba9e8f9b9a78551a7",
+      "new table=waiting | chat=chat | rpc_id=2 | method=session/new | input.tools_hash=ecc403cffe675ab1d890098efdeeb48f",
       "gone waiting chat 1"
     ],
     "at": [
@@ -68,7 +68,7 @@
   {
     "did": "write {\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"configOptions\":[{\"category\":\"model\",\"currentValue\":\"opencode/big-pickle\",\"id\":\"model\",\"name\":\"Model\",\"options\":[{\"name\"",
     "rows": [
-      "chat chat: position=8 | agent_session=@session@ | journal_offset=1672 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"opencode/big-pickle\",\"options\":[{\"value\":\"opencode/big-pickle\",\"name\":\"OpenCode / Big Pickle\"},{\"value\":\"opencode/deepseek-v4.1-flash-free\",\"name\":\"OpenCode / DeepSeek V4.1 Flash Free\"},{\"value\":\"opencode/flint-40b-free\",\"name\":\"OpenCode / Flint 40B Free\"}]},{\"id\":\"reasoning_effort\",\"name\":\"Effort\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"medium\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"}]}] | desired.effort=medium | desired.model=opencode/big-pickle | desired_gen=2 | applied.agent=<agent1> | applied.agent_mode=build | applied.desired_gen=2 | applied.effort=medium | applied.harness=opencode | applied.model=opencode/big-pickle | applied.tools_hash=d574529a5e024bbba9e8f9b9a78551a7",
+      "chat chat: position=8 | agent_session=@session@ | journal_offset=1672 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"opencode/big-pickle\",\"options\":[{\"value\":\"opencode/big-pickle\",\"name\":\"OpenCode / Big Pickle\"},{\"value\":\"opencode/deepseek-v4.1-flash-free\",\"name\":\"OpenCode / DeepSeek V4.1 Flash Free\"},{\"value\":\"opencode/flint-40b-free\",\"name\":\"OpenCode / Flint 40B Free\"}]},{\"id\":\"reasoning_effort\",\"name\":\"Effort\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"medium\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"}]}] | desired.effort=medium | desired.model=opencode/big-pickle | desired_gen=2 | applied.agent=<agent1> | applied.agent_mode=build | applied.desired_gen=2 | applied.effort=medium | applied.harness=opencode | applied.model=opencode/big-pickle | applied.tools_hash=ecc403cffe675ab1d890098efdeeb48f",
       "new table=entry | chat=chat | seq=1 | id=mode/<agent1>/7 | kind=notice | data.at=<time> | data.event=info | data.text=OpenCode did not switch to YOLO: it offers no such mode | changed=8",
       "gone waiting chat 2"
     ],
@@ -1748,7 +1748,7 @@
       "[\"turn\",\"chat\",true,1,124,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=125 | journal_host=<host>/<agent4> | journal_offset=308 | out_seq=34 | harness=codex | owed=0 | journal_state.launched.tools_hash=78eee154a534d4a25d87ae8eeedb6384 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.tools_hash=78eee154a534d4a25d87ae8eeedb6384 | desired_gen=9 | leaving_for.harness= | leaving_for.model=",
+      "chat chat: position=125 | journal_host=<host>/<agent4> | journal_offset=308 | out_seq=34 | harness=codex | owed=0 | journal_state.launched.tools_hash=fec324c5a8bbe6a85bc0d47d56991ca9 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.tools_hash=fec324c5a8bbe6a85bc0d47d56991ca9 | desired_gen=9 | leaving_for.harness= | leaving_for.model=",
       "new table=waiting | chat=chat | rpc_id=34 | method=initialize | input="
     ],
     "at": [
@@ -1794,7 +1794,7 @@
     ],
     "rows": [
       "chat chat: position=131 | journal_offset=1028 | out_seq=36 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
-      "new table=waiting | chat=chat | rpc_id=36 | method=session/new | input.tools_hash=78eee154a534d4a25d87ae8eeedb6384",
+      "new table=waiting | chat=chat | rpc_id=36 | method=session/new | input.tools_hash=fec324c5a8bbe6a85bc0d47d56991ca9",
       "gone waiting chat 35"
     ],
     "at": [
@@ -1819,7 +1819,7 @@
       "{\"id\":37,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"@session@\",\"configId\":\"model\",\"value\":\"opencode/deepseek-v4.1-flash-free\"}}"
     ],
     "rows": [
-      "chat chat: position=133 | agent_session=@session@ | journal_offset=1858 | out_seq=37 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"opencode/big-pickle\",\"options\":[{\"value\":\"opencode/big-pickle\",\"name\":\"OpenCode / Big Pickle\"},{\"value\":\"opencode/deepseek-v4.1-flash-free\",\"name\":\"OpenCode / DeepSeek V4.1 Flash Free\"},{\"value\":\"opencode/flint-40b-free\",\"name\":\"OpenCode / Flint 40B Free\"}]},{\"id\":\"reasoning_effort\",\"name\":\"Effort\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"medium\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"}]}] | applied.agent=<agent5> | applied.agent_mode=workspace-write | applied.effort=medium | applied.harness=codex | applied.model=opencode/big-pickle | applied.tools_hash=78eee154a534d4a25d87ae8eeedb6384",
+      "chat chat: position=133 | agent_session=@session@ | journal_offset=1858 | out_seq=37 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"opencode/big-pickle\",\"options\":[{\"value\":\"opencode/big-pickle\",\"name\":\"OpenCode / Big Pickle\"},{\"value\":\"opencode/deepseek-v4.1-flash-free\",\"name\":\"OpenCode / DeepSeek V4.1 Flash Free\"},{\"value\":\"opencode/flint-40b-free\",\"name\":\"OpenCode / Flint 40B Free\"}]},{\"id\":\"reasoning_effort\",\"name\":\"Effort\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"medium\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"}]}] | applied.agent=<agent5> | applied.agent_mode=workspace-write | applied.effort=medium | applied.harness=codex | applied.model=opencode/big-pickle | applied.tools_hash=fec324c5a8bbe6a85bc0d47d56991ca9",
       "new table=entry | chat=chat | seq=32 | id=mode/<agent5>/131 | kind=notice | data.at=<time> | data.event=info | data.text=Codex did not switch to YOLO: it offers no such mode | changed=132",
       "new table=waiting | chat=chat | rpc_id=37 | method=session/set_config_option | input=",
       "gone waiting chat 36"

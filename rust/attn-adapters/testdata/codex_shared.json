@@ -402,6 +402,8 @@
         "features.memories": false,
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -859,6 +861,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -1010,6 +1014,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -1083,6 +1089,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -1150,6 +1158,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-t",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -1256,6 +1266,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -1354,6 +1366,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -1451,6 +1465,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -1505,6 +1521,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -2174,6 +2192,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -2359,6 +2379,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -2432,6 +2454,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -2576,6 +2600,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -2669,6 +2695,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -2758,6 +2786,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -2868,6 +2898,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -2960,6 +2992,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -3058,6 +3092,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
@@ -3150,6 +3186,8 @@
        "config": {
         "mcp_servers.attn.http_headers.Authorization": "Bearer secret-p",
         "mcp_servers.attn.tools.ask.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_answer.approval_mode": "approve",
+        "mcp_servers.attn.tools.ask_pass.approval_mode": "approve",
         "mcp_servers.attn.tools.attn_record.approval_mode": "approve",
         "mcp_servers.attn.tools.say.approval_mode": "approve",
         "mcp_servers.attn.tools.skill.approval_mode": "approve",
