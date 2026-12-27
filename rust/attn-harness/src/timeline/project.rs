@@ -497,6 +497,7 @@ fn went_back_row(
         entry: entry.seq,
         turns: went.turns,
         note: optional(&went.note),
+        said: optional(&entry.replaced),
         brings_back: keeps.is_some_and(|of| of.harness == went.kept_by),
         at: nonzero(notice.at),
         requestId: optional(&notice.request_id),

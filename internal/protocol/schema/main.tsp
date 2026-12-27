@@ -13482,6 +13482,9 @@ model ChatWentBackRow {
   brings_back: boolean;
   // What the agent of the turns below was told about them, as chat_send had it.
   note?: string;
+  // How the first of the user's messages that stand aside now begins, at most
+  // 200 characters. Absent for a message of pictures alone.
+  said?: string;
   // When, ms since the epoch.
   at?: safeint;
   // The request_id of the chat_send or the chat_bring_back that did it last.

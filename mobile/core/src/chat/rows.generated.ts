@@ -239,6 +239,7 @@ export interface ChatWentBackRow {
     readonly id:          string;
     readonly note?:       string;
     readonly requestId?:  string;
+    readonly said?:       string;
     readonly turns:       number;
     readonly withdrawn?:  ChatWithdrawnInput[];
     [property: string]: unknown;

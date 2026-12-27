@@ -95,8 +95,8 @@ func TestASummaryIsWrittenBesideTheChatAndOnlyTheAgentThatGoesOnWithoutTheTurnsI
 	rows := g.rows()
 	requireRows(t, "after going back", rows, "user: first | assistant: one | went_back: 2 | user: another way | assistant: four")
 	went := wentBack(t, rows)
-	if went.Note != "Two failed, says the user." {
-		t.Fatalf("the chat went back in row %+v, want it to say what Claude was told", went)
+	if went.Note != "Two failed, says the user." || went.Said != second {
+		t.Fatalf("the chat went back in row %+v, want it to say what Claude was told and which message was replaced", went)
 	}
 	g.says(protocol.ChatSendMessage{Text: "go on"}, "five")
 
@@ -116,13 +116,13 @@ func TestASummaryIsWrittenBesideTheChatAndOnlyTheAgentThatGoesOnWithoutTheTurnsI
 	g.find("go on")
 
 	g.bringBack("bring-1", went.Entry)
-	if went := wentBack(t, g.rows()); went.Note != "" {
-		t.Fatalf("over the turns that came back the row says %q, which their Claude was not told", went.Note)
+	if went := wentBack(t, g.rows()); went.Note != "" || went.Said != "another way" {
+		t.Fatalf("over the turns that came back the row is %+v, want no summary, which their Claude was not told, and the message that stands aside now", went)
 	}
 	g.says(protocol.ChatSendMessage{Text: "and now?"}, "six")
 	g.bringBack("bring-2", went.Entry)
-	if went := wentBack(t, g.rows()); went.Note != "Two failed, says the user." {
-		t.Fatalf("over the turns that were told the summary the row says %q", went.Note)
+	if went := wentBack(t, g.rows()); went.Note != "Two failed, says the user." || went.Said != second {
+		t.Fatalf("over the turns that were told the summary the row is %+v", went)
 	}
 }
 

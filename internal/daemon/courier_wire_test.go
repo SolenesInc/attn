@@ -60,6 +60,7 @@ type chatRow struct {
 	Turns      int                `json:"turns"`
 	BringsBack bool               `json:"brings_back"`
 	Note       string             `json:"note"`
+	Said       string             `json:"said"`
 	Of         struct {
 		Data json.RawMessage `json:"data"`
 	} `json:"of"`
