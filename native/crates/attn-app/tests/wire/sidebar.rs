@@ -487,6 +487,29 @@ fn the_sidebar_goes_to_the_desktop_overview_and_docks_the_chosen_shortcuts() {
 }
 
 #[test]
+fn an_agent_that_closes_behind_a_covered_window_ends_its_rename_as_the_window_loses_focus() {
+    let mut world = World::start(Daemon::scripted().state(state(
+        vec![session("a", "idle"), session("b", "idle")],
+        vec![desktop("d1", "1", "Work", vec![pane("d1", "a", "a")])],
+    )));
+    world.open_desktop();
+    world.focus_window(true);
+    world.gesture(|app| app.click(Target::key("tile.a.rename")));
+    let focused = |world: &World| world.screen().focused().and_then(|n| n.key);
+    assert_eq!(focused(&world).as_deref(), Some("session.rename.field"));
+
+    world.cover(true);
+    world.daemon.emit(SessionUnregisteredMessage {
+        session: session("a", "idle"),
+        ..SessionUnregisteredMessage::new()
+    });
+    world.wake_covered();
+    world.focus_window(false);
+    world.cover(false);
+    assert!(world.screen().find(Target::key("session.rename")).is_none());
+}
+
+#[test]
 fn a_desktop_heading_shows_its_keys_and_its_pencil_renames_it_showing_a_refusal_in_place() {
     use super::desktop_close::{desktop, session, start};
     use std::sync::Arc;
