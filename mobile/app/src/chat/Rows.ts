@@ -54,6 +54,7 @@ export type Shown = {
   readonly revokes: Readonly<Record<string, Revoke>>
   readonly chooses: boolean
   readonly bringsBack: boolean
+  readonly readsAside: boolean
 }
 
 export const fullKey = (rowId: string) => `full/${rowId}`
@@ -775,6 +776,7 @@ const ItemInner = (
         above: previous,
         below: next,
         open: item.open,
+        reads: shown.readsAside,
         swaps: shown.bringsBack && item.row.brings_back && !item.aside,
       })
     case 'leaving':

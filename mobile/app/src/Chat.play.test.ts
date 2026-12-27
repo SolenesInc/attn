@@ -1862,6 +1862,7 @@ describe('going back in a chat', () => {
         yield* shows(w, chatOf([...first, line('x')], one))
         yield* sees(w, 'A margin.')
         yield* w.expect(button(here)).toBeAbsent()
+        yield* w.expect(button('Read 2 messages set aside')).toBeAbsent()
         yield* w.expect(button('Bring back 2 messages')).toBeAbsent()
       }),
     ),

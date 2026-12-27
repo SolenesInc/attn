@@ -185,6 +185,7 @@ export const WentBackRow = (
   row: ChatWentBackRow,
   look: {
     readonly open: boolean
+    readonly reads: boolean
     readonly swaps: boolean
     readonly above: ChatItem | undefined
     readonly below: ChatItem | undefined
@@ -210,13 +211,15 @@ export const WentBackRow = (
     .children(
       Deck(h, palette, row.turns),
       Said(h, palette, `${what} set aside`, undefined),
-      RowButton(
-        h,
-        'read',
-        look.open ? palette.goBack : palette.text,
-        `${look.open ? 'Hide' : 'Read'} ${what} set aside`,
-        AppMessage.PressedChatFold({ key: row.id }),
-      ).prop('accessibilityState', { expanded: look.open }),
+      look.reads
+        ? RowButton(
+            h,
+            'read',
+            look.open ? palette.goBack : palette.text,
+            `${look.open ? 'Hide' : 'Read'} ${what} set aside`,
+            AppMessage.PressedChatFold({ key: row.id }),
+          ).prop('accessibilityState', { expanded: look.open })
+        : null,
       look.swaps
         ? RowButton(h, 'swap', palette.text, `Bring back ${what}`, () =>
             AppMessage.PressedBringBack({ goBack: row.entry, requestId: crypto.randomUUID() }),

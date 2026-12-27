@@ -1350,7 +1350,8 @@ export const ChatScreen = Native.component({
       returned: returned > 0,
       pictures: pictured,
     })
-    const goesBack = sends && home.api >= homeGoBackApi && draft.sending === null && draft.goingBack === null
+    const readsAside = home.api >= homeGoBackApi
+    const goesBack = sends && readsAside && draft.sending === null && draft.goingBack === null
     const shown: Shown = {
       open,
       agent: {
@@ -1373,6 +1374,7 @@ export const ChatScreen = Native.component({
       revokes: local.revokes as Readonly<Record<string, Revoke>>,
       chooses: goesBack && draft.chosen === null,
       bringsBack: goesBack,
+      readsAside,
     }
     return KeyboardAvoidingView(h, {
       view: (avoiding) =>
