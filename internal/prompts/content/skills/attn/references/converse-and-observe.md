@@ -179,50 +179,55 @@ write your handoff first.
 ## Closing a session
 
 `attn agent close <session-or-seed> -m "reason"` ends a session for good. A
-session can close itself and any agent below it in the delegation chain,
-including delegates of delegates. A profile's Chief can close any
-agent of that profile. A refusal names the rule that failed. Nobody can close a
-session a crew member works in, the Chief's included, not even that session
-itself.
+session can close itself and any agent below it in its delegation chain,
+including delegates of delegates. A profile's Chief can close any agent in that
+profile. Nobody can close a crew member's session, the Chief's included, not
+even that session itself. A refusal names the rule that failed.
 
-The reason is required, because the next reader uses it to learn why the work
-stopped. The session row stays in the ledger. `attn session show <id>` reads
-the row back, and `attn session list --closed` lists closed sessions. If the
-closed session was tending a seed, attn adds the reason to the seed as a note.
-The seed does not move and still names that session as its tender, so whoever
-comes next takes the seed or parks it.
+Pass a session's name or id, or a seed id to close whoever tends that seed (for
+example, `attn agent close s-7k3f9m -m "its report landed"`). A harvested,
+parked, or withered seed has no tender, so the command refuses it. To close a
+delegate after its seed closed, pass the session id that `attn delegate` printed
+or that signs the delegate's log entries.
 
-If you name a seed instead of a session, the command closes whoever tends the
-seed, for example `attn agent close s-7k3f9m -m "its report landed"`. A
-harvested, parked or withered seed has no tender, so the command refuses it.
-To close a delegate after its seed closed, name its session id, which
-`attn delegate` printed and which signs the delegate's entries in the seed log.
+The reason is required because the session stays in the ledger, and the reason
+is what the next reader sees (`attn session show <id>` reads one row, and
+`attn session list --closed` lists closed sessions). When you close another
+session, attn parks each growing seed with no open wait and notes who closed
+the session and why. Seeds with an open wait keep their tender and get the
+note. Without `--compact`, a close takes effect immediately. The session gets
+no goodbye turn and reads nothing queued for it, so read its seed log, last
+message, and diff first.
 
-Without `--compact`, a close takes effect immediately. The session gets no
-goodbye turn and reads nothing queued for it. Before you close a session, read
-what you need, such as the seed log, the last message, and the diff.
+To close yourself, run `attn agent close --self -m "reason"`. Write everything
+you mean to write before you run it, because without `--compact` the command
+ends your session mid-command. attn refuses to close your session in three
+cases (a close by another session still goes through):
 
-To close yourself, run `attn agent close --self -m "reason"`. You do not need
-your id. The command ends your session mid-command, so write everything you
-meant to write before you run it. attn refuses the command while a seed you
-tend waits and has unread mail that would end its wait, and names
-`attn agent inbox`.
+- A seed you tend has an open wait and unread mail that would end its wait.
+  Read it with `attn agent inbox` first.
+- You have an open ask that nobody can answer after the close: an ask about no
+  seed, an undismissed `attn tell` about no seed, or an ask on a seed with no
+  other tender or open wait. attn names each one. End your turn and wait for
+  the answer, or withdraw the ask with `attn ask close <id>`.
+- You tend a growing seed with no open wait. Harvest, park, wither, or set a
+  wait on each one first.
 
-To compact your conversation first, add `--compact`. attn waits for your turn to
-end, has the harness compact the conversation, then closes you, so end your turn
-right after the command. You get no turn after the compact. If the compact
-fails, you still close, and the reason says the compact did not run. The harness
-decides what the compact keeps, so put what your next turn needs in a seed note
-or the note of your wait. `--compact` goes only with `--self`. Only a session whose harness can compact it
-compacts. attn refuses any other session, and the refusal says why. Compact when
-you will resume as yourself.
-`attn seed wait` already compacts when it closes you
-(`attn seed wait --help`). A
-crew member cannot close itself, and its next session starts fresh from
-its letter, so a compact before a member's letter carries nothing over.
+To compact your conversation before closing, add `--compact` (only with
+`--self`). Only harnesses that support compaction accept `--compact`. attn
+waits for your turn to end, compacts the conversation through the harness, then
+closes your session. End your turn right after the command. You get no turn
+after the compact. Before closing, attn runs the unread-mail, open-ask, and
+growing-seed checks again. If any check fails, your session stays open and attn
+leaves a notice in your inbox explaining why. If the compact itself fails, your
+session still closes and the reason says the compact did not run. Because the
+harness decides what a compact keeps, put what your next turn needs in a seed
+note or a wait note. Compact only when your session will resume as itself, as a
+seed's tender does when its wait ends. `attn seed wait` already compacts when
+it closes you.
 
 To ask another agent to close itself, name `attn agent close --self`. When the
-user asks you to wrap up, or asks whether they can close you, follow
+user asks you to wrap up, or asks whether they can close you, read
 `attn skill --reference wrap-up` first.
 
 ## Receiving a message

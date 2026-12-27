@@ -19,4 +19,4 @@ When attn sends an update notification, run the read that the notification names
 
 `attn seed --help` lists every command, and `attn seed <verb> --help` gives its syntax. `attn skill --reference garden` holds the rules that span those verbs: who may move a seed another agent tends, closing a seed or a plot, checks, rings, waits, seed files and linked documents.
 
-Use `attn seed pulse <id> -m "…"` for the pulse and `attn seed bed ls` / `attn seed bed assign <id> <bed>` for beds.
+Run `attn seed pulse <id> -m "…"` for pulses, and `attn seed bed ls` or `attn seed bed assign <id> <bed>` for beds.

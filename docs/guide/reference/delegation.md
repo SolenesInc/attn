@@ -448,34 +448,25 @@ write seeds and plots.
 
 ### Beds, lenses and pulses
 
-A bed is a group of seeds, such as one for each project. You make the beds:
-press + beside **Beds** in the garden, name the bed, and list its repositories.
-A new seed goes to the bed that lists the repository it was planted from, and
-`--bed` picks another one. To move a seed, select it and press B. A seed inside a
-plot is in the bed of its plot. **Unassigned** holds the seeds without a bed, and
-**Automations** those that automations planted. From a terminal, `attn seed bed`
-lists, adds, changes and removes beds.
+Beds group your seeds, for example by project. In the garden, press **+** beside
+**Beds**, name the bed, and list its repositories. From then on, a new seed goes
+to the bed that lists its repository. To move a seed, select it and press B. A
+seed inside a plot is always in the plot's bed. **Unassigned** has the seeds
+without a bed, and **Automations** those that automations planted. In a
+terminal, `attn seed bed` lists and changes beds.
 
-The garden opens on **Now**. Three lenses choose which open seeds the list
-shows:
+The garden opens on **Now**. A lens chooses which open seeds the list shows:
 
 | Lens | Shows |
 |---|---|
-| **Now** | Seeds that an agent works on, and seeds that wait for you |
-| **Triage** | Parked seeds, seeds whose agent is gone, and seeds without a bed when you have beds |
+| **Now** | Seeds that wait for you, and seeds an agent has in hand |
+| **Triage** | Parked seeds, seeds whose agent is gone, and seeds without a bed once you have beds |
 | **All** | Every open seed |
 
-When no seed is in **Now**, the list says how many are open, and **Show all
-open** shows them. In the dock, one button switches between **Now** and **All**.
+In the drawer, one button switches between **Now** and **All**.
 
-A pulse is one line that says where a seed stands. Its agent writes it with
-`attn seed pulse`, and you read it in the list, on the board and on the seed's
-page.
-
-An agent cannot close itself while it tends a growing seed that has no wait. It
-harvests, parks or withers the seed first, or sets a wait on it. When another
-agent closes it, Attn parks those seeds and notes why. When you close it, the
-seeds keep their state, and another agent can take them.
+A pulse is one line that says where a seed stands. Its agent keeps it current,
+and you read it in the list, on the board and on the seed's page.
 
 ### Waits
 
@@ -542,12 +533,12 @@ An agent that waits on you asks with `attn ask` and ends its turn, and its
 session stays open, so you can find it, talk to it and run commands in its
 terminal. Attn refuses a wait that would close a session while the session has
 an open ask with a question, whichever seed it is about, or any open ask about no
-seed. When you tell such an agent to close
-and its ask is about the seed, it sets the wait with `--stay` and then closes
-itself, and your answer resumes it. Attn refuses the agent's close of itself
-when your answer would then reach no agent: the ask is about no seed, or the
-setting below does not resume closed agents. The agent stays open, waiting for
-you.
+seed. Attn also refuses such a wait while the agent has another growing seed
+without a wait. When you tell an agent with an open ask to close and its ask is
+about the seed, it sets the wait with `--stay` and then closes itself, and your
+answer resumes it. Attn refuses the agent's close of itself when your answer
+would then reach no agent: the ask is about no seed, or the setting below does
+not resume closed agents. The agent stays open, waiting for you.
 
 Attn refuses a wait that it already knows cannot wake the agent, and says how
 to fix it: the agent's closed session has no conversation to resume, its
@@ -703,7 +694,13 @@ Attn maintains the text of its own roles and updates the text with releases, whi
 <details>
 <summary>What happens to a delegate's seed when the delegate closes?</summary>
 
-The seed doesn't move. The seed keeps its state and still names the closed session as its tender, but the claim no longer blocks anyone, so any agent can tend or delegate the seed without `--force`. When an agent closes the delegate, Attn adds a note to the seed that says who closed it and why. Resuming the closed session makes the claim apply again. When the seed has an open wait, the claim still applies, and the end of the wait resumes the session.
+It depends on who closes the delegate:
+
+- **You close it.** Its growing seeds stay as they are, and any agent can take them without `--force`. If you resume the session before that, it has them again.
+- **Another agent closes it.** Attn parks its growing seeds and adds a note that says who closed the delegate and why.
+- **It closes itself.** It can't while it has a growing seed. First it harvests, parks or withers the seed.
+
+A seed with an open wait stays with the delegate in every case, and the end of the wait resumes the session.
 </details>
 
 <details>

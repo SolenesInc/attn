@@ -12,4 +12,4 @@ Track committed work that outlives this turn in seeds, not in markdown TODO list
 
 A delegation assigns its seed to the new agent as that agent's stake: the seed the agent tends and reports to. When a session that has a stake delegates more work, attn plants the new brief as a child of that stake.
 
-Keep a seed's one-line pulse current at phase changes, milestones, or blockers. Beds are user-curated: root seeds auto-route by repository, or pick an existing bed; never invent new beds unless the user asks.
+Update a seed's one-line pulse at phase changes, milestones, or blockers. Root seeds route to a bed by repository, or you can pick an existing bed. Create or change beds only when the user asks.
