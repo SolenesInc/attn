@@ -266,7 +266,7 @@
     ]
   },
   {
-    "did": "{\"do\":\"setting\",\"key\":\"codex_chat_background_compaction_enabled\"}",
+    "did": "{\"do\":\"setting\",\"key\":\"chat_go_back_enabled\"}",
     "at": [
       23,
       2576

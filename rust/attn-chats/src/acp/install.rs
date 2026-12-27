@@ -90,7 +90,7 @@ impl Agents<'_> {
             in_attn.own = vec![format!("{AGENT_CREDENTIAL_ENV}={credential}")];
         }
         let login = self.chats.host().login_env().await;
-        let extra = self.chats.extra_env(attn).await;
+        let extra = self.chats.extra_env(attn);
         let env = in_attn.env(&launchenv::merge_environment(&login, &extra));
         match self.own_path(executable, &env) {
             Some(path) => launchenv::merge_environment(&env, &[format!("PATH={path}")]),

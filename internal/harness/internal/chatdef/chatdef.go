@@ -28,7 +28,7 @@ type Definition struct {
 	Harness           harness.Harness
 	Executable        harness.Executable
 	Args              []string
-	Env               func(settingOf func(*setting.Setting) string, attn *harness.AgentTools) []string
+	Env               func(attn *harness.AgentTools) []string
 	HTTPTools         bool
 	AttnServerInEnv   bool
 	MapAtLaunch       bool
@@ -49,7 +49,7 @@ type Definition struct {
 	Modes             map[protocol.ChatPermissionMode]string
 	Download          *Download
 	UpdatesItself     bool
-	AutoCompact       func(model string, window int64, settingOf func(*setting.Setting) string) int64
+	AutoCompact       func(model string, window int64) int64
 }
 
 var permissionModes = []protocol.ChatPermissionMode{protocol.ChatPermissionModeAcceptEdits, protocol.ChatPermissionModeAuto, protocol.ChatPermissionModeYolo}
@@ -103,7 +103,7 @@ var ClaudeCode = Definition{
 		protocol.ChatPermissionModeAuto:        "auto",
 		protocol.ChatPermissionModeYolo:        "bypassPermissions",
 	},
-	AutoCompact: func(_ string, window int64, _ func(*setting.Setting) string) int64 {
+	AutoCompact: func(_ string, window int64) int64 {
 		return window - claudeCompactReserve
 	},
 }
@@ -112,14 +112,12 @@ var ClaudeCode = Definition{
 // (sdkparity corpus context/get-context-usage, wire.jsonl line 4).
 const claudeCompactReserve = 33_000
 
-// Codex reports 95% of a model's window as the window and compacts at 90% of the model's window
-// (codex protocol/src/openai_models.rs, effective_context_window_percent). With background compaction on,
-// attn asks Codex for async_compaction at 85% of the resolved window (codex core/src/session/async_compaction.rs;
-// default 65% in features/src/feature_configs.rs, 85% chosen in ask a-gg4vwr).
+// Codex reports 95% of a model's window as the window (codex protocol/src/openai_models.rs,
+// effective_context_window_percent). attn asks Codex for async_compaction at 85% of the resolved window
+// (codex core/src/session/async_compaction.rs; default 65% in features/src/feature_configs.rs, 85% chosen in ask a-gg4vwr).
 const (
-	codexReportedPercent          = 95
-	codexCompactPercent           = 90
-	codexBackgroundCompactPercent = 85
+	codexReportedPercent = 95
+	codexCompactPercent  = 85
 )
 
 // OpenCode 2.4.5 keeps the larger of 15% of the window and 16,000 tokens free (core/src/session/compaction.ts).
@@ -154,10 +152,6 @@ func attnxCompactAt(model string, window int64) int64 {
 	return window * attnxCompactGPTPercent / 100
 }
 
-func codexBackgroundCompaction(settingOf func(*setting.Setting) string) bool {
-	return settingOf != nil && setting.ParseBool(settingOf(setting.CodexChatBackgroundCompactionEnabled))
-}
-
 func approvedTools(prefix string) []string {
 	named := make([]string, len(harness.ApprovedAgentTools))
 	for i, tool := range harness.ApprovedAgentTools {
@@ -190,28 +184,20 @@ var Codex = Definition{
 	Env:                 codexEnv,
 	SkillPrefix:         "$",
 	ReloadsAtCompaction: true,
-	AutoCompact: func(_ string, window int64, settingOf func(*setting.Setting) string) int64 {
-		percent := int64(codexCompactPercent)
-		if codexBackgroundCompaction(settingOf) {
-			percent = codexBackgroundCompactPercent
-		}
-		return window * percent / codexReportedPercent
+	AutoCompact: func(_ string, window int64) int64 {
+		return window * codexCompactPercent / codexReportedPercent
 	},
 }
 
-func codexEnv(settingOf func(*setting.Setting) string, attn *harness.AgentTools) []string {
-	config := map[string]any{}
-	if codexBackgroundCompaction(settingOf) {
-		config["features"] = map[string]any{"async_compaction": map[string]any{"enabled": true, "model_async_compact_threshold_percent": codexBackgroundCompactPercent}}
-		config["suppress_unstable_features_warning"] = true
+func codexEnv(attn *harness.AgentTools) []string {
+	config := map[string]any{
+		"features":                           map[string]any{"async_compaction": map[string]any{"enabled": true, "model_async_compact_threshold_percent": codexCompactPercent}},
+		"suppress_unstable_features_warning": true,
 	}
 	if attn != nil {
 		for _, s := range codex.CodexAgentToolServer(attn.URL, codex.CodexSetting{Key: "bearer_token_env_var", Value: harness.AgentCredentialEnv}) {
 			config[s.Key] = s.Value
 		}
-	}
-	if len(config) == 0 {
-		return nil
 	}
 	raw, _ := json.Marshal(config)
 	return []string{"CODEX_CONFIG=" + string(raw)}
@@ -279,14 +265,14 @@ var OpenCode = Definition{
 	Login:             &Terminal{Args: []string{"auth", "login"}},
 	Logout:            &Terminal{Args: []string{"auth", "logout"}},
 	SignInUnconfirmed: true,
-	Env: func(func(*setting.Setting) string, *harness.AgentTools) []string {
+	Env: func(*harness.AgentTools) []string {
 		return []string{"OPENCODE_CONFIG_CONTENT=" + openCodeAgents()}
 	},
 	Modes: map[protocol.ChatPermissionMode]string{
 		protocol.ChatPermissionModeAcceptEdits: "accept-edits",
 		protocol.ChatPermissionModeYolo:        "build",
 	},
-	AutoCompact: func(_ string, window int64, _ func(*setting.Setting) string) int64 {
+	AutoCompact: func(_ string, window int64) int64 {
 		return window - max(window*openCodeReservePercent/100, openCodeReserveFloor)
 	},
 }
@@ -306,7 +292,7 @@ var Pi = Definition{
 	StartupMeta:     []string{"piAcp", "startupInfo"},
 	StopDropsSteers: true,
 	Modes:           map[protocol.ChatPermissionMode]string{protocol.ChatPermissionModeYolo: ""},
-	AutoCompact:     func(_ string, window int64, _ func(*setting.Setting) string) int64 { return window - piCompactReserve },
+	AutoCompact:     func(_ string, window int64) int64 { return window - piCompactReserve },
 }
 
 // Attnx's modes say which tools attnx serve runs without asking: the ones for files, or every one.
@@ -325,7 +311,7 @@ var Attnx = Definition{
 		protocol.ChatPermissionModeAcceptEdits: "files",
 		protocol.ChatPermissionModeYolo:        "*",
 	},
-	AutoCompact: func(model string, window int64, _ func(*setting.Setting) string) int64 {
+	AutoCompact: func(model string, window int64) int64 {
 		return min(window, attnxCompactAt(model, window))
 	},
 }

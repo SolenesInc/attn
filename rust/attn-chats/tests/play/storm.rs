@@ -247,7 +247,7 @@ impl Storm {
                 stage.follow().await;
             }
             _ => {
-                let key = *self.one(&["codex_chat_background_compaction_enabled", "your_name"]);
+                let key = *self.one(&["chat_go_back_enabled", "your_name"]);
                 let value = *self.one(&["", "true", "false", "Grace"]);
                 stage.set(key, value).await;
             }

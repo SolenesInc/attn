@@ -34,7 +34,6 @@ func TestAChatsHarnessStartsWithAttnsApprovedToolsAllowedAndNoOther(t *testing.T
 		w := newWorld(t, fakeagent.Codex)
 		app := w.App()
 		installMCPKit(t, w, app)
-		setSetting(t, app, "codex_chat_background_compaction_enabled", "true")
 		acpChat(t, w, app, fakeagent.Codex, "")
 		config, _ := envEntry(w.AwaitACPRead("initialize").Env, "CODEX_CONFIG")
 		if !strings.Contains(config, `"async_compaction":{"enabled":true`) {

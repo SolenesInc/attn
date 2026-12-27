@@ -1,62 +1,34 @@
 {
  "callers": "[{ATTN_CODEX_SHARED_PROFILE CODEX_THREAD_ID} {ATTN_OPENCODE_PROFILE OPENCODE_SESSION_ID}]",
  "compact": {
-  "agy|claude-haiku-4-5|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "agy|claude-haiku-4-5|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "agy|claude-opus-5|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "agy|claude-opus-5|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "agy|gpt-6.1-sol|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "agy|gpt-6.1-sol|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "agy||": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "agy||true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "attnx|claude-haiku-4-5|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "attnx|claude-haiku-4-5|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "attnx|claude-opus-5|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "attnx|claude-opus-5|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "attnx|gpt-6.1-sol|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "attnx|gpt-6.1-sol|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "attnx||": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "attnx||true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "claude|claude-haiku-4-5|": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
-  "claude|claude-haiku-4-5|true": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
-  "claude|claude-opus-5|": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
-  "claude|claude-opus-5|true": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
-  "claude|gpt-6.1-sol|": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
-  "claude|gpt-6.1-sol|true": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
-  "claude||": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
-  "claude||true": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
-  "codex|claude-haiku-4-5|": "0 0 0 15156 94736 101052 189473 244800 257684 947368 994736 0 ",
-  "codex|claude-haiku-4-5|true": "0 0 0 14314 89473 95438 178947 231200 243368 894736 939473 97088126703734481 ",
-  "codex|claude-opus-5|": "0 0 0 15156 94736 101052 189473 244800 257684 947368 994736 0 ",
-  "codex|claude-opus-5|true": "0 0 0 14314 89473 95438 178947 231200 243368 894736 939473 97088126703734481 ",
-  "codex|gpt-6.1-sol|": "0 0 0 15156 94736 101052 189473 244800 257684 947368 994736 0 ",
-  "codex|gpt-6.1-sol|true": "0 0 0 14314 89473 95438 178947 231200 243368 894736 939473 97088126703734481 ",
-  "codex||": "0 0 0 15156 94736 101052 189473 244800 257684 947368 994736 0 ",
-  "codex||true": "0 0 0 14314 89473 95438 178947 231200 243368 894736 939473 97088126703734481 ",
-  "nobody|claude-haiku-4-5|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "nobody|claude-haiku-4-5|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "nobody|claude-opus-5|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "nobody|claude-opus-5|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "nobody|gpt-6.1-sol|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "nobody|gpt-6.1-sol|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "nobody||": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "nobody||true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
-  "opencode|claude-haiku-4-5|": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
-  "opencode|claude-haiku-4-5|true": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
-  "opencode|claude-opus-5|": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
-  "opencode|claude-opus-5|true": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
-  "opencode|gpt-6.1-sol|": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
-  "opencode|gpt-6.1-sol|true": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
-  "opencode||": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
-  "opencode||true": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
-  "pi|claude-haiku-4-5|": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
-  "pi|claude-haiku-4-5|true": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
-  "pi|claude-opus-5|": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
-  "pi|claude-opus-5|true": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
-  "pi|gpt-6.1-sol|": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
-  "pi|gpt-6.1-sol|true": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
-  "pi||": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
-  "pi||true": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 "
+  "agy|claude-haiku-4-5": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "agy|claude-opus-5": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "agy|gpt-6.1-sol": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "agy|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "attnx|claude-haiku-4-5": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "attnx|claude-opus-5": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "attnx|gpt-6.1-sol": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "attnx|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "claude|claude-haiku-4-5": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
+  "claude|claude-opus-5": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
+  "claude|gpt-6.1-sol": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
+  "claude|": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
+  "codex|claude-haiku-4-5": "0 0 0 14314 89473 95438 178947 231200 243368 894736 939473 97088126703734481 ",
+  "codex|claude-opus-5": "0 0 0 14314 89473 95438 178947 231200 243368 894736 939473 97088126703734481 ",
+  "codex|gpt-6.1-sol": "0 0 0 14314 89473 95438 178947 231200 243368 894736 939473 97088126703734481 ",
+  "codex|": "0 0 0 14314 89473 95438 178947 231200 243368 894736 939473 97088126703734481 ",
+  "nobody|claude-haiku-4-5": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "nobody|claude-opus-5": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "nobody|gpt-6.1-sol": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "nobody|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "opencode|claude-haiku-4-5": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
+  "opencode|claude-opus-5": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
+  "opencode|gpt-6.1-sol": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
+  "opencode|": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
+  "pi|claude-haiku-4-5": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
+  "pi|claude-opus-5": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
+  "pi|gpt-6.1-sol": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
+  "pi|": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 "
  },
  "definitions": {
   "agy": {
@@ -83,8 +55,6 @@
    },
    "efforts": 1,
    "env": [
-    [],
-    [],
     [],
     []
    ],
@@ -123,8 +93,6 @@
    "efforts": 2,
    "env": [
     [],
-    [],
-    [],
     []
    ],
    "flags": "false|true|false|true|true|false|false|true|false|false|false",
@@ -159,8 +127,6 @@
    "download": null,
    "efforts": 2,
    "env": [
-    [],
-    [],
     [],
     []
    ],
@@ -204,12 +170,8 @@
    },
    "efforts": 1,
    "env": [
-    [],
     [
      "CODEX_CONFIG={\"features\":{\"async_compaction\":{\"enabled\":true,\"model_async_compact_threshold_percent\":85}},\"suppress_unstable_features_warning\":true}"
-    ],
-    [
-     "CODEX_CONFIG={\"mcp_servers.attn.bearer_token_env_var\":\"ATTN_AGENT_CREDENTIAL\",\"mcp_servers.attn.tools.ask.approval_mode\":\"approve\",\"mcp_servers.attn.tools.attn_record.approval_mode\":\"approve\",\"mcp_servers.attn.tools.say.approval_mode\":\"approve\",\"mcp_servers.attn.tools.skill.approval_mode\":\"approve\",\"mcp_servers.attn.tools.tell.approval_mode\":\"approve\",\"mcp_servers.attn.url\":\"http://127.0.0.1:1/mcp?a=\\u003cb\\u003e\\u0026c\"}"
     ],
     [
      "CODEX_CONFIG={\"features\":{\"async_compaction\":{\"enabled\":true,\"model_async_compact_threshold_percent\":85}},\"mcp_servers.attn.bearer_token_env_var\":\"ATTN_AGENT_CREDENTIAL\",\"mcp_servers.attn.tools.ask.approval_mode\":\"approve\",\"mcp_servers.attn.tools.attn_record.approval_mode\":\"approve\",\"mcp_servers.attn.tools.say.approval_mode\":\"approve\",\"mcp_servers.attn.tools.skill.approval_mode\":\"approve\",\"mcp_servers.attn.tools.tell.approval_mode\":\"approve\",\"mcp_servers.attn.url\":\"http://127.0.0.1:1/mcp?a=\\u003cb\\u003e\\u0026c\",\"suppress_unstable_features_warning\":true}"
@@ -281,12 +243,6 @@
      "OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"attn_say\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"attn_say\":\"allow\",\"subagent\":\"deny\"}}}}"
     ],
     [
-     "OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"attn_say\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"attn_say\":\"allow\",\"subagent\":\"deny\"}}}}"
-    ],
-    [
-     "OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"attn_say\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"attn_say\":\"allow\",\"subagent\":\"deny\"}}},\"mcp\":{\"servers\":{\"attn\":{\"codemode\":false,\"headers\":{\"Authorization\":\"Bearer {env:ATTN_AGENT_CREDENTIAL}\"},\"oauth\":false,\"timeout\":{\"execution\":600000},\"type\":\"remote\",\"url\":\"http://127.0.0.1:1/mcp?a=<b>&c\"}}}}"
-    ],
-    [
      "OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"attn_say\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"attn_say\":\"allow\",\"subagent\":\"deny\"}}},\"mcp\":{\"servers\":{\"attn\":{\"codemode\":false,\"headers\":{\"Authorization\":\"Bearer {env:ATTN_AGENT_CREDENTIAL}\"},\"oauth\":false,\"timeout\":{\"execution\":600000},\"type\":\"remote\",\"url\":\"http://127.0.0.1:1/mcp?a=<b>&c\"}}}}"
     ]
    ],
@@ -336,8 +292,6 @@
    },
    "efforts": 1,
    "env": [
-    [],
-    [],
     [],
     []
    ],

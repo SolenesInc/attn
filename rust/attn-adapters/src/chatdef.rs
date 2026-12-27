@@ -25,13 +25,10 @@ use crate::codex::CodexSetting;
 use crate::opencode::attn_server;
 use crate::{claude, codex, marks};
 
-/// Reads one of the user's settings.
-pub type SettingOf<'a> = &'a (dyn Fn(&Setting) -> String + Sync);
+type Env = fn(Option<&AgentTools>) -> Vec<String>;
 
-type Env = fn(Option<SettingOf>, Option<&AgentTools>) -> Vec<String>;
-
-/// From a model, its context window and the settings to the tokens at which the agent compacts.
-type AutoCompact = fn(&str, i64, Option<SettingOf>) -> i64;
+/// From a model and its context window to the tokens at which the agent compacts.
+type AutoCompact = fn(&str, i64) -> i64;
 
 /// A tool of an MCP server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -228,7 +225,7 @@ fn claude_code() -> Definition {
             (AUTO, PERMISSION_MODE_AUTO),
             (YOLO, PERMISSION_MODE_BYPASS_PERMISSIONS),
         ]),
-        auto_compact: Some(|_, window, _| window - CLAUDE_COMPACT_RESERVE),
+        auto_compact: Some(|_, window| window - CLAUDE_COMPACT_RESERVE),
         ..definition(Protocol::StreamJson, claude::harness(), executable)
     }
 }
@@ -237,13 +234,11 @@ fn claude_code() -> Definition {
 /// context/get-context-usage, wire.jsonl line 4).
 const CLAUDE_COMPACT_RESERVE: i64 = 33_000;
 
-/// Codex reports 95% of a model's window as the window and compacts at 90% of the model's window (codex
-/// protocol/src/openai_models.rs, effective_context_window_percent). With background compaction on, attn asks Codex for
-/// async_compaction at 85% of the resolved window (codex core/src/session/async_compaction.rs; default 65% in
-/// features/src/feature_configs.rs, 85% chosen in ask a-gg4vwr).
+/// Codex reports 95% of a model's window as the window (codex protocol/src/openai_models.rs,
+/// effective_context_window_percent). attn asks Codex for async_compaction at 85% of the resolved window (codex
+/// core/src/session/async_compaction.rs; default 65% in features/src/feature_configs.rs, 85% chosen in ask a-gg4vwr).
 const CODEX_REPORTED_PERCENT: i64 = 95;
-const CODEX_COMPACT_PERCENT: i64 = 90;
-const CODEX_BACKGROUND_COMPACT_PERCENT: i64 = 85;
+const CODEX_COMPACT_PERCENT: i64 = 85;
 
 /// OpenCode 2.4.5 keeps the larger of 15% of the window and 16,000 tokens free (core/src/session/compaction.ts).
 const OPEN_CODE_RESERVE_PERCENT: i64 = 15;
@@ -253,20 +248,12 @@ const OPEN_CODE_RESERVE_FLOOR: i64 = 16_000;
 const PI_COMPACT_RESERVE: i64 = 16_384;
 
 /// Zero for an agent whose point of compaction attn does not know.
-pub fn compact_threshold(id: &str, model: &str, window: i64, settings: Option<SettingOf>) -> i64 {
+pub fn compact_threshold(id: &str, model: &str, window: i64) -> i64 {
     let compacts = of(id).and_then(|def| def.auto_compact);
     match compacts {
-        Some(at) if window > 0 => at(model, window, settings),
+        Some(at) if window > 0 => at(model, window),
         _ => 0,
     }
-}
-
-fn codex_background_compaction(settings: Option<SettingOf>) -> bool {
-    settings.is_some_and(|setting_of| {
-        setting::parse_bool(&setting_of(
-            &setting::CODEX_CHAT_BACKGROUND_COMPACTION_ENABLED,
-        ))
-    })
 }
 
 fn approved_tools(prefix: &str) -> Vec<String> {
@@ -316,12 +303,8 @@ fn codex_chat() -> Definition {
         env: Some(codex_env),
         skill_prefix: "$",
         reloads_at_compaction: true,
-        auto_compact: Some(|_, window, settings| {
-            let percent = match codex_background_compaction(settings) {
-                true => CODEX_BACKGROUND_COMPACT_PERCENT,
-                false => CODEX_COMPACT_PERCENT,
-            };
-            window.wrapping_mul(percent) / CODEX_REPORTED_PERCENT
+        auto_compact: Some(|_, window| {
+            window.wrapping_mul(CODEX_COMPACT_PERCENT) / CODEX_REPORTED_PERCENT
         }),
         ..definition(Protocol::Acp, codex::harness(), executable)
     }
@@ -347,16 +330,15 @@ fn codex_server_tool(call: &ToolCall) -> Option<ServerTool> {
     ServerTool::of(&named.server, &named.tool)
 }
 
-fn codex_env(settings: Option<SettingOf>, attn: Option<&AgentTools>) -> Vec<String> {
-    let mut config: BTreeMap<String, Value> = BTreeMap::new();
-    if codex_background_compaction(settings) {
-        let compaction = json!({
-            "enabled": true,
-            "model_async_compact_threshold_percent": CODEX_BACKGROUND_COMPACT_PERCENT,
-        });
-        config.insert("features".into(), json!({ "async_compaction": compaction }));
-        config.insert("suppress_unstable_features_warning".into(), true.into());
-    }
+fn codex_env(attn: Option<&AgentTools>) -> Vec<String> {
+    let compaction = json!({
+        "enabled": true,
+        "model_async_compact_threshold_percent": CODEX_COMPACT_PERCENT,
+    });
+    let mut config: BTreeMap<String, Value> = BTreeMap::from([
+        ("features".into(), json!({ "async_compaction": compaction })),
+        ("suppress_unstable_features_warning".into(), true.into()),
+    ]);
     if let Some(attn) = attn {
         let credential = CodexSetting::new("bearer_token_env_var", AGENT_CREDENTIAL_ENV);
         let server = codex::codex_agent_tool_server(&attn.url, credential);
@@ -365,9 +347,6 @@ fn codex_env(settings: Option<SettingOf>, attn: Option<&AgentTools>) -> Vec<Stri
                 .into_iter()
                 .map(|setting| (setting.key, setting.value)),
         );
-    }
-    if config.is_empty() {
-        return Vec::new();
     }
     let config = golang::json(&config).expect("a map of JSON values is JSON");
     vec![format!("CODEX_CONFIG={config}")]
@@ -446,7 +425,7 @@ fn open_code_agents() -> String {
     .concat()
 }
 
-fn open_code_env(_: Option<SettingOf>, attn: Option<&AgentTools>) -> Vec<String> {
+fn open_code_env(attn: Option<&AgentTools>) -> Vec<String> {
     let server = attn.map(|attn| {
         let credential = format!("{{env:{AGENT_CREDENTIAL_ENV}}}");
         let servers = json!({"servers": {ATTN_SERVER: attn_server(&attn.url, &credential)}});
@@ -486,7 +465,7 @@ fn open_code() -> Definition {
         server_tool: open_code_server_tool,
         env: Some(open_code_env),
         modes: BTreeMap::from([(ACCEPT_EDITS, "accept-edits"), (YOLO, "build")]),
-        auto_compact: Some(|_, window, _| {
+        auto_compact: Some(|_, window| {
             let share = window.wrapping_mul(OPEN_CODE_RESERVE_PERCENT) / 100;
             window - share.max(OPEN_CODE_RESERVE_FLOOR)
         }),
@@ -515,7 +494,7 @@ fn pi() -> Definition {
         startup_meta: vec!["piAcp", "startupInfo"],
         stop_drops_steers: true,
         modes: BTreeMap::from([(YOLO, "")]),
-        auto_compact: Some(|_, window, _| window - PI_COMPACT_RESERVE),
+        auto_compact: Some(|_, window| window - PI_COMPACT_RESERVE),
         ..definition(Protocol::Acp, agents_harness("pi", "Pi"), executable)
     }
 }
@@ -616,13 +595,8 @@ impl Definition {
         taken.copied().unwrap_or(modes[0])
     }
 
-    /// Whether `extra_env` gives anything, which may depend on the settings.
-    pub fn sets_env(&self) -> bool {
-        self.env.is_some()
-    }
-
-    pub fn extra_env(&self, settings: Option<SettingOf>, attn: Option<&AgentTools>) -> Vec<String> {
-        self.env.map(|env| env(settings, attn)).unwrap_or_default()
+    pub fn extra_env(&self, attn: Option<&AgentTools>) -> Vec<String> {
+        self.env.map(|env| env(attn)).unwrap_or_default()
     }
 
     pub fn facts(&self) -> AdapterFacts {
