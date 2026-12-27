@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use attn_protocol::SessionID;
+use attn_rt::bus::Event;
 
 use crate::error::Result;
 use crate::files::Files;
@@ -10,16 +11,22 @@ use crate::store::Store;
 /// How each session delegates, where that is not the default. No method here takes the store's lock.
 impl Store {
     /// "" goes back to the default.
-    pub async fn set_session_routing(&self, session: &str, routing: &str) -> Result<()> {
+    pub async fn set_session_routing(
+        &self,
+        session: &str,
+        routing: &str,
+        facts: Vec<Event>,
+    ) -> Result<()> {
         let (session, routing) = (session.to_string(), routing.to_string());
         let set = move |files: &Files| {
             if routing.is_empty() {
                 let query = "DELETE FROM session_routings WHERE session_id=?";
-                return Ok(files.home().exec(query, [&session]).map(drop)?);
+                return files.exec_with_facts(query, [&session], &facts).map(drop);
             }
-            files.home().exec(
+            files.exec_with_facts(
                 "INSERT INTO session_routings (session_id, routing) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET routing = excluded.routing",
                 [&session, &routing],
+                &facts,
             )?;
             Ok(())
         };

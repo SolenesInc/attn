@@ -249,7 +249,7 @@ async fn of_sessions(of: &ProfileStore, op: &str, given: &mut Given<'_>) -> Resu
         }
         "SetSessionRouting" => {
             let (id, routing) = (given.text(), given.text());
-            told(of.set_session_routing(&id, &routing).await?)?
+            told(of.set_session_routing(&id, &routing, Vec::new()).await?)?
         }
         "SessionFocusTimes" => told(of.session_focus_times().await?)?,
         "RecordSessionFocus" => {

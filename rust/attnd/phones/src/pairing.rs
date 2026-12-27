@@ -28,7 +28,7 @@ use tokio::sync::oneshot;
 
 use crate::phone_push::{PHONE_PUSH_CONSUMER, PHONE_PUSH_FACTS};
 use crate::prelude::*;
-use attnd_base::daemon::facts::PHONES_CHANGED;
+use attnd_base::daemon::facts::{PHONES_CHANGED, SESSION_PUSH_BELL_CHANGED};
 use attnd_base::daemon::home_name::home_display_name;
 use attnd_base::phones::pairing::PHONES_UPDATED;
 use attnd_macros::methods;
@@ -282,6 +282,13 @@ fn wire_pairing_code(code: cloudlink::PairingCode) -> PhonePairingCode {
         qr: code.qr,
         old_phone_app: code.old_phone_app.then_some(true),
     }
+}
+
+fn push_bell_facts(session: &str, on_every_phone: bool) -> Vec<Event> {
+    on_every_phone
+        .then(|| Event::new(SESSION_PUSH_BELL_CHANGED, session))
+        .into_iter()
+        .collect()
 }
 
 fn wire_session_push_bell(bell: PhonePushBell) -> SessionPushBell {
@@ -758,10 +765,10 @@ impl Daemon {
         }
         let on_every_phone = bell.device_id.is_empty();
         let store = self.store.for_profile(&profile);
-        let set = store.set_phone_push_bell(bell).await;
+        let facts = push_bell_facts(&session, on_every_phone);
+        let set = store.set_phone_push_bell(bell, facts).await;
         set.map_err(|err| err.to_string())?;
-        self.session_push_bell_changed(&session, on_every_phone)
-            .await;
+        self.push_bell_committed().await;
         Ok(())
     }
 
@@ -773,11 +780,11 @@ impl Daemon {
     ) -> Result<bool, String> {
         let profile = self.profile_of_live_session(profile, session).await?;
         let store = self.store.for_profile(&profile);
-        let cleared = store.clear_phone_push_bell(phone, session).await;
+        let facts = push_bell_facts(session, phone.is_empty());
+        let cleared = store.clear_phone_push_bell(phone, session, facts).await;
         let cleared = cleared.map_err(|err| err.to_string())?;
         if cleared {
-            self.session_push_bell_changed(session, phone.is_empty())
-                .await;
+            self.push_bell_committed().await;
         }
         Ok(cleared)
     }
@@ -792,15 +799,8 @@ impl Daemon {
         }
     }
 
-    async fn session_push_bell_changed(self: &Arc<Self>, session: &str, on_every_phone: bool) {
-        if on_every_phone {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "a bell has no fact, so the change tells the apps itself"
-            )]
-            self.broadcast_session("session_state_changed", session)
-                .await;
-        }
+    async fn push_bell_committed(self: &Arc<Self>) {
+        self.announce_committed().await;
         self.phones.conns.nudge();
     }
 }
