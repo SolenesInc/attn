@@ -125,7 +125,6 @@ to the total: `landing-tests` holds the `go` and `cargo` steps, and
 `test-scripts` run beside others. A gate over its limit in
 `scripts/check-limits` names its longest steps, and the limit never fails it.
 
-The run of a changed scenario took 10 to 27 minutes on 26 and 27 December 2026.
 The gate prints the run's URL while checks run, cancels the scenario run if checks fail,
 and skips any scenario that already passed for the same diff.
 
