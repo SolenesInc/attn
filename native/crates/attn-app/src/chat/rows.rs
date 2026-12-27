@@ -65,7 +65,7 @@ pub(super) fn build(
         return rune::el();
     };
     if let Turn::Deck(folded) = &item.turn {
-        let deck = super::go_back::deck((pane, session), folded, t);
+        let deck = super::go_back::deck(state, (pane, session), folded, t);
         return spaced_row(chat_measure(chat_row(deck, false, t)), item.gap);
     }
     if item.row.kind() == Some(RowKind::Card) {
@@ -114,6 +114,7 @@ pub(super) fn build(
         true => viewport_w.min(CHAT_MEASURE),
         false => viewport_w,
     };
+    let summary_open = tile.open.contains(&super::summary::open_key(&item.key));
     let goes_back = (tile.fold.is_none() && item.starts_turn())
         .then(|| super::go_back::brings_back(&item.row))
         .flatten();
@@ -149,7 +150,8 @@ pub(super) fn build(
     let version = (
         (item.revision, sent_shown),
         (open, selected, reading, streaming_thought),
-        (user_tall, user_expanded, item.within.is_some(), goes_back),
+        (user_tall, user_expanded, item.within.is_some()),
+        (goes_back, summary_open),
         (card_selected, pick, can_go_yolo),
         (made.clone(), failed.clone()),
         (width_key, copied),
@@ -200,6 +202,7 @@ pub(super) fn build(
                 made: made.as_ref(),
                 failed: failed.as_ref(),
                 goes_back,
+                summary_open,
                 turn: &item.turn,
                 left_behind: item.left_behind,
                 reason: reason.as_ref(),
@@ -328,6 +331,7 @@ struct RowCtx<'a> {
     made: Option<&'a super::approval::Made>,
     failed: Option<&'a super::failed_run::FailedRun>,
     goes_back: Option<bool>,
+    summary_open: bool,
     turn: &'a Turn,
     left_behind: bool,
     reason: Option<&'a rune::TextEdit>,
@@ -475,7 +479,10 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             };
             let failed = ctx.reading == Unfolding::Failed;
             let at = (ctx.pane, ctx.session, ctx.key);
-            super::go_back::line(at, ctx.row, flights, (ctx.open, failed), t)
+            let summary = super::summary::sent(ctx.row)
+                .filter(|_| ctx.summary_open)
+                .map(|note| assistant_markdown(ctx, note, false, t));
+            super::go_back::line(at, ctx.row, flights, (ctx.open, failed), summary, t)
         }
         Some(RowKind::Card) | None => rune::el(),
     }

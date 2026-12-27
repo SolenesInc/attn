@@ -7,14 +7,14 @@ use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
     ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, Chipped, DeckCard, DiffSign, Kept,
-    LiveCalls, LiveMark, RowGap, Setup, UserRun, Waiting, WaitingAs, approval_answers,
-    approval_card, call_diff_card, chat_background_line, chat_compaction, chat_composer_card,
-    chat_deck_row, chat_dock, chat_failed_start, chat_field, chat_from_line, chat_icon_action,
-    chat_live_card, chat_live_line, chat_measure, chat_meter, chat_mini_deck, chat_notice,
-    chat_queue_tray, chat_row, chat_rows, chat_set_aside, chat_stash_drawer, chat_stash_row,
-    chat_stash_shoulder, chat_turn_deck, chat_went_back, folded_body, minimap_preview,
-    minimap_tick, person_said, spaced_row, thought_row, thought_said, within_work, work_line,
-    work_rail,
+    LiveCalls, LiveMark, RowGap, Setup, SummaryTitle, UserRun, Waiting, WaitingAs,
+    approval_answers, approval_card, call_diff_card, chat_background_line, chat_compaction,
+    chat_composer_card, chat_deck_row, chat_dock, chat_failed_start, chat_field, chat_from_line,
+    chat_icon_action, chat_live_card, chat_live_line, chat_measure, chat_meter, chat_mini_deck,
+    chat_notice, chat_queue_tray, chat_row, chat_rows, chat_set_aside, chat_stash_drawer,
+    chat_stash_row, chat_stash_shoulder, chat_summary_field, chat_turn_deck, chat_turn_summary,
+    chat_went_back, folded_body, minimap_preview, minimap_tick, person_said, spaced_row,
+    thought_row, thought_said, within_work, work_line, work_rail,
 };
 use crate::colors::scheme_for;
 use crate::glyph;
@@ -619,34 +619,63 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         let flights = (0..3).map(|i| format!("{key}.{i}")).collect();
         chat_mini_deck(key, flights, turns, open, &t)
     };
+    let summary = rune::TextEdit::new(match s.long {
+        true => format!("{LONG_SUBJECT}. {LONG_SUBJECT}. {LONG_SUBJECT}."),
+        false => "The parser reads the last token now, but the benchmark went from 30 ms to 42 ms."
+            .to_owned(),
+    });
     let going_back = col()
         .key("chat.going_back")
         .child(spaced_row(
             chat_deck_row(
                 deck,
-                Some(control(
+                vec![control(
                     "chat.deck.cancel",
                     "Cancel",
                     crate::glyph::TIMES.into(),
+                )],
+                Some(chat_turn_summary(
+                    "chat.summary",
+                    SummaryTitle::Rests("Summary for Claude Code".to_owned()),
+                    Some(control(
+                        "chat.summary.remove",
+                        "Remove the summary",
+                        crate::glyph::TIMES.into(),
+                    )),
+                    Some(chat_summary_field(&summary, &t).key("chat.summary.words")),
+                    false,
+                    &t,
                 )),
+            ),
+            RowGap::Large,
+        ))
+        .child(spaced_row(
+            chat_turn_summary(
+                "chat.summary.coming",
+                SummaryTitle::Runs("Claude Code writes a summary…".to_owned()),
+                None,
+                None,
+                false,
+                &t,
             ),
             RowGap::Large,
         ))
         .child(spaced_row(
             chat_went_back(
                 mini("chat.aside", false, if s.long { 128 } else { 3 }),
-                Some(control(
+                vec![control(
                     "chat.bring_back",
                     "Bring back",
                     (&crate::icon::SWAP).into(),
-                )),
+                )],
                 &t,
             )
             .key("chat.went_back"),
             RowGap::Large,
         ))
         .child(spaced_row(
-            chat_went_back(mini("chat.aside.open", true, 3), None, &t).key("chat.went_back.final"),
+            chat_went_back(mini("chat.aside.open", true, 3), Vec::new(), &t)
+                .key("chat.went_back.final"),
             RowGap::Large,
         ))
         .child(chat_set_aside(

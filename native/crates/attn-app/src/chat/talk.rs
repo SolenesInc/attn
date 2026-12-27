@@ -24,7 +24,8 @@ use rune_kit::{Placement, ScrollBar};
 use serde_json::Value;
 
 use super::composer_md::Chip;
-use super::go_back::{self, Point, Staged};
+use super::go_back::{self, Point, Sent, Staged};
+use super::summary::Summary;
 use super::{Tile, Tiles, composer_md, files};
 use crate::State;
 use crate::draft_keeping::Kept;
@@ -95,6 +96,8 @@ pub(super) struct Message {
     after_turn: bool,
     /// The message this one replaces.
     back_to: Option<Point>,
+    /// What the agent gets of the messages that leave with it.
+    pub(super) summary: Option<String>,
 }
 
 pub(crate) struct Talk {
@@ -118,7 +121,7 @@ pub(crate) struct Talk {
     caret_after_typing: Option<usize>,
     pub(super) staged: Option<Staged>,
     /// The point of a message on its way, until the chat no longer has what it takes out.
-    pub(super) sent_back: Option<Point>,
+    pub(super) sent_back: Option<Sent>,
     pub(super) escaped_at: Option<i64>,
     pub(super) keeping: crate::draft_keeping::Keeping,
 }
@@ -653,10 +656,19 @@ fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
         return;
     }
     let talk = talk_of(state, session);
+    let summary = talk
+        .staged
+        .as_ref()
+        .and_then(|staged| staged.summary.as_ref());
+    if summary.is_some_and(Summary::is_coming) {
+        return;
+    }
+    let summary = summary.and_then(Summary::said);
     let back_to = talk.staged_point().cloned();
     let mut message = Message {
         after_turn: after_turn && back_to.is_none(),
         back_to: back_to.clone(),
+        summary: summary.clone(),
         ..talk.composed()
     };
     if message.says_nothing() {
@@ -674,7 +686,7 @@ fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
     if arrived && !words.is_empty() {
         record_history(talk, &words);
     }
-    talk.sent_back = talk.take_point();
+    talk.sent_back = talk.take_point().map(|point| Sent { point, summary });
     if back_to.is_none() {
         talk.forget_typing();
         talk.draft.clear();
@@ -950,7 +962,8 @@ fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
         text: message.text,
         pictures: (!pictures.is_empty()).then_some(pictures),
         after_turn: message.after_turn.then_some(true),
-        back_to: message.back_to.map(|point| point.entry()),
+        back_to: message.back_to.as_ref().map(Point::entry),
+        note: message.summary,
         ..ChatSendMessage::new()
     };
     if message.back_to.is_some() {
@@ -1107,7 +1120,9 @@ fn give_back_stopped(state: &mut State, session: &str, tx: &mut Tx) {
         talk.went_back.retain(|sent| *sent != taken.request);
         if taken.stayed.is_some() {
             if let Some(message) = taken.messages.first_mut() {
-                message.back_to = talk.sent_back.take();
+                let sent = talk.sent_back.take();
+                (message.back_to, message.summary) =
+                    sent.map_or((None, None), |sent| (Some(sent.point), sent.summary));
             }
             stayed = taken.stayed;
         }
@@ -2494,7 +2509,21 @@ fn composer_actions(
             .description(hint)
             .on_press(move |state: &mut State, tx: &mut Tx| run(state, &session, tx))
     };
-    if talk.staged.is_some() {
+    if let Some(staged) = &talk.staged {
+        if staged.summary.as_ref().is_some_and(Summary::is_coming) {
+            let send = act(
+                &icon::GO_BACK,
+                "Go back and send",
+                "send",
+                "Return".to_owned(),
+                ActionTone::Muted,
+                |_, _, _| {},
+            );
+            return vec![
+                send.disabled(true)
+                    .help("Send once the summary is written, or remove it"),
+            ];
+        }
         let (hint, stops) = match working(chat) {
             true => ("Go back and send. Stops the work that runs now", true),
             false => ("Go back and send", false),
