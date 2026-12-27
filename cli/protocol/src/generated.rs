@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "08b1b4d4384e";
+pub const PROTOCOL_VERSION: &str = "95b9faea78dc";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -16838,13 +16838,11 @@ read_object!(ModuleCommandRunResult requires [0, 1, 2, 5] reads [0 "command" com
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleData {
     pub allow: Vec<ModuleCaller>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub r#in: Option<ModuleDataIn>,
     pub name: String,
     pub saved: bool,
 }
 
-read_object!(ModuleData requires [0, 2, 3] reads [0 "allow" allow many, 1 "in" r#in plain, 2 "name" name required, 3 "saved" saved required]);
+read_object!(ModuleData requires [0, 1, 2] reads [0 "allow" allow many, 1 "name" name required, 2 "saved" saved required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleDataChange {
     pub path: Vec<String>,
@@ -16888,7 +16886,6 @@ impl ModuleDataChangedEvent {
         Self::default()
     }
 }
-pub type ModuleDataIn = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleDataResult {
     pub module: String,
@@ -17071,7 +17068,6 @@ pub struct ModuleLoaded {
     pub commands: Vec<ModulePersonCommand>,
     pub data: BTreeMap<String, serde_json::Value>,
     pub files: BTreeMap<String, String>,
-    pub local_data: Vec<ModuleLocalData>,
     pub module: String,
     pub programs: Vec<ModuleScreenProgram>,
     pub screens: Vec<ModuleScreen>,
@@ -17079,14 +17075,7 @@ pub struct ModuleLoaded {
     pub version: i64,
 }
 
-read_object!(ModuleLoaded requires [1, 2, 3, 4, 5, 6, 7, 8, 9] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "data" data null_as_default, 3 "files" files many, 4 "local_data" local_data many, 5 "module" module required, 6 "programs" programs many, 7 "screens" screens many, 8 "title" title required, 9 "version" version required]);
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct ModuleLocalData {
-    pub r#in: ModuleDataIn,
-    pub name: String,
-}
-
-read_object!(ModuleLocalData requires [0, 1] reads [0 "in" r#in required, 1 "name" name required]);
+read_object!(ModuleLoaded requires [1, 2, 3, 4, 5, 6, 7, 8] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "data" data null_as_default, 3 "files" files many, 4 "module" module required, 5 "programs" programs many, 6 "screens" screens many, 7 "title" title required, 8 "version" version required]);
 pub type ModuleMakerKind = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleOpenResult {
@@ -17432,14 +17421,13 @@ pub struct ModuleSource {
     pub built_in: Option<bool>,
     pub commands: Vec<ModulePersonCommand>,
     pub files: BTreeMap<String, String>,
-    pub local_data: Vec<ModuleLocalData>,
     pub module: String,
     pub screens: Vec<ModuleScreen>,
     pub title: String,
     pub version: i64,
 }
 
-read_object!(ModuleSource requires [1, 2, 3, 4, 5, 6, 7] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "files" files many, 3 "local_data" local_data many, 4 "module" module required, 5 "screens" screens many, 6 "title" title required, 7 "version" version required]);
+read_object!(ModuleSource requires [1, 2, 3, 4, 5, 6] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "files" files many, 3 "module" module required, 4 "screens" screens many, 5 "title" title required, 6 "version" version required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct ModuleSourceEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -17447,7 +17435,6 @@ pub struct ModuleSourceEvent {
     pub commands: Vec<ModulePersonCommand>,
     pub event: String,
     pub files: BTreeMap<String, String>,
-    pub local_data: Vec<ModuleLocalData>,
     pub module: String,
     pub profile_id: String,
     pub screens: Vec<ModuleScreen>,
@@ -17462,7 +17449,6 @@ impl Default for ModuleSourceEvent {
             commands: Default::default(),
             event: "module_source".to_string(),
             files: Default::default(),
-            local_data: Default::default(),
             module: Default::default(),
             profile_id: Default::default(),
             screens: Default::default(),
@@ -17472,7 +17458,7 @@ impl Default for ModuleSourceEvent {
     }
 }
 
-read_object!(ModuleSourceEvent requires [1, 2, 3, 4, 5, 6, 7, 8, 9] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "event" event required, 3 "files" files many, 4 "local_data" local_data many, 5 "module" module required, 6 "profile_id" profile_id required, 7 "screens" screens many, 8 "title" title required, 9 "version" version required]);
+read_object!(ModuleSourceEvent requires [1, 2, 3, 4, 5, 6, 7, 8] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "event" event required, 3 "files" files many, 4 "module" module required, 5 "profile_id" profile_id required, 6 "screens" screens many, 7 "title" title required, 8 "version" version required]);
 
 impl ModuleSourceEvent {
     #[must_use]

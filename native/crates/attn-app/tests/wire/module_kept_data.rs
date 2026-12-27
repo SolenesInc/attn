@@ -34,7 +34,6 @@ pub(super) fn every_module_of(
                 built_in: module.built_in,
                 data: serde_json::from_value(data).unwrap_or_default(),
                 files: module.files,
-                local_data: module.local_data,
                 module: module.module,
                 programs: Vec::new(),
                 screens: module.screens,
@@ -207,7 +206,7 @@ fn a_reconnect_keeps_an_unchanged_module_s_screen_restarts_a_changed_one_and_dro
     assert_eq!(
         said(&world, "moved").as_deref(),
         Some("pressed 0 home a"),
-        "a changed module's screen starts again, over what the app keeps"
+        "a changed module's screen starts again, over the home's data"
     );
     assert_eq!(said(&world, "gone"), None);
     assert!(
@@ -225,69 +224,8 @@ fn a_reconnect_keeps_an_unchanged_module_s_screen_restarts_a_changed_one_and_dro
     world.settle();
     assert_eq!(
         said(&world, "gone").as_deref(),
-        Some("pressed 0 home a window - machine kept"),
-        "a module that comes back starts with no window data"
-    );
-}
-
-#[test]
-fn what_screens_keep_on_the_machine_is_there_when_the_app_opens_again_and_in_no_other_profile() {
-    let dir = tempfile::tempdir().unwrap();
-    let prefs = dir.path().join("prefs.json");
-    let mut world = tiled(&["same"], &prefs);
-    world
-        .daemon
-        .emit(every_module(vec![pressed_module("same", 1)]));
-    world.settle();
-    press_in(&mut world, "same");
-    assert!(
-        world.daemon.sent_of("change_module_data").is_empty(),
-        "the home was asked to keep it"
-    );
-    drop(world);
-
-    let mut world = tiled(&["same"], &prefs);
-    world
-        .daemon
-        .emit(every_module(vec![pressed_module("same", 1)]));
-    world.settle();
-    assert_eq!(
-        said(&world, "same").as_deref(),
-        Some("pressed 0 home - window - machine kept"),
-        "after the app opened again"
-    );
-
-    press_in(&mut world, "same");
-    let mut elsewhere = one_desktop(vec![session("a1", "working")])
-        .desktops
-        .expect("desktops")
-        .remove(0);
-    elsewhere.id = "d-personal".into();
-    elsewhere.profile_id = "personal".into();
-    elsewhere.tree_json = json!({"type": "tile", "tile_id": "tile-same", "tile_kind": "module",
-        "tile_params": json!({"module": "same", "screen": "panel"}).to_string()})
-    .to_string();
-    world.daemon.emit(ProfileArrangementChangedMessage {
-        profile: Profile {
-            id: "personal".into(),
-            name: "Personal".into(),
-            current_desktop_id: "d-personal".into(),
-            ..Profile::default()
-        },
-        desktops: vec![elsewhere],
-        ..ProfileArrangementChangedMessage::new()
-    });
-    world.settle();
-    let mut there = pressed_module("same", 1);
-    there.profile_id = "personal".into();
-    world
-        .daemon
-        .emit(every_module_of("personal", [(there, Value::Null)]));
-    world.settle();
-    assert_eq!(
-        said(&world, "same").as_deref(),
-        Some("pressed 0 home -"),
-        "in another profile"
+        Some("pressed 0 home a"),
+        "a module that comes back starts its screen again"
     );
 }
 

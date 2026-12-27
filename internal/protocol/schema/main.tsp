@@ -5176,20 +5176,10 @@ model ModuleScreenShown {
   warnings: string[]; // Each distinct warning its script logged in a window that shows it, such as a prop or a colour the screen was drawn without
 }
 
-// Where a data name lives when module.toml keeps it off the home. window: in the app's window, gone when the window closes
-// or shows another profile; machine: the same, and saved on the app's machine for the profile.
-enum ModuleDataIn { window, machine }
-
 model ModuleData {
   name: string;
-  in?: ModuleDataIn; // Absent for data that lives at the home
   saved: boolean; // Saved to files and read back when the home restarts
-  allow: ModuleCaller[]; // The callers that may write it from the command line or a screen; empty for data off the home
-}
-
-model ModuleLocalData {
-  name: string;
-  in: ModuleDataIn;
+  allow: ModuleCaller[]; // The callers that may write it from the command line or a screen
 }
 
 // When a module's program runs. shown goes with every: runs start only while a tile or the sidebar shows a screen of the
@@ -5223,7 +5213,6 @@ model ModuleSource {
   built_in?: boolean; // true only when this module runs attn's shipped built-in, unchanged
   files: Record<string>; // module.toml and the scripts, by path in the module's folder
   screens: ModuleScreen[]; // The screens module.toml declares, so an app draws them without reading TOML
-  local_data: ModuleLocalData[]; // The data names the app keeps itself; the home holds every other name
   commands: ModulePersonCommand[]; // The commands the app offers in the palette and for a key: each has a title, is run by a program, allows the person and needs no arguments
 }
 

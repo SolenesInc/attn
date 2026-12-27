@@ -275,6 +275,9 @@ func (c *oldPhoneConversation) awaitOutput(terminal string) {
 	})
 }
 
+// noLongerSent holds the optional fields a recording has and a home stopped sending.
+var noLongerSent = map[string]bool{"module_changed.source.local_data": true}
+
 var frozenExactly = map[string]bool{"event": true, "cmd": true, "request_id": true, "api": true, "delivered": true}
 
 // shapeMismatch names where got breaks what a phone that read want relies on. New fields never break it.
@@ -291,6 +294,9 @@ func (c *oldPhoneConversation) shapeMismatch(path string, want, got any) string 
 		}
 		for field, value := range want {
 			present, ok := object[field]
+			if !ok && noLongerSent[path+"."+field] {
+				continue
+			}
 			if !ok {
 				return fmt.Sprintf("%s.%s is missing", path, field)
 			}
