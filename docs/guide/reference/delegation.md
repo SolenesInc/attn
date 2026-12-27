@@ -275,9 +275,8 @@ as the markdown the agent wrote, with its id and the agent that asked.
 
 One question of an ask is active: its number takes the accent colour, and only
 its choices show their numbers. The keys 1–9 pick the choice with that number, and
-the number after the last choice puts the cursor in **Other**. When you pick
-the answer of a one-choice question, the next question with no pick becomes
-active. The Up and Down arrows move through the active question's controls in
+the number after the last choice puts the cursor in **Other**. A pick leaves
+its question active and the ask where it is. The Up and Down arrows move through the active question's controls in
 the order they show: its choices, **Add a condition** or its field, and
 **Other**. In a file question and in the note they move through each file's
 remove button and **Attach file**. Space picks the choice you are on. In a text field the arrows

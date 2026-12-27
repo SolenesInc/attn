@@ -1819,11 +1819,8 @@ fn choice_list(
             );
         }
         El::from(
-            shown.build((i, n), t, move |state: &mut State, tx: &mut Tx| {
-                match picked_at.in_panel() {
-                    true => super::pick(state, &picked_at.ask, &q, kind, &label, tx),
-                    false => super::choose(state, &picked_at.ask, &q, kind, &label),
-                }
+            shown.build((i, n), t, move |state: &mut State, _: &mut Tx| {
+                super::choose(state, &picked_at.ask, &q, kind, &label)
             }),
         )
     });

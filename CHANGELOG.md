@@ -14,6 +14,11 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   copied: the module's program runs on the outpost, next to the file. Needs
   **Modules** and **Tile calls and file openers** in Settings → Experimental.
 
+### Changed
+- **An ask stays where you are when you pick an answer.** Picking a choice no
+  longer scrolls to the next question's choices, past its text and pictures.
+  Tab still moves on to the next question.
+
 ### Fixed
 - **Letters such as å show right on a Mac with fish or bash.** Attn's terminals
   and agents had no `LANG` there, so `ls` showed `??` and `less` showed codes

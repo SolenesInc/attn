@@ -650,41 +650,8 @@ pub(crate) fn number(state: &mut State, n: usize, tx: &mut Tx) -> bool {
     let Some(choice) = question.choices.get(n - 1) else {
         return false;
     };
-    activate(state, &ask.id, Stop::Question(key.clone()));
-    pick(state, &ask.id, &key, kind, &choice.label, tx);
+    choose(state, &ask.id, &key, kind, &choice.label);
     true
-}
-
-pub(crate) fn pick(
-    state: &mut State,
-    ask: &str,
-    question: &str,
-    kind: Kind,
-    label: &str,
-    tx: &mut Tx,
-) {
-    choose(state, ask, question, kind, label);
-    if kind != Kind::One {
-        return;
-    }
-    let Some(found) = state.facts.asks.iter().find(|a| a.id == ask).cloned() else {
-        return;
-    };
-    let draft = state.window.asks.drafts.get(ask);
-    let active_set = active_questions(&found, AnswerSource::Draft(draft));
-    let unpicked = |q: &&&AskQuestion| {
-        active_set.contains(q.key.as_str()) && Kind::of(q).chooses() && !chosen(draft, q)
-    };
-    let all: Vec<&AskQuestion> = questions(&found).collect();
-    let at = all.iter().position(|q| q.key == question).unwrap_or(0);
-    let next = all[at + 1..]
-        .iter()
-        .chain(&all[..at])
-        .find(unpicked)
-        .map(|q| Stop::Question(q.key.clone()));
-    if let Some(next) = next {
-        enter(state, &found, next, tx);
-    }
 }
 
 pub(crate) fn note_open(state: &State, ask: &Ask) -> bool {
@@ -1622,6 +1589,7 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) {
 }
 
 fn choose(state: &mut State, ask: &str, question: &str, kind: Kind, label: &str) {
+    activate(state, ask, Stop::Question(question.to_owned()));
     state.draft(ask).sends_after_upload = None;
     let answer = state.answer(ask, question);
     match kind {

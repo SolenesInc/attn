@@ -2283,7 +2283,13 @@ fn number_keys_pick_in_the_active_question_and_tab_moves_it_to_the_written_field
 
     letter(&mut world, "1");
     assert!(checked(&world, "asks.q.q1.choice.0"), "1 picks eu");
-    assert_eq!(active(&world), ["q2"], "a one-choice pick moves on");
+    assert_eq!(active(&world), ["q1"], "a pick keeps the question");
+    assert_eq!(focused(&world).as_deref(), Some("asks.q.q1.choice.0"));
+
+    plain(&mut world, Key::Tab);
+    assert_eq!(focused(&world).as_deref(), Some("asks.q.q1.condition"));
+    plain(&mut world, Key::Tab);
+    assert_eq!(active(&world), ["q2"]);
     assert_eq!(focused(&world).as_deref(), Some("asks.q.q2.choice.0"));
     assert_eq!(rows_before, room(&mut world), "the keycaps keep their room");
 
@@ -2325,6 +2331,44 @@ fn number_keys_pick_in_the_active_question_and_tab_moves_it_to_the_written_field
                 {"key": "q3", "picked": [], "text": "12 May"},
             ],
         })]
+    );
+}
+
+#[test]
+fn picking_an_answer_leaves_the_ask_where_the_person_reads_it() {
+    let context = "The cache warms from the primary before it takes traffic.\n\n".repeat(40);
+    let mut second = question("q2", "one", "Which cache?", &["Redis", "Valkey"]);
+    second.question.as_mut().unwrap().context = Some(context);
+    let plan = ask(
+        "a-far",
+        "api",
+        "Far apart",
+        28,
+        vec![
+            question("q1", "one", "Which region?", &["eu", "us"]),
+            second,
+        ],
+    );
+    let mut world = start(vec![plan], vec![api_working()]);
+    open_sheet(&mut world);
+    let before = world.rect("asks.q.q1");
+
+    letter(&mut world, " ");
+    assert!(checked(&world, "asks.q.q1.choice.0"), "space picks eu");
+    letter(&mut world, "2");
+    assert!(checked(&world, "asks.q.q1.choice.1"), "2 picks in q1 again");
+    assert_eq!(world.rect("asks.q.q1")[1], before[1], "space scrolls");
+
+    click(&mut world, "asks.q.q1.choice.1");
+    assert!(checked(&world, "asks.q.q1.choice.1"));
+    assert_eq!(world.rect("asks.q.q1")[1], before[1], "a press scrolls");
+
+    letter(&mut world, "1");
+    assert!(checked(&world, "asks.q.q1.choice.0"), "1 picks in q1 again");
+    assert_eq!(
+        world.rect("asks.q.q1")[1],
+        before[1],
+        "a number key scrolls"
     );
 }
 
@@ -2763,7 +2807,7 @@ fn down_reaches_every_choice_of_a_long_question_then_its_condition_and_other_and
 fn the_arrows_stay_in_a_written_answer_and_walk_the_note_s_controls() {
     let mut world = start(vec![release_plan()], vec![api_working()]);
     open_sheet(&mut world);
-    letter(&mut world, "1");
+    plain(&mut world, Key::Tab);
     plain(&mut world, Key::Tab);
     assert_eq!(focused(&world).as_deref(), Some("asks.q.q3.text.field"));
     plain(&mut world, Key::Down);
@@ -3364,7 +3408,6 @@ fn conditional_questions_reveal_in_order_preserve_drafts_omit_hidden_on_send_and
     assert!(!has(&world, "asks.q.workers"));
     assert_eq!(prompt_number(&world, "env"), "2");
     assert_eq!(prompt_number(&world, "notes"), "3");
-    assert_eq!(focused(&world).as_deref(), Some("asks.q.env.choice.0"));
 
     click(&mut world, "asks.q.env.choice.1");
     assert!(has(&world, "asks.q.workers"));

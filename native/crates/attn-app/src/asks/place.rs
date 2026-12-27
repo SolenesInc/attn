@@ -14,7 +14,7 @@ use attn_ui::system::LongText;
 use rune::{ClipboardContent, El, Key, KeyEvent, TextEdit, Tx};
 
 use super::inline::Line;
-use super::{Draft, Kind, Stop, view};
+use super::{Draft, Kind, view};
 use crate::State;
 use crate::files::place::From;
 use crate::uploads::Attaching;
@@ -278,6 +278,5 @@ pub(super) fn answer_with(state: &mut State, ask: &str, question: &str, label: &
         return;
     }
     super::choose(state, ask, question, Kind::One, label);
-    super::activate(state, ask, Stop::Question(question.to_owned()));
     super::send_shown(state, ask, tx);
 }
