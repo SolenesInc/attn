@@ -1,2 +1,2 @@
 # attn-chat: attn's chat options through startup(); its scenarios exercise rows other families own.
-# <row or glob>  <status>  <Go identifier | reason>
+# <row or glob>  <status>  <reason>

@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/victorarias/attn/internal/claudesdk"
 	"github.com/victorarias/attn/internal/download"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/claude"
@@ -100,9 +99,9 @@ var ClaudeCode = Definition{
 	Models:          true,
 	Efforts:         EffortsInDiscovery,
 	Modes: map[protocol.ChatPermissionMode]string{
-		protocol.ChatPermissionModeAcceptEdits: string(claudesdk.PermissionModeAcceptEdits),
-		protocol.ChatPermissionModeAuto:        string(claudesdk.PermissionModeAuto),
-		protocol.ChatPermissionModeYolo:        string(claudesdk.PermissionModeBypassPermissions),
+		protocol.ChatPermissionModeAcceptEdits: "acceptEdits",
+		protocol.ChatPermissionModeAuto:        "auto",
+		protocol.ChatPermissionModeYolo:        "bypassPermissions",
 	},
 	AutoCompact: func(_ string, window int64, _ func(*setting.Setting) string) int64 {
 		return window - claudeCompactReserve

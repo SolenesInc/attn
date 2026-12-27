@@ -366,3 +366,27 @@ func keyPaths(t *testing.T, line json.RawMessage) []string {
 	walk("", v)
 	return paths
 }
+
+// TestEveryPortedWireRowIsExercised: a ported row that a recording can show is shown by a recording in force, so
+// some replay proves it.
+func TestEveryPortedWireRowIsExercised(t *testing.T) {
+	m, err := corpus.Manifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := corpus.ClassificationFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	exercised := map[string]bool{}
+	for _, e := range corpus.InForce(t) {
+		for _, id := range m.Exercised(e.Scenario, *e.Recording) {
+			exercised[id] = true
+		}
+	}
+	for id, l := range sdkparity.Classify(m, files).Rows {
+		if l.Status == sdkparity.Ported && sdkparity.Exercisable(id) && !exercised[id] {
+			t.Errorf("%s:%d: %s is ported, but no scenario in force exercises it", l.Family, l.Line, id)
+		}
+	}
+}

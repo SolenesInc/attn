@@ -3,14 +3,10 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -103,31 +99,23 @@ func TestABumpKeepsARecordingOnlyWhileItsNormalizedChannelsAreUnchanged(t *testi
 
 func TestABumpMovesThePortsConstantsWithThePin(t *testing.T) {
 	want := pin{SDK: "0.3.400", CLI: "2.1.400", Floor: "2.1.390"}
-	declared := map[string]func(*testing.T, []byte) pin{
-		"internal/claudesdk/version.go":                 declaredPin,
-		"rust/attn-claude-sdk/src/claudesdk/version.rs": declaredRustPin,
+	src, err := os.ReadFile(filepath.Join(repoRoot(), filepath.FromSlash(portVersion)))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, constants := range portVersions {
-		t.Run(constants.file, func(t *testing.T) {
-			src, err := os.ReadFile(filepath.Join(repoRoot(), filepath.FromSlash(constants.file)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			out, err := constants.moveTo(src, want)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := declared[constants.file](t, out); got != want {
-				t.Fatalf("it declares %+v after the bump, want %+v", got, want)
-			}
-			if _, err := constants.moveTo([]byte("a file without the constants\n"), want); err == nil {
-				t.Fatal("a file without the pin's constants was rewritten without an error")
-			}
-		})
+	out, err := movePortTo(src, want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := declaredPin(t, out); got != want {
+		t.Fatalf("it declares %+v after the bump, want %+v", got, want)
+	}
+	if _, err := movePortTo([]byte("a file without the constants\n"), want); err == nil {
+		t.Fatal("a file without the pin's constants was rewritten without an error")
 	}
 }
 
-func declaredRustPin(t *testing.T, src []byte) pin {
+func declaredPin(t *testing.T, src []byte) pin {
 	t.Helper()
 	values := map[string]string{}
 	for line := range strings.Lines(string(src)) {
@@ -178,46 +166,4 @@ func equalTrees(a, b map[string][]byte) bool {
 		}
 	}
 	return true
-}
-
-func declaredPin(t *testing.T, src []byte) pin {
-	t.Helper()
-	file, err := parser.ParseFile(token.NewFileSet(), "version.go", src, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var p pin
-	text := func(e ast.Expr) string {
-		lit, ok := e.(*ast.BasicLit)
-		if !ok {
-			t.Fatalf("%T is not a string literal", e)
-		}
-		s, err := strconv.Unquote(lit.Value)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return s
-	}
-	ast.Inspect(file, func(n ast.Node) bool {
-		spec, ok := n.(*ast.ValueSpec)
-		if !ok || len(spec.Values) != 1 {
-			return true
-		}
-		switch spec.Names[0].Name {
-		case "Floor":
-			p.Floor = text(spec.Values[0])
-		case "Pinned":
-			for _, elt := range spec.Values[0].(*ast.CompositeLit).Elts {
-				kv := elt.(*ast.KeyValueExpr)
-				switch kv.Key.(*ast.Ident).Name {
-				case "SDK":
-					p.SDK = text(kv.Value)
-				case "CLI":
-					p.CLI = text(kv.Value)
-				}
-			}
-		}
-		return true
-	})
-	return p
 }

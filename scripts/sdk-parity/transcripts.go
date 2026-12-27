@@ -24,6 +24,7 @@ type transcriptRun struct {
 	Cases []placedTranscript `json:"cases"`
 	paths []string
 	want  []*sdkparity.TranscriptCase
+	port  string
 }
 
 type placedTranscript struct {
@@ -64,6 +65,10 @@ func transcriptsCommand(paths []string) error {
 			return err
 		}
 	}
+	port, err := buildPortExample("transcript_call")
+	if err != nil {
+		return err
+	}
 	batch := filepath.Join(runsDir(), "transcripts-"+time.Now().Format("20060102-150405"))
 	runs, err := groupTranscripts(paths)
 	if err != nil {
@@ -71,7 +76,7 @@ func transcriptsCommand(paths []string) error {
 	}
 	differ := 0
 	for i, run := range runs {
-		run.SDK = filepath.Join(versionDir, "sdk", "sdk.mjs")
+		run.SDK, run.port = filepath.Join(versionDir, "sdk", "sdk.mjs"), port
 		n, err := run.record(filepath.Join(batch, strconv.Itoa(i)))
 		if err != nil {
 			return err
@@ -164,7 +169,7 @@ func (run *transcriptRun) record(dir string) (differ int, err error) {
 		if err := os.MkdirAll(portRoot, 0o755); err != nil {
 			return 0, err
 		}
-		got, err := portdriver.Transcript(*c, portRoot)
+		got, err := portdriver.Transcript(run.port, *c, portRoot)
 		if err != nil {
 			return 0, fmt.Errorf("%s: %w", run.paths[i], err)
 		}

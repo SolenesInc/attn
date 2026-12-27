@@ -1,5 +1,5 @@
-//! The Rust side of an SDK parity run, as `sdk-parity port-driver` is Go's: it reads the run.json the node driver
-//! reads, drives the Rust port through the scenario against the run's claude, and writes the same channel files.
+//! The port's side of an SDK parity run: it reads the run.json the node driver reads, drives the port through the
+//! scenario against the run's claude, and writes the same channel files.
 
 #![allow(clippy::disallowed_methods)]
 

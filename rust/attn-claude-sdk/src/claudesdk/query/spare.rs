@@ -87,7 +87,7 @@ impl std::fmt::Display for SpareError {
 
 impl std::error::Error for SpareError {}
 
-/// Closes the query when the future that was starting it is dropped, which Go's caller cannot do.
+/// Closes the query when the future that was starting it is dropped.
 pub(super) struct CloseOnDrop(pub(super) Option<Query>);
 
 impl CloseOnDrop {
@@ -122,7 +122,7 @@ pub struct Spare {
 }
 
 /// Starts a spare as the SDK's prewarm() does and returns once the CLI answered initialize, or once a CLI that did not
-/// has exited, which Go does not wait for. Cancelling ctx aborts it, before or after its claim.
+/// has exited. Cancelling ctx aborts it, before or after its claim.
 pub async fn prewarm(life: &Lifetime, ctx: &CancelCtx, p: PrewarmParams) -> Result<Spare, Error> {
     let (initialized, initialize_answer) = oneshot::channel();
     let (claimed, claim_answer) = oneshot::channel::<Resolve>();

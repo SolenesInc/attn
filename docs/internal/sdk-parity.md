@@ -1,15 +1,14 @@
 # SDK parity
 
-attn drives Claude Code through a port of the contract the TypeScript Agent SDK keeps with the CLI. Parity tests measure the port against the genuine SDK: a scenario says what a caller does, the reference (the SDK at the pin, run by `scripts/sdk-parity/node/driver.mjs`) records what happened on every channel, and `internal/sdkparity` compares another run with that recording. attn has a Rust port, which every build carries, and a Go port, which no build carries; [The ports](#the-ports) says which one each check judges.
+attn drives Claude Code through a port of the contract the TypeScript Agent SDK keeps with the CLI. Parity tests measure the port against the genuine SDK: a scenario says what a caller does, the reference (the SDK at the pin, run by `scripts/sdk-parity/node/driver.mjs`) records what happened on every channel, and `internal/sdkparity` compares another run with that recording. The port is `rust/attn-claude-sdk`; [The port](#the-port) says what judges it.
 
 | Part | Home |
 | --- | --- |
 | Vocabulary, recording format, normalizer, diff, manifest, classification | `internal/sdkparity` |
 | Scenarios, recordings, attn additions' fixtures, pin, deviations, manifest, classification files | `internal/sdkparity/corpus/` |
 | Fetch, tap, orchestrator, record, fixture, compare, manifest, status | `scripts/sdk-parity` |
-| Mutants of the Go port and its unreached branches, with their notes | `scripts/sdk-parity/mutate.go`, `corpus/gaps.txt` |
 | Reference driver | `scripts/sdk-parity/node/driver.mjs` |
-| Rust port's driver | `rust/attn-claude-sdk/examples/port_driver` |
+| Port's drivers | `rust/attn-claude-sdk/examples/port_driver`, `transcript_call` |
 | Options sweep: generators, runner, its stand-in CLI, the reader of the literals `Options` can carry | `scripts/sdk-parity/sweep*.go`, `scripts/sdk-parity/node/sweep.mjs`, `scripts/sdk-parity/node/options-literals.mjs`, `corpus/sweep.jsonl` |
 | Transcript functions: runner, their driver, cases | `scripts/sdk-parity/transcripts.go`, `scripts/sdk-parity/node/transcripts.mjs`, `corpus/transcripts/` |
 | Declaration reader | `scripts/sdk-parity/node/dts.mjs` |
@@ -40,10 +39,9 @@ The claim does not cover:
 
 | Tier | The CLI side | Channels compared | Runs |
 | --- | --- | --- | --- |
-| Kernel replay | the contract core stepped over a recording; signals, the `stderr` callback, the spawn hook's calls and what a method call returns are the driver's, so both sides leave them out, but for the order in which the calls settle and the error of a call that rejects before the query's error | argv, env, stdin, lifecycle, stderr, yielded, callbacks, calls, errors | CI, `land` |
-| Process replay | the player or the scripted CLI, in process and as executables the query driver starts through `os/exec` | as kernel replay, without the spawn hook's calls, whose input is the host's command line and environment, which only a live run shares with the reference, and with what each call returned, in the order the calls were made; in process, on the bubble's clock, also a `timing` scenario's lifecycle delays, each within `sdkparity.TimingSlack` (100 ms) of the recording's | CI, `land` |
+| Process replay | the player or the scripted CLI, as executables the port starts | argv, env, stdin, lifecycle, stderr, yielded, callbacks, calls, errors. The spawn hook's calls are left out: their input is the host's command line and environment, which only a live run shares with the reference | CI |
 | Chat replay | the player under a real harness host, behind attn's chat on a real chat log, run whole and restarted after every line it writes | argv, env against the environment attn gives the chat, stdin with attn's catch-up text in place of the scenario's, lifecycle | CI, `land` |
-| Live | the real CLI through the tap, the fake API behind it, once with the reference and once with the Rust port | every channel | `sdk-parity live`, each family flip, each bump |
+| Live | the real CLI through the tap, the fake API behind it, once with the reference and once with the port | every channel | `sdk-parity live`, each family flip, each bump |
 | Nightly matrix | as live, on the pinned, newest, floor and one rotating CLI | every channel | GitHub, nightly |
 | Accounts | the real CLI against Anthropic's API, with a short-lived token | argv, env, stdin, calls, the kinds of yielded messages each thread holds | GitHub, started by hand for each bump and on demand (D19) |
 
@@ -90,7 +88,7 @@ A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family.
 
 | Key | Holds |
 | --- | --- |
-| `tags` | `live` (also runs in the accounts tier), `timing` (lifecycle times compared), `slow` (replays in process only, `record` runs its ten runs concurrently, and the matrix runs it beside every other scenario) |
+| `tags` | `live` (also runs in the accounts tier), `timing` (lifecycle times compared), `slow` (waits on real timers for minutes, so the process replay skips it; `record` runs its ten runs concurrently, and the matrix runs it beside every other scenario) |
 | `changelog` | the changelog entries the scenario shows, such as `0.3.346#9`; each `changelog:` row counts as exercised |
 | `files` | files written under the run root before the first query; each path starts with `work/` |
 | `queries` | one entry per `query()`, `startup()` or `prewarm()`, run in order |
@@ -159,7 +157,7 @@ A `cli` script is a list of steps, each with one action. After the last step the
 | --- | --- |
 | `{"expect": "<type>[/<subtype>]"}` | reads one stdin line; a line of another kind, or stdin ending first, ends the CLI with exit 1. A kind without a subtype matches every subtype. The subtype of a control request or response is its `request.subtype` or `response.subtype` |
 | `{"expect": "stdin_end"}` | waits for stdin to end; a line first ends the CLI with exit 1. Nothing reads stdin after it |
-| `{"sleep": <ms>}` | waits that many milliseconds, on the bubble's clock in process, keeping what stdin and signals bring meanwhile for the steps after it |
+| `{"sleep": <ms>}` | waits that many milliseconds, on the bubble's clock in the stand-ins' own tests, keeping what stdin and signals bring meanwhile for the steps after it |
 | `{"answer": <control_response>}` | writes the frame as the answer to the last control request read, with that request's `request_id` |
 | `{"emit": <frame>}`, `{"emit_raw": "text"}` | writes a frame, or a line as given; the process log records a line that is JSON as a frame, as the tap does. `emit_raw` also takes a list of parts joined into one line: a string, `{"hex": "<bytes>"}` for bytes JSON text cannot hold, or `{"repeat": "<text>", "times": <n>}` for a line too long to commit. With `"unterminated": true` the line gets no newline, and nothing writes to stdout after it |
 | `{"ask": <control_request>}` | writes a request to the SDK; a later `expect` of a `control_response` reads its answer, and an answer to no open ask ends the CLI with exit 1 |
@@ -171,7 +169,7 @@ A `cli` script is a list of steps, each with one action. After the last step the
 
 ## Stand-ins
 
-Two stand-ins take the place of `claude`, in process for the port's tests (`fakeagent.PlayClaude`, `fakeagent.ScriptClaude`, each a `sdkparity.Starter` started inside a `synctest` bubble) and as the `claude` executable through `fakeagent.Main`, which reads `claude_stream` in `fakeagent.json`:
+Two stand-ins take the place of `claude`, in process for their own tests (`fakeagent.PlayClaude`, `fakeagent.ScriptClaude`, each a `sdkparity.Starter` started inside a `synctest` bubble) and as the `claude` executable through `fakeagent.Main`, which reads `claude_stream` in `fakeagent.json`:
 
 - The player plays a recording back by the positional rule its doc comment states. In process it lets the bubble settle before each run of output lines, so a caller that wrote a stdin line before reading what the reference read first gets exit 1. It settles by sleeping a nanosecond on the bubble's clock, since Go refuses a second `synctest.Wait` beside the caller's, so each run starts a nanosecond of bubble time late: a caller's `synctest.Wait` returns before the run's first line is written, and the caller sees it once it reads stdout or calls `time.Sleep` past that nanosecond before `synctest.Wait`. Each later line of the run comes at its recorded gap after the one before, on the bubble's clock, so the caller handles a line before the next arrives wherever the reference had time to. It plays a `timing` scenario at the recorded offsets, and writes each recorded stderr line in its place. Each line a stand-in writes about itself starts `fake claude: `; `replay-ts` prints those.
 - The scripted CLI runs a scenario's `cli` script.
@@ -188,7 +186,7 @@ The cases are a baseline with no options, one case per value, then one per pair 
 
 ## Transcript functions
 
-Some SDK functions read transcripts without Claude Code: `copyTranscriptForFork`, `copySubagentsForFork` and `readUsageStats`, which `internal/claudesdk/transcripts` ports. No scenario can show them, so each has cases: `corpus/transcripts/<function>/<name>.json` holds a made-up transcript, the options, and in `want` what the reference made of them. Never put a real transcript in a case.
+Some SDK functions read transcripts without Claude Code: `copyTranscriptForFork`, `copySubagentsForFork` and `readUsageStats`, which `rust/attn-claude-sdk/src/claudesdk/transcripts` ports. No scenario can show them, so each has cases: `corpus/transcripts/<function>/<name>.json` holds a made-up transcript, the options, and in `want` what the reference made of them. Never put a real transcript in a case.
 
 | Key | Holds |
 | --- | --- |
@@ -202,7 +200,7 @@ Some SDK functions read transcripts without Claude Code: `copyTranscriptForFork`
 
 A transcript is a list of lines: a JSON object for its compact text, a string for any other line, and `{"$text": …}` or `{"$bytes": "<base64>"}` for bytes that end without a newline or are not UTF-8.
 
-`sdk-parity transcripts` runs every case, or the files named, through the reference and the Go port, writes the reference's answers into the cases, and fails when the port's differ. With `ATTN_CLAUDESDK_TRANSCRIPTS` naming a build of the Rust port's example `transcript_call`, it judges the Rust port. The reference runs the cases in one node process, but each `readUsageStats` case in its own, with `<root>` as the config folder. `TestEveryTranscriptCaseReplays` runs the port over the committed cases. Results compare by meaning, and bytes, files and warnings exactly. An error compares only as one, since its text is the port's own. The reference also gives a subagent's copy its source's access time, where the port sets the time of the copy. No case can show it, because reading a file changes it.
+`sdk-parity transcripts` runs every case, or the files named, through the reference and the port's example `transcript_call`, writes the reference's answers into the cases, and fails when the port's differ. The reference runs the cases in one node process, but each `readUsageStats` case in its own, with `<root>` as the config folder. `TestEveryTranscriptCaseReplays` runs the port over the committed cases. Results compare by meaning, and bytes, files and warnings exactly. An error compares only as one, since its text is the port's own. The reference also gives a subagent's copy its source's access time, where the port sets the time of the copy. No case can show it, because reading a file changes it.
 
 ## The manifest
 
@@ -220,17 +218,17 @@ A recording exercises the capture rows it shows, the `wire.*` rows of the subtyp
 
 ## Classification
 
-Every manifest row is classified in `corpus/classification/<family>.txt` as `<row or glob> <status> <Go identifier | reason>`:
+Every manifest row is classified in `corpus/classification/<family>.txt` as `<row or glob> <status> <reason>`:
 
 | Status | Means |
 | --- | --- |
 | `planned [note]` | the family's port child will port it |
-| `ported <identifier>` | the port implements it as the named Go identifier |
+| `ported` | the port implements it |
 | `passthrough <reason>` | the port carries the value raw |
 | `not-ported <reason>` | a decision not to port it |
 | `not-applicable <reason>` | not part of the CLI contract |
 
-`*` in a glob matches any run of characters. An exact line beats every glob, and a `ported` line is always exact. `TestEveryManifestRowIsClassified` fails when a row id holds whitespace, a row has no line or two (two exact lines, or two globs and no exact line), when a line names a row the manifest lacks or a glob matches none, when a status is unknown, a reason or identifier is missing, or a file is not named for a family. Exact lines name the API surface, so a new `Options` field, `Query` method, control subtype, stdout kind or capture is unclassified until someone decides; globs carry members of types the port passes raw, so a new member of one follows its type.
+`*` in a glob matches any run of characters. An exact line beats every glob, and a `ported` line is always exact. `TestEveryManifestRowIsClassified` fails when a row id holds whitespace, a row has no line or two (two exact lines, or two globs and no exact line), when a line names a row the manifest lacks or a glob matches none, when a status is unknown, a reason is missing, or a file is not named for a family. Exact lines name the API surface, so a new `Options` field, `Query` method, control subtype, stdout kind or capture is unclassified until someone decides; globs carry members of types the port passes raw, so a new member of one follows its type.
 
 A scenario is in force when every row its recording exercises is `ported`, `passthrough` or `not-applicable`, and no `scenario:<family>/<name> planned <note>` line in its family's file leaves it planned. Only scenarios in force run against the port. The corpus stage adds a scenario line when it records behaviour the port does not match yet, so the scenario stays out of every tier without taking the rows other scenarios hold in force; the port's fix deletes the line. `TestEveryManifestRowIsClassified` fails on a scenario line that names no recorded scenario of its family.
 
@@ -259,37 +257,26 @@ A deviation is a place where the port differs from the reference on purpose. `co
 | `error-text` | errors | error message text is attn's own: the reference records no `message`, `telemetryMessage` or `stack`, and `Diff` drops the port's `message` |
 | `group-kill` | lifecycle | attn kills the CLI's process group after the CLI exits (D13) |
 
-## The ports
+## The port
 
-`rust/attn-claude-sdk` is the port every build of attn carries. Its example `port_driver` drives it through a scenario as `driver.mjs` drives the SDK, and writes the same four channels. `live`, `matrix`, `floor` and `bump` build that example with cargo before their first run; `accounts` takes a finished build through `--port-driver`. `internal/claudesdk` is the Go port, which only tests and generators use.
+The example `port_driver` drives the port through a scenario as `driver.mjs` drives the SDK, and writes the same four channels. `live`, `matrix`, `floor` and `bump` build it with cargo before their first run; `accounts` takes a finished build through `--port-driver`. Its yielded lines hold each message as `JSON.parse` reads it, so a number above 2^53 compares as the double the reference saw. It hands consecutive `send` steps over together, since `driver.mjs` queues them in one turn of its event loop, and the port takes messages that are ready together with no line of the CLI between them, as the SDK does (`turns/control-item-in-prompt-stream`). A `send` after an `await` comes on its own (`turns/control-item-in-prompt-stream-stubborn-cli`).
 
-| Check | Judges |
+| Check | Fails when |
 | --- | --- |
-| `live`, `matrix`, `floor`, `accounts`, and the live and floor checks of `bump --verify` | the Rust port |
-| `make test-rust-claude-sdk` in CI: the kernel and out-of-process replays, the sweep and the transcript cases | the Rust port |
-| The replay tiers and the sweep in `go test`, where `prove` and `bump --verify` take their tests from | the Go port |
-| `mutate` | the Go port |
-| `transcripts` | the Go port, or the Rust one when `ATTN_CLAUDESDK_TRANSCRIPTS` names its example |
-| `replay-ts`, `sweep`, and the matrix's player fidelity and drift steps | no port, only the reference |
-
-The Go port is the contract core (`Prepare`, `Begin`, `Step`, `DecodeState`), which does no I/O, reads no clock and draws no random number, and `query`, which runs the core over a CLI process. `internal/sdkparity/portdriver` drives it through a scenario as `driver.mjs` drives the SDK and returns the same four channels. Its yielded lines hold each message as `JSON.parse` reads it, so a number above 2^53 compares as the double the reference saw; `Message.Raw` keeps the CLI's bytes. In process it hands the port the stand-in's first output after each line the port wrote only once the bubble settled, as the reference's CLI takes real time to answer, so what the port does meanwhile without the CLI comes first. Each driver hands consecutive `send` steps over together, since `driver.mjs` queues them in one turn of its event loop, and the port takes messages that are ready together with no line of the CLI between them, as the SDK does (`turns/control-item-in-prompt-stream`). A `send` after an `await` comes on its own (`turns/control-item-in-prompt-stream-stubborn-cli`).
-
-`internal/claudesdk/families.txt` gives each of the Go port's files one family. The dispatch tables live in shared files: `argvTable` and `envTable` in `launch.go`, `initializeTable` in `initialize.go`, and `stdoutTable`, `inboundTable`, `outboundTable` and `methodTable` in `step.go`. Each holds one row per manifest row, and the row names a stub in its family's file. A family ports a row by filling in its stub and changing the row's classification line to `ported`; it edits no shared file. A family's `Query` method calls `Query.Call` with its TypeScript name (`query/call.go`), which runs the method's `methodTable` row and waits for the `Resolve` that answers it.
-
-| Test | Fails when |
-| --- | --- |
-| `TestPortContractMatchesCorpus` | a dispatch table lacks a manifest row of its kind, holds a row that is not one, or files a row under another family than its classification |
-| `TestEveryFileHasOneFamily` | a port file is missing from `families.txt`, listed twice, or listed under a name that is not a family |
-| `TestCoreImportsNoIO` | the core imports a package or calls a function that does I/O, reads the clock or draws a random number, or starts a goroutine |
-| `TestEveryPortedRowNamesAGoIdentifier` | a `ported` line names an identifier the port does not declare |
+| `live`, `matrix`, `floor`, `accounts` | the port differs from the reference on a real CLI |
+| `tests/contract.rs` | a dispatch table of the port lacks a manifest row of its kind, holds a row that is not one, or files a row under another family than its classification |
+| `tests/sweep.rs` | a sweep case whose options are all ported spawns, writes stdin or refuses differently from the reference |
+| `TestInForceScenariosReplayThroughTheRustDriver` | a scenario in force that is not `slow` differs from its recording on a channel of the process replay |
+| `TestEveryTranscriptCaseReplays` | a transcript case gives another result, other bytes, files or warnings than the reference |
 | `TestEveryPortedWireRowIsExercised` | no scenario in force exercises a `ported` row a recording can show |
-| `TestEveryRecordedLineRoundTrips` | a recorded stdout line in valid UTF-8 reaches the caller changed |
-| `TestSweepCasesSpawnLikeTheSDK` | a sweep case whose options are all ported spawns, writes stdin or refuses differently from the reference |
-| rapid properties in `properties_test.go` | the zero `State` answers an event with anything but `Refused`, `initialize` is not the first line, a request id repeats, runs do not open and end in turn, an effect follows `Ended`, or a state decoded from its encoding steps differently |
+
+`make test-rust-claude-sdk` runs the two Rust tests, builds the examples and runs the two replays. CI, `prove` and `bump --verify` run it. `replay-ts`, `sweep`, and the matrix's player fidelity and drift steps judge no port, only the reference.
+
+The dispatch tables are `ARGV_TABLE` and `ENV_TABLE` in `launch.rs`, `INITIALIZE_TABLE` in `initialize.rs`, and `STDOUT_TABLE`, `INBOUND_TABLE`, `OUTBOUND_TABLE` and `METHOD_TABLE` in `step.rs`, all under `rust/attn-claude-sdk/src/claudesdk/`. Each holds one row per manifest row, which names its family and the function that serves it. To port a row, write its function, add the table row, and change the row's classification line to `ported`.
 
 ## attn additions
 
-Go-only API the TypeScript SDK does not have:
+API of the port that the TypeScript SDK does not have:
 
 | Addition | Why |
 | --- | --- |
@@ -309,19 +296,18 @@ Run from the repository root:
 - `go run ./scripts/sdk-parity fixture <family/name> …` records an attn addition's fixture: ten runs of the pinned CLI through the tap, written only when every run matches the first and no run tried to reach a host.
 - `go run ./scripts/sdk-parity account-answers` sends the pinned CLI an `initialize` with a claude.ai sign-in and with an empty `HOME`, and writes the `account` each answers to `internal/fakeagent/journals/claude.accounts.json`. The claude.ai sign-in is made up: the files `claude auth login` writes, holding a token that is not one and an invented email, organization and plan. The CLI answers from those files without a network, so the command uses no account. It records nothing when the answer lacks those details or the CLI tries to reach a host. It cannot show a field that a real login's files would add. The stand-in claude answers only these accounts, and `TestTheStandInClaudeAnswersTheAccountsThePinnedCLIAnswered` fails until they are recorded on the pinned CLI, so run it with each pin bump, on Linux, where the CLI reads the sign-in from a file.
 - `go run ./scripts/sdk-parity sweep` runs the options sweep forward and reversed, and writes `corpus/sweep.jsonl` only when every check passes. Its tripwire is 10 minutes per order.
-- `go run ./scripts/sdk-parity transcripts [case.json …]` records [the transcript cases](#transcript-functions) and compares the Go port with them.
-- `go run ./scripts/sdk-parity live [--family f] [--cli path] [family/name …]` runs each scenario in force, or those named, with the reference and with the Rust port on the pinned CLI, or on the scripted CLI for a scenario with a `cli` script, and fails when any live channel differs or either run tried to reach a host. `--cli` runs another claude in place of the pinned one.
+- `go run ./scripts/sdk-parity transcripts [case.json …]` records [the transcript cases](#transcript-functions) and compares the port with them.
+- `go run ./scripts/sdk-parity live [--family f] [--cli path] [family/name …]` runs each scenario in force, or those named, with the reference and with the port on the pinned CLI, or on the scripted CLI for a scenario with a `cli` script, and fails when any live channel differs or either run tried to reach a host. `--cli` runs another claude in place of the pinned one.
 - `go run ./scripts/sdk-parity accounts --port-driver path [--out dir] [family/name …]` runs [the accounts tier](#the-accounts-tier) over every scenario tagged `live`, or those named, and writes `accounts.txt` and each run's recording under `--out`. It runs only in its GitHub job, the only place that can get the token it needs. When a run fails, its driver log is there too, and a run the tap stopped keeps its recording.
-- `go run ./scripts/sdk-parity prove [--out dir] [family]` runs the Go port's and the harness's tests, and `live` on the pinned CLI and on the `claude` on `PATH`, prints each family's planned rows, and writes all of it to `prove-<family>.txt` (`prove-all.txt` without a family). It fails when no `claude` is on `PATH`. Named a family, it also lists that family's planned rows and recorded scenarios not in force, and fails while there are any.
+- `go run ./scripts/sdk-parity prove [--out dir] [family]` runs the port's corpus tests, the harness's tests, and `live` on the pinned CLI and on the `claude` on `PATH`, prints each family's planned rows, and writes all of it to `prove-<family>.txt` (`prove-all.txt` without a family). It fails when no `claude` is on `PATH`. Named a family, it also lists that family's planned rows and recorded scenarios not in force, and fails while there are any.
 - `go run ./scripts/sdk-parity compare [--tier replay|chat-replay|live|accounts] <want> <got>` prints each difference between two recordings.
 - `go run ./scripts/sdk-parity manifest <version>` fetches that release if needed, writes `corpus/manifest.json` and prints the rows added, removed and changed since the committed one.
 - `go run ./scripts/sdk-parity probes [--manifest path] [--out dir]` writes the rule probes the manifest calls for into the scenario folders, deletes the ones it no longer calls for with their recordings, and prints both. Run it after `manifest`, then `record` the probes it names and run `manifest` again.
 - `go run ./scripts/sdk-parity status [--family f] [--rows]` prints each family's rows by status, its planned rows no fixture and no recording but a probe's exercises, and its scenarios and how many are in force; `--rows` lists each row. It exits non-zero on any gap `TestEveryManifestRowIsClassified` reports and on a row a recording or fixture exercises that the manifest lacks.
 - `go run ./scripts/sdk-parity matrix [--out dir]` runs [the nightly matrix](#the-nightly-matrix) and writes `matrix.txt` and `drift.txt` under `--out`. On Linux it needs a user namespace that keeps its capabilities; on Ubuntu, `sysctl kernel.apparmor_restrict_unprivileged_userns=0`.
-- `go run ./scripts/sdk-parity mutate [--out dir]` runs [the mutants and the branch report](#mutants-and-unreached-branches) and writes `mutate.txt` and the cover profile `cover.out` under `--out`.
-- `go run ./scripts/sdk-parity floor --probe` fetches each paired release below the pin, newest first, and checks its CLI as the matrix checks the newest one: the Rust port against the reference in every scenario in force, and the reference in every recording of the real CLI with no [break](#the-nightly-matrix) its recording lacks. It stops at the first CLI that fails, prints a row per CLI, and writes the oldest that passed to `pin.json`'s `floor`. Move `claudesdk.Floor` and the Rust port's `FLOOR` with it, rerun `manifest` at the pin, and delete the classification lines `TestEveryManifestRowIsClassified` names.
-- `go run ./scripts/sdk-parity bump <version>` moves `pin.json` and the pinned release in both ports (`claudesdk.Pinned` and the Rust port's `PINNED`) to that release and records every scenario and fixture at it. It keeps a committed recording only when its `meta.json` (`scenario`, `scenario_sha256`, `sdk`, `cli`) and normalized channels are unchanged (such as a rerun at the same pin), so raw ids and times stay as committed. Otherwise it rewrites the recording and prints the changed channels, plus each `identity:` difference: an env difference left once the old SDK version reads as the new one, which means the SDK's identity rules changed. It then runs `manifest`, `sweep` and `transcripts`, and checks classification. It stops when a recording, `sweep` or `transcripts` fails, or when classification reports a problem. Otherwise it runs the checks of `bump --verify`.
-- `go run ./scripts/sdk-parity bump --verify` checks classification, runs `probes`, records any scenario whose recording is missing or whose scenario file changed (such as a new or updated probe), and reruns `manifest` when new recordings were written. It then runs the checks a bump lands on, at the current pin: the tests that read the corpus (`internal/claudesdk`, `internal/sdkparity`, `internal/fakeagent`, `scripts/sdk-parity`, and in `cmd/attnd` only `TestVisionCheckAnswersAsTheHeadlessRecordingShows`), `live` on the pinned CLI, the floor, and `oldest-sdk` on the pinned CLI. It leaves out [the accounts tier](#the-accounts-tier), which a bump runs on GitHub. The floor check runs the floor CLI as `floor --probe` runs each CLI. When the floor fails, it walks up the paired releases to the oldest that passes and writes it to `pin.json` and to both ports.
+- `go run ./scripts/sdk-parity floor --probe` fetches each paired release below the pin, newest first, and checks its CLI as the matrix checks the newest one: the port against the reference in every scenario in force, and the reference in every recording of the real CLI with no [break](#the-nightly-matrix) its recording lacks. It stops at the first CLI that fails, prints a row per CLI, and writes the oldest that passed to `pin.json`'s `floor`. Move the port's `FLOOR` with it, rerun `manifest` at the pin, and delete the classification lines `TestEveryManifestRowIsClassified` names.
+- `go run ./scripts/sdk-parity bump <version>` moves `pin.json` and the port's `PINNED` to that release and records every scenario and fixture at it. It keeps a committed recording only when its `meta.json` (`scenario`, `scenario_sha256`, `sdk`, `cli`) and normalized channels are unchanged (such as a rerun at the same pin), so raw ids and times stay as committed. Otherwise it rewrites the recording and prints the changed channels, plus each `identity:` difference: an env difference left once the old SDK version reads as the new one, which means the SDK's identity rules changed. It then runs `manifest`, `sweep` and `transcripts`, and checks classification. It stops when a recording, `sweep` or `transcripts` fails, or when classification reports a problem. Otherwise it runs the checks of `bump --verify`.
+- `go run ./scripts/sdk-parity bump --verify` checks classification, runs `probes`, records any scenario whose recording is missing or whose scenario file changed (such as a new or updated probe), and reruns `manifest` when new recordings were written. It then runs the checks a bump lands on, at the current pin: `make test-rust-claude-sdk`, the tests that read the corpus (`internal/sdkparity`, `internal/fakeagent`, `scripts/sdk-parity`, and in `cmd/attnd` only `TestVisionCheckAnswersAsTheHeadlessRecordingShows`), `live` on the pinned CLI, the floor, and `oldest-sdk` on the pinned CLI. It leaves out [the accounts tier](#the-accounts-tier), which a bump runs on GitHub. The floor check runs the floor CLI as `floor --probe` runs each CLI. When the floor fails, it walks up the paired releases to the oldest that passes and writes it to `pin.json` and to the port.
 - `go run ./scripts/sdk-parity guard` prints `sdk <newest SDK on npm> cli <version> <path>`, the Claude Code that `claude_chat_executable` resolves to, in the daemon's order: the setting, `ATTN_CLAUDE_CHAT_EXECUTABLE`, or the chat adapter's default on `PATH`. It prints `cli unknown: <reason>` when that executable does not run.
 - `go run ./scripts/sdk-parity oldest-sdk [--cli path]` asks the pinned CLI, or the one `--cli` names, for `get_binary_version` and prints its `oldestDesktopSdk`, the oldest SDK it serves. It fails when the pin is below it. The SDK never sends `get_binary_version`, so the command sends it as a fixture does, against the fake API.
 - `go run ./scripts/fakeclaudeapi serve -script <rules.json>` serves the fake API with a scenario's `model` rules, for trying them by hand against a CLI.
@@ -338,7 +324,7 @@ The `SDK parity matrix` job in `.github/workflows/ci.yml` runs `go run ./scripts
 
 | Step | Runs | Fails the job when |
 | --- | --- | --- |
-| Live | the Rust port against the reference on each CLI in every scenario in force; a scenario with a `cli` script on the pinned CLI only | a live channel differs or a run fails |
+| Live | the port against the reference on each CLI in every scenario in force; a scenario with a `cli` script on the pinned CLI only | a live channel differs or a run fails |
 | Player fidelity | `replay-ts` over every recording | the reference does not reproduce a recording |
 | Drift | the reference on the newest CLI and on the floor against every recording of the real CLI | on the newest CLI, a recording shows a break its recording lacks, or the reference fails |
 
@@ -363,25 +349,6 @@ The tier compares argv, env, stdin and what each method call returned exactly, s
 Receipt: SDK 0.3.353 on CLI 2.1.353, ai-sandbox, 2026-12-19, signed in to a subscription, as the tier then was. The first run, with feature flags off, spent 145,242 tokens over 17 runs, at most 18,243 in one run. The second, with them on and cold caches, spent 318,236 over 20 runs, at most 55,859. The answers `control/sign-in-and-models` records were the same in the reference and the port runs of all three runs that day. The first run's per-scenario totals are on seed s-adx3mz. With a short-lived token, SDK 0.3.356 on CLI 2.1.356 in the GitHub job, 2026-12-23: 158,143 tokens, about $0.05 by the CLI's own `total_cost_usd`.
 
 `turns/thinking-one-number` allows one turn, so it asks a question that takes reasoning and gives the model only the `Read` tool. Every one of 240 runs thought, and none called a tool. Asked for 17 times 3, Haiku thought in 266 of 960 runs with the default tools and in 9 of 960 with `Read` alone, and ended at the turn limit on a tool call in 46 and 8 of them (CLI 2.1.356, 2026-12-23).
-
-## Mutants and unreached branches
-
-`go run ./scripts/sdk-parity mutate` measures how much of the Go port's contract core the corpus pins down. Its judge is the part of the in-force replay that reads no real clock: `TestInForceScenariosReplayOnTheKernel`, `TestInForceScenariosReplayInProcess` and `TestSweepCasesSpawnLikeTheSDK`. The out-of-process replay stays out: its stand-in is the test binary, which a cover build makes write a warning to stderr, and its real timers race on a loaded runner.
-
-It runs the judge once on the unchanged core with a cover profile of `internal/claudesdk`, then once per mutant: a whole mutated file of the core given to `go test -overlay`, so the tree never changes. A mutant is killed when a judge test fails.
-
-| Operator | Mutants |
-| --- | --- |
-| `drop-env` | each `envTable` row left out |
-| `drop-argv`, `swap-argv` | each `argvTable` row left out, and each row swapped with the next |
-| `drop-field` | each key of a JSON object the core writes left out: an `initializeTable` row, a json field of an outbound request type or of a struct literal the core marshals, and a `Record` field the core builds or appends |
-| `scale-constant` | each duration constant halved and doubled |
-
-The first mutants are the three differences only the harness found in the prototype stand-in: no `CLAUDE_CODE_SDK_READS_SESSION_STATE`, no `systemPrompt` in `initialize` and no `toolUseID` in the permission answer.
-
-An unreached branch is a block of the cover profile no judge test ran, named by its file, its function and its first line of code. `corpus/gaps.txt` notes every surviving mutant and every unreached branch: a line `mutant <name>` or `branch <key>`, then a tab-indented `request: <the scenario that would reach it>` or `reason: <why none can>`. The report, `mutate.txt`, lists each operator's counts, each survivor and unreached branch with its note and the family that owns its row or file, the requests by family, and each killed mutant with the test that killed it, and lists as stale each note that names neither a survivor nor an unreached branch, as when a new scenario answered its request. The command fails when the judge fails on the unchanged core, a prototype mutant survives, a mutant does not compile, or a survivor or an unreached branch has no note. A stale note leaves it green, since a scenario that kills a survivor lands without this run; delete stale notes when you next edit `gaps.txt`. `mutate --branches` runs only the judge with its cover profile and fails on an unreached branch with no note, in about 20 s; the land gate runs it as `make check-sdk-gaps` when a change touches `internal/claudesdk`, `gaps.txt` or `scripts/sdk-parity`.
-
-The `SDK parity mutation` job in `.github/workflows/ci.yml` runs it in the Sunday nightly run (UTC) and on `workflow_dispatch`, and uploads `mutate.txt` and `cover.out` as the `sdk-parity-mutate-<attempt>` artifact. A red run is a failure on `main` for the `sheriff` skill.
 
 ## The attn-chat environment and production
 

@@ -295,24 +295,26 @@ func buildFakeagent(dir string) (string, error) {
 	return bin, nil
 }
 
-func buildPortDriver() (string, error) {
-	build := exec.Command("cargo", "build", "--locked", "-p", "attn-claude-sdk", "--example", "port_driver", "--message-format=json-render-diagnostics")
+func buildPortDriver() (string, error) { return buildPortExample("port_driver") }
+
+func buildPortExample(name string) (string, error) {
+	build := exec.Command("cargo", "build", "--locked", "-p", "attn-claude-sdk", "--example", name, "--message-format=json-render-diagnostics")
 	build.Dir = filepath.Join(repoRoot(), "rust")
 	build.Stderr = os.Stderr
 	out, err := build.Output()
 	if err != nil {
-		return "", fmt.Errorf("cargo build --example port_driver: %w", err)
+		return "", fmt.Errorf("cargo build --example %s: %w", name, err)
 	}
 	for line := range strings.Lines(string(out)) {
 		var built struct {
 			Target     struct{ Name string }
 			Executable string
 		}
-		if json.Unmarshal([]byte(line), &built) == nil && built.Target.Name == "port_driver" && built.Executable != "" {
+		if json.Unmarshal([]byte(line), &built) == nil && built.Target.Name == name && built.Executable != "" {
 			return built.Executable, nil
 		}
 	}
-	return "", errors.New("cargo build --example port_driver named no executable")
+	return "", fmt.Errorf("cargo build --example %s named no executable", name)
 }
 
 type interrupted struct{ signal syscall.Signal }

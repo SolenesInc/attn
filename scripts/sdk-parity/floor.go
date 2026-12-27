@@ -91,7 +91,7 @@ func floorCommand(args []string) error {
 		fmt.Printf("floor: %s, unchanged\n", floor)
 		return nil
 	}
-	fmt.Printf("floor: %s, was %s; written to pin.json. Move claudesdk.Floor and the Rust port's FLOOR with it\n", floor, p.Floor)
+	fmt.Printf("floor: %s, was %s; written to pin.json. Move the port's FLOOR with it\n", floor, p.Floor)
 	p.Floor = floor
 	return writeJSON(filepath.Join(corpusDir(), "pin.json"), p)
 }

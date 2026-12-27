@@ -1,9 +1,9 @@
-internal/claudesdk adapts code from the Claude Agent SDK for Python
+rust/attn-claude-sdk adapts code from the Claude Agent SDK for Python
 (https://github.com/anthropics/claude-agent-sdk-python, commit a1ee244):
 
-- argv_settings.go: the skill name checks of _validate_skill_name
+- src/claudesdk/argv_settings.rs: the skill name checks of _validate_skill_name
   (src/claude_agent_sdk/_internal/transport/subprocess_cli.py)
-- initialize_settings.go: the inline settings test and the sandbox merge of
+- src/claudesdk/initialize_settings.rs: the inline settings test and the sandbox merge of
   _build_settings_value (same file)
 
 That code is under the following license.

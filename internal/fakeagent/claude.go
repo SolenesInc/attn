@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/victorarias/attn/internal/claudesdk"
 )
 
 const (
@@ -51,7 +50,7 @@ type claude struct {
 	background          []map[string]string
 }
 
-var ClaudeVersion = claudesdk.Pinned.CLI
+var ClaudeVersion = RecordedClaudeAccounts().CLI
 
 func runClaude(cfg config) int {
 	if slices.Equal(os.Args[1:], []string{"--version"}) {

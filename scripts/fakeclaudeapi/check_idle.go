@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,8 +16,6 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-	"github.com/victorarias/attn/internal/claudesdk"
-	"github.com/victorarias/attn/internal/claudesdk/query"
 	"github.com/victorarias/attn/internal/fakeclaudeapi"
 )
 
@@ -337,14 +334,17 @@ func (c *streamCollector) awaitResult(want int, done <-chan struct{}, deadline t
 	}
 }
 
-func messageKind(m claudesdk.Message) (string, bool) {
+func messageKind(line []byte) (string, bool) {
 	var head struct {
 		Type      string `json:"type"`
 		Subtype   string `json:"subtype"`
 		HookEvent string `json:"hook_event"`
 	}
-	if json.Unmarshal(m.Raw, &head) != nil {
+	if json.Unmarshal(line, &head) != nil {
 		return "unknown", true
+	}
+	if head.Type == "keep_alive" {
+		return "", false
 	}
 	if head.Type == "system" && (head.Subtype == "hook_started" || head.Subtype == "hook_response") && head.HookEvent == "Notification" {
 		return "", false
@@ -353,6 +353,74 @@ func messageKind(m claudesdk.Message) (string, bool) {
 		return head.Type + "/" + head.Subtype, true
 	}
 	return head.Type, true
+}
+
+// stream is one claude driven over its stream-json input and output.
+type stream struct {
+	command   *exec.Cmd
+	stdin     io.WriteCloser
+	collector *streamCollector
+	answered  chan struct{}
+	done      chan struct{}
+}
+
+func startStream(command *exec.Cmd) (*stream, error) {
+	stdin, err := command.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := command.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := command.Start(); err != nil {
+		return nil, err
+	}
+	s := &stream{command: command, stdin: stdin, collector: newStreamCollector(), answered: make(chan struct{}), done: make(chan struct{})}
+	go func() {
+		defer close(s.done)
+		lines := bufio.NewScanner(stdout)
+		lines.Buffer(nil, 1<<24)
+		for lines.Scan() {
+			kind, keep := messageKind(lines.Bytes())
+			if kind == "control_response" {
+				close(s.answered)
+			} else if keep {
+				s.collector.record(kind)
+			}
+		}
+		s.collector.finish(lines.Err())
+	}()
+	return s, nil
+}
+
+func (s *stream) send(line map[string]any) error {
+	return json.NewEncoder(s.stdin).Encode(line)
+}
+
+func (s *stream) initialize(deadline time.Duration) error {
+	if err := s.send(map[string]any{"type": "control_request", "request_id": "1", "request": map[string]any{"subtype": "initialize"}}); err != nil {
+		return err
+	}
+	select {
+	case <-s.answered:
+		return nil
+	case <-s.done:
+		return fmt.Errorf("claude exited before it answered initialize")
+	case <-time.After(deadline):
+		return fmt.Errorf("no answer to initialize within %s", deadline)
+	}
+}
+
+func (s *stream) prompt(text string) error {
+	return s.send(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": text}, "parent_tool_use_id": nil, "session_id": ""})
+}
+
+func (s *stream) stop() {
+	_ = s.stdin.Close()
+	_ = s.command.Process.Kill()
+	<-s.done
+	_ = s.command.Wait()
 }
 
 func checkStreamJSON(root, claude, self string) error {
@@ -378,48 +446,21 @@ func checkStreamJSON(root, claude, self string) error {
 		"CLAUDE_CODE_ENTRYPOINT=attn",
 		"CLAUDE_CODE_ARTIFACT=0",
 	)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	warm, err := query.Startup(ctx, query.StartupParams{
-		Options: claudesdk.Options{
-			PathToClaudeCodeExecutable: claudesdk.Value(claude),
-			Cwd:                        claudesdk.Value(work),
-			Env:                        env,
-			Model:                      claudesdk.Value("opus"),
-			Effort:                     claudesdk.Value("low"),
-			IncludePartialMessages:     claudesdk.Value(true),
-			SettingSources:             claudesdk.Value([]claudesdk.SettingSource{claudesdk.SettingSourceProject, claudesdk.SettingSourceLocal}),
-			Settings:                   claudesdk.Value(claudesdk.SettingsOption(encoded)),
-		},
-		InitializeTimeout: bootDeadline,
-	})
+	command := exec.Command(claude, "--output-format", "stream-json", "--verbose", "--input-format", "stream-json",
+		"--include-partial-messages", "--setting-sources=project,local", "--settings", string(encoded), "--model", "opus", "--effort", "low")
+	command.Dir, command.Env = work, env
+	s, err := startStream(command)
 	if err != nil {
+		return err
+	}
+	defer s.stop()
+	if err := s.initialize(bootDeadline); err != nil {
 		return fmt.Errorf("startup: %w", err)
 	}
-	prompts := make(chan claudesdk.UserMessage, 2)
-	q := warm.Query(query.Messages(prompts))
-	defer func() {
-		q.Close()
-		<-q.Done()
-	}()
-
-	collector := newStreamCollector()
-	go func() {
-		var readErr error
-		for msg, err := range q.Messages() {
-			if err != nil {
-				readErr = err
-				break
-			}
-			if kind, keep := messageKind(msg); keep {
-				collector.record(kind)
-			}
-		}
-		collector.finish(readErr)
-	}()
-
-	prompts <- claudesdk.StringPrompt("say hello")
-	if err := collector.awaitResult(1, q.Done(), turnDeadline); err != nil {
+	if err := s.prompt("say hello"); err != nil {
+		return err
+	}
+	if err := s.collector.awaitResult(1, s.done, turnDeadline); err != nil {
 		return fmt.Errorf("turn 1: %w", err)
 	}
 	if err := awaitHook(hooks, "Stop", 1, turnDeadline); err != nil {
@@ -430,36 +471,37 @@ func checkStreamJSON(root, claude, self string) error {
 	}
 	lastRequest := model.LastRequestAt()
 	beforeHooks := len(readHooks(hooks))
-	beforeMsgs := collector.count()
+	beforeMsgs := s.collector.count()
 	wait := time.Until(lastRequest.Add(skippedAfter))
 	fmt.Printf("stream-json: turn 1 done (1h cache confirmed); waiting %s\n", wait.Round(time.Second))
 
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
-	case <-q.Done():
-		return fmt.Errorf("stream-json process exited while idle: %v", q.Err())
+	case <-s.done:
+		return fmt.Errorf("stream-json process exited while idle")
 	case <-timer.C:
 	}
 
 	if got := nonNotificationHooks(readHooks(hooks)[beforeHooks:]); len(got) > 0 {
 		return fmt.Errorf("hooks after the turn were %v; want none", got)
 	}
-	if got := collector.since(beforeMsgs); len(got) > 0 {
+	if got := s.collector.since(beforeMsgs); len(got) > 0 {
 		return fmt.Errorf("stdout frames while idle were %v; want none", got)
 	}
 	if count := model.CompactCount(); count != 0 {
 		return fmt.Errorf("the model saw %d compact requests; want 0", count)
 	}
 	mark := model.Mark()
-	prompts <- claudesdk.StringPrompt("say hello again")
-	if err := collector.awaitResult(2, q.Done(), turnDeadline); err != nil {
+	if err := s.prompt("say hello again"); err != nil {
+		return err
+	}
+	if err := s.collector.awaitResult(2, s.done, turnDeadline); err != nil {
 		return fmt.Errorf("turn 2: %w", err)
 	}
 	if !slices.ContainsFunc(model.Prompts()[mark:], func(prompt string) bool { return strings.Contains(prompt, "say hello again") }) {
 		return fmt.Errorf("the model did not see the prompt after the idle wait")
 	}
-	close(prompts)
 	return nil
 }
 

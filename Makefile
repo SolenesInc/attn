@@ -340,10 +340,10 @@ harness-table:
 	cd rust && ATTN_HARNESS_TABLE_WRITE=1 cargo test --locked -p attn-chats --test plays the_guide_shows_what_each_harness_can_do
 
 test-rust-claude-sdk:
-	cd rust && cargo build --locked -p attn-claude-sdk --example port_driver --example parity_core --example transcript_call
-	ATTN_CLAUDESDK_DRIVER=$(CLAUDESDK_EXAMPLES)/port_driver ATTN_CLAUDESDK_CORE=$(CLAUDESDK_EXAMPLES)/parity_core \
-	ATTN_CLAUDESDK_TRANSCRIPTS=$(CLAUDESDK_EXAMPLES)/transcript_call \
-		./scripts/test-go.sh --packages -count=1 -run 'ReplayThroughTheRustDriver|ReplayOnTheRustKernel|TheRustKernelDecidesAsGo|SweepCasesPrepareOnTheRustKernel|EveryTranscriptCaseReplays' ./internal/claudesdk ./internal/claudesdk/query ./internal/claudesdk/transcripts
+	cd rust && cargo test --locked -p attn-claude-sdk --test contract --test sweep
+	cd rust && cargo build --locked -p attn-claude-sdk --example port_driver --example transcript_call
+	ATTN_CLAUDESDK_DRIVER=$(CLAUDESDK_EXAMPLES)/port_driver ATTN_CLAUDESDK_TRANSCRIPTS=$(CLAUDESDK_EXAMPLES)/transcript_call \
+		./scripts/test-go.sh --packages -count=1 -run 'ReplayThroughTheRustDriver|EveryTranscriptCaseReplays' ./internal/sdkparity/portdriver
 
 test-native: refuse-full-list $(NATIVE_VT_DEP)
 	cd native && cargo test --workspace --locked
@@ -680,7 +680,7 @@ sign-app: ensure-codesign-identity
 release:
 	./scripts/release.sh $(VERSION_TAG)
 
-.PHONY: generate-prompts check-prompts check-sdk-gaps prompt-editor test-prompt-editor
+.PHONY: generate-prompts check-prompts prompt-editor test-prompt-editor
 generate-prompts:
 	GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0 go run ./cmd/promptgen
 
@@ -689,9 +689,6 @@ check-prompts:
 	go run ./cmd/prompt-editor check
 	go test ./internal/prompts ./internal/catalog
 	go test -run 'TestModuleGuides|TestSurfaceGuide' ./internal/modules ./internal/surface
-
-check-sdk-gaps:
-	go run ./scripts/sdk-parity mutate --branches --out "$$(mktemp -d)"
 
 prompt-editor: $(PROMPT_EDITOR_BUNDLE)
 	go run ./cmd/prompt-editor

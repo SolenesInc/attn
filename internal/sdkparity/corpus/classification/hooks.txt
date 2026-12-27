@@ -1,20 +1,20 @@
 # hooks: hook_callback for each HookEvent, hook answers and includeHookEvents.
-# <row or glob>  <status>  <Go identifier | reason>
+# <row or glob>  <status>  <reason>
 
 # Options
-member:Options.hooks                             ported          claudesdk.Options.Hooks
-member:Options.includeHookEvents                 ported          claudesdk.Options.IncludeHookEvents
+member:Options.hooks                             ported
+member:Options.includeHookEvents                 ported
 
 # initialize
-member:SDKControlInitializeRequest.hooks         ported          claudesdk.initHooks
+member:SDKControlInitializeRequest.hooks         ported
 
 # control requests
-wire.control_request:hook_callback               ported          claudesdk.decodeHookCallback
+wire.control_request:hook_callback               ported
 
 # stdout kinds
-wire.stdout:system/hook_progress                 ported          claudesdk.onSystemHookProgress
-wire.stdout:system/hook_response                 ported          claudesdk.onSystemHookResponse
-wire.stdout:system/hook_started                  ported          claudesdk.onSystemHookStarted
+wire.stdout:system/hook_progress                 ported
+wire.stdout:system/hook_response                 ported
+wire.stdout:system/hook_started                  ported
 
 # messages
 message:SDKHookProgressMessage                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
@@ -22,61 +22,61 @@ message:SDKHookResponseMessage                   passthrough     decoded raw: Me
 message:SDKHookStartedMessage                    passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 
 # types
-decl:SDKHookCallbackMatcher                      ported          claudesdk.sdkHookCallbackMatcher
-decl:SDKHookCallbackRequest                      ported          claudesdk.HookCallbackRequest
+decl:SDKHookCallbackMatcher                      ported
+decl:SDKHookCallbackRequest                      ported
 enum:ConfigChangeHookInput.*                     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:DirectoryAddedHookInput.*                   passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:ElicitationHookInput.*                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:ElicitationHookSpecificOutput.*             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:ElicitationResultHookInput.*                passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:ElicitationResultHookSpecificOutput.*       passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
-enum:ExitReason=clear                            ported          claudesdk.ExitClear
-enum:ExitReason=logout                           ported          claudesdk.ExitLogout
-enum:ExitReason=other                            ported          claudesdk.ExitOther
-enum:ExitReason=prompt_input_exit                ported          claudesdk.ExitPromptInputExit
-enum:ExitReason=resume                           ported          claudesdk.ExitResume
+enum:ExitReason=clear                            ported
+enum:ExitReason=logout                           ported
+enum:ExitReason=other                            ported
+enum:ExitReason=prompt_input_exit                ported
+enum:ExitReason=resume                           ported
 enum:FileChangedHookInput.*                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
-enum:HookCallbackMatcher.onFailure=block         ported          claudesdk.HookOnFailureBlock
-enum:HookCallbackMatcher.onFailure=continue      ported          claudesdk.HookCallbackMatcher.OnFailure
-enum:HookEvent=ConfigChange                      ported          claudesdk.HookConfigChange
-enum:HookEvent=CwdChanged                        ported          claudesdk.HookCwdChanged
-enum:HookEvent=DirectoryAdded                    ported          claudesdk.HookDirectoryAdded
-enum:HookEvent=Elicitation                       ported          claudesdk.HookElicitation
-enum:HookEvent=ElicitationResult                 ported          claudesdk.HookElicitationResult
-enum:HookEvent=FileChanged                       ported          claudesdk.HookFileChanged
-enum:HookEvent=InstructionsLoaded                ported          claudesdk.HookInstructionsLoaded
-enum:HookEvent=Interrupt                         ported          claudesdk.HookInterrupt
-enum:HookEvent=MessageDisplay                    ported          claudesdk.HookMessageDisplay
-enum:HookEvent=Notification                      ported          claudesdk.HookNotification
-enum:HookEvent=PermissionDenied                  ported          claudesdk.HookPermissionDenied
-enum:HookEvent=PermissionRequest                 ported          claudesdk.HookPermissionRequest
-enum:HookEvent=PostCompact                       ported          claudesdk.HookPostCompact
-enum:HookEvent=PostModelSwitch                   ported          claudesdk.HookPostModelSwitch
-enum:HookEvent=PostToolBatch                     ported          claudesdk.HookPostToolBatch
-enum:HookEvent=PostToolUse                       ported          claudesdk.HookPostToolUse
-enum:HookEvent=PostToolUseFailure                ported          claudesdk.HookPostToolUseFailure
-enum:HookEvent=PreCompact                        ported          claudesdk.HookPreCompact
-enum:HookEvent=PreModelSwitch                    ported          claudesdk.HookPreModelSwitch
-enum:HookEvent=PreSkillShellCommand              ported          claudesdk.HookPreSkillShellCommand
-enum:HookEvent=PreToolUse                        ported          claudesdk.HookPreToolUse
-enum:HookEvent=SessionEnd                        ported          claudesdk.HookSessionEnd
-enum:HookEvent=SessionStart                      ported          claudesdk.HookSessionStart
-enum:HookEvent=Setup                             ported          claudesdk.HookSetup
-enum:HookEvent=Stop                              ported          claudesdk.HookStop
-enum:HookEvent=StopFailure                       ported          claudesdk.HookStopFailure
-enum:HookEvent=SubagentStart                     ported          claudesdk.HookSubagentStart
-enum:HookEvent=SubagentStop                      ported          claudesdk.HookSubagentStop
-enum:HookEvent=TaskCompleted                     ported          claudesdk.HookTaskCompleted
-enum:HookEvent=TaskCreated                       ported          claudesdk.HookTaskCreated
-enum:HookEvent=TeammateIdle                      ported          claudesdk.HookTeammateIdle
-enum:HookEvent=UserPromptExpansion               ported          claudesdk.HookUserPromptExpansion
-enum:HookEvent=UserPromptSubmit                  ported          claudesdk.HookUserPromptSubmit
-enum:HookEvent=WorktreeCreate                    ported          claudesdk.HookWorktreeCreate
-enum:HookEvent=WorktreeRemove                    ported          claudesdk.HookWorktreeRemove
-enum:HookPermissionDecision=allow                ported          claudesdk.HookAllow
-enum:HookPermissionDecision=ask                  ported          claudesdk.HookAsk
-enum:HookPermissionDecision=defer                ported          claudesdk.HookDefer
-enum:HookPermissionDecision=deny                 ported          claudesdk.HookDeny
+enum:HookCallbackMatcher.onFailure=block         ported
+enum:HookCallbackMatcher.onFailure=continue      ported
+enum:HookEvent=ConfigChange                      ported
+enum:HookEvent=CwdChanged                        ported
+enum:HookEvent=DirectoryAdded                    ported
+enum:HookEvent=Elicitation                       ported
+enum:HookEvent=ElicitationResult                 ported
+enum:HookEvent=FileChanged                       ported
+enum:HookEvent=InstructionsLoaded                ported
+enum:HookEvent=Interrupt                         ported
+enum:HookEvent=MessageDisplay                    ported
+enum:HookEvent=Notification                      ported
+enum:HookEvent=PermissionDenied                  ported
+enum:HookEvent=PermissionRequest                 ported
+enum:HookEvent=PostCompact                       ported
+enum:HookEvent=PostModelSwitch                   ported
+enum:HookEvent=PostToolBatch                     ported
+enum:HookEvent=PostToolUse                       ported
+enum:HookEvent=PostToolUseFailure                ported
+enum:HookEvent=PreCompact                        ported
+enum:HookEvent=PreModelSwitch                    ported
+enum:HookEvent=PreSkillShellCommand              ported
+enum:HookEvent=PreToolUse                        ported
+enum:HookEvent=SessionEnd                        ported
+enum:HookEvent=SessionStart                      ported
+enum:HookEvent=Setup                             ported
+enum:HookEvent=Stop                              ported
+enum:HookEvent=StopFailure                       ported
+enum:HookEvent=SubagentStart                     ported
+enum:HookEvent=SubagentStop                      ported
+enum:HookEvent=TaskCompleted                     ported
+enum:HookEvent=TaskCreated                       ported
+enum:HookEvent=TeammateIdle                      ported
+enum:HookEvent=UserPromptExpansion               ported
+enum:HookEvent=UserPromptSubmit                  ported
+enum:HookEvent=WorktreeCreate                    ported
+enum:HookEvent=WorktreeRemove                    ported
+enum:HookPermissionDecision=allow                ported
+enum:HookPermissionDecision=ask                  ported
+enum:HookPermissionDecision=defer                ported
+enum:HookPermissionDecision=deny                 ported
 enum:InstructionsLoadedHookInput.*               passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:InterruptHookInput.*                        passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:PostCompactHookInput.*                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
@@ -85,8 +85,8 @@ enum:PreCompactHookInput.*                       passthrough     hook inputs rea
 enum:PreModelSwitchHookInput.*                   passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:PreModelSwitchHookSpecificOutput.*          passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:PreSkillShellCommandHookInput.*             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
-enum:SDKHookCallbackMatcher.onFailure=block      ported          claudesdk.sdkHookCallbackMatcher.OnFailure
-enum:SDKHookCallbackMatcher.onFailure=continue   ported          claudesdk.sdkHookCallbackMatcher.OnFailure
+enum:SDKHookCallbackMatcher.onFailure=block      ported
+enum:SDKHookCallbackMatcher.onFailure=continue   ported
 enum:SDKHookResponseMessage.*                    passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 enum:SessionStartHookInput.*                     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:SetupHookInput.*                            passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
@@ -99,21 +99,21 @@ export:ConfigChangeHookInput                     passthrough     hook inputs rea
 export:CwdChangedHookInput                       passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 export:CwdChangedHookSpecificOutput              passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 export:DirectoryAddedHookInput                   passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
-export:EXIT_REASONS                              ported          claudesdk.ExitReasons
+export:EXIT_REASONS                              ported
 export:ElicitationHookInput                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 export:ElicitationHookSpecificOutput             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 export:ElicitationResultHookInput                passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 export:ElicitationResultHookSpecificOutput       passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
-export:ExitReason                                ported          claudesdk.ExitReason
+export:ExitReason                                ported
 export:FileChangedHookInput                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 export:FileChangedHookSpecificOutput             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
-export:HOOK_EVENTS                               ported          claudesdk.HookEvents
-export:HookCallback                              ported          claudesdk.HookCallback
-export:HookCallbackMatcher                       ported          claudesdk.HookCallbackMatcher
-export:HookEvent                                 ported          claudesdk.HookEvent
-export:HookInput                                 ported          claudesdk.HookInput
-export:HookJSONOutput                            ported          claudesdk.HookJSONOutput
-export:HookPermissionDecision                    ported          claudesdk.HookPermissionDecision
+export:HOOK_EVENTS                               ported
+export:HookCallback                              ported
+export:HookCallbackMatcher                       ported
+export:HookEvent                                 ported
+export:HookInput                                 ported
+export:HookJSONOutput                            ported
+export:HookPermissionDecision                    ported
 export:InstructionsLoadedHookInput               passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 export:InterruptHookInput                        passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 export:MessageDisplayHookInput                   passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
@@ -180,10 +180,10 @@ member:ElicitationResultHookInput.*              passthrough     hook inputs rea
 member:ElicitationResultHookSpecificOutput.*     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:FileChangedHookInput.*                    passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:FileChangedHookSpecificOutput.*           passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
-member:HookCallbackMatcher.hooks                 ported          claudesdk.HookCallbackMatcher.Hooks
-member:HookCallbackMatcher.matcher               ported          claudesdk.HookCallbackMatcher.Matcher
-member:HookCallbackMatcher.onFailure             ported          claudesdk.HookCallbackMatcher.OnFailure
-member:HookCallbackMatcher.timeout               ported          claudesdk.HookCallbackMatcher.Timeout
+member:HookCallbackMatcher.hooks                 ported
+member:HookCallbackMatcher.matcher               ported
+member:HookCallbackMatcher.onFailure             ported
+member:HookCallbackMatcher.timeout               ported
 member:InstructionsLoadedHookInput.*             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:InterruptHookInput.*                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:MessageDisplayHookInput.*                 passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
@@ -212,14 +212,14 @@ member:PreSkillShellCommandHookSpecificOutput.*  passthrough     hook inputs rea
 member:PreToolUseHookInput.*                     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:PreToolUseHookSpecificOutput.*            passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:SDKDeferredToolUse.*                      passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:SDKHookCallbackMatcher.hookCallbackIds    ported          claudesdk.sdkHookCallbackMatcher.HookCallbackIDs
-member:SDKHookCallbackMatcher.matcher            ported          claudesdk.sdkHookCallbackMatcher.Matcher
-member:SDKHookCallbackMatcher.onFailure          ported          claudesdk.sdkHookCallbackMatcher.OnFailure
-member:SDKHookCallbackMatcher.timeout            ported          claudesdk.sdkHookCallbackMatcher.Timeout
-member:SDKHookCallbackRequest.callback_id        ported          claudesdk.HookCallbackRequest.CallbackID
-member:SDKHookCallbackRequest.input              ported          claudesdk.HookCallbackRequest.HookInput
-member:SDKHookCallbackRequest.subtype            ported          claudesdk.HookCallbackRequest.Subtype
-member:SDKHookCallbackRequest.tool_use_id        ported          claudesdk.HookCallbackRequest.ToolUseID
+member:SDKHookCallbackMatcher.hookCallbackIds    ported
+member:SDKHookCallbackMatcher.matcher            ported
+member:SDKHookCallbackMatcher.onFailure          ported
+member:SDKHookCallbackMatcher.timeout            ported
+member:SDKHookCallbackRequest.callback_id        ported
+member:SDKHookCallbackRequest.input              ported
+member:SDKHookCallbackRequest.subtype            ported
+member:SDKHookCallbackRequest.tool_use_id        ported
 member:SDKHookProgressMessage.*                  passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKHookResponseMessage.*                  passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKHookStartedMessage.*                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it

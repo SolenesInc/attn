@@ -1,36 +1,36 @@
 # background: the task lifecycle frames and backgroundTasks.
-# <row or glob>  <status>  <Go identifier | reason>
+# <row or glob>  <status>  <reason>
 
 # Options
-member:Options.agentProgressSummaries                      ported          claudesdk.Options.AgentProgressSummaries
-member:Options.perTaskStopAffordance                       ported          claudesdk.Options.PerTaskStopAffordance
+member:Options.agentProgressSummaries                      ported
+member:Options.perTaskStopAffordance                       ported
 
 # Query
-member:Query.backgroundTasks                               ported          query.Query.BackgroundTasks
+member:Query.backgroundTasks                               ported
 
 # initialize
-member:SDKControlInitializeRequest.agentProgressSummaries  ported          claudesdk.initAgentProgressSummaries
-member:SDKControlInitializeRequest.perTaskStopAffordance   ported          claudesdk.initPerTaskStopAffordance
+member:SDKControlInitializeRequest.agentProgressSummaries  ported
+member:SDKControlInitializeRequest.perTaskStopAffordance   ported
 
 # control requests
-wire.control_request:background_tasks                      ported          claudesdk.BackgroundTasksRequest
+wire.control_request:background_tasks                      ported
 
 # stdout kinds
-wire.stdout:system/background_tasks_changed                ported          claudesdk.onSystemBackgroundTasksChanged
-wire.stdout:system/task_notification                       ported          claudesdk.onSystemTaskNotification
-wire.stdout:system/task_progress                           ported          claudesdk.onSystemTaskProgress
-wire.stdout:system/task_started                            ported          claudesdk.onSystemTaskStarted
-wire.stdout:system/task_updated                            ported          claudesdk.onSystemTaskUpdated
+wire.stdout:system/background_tasks_changed                ported
+wire.stdout:system/task_notification                       ported
+wire.stdout:system/task_progress                           ported
+wire.stdout:system/task_started                            ported
+wire.stdout:system/task_updated                            ported
 
 # messages
-message:SDKBackgroundTasksChangedMessage                   ported          claudesdk.onSystemBackgroundTasksChanged
-message:SDKTaskNotificationMessage                         ported          claudesdk.onSystemTaskNotification
-message:SDKTaskProgressMessage                             ported          claudesdk.onSystemTaskProgress
-message:SDKTaskStartedMessage                              ported          claudesdk.onSystemTaskStarted
-message:SDKTaskUpdatedMessage                              ported          claudesdk.onSystemTaskUpdated
+message:SDKBackgroundTasksChangedMessage                   ported
+message:SDKTaskNotificationMessage                         ported
+message:SDKTaskProgressMessage                             ported
+message:SDKTaskStartedMessage                              ported
+message:SDKTaskUpdatedMessage                              ported
 
 # types
-decl:SDKControlBackgroundTasksRequest                      ported          claudesdk.BackgroundTasksRequest
+decl:SDKControlBackgroundTasksRequest                      ported
 enum:SDKTaskNotificationMessage.*                          passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 enum:SDKTaskUpdatedMessage.*                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 export:BackgroundTaskSummary                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
@@ -41,8 +41,8 @@ export:SDKTaskStartedMessage                               passthrough     decod
 export:SDKTaskUpdatedMessage                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:BackgroundTaskSummary.*                             passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKBackgroundTasksChangedMessage.*                  passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:SDKControlBackgroundTasksRequest.subtype            ported          claudesdk.BackgroundTasksRequest.Subtype
-member:SDKControlBackgroundTasksRequest.tool_use_id        ported          claudesdk.BackgroundTasksRequest.ToolUseID
+member:SDKControlBackgroundTasksRequest.subtype            ported
+member:SDKControlBackgroundTasksRequest.tool_use_id        ported
 member:SDKTaskNotificationMessage.*                        passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKTaskProgressMessage.*                            passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKTaskStartedMessage.*                             passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it

@@ -25,7 +25,7 @@ func TestClassifyRefusesEveryGap(t *testing.T) {
 		problem string
 	}{
 		{"every row has one line", nil, ""},
-		{"an exact line beats a glob", map[string]string{"spawn": "member:Options.model planned\nmember:Settings.a ported Settings.A\n"}, ""},
+		{"an exact line beats a glob", map[string]string{"spawn": "member:Options.model planned\nmember:Settings.a ported\n"}, ""},
 		{"a row has no line", map[string]string{"sessions": ""}, "member:Options.resume has no classification line"},
 		{"a row is classified in two family files", map[string]string{"sessions": "member:Options.resume planned\nmember:Options.model planned\n"}, "member:Options.model is classified by 2 lines"},
 		{"two globs claim a row", map[string]string{"spawn": "member:Options.model planned\nmember:Settings.* not-ported no\n"}, "member:Settings.a is classified by 2 lines"},
@@ -35,11 +35,10 @@ func TestClassifyRefusesEveryGap(t *testing.T) {
 		{"a passthrough line has no reason", map[string]string{"settings": "member:Settings.* passthrough\n"}, "a passthrough line needs its reason"},
 		{"a not-ported line has no reason", map[string]string{"control": "wire.control_request:set_color not-ported\n"}, "a not-ported line needs its reason"},
 		{"a not-applicable line has no reason", map[string]string{"control": "wire.control_request:set_color not-applicable\n"}, "a not-applicable line needs its reason"},
-		{"a ported line has no identifier", map[string]string{"spawn": "member:Options.model ported\n"}, "a ported line ends with the one Go identifier"},
-		{"a ported line is a glob", map[string]string{"settings": "member:Settings.* ported Settings\n"}, "a ported line names one row, not a glob"},
+		{"a ported line is a glob", map[string]string{"settings": "member:Settings.* ported\n"}, "a ported line names one row, not a glob"},
 		{"a planned line sits in a file of no family", map[string]string{"spawn": "", "spwan": "member:Options.model planned\n"}, "spwan is not a family"},
 		{"a scenario line leaves a scenario planned", map[string]string{"spawn": "member:Options.model planned\nscenario:spawn/x planned s-1 the port lacks it\n"}, ""},
-		{"a scenario line is not planned", map[string]string{"spawn": "member:Options.model planned\nscenario:spawn/x ported X\n"}, "a scenario line names one of its family's scenarios and leaves it planned"},
+		{"a scenario line is not planned", map[string]string{"spawn": "member:Options.model planned\nscenario:spawn/x ported\n"}, "a scenario line names one of its family's scenarios and leaves it planned"},
 		{"a scenario line names another family's scenario", map[string]string{"spawn": "member:Options.model planned\nscenario:sessions/x planned\n"}, "a scenario line names one of its family's scenarios and leaves it planned"},
 		{"a scenario is planned twice", map[string]string{"spawn": "member:Options.model planned\nscenario:spawn/x planned\nscenario:spawn/x planned\n"}, "spawn/x is planned twice"},
 	}
@@ -87,7 +86,7 @@ func TestAPlannedScenarioIsNotInForce(t *testing.T) {
 	sc := sdkparity.Scenario{Name: "spawn/x", Queries: []sdkparity.QuerySpec{{Options: []byte(`{"model": "m"}`)}}}
 	m.Rows = append(m.Rows, sdkparity.ManifestRow{ID: "member:Options.pathToClaudeCodeExecutable"})
 	m.Sort()
-	ported := "member:Options.model ported Model\nmember:Options.pathToClaudeCodeExecutable ported Path\n"
+	ported := "member:Options.model ported\nmember:Options.pathToClaudeCodeExecutable ported\n"
 	for _, c := range []struct {
 		lines   string
 		inForce bool

@@ -1,107 +1,107 @@
 # permissions: can_use_tool answers, the permission modes, setPermissionMode, allowed and disallowed tools.
-# <row or glob>  <status>  <Go identifier | reason>
+# <row or glob>  <status>  <reason>
 
 # Options
 enum:Options.permissionPrompts=*                               passthrough     the value goes to argv as given: the sweep's permissionPrompts=-x gives --permission-prompts=-x
-member:Options.allowDangerouslySkipPermissions                 ported          claudesdk.Options.AllowDangerouslySkipPermissions
-member:Options.allowedTools                                    ported          claudesdk.Options.AllowedTools
-member:Options.askWhenAutoModeCannotCheck                      ported          claudesdk.Options.AskWhenAutoModeCannotCheck
-member:Options.canUseTool                                      ported          claudesdk.Options.CanUseTool
-member:Options.disallowedTools                                 ported          claudesdk.Options.DisallowedTools
-member:Options.permissionMode                                  ported          claudesdk.Options.PermissionMode
-member:Options.permissionPromptToolName                        ported          claudesdk.Options.PermissionPromptToolName
-member:Options.permissionPrompts                               ported          claudesdk.Options.PermissionPrompts
-member:Options.planModeInstructions                            ported          claudesdk.Options.PlanModeInstructions
+member:Options.allowDangerouslySkipPermissions                 ported
+member:Options.allowedTools                                    ported
+member:Options.askWhenAutoModeCannotCheck                      ported
+member:Options.canUseTool                                      ported
+member:Options.disallowedTools                                 ported
+member:Options.permissionMode                                  ported
+member:Options.permissionPromptToolName                        ported
+member:Options.permissionPrompts                               ported
+member:Options.planModeInstructions                            ported
 
 # Query
-member:Query.setPermissionMode                                 ported          query.Query.SetPermissionMode
+member:Query.setPermissionMode                                 ported
 
 # initialize
-member:SDKControlInitializeRequest.askWhenAutoModeCannotCheck  ported          claudesdk.initAskWhenAutoModeCannotCheck
-member:SDKControlInitializeRequest.planModeInstructions        ported          claudesdk.initPlanModeInstructions
+member:SDKControlInitializeRequest.askWhenAutoModeCannotCheck  ported
+member:SDKControlInitializeRequest.planModeInstructions        ported
 
 # control requests
-wire.control_request:can_use_tool                              ported          claudesdk.decodeCanUseTool
-wire.control_request:set_permission_mode                       ported          claudesdk.SetPermissionModeRequest
+wire.control_request:can_use_tool                              ported
+wire.control_request:set_permission_mode                       ported
 
 # stdout kinds
-wire.stdout:system/permission_denied                           ported          claudesdk.onSystemPermissionDenied
+wire.stdout:system/permission_denied                           ported
 
 # messages
-message:SDKPermissionDeniedMessage                             ported          claudesdk.onSystemPermissionDenied
+message:SDKPermissionDeniedMessage                             ported
 
 # captures
-capture.argv:--allow-dangerously-skip-permissions              ported          claudesdk.argvAllowDangerouslySkipPermissions
-capture.argv:--permission-prompts=                             ported          claudesdk.argvPermissionPrompts
+capture.argv:--allow-dangerously-skip-permissions              ported
+capture.argv:--permission-prompts=                             ported
 
 # types
-decl:SDKControlPermissionRequest                               ported          claudesdk.CanUseToolRequest
-decl:SDKControlSetPermissionModeRequest                        ported          claudesdk.SetPermissionModeRequest
-enum:PermissionBehavior=allow                                  ported          claudesdk.PermissionAllow
-enum:PermissionBehavior=ask                                    ported          claudesdk.PermissionAsk
-enum:PermissionBehavior=deny                                   ported          claudesdk.PermissionDeny
+decl:SDKControlPermissionRequest                               ported
+decl:SDKControlSetPermissionModeRequest                        ported
+enum:PermissionBehavior=allow                                  ported
+enum:PermissionBehavior=ask                                    ported
+enum:PermissionBehavior=deny                                   ported
 enum:PermissionDecisionClassification=*                        passthrough     a string the callback's answer carries to the CLI as given
-enum:PermissionMode=acceptEdits                                ported          claudesdk.PermissionModeAcceptEdits
-enum:PermissionMode=auto                                       ported          claudesdk.PermissionModeAuto
-enum:PermissionMode=bypassPermissions                          ported          claudesdk.PermissionModeBypassPermissions
-enum:PermissionMode=default                                    ported          claudesdk.PermissionModeDefault
-enum:PermissionMode=dontAsk                                    ported          claudesdk.PermissionModeDontAsk
-enum:PermissionMode=plan                                       ported          claudesdk.PermissionModePlan
+enum:PermissionMode=acceptEdits                                ported
+enum:PermissionMode=auto                                       ported
+enum:PermissionMode=bypassPermissions                          ported
+enum:PermissionMode=default                                    ported
+enum:PermissionMode=dontAsk                                    ported
+enum:PermissionMode=plan                                       ported
 enum:PermissionUpdateDestination=*                             passthrough     a string carried as given, in suggestions to the callback and in its answer to the CLI
 enum:SDKControlPermissionRequest.*                             passthrough     the CLI's value reaches canUseTool's options as written
 enum:SDKPermissionDenial.*                                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-export:CanUseTool                                              ported          claudesdk.CanUseTool
-export:PermissionBehavior                                      ported          claudesdk.PermissionBehavior
-export:PermissionDecisionClassification                        ported          claudesdk.PermissionDecisionClassification
-export:PermissionMode                                          ported          claudesdk.PermissionMode
-export:PermissionResult                                        ported          claudesdk.PermissionResult
-export:PermissionRuleValue                                     ported          claudesdk.PermissionRuleValue
-export:PermissionUpdate                                        ported          claudesdk.PermissionUpdate
-export:PermissionUpdateDestination                             ported          claudesdk.PermissionUpdateDestination
-export:SDKControlSetPermissionModeResponse                     ported          claudesdk.SetPermissionModeResponse
+export:CanUseTool                                              ported
+export:PermissionBehavior                                      ported
+export:PermissionDecisionClassification                        ported
+export:PermissionMode                                          ported
+export:PermissionResult                                        ported
+export:PermissionRuleValue                                     ported
+export:PermissionUpdate                                        ported
+export:PermissionUpdateDestination                             ported
+export:SDKControlSetPermissionModeResponse                     ported
 export:SDKPermissionDenial                                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 export:SDKPermissionDeniedMessage                              passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:PermissionResult.behavior                               ported          claudesdk.PermissionResult.Behavior
-member:PermissionResult.decisionClassification                 ported          claudesdk.PermissionResult.DecisionClassification
-member:PermissionResult.interrupt                              ported          claudesdk.PermissionResult.Interrupt
-member:PermissionResult.message                                ported          claudesdk.PermissionResult.Message
-member:PermissionResult.toolUseID                              ported          claudesdk.CanUseToolRequest.Response
-member:PermissionResult.updatedInput                           ported          claudesdk.PermissionResult.UpdatedInput
-member:PermissionResult.updatedPermissions                     ported          claudesdk.PermissionResult.UpdatedPermissions
-member:PermissionRuleValue.ruleContent                         ported          claudesdk.PermissionRuleValue.RuleContent
-member:PermissionRuleValue.toolName                            ported          claudesdk.PermissionRuleValue.ToolName
-member:PermissionUpdate.behavior                               ported          claudesdk.PermissionUpdate.Behavior
-member:PermissionUpdate.destination                            ported          claudesdk.PermissionUpdate.Destination
-member:PermissionUpdate.directories                            ported          claudesdk.PermissionUpdate.Directories
-member:PermissionUpdate.mode                                   ported          claudesdk.PermissionUpdate.Mode
-member:PermissionUpdate.rules                                  ported          claudesdk.PermissionUpdate.Rules
-member:PermissionUpdate.type                                   ported          claudesdk.PermissionUpdate.Type
-member:SDKControlPermissionRequest.agent_id                    ported          claudesdk.ToolPermissionOptions.AgentID
-member:SDKControlPermissionRequest.auto_mode_unchecked         ported          claudesdk.ToolPermissionOptions.AutoModeUnchecked
-member:SDKControlPermissionRequest.blocked_path                ported          claudesdk.ToolPermissionOptions.BlockedPath
-member:SDKControlPermissionRequest.classifier_approvable       ported          claudesdk.decodeCanUseTool
-member:SDKControlPermissionRequest.decision_reason             ported          claudesdk.ToolPermissionOptions.DecisionReason
-member:SDKControlPermissionRequest.decision_reason_type        ported          claudesdk.ToolPermissionOptions.DecisionReasonType
-member:SDKControlPermissionRequest.default_to_no               ported          claudesdk.ToolPermissionOptions.DefaultToNo
-member:SDKControlPermissionRequest.description                 ported          claudesdk.ToolPermissionOptions.Description
-member:SDKControlPermissionRequest.display_name                ported          claudesdk.ToolPermissionOptions.DisplayName
-member:SDKControlPermissionRequest.input                       ported          claudesdk.CanUseToolRequest.ToolInput
-member:SDKControlPermissionRequest.matched_ask_rule            ported          claudesdk.ToolPermissionOptions.MatchedAskRule
-member:SDKControlPermissionRequest.matched_ask_rule.rule_content ported          claudesdk.MatchedAskRule.RuleContent
-member:SDKControlPermissionRequest.matched_ask_rule.source     ported          claudesdk.MatchedAskRule.Source
-member:SDKControlPermissionRequest.matched_ask_rule.tool_name  ported          claudesdk.MatchedAskRule.ToolName
-member:SDKControlPermissionRequest.mcp_server                  ported          claudesdk.ToolPermissionOptions.McpServer
-member:SDKControlPermissionRequest.non_blocking                ported          claudesdk.ToolPermissionOptions.NonBlocking
-member:SDKControlPermissionRequest.permission_suggestions      ported          claudesdk.ToolPermissionOptions.Suggestions
-member:SDKControlPermissionRequest.requires_user_interaction   ported          claudesdk.ToolPermissionOptions.RequiresUserInteraction
-member:SDKControlPermissionRequest.subtype                     ported          claudesdk.CanUseToolRequest.Subtype
-member:SDKControlPermissionRequest.suppress_always_allow_rule  ported          claudesdk.ToolPermissionOptions.SuppressAlwaysAllowRule
-member:SDKControlPermissionRequest.title                       ported          claudesdk.ToolPermissionOptions.Title
-member:SDKControlPermissionRequest.tool_name                   ported          claudesdk.CanUseToolRequest.ToolName
-member:SDKControlPermissionRequest.tool_use_id                 ported          claudesdk.ToolPermissionOptions.ToolUseID
-member:SDKControlSetPermissionModeRequest.mode                 ported          claudesdk.SetPermissionModeRequest.Mode
-member:SDKControlSetPermissionModeRequest.subtype              ported          claudesdk.SetPermissionModeRequest.Subtype
-member:SDKControlSetPermissionModeResponse.mode                ported          claudesdk.SetPermissionModeResponse.Mode
+member:PermissionResult.behavior                               ported
+member:PermissionResult.decisionClassification                 ported
+member:PermissionResult.interrupt                              ported
+member:PermissionResult.message                                ported
+member:PermissionResult.toolUseID                              ported
+member:PermissionResult.updatedInput                           ported
+member:PermissionResult.updatedPermissions                     ported
+member:PermissionRuleValue.ruleContent                         ported
+member:PermissionRuleValue.toolName                            ported
+member:PermissionUpdate.behavior                               ported
+member:PermissionUpdate.destination                            ported
+member:PermissionUpdate.directories                            ported
+member:PermissionUpdate.mode                                   ported
+member:PermissionUpdate.rules                                  ported
+member:PermissionUpdate.type                                   ported
+member:SDKControlPermissionRequest.agent_id                    ported
+member:SDKControlPermissionRequest.auto_mode_unchecked         ported
+member:SDKControlPermissionRequest.blocked_path                ported
+member:SDKControlPermissionRequest.classifier_approvable       ported
+member:SDKControlPermissionRequest.decision_reason             ported
+member:SDKControlPermissionRequest.decision_reason_type        ported
+member:SDKControlPermissionRequest.default_to_no               ported
+member:SDKControlPermissionRequest.description                 ported
+member:SDKControlPermissionRequest.display_name                ported
+member:SDKControlPermissionRequest.input                       ported
+member:SDKControlPermissionRequest.matched_ask_rule            ported
+member:SDKControlPermissionRequest.matched_ask_rule.rule_content ported
+member:SDKControlPermissionRequest.matched_ask_rule.source     ported
+member:SDKControlPermissionRequest.matched_ask_rule.tool_name  ported
+member:SDKControlPermissionRequest.mcp_server                  ported
+member:SDKControlPermissionRequest.non_blocking                ported
+member:SDKControlPermissionRequest.permission_suggestions      ported
+member:SDKControlPermissionRequest.requires_user_interaction   ported
+member:SDKControlPermissionRequest.subtype                     ported
+member:SDKControlPermissionRequest.suppress_always_allow_rule  ported
+member:SDKControlPermissionRequest.title                       ported
+member:SDKControlPermissionRequest.tool_name                   ported
+member:SDKControlPermissionRequest.tool_use_id                 ported
+member:SDKControlSetPermissionModeRequest.mode                 ported
+member:SDKControlSetPermissionModeRequest.subtype              ported
+member:SDKControlSetPermissionModeResponse.mode                ported
 member:SDKPermissionDenial.*                                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKPermissionDeniedMessage.*                            passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 

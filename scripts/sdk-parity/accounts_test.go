@@ -3,20 +3,18 @@ package main
 import (
 	"bufio"
 	"cmp"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/victorarias/attn/internal/claudesdk"
-	"github.com/victorarias/attn/internal/claudesdk/query"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/sdkparity"
 )
@@ -184,23 +182,39 @@ func startSignedInCLI(t *testing.T, config signedInCLIConfig) signedInCLIRun {
 	return run
 }
 
+// query sends the CLI one prompt as the SDK does: the prompt follows a good answer to initialize, and stdin ends at the
+// result. It returns the kinds of the frames that the CLI wrote after that answer.
 func (r signedInCLIRun) query(t *testing.T, prompt string) ([]string, error) {
 	t.Helper()
-	q, err := query.Start(context.Background(), query.Params{
-		Prompt:  query.Text(prompt),
-		Options: claudesdk.Options{PathToClaudeCodeExecutable: claudesdk.Value(r.claude), Cwd: claudesdk.Value(r.work)},
-	})
+	cmd := exec.Command(r.claude, "--output-format", "stream-json", "--verbose", "--input-format", "stream-json")
+	cmd.Dir = r.work
+	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, err
+		t.Fatal(err)
 	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	in := json.NewEncoder(stdin)
+	_ = in.Encode(map[string]any{"type": "control_request", "request_id": "1", "request": map[string]any{"subtype": "initialize"}})
 	var yielded []string
-	for m, err := range q.Messages() {
-		if err != nil {
-			return yielded, err
+	lines := bufio.NewScanner(stdout)
+	for lines.Scan() {
+		switch kind := sdkparity.FrameKind(lines.Bytes()); {
+		case strings.HasPrefix(kind, "control_response"):
+			_ = in.Encode(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": prompt}, "parent_tool_use_id": nil, "session_id": ""})
+		default:
+			yielded = append(yielded, kind)
+			if strings.HasPrefix(kind, "result") {
+				_ = stdin.Close()
+			}
 		}
-		yielded = append(yielded, sdkparity.FrameKind(m.Raw))
 	}
-	return yielded, nil
+	return yielded, errors.Join(lines.Err(), cmd.Wait())
 }
 
 func (r signedInCLIRun) received(t *testing.T) []string {

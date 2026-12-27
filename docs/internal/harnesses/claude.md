@@ -480,7 +480,7 @@ recording or contract page it names.
   `initialize` request, and attn writes the first prompt only after the CLI
   answers `initialize` ([Start](../sdk-contract/attn-chat.md#start))
   `[2.1.353]`.
-- **Floor:** attn drives Claude Code 2.1.349 (`claudesdk.Floor`) or newer.
+- **Floor:** attn drives Claude Code 2.1.349 (`FLOOR` in `rust/attn-claude-sdk`) or newer.
   A chat reads `claude_code_version` from the `initialize` answer, and on an
   older CLI it ends the waiting prompts as unsent, by an agent that did not
   start, and stops the CLI. Health names the version each machine runs beside
@@ -496,8 +496,8 @@ recording or contract page it names.
 - **Daemon restart:** the CLI runs in the harness host, so `attn daemon
   stop` and `ensure` leave it running, and the next words went to the same
   process (probe on 2026-12-20) `[2.1.353]`.
-- **Close:** attn ends stdin, waits `claudesdk.CloseGrace` (2 s), sends
-  SIGTERM, and SIGKILL after `claudesdk.KillAfter` (5 s), as the SDK does.
+- **Close:** attn ends stdin, waits `CLOSE_GRACE` (2 s), sends
+  SIGTERM, and SIGKILL after `KILL_AFTER` (5 s), as the SDK does.
   On a closed chat the CLI exited 0, 113 ms after its stdin ended, with no
   signal (probe on 2026-12-20) `[2.1.353]`.
 - **Title:** attn passes `title: "attn chat"` on a new session and titles

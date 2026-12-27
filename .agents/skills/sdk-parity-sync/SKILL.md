@@ -8,15 +8,12 @@ description:
 
 # Move the Agent SDK pin
 
-attn's ports of the Agent SDK mirror one SDK release, the pin:
-`internal/sdkparity/corpus/pin.json`, `PINNED` in the Rust port
-(`rust/attn-claude-sdk`), which every build carries, and `claudesdk.Pinned` in
-the Go port (`internal/claudesdk`). `live`, the floor check and the accounts
-tier judge the Rust port, and the tests of `bump --verify` the Go one. SDK
-0.3.N ships with Claude Code 2.1.N, most weekdays. Each run moves the pin to
-the newest release, or checks the user's newer Claude Code against the pin,
-and lands what passes. The commands and tiers are in
-[SDK parity](../../../docs/internal/sdk-parity.md).
+attn's port of the Agent SDK mirrors one SDK release, the pin:
+`internal/sdkparity/corpus/pin.json` and `PINNED` in the port
+(`rust/attn-claude-sdk`). SDK 0.3.N ships with Claude Code 2.1.N, most
+weekdays. Each run moves the pin to the newest release, or checks the user's
+newer Claude Code against the pin, and lands what passes. The commands and
+tiers are in [SDK parity](../../../docs/internal/sdk-parity.md).
 
 The automation starts you on the home, a Mac, but a bump runs on ai-sandbox,
 so you delegate it to a Builder there. A bump needs Linux: `account-answers`
@@ -168,7 +165,7 @@ your stake is the seed of this bump.
 
    | Outcome | What you do |
    |---|---|
-   | Every check and the accounts tier pass, `identity:` reports 0 differences, and there is no new `planned` row, `ported` row with a changed hash, or CHANGELOG entry left `planned` | Land the bump with `land`, as `.agents/skills/land-on-main/SKILL.md` says: `pin.json`, `internal/claudesdk/version.go`, `rust/attn-claude-sdk/src/claudesdk/version.rs`, `internal/fakeagent/journals/claude.accounts.json`, the manifest, the classification, the recordings, the fixtures, the sweep, its generators when step 3 changed them, the tests step 5 changed, and the probes. Name the release in the commit, and the floor's move when `verify.txt` reports one. Note the landed commit on your stake. |
+   | Every check and the accounts tier pass, `identity:` reports 0 differences, and there is no new `planned` row, `ported` row with a changed hash, or CHANGELOG entry left `planned` | Land the bump with `land`, as `.agents/skills/land-on-main/SKILL.md` says: `pin.json`, `rust/attn-claude-sdk/src/claudesdk/version.rs`, `internal/fakeagent/journals/claude.accounts.json`, the manifest, the classification, the recordings, the fixtures, the sweep, its generators when step 3 changed them, the tests step 5 changed, and the probes. Name the release in the commit, and the floor's move when `verify.txt` reports one. Note the landed commit on your stake. |
    | Every check and the accounts tier pass and `identity:` reports 0 differences, but there are new `planned` rows, `ported` rows with a changed hash, or CHANGELOG entries that need a scenario | Land the bump as above. Plant or update the drift seed with those items. |
    | A recording, `sweep`, a check or the accounts tier failed, or `identity:` reports env differences beyond the SDK version | Land nothing so the pin stays. Plant or update the drift seed with each failure. For an identity change, also send the user the `identity:` lines with `attn tell`, since attn names itself by those rules (plan s-q7pqgq, D5). |
 

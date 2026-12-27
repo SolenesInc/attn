@@ -1,53 +1,53 @@
 # lifecycle: close, abort, the close order, cancellation, a CLI too old and the pinned pair.
-# <row or glob>  <status>  <Go identifier | reason>
+# <row or glob>  <status>  <reason>
 
 # Options
-member:Options.abortController           ported          claudesdk.Options.AbortController
+member:Options.abortController           ported
 
 # Query
-member:Query.close                       ported          query.Query.Close
+member:Query.close                       ported
 
 # stdout kinds
-wire.stdout:control_cancel_request       ported          claudesdk.onControlCancelRequest
+wire.stdout:control_cancel_request       ported
 
 # captures
-capture.filtered:control_cancel_request  ported          claudesdk.onControlCancelRequest
+capture.filtered:control_cancel_request  ported
 
 # types
-decl:SDKControlCancelRequest             ported          claudesdk.onControlCancelRequest
+decl:SDKControlCancelRequest             ported
 enum:SDKStartupFailureReason=*           passthrough     a value of SDKStartupFailureReason; the result message carries it raw
-export:AbortError                        ported          claudesdk.AbortError
+export:AbortError                        ported
 export:SDKStartupFailureReason           passthrough     startup_failure_reason on an error result, which the caller reads from the message raw
-member:SDKControlCancelRequest.request_id  ported        claudesdk.onControlCancelRequest
-member:SDKControlCancelRequest.type      ported          claudesdk.onControlCancelRequest
+member:SDKControlCancelRequest.request_id  ported
+member:SDKControlCancelRequest.type      ported
 
 # prewarm and claim
-capture.argv:--await-claim               ported          claudesdk.PreparePrewarm
-capture.control_request:claim_session    ported          claudesdk.ClaimSessionRequest
-export:ClaimOptions                      ported          claudesdk.ClaimOptions
-export:SpareProcess                      ported          query.Spare
-export:prewarm                           ported          query.Prewarm
-member:ClaimOptions.additionalDirectories  ported          claudesdk.ClaimOptions.AdditionalDirectories
-member:ClaimOptions.agents               ported          claudesdk.ClaimOptions.Agents
-member:ClaimOptions.appendSystemPrompt   ported          claudesdk.ClaimOptions.AppendSystemPrompt
-member:ClaimOptions.cwd                  ported          claudesdk.ClaimOptions.Cwd
-member:ClaimOptions.env                  ported          claudesdk.ClaimOptions.Env
-member:ClaimOptions.maxThinkingTokens    ported          claudesdk.ClaimOptions.MaxThinkingTokens
-member:ClaimOptions.model                ported          claudesdk.ClaimOptions.Model
-member:ClaimOptions.permissionMode       ported          claudesdk.ClaimOptions.PermissionMode
-member:ClaimOptions.settings             ported          claudesdk.ClaimOptions.Settings
-member:ClaimOptions.title                ported          claudesdk.ClaimOptions.Title
-member:SpareProcess.claim                ported          query.Spare.Claim
-member:SpareProcess.claimed              ported          query.Spare.Claimed
-member:SpareProcess.claimed.cwd          ported          claudesdk.Claimed.Cwd
-member:SpareProcess.claimed.parkedMs     ported          claudesdk.Claimed.ParkedMs
-member:SpareProcess.claimed.sdkMcpSettled  ported        claudesdk.Claimed.SdkMcpSettled
-member:SpareProcess.claimed.sessionId    ported          claudesdk.Claimed.SessionID
-member:SpareProcess.close                ported          query.Spare.Close
-member:SpareProcess.exited               ported          query.Spare.Exited
+capture.argv:--await-claim               ported
+capture.control_request:claim_session    ported
+export:ClaimOptions                      ported
+export:SpareProcess                      ported
+export:prewarm                           ported
+member:ClaimOptions.additionalDirectories  ported
+member:ClaimOptions.agents               ported
+member:ClaimOptions.appendSystemPrompt   ported
+member:ClaimOptions.cwd                  ported
+member:ClaimOptions.env                  ported
+member:ClaimOptions.maxThinkingTokens    ported
+member:ClaimOptions.model                ported
+member:ClaimOptions.permissionMode       ported
+member:ClaimOptions.settings             ported
+member:ClaimOptions.title                ported
+member:SpareProcess.claim                ported
+member:SpareProcess.claimed              ported
+member:SpareProcess.claimed.cwd          ported
+member:SpareProcess.claimed.parkedMs     ported
+member:SpareProcess.claimed.sdkMcpSettled  ported
+member:SpareProcess.claimed.sessionId    ported
+member:SpareProcess.close                ported
+member:SpareProcess.exited               ported
 
 # package
-meta:claudeCodeVersion                   not-applicable  the paired CLI; pin.json and claudesdk.Pinned hold it and the bump moves both
+meta:claudeCodeVersion                   not-applicable  the paired CLI; pin.json and the port's PINNED hold it and the bump moves both
 meta:sdkCompat.harnessSchema             not-applicable  no public API reads it; a change is a tripwire to read that release
 
 # CHANGELOG
@@ -58,7 +58,7 @@ changelog:0.3.352#9   not-applicable  a CLI fix to its token refresh when a host
 changelog:0.3.352#13  not-applicable  the release names its paired CLI, which pin.json records
 changelog:0.3.351#1   not-applicable  the release names its paired CLI, which pin.json records
 changelog:0.3.350#1   not-applicable  the release names its paired CLI, which pin.json records
-changelog:0.3.349#11  ported          query.Query.stopAfterStdinEnds
+changelog:0.3.349#11  ported
 changelog:0.3.354#14  not-applicable  the release names its paired CLI, which pin.json records
 changelog:0.3.355#1   not-applicable  the release names its paired CLI, which pin.json records
 changelog:0.3.356#1   not-applicable  the release names its paired CLI, which pin.json records

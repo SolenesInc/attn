@@ -1,4 +1,4 @@
-//! A CLI may nest a value deeper than a thread's stack holds. Go writes it, and refuses one past 10000 levels.
+//! A CLI may nest a value deeper than a thread's stack holds. The port writes it, and refuses one past 10000 levels.
 
 use attn_claude_sdk::claudesdk::json_stringify;
 

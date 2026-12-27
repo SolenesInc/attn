@@ -61,7 +61,8 @@ func proveCommand(args []string) error {
 		failed = append(failed, "live on your own claude")
 	}
 	steps := []proveStep{
-		{"tests", exec.Command(filepath.Join(repoRoot(), "scripts", "test-go.sh"), "--packages", "./internal/claudesdk/...", "./internal/sdkparity/...")},
+		{"port", portTests()},
+		{"tests", exec.Command(filepath.Join(repoRoot(), "scripts", "test-go.sh"), "--packages", "./internal/sdkparity/...")},
 		{"live on the pinned CLI", exec.Command(self, append([]string{"live"}, live...)...)},
 	}
 	if own != "" {

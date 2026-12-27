@@ -1,26 +1,26 @@
 # context: compaction, compact_boundary, getContextUsage and usage fields.
-# <row or glob>  <status>  <Go identifier | reason>
+# <row or glob>  <status>  <reason>
 
 # Query
-member:Query.getContextUsage                     ported          query.Query.GetContextUsage
+member:Query.getContextUsage                     ported
 
 # control requests
-wire.control_request:get_context_usage           ported          claudesdk.GetContextUsageRequest
+wire.control_request:get_context_usage           ported
 
 # stdout kinds
-wire.stdout:system/compact_boundary              ported          claudesdk.onSystemCompactBoundary
-wire.stdout:system/status                        ported          claudesdk.onSystemStatus
+wire.stdout:system/compact_boundary              ported
+wire.stdout:system/status                        ported
 
 # messages
-message:SDKCompactBoundaryMessage                ported          claudesdk.onSystemCompactBoundary
-message:SDKStatusMessage                         ported          claudesdk.onSystemStatus
+message:SDKCompactBoundaryMessage                ported
+message:SDKStatusMessage                         ported
 
 # types
-decl:SDKControlGetContextUsageRequest            ported          claudesdk.GetContextUsageRequest
-member:SDKControlGetContextUsageRequest.subtype  ported          claudesdk.GetContextUsageRequest.Subtype
-member:SDKControlGetContextUsageRequest.detail   ported          claudesdk.GetContextUsageRequest.Detail
-enum:SDKControlGetContextUsageRequest.detail=full     ported     claudesdk.GetContextUsageOptions.Detail
-enum:SDKControlGetContextUsageRequest.detail=summary  ported     claudesdk.GetContextUsageOptions.Detail
+decl:SDKControlGetContextUsageRequest            ported
+member:SDKControlGetContextUsageRequest.subtype  ported
+member:SDKControlGetContextUsageRequest.detail   ported
+enum:SDKControlGetContextUsageRequest.detail=full     ported
+enum:SDKControlGetContextUsageRequest.detail=summary  ported
 enum:ModelUsage.*                                passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 enum:SDKCompactBoundaryMessage.*                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 enum:SDKContextUsage.*                           passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it

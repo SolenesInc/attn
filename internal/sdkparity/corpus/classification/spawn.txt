@@ -1,162 +1,162 @@
 # spawn: Options that become argv or env, the argv and env captures, option validation, query() and startup().
-# <row or glob>  <status>  <Go identifier | reason>
+# <row or glob>  <status>  <reason>
 
 # Options
-enum:Options.executable=bun                                ported          claudesdk.Options.Executable
-enum:Options.executable=deno                               ported          claudesdk.Options.Executable
-enum:Options.executable=node                               ported          claudesdk.Options.Executable
-export:Options                                             ported          claudesdk.Options
-member:Options.additionalDirectories                       ported          claudesdk.argvAddDir
-member:Options.betas                                       ported          claudesdk.argvBetas
-member:Options.cwd                                         ported          claudesdk.Launch.Dir
-member:Options.debug                                       ported          claudesdk.argvDebug
-member:Options.debugFile                                   ported          claudesdk.argvDebugFile
-member:Options.effort                                      ported          claudesdk.argvEffort
-member:Options.env                                         ported          claudesdk.Options.Env
-member:Options.env.[index]                                 ported          claudesdk.Options.Env
-member:Options.executable                                  ported          claudesdk.Options.Executable
-member:Options.executableArgs                              ported          claudesdk.argvExecutableArgs
-member:Options.extraArgs                                   ported          claudesdk.argvExtraArgs
-member:Options.fallbackModel                               ported          claudesdk.refuseSpawn
-member:Options.forwardSubagentText                         ported          claudesdk.initForwardSubagentText
-member:Options.includePartialMessages                      ported          claudesdk.argvIncludePartialMessages
-member:Options.maxBudgetUsd                                ported          claudesdk.argvMaxBudgetUsd
-member:Options.maxThinkingTokens                           ported          claudesdk.argvMaxThinkingTokens
-member:Options.maxTurns                                    ported          claudesdk.argvMaxTurns
-member:Options.model                                       ported          claudesdk.argvModel
-member:Options.outputFormat                                ported          claudesdk.argvJsonSchema
-member:Options.pathToClaudeCodeExecutable                  ported          claudesdk.Options.PathToClaudeCodeExecutable
-member:Options.projectConfigRoot                           ported          claudesdk.argvProjectConfigRoot
-member:Options.promptSuggestions                           ported          claudesdk.initPromptSuggestions
-member:Options.spawnClaudeCodeProcess                      ported          claudesdk.Options.SpawnClaudeCodeProcess
-member:Options.systemPrompt                                ported          claudesdk.initSystemPrompt
-member:Options.systemPrompt.append                         ported          claudesdk.SystemPrompt.Append
-member:Options.systemPrompt.excludeDynamicSections         ported          claudesdk.SystemPrompt.ExcludeDynamicSections
-member:Options.systemPrompt.preset                         ported          claudesdk.SystemPrompt.Preset
-member:Options.systemPrompt.prompt                         ported          claudesdk.SystemPrompt.Prompt
-member:Options.systemPrompt.snapshot                       ported          claudesdk.SystemPrompt.Snapshot
-member:Options.systemPrompt.type                           ported          claudesdk.SystemPrompt.Type
-member:Options.taskBudget                                  ported          claudesdk.argvTaskBudget
-member:Options.taskBudget.total                            ported          claudesdk.TaskBudget.Total
-member:Options.thinking                                    ported          claudesdk.argvThinking
-member:Options.toolAliases                                 ported          claudesdk.initToolAliases
-member:Options.toolConfig                                  ported          claudesdk.envClaudeCodeQuestionPreviewFormat
-member:Options.tools                                       ported          claudesdk.argvTools
-member:Options.tools.preset                                ported          claudesdk.ToolsOption.Preset
-member:Options.tools.type                                  ported          claudesdk.ToolsOption.Preset
+enum:Options.executable=bun                                ported
+enum:Options.executable=deno                               ported
+enum:Options.executable=node                               ported
+export:Options                                             ported
+member:Options.additionalDirectories                       ported
+member:Options.betas                                       ported
+member:Options.cwd                                         ported
+member:Options.debug                                       ported
+member:Options.debugFile                                   ported
+member:Options.effort                                      ported
+member:Options.env                                         ported
+member:Options.env.[index]                                 ported
+member:Options.executable                                  ported
+member:Options.executableArgs                              ported
+member:Options.extraArgs                                   ported
+member:Options.fallbackModel                               ported
+member:Options.forwardSubagentText                         ported
+member:Options.includePartialMessages                      ported
+member:Options.maxBudgetUsd                                ported
+member:Options.maxThinkingTokens                           ported
+member:Options.maxTurns                                    ported
+member:Options.model                                       ported
+member:Options.outputFormat                                ported
+member:Options.pathToClaudeCodeExecutable                  ported
+member:Options.projectConfigRoot                           ported
+member:Options.promptSuggestions                           ported
+member:Options.spawnClaudeCodeProcess                      ported
+member:Options.systemPrompt                                ported
+member:Options.systemPrompt.append                         ported
+member:Options.systemPrompt.excludeDynamicSections         ported
+member:Options.systemPrompt.preset                         ported
+member:Options.systemPrompt.prompt                         ported
+member:Options.systemPrompt.snapshot                       ported
+member:Options.systemPrompt.type                           ported
+member:Options.taskBudget                                  ported
+member:Options.taskBudget.total                            ported
+member:Options.thinking                                    ported
+member:Options.toolAliases                                 ported
+member:Options.toolConfig                                  ported
+member:Options.tools                                       ported
+member:Options.tools.preset                                ported
+member:Options.tools.type                                  ported
 # initialize
-member:SDKControlInitializeRequest.appendSystemPrompt      ported          claudesdk.initAppendSystemPrompt
-member:SDKControlInitializeRequest.excludeDynamicSections  ported          claudesdk.initExcludeDynamicSections
-member:SDKControlInitializeRequest.forwardSubagentText     ported          claudesdk.initForwardSubagentText
-member:SDKControlInitializeRequest.jsonSchema              ported          claudesdk.initJsonSchema
-member:SDKControlInitializeRequest.promptSuggestions       ported          claudesdk.initPromptSuggestions
-member:SDKControlInitializeRequest.systemPrompt            ported          claudesdk.initSystemPrompt
-member:SDKControlInitializeRequest.systemPromptSnapshot    ported          claudesdk.initSystemPromptSnapshot
-member:SDKControlInitializeRequest.toolAliases             ported          claudesdk.initToolAliases
+member:SDKControlInitializeRequest.appendSystemPrompt      ported
+member:SDKControlInitializeRequest.excludeDynamicSections  ported
+member:SDKControlInitializeRequest.forwardSubagentText     ported
+member:SDKControlInitializeRequest.jsonSchema              ported
+member:SDKControlInitializeRequest.promptSuggestions       ported
+member:SDKControlInitializeRequest.systemPrompt            ported
+member:SDKControlInitializeRequest.systemPromptSnapshot    ported
+member:SDKControlInitializeRequest.toolAliases             ported
 # captures
-capture.argv:--add-dir=                                    ported          claudesdk.argvAddDir
-capture.argv:--betas=                                      ported          claudesdk.argvBetas
-capture.argv:--debug                                       ported          claudesdk.argvDebug
-capture.argv:--debug-file=                                 ported          claudesdk.argvDebugFile
-capture.argv:--disallowedTools=                            ported          claudesdk.argvDisallowedTools
-capture.argv:--effort=                                     ported          claudesdk.argvEffort
-capture.argv:--include-hook-events                         ported          claudesdk.argvIncludeHookEvents
-capture.argv:--include-partial-messages                    ported          claudesdk.argvIncludePartialMessages
-capture.argv:--input-format+                               ported          claudesdk.argvInputFormat
-capture.argv:--json-schema=                                ported          claudesdk.argvJsonSchema
-capture.argv:--max-budget-usd=                             ported          claudesdk.argvMaxBudgetUsd
-capture.argv:--max-thinking-tokens=                        ported          claudesdk.argvMaxThinkingTokens
-capture.argv:--max-turns=                                  ported          claudesdk.argvMaxTurns
-capture.argv:--model=                                      ported          claudesdk.argvModel
-capture.argv:--name+                                       ported          claudesdk.argvExtraArgs
-capture.argv:--output-format+                              ported          claudesdk.argvOutputFormat
-capture.argv:--permission-mode=                            ported          claudesdk.argvPermissionMode
-capture.argv:--permission-prompt-tool=                     ported          claudesdk.argvPermissionPromptTool
-capture.argv:--project-config-root=                        ported          claudesdk.argvProjectConfigRoot
-capture.argv:--replay-user-messages                        ported          claudesdk.argvExtraArgs
-capture.argv:--task-budget=                                ported          claudesdk.argvTaskBudget
-capture.argv:--thinking-display=                           ported          claudesdk.argvThinkingDisplay
-capture.argv:--thinking=                                   ported          claudesdk.argvThinking
-capture.argv:--tools=                                      ported          claudesdk.argvTools
-capture.argv:--verbose                                     ported          claudesdk.argvVerbose
-capture.env:BUN_ENABLE_CRASH_REPORTING                     ported          claudesdk.envBunEnableCrashReporting
-capture.env:CLAUDE_AGENT_SDK_CLIENT_APP                    ported          claudesdk.newEnviron
-capture.env:CLAUDE_AGENT_SDK_VERSION                       ported          claudesdk.envClaudeAgentSdkVersion
-capture.env:CLAUDE_CODE_AGENT_PROGRESS_SUMMARIES           ported          claudesdk.envClaudeCodeAgentProgressSummaries
-capture.env:CLAUDE_CODE_ENTRYPOINT                         ported          claudesdk.envClaudeCodeEntrypoint
-capture.env:CLAUDE_CODE_QUESTION_EXTENDED                  ported          claudesdk.envClaudeCodeQuestionExtended
-capture.env:CLAUDE_CODE_QUESTION_OPTIONAL_DESCRIPTIONS     ported          claudesdk.envClaudeCodeQuestionOptionalDescriptions
-capture.env:CLAUDE_CODE_QUESTION_PREVIEW_FORMAT            ported          claudesdk.envClaudeCodeQuestionPreviewFormat
-capture.env:CLAUDE_CODE_SDK_READS_SESSION_STATE            ported          claudesdk.envClaudeCodeSdkReadsSessionState
-capture.env:CLAUDE_CODE_SDK_READS_STARTUP_MARKS            ported          claudesdk.PrepareStartup
-capture.env:Claude_Code_Sdk_Reads_Session_State            ported          claudesdk.envClaudeCodeSdkReadsSessionState
-capture.env:DEBUG                                          ported          claudesdk.envDebug
-capture.env:EMPTY_VALUE                                    ported          claudesdk.newEnviron
-capture.env:NODE_OPTIONS                                   ported          claudesdk.envNodeOptions
-capture.env:NoDefaultCurrentDirectoryInExePath             ported          claudesdk.envNoDefaultCurrentDirectoryInExePath
-capture.env:PARENT_ONLY                                    ported          claudesdk.newEnviron
-capture.env:USER                                           ported          claudesdk.newEnviron
+capture.argv:--add-dir=                                    ported
+capture.argv:--betas=                                      ported
+capture.argv:--debug                                       ported
+capture.argv:--debug-file=                                 ported
+capture.argv:--disallowedTools=                            ported
+capture.argv:--effort=                                     ported
+capture.argv:--include-hook-events                         ported
+capture.argv:--include-partial-messages                    ported
+capture.argv:--input-format+                               ported
+capture.argv:--json-schema=                                ported
+capture.argv:--max-budget-usd=                             ported
+capture.argv:--max-thinking-tokens=                        ported
+capture.argv:--max-turns=                                  ported
+capture.argv:--model=                                      ported
+capture.argv:--name+                                       ported
+capture.argv:--output-format+                              ported
+capture.argv:--permission-mode=                            ported
+capture.argv:--permission-prompt-tool=                     ported
+capture.argv:--project-config-root=                        ported
+capture.argv:--replay-user-messages                        ported
+capture.argv:--task-budget=                                ported
+capture.argv:--thinking-display=                           ported
+capture.argv:--thinking=                                   ported
+capture.argv:--tools=                                      ported
+capture.argv:--verbose                                     ported
+capture.env:BUN_ENABLE_CRASH_REPORTING                     ported
+capture.env:CLAUDE_AGENT_SDK_CLIENT_APP                    ported
+capture.env:CLAUDE_AGENT_SDK_VERSION                       ported
+capture.env:CLAUDE_CODE_AGENT_PROGRESS_SUMMARIES           ported
+capture.env:CLAUDE_CODE_ENTRYPOINT                         ported
+capture.env:CLAUDE_CODE_QUESTION_EXTENDED                  ported
+capture.env:CLAUDE_CODE_QUESTION_OPTIONAL_DESCRIPTIONS     ported
+capture.env:CLAUDE_CODE_QUESTION_PREVIEW_FORMAT            ported
+capture.env:CLAUDE_CODE_SDK_READS_SESSION_STATE            ported
+capture.env:CLAUDE_CODE_SDK_READS_STARTUP_MARKS            ported
+capture.env:Claude_Code_Sdk_Reads_Session_State            ported
+capture.env:DEBUG                                          ported
+capture.env:EMPTY_VALUE                                    ported
+capture.env:NODE_OPTIONS                                   ported
+capture.env:NoDefaultCurrentDirectoryInExePath             ported
+capture.env:PARENT_ONLY                                    ported
+capture.env:USER                                           ported
 # types
-enum:EffortLevel=high                                      ported          claudesdk.EffortHigh
-enum:EffortLevel=low                                       ported          claudesdk.EffortLow
-enum:EffortLevel=max                                       ported          claudesdk.EffortMax
-enum:EffortLevel=medium                                    ported          claudesdk.EffortMedium
-enum:EffortLevel=xhigh                                     ported          claudesdk.EffortXHigh
-enum:ThinkingAdaptive.display=omitted                      ported          claudesdk.ThinkingConfig.Display
-enum:ThinkingAdaptive.display=summarized                   ported          claudesdk.ThinkingConfig.Display
-enum:ThinkingEnabled.display=omitted                       ported          claudesdk.ThinkingConfig.Display
-enum:ThinkingEnabled.display=summarized                    ported          claudesdk.ThinkingConfig.Display
-enum:ToolConfig.askUserQuestion.previewFormat=html         ported          claudesdk.PreviewFormatHTML
-enum:ToolConfig.askUserQuestion.previewFormat=markdown     ported          claudesdk.PreviewFormatMarkdown
+enum:EffortLevel=high                                      ported
+enum:EffortLevel=low                                       ported
+enum:EffortLevel=max                                       ported
+enum:EffortLevel=medium                                    ported
+enum:EffortLevel=xhigh                                     ported
+enum:ThinkingAdaptive.display=omitted                      ported
+enum:ThinkingAdaptive.display=summarized                   ported
+enum:ThinkingEnabled.display=omitted                       ported
+enum:ThinkingEnabled.display=summarized                    ported
+enum:ToolConfig.askUserQuestion.previewFormat=html         ported
+enum:ToolConfig.askUserQuestion.previewFormat=markdown     ported
 export:BUILTIN_TOOL_NAMES                                  not-ported      @alpha and incomplete by its own account; a session's tools are system/init's tools field
-export:BaseOutputFormat                                    ported          claudesdk.OutputFormat
-export:EffortLevel                                         ported          claudesdk.Options.Effort
-export:JsonSchemaOutputFormat                              ported          claudesdk.OutputFormat
+export:BaseOutputFormat                                    ported
+export:EffortLevel                                         ported
+export:JsonSchemaOutputFormat                              ported
 export:LEGACY_TOOL_NAME_ALIASES                            not-ported      @alpha, and sdk.d.ts declares no entries; the CLI resolves former names itself
-export:OutputFormat                                        ported          claudesdk.OutputFormat
-export:OutputFormatType                                    ported          claudesdk.OutputFormatJSONSchema
-export:SYSTEM_PROMPT_DYNAMIC_BOUNDARY                      ported          claudesdk.SystemPromptDynamicBoundary
-export:SdkBeta                                             ported          claudesdk.SdkBetaContext1M
-export:SpawnOptions                                        ported          claudesdk.SpawnOptions
-export:SpawnedProcess                                      ported          claudesdk.SpawnedProcess
-export:ThinkingAdaptive                                    ported          claudesdk.ThinkingAdaptive
-export:ThinkingConfig                                      ported          claudesdk.ThinkingConfig
-export:ThinkingDisabled                                    ported          claudesdk.ThinkingDisabled
-export:ThinkingEnabled                                     ported          claudesdk.ThinkingEnabled
-export:ToolConfig                                          ported          claudesdk.ToolConfig
+export:OutputFormat                                        ported
+export:OutputFormatType                                    ported
+export:SYSTEM_PROMPT_DYNAMIC_BOUNDARY                      ported
+export:SdkBeta                                             ported
+export:SpawnOptions                                        ported
+export:SpawnedProcess                                      ported
+export:ThinkingAdaptive                                    ported
+export:ThinkingConfig                                      ported
+export:ThinkingDisabled                                    ported
+export:ThinkingEnabled                                     ported
+export:ToolConfig                                          ported
 export:Transport                                           not-applicable  the SDK's own transport seam; the port's drivers own theirs (D2)
-export:WarmQuery                                           ported          query.Warm
-export:query                                               ported          query.Start
-export:startup                                             ported          query.Startup
-member:BaseOutputFormat.type                               ported          claudesdk.OutputFormat.Type
-member:JsonSchemaOutputFormat.schema                       ported          claudesdk.OutputFormat.Schema
-member:JsonSchemaOutputFormat.type                         ported          claudesdk.OutputFormat.Type
-member:SpawnOptions.args                                   ported          claudesdk.SpawnOptions.Args
-member:SpawnOptions.command                                ported          claudesdk.SpawnOptions.Command
-member:SpawnOptions.cwd                                    ported          claudesdk.SpawnOptions.Cwd
-member:SpawnOptions.env                                    ported          claudesdk.SpawnOptions.Env
-member:SpawnOptions.env.[index]                            ported          claudesdk.SpawnOptions.Env
-member:SpawnOptions.signal                                 ported          claudesdk.SpawnOptions.Signal
-member:SpawnedProcess.exitCode                             ported          claudesdk.SpawnedProcess
-member:SpawnedProcess.kill                                 ported          claudesdk.SpawnedProcess
-member:SpawnedProcess.killed                               ported          claudesdk.SpawnedProcess
-member:SpawnedProcess.off                                  ported          claudesdk.SpawnedProcess
-member:SpawnedProcess.on                                   ported          claudesdk.SpawnedProcess
-member:SpawnedProcess.once                                 ported          claudesdk.SpawnedProcess
-member:SpawnedProcess.signalCode                           ported          claudesdk.SpawnedProcess
-member:SpawnedProcess.stdin                                ported          claudesdk.SpawnedProcess
-member:SpawnedProcess.stdout                               ported          claudesdk.SpawnedProcess
-member:ThinkingAdaptive.display                            ported          claudesdk.ThinkingConfig.Display
-member:ThinkingAdaptive.type                               ported          claudesdk.ThinkingConfig.Type
-member:ThinkingDisabled.type                               ported          claudesdk.ThinkingConfig.Type
-member:ThinkingEnabled.budgetTokens                        ported          claudesdk.ThinkingConfig.BudgetTokens
-member:ThinkingEnabled.display                             ported          claudesdk.ThinkingConfig.Display
-member:ThinkingEnabled.type                                ported          claudesdk.ThinkingConfig.Type
-member:ToolConfig.askUserQuestion                          ported          claudesdk.ToolConfig.AskUserQuestion
-member:ToolConfig.askUserQuestion.previewFormat            ported          claudesdk.AskUserQuestionConfig.PreviewFormat
+export:WarmQuery                                           ported
+export:query                                               ported
+export:startup                                             ported
+member:BaseOutputFormat.type                               ported
+member:JsonSchemaOutputFormat.schema                       ported
+member:JsonSchemaOutputFormat.type                         ported
+member:SpawnOptions.args                                   ported
+member:SpawnOptions.command                                ported
+member:SpawnOptions.cwd                                    ported
+member:SpawnOptions.env                                    ported
+member:SpawnOptions.env.[index]                            ported
+member:SpawnOptions.signal                                 ported
+member:SpawnedProcess.exitCode                             ported
+member:SpawnedProcess.kill                                 ported
+member:SpawnedProcess.killed                               ported
+member:SpawnedProcess.off                                  ported
+member:SpawnedProcess.on                                   ported
+member:SpawnedProcess.once                                 ported
+member:SpawnedProcess.signalCode                           ported
+member:SpawnedProcess.stdin                                ported
+member:SpawnedProcess.stdout                               ported
+member:ThinkingAdaptive.display                            ported
+member:ThinkingAdaptive.type                               ported
+member:ThinkingDisabled.type                               ported
+member:ThinkingEnabled.budgetTokens                        ported
+member:ThinkingEnabled.display                             ported
+member:ThinkingEnabled.type                                ported
+member:ToolConfig.askUserQuestion                          ported
+member:ToolConfig.askUserQuestion.previewFormat            ported
 member:Transport.*                                         not-applicable  the SDK's own transport seam; the port's drivers own theirs (D2)
-member:WarmQuery.close                                     ported          query.Warm.Close
-member:WarmQuery.query                                     ported          query.Warm.Query
+member:WarmQuery.close                                     ported
+member:WarmQuery.query                                     ported
 # entry points
 ./bridge:*                                                 not-applicable  remote-control worker over SSE, not a local CLI (D6)
 ./browser:*                                                not-applicable  query over WebSocket to a remote session, not a local CLI (D6)

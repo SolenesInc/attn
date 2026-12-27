@@ -130,7 +130,7 @@ pub(super) type Millis = i64;
 
 /// The counts behind /stats from the transcripts under a Claude Code config folder and the totals that /stats saved
 /// there, for the local days of now. It reads every transcript written since those totals, and without them every one
-/// of the last 182 days, so nobody should wait on it: in Go 160,000 lines took 5.1 s, and the SDK 1.8 s.
+/// of the last 182 days, so nobody should wait on it: the SDK took 1.8 s for 160,000 lines.
 pub fn read_usage_stats(
     fs: &Fs,
     config_dir: &Path,

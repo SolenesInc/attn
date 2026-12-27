@@ -45,11 +45,6 @@ type AgentDriverReportCursor struct {
 	Seq        uint64
 }
 
-type SessionTeardownIntent struct {
-	RequestedAt time.Time
-	DriverRun   AgentDriverReportCursor
-}
-
 func newDBStore(db, machineDB, mirrorDB *sql.DB, writes *tableWrites, dbPath string, durable bool) (*Store, error) {
 	closeAll := func() {
 		if mirrorDB != nil {

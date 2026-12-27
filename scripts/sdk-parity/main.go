@@ -17,14 +17,13 @@ const usage = `usage: sdk-parity <command>
   timings [--runs N] [--env K=V] family/name  run the reference N times and print each lifecycle event's time and the window it derives
   probes [--manifest path] [--out dir]     write the rule probes the manifest calls for into the scenario folders; delete those it no longer does
   sweep                                    run every Options value and every pair of fields through the reference, forward and reversed, into corpus/sweep.jsonl
-  transcripts [case.json ...]              run the functions that read transcripts over each made-up case with the reference and the Go port, write the reference's answers into corpus/transcripts, and compare
+  transcripts [case.json ...]              run the functions that read transcripts over each made-up case with the reference and the Rust port, write the reference's answers into corpus/transcripts, and compare
   fixture family/name ...                  record the pinned CLI's answers to control requests the reference never sends, ten identical runs
   account-answers                          record the pinned CLI's initialize account, with a made-up claude.ai sign-in and signed out, for the fake claude
   live [--family f] [--cli path] [family/name ...]  run the reference and the Rust port on the pinned CLI and compare every live channel; every scenario in force when none is named
   accounts --port-driver path [--out dir] [family/name ...]   run the reference and the Rust port on the pinned CLI against Anthropic's API, only in the GitHub job sdk-parity-accounts.yml; every scenario tagged live when none is named
-  prove [--out dir] [family]               run the Go port's tests and the live tier, and report each family's planned rows; with a family, fail on its planned rows and scenarios not in force
+  prove [--out dir] [family]               run the port's corpus tests and the live tier, and report each family's planned rows; with a family, fail on its planned rows and scenarios not in force
   matrix [--out dir]                       run the nightly matrix: live on the pinned, newest, floor and rotating CLIs, the player fidelity run and the drift report, with no network
-  mutate [--out dir]                       kill mutants of the Go port's contract core with the in-force replay and list its unreached branches, each with its note from corpus/gaps.txt
   floor --probe                            probe paired CLIs downward from the pin and write the oldest that passes to pin.json's floor
   bump <sdk-version> | bump --verify       move the pin to a release and record the corpus at it, then verify the port there; --verify only verifies
   guard                                    print the newest SDK on npm and the version and path of the CLI claude_chat_executable resolves to
@@ -82,8 +81,6 @@ func main() {
 		err = proveCommand(os.Args[2:])
 	case "matrix":
 		err = matrixCommand(os.Args[2:])
-	case "mutate":
-		err = mutateCommand(os.Args[2:])
 	case "floor":
 		err = floorCommand(os.Args[2:])
 	case "bump":

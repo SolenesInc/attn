@@ -63,7 +63,7 @@ impl OutboundRequest for SetMcpPermissionModeOverrideRequest {
     const SUBTYPE: &'static str = "set_mcp_permission_mode_override";
 }
 
-/// Go counts these methods' arguments from 0, and reads the ones a method takes before it refuses another.
+/// An error counts these methods' arguments from 0, and the ones a method takes are read before another is refused.
 fn method_argument<T: DeserializeOwned + Default>(
     method: &str,
     args: &[Raw],

@@ -180,9 +180,7 @@ func (c *Classification) parse(family string, data []byte) []ClassLine {
 			c.problem("%s: %q is not a status; the statuses are planned, ported, passthrough, not-ported and not-applicable", l, l.Status)
 		case l.Status == Ported && l.glob():
 			c.problem("%s: a ported line names one row, not a glob", l)
-		case l.Status == Ported && len(fields) != 3:
-			c.problem("%s: a ported line ends with the one Go identifier that implements the row", l)
-		case l.Status != Planned && l.Detail == "":
+		case l.Status != Planned && l.Status != Ported && l.Detail == "":
 			c.problem("%s: a %s line needs its reason", l, l.Status)
 		default:
 			lines = append(lines, l)

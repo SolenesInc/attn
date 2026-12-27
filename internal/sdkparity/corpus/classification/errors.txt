@@ -1,56 +1,56 @@
 # errors: api_retry, rate_limit_event, sign-out, refusal fallback, fallback model, exit codes and stderr.
-# <row or glob>  <status>  <Go identifier | reason>
+# <row or glob>  <status>  <reason>
 
 # Options
-member:Options.stderr                         ported          claudesdk.Options.Stderr
+member:Options.stderr                         ported
 
 # captures
-capture.argv:--fallback-model=                ported          claudesdk.argvFallbackModel
+capture.argv:--fallback-model=                ported
 capture.argv:--no-such-flag                   not-applicable  an unknown flag errors/unknown-flag-exit passes through extraArgs to make the CLI fail
 
 # stdout kinds
-capture.stdout:system/model_fallback          ported          claudesdk.onSystemModelFallback
-wire.stdout:auth_status                       ported          claudesdk.onAuthStatus
-wire.stdout:rate_limit_event                  ported          claudesdk.onRateLimitEvent
-wire.stdout:system/api_retry                  ported          claudesdk.onSystemApiRetry
-wire.stdout:system/model_refusal_fallback     ported          claudesdk.onSystemModelRefusalFallback
-wire.stdout:system/model_refusal_no_fallback  ported          claudesdk.onSystemModelRefusalNoFallback
-wire.stdout:system/session_writes_lost        ported          claudesdk.onSystemSessionWritesLost
+capture.stdout:system/model_fallback          ported
+wire.stdout:auth_status                       ported
+wire.stdout:rate_limit_event                  ported
+wire.stdout:system/api_retry                  ported
+wire.stdout:system/model_refusal_fallback     ported
+wire.stdout:system/model_refusal_no_fallback  ported
+wire.stdout:system/session_writes_lost        ported
 
 # messages
-message:SDKAPIRetryMessage                    ported          claudesdk.Message.APIRetry
-message:SDKAuthStatusMessage                  ported          claudesdk.Message.AuthStatus
-message:SDKModelRefusalFallbackMessage        ported          claudesdk.Message.ModelRefusalFallback
-message:SDKModelRefusalNoFallbackMessage      ported          claudesdk.Message.ModelRefusalNoFallback
-message:SDKRateLimitEvent                     ported          claudesdk.Message.RateLimitEvent
-message:SDKSessionWritesLostMessage           ported          claudesdk.Message.SessionWritesLost
+message:SDKAPIRetryMessage                    ported
+message:SDKAuthStatusMessage                  ported
+message:SDKModelRefusalFallbackMessage        ported
+message:SDKModelRefusalNoFallbackMessage      ported
+message:SDKRateLimitEvent                     ported
+message:SDKSessionWritesLostMessage           ported
 
 # types
-enum:SDKAssistantMessageError=account_on_hold       ported          claudesdk.AssistantErrorAccountOnHold
-enum:SDKAssistantMessageError=authentication_failed ported          claudesdk.AssistantErrorAuthenticationFailed
-enum:SDKAssistantMessageError=billing_error         ported          claudesdk.AssistantErrorBillingError
-enum:SDKAssistantMessageError=cloud_credential_error ported          claudesdk.AssistantErrorCloudCredentialError
-enum:SDKAssistantMessageError=invalid_request       ported          claudesdk.AssistantErrorInvalidRequest
-enum:SDKAssistantMessageError=max_output_tokens     ported          claudesdk.AssistantErrorMaxOutputTokens
-enum:SDKAssistantMessageError=model_not_found       ported          claudesdk.AssistantErrorModelNotFound
-enum:SDKAssistantMessageError=oauth_org_not_allowed ported          claudesdk.AssistantErrorOauthOrgNotAllowed
-enum:SDKAssistantMessageError=overloaded            ported          claudesdk.AssistantErrorOverloaded
-enum:SDKAssistantMessageError=rate_limit            ported          claudesdk.AssistantErrorRateLimit
-enum:SDKAssistantMessageError=server_error          ported          claudesdk.AssistantErrorServerError
-enum:SDKAssistantMessageError=unknown               ported          claudesdk.AssistantErrorUnknown
-enum:SDKAssistantMessageError=verification_required ported          claudesdk.AssistantErrorVerificationRequired
+enum:SDKAssistantMessageError=account_on_hold       ported
+enum:SDKAssistantMessageError=authentication_failed ported
+enum:SDKAssistantMessageError=billing_error         ported
+enum:SDKAssistantMessageError=cloud_credential_error ported
+enum:SDKAssistantMessageError=invalid_request       ported
+enum:SDKAssistantMessageError=max_output_tokens     ported
+enum:SDKAssistantMessageError=model_not_found       ported
+enum:SDKAssistantMessageError=oauth_org_not_allowed ported
+enum:SDKAssistantMessageError=overloaded            ported
+enum:SDKAssistantMessageError=rate_limit            ported
+enum:SDKAssistantMessageError=server_error          ported
+enum:SDKAssistantMessageError=unknown               ported
+enum:SDKAssistantMessageError=verification_required ported
 enum:SDKModelRefusalFallbackMessage.*         passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 enum:SDKRateLimitInfo.*                       passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 enum:SDKSessionWritesLostMessage.*            passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 export:ORG_POLICY_LIMIT_PREFIXES              not-ported      an @alpha list of English message prefixes for sorting usage notices by their text; attn reads kinds, not text, and keeps SDK strings out (error-text)
-export:SDKAPIRetryMessage                     ported          claudesdk.APIRetryMessage
-export:SDKAssistantMessageError               ported          claudesdk.AssistantMessageError
-export:SDKAuthStatusMessage                   ported          claudesdk.AuthStatusMessage
-export:SDKModelRefusalFallbackMessage         ported          claudesdk.ModelRefusalFallbackMessage
-export:SDKModelRefusalNoFallbackMessage       ported          claudesdk.ModelRefusalNoFallbackMessage
-export:SDKRateLimitEvent                      ported          claudesdk.RateLimitEvent
-export:SDKRateLimitInfo                       ported          claudesdk.RateLimitInfo
-export:SDKSessionWritesLostMessage            ported          claudesdk.SessionWritesLostMessage
+export:SDKAPIRetryMessage                     ported
+export:SDKAssistantMessageError               ported
+export:SDKAuthStatusMessage                   ported
+export:SDKModelRefusalFallbackMessage         ported
+export:SDKModelRefusalNoFallbackMessage       ported
+export:SDKRateLimitEvent                      ported
+export:SDKRateLimitInfo                       ported
+export:SDKSessionWritesLostMessage            ported
 export:USAGE_LIMIT_ERROR_PREFIXES             not-ported      an @alpha list of English message prefixes for sorting usage notices by their text; attn reads kinds, not text, and keeps SDK strings out (error-text)
 export:USAGE_TRANSITION_PREFIXES              not-ported      an @alpha list of English message prefixes for sorting usage notices by their text; attn reads kinds, not text, and keeps SDK strings out (error-text)
 export:USAGE_WARNING_PREFIXES                 not-ported      an @alpha list of English message prefixes for sorting usage notices by their text; attn reads kinds, not text, and keeps SDK strings out (error-text)

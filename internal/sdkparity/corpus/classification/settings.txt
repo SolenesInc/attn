@@ -1,72 +1,72 @@
 # settings: settings, managedSettings, settingSources, plugins, skills, agents, applyFlagSettings and the reload methods.
-# <row or glob>  <status>  <Go identifier | reason>
+# <row or glob>  <status>  <reason>
 
 # Options
-member:Options.agent                           ported          claudesdk.Options.Agent
-member:Options.agents                          ported          claudesdk.Options.Agents
-member:Options.managedSettings                 ported          claudesdk.Options.ManagedSettings
-member:Options.pluginDelivery                  ported          claudesdk.Options.PluginDelivery
-member:Options.plugins                         ported          claudesdk.Options.Plugins
-member:Options.sandbox                         ported          claudesdk.Options.Sandbox
-member:Options.settingSources                  ported          claudesdk.Options.SettingSources
-member:Options.settings                        ported          claudesdk.Options.Settings
-member:Options.settingsDelivery                ported          claudesdk.Options.SettingsDelivery
-member:Options.skills                          ported          claudesdk.Options.Skills
+member:Options.agent                           ported
+member:Options.agents                          ported
+member:Options.managedSettings                 ported
+member:Options.pluginDelivery                  ported
+member:Options.plugins                         ported
+member:Options.sandbox                         ported
+member:Options.settingSources                  ported
+member:Options.settings                        ported
+member:Options.settingsDelivery                ported
+member:Options.skills                          ported
 
 # Query
-member:Query.applyFlagSettings                 ported          query.Query.ApplyFlagSettings
-member:Query.reloadOutputStyles                ported          query.Query.ReloadOutputStyles
-member:Query.reloadPlugins                     ported          query.Query.ReloadPlugins
-member:Query.reloadSkills                      ported          query.Query.ReloadSkills
-member:Query.updateSettings                    ported          query.Query.UpdateSettings
+member:Query.applyFlagSettings                 ported
+member:Query.reloadOutputStyles                ported
+member:Query.reloadPlugins                     ported
+member:Query.reloadSkills                      ported
+member:Query.updateSettings                    ported
 
 # initialize
-member:SDKControlInitializeRequest.agents      ported          claudesdk.initAgents
-member:SDKControlInitializeRequest.plugins     ported          claudesdk.initPlugins
-member:SDKControlInitializeRequest.settings    ported          claudesdk.initSettings
-member:SDKControlInitializeRequest.skills      ported          claudesdk.initSkills
+member:SDKControlInitializeRequest.agents      ported
+member:SDKControlInitializeRequest.plugins     ported
+member:SDKControlInitializeRequest.settings    ported
+member:SDKControlInitializeRequest.skills      ported
 
 # control requests
-wire.control_request:apply_flag_settings       ported          claudesdk.ApplyFlagSettingsRequest
-wire.control_request:reload_output_styles      ported          claudesdk.ReloadOutputStylesRequest
-wire.control_request:reload_plugins            ported          claudesdk.ReloadPluginsRequest
-wire.control_request:reload_skills             ported          claudesdk.ReloadSkillsRequest
-wire.control_request:update_settings           ported          claudesdk.UpdateSettingsRequest
+wire.control_request:apply_flag_settings       ported
+wire.control_request:reload_output_styles      ported
+wire.control_request:reload_plugins            ported
+wire.control_request:reload_skills             ported
+wire.control_request:update_settings           ported
 
 # stdout kinds
-wire.stdout:system/plugin_install              ported          claudesdk.onSystemPluginInstall
+wire.stdout:system/plugin_install              ported
 
 # messages
-message:SDKPluginInstallMessage                ported          claudesdk.onSystemPluginInstall
+message:SDKPluginInstallMessage                ported
 
 # types
-enum:Options.pluginDelivery=argv              ported          claudesdk.DeliveryArgv
-enum:Options.pluginDelivery=initialize        ported          claudesdk.DeliveryInitialize
-enum:Options.settingsDelivery=argv            ported          claudesdk.DeliveryArgv
-enum:Options.settingsDelivery=initialize       ported          claudesdk.DeliveryInitialize
-enum:SettingSource=local                      ported          claudesdk.SettingSourceLocal
-enum:SettingSource=project                    ported          claudesdk.SettingSourceProject
-enum:SettingSource=user                       ported          claudesdk.SettingSourceUser
-member:SDKControlApplyFlagSettingsRequest.settings     ported  claudesdk.ApplyFlagSettingsRequest.Settings
-member:SDKControlApplyFlagSettingsRequest.subtype      ported  claudesdk.ApplyFlagSettingsRequest.Subtype
-member:SDKControlReloadOutputStylesRequest.subtype     ported  claudesdk.ReloadOutputStylesRequest.Subtype
-member:SDKControlReloadPluginsRequest.add_plugins      ported  claudesdk.ReloadPluginsRequest.AddPlugins
-member:SDKControlReloadPluginsRequest.hold_on_cache_impact ported claudesdk.ReloadPluginsRequest.HoldOnCacheImpact
-member:SDKControlReloadPluginsRequest.refuse_if_busy   ported  claudesdk.ReloadPluginsRequest.RefuseIfBusy
-member:SDKControlReloadPluginsRequest.subtype          ported  claudesdk.ReloadPluginsRequest.Subtype
-member:SDKControlReloadSkillsRequest.subtype           ported  claudesdk.ReloadSkillsRequest.Subtype
-member:SDKControlUpdateSettingsRequest.settings        ported  claudesdk.UpdateSettingsRequest.Settings
-member:SDKControlUpdateSettingsRequest.source          ported  claudesdk.UpdateSettingsRequest.Source
-member:SDKControlUpdateSettingsRequest.subtype         ported  claudesdk.UpdateSettingsRequest.Subtype
-member:SdkPluginConfig.path                            ported  claudesdk.pluginDirEntry.Path
-member:SdkPluginConfig.skipMcpDiscovery                ported  claudesdk.pluginDirEntry.SkipMcpDiscovery
+enum:Options.pluginDelivery=argv              ported
+enum:Options.pluginDelivery=initialize        ported
+enum:Options.settingsDelivery=argv            ported
+enum:Options.settingsDelivery=initialize       ported
+enum:SettingSource=local                      ported
+enum:SettingSource=project                    ported
+enum:SettingSource=user                       ported
+member:SDKControlApplyFlagSettingsRequest.settings     ported
+member:SDKControlApplyFlagSettingsRequest.subtype      ported
+member:SDKControlReloadOutputStylesRequest.subtype     ported
+member:SDKControlReloadPluginsRequest.add_plugins      ported
+member:SDKControlReloadPluginsRequest.hold_on_cache_impact ported
+member:SDKControlReloadPluginsRequest.refuse_if_busy   ported
+member:SDKControlReloadPluginsRequest.subtype          ported
+member:SDKControlReloadSkillsRequest.subtype           ported
+member:SDKControlUpdateSettingsRequest.settings        ported
+member:SDKControlUpdateSettingsRequest.source          ported
+member:SDKControlUpdateSettingsRequest.subtype         ported
+member:SdkPluginConfig.path                            ported
+member:SdkPluginConfig.skipMcpDiscovery                ported
 member:SdkPluginConfig.type                            passthrough  the entry goes in initialize and reloadPlugins as given; local is its only type
 decl:PublishedSandboxSettingsSchema            not-applicable  the zod schema behind SandboxSettings, which travel as JSON
-decl:SDKControlApplyFlagSettingsRequest        ported          claudesdk.ApplyFlagSettingsRequest
-decl:SDKControlReloadOutputStylesRequest       ported          claudesdk.ReloadOutputStylesRequest
-decl:SDKControlReloadPluginsRequest            ported          claudesdk.ReloadPluginsRequest
-decl:SDKControlReloadSkillsRequest             ported          claudesdk.ReloadSkillsRequest
-decl:SDKControlUpdateSettingsRequest           ported          claudesdk.UpdateSettingsRequest
+decl:SDKControlApplyFlagSettingsRequest        ported
+decl:SDKControlReloadOutputStylesRequest       ported
+decl:SDKControlReloadPluginsRequest            ported
+decl:SDKControlReloadSkillsRequest             ported
+decl:SDKControlUpdateSettingsRequest           ported
 decl:SandboxCredentialsConfigSchema            not-applicable  the zod schema behind SandboxSettings, which travel as JSON
 decl:SandboxFilesystemConfigSchema             not-applicable  the zod schema behind SandboxSettings, which travel as JSON
 decl:SandboxNetworkConfigSchema                not-applicable  the zod schema behind SandboxSettings, which travel as JSON
@@ -76,7 +76,7 @@ enum:ResolvedSettingSource=*                   not-ported      a settings helper
 enum:SDKControlUpdateSettingsRequest.*         passthrough     updateSettings sends the source as the caller gave it
 enum:SDKPluginInstallMessage.*                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 enum:Settings.*                                passthrough     settings travel as opaque JSON
-export:AgentDefinition                         ported          claudesdk.AgentDefinition
+export:AgentDefinition                         ported
 export:AgentMcpServerSpec                      passthrough     agents go in initialize as the caller gave them
 export:DeniedModelsMatch                       not-ported      a settings helper that reruns the CLI's settings merge (D6)
 export:PolicySettingsOrigin                    not-ported      a settings helper that reruns the CLI's settings merge (D6)
@@ -84,9 +84,9 @@ export:ProvenanceEntry                         not-ported      a settings helper
 export:ResolveSettingsOptions                  not-ported      a settings helper that reruns the CLI's settings merge (D6)
 export:ResolvedSettingSource                   not-ported      a settings helper that reruns the CLI's settings merge (D6)
 export:ResolvedSettings                        not-ported      a settings helper that reruns the CLI's settings merge (D6)
-export:SDKControlReloadOutputStylesResponse    ported          claudesdk.ReloadOutputStylesResponse
-export:SDKControlReloadPluginsResponse         ported          claudesdk.ReloadPluginsResponse
-export:SDKControlReloadSkillsResponse          ported          claudesdk.ReloadSkillsResponse
+export:SDKControlReloadOutputStylesResponse    ported
+export:SDKControlReloadPluginsResponse         ported
+export:SDKControlReloadSkillsResponse          ported
 export:SDKPluginInstallMessage                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 export:SDKSettingsParseError                   passthrough     the answers that list it reach the caller as the CLI wrote them
 export:SandboxCredentialsConfig                passthrough     settings travel as opaque JSON
@@ -94,8 +94,8 @@ export:SandboxFilesystemConfig                 passthrough     settings travel a
 export:SandboxIgnoreViolations                 passthrough     settings travel as opaque JSON
 export:SandboxNetworkConfig                    passthrough     settings travel as opaque JSON
 export:SandboxSettings                         passthrough     settings travel as opaque JSON
-export:SdkPluginConfig                         ported          claudesdk.SdkPluginConfig
-export:SettingSource                           ported          claudesdk.SettingSource
+export:SdkPluginConfig                         ported
+export:SettingSource                           ported
 export:Settings                                passthrough     settings travel as opaque JSON
 export:filterEscalatingDefaultMode             not-ported      a settings helper that reruns the CLI's settings merge (D6)
 export:matchDeniedModels                       not-ported      a settings helper that reruns the CLI's settings merge (D6)
@@ -116,21 +116,21 @@ member:Settings.*                              passthrough     settings travel a
 changelog:0.3.353#12                           not-ported      a fix inside resolveSettings, a settings helper the port leaves out (D6)
 
 # captures
-capture.argv:--agent=                          ported          claudesdk.argvAgent
-capture.argv:--allowedTools=                   ported          claudesdk.argvAllowedTools
-capture.argv:--initialize-fields=              ported          claudesdk.argvInitializeFields
-capture.argv:--managed-settings+               ported          claudesdk.argvManagedSettings
-capture.argv:--plugin-dir-no-mcp=              ported          claudesdk.argvPluginDirNoMcp
-capture.argv:--plugin-dir=                     ported          claudesdk.argvPluginDir
-capture.argv:--setting-sources=                ported          claudesdk.argvSettingSources
-capture.argv:--settings+                       ported          claudesdk.argvSettings
+capture.argv:--agent=                          ported
+capture.argv:--allowedTools=                   ported
+capture.argv:--initialize-fields=              ported
+capture.argv:--managed-settings+               ported
+capture.argv:--plugin-dir-no-mcp=              ported
+capture.argv:--plugin-dir=                     ported
+capture.argv:--setting-sources=                ported
+capture.argv:--settings+                       ported
 
 # CHANGELOG from the floor (CLI 2.1.349) up to the pin, and each older entry a scenario names
 changelog:0.3.352#3   not-applicable  a provider-side change for Google Cloud; the fake API never sees it
-changelog:0.3.346#10  ported          claudesdk.sandboxExceptions
-changelog:0.3.345#1   ported          claudesdk.SettingsNotAppliedError
-changelog:0.3.345#8   ported          claudesdk.sandboxExceptions
-changelog:0.3.330#7   ported          claudesdk.readFlagSettings
+changelog:0.3.346#10  ported
+changelog:0.3.345#1   ported
+changelog:0.3.345#8   ported
+changelog:0.3.330#7   ported
 changelog:0.3.354#12  not-applicable  a provider-side change for Google Cloud; the fake API never sees it
 
 # Recorded scenarios the port does not match yet; the port's fix deletes the line

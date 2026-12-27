@@ -50,7 +50,7 @@ pub(crate) fn zero<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(
     Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
 }
 
-/// A field that is there is set, a null too, as Go's Opt reads it.
+/// A field that is there is set, a null too.
 pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(
     d: D,
 ) -> Result<Option<T>, D::Error> {
@@ -294,7 +294,7 @@ impl Obj {
         self.get(key).unwrap_or_default()
     }
 
-    /// None when the field holds another type, which fails the whole json.Unmarshal in Go.
+    /// None when the field holds another type, which fails the whole message.
     pub(crate) fn checked<T: DeserializeOwned + Default>(&self, key: &str) -> Option<T> {
         match self.raw(key) {
             None => Some(T::default()),

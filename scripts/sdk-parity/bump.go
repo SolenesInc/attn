@@ -218,8 +218,13 @@ func verifyPin() error {
 		name string
 		run  func() error
 	}{
+		{"port", func() error {
+			cmd := portTests()
+			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+			return cmd.Run()
+		}},
 		{"tests", func() error {
-			return goTests("./internal/claudesdk/...", "./internal/sdkparity/...", "./internal/fakeagent/...", "./scripts/sdk-parity/...")
+			return goTests("./internal/sdkparity/...", "./internal/fakeagent/...", "./scripts/sdk-parity/...")
 		}},
 		{"vision check test", func() error {
 			return goTests("-run", "^TestVisionCheckAnswersAsTheHeadlessRecordingShows$", "./cmd/attnd")
@@ -247,6 +252,13 @@ func verifyPin() error {
 	}
 	fmt.Println("bump: every check passed")
 	return nil
+}
+
+// portTests runs the Rust port against the corpus.
+func portTests() *exec.Cmd {
+	cmd := exec.Command("make", "test-rust-claude-sdk")
+	cmd.Dir = repoRoot()
+	return cmd
 }
 
 func goTests(args ...string) error {
@@ -399,7 +411,7 @@ func fixtureNames() ([]string, error) {
 }
 
 // checkFloor runs the floor CLI as the matrix runs the newest one. When it fails there, the floor has risen: it walks
-// up the paired releases to the oldest that passes and writes it to pin.json and to both ports.
+// up the paired releases to the oldest that passes and writes it to pin.json and to the port.
 func checkFloor() error {
 	p, err := readPin()
 	if err != nil {
@@ -460,58 +472,41 @@ func checkFloor() error {
 		fmt.Printf("floor: %s passes, unchanged\n", p.Floor)
 		return nil
 	}
-	fmt.Printf("floor: %s, was %s; written to pin.json and to both ports\n", risen, p.Floor)
+	fmt.Printf("floor: %s, was %s; written to pin.json and to the port\n", risen, p.Floor)
 	p.Floor = risen
 	return writePin(p)
 }
 
-// writePin writes pin.json and each port's version constants, which hold the same releases.
+// writePin writes pin.json and the port's version constants, which hold the same releases.
 func writePin(p pin) error {
 	if err := writeJSON(filepath.Join(corpusDir(), "pin.json"), p); err != nil {
 		return err
 	}
-	for _, constants := range portVersions {
-		path := filepath.Join(repoRoot(), filepath.FromSlash(constants.file))
-		src, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		out, err := constants.moveTo(src, p)
-		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
-		if err := os.WriteFile(path, out, 0o644); err != nil {
-			return err
-		}
+	path := filepath.Join(repoRoot(), filepath.FromSlash(portVersion))
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return err
 	}
-	return nil
+	out, err := movePortTo(src, p)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return os.WriteFile(path, out, 0o644)
 }
 
-type versionConstants struct {
-	file            string
-	sdk, cli, floor *regexp.Regexp
-}
+const portVersion = "rust/attn-claude-sdk/src/claudesdk/version.rs"
 
-var portVersions = []versionConstants{
-	{
-		file:  "internal/claudesdk/version.go",
-		sdk:   regexp.MustCompile(`(?m)^(\s*Pinned\s*=\s*Pin\{SDK: )"[^"]*"`),
-		cli:   regexp.MustCompile(`(?m)^(\s*Pinned\s*=\s*Pin\{SDK: "[^"]*", CLI: )"[^"]*"`),
-		floor: regexp.MustCompile(`(?m)^(\s*Floor\s*=\s*)"[^"]*"`),
-	},
-	{
-		file:  "rust/attn-claude-sdk/src/claudesdk/version.rs",
-		sdk:   regexp.MustCompile(`(?m)^(\s*sdk: )"[^"]*"`),
-		cli:   regexp.MustCompile(`(?m)^(\s*cli: )"[^"]*"`),
-		floor: regexp.MustCompile(`(?m)^(pub const FLOOR: &str = )"[^"]*"`),
-	},
-}
+var (
+	sdkConstant   = regexp.MustCompile(`(?m)^(\s*sdk: )"[^"]*"`)
+	cliConstant   = regexp.MustCompile(`(?m)^(\s*cli: )"[^"]*"`)
+	floorConstant = regexp.MustCompile(`(?m)^(pub const FLOOR: &str = )"[^"]*"`)
+)
 
-func (v versionConstants) moveTo(src []byte, p pin) ([]byte, error) {
+func movePortTo(src []byte, p pin) ([]byte, error) {
 	for _, constant := range []struct {
 		line  *regexp.Regexp
 		value string
-	}{{v.sdk, p.SDK}, {v.cli, p.CLI}, {v.floor, p.Floor}} {
+	}{{sdkConstant, p.SDK}, {cliConstant, p.CLI}, {floorConstant, p.Floor}} {
 		if len(constant.line.FindAllIndex(src, -1)) != 1 {
 			return nil, fmt.Errorf("holds no single line that matches %s", constant.line)
 		}
