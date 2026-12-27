@@ -356,11 +356,15 @@ jobs:
           - group: 1
             jobs: packages attn-1
           - group: 2
-            jobs: daemon-1 attn-2 attn-3
+            jobs: daemon-1 daemon-2 daemon-3 daemon-4 attn-2 attn-6
           - group: 3
-            jobs: daemon-2 attn-4 attn-5
+            jobs: daemon-5 daemon-6 daemon-7 daemon-8 attn-3
           - group: 4
-            jobs: daemon-3 daemon-4 attn-6
+            jobs: daemon-9 daemon-10 daemon-11 daemon-12 attn-4 attn-5
+    env:
+      # A shard runs its tests one after another on about one core. With four shards, one ran 340 s of its 489 alone
+      # on a runner of four cores (2026-12-27, run 52036862216).
+      ATTN_GO_TEST_SHARDS: '12'
     steps:
       - uses: actions/checkout@v4
         with:
