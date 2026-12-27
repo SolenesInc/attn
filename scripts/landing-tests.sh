@@ -237,12 +237,12 @@ in_workspace() {
 # In the worktree these start from nothing in every gate: 288 crates and 46 s for the two drivers on an idle oma (2026-12-27).
 build_the_programs_of_go_tests() {
   local build=(cargo build --locked -p attn-terminals --example backend_driver -p attn-links --example bridge_driver)
-  local drivers_wanted=""
+  local drivers_wanted="" profile="${ATTN_RUST_CLI_PROFILE:-debug}"
   ! grep -qE '^[^ ]+ [^ ]*internal/(bridge|ptybackend) ' <<<"$go_entries" || drivers_wanted=1
-  [ -n "$drivers_wanted" ] || [ ! -f "$(bash scripts/lib/rust-build-store.sh entry attn)/attn" ] || return 0
+  [ -n "$drivers_wanted" ] || [ ! -f "$(ATTN_RUST_CLI_PROFILE="$profile" bash scripts/lib/rust-build-store.sh entry attn)/attn" ] || return 0
   [ "$workspace_in_the_clone" = rust ] || enter_the_clone_for_tests_of rust
   take_the_rust_build_turn
-  timed_step "attn for the Go tests" in_gate_clone . bash scripts/lib/rust-build-store.sh provide attn
+  timed_step "attn for the Go tests" in_gate_clone . env ATTN_RUST_CLI_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide attn
   if [ -n "$drivers_wanted" ]; then
     timed_step "Rust drivers for the Go tests" in_workspace rust "${build[@]}"
     cp "$gate_clone/rust/target/debug/examples/backend_driver" "$gate_clone/rust/target/debug/examples/bridge_driver" "$work/"

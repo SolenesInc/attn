@@ -207,4 +207,15 @@ sed -i.bak 's/^readonly stored_attnds_limit_gb=.*/readonly stored_attnds_limit_g
 printf 'pub const WORD: &str = "newest";\n' > "$work/repo/rust/attnd/src/gone.rs"
 newest="$(attnd_as debug 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 [[ "$("$newest")" == 'low newest' && "$(ls "$store/rust-attnd")" == "$(basename "$(dirname "$newest")")" ]] || { echo 'a store of attnds over its limit kept more than the newest one' >&2; exit 1; }
+attn_as() { ATTN_RUST_CLI_PROFILE="$1" bash "$work/repo/scripts/lib/rust-build-store.sh" "${@:2}" attn; }
+printf 'fn main() { println!("{}", if cfg!(debug_assertions) { "debug" } else { "release" }); }\n' > "$work/repo/cli/attn/src/main.rs"
+debug_attn="$(attn_as debug provide 2> "$work/attn.log")" || { cat "$work/attn.log"; exit 1; }
+release_attn="$(env -u ATTN_RUST_CLI_PROFILE bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn 2> "$work/attn.log")" || { cat "$work/attn.log"; exit 1; }
+[[ "$("$debug_attn")" == debug && "$("$release_attn")" == release ]] || { echo 'the store gave a debug attn to one who asked for no form, or a release one to a test' >&2; exit 1; }
+[[ "$(attn_as debug entry)/attn" == "$debug_attn" && "$(attn_as release entry)/attn" == "$release_attn" ]] || { echo 'the two forms of attn share a store entry' >&2; exit 1; }
+if attn_as public provide > "$work/profile.out" 2> "$work/profile.log"; then
+  echo "the store took an unknown form of attn: $(cat "$work/profile.out")" >&2
+  exit 1
+fi
+grep -q "is 'public'; it takes release or debug" "$work/profile.log" || { cat "$work/profile.log"; exit 1; }
 echo 'rust build store: OK'

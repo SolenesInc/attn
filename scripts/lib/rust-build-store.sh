@@ -72,6 +72,11 @@ load_recipe() {
     attn)
       workspace=cli binary=attn profile=release
       cargo_args=(--release)
+      case "${ATTN_RUST_CLI_PROFILE:-release}" in
+        release) ;;
+        debug) profile=debug cargo_args=() ;;
+        *) die "ATTN_RUST_CLI_PROFILE is '$ATTN_RUST_CLI_PROFILE'; it takes release or debug" ;;
+      esac
       roots=(cli)
       ;;
     attn-pty-host)

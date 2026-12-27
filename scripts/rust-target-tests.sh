@@ -28,12 +28,12 @@ awk '!/^#/ && NF >= 2' scripts/rust-target-tests | awk "$chosen" >"$work/tests"
 [ -s "$work/tests" ] || { echo "rust-target-tests: the part $part holds no test" >&2; exit 2; }
 
 cp "$(ATTN_RUST_ATTND_PROFILE="${ATTN_RUST_ATTND_PROFILE:-debug}" bash scripts/lib/rust-build-store.sh provide rust-attnd)" "$work/bin/attnd"
-bash scripts/rust-cli.sh build --out "$work/bin/attn"
+ATTN_RUST_CLI_PROFILE="${ATTN_RUST_CLI_PROFILE:-debug}" bash scripts/rust-cli.sh build --out "$work/bin/attn"
 bash scripts/build-libghostty-vt.sh
 bash scripts/build-attnd-linked.sh
 (cd rust && cargo build --locked -p attn-terminals --example backend_driver -p attn-links --example bridge_driver)
 # With its debug info attnd is 645 MB, and the update tests held 7.1 GB of its copies in memory (2026-12-25).
-[ "$(uname)" = Darwin ] || strip "$work/bin/attnd"
+[ "$(uname)" = Darwin ] || strip "$work/bin/attnd" "$work/bin/attn"
 export ATTN_E2E_BIN="$work/bin/attn" ATTN_TERMINALS_DRIVER="$PWD/rust/target/debug/examples/backend_driver" ATTN_LINKS_DRIVER="$PWD/rust/target/debug/examples/bridge_driver" ATTN_TEST_HISTORY_DIR="$work/history"
 
 # Two lanes that link the same new set of variants at once can fail, so both get this one.

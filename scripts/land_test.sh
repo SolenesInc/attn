@@ -935,7 +935,7 @@ cat >scripts/lib/rust-build-store.sh <<'EOF'
 [ "$*" != 'entry rust-attnd' ] || { echo "$LAND_ATTND_ENTRY"; exit 0; }
 [ "$*" != 'entry attn' ] || { echo "$LAND_ATTN_ENTRY"; exit 0; }
 [ "$*" != 'build-env rust-attnd' ] || { echo 'ATTN_STORE_VARIABLE=set'; exit 0; }
-printf 'store %s of %s in %s with tests of %s\n' "$*" "$ATTN_RUST_ATTND_PROFILE" "$PWD" "$ATTN_RUST_TESTS_TOO" >>"$LAND_CHECK_LOG"
+printf 'store %s of %s in %s with tests of %s\n' "$*" "${ATTN_RUST_ATTND_PROFILE:-$ATTN_RUST_CLI_PROFILE}" "$PWD" "$ATTN_RUST_TESTS_TOO" >>"$LAND_CHECK_LOG"
 EOF
 printf '#!/usr/bin/env bash\necho "library in $PWD" >>"$LAND_CHECK_LOG"\n' >scripts/build-libghostty-vt.sh
 chmod +x scripts/build-libghostty-vt.sh
@@ -1010,7 +1010,7 @@ grep -qxF "library in $tests_clone" "$LAND_CHECK_LOG" || { echo 'the clone has n
 [ "$(git -C "$tests_clone" rev-parse HEAD)" = "$(git rev-parse HEAD)" ] || { echo 'the clone is not on the commit of the landing' >&2; exit 1; }
 [ "$(in_the_gate --rust-crates 'attnd attn-chats' --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne')" = 'rust -p attnd -p attn-chats' ]
 grep -qxF "store provide rust-attnd of debug in $tests_clone with tests of  -p attnd -p attn-chats" "$LAND_CHECK_LOG" || { echo "the gate did not build attnd's tests beside attnd" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-grep -qF "store provide attn of " "$LAND_CHECK_LOG" || { echo 'the gate did not build the CLI in its clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qF "store provide attn of debug in $tests_clone " "$LAND_CHECK_LOG" || { echo 'the gate did not build a debug CLI in its clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 mkdir "$LAND_ATTND_ENTRY" "$LAND_ATTN_ENTRY"
 : >"$LAND_ATTND_ENTRY/attnd"
 : >"$LAND_ATTN_ENTRY/attn"

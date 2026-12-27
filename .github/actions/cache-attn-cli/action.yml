@@ -6,6 +6,9 @@ inputs:
   out:
     description: Where to put the binary.
     required: true
+  profile:
+    description: The form of the build, release or debug. The Go tests take debug.
+    default: release
 outputs:
   channel:
     description: The Rust channel rust-toolchain.toml pins.
@@ -17,6 +20,8 @@ runs:
       id: resolve
       working-directory: ${{ github.workspace }}
       shell: bash
+      env:
+        ATTN_RUST_CLI_PROFILE: ${{ inputs.profile }}
       run: |
         entry="$(scripts/rust-cli.sh entry)"
         key="$(basename "$entry")"
@@ -43,6 +48,8 @@ runs:
     - name: Place CLI binary
       working-directory: ${{ github.workspace }}
       shell: bash
+      env:
+        ATTN_RUST_CLI_PROFILE: ${{ inputs.profile }}
       run: scripts/rust-cli.sh build --out "${{ inputs.out }}"
 
     - name: Save CLI binary

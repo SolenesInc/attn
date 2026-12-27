@@ -6,6 +6,8 @@ env:
   # The debug attnd of the run's Daemon build job serves every step. 2026-12-26: a release one took 14 min here (run
   # 51965058987).
   ATTN_RUST_ATTND_PROFILE: debug
+  # make build gives the update tests a release attn, and one form for all steps is one build.
+  ATTN_RUST_CLI_PROFILE: release
 
 on:
   workflow_call:

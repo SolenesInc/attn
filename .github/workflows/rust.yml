@@ -78,6 +78,7 @@ jobs:
         uses: ./.github/actions/cache-attn-cli
         with:
           out: ${{ runner.temp }}/attn-cli-out/attn
+          profile: debug
 
       # On Linux the job Drivers runs it.
       - name: The Claude SDK corpus replayed on the Rust port
@@ -114,6 +115,7 @@ jobs:
         uses: ./.github/actions/cache-attn-cli
         with:
           out: ${{ runner.temp }}/attn-cli-out/attn
+          profile: debug
 
       - name: The Claude SDK corpus replayed on the Rust port
         run: make test-rust-claude-sdk
@@ -157,6 +159,7 @@ jobs:
         uses: ./.github/actions/cache-attn-cli
         with:
           out: ${{ runner.temp }}/attn-cli-out/attn
+          profile: debug
 
       - name: Read bun pin
         id: bun

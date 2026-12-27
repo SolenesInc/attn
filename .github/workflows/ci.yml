@@ -418,6 +418,7 @@ jobs:
         uses: ./.github/actions/cache-attn-cli
         with:
           out: ${{ runner.temp }}/attn-cli-out/attn
+          profile: debug
 
       - name: Ensure the Rust library that Go's bridge links
         uses: ./.github/actions/cache-attnd-linked
