@@ -377,7 +377,6 @@ const (
 	CmdAgentCatalog           = "agent_catalog"
 	CmdWorktreeRemovalPrepare = "worktree_removal_prepare"
 	CmdWorktreeRemoved        = "worktree_removed"
-	CmdWorktreeSeedOwners     = "worktree_seed_owners"
 	CmdWorktreeWork           = "worktree_work"
 	CmdWorktreeSweepStart     = "worktree_sweep_start"
 	CmdCheckoutInspect        = "checkout_inspect"

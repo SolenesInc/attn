@@ -8,5 +8,6 @@ mod paused_chat;
 mod pi_go_back;
 mod plugin_modules;
 mod setting_values;
+mod settings;
 mod snooze;
 mod unused_chat;

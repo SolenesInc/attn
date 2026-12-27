@@ -7,6 +7,11 @@ use attn_protocol::go_values::SETTINGS;
 pub fn on(settings: &BTreeMap<String, String>, key: &str) -> bool {
     match settings.get(key).map(String::as_str) {
         Some(value) if !value.is_empty() => value == "true",
-        _ => SETTINGS.iter().any(|s| s.key == key && s.default_on),
+        _ => default_of(key) == "true",
     }
+}
+
+/// The default the daemon gives setting `key`; empty when it has none.
+pub fn default_of(key: &str) -> &'static str {
+    (SETTINGS.iter().find(|s| s.key == key)).map_or("", |s| s.default)
 }

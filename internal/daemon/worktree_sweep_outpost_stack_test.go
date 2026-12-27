@@ -22,7 +22,6 @@ func TestAnOutpostSavesIdleUnmergedWorkAndTheHomeBringsItBack(t *testing.T) {
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	outpost.Start()
 	home.Start()
-	setSetting(t, home.App(), "idle_worktree_cleanup_enabled", "true")
 	pair.Connect()
 	recovered.Await()
 	recovered.Release()
