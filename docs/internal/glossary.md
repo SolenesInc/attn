@@ -251,13 +251,13 @@ address                 who an item is for: a session or a mailbox
 │     ├─ voice (1)      whose words the item carries: the user's, for user
 │     │                 input and a peer message sent as the user, or attn's;
 │     │                 like the From line of an email
-│     └─ run delivery (1)  how a working agent takes a peer message
-│        ├─ after run   the message waits for the agent run to end, or
-│        │              joins an agent run in overtime at its next step;
+│     └─ turn use (1)   how a working agent takes a peer message
+│        ├─ turn queue  the message waits for the running agent turn to end,
+│        │              or joins an agent run in overtime at its next step;
 │        │              the default; like a queued message in a chat app
-│        ├─ steer       joins the agent run at its next step
-│        └─ interrupt   stops the agent run; the message starts the next
-│                       one
+│        ├─ steer       joins the running agent turn at its next step
+│        └─ interrupt   stops the running agent turn; the message starts the
+│                       next one
 └─ ask (0..n)           a question an agent sends the user, who answers in
                         their own time; like a decision request. An ask with
                         no question only tells the user something; like a
@@ -277,9 +277,6 @@ address                 who an item is for: a session or a mailbox
    │                    artifact tile beside the tile that holds the link
    ├─ terminal (0..n)   a shell the ask holds in place of a tile; it ends when
    │                    the ask closes
-   ├─ ask command run (0..n)  one time the user runs a shell block in the
-   │                    ask, with its exit status, duration and optional
-   │                    output or file
    ├─ answer (at most 1) the user's reply, typed into the conversation of
    │                    the ask's addressee, or of the chief when no agent
    │                    holds that address, as the user's message; a seed
@@ -292,8 +289,8 @@ address                 who an item is for: a session or a mailbox
                         an orphaned ticket
 ring                    a prompt that delivers an agent's unread items: the
                         items in the user's voice, together; a peer message
-                        that steers or interrupts, alone; otherwise a line
-                        that tells of the rest, like a push notification
+                        with a turn use, alone; otherwise a line that tells
+                        of the rest, like a push notification
 quick capture           a quick message (with optional attachments) the user
                         sends from outside attn: to chief or crew with a global
                         shortcut, or to any session through a paired sender;
@@ -344,14 +341,17 @@ agent stop                the agent leaves working for waiting, idle or
                           scheduled when they finish with a prompt; like the
                           harness's Stop event
 agent run                 an agent's work from the moment they go working to
-                          their agent stop or the close of their session; an
-                          approval wait does not end it
+│                         their agent stop or the close of their session; an
+│                         approval wait does not end it
+└─ agent turn (1..n)      the agent's work on one message or one ring, up to
+                          their answer. Queued input can start another agent
+                          turn inside the same agent run
 overtime                  the state of an agent run that has lasted past a
                           time limit; ends with the agent run; like a
                           long-running job
-grace period              the start of an agent run, in which a harness that
+grace period              the start of an agent turn, in which a harness that
                           can hold the user's words holds them for the agent
-                          run's end; a refused agent stop ends it early
+                          turn's end; a refused agent stop ends it early
 notification run          an agent run that attn's own input started, such as
                           a ring; with quiet notifications its agent stop
                           opens no attention turn
@@ -645,13 +645,11 @@ Temporary debt. Read the old name as the new term. Never write the old name.
 - address (a <machine>:<path>) → machine path
 - attn chat → chat
 - turn (attention owed) → attention turn
-- turn (work cycle), run (agent) → agent run
-- turn use → run delivery
-- turn queue → after run
+- turn (work on a message) → agent turn
+- run (agent) → agent run
 - run (automation) → automation run
 - run (attn doc) → text run
 - run (module command) → module command run
-- run (ask command) → ask command run
 
 ### Changes to make
 
