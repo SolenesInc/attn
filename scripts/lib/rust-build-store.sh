@@ -26,6 +26,8 @@ die() {
   exit 1
 }
 
+export MBX_INCREMENTAL=1
+
 host_triple() {
   case "$(uname -s)-$(uname -m)" in
     Darwin-arm64) printf 'aarch64-apple-darwin' ;;
