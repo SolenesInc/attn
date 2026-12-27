@@ -59,7 +59,7 @@ use attnd_state::modules::module_commands::CommandRun;
 use attnd_state::modules::module_data::{ModuleKey, Trees};
 use attnd_state::modules::module_programs::{
     AT_HOME, EveryProgram, LocalProcess, OnCallProgram, Process, ProgramKey, ProgramProcess,
-    Programs, ProgramsForHome, Stdin,
+    Programs, ProgramsForHome, State, Stdin,
 };
 
 // Go's own number and receipt: the grace that the plugin reaper gives a plugin; the test adapter exits within milliseconds
@@ -621,6 +621,12 @@ impl Daemon {
             if current.is_some_and(|current| Arc::ptr_eq(current, p)) {
                 state.processes.remove(&p.key);
             }
+            if let Some(o) = state.on_call.get(&p.key) {
+                let mut o = o.lock();
+                if o.process.as_ref().is_some_and(|cur| Arc::ptr_eq(cur, p)) {
+                    o.process = None;
+                }
+            }
         }
         self.end_unanswered_runs(p).await;
         pausepoint::at(pausepoints::MODULE_PROGRAM_ENDED).await;
@@ -1171,14 +1177,7 @@ impl Daemon {
                 e.timer = None;
                 e.process.clone()
             });
-            let on_call = state
-                .on_call
-                .extract_if(|of, _| of.child() == key.child())
-                .filter_map(|(_, o)| {
-                    let o = o.lock();
-                    o.stopped.cancel();
-                    o.process.clone()
-                });
+            let on_call = stop_on_call(&mut state, &key.child());
             every.into_iter().chain(on_call).collect::<Vec<_>>()
         };
         for p in running {
@@ -1324,10 +1323,16 @@ impl Daemon {
     }
 
     async fn notify_program_parked(self: &Arc<Self>, child: &str, snapshot: Snapshot) {
-        let key = {
-            let state = self.modules.programs.state.lock();
-            state.keys.get(child).cloned()
+        let (key, running) = {
+            let mut state = self.modules.programs.state.lock();
+            (
+                state.keys.get(child).cloned(),
+                stop_on_call(&mut state, child),
+            )
         };
+        for p in running {
+            self.end_program(&p);
+        }
         let Some(ProgramKey {
             profile,
             module,
@@ -1720,6 +1725,18 @@ impl Daemon {
             programs,
         })
     }
+}
+
+fn stop_on_call(state: &mut State, child: &str) -> Vec<Arc<ProgramProcess>> {
+    state
+        .on_call
+        .extract_if(|of, _| of.child() == child)
+        .filter_map(|(_, o)| {
+            let o = o.lock();
+            o.stopped.cancel();
+            o.process.clone()
+        })
+        .collect()
 }
 
 pub fn is_person(caller: &command::Caller) -> bool {

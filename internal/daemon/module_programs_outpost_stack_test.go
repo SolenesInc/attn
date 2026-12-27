@@ -16,6 +16,8 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/procwait"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
+	"github.com/victorarias/attn/internal/supervise"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -26,6 +28,7 @@ import (
 const deskWorker = `#!/bin/sh
 case "$PWD" in *.outpost*) at=outpost ;; *) at=home ;; esac
 ctl=%q/$at
+[ -e "$ctl/crash" ] && exit 1
 echo $$ >> "$ctl/pids"
 [ -e "$ctl/running" ] && echo $$ >> "$ctl/overlap"
 touch "$ctl/running"
@@ -144,11 +147,15 @@ func (d *outpostDesk) there(name string) string { return filepath.Join(d.ctl, "o
 // run asks for a command from the tile and returns what waits for its answer.
 func (d *outpostDesk) run(name string, args protocol.RecordUnknown) func() protocol.RunModuleCommandResultEvent {
 	d.t.Helper()
+	return d.runOn(&protocol.ModuleRunTile{DesktopID: "asks", TileID: "a-1-screen", Subject: map[string]any{"path": d.file, "machine": d.pair.Host}}, name, args)
+}
+
+func (d *outpostDesk) runOn(tile *protocol.ModuleRunTile, name string, args protocol.RecordUnknown) func() protocol.RunModuleCommandResultEvent {
+	d.t.Helper()
 	request := uuid.NewString()
 	d.app.Send(protocol.RunModuleCommandMessage{
 		Cmd: protocol.CmdRunModuleCommand, ProfileID: d.profile, Module: d.module, Command: name, Args: args,
-		RunID: uuid.NewString(), RequestID: protocol.Ptr(request),
-		Tile: &protocol.ModuleRunTile{DesktopID: "asks", TileID: "a-1-screen", Subject: map[string]any{"path": d.file, "machine": d.pair.Host}},
+		RunID: uuid.NewString(), RequestID: protocol.Ptr(request), Tile: tile,
 	})
 	return func() protocol.RunModuleCommandResultEvent {
 		d.t.Helper()
@@ -418,5 +425,47 @@ func TestAProgramOnAnOutpostThatWritesALineOverTheCapIsEndedAndTheHomesLogSaysWh
 	}
 	if want := fmt.Sprintf("a line longer than %d bytes, so attn ends the program", daemon.ModuleProgramLineMax); !strings.Contains(string(log), want) {
 		t.Errorf("the program's log for the outpost reads %q, want it to say %q", log, want)
+	}
+}
+
+func TestACrashedProgramAtTheHomeStopsItsProcessOnAnOutpost(t *testing.T) {
+	t.Parallel()
+	d := newOutpostDesk(t, nil, nil)
+	outpostPID := d.who()
+	homeRan := d.runOn(nil, "who", nil)()
+	if !homeRan.Success || homeRan.Result == nil || homeRan.Result.Outcome != protocol.ModuleCommandOutcomeOk {
+		t.Fatalf("home run answered %+v (%s), want ok", homeRan.Result, protocol.Deref(homeRan.Error))
+	}
+	homePID, err := strconv.Atoi(jsonOf(t, homeRan.Result.Result))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	crash := filepath.Join(d.ctl, "home", "crash")
+	if err := os.WriteFile(crash, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stop := d.home.FireTimers(stepclock.Name(supervise.TimerRestart))
+	defer stop()
+	mark := len(d.app.Log())
+	if err := syscall.Kill(homePID, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	testworld.AwaitSince(d.app, mark, protocol.EventNotificationsUpdated, func(m protocol.NotificationsUpdatedMessage) bool {
+		return strings.Contains(protocol.Deref(m.CriticalTitle), "worker of desk")
+	})
+	stop()
+
+	d.awaitExit(outpostPID, "parking the program at the home")
+	if stopped := d.run("who", nil)(); stopped.Success || !strings.Contains(protocol.Deref(stopped.Error), "is not running") {
+		t.Errorf("a run on the outpost after home parked answered %+v (%s), want it refused as not running", stopped.Result, protocol.Deref(stopped.Error))
+	}
+
+	if err := os.Remove(crash); err != nil {
+		t.Fatal(err)
+	}
+	d.attn("module", "start", "desk", "worker")
+	if again := d.who(); again == outpostPID {
+		t.Errorf("after restarting the parked program, process %d still answered", outpostPID)
 	}
 }
