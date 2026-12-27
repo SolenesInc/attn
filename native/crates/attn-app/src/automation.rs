@@ -80,7 +80,7 @@ impl Hooks<State> for AppHooks {
     }
 }
 
-fn build_identity() -> Result<Value, String> {
+pub(crate) fn build_identity() -> Result<Value, String> {
     let exe = std::env::current_exe().map_err(|e| format!("locate this executable: {e}"))?;
     let dir = exe.parent().unwrap_or(Path::new("."));
     let path = [

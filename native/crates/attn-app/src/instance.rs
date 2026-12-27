@@ -8,10 +8,6 @@ use std::sync::{OnceLock, mpsc};
 use std::thread;
 use std::time::Duration;
 
-const BUILD_INSTANCE: Option<&str> = option_env!("ATTN_BUILD_INSTANCE");
-const BUILD_WS_PORT: Option<&str> = option_env!("ATTN_BUILD_WS_PORT");
-const BUILD_BUNDLE_ID: Option<&str> = option_env!("ATTN_BUILD_BUNDLE_ID");
-
 pub const ROUTING_PATH_OVERRIDES: [&str; 6] = [
     "ATTN_SOCKET_PATH",
     "ATTN_DB_PATH",
@@ -41,23 +37,21 @@ pub struct Instance {
 }
 
 impl Instance {
-    pub fn baked() -> Result<Instance, String> {
-        let (Some(name), Some(port), Some(bundle_id)) =
-            (BUILD_INSTANCE, BUILD_WS_PORT, BUILD_BUNDLE_ID)
-        else {
+    pub fn stamped() -> Result<Instance, String> {
+        let Some(stamp) = crate::build::stamp() else {
             return Err(
                 "this build carries no instance; build it with `make install INSTANCE=<name>`"
                     .into(),
             );
         };
         let home = env::home_dir().ok_or("the home directory is unavailable")?;
-        Instance::resolve(name.trim(), port.trim(), bundle_id.trim(), &home)
+        Instance::resolve(&stamp.instance, &stamp.ws_port, &stamp.bundle_id, &home)
     }
 
     fn resolve(name: &str, port: &str, bundle_id: &str, home: &Path) -> Result<Instance, String> {
         let ws_port = port
             .parse()
-            .map_err(|_| format!("the baked ATTN_BUILD_WS_PORT {port:?} is not a port"))?;
+            .map_err(|_| format!("the stamped port {port:?} is not a port"))?;
         let data_dir = match name {
             "" => home.join(".attn"),
             name => home.join(format!(".attn-{name}")),

@@ -49,8 +49,15 @@ source_fingerprint="$(bash ./scripts/source-fingerprint.sh --app native --field 
 source_dirty_paths_base64="$(bash ./scripts/source-fingerprint.sh --app native --field dirty_paths_base64)"
 
 write_build_identity() {
-  printf '{\n  "version": "%s",\n  "sourceFingerprint": "%s",\n  "gitCommit": "%s",\n  "buildTime": "%s",\n  "wsPort": "%s"\n}\n' \
-    "$VERSION" "$source_fingerprint" "$GIT_COMMIT" "$BUILD_TIME" "$ws_port" > "$1"
+  printf '{\n  "version": "%s",\n  "sourceFingerprint": "%s",\n  "gitCommit": "%s",\n  "buildTime": "%s",\n  "wsPort": "%s",\n  "sourceDirtyPathsBase64": "%s"\n}\n' \
+    "$VERSION" "$source_fingerprint" "$GIT_COMMIT" "$BUILD_TIME" "$ws_port" "$source_dirty_paths_base64" > "$1"
+}
+
+stage_app() {
+  ATTN_APP_INSTANCE="$instance" ATTN_APP_WS_PORT="$ws_port" ATTN_APP_BUNDLE_ID="$bundle_id" \
+  ATTN_VERSION="$VERSION" ATTN_BUILD_TIME="$BUILD_TIME" ATTN_GIT_COMMIT="$GIT_COMMIT" \
+  ATTN_SOURCE_FINGERPRINT="$source_fingerprint" \
+    go run ./scripts/stamp-build app "$app_bin" "$1"
 }
 
 codesign_identity() {
@@ -70,15 +77,7 @@ packages=(-p attn-app -p attn-tile)
 [ "$(uname -s)" = Darwin ] && packages+=(-p attn-cef-helper)
 (
   cd native
-  ATTN_BUILD_INSTANCE="$instance" \
-  ATTN_BUILD_WS_PORT="$ws_port" \
-  ATTN_BUILD_BUNDLE_ID="$bundle_id" \
-  ATTN_BUILD_VERSION="$VERSION" \
-  ATTN_BUILD_SOURCE_FINGERPRINT="$source_fingerprint" \
-  ATTN_BUILD_SOURCE_DIRTY_PATHS_BASE64="$source_dirty_paths_base64" \
-  ATTN_BUILD_GIT_COMMIT="$GIT_COMMIT" \
-  ATTN_BUILD_TIME="$BUILD_TIME" \
-    cargo build --locked --profile "$cargo_profile" "${packages[@]}"
+  cargo build --locked --profile "$cargo_profile" "${packages[@]}"
 )
 app_bin="${CARGO_TARGET_DIR:-native/target}/${cargo_profile}/attn-app"
 module_check="${CARGO_TARGET_DIR:-native/target}/${cargo_profile}/attn-module-check"
@@ -88,7 +87,7 @@ if [ "$(uname -s)" != "Darwin" ]; then
   tree_dir="${staged_dir}/linux-tree/${app_name}"
   rm -rf "$tree_dir"
   mkdir -p "${tree_dir}/bin" "${tree_dir}/resources"
-  cp "$app_bin" "${tree_dir}/bin/attn-app"
+  stage_app "${tree_dir}/bin/attn-app"
   cp "$attnd" "${tree_dir}/bin/attnd"
   cp "$attn" "${tree_dir}/bin/attn"
   cp "$pty_host" "${tree_dir}/bin/attn-pty-host"
@@ -101,7 +100,7 @@ fi
 bundle_dir="${staged_dir}/${app_name}.app"
 rm -rf "$bundle_dir"
 mkdir -p "${bundle_dir}/Contents/MacOS" "${bundle_dir}/Contents/Resources"
-cp "$app_bin" "${bundle_dir}/Contents/MacOS/attn-app"
+stage_app "${bundle_dir}/Contents/MacOS/attn-app"
 cp "$attnd" "${bundle_dir}/Contents/MacOS/attnd"
 cp "$attn" "${bundle_dir}/Contents/MacOS/attn"
 cp "$pty_host" "${bundle_dir}/Contents/MacOS/attn-pty-host"

@@ -177,7 +177,7 @@ release_preflight:
   - '!scripts/rust-zig-*'
   - '!scripts/snapshot-format.sh'
   - '!scripts/source-fingerprint.sh'
-  - '!scripts/stamp-attnd/**'
+  - '!scripts/stamp-build/**'
   - '!scripts/check-attnd-carries-sync.sh'
   - '!scripts/check-binary-glibc.sh'
 native_macos:

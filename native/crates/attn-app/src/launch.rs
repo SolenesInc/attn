@@ -13,7 +13,7 @@ pub struct Launch {
 }
 
 pub fn prepare() -> Result<Option<Launch>, String> {
-    let instance = Instance::baked()?;
+    let instance = Instance::stamped()?;
     if !rune::single_instance(&instance.bundle_id) {
         return Ok(None);
     }

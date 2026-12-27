@@ -7,7 +7,7 @@ use rune_perf::{Config, Frame, Outcome, Recorder};
 static RECORDER: Mutex<Option<Recorder>> = Mutex::new(None);
 
 pub fn start(debug_dir: &Path) {
-    let build = option_env!("ATTN_BUILD_GIT_COMMIT").unwrap_or("unknown");
+    let build = crate::build::commit();
     match Recorder::start(Config::new(debug_dir.join("perf"), "attn").build(build)) {
         Ok(recorder) => *recording() = Some(recorder),
         Err(why) => eprintln!("attn-app: frames go unrecorded: {why}"),

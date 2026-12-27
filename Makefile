@@ -67,7 +67,7 @@ STAMP_ATTND = ATTN_VERSION='$(VERSION)' ATTN_CHANNEL='$(CHANNEL)' ATTN_BUILD_TIM
 	ATTN_SOURCE_FINGERPRINT='$(SOURCE_FINGERPRINT)' ATTN_GIT_COMMIT='$(GIT_COMMIT)' \
 	ATTN_PTY_HOST_SNAPSHOT_FORMAT='$(SNAPSHOT_FORMAT)' \
 	ATTN_RELEASE_SOURCE='$(RELEASE_SOURCE)' ATTN_REPOSITORY_PATH='$(REPOSITORY_PATH)' \
-	env -u GOOS -u GOARCH -u CC -u CXX -u CGO_ENABLED go run ./scripts/stamp-attnd
+	env -u GOOS -u GOARCH -u CC -u CXX -u CGO_ENABLED go run ./scripts/stamp-build attnd
 # Honor the repository's .tool-versions even when an older standalone Zig is
 # earlier on PATH.
 ZIG ?= $(shell bash -c 'source scripts/lib/libghostty-vt.sh && vt_zig')
@@ -636,7 +636,7 @@ check-schema:
 # Build the packaged app for $(INSTANCE) (empty = prod).
 # scripts/build-app-instance.sh takes the bundle metadata from
 # `attn instance resolve`, claims the port with `attn instance claim-port`, and
-# bakes ATTN_BUILD_INSTANCE / ATTN_BUILD_WS_PORT / ATTN_BUILD_BUNDLE_ID into the
+# stamps the instance, its port and its bundle id into the finished
 # app so it can never point at another instance's daemon.
 BUILD_APP_INSTANCE = INSTANCE="$(INSTANCE)" ATTN_BIN="$(CURDIR)/$(OUTPUT)" \
 	ATTND_BIN="$(abspath $(DAEMON_OUTPUT))" \

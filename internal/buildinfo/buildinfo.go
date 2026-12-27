@@ -77,11 +77,18 @@ func overrideMagic() []byte {
 	return out
 }
 
-func (o Override) encode() ([]byte, error) {
-	fields := [8]string{
-		o.Version, o.Channel, o.BuildTime, o.SourceFingerprint,
-		o.GitCommit, o.SnapshotFormat, o.ReleaseSource, o.RepositoryPath,
-	}
+// AppOverride is what an app is, in the order that native/crates/attn-app/src/build.rs reads.
+type AppOverride struct {
+	Version           string
+	BuildTime         string
+	SourceFingerprint string
+	GitCommit         string
+	Instance          string
+	WSPort            string
+	BundleID          string
+}
+
+func encode(fields []string) ([]byte, error) {
 	var buf []byte
 	for _, f := range fields {
 		buf = binary.LittleEndian.AppendUint32(buf, uint32(len(f)))
@@ -125,7 +132,20 @@ func applyOverrideSlot() {
 }
 
 func Patch(executable []byte, o Override) ([]byte, error) {
-	payload, err := o.encode()
+	return patch(executable, []string{
+		o.Version, o.Channel, o.BuildTime, o.SourceFingerprint,
+		o.GitCommit, o.SnapshotFormat, o.ReleaseSource, o.RepositoryPath,
+	})
+}
+
+func PatchApp(executable []byte, o AppOverride) ([]byte, error) {
+	return patch(executable, []string{
+		o.Version, o.BuildTime, o.SourceFingerprint, o.GitCommit, o.Instance, o.WSPort, o.BundleID,
+	})
+}
+
+func patch(executable []byte, fields []string) ([]byte, error) {
+	payload, err := encode(fields)
 	if err != nil {
 		return nil, err
 	}

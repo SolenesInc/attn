@@ -25,6 +25,7 @@ EXEMPT = {
         "attn-features": "holds no code to build alone",
         "attn-livedoc": "the native app compiles it, so it must not depend on the daemon's crates",
         "attn-markdown": "the native app compiles it, so it must not depend on the daemon's crates",
+        "attn-stamp": "the native app compiles it, so it must not depend on the daemon's crates",
     },
 }
 TARGETS = ("x86_64-unknown-linux-gnu", "aarch64-apple-darwin")

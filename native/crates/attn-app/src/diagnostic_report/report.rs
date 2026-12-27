@@ -272,15 +272,15 @@ fn serialized(report: &Value) -> String {
 }
 
 fn build_identity() -> Value {
-    let fingerprint = option_env!("ATTN_BUILD_SOURCE_FINGERPRINT")
-        .filter(|f| !f.is_empty())
-        .unwrap_or("unknown");
+    let fingerprint = crate::build::source_fingerprint();
+    let instance = crate::build::stamp().map_or("", |stamp| &stamp.instance);
+    let packaged = crate::automation::build_identity().unwrap_or_default();
     json!({
         "version": crate::build::version(),
         "sourceFingerprint": fingerprint,
         "gitCommit": crate::build::commit(),
         "buildTime": crate::build::time(),
-        "instance": option_env!("ATTN_BUILD_INSTANCE").filter(|i| !i.is_empty()).unwrap_or("default"),
+        "instance": if instance.is_empty() { "default" } else { instance },
         "snapshotFormat": attn_term::SNAPSHOT_FORMAT,
         "sourceDirty": if fingerprint.starts_with("tree:") {
             json!(true)
@@ -289,7 +289,7 @@ fn build_identity() -> Value {
         } else {
             Value::Null
         },
-        "dirtyPaths": dirty_paths(option_env!("ATTN_BUILD_SOURCE_DIRTY_PATHS_BASE64").unwrap_or("")),
+        "dirtyPaths": dirty_paths(packaged["sourceDirtyPathsBase64"].as_str().unwrap_or("")),
     })
 }
 

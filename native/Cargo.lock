@@ -115,6 +115,7 @@ dependencies = [
  "attn-livedoc",
  "attn-markdown",
  "attn-protocol",
+ "attn-stamp",
  "attn-term",
  "attn-testkit",
  "attn-tile",
@@ -237,6 +238,10 @@ dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "attn-stamp"
+version = "0.0.0"
 
 [[package]]
 name = "attn-term"

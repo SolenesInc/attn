@@ -298,6 +298,7 @@ version = "0.0.0"
 dependencies = [
  "attn-protocol",
  "attn-rt",
+ "attn-stamp",
  "base64 0.23.1",
  "futures-util",
  "libc",
@@ -615,6 +616,10 @@ dependencies = [
  "tokio",
  "tokio-util",
 ]
+
+[[package]]
+name = "attn-stamp"
+version = "0.0.0"
 
 [[package]]
 name = "attn-store"
