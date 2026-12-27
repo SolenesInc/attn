@@ -168,6 +168,8 @@ struct Scheduler {
     available: i64,
     path: OutputPath,
     accounts: HashMap<FlowId, Account>,
+    /// Until then the way counts as busy with what closed flows left unread.
+    left_until: i64,
     waiting: Vec<Reservation>,
 }
 
@@ -185,6 +187,7 @@ impl Scheduler {
             available: BRIDGE_OUTPUT_CREDIT,
             path: OutputPath::default(),
             accounts: HashMap::new(),
+            left_until: 0,
             waiting: Vec::new(),
         }
     }
@@ -262,6 +265,9 @@ impl Scheduler {
             Change::Closed(flow) => {
                 if let Some(account) = self.accounts.remove(&flow) {
                     self.available += account.outstanding;
+                    if !account.sent.is_empty() {
+                        self.left_until = self.left_until.max(self.path.next);
+                    }
                     if self.path.learning == Some(flow) {
                         self.path = OutputPath::default();
                     }
@@ -280,8 +286,9 @@ impl Scheduler {
             account.pending -= usize::from(gone);
             !gone
         });
-        let early = self.path.next - self.now();
-        let held_back = self.path.rate > 0.0 && early > 0;
+        let now = self.now();
+        let early = self.path.next - now;
+        let held_back = self.path.rate > 0.0 && early > 0 && !self.way_is_empty(now);
         let mut resume = false;
         let mut selected: Option<usize> = None;
         for (at, asked) in self.waiting.iter().enumerate() {
@@ -312,9 +319,18 @@ impl Scheduler {
         }
     }
 
+    /// Nothing written is still on the way.
+    fn way_is_empty(&self, now: i64) -> bool {
+        let mut accounts = self.accounts.values();
+        self.left_until <= now && accounts.all(|account| account.sent.is_empty())
+    }
+
     fn grant(&mut self, at: usize) {
         let asked = self.waiting.remove(at);
         let now = self.now();
+        if !asked.charge && self.way_is_empty(now) {
+            self.path.next = self.path.next.min(now);
+        }
         let Some(account) = self.accounts.get_mut(&asked.flow) else {
             return;
         };
