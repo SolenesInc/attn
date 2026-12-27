@@ -463,9 +463,15 @@ func TestAnOutpostUpdateShowsAtOnceAndARepeatedRequestJoinsIt(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		endEachWindow(w, machinevitals.WindowTimer)
 		installs := filepath.Join(t.TempDir(), "installs")
+		sendingShown, verifyingShown := filepath.Join(t.TempDir(), "sending-shown"), filepath.Join(t.TempDir(), "verifying-shown")
+		for _, shown := range []string{sendingShown, verifyingShown} {
+			if err := syscall.Mkfifo(shown, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
 		machine := w.ssh.RouteScripted("outpost")
 		machine.Build(bridge.Build{Version: "earlier", SourceFingerprint: "git:earlier", ProtocolVersion: protocol.ProtocolVersion})
-		machine.Command("attnd", "[ \"$1\" = _outpost-install ] && { echo install >> '"+installs+"'; echo verifying; echo 'the outpost refused this install' >&2; exit 1; }\nexit 0")
+		machine.Command("attnd", "[ \"$1\" = _outpost-install ] && { echo install >> '"+installs+"'; read _ < '"+sendingShown+"'; echo verifying; read _ < '"+verifyingShown+"'; echo 'the outpost refused this install' >&2; exit 1; }\nexit 0")
 		probing := w.ssh.Pause("outpost")
 		app := w.App()
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "outpost"})
@@ -482,9 +488,23 @@ func TestAnOutpostUpdateShowsAtOnceAndARepeatedRequestJoinsIt(t *testing.T) {
 			w.ssh.AwaitPausedRequest("outpost")
 			readMachines(t, app)
 			probing()
-			testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
-				return len(m.Outposts) == 1 && m.Outposts[0].Update != nil && m.Outposts[0].Update.Phase == protocol.OutpostUpdatePhaseFailed
-			})
+			awaitPhase := func(phase protocol.OutpostUpdatePhase) {
+				t.Helper()
+				testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+					return len(m.Outposts) == 1 && m.Outposts[0].Update != nil && m.Outposts[0].Update.Phase == phase
+				})
+			}
+			letInstallGoOn := func(shown string) {
+				t.Helper()
+				if err := os.WriteFile(shown, []byte("\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			awaitPhase(protocol.OutpostUpdatePhaseSending)
+			letInstallGoOn(sendingShown)
+			awaitPhase(protocol.OutpostUpdatePhaseVerifying)
+			letInstallGoOn(verifyingShown)
+			awaitPhase(protocol.OutpostUpdatePhaseFailed)
 			var phases []string
 			for _, update := range outpostUpdates(app, mark) {
 				if update.Update != nil && (len(phases) == 0 || phases[len(phases)-1] != string(update.Update.Phase)) {
