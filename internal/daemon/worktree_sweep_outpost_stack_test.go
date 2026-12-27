@@ -57,7 +57,7 @@ func TestAnOutpostSavesIdleUnmergedWorkAndTheHomeBringsItBack(t *testing.T) {
 	seed := plantSeedAs(t, cli, tender, "Work in the outpost's checkout")
 	moveDelegationSeed(t, cli, tender, seed, "tend", "")
 	for _, id := range []string{session, tender} {
-		closeSession(t, cli, id, "done for now")
+		closeSessionPane(app, id)
 		awaitClosed(app, id)
 	}
 
