@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Moving the caret or selecting in the desktop go-back summary field does not repaint",
+  "at": "2026-12-27T19:18:38.205Z",
+  "detail": "Commit a4c83e85fc (seed s-b4r5e6), still present at origin/main 99d5b0cbb6.\n\nLocation: native/crates/attn-app/src/chat/mod.rs:129-134 (with summary.rs:185-214, desktop/view.rs:227,244).\n\nTrigger: in a desktop chat, go back to a message, press \"Keep a summary\", click into the summary field and use arrow keys, Home or End, click a new position, or select with Shift+Arrow or Cmd+A.\n\nWhy: desktop/view.rs memoizes tiles.area on chat::reads(state), which reads talk.draft.carets() only while the composer draft is focused and leaves out the focused summary TextEdit's carets(). Caret and selection changes go through on_edit without on_input_change (summary::field registers no on_input_selection), so the drawn caret and selection stay frozen until text changes. Same bug class as the composer fix in 0546e3fabd.\n\nWhat a fix needs: include the focused summary field's carets() in chat::reads(state) (or bump chats.revision on selection), with a named test in chat_go_back.rs that moves the caret and selects in the summary field.\n\nConfirmed by a fresh subagent of the reviewer (s-x649kv).\n"
+}
