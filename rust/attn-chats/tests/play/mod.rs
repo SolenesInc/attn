@@ -1354,7 +1354,11 @@ impl Stage {
                 let more = found.name("more").map_or("", |more| more.as_str());
                 let names_offset = match self.is_attnx {
                     true => ["own", "problem", "retry"].contains(&of),
-                    false => !["c", "mode", "refused"].contains(&of) && more.is_empty(),
+                    false => match of {
+                        "c" | "mode" | "refused" => false,
+                        "m" => true,
+                        _ => more.is_empty(),
+                    },
                 };
                 let shift = match names_offset {
                     true => self.shift(found["nth"].parse().unwrap()),
