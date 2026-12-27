@@ -108,7 +108,8 @@ pub(crate) fn expect_open_ask(changed: rusqlite::Result<usize>) -> Result<()> {
     }
 }
 const SHOWN_ASK: &str = "put_away = 0";
-const ASKED_OF_A_BOT: &str = "(bot_id != '' OR session_id IN (SELECT session_id FROM bots))";
+const ASKED_OF_A_BOT: &str =
+    "(bot_id IN (SELECT id FROM bots) OR session_id IN (SELECT session_id FROM bots))";
 
 const SORTABLE_LAYOUT: &str = "2006-01-02T15:04:05.000000000Z07:00";
 

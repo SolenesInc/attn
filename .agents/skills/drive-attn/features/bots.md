@@ -14,6 +14,7 @@ commands.
 - `bot-change`: each change of a bot's description or instructions is a numbered version, shown as a card in its chat with the changed lines. Revert brings back the text from before the newest change.
 - `bot-interview`: a bot with no instructions asks what it needs to know in its chat, then writes its description and instructions itself.
 - `bot-question`: an ask the bot opens from its own chat shows there as a card, which the user answers in place or in the Asks panel.
+- `worker-question`: an ask of an agent that the bot started goes to the bot as a note, and no list of the app or a phone has it. The bot answers with `ask_answer`. After `ask_pass`, a turn that ends without either, or a bot that cannot start, it is a card in the bot chat and rings the phone. The bot gets a note of the user's answer.
 - `bot-remove`: remove a bot and its chat; its folder stays.
 - `bot-page`: the bot's page beside its chat.
 - `routine-edit`: make, list, read, change, remove or revert a bot's routine, on a cron or once at a set time. It runs on the home's clock unless it names a time zone.
@@ -51,8 +52,9 @@ Needs `bots_enabled`, `chat_agents_enabled` and `modules_enabled`.
 - `attn bot ls|show|new|set|revert|remove` and the `bot_*` script functions (`internal/catalog/content/bot.yaml`).
 - `attn routine ls|show|new|set|remove|run|revert` and the `routine_*` script functions (`internal/catalog/content/routine.yaml`), each with `--bot <bot>`, which the bot's own agent leaves out.
 - `say` (`internal/catalog/content/say.yaml`), a tool of its own in a bot chat. No script function and no CLI verb has it, and `skill()` lists it only there.
+- `ask_answer` and `ask_pass` (`internal/catalog/content/ask.yaml`), tools of their own in a bot chat, as `say` is.
 - `bot: <id>` in an automation's definition, beside `member` and `launch`; `attn automation list` shows routines with their bot ([automations.md](automations.md)).
-- Prompts: the text every bot reads, with what a note from attn is and when to make a routine (`internal/prompts/content/session/bot-tools.md`), a run's prompt (`internal/prompts/content/automation/routine-run.md`), what it says of a changed routine (`routine-changed.md`, `routine-reverted.md` and the `change-*.md` files beside it, and `routine-note.md` for the bot chat), the note with its result (`internal/prompts/content/automation/routine-result.md`) and the inbox note (`internal/prompts/content/session/inbox-note.md`).
+- Prompts: the text every bot reads, with what a note from attn is and when to make a routine (`internal/prompts/content/session/bot-tools.md`), a run's prompt (`internal/prompts/content/automation/routine-run.md`), what it says of a changed routine (`routine-changed.md`, `routine-reverted.md` and the `change-*.md` files beside it, and `routine-note.md` for the bot chat), the note with its result (`internal/prompts/content/automation/routine-result.md`) the inbox note (`internal/prompts/content/session/inbox-note.md`), and the notes of a worker's question and of the user's answer to it (`worker-question.md` and `worker-answer.md` in `internal/prompts/content/ask/`).
 
 ### Triggers
 
