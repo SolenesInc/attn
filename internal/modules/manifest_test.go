@@ -77,12 +77,7 @@ program = "send"
 		{"a command with a bad effect, caller and program", head + "[command.go]\neffect = \"write\"\nallow = [\"robot\"]\nprogram = \"none\"\n", []string{
 			`command.go: effect "write" is not read, record or act`, `command.go: allow "robot" is not person or agent`, `command.go: program "none" is not declared`}},
 		{"data with a caller that is not person or agent", head + "[data.cards]\nallow = [\"robot\"]\n", []string{`data.cards: allow "robot" is not person or agent`}},
-		{"data in the window and on the machine", head + "[data.filter]\nin = \"window\"\n[data.folded]\nin = \"machine\"\n", nil},
-		{"data somewhere else", head + "[data.filter]\nin = \"home\"\n", []string{`data.filter: in "home" is not window or machine; leave in out for data at the home`}},
-		{"window or machine data that is saved or names callers", head + "[data.filter]\nin = \"window\"\nsaved = true\n[data.folded]\nin = \"machine\"\nallow = [\"person\"]\n", []string{
-			`data.filter: saved is for data at the home; leave it out with in = "window"`, `data.folded: allow is for data at the home; leave it out with in = "machine"`}},
-		{"a surface in window data", head + "[data.cards]\nin = \"window\"\n[screen.a]\nsurface = \"cards\"\nplace = \"tile\"\n", []string{
-			`screen.a: surface "cards" is data with in = "window", and a program draws a surface only in data at the home`}},
+		{"data that names a place", head + "[data.filter]\nin = \"window\"\n", []string{"data.filter.in is not a key module.toml takes"}},
 		{"a command with arguments and a result", head + "[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = { path = \"string\", \"limit?\" = \"integer\", at = { x = \"number\" } }\nresult = [{ id = \"string\", tags = [\"string\"], \"done?\" = \"boolean\" }]\n", nil},
 		{"a command whose arguments and result are not types", head + "[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = { path = \"text\", at = { x = 1 }, id = \"string\", \"id?\" = \"string\" }\nresult = [\"string\", \"integer\"]\n", []string{
 			`command.go: args.path: "text" is not a type`, "command.go: args.at.x: 1 is not a type", "command.go: args: give id or id?, not both", "command.go: result: a list type holds the one type of its items"}},

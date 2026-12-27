@@ -109,7 +109,6 @@ fn module_source(source: &Source) -> ModuleSource {
         built_in: is_shipped(source).then_some(true),
         files: wire_files(&source.files),
         screens: manifest.screens.iter().map(module_screen).collect(),
-        local_data: Vec::new(),
         commands: commands.collect(),
     }
 }
@@ -532,7 +531,6 @@ impl Daemon {
         let data = manifest.data.iter().map(|data| ModuleData {
             name: data.name.clone(),
             saved: data.saved,
-            r#in: None,
             allow: callers(&data.allow),
         });
         shown.data = data.collect();

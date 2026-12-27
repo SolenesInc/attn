@@ -33,10 +33,9 @@ Needs `bots_enabled`, `chat_agents_enabled` and `modules_enabled`.
 ### People
 
 - Sidebar, in both flows (`native/crates/attn-app/src/sidebar/bots.rs`): "Make a bot" (`sidebar.bots.add`, then `sidebar.bots.name` and `sidebar.bots.make` or `sidebar.bots.cancel`), and a row `sidebar.bot.<id>` that opens the bot chat. The Sessions module's `sessions` screen (`internal/modules/builtin/sessions/sessions.luau`) draws the same section in the sidebar and in a tile: its "Make a bot" is `sidebar.rule.bots.add`, and its rows lie in the list `sidebar.bots.list` as `sidebar.bots.list/<id>`. A tile's "Make a bot" opens the name card in the sidebar.
-- A change card's "Open instructions", "Open profile" and "Open routine" (`internal/modules/builtin/bots/change.luau`), which turn the page to that tab, also when it is already open.
 - The bot chat's page button, `tile.<pane>.bot.page` (`native/crates/attn-app/src/desktop/view.rs`).
 - Palette (`native/crates/attn-app/src/palette/commands.rs`): `module-tile-bots/page` ("Show Bot in a tile").
-- A change card in the bot chat (`internal/modules/builtin/bots/change.luau`): **Revert** on the newest change of a text, and **Open instructions**, **Open profile** or **Open routine**, which open the page there. The element keys end in `change.revert` and `change.open`; `bridge tree` gives them whole.
+- A change card in the bot chat (`internal/modules/builtin/bots/change.luau`): **Revert** on the newest change of a text, and **Open instructions**, **Open profile** or **Open routine**, which turn the page to that tab, also when it is already open. The element keys end in `change.revert` and `change.open`; `bridge tree` gives them whole.
 - The page's Routines tab, `tab.routines` (`internal/modules/builtin/bots/routines.luau`, with `when.luau` for the schedule).
 - The line of a run that did not start (`internal/modules/builtin/bots/run.luau`): it folds and unfolds by a press, or by `Space` while `Tab` has it in focus, and **Run now** under its error starts the routine. The element keys end in `run.fold` and `run.again`.
 - **Open run** on a failed run's line (the same file), on the line "From the routine …" (`native/crates/attn-app/src/chat/rows.rs`) and a row of a routine's Runs: each shows the routine chat beside the bot chat. Closing its tile only takes it off the desktop.

@@ -85,17 +85,8 @@ type Screen struct {
 	Opens   []string
 }
 
-// DataIn is where a data name lives.
-type DataIn string
-
-const (
-	DataInWindow  DataIn = "window"
-	DataInMachine DataIn = "machine"
-)
-
 type Data struct {
 	Name  string
-	In    DataIn
 	Saved bool
 	Allow []Caller
 }
@@ -142,7 +133,6 @@ type rawScreen struct {
 }
 
 type rawData struct {
-	In    *string  `toml:"in"`
 	Saved bool     `toml:"saved"`
 	Allow []string `toml:"allow"`
 }
@@ -215,10 +205,8 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 		case parsed.Surface != "" && parsed.Script != "":
 			problems = append(problems, at+": give script or surface, not both")
 		case parsed.Surface != "":
-			if data, declared := raw.Data[parsed.Surface]; !declared {
+			if _, declared := raw.Data[parsed.Surface]; !declared {
 				problems = append(problems, fmt.Sprintf("%s: surface %q is not a [data] the module declares", at, parsed.Surface))
-			} else if data.In != nil {
-				problems = append(problems, fmt.Sprintf("%s: surface %q is data with in = %q, and a program draws a surface only in data at the home", at, parsed.Surface, *data.In))
 			}
 		case parsed.Script == "":
 			problems = append(problems, at+": script or surface is required: a .luau file, or the [data] a program draws")
@@ -250,19 +238,6 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 	for _, key := range sortedKeys(raw.Data) {
 		data, at := raw.Data[key], "data."+key
 		problems = append(problems, badKey(at, key)...)
-		if data.In != nil {
-			in := DataIn(strings.TrimSpace(*data.In))
-			if in != DataInWindow && in != DataInMachine {
-				problems = append(problems, fmt.Sprintf("%s: in %q is not window or machine; leave in out for data at the home", at, *data.In))
-			}
-			for _, homeOnly := range []string{"saved", "allow"} {
-				if meta.IsDefined("data", key, homeOnly) {
-					problems = append(problems, fmt.Sprintf("%s: %s is for data at the home; leave it out with in = %q", at, homeOnly, *data.In))
-				}
-			}
-			m.Data = append(m.Data, Data{Name: key, In: in})
-			continue
-		}
 		parsed := Data{Name: key, Saved: data.Saved, Allow: []Caller{CallerPerson}}
 		if data.Allow != nil {
 			allow, bad := parseCallers(at, data.Allow)

@@ -475,7 +475,7 @@ declare attn: {
 	drawing: () -> string, -- names this drawing of the screen, the same across versions: "sidebar" in the sidebar
 	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes
 	-- Puts text in the ui.field keyed key, all selected, and returns whether it changed the field.
-	-- When a handler's first wait is on attn.run or a write to home data, setText after it skips the
+	-- When a handler's first wait is on attn.run or a write to the module's data, setText after it skips the
 	-- field if the person typed in it since the handler started. In every other case, as in a timer,
 	-- setText replaces the text. Raises an error while a screen draws. To keep a refused command's
 	-- text, omit clears and call setText(key, "") once the outcome is ok.

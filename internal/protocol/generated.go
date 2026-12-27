@@ -12692,9 +12692,6 @@ type ModuleData struct {
 	// Allow corresponds to the JSON schema field "allow".
 	Allow []ModuleCaller `json:"allow"`
 
-	// In corresponds to the JSON schema field "in".
-	In *ModuleDataIn `json:"in,omitempty,omitzero"`
-
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
@@ -12734,11 +12731,6 @@ type ModuleDataChangedEvent struct {
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`
 }
-
-type ModuleDataIn string
-
-const ModuleDataInMachine ModuleDataIn = "machine"
-const ModuleDataInWindow ModuleDataIn = "window"
 
 type ModuleDataResult struct {
 	// Module corresponds to the JSON schema field "module".
@@ -12906,9 +12898,6 @@ type ModuleLoaded struct {
 	// Files corresponds to the JSON schema field "files".
 	Files RecordString `json:"files"`
 
-	// LocalData corresponds to the JSON schema field "local_data".
-	LocalData []ModuleLocalData `json:"local_data"`
-
 	// Module corresponds to the JSON schema field "module".
 	Module string `json:"module"`
 
@@ -12923,14 +12912,6 @@ type ModuleLoaded struct {
 
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`
-}
-
-type ModuleLocalData struct {
-	// In corresponds to the JSON schema field "in".
-	In ModuleDataIn `json:"in"`
-
-	// Name corresponds to the JSON schema field "name".
-	Name string `json:"name"`
 }
 
 type ModuleMakerKind string
@@ -13310,9 +13291,6 @@ type ModuleSource struct {
 	// Files corresponds to the JSON schema field "files".
 	Files RecordString `json:"files"`
 
-	// LocalData corresponds to the JSON schema field "local_data".
-	LocalData []ModuleLocalData `json:"local_data"`
-
 	// Module corresponds to the JSON schema field "module".
 	Module string `json:"module"`
 
@@ -13338,9 +13316,6 @@ type ModuleSourceEvent struct {
 
 	// Files corresponds to the JSON schema field "files".
 	Files RecordString `json:"files"`
-
-	// LocalData corresponds to the JSON schema field "local_data".
-	LocalData []ModuleLocalData `json:"local_data"`
 
 	// Module corresponds to the JSON schema field "module".
 	Module string `json:"module"`
