@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: a module push listed a restarted program as waiting",
+  "at": "2026-12-27T15:11:23.548Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52120883985",
+  "repairs": "83c2e9e780"
+}
