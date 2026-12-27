@@ -30,6 +30,14 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   `(3) Inbox`. Attn remembers it for each browser tile.
 
 ### Changed
+- **The attention supervisor is on by default.** Attn now watches agents that
+  stop quietly: it puts an agent in your queue when you are needed, messages
+  the agent or its dispatcher first when they can still act, and closes
+  delegates whose seed is harvested or withered. When its rules cannot decide,
+  it sends what Attn knows of the agent and the end of its last message to a
+  model on your account, so both those calls and any runs its messages start
+  can cost money. Turn it off at the top of Settings → Decision, and any home
+  that already turned it off stays off.
 - **Browser tabs stand inside their browser in the sidebar.** They are smaller,
   set in under the browser's row and joined to it by a line, and the tab you see
   is marked.

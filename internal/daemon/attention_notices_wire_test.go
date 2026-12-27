@@ -48,8 +48,8 @@ func waitingOnADeploy(t *testing.T, w *world, supervisor bool, elapsedAnswer str
 	})
 	app := w.TrustedApp()
 	setSetting(t, app, "queue_mode_enabled", "true")
-	if supervisor {
-		setSetting(t, app, "attention_supervisor", "true")
+	if !supervisor {
+		setSetting(t, app, "attention_supervisor", "false")
 	}
 	claude := w.terminalClaude(t, app, "shop")
 	if booted := queriedSession(t, claude.cli, claude.id); protocol.Deref(booted.TurnOwed) {
@@ -223,7 +223,6 @@ func TestAStuckForegroundWorkingAgentOpensATurnWithItsVerdict(t *testing.T) {
 		})
 		app := w.TrustedApp()
 		setSetting(t, app, "queue_mode_enabled", "true")
-		setSetting(t, app, "attention_supervisor", "true")
 		agent := w.terminalClaude(t, app, "shop")
 		if booted := queriedSession(t, agent.cli, agent.id); protocol.Deref(booted.TurnOwed) {
 			settleFromApp(app, booted)
@@ -258,7 +257,6 @@ func TestABackgroundParkedWorkingAgentOpensATurnWhenUnansweredOrKeptWaiting(t *t
 		})
 		app, cli := w.TrustedApp(), w.Client()
 		setSetting(t, app, "queue_mode_enabled", "true")
-		setSetting(t, app, "attention_supervisor", "true")
 		registerSessions(t, w, cli, "peer")
 		claude := w.terminalClaude(t, app, "shop")
 		claude.term.OnSubmit(func(prompt string) {
@@ -425,9 +423,9 @@ type delegateWorld struct {
 
 const openDelegateAnswer = `{"verdict":"OPEN","label":"unread report","reason":"the migration landed and only this session reports it"}`
 
-func delegateStopsQuietly(t *testing.T, supervisor bool, role string, answer string) *delegateWorld {
+func delegateStopsQuietly(t *testing.T, role string, answer string) *delegateWorld {
 	t.Helper()
-	return delegateOfStopsQuietly(t, supervisor, role, answer, func(w *world, _ *testworld.Peer, cli *client.Client) (string, string) {
+	return delegateOfStopsQuietly(t, role, answer, func(w *world, _ *testworld.Peer, cli *client.Client) (string, string) {
 		return "caller", registerDelegationCaller(t, w, cli, "caller")
 	})
 }
@@ -442,7 +440,7 @@ func turnRolesOn(t *testing.T, app *testworld.Peer) {
 }
 
 // delegateOfStopsQuietly has the session that dispatcher starts delegate, and answers with the folder it works in.
-func delegateOfStopsQuietly(t *testing.T, supervisor bool, role, answer string, dispatcher func(*world, *testworld.Peer, *client.Client) (session, cwd string)) *delegateWorld {
+func delegateOfStopsQuietly(t *testing.T, role, answer string, dispatcher func(*world, *testworld.Peer, *client.Client) (session, cwd string)) *delegateWorld {
 	t.Helper()
 	w := newTitlingWorld(t, fakeagent.Claude)
 	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
@@ -457,9 +455,6 @@ func delegateOfStopsQuietly(t *testing.T, supervisor bool, role, answer string, 
 	})
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "queue_mode_enabled", "true")
-	if supervisor {
-		setSetting(t, app, "attention_supervisor", "true")
-	}
 	registerSessions(t, w, cli, "reviewer")
 	caller, cwd := dispatcher(w, app, cli)
 	message := delegateFrom(caller, cwd, "Migrate the first table", fakeagent.Claude)
@@ -497,7 +492,7 @@ func (d *delegateWorld) turnOwed() bool {
 }
 
 func TestTheSupervisorAsksALiveDispatcherBeforeItOpensItsDelegatesTurn(t *testing.T) {
-	d := delegateStopsQuietly(t, true, "", openDelegateAnswer)
+	d := delegateStopsQuietly(t, "", openDelegateAnswer)
 	d.judged()
 	notices := supervisorNotices(t, d.cli, "caller")
 	name := queriedSession(t, d.cli, d.delegate).Label
@@ -536,7 +531,7 @@ func TestWhatTheSupervisorSeesOfABotsWorkerGoesToTheBotAndNeverToTheUser(t *test
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var bot, orchestrator string
-			d := delegateOfStopsQuietly(t, true, tc.role, tc.answer, func(w *world, app *testworld.Peer, cli *client.Client) (string, string) {
+			d := delegateOfStopsQuietly(t, tc.role, tc.answer, func(w *world, app *testworld.Peer, cli *client.Client) (string, string) {
 				_, _, made := idleBot(t, w, fakeagent.Claude)
 				bot = string(made.SessionID)
 				cwd := registerDelegationCaller(t, w, cli, "shop")
@@ -597,7 +592,7 @@ func TestWhatTheSupervisorSeesOfABotsWorkerGoesToTheBotAndNeverToTheUser(t *test
 
 func TestADispatcherThatActsOnTheNoticeLeavesTheDelegatesTurnClosed(t *testing.T) {
 	t.Run("it closes the delegate", func(t *testing.T) {
-		d := delegateStopsQuietly(t, true, "", openDelegateAnswer)
+		d := delegateStopsQuietly(t, "", openDelegateAnswer)
 		d.judged()
 		if notices := supervisorNotices(t, d.cli, "caller"); len(notices) != 1 {
 			t.Fatalf("the dispatcher got the notices %q, want one", notices)
@@ -613,7 +608,7 @@ func TestADispatcherThatActsOnTheNoticeLeavesTheDelegatesTurnClosed(t *testing.T
 		}
 	})
 	t.Run("it makes a model request", func(t *testing.T) {
-		d := delegateStopsQuietly(t, true, "", openDelegateAnswer)
+		d := delegateStopsQuietly(t, "", openDelegateAnswer)
 		d.judged()
 		if notices := supervisorNotices(t, d.cli, "caller"); len(notices) != 1 {
 			t.Fatalf("the dispatcher got the notices %q, want one", notices)
@@ -629,7 +624,7 @@ func TestADispatcherThatActsOnTheNoticeLeavesTheDelegatesTurnClosed(t *testing.T
 		}
 	})
 	t.Run("the delegate starts working", func(t *testing.T) {
-		d := delegateStopsQuietly(t, true, "", openDelegateAnswer)
+		d := delegateStopsQuietly(t, "", openDelegateAnswer)
 		d.judged()
 		if notices := supervisorNotices(t, d.cli, "caller"); len(notices) != 1 {
 			t.Fatalf("the dispatcher got the notices %q, want one", notices)
@@ -658,7 +653,7 @@ func TestADelegateWithNoLiveDispatcherGetsTheVerdictsActionAtOnce(t *testing.T) 
 		{name: "its dispatcher is gone", before: func(t *testing.T, d *delegateWorld) { closeSession(t, d.cli, "caller", "done for the day") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d := delegateStopsQuietly(t, true, tc.role, openDelegateAnswer)
+			d := delegateStopsQuietly(t, tc.role, openDelegateAnswer)
 			if tc.before != nil {
 				tc.before(t, d)
 			}
@@ -688,7 +683,6 @@ func TestADelegateThatAsksTheUserOpensItsTurnWithoutAskingItsDispatcher(t *testi
 		})
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "queue_mode_enabled", "true")
-		setSetting(t, app, "attention_supervisor", "true")
 		registerSessions(t, w, cli, "reviewer")
 		cwd := registerDelegationCaller(t, w, cli, "caller")
 		delegated, err := cli.Delegate(delegateFrom("caller", cwd, "Migrate the first table", fakeagent.Claude))
@@ -722,7 +716,7 @@ func TestADelegateThatAsksTheUserOpensItsTurnWithoutAskingItsDispatcher(t *testi
 		}
 	})
 	t.Run("the supervisor judged it asks you", func(t *testing.T) {
-		d := delegateStopsQuietly(t, true, "", asksUserAnswer)
+		d := delegateStopsQuietly(t, "", asksUserAnswer)
 		d.judged()
 		owed := testworld.AwaitSession(d.app, d.delegate, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
 		if owed.Attention.Decider != "headless/claude-sonnet-fake" || protocol.Deref(owed.Attention.Label) != string(attention.LabelAsksYou) {
@@ -748,7 +742,6 @@ func TestADelegateWhoseTurnIsOwedSendsItsDispatcherNoNoticeWhileItWaits(t *testi
 	})
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "queue_mode_enabled", "true")
-	setSetting(t, app, "attention_supervisor", "true")
 	cwd := registerDelegationCaller(t, w, cli, "caller")
 	delegated, err := cli.Delegate(delegateFrom("caller", cwd, "Migrate the first table", fakeagent.Claude))
 	if err != nil {
@@ -793,7 +786,6 @@ func terminalDelegateStopsQuietly(t *testing.T, w *world) *terminalDelegation {
 	})
 	app, cli := w.TrustedApp(), w.Client()
 	setSetting(t, app, "queue_mode_enabled", "true")
-	setSetting(t, app, "attention_supervisor", "true")
 	registerSessions(t, w, cli, "reviewer")
 	dispatcher := w.terminalClaude(t, app, "caller")
 	if booted := queriedSession(t, cli, dispatcher.id); protocol.Deref(booted.TurnOwed) {

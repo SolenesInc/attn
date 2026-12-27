@@ -79,8 +79,7 @@ fn home(
     doc: Option<Value>,
     refuse: impl Fn(&Value) -> Option<(&'static str, &'static str)> + Send + 'static,
 ) -> (Daemon, Stored) {
-    let mut settings: BTreeMap<String, String> =
-        BTreeMap::from([("attention_supervisor".into(), "true".into())]);
+    let mut settings: BTreeMap<String, String> = BTreeMap::new();
     if let Some(doc) = &doc {
         settings.extend(settings_of(doc));
     }

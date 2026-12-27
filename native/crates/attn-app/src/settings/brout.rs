@@ -417,25 +417,15 @@ fn listen(settings: &BTreeMap<String, String>) -> String {
         .unwrap_or_else(|| DEFAULT_LISTEN.to_owned())
 }
 
-pub(super) fn lead(state: &State) -> String {
-    let settings = crate::machine::settings(&state.facts);
-    format!(
-        "Models that answer decision questions. Programs on your machines reach them at {}.",
-        listen(&settings)
-    )
-}
-
-pub(super) fn decides_with(state: &State, t: &Tokens) -> Vec<Block> {
-    let doc = document(state);
+fn decides_with(doc: &Document, t: &Tokens) -> Block {
     let with = match doc.routing.first() {
         Some(entry) => format!("the decision model {entry}"),
-        None => "your harness's model, while Decision has no routing entry".to_owned(),
+        None => "each agent's Standard tier model (Settings → Models), until you add a model below"
+            .to_owned(),
     };
-    vec![
-        Facts::new("settings.brout")
-            .fact("settings.brout.decides", "Decides with", with)
-            .build(t),
-    ]
+    Facts::new("settings.brout")
+        .fact("settings.brout.decides", "Decides with", with)
+        .build(t)
 }
 
 fn said(test: &Test) -> (String, bool) {
@@ -579,12 +569,14 @@ fn secrets_set(provider: &document::Provider) -> String {
     }
 }
 
-fn providers(state: &State, doc: &Document, t: &Tokens) -> Block {
+fn providers(state: &State, doc: &Document, listen: &str, t: &Tokens) -> Block {
     let page = &state.window.settings.brout;
     let busy = page.applying;
     let editing = page.editor.as_ref();
     let refused = page.refused.as_ref();
-    let mut section = Section::new("settings.brout.providers", "Providers");
+    let mut section = Section::new("settings.brout.providers", "Providers").description(format!(
+        "Services (such as TypeSafe or OpenAI) that run models to decide whether a quiet agent needs you, instead of calling your coding agent's model. Once you add a model here, other programs on your machines can reach your models at {listen}, even while the supervisor is off."
+    ));
     let editor_blocks = |t: &Tokens| {
         let at = refused.and_then(|r| match &r.place {
             Spot::Provider { part, name } if editing.is_some_and(|e| e.is_for(name)) => {
@@ -761,10 +753,11 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     if !page.ignored.is_empty() {
         blocks.push(Notice::info("settings.brout.ignored", ignored(&page.ignored)).build(t));
     }
+    blocks.push(decides_with(&doc, t));
     if !doc.is_empty() {
         blocks.push(routing(state, &doc, t));
     }
-    blocks.push(providers(state, &doc, t));
+    blocks.push(providers(state, &doc, &listen(&settings), t));
     let home = crate::machine::Machines::of(&state.facts).home_place();
     let kept = match settings.get(SECRETS).map(String::as_str) {
         None | Some("") => "None set".to_owned(),

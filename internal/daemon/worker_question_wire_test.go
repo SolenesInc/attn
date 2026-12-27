@@ -238,6 +238,8 @@ func TestAWorkersDefaultComesDueOnlyAfterTheUserHadItsTime(t *testing.T) {
 	note := b.HeadlessTask()
 	b.advance(31 * time.Minute)
 	note.Answer(noWords)
+	supervisorsNotice := b.HeadlessTask()
+	supervisorsNotice.Answer(noWords)
 	b.phone.expect("ask", "What first?")
 
 	shown := readAsk(b.app, asked.ID).Parts[0].Question.Default

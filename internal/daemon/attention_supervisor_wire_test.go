@@ -60,7 +60,6 @@ func withSupervisorAnswering(t *testing.T, w *world, supervisor, classifier func
 	})
 	app := w.App()
 	setSetting(t, app, "queue_mode_enabled", "true")
-	setSetting(t, app, "attention_supervisor", "true")
 	setAnalyticsEnabled(app, "true")
 	registerSessions(t, w, w.Client(), "reviewer")
 	return app
@@ -270,7 +269,6 @@ func TestAFailedOrRefusedModelCallRecordsQuietWithNoDecider(t *testing.T) {
 		})
 		app := w.App()
 		setSetting(t, app, "queue_mode_enabled", "true")
-		setSetting(t, app, "attention_supervisor", "true")
 		setAnalyticsEnabled(app, "true")
 		registerSessions(t, w, w.Client(), "reviewer")
 		session, agent, working := mailAgentAtWork(w, app, "shop", "plan the refund flow")
