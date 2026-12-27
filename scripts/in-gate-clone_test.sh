@@ -13,8 +13,9 @@ git init -q "$work/repo"
 cd "$work/repo"
 git config user.name test
 git config user.email test@example.invalid
-mkdir -p rust/src
+mkdir -p rust/src native
 printf '/rust/target/\n/native/target/\n' >.gitignore
+touch rust/Cargo.toml native/Cargo.toml
 printf 'one\n' >rust/src/edited
 printf 'same\n' >rust/src/kept
 git add .
@@ -40,10 +41,14 @@ mkdir -p "$clone.new"
 in_clone sh -c '[ "$(cat rust/src/edited rust/src/kept)" = "two
 same" ] && [ ! -e rust/src/left ]' || fail 'a gate that was stopped left a clone that the next one could not use'
 
+mv "$clone/rust/target" "$work/managed" && ln -s "$work/managed" "$clone/rust/target"
+in_clone sh -c '[ -f rust/target/state ] && [ ! -L rust/target ]' || fail 'the clone left its target folder where mbx deletes it'
+if [ -w /proc/self/oom_score_adj ]; then [ "$(in_clone cat /proc/self/oom_score_adj)" = 500 ] || fail 'a build of a gate is not ended before an agent'; fi
+
 mkdir "$work/limited"
 cp -R "$root/scripts/in-gate-clone" "$root/scripts/lib" "$work/limited/"
 sed -i.bak 's/^gate_clone_limit_gb=.*/gate_clone_limit_gb=0/' "$work/limited/lib/gate-clone.sh"
-bash "$work/limited/in-gate-clone" trial sh -c '[ ! -e rust/target ] && [ ! -e native/target ]' || fail 'a target folder over its limit was not emptied'
+bash "$work/limited/in-gate-clone" trial sh -c '[ -z "$(ls rust/target native/target | grep state)" ]' || fail 'a target folder over its limit was not emptied'
 
 status=0
 output="$(in_clone sh -c 'echo "error in $PWD/rust/src/edited"; exit 3' 2>&1)" || status=$?

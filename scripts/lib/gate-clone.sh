@@ -38,7 +38,7 @@ enter_gate_clone() {
   switch_clone "$gate_clone" "$gate_worktree" HEAD
   # Receipts of tests name the repository by its origin.
   ! origin="$(git remote get-url origin 2>/dev/null)" || git -C "$gate_clone" remote set-url origin "$origin"
-  empty_target_over "$gate_clone_limit_gb" "$gate_clone"
+  keep_targets_up_to "$gate_clone_limit_gb" "$gate_clone"
 }
 
 # Take the clone first and then this turn, and end it before the tests run.
@@ -51,9 +51,19 @@ take_the_rust_build_turn() {
 }
 end_the_rust_build_turn() { exec 8>&-; }
 
+processes_ended_for_memory() { awk '$1 == "oom_kill" { print $2 }' /proc/vmstat 2>/dev/null || true; }
+
+# When the memory runs out, Linux ends a build of a gate before any agent, and build-main-attnd's before a gate's.
+offer_this_shell_for_memory() { [ ! -w /proc/self/oom_score_adj ] || echo 500 >/proc/self/oom_score_adj; }
+
 # Runs a command in a folder of the clone. What it prints names the files of this worktree.
 in_gate_clone() {
-  local folder="$1"
+  local folder="$1" status=0 ended
   shift
-  (use_the_machines_cargo && cd "$gate_clone/$folder" && ATTN_RUST_ATTND_IN_PLACE="$gate_clone" "$@" 8>&- 9>&-) 2>&1 | sed "s|$gate_clone/|$gate_worktree/|g"
+  ended="$(processes_ended_for_memory)"
+  (offer_this_shell_for_memory && use_the_machines_cargo && cd "$gate_clone/$folder" && ATTN_RUST_ATTND_IN_PLACE="$gate_clone" "$@" 8>&- 9>&-) 2>&1 | sed "s|$gate_clone/|$gate_worktree/|g" || status=$?
+  if [ "$status" != 0 ] && [ "$(processes_ended_for_memory)" != "$ended" ]; then
+    echo "land: this machine ran out of memory and Linux ended a process while this ran: $*" >&2
+  fi
+  return "$status"
 }

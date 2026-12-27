@@ -15,11 +15,20 @@ switch_clone() {
     git -C "$clone" clean -fdq -e /rust/target -e /native/target
 }
 
-# Cargo never deletes what it compiled for old versions.
-empty_target_over() {
-  local limit_gb="$1" target
-  for target in "$2"/{rust,native}/target; do
-    [ -d "$target" ] && [ ! -L "$target" ] || continue
-    [ "$(du -sk "$target" | cut -f1)" -le $((limit_gb * 1048576)) ] || rm -rf "$target"
+# mbx puts a target folder that is not there behind a link and deletes it when its own store is full. A folder that is there
+# stays where it is, so the clone keeps what it compiled. Cargo never deletes that by itself: empty it over the limit.
+# keep_targets_up_to <GB> <clone>
+keep_targets_up_to() {
+  local limit_gb="$1" clone="$2" workspace target managed
+  for workspace in rust rust/attnd-linked native cli pty-host; do
+    [ -f "$clone/$workspace/Cargo.toml" ] || continue
+    target="$clone/$workspace/target"
+    if [ -L "$target" ]; then
+      managed="$(readlink "$target")"
+      rm "$target"
+      [ ! -d "$managed" ] || mv "$managed" "$target"
+    fi
+    mkdir -p "$target"
+    [ "$(du -sk "$target" | cut -f1)" -le $((limit_gb * 1048576)) ] || { rm -rf "$target" && mkdir "$target"; }
   done
 }

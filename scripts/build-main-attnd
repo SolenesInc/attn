@@ -35,7 +35,7 @@ echo 1000 >/proc/$$/oom_score_adj
 unset TMPDIR
 
 switch_clone "$clone" "$main_at" refs/heads/main
-empty_target_over "$target_limit_gb" "$clone"
+keep_targets_up_to "$target_limit_gb" "$clone"
 cd "$clone"
 ATTN_RUST_ATTND_IN_PLACE=1 ATTN_RUST_ATTND_PROFILE=debug \
   bash scripts/lib/rust-build-store.sh provide rust-attnd 9>&-
