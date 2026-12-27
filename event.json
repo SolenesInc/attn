@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestSeedAttnDocStoreSearchCoalesceAndRollback (doc_block_open overtakes close)",
+  "at": "2026-12-27T13:01:28.050Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52099944925",
+  "repairs": "32ec7a3a4e"
+}
