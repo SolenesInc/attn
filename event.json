@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "secrets keychain test misses attnx.opencode_key",
+  "at": "2026-12-27T14:04:04.710Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52113939034",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "5af1257a9ece43df19699d56df6fd03b59cbdc91"
+}
