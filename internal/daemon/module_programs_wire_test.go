@@ -28,8 +28,8 @@ import (
 // feedAdapter is a module program as a person writes one: it records its pid, leaves a cache beside
 // itself as Python does, puts its pid into the module's data, and exits when its stdin closes. A file named crash in its control folder makes it
 // exit at once; one named stubborn makes it outlive its stdin, as an adapter that holds a session
-// file would; one named farewell makes it put a last value once its stdin closes, as an adapter
-// that marks what it was still sending.
+// file would; one named farewell makes it put its pid as last once its stdin closes, as an adapter
+// that saves its state, and with a fifo named gate it first waits until that is opened.
 const feedAdapter = `#!/bin/sh
 ctl=%q
 echo $$ >> "$ctl/pids"
@@ -38,7 +38,8 @@ mkdir -p __pycache__ && echo cache > __pycache__/adapter.pyc
 printf '{"put":["inbox","files"],"value":"%%s"}\n' "$ATTN_MODULE_FILES"
 printf '{"put":["inbox","pid"],"value":%%s}\n' "$$"
 while IFS= read -r line; do :; done
-[ -f "$ctl/farewell" ] && printf '{"put":["inbox","last"],"value":"stopped while sending"}\n'
+[ -p "$ctl/gate" ] && cat "$ctl/gate" >/dev/null
+[ -f "$ctl/farewell" ] && printf '{"put":["inbox","last"],"value":%%s}\n' "$$"
 [ -f "$ctl/stubborn" ] && exec sleep 86400
 exit 0
 `
@@ -95,10 +96,7 @@ func feedProgram(t *testing.T, cli *client.Client) protocol.ModuleProgramListing
 
 func awaitAdapterPID(app *testworld.Peer, mark int) int {
 	app.T.Helper()
-	event := testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-		return m.Module == "feed" && len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/pid"
-	})
-	return pidOf(app, event.Changes[0].Value)
+	return awaitPut(app, mark, "pid")
 }
 
 // awaitConnectedAdapterPID reads the adapter's pid from what a newly connected app receives: with
@@ -278,6 +276,13 @@ func TestAStartedProgramRunsTheNewFilesAfterAPushASaveAndAnUndo(t *testing.T) {
 	mark := len(app.Log())
 	runModule[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
 	pid := awaitAdapterPID(app, mark)
+	if err := os.WriteFile(filepath.Join(ctl, "farewell"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gate := filepath.Join(ctl, "gate")
+	if err := syscall.Mkfifo(gate, 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	w.closeWatchWindows()
 	for _, change := range []struct {
@@ -294,7 +299,20 @@ func TestAStartedProgramRunsTheNewFilesAfterAPushASaveAndAnUndo(t *testing.T) {
 	} {
 		mark := len(app.Log())
 		change.make()
+		testworld.AwaitSince(app, mark, protocol.EventModuleSource, func(m protocol.ModuleSourceEvent) bool { return m.Module == "feed" })
+		testworld.AwaitSince(app, mark, protocol.EventModulePrograms, func(m protocol.ModuleProgramsEvent) bool {
+			return m.Module == "feed" && len(m.Programs) == 1 && m.Programs[0].State == protocol.ModuleProgramStatusStarted
+		})
+		if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateStarting || protocol.Deref(got.Pid) != pid {
+			t.Fatalf("after %s, while process %d still ends, module programs shows %+v, want the next one starting only once it ended", change.what, pid, got)
+		}
+		opened, err := os.OpenFile(gate, os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opened.Close()
 		next := awaitAdapterPID(app, mark)
+		requireLastPut(t, app, cli, pid)
 		note, err := os.ReadFile(filepath.Join(ctl, "note"))
 		if err != nil {
 			t.Fatal(err)
@@ -306,6 +324,9 @@ func TestAStartedProgramRunsTheNewFilesAfterAPushASaveAndAnUndo(t *testing.T) {
 			t.Fatalf("after %s module programs shows %+v, want running as pid %d", change.what, got, next)
 		}
 		pid = next
+	}
+	if err := os.Remove(gate); err != nil {
+		t.Fatal(err)
 	}
 
 	w.restart()
@@ -421,15 +442,27 @@ func TestWhatAProgramPutsAfterItIsStoppedCountsUntilItExits(t *testing.T) {
 	}
 	mark := len(app.Log())
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
-	awaitAdapterPID(app, mark)
+	pid := awaitAdapterPID(app, mark)
 
 	mark = len(app.Log())
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "adapter"})
-	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/last" && m.Changes[0].Value == "stopped while sending"
+	awaitPut(app, mark, "last")
+	requireLastPut(t, app, cli, pid)
+}
+
+func awaitPut(app *testworld.Peer, mark int, name string) int {
+	app.T.Helper()
+	event := testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return m.Module == "feed" && len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/"+name
 	})
-	if got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["inbox","last"]`)}); got.Value != "stopped while sending" {
-		t.Fatalf("module data get feed [\"inbox\",\"last\"] = %v, want what the program put as it stopped", got.Value)
+	return pidOf(app, event.Changes[0].Value)
+}
+
+func requireLastPut(t *testing.T, app *testworld.Peer, cli *client.Client, pid int) {
+	t.Helper()
+	got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["inbox","last"]`)})
+	if last := pidOf(app, got.Value); last != pid {
+		t.Fatalf("module data get feed [\"inbox\",\"last\"] = %d, want what process %d put as it ended", last, pid)
 	}
 }
 
@@ -604,15 +637,96 @@ func pairPrograms(t *testing.T, cli *client.Client) map[string]protocol.ModulePr
 
 func awaitProgramEnded(app *testworld.Peer, mark int, program string) {
 	app.T.Helper()
-	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-		return m.Module == "feed" && len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/ended-"+program
-	})
+	awaitPut(app, mark, "ended-"+program)
+}
+
+func awaitProgramReplaced(app *testworld.Peer, mark int, program string) {
+	app.T.Helper()
+	awaitProgramEnded(app, mark, program)
+	awaitPut(app, mark, program)
 }
 
 func applyPair(t *testing.T, cli *client.Client, folder string, files map[string]string) {
 	t.Helper()
 	writeModuleFiles(t, folder, files)
 	runFolder(t, cli, "feed")
+}
+
+// stubbornAdapter puts its pid under its program's name and outlives its stdin. It notes an overlap
+// when it starts while the program's process before it still runs.
+const stubbornAdapter = `#!/bin/sh
+ctl=%q
+own="$ctl/$ATTN_MODULE_PROGRAM"
+[ -f "$own" ] && kill -0 "$(cat "$own")" && echo "$ATTN_MODULE_PROGRAM" >> "$ctl/overlap"
+echo $$ > "$own"
+printf '{"put":["inbox","%%s"],"value":%%s}\n' "$ATTN_MODULE_PROGRAM" "$$"
+exec sleep 86400
+`
+
+func TestAChangedProgramStartsOnceItsStubbornProcessIsKilledAndHoldsUpNoOtherProgram(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	folder := newModuleFolder(t, cli, "feed")
+	if err := os.Remove(filepath.Join(folder, "feed.luau")); err != nil {
+		t.Fatal(err)
+	}
+	ctl := t.TempDir()
+	stubborn := fmt.Sprintf(stubbornAdapter, ctl)
+	writeModuleFiles(t, folder, map[string]string{
+		"module.toml": `name  = "feed"
+title = "Feed"
+
+[data.inbox]
+
+[program.one]
+run  = ["./adapter"]
+when = "always"
+
+[program.timed]
+run   = ["./stubborn"]
+every = "1h"
+
+[program.always]
+run  = ["./stubborn"]
+when = "always"
+`,
+		"adapter":  pairAdapter,
+		"stubborn": stubborn,
+	})
+	for _, name := range []string{"adapter", "stubborn"} {
+		if err := os.Chmod(filepath.Join(folder, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runFolder(t, cli, "feed")
+	mark := len(app.Log())
+	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed"})
+	pids := map[string]int{"timed": awaitPut(app, mark, "timed"), "always": awaitPut(app, mark, "always")}
+
+	changed := len(app.Log())
+	applyPair(t, cli, folder, map[string]string{"stubborn": strings.Replace(stubborn, "exec sleep 86400", "exec cat", 1)})
+	awaitProgramReplaced(app, changed, "one")
+	mark = len(app.Log())
+	asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "one"})
+	awaitProgramEnded(app, mark, "one")
+	listed := pairPrograms(t, cli)
+	for program, pid := range pids {
+		if got := listed[program]; protocol.Deref(got.Pid) != pid || !procreap.ProcessAlive(pid) {
+			t.Fatalf("while process %d outlives its stdin, %s is %+v, want no other process", pid, program, got)
+		}
+	}
+
+	w.clock.Fire("module-program-stop")
+	for program, pid := range pids {
+		if next := awaitPut(app, changed, program); next == pid || procreap.ProcessAlive(pid) {
+			t.Fatalf("after its grace %s runs as process %d with process %d alive: %v, want only a new one", program, next, pid, procreap.ProcessAlive(pid))
+		}
+	}
+	if overlap, err := os.ReadFile(filepath.Join(ctl, "overlap")); !os.IsNotExist(err) {
+		t.Fatalf("a new process of %q started while the one before it still ran (%v), want never two at once", overlap, err)
+	}
 }
 
 func TestModulesLeaveProgramsRunningWhenAScreenChangesAndRestartOnlyTheProgramWhoseEntryChanges(t *testing.T) {
@@ -647,7 +761,7 @@ func TestModulesLeaveProgramsRunningWhenAScreenChangesAndRestartOnlyTheProgramWh
 
 	mark := len(app.Log())
 	applyPair(t, cli, folder, map[string]string{"module.toml": strings.Replace(pairManifest, "[program.two]\nrun  = [\"./adapter\"]", "[program.two]\nrun  = [\"./adapter\", \"--quiet\"]", 1)})
-	awaitProgramEnded(app, mark, "two")
+	awaitProgramReplaced(app, mark, "two")
 	listed := pairPrograms(t, cli)
 	if one := listed["one"]; one.State != protocol.ModuleProgramStateRunning || protocol.Deref(one.Pid) != pids["one"] {
 		t.Fatalf("after a version that changes two's entry, one is %+v, want still running as pid %d", one, pids["one"])
@@ -659,7 +773,8 @@ func TestModulesLeaveProgramsRunningWhenAScreenChangesAndRestartOnlyTheProgramWh
 
 	mark = len(app.Log())
 	applyPair(t, cli, folder, map[string]string{"adapter": pairAdapter + "exit 0\n"})
-	awaitProgramEnded(app, mark, "one")
+	awaitProgramReplaced(app, mark, "one")
+	awaitProgramReplaced(app, mark, "two")
 	for name, program := range pairPrograms(t, cli) {
 		if program.State != protocol.ModuleProgramStateRunning || protocol.Deref(program.Pid) == pids[name] {
 			t.Fatalf("after a version that changes the adapter, %s is %+v, want running in a process other than %d", name, program, pids[name])
@@ -679,12 +794,14 @@ place  = "tile"
 run  = ["./adapter"]
 when = "always"
 `
+	mark = len(app.Log())
 	applyPair(t, cli, folder, map[string]string{
 		"module.toml": singleManifest,
 		"adapter":     pairAdapter,
 		"feed.luau":   "local ui = require(\"@rune/ui\")\nlocal helper = require(\"./helper\")\nreturn { render = function() return ui.text(helper.text) end }\n",
 		"helper.luau": "return { text = \"v1\" }\n",
 	})
+	awaitProgramReplaced(app, mark, "one")
 	started = asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "one"}).Programs
 	pid1 := protocol.Deref(started[0].Pid)
 	if started[0].State != protocol.ModuleProgramStateRunning || pid1 == 0 {
@@ -698,21 +815,23 @@ when = "always"
 
 	mark = len(app.Log())
 	applyPair(t, cli, folder, map[string]string{"adapter": pairAdapter + "# runs luau helper.luau\n"})
-	awaitProgramEnded(app, mark, "one")
+	awaitProgramReplaced(app, mark, "one")
 
 	mark = len(app.Log())
 	applyPair(t, cli, folder, map[string]string{"helper.luau": "return { text = \"v3\" }\n"})
-	awaitProgramEnded(app, mark, "one")
+	awaitProgramReplaced(app, mark, "one")
 
 	luauRunManifest := strings.Replace(singleManifest, `run  = ["./adapter"]`, `run  = ["./adapter", "x.luau"]`, 1)
+	mark = len(app.Log())
 	applyPair(t, cli, folder, map[string]string{
 		"module.toml": luauRunManifest,
 		"adapter":     pairAdapter,
 		"x.luau":      "return 1\n",
 	})
+	awaitProgramReplaced(app, mark, "one")
 	mark = len(app.Log())
 	applyPair(t, cli, folder, map[string]string{"helper.luau": "return { text = \"v4\" }\n"})
-	awaitProgramEnded(app, mark, "one")
+	awaitProgramReplaced(app, mark, "one")
 }
 
 func TestModulesLetAnAgentStartAndStopEveryProgramOfAModuleAtOnce(t *testing.T) {
