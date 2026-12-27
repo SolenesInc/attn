@@ -50,6 +50,9 @@ func TestAPreviewOfWorktreeRemovalAppliesOneRuleToTrackedWorktreesAndChangesNoth
 	previewWrite(t, strings.TrimSpace(runGit(t, otherLock, "rev-parse", "--absolute-git-dir")), "ORIG_HEAD.lock", "")
 	reset := createWorktree(t, app, repo, "feat-reset")
 	previewCommit(t, reset, 20*24*time.Hour)
+	ownRef := createWorktree(t, app, repo, "feat-own-ref")
+	previewCommit(t, ownRef, 20*24*time.Hour)
+	runGit(t, ownRef, "update-ref", "refs/worktree/land/main", "HEAD")
 	manual := filepath.Join(filepath.Dir(repo), "shop--feat-manual")
 	runGit(t, repo, "worktree", "add", "-b", "feat-manual", manual)
 	previewCommit(t, manual, 20*24*time.Hour)
@@ -61,7 +64,7 @@ func TestAPreviewOfWorktreeRemovalAppliesOneRuleToTrackedWorktreesAndChangesNoth
 	w.Launched(session)
 	closeSession(t, cli, session, "done")
 	awaitClosed(app, session)
-	for _, path := range []string{idle, busy, dirty, private, discovered, switched, stale, otherLock, reset, manual} {
+	for _, path := range []string{idle, busy, dirty, private, discovered, switched, stale, otherLock, reset, ownRef, manual} {
 		previewAge(t, path, 20*24*time.Hour)
 	}
 	runGit(t, repo, "reflog", "expire", "--all")
@@ -101,6 +104,7 @@ func TestAPreviewOfWorktreeRemovalAppliesOneRuleToTrackedWorktreesAndChangesNoth
 		{stale, "keep", "a stale git lock, index.lock, left 20 days ago with no process inside"},
 		{otherLock, "keep", "a stale git lock, ORIG_HEAD.lock, left 20 days ago"},
 		{reset, "keep", "used 0 days ago; the idle window is 14 days"},
+		{ownRef, "keep", "worktree-local refs/worktree/land/main"},
 		{manual, "keep", "no attn session or seed ever worked in it"},
 	} {
 		got := decided[want.path]
