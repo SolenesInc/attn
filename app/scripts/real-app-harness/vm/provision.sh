@@ -73,6 +73,24 @@ fi
 rust_version="$(awk -F '"' '/^channel =/ {print $2}' "$root/rust-toolchain.toml")"
 rustup toolchain install "$rust_version" --profile minimal
 rustup default "$rust_version"
+mbx_version="2.6.0-fork.1"
+mbx_sha="3d2241357501a58ce760793376b7c85c63134fa658c0e28c000bc3a62f570961"
+if [[ "$(uname -m)" == x86_64 ]]; then
+  if [[ ! -x "$tools/mbx-$mbx_version/mbx" ]]; then
+    temp="$(mktemp -d)"
+    curl -fsSL "https://github.com/victorarias/mr-boxington/releases/download/v$mbx_version/mbx-x86_64-unknown-linux-gnu.tar.gz" -o "$temp/mbx.tgz"
+    (cd "$temp" && printf '%s  mbx.tgz\n' "$mbx_sha" | sha256sum -c)
+    mkdir "$temp/mbx"
+    tar -xzf "$temp/mbx.tgz" -C "$temp/mbx"
+    mv "$temp/mbx" "$tools/mbx-$mbx_version"
+    rm -rf "$temp"
+  fi
+  mkdir -p "$HOME/.config/mbx"
+  # Two landings' builds of the daemon and the app store 3.1 GB (2026-12-27).
+  printf 'share_out_dir = false\n\n[gc]\nmax_total_size = "60GiB"\n' >"$HOME/.config/mbx/config.toml"
+  ln -sfn "$tools/mbx-$mbx_version/mbx" "$HOME/.local/bin/mbx"
+  "$tools/mbx-$mbx_version/mbx" setup --yes
+fi
 printf '\nRunner tools:\n'
 go version
 node --version

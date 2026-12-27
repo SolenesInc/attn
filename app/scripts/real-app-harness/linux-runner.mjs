@@ -52,7 +52,7 @@ cd "$root/source"
 mkdir -p "$root/artifacts" "$root/bin"
 install -m 0755 app/scripts/real-app-harness/ci-xdg-open "$root/bin/xdg-open"
 env -i HOME="$HOME" USER="$(id -un)" LANG=C.UTF-8 \
-  PATH="$root/bin:$HOME/.local/bin:$HOME/.bun/bin:$HOME/.cargo/bin:/usr/local/bin:/usr/bin:/bin" \
+  PATH="$root/bin:$HOME/.local/share/mbx/bin:$HOME/.local/bin:$HOME/.bun/bin:$HOME/.cargo/bin:/usr/local/bin:/usr/bin:/bin" \
   ATTN_INSTANCE=${quote(instance)} ATTN_HARNESS_INSTANCE=${quote(instance)} CI=true \
   ATTN_REAL_APP_ARTIFACTS_DIR="$root/artifacts" \
   ${argv.map(quote).join(' ')} 9>&-
