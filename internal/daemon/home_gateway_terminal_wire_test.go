@@ -59,62 +59,87 @@ func (pt *phoneTerminal) grant(bytes int) {
 
 // read takes the home's next message for this terminal and checks it against the promises a screen and its frames make.
 func (pt *phoneTerminal) read() string {
+	pt.phone.t.Helper()
+	for {
+		if kind := pt.took(pt.phone.frame()); kind != "" {
+			return kind
+		}
+	}
+}
+
+// readUntil reads what the home sends for this terminal until done passes.
+func (pt *phoneTerminal) readUntil(done <-chan struct{}) {
+	pt.phone.t.Helper()
+	guard := time.NewTimer(fakeagent.HangGuard)
+	defer guard.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case frame := <-pt.phone.fromHome:
+			pt.took(frame)
+		case <-guard.C:
+			pt.phone.t.Fatalf("what the phone waited for did not happen for fakeagent.HangGuard=%s", fakeagent.HangGuard)
+		}
+	}
+}
+
+// took is the kind of message the frame is, or empty for one that is not about a terminal.
+func (pt *phoneTerminal) took(frame []byte) string {
 	t := pt.phone.t
 	t.Helper()
-	for {
-		frame := pt.phone.frame()
-		if frame[0] == protocol.BinaryFrameTypePtyOutput {
-			terminal, seq, data, err := protocol.DecodePtyOutputFrame(frame)
-			if err != nil || string(terminal) != pt.id {
-				t.Fatalf("output frame for %q (err %v), want terminal %s", terminal, err, pt.id)
-			}
-			if pt.screens == 0 {
-				t.Fatalf("an output frame (seq %d) came before the terminal's screen", seq)
-			}
-			if int(seq) <= pt.screenAt || int(seq) < pt.lastSeq {
-				t.Fatalf("an output frame has seq %d after a screen at seq %d and a frame at seq %d; want above the screen and never lower than the frame before", seq, pt.screenAt, pt.lastSeq)
-			}
-			if len(frame) > cloudlink.MaxMessageBytes {
-				t.Fatalf("an output frame of %d bytes is past the Cloud Relay's %d-byte message", len(frame), cloudlink.MaxMessageBytes)
-			}
-			pt.lastSeq = int(seq)
-			pt.shown = append(pt.shown, data...)
-			pt.shown = pt.shown[max(0, len(pt.shown)-shownTail):]
-			pt.consumed(len(data))
-			return "output"
+	if frame[0] == protocol.BinaryFrameTypePtyOutput {
+		terminal, seq, data, err := protocol.DecodePtyOutputFrame(frame)
+		if err != nil || string(terminal) != pt.id {
+			t.Fatalf("output frame for %q (err %v), want terminal %s", terminal, err, pt.id)
 		}
-		var head struct {
-			Event      string `json:"event"`
-			TerminalID string `json:"terminal_id"`
+		if pt.screens == 0 {
+			t.Fatalf("an output frame (seq %d) came before the terminal's screen", seq)
 		}
-		if err := json.Unmarshal(frame, &head); err != nil {
-			t.Fatalf("the home sent %q, neither JSON nor an output frame", frame)
+		if int(seq) <= pt.screenAt || int(seq) < pt.lastSeq {
+			t.Fatalf("an output frame has seq %d after a screen at seq %d and a frame at seq %d; want above the screen and never lower than the frame before", seq, pt.screenAt, pt.lastSeq)
 		}
-		switch head.Event {
-		case "sessions", "asks", "ask", "garden_seeds", "garden", "chat_drafts", "chat_draft":
-			continue
-		case "terminal_screen":
-			var screen homegateway.TerminalScreen
-			_ = json.Unmarshal(frame, &screen)
-			ansi, err := base64.StdEncoding.DecodeString(screen.Ansi)
-			if err != nil || screen.Cols <= 0 || screen.Rows <= 0 {
-				t.Fatalf("terminal_screen %s does not decode to a sized ANSI screen: %v", frame, err)
-			}
-			pt.screens++
-			pt.cols, pt.rows = screen.Cols, screen.Rows
-			pt.shown = ansi
-			pt.screenAt = screen.Seq
-			pt.lastSeq = screen.Seq
-			pt.consumed(len(ansi))
-			return "screen"
-		case "terminal_resized":
-			var resized homegateway.TerminalResized
-			_ = json.Unmarshal(frame, &resized)
-			pt.resized = append(pt.resized, resized)
-			return "resized"
-		default:
-			t.Fatalf("the home sent %s while the phone awaited its terminal", frame)
+		if len(frame) > cloudlink.MaxMessageBytes {
+			t.Fatalf("an output frame of %d bytes is past the Cloud Relay's %d-byte message", len(frame), cloudlink.MaxMessageBytes)
 		}
+		pt.lastSeq = int(seq)
+		pt.shown = append(pt.shown, data...)
+		pt.shown = pt.shown[max(0, len(pt.shown)-shownTail):]
+		pt.consumed(len(data))
+		return "output"
+	}
+	var head struct {
+		Event      string `json:"event"`
+		TerminalID string `json:"terminal_id"`
+	}
+	if err := json.Unmarshal(frame, &head); err != nil {
+		t.Fatalf("the home sent %q, neither JSON nor an output frame", frame)
+	}
+	switch head.Event {
+	case "sessions", "asks", "ask", "garden_seeds", "garden", "chat_drafts", "chat_draft":
+		return ""
+	case "terminal_screen":
+		var screen homegateway.TerminalScreen
+		_ = json.Unmarshal(frame, &screen)
+		ansi, err := base64.StdEncoding.DecodeString(screen.Ansi)
+		if err != nil || screen.Cols <= 0 || screen.Rows <= 0 {
+			t.Fatalf("terminal_screen %s does not decode to a sized ANSI screen: %v", frame, err)
+		}
+		pt.screens++
+		pt.cols, pt.rows = screen.Cols, screen.Rows
+		pt.shown = ansi
+		pt.screenAt = screen.Seq
+		pt.lastSeq = screen.Seq
+		pt.consumed(len(ansi))
+		return "screen"
+	case "terminal_resized":
+		var resized homegateway.TerminalResized
+		_ = json.Unmarshal(frame, &resized)
+		pt.resized = append(pt.resized, resized)
+		return "resized"
+	default:
+		t.Fatalf("the home sent %s while the phone awaited its terminal", frame)
+		return ""
 	}
 }
 
@@ -267,21 +292,16 @@ func TestAPhoneGetsNoMoreOutputThanItsCreditAndAFreshScreenAfterFallingBehind(t 
 	session := w.Spawn(desktop, shellHarness, w.Path("shop"))
 	terminal := desktop.Terminal(session)
 
-	keeping, _ := welcomedPhone(t, w, desktop.SelectedProfile())
-	watching := keeping.attach(terminal, 80, 24, phoneCredit)
-	watching.keepUp = true
-	watching.read()
-	watching.typeLine("echo ready")
-	watching.awaitShown("ready\r\n")
-
+	fellBehind := w.PassesOf(pausepoint.HomeGatewayPhoneBehind)
 	lagging, _ := welcomedPhone(t, w, desktop.SelectedProfile())
 	behind := lagging.attach(terminal, 80, 24, cloudlink.MaxMessageBytes)
 	if kind := behind.read(); kind != "screen" {
 		t.Fatalf("the first message after attach was %s, want the screen", kind)
 	}
 	flooded := 2 << 20
-	watching.typeLine(fmt.Sprintf(`head -c %d /dev/zero | tr '\0' x; echo; echo flood-$((1+1))`, flooded))
-	watching.awaitShown("flood-2\r\n")
+	desktop.TypeLine(session, fmt.Sprintf(`head -c %d /dev/zero | tr '\0' x; echo; echo flood-$((1+1))`, flooded))
+	behind.readUntil(fellBehind)
+	desktop.AwaitScreen(session, "flood-2")
 
 	behind.grant(phoneCredit)
 	screensBefore := behind.screens
