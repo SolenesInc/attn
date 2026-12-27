@@ -161,7 +161,7 @@ func (s *Stack) InstallBuild(attn, host string) {
 	}
 	installed := filepath.Join(dir, "attn")
 	if daemon := filepath.Join(filepath.Dir(attn), "attnd"); isFile(daemon) {
-		ReplaceFile(s.T, daemon, filepath.Join(dir, "attnd"))
+		installDaemon(s.T, daemon, filepath.Join(dir, "attnd"))
 	}
 	ReplaceFile(s.T, attn, installed)
 	firstRun(s.T, installed, s.env())
@@ -188,6 +188,28 @@ func firstRun(t testing.TB, attn string, env []string) {
 	cmd.Env = env
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("run %s --version: %v\n%s", attn, err, output)
+	}
+}
+
+// installDaemon puts the attnd at from in the place of to, which may be running. On a Mac to becomes a symlink. macOS
+// checks each new program before its first start, one at a time for the whole machine, and a copy of the 393 MB debug
+// attnd takes 9 to 12 s of that. Behind six copies, a new program of 2 MB waited 62 s (2026-12-27), longer than a test
+// waits for an outpost. A symlink to an attnd that has started before starts in 0.03 s. A hard link takes 5 s, and can
+// kill a daemon that is starting from another link. An update renames its attnd over the symlink and never writes to
+// from. Linux has no such check, and its attnd would look for the PTY host beside from.
+func installDaemon(t testing.TB, from, to string) {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		ReplaceFile(t, from, to)
+		return
+	}
+	staged := to + ".new"
+	_ = os.Remove(staged)
+	if err := os.Symlink(from, staged); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(staged, to); err != nil {
+		t.Fatal(err)
 	}
 }
 

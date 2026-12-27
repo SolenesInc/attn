@@ -669,7 +669,7 @@ func (s *SSH) InstallBinary(remote *Stack, binary string) {
 		s.t.Fatal(err)
 	}
 	if daemon := filepath.Join(filepath.Dir(binary), "attnd"); isFile(daemon) {
-		ReplaceFile(s.t, daemon, filepath.Join(filepath.Dir(target), "attnd"))
+		installDaemon(s.t, daemon, filepath.Join(filepath.Dir(target), "attnd"))
 	}
 	ReplaceFile(s.t, binary, target)
 	firstRun(s.t, target, remote.env())
