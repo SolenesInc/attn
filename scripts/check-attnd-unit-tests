@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Fails when rust/attnd/src holds a test: its Cargo.toml says test = false, so that a landing compiles the daemon once, and
-# Cargo would skip the test without a word.
+# Fails when a crate under rust/attnd holds a test: their Cargo.toml say test = false, so that a landing compiles the daemon
+# once, and Cargo would skip the test without a word.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
-found="$(grep -rnE '^[[:space:]]*#!?\[(cfg(_attr)?\((.*[^_[:alnum:]])?test[^_[:alnum:]]|([a-z_]+::)?test[](])' rust/attnd/src || true)"
+found="$(grep -rnE '^[[:space:]]*#!?\[(cfg(_attr)?\((.*[^_[:alnum:]])?test[^_[:alnum:]]|([a-z_]+::)?test[](])' --include='*.rs' --exclude-dir=tests rust/attnd || true)"
 [ -z "$found" ] || {
-  printf 'rust/attnd/src holds tests that never run:\n%s\n' "$found" >&2
+  printf 'rust/attnd holds tests that never run:\n%s\n' "$found" >&2
   echo 'Move each with its code to the crate below attnd that it belongs to, or ask the built attnd from rust/attnd/tests/.' >&2
   exit 1
 }

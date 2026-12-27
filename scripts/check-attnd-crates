@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Fails when a crate under rust/attnd reaches one that it must not know, or when a crate that every feature compiles
+# against has grown past its limit. rust/attnd/AGENTS.md says how one feature calls another.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)/rust/attnd"
+
+# 2026-12-27, landing-runner, debug: a fix in a feature takes 5 s, one in these crates 8 to 9. Lines that day: 4,485 in
+# state, 10,571 in base and 8,058 in api.
+limits() {
+  case "$1" in
+    macros) may_know="" most_lines="" ;;
+    state) may_know="macros" most_lines=6000 ;;
+    base) may_know="macros state" most_lines=14000 ;;
+    api) may_know="macros state base" most_lines=11000 ;;
+    *) may_know="macros state base api" most_lines="" ;;
+  esac
+}
+
+problems=()
+for manifest in */Cargo.toml; do
+  crate="${manifest%/Cargo.toml}"
+  limits "$crate"
+  while IFS= read -r other; do
+    [[ " $may_know " == *" $other "* ]] || problems+=("rust/attnd/$crate declares attnd-$other. It may declare only: $may_know")
+  done < <(sed '/^name *=/d' "$manifest" | grep -oE '\battnd-[a-z-]+' | sed 's/^attnd-//' | sort -u)
+  [ -n "$most_lines" ] || continue
+  lines="$(find "$crate/src" -name '*.rs' -exec cat {} + | wc -l)"
+  ((lines <= most_lines)) || problems+=("rust/attnd/$crate has $lines lines, over its limit of $most_lines: every feature compiles again after a change in it. Move what one feature uses into that feature")
+done
+while IFS= read -r line; do
+  problems+=("$line: a call that only the linker connects hides which feature depends on which. Use an interface of rust/attnd/api")
+done < <(grep -rnE 'extern "Rust"|no_mangle|export_name|link_name *=' --include='*.rs' --exclude-dir=tests . || true)
+
+[ "${#problems[@]}" -eq 0 ] || { printf 'check-attnd-crates: %s\n' "${problems[@]}" >&2; exit 1; }

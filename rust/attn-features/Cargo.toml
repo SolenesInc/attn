@@ -43,4 +43,5 @@ uuid = { version = "1", features = ["serde"] }
 libc = { version = "0.2", default-features = false, features = ["extra_traits"] }
 
 [build-dependencies]
+syn = { version = "2", default-features = false, features = ["visit-mut"] }
 serde_core = { version = "1", default-features = false, features = ["alloc", "result", "std"] }

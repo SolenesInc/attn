@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails when a request's handler in rust/attnd/src (a function that is given the caller: From, SocketCaller, Caller or
+# Fails when a request's handler in a crate under rust/attnd (a function that is given the caller: From, SocketCaller, Caller or
 # WsClient) reads the store of every profile where a ProfileStore answers the same question. It says for_profile(...), or
 # across_profiles("why") where it must read past the caller's profile.
 set -euo pipefail
@@ -26,7 +26,7 @@ CALLER = re.compile(r"\b(?:From<|SocketCaller\b|Caller\b|WsClient\b)")
 RAW = re.compile(r"\b\w+\s*\.\s*store\b(?!\s*\()\s*(?:\.\s*(\w+))?")
 
 problems = []
-for path in sorted((root / "rust/attnd/src").rglob("*.rs")):
+for path in sorted(path for folder in (root / "rust/attnd").glob("**/src") for path in folder.rglob("*.rs")):
     text = path.read_text(encoding="utf-8")
     for function in FUNCTION.finditer(text):
         if not CALLER.search(function[3]):

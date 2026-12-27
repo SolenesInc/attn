@@ -61,14 +61,14 @@ go ./internal/prompts TestEveryEventRendersAcrossItsConditions
 group built-in-modules ^internal/modules/builtin/
 go ./internal/daemon TestModulesThatAreBuiltInPassTheCheckTheirFoldersGetWhenAPersonEditsThem
 
-group agent-tools ^rust/attnd/src/agents/agent_(tools|script)\.rs$
+group agent-tools ^rust/attnd/[a-z_/]+/agent_(tools|script)\.rs$
 go ./internal/daemon TestTheServerOffersExactlyFiveToolsEachWholeInTheFirstRequest
 
 group cli-help ^cli/
 go ./cmd/attnd TestTheCLINamesThePathItSearchedWhenAttndIsMissing
 go ./cmd/attnd TestInsideASessionAttnReportsPresenceAndRefusesWhatItCannotLaunch
 
-group clickhouse ^rust/(attnd/src/home/analytics|attn-machine/src/analytics)|^internal/analytics/|^internal/ingest/|^cmd/attn-ingest/|^internal/testworld/ingest\.go$|^internal/fakeclickhouse/
+group clickhouse ^rust/(attnd/(home/src|[a-z]+/src/home)/analytics|attn-machine/src/analytics)|^internal/analytics/|^internal/ingest/|^cmd/attn-ingest/|^internal/testworld/ingest\.go$|^internal/fakeclickhouse/
 go ./internal/daemon TestSharingUploadsTheOutboxToAttnIngestUntilTheUserForgetsTheInstall
 go ./internal/daemon TestForgettingWhileAttnIngestIsUnreachableChangesNothing
 go ./internal/daemon TestTurningSharingOffDuringTheFirstRegistrationSendsNothing
@@ -96,7 +96,7 @@ go ./cmd/attnd TestUsingAPairingCodeKeepsThePhoneAndDropsOtherHoldersOfIt
 go ./cmd/attnd TestEachProfileHasItsOwnPairingWindow
 go ./cmd/attnd TestAgentsOwedATurnAndAsksPushToEveryPhoneOfTheirProfileOnly
 
-group old-phones ^rust/attnd/src/phones/home_gateway|^internal/daemon/testdata/old_phones/|^internal/protocol/(schema/home_gateway\.tsp|homegateway/)
+group old-phones ^rust/attnd/(phones/src|[a-z]+/src/phones)/home_gateway|^internal/daemon/testdata/old_phones/|^internal/protocol/(schema/home_gateway\.tsp|homegateway/)
 go ./internal/daemon TestAPhoneOfEveryHomeGatewayAPIKeepsWorkingAgainstThisHome
 
 group native ^native/|^internal/protocol/schema/|^cli/protocol/|^rust/attn-(livedoc|markdown|stamp)/|^internal/attndoc/testdata/|^internal/colors/schemes/|^internal/livedoc/testdata/|^internal/modules/testdata/

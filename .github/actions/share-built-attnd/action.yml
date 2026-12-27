@@ -8,8 +8,8 @@ runs:
   steps:
     - uses: ./.github/actions/setup-rust-daemon
 
-    # rustc keeps the state of the crate attnd under a name that changes with every manifest below it, and then starts
-    # from nothing. A state takes 567 MB of the 10 GB that GitHub keeps for all caches, so one an hour is saved.
+    # rustc keeps the state of each crate of attnd under a name that changes with every manifest below it, and then starts
+    # from nothing. A state takes 858 MB of the 10 GB that GitHub keeps for all caches, so one an hour is saved.
     - name: Name the compiler's state
       id: name
       if: runner.os == 'Linux'
@@ -57,8 +57,8 @@ runs:
         compression-level: 1
         overwrite: true
 
-    # 567 MB packed, against 1,265 MB with the state of every crate.
-    - name: Keep only the state of the crate attnd
+    # 2026-12-27, attn-linux: 858 MB packed and 2,464 unpacked, against 4,382 unpacked with the state of every crate.
+    - name: Keep only the state of the crates of attnd
       id: attnd-state
       if: >-
         runner.os == 'Linux' && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
@@ -66,9 +66,13 @@ runs:
       shell: bash
       working-directory: rust/target/debug/incremental
       run: |
-        newest="$(ls -td attnd-*/ | head -n 1)"
-        find . -mindepth 1 -maxdepth 1 ! -name "${newest%/}" -exec rm -rf {} +
-        du -sm "$newest"
+        kept=()
+        for crate in $(ls -d attnd*/ | sed 's/-[^-]*$//' | sort -u); do
+          newest="$(ls -td "$crate"-*/ | head -n 1)"
+          kept+=(! -name "${newest%/}")
+        done
+        find . -mindepth 1 -maxdepth 1 "${kept[@]}" -exec rm -rf {} +
+        du -sm .
 
     - name: Save the compiler's state
       if: steps.attnd-state.outcome == 'success'
