@@ -1,0 +1,255 @@
+package daemon_test
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/protocol/homegateway"
+)
+
+const workersCard = "Asked you: What first?"
+
+type botsWorker struct {
+	*routineWorld
+	phone   *pushedPhone
+	session protocol.SessionID
+	run     *fakeagent.Run
+}
+
+// sendWorker has a new bot hand work to an agent in a terminal, which goes on with it.
+func sendWorker(t *testing.T) *botsWorker {
+	t.Helper()
+	r, phone := askingBot(t)
+	if err := os.MkdirAll(r.Path("worker"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	launched := r.NextLaunch()
+	sent, err := r.cli.Delegate(delegateFrom(string(r.bot.SessionID), r.Path("worker"), "Sort the subscriptions", fakeagent.Claude))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &botsWorker{routineWorld: r, phone: phone, session: sent.SessionID, run: launched()}
+	b.run.Prompted()
+	return b
+}
+
+func (b *botsWorker) question() protocol.Ask {
+	b.t.Helper()
+	return askFrom(b.t, b.cli, b.session, "", firstJobAsk, "What first?", b.Path("worker"))
+}
+
+func (b *botsWorker) takesQuestion(ask string) *fakeagent.HeadlessTask {
+	b.t.Helper()
+	note := b.HeadlessTask()
+	opens, closes := "<attn-note kind=\"question\" ask=\""+ask+"\" worker=", ">\nWhat first?\n- List my subscriptions\n- Find renewals\n</attn-note>"
+	if !strings.Contains(note.Prompt, opens) || !strings.HasSuffix(note.Prompt, closes) {
+		b.t.Fatalf("the bot was handed %q, want the note of %s with the question and its choices", note.Prompt, ask)
+	}
+	return note
+}
+
+func (b *botsWorker) listed() []string {
+	b.t.Helper()
+	var ids []string
+	for _, ask := range b.App().Initial.Asks {
+		ids = append(ids, ask.ID)
+	}
+	return ids
+}
+
+// requirePassedOnce checks that the question is one card in the bot's chat and rang the phone once: the phone hears
+// nothing more of it until the user's answer clears it.
+func (b *botsWorker) requirePassedOnce(ask string) {
+	b.t.Helper()
+	b.awaitRow(b.bot.SessionID, func(row chatRow) bool { return row.Tag == "card" })
+	b.phone.expect("ask", "What first?")
+	b.settle()
+	if got, want := questionCards(b.t, b.app, b.bot.SessionID), []string{"bots/question " + ask + " " + workersCard}; !slices.Equal(got, want) {
+		b.t.Fatalf("the bot's chat holds the cards %q, want %q", got, want)
+	}
+	if got := b.listed(); !slices.Equal(got, []string{ask}) {
+		b.t.Fatalf("the app lists the asks %q, want %s", got, ask)
+	}
+	requireAnswered(b.t, b.app, ask, protocol.AskAnswer{Key: "q1", Picked: []string{"Find renewals"}})
+	b.phone.expectClear(b.app.SelectedProfile(), "a:"+ask)
+}
+
+func TestAWorkersQuestionIsInNoListAndRingsNothingUntilItsBotPassesIt(t *testing.T) {
+	b := sendWorker(t)
+	viewer := connectPhone(t, b.world, "viewer", b.app.SelectedProfile())
+	viewer.welcomed()
+	asked := b.question()
+	note := b.takesQuestion(asked.ID)
+	if got := b.listed(); len(got) != 0 {
+		t.Fatalf("the app lists %q while the bot has the question, want none", got)
+	}
+	if open, err := b.cli.SeedShow(b.bot.SessionID, protocol.Deref(asked.SeedID)); err != nil || len(open.OpenAsks) != 0 {
+		t.Fatalf("the worker's seed shows the open asks %+v (%v), want none", open, err)
+	}
+	if got := questionCards(t, b.app, b.bot.SessionID); len(got) != 0 {
+		t.Fatalf("the bot's chat holds the cards %q before the bot passed anything", got)
+	}
+
+	bot := agentOf(t, b.world, b.bot.SessionID)
+	bot.answers(t, "ask_pass", map[string]any{"ask": asked.ID})
+	bot.answers(t, "ask_pass", map[string]any{"ask": asked.ID})
+	viewer.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool { return len(asks) == 1 && asks[0].ID == asked.ID })
+	note.Answer(noWords)
+	b.requirePassedOnce(asked.ID)
+}
+
+func TestAQuestionThatItsBotLeavesGoesToTheUser(t *testing.T) {
+	t.Run("the bot's turn ends with neither command", func(t *testing.T) {
+		b := sendWorker(t)
+		asked := b.question()
+		b.takesQuestion(asked.ID).Answer(noWords)
+		b.requirePassedOnce(asked.ID)
+	})
+	t.Run("the bot cannot start", func(t *testing.T) {
+		b := sendWorker(t)
+		ended := b.PassesOf(pausepoint.ChatAgentEndHandled)
+		broken := filepath.Join(t.TempDir(), "broken")
+		if err := fakeagent.WriteExecutable(broken, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		setSetting(t, b.app, "claude_chat_executable", broken)
+		<-ended
+		asked := b.question()
+		b.requirePassedOnce(asked.ID)
+	})
+}
+
+func TestAWorkersQuestionIsNeitherStuckNorRungTwiceThroughARestart(t *testing.T) {
+	t.Run("before the bot has the note", func(t *testing.T) {
+		b := sendWorker(t)
+		handing := b.PauseAt(pausepoint.WorkerQuestionHanding)
+		asked := b.question()
+		b.crashAt(handing)
+		handing.Await()
+		handing.Release()
+		b.takesQuestion(asked.ID).Answer(noWords)
+		b.requirePassedOnce(asked.ID)
+	})
+	t.Run("while the bot reads the note", func(t *testing.T) {
+		b := sendWorker(t)
+		asked := b.question()
+		note := b.takesQuestion(asked.ID)
+		b.stack.Kill()
+		b.start()
+		b.reconnect()
+		if got := b.listed(); len(got) != 0 {
+			t.Fatalf("the app lists %q while the bot's turn goes on, want none", got)
+		}
+		note.Answer(noWords)
+		b.requirePassedOnce(asked.ID)
+	})
+	t.Run("after the question passed and before its card", func(t *testing.T) {
+		b := sendWorker(t)
+		passed := b.PauseAt(pausepoint.WorkerQuestionPassed)
+		handled := b.PassesOf(pausepoint.PhonePushSent)
+		asked := b.question()
+		b.takesQuestion(asked.ID).Answer(noWords)
+		passed.Await()
+		awaitEarlierPushesHandled(t, b.world, b.app, b.cli, handled)
+		b.stack.Kill()
+		b.start()
+		b.reconnect()
+		b.requirePassedOnce(asked.ID)
+	})
+}
+
+func (b *botsWorker) requireWorkerReads(words string) {
+	b.t.Helper()
+	b.run.Reply("Waiting. <!-- attn:state=waiting_input -->")
+	if got := b.run.DeliveredPrompt(); !strings.Contains(got, words) {
+		b.t.Fatalf("the worker was given %q, want it to hold %q", got, words)
+	}
+}
+
+func TestABotAnswersItsWorkerInItsOwnNameWithAReasonAndNobodyElseCan(t *testing.T) {
+	const reason = "Renewals cost money first."
+	b := sendWorker(t)
+	other := runBot[protocol.Bot](t, b.cli, "bot new", command.BotNewArgs{Name: "Iris"})
+	asked := b.question()
+	note := b.takesQuestion(asked.ID)
+
+	answer := map[string]any{"ask": asked.ID, "answer": "Find renewals", "reason": reason}
+	worker := agentOf(t, b.world, b.session)
+	if got, unknown := worker.answers(t, "ask_answer", answer), worker.answers(t, "nosuch", answer); got != strings.ReplaceAll(unknown, "nosuch", "ask_answer") {
+		t.Errorf("ask_answer answers an agent that is no bot %q, want what an unknown tool gets, %q", got, unknown)
+	}
+	refusal := asked.ID + " is not an open question of one of your workers"
+	for tool, args := range map[string]map[string]any{"ask_answer": answer, "ask_pass": {"ask": asked.ID}} {
+		if got := agentOf(t, b.world, other.SessionID).answers(t, tool, args); !strings.Contains(got, refusal) {
+			t.Errorf("%s about another bot's worker answers %q, want %q", tool, got, refusal)
+		}
+	}
+
+	bot := agentOf(t, b.world, b.bot.SessionID)
+	bot.answers(t, "ask_answer", answer)
+	note.Answer(noWords)
+	kept := readAsk(b.app, asked.ID)
+	if kept == nil || kept.Reply == nil || protocol.Deref(kept.Reply.AnsweredBy) != "Ledger" || protocol.Deref(kept.Reply.Reason) != reason {
+		t.Fatalf("the answered ask reads %+v, want Ledger's answer with its reason", kept)
+	}
+	if got := b.listed(); len(got) != 0 {
+		t.Errorf("the app lists %q after the bot answered, want none", got)
+	}
+	b.requireWorkerReads("🙋 Ledger answered the ask \"What first?\" (" + asked.ID + ") for the user.\n\nFind renewals")
+}
+
+func TestABotAnswersAQuestionItPassedWhileTheUserHasNot(t *testing.T) {
+	b := sendWorker(t)
+	asked := b.question()
+	note := b.takesQuestion(asked.ID)
+	bot := agentOf(t, b.world, b.bot.SessionID)
+	bot.answers(t, "ask_pass", map[string]any{"ask": asked.ID})
+	note.Answer(noWords)
+	b.phone.expect("ask", "What first?")
+
+	answer := map[string]any{"ask": asked.ID, "answer": "Find renewals", "reason": "The user wrote it in the chat."}
+	bot.answers(t, "ask_answer", answer)
+	b.phone.expectClear(b.app.SelectedProfile(), "a:"+asked.ID)
+	if again := answerQuestions(b.app, asked.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"List my subscriptions"}}); again.Success {
+		t.Error("the user's answer was taken after the bot's")
+	}
+	if got := bot.answers(t, "ask_answer", answer); !strings.Contains(got, "already answered") {
+		t.Errorf("a second ask_answer answers %q, want that the ask is closed", got)
+	}
+	b.requireWorkerReads("Ledger answered the ask")
+}
+
+func TestTheUsersAnswerToAPassedQuestionReachesTheWorkerAndItsBot(t *testing.T) {
+	b := sendWorker(t)
+	asked := b.question()
+	b.takesQuestion(asked.ID).Answer(noWords)
+	b.requirePassedOnce(asked.ID)
+	told := b.HeadlessTask()
+	opens := "<attn-note kind=\"answer\" ask=\"" + asked.ID + "\" worker="
+	closes := ">\nThe user answered \"What first?\": Find renewals\n</attn-note>"
+	if !strings.Contains(told.Prompt, opens) || !strings.HasSuffix(told.Prompt, closes) {
+		t.Errorf("the bot was given %q, want the note of the user's answer to %s", told.Prompt, asked.ID)
+	}
+	told.Answer(noWords)
+	b.requireWorkerReads("Answer: Find renewals")
+}
+
+func TestWhatAWorkerTellsTheUserGoesToItsBot(t *testing.T) {
+	b := sendWorker(t)
+	askFrom(t, b.cli, b.session, "", "I sorted twelve of them.", "", b.Path("worker"))
+	ring := b.HeadlessTask()
+	ring.Answer(noWords)
+	if read := inboxContents(readInbox(t, b.cli, string(b.bot.SessionID), 0).Items); !strings.Contains(ring.Prompt+read, "I sorted twelve of them.") {
+		t.Errorf("the bot was rung with %q and reads %q, want what its worker told", ring.Prompt, read)
+	}
+	if got := b.listed(); len(got) != 0 {
+		t.Errorf("the app lists %q, want nothing a worker told", got)
+	}
+}
