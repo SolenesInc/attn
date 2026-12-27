@@ -203,16 +203,22 @@ fn answer_health(instance: &str) -> String {
 fn a_start_says_how_the_daemon_said_it_went() {
     for (script, want) in [
         (
-            r#"echo "$1 has it" >&"$ATTN_HARNESS_LIFELINE_FD"; echo ready >&"$ATTN_DAEMON_READY_FD""#,
+            r#"echo "$1 has it" >"/dev/fd/$ATTN_HARNESS_LIFELINE_FD"; echo ready >"/dev/fd/$ATTN_DAEMON_READY_FD""#,
             r#"daemon has it {"status":"started"}"#,
         ),
-        ("echo error:no disk >&3", "daemon startup failed: no disk"),
         (
-            r"printf 'error:\377\n' >&3",
+            "echo error:no disk >/dev/fd/$ATTN_DAEMON_READY_FD",
+            "daemon startup failed: no disk",
+        ),
+        (
+            r"printf 'error:\377\n' >/dev/fd/$ATTN_DAEMON_READY_FD",
             "daemon startup failed: \u{fffd}",
         ),
         ("exit 0", "EOF"),
-        ("echo gone >&3", "daemon exited before signaling readiness"),
+        (
+            "echo gone >/dev/fd/$ATTN_DAEMON_READY_FD",
+            "daemon exited before signaling readiness",
+        ),
     ] {
         let home = Home::new();
         let port = answer_health("default");
@@ -227,7 +233,7 @@ fn a_running_daemon_of_this_build_is_kept_and_another_one_replaced() {
     let _socket = UnixListener::bind(home.path("attn.sock")).unwrap();
     let old = home.holder("");
     let ensure = |instance| {
-        let mut ensure = home.process("ensure", "echo ready >&3");
+        let mut ensure = home.process("ensure", "echo ready >/dev/fd/$ATTN_DAEMON_READY_FD");
         home.answer(ensure.env("ATTN_WS_PORT", answer_health(instance)))
     };
     assert_eq!(ensure("default"), r#"{"status":"already_running"}"#);
@@ -242,7 +248,7 @@ fn a_running_daemon_of_this_build_is_kept_and_another_one_replaced() {
 fn a_start_that_meets_another_one_waits_for_the_daemon_that_won() {
     let home = Home::new();
     let _socket = UnixListener::bind(home.path("won.sock")).unwrap();
-    let script = r#"ln -s won.sock "$ATTN_DATA_DIR/attn.sock"; echo already-running >&3"#;
+    let script = r#"ln -s won.sock "$ATTN_DATA_DIR/attn.sock"; echo already-running >/dev/fd/$ATTN_DAEMON_READY_FD"#;
     let mut ensure = home.process("ensure", script);
     let answer = home.answer(ensure.env("ATTN_WS_PORT", answer_health("default")));
     assert_eq!(answer, r#"{"status":"already_running"}"#);

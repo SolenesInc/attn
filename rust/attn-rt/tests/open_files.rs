@@ -121,36 +121,25 @@ async fn said_by(script: &str, with: impl FnOnce(&mut attn_rt::process::Command)
     String::from_utf8(ran.stdout).unwrap()
 }
 
-/// While the daemon has few files open, the pipes of a start get the low numbers that are handed over.
 async fn finds_all_that_is_handed_to_it() {
-    const HANDED: i32 = 40;
+    const HANDED: usize = 40;
     let (mut from, handed) = std::io::pipe().unwrap();
-    let above = unsafe { libc::fcntl(handed.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3 + HANDED) };
-    drop(handed);
-    let into_place = move || {
-        for at in 3..3 + HANDED {
-            if unsafe { libc::dup2(above, at) } == -1 {
-                return Err(std::io::Error::last_os_error());
-            }
+    let mut numbers = Vec::new();
+    said_by("for n in $HANDED; do echo $n > /dev/fd/$n; done", |shell| {
+        for _ in 0..HANDED {
+            numbers.push(shell.hands_over(handed.as_raw_fd()).unwrap().to_string());
         }
-        Ok(())
-    };
-    let script = "n=3; while [ $n -lt 43 ]; do echo $n > /dev/fd/$n; n=$((n+1)); done";
-    said_by(script, |shell| {
-        shell.hands_over(HANDED);
-        unsafe { shell.pre_exec(into_place) };
+        shell.env("HANDED", numbers.join(" "));
     })
     .await;
     let mut missing = attn_rt::process::command("/nonexistent/attn-rt-open-files");
-    missing.hands_over(HANDED);
-    unsafe { missing.pre_exec(into_place) };
+    missing.hands_over(handed.as_raw_fd()).unwrap();
     let refused = attn_rt::process::spawn(Duration::from_secs(60), missing).await;
     assert_eq!(refused.unwrap_err().raw_os_error(), Some(libc::ENOENT));
-    unsafe { libc::close(above) };
+    drop(handed);
     let mut got = String::new();
     from.read_to_string(&mut got).unwrap();
-    let want: String = (3..3 + HANDED).map(|at| format!("{at}\n")).collect();
-    assert_eq!(got, want);
+    assert_eq!(got.lines().collect::<Vec<_>>(), numbers);
 }
 
 /// No test can make a folder that never answers. This shows that a start is over, and its lock free, before the folder is
@@ -187,16 +176,12 @@ async fn enters_its_folder_after_the_start() {
 /// descriptor that dup makes stays that way.
 async fn finds_only_what_is_handed_to_it() {
     let (mut from, handed) = std::io::pipe().unwrap();
-    let fd = handed.as_raw_fd();
     let inheritable = unsafe { libc::dup(1) };
-    let script = format!("echo handed >&3; [ -e /dev/fd/{inheritable} ] && echo leaked; :");
+    let script =
+        format!("echo handed > /dev/fd/$HANDED; [ -e /dev/fd/{inheritable} ] && echo leaked; :");
     let said = said_by(&script, |shell| {
-        shell.hands_over(1);
-        let into_place = move || match unsafe { libc::dup2(fd, 3) } {
-            -1 => Err(std::io::Error::last_os_error()),
-            _ => Ok(()),
-        };
-        unsafe { shell.pre_exec(into_place) };
+        let at = shell.hands_over(handed.as_raw_fd()).unwrap();
+        shell.env("HANDED", at.to_string());
     });
     let said = said.await;
     unsafe { libc::close(inheritable) };

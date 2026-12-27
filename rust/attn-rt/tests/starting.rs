@@ -90,26 +90,11 @@ fn starts_that_never_end_leave_the_shared_file_threads_alone() {
 async fn a_missing_program_is_refused_also_when_it_is_handed_many_descriptors() {
     let (_from, handed) = std::io::pipe().unwrap();
     let mut missing = process::command("/nonexistent/attn-rt-starting");
-    hand_over_copies(&mut missing, handed);
+    for _ in 0..200 {
+        missing.hands_over(handed.as_raw_fd()).unwrap();
+    }
     let refused = process::spawn(Duration::from_secs(60), missing).await;
     assert_eq!(refused.unwrap_err().raw_os_error(), Some(libc::ENOENT));
-}
-
-/// Puts the pipe at each of the numbers from 3 on, more of them than the test has files open.
-fn hand_over_copies(command: &mut Command, handed: std::io::PipeWriter) {
-    const COPIES: i32 = 200;
-    let above = unsafe { libc::fcntl(handed.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3 + COPIES) };
-    assert!(above > 0);
-    command.hands_over(COPIES);
-    let into_place = move || {
-        for at in 3..3 + COPIES {
-            if unsafe { libc::dup2(above, at) } == -1 {
-                return Err(std::io::Error::last_os_error());
-            }
-        }
-        Ok(())
-    };
-    unsafe { command.pre_exec(into_place) };
 }
 
 /// Polls a start once while nothing can start, so that it cannot be over already.

@@ -17,7 +17,7 @@ use tokio::sync::oneshot;
 const LAUNCH: &str = "--attn-rt-launch";
 const LAUNCH_REPORT: &str = "ATTN_RT_LAUNCH_REPORT";
 const LAUNCH_DIR: &str = "ATTN_RT_LAUNCH_DIR";
-const FIRST_HANDED: RawFd = 3;
+const ABOVE_STDIO: RawFd = 3;
 
 struct Raised {
     original: libc::rlim_t,
@@ -54,12 +54,10 @@ impl Launcher {
 
 /// How a process gets the limit of open files it is to have and, on a Mac, only the descriptors that are for it. Linux
 /// marks each descriptor as it opens it, and a Mac only afterwards, so a process that starts in between would keep it.
-#[derive(Clone, Copy)]
 struct Start {
     launched: bool,
     soft: Option<libc::rlim_t>,
-    /// The first descriptor that is not for the process.
-    others: RawFd,
+    handed: Vec<OwnedFd>,
 }
 
 static RAISED: OnceLock<Raised> = OnceLock::new();
@@ -77,10 +75,16 @@ pub struct Command {
 }
 
 impl Command {
-    /// Says that a pre_exec of the caller puts this many descriptors at 3 and up, for the program to find.
-    pub fn hands_over(&mut self, descriptors: RawFd) -> &mut Command {
-        self.start.others = FIRST_HANDED + descriptors;
-        self
+    /// Hands an open file over to the program and returns the number at which the program finds it. It keeps the number that
+    /// it has here: a file put at a chosen number can overwrite the pipe on which a failed start is reported.
+    pub fn hands_over(&mut self, fd: RawFd) -> std::io::Result<RawFd> {
+        let own = match unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, ABOVE_STDIO) } {
+            -1 => return Err(Error::last_os_error()),
+            own => unsafe { OwnedFd::from_raw_fd(own) },
+        };
+        let number = own.as_raw_fd();
+        self.start.handed.push(own);
+        Ok(number)
     }
 
     /// The program to run, which the inner command names only when no launcher stands in front of it.
@@ -222,7 +226,7 @@ fn prepared(program: &OsStr) -> (std::process::Command, Start) {
     let mut start = Start {
         launched: false,
         soft: to_restore(),
-        others: FIRST_HANDED,
+        handed: Vec::new(),
     };
     let Some(launcher) = LAUNCHER.get().filter(|launcher| launcher.is_there()) else {
         return (std::process::Command::new(program), start);
@@ -252,19 +256,20 @@ fn close_on_exec(fd: RawFd) {
     unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
 }
 
-impl Start {
-    fn is_needed(self) -> bool {
-        self.soft.is_some() || !cfg!(target_os = "linux")
+fn keep_on_exec(fd: RawFd) -> std::io::Result<()> {
+    match unsafe { libc::fcntl(fd, libc::F_SETFD, 0) } {
+        -1 => Err(Error::last_os_error()),
+        _ => Ok(()),
     }
+}
 
-    /// What the launcher does, in the process itself. It runs between fork and exec, so it allocates nothing.
-    fn settle(self) {
-        if !cfg!(target_os = "linux") {
-            (self.others..unsafe { libc::getdtablesize() }).for_each(close_on_exec);
-        }
-        if let Some(soft) = self.soft {
-            limit_open_files(soft);
-        }
+/// What the launcher does, in the process itself. It runs between fork and exec, so it allocates nothing.
+fn settle(soft: Option<libc::rlim_t>) {
+    if !cfg!(target_os = "linux") {
+        (ABOVE_STDIO..unsafe { libc::getdtablesize() }).for_each(close_on_exec);
+    }
+    if let Some(soft) = soft {
+        limit_open_files(soft);
     }
 }
 
@@ -285,16 +290,16 @@ pub fn launch_if_asked() {
         std::process::exit(127);
     };
     let said = std::env::var(LAUNCH_REPORT).unwrap_or_default();
-    let (report, others) = said.split_once(' ').unwrap_or_default();
-    let (report, others) = (report.parse::<RawFd>().ok(), others.parse::<RawFd>().ok());
+    let passed: Vec<RawFd> = said.split(' ').filter_map(|fd| fd.parse().ok()).collect();
+    let report = passed.first().copied();
     if let Some(fd) = report {
         close_on_exec(fd);
     }
     if !cfg!(target_os = "linux")
-        && let (Some(others), Ok(open)) = (others, std::fs::read_dir("/dev/fd"))
+        && let (Some(_), Ok(open)) = (report, std::fs::read_dir("/dev/fd"))
     {
         let names = open.filter_map(|fd| fd.ok()?.file_name().to_str()?.parse::<RawFd>().ok());
-        let strangers = names.filter(|fd| *fd >= others && Some(*fd) != report);
+        let strangers = names.filter(|fd| *fd >= ABOVE_STDIO && !passed.contains(fd));
         let strangers: Vec<RawFd> = strangers.collect();
         for fd in strangers {
             unsafe { libc::close(fd) };
@@ -335,23 +340,6 @@ fn wait_for_the_disk(command: &std::process::Command) {
     let _ = std::fs::metadata(dir.join(command.get_program()));
 }
 
-/// The numbers at which the caller's pre_exec puts what it hands over, taken until the process runs: a pipe of the standard
-/// library's own at one of them would be overwritten, and with it the error of the start.
-#[allow(clippy::disallowed_methods)]
-fn take_numbers_below(others: RawFd) -> std::io::Result<Vec<OwnedFd>> {
-    let mut taken = Vec::new();
-    if others == FIRST_HANDED {
-        return Ok(taken);
-    }
-    loop {
-        let fd = OwnedFd::from(std::fs::File::open("/dev/null")?);
-        if fd.as_raw_fd() >= others {
-            return Ok(taken);
-        }
-        taken.push(fd);
-    }
-}
-
 fn named_from_any_process(dir: PathBuf) -> PathBuf {
     match dir.strip_prefix("/proc/self") {
         Ok(rest) => Path::new("/proc")
@@ -374,34 +362,32 @@ fn start<C, T>(
         let dir = named_from_any_process(std::path::absolute(dir)?);
         inner(command).current_dir("/").env(LAUNCH_DIR, dir);
     }
+    let handed: Vec<RawFd> = how.handed.iter().map(OwnedFd::as_raw_fd).collect();
+    let numbers = handed.iter().map(|fd| format!(" {fd}")).collect::<String>();
+    let settles = !how.launched && (how.soft.is_some() || !cfg!(target_os = "linux"));
+    if settles || !handed.is_empty() {
+        let into_place = move || {
+            if settles {
+                settle(how.soft);
+            }
+            handed.iter().copied().try_for_each(keep_on_exec)
+        };
+        unsafe { inner(command).pre_exec(into_place) };
+    }
     let alone = STARTING.lock();
-    let taken = take_numbers_below(how.others)?;
     if !how.launched {
-        if how.is_needed() {
-            let settled = move || {
-                how.settle();
-                Ok(())
-            };
-            unsafe { inner(command).pre_exec(settled) };
-        }
         return spawn(command);
     }
     let mut fds = [0; 2];
     if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
         return Err(Error::last_os_error());
     }
-    let (read, low) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
+    let (read, write) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
     close_on_exec(read.as_raw_fd());
-    let write = match unsafe { libc::fcntl(low.as_raw_fd(), libc::F_DUPFD, how.others) } {
-        -1 => return Err(Error::last_os_error()),
-        above => unsafe { OwnedFd::from_raw_fd(above) },
-    };
-    drop(low);
-    let report = format!("{} {}", write.as_raw_fd(), how.others);
+    let report = format!("{}{numbers}", write.as_raw_fd());
     inner(command).env(LAUNCH_REPORT, report);
     let started = spawn(command);
     drop(write);
-    drop(taken);
     drop(alone);
     let mut child = started?;
     let mut errno = [0u8; 4];

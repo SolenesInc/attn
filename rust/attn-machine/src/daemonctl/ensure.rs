@@ -1,12 +1,10 @@
-use std::fs::File;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsRawFd, RawFd};
 use std::process::Stdio;
 use std::time::Duration;
 
 use attn_foundation::{buildinfo, config, launchenv};
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::{PathError, os_error};
-use attn_rt::process::Command;
 use attn_rt::{CancelCtx, Clock, CtxError, files, golang, pausepoint, process};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Empty};
@@ -22,8 +20,9 @@ use tokio::sync::oneshot;
 use super::stop_note::{remove_stop_note, write_stop_note};
 use super::unit::{installed_home_unit, start_home_unit, stop_home_unit};
 use super::{
-    HARNESS_LIFELINE_FD_ENV, HARNESS_WS_LISTENER_FD_ENV, Locked, READY_FD_ENV, birth_env, environ,
-    flock, is_gone, is_own_process_tree, kill, open_lock, pid_lock_available,
+    HARNESS_LIFELINE_FD_ENV, HARNESS_WS_LISTENER_FD_ENV, Locked, READY_FD_ENV, birth_env,
+    close_on_exec, environ, flock, is_gone, is_own_process_tree, kill, open_lock,
+    pid_lock_available,
 };
 use crate::login_shell::{account_shell, read_login_shell_env};
 use crate::run::start_error;
@@ -39,10 +38,6 @@ const RETRY: Duration = Duration::from_millis(100);
 pub const HEALTH_TIMER: &str = "daemonctl-health";
 
 const FOUND_NO_LISTENER: &str = "ensure-found-no-listener";
-
-const FIRST_HANDED_FD: RawFd = 3;
-/// The readiness pipe, and a test's listener and lifeline.
-const MOST_HANDED_FDS: RawFd = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct EnsureResult {
@@ -321,49 +316,6 @@ fn fingerprint(value: &str) -> &str {
     }
 }
 
-fn duplicate(fd: RawFd, at_least: RawFd) -> std::io::Result<OwnedFd> {
-    match unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, at_least) } {
-        -1 => Err(std::io::Error::last_os_error()),
-        fd => Ok(unsafe { OwnedFd::from_raw_fd(fd) }),
-    }
-}
-
-/// Descriptors for a child, the first of them at 3. They wait above the numbers that the child gets, so that none is
-/// overwritten before it is in place.
-struct Handed {
-    files: Vec<OwnedFd>,
-}
-
-impl Handed {
-    fn new(first: &File) -> std::io::Result<Handed> {
-        let mut handed = Handed { files: Vec::new() };
-        handed.add(first.as_raw_fd())?;
-        Ok(handed)
-    }
-
-    /// Returns the number that the child finds it at.
-    fn add(&mut self, fd: RawFd) -> std::io::Result<RawFd> {
-        let above = FIRST_HANDED_FD + MOST_HANDED_FDS;
-        self.files.push(duplicate(fd, above)?);
-        Ok(FIRST_HANDED_FD + self.files.len() as RawFd - 1)
-    }
-
-    /// The command owns them from now on, so they stay open until it has run, however late that is.
-    fn give_to(self, command: &mut Command) {
-        command.hands_over(self.files.len() as RawFd);
-        let into_place = move || {
-            let handed = &self;
-            for (fd, at) in handed.files.iter().zip(FIRST_HANDED_FD..) {
-                if unsafe { libc::dup2(fd.as_raw_fd(), at) } == -1 {
-                    return Err(std::io::Error::last_os_error());
-                }
-            }
-            Ok(())
-        };
-        unsafe { command.pre_exec(into_place) };
-    }
-}
-
 /// An agent's shell has a SHELL and a PATH of its own. They are not the user's, and a daemon gives its own to every terminal.
 async fn with_the_login_of_the_account(mut env: Vec<String>) -> Vec<String> {
     let shell = files::outside(|fs| account_shell(fs)).await;
@@ -393,14 +345,12 @@ async fn with_the_login_of_the_account(mut env: Vec<String>) -> Vec<String> {
 
 /// Starts a daemon in a session of its own. It says on the pipe how its start went.
 async fn spawn_daemon(binary_path: &str) -> Result<Receiver, String> {
+    let mut command = process::command(binary_path);
     let piped = std::io::pipe().and_then(|(reader, writer)| {
-        let writer = File::from(OwnedFd::from(writer));
-        Ok((
-            Receiver::from_owned_fd(reader.into())?,
-            Handed::new(&writer)?,
-        ))
+        let ready_fd = command.hands_over(writer.as_raw_fd())?;
+        Ok((Receiver::from_owned_fd(reader.into())?, ready_fd))
     });
-    let (ready, mut handed) =
+    let (ready, ready_fd) =
         piped.map_err(|err| format!("create daemon readiness pipe: {}", os_error(&err)))?;
     let binary = binary_path.to_string();
     let wrapper = files::run(move |fs| launchenv::attn_beside(fs, &binary)).await;
@@ -409,7 +359,7 @@ async fn spawn_daemon(binary_path: &str) -> Result<Receiver, String> {
         env = with_the_login_of_the_account(env).await;
     }
     env.push(format!("ATTN_WRAPPER_PATH={wrapper}"));
-    env.push(format!("{READY_FD_ENV}={FIRST_HANDED_FD}"));
+    env.push(format!("{READY_FD_ENV}={ready_fd}"));
     for name in [HARNESS_WS_LISTENER_FD_ENV, HARNESS_LIFELINE_FD_ENV] {
         let raw = config::env(name);
         if raw.is_empty() {
@@ -421,12 +371,12 @@ async fn spawn_daemon(binary_path: &str) -> Result<Receiver, String> {
         let fd: RawFd = raw
             .parse()
             .map_err(|err| format!("invalid {name} {}: {err}", golang::quote(&raw)))?;
-        let at = handed
-            .add(fd)
+        let at = command
+            .hands_over(fd)
             .map_err(|err| format!("duplicate {name}: {}", os_error(&err)))?;
+        close_on_exec(fd);
         env.push(format!("{name}={at}"));
     }
-    let mut command = attn_rt::process::command(binary_path);
     command.arg("daemon").env_clear();
     command.envs(env.iter().filter_map(|entry| entry.split_once('=')));
     command.stdin(Stdio::null());
@@ -436,7 +386,6 @@ async fn spawn_daemon(binary_path: &str) -> Result<Receiver, String> {
         _ => Ok(()),
     };
     unsafe { command.pre_exec(own_session) };
-    handed.give_to(&mut command);
     process::spawn(STARTUP_TIMEOUT, command)
         .await
         .map_err(|err| format!("start daemon: {}", start_error(binary_path, &err)))?;
