@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_adapters::chatdef;
+use attn_harness::harness::{Kind, own_program};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -14,7 +15,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
 
-use super::{Stage, write};
+use super::{Installed, Stage, link_kept, write};
 
 /// What a program has read once attn has started it and asked it to initialize.
 const STARTED_AND_ASKED: usize = 2;
@@ -55,8 +56,7 @@ impl Downloads {
     /// An archive that holds the program, which runs the agent of the play.
     fn archive(&self, root: &str, own: &str, version: &str) -> Value {
         let made = PathBuf::from(root).join("tmp/made").join(version);
-        let script = format!("#!/bin/sh\nexec '{root}/bin/agent' \"$@\"\n");
-        write(&made.join(own), &script, 0o755);
+        write(&made.join(own), &program(root), 0o755);
         let name = format!("{version}.tar.gz");
         let path = self.folder.join(&name);
         let tar = Command::new("tar")
@@ -115,12 +115,20 @@ async fn answer(
     conn.write_all(&body).await.ok()
 }
 
+/// The program that attn installs, which runs the agent of the play.
+fn program(root: &str) -> String {
+    let first = Installed::FIRST_START;
+    format!("#!/bin/sh\n[ \"$*\" = {first} ] || exec '{root}/bin/agent' \"$@\"\n")
+}
+
 /// Stands in for npm, whose install puts the program in the folder that attn names.
 fn npm(root: &str, own: &str) {
+    let folder = PathBuf::from(root).join("npm");
+    write(&folder.join("program"), &program(root), 0o755);
     let script = format!(
-        "#!/bin/sh\nfor word; do\n  if [ \"$last\" = --prefix ]; then into=$word; fi\n  last=$word\ndone\ncase $last in\n  *@broken) echo 'npm error 404'; exit 3;;\nesac\nmkdir -p \"$into/$(dirname '{own}')\"\nprintf '#!/bin/sh\\nexec %s \"$@\"\\n' \"'{root}/bin/agent'\" > \"$into/{own}\"\nchmod +x \"$into/{own}\"\n"
+        "#!/bin/sh\nfor word; do\n  if [ \"$last\" = --prefix ]; then into=$word; fi\n  last=$word\ndone\ncase $last in\n  *@broken) echo 'npm error 404'; exit 3;;\nesac\nmkdir -p \"$into/$(dirname '{own}')\"\ncp \"${{0%/*}}/program\" \"$into/{own}\"\n"
     );
-    write(&PathBuf::from(root).join("npm/npm"), &script, 0o755);
+    link_kept(&folder.join("npm"), &script);
 }
 
 /// Answers what attn asks a program that it starts only to ask.
@@ -227,6 +235,13 @@ pub async fn play(stage: &mut Stage) {
     let server = Downloads::serve(&root).await;
     if !own.is_empty() {
         npm(&root, own);
+        let path = own_program(
+            &format!("{root}/data"),
+            &harness,
+            Kind::Chat,
+            &def.executable,
+        );
+        stage.installed = Some(Installed::at(path));
     }
     let listing = server
         .folder

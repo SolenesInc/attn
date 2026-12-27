@@ -16,12 +16,13 @@ pub mod storm;
 pub mod unkept;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use self::daemon::LOGIN_ENV_ASKED;
 use attn_adapters::chatdef::definitions;
 use attn_ptyhost::harnesshost::{Config as HostConfig, Hosts};
 use attn_rt::{Lifetime as Life, golang};
@@ -89,6 +90,33 @@ enum Event {
     Paused(String, UnixStream),
 }
 
+/// The program that attn installs in a play. macOS checks each new file before its first start, one at a time, and a file
+/// that attn unpacked is new in every run: 8.7 s behind 40 others (2026-12-27). So the play starts it once before attn
+/// does, and waits for its end as long as that takes.
+pub struct Installed {
+    path: String,
+    started: Option<u64>,
+}
+
+impl Installed {
+    /// The only argument with which the program ends at once.
+    pub const FIRST_START: &str = "first-start";
+
+    pub fn at(path: String) -> Installed {
+        let started = None;
+        Installed { path, started }
+    }
+
+    async fn start_when_new(&mut self) {
+        let file = std::fs::metadata(&self.path).ok().map(|file| file.ino());
+        if file.is_some() && file != self.started {
+            let ended = Command::new(&self.path).arg(Self::FIRST_START).status();
+            assert!(ended.await.unwrap().success());
+            self.started = file;
+        }
+    }
+}
+
 struct Program {
     host: i32,
     digits: i64,
@@ -122,6 +150,7 @@ pub struct Stage {
     daemons: UnboundedReceiver<OwnedWriteHalf>,
     clocks: UnboundedReceiver<(usize, OwnedWriteHalf)>,
     programs: Vec<Program>,
+    installed: Option<Installed>,
     orders: i64,
     answers: HashMap<i64, Value>,
     waiting: Option<i64>,
@@ -586,6 +615,7 @@ impl Stage {
             daemons,
             clocks,
             programs: Vec::new(),
+            installed: None,
             orders: 0,
             answers: HashMap::new(),
             waiting: None,
@@ -685,6 +715,7 @@ impl Stage {
         let points = [
             Some(CHAT_AGENT_ENDED),
             Some(CHAT_AGENT_END_HANDLED),
+            self.installed.as_ref().map(|_| LOGIN_ENV_ASKED),
             self.dies_at,
         ];
         let points: Vec<String> = points.iter().flatten().map(|at| format!("{at}*")).collect();
@@ -909,6 +940,13 @@ impl Stage {
                 _ => {}
             },
             Event::Paused(point, mut conn) => {
+                if let Some(installed) = &mut self.installed
+                    && point == LOGIN_ENV_ASKED
+                {
+                    installed.start_when_new().await;
+                    let _ = conn.write_all(b"go\n").await;
+                    return false;
+                }
                 if self.holds_ends && point == CHAT_AGENT_ENDED {
                     self.ends += 1;
                     self.held_ends.push(conn);

@@ -21,7 +21,7 @@ use attn_protocol::{
 use attn_ptyhost::harnesshost::{Config as HostConfig, Hosts, reap_data_dir};
 use attn_ptyhost::ptyhost::{Artifact, KeptArtifact};
 use attn_rt::files::here;
-use attn_rt::{CancelCtx, Clock, Lifetime as Life, clock, golang};
+use attn_rt::{CancelCtx, Clock, Lifetime as Life, clock, golang, pausepoint};
 use attn_transcript::sessioncost::{Observation, Usage};
 use attn_transcript::transcript::{EventPage, PageOptions};
 use futures_util::future::{BoxFuture, ready};
@@ -33,6 +33,8 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::mpsc;
 
 pub const INSTANCE: &str = "play";
+/// attn asks for the environment of a login just before it starts a program.
+pub const LOGIN_ENV_ASKED: &str = "login-env-asked";
 
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
@@ -693,7 +695,10 @@ impl Host for Daemon {
     }
 
     fn login_env(&self) -> BoxFuture<'_, Vec<String>> {
-        soon(self.now().login_env)
+        Box::pin(async {
+            pausepoint::at(LOGIN_ENV_ASKED).await;
+            self.now().login_env
+        })
     }
 
     fn server_tools<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Option<AgentTools>> {
