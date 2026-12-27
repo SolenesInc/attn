@@ -7,7 +7,7 @@ tmp="${TMPDIR:-/tmp}"
 work="$(mktemp -d "${tmp%/}/attn-land-test.XXXXXX")"
 release_held_checks() {
   local fifo
-  for fifo in "$work/soak-release"; do
+  for fifo in "$work/soak-release" "$work/held-check/release"; do
     [ -p "$fifo" ] || continue
     exec 4<>"$fifo"
     echo release >&4
@@ -25,6 +25,12 @@ printf '%s\n' "$*" >>"$LAND_CHECK_LOG"
 echo "make ran: $*"
 if [ "$1" = check-native ] && [ -p "${LAND_CLIPPY_EXITS:-}" ]; then cat "$LAND_CLIPPY_EXITS" >/dev/null; fi
 if [ -n "${LAND_CHECK_STOPS_GATE:-}" ]; then kill -TERM "$PPID"; fi
+if [ "$1" = "${LAND_HELD_CHECK:-}" ]; then
+  exec 7>"$LAND_HELD_CHECK_FIFOS/alive"
+  echo started >"$LAND_HELD_CHECK_FIFOS/started"
+  read -r _ <"$LAND_HELD_CHECK_FIFOS/release"
+  echo survived >&7
+fi
 if [ "$1" = generate-types ]; then
   printf 'regenerated\n' >internal/protocol/generated.go
   exit 0
@@ -224,6 +230,10 @@ cp "$root/go-cgo-cflags" go-cgo-cflags
 cat >scripts/landing-tests.sh <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "landing-tests $*" >>"$LAND_CHECK_LOG"
+if [ -n "${LAND_HELD_CHECK:-}" ]; then
+  read -r _ <"$LAND_HELD_CHECK_FIFOS/started"
+  kill -TERM "$PPID"
+fi
 exit "${LAND_TESTS_EXIT:-0}"
 EOF
 chmod +x scripts/landing-tests.sh
@@ -680,7 +690,7 @@ refuses() {
   git add -A
   git commit -qm "$1"
   : >"$work/failure"
-  if env LAND_BASE="$(git rev-parse origin/main)" "$2" bash "$root/scripts/land-gate.sh" >>"$work/failure" 2>&1; then
+  if env LAND_BASE="$(git rev-parse origin/main)" "$2" "${@:4}" bash "$root/scripts/land-gate.sh" >>"$work/failure" 2>&1; then
     echo "gate exited 0 despite $1" >&2
     exit 1
   fi
@@ -729,6 +739,19 @@ if LAND_CHECK_STOPS_GATE=1 LAND_BASE="$(git rev-parse origin/main)" bash "$root/
 fi
 expect_steps "$stopped_commit" stopped choose-tests
 git reset -q --hard origin/main
+
+mkdir "$work/held-check" "$work/stopped-gate"
+mkfifo "$work/held-check/alive" "$work/held-check/started" "$work/held-check/release"
+for held in check-native:native/crates/demo/src/lib.rs check-rust:rust/attnd/src/main.rs check-go:internal/example/example.go; do
+  exec 5<>"$work/held-check/alive" 6<"$work/held-check/alive" 5>&-
+  refuses "a stop while ${held%%:*} runs beside the landing tests" "TMPDIR=$work/stopped-gate" "${held#*:}" LAND_HELD_CHECK="${held%%:*}" LAND_HELD_CHECK_FIFOS="$work/held-check"
+  exec 4<>"$work/held-check/release"
+  echo release >&4
+  after_the_stop="$(cat <&6)"
+  exec 4>&- 6<&-
+  [ -z "$after_the_stop" ] || { echo "a stopped gate left its ${held%%:*} running" >&2; exit 1; }
+  [ -z "$(ls "$work/stopped-gate")" ] || { echo 'a stopped gate left files behind' >&2; ls "$work/stopped-gate" >&2; exit 1; }
+done
 refuses 'a failed Go compile' LAND_COMPILE_EXIT=1 internal/example/example.go
 
 records="$(git rev-parse --git-common-dir)/attn-land-scenarios"

@@ -192,9 +192,20 @@ logs_beside=()
 beside_the_landing_tests() {
   local log
   log="$(mktemp "${TMPDIR:-/tmp}/attn-land-beside.XXXXXX")"
-  timed_step "$@" >"$log" 2>&1 &
+  set -m
+  timed_step "$@" </dev/null >"$log" 2>&1 &
+  set +m
   jobs_beside+=("$!")
   logs_beside+=("$log")
+}
+stop_the_jobs_beside() {
+  local job
+  for ((job = 0; job < ${#jobs_beside[@]}; job++)); do
+    [ -n "${jobs_beside[job]}" ] || continue
+    kill -TERM -- "-${jobs_beside[job]}" 2>/dev/null || true
+    wait "${jobs_beside[job]}" 2>/dev/null || true
+    rm -f "${logs_beside[job]}"
+  done
 }
 
 # In 41 gates of 24 to 27 December neither check of Rust failed, so the landing tests need not wait for them.
@@ -211,6 +222,7 @@ run_landing_tests_beside_the_long_checks() {
   fi
   for ((job = 0; job < ${#jobs_beside[@]}; job++)); do
     wait "${jobs_beside[job]}" || status=$?
+    jobs_beside[job]=""
     cat "${logs_beside[job]}"
     rm -f "${logs_beside[job]}"
   done
@@ -296,6 +308,7 @@ finish_gate() {
   local status=$?
   stop_scenario_step
   stop_linux_clippy
+  stop_the_jobs_beside
   write_steps "$status" || echo "land: the seconds of the gate steps were not written" >&2
   name_steps_of_a_slow_gate || echo "land: could not tell whether the gate went over its limit" >&2
   rm -f "$units_file" "$linux_clippy_log" "$ATTN_LAND_STEPS"
