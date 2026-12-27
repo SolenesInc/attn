@@ -321,6 +321,7 @@ func TestAReviewAutomationWhoseLastRunRanOnTheOldHomeStartsItsNextRunFreshOnTheN
 	reviewer := home.Launched(string(protocol.Deref(first.SessionID)))
 	reviewer.Prompted()
 	reviewer.Reply("Reviewed.")
+	seedAs(t, home, reviewer.SessionID, "harvest", protocol.Deref(first.SeedID), "-m", "reviewed")
 	requireStdout(t, home.Attn("agent", "close", reviewer.SessionID, "--source-session", reviewer.SessionID, "-m", "reviewed"))
 	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
 	if move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome"); move.Step != "committed" || move.Error != nil {

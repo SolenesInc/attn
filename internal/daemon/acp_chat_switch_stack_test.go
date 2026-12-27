@@ -150,7 +150,9 @@ func TestAChatSwitchedFromTheModelItWasLaunchedOrDelegatedOnRunsThePickThroughAR
 				t.Fatalf("after a restart the chat shows %+v, want Codex's Astra at low", got)
 			}
 
-			closeSession(t, s.Client(), session, "done")
+			if closed := closeFromApp(app, session); !closed.Accepted {
+				t.Fatalf("closing the switched chat was refused: %+v", closed)
+			}
 			awaitClosed(app, session)
 			if verdict := reopenVerdict(t, s.Client(), session); verdict.Reopenable || !strings.Contains(protocol.Deref(verdict.Reason), "log goes when the chat closes") {
 				t.Fatalf("the verdict on the closed switched chat = %+v, want no reopen because its log went", verdict)
