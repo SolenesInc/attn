@@ -108,7 +108,8 @@ land
 
 When `main` moved during the gate, `scripts/land-recheck.sh` runs
 `make check-rust` on the rebased commits, if both they and the commits that
-arrived touch the Rust workspace. When it fails, follow `land guide` on a failed
+arrived touch the Rust workspace, and `make lint-harness`, if either changes
+`scripts/harnesslint`. When it fails, follow `land guide` on a failed
 recheck.
 
 The gate compiles all of the app or the daemon that a change touches, and runs

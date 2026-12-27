@@ -528,6 +528,15 @@ recheck HEAD~2 HEAD~1
 expect_checks check-rust
 recheck HEAD~1 HEAD~1
 expect_no_build 'the landing'
+mkdir -p scripts/harnesslint
+printf 'package main\n' >scripts/harnesslint/main.go
+git add scripts
+git commit -qm 'A change to what the harness lint reads'
+printf 'more\n' >>README.md
+git commit -qam 'A landing that the changed lint never read'
+recheck HEAD~2 HEAD~1
+expect_checks lint-harness
+git reset -q --hard HEAD~2
 recheck HEAD~2 HEAD~1 LAND_CHECK_EXIT=2 && { echo 'a recheck whose Rust does not build exited 0' >&2; exit 1; }
 printf 'more\n' >>README.md
 git commit -qam 'A landing without Rust'
