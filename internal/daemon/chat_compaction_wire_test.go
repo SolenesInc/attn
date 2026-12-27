@@ -205,7 +205,13 @@ func TestAnACPChatShowsItsAgentsCompactionAsOneLine(t *testing.T) {
 			w := newWorld(t, fakeagent.OpenCode)
 			app := w.App()
 			session := acpChatFake(fakeagent.OpenCode).idle(t, w, app)
-			if declared := w.AwaitACPRead("initialize").Text; !strings.Contains(declared, `"session":{"compaction":{}}`) {
+			declared := w.AwaitACPRead("initialize").Text
+			var capabilities struct {
+				Session struct {
+					Compaction json.RawMessage `json:"compaction"`
+				} `json:"session"`
+			}
+			if err := json.Unmarshal([]byte(declared), &capabilities); err != nil || capabilities.Session.Compaction == nil {
 				t.Fatalf("attn initialized OpenCode with the capabilities %s, want session.compaction declared", declared)
 			}
 			screen := watchChat(t, app, session, "screen-1", nil)
