@@ -10,7 +10,8 @@ use attn_harness::harness::{Approval, ApprovalChoice, Choice, Kind};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
     ChatApproveMessage, ChatBringBackMessage, ChatContinueMessage, ChatModelMessage,
-    ChatPermissionModeMessage, ChatSendMessage, ChatStopMessage, Command, SpawnSessionMessage,
+    ChatNoteMessage, ChatNoteResult, ChatPermissionModeMessage, ChatSendMessage, ChatStopMessage,
+    Command, SpawnSessionMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -51,6 +52,7 @@ to_chat!(
     ChatBringBackMessage,
     ChatContinueMessage,
     ChatModelMessage,
+    ChatNoteMessage,
     ChatPermissionModeMessage,
     ChatSendMessage,
     ChatStopMessage
@@ -80,6 +82,7 @@ fn app<M: ToChat, F: Future<Output = ()> + Send + 'static>(
 pub fn register(f: &mut Features) {
     app(f, Daemon::receive_chat_send);
     app(f, Daemon::receive_chat_approve);
+    app(f, Daemon::receive_chat_note);
     app(f, Daemon::receive_to_chat::<ChatBringBackMessage>);
     app(f, Daemon::receive_to_chat::<ChatStopMessage>);
     app(f, Daemon::receive_to_chat::<ChatContinueMessage>);
@@ -134,41 +137,65 @@ fn harness_id(agent: &str) -> String {
 impl Daemon {
     async fn receive_chat_send(self: Arc<Self>, from: From<Self>, m: ChatSendMessage) {
         let profile = from.client.selected_profile();
-        let sent = self.send_to_chat(self.life.ctx(), &profile, &m);
+        let sent = async {
+            self.send_to_chat(self.life.ctx(), &profile, &m).await?;
+            Ok(None)
+        };
         self.in_chat_profile(&from, &m, sent).await;
     }
 
+    async fn receive_chat_note(self: Arc<Self>, from: From<Self>, m: ChatNoteMessage) {
+        let asked = m.clone();
+        let written = async {
+            let ChatNoteResult { note } = self.call(self.life.ctx(), asked).await?;
+            Ok(Some(note))
+        };
+        self.in_chat_profile(&from, &m, written).await;
+    }
+
     async fn receive_chat_approve(self: Arc<Self>, from: From<Self>, m: ChatApproveMessage) {
-        let answered = self.answer_chat_call(self.life.ctx(), m.clone());
+        let answered = async {
+            self.answer_chat_call(self.life.ctx(), m.clone()).await?;
+            Ok(None)
+        };
         self.in_chat_profile(&from, &m, answered).await;
     }
 
     async fn receive_to_chat<M: ToChat + Clone>(self: Arc<Self>, from: From<Self>, m: M) {
         let asked = m.clone();
-        let done = async { self.call(self.life.ctx(), asked).await.map(|Nothing {}| ()) };
+        let done = async {
+            self.call(self.life.ctx(), asked)
+                .await
+                .map(|Nothing {}| None)
+        };
         self.in_chat_profile(&from, &m, done).await;
     }
 
     /// Does what the message asks when its chat is in the profile that the app had selected, and answers the app if it is
-    /// still there.
+    /// still there, with the note that the chat wrote if it wrote one.
     async fn in_chat_profile(
         &self,
         from: &From<Self>,
         m: &impl ToChat,
-        act: impl Future<Output = Result<(), PartError>>,
+        act: impl Future<Output = Result<Option<String>, PartError>>,
     ) {
         let own = self.chat_profile_for(&from.profile, m.session()).await;
-        let done = match own {
-            Err(err) => Err(err.to_string()),
+        let (done, note) = match own {
+            Err(err) => (Err(err.to_string()), None),
             Ok(()) => {
                 let done = act.await;
                 if from.ctx.err().is_some() {
                     return;
                 }
-                done.map(|()| Vec::new()).map_err(|err| err.to_string())
+                match done {
+                    Ok(note) => (Ok(Vec::new()), note),
+                    Err(err) => (Err(err.to_string()), None),
+                }
             }
         };
-        self.send_to_client(&from.client, &chat_result(m.request(), done));
+        let mut result = chat_result(m.request(), done);
+        result.note = note;
+        self.send_to_client(&from.client, &result);
     }
 
     pub async fn send_to_chat(

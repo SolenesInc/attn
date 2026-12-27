@@ -13071,6 +13071,8 @@ model SessionPlaceMessage {
   shown?: string;
   // The entry of the user's message that the text replaces, once the chat went back to before it.
   back_to?: safeint;
+  // Beside back_to: what the agent is told about the turns that leave.
+  note?: string;
 }
 model SessionPlacePicture {
   ...ChatPicture;
@@ -13410,6 +13412,8 @@ model ChatUserRow {
 model ChatBack {
   // chat_bring_back can return them. When false, going back is final.
   brings_back: boolean;
+  // chat_note can write about them.
+  note: boolean;
 }
 
 // The chat went back here: the turns that left are read with chat_rows and aside.
@@ -13422,6 +13426,8 @@ model ChatWentBackRow {
   turns: int32;
   // Whether chat_bring_back can return them now.
   brings_back: boolean;
+  // What the agent of the turns below was told about them, as chat_send had it.
+  note?: string;
   // When, ms since the epoch.
   at?: safeint;
   // The request_id of the chat_send or the chat_bring_back that did it last.
@@ -13831,7 +13837,26 @@ model ChatSendMessage {
   // The entry of the ChatUserRow that these words replace. It and everything
   // after it leave the chat, and the run that works stops.
   back_to?: safeint;
+  // Beside back_to: what the agent is told about the turns that leave, before
+  // the text.
+  note?: string;
 }
+
+// Asks the chat's agent for a short note about the turns from back_to on, for
+// chat_send's note. The chat shows neither the question nor the answer.
+// chat_result answers with the note, or with why there is none. It is refused
+// while a run works, and where ChatBack says that no note can be written. A
+// chat writes one at a time: another chat_note, a message to the chat or a
+// Stop ends the one before it with an error.
+@extension("x-on", #{ session: "session_id" })
+model ChatNoteMessage {
+  cmd: "chat_note";
+  request_id: string;
+  session_id: SessionID;
+  // The entry of the ChatUserRow that chat_send would name.
+  back_to: safeint;
+}
+model ChatNoteResult { note: string; }
 
 // Returns the turns that a go-back set aside, and sets aside those since.
 // go_back is the entry of its ChatWentBackRow. chat_result answers.
@@ -13920,7 +13945,7 @@ model ChatPermissionModeMessage {
   mode: ChatPermissionMode;
 }
 
-// Answers chat_send, chat_bring_back, chat_stop, chat_approve, chat_continue,
+// Answers chat_send, chat_bring_back, chat_note, chat_stop, chat_approve, chat_continue,
 // chat_model, chat_permission_mode, approval_rules and approval_rule_revoke.
 model ChatResultMessage {
   event: "chat_result";
@@ -13929,6 +13954,8 @@ model ChatResultMessage {
   error?: string;
   // approval_rules': the rules of the client's profile, oldest first.
   rules?: ApprovalRule[];
+  // chat_note's: what the agent wrote.
+  note?: string;
 }
 
 // Lists the approval rules of the client's profile.

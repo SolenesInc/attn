@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use attn_foundation::setting::{self, CHAT_GO_BACK_ENABLED};
-use attn_protocol::ChatBringBackMessage;
+use attn_protocol::{ChatBringBackMessage, ChatNoteMessage, ChatNoteResult};
 use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
 
@@ -11,6 +11,7 @@ use crate::daemon::{Daemon, Features, Nothing};
 
 pub fn register(f: &mut Features) {
     f.commands.machine(false, Daemon::bring_chat_back);
+    f.commands.machine(false, Daemon::note_chat_turns);
 }
 
 impl Daemon {
@@ -32,5 +33,15 @@ impl Daemon {
         chat.bring_back(&ctx, &m.session_id, &m.request_id, m.go_back)
             .await?;
         Ok(Nothing {})
+    }
+
+    async fn note_chat_turns(
+        self: Arc<Self>,
+        _: CancelCtx,
+        m: ChatNoteMessage,
+    ) -> Result<ChatNoteResult, PartError> {
+        self.require_go_back()?;
+        self.chat_of(&m.session_id).await?;
+        Err("attn cannot write a summary yet".into())
     }
 }

@@ -480,6 +480,7 @@ impl GoesBack {
         };
         reaches.then_some(ChatBack {
             brings_back: self.keeps_turns,
+            note: false,
         })
     }
 }
