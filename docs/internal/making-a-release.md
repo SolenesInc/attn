@@ -53,8 +53,9 @@ via `Attn-Seed:` trailers):
 ## Where the Linux programs of a release come from
 
 - On the commit that prepares a release, CI's Release Preflight builds attnd
-  with the Cargo profile `public` (one codegen unit, thin LTO), checks the
-  three programs and uploads them with a `bundle.json`, for seven days.
+  with the Cargo profile `public` (one codegen unit, full LTO, attnd's crates
+  at `opt-level = "s"`), checks the three programs and uploads them with a
+  `bundle.json`, for seven days.
 - `release-linux.yml` takes the bundle of the CI run and attempt that
   `scripts/release-tag-gate.sh` accepted, writes the release's identity into a
   copy of attnd and runs the checks again.
