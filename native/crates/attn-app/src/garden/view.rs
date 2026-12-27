@@ -922,10 +922,12 @@ fn seed_row(seed: &Arc<Seed>, look: &SeedLook, t: &Tokens) -> El {
             .selected(look.selected)
             .subtitle_el(subtitle_el);
         if let Some(wait) = &look.wait {
-            row = row.controls(
-                super::wait_controls("garden.wait", &seed.id, &look.tender, wait, t),
-                Reveal::Quiet,
-            );
+            row = row
+                .controls(
+                    super::wait_controls("garden.wait", &seed.id, &look.tender, wait, t),
+                    Reveal::Quiet,
+                )
+                .asides_give_way();
         }
         if let Some(progress) = &seed.plot_progress {
             row = row
