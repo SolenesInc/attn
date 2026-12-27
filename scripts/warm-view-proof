@@ -1,0 +1,650 @@
+#!/usr/bin/env python3
+"""Compares what Cargo builds in a warm view with a build from an empty target folder at the same path.
+
+usage: warm-view-proof SERIES... [--tests workspace|attnd] [--min-free-gb 60] [--commit REV] [--commits REV...]
+
+  commits    real commits that can go wrong in different ways, over the base of another one
+  edits      every kind of change in a worktree, a revert, a base replaced under an open view
+  full       a disk that fills up during the build, and the same view once there is room
+  both       two views with different changes that build at the same time
+  toolchain  another Rust version, and a link that a view cannot hold
+  sccache    what happens when sccache is left on in a view
+  time       a view against an empty target folder, in turns
+  distance   a view over a base that is 1 to 20 commits behind
+
+A warm view is a writable layer over a finished build of another commit, mounted at one fixed path. The
+worktree's files are copied into it wherever their content differs, and Cargo decides what to compile.
+Linux only. Needs bubblewrap, and a file system with reflinks. Everything is written under
+~/.cache/attn-warm-view-proof: results/ stays, and the rest goes when the run ends. The first difference ends it.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+REPO = Path(os.environ.get("WARM_VIEW_REPO") or Path(__file__).resolve().parent.parent)
+HOME = Path.home()
+D = HOME / ".cache/attn-warm-view-proof"
+AT, SRC, OUT, TOOL = D / "at", D / "src", D / "out", D / "tool"
+WORK, BASES, VIEWS, RESULTS, COPY = D / "work", D / "bases", D / "views", D / "results", D / "running"
+HEAVY = HOME / ".cache/attn-rust-builds/heavy"
+OUTPUTS = {"rust/target", "rust/attnd-linked/target", "native/target", "cli/target", "pty-host/target", "third_party", ".git"}
+BASE = "7f1a29d20e^"
+COMMITS = {
+    "7f1a29d20e": "Cargo.lock and SQLite's C code",
+    "da3b7d7d7b": "generated code",
+    "69a7bcbdd4": "a large change of the daemon, with moved and deleted files",
+    "eab0573ea6": "an older commit with other build flags for SQLite and another build script",
+    "585cff99f9": "a newer commit with generated texts",
+}
+
+
+class NoView(Exception):
+    pass
+
+
+def git(*args, cwd=REPO):
+    return subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def clear(path):
+    if path.is_symlink():
+        path.unlink()
+    if path.exists():
+        subprocess.run(["chmod", "-R", "u+rwX", path], check=True)
+        shutil.rmtree(path)
+
+
+def sha(path):
+    with open(path, "rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def entry(root, rel):
+    path = root / rel
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode):
+        to = os.readlink(path)
+        inside = os.path.normpath(rel.parent / to)
+        if os.path.isabs(to) or inside.startswith("..") or any(inside == out or inside.startswith(out + "/") for out in OUTPUTS):
+            raise NoView(f"{rel} links to {to}, outside the view")
+        return ("link", to)
+    if not stat.S_ISREG(info.st_mode):
+        raise NoView(f"{rel} is neither a file nor a link")
+    return ("file", bool(info.st_mode & 0o100), sha(path))
+
+
+def tree(root):
+    found = {}
+    for folder, folders, files in os.walk(root):
+        at = Path(folder).relative_to(root)
+        links = [name for name in folders if (Path(folder) / name).is_symlink()]
+        keep = lambda name: name != "node_modules" and str(at / name) not in OUTPUTS
+        folders[:] = [name for name in folders if name not in links and keep(name)]
+        for name in filter(keep, files + links):
+            found[at / name] = entry(root, at / name)
+    return found
+
+
+def sync(source, view):
+    """Makes the view's files those of the source. A file it writes is new to Cargo, whatever time the source's file has."""
+    want, have = tree(source), tree(view)
+    gone = [rel for rel in have if rel not in want]
+    changed = [rel for rel in want if have.get(rel) != want[rel]]
+    for rel in gone:
+        (view / rel).unlink()
+        folder = (view / rel).parent
+        while folder != view and not any(folder.iterdir()):
+            folder.rmdir()
+            folder = folder.parent
+    for rel in changed:
+        to = view / rel
+        to.parent.mkdir(parents=True, exist_ok=True)
+        to.unlink(missing_ok=True)
+        if want[rel][0] == "link":
+            to.symlink_to(want[rel][1])
+        else:
+            shutil.copyfile(source / rel, to)
+            to.chmod(0o755 if want[rel][1] else 0o644)
+    if tree(view) != want:
+        raise SystemExit("the view's files are not the worktree's")
+    return sorted(map(str, gone + changed))
+
+
+def build_env():
+    env = {key: os.environ[key] for key in ("HOME", "USER", "LANG", "CARGO_INCREMENTAL", "SCCACHE_SERVER_PORT", "SCCACHE_DIR") if key in os.environ}
+    env |= {"RUSTC_WRAPPER": os.environ.get("WARM_VIEW_WRAPPER", ""), "CARGO_BUILD_JOBS": os.environ.get("WARM_VIEW_JOBS", "6"), "CARGO_TERM_COLOR": "never", "MBX_DISABLE": "1", "RUSTUP_AUTO_INSTALL": "0"}
+    env["PATH"] = f"{HOME}/.cargo/bin:{os.environ['WARM_VIEW_GO']}:/usr/bin:/bin"
+    program = AT / "rust/target/notebook-sync/x86_64-unknown-linux-gnu/attn-notebook-sync"
+    subprocess.run(["bash", "scripts/build-notebook-sync.sh", program], cwd=AT, env=env, check=True)
+    env["ATTN_NOTEBOOK_SYNC_PROGRAM"] = str(program)
+    env["ATTN_PTY_HOST_SNAPSHOT_FORMAT"] = subprocess.run(["bash", "scripts/snapshot-format.sh"], cwd=AT, env=env, check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+    return env
+
+
+def cargo(env, *args):
+    started = time.monotonic()
+    with open(OUT / "cargo.log", "a") as log:
+        run = subprocess.run(["cargo", *args, "--locked", "--message-format=json-render-diagnostics"], cwd=AT / "rust", env=env, stdout=subprocess.PIPE, stderr=log, text=True)
+    return run.returncode, [json.loads(line) for line in run.stdout.splitlines() if line.startswith("{")], round(time.monotonic() - started, 2)
+
+
+def dep_info(path):
+    first = path.read_text().replace("\\\n", " ").split("\n", 1)[0]
+    return [word.replace("\\ ", " ") for word in re.findall(r"(?:\\ |\S)+", first.split(": ", 1)[1])] if ": " in first else []
+
+
+def collect(messages, env):
+    allowed = [str(AT) + "/", f"{HOME}/.cargo/registry/", f"{HOME}/.cargo/git/", f"{HOME}/.rustup/toolchains/"]
+    strangers = [str(path).encode() for path in (WORK, BASES, VIEWS, SRC)] + [str(REPO).encode()]
+    result = {"programs": {}, "tests": {}, "generated": {}, "scripts": {}, "inputs": {}, "strangers": [], "compiled": []}
+    seen = set()
+
+    def look(path):
+        data = Path(path).read_bytes()
+        result["strangers"] += [f"{path}: {name.decode()}" for name in strangers if name in data]
+
+    for message in messages:
+        package = message.get("package_id", "").replace(str(AT), "")
+        if message["reason"] == "build-script-executed":
+            out = Path(message["out_dir"])
+            result["scripts"][package] = [message["linked_libs"], message["linked_paths"], message["cfgs"], message["env"]]
+            for file in sorted(path for path in out.rglob("*") if path.is_file()):
+                result["generated"][f"{package} {file.relative_to(out)}"] = sha(file)
+                look(file)
+        if message["reason"] != "compiler-artifact":
+            continue
+        target = message["target"]
+        name = f"{package} {'+'.join(target['kind'])} {target['name']}{' test' if message['profile']['test'] else ''}"
+        if not message["fresh"]:
+            result["compiled"].append(name)
+        ours = message["manifest_path"].startswith(str(AT))
+        for file in message["filenames"]:
+            if file in seen or not Path(file).is_file():
+                continue
+            seen.add(file)
+            if message["executable"] == file:
+                result["programs"][name] = sha(file)
+            if ours:
+                look(file)
+            info = Path(file).with_suffix(".d")
+            if ours and info.is_file():
+                inputs = [os.path.normpath(AT / "rust" / word) for word in dep_info(info)]
+                result["inputs"][name] = sorted(set(result["inputs"].get(name, [])) | set(inputs))
+                result["strangers"] += [f"{info} reads {path}" for path in inputs if not path.startswith(tuple(allowed)) or not Path(path).exists()]
+        if message["executable"] and message["profile"]["test"] and f"{target['name']}" not in ("open_files", "corpus"):
+            listed = subprocess.run([message["executable"], "--list"], cwd=Path(message["manifest_path"]).parent, env=env, check=True, capture_output=True, text=True).stdout
+            result["tests"][name] = sorted(line for line in listed.splitlines() if line.endswith((": test", ": benchmark")))
+    return result
+
+
+def inside(job):
+    started = time.time()
+    clock = time.monotonic()
+    result = {"started": started, "load": os.getloadavg()[0]}
+    if job["sync"]:
+        try:
+            result["changed"] = sync(SRC, AT)
+        except NoView as why:
+            result["no_view"] = str(why)
+            (OUT / "result.json").write_text(json.dumps(result))
+            return
+        result["sync_s"] = round(time.monotonic() - clock, 2)
+    if job["forget"]:
+        shutil.rmtree(AT / "rust/target/debug/incremental")
+    env = build_env()
+    messages = []
+    for command in job["commands"]:
+        code, more, seconds = cargo(env, *command)
+        result.setdefault("cargo_s", []).append(seconds)
+        result["code"] = code
+        messages += more
+        if code:
+            break
+        if command[0] == "build":
+            program = AT / "rust/target/debug/attnd"
+            result["version"] = subprocess.run([program, "--version"], env=env, capture_output=True, text=True).stdout.strip()
+            result["daemon_s"] = round(time.monotonic() - clock, 2)
+            result["pieces"] = pieces(started) if env.get("CARGO_INCREMENTAL") != "0" else None
+            shutil.copyfile(program, OUT / "attnd")
+            (OUT / "attnd").chmod(0o755)
+    if not result["code"] and job["collect"]:
+        result |= collect(messages, env)
+    (OUT / "result.json").write_text(json.dumps(result))
+
+
+def pieces(started):
+    """How many of the daemon's compiled pieces rustc took over from the build before, and how many it made."""
+    sessions = [path for path in (AT / "rust/target/debug").rglob("incremental/attnd-*/s-*") if path.is_dir()]
+    objects = [path.stat().st_mtime for path in max(sessions, key=lambda path: path.stat().st_mtime).glob("*.o")]
+    return {"reused": sum(at < started for at in objects), "compiled": sum(at >= started for at in objects)}
+
+
+def machine():
+    return {"host": os.uname().nodename, "load": round(os.getloadavg()[0], 1), "free_gb": shutil.disk_usage(D).free >> 30}
+
+
+def run(label, mount, source=None, commands=None, collect=True, wrap=None, during=None, heavy=True, forget=False):
+    """Runs one build at the fixed path. mount is a folder, or a base with a view's private folder."""
+    out = RESULTS / label
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    job = {"sync": source is not None, "commands": commands or DAEMON + TESTS[OPTIONS.tests], "collect": collect, "forget": forget}
+    box = ["bwrap", "--die-with-parent", "--unshare-pid", "--dev-bind", "/", "/", "--proc", "/proc",
+           "--tmpfs", HOME / "projects", "--tmpfs", "/tmp", "--tmpfs", D, "--bind", out, OUT, "--ro-bind", COPY, TOOL]
+    if source:
+        box += ["--ro-bind", source, SRC]
+    if isinstance(mount, tuple):
+        base, private = mount
+        (private / "files").mkdir(parents=True, exist_ok=True)
+        (private / "scratch").mkdir(exist_ok=True)
+        box += ["--overlay-src", base, "--overlay", private / "files", private / "scratch", AT]
+    else:
+        box += ["--bind", mount, AT]
+    box += ["--chdir", AT, "--setenv", "WARM_VIEW_GO", GO_BIN, "--setenv", "WARM_VIEW_REPO", REPO, "python3", "-I", TOOL, "inside", json.dumps(job)]
+    limit = ["systemd-run", "--user", "--scope", "-q", "-p", "MemoryMax=20G"]
+    command = [*([HEAVY] if heavy and HEAVY.exists() else []), *limit, *(wrap or []), *box]
+    asked = time.time()
+    before = machine()
+    process = subprocess.Popen(list(map(str, command)), cwd=D, start_new_session=True)
+    helper = threading.Thread(target=during, args=(out, process)) if during else None
+    if helper:
+        helper.start()
+    try:
+        while process.poll() is None:
+            if STOPPED.is_set():
+                raise SystemExit("stopped")
+            if shutil.disk_usage(D).free < OPTIONS.min_free_gb << 30:
+                raise SystemExit(f"stopped: less than {OPTIONS.min_free_gb} GB of disk is free")
+            time.sleep(1)
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGTERM)
+            process.wait()
+        if helper:
+            helper.join()
+    if not (out / "result.json").is_file():
+        raise SystemExit(f"{label}: the build ended with {process.returncode} and no result, see {out}/cargo.log")
+    result = json.loads((out / "result.json").read_text())
+    result |= {"label": label, "wait_s": round(result["started"] - asked, 1), "total_s": round(time.time() - asked, 1), "machine": [before, machine()]}
+    (out / "result.json").write_text(json.dumps(result))
+    say(f"{label}: cargo {result.get('cargo_s')} s, waited {result['wait_s']} s, load {result['load']:.0f}, exit {result.get('code')}")
+    return result
+
+
+def say(text):
+    print(time.strftime("%H:%M:%S"), text, flush=True)
+
+
+DAEMON = [["build", "-p", "attnd"]]
+TESTS = {"workspace": [["test", "--workspace", "--no-run"]], "attnd": [["test", "-p", "attnd", "--no-run"]]}
+COMPARED = ["version", "programs", "tests", "generated", "scripts", "inputs"]
+
+
+def differences(view, plain):
+    """Leaves out the libraries: rustc names the objects in an .rlib at random, and a crate's hash in its .rmeta differs
+    between an incremental and a first build in any folder. Neither reaches a program."""
+    found = []
+    for part in COMPARED:
+        a, b = view[part], plain[part]
+        if a == b:
+            continue
+        found.append(f"{part}: {a} / {b}" if isinstance(a, str) else f"{part}: " + ", ".join(sorted(key for key in a.keys() | b.keys() if a.get(key) != b.get(key))[:20]))
+    return found + [f"stranger: {line}" for line in view["strangers"][:20]]
+
+
+def used(path):
+    return round(int(subprocess.run(["du", "-s", "-B1", path], capture_output=True, text=True).stdout.split()[0]) / 1e9, 2)
+
+
+def worktree(commit, name="a"):
+    at = WORK / name
+    if not at.exists():
+        git("clone", "-q", "--shared", "--no-checkout", str(REPO), str(at))
+    git("checkout", "-q", "-f", "--detach", commit, cwd=at)
+    git("clean", "-q", "-ffdx", cwd=at)
+    return at
+
+
+def digest(source, options):
+    files = sorted((str(rel), *what) for rel, what in tree(source).items())
+    return hashlib.sha256(json.dumps([files, OPTIONS.tests, options.get("commands")]).encode()).hexdigest()
+
+
+def plain(label, source, **options):
+    """Builds from an empty target folder. A comparison takes the result of an earlier run for the same files."""
+    clear(source / "rust/target")
+    wanted, kept = digest(source, options), RESULTS / label / "result.json"
+    if options.get("collect", True) and kept.exists():
+        result = json.loads(kept.read_text())
+        if result.get("tree") == wanted:
+            say(f"{label}: taken from an earlier run")
+            return result
+    result = run(label, source, **options)
+    result["tree"] = wanted
+    kept.write_text(json.dumps(result))
+    result["target_gb"] = used(source / "rust/target")
+    clear(source / "rust/target")
+    return result
+
+
+def build_base(commit, commands=None):
+    """Builds the base of a commit beside the last one, from a copy of it."""
+    new, current = BASES / "new", BASES / "current"
+    clear(new)
+    clear(BASES / "old")
+    source = worktree(commit, "base")
+    if current.exists():
+        subprocess.run(["cp", "-a", "--reflink=auto", current, new], check=True)
+    else:
+        new.mkdir(parents=True)
+    result = run(f"base-{commit[:10]}", new, source=source, commands=commands)
+    if result.get("code") != 0:
+        raise SystemExit("the base does not build")
+    return result
+
+
+def swap():
+    """Puts the new base in place. An open view keeps the old one, which the next refresh removes."""
+    current = BASES / "current"
+    if current.exists():
+        current.rename(BASES / "old")
+    (BASES / "new").rename(current)
+
+
+def base_at(commit, commands=None):
+    """The base of a commit, built once for all series of a run."""
+    global BUILT
+    if BUILT[:1] != [commit]:
+        BUILT = [commit, build_base(commit, commands)]
+        swap()
+    return BUILT[1]
+
+
+def view(name, fresh=True):
+    if fresh:
+        clear(VIEWS / name)
+    return (BASES / "current", VIEWS / name)
+
+
+def judge(label, warm, cold, rows, extra=()):
+    found = [*extra, *differences(warm, cold)]
+    rows.append({"case": label, "same": not found, "differences": found, "changed": len(warm.get("changed", [])), "compiled": len(warm["compiled"]),
+                 "tests": sum(map(len, warm["tests"].values())), "programs": len(warm["programs"]), "generated": len(warm["generated"]),
+                 "view_s": warm["cargo_s"], "plain_s": cold["cargo_s"]})
+    with open(RESULTS / "verdicts.jsonl", "a") as log:
+        print(json.dumps(rows[-1]), file=log)
+    if not found:
+        for result in (warm, cold):
+            (RESULTS / result["label"] / "attnd").unlink(missing_ok=True)
+    say(f"{label}: " + ("same" if not found else "DIFFERENT\n  " + "\n  ".join(found)))
+    if found:
+        raise SystemExit("a warm view gave another result")
+
+
+def commits():
+    base = git("rev-parse", BASE)
+    base_at(base)
+    rows = []
+    for commit in OPTIONS.commits:
+        why = COMMITS.get(commit, "")
+        source = worktree(git("rev-parse", commit))
+        warm = run(f"{commit}-view", view("commit"), source=source)
+        judge(f"{commit} over {base[:10]}, {why}", warm, plain(f"{commit}-plain", source), rows)
+
+
+KINDS = ["CATALOG", "SOURCE", "STAGED", "UNTRACKED", "IGNORED", "MOVED", "MODULE", "SQL"]
+
+
+def change(source, mark):
+    """Changes the worktree in each way that a build has to notice. Every change puts its own text into the daemon."""
+    texts = {kind: f"{mark}_{kind}" for kind in KINDS}
+
+    def unnoticed(path, old, new):
+        info, data = path.stat(), path.read_bytes()
+        assert old in data and len(old) == len(new)
+        path.write_bytes(data.replace(old, new, 1))
+        os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
+
+    def append(path, text):
+        path.write_text(path.read_text() + text)
+
+    catalog = source / "internal/catalog/content/activity.yaml"
+    unnoticed(catalog, catalog.read_bytes()[:40], ("# " + texts["CATALOG"]).ljust(40).encode())
+    address = b"https://github.com/SolenesInc/attn/releases/download"
+    unnoticed(source / "rust/attn-foundation/src/buildinfo.rs", address, texts["SOURCE"].ljust(len(address), "_").encode())
+    append(source / "internal/modules/builtin/about/attn.luau", f"\n-- {texts['STAGED']}\n")
+    git("add", "internal/modules/builtin/about/attn.luau", cwd=source)
+    (source / f"internal/prompts/content/activity/{mark}.md").write_text(texts["UNTRACKED"])
+    (source / f"docs/guide/reference/{mark}.md").write_text(texts["IGNORED"])
+    (source / ".git/info/exclude").write_text(f"/docs/guide/reference/{mark}.md\n")
+    git("mv", "docs/guide/diagrams/turns.txt", f"docs/guide/diagrams/{mark}.txt", cwd=source)
+    append(source / f"docs/guide/diagrams/{mark}.txt", texts["MOVED"])
+    (source / "docs/guide/reference/annotations.md").unlink()
+    foundation = source / "rust/attn-foundation/src"
+    (foundation / "rankkey").mkdir()
+    git("mv", "rust/attn-foundation/src/rankkey.rs", "rust/attn-foundation/src/rankkey/mod.rs", cwd=source)
+    (foundation / "warmview.rs").write_text(f'pub const MARK: &str = "{texts["MODULE"]}";\n')
+    append(foundation / "lib.rs", "\npub mod warmview;\n")
+    main = source / "rust/attnd/src/main.rs"
+    main.write_text(main.read_text().replace("\nfn main() {", "\nfn main() {\n    std::hint::black_box(attn_foundation::warmview::MARK);", 1))
+    (source / "internal/store/migrations/1899999999999999_warm_view.sql").write_text(f"-- {texts['SQL']}\n")
+    (source / "rust/target").symlink_to(HOME)
+    return texts
+
+
+def missing(label, wanted, unwanted):
+    data = (RESULTS / label / "attnd").read_bytes()
+    return [f"{text} is not in the daemon" for text in wanted if text.encode() not in data] + [f"{text} is in the daemon" for text in unwanted if text.encode() in data]
+
+
+def snapshot(base):
+    lines = sorted(f"{path} {info.st_size} {info.st_mtime_ns} {info.st_ino}" for path in base.rglob("*") for info in [path.lstat()])
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def two_worktrees(commit):
+    a, b = worktree(commit, "a"), worktree(commit, "b")
+    return a, b, list(change(a, "warma").values()), list(change(b, "warmb").values())
+
+
+def both():
+    rows = []
+    commit = git("rev-parse", OPTIONS.commit)
+    base_at(commit)
+    before = snapshot(BASES / "current")
+    a, b, in_a, in_b = two_worktrees(commit)
+    os.environ["WARM_VIEW_JOBS"] = "3"
+
+    warm = {}
+    builds = [threading.Thread(target=lambda name=name, source=source: warm.update({name: run(f"two-{name}", view(name), source=source, heavy=name == "a")})) for name, source in (("a", a), ("b", b))]
+    [thread.start() for thread in builds]
+    [thread.join() for thread in builds]
+    del os.environ["WARM_VIEW_JOBS"]
+    ends = {name: result["started"] + sum(result["cargo_s"]) for name, result in warm.items()}
+    if warm["a"]["started"] > ends["b"] or warm["b"]["started"] > ends["a"]:
+        raise SystemExit("the two builds did not run at the same time")
+    cold = {"a": plain("plain-a", a), "b": plain("plain-b", b)}
+    judge("two views at once, a", warm["a"], cold["a"], rows, missing("two-a", in_a, in_b))
+    judge("two views at once, b", warm["b"], cold["b"], rows, missing("two-b", in_b, in_a))
+    if snapshot(BASES / "current") != before:
+        raise SystemExit("a view changed its base")
+
+
+def edits():
+    rows = []
+    commit = git("rev-parse", OPTIONS.commit)
+    BUILT.clear()
+    clear(BASES)
+    unedited = base_at(commit)
+    a, b, in_a, in_b = two_worktrees(commit)
+    cold = {"a": plain("edits-plain", a)}
+    judge("every kind of change", run("edits", view("a"), source=a), cold["a"], rows, missing("edits", in_a, in_b))
+    old = (BASES / "current/internal/catalog/content/activity.yaml").stat().st_mtime_ns
+    worktree(commit, "a")
+    for path in git("diff", "--name-only", "--no-renames", "HEAD", cwd=b).split():
+        os.utime(a / path, ns=(old, old)) if (a / path).exists() else None
+    judge("the same view after every change was reverted", run("reverted", view("a", fresh=False), source=a), unedited, rows, missing("reverted", [], in_a + in_b))
+
+    change(a, "warma")
+    build_base(git("rev-parse", f"{commit}~20"))
+    swapped = []
+
+    def swap_during_build(out, build):
+        log = out / "cargo.log"
+        while build.poll() is None and not (log.exists() and "Compiling attn-foundation" in log.read_text()):
+            time.sleep(0.2)
+        swap()
+        swapped.append(not (out / "result.json").exists())
+        BUILT.clear()
+
+    result = run("swapped", view("c"), source=a, during=swap_during_build)
+    judge("a base refreshed while the view builds", result, cold["a"], rows, missing("swapped", in_a, in_b) + ([] if swapped == [True] else ["the base was not swapped during the build"]))
+    judge("a view over another commit's base", run("older", view("e"), source=a), cold["a"], rows, missing("older", in_a, in_b))
+
+
+def full():
+    rows = []
+    commit = git("rev-parse", OPTIONS.commit)
+    base_at(commit)
+    a, _, in_a, in_b = two_worktrees(commit)
+    small = VIEWS / "small"
+    small.mkdir(parents=True, exist_ok=True)
+    twice = f'mount -t tmpfs -o size=700m view {small}; mkdir {small}/files {small}/scratch; "$@"; cp {RESULTS}/full/result.json {RESULTS}/full/first.json; mount --options-mode ignore -o remount,size=9g view {small}; exec "$@"'
+    result = run("full", (BASES / "current", small), source=a, commands=DAEMON, wrap=["unshare", "-Urm", "sh", "-c", twice, "sh"])
+    first = json.loads((RESULTS / "full/first.json").read_text())
+    filled = first["code"] and "No space left on device" in (RESULTS / "full/cargo.log").read_text()
+    judge("a full disk, then room again", result, plain("plain-daemon", a, commands=DAEMON), rows, missing("full", in_a, in_b) + ([] if filled else ["the build did not fail on the full disk"]))
+
+
+def toolchain():
+    rows = []
+    commit = git("rev-parse", OPTIONS.commit)
+    base_at(commit)
+    a = worktree(commit)
+    file = a / "rust-toolchain.toml"
+    file.write_text(file.read_text().replace('channel = "1.100.0"', 'channel = "1.99.1"'))
+    judge("another toolchain", run("toolchain", view("f"), source=a), plain("plain-toolchain", a), rows)
+
+    (a / "rust/attn-foundation/src/outside").symlink_to("/etc/hostname")
+    refused = run("link", view("g"), source=a)
+    say(f"a link out of the worktree: {refused.get('no_view', 'NOT refused')}")
+    if "no_view" not in refused:
+        raise SystemExit("a view took a link out of the worktree")
+
+
+def sqlite_version(source):
+    lock = (source / "rust/Cargo.lock").read_text()
+    crate = re.search(r'name = "libsqlite3-sys"\nversion = "([^"]+)"', lock)[1]
+    header = next((HOME / ".cargo/registry/src").glob(f"*/libsqlite3-sys-{crate}/sqlite3/sqlite3.c"))
+    return re.search(r'#define SQLITE_SOURCE_ID\s+"([^"]+)"', header.read_text())[1]
+
+
+def sccache():
+    """Leaves sccache on in the view. Its server runs outside the view, so it sees another folder at the same path."""
+    commit = git("rev-parse", OPTIONS.commit)
+    base_at(commit)
+    locked, edited = worktree(git("rev-parse", BASE), "a"), worktree(commit, "b")
+    wanted = {"lock": [sqlite_version(locked)], "edit": list(change(edited, "warmb").values())}
+    os.environ |= {"SCCACHE_DIR": str(D / "sccache"), "SCCACHE_SERVER_PORT": "47311", "WARM_VIEW_WRAPPER": "sccache"}
+    subprocess.run(["sccache", "--start-server"], check=True)
+    try:
+        for outside in ("nothing", "the base"):
+            if outside == "the base":
+                subprocess.run(["cp", "-a", "--reflink=auto", BASES / "current", AT], check=True)
+            for what, incremental in (("lock", None), ("edit", None), ("edit", "0")):
+                label = f"sccache-{outside.split()[-1]}-{what}-{incremental or 'unset'}"
+                os.environ.pop("CARGO_INCREMENTAL", None)
+                if incremental:
+                    os.environ["CARGO_INCREMENTAL"] = incremental
+                result = run(label, view("sccache"), source=locked if what == "lock" else edited, commands=DAEMON, collect=False)
+                case = f"sccache on, {outside} at that path outside the view, {what}, CARGO_INCREMENTAL {incremental or 'unset'}"
+                if result["code"]:
+                    say(f"{case}: the build FAILED\n" + "\n".join((RESULTS / label / "cargo.log").read_text().splitlines()[-12:]))
+                else:
+                    wrong = missing(label, wanted[what], [])
+                    say(f"{case}: built, " + ("WRONG: " + ", ".join(wrong) if wrong else "every change is in the daemon"))
+    finally:
+        subprocess.run(["sccache", "--stop-server"], capture_output=True)
+        for name in ("SCCACHE_DIR", "SCCACHE_SERVER_PORT", "WARM_VIEW_WRAPPER", "CARGO_INCREMENTAL"):
+            os.environ.pop(name, None)
+        clear(AT)
+        clear(D / "sccache")
+
+
+def measure():
+    commit = git("rev-parse", OPTIONS.commit)
+    base = base_at(commit, DAEMON)
+    rows = [{"arm": "base", "daemon_s": base["daemon_s"], "wait_s": base["wait_s"], "gb": used(BASES / "current/rust/target")}]
+    for pair, arms in enumerate((("view", "plain"), ("plain", "view"), ("view", "plain", "forgetful"))):
+        for arm in arms:
+            source = worktree(commit)
+            change(source, f"time{pair}{arm}")
+            clear(source / "rust/target")
+            label = f"time-{pair}-{arm}"
+            options = {"commands": DAEMON, "collect": False}
+            result = plain(label, source, **options) if arm == "plain" else run(label, view("time"), source=source, forget=arm == "forgetful", **options)
+            gb = result["target_gb"] if arm == "plain" else used(VIEWS / "time")
+            rows.append({"arm": arm, **{key: result[key] for key in ("daemon_s", "wait_s", "total_s", "load", "pieces", "machine")}, "gb": gb})
+            (RESULTS / "time.json").write_text(json.dumps(rows, indent=1))
+    for row in rows:
+        say(json.dumps(row))
+
+
+def distance():
+    """How the time of a view grows with the number of commits between its base and the worktree."""
+    commit = git("rev-parse", OPTIONS.commit)
+    for count in (20, 10, 5, 2, 1):
+        base_at(git("rev-parse", f"{commit}~{count}"), DAEMON)
+        result = run(f"distance-{count}", view("distance"), source=worktree(commit), commands=DAEMON, collect=False)
+        say(json.dumps({"commits": count, **{key: result[key] for key in ("daemon_s", "wait_s", "load", "pieces")}, "files": len(result["changed"])}))
+
+
+SERIES = {"commits": commits, "edits": edits, "both": both, "full": full, "toolchain": toolchain, "sccache": sccache, "time": measure, "distance": distance}
+BUILT = []
+STOPPED = threading.Event()
+
+
+def clear_folders():
+    for folder in (WORK, BASES, VIEWS, AT):
+        clear(folder)
+
+
+def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "inside":
+        return inside(json.loads(sys.argv[2]))
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("series", nargs="+", choices=SERIES)
+    parser.add_argument("--tests", choices=TESTS, default="workspace")
+    parser.add_argument("--min-free-gb", type=int, default=60)
+    parser.add_argument("--commit", default="HEAD")
+    parser.add_argument("--commits", nargs="+", default=list(COMMITS))
+    global OPTIONS, GO_BIN
+    OPTIONS = parser.parse_args()
+    GO_BIN = subprocess.run(["go", "env", "GOROOT"], cwd=REPO, check=True, capture_output=True, text=True).stdout.strip() + "/bin"
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(__file__, COPY)
+    for sent in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sent, lambda *_: sys.exit("stopped"))
+    clear_folders()
+    try:
+        for name in OPTIONS.series:
+            say(name)
+            SERIES[name]()
+    finally:
+        STOPPED.set()
+        [thread.join() for thread in threading.enumerate() if thread is not threading.current_thread()]
+        clear_folders()
+
+
+if __name__ == "__main__":
+    main()
