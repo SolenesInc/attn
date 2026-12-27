@@ -391,9 +391,18 @@ any_job_selected() {
   return 1
 }
 
-! any_job_selected attn "$cli_shard_count" || pty_host_variants_wanted=1
-provide_test_binaries -- "$@" ./...
+shard_packages=()
+! any_job_selected daemon "$shard_count" || shard_packages+=(./internal/daemon)
+if any_job_selected attn "$cli_shard_count"; then
+  shard_packages+=(./cmd/attnd)
+  pty_host_variants_wanted=1
+fi
+"$go_bin" -C "$root" build -o "$test_root/test-history" ./scripts/test-history &
+test_history_build="$!"
+provide_test_binaries ${shard_packages[@]+"${shard_packages[@]}"} -- "$@" ./...
+wait "$test_history_build"
 
+# The go vet of go test runs here, once for all the shards of a package.
 list_tests() {
   local package_dir="$1" tests_file="$2"
   "$go_bin" test -list '^Test' "$package_dir" | awk '/^Test/ { print }' >"$tests_file"
@@ -412,7 +421,7 @@ run_job() {
   shift
   job_selected "$name" || return 0
   local log="$test_root/$name.log"
-  (cd "$root" && "$go_bin" tool test-history capture go --shard "$name" -- "$@") >"$log" 2>&1 &
+  (cd "$root" && "$test_root/test-history" capture go --shard "$name" -- "$@") >"$log" 2>&1 &
   pids+=("$!")
   names+=("$name")
   logs+=("$log")
@@ -443,7 +452,7 @@ run_shards() {
       }
       END { print "^(" tests ")$" }
     ' "$tests_file")"
-    run_job "$name_prefix-$((shard + 1))" -timeout "$test_timeout" "$@" -run "$regex" "$package_dir"
+    run_job "$name_prefix-$((shard + 1))" -vet=off -timeout "$test_timeout" "$@" -run "$regex" "$package_dir"
     shard=$((shard + 1))
   done
 }
