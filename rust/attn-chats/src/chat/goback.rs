@@ -4,10 +4,11 @@ use attn_foundation::crashpoint;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     Add, Batch, Change, Data, GoBack, Head, Input, InputChange, InputState, Notice, NoticeEvent,
-    SessionRef, Withdrawn,
+    Ready, SessionRef, Withdrawn,
 };
 use attn_rt::{CancelCtx, pausepoint};
 
+use super::checkout::Moved;
 use super::{Chat, moved};
 use crate::points;
 
@@ -45,14 +46,30 @@ impl Chat {
         if !asked.begun {
             self.begin(ctx, input, head).await?;
         }
-        let open = match asked.swap {
-            true => self.restore(ctx, asked).await?,
-            false => self.cut_before(ctx, asked).await?,
+        let Moved { files, told } = self.move_files(ctx, input, asked).await?;
+        let turned = async {
+            let open = match asked.swap {
+                true => self.restore(ctx, asked).await?,
+                false => self.cut_before(ctx, asked).await?,
+            };
+            pausepoint::at(points::CHAT_GOING_BACK).await;
+            crashpoint::at(points::CHAT_GOING_BACK).await;
+            let ready = Ready {
+                open,
+                files: files.clone(),
+                told_files: told,
+            };
+            let turned = self.log.turn(&input.id, self.h.id(), ready, self.now());
+            turned.await
+        }
+        .await;
+        let turned = match (turned, &files) {
+            (Err(err), Some(files)) if ctx.err().is_none() => {
+                return Err(self.return_files(ctx, input, files, err).await);
+            }
+            (turned, _) => turned?,
         };
-        pausepoint::at(points::CHAT_GOING_BACK).await;
-        crashpoint::at(points::CHAT_GOING_BACK).await;
-        let (id, now) = (self.h.id(), self.now());
-        let Some(turned) = self.log.turn(&input.id, id, open, now).await? else {
+        let Some(turned) = turned else {
             return Ok(());
         };
         pausepoint::at(points::CHAT_WENT_BACK).await;

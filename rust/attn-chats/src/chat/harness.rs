@@ -174,6 +174,11 @@ impl Harness {
         *self.0.go_back_on.lock() = on;
     }
 
+    pub(super) async fn going_back_is_on(&self) -> bool {
+        self.read_go_back().await;
+        self.goes_back(self.id()).is_some()
+    }
+
     /// How a chat goes back while that harness runs it.
     fn goes_back(&self, id: &str) -> Option<timeline::GoesBack> {
         let def = chatdef::of(id)?;
@@ -450,6 +455,7 @@ impl Harness {
         if self.def().goes_back.is_none() {
             return Err(self.cannot_go_back());
         }
+        chat.require_files_return(ctx, go_back).await?;
         let asked = chatlog::GoBack {
             to: go_back,
             swap: true,
@@ -467,15 +473,28 @@ impl Harness {
 
     pub async fn point_files(
         &self,
-        _: &CancelCtx,
+        ctx: &CancelCtx,
         session: &str,
-        _: i64,
+        point: i64,
     ) -> Result<ChatPointFiles, Error> {
-        self.held_chat(session).await?;
-        if self.def().goes_back.is_none() {
-            return Err(self.cannot_go_back());
+        let chat = self.held_chat(session).await?;
+        self.require_way_back(&chat, point).await?;
+        let preview = chat.preview_files(ctx, point).await?;
+        let files = preview.restored;
+        Ok(ChatPointFiles {
+            changes: files.changed.len() as i64,
+            added: preview.added,
+            removed: preview.removed,
+            left_out: (files.left_out.len() + files.kept.len()) as i64,
+        })
+    }
+
+    async fn require_way_back(&self, chat: &Chat, point: i64) -> Result<(), Error> {
+        let is_marked = matches!(chat.log.mark_before(point).await, Ok(Some(_)));
+        match self.def().goes_back.is_some() || is_marked {
+            true => Ok(()),
+            false => Err(self.cannot_go_back()),
         }
-        Err("attn cannot return files yet".into())
     }
 
     fn cannot_go_back(&self) -> Error {
@@ -657,15 +676,20 @@ impl ChatConversation {
 
     async fn go_back(&self, ctx: &CancelCtx, to: BackTo, input: Input) -> Result<Custody, Error> {
         let chat = self.h.held_chat(&self.session).await?;
-        let is_marked = matches!(chat.log.mark_before(to.entry).await, Ok(Some(_)));
-        if self.h.def().goes_back.is_none() && !is_marked {
-            return Ok(rejected(&self.h.cannot_go_back()));
+        if let Err(err) = self.h.require_way_back(&chat, to.entry).await {
+            return Ok(rejected(&err));
+        }
+        if to.restore_files
+            && let Err(err) = chat.preview_files(ctx, to.entry).await
+        {
+            return Ok(rejected(&err));
         }
         chat.clear_start_refusal();
         let asked = chatlog::GoBack {
             to: to.entry,
             request_id: to.request_id,
             note: to.note,
+            files: to.restore_files,
             ..chatlog::GoBack::default()
         };
         let input = chatlog::Input {

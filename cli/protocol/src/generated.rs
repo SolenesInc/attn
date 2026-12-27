@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "7ae24d2daaa2";
+pub const PROTOCOL_VERSION: &str = "804e83c01686";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4919,11 +4919,13 @@ pub struct ChatPlaceResult {
 read_object!(ChatPlaceResult requires [0] reads [0 "id" id required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatPointFiles {
+    pub added: i64,
     pub changes: i64,
     pub left_out: i64,
+    pub removed: i64,
 }
 
-read_object!(ChatPointFiles requires [0, 1] reads [0 "changes" changes required, 1 "left_out" left_out required]);
+read_object!(ChatPointFiles requires [0, 1, 2, 3] reads [0 "added" added required, 1 "changes" changes required, 2 "left_out" left_out required, 3 "removed" removed required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatPointFilesMessage {
     pub back_to: i64,

@@ -496,6 +496,7 @@ fn went_back_row(
         id: entry.id.clone(),
         entry: entry.seq,
         turns: went.turns,
+        files: went.files.as_ref().map(|files| files.changed),
         note: optional(&went.note),
         said: optional(&entry.replaced),
         brings_back: keeps.is_some_and(|of| of.harness == went.kept_by),

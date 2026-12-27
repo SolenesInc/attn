@@ -35,12 +35,12 @@ pub use materialize::repository_cache_key;
 pub use rebuildable::{REBUILDABLE_FILE, Rebuildable};
 pub use replaceable::{IgnoredEntries, Vouched, file_sum, same_bytes, sort_ignored};
 pub use repository::{BranchInfo, canonicalize_path};
-pub use restore::Restored;
+pub use restore::{Preview, Restored};
 pub use saved_loss::{LostCommit, SavedLoss};
 pub use scan::{Checkout, CloneIndex, ScanRoot, read_origin_url};
 pub use search::{GrepHit, GrepResult};
 pub use sign_in::{forge_sign_in, last_line};
-pub use snapshot::{Blob, FileChange, LeftOut, UntrackedLimits};
+pub use snapshot::{Blob, FileChange, LeftOut, UNTRACKED_LIMITS, UntrackedLimits};
 pub use sweep::{Unsaved, WorktreeSetup, WorktreeState, newest_tree_mod_time};
 pub use traits::{RepoTraits, read_repo_traits};
 pub use worktree::{

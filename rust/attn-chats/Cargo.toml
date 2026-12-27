@@ -11,6 +11,7 @@ workspace = true
 attn-adapters = { path = "../attn-adapters" }
 attn-claude-sdk = { path = "../attn-claude-sdk" }
 attn-foundation = { path = "../attn-foundation" }
+attn-git = { path = "../attn-git" }
 attn-harness = { path = "../attn-harness" }
 attn-machine = { path = "../attn-machine" }
 attn-network = { path = "../attn-network" }
@@ -18,6 +19,7 @@ attn-protocol = { path = "../cli/protocol", features = ["missing_as_zero"] }
 attn-ptyhost = { path = "../attn-ptyhost" }
 attn-rt = { path = "../attn-rt" }
 attn-transcript = { path = "../attn-transcript" }
+bstr = "1.14.0"
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
 libc = "=0.2.191"
 parking_lot = "=0.12.5"

@@ -22,6 +22,13 @@ pub struct Restored {
     pub kept: Vec<BString>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Preview {
+    pub restored: Restored,
+    pub added: i64,
+    pub removed: i64,
+}
+
 const SUBMODULE: &[u8] = b"160000";
 const NOTHING: &[u8] = b"000000";
 
@@ -150,20 +157,26 @@ impl Ground<'_> {
 }
 
 impl Client {
-    /// What restore_worktree would do now. It changes nothing.
+    /// What restore_worktree would do now, with the lines it would add and remove. It changes nothing.
     pub async fn preview_restore(
         &self,
         ctx: &CancelCtx,
         root: &str,
         snapshot: &str,
         limits: UntrackedLimits,
-    ) -> Result<Restored> {
+    ) -> Result<Preview> {
         let (index, now_left_out) = self.stage_worktree(ctx, root, limits).await?;
         let plan = self
             .plan(ctx, root, snapshot, &index, &now_left_out, None)
             .await;
         index.remove().await;
-        Ok(plan?.restored)
+        let plan = plan?;
+        let files = self.tree_changes(ctx, root, &plan.now, &plan.then).await?;
+        Ok(Preview {
+            added: files.iter().map(|file| file.added).sum(),
+            removed: files.iter().map(|file| file.removed).sum(),
+            restored: plan.restored,
+        })
     }
 
     /// Returns the files of the checkout that a folder is in to a snapshot of it. The folder itself stays, also with no
@@ -533,13 +546,19 @@ impl Client {
         let written: Vec<BString> = written
             .map(|change| change.path.to_lowercase().into())
             .collect();
-        let written: HashSet<&BStr> = written
+        let written: HashSet<&BStr> = written.iter().map(|path| path.as_bstr()).collect();
+        let filled: HashSet<&BStr> = written.iter().flat_map(|path| folders_of(path)).collect();
+        let is_replaced = |path: &[u8]| {
+            let path = path.to_lowercase();
+            let path = path.as_bstr();
+            written.contains(path)
+                || filled.contains(path)
+                || folders_of(path).any(|folder| written.contains(folder))
+        };
+        let going = plan
+            .changes
             .iter()
-            .flat_map(|path| folders_of(path.as_bstr()).chain([path.as_bstr()]))
-            .collect();
-        let going = plan.changes.iter().filter(|change| {
-            change.removes() && !written.contains(change.path.to_lowercase().as_bstr())
-        });
+            .filter(|change| change.removes() && !is_replaced(&change.path));
         let going: Vec<BString> = going.map(|change| change.path.clone()).collect();
         let root = root.to_string();
         let left = files::outside(move |fs| {

@@ -20,6 +20,15 @@ pub struct UntrackedLimits {
     pub file_bytes: i64,
 }
 
+/// Keep a forgotten build or package store out of a snapshot. Measured across the 341 repositories and worktrees on the
+/// user's Mac on 2026-11-10: a healthy change carries at most 70 untracked files, 5.7 MB in all, 486 KB for the biggest.
+/// The worktrees past them held a package store (20,922 files, 298 MB) and an investigation's logs (81 files, 435 MB).
+pub const UNTRACKED_LIMITS: UntrackedLimits = UntrackedLimits {
+    files: 1000,
+    bytes: 64 << 20,
+    file_bytes: 16 << 20,
+};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeftOut {
     pub path: BString,
@@ -122,6 +131,25 @@ impl Client {
         Ok(())
     }
 
+    /// Removes every ref whose name starts with the prefix, which ends with a slash.
+    pub async fn remove_refs(&self, ctx: &CancelCtx, repository: &str, prefix: &str) -> Result<()> {
+        let list = ["for-each-ref", "--format=delete %(refname)", prefix];
+        let deletes = self
+            .ask(ctx, Operation::Metadata, repository, &list)
+            .await?;
+        let args = args_of(&["update-ref", "--stdin"]);
+        self.output_with_env(
+            ctx,
+            Operation::Metadata,
+            repository,
+            &[],
+            Some(deletes),
+            args,
+        )
+        .await?;
+        Ok(())
+    }
+
     pub async fn snapshot_worktree(
         &self,
         ctx: &CancelCtx,
@@ -213,39 +241,55 @@ impl Client {
         root: &str,
         limits: UntrackedLimits,
     ) -> Result<(PrivateIndex, Vec<LeftOut>)> {
-        let args = [
-            "--no-optional-locks",
+        let index = self.private_index(ctx, root).await?;
+        match self.stage_into(ctx, root, limits, &index).await {
+            Ok(left_out) => Ok((index, left_out)),
+            Err(err) => {
+                index.remove().await;
+                Err(err)
+            }
+        }
+    }
+
+    async fn stage_into(
+        &self,
+        ctx: &CancelCtx,
+        root: &str,
+        limits: UntrackedLimits,
+        index: &PrivateIndex,
+    ) -> Result<Vec<LeftOut>> {
+        let env = index.env();
+        self.output_with_env(
+            ctx,
+            Operation::Diff,
+            root,
+            &env,
+            None,
+            args_of(&["add", "-u"]),
+        )
+        .await?;
+        let args = args_of(&[
             "status",
             "--porcelain=v1",
             "-z",
             "--no-renames",
             "--untracked-files=normal",
             "--ignore-submodules=dirty",
-        ];
-        let status = self.ask(ctx, Operation::Status, root, &args).await?;
-        let (mut changed, mut untracked) = (Vec::new(), Vec::new());
-        for entry in split_nul(&status) {
-            if entry.len() <= 3 {
-                continue;
-            }
-            let path = BString::from(&entry[3..]);
-            if entry.starts_with(b"??") {
-                untracked.push(path);
-            } else if entry[1] != b' ' {
-                changed.push(path);
-            }
-        }
+        ]);
+        let status = self
+            .output_with_env(ctx, Operation::Status, root, &env, None, args)
+            .await?;
+        let mut untracked: Vec<BString> = split_nul(&status)
+            .into_iter()
+            .filter_map(|entry| entry.strip_prefix(b"?? "))
+            .map(BString::from)
+            .collect();
         let left_out = self
             .oversized_untracked(ctx, root, &untracked, limits)
             .await?;
         let excluded: HashSet<&BString> = left_out.iter().map(|left| &left.path).collect();
-        changed.extend(
-            untracked
-                .into_iter()
-                .filter(|path| !excluded.contains(path)),
-        );
-        let index = self.private_index(ctx, root).await?;
-        if !changed.is_empty() {
+        untracked.retain(|path| !excluded.contains(path));
+        if !untracked.is_empty() {
             let args = args_of(&[
                 "--literal-pathspecs",
                 "add",
@@ -253,16 +297,11 @@ impl Client {
                 "--pathspec-from-file=-",
                 "--pathspec-file-nul",
             ]);
-            let paths = bstr::join("\0", &changed);
-            let added = self
-                .output_with_env(ctx, Operation::Diff, root, &index.env(), Some(paths), args)
-                .await;
-            if let Err(err) = added {
-                index.remove().await;
-                return Err(err);
-            }
+            let paths = bstr::join("\0", &untracked);
+            self.output_with_env(ctx, Operation::Diff, root, &env, Some(paths), args)
+                .await?;
         }
-        Ok((index, left_out))
+        Ok(left_out)
     }
 
     async fn oversized_untracked(

@@ -5,6 +5,7 @@ mod adapter;
 mod beside;
 mod calls;
 mod catchup;
+mod checkout;
 mod compaction;
 mod conn;
 mod connections;
@@ -692,13 +693,14 @@ impl Chat {
         }
     }
 
-    async fn remove(self: &Arc<Self>, _ctx: &CancelCtx) {
+    async fn remove(self: &Arc<Self>, ctx: &CancelCtx) {
         self.disarm_compact_timer().await;
         self.settle_rings_on_remove().await;
         self.forget_all_allowed();
         if let Ok(head) = self.log.head().await {
             self.remove_journal(&head.journal.host).await;
         }
+        self.forget_files(ctx).await;
         if let Err(err) = remove_folder(&self.folder()).await {
             self.logf(&format!("remove its files: {err}"));
         }

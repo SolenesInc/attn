@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use attn_documents::fsdoc::MAX_FILE_SIZE;
-use attn_git::git::{Client, FileChange};
+use attn_git::git::{Client, FileChange, UNTRACKED_LIMITS};
 use attn_protocol::go_values::MAX_SOCKET_FRAME_BYTES;
 use attn_protocol::{
     ReviewBundle, ReviewFile, ReviewFlow, ReviewFlowGroup, ReviewFlowMessage,
@@ -18,7 +18,6 @@ use super::grammar::{
     Document, FRAME_BRIEF, FRAME_MAP, FRAME_WALKTHROUGH, Flow, Range, Stop, frontmatter, parse,
 };
 use super::linemap::{DIFF_BUDGET, Line, LineMap, removed, rows, unchanged, wire, with_heads};
-use super::start::UNTRACKED_LIMITS;
 
 /// The largest file that a stop shows: the size that the file view reads and writes.
 pub const MAX_STOP_FILE_BYTES: u64 = MAX_FILE_SIZE;

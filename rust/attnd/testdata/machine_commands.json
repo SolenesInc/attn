@@ -656,12 +656,16 @@
   ],
   "Answer": [
    {
+    "added": 0,
     "changes": 0,
-    "left_out": 0
+    "left_out": 0,
+    "removed": 0
    },
    {
+    "added": -7,
     "changes": -7,
-    "left_out": -7
+    "left_out": -7,
+    "removed": -7
    }
   ]
  },

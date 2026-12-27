@@ -13925,6 +13925,9 @@ model ChatPointFilesMessage {
 model ChatPointFiles {
   // How many files would change, be made or be removed.
   changes: int32;
+  // The lines that going back would add to them and remove from them.
+  added: int32;
+  removed: int32;
   // How many files and folders stay as they are because attn kept no copy:
   // they are too big, were ignored, or are repositories of their own.
   left_out: int32;

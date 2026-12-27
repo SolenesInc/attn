@@ -3977,11 +3977,17 @@ type ChatPlaceResult struct {
 }
 
 type ChatPointFiles struct {
+	// Added corresponds to the JSON schema field "added".
+	Added int `json:"added"`
+
 	// Changes corresponds to the JSON schema field "changes".
 	Changes int `json:"changes"`
 
 	// LeftOut corresponds to the JSON schema field "left_out".
 	LeftOut int `json:"left_out"`
+
+	// Removed corresponds to the JSON schema field "removed".
+	Removed int `json:"removed"`
 }
 
 type ChatPointFilesMessage struct {

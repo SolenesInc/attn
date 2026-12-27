@@ -1,7 +1,7 @@
 use std::io::{ErrorKind, Write};
 use std::os::unix::fs::PermissionsExt;
 
-use attn_git::git::{Client, UntrackedLimits};
+use attn_git::git::{Client, UNTRACKED_LIMITS};
 use attn_protocol::{ReviewLeftOut, ReviewStartResult};
 use attn_rt::CancelCtx;
 use attn_rt::files::{self, Fs};
@@ -12,15 +12,6 @@ use sha2::{Digest, Sha256};
 
 use super::grammar::{FRAME_BRIEF, Frontmatter, frontmatter};
 use crate::disk;
-
-/// Keep a forgotten build or package store out of a snapshot. Measured across the 341 repositories and worktrees on the
-/// user's Mac on 2026-11-10: a healthy change carries at most 70 untracked files, 5.7 MB in all, 486 KB for the biggest.
-/// The worktrees past them held a package store (20,922 files, 298 MB) and an investigation's logs (81 files, 435 MB).
-pub const UNTRACKED_LIMITS: UntrackedLimits = UntrackedLimits {
-    files: 1000,
-    bytes: 64 << 20,
-    file_bytes: 16 << 20,
-};
 
 fn ref_prefix(document: &str) -> String {
     let sum = Sha256::digest(document);

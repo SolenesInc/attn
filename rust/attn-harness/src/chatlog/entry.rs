@@ -443,6 +443,20 @@ pub struct WentBack {
     /// The harness that can bring them back, empty when none can.
     #[serde(skip_serializing_if = "is_default")]
     pub kept_by: harness::ID,
+    #[serde(skip_serializing_if = "is_default")]
+    pub files: Option<MovedFiles>,
+    /// What the agent that goes on from here is told of the files that the turns which left had changed.
+    #[serde(skip_serializing_if = "is_default")]
+    pub told_files: String,
+}
+
+/// The files that moved as the chat went back or its turns returned.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MovedFiles {
+    /// The git ref that holds the files of the turns that are away.
+    pub aside: String,
+    pub changed: i64,
 }
 
 impl Notice {
