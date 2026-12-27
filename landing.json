@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "6cf85a3e557f3abb223bc325db66d2ffb2b905c6",
+  "head": "6b47b40706f995a00f878afcbf80f1087fedf2d2",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 71.492,
+    "ranOn": "6b47b40706f995a00f878afcbf80f1087fedf2d2"
+  },
+  "noMediaReason": "a text notice in the chat, no visual change",
+  "recordings": []
+}
