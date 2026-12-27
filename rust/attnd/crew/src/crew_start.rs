@@ -30,6 +30,7 @@ use attnd_base::crew::crew_paths::{
 };
 use attnd_base::crew::crew_start::{BeforeStart, CrewPriming, CrewStartRequest};
 use attnd_base::crew::members::{CrewAsker, undeclared};
+use attnd_base::daemon::machine_path::saved_here;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -121,7 +122,8 @@ fn read_letters(fs: &Fs, data_root: &str, member: &Member) -> Result<Letters, St
 fn crew_launch_dir(fs: &Fs, data_root: &str, member: &Member) -> Result<String, HandlerError> {
     require_crew_files(fs, data_root, member)?;
     validate_crew_awareness_dirs(fs, data_root, member)?;
-    let (name, dir) = (&member.name, member.cwd.trim());
+    let name = &member.name;
+    let dir = saved_here(member.cwd.trim(), "crew members live on the home");
     if dir.is_empty() {
         return Ok(member.home_dir(data_root));
     }

@@ -36,7 +36,6 @@ use attnd_state::daemon::Daemon;
 pub trait RepositoriesInterface {
     async fn github_hosts_looked_for(&self);
     async fn worktree_in_git(&self, ctx: &CancelCtx, path: &str) -> Option<Worktree>;
-    async fn ready_directory(&self, cwd: &str) -> Result<String, String>;
     async fn checkout_key_for_path(&self, path: &str) -> CheckoutKey;
     async fn shared_checkout_key(&self, ctx: &CancelCtx, dir: &str) -> CheckoutKey;
     async fn resolve_caller_host(

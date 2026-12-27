@@ -288,6 +288,10 @@ impl Daemon {
         let session = session.ok_or("the session is no longer here")?;
         let successor = Uuid::new_v4().to_string();
         let machine = self.admission_machine(session.host.as_deref().unwrap_or_default());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the machine that starts it looks at the folder with with_ready"
+        )]
         let start = Admission::recorded(&successor, &machine, &directory);
         let start = start.map_err(|err| {
             let what = format!("start {name}'s next session in {directory}");

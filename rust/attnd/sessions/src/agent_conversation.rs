@@ -320,12 +320,12 @@ impl Daemon {
             }
             let dir = self.local_directory(session).await;
             let directory = Verdict::local(&dir).await;
-            let gone = directory.missing() || directory.error().is_some();
             let conversation = ConversationRef {
                 harness: session.agent.clone(),
                 session: id.into(),
                 id: resumed,
-                dir_missing: !dir.is_empty() && gone,
+                dir_missing: !dir.is_empty()
+                    && (directory.missing() || directory.error().is_some()),
                 dir,
                 ..ConversationRef::default()
             };

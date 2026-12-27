@@ -9,6 +9,12 @@ pub struct Machine {
     known: bool,
 }
 
+/// A saved path that is known to be one of this machine; `why` says how. `scripts/rust-saved-paths` refuses any other way
+/// for a session's, an execution's or a launch's saved path to reach this machine's files.
+pub fn saved_here<'a>(path: &'a str, _why: &'static str) -> &'a str {
+    path
+}
+
 impl Machine {
     pub fn id(&self) -> &str {
         &self.id

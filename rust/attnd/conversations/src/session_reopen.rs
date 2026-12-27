@@ -22,6 +22,7 @@ use attn_store::SavedCheckout;
 
 use crate::prelude::*;
 use attnd_base::conversations::session_reopen::{NoReturn, WorktreeReturn};
+use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::garden::continuations::NoAnswer;
 use attnd_base::plugins::worktree::{AfterCreate, BeforeCreate, changed_sources};
 use attnd_base::repositories::error_of;
@@ -502,8 +503,9 @@ impl Daemon {
         if !execution.repository_subdir.trim().is_empty() {
             return self.saved_worktree_root(execution).await;
         }
-        let cwd = normalized(&execution.cwd).await;
-        let repository = normalized(&execution.repository_root).await;
+        let here = "only the machine of the session looks for its worktree";
+        let cwd = normalized(saved_here(&execution.cwd, here)).await;
+        let repository = normalized(saved_here(&execution.repository_root, here)).await;
         if cwd.is_empty() || repository.is_empty() {
             return None;
         }
@@ -731,6 +733,10 @@ impl Daemon {
     ) -> Result<Admission> {
         let machine = self.store.wire_host(host).unwrap_or_default();
         if !machine.is_empty() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the machine that starts it looks at the folder with with_ready"
+            )]
             return Admission::recorded(id, &machine, directory);
         }
         let mut directory = directory.to_string();
@@ -779,7 +785,12 @@ impl Daemon {
                 return Err(Error::new(why));
             }
         }
-        Admission::recorded(id, "", &directory)
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "its folder was looked at above, and a chat may start without one"
+        )]
+        let start = Admission::recorded(id, "", &directory);
+        start
     }
 
     /// Makes the worktree of the session again from its branch.

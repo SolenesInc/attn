@@ -10,6 +10,7 @@ use attn_foundation::launchcontract::ApprovalRoute;
 use attn_foundation::launchenv::merge_environment;
 use attn_foundation::machinename::Machine;
 use attn_foundation::setting::Setting;
+use attn_git::checkout;
 use attn_harness::Error;
 use attn_harness::harness::{
     AgentTools, BinaryRun, BotTold, CallerEnv, ClientCommand, CronJob, EnqueueNow, Events,
@@ -666,12 +667,10 @@ impl HostTerminals for AdapterHost {
             let unset = own.into_iter().chain(caller_env_keys(callers));
             let mut agent_env: Vec<String> = unset.map(|key| format!("{key}=")).collect();
             agent_env.extend(spec.env);
-            let cwd = d.ready_directory(&spec.dir).await?;
             let options = SpawnOptions {
                 id: spec.id,
                 agent,
                 label: spec.label,
-                cwd,
                 cols: 80,
                 rows: 24,
                 executable: spec.executable,
@@ -682,14 +681,17 @@ impl HostTerminals for AdapterHost {
                 ..SpawnOptions::default()
             };
             let (starting, owner, ctx) = (d.clone(), self.owner.clone(), ctx.clone());
-            let (tell, started) = tokio::sync::oneshot::channel();
-            d.life.go("startAdapterTerminal", async move {
-                let started = starting.start_adapter_terminal(&ctx, &owner, options).await;
-                let _ = tell.send(started);
-            });
-            started
-                .await
-                .unwrap_or_else(|_| Err(attnd_state::daemon::STOPPING.into()))
+            checkout::with_ready(&spec.dir, |dir| async move {
+                let (tell, started) = tokio::sync::oneshot::channel();
+                d.life.go("startAdapterTerminal", async move {
+                    let started = starting.start_adapter_terminal(&ctx, &owner, &dir, options);
+                    let _ = tell.send(started.await);
+                });
+                started
+                    .await
+                    .unwrap_or_else(|_| Err(attnd_state::daemon::STOPPING.into()))
+            })
+            .await
         })
     }
 

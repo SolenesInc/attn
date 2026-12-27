@@ -15,6 +15,7 @@ use attn_store::{DeleteProfileFacts, SavedCheckout, StoreError};
 use crate::facts::PROFILE_CREATED;
 use crate::prelude::*;
 use attnd_base::daemon::facts::{ASK_CLOSED, PHONES_CHANGED, PROFILE_DELETED, PROFILE_RENAMED};
+use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::daemon::profile_action::{ProfileActionOutcome, ProfileActionResult};
 use attnd_base::repositories::worktree_surface::normalized;
 use attnd_macros::methods;
@@ -232,7 +233,8 @@ impl Daemon {
         let mut worked_in: Vec<(String, String)> = Vec::new();
         for of in uses {
             if is_live(&of.profile) && self.is_here(&of.host) {
-                worked_in.push((of.profile, normalized(&of.directory).await));
+                let directory = saved_here(&of.directory, "is_here read its host");
+                worked_in.push((of.profile, normalized(directory).await));
             }
         }
         for session in self.store.sessions("").await {

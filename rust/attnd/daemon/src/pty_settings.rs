@@ -1,3 +1,4 @@
+use attn_git::checkout::Ready;
 use attn_harness::Error;
 use attn_rt::CancelCtx;
 use attn_store::{NotificationRecord, NotificationSeverity};
@@ -50,16 +51,23 @@ impl Daemon {
         Ok(())
     }
 
-    /// Gives the terminal a run of its own when it has none yet.
+    /// Starts the terminal in the folder, with a run of its own when it has none yet.
     pub async fn spawn_terminal(
         &self,
         ctx: &CancelCtx,
+        dir: &Ready,
         mut options: SpawnOptions,
     ) -> Result<(), Error> {
+        options.cwd = dir.path().into();
         if options.lifecycle_id.is_empty() {
             options.lifecycle_id = uuid::Uuid::new_v4().to_string();
         }
-        self.with_shared_host_remedy(self.backend.spawn(ctx, options).await)
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "this is the start that takes a Ready"
+        )]
+        let started = self.backend.spawn(ctx, options).await;
+        self.with_shared_host_remedy(started)
     }
 
     pub async fn require_launchable_host(&self, ctx: &CancelCtx) -> Result<(), Error> {

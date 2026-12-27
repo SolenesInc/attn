@@ -285,6 +285,10 @@ impl Driver {
                     rows: asked.rows,
                     ..SpawnOptions::default()
                 };
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "it drives the backend without a daemon"
+                )]
                 return backend.spawn(ctx, options).await.map(|()| nothing);
             }
             "resize" => {

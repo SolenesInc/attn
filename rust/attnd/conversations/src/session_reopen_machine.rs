@@ -19,6 +19,7 @@ use crate::session_reopen::{
     FETCH_RECREATE_AND_REOPEN, REOPEN, SessionReopenVerdict, other_head_registered_at,
     reopen_directory_inside_worktree, subdir_within,
 };
+use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::pausepoints::{
     WORKTREE_RETURN_CLAIMING, WORKTREE_RETURN_FINISHED, WORKTREE_RETURN_STARTING,
 };
@@ -262,7 +263,8 @@ impl Daemon {
         let claimed = checkouts.acquire_exclusive(ctx, key, LeaseKind::Restoring);
         let mut lease = claimed.await?;
         self.require_finished_checkout_claimed(&target.cwd).await?;
-        if Verdict::local(&target.cwd).await.present() {
+        let cwd = saved_here(&target.cwd, "the home asked the machine of the session");
+        if Verdict::local(cwd).await.present() {
             return Ok(already_there());
         }
         match self.prepare_restore_path_claimed(root).await? {
@@ -315,7 +317,8 @@ impl Daemon {
         let root_allowed = msg.action != REOPEN;
         let cwd = reopen_directory_inside_worktree(&path, &verdict.execution, root_allowed);
         verdict.execution.cwd = cwd.await?;
-        let directory = Verdict::local(&verdict.execution.cwd).await;
+        let cwd = saved_here(&verdict.execution.cwd, "this machine just put it back");
+        let directory = Verdict::local(cwd).await;
         if let Err(why) = self.reopen_conversation(&verdict, &directory, true).await {
             let failed = format!("cannot reopen after restoring the worktree: {why}");
             return Err(Error::new(failed).into());

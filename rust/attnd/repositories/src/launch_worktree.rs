@@ -22,6 +22,7 @@ use crate::branch::default_starting_point;
 use crate::prelude::*;
 use crate::worktree_machine::NotAdopted;
 use attnd_api::repositories::launch_worktree::WorktreeLaunch;
+use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::plugins::worktree::AfterCreate;
 use attnd_base::repositories::launch_worktree::{LaunchedWorktree, WorktreeStep, step};
 use attnd_base::repositories::worktree::{DeleteOptions, WorktreeRequest};
@@ -610,7 +611,10 @@ impl Daemon {
             let place = self.store.session_host(&session.id).await;
             if session.id != id
                 && place.is_some_and(|(host, copied)| copied || self.is_here(&host))
-                && path_at_or_below(&normalized(&session.directory).await, &wanted)
+                && path_at_or_below(
+                    &normalized(saved_here(&session.directory, "is_here read its host")).await,
+                    &wanted,
+                )
             {
                 return true;
             }

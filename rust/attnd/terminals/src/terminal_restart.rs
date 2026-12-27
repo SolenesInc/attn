@@ -90,14 +90,14 @@ impl Daemon {
                     true,
                 )
                 .await?;
-                Box::pin(self.restart_prepared_terminal(&ctx, &m, options, None)).await
+                Box::pin(self.restart_prepared_terminal(&ctx, &m, options, Ok(dir))).await
             };
             checkout::with_ready(&cwd, ready).await
         }
         .await;
         match restarted {
             Err(unready) if !started => {
-                self.restart_prepared_terminal(&ctx, &m, options, Some(unready))
+                self.restart_prepared_terminal(&ctx, &m, options, Err(unready))
                     .await?
             }
             restarted => restarted?,
@@ -105,18 +105,18 @@ impl Daemon {
         Ok(Nothing {})
     }
 
-    /// `unready` is why the folder cannot take the program. The one before ends then, and none takes its place.
+    /// An error for `dir` is why the folder cannot take the program. The one before ends then, and none takes its place.
     async fn restart_prepared_terminal(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         m: &TerminalRestartMessage,
         options: SpawnOptions,
-        unready: Option<Error>,
+        dir: Result<Ready, Error>,
     ) -> Result<(), Error> {
         let mut activated = false;
         let mut failed = None;
         let restarted = self
-            .replace_program(ctx, m, options, unready, &mut activated, &mut failed)
+            .replace_program(ctx, m, options, dir, &mut activated, &mut failed)
             .await;
         if !activated {
             self.abort_launch(&m.session_id).await;
@@ -139,7 +139,7 @@ impl Daemon {
         ctx: &CancelCtx,
         m: &TerminalRestartMessage,
         mut options: SpawnOptions,
-        unready: Option<Error>,
+        dir: Result<Ready, Error>,
         activated: &mut bool,
         failed: &mut Option<Failed>,
     ) -> Result<(), Error> {
@@ -179,9 +179,9 @@ impl Daemon {
             ..ExitInfo::default()
         };
         let in_loop = reviewer_in_loop(&options);
-        let spawned = match unready {
-            Some(unready) => Err(unready),
-            None => self.spawn_terminal(ctx, options).await,
+        let spawned = match dir {
+            Err(unready) => Err(unready),
+            Ok(dir) => self.spawn_terminal(ctx, &dir, options).await,
         };
         if let Err(err) = spawned {
             drop(replacing);

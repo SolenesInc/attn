@@ -140,6 +140,7 @@ impl Daemon {
                 Box::pin(starting).await
             };
             match terminal.is_empty() {
+                #[expect(clippy::disallowed_methods, reason = "a chat's harness owns its folder, and one with a live agent never uses it")]
                 true => ready(Ready::chat(&cwd)).await,
                 false => checkout::with_ready(&cwd, ready).await,
             }
@@ -270,8 +271,10 @@ impl Daemon {
         };
         let running = match agent {
             _ if terminal.is_empty() => Ok(()),
-            Some(agent) if agent.added_terminal => self.start_terminal_runtime(ctx, options).await,
-            _ => self.spawn_session_runtime(ctx, id, options).await,
+            Some(agent) if agent.added_terminal => {
+                self.start_terminal_runtime(ctx, dir, options).await
+            }
+            _ => self.spawn_session_runtime(ctx, id, dir, options).await,
         };
         if let Err(err) = running {
             if let Some(monitor) = &monitor {
@@ -296,9 +299,10 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         session: &str,
+        dir: &Ready,
         options: SpawnOptions,
     ) -> Result<(), Error> {
-        self.start_terminal_runtime(ctx, options).await?;
+        self.start_terminal_runtime(ctx, dir, options).await?;
         if let Some(monitor) = self.session_monitor(session) {
             monitor.reset_input().await;
         }
@@ -308,11 +312,12 @@ impl Daemon {
     pub async fn start_terminal_runtime(
         &self,
         ctx: &CancelCtx,
+        dir: &Ready,
         options: SpawnOptions,
     ) -> Result<(), Error> {
         let mut options = with_lifecycle_id(options);
         options.daemon_env = self.run_env(&options.lifecycle_id).await;
-        self.spawn_terminal(ctx, options).await
+        self.spawn_terminal(ctx, dir, options).await
     }
 
     /// Lets reports of the terminal find its session before the store has it.

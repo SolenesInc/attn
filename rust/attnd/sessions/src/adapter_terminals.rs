@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use attn_git::checkout::Ready;
 use attn_harness::Error;
 use attn_rt::{CancelCtx, pausepoint};
 use attn_terminals::ptybackend::SpawnOptions;
@@ -35,13 +36,14 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         owner: &str,
+        dir: &Ready,
         options: SpawnOptions,
     ) -> Result<(), Error> {
         pausepoint::at(ADAPTER_TERMINAL_STARTING).await;
         let terminal = options.id.clone();
         let kept = self.store.machine();
         kept.save_adapter_terminal(&terminal, owner).await?;
-        let started = self.spawn_terminal(ctx, options).await;
+        let started = self.spawn_terminal(ctx, dir, options).await;
         if started.is_err() {
             self.forget_adapter_terminal(&terminal).await;
         }

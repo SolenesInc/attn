@@ -13,6 +13,7 @@ use attn_rt::golang::{filepath, quote};
 use attn_rt::{CancelCtx, files, pausepoint};
 
 use crate::prelude::*;
+use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::garden::continuations::{Continuation, Directory, NoAnswer, Purpose};
 use attnd_base::garden::error::{Error, Result};
 use attnd_base::garden::places::Place;
@@ -154,7 +155,10 @@ impl Daemon {
                     return (Directory::Missing, None);
                 }
                 match self.require_finished_checkout(cwd).await {
-                    Ok(()) => ((&Verdict::local(cwd).await).into(), None),
+                    Ok(()) => {
+                        let cwd = saved_here(cwd, "the execution ran here");
+                        ((&Verdict::local(cwd).await).into(), None)
+                    }
                     Err(err) if err.is_named(UNFINISHED_CHECKOUT) => {
                         (Directory::Unavailable, Some(err.to_string()))
                     }
@@ -463,7 +467,7 @@ impl Daemon {
         if !saved.missing() {
             return Err("the saved worktree location already exists");
         }
-        let looked = repo.to_string();
+        let looked = saved_here(repo, "`here` read its machine").to_string();
         if files::outside(move |fs| fs.metadata(&looked))
             .await
             .is_err()

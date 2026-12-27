@@ -18,6 +18,7 @@ use attn_rt::golang::{parse_rfc3339, rfc3339_nano};
 use attn_store::Worktree;
 
 use crate::prelude::*;
+use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::repositories::error_of;
 use attnd_base::repositories::worktree_surface::normalized;
 use attnd_macros::methods;
@@ -128,7 +129,8 @@ impl MachineWork {
         }
         let mut worked: HashMap<String, AttnWork> = HashMap::new();
         for used in &self.uses {
-            let directory = normalized(&used.directory).await;
+            let used_here = saved_here(&used.directory, "work_on_this_machine lists no other");
+            let directory = normalized(used_here).await;
             for (row, root, ..) in &places {
                 if path_at_or_below(&directory, root) {
                     let seen = worked.entry(row.path.clone()).or_default();
@@ -181,7 +183,8 @@ impl Daemon {
             });
         }
         for session in answer.live_sessions {
-            let directory = normalized(&session.directory).await;
+            let live_here = saved_here(&session.directory, "the home answers for this machine");
+            let directory = normalized(live_here).await;
             if !directory.is_empty() {
                 work.live.push(LiveSession {
                     last_seen: at(&session.last_seen),

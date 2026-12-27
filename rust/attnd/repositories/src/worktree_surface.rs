@@ -22,6 +22,7 @@ use crate::worktree_registry::{WORKTREE_STATE_CHANGED, wire_worktree, worktree_s
 use crate::worktree_removal_preview::own_view;
 use crate::worktree_sweep::{SWEEP_KIND, wire_sweep_entry};
 use attnd_api::repositories::worktree_recovery::{of_client_profile, while_connected};
+use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::repositories::worktree_recovery::WorktreeAccess;
 use attnd_base::repositories::worktree_surface::normalized;
 use attnd_macros::methods;
@@ -251,7 +252,8 @@ impl Daemon {
         let directories = &self.repositories.session_directories;
         let within = |dir: &str| roots.iter().any(|root| path_at_or_below(dir, root));
         for of in uses {
-            if self.is_here(&of.host) && within(&directories.canonical(&of.directory).await) {
+            let directory = saved_here(&of.directory, "is_here read its host");
+            if self.is_here(&of.host) && within(&directories.canonical(directory).await) {
                 owners.add(&of.profile);
             }
         }

@@ -29,6 +29,7 @@ use crate::outcome;
 use crate::prelude::*;
 use crate::worktree_saved::in_git;
 use attnd_api::repositories::worktree_recovery::{of_client_profile, while_connected};
+use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::repositories::worktree_recovery::{WorkedDirectory, WorktreeAccess};
 use attnd_base::repositories::worktree_saved::{REOPEN, SavedReturn};
 use attnd_base::repositories::worktree_surface::normalized;
@@ -63,7 +64,8 @@ impl WorktreeAccess {
             let mut worked = Vec::with_capacity(work.uses.len());
             for used in work.uses {
                 let directories = &d.repositories.session_directories;
-                let directory = directories.canonical(&used.directory).await;
+                let used_here = saved_here(&used.directory, "work_on_this_machine lists no other");
+                let directory = directories.canonical(used_here).await;
                 if !directory.is_empty() {
                     worked.push(WorkedDirectory {
                         profile: used.profile,

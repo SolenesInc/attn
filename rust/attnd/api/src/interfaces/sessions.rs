@@ -57,6 +57,7 @@ pub trait SessionsInterface {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         owner: &str,
+        dir: &Ready,
         options: SpawnOptions,
     ) -> Result<(), Error>;
     async fn adopt_adapter_terminal(&self, owner: &str, terminal: &str);

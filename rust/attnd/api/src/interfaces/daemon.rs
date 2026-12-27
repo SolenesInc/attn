@@ -8,6 +8,7 @@ use attn_foundation::machinename::Machine;
 use attn_foundation::setting::Setting;
 use attn_garden::profiles;
 use attn_garden::profiles::{Desktop, Profile as ProfilesProfile};
+use attn_git::checkout::Ready;
 use attn_harness::Error;
 use attn_harness::harness::RunEndReason;
 use attn_links::bridge;
@@ -121,7 +122,12 @@ pub trait DaemonInterface {
         signal: &str,
     );
     async fn clear_exit_screen_before(&self, session_id: &str, before: SystemTime);
-    async fn spawn_terminal(&self, ctx: &CancelCtx, options: SpawnOptions) -> Result<(), Error>;
+    async fn spawn_terminal(
+        &self,
+        ctx: &CancelCtx,
+        dir: &Ready,
+        options: SpawnOptions,
+    ) -> Result<(), Error>;
     async fn require_launchable_host(&self, ctx: &CancelCtx) -> Result<(), Error>;
     fn is_recovering(&self) -> bool;
     fn terminals_found(&self) -> bool;

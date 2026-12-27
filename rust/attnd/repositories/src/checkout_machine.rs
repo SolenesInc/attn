@@ -17,6 +17,7 @@ use attn_rt::{CancelCtx, CtxError};
 
 use crate::prelude::*;
 use crate::worktree_machine::DELEGATION;
+use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::repositories::error_of;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -67,7 +68,7 @@ impl Daemon {
         ctx: &CancelCtx,
         msg: CheckoutInspectMessage,
     ) -> Result<CheckoutInspection> {
-        if let Ok(cwd) = canonical_checkout_path(&msg.cwd).await
+        if let Ok(cwd) = asked_folder(&msg).await
             && self
                 .repositories
                 .checkouts
@@ -88,7 +89,7 @@ impl Daemon {
         ctx: &CancelCtx,
         msg: CheckoutInspectMessage,
     ) -> Result<CheckoutInspection> {
-        let cwd = canonical_checkout_path(&msg.cwd).await?;
+        let cwd = asked_folder(&msg).await?;
         let local = Verdict::local(&cwd).await;
         if let Some(err) = local.error() {
             return Err(err.clone());
@@ -96,8 +97,8 @@ impl Daemon {
         self.require_finished_checkout(&cwd).await?;
         let mut result = CheckoutInspection {
             cwd,
-            exists: local.inspection().exists,
-            is_directory: local.inspection().is_directory,
+            exists: !local.missing(),
+            is_directory: local.present(),
             ..CheckoutInspection::default()
         };
         if !local.present() {
@@ -203,7 +204,7 @@ impl Daemon {
         if !msg.host.is_empty() {
             return self.route_checkout_inspect(ctx, msg).await;
         }
-        let cwd = canonical_checkout_path(&msg.cwd).await?;
+        let cwd = asked_folder(&msg).await?;
         let key = self.shared_checkout_key(ctx, &cwd).await;
         self.repositories.checkouts.await_restore(ctx, key).await?;
         let local = Verdict::local(&cwd).await;
@@ -297,6 +298,15 @@ impl Daemon {
         let directory = admission.directory(subject, &self.admission_machine(host))?;
         Ok(directory.into())
     }
+}
+
+/// The folder that a request to this machine asks about.
+async fn asked_folder(msg: &CheckoutInspectMessage) -> Result<String> {
+    let path = saved_here(
+        &msg.cwd,
+        "the request came to the machine that it asks about",
+    );
+    canonical_checkout_path(path).await
 }
 
 async fn canonical_checkout_path(path: &str) -> Result<String> {
