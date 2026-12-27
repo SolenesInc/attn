@@ -894,7 +894,7 @@ const Body = (
       ? Middle(h, palette, 'Opening the chat…', true)
       : h.view.style({ flex: 1 })
   }
-  return itemsOf(view, local.opened).length === 0 && !view.older.more
+  return laidOut(view, local.opened, fold).items.length === 0 && !view.older.more
     ? Middle(h, palette, 'No messages yet.', false)
     : Feed(h, shown, local, view, fold, pills, carrying)
 }
@@ -1350,6 +1350,7 @@ export const ChatScreen = Native.component({
       returned: returned > 0,
       pictures: pictured,
     })
+    const goesBack = sends && home.api >= homeGoBackApi && draft.sending === null && draft.goingBack === null
     const shown: Shown = {
       open,
       agent: {
@@ -1370,7 +1371,8 @@ export const ChatScreen = Native.component({
       pictures: local.pictures as PictureStates,
       held: local.held,
       revokes: local.revokes as Readonly<Record<string, Revoke>>,
-      goesBack: sends && home.api >= homeGoBackApi && draft.sending === null && draft.goingBack === null,
+      chooses: goesBack && draft.chosen === null,
+      bringsBack: goesBack,
     }
     return KeyboardAvoidingView(h, {
       view: (avoiding) =>

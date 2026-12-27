@@ -52,7 +52,8 @@ export type Shown = {
   readonly pictures: PictureStates
   readonly held: Readonly<Record<string, ReadonlyArray<HeldRule>>>
   readonly revokes: Readonly<Record<string, Revoke>>
-  readonly goesBack: boolean
+  readonly chooses: boolean
+  readonly bringsBack: boolean
 }
 
 export const fullKey = (rowId: string) => `full/${rowId}`
@@ -216,7 +217,7 @@ const Message = (h: H, shown: Shown, row: ChatUserRow, aside: boolean) => {
       .children(
         Time(h, palette, row.at),
         row.text === '' ? null : CopyButton(h, shown, row.id, row.text),
-        shown.goesBack && row.back && !aside ? GoBackButton(h, palette, row.id, row.back.brings_back) : null,
+        shown.chooses && row.back && !aside ? GoBackButton(h, palette, row.id, row.back.brings_back) : null,
       ),
   )
 }
@@ -774,7 +775,7 @@ const ItemInner = (
         above: previous,
         below: next,
         open: item.open,
-        swaps: shown.goesBack && item.row.brings_back && !item.aside,
+        swaps: shown.bringsBack && item.row.brings_back && !item.aside,
       })
     case 'leaving':
       return LeavingCard(h, palette, shown.open, item.leaving)
