@@ -1,0 +1,1 @@
+A landing from a Mac no longer stops at the test of the landing gate. macOS ends the path of its temp folder with a slash, so the test looked for `T//attn-land-test` while the gate wrote `T/attn-land-test`. The test now drops that slash. The gate itself is unchanged.
