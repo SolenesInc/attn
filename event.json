@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: The SDK sweep test runs options that are only planned, so a pin bump with a new option fails verify",
+  "at": "2026-12-27T05:16:35.381Z",
+  "detail": "- Commit: fd9fda7e63f6d9241c37586d8e95f6618663c5c3\n- Location: rust/attn-claude-sdk/tests/sweep.rs:64-81,410-422\n- Severity: P1\n- Title: left_out() skips only not-ported options, not planned or not-applicable ones\n- Trigger: the weekly SDK parity bump to a release with a new Options field, classified planned; bump --verify runs the sweep, which still executes the case (serde drops the unknown field, or a $fn marker panics at sweep.rs:163).\n- Effect: verify fails and the bump cannot land. The deleted Go test ran only cases whose options were all ported.\n- Fix: skip a case that holds an option not classified ported.\n- Confirmed: reviewer and a fresh subagent by reading; nothing run. Still on origin/main 00da2aa9d9.\n"
+}
