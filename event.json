@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: An outpost's model and connection changes never reach the app, which keeps showing the old ones",
+  "at": "2026-12-27T15:23:36.472Z",
+  "detail": "- Commit: ec23964fbb361cc9ac369fca611d1f8490631085\n- Location: rust/attnd/plugins/src/harness_models.rs:253-288; rust/attnd/sessions/src/agent_machine.rs:500-515; rust/attnd/daemon/src/ws_settings.rs:354-430\n- Severity: P1\n- Title: tell_models_changed skips the machine link, so an outpost's HarnessModelsChanged is dropped\n- Trigger: an app on the home with an outpost running Attnx: a key set, replaced or removed at the home, or on the outpost a catalog refresh, an Attnx update or a refused run.\n- Effect: the app re-reads before the outpost has synced, caches the stale connections and models, and hears nothing when the outpost finishes.\n- Fix: forward the outpost's notice to the home, which broadcasts HarnessModelsChanged to its apps.\n- Confirmed: reviewer and a fresh subagent. Still on origin/main a6e2ce3298.\n"
+}
