@@ -59,8 +59,3 @@ runs:
     - name: Ensure native VT library
       shell: bash
       run: ./scripts/build-libghostty-vt.sh
-
-    - name: Ensure the attn CLI
-      uses: ./.github/actions/cache-attn-cli
-      with:
-        out: ${{ runner.temp }}/attn-cli-out/attn

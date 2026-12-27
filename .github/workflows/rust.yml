@@ -70,6 +70,15 @@ jobs:
             cargo check --locked --all-targets -p "$crate"
           done
 
+      - uses: ./.github/actions/cache-attnd-linked
+        if: runner.os == 'macOS'
+
+      - name: Ensure the attn CLI
+        if: runner.os == 'macOS'
+        uses: ./.github/actions/cache-attn-cli
+        with:
+          out: ${{ runner.temp }}/attn-cli-out/attn
+
       # On Linux the job Drivers runs it.
       - name: The Claude SDK corpus replayed on the Rust port
         if: runner.os == 'macOS'
@@ -100,6 +109,11 @@ jobs:
       - uses: ./.github/actions/take-built-attnd
 
       - uses: ./.github/actions/cache-attnd-linked
+
+      - name: Ensure the attn CLI
+        uses: ./.github/actions/cache-attn-cli
+        with:
+          out: ${{ runner.temp }}/attn-cli-out/attn
 
       - name: The Claude SDK corpus replayed on the Rust port
         run: make test-rust-claude-sdk
@@ -138,6 +152,11 @@ jobs:
       - uses: ./.github/actions/take-built-attnd
 
       - uses: ./.github/actions/cache-attnd-linked
+
+      - name: Ensure the attn CLI
+        uses: ./.github/actions/cache-attn-cli
+        with:
+          out: ${{ runner.temp }}/attn-cli-out/attn
 
       - name: Read bun pin
         id: bun
