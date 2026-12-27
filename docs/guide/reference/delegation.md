@@ -138,12 +138,12 @@ agents take Attn's notification that a message is in their inbox at their next
 step, and the sender's result says so. For other agents, the message still
 waits for the turn to end.
 
-Every message says it comes from another agent, so the recipient never takes it
-as your approval. When you ask an agent to pass on your words, such as
-approving a push to a delegate, it can send them with `--as-user`. The
-recipient then takes them as your own words, as it takes a Quick Capture: a
-working agent takes them as it takes your words, not as mail held for its turn's
-end. `attn agent msg-status` records who sent them.
+Every message starts with the sender's name and says that it is another agent,
+so the recipient does not take it as your approval. When you ask an agent to
+relay a message from you, such as approving a push to a delegate, it can send
+the message with `--as-user`. The message then arrives without the agent's name,
+as if you typed it, and a working agent gets it like a Quick Capture instead of
+as mail held for its turn's end. `attn agent msg-status` records who sent it.
 
 ### Handing work to a fresh agent
 

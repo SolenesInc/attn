@@ -20,6 +20,8 @@ pub const MAX_ANSWER_BYTES: usize = 16 << 10;
 pub struct Sent<'a> {
     pub answers: &'a [AskAnswer],
     pub note: &'a str,
+    /// The name of the MCP client that answers in its own name, or empty for the user's own answer.
+    pub client: &'a str,
     pub files: &'a [Attachment],
     /// The artifacts that the user opened before they answered.
     pub seen: &'a [AskAnswerArtifact],
@@ -41,6 +43,7 @@ pub fn reply(ask: &Ask, sent: Sent, names: &ArtifactNames) -> Result<String, Str
         "ask",
         "answer",
         &[
+            ("client", sent.client),
             ("subject", &quote(&ask.subject)),
             ("ask_id", &ask.id),
             ("entries", &entries.join("\n\n")),
@@ -55,7 +58,11 @@ pub fn reply(ask: &Ask, sent: Sent, names: &ArtifactNames) -> Result<String, Str
 /// Words the user's answer for the bot that asked from its own chat: one line for each question.
 pub fn reply_to_bot(ask: &Ask, sent: Sent, names: &ArtifactNames) -> Result<String, String> {
     let answered = Answered::read(ask, sent, names)?;
-    let lines: Vec<String> = answered.visible.iter().map(Entry::bot_line).collect();
+    let lines: Vec<String> = answered
+        .visible
+        .iter()
+        .map(|entry| entry.bot_line(sent.client))
+        .collect();
     within_limit(render_text(
         "ask",
         "answer-bot",
@@ -168,7 +175,7 @@ impl Entry<'_> {
         render_text("ask", event, &values)
     }
 
-    fn bot_line(&self) -> String {
+    fn bot_line(&self, client: &str) -> String {
         let answer = &self.answer;
         let mut said = answer.picked.clone();
         let words = [&answer.other, &answer.text, &answer.condition];
@@ -181,7 +188,11 @@ impl Entry<'_> {
             said.push(file_lines(&self.files).trim().into());
         }
         let question = plain(&self.question.prompt);
-        let values = [("question", &question[..]), ("answer", &said.join(", "))];
+        let values = [
+            ("client", client),
+            ("question", &question),
+            ("answer", &said.join(", ")),
+        ];
         render_text("ask", "answer-bot-line", &values)
     }
 }

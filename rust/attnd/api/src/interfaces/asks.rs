@@ -14,7 +14,7 @@ use attn_rt::bus::Event;
 use attn_rt::receive::Denied;
 use attn_store::{Ask, DraftError, StoreError, StoredAttachment};
 
-use attnd_base::asks::answering::AnswerError;
+use attnd_base::asks::answering::{AnswerError, Answerer};
 use attnd_base::asks::ask_command_runs::AskCommandOpen;
 use attnd_base::asks::attachments::Places;
 use attnd_base::asks::reading::ShownAsk;
@@ -27,7 +27,7 @@ pub trait AsksInterface {
         self: &Arc<Self>,
         m: &AskAnswerMessage,
         profile: &str,
-        client: Option<&Actor>,
+        client: Option<Answerer<'_>>,
     ) -> Result<(), AnswerError>;
     async fn dismiss_ask(self: &Arc<Self>, id: &str, profile: &str) -> Result<(), HandlerError>;
     async fn cleanup_closed_asks(&self, ids: &[String]);

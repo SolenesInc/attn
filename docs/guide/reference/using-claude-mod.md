@@ -6,7 +6,7 @@ from elsewhere no longer race what you are typing, and Attn no longer waits for
 a quiet moment in the terminal.
 
 Your own words, such as a Quick Capture, an answer to an ask, an annotation or
-words an agent passes on for you with `attn agent msg --as-user`, reach Claude
+a message an agent relays for you with `attn agent msg --as-user`, reach Claude
 as yours, so Claude and its auto mode count an approval in them as
 yours. Attn's own messages, such as the line that says the inbox has unread
 items, reach Claude as sent by the attn plugin. Attn was checked against Claude
@@ -53,7 +53,7 @@ Code 2.1.337.
   and the turn goes on. One that sends with `--interrupt` stops the turn, and
   its message starts the next turn. Neither counts as your Esc. Claude reads a
   steer as from another agent, never from you. It reads an interrupt the same
-  way, unless the agent passed on your words with `--as-user`. If you press Esc
+  way, unless the agent relayed your message with `--as-user`. If you press Esc
   first, the message waits as any other does after an Esc.
 - **You press Esc while Claude works.** Attn holds its own messages for 5
   minutes, so a session you stopped stays stopped while you decide what comes

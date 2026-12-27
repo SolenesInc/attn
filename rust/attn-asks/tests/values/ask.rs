@@ -94,6 +94,7 @@ impl Question {
         Sent {
             answers: self.answers.as_deref().unwrap_or_default(),
             note: &self.note,
+            client: "",
             files: self.files.as_deref().unwrap_or_default(),
             seen: self.seen.as_deref().unwrap_or_default(),
         }

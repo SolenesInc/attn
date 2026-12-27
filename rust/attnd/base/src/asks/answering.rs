@@ -1,8 +1,16 @@
 use std::fmt;
 
 use attn_foundation::command::HandlerError;
+use attn_foundation::who::Actor;
 
 use crate::asks::ASK_GONE;
+
+/// The client that answers an ask, in its own name unless it passes on what the user said.
+#[derive(Clone, Copy)]
+pub struct Answerer<'a> {
+    pub actor: &'a Actor,
+    pub as_user: bool,
+}
 
 /// Why an answer was not taken.
 #[derive(Debug)]

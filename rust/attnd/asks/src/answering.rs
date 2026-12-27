@@ -8,7 +8,7 @@ use attn_asks::ask::{ArtifactNames, Sent};
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::sessionref::short;
-use attn_foundation::who::{Actor, Address};
+use attn_foundation::who::Address;
 use attn_garden::garden::{NOTE_KIND_ANSWER, Note};
 use attn_garden::inbox::{ASK_ANSWER, Item};
 use attn_garden::profiles::Code;
@@ -32,7 +32,7 @@ use uuid::Uuid;
 use crate::attachments::OF_ASK;
 use crate::prelude::*;
 use attnd_base::asks::ASK_GONE;
-use attnd_base::asks::answering::AnswerError;
+use attnd_base::asks::answering::{AnswerError, Answerer};
 use attnd_base::asks::reading::ShownAsk;
 use attnd_base::daemon::facts::ASK_CLOSED;
 use attnd_base::garden::log::LogEntry;
@@ -201,12 +201,12 @@ impl Daemon {
         self.in_order_of(&from, holder, answering).await;
     }
 
-    /// Answers an ask for the user, or for the client that answers in their place.
+    /// Answers an ask for the user, or for a client.
     pub async fn answer_ask(
         self: &Arc<Self>,
         m: &AskAnswerMessage,
         profile: &str,
-        client: Option<&Actor>,
+        client: Option<Answerer<'_>>,
     ) -> Result<(), AnswerError> {
         let id = m.ask_id.trim();
         let submission = m.answer_id.as_deref().unwrap_or_default().trim();
@@ -271,7 +271,7 @@ impl Daemon {
         shown: &ShownAsk,
         m: &AskAnswerMessage,
         to: &Address,
-        client: Option<&Actor>,
+        client: Option<Answerer<'_>>,
     ) -> Result<(), AnswerError> {
         let _held = self.asks.attachments.lock().await;
         let stored = &shown.stored;
@@ -281,9 +281,16 @@ impl Daemon {
         let ids: Vec<&String> = m.attachments.iter().chain(on_answers).flatten().collect();
         let files = self.answer_files(profile, id, &ids).await?;
         let names = self.answer_artifact_names(profile, m).await;
+        let shown_as = match client {
+            Some(client) if !client.as_user => {
+                self.parties_now().await.actor(Some(client.actor)).name
+            }
+            _ => String::new(),
+        };
         let sent = || Sent {
             answers: &m.answers,
             note: m.note.as_deref().unwrap_or_default(),
+            client: &shown_as,
             files: &files,
             seen: m.artifacts_seen.as_deref().unwrap_or_default(),
         };
@@ -320,7 +327,7 @@ impl Daemon {
         let note = Note {
             kind: NOTE_KIND_ANSWER.into(),
             body: text,
-            author: client.cloned(),
+            author: client.map(|client| client.actor.clone()),
             ..Note::default()
         };
         let saved = self

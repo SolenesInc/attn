@@ -918,7 +918,7 @@ func TestAttnsRecordsNameTheExternalClientThatActed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if note := answered.Notes[0]; string(note.Author.Ref) != "client:"+mcpClient.Sender.ID || !strings.Contains(note.Body, "The user answered the ask") {
+	if note := answered.Notes[0]; string(note.Author.Ref) != "client:"+mcpClient.Sender.ID || !strings.Contains(note.Body, "Claude External, the user's agent outside attn, answered the ask") {
 		t.Fatalf("the answer's note is %+v, want it credited to the client that gave it", note)
 	}
 	msgText, msgFailed := ext.script(t, "attn_do", fmt.Sprintf(`return agent_msg({target: %q, text: "hello from external"})`, target))
@@ -937,6 +937,14 @@ func TestAttnsRecordsNameTheExternalClientThatActed(t *testing.T) {
 	}
 	if !strings.Contains(statusText, "client:"+mcpClient.Sender.ID) || !strings.Contains(statusText, "Claude External") {
 		t.Fatalf("agent_msg_status = %s, want client ref and display name", statusText)
+	}
+
+	var batch protocol.AgentInboxBatchResult
+	if err := cli.RunCommand("agent inbox", protocol.SessionID(target), map[string]any{"render": true}, &batch); err != nil {
+		t.Fatal(err)
+	}
+	if text := protocol.Deref(batch.Text); !strings.Contains(text, "from Claude External, the user's agent outside attn: hello from external") || strings.Contains(text, "reply:") {
+		t.Fatalf("the agent reads the client's message as\n%s", text)
 	}
 
 	// Soft-revoke keeps display name resolution intact for historical notes.
@@ -1246,43 +1254,57 @@ func TestClientPairingGuardsAndRevokeAll(t *testing.T) {
 	}
 }
 
-func TestAnExternalClientSpeaksAsTheUser(t *testing.T) {
-	t.Run("a message", func(t *testing.T) {
-		w, _, _, session, run := leadAndWorkingClaude(t)
-		app := w.TrustedApp()
-		setSetting(t, app, "external_mcp_enabled", "true")
-		ext := externalCaller(w, pairMCPClientInApp(t, w, app, app.SelectedProfile(), "Duet").Token)
-		const words = "Yes, deploy it to staging."
-		if text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return agent_msg({target: %q, text: %q, steer: true})`, session, words)); !failed || !strings.Contains(text, "as_user_with_steer") {
-			t.Fatalf("a client's steer gave failed=%t %q, want as_user_with_steer", failed, text)
-		}
-		if text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return agent_msg({target: %q, text: %q})`, session, words)); failed {
-			t.Fatalf("a client's message failed: %s", text)
-		}
-		modEvent(t, run, fakeagent.ModEventHeld, words)
-		run.Reply("Refactored. <!-- attn:state=waiting_input -->")
-		if got := run.Prompted(); got != words || !run.AsUser {
-			t.Fatalf("the agent took %q (as the user: %t), want the client's bare words as the user", got, run.AsUser)
-		}
-	})
-	t.Run("a withdrawn ask", func(t *testing.T) {
+func TestAnExternalClientNamesItselfUnlessItPassesOnTheUsersWords(t *testing.T) {
+	const outsideAgent = "Duet, the user's agent outside attn"
+	pairedWithWorkingClaude := func(t *testing.T) (*world, *client.Client, string, *fakeagent.Run, agentToolsCaller) {
 		w, _, cli, session, run := leadAndWorkingClaude(t)
 		app := w.TrustedApp()
 		setSetting(t, app, "external_mcp_enabled", "true")
 		setSetting(t, app, "asks_enabled", "true")
-		ext := externalCaller(w, pairMCPClientInApp(t, w, app, app.SelectedProfile(), "Duet").Token)
+		return w, cli, session, run, externalCaller(w, pairMCPClientInApp(t, w, app, app.SelectedProfile(), "Duet").Token)
+	}
+	does := func(t *testing.T, ext agentToolsCaller, script string, args ...any) string {
+		t.Helper()
+		text, failed := ext.script(t, "attn_do", fmt.Sprintf(script, args...))
+		if failed {
+			t.Fatalf("%s failed: %s", script, text)
+		}
+		return text
+	}
+
+	t.Run("a message that interrupts", func(t *testing.T) {
+		_, _, session, run, ext := pairedWithWorkingClaude(t)
+		does(t, ext, `return agent_msg({target: %q, text: "Stop the refactor.", interrupt: true})`, session)
+		modEvent(t, run, fakeagent.ModEventHeld, "Stop the refactor.")
+		run.ModAbortLands()
+		if got := run.Prompted(); !strings.Contains(got, "from "+outsideAgent+", "+interruptOrigin+": Stop the refactor.") || strings.Contains(got, "reply:") || run.AsUser {
+			t.Fatalf("the agent took %q (as the user: %t), want the client's message under its name", got, run.AsUser)
+		}
+	})
+	t.Run("a message as the user", func(t *testing.T) {
+		_, _, session, run, ext := pairedWithWorkingClaude(t)
+		const words = "Yes, deploy it to staging."
+		does(t, ext, `return agent_msg({target: %q, text: %q, as_user: true})`, session, words)
+		modEvent(t, run, fakeagent.ModEventHeld, words)
+		run.Reply("Refactored. <!-- attn:state=waiting_input -->")
+		if got := run.Prompted(); got != words || !run.AsUser {
+			t.Fatalf("the agent took %q (as the user: %t), want the bare words as the user", got, run.AsUser)
+		}
+	})
+	t.Run("a withdrawn ask", func(t *testing.T) {
+		w, cli, session, _, ext := pairedWithWorkingClaude(t)
 		asked := askFrom(t, cli, protocol.SessionID(session), "", cacheAsk, "Which cache?", w.Path("shop"))
 		if text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return ask_close({ask: %q})`, asked.ID)); !failed || !strings.Contains(text, "say why you withdraw") {
 			t.Fatalf("withdrawing without a reason gave failed=%t %q, want a refusal", failed, text)
 		}
-		if text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return ask_close({ask: %q, reason: "We dropped the cache."})`, asked.ID)); failed {
-			t.Fatalf("ask_close failed: %s", text)
+		does(t, ext, `return ask_close({ask: %q, reason: "We dropped the cache."})`, asked.ID)
+		var batch protocol.AgentInboxBatchResult
+		if err := cli.RunCommand("agent inbox", protocol.SessionID(session), map[string]any{"render": true}, &batch); err != nil {
+			t.Fatal(err)
 		}
-		want := fmt.Sprintf("I withdrew the ask %s (\"Which cache?\"), so no answer will come. Why: We dropped the cache.", asked.ID)
-		modEvent(t, run, fakeagent.ModEventHeld, want)
-		run.Reply("Refactored. <!-- attn:state=waiting_input -->")
-		if got := run.Prompted(); got != want || !run.AsUser {
-			t.Fatalf("the asker took %q (as the user: %t), want %q as the user", got, run.AsUser, want)
+		want := fmt.Sprintf("Duet withdrew the ask %s (\"Which cache?\") from the user, so no answer will come. Why: We dropped the cache.", asked.ID)
+		if text := protocol.Deref(batch.Text); !strings.Contains(text, "from "+outsideAgent+": "+want) {
+			t.Fatalf("the asker reads\n%s\nwant %q under the client's name", text, want)
 		}
 	})
 	t.Run("an authorization", func(t *testing.T) {
@@ -1293,39 +1315,37 @@ func TestAnExternalClientSpeaksAsTheUser(t *testing.T) {
 		repo := newRepo(t, "shop")
 		w.SetCodexFolderTrust(repo, "trusted")
 		ext := externalCaller(w, pairMCPClientInApp(t, w, app, app.SelectedProfile(), "Duet").Token)
-		text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return delegate({brief: "Add a discount field", cwd: %q, agent: "codex", model: "default", branch: "main", reuse_checkout: true, authorization: "You may land on main."})`, repo))
-		if failed {
-			t.Fatalf("delegate with an authorization failed: %s", text)
-		}
-		said, _ := scriptAnswer(t, text)
+		said, _ := scriptAnswer(t, does(t, ext, `return delegate({brief: "Add a discount field", cwd: %q, agent: "codex", model: "default", branch: "main", reuse_checkout: true, authorization: "You may land on main."})`, repo))
 		var started protocol.DelegateResult
 		if err := json.Unmarshal([]byte(said), &started); err != nil {
 			t.Fatalf("decode delegate: %v (%s)", err, said)
 		}
-		prompt := w.Launched(string(started.SessionID)).Prompted()
-		if !strings.Contains(prompt, "You may land on main.") || strings.Contains(prompt, "Duet") {
-			t.Fatalf("the delegated agent was told:\n%s\nwant the authorization as the user's, without the client's name", prompt)
+		if prompt := w.Launched(string(started.SessionID)).Prompted(); !strings.Contains(prompt, "set by Duet: You may land on main.") {
+			t.Fatalf("the delegated agent was told:\n%s\nwant the authorization and who set it", prompt)
 		}
 	})
-	t.Run("a bot's chat", func(t *testing.T) {
-		r := newRoutineWorld(t)
-		w, app, cli, ledger := r.world, r.app, r.cli, r.bot
-		setSetting(t, app, "external_mcp_enabled", "true")
-		setSetting(t, app, "asks_enabled", "true")
-		ext := externalCaller(w, pairMCPClientInApp(t, w, w.TrustedApp(), app.SelectedProfile(), "Duet").Token)
-		if text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return session_rename({target: %q, name: "Mail desk"})`, ledger.SessionID)); failed {
-			t.Errorf("renaming a bot's chat failed: %s", text)
-		}
-		asked := askFrom(t, cli, ledger.SessionID, "", firstJobAsk, "What first?", w.Path("shop"))
-		mark := len(app.Log())
-		if text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return ask_answer({ask: %q, answers: [{key: "q1", picked: ["Find renewals"]}]})`, asked.ID)); failed {
-			t.Fatalf("ask_answer failed: %s", text)
-		}
-		task := w.HeadlessTask()
-		task.Answer("On it.")
-		turnEnded(app, string(ledger.SessionID), mark)
-		if want := "The user answered \"What first?\": Find renewals"; !strings.HasSuffix(task.Prompt, want) || strings.Contains(task.Prompt, "Duet") {
-			t.Errorf("the bot was given %q, want it to end with %q and not name the client", task.Prompt, want)
+	t.Run("an answer in a bot's chat", func(t *testing.T) {
+		for name, tc := range map[string]struct{ asUser, answerer string }{
+			"in its own name": {"false", outsideAgent + ","},
+			"as the user":     {"true", "The user"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				r := newRoutineWorld(t)
+				w, app, cli, ledger := r.world, r.app, r.cli, r.bot
+				setSetting(t, app, "external_mcp_enabled", "true")
+				setSetting(t, app, "asks_enabled", "true")
+				ext := externalCaller(w, pairMCPClientInApp(t, w, w.TrustedApp(), app.SelectedProfile(), "Duet").Token)
+				does(t, ext, `return session_rename({target: %q, name: "Mail desk"})`, ledger.SessionID)
+				asked := askFrom(t, cli, ledger.SessionID, "", firstJobAsk, "What first?", w.Path("shop"))
+				mark := len(app.Log())
+				does(t, ext, `return ask_answer({ask: %q, answers: [{key: "q1", picked: ["Find renewals"]}], as_user: %s})`, asked.ID, tc.asUser)
+				task := w.HeadlessTask()
+				task.Answer("On it.")
+				turnEnded(app, string(ledger.SessionID), mark)
+				if want := tc.answerer + " answered \"What first?\": Find renewals"; !strings.HasSuffix(task.Prompt, want) {
+					t.Errorf("the bot was given %q, want it to end with %q", task.Prompt, want)
+				}
+			})
 		}
 	})
 }

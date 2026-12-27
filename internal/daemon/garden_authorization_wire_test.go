@@ -10,7 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-const authorizationTyped = "authorization for seed"
+const authorizationTyped = " for seed s-"
 
 func TestADispatchersAuthorizationChangeIsTypedIntoTheTenderOnceItCanTakeInput(t *testing.T) {
 	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
@@ -54,7 +54,7 @@ func TestADispatchersAuthorizationChangeIsTypedIntoTheTenderOnceItCanTakeInput(t
 			t.Fatal(err)
 		}
 		w.advance(0)
-		want := `The user changed the authorization for seed ` + seed + ` "Search endpoint", set by dispatcher:
+		want := `Updated authorization from the user for seed ` + seed + ` "Search endpoint", set by dispatcher:
 "Ask me before landing."
 It replaces: "You may land on main."
 Take the task as far as the authorization reaches. A step it allows is one the user wants taken without being asked again, even where the project's guidance stops earlier. Ask the user before a step that neither the authorization nor the project's guidance allows.
@@ -114,7 +114,7 @@ If this applies to work you delegated, update those seeds with ` + "`attn_do({sc
 		if a := cleared.Seed.Authorization; !cleared.Changed || a == nil || a.Text != "" || a.Update == nil || a.Update.TypedAt == nil {
 			t.Fatalf("clearing returned %+v; want the words gone and the cleared form typed", cleared)
 		}
-		wantCleared := `The user removed the authorization for seed ` + seed + ` "Search endpoint", set by dispatcher. These words no longer apply: "The user said I may push this branch."
+		wantCleared := `The user's authorization for seed ` + seed + ` "Search endpoint" was removed by dispatcher. This authorization no longer applies: "The user said I may push this branch."
 The project's guidance is now the whole boundary of what you may do without asking.
 If this applies to work you delegated, update those seeds with ` + "`attn_do({script: 'seed_authorization({seed: \"<seed>\", words: \"<instructions>\"})'})`."
 		w.advance(time.Hour)
@@ -171,7 +171,7 @@ func TestTheUserChangesATendedSeedsAuthorizationFromTheApp(t *testing.T) {
 			}
 			return false
 		})
-		want := `The user changed the authorization for seed ` + seed + ` "Search endpoint":
+		want := `Updated authorization from the user for seed ` + seed + ` "Search endpoint":
 "You may land on main."
 Take the task as far as the authorization reaches. A step it allows is one the user wants taken without being asked again, even where the project's guidance stops earlier. Ask the user before a step that neither the authorization nor the project's guidance allows.
 If this applies to work you delegated, update those seeds with ` + "`attn_do({script: 'seed_authorization({seed: \"<seed>\", words: \"<instructions>\"})'})`."
@@ -189,7 +189,7 @@ If this applies to work you delegated, update those seeds with ` + "`attn_do({sc
 			t.Fatalf("after the clear the seed holds authorization %+v; want no words, cleared by the user, with the removal sent to %s", a, delegated.SessionID)
 		}
 		w.advance(0)
-		wantCleared := `The user removed the authorization for seed ` + seed + ` "Search endpoint". These words no longer apply: "You may land on main."
+		wantCleared := `The user's authorization for seed ` + seed + ` "Search endpoint" was removed. This authorization no longer applies: "You may land on main."
 The project's guidance is now the whole boundary of what you may do without asking.
 If this applies to work you delegated, update those seeds with ` + "`attn_do({script: 'seed_authorization({seed: \"<seed>\", words: \"<instructions>\"})'})`."
 		if typed := typedAuthorizations(tender); len(typed) != 2 || typed[1] != wantCleared {
@@ -280,7 +280,7 @@ func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t 
 			return []string{message.Text}
 		}
 		judge(t, typed(1, "Ask before releasing.", "Ask before releasing."), false, "set")
-		judge(t, typed(2, "", "removed the authorization"), false, "cleared")
+		judge(t, typed(2, "", "was removed"), false, "cleared")
 	})
 	t.Run("a member the change starts", func(t *testing.T) {
 		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {

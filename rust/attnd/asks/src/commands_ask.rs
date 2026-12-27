@@ -20,7 +20,7 @@ use serde::Serialize;
 
 use crate::prelude::*;
 use attnd_base::asks::ASK_GONE;
-use attnd_base::asks::answering::AnswerError;
+use attnd_base::asks::answering::{AnswerError, Answerer};
 use attnd_base::asks::reading::some_text;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -214,7 +214,13 @@ impl Daemon {
             ..AskAnswerMessage::new()
         };
         let by = Actor::client(&client.id[..]);
-        let answered = self.answer_ask(&message, &caller.profile, Some(&by)).await;
+        let answerer = Answerer {
+            actor: &by,
+            as_user: args.as_user,
+        };
+        let answered = self
+            .answer_ask(&message, &caller.profile, Some(answerer))
+            .await;
         match answered {
             Ok(()) => Then::answer(&AskAnswerCommandResult { id: id.into() }),
             Err(AnswerError::Gone) => Err(refuse("ask_not_open", ASK_GONE).into()),

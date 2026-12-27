@@ -49,14 +49,19 @@ func askRecipient() Recipient {
 	}
 	botQuestion := text("question", "The question as the bot asked it, on one line.")
 	botAnswer := text("answer", "What the user picked, wrote and attached for the question, joined by the adapter.")
+	client := text("client", "Name of the MCP client that answered in its own name; absent when the answer is the user's.")
+	answerer := Bind("answerer", Choose(Present(client), fragment("answer-from-client", client), fragment("answer-from-user")))
 	botLine := Choose(Present(botAnswer),
-		fragment("answer-bot", botQuestion, botAnswer),
-		fragment("answer-bot-unanswered", botQuestion))
+		Use("ask.answer-bot", "content/ask/answer-bot.md", answerer, Bind("question", Input(botQuestion)), Bind("answer", Input(botAnswer))),
+		Use("ask.answer-bot-unanswered", "content/ask/answer-bot-unanswered.md", answerer, Bind("question", Input(botQuestion))))
 	botLines := ProducedBy(text("lines", "Each question's line in order, joined by the adapter."), "ask/answer-bot-line")
 	botReply := Compose(When(Present(botLines), Input(botLines)), rest())
+	answeredAsk := text("ask_id", "Ask ID.")
 	reply := Use("ask.answer", "content/ask/answer.md",
+		Bind("closing", Choose(Present(client), fragment("answer-closing-client", client, answeredAsk), fragment("answer-closing-user", answeredAsk))),
+		answerer,
 		Bind("subject", Input(text("subject", "Quoted ask subject."))),
-		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
+		Bind("ask_id", Input(answeredAsk)),
 		Bind("body", Compose(
 			When(Present(entries), Input(entries)),
 			rest())))

@@ -41,14 +41,15 @@ func instructionsNoteEvent() Event {
 }
 
 var (
-	waitUntil    = TextField("until", "The RFC3339 time the user picked.")
-	peerReplyTo  = TextField("reply_to", "Reply target.")
-	peerReplyCLI = template("session.peer-reply", "content/session/peer-reply.md", peerReplyTo)
-	peerReply    = toolsOr(template("session.peer-reply-tools", "content/session/peer-reply-tools.md", peerReplyTo), peerReplyCLI)
+	waitUntil      = TextField("until", "The RFC3339 time the user picked.")
+	peerReplyTo    = TextField("reply_to", "Reply target; absent when the sender is an MCP client, which takes no mail.")
+	peerReplyCLI   = When(Present(peerReplyTo), template("session.peer-reply", "content/session/peer-reply.md", peerReplyTo))
+	peerReply      = When(Present(peerReplyTo), toolsOr(template("session.peer-reply-tools", "content/session/peer-reply-tools.md", peerReplyTo), template("session.peer-reply", "content/session/peer-reply.md", peerReplyTo)))
+	peerSenderKind = Choose(Present(peerReplyTo), Use("session.peer-sender-agent", "content/session/peer-sender-agent.md"), Use("session.peer-sender-client", "content/session/peer-sender-client.md"))
 )
 
 func peerMessage(id, source string, reply Node) Node {
-	return Use(id, source, Bind("origin", Input(TextField("origin", "Sender identity."))), Bind("message", Input(TextField("message", "Literal peer message."))), Bind("reply", reply))
+	return Use(id, source, Bind("origin", Input(TextField("origin", "Sender identity."))), Bind("message", Input(TextField("message", "Literal peer message."))), Bind("sender_kind", peerSenderKind), Bind("reply", reply))
 }
 
 func tenderResume(id, source string) Node {
