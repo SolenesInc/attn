@@ -10555,6 +10555,178 @@
           }
         },
         {
+          "id": "worker-question",
+          "delivery": "user_message",
+          "description": "A worker's question, handed to its bot in the bot's chat as attn's note before the user sees it.",
+          "body": {
+            "kind": "text",
+            "id": "ask.worker-question",
+            "source": "content/ask/worker-question.md",
+            "bindings": [
+              {
+                "name": "worker",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "worker",
+                    "kind": "text",
+                    "description": "The name of the worker that asked."
+                  },
+                  "quote": true
+                }
+              },
+              {
+                "name": "ask_id",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "ask_id",
+                    "kind": "text",
+                    "description": "Ask ID."
+                  }
+                }
+              },
+              {
+                "name": "question",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "question",
+                    "kind": "text",
+                    "description": "What the ask says and asks, with a line for each choice, joined by the adapter."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "worker-answer",
+          "delivery": "user_message",
+          "description": "The user's answer to a worker's question that reached the user, handed to the worker's bot as attn's note. The worker gets the answer itself.",
+          "body": {
+            "kind": "text",
+            "id": "ask.worker-answer",
+            "source": "content/ask/worker-answer.md",
+            "bindings": [
+              {
+                "name": "worker",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "worker",
+                    "kind": "text",
+                    "description": "The name of the worker that asked."
+                  },
+                  "quote": true
+                }
+              },
+              {
+                "name": "ask_id",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "ask_id",
+                    "kind": "text",
+                    "description": "Ask ID."
+                  }
+                }
+              },
+              {
+                "name": "answer",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "answer",
+                    "kind": "text",
+                    "description": "The user's answer, one line for each question.",
+                    "from": "ask/answer-bot"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "answer-from-bot",
+          "delivery": "inbox_content",
+          "description": "A bot's answer for the user to a question of its worker, typed into the worker's conversation.",
+          "body": {
+            "kind": "text",
+            "id": "ask.answer-from-bot",
+            "source": "content/ask/answer-from-bot.md",
+            "bindings": [
+              {
+                "name": "bot",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "bot",
+                    "kind": "text",
+                    "description": "The name of the bot that answered."
+                  }
+                }
+              },
+              {
+                "name": "subject",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "subject",
+                    "kind": "text",
+                    "description": "Quoted ask subject."
+                  }
+                }
+              },
+              {
+                "name": "ask_id",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "ask_id",
+                    "kind": "text",
+                    "description": "Ask ID."
+                  }
+                }
+              },
+              {
+                "name": "answer",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "answer",
+                    "kind": "text",
+                    "description": "The bot's answer, as it wrote it."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "answered-by-bot",
+          "delivery": "message_fragment",
+          "description": "That a bot answered its worker's ask for the user: the first line of the answer that attn ask show prints.",
+          "body": {
+            "kind": "text",
+            "id": "ask.answered-by-bot",
+            "source": "content/ask/answered-by-bot.md",
+            "bindings": [
+              {
+                "name": "bot",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "bot",
+                    "kind": "text",
+                    "description": "The name of the bot that answered."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
           "id": "follow-up",
           "delivery": "inbox_content",
           "description": "The user's follow-up on an ask they already answered or dismissed, typed into the conversation of whoever holds the ask now, as the answer was. A seed also keeps it as a note.",
@@ -13501,5 +13673,5 @@
       ]
     }
   ],
-  "definitions_hash": "100b0d4884f8450f05c181b57f1f083217ffb7b41de1cdd20fc2bf8eff8361cf"
+  "definitions_hash": "0782ceede6af0c275c2f51e838daae0a6cfe2639b50995e8861149859d44390a"
 }

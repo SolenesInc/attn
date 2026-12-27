@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "ask-worker-question",
+  "description": "A worker's question as its bot gets it.",
+  "recipient": "ask",
+  "event": "worker-question",
+  "values": {
+    "ask_id": "a-7k3f9m",
+    "worker": "Packing list",
+    "question": "Should the packing list use British or American spelling?\n- British\n- American"
+  }
+}

@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "3a9285bf32fd";
+pub const PROTOCOL_VERSION: &str = "a33f60fb2a35";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -1379,6 +1379,12 @@ pub struct AskPart {
 
 read_object!(AskPart requires [] reads [0 "amended_at" amended_at plain, 1 "markdown" markdown plain, 2 "question" question plain]);
 #[derive(Debug, Clone, Default, Serialize)]
+pub struct AskPassResult {
+    pub id: String,
+}
+
+read_object!(AskPassResult requires [0] reads [0 "id" id required]);
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct AskPictureAddress {
     pub ask_id: String,
     pub path: String,
@@ -1455,9 +1461,11 @@ pub struct AskReply {
     pub dismissed: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
-read_object!(AskReply requires [0, 2] reads [0 "answered_at" answered_at required, 1 "answered_by" answered_by plain, 2 "answers" answers many, 3 "attachments" attachments many_or_none, 4 "dismissed" dismissed plain, 5 "note" note plain]);
+read_object!(AskReply requires [0, 2] reads [0 "answered_at" answered_at required, 1 "answered_by" answered_by plain, 2 "answers" answers many, 3 "attachments" attachments many_or_none, 4 "dismissed" dismissed plain, 5 "note" note plain, 6 "reason" reason plain]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AskSeedMention {
     pub seed_id: String,

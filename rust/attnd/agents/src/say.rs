@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use attn_foundation::command::{Caller, HandlerError, SayArgs, Then, no_command, usage};
+use attn_foundation::command::{Caller, HandlerError, SayToolArgs, Then, no_command, usage};
 use attn_harness::chatlog::has_words;
 use attn_protocol::SayResult;
 use attn_rt::CancelCtx;
@@ -26,7 +26,7 @@ impl Daemon {
         self: Arc<Self>,
         ctx: CancelCtx,
         caller: Caller,
-        args: SayArgs,
+        args: SayToolArgs,
     ) -> Result<Then, HandlerError> {
         if caller.launch_tool(SAY).is_none() {
             return Err(no_command(SAY).into());

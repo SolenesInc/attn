@@ -176,6 +176,8 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"ask show":                {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"ask amend":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"ask answer":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"ask_not_open": "The ask was already answered or closed; list open asks with ask_list."}},
+		"ask_answer":              {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"ask_not_open": "The ask was already answered or closed."}},
+		"ask_pass":                {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"ask_not_open": "The ask was already answered or closed."}},
 		"ask close":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"automation apply":        {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"desktop_name_needs_desktop": "Pass {launch_desktop} own or an empty slot with {desktop_name}.", "validation": "Fix the definition; {attn automation validate --file <file>} checks it without saving.", "revision_conflict": "Read the automation again with {attn automation show <id>} and apply your change to it.", "deleted_elsewhere": "Remove the id from the definition to create it again.", "id_mismatch": "Remove the id from the definition to create a new automation."}},
 		"automation validate":     {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -497,6 +499,16 @@ type AskAnswerArgs struct {
 	Note    string          `json:"note,omitempty"`
 	ToChief bool            `json:"to_chief,omitempty"`
 	AsUser  bool            `json:"as_user,omitempty"`
+}
+
+type AskAnswerToolArgs struct {
+	Ask    string `json:"ask,omitempty"`
+	Answer string `json:"answer,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+type AskPassToolArgs struct {
+	Ask string `json:"ask,omitempty"`
 }
 
 type AskCloseArgs struct {
@@ -1198,7 +1210,7 @@ type RoutineReportArgs struct {
 	Report string `json:"report,omitempty"`
 }
 
-type SayArgs struct {
+type SayToolArgs struct {
 	Markdown string `json:"markdown,omitempty"`
 }
 

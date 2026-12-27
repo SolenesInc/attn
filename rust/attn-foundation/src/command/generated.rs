@@ -170,6 +170,8 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "ask close", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[] },
     Spec { name: "ask list", needs_session: false, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[] },
     Spec { name: "ask show", needs_session: false, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[] },
+    Spec { name: "ask_answer", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("ask_not_open", "The ask was already answered or closed.")] },
+    Spec { name: "ask_pass", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("ask_not_open", "The ask was already answered or closed.")] },
     Spec { name: "automation apply", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("desktop_name_needs_desktop", "Pass {launch_desktop} own or an empty slot with {desktop_name}."), ("validation", "Fix the definition; {attn automation validate --file <file>} checks it without saving."), ("revision_conflict", "Read the automation again with {attn automation show <id>} and apply your change to it."), ("deleted_elsewhere", "Remove the id from the definition to create it again."), ("id_mismatch", "Remove the id from the definition to create a new automation.")] },
     Spec { name: "automation cleanup", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "automation delete", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[] },
@@ -566,6 +568,24 @@ pub struct AskListArgs {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AskShowArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub ask: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AskAnswerToolArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub ask: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub answer: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AskPassToolArgs {
     #[serde(deserialize_with = "zero_if_null")]
     pub ask: String,
 }
@@ -1787,7 +1807,7 @@ pub struct RoutineShowArgs {
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct SayArgs {
+pub struct SayToolArgs {
     #[serde(deserialize_with = "zero_if_null")]
     pub markdown: String,
 }

@@ -226,14 +226,14 @@ pub fn outcome(ask: &Ask) -> Result<String, String> {
         return Ok(dismissed(ask));
     }
     let answer = answered(ask)?;
-    let client = reply.and_then(|reply| reply.answered_by.as_deref());
-    Ok(match client {
-        Some(client) => {
-            let by = render_text("ask", "answered-by", &[("client", client)]);
-            format!("{by}\n\n{answer}")
-        }
-        None => answer,
-    })
+    let Some(by) = reply.and_then(|reply| reply.answered_by.as_deref()) else {
+        return Ok(answer);
+    };
+    let by = match reply.and_then(|reply| reply.reason.as_deref()) {
+        Some(_) => render_text("ask", "answered-by-bot", &[("bot", by)]),
+        None => render_text("ask", "answered-by", &[("client", by)]),
+    };
+    Ok(format!("{by}\n\n{answer}"))
 }
 
 /// The questions with their answers, in markdown. Empty without a reply.

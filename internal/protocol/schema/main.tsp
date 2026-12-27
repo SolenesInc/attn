@@ -6983,8 +6983,9 @@ model AskThread {
 // questions, in the order sent; each file question's answer names its own.
 // dismissed: the user cleared an ask without questions and sent nothing, so
 // answers is empty, note and attachments are absent, and no agent was told.
-// answered_by: the MCP client that answered in its own name; absent when the
-// answer is the user's.
+// answered_by: the MCP client that answered in its own name, or the bot that
+// answered its worker; absent when the answer is the user's. reason: why the
+// bot answered so.
 model AskReply {
   answers: AskAnswer[];
   note?: string;
@@ -6992,7 +6993,6 @@ model AskReply {
   dismissed?: boolean;
   answered_at: string;
   answered_by?: string;
-  // Why the bot answered so, when a bot answered its worker for the user.
   reason?: string;
 }
 
@@ -7225,6 +7225,11 @@ model AskCloseResult {
 
 // The ask answered through `ask answer`.
 model AskAnswerCommandResult {
+  id: string;
+}
+
+// The worker's question that its bot brought to the user.
+model AskPassResult {
   id: string;
 }
 

@@ -9,6 +9,7 @@ mod images;
 mod links;
 mod plain;
 mod references;
+mod worker;
 
 use std::collections::HashMap;
 use std::time::SystemTime;
@@ -31,6 +32,7 @@ pub use images::{image_paths, image_type, resolve_image, shown_images};
 pub use links::link_targets;
 pub use plain::{plain, plain_paragraphs};
 pub use references::{Place, references};
+pub use worker::{answer_from_bot, question_to_bot, users_answer_to_bot};
 
 pub const MAX_QUESTIONS: usize = 12;
 const MAX_SUBJECT_RUNES: usize = 120;

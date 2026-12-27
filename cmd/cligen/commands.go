@@ -29,6 +29,14 @@ func goName(words ...string) string {
 	return out.String()
 }
 
+// argsSuffix keeps a tool that only bots have, such as ask_answer, apart from the command ask answer.
+func argsSuffix(cmd catalog.Command) string {
+	if cmd.BotsOnly {
+		return "ToolArgs"
+	}
+	return "Args"
+}
+
 type valueKind int
 
 const (
@@ -136,7 +144,7 @@ func writeCommandTables(c *catalog.Catalog, cliRoot, goRoot string) error {
 		if !cmd.ThroughLayer() {
 			continue
 		}
-		fmt.Fprintf(&args, "\ntype %sArgs struct {\n", goName(cmd.Name))
+		fmt.Fprintf(&args, "\ntype %s struct {\n", goName(cmd.Name)+argsSuffix(cmd))
 		for _, a := range cmd.Args {
 			fmt.Fprintf(&args, "\t%s %s `json:\"%s,omitempty\"`\n", goName(a.Name), g.goArgType(a), a.Name)
 		}

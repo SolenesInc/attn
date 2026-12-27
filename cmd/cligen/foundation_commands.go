@@ -41,7 +41,7 @@ func writeFoundationCommandLayer(c *catalog.Catalog, source string) error {
 	}
 	out.WriteString("];\n")
 	for _, cmd := range layer {
-		fmt.Fprintf(&out, "\n#[derive(Clone, Debug, Default, Deserialize)]\n#[serde(default, deny_unknown_fields)]\npub struct %sArgs {\n", rustTypeName(cmd.Name))
+		fmt.Fprintf(&out, "\n#[derive(Clone, Debug, Default, Deserialize)]\n#[serde(default, deny_unknown_fields)]\npub struct %s {\n", rustTypeName(cmd.Name)+argsSuffix(cmd))
 		for _, a := range cmd.Args {
 			kind := g.rustArgType(a)
 			switch {

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "ask-answer-from-bot",
+  "description": "A bot's answer, as its worker gets it.",
+  "recipient": "ask",
+  "event": "answer-from-bot",
+  "values": {
+    "bot": "Iris",
+    "subject": "\"Spelling in the packing list\"",
+    "ask_id": "a-7k3f9m",
+    "answer": "British"
+  }
+}

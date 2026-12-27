@@ -117,6 +117,19 @@ func askRecipient() Recipient {
 		Bind("subject", Input(text("subject", "Quoted ask subject."))),
 		Bind("ask_id", Input(text("ask_id", "Ask ID."))))
 	answeredBy := Use("ask.answered-by", "content/ask/answered-by.md", Bind("client", Input(client)))
+	worker := Bind("worker", Quoted(text("worker", "The name of the worker that asked.")))
+	workerQuestion := Use("ask.worker-question", "content/ask/worker-question.md", worker,
+		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
+		Bind("question", Input(text("question", "What the ask says and asks, with a line for each choice, joined by the adapter."))))
+	workerAnswer := Use("ask.worker-answer", "content/ask/worker-answer.md", worker,
+		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
+		Bind("answer", Input(ProducedBy(text("answer", "The user's answer, one line for each question."), "ask/answer-bot"))))
+	bot := Bind("bot", Input(text("bot", "The name of the bot that answered.")))
+	answerFromBot := Use("ask.answer-from-bot", "content/ask/answer-from-bot.md", bot,
+		Bind("subject", Input(text("subject", "Quoted ask subject."))),
+		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
+		Bind("answer", Input(text("answer", "The bot's answer, as it wrote it."))))
+	answeredByBot := Use("ask.answered-by-bot", "content/ask/answered-by-bot.md", bot)
 	answered := text("answer", "The answer or follow-up as the ask's own addressee would have read it.")
 	seedID := text("seed_id", "The seed the ask is about.")
 	toChief := Use("ask.to-chief", "content/ask/to-chief.md",
@@ -137,6 +150,10 @@ func askRecipient() Recipient {
 		On("answer-bot-line", "message_fragment", "One question of a bot's own ask and the user's answer to it.", botLine),
 		On("dismissed", "message_fragment", "That the user dismissed an ask without questions. It is a note on the ask's seed, and what attn ask show says of the ask afterward. No agent is woken with it.", dismissed),
 		On("answered-by", "message_fragment", "Who answered an ask when an MCP client did, in its own name: the first line of the answer that attn ask show prints.", answeredBy),
+		On("worker-question", "user_message", "A worker's question, handed to its bot in the bot's chat as attn's note before the user sees it.", workerQuestion),
+		On("worker-answer", "user_message", "The user's answer to a worker's question that reached the user, handed to the worker's bot as attn's note. The worker gets the answer itself.", workerAnswer),
+		On("answer-from-bot", "inbox_content", "A bot's answer for the user to a question of its worker, typed into the worker's conversation.", answerFromBot),
+		On("answered-by-bot", "message_fragment", "That a bot answered its worker's ask for the user: the first line of the answer that attn ask show prints.", answeredByBot),
 		On("follow-up", "inbox_content", "The user's follow-up on an ask they already answered or dismissed, typed into the conversation of whoever holds the ask now, as the answer was. A seed also keeps it as a note.", followUp),
 		On("follow-up-bot", "inbox_content", "The user's follow-up on an answered ask that a bot opened from its own chat, which reaches the bot as the user's message in that chat.", followUpBot),
 		On("entry", "message_fragment", "One question and the user's answer to it.", entry),

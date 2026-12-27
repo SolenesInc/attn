@@ -1217,6 +1217,11 @@ type AskPart struct {
 	Question *AskQuestion `json:"question,omitempty,omitzero"`
 }
 
+type AskPassResult struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+}
+
 type AskPictureAddress struct {
 	// AskID corresponds to the JSON schema field "ask_id".
 	AskID string `json:"ask_id"`
@@ -1313,6 +1318,9 @@ type AskReply struct {
 
 	// Note corresponds to the JSON schema field "note".
 	Note *string `json:"note,omitempty,omitzero"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
 }
 
 type AskSeedMention struct {
