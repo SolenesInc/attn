@@ -733,11 +733,10 @@ func TestNewsACrewMemberLeftUnreadBeforeItsWaitStillReachesItAfterItsHandoff(t *
 
 func TestAClosedTenderHoldsOnlyItsWaitingSeed(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
-	cli := w.Client()
+	app, cli := w.App(), w.Client()
 	registerSessions(t, w, cli, "sender")
 	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "api")
-	tenderRun := w.Launched(string(delegated.SessionID))
-	tenderRun.Prompted()
+	w.Launched(string(delegated.SessionID)).Prompted()
 	seed, tender := delegated.SeedID, string(delegated.SessionID)
 	planted, err := cli.SeedPlant(delegated.SessionID, "Follow-up the tender also tends", "", "", "")
 	if err != nil {
@@ -745,7 +744,13 @@ func TestAClosedTenderHoldsOnlyItsWaitingSeed(t *testing.T) {
 	}
 	other := planted.ID
 	lifeMove(t, cli, tender, other, "tend", "", "")
-	waitingAndClosed(t, w, cli, delegated, tenderRun)
+	if _, err := waitAs(t, cli, delegated, false); err != nil {
+		t.Fatalf("seed wait --stay on %s: %v", seed, err)
+	}
+	if closed := closeFromApp(app, tender); !closed.Accepted {
+		t.Fatalf("the user closes the tender: %+v", closed)
+	}
+	awaitClosed(app, tender)
 
 	ready, err := cli.SeedReady("sender", "", true)
 	if err != nil {
