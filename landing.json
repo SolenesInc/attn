@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "7de37ebacb717ba06afd7c71697bf3e6d2cf2b71",
+  "head": "9cc0c97fdad5e5c950d655268c7dd862a199e8d4",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 905.607,
+    "ranOn": "a70fec0a350dd2644350e39923136104a21056e0"
+  },
+  "noMediaReason": "No screen, key or command changes; the migration trial is on the seed",
+  "recordings": []
+}
