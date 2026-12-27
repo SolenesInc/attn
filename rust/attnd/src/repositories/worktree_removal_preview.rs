@@ -20,17 +20,17 @@ use attn_rt::golang::rfc3339;
 use attn_rt::receive::{Beside, From, Recovery, Rules, Scope, SocketCaller, within_profile};
 use attn_rt::socket::Conn;
 use attn_rt::{CancelCtx, files, pausepoint};
+use attn_store::worktree_removal_policy::{
+    LOW_SPACE, RECENT_USE_FLOOR, RemovalCandidate, RemovalDecision, WorktreeHold, idle_days,
+    may_go, plan_worktree_removals, space_gb,
+};
+use attn_store::worktree_verdict::{held_for_contents, kept_for_contents, kept_verdict};
 use attn_store::*;
 use tokio::sync::mpsc;
 
 use super::worktree_recovery::WorktreeAccess;
-use super::worktree_removal_policy::{
-    LOW_SPACE, RECENT_USE_FLOOR, RemovalCandidate, RemovalDecision, WorktreeHold, idle_days,
-    may_go, plan_worktree_removals, space_gb,
-};
 use super::worktree_saved::{KeptCheckout, RemovalFailure};
 use super::worktree_surface::normalized;
-use super::worktree_sweep_policy::{held_for_contents, kept_for_contents, kept_verdict};
 use super::worktree_unrecoverable::observing;
 use super::worktree_work::{AttnWork, MachineWork, live_branch_of};
 use crate::daemon::{Daemon, Features};

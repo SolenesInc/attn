@@ -69,6 +69,7 @@ mod profile_settings;
 mod profile_store;
 mod profile_store_features;
 mod profiles;
+pub mod pull_request_refresh;
 mod pull_request_watches;
 mod pull_requests;
 mod quick_captures;
@@ -104,6 +105,8 @@ mod turn;
 mod update_runs;
 mod vents;
 mod worktree;
+pub mod worktree_removal_policy;
+pub mod worktree_verdict;
 mod writes;
 
 pub use activity::SessionActivity;

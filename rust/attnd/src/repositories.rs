@@ -23,7 +23,6 @@ pub mod worktree;
 pub mod worktree_machine;
 pub mod worktree_recovery;
 pub mod worktree_registry;
-pub mod worktree_removal_policy;
 pub mod worktree_removal_preview;
 pub mod worktree_saved;
 pub mod worktree_surface;

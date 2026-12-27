@@ -18,6 +18,7 @@ use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
 use attn_rt::golang::quote;
 use attn_rt::receive::{Denied, Recovery, SocketCaller, within_profile};
+use attn_store::pull_request_refresh::{CLOSED, MERGED, OPEN};
 use attn_store::{PullRequestWatch, SessionPullRequestRecord, StoreError};
 use serde::Serialize;
 use serde_json::Value;
@@ -25,9 +26,6 @@ use serde_json::Value;
 use super::outcome;
 use crate::daemon::{Daemon, Features};
 
-pub const OPEN: &str = "open";
-pub const MERGED: &str = "merged";
-pub const CLOSED: &str = "closed";
 pub const SESSION_PULL_REQUEST_CHANGED: &str = "session.pull_request.changed";
 
 pub type WatchesByPr = BTreeMap<String, Vec<PullRequestWatch>>;

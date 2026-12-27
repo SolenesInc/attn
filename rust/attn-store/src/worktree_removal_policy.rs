@@ -4,7 +4,8 @@ use std::time::{Duration, SystemTime};
 use attn_git::Result;
 use attn_machine::machinehealth::DISK_FREE;
 use attn_rt::BoxFuture;
-use attn_store::WORKTREE_SWEEP_SCHEDULED;
+
+use crate::WORKTREE_SWEEP_SCHEDULED;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -221,10 +222,11 @@ pub fn space_gb(bytes: u64) -> String {
 mod tests {
     use attn_git::Error;
     use attn_rt::golang::parse_rfc3339;
-    use attn_store::WORKTREE_SWEEP_KEPT_DIRTY;
+
     use serde::Deserialize;
 
     use super::*;
+    use crate::WORKTREE_SWEEP_KEPT_DIRTY;
 
     #[derive(Deserialize)]
     struct Plan {
@@ -266,7 +268,7 @@ mod tests {
     #[tokio::test]
     async fn removals_are_planned_as_go_plans_them() {
         let plans: Vec<Plan> =
-            serde_json::from_str(include_str!("../../testdata/worktree_removals.json")).unwrap();
+            serde_json::from_str(include_str!("../testdata/worktree_removals.json")).unwrap();
         let now = parse_rfc3339("2026-12-25T12:00:00Z").unwrap();
         for plan in plans {
             let cases = plan.cases.into_iter().map(|case| RemovalCandidate {
