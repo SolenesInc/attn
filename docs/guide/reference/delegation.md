@@ -597,9 +597,7 @@ does not hold the close. If the agent reads what ends its wait before the
 compact finishes, the wait ends and the session stays open. An ask the agent
 opens before the compact ends, about no seed or about a seed that no agent
 would take your answer for, also keeps the session open, and Attn tells the
-agent why. Mail the agent hasn't read doesn't cancel the close: the session
-compacts and closes, and the unread mail resumes it again. Mail that arrives
-during the compact waits until the session has closed, then resumes the agent.
+agent why. Unread mail that would end the wait also keeps the session open.
 Nothing you type or send stops the close. Notes you send from the app or a
 phone while the compact runs are not delivered, and Attn tells you that the
 session is closing. If the compact fails, the session still closes once the
