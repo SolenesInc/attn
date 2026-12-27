@@ -206,12 +206,14 @@ session                 attn's record of one conversation in one profile; like
 └─ monitor (1 while live)  watches the session's agent on the machine it
                            runs on, and keeps its live state: state, turn,
                            cost, PR links
-chat                    a session of kind chat: attn records it in a chat log
-│                       and draws it as a timeline instead of a terminal
-├─ chat log (1)         attn's SQLite record of the chat, in commit order: its
-│                       entries, its inputs and what attn owes the agent
-└─ timeline (1)         the rows drawn from the chat log for the user; a
-   │                    courier carries it; like a rendered transcript
+chat                    a session that attn shows as a timeline instead of a
+│                       terminal, and records in a chat log; like a
+│                       conversation in a chat app
+├─ chat log (1)         attn's own record of the chat, in SQLite, in commit
+│                       order: its entries, the messages for the agent, and
+│                       what attn still has to send them
+└─ timeline (1)         the rows that show a chat to the user, made from the
+   │                    chat log; like a rendered transcript
    └─ row (0..n)        one item in a timeline, such as a message, a tool call,
       │                 a notice or a chat card
       ├─ work row       finished steps folded into 1 summary row that the user
@@ -420,8 +422,8 @@ bot                     a permanent agent the user can message at any time;
 │                       prompt. The user or the bot writes it, and attn gives
 │                       it to the bot
 ├─ bot version (0..n)   one saved copy of their description or instructions;
-│                       like a revision. The two are numbered apart, and a
-│                       revert saves a new version
+│                       like a revision. Each of the two counts its own
+│                       versions, and a revert saves a new one
 ├─ bot chat (1)         their one chat with the user; like a direct message.
 │                       It closes only when the bot is removed
 ├─ routine (0..n)       an automation the bot runs on a schedule or once at a
@@ -443,8 +445,8 @@ automation              a saved prompt that attn runs on its own: in a
 │  └─ guard (at most 1) a shell command that decides whether a due tick starts a run
 ├─ launch desktop (at most 1) the desktop where its sessions start
 ├─ member (at most 1)   the crew member whose mailbox gets each run's message
-├─ bot (at most 1)      the bot this routine belongs to; each run goes to the
-│                       routine chat
+├─ bot (at most 1)      the bot whose routine this automation is; each run
+│                       goes to the routine chat
 ├─ continuity (1)       which session takes the next occurrence:
 │                       a new one each time, one per subject, or one only
 └─ occurrence (0..n)    one time the trigger fires
