@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "2b3c8276a03bc94e8c04edb8e1208e0f071564f9",
+  "head": "1d69ecdb258a3cb441d8fd63b848e2cf08c27d54",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 268.225,
+    "ranOn": "1d69ecdb258a3cb441d8fd63b848e2cf08c27d54"
+  },
+  "fixesBugs": [
+    "5f8dc49"
+  ],
+  "noMediaReason": "One sentence in a bot's instructions; nothing on screen changes",
+  "recordings": []
+}
