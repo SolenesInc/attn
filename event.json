@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Going back or bringing back silently drops the queued messages it withdraws",
+  "at": "2026-12-27T13:16:23.163Z",
+  "detail": "- Commit: 4da92eb474c7d6043aefb2b20c423e9a17033a19\n- Location: native/crates/attn-app/src/chat/talk.rs:1070-1076,1105-1117\n- Severity: P1\n- Title: taken_back compares each withdrawn entry's author with the WentBack row's, which has none\n- Trigger: chat_go_back_enabled on; go back or Bring back while one or more own messages are queued.\n- Effect: every withdrawn entry is filtered out and the pending request consumed, so the queued text never returns to the composer. The wire test's fake withdrawn entry omits author.\n- Fix: do not filter when the row has no author, and give the test helper real authors.\n- Confirmed: reviewer and a fresh subagent. Still on origin/main e6f48d3b77.\n"
+}
