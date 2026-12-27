@@ -1,0 +1,3 @@
+Fix bug 9e4e5d8 (review finding on 9879462e02): when a bot chat rests in waiting_input (after a failed run or unstarted routine) and calls say with no run open, the phone push now rings as waiting with the message text and rings_as episode instead of falling through to run_failed with empty text.
+
+Verified with targeted -race Go wire tests (TestWhatABotSendsAfterASilentOrFailedRunRingsThePhone, TestARoutineRunThatCouldNotFinishIsShownOnceAndStaysTheBotsLastLine) and confirmed reproduction before the fix. Reviewed by verify-tests (2 test improvements applied) and one adversarial reader (no findings).
