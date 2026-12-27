@@ -291,6 +291,38 @@ store_the_debug_attnd() {
   end_the_rust_build_turn
 }
 
+# The programs of native/ that the selected Go tests start and this machine's store lacks, by the tests that start them in
+# scripts/test-go.sh. From nothing in a worktree attn-module-check alone took a gate 268 s (ai-sandbox, 2026-12-27).
+native_programs_to_build() {
+  local program tests
+  while read -r program tests; do
+    grep -qE "^[^ ]+ [^ ]+ $tests" <<<"$go_entries" || continue
+    # The entry of the app cannot be named before the worktree has libghostty-vt. Then the clone builds it or finds it stored.
+    [ -f "$(bash scripts/lib/rust-build-store.sh entry "$program" 2>/dev/null)/$program" ] || echo "$program"
+  done <<<$'attn-module-check TestModules\nattn-app TestTheNativeApp'
+}
+native_programs=""
+native_programs_lock="$work/native-programs.lock"
+# File descriptor 7 holds the lock on the programs. Closing it, as the end of this job does too, lets the Go tests go on.
+run_the_job_of_the_app() {
+  local program
+  if [ -n "$native_programs" ]; then
+    enter_the_clone_for_tests_of native 7>&-
+    take_the_rust_build_turn
+    for program in $native_programs; do
+      timed_step "$program for the Go tests" in_gate_clone . bash scripts/lib/rust-build-store.sh provide "$program" 7>&-
+    done
+    end_the_rust_build_turn
+  fi
+  exec 7>&-
+  run_cargo_tests_in native
+}
+wait_for_the_native_programs() {
+  exec 7>"$native_programs_lock"
+  lock_fd 7
+  exec 7>&-
+}
+
 run_cargo_units_of() {
   local workspace="$1" run unit args capture_options targets status
   while read -r run unit; do
@@ -376,7 +408,10 @@ run_cargo_tests_in() {
 # The app shares no build folder with the daemon and its tests start no attnd, so its job starts first, before this shell
 # opens a lock that the job would inherit. Jobs and gates cannot wait for each other in a circle: each job holds one clone at
 # most, takes the turn for building only after its clone, and gives the turn back without waiting for anything.
-if runs_tests_of native; then start_job app run_cargo_tests_in native; fi
+if [ -n "$the_gate_runs_this" ] && [ -n "$go_entries" ]; then native_programs="$(native_programs_to_build)"; fi
+if [ -n "$native_programs" ]; then exec 7>"$native_programs_lock" && lock_fd 7; fi
+if [ -n "$native_programs" ] || runs_tests_of native; then start_job app run_the_job_of_the_app; fi
+exec 7>&-
 if [ -n "$the_gate_runs_this" ] && [ -n "$go_entries" ]; then
   store_the_debug_attnd
   build_the_programs_of_go_tests
@@ -388,6 +423,7 @@ leave_the_clone
 if [ -n "$go_entries" ]; then
   go_packages=()
   while IFS= read -r package; do go_packages+=("$package"); done < <(awk '!seen[$2]++ { print $2 }' <<<"$go_entries")
+  if [ -n "$native_programs" ]; then timed_step "wait for the app's programs" wait_for_the_native_programs; fi
   timed_step "go test binaries" ./scripts/test-go.sh --provide-test-binaries "$work/test-binaries" "${go_packages[@]}" -- \
     -run "^($(awk '!seen[$3]++ { print $3 }' <<<"$go_entries" | paste -sd'|' -))\$" "${go_packages[@]}"
   { read -r ATTN_E2E_BIN; read -r ATTN_FAKEAGENT_BIN; read -r ATTN_TEST_PTY_HOST; read -r ATTN_NATIVE_APP_BIN; read -r ATTN_TEST_PTY_HOST_VARIANTS; read -r ATTN_MODULE_CHECK_BIN; read -r ATTN_TERMINALS_DRIVER; read -r ATTN_LINKS_DRIVER; } <"$work/test-binaries"
@@ -400,10 +436,8 @@ fi
 if [ "${#go_run_names[@]}" -gt 0 ]; then timed_step "go tests" run_all_go_units; fi
 settle_all_go_units
 
-if [ -n "$cargo_entries" ]; then
-  settle_the_jobs
-  settle_cargo_units
-fi
+settle_the_jobs
+settle_cargo_units
 if [ -n "$wire_as_linux_since" ]; then settle_changed_wire_tests_as_linux; fi
 
 echo

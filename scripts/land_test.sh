@@ -947,8 +947,10 @@ sed -i.bak 's/^memory_for_two_rust_builds_gb=.*/memory_for_two_rust_builds_gb=0/
 cat >scripts/lib/rust-build-store.sh <<'EOF'
 [ "$*" != 'entry rust-attnd' ] || { echo "$LAND_ATTND_ENTRY"; exit 0; }
 [ "$*" != 'entry attn' ] || { echo "$LAND_ATTN_ENTRY"; exit 0; }
+case "$*" in 'entry attn-module-check' | 'entry attn-app') echo "$LAND_NATIVE_ENTRY"; exit 0 ;; esac
 [ "$*" != 'build-env rust-attnd' ] || { echo 'ATTN_STORE_VARIABLE=set'; exit 0; }
 printf 'store %s of %s in %s with tests of %s\n' "$*" "${ATTN_RUST_ATTND_PROFILE:-$ATTN_RUST_CLI_PROFILE}" "$PWD" "$ATTN_RUST_TESTS_TOO" >>"$LAND_CHECK_LOG"
+case "$*" in 'provide attn-module-check' | 'provide attn-app') : >"$LAND_NATIVE_ENTRY/$2" ;; esac
 [ -n "${LAND_HELD_APP:-}" ] || exit 0
 exec 3<>"$LAND_HELD_APP/started"
 # The word comes at once. The second is only how often this looks whether the app's job, which leads a process group, still lives.
@@ -963,10 +965,12 @@ echo "library in $PWD" >>"$LAND_CHECK_LOG"
 case "$PWD" in *"${LAND_CLONE_WITHOUT_LIBRARY:-no such clone}"*) echo "no library in $LAND_CLONE_WITHOUT_LIBRARY"; exit 1 ;; esac
 EOF
 chmod +x scripts/build-libghostty-vt.sh
-export LAND_ATTND_ENTRY="$work/attnd-entry" LAND_ATTN_ENTRY="$work/attn-entry"
+export LAND_ATTND_ENTRY="$work/attnd-entry" LAND_ATTN_ENTRY="$work/attn-entry" LAND_NATIVE_ENTRY="$work/native-entry"
+mkdir "$LAND_NATIVE_ENTRY"
 cat >scripts/test-go.sh <<'EOF'
 #!/usr/bin/env bash
 if [ "$1" = --provide-test-binaries ]; then
+  echo "programs of the Go tests with $(ls "$LAND_NATIVE_ENTRY" | paste -sd' ' -)" >>"$LAND_CHECK_LOG"
   printf 'fake-attn\nfake-agent\nfake-host\n\n\n\n\n\n' >"$2"
   exit 0
 fi
@@ -1071,6 +1075,16 @@ touch "$tests_clone/rust/target/debug/examples/"{backend_driver,bridge_driver}
 in_the_gate --unit 'go ./internal/ptybackend TestOne' >/dev/null
 grep -qE '^cargo in rust: build .*backend_driver.*bridge_driver' "$LAND_CHECK_LOG" || { echo 'the gate did not build the Rust drivers in its clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 if LAND_CARGO_EXIT=101 ATTN_LAND_STEPS="$work/clone-steps" scripts/landing-tests.sh --unit 'go ./internal/ptybackend TestOne' >/dev/null 2>&1; then echo 'the gate went on without the Rust drivers' >&2; exit 1; fi
+tests_of_the_apps_programs=(--unit 'go ./internal/daemon TestModulesPass' --unit 'go ./cmd/attnd TestTheNativeAppStarts')
+if LAND_CLONE_WITHOUT_LIBRARY=gate-clone-app-tests ATTN_LAND_STEPS="$work/clone-steps" scripts/landing-tests.sh "${tests_of_the_apps_programs[@]}" >"$work/output" 2>&1; then echo "the gate passed although it could not build the app's programs for the Go tests" >&2; exit 1; fi
+expect_output 'no library in gate-clone-app-tests'
+in_the_gate "${tests_of_the_apps_programs[@]}" >/dev/null
+for program in attn-module-check attn-app; do
+  grep -qF "store provide $program of  in $app_tests_clone " "$LAND_CHECK_LOG" || { echo "the gate did not build $program for the Go tests in the app's clone" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+done
+grep -qxF 'programs of the Go tests with attn-app attn-module-check' "$LAND_CHECK_LOG" || { echo "the Go tests' programs were built before those of the app were stored" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+in_the_gate "${tests_of_the_apps_programs[@]}" >/dev/null
+if grep -qE '^(store provide|library in) ' "$LAND_CHECK_LOG"; then echo 'the gate entered a clone for programs that are stored' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; fi
 mkdir -p native/crates/attn-app/tests/wire/settings
 printf '\n' >native/crates/attn-app/tests/wire/settings/example.rs
 git add -A
