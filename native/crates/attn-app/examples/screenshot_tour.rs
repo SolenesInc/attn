@@ -4674,7 +4674,7 @@ fn settings_costs(dark: bool) {
         dark,
         "costs",
         "costs",
-        &[("attention_supervisor", "true")],
+        &[],
         |_| {},
         |daemon| {
             daemon.on("model_costs", move |r: &Request| {
@@ -6095,17 +6095,13 @@ fn settings_brout(dark: bool) {
         dark,
         "decision",
         "decision",
-        &[
-            ("attention_supervisor", "true"),
-            ("brout.state", "off: no routing entry"),
-        ],
+        &[("brout.state", "off: no routing entry")],
         |_| {},
         |_| {},
     );
     snap(&mut empty, "settings-decision-empty", dark);
 
     let settings = [
-        ("attention_supervisor", "true"),
         ("brout.config", TWO),
         ("brout.secrets", "set (keychain)"),
         ("brout.state", "serving 127.0.0.1:7979"),
@@ -6146,22 +6142,11 @@ fn settings_brout(dark: bool) {
     });
     snap(&mut world, "settings-decision-refusal", dark);
 
-    let mut experimental = settings_world(
-        dark,
-        "experimental",
-        "experimental",
-        &settings,
-        |_| {},
-        |_| {},
-    );
-    experimental.gesture(|app| {
-        app.update(|_, tx| tx.scroll_into_view_in("settings.body", "settings.brout"))
-    });
-    snap(
-        &mut experimental,
-        "settings-experimental-decides-with",
-        dark,
-    );
+    let off: Vec<_> = std::iter::once(("attention_supervisor", "false"))
+        .chain(settings)
+        .collect();
+    let mut off = settings_world(dark, "decision", "decision", &off, |_| {}, |_| {});
+    snap(&mut off, "settings-decision-off", dark);
 }
 
 /// The daemon's refusal of every setting write, as a long one echoing a path it could not make.

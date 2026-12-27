@@ -62,7 +62,6 @@ func TestAWaitEndsWhenTheSupervisorChecksADelegateOfItsClosedTender(t *testing.T
 	})
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "queue_mode_enabled", "true")
-	setSetting(t, app, "attention_supervisor", "true")
 	registerSessions(t, w, cli, "reviewer")
 
 	tender := seedResumeDelegate(t, w, fakeagent.Claude, "api")

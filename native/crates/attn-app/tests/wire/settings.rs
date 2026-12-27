@@ -303,9 +303,11 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
             "Attention queue",
             "Agents and models",
             "Models",
+            "Decision",
             "Background agents",
             "Delegation",
             "Skills",
+            "Costs",
             "GitHub hosts",
             "Machines",
             "Phones",
@@ -905,6 +907,7 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
         "analytics.enabled",
         "artifacts_enabled",
         "opencode_terminal_enabled",
+        "attention_supervisor",
     ] {
         assert!(
             world
@@ -963,6 +966,40 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
             &(setting.to_owned(), "false".to_owned())
         );
     }
+    rest(&mut world);
+}
+
+#[test]
+fn turning_the_supervisor_off_on_decision_keeps_decision_and_costs_in_the_sidebar() {
+    let (daemon, _) = accepting(&[]);
+    let mut world = World::start(daemon);
+    open(&mut world);
+    click(&mut world, "settings.nav.decision");
+    let switch = "settings.feature.attention_supervisor";
+    let off = "settings.nav-off.decision";
+    assert!(world.screen().get(Target::key(switch)).is("checked"));
+    assert!(world.screen().find(Target::key(off)).is_none());
+
+    click(&mut world, switch);
+
+    assert_eq!(
+        writes(&world).last().unwrap(),
+        &("attention_supervisor".to_owned(), "false".to_owned())
+    );
+    assert!(!world.screen().get(Target::key(switch)).is("checked"));
+    assert!(world.screen().find(Target::key(off)).is_some());
+    let shown = nav(&world);
+    for page in ["Decision", "Costs"] {
+        assert!(shown.iter().any(|name| name.starts_with(page)), "{shown:?}");
+    }
+    let page = world.screen().get(Target::key("settings.section.decision"));
+    assert!(page.is("disabled"), "{page:?}");
+
+    click(&mut world, switch);
+    assert_eq!(
+        writes(&world).last().unwrap(),
+        &("attention_supervisor".to_owned(), "true".to_owned())
+    );
     rest(&mut world);
 }
 

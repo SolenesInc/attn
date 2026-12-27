@@ -20,8 +20,11 @@ most 4,000 characters of the agent's last message.
 
 ## Set up
 
-While `attention_supervisor` is on, **Settings → Decision** manages the
-document from the app on any of your machines:
+Manage your brout document from any of your machines in **Settings →
+Decision**. When the attention supervisor switch at the top of the page
+is off, the page is read-only, though `attn brout apply` still works
+from a terminal. When the switch is on, you can edit and test the
+document on the page:
 
 - **Add provider** opens an editor for its name, protocol, base URL, API key
   and headers. A key or header value that is set shows as set, never its
@@ -36,9 +39,10 @@ document from the app on any of your machines:
 - **Import config.toml…**, on the empty page, applies a brout `config.toml`
   as `attn brout apply` does.
 
-The **Attention supervisor** row in **Settings → Experimental** says which
-model the supervisor decides with: the first routing entry, or your harness's
-model while the list is empty.
+**Decides with**, at the top of **Settings → Decision**, names the model
+the supervisor tries first: the first model in your routing list, or the
+agent's `standard` tier model (configured in **Settings → Models**)
+while the routing list is empty.
 
 From a terminal, write the document as brout's `config.toml` and apply it on
 any of your machines:

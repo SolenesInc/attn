@@ -15,6 +15,8 @@ import (
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -123,7 +125,6 @@ func TestARestartOpensNoTurnTheSupervisorAlreadyOpened(t *testing.T) {
 		})
 		app, cli := w.TrustedApp(), w.Client()
 		setSetting(t, app, "queue_mode_enabled", "true")
-		setSetting(t, app, "attention_supervisor", "true")
 		registerSessions(t, w, cli, "peer")
 		claude := w.terminalClaude(t, app, "shop")
 		if booted := queriedSession(t, cli, claude.id); protocol.Deref(booted.TurnOwed) {
@@ -288,7 +289,6 @@ func TestStartingWorkDuringJudgingDiscardsStaleVerdict(t *testing.T) {
 		onJudge = func() {}
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "queue_mode_enabled", "true")
-		setSetting(t, app, "attention_supervisor", "true")
 		registerSessions(t, w, cli, "reviewer")
 		cwd := registerDelegationCaller(t, w, cli, "caller")
 		delegated, err := cli.Delegate(delegateFrom("caller", cwd, "Migrate the first table", fakeagent.Claude))
@@ -347,6 +347,7 @@ func TestEnablingTheSupervisorJudgesQuietStopsRecordedWhileOff(t *testing.T) {
 				})
 				app, cli := w.TrustedApp(), w.Client()
 				setSetting(t, app, "queue_mode_enabled", "true")
+				setSetting(t, app, "attention_supervisor", "false")
 				registerSessions(t, w, cli, "peer")
 				claude := w.terminalClaude(t, app, "shop")
 				if booted := queriedSession(t, cli, claude.id); protocol.Deref(booted.TurnOwed) {
@@ -397,6 +398,98 @@ func TestEnablingTheSupervisorJudgesQuietStopsRecordedWhileOff(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func TestAnUpgradeThatTurnsTheSupervisorOnAsksAModelOnlyAboutAgentsThatStopSinceThen(t *testing.T) {
+	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
+		judged := make(chan string, 8)
+		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+			switch {
+			case strings.Contains(task.Prompt, supervisorQuestion):
+				judged <- task.Prompt
+				task.Answer(openAnswer)
+			case task.JudgesATurn():
+				task.Answer(`{"verdict":"DONE"}`)
+			default:
+				task.Answer("Refund flow")
+			}
+		})
+		app, cli := w.TrustedApp(), w.Client()
+		setSetting(t, app, "queue_mode_enabled", "true")
+		setSetting(t, app, "attention_supervisor", "false")
+		registerSessions(t, w, cli, "peer")
+		stopsQuietlyAfterMail := func(claude *terminalClaude, reply string) {
+			t.Helper()
+			if owed := queriedSession(t, w.Client(), claude.id); protocol.Deref(owed.TurnOwed) {
+				settleFromApp(app, owed)
+			}
+			sendAgentMessage(t, w.Client(), "peer", claude.id, "the review is in")
+			claude.tookDoorbells(1)
+			readInbox(t, w.Client(), claude.id, 0)
+			claude.reply(reply + " <!-- attn:state=idle -->")
+		}
+		old, recent := w.terminalClaude(t, app, "shop"), w.terminalClaude(t, app, "till")
+		stopsQuietlyAfterMail(old, "Landed the refund fix.")
+		w.advance(attentionStopWait)
+		if got := explainedVerdict(t, w, old.id); !strings.Contains(got, "by none:") {
+			t.Fatalf("while off state explain prints %q, want supervisor_off verdict", got)
+		}
+		stopsQuietlyAfterMail(recent, "Landed the till fix.")
+
+		w.stop()
+		leaveTheSupervisorUnchosenAsAnOlderBuildCould(t, w)
+		w.start()
+		w.settle()
+		old.cli, recent.cli, app = w.Client(), w.Client(), w.TrustedApp()
+		w.advance(attentionStopWait)
+
+		asked := judgedSoFar(judged)
+		if len(asked) != 1 || !strings.Contains(asked[0], "Landed the till fix.") {
+			t.Errorf("the first start with the supervisor on asked a model %d times, want once, about the agent that had just stopped: %q", len(asked), asked)
+		}
+		if after := queriedSession(t, w.Client(), old.id); protocol.Deref(after.TurnOwed) {
+			t.Errorf("the first start opened the turn of an agent that stopped long before: %+v", after)
+		}
+		testworld.AwaitSessionFromConnect(app, recent.id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
+	})
+}
+
+func TestAnUpgradeThatTurnsTheSupervisorOnAsksNoModelAboutAnAgentAlreadyWaitingOnABackgroundTask(t *testing.T) {
+	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
+		agent := waitingOnADeploy(t, w, false, quietWaitAnswer)
+		judged := make(chan string, 8)
+		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+			if strings.Contains(task.Prompt, supervisorQuestion) {
+				judged <- task.Prompt
+			}
+			task.Answer(quietWaitAnswer)
+		})
+		w.advance(attentionStopWait)
+		w.advance(15 * time.Minute)
+		if got := explainedVerdict(t, w, agent.claude.id); !strings.Contains(got, "by none:") {
+			t.Fatalf("while off state explain prints %q, want supervisor_off verdict", got)
+		}
+
+		w.stop()
+		leaveTheSupervisorUnchosenAsAnOlderBuildCould(t, w)
+		w.start()
+		w.settle()
+		if asked := judgedSoFar(judged); len(asked) != 0 {
+			t.Errorf("the first start with the supervisor on asked a model %d times about an agent that stopped 30 minutes before: %q", len(asked), asked)
+		}
+	})
+}
+
+func leaveTheSupervisorUnchosenAsAnOlderBuildCould(t *testing.T, w *world) {
+	t.Helper()
+	db, err := store.OpenDB(filepath.Join(w.Dir, "home.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`DELETE FROM settings WHERE key = ?`, setting.AttentionSupervisor.Key); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -475,7 +568,6 @@ func TestAnUnansweredAskReopensASettledTurnAfterStopWaitAndAcrossRestart(t *test
 		})
 		app, cli := w.TrustedApp(), w.Client()
 		setSetting(t, app, "queue_mode_enabled", "true")
-		setSetting(t, app, "attention_supervisor", "true")
 		setSetting(t, app, "asks_enabled", "true")
 		claude := w.terminalClaude(t, app, "shop")
 		if booted := queriedSession(t, cli, claude.id); protocol.Deref(booted.TurnOwed) {
