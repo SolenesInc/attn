@@ -333,7 +333,6 @@ check-cli:
 	cargo fmt --manifest-path cli/Cargo.toml --all -- --check
 	cargo clippy --manifest-path cli/Cargo.toml --locked --all-targets -- -D warnings
 
-NATIVE_CLIPPY ?= --workspace
 check-native: $(NATIVE_VT_DEP)
 	scripts/native-clippy-allows
 	scripts/native-color-policy
@@ -341,8 +340,7 @@ check-native: $(NATIVE_VT_DEP)
 	scripts/native-test-key-labels
 	scripts/cargo-feature-drift native
 	cd native && cargo fmt --all --check
-	cd native && cargo check --locked --workspace --all-targets
-	$(if $(strip $(NATIVE_CLIPPY)),cd native && cargo clippy --locked --all-targets $(NATIVE_CLIPPY) -- -D warnings)
+	cd native && cargo clippy --locked --workspace --all-targets -- -D warnings
 
 check-rust:
 	scripts/cargo-feature-drift rust

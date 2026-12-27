@@ -403,7 +403,7 @@ expect_checks 'check-harness' 'lint-js' sync
 mkdir -p native/browser-runtime/src
 printf 'export {};\n' >native/browser-runtime/src/example.ts
 gate 'Browser runtime change'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-browser-runtime' 'check-native NATIVE_CLIPPY=' "landing-tests --app-crates  $selected_units" sync
+expect_checks 'land --group native' 'lint-harness-apps' 'check-browser-runtime' 'check-native' "landing-tests --app-crates  $selected_units" sync
 
 package_from() { printf '[[package]]\nname = "%s"\nversion = "%s"\n%s\n' "$1" "$2" "${3:-}"; }
 mkdir -p native/crates/demo/src
@@ -411,11 +411,11 @@ printf '[workspace]\n' >native/Cargo.toml
 printf '[package]\n' >native/crates/demo/Cargo.toml
 printf '\n' >native/crates/demo/src/lib.rs
 gate 'Native workspace arrives'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-native NATIVE_CLIPPY=--workspace' "landing-tests --app-crates demo $selected_units" sync
+expect_checks 'land --group native' 'lint-harness-apps' 'check-native' "landing-tests --app-crates demo $selected_units" sync
 
 printf '\n' >>native/crates/demo/src/lib.rs
 gate 'Native crate change'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-native NATIVE_CLIPPY=-p demo' "landing-tests --app-crates demo $selected_units" sync
+expect_checks 'land --group native' 'lint-harness-apps' 'check-native' "landing-tests --app-crates demo $selected_units" sync
 
 { package_from demo 0.0.0; package_from rune 0.1.0 'source = "git+https://example.invalid/rune?rev=1#1"
 '; } >native/Cargo.lock
@@ -423,13 +423,13 @@ gate 'The app takes a dependency from git'
 { package_from demo 0.0.0; package_from rune 0.1.0 'source = "git+https://example.invalid/rune?rev=2#2"
 '; } >native/Cargo.lock
 gate 'A dependency that every app crate may use moves to another revision'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-native NATIVE_CLIPPY=--workspace' "landing-tests $selected_units" sync
+expect_checks 'land --group native' 'lint-harness-apps' 'check-native' "landing-tests $selected_units" sync
 
 mkdir -p native/crates/attn-app/tests/wire/settings
 printf '\n' >native/crates/attn-app/tests/wire.rs
 printf '\n' >native/crates/attn-app/tests/wire/settings/example.rs
 gate 'Wire test change'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-native NATIVE_CLIPPY=' "landing-tests --app-crates  $selected_units" 'cargo in native: test -p attn-app --test wire -- wire::settings::example:: RUNE_PLATFORM=linux' sync
+expect_checks 'land --group native' 'lint-harness-apps' 'check-native' "landing-tests --app-crates  $selected_units" 'cargo in native: test -p attn-app --test wire -- wire::settings::example:: RUNE_PLATFORM=linux' sync
 
 mkdir -p rust/attnd-linked/bridge-transport/src
 printf '\n' >rust/attnd-linked/bridge-transport/src/lib.rs
@@ -546,7 +546,7 @@ printf 'true\n' >scripts/example.sh
 printf 'schema\n' >internal/protocol/schema/example.tsp
 printf 'prompt\n' >internal/prompts/example.md
 gate 'Scripts and generated inputs'
-expect_checks 'land --group prompts --group native --group rust' 'check-types' 'check-prompts' 'check-native NATIVE_CLIPPY=' 'check-rust' "landing-tests --rust-crates  --app-crates  $selected_units" sync
+expect_checks 'land --group prompts --group native --group rust' 'check-types' 'check-prompts' 'check-native' 'check-rust' "landing-tests --rust-crates  --app-crates  $selected_units" sync
 
 mkdir -p internal/setting
 printf 'setting\n' >internal/setting/example.txt
@@ -560,7 +560,7 @@ expect_checks 'land --group rust' 'check-types' 'check-prompts' 'check-rust' "la
 
 printf 'Home Gateway\n' >internal/protocol/schema/home_gateway.tsp
 gate 'HomeGateway API change'
-expect_checks 'land --group old-phones --group native --group rust' "check-types" "check-home-gateway-compat HOME_GATEWAY_COMPAT_BASE=$(git rev-parse HEAD~1)" "check-native NATIVE_CLIPPY=" "check-rust" "landing-tests --rust-crates  --app-crates  $selected_units" sync
+expect_checks 'land --group old-phones --group native --group rust' "check-types" "check-home-gateway-compat HOME_GATEWAY_COMPAT_BASE=$(git rev-parse HEAD~1)" "check-native" "check-rust" "landing-tests --rust-crates  --app-crates  $selected_units" sync
 
 mkdir -p internal/store
 printf 'schema\n' >internal/store/example.txt

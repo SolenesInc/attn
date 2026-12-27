@@ -100,18 +100,6 @@ choose_landing_groups() {
   done < <(awk '$1 == "group"' scripts/landing-tests)
 }
 
-native_clippy_scope() {
-  local crates
-  if grep -qE '^native/[^/]+$' <<<"$1"; then
-    echo --workspace
-    return
-  fi
-  crates="$(grep -oE '^native/crates/[^/]+/' <<<"$1" | sort -u | while IFS= read -r dir; do
-    [ -f "$dir/Cargo.toml" ] && printf -- '-p %s ' "$(basename "$dir")"
-  done)"
-  echo "${crates% }"
-}
-
 locked_packages() {
   git show "$1:$2/Cargo.lock" 2>/dev/null | awk 'BEGIN { RS = ""; FS = "\n" } /\nsource = / { print $2, $3, $4 }' | sort
 }
@@ -257,7 +245,7 @@ run_checks() {
   touches '^app/' && timed_make check-harness
   touches '^app/|^sdk/|^cmd/prompt-editor/(web|test)/|^lint/|^\.oxlintrc\.json$' && timed_make lint-js
   touches '^native/browser-runtime/|^native/crates/attn-app/src/browser/runtime\.js$' && timed_make check-browser-runtime
-  touches "$native_paths" && timed_make check-native "NATIVE_CLIPPY=$(native_clippy_scope "$changed")"
+  touches "$native_paths" && timed_make check-native
   touches "$rust_paths" && timed_step check-rust scripts/in-gate-clone clippy make check-rust
   touches '^mobile/|^lint/|^internal/cloudlink/testdata/|^native/crates/attn-(app/src/desktop/role_icon|ui/src/icon)\.rs$' && timed_make check-mobile
   script_tests="$(script_tests_for "$changed")"
