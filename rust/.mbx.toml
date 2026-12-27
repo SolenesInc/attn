@@ -3,3 +3,6 @@
 incremental = false
 share_out_dir = true
 share_workspace_root = true
+# The first edit in a new worktree starts from the compiler state stored with the crate: 33 s in place of 129 for attnd
+# (2026-12-27, a 24-core Linux machine).
+shared_incremental_any_path = true
