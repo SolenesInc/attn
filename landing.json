@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "c7ba9c71b7020e0c0e53eebef02115d8f99ca663",
+  "head": "a39296d23a48a2e901450d96c20a1d80d6244260",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1071.383,
+    "ranOn": "4c0ac6087301455183d483bec315b9ee90b93982"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestEnrollmentLeavesHomeJobsIdleUntilTheMachineLeaves, go ./cmd/attnd TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart, go ./cmd/attnd TestAnOutpostsReviewOfALanguageWithNoDefinitionTurnsReadyOnceTheHomeSetsOne, go ./cmd/attnd TestTheSupervisorOpensTheTurnOfAnOutpostAgentThatStoppedQuietly, go ./cmd/attnd TestOutpostCopyFollowsTheHomeForItsTerminalsOnly, go ./cmd/attnd TestTheSupervisorSurfacesAnOutpostAgentAfterRestartOnceTheOutpostReconnects, go ./cmd/attnd TestAnOutpostsSessionTitleCallIsInTheHomesModelCallLogOnceThoughItsReportArrivesTwice, go ./internal/daemon TestAnAgentSetsUpAndChecksCodeNavigationWithTheNavTools, go ./cmd/attnd TestAnOutpostAgentsNoticeRunIsInTheHomesNoticeRunsOnceThoughItsReportArrivesTwice, cargo attn-chats --test plays",
+    "owner": "s-prhf5j"
+  },
+  "noMediaReason": "It changes which state attn shows, not how a state looks; the note has a diagram and a table.",
+  "recordings": []
+}
