@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: An outside agent's note answering a bot's tell reaches the bot as the user's own words",
+  "at": "2026-12-27T15:16:44.791Z",
+  "detail": "- Commit: e2cc5b18d8892ac41d954480543a57633efafa14\n- Location: rust/attn-asks/src/ask/answer.rs:59-77; internal/prompts/ask.go:58; rust/attnd/asks/src/answering.rs:316-320\n- Severity: P1\n- Title: a bot's tell has no questions, so the reply's client name is never rendered\n- Trigger: a bot calls tell in its chat, and an external MCP client answers it with ask_answer(note) without as_user.\n- Effect: the bot gets \"They added: <note>\" delivered in the user's voice, with no mention of the outside agent.\n- Fix: pass client to ask/answer-bot so a client-authored note names it even with no bot lines, and cover a tell in external_mcp_wire_test.go.\n- Confirmed: reviewer and a fresh subagent. Still on origin/main 74da931764.\n"
+}
