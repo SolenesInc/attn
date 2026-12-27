@@ -4945,6 +4945,24 @@ fn settings_bottom(dark: bool, section: &str, search: &str) {
     snap(&mut world, &format!("settings-{section}-bottom"), dark);
 }
 
+fn settings_sounds(dark: bool) {
+    for (name, settings, lacks_player) in [
+        ("off", &[][..], false),
+        ("on", &[("desktop_audio_enabled", "true")][..], false),
+        ("no-player", &[("desktop_audio_enabled", "true")][..], true),
+    ] {
+        let mut world = settings_world(dark, "general", "", settings, |_| {}, |_| {});
+        world.lack_sound_player(lacks_player);
+        click(&mut world, Target::key("settings.nav.hygiene"));
+        world.gesture(|app| {
+            app.update(|_, tx| {
+                tx.scroll_center_in_instant("settings.body", "settings.block.sounds")
+            })
+        });
+        snap(&mut world, &format!("settings-sounds-{name}"), dark);
+    }
+}
+
 fn settings_smallest(dark: bool) {
     let settings = [
         ("uiScale", "1.5"),
@@ -13119,6 +13137,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
             settings_section(dark, "desktop", "files", &[], |_| {})
         });
         scene("settings_smallest", || settings_smallest(dark));
+        scene("settings_sounds", || settings_sounds(dark));
         scene("settings_section", || {
             settings_section(dark, "hygiene", "attention queue", &[], |_| {})
         });

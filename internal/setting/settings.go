@@ -218,12 +218,13 @@ var (
 		Since:   "2026-12-08",
 		Search:  "artifacts pages html publish web prototype mockup",
 	})
-	DesktopAudioEnabled = feature("desktop_audio_enabled", "Play focus-gated desktop audio cues when an agent needs approval, hits an error, opens an ask, owes a turn, or finishes a delegation: true or false. Experimental; off by default.", Info{
+	DesktopAudioEnabled = feature("desktop_audio_enabled", "Play sounds in the desktop app when an agent needs approval, hits an error, opens an ask, or owes you a turn, and when a delegation or an automation run finishes: true or false. Off by default.", Info{
 		Name:    "Desktop audio",
-		Summary: "Play focus-gated sound cues for approvals, errors, asks, owed turns and finished delegations. Configure channels, pack and volume in Settings → Attention queue.",
+		Summary: "Play sounds in the desktop app when an agent needs you, or when a delegation or an automation run finishes. Nothing plays while the screen is locked.",
 		Group:   Interface,
 		Applies: Now,
-		Stage:   Experimental,
+		Stage:   OffByDefault,
+		Where:   "Attention queue → Sounds",
 		Since:   "2026-12-06",
 		Search:  "sound sounds audio chime cue alert focus blurred volume pack subtle crisp system",
 	})

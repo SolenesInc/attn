@@ -797,7 +797,7 @@ fn packs_volume_and_custom_sound_fallback() {
 }
 
 #[test]
-fn settings_ui_shows_sounds_when_enabled_edits_controls_and_previews_channels() {
+fn settings_sounds_wait_for_their_switch_then_edit_controls_and_preview_channels() {
     let initial = settings_map(&[(
         "desktop_audio_channels",
         r#"{"approval":{"when":"always","sound":"Glass","volume":0.85}}"#,
@@ -807,7 +807,7 @@ fn settings_ui_shows_sounds_when_enabled_edits_controls_and_previews_channels() 
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![work_profile("d1")]),
         desktops: Some(vec![desktop("d1", "a", "Work", vec![])]),
-        settings: Some(initial),
+        settings: Some(initial.clone()),
         ..InitialStateMessage::new()
     });
     let kept = current.clone();
@@ -837,15 +837,16 @@ fn settings_ui_shows_sounds_when_enabled_edits_controls_and_previews_channels() 
 
     world.gesture(|app| app.key(chord(Action::UiOpenSettings)));
     press_key(&mut world, "settings.nav.hygiene");
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.block.sounds"))
-            .is_none(),
-        "Sounds section stays hidden while experimental desktop audio is off"
-    );
+    for governed in [
+        "settings.desktop-audio.volume.up",
+        "settings.desktop-audio.channel.approval.focused",
+        "settings.desktop-audio.test.approval",
+    ] {
+        let _ = world.automate("press", json!({"target": {"key": governed}}));
+        assert_eq!(*current.lock().unwrap(), initial, "{governed} saved");
+        assert!(world.take_played_sounds().is_empty(), "{governed} played");
+    }
 
-    press_key(&mut world, "settings.nav.experimental");
     press_key(&mut world, "settings.feature.desktop_audio_enabled");
     assert_eq!(
         current
@@ -952,4 +953,25 @@ fn settings_ui_shows_sounds_when_enabled_edits_controls_and_previews_channels() 
     });
     world.advance(Duration::from_secs(31));
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn settings_say_why_nothing_plays_until_the_computer_has_a_sound_player() {
+    let mut world = start_audio_world(vec![], vec![], &[], vec![]);
+    world.lack_sound_player(true);
+    let said = |world: &World| {
+        world
+            .screen()
+            .find(Target::key("settings.desktop-audio.no-player"))
+            .is_some()
+    };
+
+    world.gesture(|app| app.key(chord(Action::UiOpenSettings)));
+    press_key(&mut world, "settings.nav.hygiene");
+    assert!(said(&world));
+
+    world.lack_sound_player(false);
+    press_key(&mut world, "settings.nav.general");
+    press_key(&mut world, "settings.nav.hygiene");
+    assert!(!said(&world));
 }
