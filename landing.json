@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "ea76a599d63c2ae163136b5262e3111c7d2e87da",
+  "head": "2fd188b080f722de8c2aef30fbadfc885e0b6850",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 35.393,
+    "ranOn": "2fd188b080f722de8c2aef30fbadfc885e0b6850"
+  },
+  "noMediaReason": "Only the order of steps in the landing gate changes; the note shows it in a diagram",
+  "recordings": []
+}
