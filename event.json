@@ -1,0 +1,14 @@
+{
+  "kind": "evidence",
+  "state": "info",
+  "title": "Evidence: updates.png",
+  "at": "2026-12-27T04:49:34.906Z",
+  "detail": "Settings, Updates in the second build: the new commit, with no crate compiled\n\n![updates](https://land-feed.caketroll.cloud/m/SolenesInc/attn/f0ed8a8bf9b90e05cb2a25e1d9a055b071d15c5828145b790aeca14f2e640620.png)\n",
+  "recordings": [
+    {
+      "sha256": "f0ed8a8bf9b90e05cb2a25e1d9a055b071d15c5828145b790aeca14f2e640620",
+      "ext": "png",
+      "bytes": 272259
+    }
+  ]
+}
