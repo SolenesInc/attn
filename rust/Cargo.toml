@@ -48,6 +48,11 @@ opt-level = 2
 [profile.dev.package.rquickjs-sys]
 opt-level = 2
 
-# 2026-12-25: an update hashes attnd, 643 MB in debug. With sha2 at 0, an update of a home and its outpost passed a test's minute, which Go does in 5 s.
-[profile.dev.package.sha2]
+# 2026-12-27: 50 tests of internal/daemon took 30 to 39 s of CPU with the dependencies at 0 and 20 to 23 s with them at 3.
+# A cold build of attnd took 715 and 1,280 s of CPU.
+[profile.dev.package."*"]
 opt-level = 3
+
+# "*" covers what lies outside this workspace. This crate takes 35 s to compile at 0, the other three of attn 5 s together at 3.
+[profile.dev.package.attn-protocol]
+opt-level = 0
