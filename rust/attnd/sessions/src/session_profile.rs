@@ -194,7 +194,7 @@ impl Daemon {
         let Some(placement) = placement else {
             return Ok(());
         };
-        if !placement.kind.is_empty() || placement.reopen {
+        if !placement.kind.is_empty() || placement.reopen || placement.off_desktop {
             return Ok(());
         }
         let desktop = &*placement.desktop_id;
@@ -249,6 +249,12 @@ impl Daemon {
             return Err(format!("session {id} is a chat, which has no terminal an ask, a move check or a chat sign-in could hold").into());
         }
         let store = &self.store;
+        if placement.off_desktop {
+            if !terminal.is_empty() {
+                store.bind_without_tile(id, terminal).await?;
+            }
+            return Ok((Placed::default(), None));
+        }
         let held = if let Some(sign_in) = &placement.chat_sign_in {
             Some(
                 store

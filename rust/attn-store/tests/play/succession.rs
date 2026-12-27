@@ -273,7 +273,7 @@ async fn of_sessions(of: &ProfileStore, op: &str, given: &mut Given<'_>) -> Resu
         }
         "OpenSessionHoldingOutside" => told(of.open_session_holding_outside(&given.text()).await)?,
         "ShowSession" => {
-            let (on, shown, tile) = of.show_session(&given.text()).await?;
+            let (on, shown, tile) = of.show_session(&given.text(), None).await?;
             json!([profile(on), desktop(shown), tile])
         }
         _ => return Ok(None),

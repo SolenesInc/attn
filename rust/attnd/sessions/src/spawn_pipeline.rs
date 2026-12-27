@@ -313,11 +313,17 @@ impl Daemon {
         }
         let adds_terminal = self.adds_terminal(&msg, &policy).await;
         let mut placement = msg.placement.as_ref().map(LaunchPlacement::requested);
-        if !policy.off_desktop && (policy.launch_placement.is_some() || placement.is_none()) {
+        if policy.launch_placement.is_some() || placement.is_none() {
             let placed = !adds_terminal && self.store.session_placement(&msg.id).await?.is_some();
             if !placed {
-                let given = policy.launch_placement.clone();
-                placement = Some(given.unwrap_or_else(LaunchPlacement::vertical));
+                placement = Some(match policy.launch_placement.clone() {
+                    Some(given) => given,
+                    None => LaunchPlacement {
+                        off_desktop: policy.off_desktop
+                            || !policy.only_if_hidden && self.works_without_tile(&msg.id).await,
+                        ..LaunchPlacement::vertical()
+                    },
+                });
             }
         }
         if let Some(placement) = &mut placement {

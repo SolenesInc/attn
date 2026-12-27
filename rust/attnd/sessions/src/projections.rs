@@ -335,7 +335,7 @@ impl Daemon {
         session.turn_opened_at = session.turn_opened_at.filter(|_| owes);
         session.turn_owed = owes.then_some(true);
         self.decorate_session_attention(&mut session);
-        session.hidden = self.hidden(&session.id).await.then_some(true);
+        session.hidden = self.shows_nowhere(&session.id).await.then_some(true);
         self.decorate_session_fork_offer(&mut session);
         session.launch = launch.map(wire_launch);
         session

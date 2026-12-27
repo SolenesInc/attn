@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use attn_foundation::rankkey;
 use attn_garden::layouttree;
-use attn_garden::profiles::{self, Code, Desktop, Profile};
+use attn_garden::profiles::{self, Code, Desktop, Placement, Profile};
 use attn_rt::golang::{self, quote};
 
 use super::edits::no_leaf;
@@ -325,7 +325,11 @@ impl Store {
     }
 
     /// Shows a tile of the session, one with a window of its own first. A session without a tile gets one.
-    pub async fn show_session(&self, session_id: &str) -> Result<(Profile, Desktop, String)> {
+    pub async fn show_session(
+        &self,
+        session_id: &str,
+        beside: Option<Placement>,
+    ) -> Result<(Profile, Desktop, String)> {
         let session_id = session_id.trim().to_string();
         let show = move |at: &Arranging| {
             if session_id.is_empty() {
@@ -340,7 +344,7 @@ impl Store {
             let tiles = session_tiles(at.tx, &session_id)?;
             let (desktop, leaf_id) = match shown_session_tile(at.tx, tiles)? {
                 Some(shown) => shown,
-                None => place_shown_session(at, &profile, &session_id)?,
+                None => place_shown_session(at, &profile, &session_id, beside.as_ref())?,
             };
             let (profile, desktop) = show_leaf(at, profile, desktop, &leaf_id)?;
             Ok((profile, desktop, leaf_id))

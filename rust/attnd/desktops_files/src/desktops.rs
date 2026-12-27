@@ -19,6 +19,7 @@ use crate::desktop_tiles::tile_leaf_by_id;
 use crate::prelude::*;
 use crate::refused;
 use attnd_api::profile_action;
+use attnd_base::daemon::facts::SESSION_REREGISTERED;
 use attnd_base::daemon::profile_action::{ProfileActionOutcome, ProfileActionResult};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -182,6 +183,13 @@ pub fn register(f: &mut Features) {
     );
 }
 
+/// What went with a terminal's tile. The id is that of the session that closed.
+pub enum TileClosed {
+    Terminal,
+    Session(String),
+    RunsOn,
+}
+
 /// The direction of the split that puts a tile at the edge, and whether the tile comes first in it.
 pub fn layout_dock_edge(edge: &str) -> (&'static str, bool) {
     match edge {
@@ -253,9 +261,17 @@ impl Daemon {
                     .is_empty()
                 {
                     remote.push(tile.clone());
-                } else if let Err(err) = self.close_tile(client, tile).await {
-                    let name = self.desktop_session_name(&tile.session_id).await;
-                    failures.push(format!("{name}: {err}"));
+                } else {
+                    match self.close_tile(client, tile).await {
+                        Ok(TileClosed::RunsOn) => {
+                            self.publish_shown_changed(&tile.session_id).await
+                        }
+                        Ok(_) => {}
+                        Err(err) => {
+                            let name = self.desktop_session_name(&tile.session_id).await;
+                            failures.push(format!("{name}: {err}"));
+                        }
+                    }
                 }
             }
             self.close_desktop_surfaces(&desktop).await;
@@ -270,6 +286,9 @@ impl Daemon {
             let name = self.desktop_session_name(&tile.session_id).await;
             let close = async move {
                 let closed = d.close_tile(&closer, &tile).await;
+                if let Ok(TileClosed::RunsOn) = closed {
+                    d.publish_shown_changed(&tile.session_id).await;
+                }
                 let _ = answer.send(closed.map_err(|err| format!("{name}: {err}")));
             };
             in_order_beside(&self.life, client, &order, close).await;
@@ -422,19 +441,23 @@ impl Daemon {
     }
 
     /// Shows the session where it is, or on the current desktop when it is on none. One that hides gets a terminal first,
-    /// beside the placement when there is one.
+    /// beside the placement when there is one. A worker shows beside its bot's chat.
     pub async fn show_session(
         self: &Arc<Self>,
         client: &Arc<WsClient>,
         session: &str,
         beside: Option<attn_garden::profiles::Placement>,
     ) -> ProfileActionResult {
+        let beside = match beside {
+            None => self.placement_beside_bot(session).await,
+            named => named,
+        };
         if !self.hidden(session).await {
-            return self.show_placed_session(client, session).await;
+            return self.show_placed_session(client, session, beside).await;
         }
         if self.session_place(session).await.outpost().is_empty() {
             self.show_hidden(session, beside).await?;
-            return self.show_placed_session(client, session).await;
+            return self.show_placed_session(client, session, None).await;
         }
         let (answer, answered) = oneshot::channel();
         let (d, id) = (self.clone(), session.to_string());
@@ -447,7 +470,7 @@ impl Daemon {
             answered
                 .await
                 .unwrap_or_else(|_| Err(StoreError::new(STOPPED)))?;
-            d.show_placed_session(&client, &id).await
+            d.show_placed_session(&client, &id, None).await
         };
         Ok(ProfileActionOutcome {
             finish: Some(Box::pin(finish)),
@@ -459,9 +482,29 @@ impl Daemon {
         self: &Arc<Self>,
         client: &Arc<WsClient>,
         session: &str,
+        beside: Option<attn_garden::profiles::Placement>,
     ) -> ProfileActionResult {
-        let shown = self.client_store(client).show_session(session).await?;
+        let store = self.client_store(client);
+        let had_no_tile = self.works_without_tile(session).await;
+        let shown = store.show_session(session, beside).await?;
+        if had_no_tile {
+            self.publish_shown_changed(session).await;
+        }
         Ok(self.leaf_shown(client, shown).await)
+    }
+
+    /// Tells the clients that a worker got a tile, or lost its last one.
+    async fn publish_shown_changed(&self, worker: &str) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the app is told once the tile is stored"
+        )]
+        self.publish_fact(SESSION_REREGISTERED, worker).await;
+    }
+
+    async fn placement_beside_bot(&self, worker: &str) -> Option<attn_garden::profiles::Placement> {
+        let bot = self.bot_of_worker(worker).await?;
+        self.placement_beside(&bot.session_id).await
     }
 
     async fn desktop_show_leaf(self: Arc<Self>, from: From<Self>, m: DesktopShowLeafMessage) {
@@ -608,11 +651,22 @@ impl Daemon {
         let (d, closer, order) = (self.clone(), client.clone(), tile.runtime_id.clone());
         let desktop_id = desktop_id.to_string();
         let close = async move {
-            let closed_session_id = d.close_tile(&closer, &tile).await?;
+            let closed = d.close_tile(&closer, &tile).await?;
+            let desktop = match closed {
+                TileClosed::RunsOn => {
+                    let desktop = d.remove_tile(&store, &desktop_id, &tile.pane_id).await?;
+                    d.publish_shown_changed(&tile.session_id).await;
+                    return Ok(d.desktop_changed(desktop));
+                }
+                _ => store.get_desktop(&desktop_id).await?,
+            };
             Ok(ProfileActionOutcome {
-                desktops: vec![store.get_desktop(&desktop_id).await?],
+                desktops: vec![desktop],
                 arranges: true,
-                closed_session_id,
+                closed_session_id: match closed {
+                    TileClosed::Session(id) => id,
+                    _ => String::new(),
+                },
                 ..ProfileActionOutcome::default()
             })
         };
@@ -635,19 +689,22 @@ impl Daemon {
         })
     }
 
-    /// Ends the terminal of the tile. When it was the last one that its session had, the session closes, and the answer
-    /// is that session.
+    /// Ends the terminal of the tile, and closes the session when it was its last one. A bot's worker runs on without it.
     async fn close_tile(
         self: &Arc<Self>,
         client: &Arc<WsClient>,
         tile: &Pane,
-    ) -> Result<String, StoreError> {
+    ) -> Result<TileClosed, StoreError> {
         let terminal = &tile.runtime_id;
         let shown = self.terminals.showing(terminal);
         let session = shown.unwrap_or_else(|| tile.session_id.clone());
         if !self.close_terminal(&session, terminal).await {
             self.detach_session(client, terminal).await;
-            return Ok(String::new());
+            return Ok(TileClosed::Terminal);
+        }
+        if self.bot_of_worker(&session).await.is_some() {
+            self.detach_session(client, terminal).await;
+            return Ok(TileClosed::RunsOn);
         }
         let closed = SessionClose {
             by: Some(Actor::USER),
@@ -658,7 +715,7 @@ impl Daemon {
             .await
             .map_err(|err| StoreError::new(err.to_string()))?;
         self.finish_session_close(teardown).await;
-        Ok(session)
+        Ok(TileClosed::Session(session))
     }
 
     async fn desktop_pop_out_leaf(self: Arc<Self>, from: From<Self>, m: DesktopPopOutLeafMessage) {

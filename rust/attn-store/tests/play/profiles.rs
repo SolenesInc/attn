@@ -338,7 +338,7 @@ async fn of_desktops(store: &Store, op: &str, given: &mut Given<'_>) -> Option<R
                 json!([profile(of), desktop(on), leaf])
             }
             "ShowSession" => {
-                let (of, on, leaf) = store.show_session(&given.text()).await?;
+                let (of, on, leaf) = store.show_session(&given.text(), None).await?;
                 json!([profile(of), desktop(on), leaf])
             }
             "SetDesktopNarrowestCols" => {

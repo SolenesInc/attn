@@ -84,7 +84,8 @@ impl Daemon {
     }
 
     pub async fn decorate_ledger_entry_hidden(&self, entry: &mut SessionLedgerEntry) {
-        if entry.closed_at.as_deref().unwrap_or_default().is_empty() && self.hidden(&entry.id).await
+        if entry.closed_at.as_deref().unwrap_or_default().is_empty()
+            && self.shows_nowhere(&entry.id).await
         {
             entry.hidden = Some(true);
         }

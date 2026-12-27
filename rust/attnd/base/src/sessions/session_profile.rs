@@ -13,6 +13,8 @@ pub struct LaunchPlacement {
     pub kind: String,
     pub item_id: String,
     pub reopen: bool,
+    /// The session gets no tile. Its terminal is still its own.
+    pub off_desktop: bool,
     pub adds_terminal: bool,
     pub ask_id: String,
     pub move_check: String,

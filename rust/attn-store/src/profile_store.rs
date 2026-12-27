@@ -461,9 +461,13 @@ impl ProfileStore {
         self.store.show_leaf(desktop_id, tile_id).await
     }
 
-    pub async fn show_session(&self, session_id: &str) -> Result<(Profile, Desktop, String)> {
+    pub async fn show_session(
+        &self,
+        session_id: &str,
+        beside: Option<Placement>,
+    ) -> Result<(Profile, Desktop, String)> {
         self.require_session(session_id).await?;
-        self.store.show_session(session_id).await
+        self.store.show_session(session_id, beside).await
     }
 
     pub async fn edit_desktop_arrangement<E: Into<StoreError>>(

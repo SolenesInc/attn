@@ -746,6 +746,12 @@ impl Store {
         self.0.profiles_tx(bind).await
     }
 
+    pub async fn bind_without_tile(&self, session: &str, terminal: &str) -> Result<()> {
+        let (session, terminal) = (session.to_string(), terminal.to_string());
+        let bind = move |at: &Arranging| bind_terminal(at.tx, &terminal, &session);
+        self.0.profiles_tx(bind).await
+    }
+
     /// Shows the terminal in an ask that is still open.
     pub async fn place_in_ask(&self, session: &str, terminal: &str, ask_id: &str) -> Result<()> {
         let params = [terminal, session, ask_id, ask_id].map(str::to_string);

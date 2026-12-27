@@ -206,9 +206,10 @@ pub(super) fn place_shown_session(
     at: &Arranging,
     profile: &Profile,
     session_id: &str,
+    beside: Option<&Placement>,
 ) -> Result<(Desktop, String)> {
     let title = session_label_in(at.tx, session_id)?;
-    let (target, anchor_pane_id) = shown_session_place(at.tx, profile, session_id)?;
+    let (target, anchor_pane_id) = shown_session_place(at.tx, profile, session_id, beside)?;
     let pane_id = new_profile_entity_id("pane");
     let request = SessionPlacementRequest {
         session_id: session_id.into(),
@@ -223,12 +224,20 @@ pub(super) fn place_shown_session(
     Ok((desktop, pane_id))
 }
 
-/// Beside the session whose ask holds its terminal, or else on the current desktop.
+/// Beside the tile named, or the session whose ask holds its terminal, or else on the current desktop.
 fn shown_session_place(
     tx: &Connection,
     profile: &Profile,
     session_id: &str,
+    beside: Option<&Placement>,
 ) -> Result<(Desktop, String)> {
+    if let Some(beside) = beside
+        && let Ok(desktop) = load_desktop(tx, &beside.desktop_id)
+        && desktop.profile_id == profile.id
+        && layouttree::has_leaf(&desktop.tree, &beside.pane_id)
+    {
+        return Ok((desktop, beside.pane_id.clone()));
+    }
     let asker: Option<String> = tx
         .value(
             "SELECT a.session_id FROM terminal_bindings b JOIN asks a ON a.id = b.ask_id

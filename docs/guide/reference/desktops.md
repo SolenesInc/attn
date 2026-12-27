@@ -358,7 +358,7 @@ An empty desktop closes on its own 30 seconds after you leave it. Attn never clo
 <details>
 <summary>What happens to my agents when I close a desktop?</summary>
 
-Closing a desktop closes every agent and shell on it, and their sessions wait in the ledger for you to resume. Attn asks first unless the desktop is empty, and it won't close your only desktop. Cmd+W (Ctrl+Shift+W on Linux) on an empty desktop closes it too. Attn refuses to close a desktop that holds the Chief or a crew member in session, and names them so you can move them to another desktop first. [The Chief](chief.md) says how to close the Chief. A crew member's session closes only when that member files its letter. When you close the desktop you're on, you land on the one above it in the sidebar, or the one below when it was at the top.
+Closing a desktop closes every agent and shell on it, and their sessions wait in the ledger for you to resume. A bot's worker is the exception: it keeps running, as it also does when you close only its tile. A worker is an agent that a bot, or another worker of that bot, started. Attn asks first unless the desktop is empty, and it won't close your only desktop. Cmd+W (Ctrl+Shift+W on Linux) on an empty desktop closes it too. Attn refuses to close a desktop that holds the Chief or a crew member in session, and names them so you can move them to another desktop first. [The Chief](chief.md) says how to close the Chief. A crew member's session closes only when that member files its letter. When you close the desktop you're on, you land on the one above it in the sidebar, or the one below when it was at the top.
 </details>
 
 <details>
