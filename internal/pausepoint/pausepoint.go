@@ -30,6 +30,8 @@ const (
 	BusAnnounce               = "bus-announce"
 	BusPublisherWaits         = "bus-publisher-waits"
 	SettingCommitted          = "setting-committed"
+	FactsWaiting              = "facts-waiting"
+	FactsCarried              = "facts-carried"
 	GardenCommitAnnouncing    = "garden-commit-announcing"
 	BusEventHandled           = "bus-event-handled"
 	SeedRollbackRead          = "seed-rollback-read"

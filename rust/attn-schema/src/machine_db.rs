@@ -154,11 +154,28 @@ CREATE TABLE IF NOT EXISTS supervised_parks (
 );
 ";
 
-const MIGRATIONS: &[AuxMigration] = &[AuxMigration {
-    version: 1,
-    desc: "initial machine schema",
-    body: Body::Sql(SCHEMA_V1),
-}];
+const WAITING_FACTS: &str = "CREATE TABLE waiting_facts (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT,
+	id TEXT NOT NULL UNIQUE,
+	name TEXT NOT NULL,
+	subject TEXT NOT NULL,
+	payload TEXT NOT NULL,
+	source TEXT NOT NULL,
+	created_at TEXT NOT NULL
+)";
+
+const MIGRATIONS: &[AuxMigration] = &[
+    AuxMigration {
+        version: 1,
+        desc: "initial machine schema",
+        body: Body::Sql(SCHEMA_V1),
+    },
+    AuxMigration {
+        version: 2,
+        desc: "facts that wait for the event log",
+        body: Body::Sql(WAITING_FACTS),
+    },
+];
 
 /// Go's connectAuxSQLite.
 pub(crate) fn connect_aux(fs: &Fs, path: &Path) -> Result<Connection> {

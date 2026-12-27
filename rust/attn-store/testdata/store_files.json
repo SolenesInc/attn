@@ -468,6 +468,7 @@
    "rows": {
     "home.bus_events": [
      {
+      "carried_id": "id",
       "created_at": "nowTZ",
       "name": "worktree.changed",
       "payload": "{}",
@@ -476,6 +477,7 @@
       "subject": "/w/one"
      },
      {
+      "carried_id": "id",
       "created_at": "nowTZ",
       "name": "worktree.changed",
       "payload": "{}",
@@ -484,6 +486,7 @@
       "subject": "/w/one"
      },
      {
+      "carried_id": "id",
       "created_at": "nowTZ",
       "name": "worktree.changed",
       "payload": "{}",
@@ -492,6 +495,7 @@
       "subject": "/w/one"
      },
      {
+      "carried_id": "id",
       "created_at": "nowTZ",
       "name": "worktree.changed",
       "payload": "{}",
@@ -512,6 +516,12 @@
      {
       "name": "outpost_outbox",
       "seq": 0
+     }
+    ],
+    "machine.sqlite_sequence": [
+     {
+      "name": "waiting_facts",
+      "seq": 4
      }
     ],
     "machine.worktrees": [

@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use attn_rt::bus::Event;
 use attn_rt::golang::quote;
 use rusqlite::{Connection, OptionalExtension, Params};
 
@@ -44,23 +45,37 @@ pub(crate) fn read_machine_id(machine: &Connection, home: &Connection) -> Result
 
 /// The caller holds the machine store's lock.
 impl Files<'_> {
-    pub(crate) fn set_machine_setting(&self, key: &str, value: &str) -> Result<()> {
-        self.machine()
-            .exec(
-                "INSERT OR REPLACE INTO machine_settings (key, value) VALUES (?, ?)",
-                [key, value],
-            )
+    pub(crate) fn set_machine_setting(
+        &self,
+        key: &str,
+        value: &str,
+        facts: Vec<Event>,
+    ) -> Result<()> {
+        let query = "INSERT OR REPLACE INTO machine_settings (key, value) VALUES (?, ?)";
+        self.change_machine_settings(query, [key, value], facts)
             .doing(|| format!("set setting {}", quote(key)))?;
         let mut settings = self.store.machine_settings.write();
         settings.insert(key.into(), value.into());
         Ok(())
     }
 
-    pub(crate) fn delete_machine_setting(&self, key: &str) -> Result<()> {
-        self.machine()
-            .exec("DELETE FROM machine_settings WHERE key = ?", [key])?;
+    pub(crate) fn delete_machine_setting(&self, key: &str, facts: Vec<Event>) -> Result<()> {
+        let query = "DELETE FROM machine_settings WHERE key = ?";
+        self.change_machine_settings(query, [key], facts)?;
         self.store.machine_settings.write().remove(key);
         Ok(())
+    }
+
+    fn change_machine_settings(
+        &self,
+        query: &str,
+        params: impl Params,
+        facts: Vec<Event>,
+    ) -> Result<()> {
+        self.save_with_facts(|tx| {
+            tx.exec(query, params)?;
+            Ok(((), facts))
+        })
     }
 }
 
@@ -114,14 +129,14 @@ impl MachineStore {
     pub async fn set_setting(&self, key: &str, value: &str) -> Result<()> {
         let (key, value) = (key.to_string(), value.to_string());
         self.0
-            .machine_locked(move |files| files.set_machine_setting(&key, &value))
+            .machine_locked(move |files| files.set_machine_setting(&key, &value, Vec::new()))
             .await
     }
 
     pub async fn delete_setting(&self, key: &str) -> Result<()> {
         let key = key.to_string();
         self.0
-            .machine_locked(move |files| files.delete_machine_setting(&key))
+            .machine_locked(move |files| files.delete_machine_setting(&key, Vec::new()))
             .await
     }
 }

@@ -19,6 +19,7 @@ CREATE INDEX idx_automation_runs_session_created ON automation_runs(session_id, 
 CREATE INDEX idx_automation_runs_ticket_created ON automation_runs(ticket_id, created_at DESC, id DESC);
 CREATE UNIQUE INDEX idx_bots_name ON bots(profile_id, name COLLATE NOCASE);
 CREATE UNIQUE INDEX idx_bots_session ON bots(session_id);
+CREATE UNIQUE INDEX idx_bus_events_carried_id ON bus_events(carried_id) WHERE carried_id IS NOT NULL;
 CREATE INDEX idx_bus_events_name ON bus_events(name, seq);
 CREATE INDEX idx_bus_events_subject ON bus_events(subject, seq);
 CREATE UNIQUE INDEX idx_crew_members_name ON crew_members(profile_id, name COLLATE NOCASE);
@@ -90,7 +91,7 @@ CREATE TABLE "automation_runs" ( id TEXT PRIMARY KEY, definition_id INTEGER NOT 
 CREATE TABLE bot_versions ( bot_id TEXT NOT NULL, what TEXT NOT NULL, version INTEGER NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, restored_from INTEGER, saved_at TEXT NOT NULL, made_by TEXT NOT NULL DEFAULT '', PRIMARY KEY (bot_id, what, version) );
 CREATE TABLE bots ( id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, name TEXT NOT NULL, instructions_version INTEGER NOT NULL DEFAULT 0, folder TEXT NOT NULL, session_id TEXT NOT NULL, last_line TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL , description_version INTEGER NOT NULL DEFAULT 0, last_line_mentions TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE bus_consumers ( name TEXT PRIMARY KEY, cursor INTEGER NOT NULL DEFAULT 0, filter TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT '' );
-CREATE TABLE bus_events ( seq INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '', payload TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL );
+CREATE TABLE bus_events ( seq INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '', payload TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL , carried_id TEXT);
 CREATE TABLE clients ( id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, kind TEXT NOT NULL CHECK (kind IN ('sender', 'mcp')), token_hash TEXT UNIQUE, created_at TEXT NOT NULL, last_used_at TEXT NOT NULL DEFAULT '', revoked_at TEXT NOT NULL DEFAULT '' );
 CREATE TABLE code_nav_setups ( host TEXT NOT NULL, repository TEXT NOT NULL, language TEXT NOT NULL, session_id TEXT NOT NULL, PRIMARY KEY (host, repository, language) );
 CREATE TABLE command_usage ( profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, command_id TEXT NOT NULL, score REAL NOT NULL, last_used_at TEXT NOT NULL, PRIMARY KEY(profile_id, command_id) );

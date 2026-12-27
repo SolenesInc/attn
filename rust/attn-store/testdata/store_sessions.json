@@ -3875,6 +3875,7 @@
    "rows": {
     "home.bus_events": [
      {
+      "carried_id": null,
       "created_at": "nowTZ",
       "name": "renamed",
       "payload": "{\"n\":1}",
@@ -3883,6 +3884,7 @@
       "subject": "here"
      },
      {
+      "carried_id": null,
       "created_at": "nowTZ",
       "name": "switched",
       "payload": "{\"n\":1}",
@@ -3891,6 +3893,7 @@
       "subject": "here"
      },
      {
+      "carried_id": null,
       "created_at": "nowTZ",
       "name": "switched",
       "payload": "{\"n\":1}",
@@ -8673,6 +8676,7 @@
    "rows": {
     "home.bus_events": [
      {
+      "carried_id": null,
       "created_at": "nowTZ",
       "name": "again",
       "payload": "{\"n\":1}",
@@ -8681,6 +8685,7 @@
       "subject": "here"
      },
      {
+      "carried_id": null,
       "created_at": "nowTZ",
       "name": "launched",
       "payload": "{\"n\":1}",
@@ -8689,6 +8694,7 @@
       "subject": "here"
      },
      {
+      "carried_id": null,
       "created_at": "nowTZ",
       "name": "removed",
       "payload": "{\"n\":1}",
@@ -8697,6 +8703,7 @@
       "subject": "here"
      },
      {
+      "carried_id": null,
       "created_at": "nowTZ",
       "name": "step",
       "payload": "{\"n\":1}",
@@ -10194,6 +10201,7 @@
    "rows": {
     "home.bus_events": [
      {
+      "carried_id": null,
       "created_at": "2025-02-01T10:00:30Z",
       "name": "a",
       "payload": "{\"n\":1}",
@@ -10202,6 +10210,7 @@
       "subject": "here"
      },
      {
+      "carried_id": null,
       "created_at": "2025-02-01T10:00:30Z",
       "name": "b",
       "payload": "{\"n\":1}",
@@ -10210,6 +10219,7 @@
       "subject": "here"
      },
      {
+      "carried_id": null,
       "created_at": "2025-02-01T10:00:30Z",
       "name": "e",
       "payload": "{\"n\":1}",
@@ -11000,6 +11010,7 @@
    "rows": {
     "home.bus_events": [
      {
+      "carried_id": null,
       "created_at": "2025-02-01T10:00:30Z",
       "name": "a",
       "payload": "{\"n\":1}",

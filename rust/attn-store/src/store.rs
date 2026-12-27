@@ -13,7 +13,7 @@ use parking_lot::{Mutex, RwLock};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use tokio::sync::OnceCell;
 
-use crate::error::{Doing, Kind, Result, StoreError};
+use crate::error::{Kind, Result, StoreError};
 use crate::files::Files;
 use crate::garden_profiles::check_seed_profile_write;
 use crate::home_store::{HomeStore, read_settings};
@@ -27,6 +27,7 @@ use crate::profiles::ProfilesMemory;
 use crate::session_monitor_cost::CostEntry;
 use crate::session_rows::SessionRows;
 use crate::sql::KEPT_STATEMENTS;
+use crate::waiting_facts::carry_waiting_facts;
 use crate::writes::Writes;
 
 /// Go's pool holds 16 connections to each file for all its reads. Here 8 read under the lock and 8 without it.
@@ -217,6 +218,9 @@ impl Store {
         let home_settings = read_settings(&home)?;
         let machine_settings = read_machine_settings(&machine)?;
         let machine_id = read_machine_id(&machine, &home)?;
+        if let Err(err) = carry_waiting_facts(&home, &machine) {
+            (options.logf)(format!("[store] carry waiting facts: {err}"));
+        }
         let state = match &mut mirror {
             Some(mirror) => {
                 writes.watch_mirror(mirror)?;
@@ -356,8 +360,7 @@ impl Store {
         settings
     }
 
-    /// The facts are in the log with the setting: with one of the home's in its transaction, and
-    /// with one of the machine's after it.
+    /// The facts are saved with the setting, in its transaction.
     pub async fn set_setting(&self, key: &str, value: &str, facts: Vec<Event>) -> Result<()> {
         let (key, value) = (key.to_string(), value.to_string());
         let set = move |files: &mut Files| {
@@ -370,10 +373,9 @@ impl Store {
             if setting::class_of(&key) != Class::Machine {
                 return files.set_home_setting(&key, &value, &facts);
             }
-            files.under_machine_lock(|| files.set_machine_setting(&key, &value))?;
-            files
-                .append_home_facts(&facts)
-                .doing(|| format!("set setting {}", attn_rt::golang::quote(&key)))
+            files.under_machine_lock(|| files.set_machine_setting(&key, &value, facts))?;
+            files.carry_facts();
+            Ok(())
         };
         self.0.locked(set).await
     }
@@ -384,14 +386,18 @@ impl Store {
             if files.store.mirror.read().has_setting(&key) {
                 return files.append_home_facts(&facts);
             }
-            let deleted = match setting::class_of(&key) {
-                Class::Machine => files.under_machine_lock(|| files.delete_machine_setting(&key)),
-                _ => files.delete_home_setting(&key),
-            };
-            deleted.unwrap_or_else(|err| {
+            let log = |err: StoreError| {
                 let key = attn_rt::golang::quote(&key);
                 files.store.log(format!("DeleteSetting {key}: {err}"));
-            });
+            };
+            if setting::class_of(&key) == Class::Machine {
+                files
+                    .under_machine_lock(|| files.delete_machine_setting(&key, facts))
+                    .unwrap_or_else(log);
+                files.carry_facts();
+                return Ok(());
+            }
+            files.delete_home_setting(&key).unwrap_or_else(log);
             files.append_home_facts(&facts)
         };
         self.0.locked(delete).await

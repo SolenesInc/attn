@@ -1238,6 +1238,7 @@
    "rows": {
     "home.bus_events": [
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:02Z",
       "name": "a.one",
       "payload": "{}",
@@ -1246,6 +1247,7 @@
       "subject": "x"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:02Z",
       "name": "a.two",
       "payload": "{}",
@@ -1254,6 +1256,7 @@
       "subject": "y"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:02Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
@@ -1262,6 +1265,7 @@
       "subject": "test/space/notes/a"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:02Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
@@ -1270,6 +1274,7 @@
       "subject": "test/space/notes/a"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:03Z",
       "name": "a.one",
       "payload": "{}",
@@ -1278,6 +1283,7 @@
       "subject": "x"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:03Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\",\"deleted\":true}",
@@ -1286,6 +1292,7 @@
       "subject": "test/space/notes/a"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:03Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"b\"}",
@@ -1294,6 +1301,7 @@
       "subject": "test/space/notes/b"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:03Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"c\"}",
@@ -1302,6 +1310,7 @@
       "subject": "test/space/notes/c"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:05Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d\"}",
@@ -1310,6 +1319,7 @@
       "subject": "test/space/notes/d"
      },
      {
+      "carried_id": null,
       "created_at": "nowTZ",
       "name": "document.collection.redeclared",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
@@ -1318,6 +1328,7 @@
       "subject": "test/space/notes"
      },
      {
+      "carried_id": null,
       "created_at": "nowTZ",
       "name": "document.collection.removed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"more\",\"documents\":0}",
@@ -1326,6 +1337,7 @@
       "subject": "test/space/more"
      },
      {
+      "carried_id": null,
       "created_at": "nowTZ",
       "name": "document.collection.removed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"documents\":3}",
@@ -2390,6 +2402,7 @@
    "rows": {
     "home.bus_events": [
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:03Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
@@ -2398,6 +2411,7 @@
       "subject": "test/space/notes/a"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:03Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"b\"}",
@@ -2406,6 +2420,7 @@
       "subject": "test/space/notes/b"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:03Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"c\"}",
@@ -2414,6 +2429,7 @@
       "subject": "test/space/notes/c"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:03Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d\"}",
@@ -2892,6 +2908,7 @@
    "rows": {
     "home.bus_events": [
      {
+      "carried_id": null,
       "created_at": "nowTZ",
       "name": "document.collection.redeclared",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
@@ -2900,6 +2917,7 @@
       "subject": "test/space/notes"
      },
      {
+      "carried_id": null,
       "created_at": "nowTZ",
       "name": "document.collection.redeclared",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\"}",
@@ -3433,6 +3451,7 @@
    "rows": {
     "home.bus_events": [
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:02Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
@@ -3441,6 +3460,7 @@
       "subject": "test/space/notes/a"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:02Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"a\"}",
@@ -4366,6 +4386,7 @@
    "rows": {
     "home.bus_events": [
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:01Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
@@ -4374,6 +4395,7 @@
       "subject": "test/space/notes/d1"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:01Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d2\"}",
@@ -4382,6 +4404,7 @@
       "subject": "test/space/notes/d2"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:01Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d3\"}",
@@ -4390,6 +4413,7 @@
       "subject": "test/space/notes/d3"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:04Z",
       "name": "a.one",
       "payload": "{}",
@@ -4398,6 +4422,7 @@
       "subject": "x"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:04Z",
       "name": "a.one",
       "payload": "{}",
@@ -4406,6 +4431,7 @@
       "subject": "x"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:04Z",
       "name": "a.two",
       "payload": "{}",
@@ -4414,6 +4440,7 @@
       "subject": "x"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:04Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
@@ -4422,6 +4449,7 @@
       "subject": "test/space/notes/d1"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:04Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
@@ -4430,6 +4458,7 @@
       "subject": "test/space/notes/d1"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:04Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
@@ -4438,6 +4467,7 @@
       "subject": "test/space/notes/d1"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:04Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"test/space\",\"collection\":\"notes\",\"id\":\"d1\"}",
@@ -4926,6 +4956,7 @@
    "rows": {
     "home.bus_events": [
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:02Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"core/garden\",\"collection\":\"seeds\",\"id\":\"s-1\"}",
@@ -4934,6 +4965,7 @@
       "subject": "core/garden/seeds/s-1"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:02Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"core/garden\",\"collection\":\"seeds\",\"id\":\"s-2\"}",
@@ -4942,6 +4974,7 @@
       "subject": "core/garden/seeds/s-2"
      },
      {
+      "carried_id": null,
       "created_at": "2025-01-01T00:00:02Z",
       "name": "document.changed",
       "payload": "{\"namespace\":\"core/garden\",\"collection\":\"seeds\",\"id\":\"s-3\"}",

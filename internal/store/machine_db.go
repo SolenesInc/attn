@@ -149,6 +149,16 @@ CREATE TABLE IF NOT EXISTS supervised_parks (
 );
 `
 
+const waitingFactsSQL = `CREATE TABLE waiting_facts (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT,
+	id TEXT NOT NULL UNIQUE,
+	name TEXT NOT NULL,
+	subject TEXT NOT NULL,
+	payload TEXT NOT NULL,
+	source TEXT NOT NULL,
+	created_at TEXT NOT NULL
+)`
+
 func connectAuxSQLite(dbPath string, onUpdate func(op int, database, table string)) (*sql.DB, error) {
 	if dbPath != ":memory:" {
 		if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
@@ -189,6 +199,11 @@ var machineMigrations = []auxMigration{
 		version: 1,
 		desc:    "initial machine schema",
 		sql:     machineSchemaV1SQL,
+	},
+	{
+		version: 2,
+		desc:    "facts that wait for the event log",
+		sql:     waitingFactsSQL,
 	},
 }
 

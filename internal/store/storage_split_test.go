@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,7 +75,7 @@ func TestMachineDBVersionedMigrationsUpgradeAndRefuseFutureVersion(t *testing.T)
 
 	db, err := openMachineDBWithMigrations(machinePath, machineMigrations)
 	if err != nil {
-		t.Fatalf("open v1 machine.db: %v", err)
+		t.Fatalf("open machine.db: %v", err)
 	}
 	if _, err := db.Exec(`INSERT INTO machine_settings (key, value) VALUES ('k', 'v1')`); err != nil {
 		db.Close()
@@ -84,34 +85,35 @@ func TestMachineDBVersionedMigrationsUpgradeAndRefuseFutureVersion(t *testing.T)
 		t.Fatal(err)
 	}
 
-	v2Migs := append(append([]auxMigration(nil), machineMigrations...), auxMigration{
-		version: 2,
+	next := machineMigrations[len(machineMigrations)-1].version + 1
+	withNext := append(append([]auxMigration(nil), machineMigrations...), auxMigration{
+		version: next,
 		desc:    "add test marker column",
-		sql:     `CREATE TABLE machine_v2_marker (id INTEGER PRIMARY KEY); INSERT INTO machine_v2_marker (id) VALUES (1);`,
+		sql:     `CREATE TABLE machine_next_marker (id INTEGER PRIMARY KEY); INSERT INTO machine_next_marker (id) VALUES (1);`,
 	})
-	db2, err := openMachineDBWithMigrations(machinePath, v2Migs)
+	db2, err := openMachineDBWithMigrations(machinePath, withNext)
 	if err != nil {
-		t.Fatalf("upgrade machine.db v1 -> v2: %v", err)
+		t.Fatalf("upgrade machine.db to v%d: %v", next, err)
 	}
 	var marker int
-	if err := db2.QueryRow(`SELECT COUNT(*) FROM machine_v2_marker`).Scan(&marker); err != nil || marker != 1 {
+	if err := db2.QueryRow(`SELECT COUNT(*) FROM machine_next_marker`).Scan(&marker); err != nil || marker != 1 {
 		db2.Close()
-		t.Fatalf("machine.db v2 migration did not run: count=%d err=%v", marker, err)
+		t.Fatalf("machine.db v%d migration did not run: count=%d err=%v", next, marker, err)
 	}
 	var val string
 	if err := db2.QueryRow(`SELECT value FROM machine_settings WHERE key = 'k'`).Scan(&val); err != nil || val != "v1" {
 		db2.Close()
-		t.Fatalf("machine.db v1 data lost across upgrade: val=%q err=%v", val, err)
+		t.Fatalf("machine.db data lost across upgrade: val=%q err=%v", val, err)
 	}
 	if err := db2.Close(); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := openMachineDB(machinePath); err == nil || !errors.Is(err, errAuxSchemaUnsupported) || !strings.Contains(err.Error(), "2") {
-		t.Fatalf("openMachineDB on future v2 = %v, want unsupported version 2 error", err)
+	if _, err := openMachineDB(machinePath); err == nil || !errors.Is(err, errAuxSchemaUnsupported) || !strings.Contains(err.Error(), fmt.Sprint(next)) {
+		t.Fatalf("openMachineDB on future v%d = %v, want it refused as unsupported", next, err)
 	}
 	homePath := filepath.Join(dir, HomeDBFileName)
-	if err := CheckSchema(homePath); err == nil || !errors.Is(err, errAuxSchemaUnsupported) || !strings.Contains(err.Error(), "2") {
-		t.Fatalf("CheckSchema on future v2 machine.db = %v, want unsupported version 2 error", err)
+	if err := CheckSchema(homePath); err == nil || !errors.Is(err, errAuxSchemaUnsupported) || !strings.Contains(err.Error(), fmt.Sprint(next)) {
+		t.Fatalf("CheckSchema on future v%d machine.db = %v, want it refused as unsupported", next, err)
 	}
 }

@@ -5,11 +5,11 @@ use attn_foundation::protocol::timestamp_time;
 use attn_rt::bus::Event;
 use attn_rt::gojson::{self, is_default};
 use attn_rt::golang::{self, rfc3339_local};
-use rusqlite::params;
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
-use crate::files::{Files, begin};
+use crate::files::Files;
 use crate::sql::{Row, Sql};
 use crate::store::Store;
 
@@ -195,49 +195,47 @@ fn sweep_log_entry(row: &Row) -> rusqlite::Result<WorktreeSweepLogEntry> {
     })
 }
 
-impl Files<'_> {
-    fn add_worktree(&self, worktree: &Worktree) -> Result<()> {
-        let tx = begin(self.machine())?;
-        tx.exec(
-            "INSERT INTO worktrees (path, branch, main_repo, created_at, origin, pinned_at, setup_plugins)
+fn add_worktree(tx: &Connection, worktree: &Worktree) -> Result<()> {
+    tx.exec(
+        "INSERT INTO worktrees (path, branch, main_repo, created_at, origin, pinned_at, setup_plugins)
 		VALUES (?1, ?2, ?3, ?4, ?5, CASE WHEN ?5 = ?6 THEN COALESCE((SELECT pinned_at FROM forgotten_worktree_pins WHERE path = ?1), '') ELSE '' END, ?7)
 		ON CONFLICT(path) DO UPDATE SET
 			branch = excluded.branch,
 			main_repo = excluded.main_repo,
 			setup_plugins = COALESCE(excluded.setup_plugins, worktrees.setup_plugins)",
-            params![
-                worktree.path,
-                worktree.branch,
-                worktree.main_repo,
-                written(worktree.created_at),
-                worktree.origin,
-                WORKTREE_ORIGIN_GIT,
-                setup_column(&worktree.setup)?,
-            ],
-        )?;
-        let forget = "DELETE FROM forgotten_worktree_pins WHERE path = ?";
-        tx.exec(forget, [&worktree.path])?;
-        Ok(tx.commit()?)
-    }
+        params![
+            worktree.path,
+            worktree.branch,
+            worktree.main_repo,
+            written(worktree.created_at),
+            worktree.origin,
+            WORKTREE_ORIGIN_GIT,
+            setup_column(&worktree.setup)?,
+        ],
+    )?;
+    let forget = "DELETE FROM forgotten_worktree_pins WHERE path = ?";
+    tx.exec(forget, [&worktree.path])?;
+    Ok(())
+}
 
+fn forget_worktree_repository(tx: &Connection, main_repo: &str) -> Result<()> {
+    for statement in [
+        "INSERT INTO forgotten_worktree_pins (path, main_repo, pinned_at)
+			SELECT path, main_repo, pinned_at FROM worktrees WHERE main_repo = ? AND pinned_at != ''
+			ON CONFLICT(path) DO UPDATE SET main_repo = excluded.main_repo, pinned_at = excluded.pinned_at",
+        "DELETE FROM worktrees WHERE main_repo = ?",
+        "DELETE FROM monitored_worktree_repositories WHERE main_repo = ?",
+    ] {
+        tx.exec(statement, [main_repo])?;
+    }
+    Ok(())
+}
+
+impl Files<'_> {
     fn worktrees(&self, only: &str, of: impl rusqlite::Params) -> Result<Vec<Worktree>> {
         let query = format!("SELECT {COLUMNS} FROM worktrees {only}");
         let rows = self.machine().all(&query, of, worktree)?;
         Ok(rows.into_iter().flatten().collect())
-    }
-
-    fn forget_worktree_repository(&self, main_repo: &str) -> Result<()> {
-        let tx = begin(self.machine())?;
-        for statement in [
-            "INSERT INTO forgotten_worktree_pins (path, main_repo, pinned_at)
-			SELECT path, main_repo, pinned_at FROM worktrees WHERE main_repo = ? AND pinned_at != ''
-			ON CONFLICT(path) DO UPDATE SET main_repo = excluded.main_repo, pinned_at = excluded.pinned_at",
-            "DELETE FROM worktrees WHERE main_repo = ?",
-            "DELETE FROM monitored_worktree_repositories WHERE main_repo = ?",
-        ] {
-            tx.exec(statement, [main_repo])?;
-        }
-        Ok(tx.commit()?)
     }
 
     fn sweep_log(&self, main_repo: &str, limit: i64) -> Result<(Vec<WorktreeSweepLogEntry>, i64)> {
@@ -265,46 +263,41 @@ impl Files<'_> {
 }
 
 impl Store {
-    /// A change of the machine's worktrees, and the facts about it in the home's log. The change stays when the facts
-    /// cannot be written.
+    /// A change of the machine's worktrees, saved together with the facts about it. False when it was not saved.
     async fn change_worktree(
         &self,
         doing: String,
         facts: Vec<Event>,
-        change: impl FnOnce(&Files) -> Result<()> + Send + 'static,
+        change: impl FnOnce(&Connection) -> Result<()> + Send + 'static,
     ) -> bool {
-        let failed = doing.clone();
         let without_facts = facts.is_empty();
-        let all = move |files: &Files| {
-            if let Err(err) = files.under_machine_lock(|| change(files)) {
-                files.store.log(format!("{doing}: {err}"));
-                return Ok(false);
-            }
-            if let Err(err) = files.append_home_facts(&facts) {
-                files.store.log(format!("{doing} facts: {err}"));
+        let save = move |files: &Files| {
+            files.under_machine_lock(|| files.save_with_facts(|tx| Ok((change(tx)?, facts))))?;
+            if !without_facts {
+                files.carry_facts();
             }
             Ok(true)
         };
         let changed = match without_facts {
-            true => self.0.unlocked_write(all).await,
-            false => self.0.locked(move |files| all(files)).await,
+            true => self.0.unlocked_write(save).await,
+            false => self.0.locked(move |files| save(files)).await,
         };
-        self.0.or_log(failed, changed)
+        self.0.or_log(doing, changed)
     }
 
     /// False when it was not saved. A worktree that is known already keeps what else is known of it.
     pub async fn add_worktree(&self, worktree: Worktree, facts: Vec<Event>) -> bool {
         let doing = format!("add worktree {}", worktree.path);
-        self.change_worktree(doing, facts, move |files| files.add_worktree(&worktree))
+        self.change_worktree(doing, facts, move |tx| add_worktree(tx, &worktree))
             .await
     }
 
     pub async fn remove_worktree(&self, path: &str, facts: Vec<Event>) -> bool {
         let doing = format!("remove worktree {path}");
         let path = path.to_string();
-        let remove = move |files: &Files| {
+        let remove = move |tx: &Connection| {
             let query = "DELETE FROM worktrees WHERE path = ?";
-            files.machine().exec(query, [path])?;
+            tx.exec(query, [path])?;
             Ok(())
         };
         self.change_worktree(doing, facts, remove).await
@@ -339,7 +332,7 @@ impl Store {
     pub async fn forget_worktree_repository(&self, main_repo: &str, facts: Vec<Event>) {
         let doing = format!("forget worktree repository {main_repo}");
         let main_repo = main_repo.to_string();
-        let forget = move |files: &Files| files.forget_worktree_repository(&main_repo);
+        let forget = move |tx: &Connection| forget_worktree_repository(tx, &main_repo);
         self.change_worktree(doing, facts, forget).await;
     }
 
@@ -424,20 +417,17 @@ impl Store {
         let at = at.map(rfc3339_local).unwrap_or_default();
         let set = move |files: &mut Files| {
             let found = files.under_machine_lock(|| {
-                files.machine_exec_log(
-                    "UPDATE worktrees SET sweep_status = ?, sweep_reason = ?, sweep_at = ? WHERE path = ?",
-                    [&status, &reason, &at, &path],
-                );
-                files.worktrees("WHERE path = ?", [&path])
-            });
-            let found = found?.pop();
-            if let Some(found) = &found
-                && let Err(err) = files.append_home_facts(&facts(found))
-            {
-                files
-                    .store
-                    .log(format!("set worktree sweep {path} facts: {err}"));
-            }
+                files.save_with_facts(|tx| {
+                    tx.exec(
+                        "UPDATE worktrees SET sweep_status = ?, sweep_reason = ?, sweep_at = ? WHERE path = ?",
+                        [&status, &reason, &at, &path],
+                    )?;
+                    let found = files.worktrees("WHERE path = ?", [&path])?.pop();
+                    let facts = found.as_ref().map(facts).unwrap_or_default();
+                    Ok((found, facts))
+                })
+            })?;
+            files.carry_facts();
             Ok(found)
         };
         self.0
@@ -482,12 +472,12 @@ impl Store {
             entry.reason,
             at,
         ];
-        let append = move |files: &Files| {
-            files.machine_exec_log(
+        let append = move |tx: &Connection| {
+            tx.exec(
                 "INSERT OR REPLACE INTO worktree_sweep_log (id, path, main_repo, branch, action, reason, at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)",
                 row,
-            );
+            )?;
             Ok(())
         };
         self.change_worktree("append worktree sweep log".into(), facts, append)

@@ -3341,7 +3341,7 @@
     {
      "op": "DatabaseBytes",
      "args": [],
-     "answer": 1171456
+     "answer": 1179648
     },
     {
      "op": "CountDesktops",
