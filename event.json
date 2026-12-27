@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Parking a program that keeps crashing at home leaves its outpost processes running and writing",
+  "at": "2026-12-27T23:16:18.366Z",
+  "detail": "Commit de132f6db7 (seed s-p2sppn), still present at origin/main add36dfd36.\n\nLocation: rust/attnd/modules/src/module_programs.rs:1326-1369.\n\nTrigger: a when = \"always\" program runs on an outpost (started while the home process was up, or during the home's Backoff window, since started_for_outpost blocks only Phase::Parked). The home process then crashes repeatedly until the Supervisor enters Phase::Parked and calls notify_program_parked.\n\nWhy: notify_program_parked sends state \"crashed\" and tells the user \"Program stopped\", and started_for_outpost refuses later outpost calls as not running (its doc comment: a program crashed at the home is stopped on every machine). But it never stops the outpost entries in state.on_call: that process keeps running, attn module programs still lists it, and it can still write the module's data at home (is_current stays true) until a manual stop, a module change or removal, or an outpost disconnect.\n\nWhat a fix needs: in notify_program_parked, take the state.on_call entries for that program and end their running processes, as stop_program does.\n\nConfirmed by a fresh subagent of the reviewer (s-d07m53).\n"
+}
