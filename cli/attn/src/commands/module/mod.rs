@@ -432,26 +432,36 @@ fn shown_module(shown: &ModuleShowResult) -> String {
     out
 }
 
-fn where_kept(data: &ModuleData) -> String {
-    let at_home = if data.saved {
-        "home, saved"
-    } else {
-        "home, in memory"
-    };
-    if data.allow.is_empty() {
-        return format!("{at_home}, allow none");
+fn callers_phrase(allow: &[String], nobody: &str) -> String {
+    if allow.is_empty() {
+        return nobody.into();
     }
-    format!("{at_home}, allow {}", data.allow.join(", "))
+    let callers = allow.iter().map(|caller| match caller.as_str() {
+        "person" => "a person",
+        "agent" => "an agent",
+        other => other,
+    });
+    callers.collect::<Vec<_>>().join(" or ")
+}
+
+fn where_kept(data: &ModuleData) -> String {
+    let kept = if data.saved {
+        "saved across home restarts"
+    } else {
+        "cleared on home restart"
+    };
+    let who = callers_phrase(&data.allow, "only the module's programs");
+    format!("{kept}; {who} can write it")
 }
 
 fn shown_command(command: &ModuleCommand) -> String {
-    let allow = command.allow.join(", ");
+    let who = callers_phrase(&command.allow, "nobody");
     let program = command
         .program
         .as_ref()
-        .map_or_default(|program| format!(", by program {program}"));
+        .map_or_default(|program| format!(", handled by {program}"));
     let mut out = format!(
-        "  {}: {}, allow {allow}{program}\n",
+        "  {}: {}{program}; {who} can run it\n",
         command.name, command.effect
     );
     if let Some(args) = &command.args {

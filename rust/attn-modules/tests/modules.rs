@@ -171,7 +171,10 @@ fn data_that_names_a_place_is_refused() {
         panic!("a module that names where its data is kept is read");
     };
     let told: Vec<_> = refused.problems.iter().map(|p| p.text.as_str()).collect();
-    assert_eq!(told, ["data.filter.in is not a key module.toml takes"]);
+    assert_eq!(
+        told,
+        [r#"unknown key "in" in [data.filter] (valid: saved, allow)"#]
+    );
 }
 
 #[test]

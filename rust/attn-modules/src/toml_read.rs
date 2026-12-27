@@ -1,7 +1,7 @@
 //! TOML read as github.com/BurntSushi/toml reads it into Go's structs: keys match a field's name whatever their case, a
 //! value of the wrong type is refused in Go's words, and what no field takes is listed in the order of the document.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use attn_markdown::nested::{Nested, deep};
 use attn_rt::golang::quote;
@@ -248,6 +248,7 @@ pub struct Decoder {
     context: Vec<String>,
     line: usize,
     decoded: HashSet<Vec<String>>,
+    fields: HashMap<Vec<String>, Vec<&'static str>>,
 }
 
 impl Decoder {
@@ -256,6 +257,10 @@ impl Decoder {
         keys.filter(|key| !self.decoded.contains(*key))
             .collect::<Vec<_>>()
             .into_iter()
+    }
+
+    pub fn names_at(&self, path: &[String]) -> Option<&[&'static str]> {
+        self.fields.get(path).map(Vec::as_slice)
     }
 
     fn refuse(&self, what: String) -> Failed {
@@ -320,6 +325,7 @@ impl Decoder {
         names: &[&'static str],
         field: &mut impl FnMut(&mut Self, &'static str, &Data) -> Result<(), Failed>,
     ) -> Result<(), Failed> {
+        self.fields.insert(self.context.clone(), names.to_vec());
         for entry in &table.0 {
             let exact = names.iter().find(|name| **name == entry.name);
             let Some(name) = exact.or_else(|| {
