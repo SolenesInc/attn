@@ -27,6 +27,7 @@ mod code_nav_setups;
 mod command_terminals;
 mod command_usage;
 mod conversation;
+pub mod conversation_archive;
 mod crew_members;
 mod delegation_operations;
 mod delegation_preferences;

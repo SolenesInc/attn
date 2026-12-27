@@ -18,7 +18,7 @@ use crate::daemon::{Features, Step};
 /// What this feature keeps while the daemon runs.
 #[derive(Default)]
 pub struct Delegation {
-    start_picks: delegation_routing::StartPicks,
+    start_picks: attn_machine::start_picks::StartPicks,
     operations: delegation_operation::Operations,
     /// Held from the admission of a start until its agent runs, so that the next start sees it in the checkout.
     checkouts: tokio::sync::Mutex<()>,

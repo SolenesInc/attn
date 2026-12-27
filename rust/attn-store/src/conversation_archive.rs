@@ -8,12 +8,12 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::KeptConversation;
 use attn_foundation::config;
 use attn_harness::harness::{ConversationFileSystem, KeptFile};
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::{PathError, os_error};
-use attn_store::KeptConversation;
 use tar::{Builder, EntryType, Header};
 
 type Decoder = zstd::Decoder<'static, io::BufReader<File>>;
@@ -441,7 +441,7 @@ mod tests {
     fn a_copy_that_go_packed_comes_back_whole() {
         let world = World::new();
         let archive = world.archive();
-        let packed = include_bytes!("../../../testdata/conversation_by_go.tar.zst");
+        let packed = include_bytes!("../testdata/conversation_by_go.tar.zst");
         let now = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
         here(|fs| {
             fs.create_dir_all(filepath::dir(&archive.path), 0o700)?;
@@ -467,7 +467,7 @@ mod tests {
         );
         here(|fs| {
             fs.create_dir_all(filepath::dir(&archive.path), 0o700)?;
-            let packed = include_bytes!("../../../testdata/conversation_by_go.tar.zst");
+            let packed = include_bytes!("../testdata/conversation_by_go.tar.zst");
             let mut from = tar::Archive::new(zstd::Decoder::new(&packed[..])?);
             let mut to = Builder::new(zstd::Encoder::new(Vec::new(), LEVEL)?);
             for entry in from.entries()? {

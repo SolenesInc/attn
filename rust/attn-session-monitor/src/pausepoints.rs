@@ -19,3 +19,4 @@ pub const CLASSIFIER_VERDICT_REACHED: &str = "classifier-verdict-reached";
 pub const CLASSIFIER_VERDICT_APPLIED: &str = "classifier-verdict-applied";
 pub const SESSION_RESOLVER_PASS: &str = "session-resolver-pass";
 pub const CHAT_SWITCH_AWAITS_INPUT: &str = "chat-switch-awaits-input";
+pub const LAUNCH_CLOSE_WAITING: &str = "launch-close-waiting";

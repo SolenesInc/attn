@@ -4,35 +4,12 @@ use attn_git::git::BranchInfo;
 use attn_protocol::SessionState;
 use attn_rt::bus::Event;
 use attn_rt::gojson::is_default;
+use attn_session_monitor::moment::{self, Moment};
 use attn_session_monitor::{AutoSettleView, RunRecord, Settler, StateView, TurnStamps, View};
 use serde::{Deserialize, Serialize};
 
 use crate::daemon::Daemon;
 use crate::daemon::facts::SESSION_STATE_CHANGED;
-
-pub type Moment = Option<std::time::SystemTime>;
-
-/// A moment as Go writes it, whose zero time stands for none.
-pub mod moment {
-    use attn_rt::golang::{parse_rfc3339, rfc3339_nano, zero_time};
-    use serde::de::Error;
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    use super::Moment;
-
-    pub fn serialize<S: Serializer>(at: &Moment, to: S) -> Result<S::Ok, S::Error> {
-        to.serialize_str(&rfc3339_nano(at.unwrap_or_else(zero_time)))
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Moment, D::Error> {
-        let Some(text) = Option::<String>::deserialize(from)? else {
-            return Ok(None);
-        };
-        let at = parse_rfc3339(&text);
-        let at = at.ok_or_else(|| D::Error::custom(format!("{text:?} is no time")))?;
-        Ok(Some(at).filter(|at| *at != zero_time()))
-    }
-}
 
 fn settler_name(settler: Option<Settler>) -> String {
     settler.map(Settler::as_str).unwrap_or_default().into()

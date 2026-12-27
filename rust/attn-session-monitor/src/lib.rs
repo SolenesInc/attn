@@ -4,6 +4,7 @@
 //! Await each call to its end. Go runs a method to its end, and a future dropped here can stop between a change and the
 //! save of it.
 
+pub mod agent_launch;
 mod autosettle;
 mod branch;
 mod classify;
@@ -20,6 +21,7 @@ mod lane_keys;
 mod lane_pty;
 mod lane_wire;
 mod link_rest;
+pub mod moment;
 mod pausepoints;
 mod poll;
 mod reactions;
@@ -30,6 +32,7 @@ mod run_record;
 mod runs;
 mod saver;
 mod server_completion;
+pub mod session_lifecycle;
 mod silence;
 mod state;
 mod stops;

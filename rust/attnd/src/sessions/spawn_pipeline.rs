@@ -29,15 +29,15 @@ use attn_rt::golang::text::{equal_fold, to_lower};
 use attn_rt::golang::{quote, rfc3339_nano};
 use attn_rt::receive::PartError;
 use attn_rt::{BoxFuture, CancelCtx, CtxError, pausepoint};
+use attn_session_monitor::agent_launch::AgentLaunch;
+use attn_session_monitor::session_lifecycle::{LaunchRun, SessionPhase};
 use attn_store::{Kind as StoreKind, StoreError, TerminalCommand, default_session_label};
 use attn_terminals::ptybackend::SpawnOptions;
 use serde_json::json;
 
-use super::agent_machine::AgentLaunch;
 use super::approval_route::{apply_approval_route, launch_intent_of, recorded_approval_route};
 use super::launch::Step;
 use super::launch_request::LaunchRequest as StoredRequest;
-use super::session_lifecycle::{LaunchRun, SessionPhase};
 use super::session_profile::{
     LaunchCompletion, LaunchPlacement, Placed, check_chat_sign_in_placement,
     check_move_check_placement,

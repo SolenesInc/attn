@@ -11,6 +11,7 @@ use attn_rt::receive::{
 };
 use attn_rt::socket::Conn;
 use attn_rt::{CancelCtx, pausepoint};
+use attn_session_monitor::session_lifecycle::{BeginClosing, SessionLease};
 use attn_store::{
     AgentDriverReportCursor, SessionClose, SessionClosure, StoreError, default_session_label,
 };
@@ -18,7 +19,6 @@ use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
 use super::agent_close_machine::{self as machine, decode_run, encode_cursor, phase_of};
-use super::session_lifecycle::{BeginClosing, SessionLease};
 use crate::daemon::facts::*;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features, Nothing};

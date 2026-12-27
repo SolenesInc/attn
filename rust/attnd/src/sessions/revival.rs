@@ -6,8 +6,8 @@ use attn_foundation::protocol::AGENT_SHELL;
 use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_protocol::Session;
 use attn_rt::{CancelCtx, pausepoint};
+use attn_session_monitor::session_lifecycle::SessionPhase;
 
-use super::session_lifecycle::SessionPhase;
 use super::session_lifetime::is_chat;
 use super::spawn_pipeline::deref;
 use crate::daemon::{Daemon, Features, Step};

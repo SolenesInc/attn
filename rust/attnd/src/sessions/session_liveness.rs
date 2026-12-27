@@ -2,8 +2,8 @@
 
 use attn_harness::harness::Kind;
 use attn_protocol::Session;
+use attn_session_monitor::session_lifecycle::SessionPhase;
 
-use super::session_lifecycle::SessionPhase;
 use crate::daemon::Daemon;
 
 const RECOVERABLE: &str = "recoverable";

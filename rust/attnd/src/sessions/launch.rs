@@ -19,11 +19,11 @@ use attn_rt::files::{self, Fs};
 use attn_rt::golang::{self, rfc3339_nano};
 use attn_rt::receive::{Beside, Denied, From, Recovery, Refusal, Rules, within_profile};
 use attn_rt::{BoxFuture, CancelCtx, pausepoint};
+use attn_session_monitor::session_lifecycle::{LaunchRun, SessionPhase};
 use attn_store::SessionLaunch;
 use serde_json::json;
 
 use super::launch_request::{LaunchPolicy, LaunchRequest};
-use super::session_lifecycle::{LaunchRun, SessionPhase};
 use super::session_profile::{LaunchPlacement, Placed};
 use super::spawn_pipeline::{SpawnPolicy, SpawnRequest, deref, expand_home, names_home};
 use crate::crew::failed;

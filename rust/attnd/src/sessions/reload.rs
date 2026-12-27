@@ -15,13 +15,13 @@ use attn_rt::golang::quote;
 use attn_rt::golang::text::equal_fold;
 use attn_rt::pausepoint;
 use attn_rt::receive::{From, Holds, Recovery, Refusal, Rules, within_profile};
+use attn_session_monitor::agent_launch::AgentLaunch;
+use attn_session_monitor::session_lifecycle::SessionPhase;
 use attn_terminals::ptybackend::{SessionLaunchParams, SpawnOptions};
 use serde::Serialize;
 
-use super::agent_machine::AgentLaunch;
 use super::approval_route::{apply_approval_route, launch_intent_of, recorded_approval_route};
 use super::launch::{Again, stored_intent_spawn};
-use super::session_lifecycle::SessionPhase;
 use super::session_lifetime::is_chat;
 use super::session_profile::LaunchCompletion;
 use super::spawn_pipeline::deref;

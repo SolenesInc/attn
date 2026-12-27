@@ -1,8 +1,6 @@
 //! The copies that attn keeps of the conversations of agents, so that a session can be opened again after its harness
 //! deleted the transcript.
 
-mod archive;
-
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::ErrorKind;
 use std::sync::Arc;
@@ -25,8 +23,8 @@ use attn_store::{ConversationPin, KeptConversation, NotificationRecord, Notifica
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use archive::Archive;
-pub use archive::path_of;
+use attn_store::conversation_archive::Archive;
+pub use attn_store::conversation_archive::path_of;
 
 use crate::crew::{crew_handoff_time, validate_crew_handoffs_dir, validate_crew_letter_path};
 use crate::daemon::facts::NOTIFICATION_CREATED;

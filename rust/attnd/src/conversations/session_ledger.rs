@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use attn_asks::session_window::written_offset;
 use attn_foundation::command::{CODE_AMBIGUOUS_SESSION, CODE_SESSION_NOT_FOUND, refuse};
 use attn_protocol::{
     ResolveSessionsMessage, ResolveSessionsResultMessage, ResolvedSession, Response,
@@ -104,22 +105,6 @@ impl LedgerRefusal {
         match self {
             LedgerRefusal::UnknownCursor(why) | LedgerRefusal::Other(why) => why,
         }
-    }
-}
-
-/// Seconds east of UTC, as an instant that Go's time.RFC3339 reads states them.
-pub(super) fn written_offset(instant: &str) -> i64 {
-    let sign = match instant.rfind(['+', '-']) {
-        Some(at) if !instant.ends_with('Z') => at,
-        _ => return 0,
-    };
-    let (hours, minutes) = instant[sign + 1..].split_once(':').unwrap_or_default();
-    let number = |text: &str| text.parse::<i64>().unwrap_or_default();
-    let seconds = number(hours) * 3_600 + number(minutes) * 60;
-    if instant[sign..].starts_with('-') {
-        -seconds
-    } else {
-        seconds
     }
 }
 

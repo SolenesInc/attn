@@ -13,6 +13,7 @@ pub mod machinehealth;
 pub mod machinevitals;
 pub mod procreap;
 pub mod run;
+pub mod start_picks;
 pub mod statetrace;
 pub mod supervise;
 

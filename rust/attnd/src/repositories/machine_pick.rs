@@ -6,13 +6,13 @@ use attn_foundation::command::HandlerError;
 use attn_git::git::Identity;
 use attn_git::machine_pick::{count_in_flight, pick_machine};
 use attn_git::repository_places::{FoundRepository, Scans};
+use attn_machine::start_picks::StartReservation;
 use attn_protocol::{MachineReading, RepositoryScan};
 use attn_rt::{BoxFuture, CancelCtx, pausepoint};
 use tokio::sync::mpsc;
 
 use super::repository_places::pin_of;
 use crate::daemon::Daemon;
-use crate::delegation::delegation_routing::StartReservation;
 use crate::machines::awaited::{HERE, REACHABLE, answered_point};
 
 /// How long a routed start waits for the machines' readings and clone scans before it picks among those that answered.

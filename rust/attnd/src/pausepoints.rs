@@ -51,7 +51,6 @@ pub const LAUNCH_AWAITS_PLUGIN_HARNESS: &str = "launch-awaits-plugin-harness";
 pub const LAUNCH_SESSION_STORED: &str = "launch-session-stored";
 pub const LAUNCH_STEP_RUNNING: &str = "launch-step-running";
 pub const LAUNCH_TERMINAL_STARTED: &str = "launch-terminal-started";
-pub const LAUNCH_CLOSE_WAITING: &str = "launch-close-waiting";
 pub const DAEMON_INITIAL_STATE_BUILT: &str = "daemon-initial-state-built";
 pub const SESSION_INPUT_PLACING: &str = "session-input-placing";
 pub const SESSION_INPUT_PASTE_GAP: &str = "session-input-paste-gap";
