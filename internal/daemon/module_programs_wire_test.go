@@ -873,7 +873,7 @@ func TestModulesLetAnAgentStartAndStopEveryProgramOfAModuleAtOnce(t *testing.T) 
 	}
 }
 
-func TestAProgramStartsByItselfInTheVersionThatAddsItAndStaysStoppedOnceItIsStopped(t *testing.T) {
+func TestModulesStartANewProgramInTheVersionThatAddsItAndLeaveAStoppedOneStopped(t *testing.T) {
 	requireModuleChecker(t)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
