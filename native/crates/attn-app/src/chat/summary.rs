@@ -16,13 +16,13 @@ use crate::requests::Answer;
 pub(super) enum Summary {
     /// On its way as the answer to this request.
     Coming(String),
-    Written(TextEdit),
+    Written(Box<TextEdit>),
     Failed(String),
 }
 
 impl Summary {
     pub(super) fn written(words: String) -> Summary {
-        Summary::Written(TextEdit::new(words))
+        Summary::Written(Box::new(TextEdit::new(words)))
     }
 
     pub(super) fn is_coming(&self) -> bool {
