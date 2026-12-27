@@ -133,6 +133,7 @@ disallowed-methods = [
 disallowed-types = [
     { path = "tokio::task::JoinSet", reason = "start tasks through a Lifetime (attn_rt::Lifetime::go), so a stop waits for them" },
     { path = "tokio::task::LocalSet", reason = "start tasks through a Lifetime (attn_rt::Lifetime::go), so a stop waits for them" },
+    { path = "tokio::runtime::LocalRuntime", reason = "start tasks through a Lifetime (attn_rt::Lifetime::go), so a stop waits for them" },
     { path = "tokio_util::task::TaskTracker", reason = "start tasks through a Lifetime (attn_rt::Lifetime::go), so a stop waits for them" },
     { path = "tokio_util::task::JoinMap", allow-invalid = true, reason = "start tasks through a Lifetime (attn_rt::Lifetime::go), so a stop waits for them" },
     { path = "tokio_util::task::JoinQueue", allow-invalid = true, reason = "start tasks through a Lifetime (attn_rt::Lifetime::go), so a stop waits for them" },
