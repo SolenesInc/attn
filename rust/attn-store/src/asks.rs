@@ -37,6 +37,17 @@ pub struct Ask {
     pub amendments: Vec<AskAmendment>,
     pub references: Vec<AskReference>,
     pub reply: Option<AskReply>,
+    /// The bot whose worker asked, or empty.
+    pub bot: String,
+    /// When the worker's question reached the user, or empty.
+    pub passed_at: String,
+}
+
+impl Ask {
+    /// Whether it is, or was until its answer, between a worker and its bot alone.
+    pub fn is_kept_from_user(&self) -> bool {
+        !self.bot.is_empty() && self.passed_at.is_empty()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -62,7 +73,7 @@ macro_rules! asked_columns {
 const ASKED_COLUMNS: &str = asked_columns!();
 const ASK_COLUMNS: &str = concat!(
     asked_columns!(),
-    ", answered_at, answers, note, dismissed, answered_by"
+    ", answered_at, answers, note, dismissed, answered_by, bot_id, passed_at, reason"
 );
 
 pub(crate) const OPEN_ASK: &str = "answered_at = ''";
@@ -76,10 +87,10 @@ pub(crate) fn changed_asks(
     Ok(tx.column(query, params)?)
 }
 
-/// Deletes the asks to the session, and the answered ones that it asked in a bot's chat.
+/// Deletes the asks to the session, and the answered ones that it or its workers asked when it is a bot's chat.
 pub(crate) fn close_session_asks(tx: &Connection, session_id: &str) -> Result<Vec<String>> {
     let query = format!(
-        "DELETE FROM asks WHERE address = ? OR (session_id = ? AND session_id IN (SELECT session_id FROM bots) AND NOT {OPEN_ASK}) RETURNING id"
+        "DELETE FROM asks WHERE address = ?1 OR (NOT {OPEN_ASK} AND EXISTS (SELECT 1 FROM bots WHERE bots.session_id = ?2 AND (bots.session_id = asks.session_id OR bots.id = asks.bot_id))) RETURNING id"
     );
     let address = Address::session(session_id).to_string();
     changed_asks(tx, &query, [address.as_str(), session_id])
@@ -97,7 +108,7 @@ pub(crate) fn expect_open_ask(changed: rusqlite::Result<usize>) -> Result<()> {
     }
 }
 const SHOWN_ASK: &str = "put_away = 0";
-const ASKED_IN_BOT_CHAT: &str = "session_id IN (SELECT session_id FROM bots)";
+const ASKED_OF_A_BOT: &str = "(bot_id != '' OR session_id IN (SELECT session_id FROM bots))";
 
 const SORTABLE_LAYOUT: &str = "2006-01-02T15:04:05.000000000Z07:00";
 
@@ -140,6 +151,7 @@ fn scan_ask(row: &Row) -> Result<Ask> {
     let (answered_at, answers): (String, String) = (row.get(14)?, row.get(15)?);
     let (note, dismissed): (String, bool) = (row.get(16)?, row.get(17)?);
     let answered_by: String = row.get(18)?;
+    let reason: String = row.get(21)?;
     let id: String = row.get(0)?;
     let address: String = row.get(2)?;
     let re = (!re_ask_id.is_empty()).then(|| AskThread {
@@ -162,6 +174,8 @@ fn scan_ask(row: &Row) -> Result<Ask> {
         amendments: Vec::new(),
         references: Vec::new(),
         reply: None,
+        bot: row.get(19)?,
+        passed_at: row.get(20)?,
         id,
     };
     if answered_at.is_empty() {
@@ -177,6 +191,7 @@ fn scan_ask(row: &Row) -> Result<Ask> {
         attachments: None,
         dismissed: dismissed.then_some(true),
         note: non_empty(note),
+        reason: non_empty(reason),
     });
     Ok(ask)
 }
@@ -293,13 +308,14 @@ fn reply_to(
 ) -> Result<()> {
     let answers = golang::json(&as_go_writes(&reply.answers))?;
     expect_open(tx.exec(
-        &format!("UPDATE asks SET answered_at = ?, answers = ?, note = ?, dismissed = ?, answered_by = ? WHERE id = ? AND {OPEN_ASK}"),
+        &format!("UPDATE asks SET answered_at = ?, answers = ?, note = ?, dismissed = ?, answered_by = ?, reason = ? WHERE id = ? AND {OPEN_ASK}"),
         params![
             golang::sortable(at),
             answers,
             reply.note.as_deref().unwrap_or_default(),
             reply.dismissed.unwrap_or_default(),
             reply.answered_by.as_deref().unwrap_or_default(),
+            reply.reason.as_deref().unwrap_or_default(),
             id
         ],
     )?)?;
@@ -383,7 +399,7 @@ impl Store {
             .locked(move |files| {
                 let due_at = turn_stamp(default_due_at);
                 let re = ask.re.clone().unwrap_or_default();
-                let mut query = format!("INSERT INTO asks ({ASKED_COLUMNS}, default_due_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ? AND closed_at = '')");
+                let mut query = format!("INSERT INTO asks ({ASKED_COLUMNS}, default_due_at, bot_id) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ? AND closed_at = '')");
                 let address = ask.to.to_string();
                 let re_subject = re.subject.unwrap_or_default();
                 let re_answer = re.answer.unwrap_or_default();
@@ -392,7 +408,7 @@ impl Store {
                 let mut args: Vec<&dyn ToSql> = vec![
                     &ask.id, &ask.session_id, &address, &ask.subject, &ask.markdown, &ask.base_dir,
                     &ask.host, &ask.cwd, &ask.created_at, &re.ask_id, &re_subject, &re_answer,
-                    &re_answered_at, &re_answered_by, &due_at, &ask.session_id,
+                    &re_answered_at, &re_answered_by, &due_at, &ask.bot, &ask.session_id,
                 ];
                 let seed = ask.to.as_tender_of();
                 if let Some(seed) = &seed {
@@ -537,6 +553,31 @@ impl Store {
             .await
     }
 
+    /// The open questions of workers that have not reached the user.
+    pub async fn held_asks(&self) -> Result<Vec<Ask>> {
+        let query = format!(
+            "SELECT {ASK_COLUMNS} FROM asks WHERE bot_id != '' AND passed_at = '' AND {OPEN_ASK} ORDER BY created_at, id"
+        );
+        self.query_asks(query, Vec::new()).await
+    }
+
+    /// Lets a worker's question reach the user. False when it has already, or is open no more.
+    pub async fn pass_ask(&self, id: &str, at: SystemTime, facts: Vec<Event>) -> Result<bool> {
+        let id = id.to_string();
+        self.0
+            .locked(move |files| {
+                let tx = files.begin()?;
+                let query = format!("UPDATE asks SET passed_at = ? WHERE id = ? AND bot_id != '' AND passed_at = '' AND {OPEN_ASK}");
+                if tx.exec(&query, params![golang::sortable(at), id])? == 0 {
+                    return Ok(false);
+                }
+                append(&tx, &facts, files.store.clock.wall())?;
+                tx.commit()?;
+                Ok(true)
+            })
+            .await
+    }
+
     /// Takes back an ask that has no reply.
     pub async fn close_ask(&self, id: &str, facts: Vec<Event>) -> Result<()> {
         let id = id.to_string();
@@ -620,7 +661,7 @@ impl Store {
             .await
     }
 
-    /// Deletes the asks answered before `cutoff` and returns their ids. It puts away those a bot's own chat asked
+    /// Deletes the asks answered before `cutoff` and returns their ids. It puts away those a bot or its workers asked
     /// instead: they leave every list, and stay readable by id until the bot is removed.
     pub async fn forget_replies_before(
         &self,
@@ -635,7 +676,7 @@ impl Store {
                     format!("answered_at != '' AND answered_at < ? AND {SHOWN_ASK}");
                 let before = golang::sortable(cutoff);
                 let put_away: Vec<String> = tx.column(
-                    &format!("UPDATE asks SET put_away = 1 WHERE {answered_before} AND {ASKED_IN_BOT_CHAT} RETURNING id"),
+                    &format!("UPDATE asks SET put_away = 1 WHERE {answered_before} AND {ASKED_OF_A_BOT} RETURNING id"),
                     [&before],
                 )?;
                 let forgotten: Vec<String> = tx.column(

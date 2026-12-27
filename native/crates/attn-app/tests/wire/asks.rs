@@ -133,6 +133,7 @@ pub(super) fn replied(mut ask: Ask, answers: Vec<AskAnswer>, note: Option<&str>)
         dismissed: None,
         answered_at: ago(1),
         answered_by: None,
+        reason: None,
     });
     ask
 }

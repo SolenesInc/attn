@@ -161,6 +161,38 @@ commands:
     errors:
       - {code: ask_not_open, fix: "The ask was already answered or closed; list open asks with ask_list."}
 
+  - name: ask_answer
+    summary: answer a worker's question for the user
+    bots_only: true
+    runs: home
+    grant: own
+    effect: act
+    tool: true
+    doc: |
+      Answers a worker's question for the user. The worker is told that the bot answered. The user sees the answer and the reason under that worker, in the line with the dots in the bot's chat.
+    args:
+      - {name: ask, type: text, required: true, cli: pos}
+      - {name: answer, type: markdown, required: true, cli: "--answer"}
+      - {name: reason, type: text, required: true, cli: "--reason"}
+    result: AskAnswerCommandResult
+    errors:
+      - {code: ask_not_open, fix: "The ask was already answered or closed."}
+
+  - name: ask_pass
+    summary: bring a worker's question to the user
+    bots_only: true
+    runs: home
+    grant: own
+    effect: act
+    tool: true
+    doc: |
+      Brings a worker's question to the user as a card in the bot's chat. The worker gets the user's answer, and the bot sees it too.
+    args:
+      - {name: ask, type: text, required: true, cli: pos}
+    result: AskPassResult
+    errors:
+      - {code: ask_not_open, fix: "The ask was already answered or closed."}
+
   - name: ask close
     summary: withdraw an ask you no longer need answered
     runs: home

@@ -67,6 +67,8 @@ fn ask(given: Value) -> Ask {
         amendments: Vec::new(),
         references: references(&given["References"]),
         reply: None,
+        bot: String::new(),
+        passed_at: String::new(),
     }
 }
 

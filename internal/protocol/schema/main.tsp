@@ -6992,6 +6992,8 @@ model AskReply {
   dismissed?: boolean;
   answered_at: string;
   answered_by?: string;
+  // Why the bot answered so, when a bot answered its worker for the user.
+  reason?: string;
 }
 
 // The home's half of `attn ask`: the daemon on the asker's machine read the
