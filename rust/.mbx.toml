@@ -1,5 +1,7 @@
 # A new worktree takes the crates that another worktree of this machine compiled. mbx shares a crate only when its
-# compiled form names no checkout. The gate and the build store turn these off for their own folders.
+# compiled form names no checkout. So a build script copies the files it embeds into OUT_DIR, and a crate names the crates
+# of cli/ through the link rust/cli, inside this workspace. The gate and the build store turn these settings off for their
+# own folders.
 incremental = false
 share_out_dir = true
 share_workspace_root = true
