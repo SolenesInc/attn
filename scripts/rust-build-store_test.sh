@@ -168,6 +168,10 @@ done
 printf 'fn main() { println!("{} in CI", attn_low::low()); }\n' > "$work/third/rust/attnd/src/main.rs"
 attnd="$(GITHUB_ACTIONS=true ATTN_RUST_ATTND_PROFILE=debug bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 [[ "$("$attnd")" == 'low in CI' && -d "$work/third/rust/target/debug" ]] || { echo 'the debug build of attnd in CI did not use the target folder that the Rust cache keeps' >&2; exit 1; }
+printf 'fn main() { println!("{} in place", attn_low::low()); }\n' > "$work/third/rust/attnd/src/main.rs"
+rm -rf "$work/third/rust/target"
+attnd="$(ATTN_RUST_ATTND_IN_PLACE=1 ATTN_RUST_ATTND_PROFILE=debug env -u GITHUB_ACTIONS bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
+[[ "$("$attnd")" == 'low in place' && -d "$work/third/rust/target/debug" ]] || { echo 'a build of attnd in place used the folder that gates wait for' >&2; exit 1; }
 attnd_as() { env -u GITHUB_ACTIONS ATTN_RUST_ATTND_PROFILE="$1" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd; }
 public="$(attnd_as public 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 [[ "$public" != "$(attnd_as release 2>/dev/null)" && "$public" != "$(attnd_as debug 2>/dev/null)" ]] || { echo 'a public attnd shares its store entry with one of another profile' >&2; exit 1; }

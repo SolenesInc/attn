@@ -230,7 +230,9 @@ chmod +x scripts/landing-tests.sh
 cp "$root/scripts/land-linux.sh" scripts/land-linux.sh
 cp "$root/scripts/lib/github-run.sh" "$root/scripts/lib/gate-steps.sh" scripts/lib/
 cp "$root/scripts/in-gate-clone" scripts/in-gate-clone
-cp "$root/scripts/lib/"{libghostty-vt,lock-fd,sha256}.sh scripts/lib/
+printf '#!/bin/sh\n' >scripts/keep-main-attnd
+chmod +x scripts/keep-main-attnd
+cp "$root/scripts/lib/"{libghostty-vt,lock-fd,machine-clone,sha256}.sh scripts/lib/
 cp "$root/scripts/check-limits" scripts/check-limits
 cp "$root/scripts/land-resolve.sh" scripts/land-resolve.sh
 cp "$root/scripts/land-record.sh" scripts/land-record.sh

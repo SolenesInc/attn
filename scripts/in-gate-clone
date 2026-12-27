@@ -10,12 +10,13 @@ set -euo pipefail
 scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$scripts/lib/libghostty-vt.sh"
 source "$scripts/lib/lock-fd.sh"
+source "$scripts/lib/machine-clone.sh"
 source "$scripts/lib/gate-steps.sh"
 
 worktree="$(git rev-parse --show-toplevel)"
 clone="$(dirname "$(vt_cache_root)")/gate-clone"
 
-# Cargo never deletes what it compiled for old versions. Clippy of one version takes 5.5 GB (2026-12-27).
+# Clippy of one version takes 5.5 GB (2026-12-27).
 target_limit_gb=16
 
 wait_for_the_turn() {
@@ -26,25 +27,7 @@ wait_for_the_turn() {
   timed_step "wait for the gate clone" lock_fd 9
 }
 
-switch_to_the_commit() {
-  if [ ! -d "$clone" ]; then
-    rm -rf "$clone.new"
-    git clone -q --shared --no-checkout "$worktree" "$clone.new"
-    mv "$clone.new" "$clone"
-  fi
-  rm -f "$clone/.git/index.lock"
-  git -C "$clone" fetch -q --no-tags "$worktree" HEAD
-  git -C "$clone" checkout -q --force --detach FETCH_HEAD
-  git -C "$clone" clean -fdq -e /rust/target
-}
-
-empty_a_target_over_the_limit() {
-  local target="$clone/rust/target"
-  [ -d "$target" ] && [ ! -L "$target" ] || return 0
-  [ "$(du -sk "$target" | cut -f1)" -le $((target_limit_gb * 1048576)) ] || rm -rf "$target"
-}
-
 wait_for_the_turn
-switch_to_the_commit
-empty_a_target_over_the_limit
+switch_clone "$clone" "$worktree" HEAD
+empty_target_over "$target_limit_gb" "$clone"
 (cd "$clone" && MBX_DISABLE=1 RUSTC_WRAPPER= "$@" 9>&-) 2>&1 | sed "s|$clone/|$worktree/|g"

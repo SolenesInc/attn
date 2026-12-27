@@ -117,6 +117,11 @@ whole app and all of its tests. It chooses the tests of the app's crates by the
 same rules, also for a file outside `native/` that the app reads, but adds no
 test of another app crate that failed on `main`.
 
+The Go tests need the debug `attnd` of the landed commit. On Linux each gate starts
+`scripts/keep-main-attnd`, which goes on in the background and builds the one of
+each new `main`, so a landing without a change to the daemon finds it ready. Its
+log is `~/.cache/attn/main-clone.log`.
+
 CI's `Rust` jobs run every crate's tests: on Linux after the landing, and on macOS
 each night and for a release. Its `Native` jobs run every test of the app after
 the landing. No agent starts these lists by hand, as `AGENTS.md` says.

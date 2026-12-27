@@ -350,6 +350,7 @@ trap 'exit 130' INT TERM HUP
 scripts/check-cloud-relay-privacy
 changed="$(git diff --no-renames --name-only "$base...HEAD")"
 choose_landing_groups
+if [ "$(uname -s)" = Linux ]; then setsid scripts/keep-main-attnd & fi
 
 timed_step choose-tests choose_landing_tests "$units_file"
 scripts/land-linux.sh "$base" &

@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# usage: scripts/keep-main-attnd
+# Keeps the debug attnd of the newest main in this machine's build store, so that the gate of a landing without a Rust
+# change finds the one of its base there. Every gate starts it. One runs per machine, at idle priority, and it ends
+# when no gate has run here for hours, or when it cannot reach main. It builds in a clone of its own, so no gate waits
+# for it. Linux only.
+set -euo pipefail
+
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$scripts/lib/libghostty-vt.sh"
+source "$scripts/lib/lock-fd.sh"
+source "$scripts/lib/machine-clone.sh"
+
+own_code="$(cksum <"$scripts/keep-main-attnd")"
+clone="$(dirname "$(vt_cache_root)")/main-clone"
+# The longest pause between two gates was 25 minutes on ai-sandbox and 47 on oma in the evening of 2026-12-26.
+idle_minutes=180
+seconds_between_looks=20
+# A debug build of one version takes 7.4 GB (2026-12-26).
+target_limit_gb=16
+
+mkdir -p "$(dirname "$clone")"
+touch "$clone.wanted"
+exec 9>"$clone.lock"
+lock_fd 9 -n || exit 0
+exec >"$clone.log" 2>&1 </dev/null
+renice -n 19 $$ >/dev/null
+# When the memory runs out, this build is killed and not the one of a gate.
+echo 1000 >/proc/$$/oom_score_adj
+unset TMPDIR
+ionice -c 3 -p $$
+main_at="$(git remote get-url origin)"
+
+build_the_newest() {
+  local newest_self="$clone/scripts/keep-main-attnd"
+  switch_clone "$clone" "$main_at" refs/heads/main || return
+  git -C "$clone" remote set-url origin "$main_at"
+  cd "$clone"
+  if [ -x "$newest_self" ] && [ "$(cksum <"$newest_self")" != "$own_code" ]; then exec "$newest_self"; fi
+  empty_target_over "$target_limit_gb" "$clone"
+  ATTN_RUST_ATTND_IN_PLACE=1 ATTN_RUST_ATTND_PROFILE=debug \
+    bash "$clone/scripts/lib/rust-build-store.sh" provide rust-attnd 9>&-
+}
+
+seen=""
+while [ -n "$(find "$clone.wanted" -mmin "-$idle_minutes")" ]; do
+  newest="$(git ls-remote "$main_at" refs/heads/main 9>&- | cut -f1)"
+  if [ "$newest" != "$seen" ]; then
+    echo "$(date -u +%H:%M:%S) $newest"
+    build_the_newest || echo "keep-main-attnd: $newest was not built; the next commit on main is tried"
+    echo "$(date -u +%H:%M:%S) done"
+    seen="$newest"
+  fi
+  sleep "$seconds_between_looks" 9>&-
+done

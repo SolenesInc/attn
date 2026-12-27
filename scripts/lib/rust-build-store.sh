@@ -368,7 +368,7 @@ available_memory_gb() {
 
 ci_caches_this_target_folder() { [[ -n "${GITHUB_ACTIONS:-}" && "$profile" == debug ]]; }
 
-builds_in_the_shared_folder() { [[ "$recipe" == rust-attnd ]] && ! ci_caches_this_target_folder; }
+builds_in_the_shared_folder() { [[ "$recipe" == rust-attnd && -z "${ATTN_RUST_ATTND_IN_PLACE:-}" ]] && ! ci_caches_this_target_folder; }
 
 wait_for_the_turn() {
   exec 9>"$store/$profile-attnd.lock"

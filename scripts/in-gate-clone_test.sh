@@ -41,7 +41,7 @@ same" ] && [ ! -e rust/src/left ]' || fail 'a gate that was stopped left a clone
 
 sed 's/^target_limit_gb=.*/target_limit_gb=0/' "$root/scripts/in-gate-clone" >"$work/limited"
 mkdir "$work/lib"
-cp "$root/scripts/lib/"{gate-steps,libghostty-vt,lock-fd,sha256}.sh "$work/lib/"
+cp "$root/scripts/lib/"{gate-steps,libghostty-vt,lock-fd,machine-clone,sha256}.sh "$work/lib/"
 bash "$work/limited" sh -c '[ ! -e rust/target ]' || fail 'a target folder over its limit was not emptied'
 
 status=0
