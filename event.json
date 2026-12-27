@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A changed module program is started again before the old process has exited",
+  "at": "2026-12-27T11:15:40.491Z",
+  "detail": "- Commit: c17587c5ede99724ca123844e84261c5966943bd\n- Location: rust/attnd/src/modules/module_source.rs:731,744; module_programs.rs:322-420,618,940-961; rust/attn-modules/src/modules/store.rs:370-386\n- Severity: P1\n- Title: restart on agent push, folder save or undo overlaps the old and new process\n- Trigger: a change to a module with a running program. module_version_changed stops it (closes stdin, arms the 3 s STOP_GRACE kill) without awaiting the exit and launches the replacement at once. A person's push already did this; c17587c5ed extends it to agent push, save and undo.\n- Effect: for up to 3 s the run folder is removed and recreated under the old process, two instances share ATTN_MODULE_FILES, and the old process's last writes after stdin closed are silently dropped (internal/modules/programs.md:12).\n- Fix: await the old process's exit, bounded by STOP_GRACE, before launch_program replaces it (as on-call and Supervisor::restart do), without making stop_program itself block.\n- Confirmed: reviewer and a fresh subagent by reading; nothing run. Still on origin/main ce48f27302.\n- Related: applyPair in internal/daemon/module_programs_wire_test.go:648-716 now restarts at once while awaiting the old process's last put, so it can hang.\n"
+}
