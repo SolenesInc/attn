@@ -10,6 +10,7 @@ native/crates/attn-app/src/harness/codex/ leak 2: shared Codex's update and rest
 cli/attn/src/commands/model.rs an example reply in the command's help text
 pty-host/src/handover.rs reads the agent a handoff from a host older than stage 5 names, because such a handoff carries no title_signals; goes once every supported upgrade starts from a release that includes stage 5d
 rust/attn-adapters/ each harness's own code
+rust/attn-chats/src/attnx/keys.rs OpenCode as a provider of models, which Attnx pays with a key, not the harness
 rust/attn-claude-sdk/ Claude's own code: the port of its Agent SDK
 rust/attn-schema/src/migrations/ what older versions stored
 rust/attnd/src/sessions/reload.rs reads the launch of a Claude session from a version that stored only Claude's executable
