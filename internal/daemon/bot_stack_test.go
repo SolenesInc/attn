@@ -91,7 +91,7 @@ func TestABotsAgentStartsWithItsInstructionsStartsAgainWithEachChangeKeepsThemTh
 		t.Fatalf("after the restart attn bot ls = %+v, want Ledger with its chat %s", listed.Bots, session)
 	}
 	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
-	if got, want := strings.Join(rowTexts(rows), " | "), "card: Wrote instructions | user: hello | assistant: hello, fellow | card: Updated instructions | user: and now? | notice: Compacted when full · 400k → 30k tokens | assistant: fine | user: still short? | assistant: indeed | card: Cleared instructions | user: plainly now? | assistant: sure | card: Wrote instructions"; got != want {
+	if got, want := strings.Join(rowTexts(rows), " | "), "card: Wrote instructions | user: hello | assistant: hello, fellow | card: Updated instructions | user: and now? | assistant: fine | user: still short? | assistant: indeed | card: Cleared instructions | user: plainly now? | assistant: sure | card: Wrote instructions"; got != want {
 		t.Fatalf("after the restart the bot chat's rows are %q, want %q", got, want)
 	}
 

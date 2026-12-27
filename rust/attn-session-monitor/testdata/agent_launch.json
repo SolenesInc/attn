@@ -17,8 +17,7 @@
     "Folder": "",
     "Instructions": "",
     "Cleared": false,
-    "InBotChat": false,
-    "Shows": ""
+    "InBotChat": false
    },
    "AgentTools": false,
    "IntentMap": "",
@@ -114,8 +113,7 @@
     "Folder": "",
     "Instructions": "",
     "Cleared": false,
-    "InBotChat": false,
-    "Shows": ""
+    "InBotChat": false
    },
    "AgentTools": false,
    "IntentMap": "",
