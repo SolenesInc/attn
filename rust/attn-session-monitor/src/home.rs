@@ -77,7 +77,6 @@ pub struct Policy {
     pub bot: bool,
     pub routine: bool,
     pub quiet_notifications: bool,
-    pub replays_states: bool,
     pub signals: Signals,
 }
 

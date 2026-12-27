@@ -691,28 +691,39 @@ func TestAnAgentsRequestForItsTurnOutlivesARestartBeforeItStops(t *testing.T) {
 	}
 }
 
-func TestAClaudeRunThatEndsBeforeAttnResolvesItStillOpensTheUsersTurn(t *testing.T) {
-	w, app, cli := quietNotificationsWorld(t, true)
-	setSetting(t, app, "state_replay_enabled", "true")
-	session, agent, owed := owingIdleAgent(t, w, app, cli)
-	settled := settleFromApp(app, owed)
+func TestAClaudeRunThatEndsBeforeAttnResolvesItOpensTheUsersTurnAndDeliversTheMailThatWaited(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	registerSessions(t, w, cli, "reviewer")
+	session, run := moddedClaude(t, w, app)
+	workingOn(t, app, run, session, "write the essay")
+	stoppedByEsc(t, app, run, session)
+	settled := settleFromApp(app, queriedSession(t, cli, session))
+	sendAgentMessage(t, cli, "reviewer", session, "the schema changed")
+	modEvent(t, run, fakeagent.ModEventRefusedStop, inboxDoorbell)
 
 	resolving := w.PauseAt(pausepoint.SessionResolverPass)
 	verdict := w.PauseAt(pausepoint.ClassifierVerdictApplied)
 	app.TypeLine(session, "is the review green?")
-	agent.Prompted()
+	run.Prompted()
 	resolving.Await()
 	ended := w.PauseAt(pausepoint.ProgramSettledRecorded)
-	agent.Reply("The review is green. <!-- attn:state=idle -->")
+	run.Reply("The review is green. <!-- attn:state=idle -->")
 	ended.Await()
 	ended.Release()
 	verdict.Await()
 	verdict.Release()
+	ringing := w.PauseAt(pausepoint.ClaudeModEnqueuing)
 	resolving.Release()
 
 	if answered := testworld.AwaitStateAfter(app, settled, func(s protocol.Session) bool { return s.StateSince != settled.StateSince }); answered.State != protocol.SessionStateIdle || !protocol.Deref(answered.TurnOwed) {
 		t.Fatalf("after a run that ended before attn resolved it, the app's first new frame shows state=%s owed=%v, want idle with the user's turn open and no working frame before it",
 			answered.State, protocol.Deref(answered.TurnOwed))
+	}
+	ringing.Await()
+	ringing.Release()
+	if got := run.Prompted(); !strings.Contains(got, inboxDoorbell) {
+		t.Fatalf("after a run that ended before attn resolved it, the agent took %q, want the doorbell for the message that waited since the user's stop", got)
 	}
 }
 
@@ -745,7 +756,6 @@ func TestASlowVerdictOnAnEarlierTurnLeavesTheLaterTurnsVerdictStanding(t *testin
 
 func TestAClaudeRunThatEndsBeforeAttnResolvesItShowsNoWorkingWhileItsVerdictIsPending(t *testing.T) {
 	w, app, cli := quietNotificationsWorld(t, true)
-	setSetting(t, app, "state_replay_enabled", "true")
 	session, agent, owed := owingIdleAgent(t, w, app, cli)
 	settled := settleFromApp(app, owed)
 

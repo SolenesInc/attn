@@ -23,7 +23,6 @@ pub(crate) struct PolicySources {
     headless: bool,
     titles: bool,
     quiet: bool,
-    replays: bool,
 }
 
 pub(super) fn register(f: &mut Features) {
@@ -35,7 +34,6 @@ pub(super) fn register(f: &mut Features) {
             &setting::HEADLESS_TASKS_ENABLED,
             &setting::QUEUE_QUIET_NOTIFICATIONS,
             &setting::QUEUE_MODE_ENABLED,
-            &setting::STATE_REPLAY_ENABLED,
         ],
         |d, _| async move {
             d.push_monitor_policies().await;
@@ -73,7 +71,6 @@ impl Daemon {
             headless: headless::enabled(),
             titles: auto_titles_enabled(),
             quiet: self.quiet_notifications(),
-            replays: self.on(&setting::STATE_REPLAY_ENABLED),
         }
     }
 
@@ -87,7 +84,6 @@ impl Daemon {
             auto_settle: sources.auto_settle.clone(),
             headless: sources.headless,
             quiet_notifications: sources.quiet && !bot,
-            replays_states: sources.replays,
             crew_bound: sources.crew_bound.contains(session),
             bot,
             routine: sources.routines.contains(session),

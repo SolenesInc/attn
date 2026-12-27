@@ -11,7 +11,7 @@ use crate::trace::STATE_SOURCE_RESOLVER;
 
 impl Locked<'_> {
     pub(crate) fn record_unseen_run(&mut self, evidence: &Evidence, now: SystemTime) {
-        if !self.policy.replays_states || self.state.state == STATE_WORKING {
+        if self.state.state == STATE_WORKING {
             return;
         }
         let policy = sessionstate::policy_for(&self.policy.signals);

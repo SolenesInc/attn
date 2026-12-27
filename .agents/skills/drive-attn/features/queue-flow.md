@@ -22,7 +22,7 @@ Attention queue flow brings the user the next agent that needs them and moves th
 - `supervisor-opens`: when `attention_supervisor` is on, the attention supervisor opens a turn for a quietly stopped agent whose verdict says it needs you, without settling or overriding an owed turn.
 - `supervisor-notices`: before interrupting you, the attention supervisor messages a waiting agent or its live dispatcher first and opens a turn only if they stay silent or keep waiting.
 - `supervisor-finished`: marks a finished agent so settling it closes the session (offering Resume in [ledger.md](ledger.md)), and automatically closes a finished delegate whose watched stake is already closed.
-- `fast-run-replay`: with `state_replay_enabled` on, a brief agent run that starts and ends between state checks still opens a turn, delivers inbox mail, and records the run without affecting shells.
+- `fast-run-replay`: a brief agent run that starts and ends between state checks still opens a turn, delivers inbox mail, and records the run without affecting shells.
 - `turn-guidance`: what attn tells its agents about turns.
 - `brout-endpoint`: serves a local decision API at `brout.listen` on every machine while routing entries are configured, forwarding outpost requests to the home and reporting status in `brout.state`.
 
@@ -57,7 +57,7 @@ Attention queue flow brings the user the next agent that needs them and moves th
 - `attn turn open|settle` and MCP tools `turn_open`, `turn_settle` (`internal/catalog/content/turn.yaml`): open a turn for the calling session (on stop if working) or settle one the session opened itself.
 - `attn session snooze <id>... --until <when>`, `attn session unsnooze <id>...`, and `attn session priority on|off [--session <id>]`, plus MCP tools `session_snooze`, `session_unsnooze`, and `session_priority` (`rust/attnd/src/conversations/commands_session.rs`): a session may snooze itself and its downstream delegates (the chief may snooze any agent in the profile); `--until` accepts an RFC3339 instant, positive duration (`30m`, `1h`), or `tomorrow`, `saturday`, `monday` (09:00 local).
 - Reads: `attn state explain <id>` (`latest verdict:` line, `rust/attnd/src/monitor/trace.rs`), `attn agent list` (`owed` in `TURN`, `cli/attn/src/commands/agent/`), and `attn session list --tree` (`owed` / `snoozed until <instant>`, `rust/attnd/src/conversations/commands_session_tree.rs`).
-- Settings via `attn settings` ([settings.md](settings.md), `internal/setting/settings.go`): `queue_mode_enabled`, `queue_crew_enabled`, `queue_show_hidden_sessions`, `queue_quiet_notifications`, `auto_settle_enabled`, `auto_settle_arm_seconds`, `auto_settle_countdown_seconds`, `attention_supervisor`, `state_replay_enabled`, `brout.listen`, `brout.state`, and read-only `brout.config`, `brout.secrets`.
+- Settings via `attn settings` ([settings.md](settings.md), `internal/setting/settings.go`): `queue_mode_enabled`, `queue_crew_enabled`, `queue_show_hidden_sessions`, `queue_quiet_notifications`, `auto_settle_enabled`, `auto_settle_arm_seconds`, `auto_settle_countdown_seconds`, `attention_supervisor`, `brout.listen`, `brout.state`, and read-only `brout.config`, `brout.secrets`.
 - Decision config: `attn brout show`, `attn brout apply <file|->`, and `attn brout test [model]` (`internal/catalog/content/brout.yaml`).
 - Local decision HTTP API at `brout.listen` (`rust/attnd/src/home/brout.rs`): `POST /v1/systemone` and `GET /v1/models` for programs on any attn machine.
 - `attn callout` anchor `queue` ([callouts.md](callouts.md)).
