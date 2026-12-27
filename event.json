@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Not a bug: the summary caret and selection do repaint (withdrawn)",
+  "at": "2026-12-27T19:22:47.591Z",
+  "fixesBug": "c61842b"
+}
