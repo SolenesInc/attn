@@ -1,7 +1,7 @@
 use std::fmt;
 
 use attn_machine::courier;
-use attn_protocol::ChatStopTarget;
+use attn_protocol::{ChatPointFiles, ChatStopTarget};
 use attn_rt::CancelCtx;
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
@@ -79,6 +79,14 @@ pub trait ChatPart: Send + Sync {
         session: &'a str,
         back_to: i64,
     ) -> BoxFuture<'a, Result<String, Error>>;
+
+    /// What going back to that message with the files would do to them, or why they cannot go back.
+    fn point_files<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        point: i64,
+    ) -> BoxFuture<'a, Result<ChatPointFiles, Error>>;
 
     /// Gives the model that was chosen.
     fn model<'a>(

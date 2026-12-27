@@ -10,8 +10,8 @@ use attn_harness::harness::{Approval, ApprovalChoice, Choice, Kind};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
     ChatApproveMessage, ChatBringBackMessage, ChatContinueMessage, ChatModelMessage,
-    ChatNoteMessage, ChatNoteResult, ChatPermissionModeMessage, ChatSendMessage, ChatStopMessage,
-    Command, SpawnSessionMessage,
+    ChatNoteMessage, ChatNoteResult, ChatPermissionModeMessage, ChatPointFiles,
+    ChatPointFilesMessage, ChatSendMessage, ChatStopMessage, Command, SpawnSessionMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -58,6 +58,7 @@ to_chat!(
     ChatModelMessage,
     ChatNoteMessage,
     ChatPermissionModeMessage,
+    ChatPointFilesMessage,
     ChatSendMessage,
     ChatStopMessage
 );
@@ -87,6 +88,7 @@ pub fn register(f: &mut Features) {
     app(f, Daemon::receive_chat_send);
     app(f, Daemon::receive_chat_approve);
     app(f, Daemon::receive_chat_note);
+    app(f, Daemon::receive_chat_point_files);
     app(f, Daemon::receive_to_chat::<ChatBringBackMessage>);
     app(f, Daemon::receive_to_chat::<ChatStopMessage>);
     app(f, Daemon::receive_to_chat::<ChatContinueMessage>);
@@ -138,13 +140,20 @@ fn harness_id(agent: &str) -> String {
     to_lower(agent).trim().to_string()
 }
 
+/// What an act of a chat tells the app beside that it is done.
+#[derive(Default)]
+pub struct Answer {
+    pub note: Option<String>,
+    pub files: Option<ChatPointFiles>,
+}
+
 #[methods]
 impl Daemon {
     async fn receive_chat_send(self: Arc<Self>, from: From<Self>, m: ChatSendMessage) {
         let profile = from.client.selected_profile();
         let sent = async {
             self.send_to_chat(self.life.ctx(), &profile, &m).await?;
-            Ok(None)
+            Ok(Answer::default())
         };
         self.in_chat_profile(&from, &m, sent).await;
     }
@@ -153,15 +162,30 @@ impl Daemon {
         let asked = m.clone();
         let written = async {
             let ChatNoteResult { note } = self.call(self.life.ctx(), asked).await?;
-            Ok(Some(note))
+            Ok(Answer {
+                note: Some(note),
+                ..Answer::default()
+            })
         };
         self.in_chat_profile(&from, &m, written).await;
+    }
+
+    async fn receive_chat_point_files(self: Arc<Self>, from: From<Self>, m: ChatPointFilesMessage) {
+        let asked = m.clone();
+        let read = async {
+            let files = self.call(self.life.ctx(), asked).await?;
+            Ok(Answer {
+                files: Some(files),
+                ..Answer::default()
+            })
+        };
+        self.in_chat_profile(&from, &m, read).await;
     }
 
     async fn receive_chat_approve(self: Arc<Self>, from: From<Self>, m: ChatApproveMessage) {
         let answered = async {
             self.answer_chat_call(self.life.ctx(), m.clone()).await?;
-            Ok(None)
+            Ok(Answer::default())
         };
         self.in_chat_profile(&from, &m, answered).await;
     }
@@ -169,37 +193,37 @@ impl Daemon {
     async fn receive_to_chat<M: ToChat + Clone>(self: Arc<Self>, from: From<Self>, m: M) {
         let asked = m.clone();
         let done = async {
-            self.call(self.life.ctx(), asked)
-                .await
-                .map(|Nothing {}| None)
+            let Nothing {} = self.call(self.life.ctx(), asked).await?;
+            Ok(Answer::default())
         };
         self.in_chat_profile(&from, &m, done).await;
     }
 
     /// Does what the message asks when its chat is in the profile that the app had selected, and answers the app if it is
-    /// still there, with the note that the chat wrote if it wrote one.
+    /// still there, with what the act has to tell it.
     async fn in_chat_profile(
         &self,
         from: &From<Self>,
         m: &impl ToChat,
-        act: impl Future<Output = Result<Option<String>, PartError>>,
+        act: impl Future<Output = Result<Answer, PartError>>,
     ) {
         let own = self.chat_profile_for(&from.profile, m.session()).await;
-        let (done, note) = match own {
-            Err(err) => (Err(err.to_string()), None),
+        let (done, answer) = match own {
+            Err(err) => (Err(err.to_string()), Answer::default()),
             Ok(()) => {
                 let done = act.await;
                 if from.ctx.err().is_some() {
                     return;
                 }
                 match done {
-                    Ok(note) => (Ok(Vec::new()), note),
-                    Err(err) => (Err(err.to_string()), None),
+                    Ok(answer) => (Ok(Vec::new()), answer),
+                    Err(err) => (Err(err.to_string()), Answer::default()),
                 }
             }
         };
         let mut result = chat_result(m.request(), done);
-        result.note = note;
+        result.note = answer.note;
+        result.files = answer.files;
         self.send_to_client(&from.client, &result);
     }
 
@@ -215,6 +239,10 @@ impl Daemon {
         let note = m.note.clone().filter(|note| !note.trim().is_empty());
         if note.is_some() && m.back_to.is_none() {
             return Err("a summary goes only with a message that takes the chat back".into());
+        }
+        let restore_files = m.restore_files.unwrap_or_default();
+        if restore_files && m.back_to.is_none() {
+            return Err("files go back only with a message that takes the chat back".into());
         }
         let ids = m.pictures.as_deref().unwrap_or_default();
         let compacts = m.text.trim() == COMPACT;
@@ -232,6 +260,7 @@ impl Daemon {
         delivery.after_turn = !compacts && m.after_turn.unwrap_or_default();
         delivery.back_to = m.back_to;
         delivery.note = note.unwrap_or_default();
+        delivery.restore_files = restore_files;
         delivery.pictures = self.chat_pictures(profile, &m.session_id, ids).await?;
         let placed = self.place_delivery(ctx, &m.session_id, &delivery).await;
         match placed.err {

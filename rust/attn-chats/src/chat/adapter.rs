@@ -8,7 +8,7 @@ use attn_harness::harness::{
 };
 use attn_harness::{Error, RawJson};
 use attn_machine::courier;
-use attn_protocol::ChatStopTarget;
+use attn_protocol::{ChatPointFiles, ChatStopTarget};
 use attn_rt::CancelCtx;
 use futures_util::future::BoxFuture;
 
@@ -211,6 +211,15 @@ impl ChatPart for Chats {
         back_to: i64,
     ) -> BoxFuture<'a, Result<String, Error>> {
         Box::pin(self.0.chats().note(ctx, session, back_to))
+    }
+
+    fn point_files<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        point: i64,
+    ) -> BoxFuture<'a, Result<ChatPointFiles, Error>> {
+        Box::pin(async move { self.0.chats().point_files(ctx, session, point).await })
     }
 
     fn model<'a>(

@@ -79,6 +79,8 @@ pub struct BackTo {
     pub request_id: String,
     /// What the agent is told about the turns that leave.
     pub note: String,
+    /// The files go back too.
+    pub restore_files: bool,
 }
 
 #[derive(Clone, Debug, Default)]

@@ -236,6 +236,7 @@ export interface ChatWentBackRow {
     readonly at?:         number;
     readonly brings_back: boolean;
     readonly entry:       number;
+    readonly files?:      number;
     readonly id:          string;
     readonly note?:       string;
     readonly requestId?:  string;

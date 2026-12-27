@@ -13127,6 +13127,8 @@ model SessionPlaceMessage {
   back_to?: safeint;
   // Beside back_to: what the agent is told about the turns that leave.
   note?: string;
+  // Beside back_to: the files go back too.
+  restore_files?: boolean;
 }
 model SessionPlacePicture {
   ...ChatPicture;
@@ -13485,6 +13487,9 @@ model ChatWentBackRow {
   // How the first of the user's messages that stand aside now begins, at most
   // 200 characters. Absent for a message of pictures alone.
   said?: string;
+  // How many files went back with the turns, or returned with them. Present
+  // only when the files moved too; chat_bring_back then moves them again.
+  files?: int32;
   // When, ms since the epoch.
   at?: safeint;
   // The request_id of the chat_send or the chat_bring_back that did it last.
@@ -13898,6 +13903,31 @@ model ChatSendMessage {
   // Beside back_to: what the agent is told about the turns that leave, before
   // the text.
   note?: string;
+  // Beside back_to: also returns the files of the chat's checkout to how they
+  // were before that message. Refused for the reasons that chat_point_files
+  // gives. When it fails after the send was taken, the chat does not go back:
+  // an interrupted row says why and returns the words.
+  restore_files?: boolean;
+}
+
+// Asks what chat_send with back_to and restore_files would do to the files now.
+// It changes nothing. chat_result answers with files, or with why the files
+// cannot go back, such as another agent in the checkout or a message from
+// before attn kept the files.
+@extension("x-on", #{ session: "session_id" })
+model ChatPointFilesMessage {
+  cmd: "chat_point_files";
+  request_id: string;
+  session_id: SessionID;
+  // The entry of the ChatUserRow that chat_send would name.
+  back_to: safeint;
+}
+model ChatPointFiles {
+  // How many files would change, be made or be removed.
+  changes: int32;
+  // How many files and folders stay as they are because attn kept no copy:
+  // they are too big, were ignored, or are repositories of their own.
+  left_out: int32;
 }
 
 // Asks the chat's agent for a short note about the turns from back_to on, for
@@ -14003,7 +14033,7 @@ model ChatPermissionModeMessage {
   mode: ChatPermissionMode;
 }
 
-// Answers chat_send, chat_bring_back, chat_note, chat_stop, chat_approve, chat_continue,
+// Answers chat_send, chat_point_files, chat_bring_back, chat_note, chat_stop, chat_approve, chat_continue,
 // chat_model, chat_permission_mode, approval_rules and approval_rule_revoke.
 model ChatResultMessage {
   event: "chat_result";
@@ -14014,6 +14044,8 @@ model ChatResultMessage {
   rules?: ApprovalRule[];
   // chat_note's: what the agent wrote.
   note?: string;
+  // chat_point_files'.
+  files?: ChatPointFiles;
 }
 
 // Lists the approval rules of the client's profile.

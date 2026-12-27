@@ -13,7 +13,9 @@ use attn_harness::harness::{
 use attn_harness::timeline::{self, Harnesses, Query};
 use attn_harness::{Error, RawJson, cause};
 use attn_machine::courier;
-use attn_protocol::{ChatFrom, ChatPermission, ChatStopTarget, TranscriptActivityResult};
+use attn_protocol::{
+    ChatFrom, ChatPermission, ChatPointFiles, ChatStopTarget, TranscriptActivityResult,
+};
 use attn_ptyhost::harnesshost::Hosts;
 use attn_rt::CancelCtx;
 use attn_rt::golang::json;
@@ -461,6 +463,19 @@ impl Harness {
             ..chatlog::Input::default()
         };
         chat.keep_go_back(ctx, input).await
+    }
+
+    pub async fn point_files(
+        &self,
+        _: &CancelCtx,
+        session: &str,
+        _: i64,
+    ) -> Result<ChatPointFiles, Error> {
+        self.held_chat(session).await?;
+        if self.def().goes_back.is_none() {
+            return Err(self.cannot_go_back());
+        }
+        Err("attn cannot return files yet".into())
     }
 
     fn cannot_go_back(&self) -> Error {

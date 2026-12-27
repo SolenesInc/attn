@@ -3976,6 +3976,28 @@ type ChatPlaceResult struct {
 	ID string `json:"id"`
 }
 
+type ChatPointFiles struct {
+	// Changes corresponds to the JSON schema field "changes".
+	Changes int `json:"changes"`
+
+	// LeftOut corresponds to the JSON schema field "left_out".
+	LeftOut int `json:"left_out"`
+}
+
+type ChatPointFilesMessage struct {
+	// BackTo corresponds to the JSON schema field "back_to".
+	BackTo int `json:"back_to"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
 type ChatProvider struct {
 	// Account corresponds to the JSON schema field "account".
 	Account *string `json:"account,omitempty,omitzero"`
@@ -4151,6 +4173,9 @@ type ChatResultMessage struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
 
+	// Files corresponds to the JSON schema field "files".
+	Files *ChatPointFiles `json:"files,omitempty,omitzero"`
+
 	// Note corresponds to the JSON schema field "note".
 	Note *string `json:"note,omitempty,omitzero"`
 
@@ -4237,6 +4262,9 @@ type ChatSendMessage struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// RestoreFiles corresponds to the JSON schema field "restore_files".
+	RestoreFiles *bool `json:"restore_files,omitempty,omitzero"`
 
 	// SendAnyway corresponds to the JSON schema field "send_anyway".
 	SendAnyway *bool `json:"send_anyway,omitempty,omitzero"`
@@ -4585,6 +4613,9 @@ type ChatWentBackRow struct {
 
 	// Entry corresponds to the JSON schema field "entry".
 	Entry int `json:"entry"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files *int `json:"files,omitempty,omitzero"`
 
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
@@ -19729,6 +19760,9 @@ type SessionPlaceMessage struct {
 
 	// Pictures corresponds to the JSON schema field "pictures".
 	Pictures []SessionPlacePicture `json:"pictures,omitempty,omitzero"`
+
+	// RestoreFiles corresponds to the JSON schema field "restore_files".
+	RestoreFiles *bool `json:"restore_files,omitempty,omitzero"`
 
 	// Ring corresponds to the JSON schema field "ring".
 	Ring *InboxRingRecord `json:"ring,omitempty,omitzero"`
