@@ -32,11 +32,21 @@ export const goBackCardHeight = rowHeight + cardGap
 
 const messages = (turns: number) => counted(turns, 'message', 'messages')
 
-const cardLook = (color: string, fill: string, offset: number) =>
+type Card = { readonly key: string; readonly left: number; readonly top: number }
+
+const cardsOf = (turns: number): ReadonlyArray<Card> =>
+  turns === 1
+    ? [{ key: 'only', left: 2, top: 4 }]
+    : [
+        { key: 'behind', left: 5, top: 5 },
+        { key: 'front', left: 0, top: 0 },
+      ]
+
+const cardLook = (color: string, fill: string, { left, top }: Card) =>
   ({
     position: 'absolute',
-    left: offset,
-    top: offset,
+    left,
+    top,
     ...deckCard,
     borderRadius: 4,
     borderWidth: 1.3,
@@ -44,13 +54,14 @@ const cardLook = (color: string, fill: string, offset: number) =>
     backgroundColor: fill,
   }) as const
 
-const Deck = (h: H, palette: ChatPalette) =>
+const Deck = (h: H, palette: ChatPalette, turns: number) =>
   h.view
     .key('deck')
     .style({ ...deck, flexShrink: 0 })
     .children(
-      h.view.key('behind').style(cardLook(palette.goBackEdge, palette.sunken, 5)),
-      h.view.key('front').style(cardLook(palette.goBackEdge, palette.sunken, 0)),
+      ...cardsOf(turns).map((card) =>
+        h.view.key(card.key).style(cardLook(palette.goBackEdge, palette.sunken, card)),
+      ),
     )
 
 const FoldMessage = UiSchema.TaggedEnum({ LearnedReduceMotion: { reduced: Schema.Boolean } })
@@ -58,7 +69,7 @@ const FoldMessage = UiSchema.TaggedEnum({ LearnedReduceMotion: { reduced: Schema
 /** The turns that leave fold into the deck, or it is just there for someone who asked for less motion. */
 const FoldingDeck = Native.component({
   name: 'FoldingDeck',
-  props: Schema.Struct({ color: Schema.String, fill: Schema.String }),
+  props: Schema.Struct({ turns: Schema.Finite, color: Schema.String, fill: Schema.String }),
   model: Schema.Struct({ motion: Schema.Literals(['asking', 'reduced', 'full']) }),
   message: FoldMessage,
 }).make({
@@ -76,21 +87,18 @@ const FoldingDeck = Native.component({
       ),
   ],
   view: (h, { motion }) => {
-    const { color, fill } = h.props
-    const drawn = (key: string, offset: number, from: number) =>
+    const { turns, color, fill } = h.props
+    const cards = cardsOf(turns)
+    const drawn = (card: Card, index: number) =>
       motion === 'full'
         ? Animation.style(
-            h.view.key(key).style(cardLook(color, fill, offset)),
+            h.view.key(card.key).style(cardLook(color, fill, card)),
             { opacity: 1, transform: [{ translateY: 0 }] },
             fold,
-            { opacity: 0, transform: [{ translateY: from }] },
+            { opacity: 0, transform: [{ translateY: foldsFrom * (cards.length - index) }] },
           )
-        : h.view.key(`${key}-still`).style(cardLook(color, fill, offset))
-    return h.view
-      .style({ ...deck, flexShrink: 0 })
-      .children(
-        ...(motion === 'asking' ? [] : [drawn('behind', 5, foldsFrom * 2), drawn('front', 0, foldsFrom)]),
-      )
+        : h.view.key(`${card.key}-still`).style(cardLook(color, fill, card))
+    return h.view.style({ ...deck, flexShrink: 0 }).children(...(motion === 'asking' ? [] : cards.map(drawn)))
   },
 })
 
@@ -159,7 +167,7 @@ export const LeavingCard = (h: H, palette: ChatPalette, open: OpenSession, leavi
       backgroundColor: palette.surface,
     })
     .children(
-      FoldingDeck(h, { key: 'deck', props: { color: palette.goBackEdge, fill: palette.sunken } }),
+      FoldingDeck(h, { key: 'deck', props: { turns, color: palette.goBackEdge, fill: palette.sunken } }),
       sent
         ? Said(h, palette, count, said)
             .prop('accessible', true)
@@ -200,7 +208,7 @@ export const WentBackRow = (
       borderBottomRightRadius: ends ? cardRadius : 0,
     })
     .children(
-      Deck(h, palette),
+      Deck(h, palette, row.turns),
       Said(h, palette, `${what} set aside`, undefined),
       RowButton(
         h,
