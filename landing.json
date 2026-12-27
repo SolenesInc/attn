@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "196d44d240645d3e573170398d34d18ce2397ad9",
+  "head": "77c5d87b86856be02ec1c607cc3bb32e96007cd8",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 17.452,
+    "ranOn": "77c5d87b86856be02ec1c607cc3bb32e96007cd8"
+  },
+  "noMediaReason": "a faster landing gate; nothing a person sees in the app changes",
+  "recordings": []
+}
