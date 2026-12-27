@@ -311,6 +311,9 @@ impl Sampler {
     /// A volume that hangs keeps one thread and the slot. Requests after it wait for the slot until they are given up.
     #[allow(clippy::disallowed_methods)]
     async fn read_disks(&self, ctx: &CancelCtx, folders: &[String]) -> Result<Vec<Disk>, CtxError> {
+        if folders.is_empty() {
+            return Ok(Vec::new());
+        }
         let slot = ctx.wait(self.disk_slot.clone().acquire_owned()).await?;
         if let Some(ended) = ctx.err() {
             return Err(ended);
