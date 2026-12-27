@@ -369,6 +369,10 @@ impl Daemon {
         let program = ProgramKey::new(profile, module, of_program);
         let decl = source.manifest.program_named(of_program);
         let decl = decl.cloned().unwrap_or_default();
+        if self.takes_calls(&program, &decl).is_none() {
+            let next = self.start_after_ending(ctx, &program, source, &decl);
+            next.await.map_err(|err| err.to_string())?;
+        }
         let Some(started) = self.takes_calls(&program, &decl) else {
             let message = format!(
                 "program {of_program} of {module}, which runs command {name}, is not running"
