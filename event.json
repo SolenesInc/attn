@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A say with no open run while the bot waits for input pushes an empty \"run failed\" alert instead of the message",
+  "at": "2026-12-27T11:16:44.438Z",
+  "detail": "- Commit: 9879462e02b93a00e6dfb08110c50b9be01bdc45\n- Location: rust/attnd/src/phones/phone_push_note.rs:269-270; rust/attnd/src/crew/bot_turns.rs:214-228,300-315\n- Severity: P1\n- Title: a message sent alone in waiting_input is announced as RUN_FAILED with empty text\n- Trigger: a bot chat in waiting_input with no open run (a routine that failed to start, a failed run, or a turn judged waiting) and not in view calls say. The sent-alone message leaves the state waiting_input, and waiting_note finds no card and no failed run, so it falls to RUN_FAILED.\n- Effect: the phone gets a false \"run failed\" alert with no text and no inline reply, and not the bot's message.\n- Fix: treat a newest sent-alone message as WAITING in that branch, with episode = said.rings_as and its text; keep RUN_FAILED for cards placed inside a failed run.\n- Confirmed: reviewer and a fresh subagent by reading; nothing run. Still on origin/main 91896cee1b.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/phones/phone_push_note.rs",
+    "line": 269
+  },
+  "culprit": "9879462e02b93a00e6dfb08110c50b9be01bdc45"
+}
