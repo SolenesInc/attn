@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Three daemon tests closed or waited over a growing seed after the Garden v2 landing (likely ec5de7cb3c)",
+  "at": "2026-12-27T22:44:18.328Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52179537366",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "1283c7c9a9a65ddc638bd824be0e6723ed9ef17b"
+}
