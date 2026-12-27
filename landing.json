@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "2b879d52a09eb5c8f5fc6d32137e3e2dd4ced787",
+  "head": "5cb167034c8e6f403960871c3c3d0a32c9ed805c",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1099.547,
+    "ranOn": "bc0f5911f9fc2c3469f632625f8e8438fa032a7c"
+  },
+  "fixesBugs": [
+    "ab541cb"
+  ],
+  "noMediaReason": "the button looks the same, and the note shows in a table what a press now does",
+  "recordings": []
+}
