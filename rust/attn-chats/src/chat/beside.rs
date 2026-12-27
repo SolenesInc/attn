@@ -2,6 +2,7 @@
 //! of it, so a daemon that restarts has forgotten it.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use attn_harness::Error;
 use attn_harness::chatlog::Leaving;
@@ -41,6 +42,7 @@ struct Asked {
 #[derive(Default)]
 pub(super) struct Beside {
     asked: ShortMutex<Option<Asked>>,
+    changes: AtomicU64,
     pub(super) changed: Notify,
 }
 
@@ -56,8 +58,23 @@ impl Beside {
             agent: None,
             answer,
         });
-        self.changed.notify_one();
+        self.tell();
         answered
+    }
+
+    fn tell(&self) {
+        self.changes.fetch_add(1, Ordering::Relaxed);
+        self.changed.notify_one();
+    }
+
+    /// How often a question came or was dropped.
+    pub(super) fn changes(&self) -> u64 {
+        self.changes.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn awaits(&self, id: &str) -> bool {
+        let asked = self.asked.lock();
+        asked.as_ref().is_some_and(|asked| asked.question.id == id)
     }
 
     /// The question, while no agent has it.
@@ -82,8 +99,10 @@ impl Beside {
     }
 
     pub(super) fn drop_question(&self, why: &str) {
-        if let Some(asked) = self.asked.lock().take() {
+        let asked = self.asked.lock().take();
+        if let Some(asked) = asked {
             let _ = asked.answer.send(Err(why.into()));
+            self.tell();
         }
     }
 

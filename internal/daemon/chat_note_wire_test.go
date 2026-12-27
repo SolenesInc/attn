@@ -21,6 +21,14 @@ func (g *goingBack) presses(request, words string) {
 	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: request, SessionID: g.session, BackTo: int(g.find(words).Entry)})
 }
 
+// moves picks a model of another harness, and returns once that harness has the chat. attn writes no summary before that.
+func (g *goingBack) moves(w *world, h fakeagent.Harness, model string) {
+	g.t.Helper()
+	done := w.PassesOf(pausepoint.ChatSwitchDone)
+	g.pick(h, model)
+	<-done
+}
+
 // questioned is the question that Claude got beside the chat.
 func (g *goingBack) questioned() *fakeagent.HeadlessTask {
 	g.t.Helper()
@@ -185,13 +193,8 @@ func TestASummaryOfTurnsThatAnotherHarnessAnsweredHoldsThem(t *testing.T) {
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
 	g.pick(fakeagent.Codex, "gpt-6.2-astra")
 	g.codexReads(w, "to codex")
-	if back := g.find("to codex").Back; back != nil && back.Note {
-		t.Fatalf("while Codex runs the chat its message offers %+v, want no summary", back)
-	}
-	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: "codex", SessionID: g.session, BackTo: int(g.find("to codex").Entry)})
-	g.requireNoSummary("codex", "a Codex chat writes no summary")
 
-	g.pick(fakeagent.Claude, "claude-sonnet-fake")
+	g.moves(w, fakeagent.Claude, "claude-sonnet-fake")
 	g.presses("note-1", "to codex")
 	question := g.questioned()
 	if told, asked := strings.Index(question.Prompt, "to codex"), strings.Index(question.Prompt, "my last message"); told < 0 || asked < told {

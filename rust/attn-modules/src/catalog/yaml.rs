@@ -102,7 +102,7 @@ record!(Command, "catalog.Command", {
     "runs_without_daemon" => runs_without_daemon, "result" => result, "returns" => returns,
     "receipt" => receipt, "picture" => picture, "errors" => errors, "examples" => examples,
     "offered" => offered, "reason" => reason, "usage" => usage, "hidden" => hidden, "map" => map,
-    "only_with" => only_with
+    "bots_only" => bots_only
 });
 record!(Error, "catalog.Error", { "code" => code, "fix" => fix, "usage" => usage });
 record!(Arg, "catalog.Arg", {

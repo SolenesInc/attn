@@ -1,7 +1,7 @@
 use std::fmt;
 
 use attn_machine::courier;
-use attn_protocol::ChatStopTarget;
+use attn_protocol::{ChatPointFiles, ChatStopTarget};
 use attn_rt::CancelCtx;
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
@@ -79,6 +79,14 @@ pub trait ChatPart: Send + Sync {
         session: &'a str,
         back_to: i64,
     ) -> BoxFuture<'a, Result<String, Error>>;
+
+    /// What going back to that message with the files would do to them, or why they cannot go back.
+    fn point_files<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        point: i64,
+    ) -> BoxFuture<'a, Result<ChatPointFiles, Error>>;
 
     /// Gives the model that was chosen.
     fn model<'a>(
@@ -189,6 +197,11 @@ pub struct RowsQuery {
 errors! {
     StopTargetOver = "what this Stop was for already ended; nothing was stopped";
 }
+
+/// Why a chat with no model that can answer takes no message.
+pub const CHOOSE_MODEL: &str = "Choose a model for this chat";
+/// Ends a chat's reason for not taking a message of the user.
+pub const NOT_SENT: &str = "Your message is not sent.";
 
 /// The session's harness keeps no timeline that attn can watch.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -15,7 +15,7 @@ use rusqlite::{Connection, MAIN_DB};
 use crate::error::{Context, Error, Result};
 use crate::migrations::{self, all_migrations, apply_pending, new_profile_entity_id, read_history};
 use crate::sqlite::{self, MEMORY, begin};
-use crate::{backup, scan};
+use crate::{Log, backup, scan};
 
 const COMMITTED: &[u8] = include_bytes!("../../../internal/store/schema.sqlite.gz");
 
@@ -61,26 +61,26 @@ pub fn open_image(fs: &Fs, image: &[u8]) -> Result<Connection> {
     Ok(conn)
 }
 
-fn built_through(fs: &Fs, version: i64) -> Result<Vec<u8>> {
+fn built_through(fs: &Fs, version: i64, log: Log<'_>) -> Result<Vec<u8>> {
     let mut conn = sqlite::connect(fs, MEMORY.as_ref())?;
     let history = read_history(&conn)?;
-    apply_pending(&conn, &history, version)?;
+    apply_pending(&conn, &history, version, log)?;
     let image = conn.serialize(MAIN_DB)?.to_vec();
     Ok(image)
 }
 
 /// The schema as this build's migrations leave it.
 /// A database that has this build's schema and no rows of its own.
-pub fn migrated_image(fs: &Fs) -> Result<Vec<u8>> {
+pub fn migrated_image(fs: &Fs, log: Log<'_>) -> Result<Vec<u8>> {
     let image = committed(fs)?;
     if image.versions.iter().copied().eq(versions()) {
         return Ok(image.bytes.clone());
     }
-    built_through(fs, migrations::latest_schema_version())
+    built_through(fs, migrations::latest_schema_version(), log)
 }
 
 /// Go's schemaImageAt: none where the image cannot stand for the migrations through `version`.
-pub(crate) fn image_at(fs: &Fs, version: i64) -> Result<Option<Vec<u8>>> {
+pub(crate) fn image_at(fs: &Fs, version: i64, log: Log<'_>) -> Result<Option<Vec<u8>>> {
     let image = committed(fs)?;
     let Some(effective) = versions().take_while(|&v| v <= version).last() else {
         return Ok(None);
@@ -91,12 +91,16 @@ pub(crate) fn image_at(fs: &Fs, version: i64) -> Result<Option<Vec<u8>>> {
     if image.versions.last() == Some(&effective) {
         return Ok(Some(image.bytes.clone()));
     }
-    built_through(fs, effective).map(Some)
+    built_through(fs, effective, log).map(Some)
 }
 
 /// Go's copyMigratedSchema.
-pub(crate) fn copy_migrated_schema(fs: &Fs, destination: &mut Connection) -> Result<()> {
-    copy_migrated_schema_with_identity(fs, destination, "", "")
+pub(crate) fn copy_migrated_schema(
+    fs: &Fs,
+    destination: &mut Connection,
+    log: Log<'_>,
+) -> Result<()> {
+    copy_migrated_schema_with_identity(fs, destination, "", "", log)
 }
 
 pub(crate) fn copy_migrated_schema_with_identity(
@@ -104,8 +108,9 @@ pub(crate) fn copy_migrated_schema_with_identity(
     destination: &mut Connection,
     machine_id: &str,
     machine_name: &str,
+    log: Log<'_>,
 ) -> Result<()> {
-    let image = migrated_image(fs).context(|| "building migrated schema".to_string())?;
+    let image = migrated_image(fs, log).context(|| "building migrated schema".to_string())?;
     copy_with_identity(fs, destination, &image, machine_id, machine_name)
 }
 

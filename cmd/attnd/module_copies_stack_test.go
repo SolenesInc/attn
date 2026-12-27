@@ -53,18 +53,16 @@ func TestAnAgentOnAnotherMachineChangesAModuleWithPullAndPush(t *testing.T) {
 	t.Parallel()
 	o := newOutpostTools(t, fakeagent.Claude)
 	requireStdout(t, o.home.Attn("settings", "set", "modules_enabled", "true"), "true")
-	manifest := "name = \"feed\"\ntitle = \"Feed\"\n\n[data.inbox]\n\n[data.kept]\nsaved = true\nallow = [\"person\", \"agent\"]\n\n[data.fetched]\nallow = []\n\n[data.filter]\nin = \"window\"\n\n[data.folded]\nin = \"machine\"\n\n[program.fetch]\nrun = [\"bin/fetch\"]\nwhen = \"on-call\"\n"
+	manifest := "name = \"feed\"\ntitle = \"Feed\"\n\n[data.inbox]\n\n[data.kept]\nsaved = true\nallow = [\"person\", \"agent\"]\n\n[data.fetched]\nallow = []\n\n[program.fetch]\nrun = [\"bin/fetch\"]\nwhen = \"on-call\"\n"
 	source := o.home.Path("source")
 	saveModuleFile(t, filepath.Join(source, "module.toml"), manifest, 0o644)
 	saveModuleFile(t, filepath.Join(source, "bin", "fetch"), "#!/bin/sh\nexit 0\n", 0o755)
 	saveModuleFile(t, filepath.Join(source, "bin", "data", "bytes"), "\x00\xff", 0o644)
 	requireStdout(t, o.home.Attn("module", "push", source), "feed: version 1 runs now", "started: fetch\n")
 	requireStdout(t, o.home.Attn("module", "show", "feed"),
-		"  inbox: home, in memory, allow person\n",
-		"  kept: home, saved, allow person, agent\n",
-		"  fetched: home, in memory, allow none\n",
-		"  filter: window\n",
-		"  folded: machine, saved\n")
+		"  inbox: cleared on home restart; a person can write it\n",
+		"  kept: saved across home restarts; a person or an agent can write it\n",
+		"  fetched: cleared on home restart; only the module's programs can write it\n")
 	var listed protocol.ModuleProgramsResult
 	o.home.Attn("module", "programs", "feed", "--json").JSON(t, &listed)
 	requireStdout(t, o.home.Attn("module", "programs", "feed"), "LOG", listed.Programs[0].Log)

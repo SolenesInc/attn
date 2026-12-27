@@ -260,6 +260,7 @@ func TestAnAgentThatLeavesASteerToAttnTakesItAfterItsRun(t *testing.T) {
 	held, release := fake.held(t)
 	requireTalked(t, "the first send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: strings.Replace(held, "gate", "deaf", 1)}))
 	fake.prompted(t, w, session)
+	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" })
 	const steer = "only the payment step"
 	requireTalked(t, "a send while the chat works", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: sent, Text: steer}))
 	if got := w.AwaitACPRead(acpSteer).Text; got != steer {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { foldedAt } from './goBack'
 import { canContinue, chatItems, composerAction, returnedBy, type ChatItem, type Shown } from './items'
 import type { ChatRow } from './rows'
-import type { ChatCallRow, ChatState, ChatWorkRow } from './rows.generated'
+import type { ChatCallRow, ChatState } from './rows.generated'
 
 const day = (date: number, hour = 9) => new Date(2026, 10, date, hour).getTime()
 
@@ -186,34 +186,14 @@ describe('the turns of a chat', () => {
 })
 
 describe('a bot’s own chat', () => {
-  const stretch = (id: string, ms?: number): ChatRow => ({
-    ...(work(id) as ChatWorkRow),
-    calls: {},
-    ...(ms === undefined ? {} : { ms }),
-  })
   const bot = (rows: ReadonlyArray<ChatRow>, more: Partial<ChatState> = {}) =>
-    chat(rows, { state: { status: 'idle', shows: 'last', ...more } })
+    chat(rows, { state: { status: 'idle', bot: true, ...more } })
 
   const settledTurns: ReadonlyArray<readonly [string, ReadonlyArray<ChatRow>, ReadonlyArray<string>]> = [
     [
-      'two texts outside the fold are two messages',
+      'two texts of a turn are two messages',
       [user('u'), says('a'), says('b'), turn('t')],
       ['user u', 'answer a', 'answer b'],
-    ],
-    [
-      'a work row keeps its place between two messages',
-      [user('u'), says('a'), work('w'), says('b'), turn('t')],
-      ['user u', 'answer a', 'group w', 'answer b'],
-    ],
-    [
-      'work after the last message stays after it',
-      [user('u'), says('a'), call('c'), turn('t')],
-      ['user u', 'answer a', 'step c'],
-    ],
-    [
-      'two work rows side by side stay two',
-      [work('w1'), stretch('w2'), says('a'), turn('t')],
-      ['group w1', 'group w2', 'answer a'],
     ],
     [
       'what the user adds to a turn stands where it arrived',
@@ -222,13 +202,13 @@ describe('a bot’s own chat', () => {
     ],
     [
       'a card and a compaction stand where they happened',
-      [user('u'), says('a'), card('k'), stretch('w'), notice('n', 'compacted'), says('b'), turn('t')],
-      ['user u', 'answer a', 'card k', 'group w', 'compaction n', 'answer b'],
+      [user('u'), says('a'), card('k'), notice('n', 'compacted'), says('b'), turn('t')],
+      ['user u', 'answer a', 'card k', 'compaction n', 'answer b'],
     ],
     [
-      'a stopped turn with no message says so after its work',
-      [user('u'), stretch('w'), notice('n', 'interrupted'), stopped('e')],
-      ['user u', 'group w', 'end e'],
+      'a stopped turn with no message says so',
+      [user('u'), notice('n', 'interrupted'), stopped('e')],
+      ['user u', 'end e'],
     ],
     [
       'attn’s words that carry a stopped turn on are not shown',
@@ -240,44 +220,9 @@ describe('a bot’s own chat', () => {
     expect(lines(bot(rows))).toEqual(expected)
   })
 
-  it.each(['last', 'sent', 'all'] as const)('draws the same rows alike under %s', (shows) => {
-    const rows = [user('u'), says('a'), call('c'), says('b'), says('c'), turn('t')]
-    expect(lines(bot(rows, { shows }))).toEqual(['user u', 'answer a', 'step c', 'answer b', 'answer c'])
-  })
-
-  it('gives the texts inside an opened work row as steps', () => {
-    const rows = [user('u'), stretch('w', 3000), says('b'), turn('t')]
-    const unfolded = new Map([['w', { rows: [says('a'), call('c')], reading: false }]])
-    expect(lines({ ...bot(rows), unfolded }, 'w')).toEqual([
-      'user u',
-      'group w, open',
-      '  step a',
-      '  step c',
-      'answer b',
-    ])
-  })
-
-  it('draws a text once when it leaves an opened work row and becomes the message', () => {
-    const at = (row: ChatRow, entry: number) => ({ ...(row as object), entry }) as ChatRow
-    const rows = [user('u'), stretch('w'), at(says('b'), 3), turn('t')]
-    const unfolded = new Map([['w', { rows: [at(says('a'), 1), at(says('b'), 3)], reading: true }]])
-    expect(lines({ ...bot(rows, { shows: 'sent' }), unfolded }, 'w')).toEqual([
-      'user u',
-      'group w, open',
-      '  step a',
-      'answer b',
-    ])
-  })
-
-  it('shows the messages and the work of a turn that runs where the home places them', () => {
-    const rows = [user('u'), stretch('w'), says('b'), call('c', { status: 'running' })]
-    expect(lines(bot(rows, { status: 'working' }))).toEqual([
-      'user u',
-      'working',
-      'group w',
-      'answer b',
-      'step c',
-    ])
+  it('shows a turn that runs with its messages, and a call that waits, where the home places them', () => {
+    const rows = [user('u'), says('b'), call('c', { status: 'running' })]
+    expect(lines(bot(rows, { status: 'working' }))).toEqual(['user u', 'working', 'answer b', 'step c'])
   })
 
   it('leaves a message unsettled only while its words stream', () => {
@@ -462,7 +407,7 @@ describe('a chat that went back', () => {
   })
 
   it('takes the turns from the chosen message on out of the chat, and counts them in the deck', () => {
-    const point = { row: 'u1', entry: 1, conversation: 'one', bringsBack: true }
+    const point = { row: 'u1', entry: 1, conversation: 'one', bringsBack: true, summarizes: true }
     const { rows, leaving } = foldedAt(live, { ...point, row: 'u2' }, false)
     expect(lines(chat(rows, { leaving: leaving! }))).toEqual([
       'user u1',

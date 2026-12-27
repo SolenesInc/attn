@@ -17,11 +17,7 @@ two turns signed in to OpenAI with a ChatGPT account, on 2026-12-16
   which runs the user's own command (default `pi`) with pi-acp's arguments and
   `-e pi/attn.mjs`. The extension registers attn's server with
   `pi.registerMcpServer` as `codemode`, so pi calls attn's tools from its
-  `codemode` tool and lists the server in its `mcp_servers` section. `say`
-  alone is `direct`, a tool beside pi's own: pi-acp reports a `codemode` call
-  and, within it, each call it makes, so a `say` from a script left the script's
-  line in the chat. Run on 2026-12-27 with a scripted model
-  `[0.0.36, pi 1.3.0]`.
+  `codemode` tool and lists the server in its `mcp_servers` section.
 - **The credential:** pi-acp passes its environment to pi. The extension reads
   `ATTN_PI_LAUNCH` and `ATTN_AGENT_CREDENTIAL` and deletes both as it loads,
   before the user's extensions load and before a shell runs. pi loads
@@ -69,6 +65,10 @@ two turns signed in to OpenAI with a ChatGPT account, on 2026-12-16
   `.jsonl`, and Bring back swaps the two, so both keep one session id. pi-acp
   has `session/load` and no `session/resume`. The next turn read 98.6% of its
   input from the cache, and 99.7% after Bring back. Live turns on 2026-12-27
+  `[0.0.36, pi 1.3.0]`.
+- **A summary of the turns that leave:** asked as [Codex](codex.md) is. One took
+  4.8 s and read 95.6% of its input from the cache. Given a rule to run a
+  command before each handover note, Pi ran none. Live turns on 2026-12-27
   `[0.0.36, pi 1.3.0]`.
 - **Compaction:** pi-acp sends no `compaction_update`. Its automatic
   compaction is only two `agent_message_chunk` texts, and a manual one

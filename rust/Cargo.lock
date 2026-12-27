@@ -196,6 +196,7 @@ dependencies = [
  "attn-adapters",
  "attn-claude-sdk",
  "attn-foundation",
+ "attn-git",
  "attn-harness",
  "attn-machine",
  "attn-network",
@@ -203,6 +204,7 @@ dependencies = [
  "attn-ptyhost",
  "attn-rt",
  "attn-transcript",
+ "bstr",
  "futures-util",
  "libc",
  "parking_lot",
@@ -773,7 +775,6 @@ version = "0.0.0"
 dependencies = [
  "attn-adapters",
  "attn-asks",
- "attn-chats",
  "attn-documents",
  "attn-foundation",
  "attn-garden",
@@ -851,7 +852,6 @@ dependencies = [
 name = "attnd-base"
 version = "0.0.0"
 dependencies = [
- "attn",
  "attn-adapters",
  "attn-asks",
  "attn-documents",
@@ -1308,7 +1308,6 @@ name = "attnd-phones"
 version = "0.0.0"
 dependencies = [
  "attn-asks",
- "attn-chats",
  "attn-claude-sdk",
  "attn-documents",
  "attn-foundation",
@@ -1432,7 +1431,6 @@ version = "0.0.0"
 dependencies = [
  "attn-adapters",
  "attn-asks",
- "attn-chats",
  "attn-documents",
  "attn-foundation",
  "attn-garden",

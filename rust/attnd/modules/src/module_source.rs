@@ -22,7 +22,7 @@ use attn_modules::modules::{
 use attn_modules::{modules, surface};
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
 use attn_protocol::{
-    AttachmentOwner, ModuleCaller, ModuleData, ModuleListResult, ModuleListing, ModuleLocalData,
+    AttachmentOwner, ModuleCaller, ModuleData, ModuleListResult, ModuleListing,
     ModulePersonCommand, ModuleProblem, ModuleProgram, ModuleRemoveResult, ModuleRemovedEvent,
     ModuleResult, ModuleScreen, ModuleScreenProgram, ModuleScreenShown, ModuleSource,
     ModuleUndoResult, ModuleVersion, ModuleVersionMaker,
@@ -97,12 +97,6 @@ fn module_source_event<'a>(profile: &'a str, source: &Source) -> SourceEvent<'a>
 
 fn module_source(source: &Source) -> ModuleSource {
     let manifest = &source.manifest;
-    let local = manifest.data.iter().filter_map(|data| {
-        Some(ModuleLocalData {
-            name: data.name.clone(),
-            r#in: data.held_in?.text().into(),
-        })
-    });
     let commands = manifest.commands_for_person().into_iter();
     let commands = commands.map(|command| ModulePersonCommand {
         name: command.name.clone(),
@@ -115,7 +109,6 @@ fn module_source(source: &Source) -> ModuleSource {
         built_in: is_shipped(source).then_some(true),
         files: wire_files(&source.files),
         screens: manifest.screens.iter().map(module_screen).collect(),
-        local_data: local.collect(),
         commands: commands.collect(),
     }
 }
@@ -538,7 +531,6 @@ impl Daemon {
         let data = manifest.data.iter().map(|data| ModuleData {
             name: data.name.clone(),
             saved: data.saved,
-            r#in: data.held_in.map(|held_in| held_in.text().into()),
             allow: callers(&data.allow),
         });
         shown.data = data.collect();

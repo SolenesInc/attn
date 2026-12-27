@@ -278,7 +278,7 @@ async fn sessions(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resu
         "SetSessionRouting" => {
             let (id, routing) = (given.text(), given.text());
             store
-                .set_session_routing(&id, &routing)
+                .set_session_routing(&id, &routing, Vec::new())
                 .await
                 .and_then(told)
         }

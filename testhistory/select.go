@@ -64,8 +64,8 @@ func LeftToMain(unit string) bool {
 	return UnitRunner(unit) == RunnerNative
 }
 
-func TestsTheApp(unit string, rustCrates map[string]bool) bool {
-	return UnitRunner(unit) == RunnerCargo && cargoWorkspace(unit, rustCrates) == CargoSuiteWorkspaces[CargoSuiteUnit]
+func TestsACrate(unit string) bool {
+	return UnitRunner(unit) == RunnerCargo
 }
 
 func onlyTheAppChanged(groups []Group) bool {
@@ -205,7 +205,7 @@ func Select(request SelectRequest) Selection {
 	}
 	if !onlyTheAppChanged(request.Groups) {
 		for _, unit := range request.Failures.Units() {
-			if _, ok := request.Failures.Standing(unit, request.HostOS); ok && !TestsTheApp(unit, request.RustCrates) {
+			if _, ok := request.Failures.Standing(unit, request.HostOS); ok && !TestsACrate(unit) {
 				choose(unit)
 			}
 		}

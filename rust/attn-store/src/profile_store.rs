@@ -208,9 +208,14 @@ impl ProfileStore {
                 .await
     }
 
-    pub async fn set_session_routing(&self, id: &str, routing: &str) -> Result<()> {
+    pub async fn set_session_routing(
+        &self,
+        id: &str,
+        routing: &str,
+        facts: Vec<Event>,
+    ) -> Result<()> {
         self.require_session(id).await?;
-        self.store.set_session_routing(id, routing).await
+        self.store.set_session_routing(id, routing, facts).await
     }
 
     /// Of the open sessions.

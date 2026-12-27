@@ -36,7 +36,7 @@ pub(super) const WRITTEN_IN_CODE: &[Migration] = &[
     Migration {
         version: 1793408289794144,
         desc: "crew members",
-        body: Body::Code(super::migration_1793408289794144_crew_members::apply),
+        body: Body::Logged(super::migration_1793408289794144_crew_members::apply),
     },
     Migration {
         version: 1793418267734801,
@@ -116,7 +116,7 @@ pub(super) const WRITTEN_IN_CODE: &[Migration] = &[
     Migration {
         version: 1795791471971587,
         desc: "self machine takes the hostname",
-        body: Body::Code(super::migration_1795791471971587_self_machine_takes_the_hostname::apply),
+        body: Body::Logged(super::migration_1795791471971587_self_machine_takes_the_hostname::apply),
     },
     Migration {
         version: 1795810551524491,
@@ -171,11 +171,11 @@ pub(super) const WRITTEN_IN_CODE: &[Migration] = &[
     Migration {
         version: 1797985168201440,
         desc: "drop stored views",
-        body: Body::Code(super::migration_1797985168201440_drop_stored_views::apply),
+        body: Body::Logged(super::migration_1797985168201440_drop_stored_views::apply),
     },
     Migration {
         version: 1798072600544583,
         desc: "drafts hold ask answers and annotations",
-        body: Body::Code(super::migration_1798072600544583_drafts_hold_ask_answers_and_annotations::apply),
+        body: Body::Logged(super::migration_1798072600544583_drafts_hold_ask_answers_and_annotations::apply),
     },
 ];

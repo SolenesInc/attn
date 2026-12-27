@@ -26,7 +26,7 @@ use crate::delegate_request::{EXISTING_BRANCH_WORKTREE, REUSE};
 use crate::delegation_operation::cwd_from;
 use crate::delegation_preferences::{resolve_role, uses_preferences};
 use crate::prelude::*;
-use attnd_base::daemon::facts::OUTPOST_CHANGED;
+use attnd_base::daemon::facts::{OUTPOST_CHANGED, SESSION_ROUTING_CHANGED};
 use attnd_base::daemon::machine_names::refuse_machine_name;
 use attnd_base::delegation::delegation_routing::{AUTO, HERE, MachineGroup, reserved_routing_name};
 use attnd_base::repositories::machine_pick::AskOffer;
@@ -253,17 +253,9 @@ impl Daemon {
             "" => String::new(),
             text => self.read_routing(text).await?.text().to_string(),
         };
-        store.set_session_routing(session, &stored).await?;
-        let mut shown = self.delegates_below(session).await;
-        shown.insert(0, session.into());
-        for session in &shown {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "a routing has no fact, so the change tells the apps itself"
-            )]
-            self.broadcast_session("session_state_changed", session)
-                .await;
-        }
+        let facts = vec![Event::new(SESSION_ROUTING_CHANGED, session)];
+        store.set_session_routing(session, &stored, facts).await?;
+        self.announce_committed().await;
         Ok(stored)
     }
 

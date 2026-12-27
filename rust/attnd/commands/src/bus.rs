@@ -15,7 +15,7 @@ use attn_store::{Store, trim_garden_receipts};
 use serde::Serialize;
 
 use crate::analytics::{UNKNOWN_COMMAND, UNKNOWN_FLAG, exit, record_usage_error, set_command_path};
-use crate::db::store_over;
+use crate::db::{stamp_to_stderr, store_over};
 use crate::is_help_arg;
 use attnd_base::commands::{block_on, disk};
 use attnd_base::daemon::bus::COMPACTABLE;
@@ -501,7 +501,8 @@ async fn over(
 fn open_store() -> Store {
     let path = config::db_path();
     let opened = disk(|fs| {
-        let opened = open_current_store(fs, Path::new(&path)).map_err(|err| err.to_string())?;
+        let opened = open_current_store(fs, Path::new(&path), &stamp_to_stderr)
+            .map_err(|err| err.to_string())?;
         store_over(&path, opened)
     });
     opened.unwrap_or_else(|err| {

@@ -16,4 +16,4 @@ pub use file::{
     MAX_SEARCH_HITS_IN_FILE, edit, file, outside_file, search,
 };
 pub use grammar::{FRAME_BRIEF, FRAME_MAP, FRAME_WALKTHROUGH, is_review};
-pub use start::{UNTRACKED_LIMITS, head_ref, mark_sent, sent_ref, start};
+pub use start::{head_ref, mark_sent, sent_ref, start};

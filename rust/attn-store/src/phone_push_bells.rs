@@ -3,6 +3,7 @@ use std::time::SystemTime;
 
 use attn_foundation::protocol;
 use attn_protocol::SessionID;
+use attn_rt::bus::Event;
 use attn_rt::golang::{self, quote};
 use rusqlite::{params, params_from_iter};
 
@@ -77,7 +78,7 @@ pub fn effective_phone_push_bell(
 }
 
 impl Store {
-    pub async fn set_phone_push_bell(&self, bell: PhonePushBell) -> Result<()> {
+    pub async fn set_phone_push_bell(&self, bell: PhonePushBell, facts: Vec<Event>) -> Result<()> {
         if !valid_phone_push_level(&bell.level) {
             return Err(invalid_push_level(&bell.level));
         }
@@ -85,7 +86,7 @@ impl Store {
             return Err(StoreError::new("profile_id and session_id are required"));
         }
         let set = move |files: &mut Files| {
-            files.home().exec(
+            files.exec_with_facts(
                 "INSERT INTO phone_push_bells (profile_id, device_id, session_id, level, until)
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (profile_id, device_id, session_id) DO UPDATE SET level = excluded.level, until = excluded.until",
@@ -96,6 +97,7 @@ impl Store {
                     bell.level,
                     format_optional_time(bell.until)
                 ],
+                &facts,
             )?;
             Ok(())
         };
@@ -108,12 +110,14 @@ impl Store {
         profile_id: &str,
         device_id: &str,
         session_id: &str,
+        facts: Vec<Event>,
     ) -> Result<bool> {
         let args = [profile_id, device_id, session_id].map(str::to_string);
         let clear = move |files: &mut Files| {
-            let cleared = files.home().exec(
+            let cleared = files.exec_with_facts_if_changed(
                 "DELETE FROM phone_push_bells WHERE profile_id = ? AND device_id = ? AND session_id = ?",
                 args,
+                &facts,
             )?;
             Ok(cleared > 0)
         };

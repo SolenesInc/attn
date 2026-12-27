@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "7922591a3d7c";
+pub const PROTOCOL_VERSION: &str = "f449a4ef02ff";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4918,6 +4918,46 @@ pub struct ChatPlaceResult {
 
 read_object!(ChatPlaceResult requires [0] reads [0 "id" id required]);
 #[derive(Debug, Clone, Default, Serialize)]
+pub struct ChatPointFiles {
+    pub added: i64,
+    pub changes: i64,
+    pub left_out: i64,
+    pub removed: i64,
+}
+
+read_object!(ChatPointFiles requires [0, 1, 2, 3] reads [0 "added" added required, 1 "changes" changes required, 2 "left_out" left_out required, 3 "removed" removed required]);
+#[derive(Debug, Clone, Serialize)]
+pub struct ChatPointFilesMessage {
+    pub back_to: i64,
+    pub cmd: String,
+    pub request_id: String,
+    pub session_id: SessionID,
+}
+
+impl Default for ChatPointFilesMessage {
+    fn default() -> Self {
+        Self {
+            back_to: Default::default(),
+            cmd: "chat_point_files".to_string(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
+read_object!(ChatPointFilesMessage requires [0, 1, 2, 3] reads [0 "back_to" back_to required, 1 "cmd" cmd required, 2 "request_id" request_id required, 3 "session_id" session_id required]);
+
+impl ChatPointFilesMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl Command for ChatPointFilesMessage {
+    const CMD: &'static str = "chat_point_files";
+}
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatProvider {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
@@ -5123,6 +5163,8 @@ pub struct ChatResultMessage {
     pub error: Option<String>,
     pub event: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<ChatPointFiles>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     pub request_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5135,6 +5177,7 @@ impl Default for ChatResultMessage {
         Self {
             error: Default::default(),
             event: "chat_result".to_string(),
+            files: Default::default(),
             note: Default::default(),
             request_id: Default::default(),
             rules: Default::default(),
@@ -5143,7 +5186,7 @@ impl Default for ChatResultMessage {
     }
 }
 
-read_object!(ChatResultMessage requires [1, 3, 5] reads [0 "error" error plain, 1 "event" event required, 2 "note" note plain, 3 "request_id" request_id required, 4 "rules" rules many_or_none, 5 "success" success required]);
+read_object!(ChatResultMessage requires [1, 4, 6] reads [0 "error" error plain, 1 "event" event required, 2 "files" files plain, 3 "note" note plain, 4 "request_id" request_id required, 5 "rules" rules many_or_none, 6 "success" success required]);
 
 impl ChatResultMessage {
     #[must_use]
@@ -5247,6 +5290,8 @@ pub struct ChatSendMessage {
     pub pictures: Option<Vec<String>>,
     pub request_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub restore_files: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub send_anyway: Option<bool>,
     pub session_id: SessionID,
     pub text: String,
@@ -5261,6 +5306,7 @@ impl Default for ChatSendMessage {
             note: Default::default(),
             pictures: Default::default(),
             request_id: Default::default(),
+            restore_files: Default::default(),
             send_anyway: Default::default(),
             session_id: Default::default(),
             text: Default::default(),
@@ -5268,7 +5314,7 @@ impl Default for ChatSendMessage {
     }
 }
 
-read_object!(ChatSendMessage requires [2, 5, 7, 8] reads [0 "after_turn" after_turn plain, 1 "back_to" back_to plain, 2 "cmd" cmd required, 3 "note" note plain, 4 "pictures" pictures many_or_none, 5 "request_id" request_id required, 6 "send_anyway" send_anyway plain, 7 "session_id" session_id required, 8 "text" text required]);
+read_object!(ChatSendMessage requires [2, 5, 8, 9] reads [0 "after_turn" after_turn plain, 1 "back_to" back_to plain, 2 "cmd" cmd required, 3 "note" note plain, 4 "pictures" pictures many_or_none, 5 "request_id" request_id required, 6 "restore_files" restore_files plain, 7 "send_anyway" send_anyway plain, 8 "session_id" session_id required, 9 "text" text required]);
 
 impl ChatSendMessage {
     #[must_use]
@@ -5280,7 +5326,6 @@ impl ChatSendMessage {
 impl Command for ChatSendMessage {
     const CMD: &'static str = "chat_send";
 }
-pub type ChatShows = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatSignIn {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5492,6 +5537,8 @@ pub struct ChatState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<Vec<ChatBackgroundTask>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub bot: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub commands: Option<Vec<ChatSlashCommand>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compactThreshold: Option<i64>,
@@ -5508,8 +5555,6 @@ pub struct ChatState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permission: Option<ChatPermission>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub shows: Option<ChatShows>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub silent: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub since: Option<i64>,
@@ -5520,7 +5565,7 @@ pub struct ChatState {
     pub tokens: Option<i64>,
 }
 
-read_object!(ChatState requires [12] reads [0 "background" background many_or_none, 1 "commands" commands many_or_none, 2 "compactThreshold" compactThreshold plain, 3 "compaction" compaction plain, 4 "context" context plain, 5 "contextWindow" contextWindow plain, 6 "inbox" inbox many_or_none, 7 "model" model plain, 8 "permission" permission plain, 9 "shows" shows plain, 10 "silent" silent plain, 11 "since" since plain, 12 "status" status required, 13 "stopTarget" stopTarget plain, 14 "tokens" tokens plain]);
+read_object!(ChatState requires [12] reads [0 "background" background many_or_none, 1 "bot" bot plain, 2 "commands" commands many_or_none, 3 "compactThreshold" compactThreshold plain, 4 "compaction" compaction plain, 5 "context" context plain, 6 "contextWindow" contextWindow plain, 7 "inbox" inbox many_or_none, 8 "model" model plain, 9 "permission" permission plain, 10 "silent" silent plain, 11 "since" since plain, 12 "status" status required, 13 "stopTarget" stopTarget plain, 14 "tokens" tokens plain]);
 pub type ChatStatus = String;
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatStopMessage {
@@ -5730,6 +5775,8 @@ pub struct ChatWentBackRow {
     pub at: Option<i64>,
     pub brings_back: bool,
     pub entry: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<i64>,
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
@@ -5749,6 +5796,7 @@ impl Default for ChatWentBackRow {
             at: Default::default(),
             brings_back: Default::default(),
             entry: Default::default(),
+            files: Default::default(),
             id: Default::default(),
             note: Default::default(),
             requestId: Default::default(),
@@ -5759,7 +5807,7 @@ impl Default for ChatWentBackRow {
     }
 }
 
-read_object!(ChatWentBackRow requires [0, 2, 3, 4, 8] reads [0 "_tag" _tag required, 1 "at" at plain, 2 "brings_back" brings_back required, 3 "entry" entry required, 4 "id" id required, 5 "note" note plain, 6 "requestId" requestId plain, 7 "said" said plain, 8 "turns" turns required, 9 "withdrawn" withdrawn many_or_none]);
+read_object!(ChatWentBackRow requires [0, 2, 3, 5, 9] reads [0 "_tag" _tag required, 1 "at" at plain, 2 "brings_back" brings_back required, 3 "entry" entry required, 4 "files" files plain, 5 "id" id required, 6 "note" note plain, 7 "requestId" requestId plain, 8 "said" said plain, 9 "turns" turns required, 10 "withdrawn" withdrawn many_or_none]);
 
 impl ChatWentBackRow {
     #[must_use]
@@ -16888,13 +16936,11 @@ read_object!(ModuleCommandRunResult requires [0, 1, 2, 5] reads [0 "command" com
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleData {
     pub allow: Vec<ModuleCaller>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub r#in: Option<ModuleDataIn>,
     pub name: String,
     pub saved: bool,
 }
 
-read_object!(ModuleData requires [0, 2, 3] reads [0 "allow" allow many, 1 "in" r#in plain, 2 "name" name required, 3 "saved" saved required]);
+read_object!(ModuleData requires [0, 1, 2] reads [0 "allow" allow many, 1 "name" name required, 2 "saved" saved required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleDataChange {
     pub path: Vec<String>,
@@ -16938,7 +16984,6 @@ impl ModuleDataChangedEvent {
         Self::default()
     }
 }
-pub type ModuleDataIn = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleDataResult {
     pub module: String,
@@ -17121,7 +17166,6 @@ pub struct ModuleLoaded {
     pub commands: Vec<ModulePersonCommand>,
     pub data: BTreeMap<String, serde_json::Value>,
     pub files: BTreeMap<String, String>,
-    pub local_data: Vec<ModuleLocalData>,
     pub module: String,
     pub programs: Vec<ModuleScreenProgram>,
     pub screens: Vec<ModuleScreen>,
@@ -17129,14 +17173,7 @@ pub struct ModuleLoaded {
     pub version: i64,
 }
 
-read_object!(ModuleLoaded requires [1, 2, 3, 4, 5, 6, 7, 8, 9] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "data" data null_as_default, 3 "files" files many, 4 "local_data" local_data many, 5 "module" module required, 6 "programs" programs many, 7 "screens" screens many, 8 "title" title required, 9 "version" version required]);
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct ModuleLocalData {
-    pub r#in: ModuleDataIn,
-    pub name: String,
-}
-
-read_object!(ModuleLocalData requires [0, 1] reads [0 "in" r#in required, 1 "name" name required]);
+read_object!(ModuleLoaded requires [1, 2, 3, 4, 5, 6, 7, 8] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "data" data null_as_default, 3 "files" files many, 4 "module" module required, 5 "programs" programs many, 6 "screens" screens many, 7 "title" title required, 8 "version" version required]);
 pub type ModuleMakerKind = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleOpenResult {
@@ -17482,14 +17519,13 @@ pub struct ModuleSource {
     pub built_in: Option<bool>,
     pub commands: Vec<ModulePersonCommand>,
     pub files: BTreeMap<String, String>,
-    pub local_data: Vec<ModuleLocalData>,
     pub module: String,
     pub screens: Vec<ModuleScreen>,
     pub title: String,
     pub version: i64,
 }
 
-read_object!(ModuleSource requires [1, 2, 3, 4, 5, 6, 7] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "files" files many, 3 "local_data" local_data many, 4 "module" module required, 5 "screens" screens many, 6 "title" title required, 7 "version" version required]);
+read_object!(ModuleSource requires [1, 2, 3, 4, 5, 6] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "files" files many, 3 "module" module required, 4 "screens" screens many, 5 "title" title required, 6 "version" version required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct ModuleSourceEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -17497,7 +17533,6 @@ pub struct ModuleSourceEvent {
     pub commands: Vec<ModulePersonCommand>,
     pub event: String,
     pub files: BTreeMap<String, String>,
-    pub local_data: Vec<ModuleLocalData>,
     pub module: String,
     pub profile_id: String,
     pub screens: Vec<ModuleScreen>,
@@ -17512,7 +17547,6 @@ impl Default for ModuleSourceEvent {
             commands: Default::default(),
             event: "module_source".to_string(),
             files: Default::default(),
-            local_data: Default::default(),
             module: Default::default(),
             profile_id: Default::default(),
             screens: Default::default(),
@@ -17522,7 +17556,7 @@ impl Default for ModuleSourceEvent {
     }
 }
 
-read_object!(ModuleSourceEvent requires [1, 2, 3, 4, 5, 6, 7, 8, 9] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "event" event required, 3 "files" files many, 4 "local_data" local_data many, 5 "module" module required, 6 "profile_id" profile_id required, 7 "screens" screens many, 8 "title" title required, 9 "version" version required]);
+read_object!(ModuleSourceEvent requires [1, 2, 3, 4, 5, 6, 7, 8] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "event" event required, 3 "files" files many, 4 "module" module required, 5 "profile_id" profile_id required, 6 "screens" screens many, 7 "title" title required, 8 "version" version required]);
 
 impl ModuleSourceEvent {
     #[must_use]
@@ -25289,6 +25323,8 @@ pub struct SessionPlaceMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pictures: Option<Vec<SessionPlacePicture>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub restore_files: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ring: Option<InboxRingRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub send_anyway: Option<bool>,
@@ -25323,6 +25359,7 @@ impl Default for SessionPlaceMessage {
             origin: Default::default(),
             phase: Default::default(),
             pictures: Default::default(),
+            restore_files: Default::default(),
             ring: Default::default(),
             send_anyway: Default::default(),
             session_id: Default::default(),
@@ -25335,7 +25372,7 @@ impl Default for SessionPlaceMessage {
     }
 }
 
-read_object!(SessionPlaceMessage requires [6, 8, 13, 14, 18, 21] reads [0 "after_turn" after_turn plain, 1 "allow_user_composer" allow_user_composer plain, 2 "ask" ask plain, 3 "back_to" back_to plain, 4 "bot_instructions" bot_instructions plain, 5 "bypass_initial_gate" bypass_initial_gate plain, 6 "cmd" cmd required, 7 "compact" compact plain, 8 "delivery_id" delivery_id required, 9 "expected_conversation" expected_conversation plain, 10 "expected_driver_run" expected_driver_run plain, 11 "from" from plain, 12 "note" note plain, 13 "origin" origin required, 14 "phase" phase required, 15 "pictures" pictures many_or_none, 16 "ring" ring plain, 17 "send_anyway" send_anyway plain, 18 "session_id" session_id required, 19 "shown" shown plain, 20 "source" source plain, 21 "text" text required, 22 "turn" turn plain, 23 "user_words" user_words plain]);
+read_object!(SessionPlaceMessage requires [6, 8, 13, 14, 19, 22] reads [0 "after_turn" after_turn plain, 1 "allow_user_composer" allow_user_composer plain, 2 "ask" ask plain, 3 "back_to" back_to plain, 4 "bot_instructions" bot_instructions plain, 5 "bypass_initial_gate" bypass_initial_gate plain, 6 "cmd" cmd required, 7 "compact" compact plain, 8 "delivery_id" delivery_id required, 9 "expected_conversation" expected_conversation plain, 10 "expected_driver_run" expected_driver_run plain, 11 "from" from plain, 12 "note" note plain, 13 "origin" origin required, 14 "phase" phase required, 15 "pictures" pictures many_or_none, 16 "restore_files" restore_files plain, 17 "ring" ring plain, 18 "send_anyway" send_anyway plain, 19 "session_id" session_id required, 20 "shown" shown plain, 21 "source" source plain, 22 "text" text required, 23 "turn" turn plain, 24 "user_words" user_words plain]);
 
 impl SessionPlaceMessage {
     #[must_use]
@@ -30542,4 +30579,4 @@ impl ResponseField for WorktreeRestoreResult {
 impl ResponseField for WorktreeSweepLogResult {
     const FIELD: &'static str = "worktree_sweep_log_result";
 }
-pub const COMMANDS: &[&str] = &["add_outpost", "adopt_server_conversation", "agent_catalog", "agent_launch_close", "app_performance_result", "apply_monitor_view", "approval_rule_revoke", "approval_rules", "approval_rules_keep", "approve_pr", "artifact_comment", "ask_amend", "ask_answer", "ask_command_check", "ask_dismiss", "ask_follow_up", "ask_get", "ask_open", "ask_seed_mentions", "attach_session", "attachment_discard", "attachment_get", "attachment_put", "automation_apply", "automation_cleanup", "automation_definition_get", "automation_definitions_get", "automation_delete", "automation_run", "automation_runs_get", "automation_schedule_preview", "automation_set_enabled", "automation_states_get", "automation_validate", "automation_versions_get", "background_task_started", "bot_new", "bot_remove", "bot_revert", "bot_set", "bot_versions_get", "brout_apply", "brout_test", "browse_directory", "browser_control_result", "bus_set_consumer_enabled", "bus_status_get", "caller_session", "callout_result", "cancel_countdown", "change_module_data", "chat_approve", "chat_bring_back", "chat_continue", "chat_install", "chat_link_path", "chat_model", "chat_note", "chat_permission_mode", "chat_place", "chat_providers", "chat_remove", "chat_rows", "chat_send", "chat_sign_in", "chat_sign_in_answer", "chat_sign_out", "chat_start", "chat_stop", "chat_watch", "checkout_inspect", "claude_mod_reach", "claude_mod_reach_report", "clear_analytics_records", "clear_warnings", "client_hello", "code_nav", "code_nav_setup", "codex_machine", "codex_machines", "codex_status", "collapse_repo", "compacting_close_begin", "compacting_close_check", "compacting_close_finish", "connect_outpost_in_terminal", "conversation_readiness", "courier_ack", "courier_close", "create_worktree", "create_worktree_from_branch", "crew_apply", "crew_charter_get", "crew_charter_set", "crew_close", "crew_handoff_get", "crew_handoffs_get", "crew_rename", "crew_set", "crew_start", "decline_update", "delegate", "delegate_status", "delegation_preferences_get", "delegation_preferences_save", "delete_worktree", "desktop_bring_back_leaf", "desktop_close", "desktop_close_tile", "desktop_create", "desktop_dock_tile", "desktop_move_in_stack", "desktop_move_leaf", "desktop_pop_out_leaf", "desktop_remove_leaf", "desktop_rename", "desktop_reorder", "desktop_reset_home", "desktop_set_accordion", "desktop_set_active_pane", "desktop_set_current", "desktop_set_narrowest_cols", "desktop_set_order", "desktop_set_split_ratio", "desktop_set_wanted_cols", "desktop_show_leaf", "desktop_show_session", "desktop_update_tile", "detach_session", "doc_block_close", "doc_block_comment", "doc_block_op", "doc_block_open", "doc_block_reply", "doc_collab_get", "doc_collab_set", "doc_collections", "doc_convert", "doc_copy_to_notebook", "doc_count", "doc_define", "doc_delete", "doc_export_markdown", "doc_get", "doc_put", "doc_query", "doc_subscribe", "doc_thread_act", "doc_undefine", "document_refine", "draft_save", "drop_outpost_copy", "fetch_pr_details", "file_bring", "file_open", "files_edited", "files_linked", "find_missing_files", "forget_analytics_install", "fork_offer_dismiss", "fork_offer_open", "forward_analytics", "fs_exists", "fs_exists_many", "fs_index", "fs_list", "fs_read", "fs_unwatch", "fs_watch", "fs_write", "garden_bed_delete", "garden_bed_save", "garden_search", "garden_seeds_lookup", "garden_seeds_page", "get_analytics_status", "get_command_usage", "get_kitty_image", "get_recent_locations", "get_repo_info", "get_screen_snapshot", "get_settings", "harness_logo", "harness_models", "harness_models_report", "home_dial_status", "home_fix", "home_move", "home_move_rollback", "home_move_status", "home_path_set", "home_paths", "home_update_notice", "hook_compaction", "hook_notification", "hook_stop_failure", "inbox_ring_settle", "inject_test_pr", "inject_test_session", "inspect_caller_paths", "inspect_path", "install_codex_update", "install_plugin", "join_home", "kept_conversation_forget", "kept_conversation_keep", "kept_conversation_list", "kill_session", "launch_committed", "launch_desktop_get", "launch_desktop_set", "link_rename", "list_analytics_records", "list_plugins", "live_doc_close", "live_doc_op", "live_doc_open", "live_doc_refine", "live_doc_revert", "live_doc_review", "live_doc_suggestion", "machine_load", "machine_processes", "machine_signal", "machine_vitals", "machines_read", "markdown_annotations_get", "markdown_annotations_save", "markdown_annotations_submit", "merge_pr", "model_call_log", "model_call_report", "model_costs", "module_folder_read", "module_folder_write", "module_program_set", "module_screen_report", "monitor_assistant_window", "monitor_command", "monitor_last_assistant", "monitor_state_trace", "monitor_transcript_page", "mute_author", "mute_pr", "mute_repo", "notebook_backlinks", "notebook_folders", "notebook_sync_report", "notebook_sync_verdict", "notice_run_report", "notification_list", "notification_mark_read", "open_markdown", "open_seed", "open_sent_files", "phone_pair_begin", "phone_pair_cancel", "phone_pairing_push_prefs_set", "phone_pairing_revoke", "phones_get", "plant_vent_seed", "pr_visited", "profile_create", "profile_delete", "profile_rename", "profile_select", "pty_input", "pty_resize", "pull_request_created", "pull_request_link", "query", "query_authors", "query_prs", "query_repos", "quick_capture_get", "quick_capture_list", "quick_capture_send", "read_secret", "recent_files", "record_analytics", "record_command_usage", "refresh_prs", "reload_plugin", "reload_session", "remove_outpost", "remove_plugin", "rename_session", "reopen_inspect", "reopen_worktree", "repair_outpost", "repositories_read", "repository_clone", "repository_default_clone", "repository_pin", "repository_resolve", "repository_scan", "resolve_sessions", "restart_shared_codex", "retry_home", "retry_launch", "review_edit", "review_file", "review_search", "review_sent", "routine_new", "routine_remove", "routine_revert", "routine_run", "routine_set", "run_command", "run_module_command", "seed_authorization", "seed_bed_set", "seed_check", "seed_document_get", "seed_file_transfer", "seed_file_transfer_here", "seed_note", "seed_resume", "seed_send_to_chief", "seed_transition", "seed_wait_end", "sender_list", "sender_model_call", "sender_pair", "sender_pair_decide", "sender_sessions", "sender_unpair", "senders_get", "session_agent_save", "session_annotations_submit", "session_input_reopened", "session_list", "session_messages_get", "session_place", "session_pull_request_save", "session_push_bell_clear", "session_push_bell_set", "session_reopen", "session_show", "set_client_presence", "set_machine_groups", "set_plugin_enabled", "set_plugin_priority", "set_session_context_window_cap", "set_session_priority", "set_session_resume_id", "set_session_routing", "set_setting", "set_terminal_theme", "set_vent_dismissed", "set_vent_kind", "set_vent_send", "settle_turn", "snooze_turn", "spawn_session", "stage_fleet", "start_update", "state", "stop", "supply_outpost_build", "support_snapshot", "surface_action", "surface_stream", "task_list", "task_retry", "terminal_exited", "terminal_focus", "terminal_kill", "terminal_launch", "terminal_pointer_activity", "terminal_read_text", "terminal_remove", "terminal_restart", "terminal_shell", "terminal_start", "terminal_theme", "terminal_wait_block", "terminal_write", "tile_document_changed", "tile_document_read", "tile_document_write", "tile_documents_watch", "tile_result", "tile_shot_write", "transcript_activity", "uninstall_plugin", "unplant_vent_seed", "unregister", "update_from_source", "update_outpost", "update_plugin", "update_request", "update_status", "wait_session", "wake_turn", "worktree_discard", "worktree_keep", "worktree_list", "worktree_refresh", "worktree_removal_prepare", "worktree_removal_preview", "worktree_removed", "worktree_restore", "worktree_seed_owners", "worktree_sweep_log", "worktree_sweep_start", "worktree_work"];
+pub const COMMANDS: &[&str] = &["add_outpost", "adopt_server_conversation", "agent_catalog", "agent_launch_close", "app_performance_result", "apply_monitor_view", "approval_rule_revoke", "approval_rules", "approval_rules_keep", "approve_pr", "artifact_comment", "ask_amend", "ask_answer", "ask_command_check", "ask_dismiss", "ask_follow_up", "ask_get", "ask_open", "ask_seed_mentions", "attach_session", "attachment_discard", "attachment_get", "attachment_put", "automation_apply", "automation_cleanup", "automation_definition_get", "automation_definitions_get", "automation_delete", "automation_run", "automation_runs_get", "automation_schedule_preview", "automation_set_enabled", "automation_states_get", "automation_validate", "automation_versions_get", "background_task_started", "bot_new", "bot_remove", "bot_revert", "bot_set", "bot_versions_get", "brout_apply", "brout_test", "browse_directory", "browser_control_result", "bus_set_consumer_enabled", "bus_status_get", "caller_session", "callout_result", "cancel_countdown", "change_module_data", "chat_approve", "chat_bring_back", "chat_continue", "chat_install", "chat_link_path", "chat_model", "chat_note", "chat_permission_mode", "chat_place", "chat_point_files", "chat_providers", "chat_remove", "chat_rows", "chat_send", "chat_sign_in", "chat_sign_in_answer", "chat_sign_out", "chat_start", "chat_stop", "chat_watch", "checkout_inspect", "claude_mod_reach", "claude_mod_reach_report", "clear_analytics_records", "clear_warnings", "client_hello", "code_nav", "code_nav_setup", "codex_machine", "codex_machines", "codex_status", "collapse_repo", "compacting_close_begin", "compacting_close_check", "compacting_close_finish", "connect_outpost_in_terminal", "conversation_readiness", "courier_ack", "courier_close", "create_worktree", "create_worktree_from_branch", "crew_apply", "crew_charter_get", "crew_charter_set", "crew_close", "crew_handoff_get", "crew_handoffs_get", "crew_rename", "crew_set", "crew_start", "decline_update", "delegate", "delegate_status", "delegation_preferences_get", "delegation_preferences_save", "delete_worktree", "desktop_bring_back_leaf", "desktop_close", "desktop_close_tile", "desktop_create", "desktop_dock_tile", "desktop_move_in_stack", "desktop_move_leaf", "desktop_pop_out_leaf", "desktop_remove_leaf", "desktop_rename", "desktop_reorder", "desktop_reset_home", "desktop_set_accordion", "desktop_set_active_pane", "desktop_set_current", "desktop_set_narrowest_cols", "desktop_set_order", "desktop_set_split_ratio", "desktop_set_wanted_cols", "desktop_show_leaf", "desktop_show_session", "desktop_update_tile", "detach_session", "doc_block_close", "doc_block_comment", "doc_block_op", "doc_block_open", "doc_block_reply", "doc_collab_get", "doc_collab_set", "doc_collections", "doc_convert", "doc_copy_to_notebook", "doc_count", "doc_define", "doc_delete", "doc_export_markdown", "doc_get", "doc_put", "doc_query", "doc_subscribe", "doc_thread_act", "doc_undefine", "document_refine", "draft_save", "drop_outpost_copy", "fetch_pr_details", "file_bring", "file_open", "files_edited", "files_linked", "find_missing_files", "forget_analytics_install", "fork_offer_dismiss", "fork_offer_open", "forward_analytics", "fs_exists", "fs_exists_many", "fs_index", "fs_list", "fs_read", "fs_unwatch", "fs_watch", "fs_write", "garden_bed_delete", "garden_bed_save", "garden_search", "garden_seeds_lookup", "garden_seeds_page", "get_analytics_status", "get_command_usage", "get_kitty_image", "get_recent_locations", "get_repo_info", "get_screen_snapshot", "get_settings", "harness_logo", "harness_models", "harness_models_report", "home_dial_status", "home_fix", "home_move", "home_move_rollback", "home_move_status", "home_path_set", "home_paths", "home_update_notice", "hook_compaction", "hook_notification", "hook_stop_failure", "inbox_ring_settle", "inject_test_pr", "inject_test_session", "inspect_caller_paths", "inspect_path", "install_codex_update", "install_plugin", "join_home", "kept_conversation_forget", "kept_conversation_keep", "kept_conversation_list", "kill_session", "launch_committed", "launch_desktop_get", "launch_desktop_set", "link_rename", "list_analytics_records", "list_plugins", "live_doc_close", "live_doc_op", "live_doc_open", "live_doc_refine", "live_doc_revert", "live_doc_review", "live_doc_suggestion", "machine_load", "machine_processes", "machine_signal", "machine_vitals", "machines_read", "markdown_annotations_get", "markdown_annotations_save", "markdown_annotations_submit", "merge_pr", "model_call_log", "model_call_report", "model_costs", "module_folder_read", "module_folder_write", "module_program_set", "module_screen_report", "monitor_assistant_window", "monitor_command", "monitor_last_assistant", "monitor_state_trace", "monitor_transcript_page", "mute_author", "mute_pr", "mute_repo", "notebook_backlinks", "notebook_folders", "notebook_sync_report", "notebook_sync_verdict", "notice_run_report", "notification_list", "notification_mark_read", "open_markdown", "open_seed", "open_sent_files", "phone_pair_begin", "phone_pair_cancel", "phone_pairing_push_prefs_set", "phone_pairing_revoke", "phones_get", "plant_vent_seed", "pr_visited", "profile_create", "profile_delete", "profile_rename", "profile_select", "pty_input", "pty_resize", "pull_request_created", "pull_request_link", "query", "query_authors", "query_prs", "query_repos", "quick_capture_get", "quick_capture_list", "quick_capture_send", "read_secret", "recent_files", "record_analytics", "record_command_usage", "refresh_prs", "reload_plugin", "reload_session", "remove_outpost", "remove_plugin", "rename_session", "reopen_inspect", "reopen_worktree", "repair_outpost", "repositories_read", "repository_clone", "repository_default_clone", "repository_pin", "repository_resolve", "repository_scan", "resolve_sessions", "restart_shared_codex", "retry_home", "retry_launch", "review_edit", "review_file", "review_search", "review_sent", "routine_new", "routine_remove", "routine_revert", "routine_run", "routine_set", "run_command", "run_module_command", "seed_authorization", "seed_bed_set", "seed_check", "seed_document_get", "seed_file_transfer", "seed_file_transfer_here", "seed_note", "seed_resume", "seed_send_to_chief", "seed_transition", "seed_wait_end", "sender_list", "sender_model_call", "sender_pair", "sender_pair_decide", "sender_sessions", "sender_unpair", "senders_get", "session_agent_save", "session_annotations_submit", "session_input_reopened", "session_list", "session_messages_get", "session_place", "session_pull_request_save", "session_push_bell_clear", "session_push_bell_set", "session_reopen", "session_show", "set_client_presence", "set_machine_groups", "set_plugin_enabled", "set_plugin_priority", "set_session_context_window_cap", "set_session_priority", "set_session_resume_id", "set_session_routing", "set_setting", "set_terminal_theme", "set_vent_dismissed", "set_vent_kind", "set_vent_send", "settle_turn", "snooze_turn", "spawn_session", "stage_fleet", "start_update", "state", "stop", "supply_outpost_build", "support_snapshot", "surface_action", "surface_stream", "task_list", "task_retry", "terminal_exited", "terminal_focus", "terminal_kill", "terminal_launch", "terminal_pointer_activity", "terminal_read_text", "terminal_remove", "terminal_restart", "terminal_shell", "terminal_start", "terminal_theme", "terminal_wait_block", "terminal_write", "tile_document_changed", "tile_document_read", "tile_document_write", "tile_documents_watch", "tile_result", "tile_shot_write", "transcript_activity", "uninstall_plugin", "unplant_vent_seed", "unregister", "update_from_source", "update_outpost", "update_plugin", "update_request", "update_status", "wait_session", "wake_turn", "worktree_discard", "worktree_keep", "worktree_list", "worktree_refresh", "worktree_removal_prepare", "worktree_removal_preview", "worktree_removed", "worktree_restore", "worktree_seed_owners", "worktree_sweep_log", "worktree_sweep_start", "worktree_work"];

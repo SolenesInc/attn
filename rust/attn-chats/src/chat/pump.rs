@@ -147,7 +147,7 @@ pub async fn pump(
     if let Some(owed) = owed
         && !is_compact
     {
-        let has_attn = chat.tools(&st.desired.shows).await.attn.is_some();
+        let has_attn = chat.tools().await.attn.is_some();
         let told = catch_up(chat.log(), owed, has_attn).await?;
         if !told.is_empty() {
             preface.push(told);
@@ -157,6 +157,9 @@ pub async fn pump(
     if owed.is_none() && !is_compact {
         let notes = chat.log().untold_notes().await?;
         preface.extend(notes.iter().map(|note| told_note(note)));
+    }
+    if owed.is_none() && !is_compact && !is_command {
+        preface.extend(chat.log().untold_files().await?);
     }
     let mut told = chat.log().bot_told(owed).await?;
     let instructed = plan.action == Convergence::InjectPrompt
@@ -168,6 +171,7 @@ pub async fn pump(
         preface.extend(notes);
         told = now;
     }
+    chat.keep_files(ctx, &prompt).await;
     of.send(&prompt, &plan, &preface.join("\n\n")).await?;
     let now = of.turn().1.now();
     of.before_begin(&prompt, now);

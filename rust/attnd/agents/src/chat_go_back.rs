@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use attn_foundation::setting;
 use attn_foundation::setting::CHAT_GO_BACK_ENABLED;
-use attn_protocol::{ChatBringBackMessage, ChatNoteMessage, ChatNoteResult};
+use attn_protocol::{
+    ChatBringBackMessage, ChatNoteMessage, ChatNoteResult, ChatPointFiles, ChatPointFilesMessage,
+};
 use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
 
@@ -17,6 +19,7 @@ use attnd_state::daemon::features::Features;
 pub fn register(f: &mut Features) {
     f.commands.machine(false, Daemon::bring_chat_back);
     f.commands.machine(false, Daemon::note_chat_turns);
+    f.commands.machine(false, Daemon::chat_point_files);
 }
 
 #[methods]
@@ -52,5 +55,15 @@ impl Daemon {
         let chat = self.chat_of(&m.session_id).await?;
         let note = chat.note(&ctx, &m.session_id, m.back_to).await?;
         Ok(ChatNoteResult { note })
+    }
+
+    async fn chat_point_files(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: ChatPointFilesMessage,
+    ) -> Result<ChatPointFiles, PartError> {
+        self.require_go_back()?;
+        let chat = self.chat_of(&m.session_id).await?;
+        chat.point_files(&ctx, &m.session_id, m.back_to).await
     }
 }

@@ -197,6 +197,7 @@ pub struct State {
     pub(crate) audio: audio::Audio,
     modules: module::Feed,
     module_pastes: module::Pastes,
+    awaited_action: Option<module::AwaitedAction>,
     module_starts: module::Refusals,
     module_confirm: Option<module::commands::Confirming>,
 }
@@ -1009,7 +1010,6 @@ impl State {
 }
 
 fn quit(state: &mut State, tx: &mut Tx) {
-    module::machine::save_the_rest(state);
     frame::save(state, tx);
     browser::quit();
     instance::remove_app_pid();

@@ -214,9 +214,7 @@ type End struct {
 	CacheExpiresAt int64      `json:"cache_expires_at,omitempty"`
 	Model          string     `json:"model,omitempty"`
 	Harness        string     `json:"harness,omitempty"`
-	// Shows is Applied.Shows of the agent that ran it. Empty reads as all.
-	Shows string `json:"shows,omitempty"`
-	At    int64  `json:"at"`
+	At             int64      `json:"at"`
 }
 
 type RateLimit struct {

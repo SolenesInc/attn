@@ -439,12 +439,7 @@ impl Fx<'_> {
         }
         let used = &item.usage;
         if used.total() > 0 {
-            end.usage = Some(chatlog::Usage {
-                input: used.input,
-                output: used.output,
-                cached_read: used.cache_read,
-                cached_write: used.cache_write,
-            });
+            end.usage = Some(used.tokens());
         }
         let (used, size) = (
             item.context.total(),

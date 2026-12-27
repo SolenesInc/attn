@@ -26,6 +26,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use self::daemon::LOGIN_ENV_ASKED;
 use attn_adapters::chatdef::definitions;
+use attn_harness::harness::CHAT_RETRY_TIMER;
 use attn_ptyhost::harnesshost::{Config as HostConfig, Hosts};
 use attn_rt::{Lifetime as Life, golang};
 use regex::Regex;
@@ -183,6 +184,11 @@ pub struct Stage {
     /// What Go did in this step, when nobody waited for the answer to its order. That answer is not compared.
     unheard: Option<Step>,
     dies_at: Option<&'static str>,
+    /// The daemon gets past that point in this step.
+    pub is_spared: bool,
+    /// The position of the log at which the chat's loop began its newest pass, and whether that pass still goes on.
+    passed_at: i64,
+    is_passing: bool,
     /// At that point the daemon stops in order instead, and what waits there goes on once it has begun to.
     is_orderly: bool,
     /// The play stops this daemon or kills it.
@@ -393,6 +399,8 @@ const NOT_FROM_ATTN: [&str; 6] = [
     "__CF_USER_TEXT_ENCODING",
     "ATTN_PLAY_PROGRAM",
 ];
+const CHAT_RESTS: &str = "chat-rests";
+const COMMITTING: [&str; 2] = ["chat-batch-committing", "stream-json-batch-committing"];
 const CHAT_AGENT_ENDED: &str = "chat-agent-ended";
 const CHAT_AGENT_END_HANDLED: &str = "chat-agent-end-handled";
 static PLATFORM: LazyLock<Regex> = LazyLock::new(|| regex(r"\b(linux|darwin)-(amd64|arm64)\b"));
@@ -642,6 +650,9 @@ impl Stage {
             callers_leave: false,
             unheard: None,
             dies_at: None,
+            is_spared: false,
+            passed_at: -1,
+            is_passing: false,
             is_orderly: false,
             is_dying: false,
             paused: None,
@@ -722,7 +733,12 @@ impl Stage {
             self.installed.as_ref().map(|_| LOGIN_ENV_ASKED),
             self.dies_at,
         ];
-        let points: Vec<String> = points.iter().flatten().map(|at| format!("{at}*")).collect();
+        let mut points: Vec<&str> = points.into_iter().flatten().collect();
+        if self.dies_at.is_some() {
+            points.push(CHAT_RESTS);
+            points.extend(COMMITTING);
+        }
+        let points: Vec<String> = points.iter().map(|at| format!("{at}*")).collect();
         command.env("ATTN_PAUSE_AT", points.join(","));
         command.env("ATTN_PAUSE_SOCK", format!("{}/pause.sock", self.root));
         let mut child = command.spawn().unwrap();
@@ -746,6 +762,7 @@ impl Stage {
         self.ends = 0;
         self.is_dying = false;
         self.paused = None;
+        (self.passed_at, self.is_passing) = (-1, false);
         self.clock = Some(clock);
         self.nth_clock = nth_clock;
         self.armed.clear();
@@ -957,11 +974,19 @@ impl Stage {
                     return false;
                 }
                 match &point[..] {
-                    CHAT_AGENT_ENDED => self.ends += 1,
+                    CHAT_AGENT_ENDED => {
+                        self.ends += 1;
+                        self.is_passing = false;
+                    }
                     CHAT_AGENT_END_HANDLED => self.ends = self.ends.saturating_sub(1),
+                    CHAT_RESTS => self.is_passing = false,
+                    pass if COMMITTING.contains(&pass) => {
+                        (self.passed_at, self.is_passing) = (self.position(), true);
+                    }
                     _ => {}
                 }
-                if self.dies_at != Some(&point[..]) || !self.step.died.is_empty() {
+                let is_there = self.dies_at == Some(&point[..]) && !self.is_spared;
+                if !is_there || !self.step.died.is_empty() {
                     let _ = conn.write_all(b"go\n").await;
                     return false;
                 }
@@ -1007,7 +1032,7 @@ impl Stage {
         }
     }
 
-    /// Waits until nothing has happened for a while. Only a play that prints new values or kills its daemon does so.
+    /// Waits until nothing has happened for a while. Only a play that prints new values does so.
     async fn quiet(&mut self) {
         while let Ok(event) = tokio::time::timeout(self.lull(), self.events.recv()).await {
             let event = event.unwrap();
@@ -1084,11 +1109,8 @@ impl Stage {
                     }
                     return false;
                 }
-                if self.dies_at.is_some() {
-                    self.quiet().await;
-                    if self.gone {
-                        return false;
-                    }
+                if self.dies_at.is_some() && !self.rests(position).await {
+                    return false;
                 }
                 if !self.ends_handled().await {
                     return false;
@@ -1118,6 +1140,35 @@ impl Stage {
                 }
             }
         }
+    }
+
+    /// Waits until the chat's loop has nothing left to do. After each batch it makes one more pass, which gets to the points
+    /// at which a play kills the daemon as well. The pass that keeps the end of the agent gets to such a point after its rows
+    /// show. False when the daemon died.
+    async fn rests(&mut self, position: i64) -> bool {
+        while (self.is_passing || self.has_agent() && self.passed_at < position)
+            && !self.awaits_retry()
+        {
+            match tokio::time::timeout(self.patience, self.events.recv()).await {
+                Ok(event) => {
+                    if self.take(event.unwrap()).await {
+                        return false;
+                    }
+                }
+                Err(_) => {
+                    self.step.err += " (its chat never came to rest)";
+                    self.patience = QUIET;
+                    return true;
+                }
+            }
+        }
+        true
+    }
+
+    /// Whether the chat's loop failed. It does nothing until the clock gets to its next try.
+    fn awaits_retry(&self) -> bool {
+        let mut armed = self.armed.values();
+        armed.any(|timer| timer.starts_with(CHAT_RETRY_TIMER))
     }
 
     /// Waits until the daemon has done all it does when a program ends. Its rows go before that, in either language. False
@@ -1293,7 +1344,7 @@ impl Stage {
                 let of = found.name("of").map_or("", |of| of.as_str());
                 let more = found.name("more").map_or("", |more| more.as_str());
                 let names_offset = match self.is_attnx {
-                    true => ["own", "retry"].contains(&of),
+                    true => ["own", "problem", "retry"].contains(&of),
                     false => !["c", "mode", "refused"].contains(&of) && more.is_empty(),
                 };
                 let shift = match names_offset {
@@ -1481,6 +1532,12 @@ impl Stage {
             .filter(|program| program.alive && !program.eof)
     }
 
+    /// Whether the chat has a program, beside those that attn starts only to ask what they offer.
+    fn has_agent(&self) -> bool {
+        let agent = self.programs.iter().rfind(|program| !program.is_asked);
+        agent.is_some_and(|agent| agent.alive && !agent.eof)
+    }
+
     pub fn runs(&self) -> bool {
         self.programs
             .last()
@@ -1541,6 +1598,14 @@ impl Stage {
             .write_all(line.as_bytes())
             .await
             .unwrap();
+    }
+
+    fn position(&self) -> i64 {
+        let path = format!("{}/chatlog.db", self.root);
+        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        db.busy_timeout(STUCK).unwrap();
+        db.query_row("SELECT position FROM chat", [], |row| row.get(0))
+            .unwrap()
     }
 
     /// The calls that wait for the person, in the order of the log.

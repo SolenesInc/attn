@@ -17,7 +17,7 @@ import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/r
 import type { ChatAssistantRow, ChatReasoningRow, ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
 import { withBroughtNames } from 'attn-phone-core/files'
-import { homeGoBackApi, homePushBellApi } from 'attn-phone-core/link'
+import { homeGoBackApi, homePushBellApi, homeSummaryApi } from 'attn-phone-core/link'
 import { writtenIds, type MentionedIds } from 'attn-phone-core/mentions'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import { activePushBell, type Home, type QueueSession } from 'attn-phone-core/queue'
@@ -1051,7 +1051,9 @@ export const ChatScreen = Native.component({
           returned.length === 0
             ? shown
             : shown.send(Owner, AppMessage.ReturnedWords({ ...props, returned })).run(showCaret)
-        return lost ? given.send(Owner, AppMessage.LostGoBackPoint(props)) : given
+        if (lost) return given.send(Owner, AppMessage.LostGoBackPoint(props))
+        const rested = view.state?.status === 'idle' && before?.state?.status !== 'idle'
+        return rested && draft.chosen !== null ? given.send(Owner, AppMessage.RestedAtPoint(props)) : given
       }
       case 'ReachedDay':
         return $.evolve({ now: message.now })
@@ -1374,6 +1376,12 @@ export const ChatScreen = Native.component({
       revokes: local.revokes as Readonly<Record<string, Revoke>>,
       chooses: goesBack && draft.chosen === null,
       bringsBack: goesBack,
+      summarizing: {
+        summary: draft.chosen?.summary ?? null,
+        offered: goesBack && home.api >= homeSummaryApi && draft.chosen?.point.summarizes === true,
+        works: view?.state !== undefined && view.state.status !== 'idle',
+      },
+      takingFiles: { files: draft.chosen?.files ?? null, takes: draft.chosen?.takesFiles ?? false },
       readsAside,
     }
     return KeyboardAvoidingView(h, {

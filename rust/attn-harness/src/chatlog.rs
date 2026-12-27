@@ -16,7 +16,9 @@ mod texts;
 pub use backup::*;
 pub use call_input::CallInput;
 pub use entry::*;
-pub use go_back::{CannotGoBack, GoBack, Leaving, Place, Point, SessionMark, SessionRef, Turned};
+pub use go_back::{
+    CannotGoBack, GoBack, Leaving, Place, Point, Ready, SessionMark, SessionRef, Turned,
+};
 pub use migrate::migrations;
 pub use pictures::*;
 pub use silence::*;
@@ -196,9 +198,9 @@ pub struct Desired {
     /// The mode the person picked, empty until they pick one. It outlives a switch to a harness without it.
     #[serde(skip_serializing_if = "is_default")]
     pub permission_mode: ChatPermissionMode,
-    /// The value of bot_chat_shows in a bot's own chat, and empty in every other chat.
+    /// Whether this is a bot's own chat.
     #[serde(skip_serializing_if = "is_default")]
-    pub shows: String,
+    pub bot: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -231,9 +233,6 @@ pub struct Applied {
     /// The agent's own word for the mode attn last put it in.
     #[serde(skip_serializing_if = "is_default")]
     pub agent_mode: String,
-    /// The desired shows as it was when this agent started.
-    #[serde(skip_serializing_if = "is_default")]
-    pub shows: String,
 }
 
 stored_names! {
@@ -1643,7 +1642,6 @@ impl Writer<'_> {
         let end = End {
             outcome: Outcome::ANSWERED,
             harness: applied.harness.clone(),
-            shows: applied.shows.clone(),
             at: said.at,
             ..End::default()
         };

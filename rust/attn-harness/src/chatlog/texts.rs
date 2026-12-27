@@ -1,14 +1,13 @@
-use attn_foundation::{setting, statemarker};
+use attn_foundation::statemarker;
 
 use super::{Chat, Data, Entry, Kind, NEWEST, Outcome, name};
 use crate::Error;
 
-/// Tells which texts of one run are messages for the person, from every entry of the run that it heard. The other texts
-/// with words fold in with the run's steps.
+/// Tells which texts of one run are messages for the person, from every entry of the run that it heard.
 #[derive(Clone, Debug, Default)]
 pub struct Texts {
-    /// The run's bot_chat_shows. Empty reads as all.
-    pub value: String,
+    /// Whether the chat is a bot's own. Every text is a message in any other chat.
+    pub bots_own: bool,
     outcome: Outcome,
     card: bool,
     newest: Option<Entry>,
@@ -26,19 +25,16 @@ fn keep_newer(held: &mut Option<Entry>, entry: &Entry) {
 }
 
 impl Texts {
-    pub fn of(value: &str) -> Texts {
+    pub fn of(bots_own: bool) -> Texts {
         Texts {
-            value: value.into(),
+            bots_own,
             ..Texts::default()
         }
     }
 
     pub fn hear(&mut self, entry: &Entry) {
         match &*entry.data {
-            Data::End(end) => {
-                self.value.clone_from(&end.shows);
-                self.outcome.clone_from(&end.outcome);
-            }
+            Data::End(end) => self.outcome.clone_from(&end.outcome),
             Data::Card(card) => self.card |= card.by_agent && !card.run.is_empty(),
             Data::Assistant(said) if has_words(&said.text) => {
                 keep_newer(&mut self.newest, entry);
@@ -52,9 +48,7 @@ impl Texts {
 
     /// Adds what another part of the same run told.
     pub fn join(&mut self, part: &Texts) {
-        if !part.value.is_empty() {
-            self.value.clone_from(&part.value);
-        }
+        self.bots_own |= part.bots_own;
         if !part.outcome.is_empty() {
             self.outcome.clone_from(&part.outcome);
         }
@@ -67,16 +61,12 @@ impl Texts {
         }
     }
 
-    pub fn folds(&self) -> bool {
-        self.value == setting::BOT_CHAT_SHOWS_LAST || self.value == setting::BOT_CHAT_SHOWS_SENT
-    }
-
-    /// The newest text of a run that folds which is a message.
+    /// The newest text of the run that is a message.
     pub fn newest(&self) -> Option<&Entry> {
         let sent_nothing = self.outcome == Outcome::ANSWERED && self.sent.is_none() && !self.card;
         if self.outcome == Outcome::NO_REPLY {
             None
-        } else if self.value == setting::BOT_CHAT_SHOWS_SENT && !sent_nothing {
+        } else if self.bots_own && !sent_nothing {
             self.sent.as_ref()
         } else {
             self.newest.as_ref()
@@ -89,9 +79,9 @@ impl Texts {
         };
         if self.outcome == Outcome::NO_REPLY {
             false
-        } else if !self.folds() {
+        } else if !self.bots_own {
             true
-        } else if self.value == setting::BOT_CHAT_SHOWS_SENT && said.sent {
+        } else if said.sent {
             has_words(&said.text)
         } else {
             self.newest().is_some_and(|newest| newest.seq == entry.seq)
@@ -100,19 +90,14 @@ impl Texts {
 }
 
 impl Chat {
+    pub(crate) async fn is_bots_own(&self) -> Result<bool, Error> {
+        Ok(self.head().await?.desired.bot)
+    }
+
     /// What the entries before that place tell of the texts of the run that is open there.
     pub async fn texts_before(&self, before: i64) -> Result<Texts, Error> {
-        let ended = self
-            .read_entries(
-                "chat = ? AND seq >= ? AND kind = ? ORDER BY seq LIMIT 1",
-                vec![before.into(), name(Kind::End)],
-            )
-            .await?;
-        let mut texts = Texts::of(match ended.entries.first().map(|entry| &*entry.data) {
-            Some(Data::End(end)) => &end.shows,
-            _ => &ended.applied.shows,
-        });
-        if !texts.folds() {
+        let mut texts = Texts::of(self.is_bots_own().await?);
+        if !texts.bots_own {
             return Ok(texts);
         }
         let told = self
@@ -139,12 +124,8 @@ impl Chat {
 
     /// What the whole run that the end ended tells of its texts.
     pub async fn texts_until(&self, end: &Entry) -> Result<Texts, Error> {
-        let mut texts = Texts::default();
+        let mut texts = self.texts_before(end.seq).await?;
         texts.hear(end);
-        if texts.folds() {
-            texts = self.texts_before(end.seq).await?;
-            texts.hear(end);
-        }
         Ok(texts)
     }
 }

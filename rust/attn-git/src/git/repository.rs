@@ -286,6 +286,13 @@ impl Client {
         Ok(canonical(&trimmed(&out)).await)
     }
 
+    /// The git folder that every checkout of the repository shares.
+    pub async fn common_dir(&self, ctx: &CancelCtx, folder: &str) -> Result<String> {
+        let args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+        let out = self.output(ctx, Operation::Metadata, folder, &args).await?;
+        Ok(canonical(&trimmed(&out)).await)
+    }
+
     /// The repository that a folder stands for in the picker, or None when the folder is not the top of a checkout.
     pub async fn resolve_picker_repo_target(
         &self,

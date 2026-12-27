@@ -153,11 +153,11 @@ async fn of_devices(of: &ProfileStore, op: &str, given: &mut Given<'_>) -> Optio
             removed.await.and_then(told)
         }
         "SetPhonePushBell" => of
-            .set_phone_push_bell(machines::set_bell(given.take()))
+            .set_phone_push_bell(machines::set_bell(given.take()), Vec::new())
             .await
             .and_then(told),
         "ClearPhonePushBell" => of
-            .clear_phone_push_bell(&given.text(), &given.text())
+            .clear_phone_push_bell(&given.text(), &given.text(), Vec::new())
             .await
             .and_then(told),
         "LivePhonePushBells" => of

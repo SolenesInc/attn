@@ -25,6 +25,7 @@ for manifest in */Cargo.toml; do
     [[ " $may_know " == *" $other "* ]] || problems+=("rust/attnd/$crate declares attnd-$other. It may declare only: $may_know")
   done < <(sed '/^name *=/d' "$manifest" | grep -oE '\battnd-[a-z-]+' | sed 's/^attnd-//' | sort -u)
   [ -n "$most_lines" ] || continue
+  ! grep -q '^attn-chats\b' "$manifest" || problems+=("rust/attnd/$crate declares attn-chats, which changes often: every feature compiles again after a change in it. Let the feature that needs it declare it")
   lines="$(find "$crate/src" -name '*.rs' -exec cat {} + | wc -l)"
   ((lines <= most_lines)) || problems+=("rust/attnd/$crate has $lines lines, over its limit of $most_lines: every feature compiles again after a change in it. Move what one feature uses into that feature")
 done

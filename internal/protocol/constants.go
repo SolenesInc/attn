@@ -119,6 +119,7 @@ const (
 	CmdChatSend                   = "chat_send"
 	CmdChatBringBack              = "chat_bring_back"
 	CmdChatNote                   = "chat_note"
+	CmdChatPointFiles             = "chat_point_files"
 	CmdChatStop                   = "chat_stop"
 	CmdChatApprove                = "chat_approve"
 	CmdApprovalRules              = "approval_rules"

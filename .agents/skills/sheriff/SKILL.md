@@ -136,10 +136,12 @@ the repair seed, including when routing to a live author.
   test the shared assumption against the code or evidence, and bring the owner
   a redesign. Escalate if the owner disagrees.
 - **Recovered failure without an owner or a landed repair**: send it to Step 4
-  for a root-cause fix or investigation. A flaky test can keep running on
-  unrelated landings until it passes on 30 later `main` commits in that lane.
-  Use the failed job and any newer repair to tell why it recovered. Route an
-  unexplained pass for investigation. Reserve reverts for current breakage.
+  for a root-cause fix or investigation. A flaky Go test can keep running
+  on unrelated landings until it passes on 30 later `main` commits in that
+  lane. A flaky crate test runs in a landing only when the landing changes its
+  crate, and on `main`. Use the failed job and any newer repair to tell why it
+  recovered. Route an unexplained pass for investigation. Reserve reverts for
+  current breakage.
 
 If no failure needs action, wrap up in
 [Step 6](#6-wrap-up-when-the-pass-is-settled).

@@ -24,7 +24,8 @@ readonly shared_debug_limit_gb=16
 readonly shared_release_limit_gb=24
 # A stored attnd was last asked for at most 6.8 hours after its build, 99% of them within 1.1. The busiest 6.8
 # hours made 37 GB of them, the busiest 24 hours 69 (ai-sandbox, 2026-12-27).
-readonly stored_attnds_limit_gb=60
+# A Mac has less disk to give. Its busiest 6.8 hours made 15 GB, and the store held 39 GB there that day.
+readonly stored_attnds_limit_gb=$([ "$(uname -s)" = Darwin ] && echo 20 || echo 60)
 # The crates of a release build without its incremental state.
 readonly shared_public_limit_gb=$shared_release_limit_gb
 # A debug build of attnd from nothing takes about 9.5 GB of memory (2026-12-26).

@@ -24,6 +24,10 @@ pub const SESSION_STATE_CHANGED: &str = "session.state.changed";
 
 pub const SESSION_CAP_CHANGED: &str = "session.cap.changed";
 
+pub const SESSION_PUSH_BELL_CHANGED: &str = "session.push_bell.changed";
+
+pub const SESSION_ROUTING_CHANGED: &str = "session.routing.changed";
+
 pub const SESSION_MODEL_REQUEST_STARTED: &str = "session.model_request.started";
 
 pub const SESSION_ACTIVITY_CHANGED: &str = "session.activity.changed";

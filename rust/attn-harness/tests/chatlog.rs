@@ -5,8 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use attn_harness::chatlog::{
-    self, Add, Applied, Approval, ApprovalState, Assistant, Batch, Call, CallInput, Change, Chat,
-    Data, Desired, End, FILE_NAME, Log, Outcome, Removed, ToolKind, User, migrations, snapshot,
+    self, Add, Applied, Approval, ApprovalState, Assistant, Attn, Author, Batch, Call, CallInput,
+    Change, Chat, Data, Desired, End, FILE_NAME, Log, Notice, NoticeEvent, Outcome, Reasoning,
+    Removed, ToolKind, User, migrations, snapshot,
 };
 use attn_harness::timeline::{Harnesses, Query, read_rows, source};
 use attn_protocol::{ChatFromKind, SessionPlacePicture};
@@ -340,47 +341,36 @@ fn read_file() -> Data {
     }))
 }
 
-fn say_call(status: &str) -> Call {
-    call(
-        "mcp__attn__say",
-        "attn",
-        "say",
-        status,
-        r#"{"markdown":"hello"}"#,
-    )
-}
-
 fn text(text: &str, sent: bool) -> Data {
     let text = text.into();
     Data::Assistant(Assistant { text, sent, at: 1 })
 }
 
-/// A chat under sent whose agent did these things in answer to a message.
-async fn run_of(log: &Log, id: &str, did: Vec<Data>, ended: bool) -> Chat {
+/// A chat, a bot's own or not, whose agent did these things in answer to a message.
+async fn run_of(log: &Log, id: &str, bot: bool, did: Vec<Data>, ended: Option<Outcome>) -> Chat {
     let chat = log.chat(id);
     let asked = Data::User(User {
         text: "hi".into(),
         at: 1,
         ..User::default()
     });
-    let end = Data::End(End {
-        outcome: Outcome::ANSWERED,
-        shows: "sent".into(),
-        at: 2,
-        ..End::default()
+    let end = ended.map(|outcome| {
+        Data::End(End {
+            outcome,
+            at: 2,
+            ..End::default()
+        })
     });
-    let run = std::iter::once(asked)
-        .chain(did)
-        .chain(ended.then_some(end));
+    let run = std::iter::once(asked).chain(did).chain(end);
     let entries = run.enumerate().map(|(i, data)| {
         let id = format!("e/{i}");
         Change::Add(Add { id, data })
     });
     let batch = Batch {
         entries: entries.collect(),
-        applied: Some(Applied {
-            shows: "sent".into(),
-            ..Applied::default()
+        desired: Some(Desired {
+            bot,
+            ..Desired::default()
         }),
         ..Batch::default()
     };
@@ -426,113 +416,170 @@ async fn seen(chat: &Chat) -> String {
 }
 
 #[tokio::test]
-async fn a_say_call_that_sent_draws_nothing_and_counts_nowhere() {
+async fn a_bots_own_chat_shows_what_was_said_and_none_of_the_work() {
     let (_folder, _, log) = new_log();
-    let call_data = |call: Call| Data::Call(Box::new(call));
-    let say = |status: &str| call_data(say_call(status));
-    let sent = || text("sent", true);
-    let decided = |state: ApprovalState, status: &str| {
-        let approval = Some(Approval {
-            state,
+    let of = |call: Call| Data::Call(Box::new(call));
+    let run = |status: &str| call("Bash", "", "", status, "{}");
+    let waits = || Call {
+        approval: Some(Approval {
+            state: ApprovalState::WAITING,
             ..Approval::default()
-        });
-        call_data(Call {
-            approval,
-            ..say_call(status)
-        })
+        }),
+        ..run("running")
     };
     let under = |parent: &str, call: Call| {
         let parent = parent.into();
-        call_data(Call { parent, ..call })
+        of(Call { parent, ..call })
     };
-    let task = || call_data(call("Task", "", "", "done", "{}"));
+    let notice = |event: NoticeEvent, by: Option<&str>| {
+        let author = by.map(|name| Author {
+            name: name.into(),
+            ..Author::default()
+        });
+        Data::Notice(Notice {
+            event,
+            author,
+            text: "words".into(),
+            at: 1,
+            ..Notice::default()
+        })
+    };
+    let switched = || {
+        Data::Notice(Notice {
+            event: NoticeEvent::INFO,
+            text: "Switched to Opus 5.".into(),
+            model: Some(chatlog::Model::default()),
+            at: 1,
+            ..Notice::default()
+        })
+    };
+    let thought = || {
+        let text = "Let me look".into();
+        Data::Reasoning(Reasoning { text, at: 1 })
+    };
+    let handed = || {
+        Data::Attn(Attn {
+            text: "You have mail.".into(),
+            at: 1,
+            ..Attn::default()
+        })
+    };
+    let answered = || Some(Outcome::ANSWERED);
+    let say = || call("mcp__attn__say", "attn", "say", "done", "{}");
     let runs = [
         (
-            "only say",
-            vec![say("done"), sent()],
-            true,
+            "calls, a thought and a text it did not send",
+            vec![
+                thought(),
+                read_file(),
+                text("aside", false),
+                of(say()),
+                text("sent", true),
+                of(run("done")),
+            ],
+            answered(),
             "user, sent, turn",
         ),
         (
-            "say and one other call",
-            vec![read_file(), say("done"), sent()],
-            true,
-            "user, Read done null, sent, turn",
+            "a script around the call that sent",
+            vec![of(run("done")), under("e/1", say()), text("sent", true)],
+            answered(),
+            "user, sent, turn",
         ),
         (
-            "say among several calls and a folded text",
+            "nothing sent",
+            vec![text("aside", false), read_file(), text("done", false)],
+            answered(),
+            "user, done, turn",
+        ),
+        (
+            "still at work",
+            vec![thought(), of(run("running")), text("aside", false)],
+            None,
+            "user",
+        ),
+        (
+            "a call that waits for the person",
+            vec![read_file(), of(waits())],
+            None,
+            "user, Bash running null",
+        ),
+        (
+            "a subagent's call that waits for the person",
+            vec![of(run("running")), under("e/1", waits())],
+            None,
+            "user, Bash running {other:1}",
+        ),
+        (
+            "a run that failed",
+            vec![read_file()],
+            Some(Outcome::FAILED),
+            "user, end",
+        ),
+        (
+            "what attn handed it, and lines about its own work",
             vec![
-                read_file(),
-                text("aside", false),
-                say("done"),
-                read_file(),
-                sent(),
+                handed(),
+                notice(NoticeEvent::INFO, None),
+                notice(NoticeEvent::BACKGROUND, None),
+                notice(NoticeEvent::COMPACTED, None),
+                text("sent", true),
             ],
-            true,
-            "user, work {read:2}, sent, turn | Read done null, aside, Read done null",
+            answered(),
+            "user, sent, turn",
         ),
         (
-            "a subagent's say",
+            "a model that the harness changed by itself",
+            vec![switched(), text("sent", true)],
+            answered(),
+            "user, notice, sent, turn",
+        ),
+        (
+            "what a person changed, and a start without its history",
             vec![
-                task(),
-                under("e/1", say_call("done")),
-                under("e/1", call("Grep", "", "", "done", "{}")),
-                sent(),
+                notice(NoticeEvent::INFO, Some("Ana")),
+                notice(NoticeEvent::MODEL, Some("Ana")),
+                notice(NoticeEvent::RESET, None),
+                text("sent", true),
             ],
-            true,
-            "user, Task done {other:1}, sent, turn",
-        ),
-        ("a running say", vec![say("running")], false, "user"),
-        (
-            "a say that failed",
-            vec![read_file(), say("failed"), text("done", false)],
-            true,
-            "user, work {other:1,read:1}, done, turn | Read done null, mcp__attn__say failed null",
-        ),
-        (
-            "a say that the run's end cut off",
-            vec![say("running"), text("done", false)],
-            true,
-            "user, mcp__attn__say interrupted null, done, turn",
-        ),
-        (
-            "a say that waits for the person",
-            vec![decided(ApprovalState::WAITING, "running")],
-            false,
-            "user, mcp__attn__say running null",
-        ),
-        (
-            "a say that the person refused",
-            vec![decided(ApprovalState::REFUSED, "done"), text("done", false)],
-            true,
-            "user, mcp__attn__say done null, done, turn",
-        ),
-        (
-            "say of another server",
-            vec![
-                read_file(),
-                call_data(call("mcp__other__say", "other", "say", "done", "{}")),
-                sent(),
-            ],
-            true,
-            "user, work {other:1,read:1}, sent, turn | Read done null, mcp__other__say done null",
+            answered(),
+            "user, notice, notice, notice, sent, turn",
         ),
     ];
     for (name, did, ended, want) in runs {
-        let chat = run_of(&log, name, did, ended).await;
+        let chat = run_of(&log, name, true, did, ended).await;
         assert_eq!(seen(&chat).await, want, "{name}");
     }
 
-    let steps = (0..80).flat_map(|_| [read_file(), say("done")]);
-    let did = steps.chain([sent()]).collect();
-    let chat = run_of(&log, "longer than the window", did, false).await;
+    let did = vec![read_file(), of(run("done")), text("done", false)];
+    let chat = run_of(&log, "no bot's", false, did, answered()).await;
+    assert_eq!(
+        seen(&chat).await,
+        "user, work {other:1,read:1}, done, turn | Read done null, Bash done null",
+        "a chat that is no bot's own"
+    );
+}
+
+#[tokio::test]
+async fn a_page_of_a_bots_own_chat_reads_on_past_work_to_what_was_said() {
+    let (_folder, _, log) = new_log();
+    let mut did = vec![text("first", true)];
+    did.extend((0..600).map(|_| read_file()));
+    did.push(text("last", true));
+    let chat = run_of(&log, "long", true, did, Some(Outcome::ANSWERED)).await;
+    let query = Query {
+        limit: 2,
+        ..Query::default()
+    };
+    assert_eq!(
+        drawn(rows_of(&chat, query).await),
+        "user, first, last, turn"
+    );
     let mut watching = source(chat, "c", Harnesses::default());
     let load = watching(CancelCtx::background()).await.unwrap();
     let load: Value = serde_json::from_slice(&load.bytes).unwrap();
-    let rows = load[0]["timeline"]["rows"].as_array().unwrap().clone();
-    assert_eq!(
-        drawn(rows),
-        "work {read:24}, sent",
-        "the window of a long run"
-    );
+    let timeline = &load[0]["timeline"];
+    let rows = timeline["rows"].as_array().unwrap().clone();
+    assert_eq!(drawn(rows), "last, turn", "the window of a long run");
+    assert_eq!(timeline["state"]["bot"], true);
 }

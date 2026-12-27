@@ -21,6 +21,7 @@ func TestGoingBackInAChatIsRefusedByItsSettingsNameWhileThatIsOff(t *testing.T) 
 		"back-1":  protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "back-1", SessionID: session, Text: "another way", BackTo: protocol.Ptr(1)},
 		"note-1":  protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: "note-1", SessionID: session, BackTo: 1},
 		"bring-1": protocol.ChatBringBackMessage{Cmd: protocol.CmdChatBringBack, RequestID: "bring-1", SessionID: session, GoBack: 1},
+		"files-1": protocol.ChatPointFilesMessage{Cmd: protocol.CmdChatPointFiles, RequestID: "files-1", SessionID: session, BackTo: 1},
 	} {
 		if r := talkToChat(app, request, message); r.Success || !strings.Contains(protocol.Deref(r.Error), "chat_go_back_enabled") {
 			t.Errorf("%s with the setting off answered %+v, want a refusal that names chat_go_back_enabled", request, r)
@@ -224,10 +225,10 @@ func TestAClaudeChatGoesBackToAMessageAndKeepsTheTurnsThatLeftToReadAndToBringBa
 }
 
 func TestAChatGoesBackToTheMessageAfterOneThatItsBotSentWithNoRunOpen(t *testing.T) {
-	b := newSayingBot(t, claudeChatFake())
+	b := newChangedBot(t, claudeChatFake())
 	g := newGoingBack(t, b.world, b.app, string(b.bot.SessionID))
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
-	launchedWith(t, b.world, b.bot.SessionID, "?shows=sent").says(t, "The build is done.")
+	agentOf(t, b.world, b.bot.SessionID).says(t, "The build is done.")
 	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
 
 	second := g.find("second")

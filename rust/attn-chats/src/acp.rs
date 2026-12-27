@@ -1,6 +1,7 @@
 //! The chats of the harnesses that speak the Agent Client Protocol.
 
 mod accounts;
+mod beside;
 mod calls;
 mod compaction;
 mod dropped;

@@ -3,18 +3,19 @@
 use attn_rt::golang::tolerant_text;
 use rusqlite::{Connection, params};
 
+use crate::Log;
 use crate::documents::read_collection;
 use crate::error::{Context, Result};
 use crate::go_json::{self, Target};
 use crate::scan::{self, Text};
 
-pub(super) fn apply(tx: &Connection) -> Result<()> {
-    let answers = ask_drafts(tx).context(|| "read the drafts of asks".to_string())?;
+pub(super) fn apply(tx: &Connection, log: Log<'_>) -> Result<()> {
+    let answers = ask_drafts(tx, log).context(|| "read the drafts of asks".to_string())?;
     let annotations =
-        annotation_drafts(tx).context(|| "read the drafts of annotations".to_string())?;
+        annotation_drafts(tx, log).context(|| "read the drafts of annotations".to_string())?;
     for draft in answers.into_iter().chain(annotations) {
         draft
-            .keep(tx)
+            .keep(tx, log)
             .context(|| format!("keep the {} draft of {}", draft.kind, draft.id))?;
     }
     for statement in [
@@ -50,9 +51,9 @@ struct Draft {
 }
 
 impl Draft {
-    fn keep(&self, tx: &Connection) -> Result<()> {
+    fn keep(&self, tx: &Connection, log: Log<'_>) -> Result<()> {
         if self.profile_id.is_empty() {
-            crate::log(format_args!(
+            log(format!(
                 "[store] the {} draft of {} belongs to no profile, so it is left behind",
                 self.kind, self.id
             ));
@@ -80,7 +81,7 @@ impl Draft {
     }
 }
 
-fn ask_drafts(tx: &Connection) -> Result<Vec<Draft>> {
+fn ask_drafts(tx: &Connection, log: Log<'_>) -> Result<Vec<Draft>> {
     let mut seed_profile = String::from(r#"''"#);
     if let Some(seeds) = read_collection(tx, "core/garden", "seeds")?.map(|found| found.table) {
         seed_profile = [
@@ -115,7 +116,7 @@ fn ask_drafts(tx: &Connection) -> Result<Vec<Draft>> {
                     content,
                 }),
                 Err(err) => {
-                    crate::log(format_args!("[store] the draft of ask {id} does not read, so it is left behind: {err}"
+                    log(format!("[store] the draft of ask {id} does not read, so it is left behind: {err}"
                     ));
                     None
                 }
@@ -133,7 +134,7 @@ fn answer_of(written: &[u8]) -> Result<Vec<u8>> {
     Ok(go_json::object(&answer))
 }
 
-fn annotation_drafts(tx: &Connection) -> Result<Vec<Draft>> {
+fn annotation_drafts(tx: &Connection, log: Log<'_>) -> Result<Vec<Draft>> {
     let drafts = scan::all_rows(
         tx,
         r#"SELECT d.session_id, max(d.generation, d.tombstone_generation), d.annotations_json, d.note, d.updated_at, s.profile_id
@@ -148,7 +149,7 @@ fn annotation_drafts(tx: &Connection) -> Result<Vec<Draft>> {
             let updated_at = scan::text(row, 4)?;
             let profile_id = scan::text(row, 5)?;
             let Ok(read) = go_json::unmarshal(&marks.0) else {
-                crate::log(format_args!(
+                log(format!(
                     "[store] the annotations of session {id} do not read, so they are left behind"
                 ));
                 return Ok(None);

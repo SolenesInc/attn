@@ -1,6 +1,7 @@
 //! The chats of attnx, attn's own coding agent.
 
 mod accounts;
+mod beside;
 mod catalog;
 mod check;
 mod compaction;

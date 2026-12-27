@@ -1,6 +1,5 @@
 //! What a launch and a delegation put into the texts that an agent reads. The words themselves are free to change.
 
-use attn_foundation::setting;
 use attn_protocol::{DelegationRole, DelegationRolesResult};
 use attn_transcript::prompts::{self, Launch, LaunchBot};
 use serde_json::json;
@@ -32,18 +31,10 @@ fn each_part_of_a_launch_changes_what_its_agent_is_told() {
         vent: true,
         ..plain()
     };
-    let shows = |shows: &str| {
-        bot(|bot| {
-            bot.in_bot_chat = true;
-            bot.shows = shows.into();
-        })
-    };
     let with = |setting: &str| Launch {
         settings: vec![setting.into()],
         ..plain()
     };
-    let last = shows(setting::BOT_CHAT_SHOWS_LAST);
-    let sent = shows(setting::BOT_CHAT_SHOWS_SENT);
     let changes = [
         (
             "pull requests",
@@ -138,8 +129,7 @@ fn each_part_of_a_launch_changes_what_its_agent_is_told() {
             bot(|_| {}),
         ),
         ("cleared bot", bot(|_| {}), bot(|bot| bot.cleared = true)),
-        ("bot chat", bot(|_| {}), last.clone()),
-        ("what a bot chat shows", last, sent),
+        ("bot chat", bot(|_| {}), bot(|bot| bot.in_bot_chat = true)),
     ];
     for (part, without, with) in changes {
         assert_ne!(without.instructions(), with.instructions(), "{part}");

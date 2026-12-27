@@ -112,6 +112,10 @@ var oldPhoneSteps = []oldPhoneStep{
 	{42, `{"cmd":"submit_prompt","session_id":"$session","text":"Another way.","back_to":1,"request_id":"submit-back"}`, []string{"submit_result"}},
 	{42, `{"cmd":"chat_rows","session_id":"$session","from":1,"aside":1,"request_id":"rows-aside"}`, []string{"chat_rows_result"}},
 	{42, `{"cmd":"chat_bring_back","session_id":"$session","go_back":1,"request_id":"bring-back"}`, []string{"chat_result"}},
+	{43, `{"cmd":"chat_note","session_id":"$session","back_to":1,"request_id":"note"}`, []string{"chat_result"}},
+	{43, `{"cmd":"submit_prompt","session_id":"$session","text":"Again.","back_to":1,"note":"It was tried.","request_id":"submit-note"}`, []string{"submit_result"}},
+	{44, `{"cmd":"chat_point_files","session_id":"$session","back_to":1,"request_id":"files"}`, []string{"chat_result"}},
+	{44, `{"cmd":"submit_prompt","session_id":"$session","text":"Once more.","back_to":1,"restore_files":true,"request_id":"submit-files"}`, []string{"submit_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 
@@ -121,7 +125,6 @@ title = "Answers"
 [data.inbox]
 [data.cards]
 [data.draft]
-in = "window"
 
 [screen.reply]
 place   = "chat"
@@ -279,6 +282,9 @@ func (c *oldPhoneConversation) awaitOutput(terminal string) {
 	})
 }
 
+// noLongerSent holds the optional fields a recording has and a home stopped sending.
+var noLongerSent = map[string]bool{"module_changed.source.local_data": true}
+
 var frozenExactly = map[string]bool{"event": true, "cmd": true, "request_id": true, "api": true, "delivered": true}
 
 // shapeMismatch names where got breaks what a phone that read want relies on. New fields never break it.
@@ -295,6 +301,9 @@ func (c *oldPhoneConversation) shapeMismatch(path string, want, got any) string 
 		}
 		for field, value := range want {
 			present, ok := object[field]
+			if !ok && noLongerSent[path+"."+field] {
+				continue
+			}
 			if !ok {
 				return fmt.Sprintf("%s.%s is missing", path, field)
 			}

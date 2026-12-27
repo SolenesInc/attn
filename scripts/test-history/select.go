@@ -132,7 +132,7 @@ func selectCommand(args []string) int {
 }
 
 func printSelection(out io.Writer, report selectReport) {
-	fmt.Fprintf(out, "test-history select: groups %s; a test that failed on main runs once it passes there again, until it has passed on %d main revisions\n", joinOrNone(report.Groups), report.ClearedAfter)
+	fmt.Fprintf(out, "test-history select: groups %s; a Go test that failed on main runs once it passes there again, until it has passed on %d main revisions\n", joinOrNone(report.Groups), report.ClearedAfter)
 	printHistory(out, report.Freshness)
 	for _, choice := range report.Choices {
 		fmt.Fprintf(out, "%-11s %s\n", strings.ToUpper(string(choice.Status)), choice.Unit)
@@ -276,8 +276,8 @@ func explainCommand(args []string) int {
 	case testhistory.LeftToMain(*unit):
 		fmt.Println("  main runs every scenario after a landing: a landing runs this one only when it changes it")
 		printLanes(history.Lanes)
-	case testhistory.TestsTheApp(*unit, rustCrates):
-		fmt.Println("  main runs every app test after a landing: a landing runs this one only when it changes its crate")
+	case testhistory.TestsACrate(*unit):
+		fmt.Println("  main runs every crate's tests after a landing: a landing runs this one only when it changes its crate or its baseline holds it")
 		printLanes(history.Lanes)
 	case result.Standing == nil:
 		fmt.Println("  no failure on main in the lane a landing here runs it in: landings run it only from the baseline or when they change it")

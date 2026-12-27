@@ -1,9 +1,9 @@
 //! The harnesses that this daemon runs, built in or registered by a plugin, and what attn asks of each.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
+use attn_adapters::plugin;
 use attn_chats::builtin;
-use attn_chats::builtin::PluginHarnesses;
 use attn_chats::chat::Deps;
 use attn_harness::harness::{
     Adapter, AdapterFacts, CallerResolver, Conversation, ConversationRef, ConversationStore,
@@ -41,6 +41,22 @@ pub fn register(f: &mut Features) {
     });
 }
 
+/// What the chats of a harness open once one of them needs it.
+pub fn chats(d: &Weak<Daemon>) -> Deps {
+    let (hosts, log) = (d.clone(), d.clone());
+    let running = |d: &Weak<Daemon>| d.upgrade().expect("a chat runs while its daemon does");
+    Deps::new(
+        Arc::new(move || {
+            let d = running(&hosts);
+            Box::pin(async move { Ok(d.chat_hosts()) })
+        }),
+        Arc::new(move || {
+            let d = running(&log);
+            Box::pin(async move { d.open_chat_log().await })
+        }),
+    )
+}
+
 #[methods]
 impl Harnesses {
     /// `host` makes the host of an adapter whose own terminals go by that name.
@@ -51,7 +67,7 @@ impl Harnesses {
     ) -> Harnesses {
         Harnesses {
             builtin: builtin::all(host, chats),
-            plugins: PluginHarnesses::new(host(""), plugins),
+            plugins: plugin::Source::new(host(""), plugins),
         }
     }
 }

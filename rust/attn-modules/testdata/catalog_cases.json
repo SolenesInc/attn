@@ -7,18 +7,18 @@
  "cases": [
   {
    "name": "the good catalog",
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "with a command not offered",
    "changes": {
     "not-offered.yaml": "commands:\n  - {name: daemon, usage: \"[ensure|stop]\", summary: run the daemon, offered: false, reason: Stops the process that serves the call.}\n"
    },
-   "catalog": "535661d8f8051154"
+   "catalog": "1ffe3f75dfefce30"
   },
   {
    "name": "bool 0 \"true\"",
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 1 \"True\"",
@@ -29,7 +29,7 @@
      "T"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 2 \"TRUE\"",
@@ -40,7 +40,7 @@
      "TRUE"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 3 \"false\"",
@@ -51,7 +51,7 @@
      "fals"
     ]
    },
-   "catalog": "8d823f077cf73cdc"
+   "catalog": "0f1ed83d2932af60"
   },
   {
    "name": "bool 4 \"False\"",
@@ -62,7 +62,7 @@
      "Fals"
     ]
    },
-   "catalog": "8d823f077cf73cdc"
+   "catalog": "0f1ed83d2932af60"
   },
   {
    "name": "bool 5 \"FALSE\"",
@@ -73,7 +73,7 @@
      "FALSE"
     ]
    },
-   "catalog": "8d823f077cf73cdc"
+   "catalog": "0f1ed83d2932af60"
   },
   {
    "name": "bool 6 \"yes\"",
@@ -84,7 +84,7 @@
      "yes"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 7 \"Yes\"",
@@ -95,7 +95,7 @@
      "Yes"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 8 \"YES\"",
@@ -106,7 +106,7 @@
      "YES"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 9 \"on\"",
@@ -117,7 +117,7 @@
      "on"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 10 \"On\"",
@@ -128,7 +128,7 @@
      "On"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 11 \"ON\"",
@@ -139,7 +139,7 @@
      "ON"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 12 \"y\"",
@@ -150,7 +150,7 @@
      "y"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 13 \"Y\"",
@@ -161,7 +161,7 @@
      "Y"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 14 \"n\"",
@@ -172,7 +172,7 @@
      "n"
     ]
    },
-   "catalog": "8d823f077cf73cdc"
+   "catalog": "0f1ed83d2932af60"
   },
   {
    "name": "bool 15 \"N\"",
@@ -183,7 +183,7 @@
      "N"
     ]
    },
-   "catalog": "8d823f077cf73cdc"
+   "catalog": "0f1ed83d2932af60"
   },
   {
    "name": "bool 16 \"no\"",
@@ -194,7 +194,7 @@
      "no"
     ]
    },
-   "catalog": "8d823f077cf73cdc"
+   "catalog": "0f1ed83d2932af60"
   },
   {
    "name": "bool 17 \"off\"",
@@ -205,7 +205,7 @@
      "off"
     ]
    },
-   "catalog": "8d823f077cf73cdc"
+   "catalog": "0f1ed83d2932af60"
   },
   {
    "name": "bool 18 \"OFF\"",
@@ -216,7 +216,7 @@
      "OFF"
     ]
    },
-   "catalog": "8d823f077cf73cdc"
+   "catalog": "0f1ed83d2932af60"
   },
   {
    "name": "bool 19 \"\\\"yes\\\"\"",
@@ -227,7 +227,7 @@
      "\"yes\""
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 20 \"\\\"true\\\"\"",
@@ -249,7 +249,7 @@
      "'off'"
     ]
    },
-   "catalog": "8d823f077cf73cdc"
+   "catalog": "0f1ed83d2932af60"
   },
   {
    "name": "bool 22 \"tRue\"",
@@ -304,7 +304,7 @@
      "~"
     ]
    },
-   "catalog": "8d823f077cf73cdc"
+   "catalog": "0f1ed83d2932af60"
   },
   {
    "name": "bool 27 \"null\"",
@@ -315,7 +315,7 @@
      "null"
     ]
    },
-   "catalog": "8d823f077cf73cdc"
+   "catalog": "0f1ed83d2932af60"
   },
   {
    "name": "bool 28 \"\"",
@@ -326,7 +326,7 @@
      ""
     ]
    },
-   "catalog": "8d823f077cf73cdc"
+   "catalog": "0f1ed83d2932af60"
   },
   {
    "name": "bool 29 \"maybe\"",
@@ -370,7 +370,7 @@
      "!!bool "
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 33 \"!!bool yes\"",
@@ -403,7 +403,7 @@
      "!!str yes"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 36 \"!!int 1\"",
@@ -436,7 +436,7 @@
      "!flag yes"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "bool 39 \"2020-01-01\"",
@@ -458,7 +458,7 @@
      "!!null null"
     ]
    },
-   "catalog": "8d823f077cf73cdc"
+   "catalog": "0f1ed83d2932af60"
   },
   {
    "name": "bool 41 \"|\\n      true\"",
@@ -491,7 +491,7 @@
      ", maxLength: 5"
     ]
    },
-   "catalog": "cb86618f8322843b"
+   "catalog": "c577c782d540cd2f"
   },
   {
    "name": "int 1 \"0\"",
@@ -502,7 +502,7 @@
      ", maxLength: 0"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "int 2 \"-3\"",
@@ -513,7 +513,7 @@
      ", maxLength: -3"
     ]
    },
-   "catalog": "eea88fdc4be72ac2"
+   "catalog": "4bdddf4eea7f29d3"
   },
   {
    "name": "int 3 \"+5\"",
@@ -524,7 +524,7 @@
      ", maxLength: +5"
     ]
    },
-   "catalog": "cb86618f8322843b"
+   "catalog": "c577c782d540cd2f"
   },
   {
    "name": "int 4 \"007\"",
@@ -535,7 +535,7 @@
      ", maxLength: 007"
     ]
    },
-   "catalog": "faf932c7ae420c7a"
+   "catalog": "4da1c2d6bf0ad2e6"
   },
   {
    "name": "int 5 \"0x10\"",
@@ -546,7 +546,7 @@
      ", maxLength: 0x10"
     ]
    },
-   "catalog": "a0db80382d93d843"
+   "catalog": "b91393b9174ef63c"
   },
   {
    "name": "int 6 \"0X1f\"",
@@ -557,7 +557,7 @@
      ", maxLength: 0X1f"
     ]
    },
-   "catalog": "2bf2d6028b9b73f9"
+   "catalog": "f6e8bf21e9256863"
   },
   {
    "name": "int 7 \"0o17\"",
@@ -568,7 +568,7 @@
      ", maxLength: 0o17"
     ]
    },
-   "catalog": "12f5bac1653443da"
+   "catalog": "1adc0d0aa5e48ae9"
   },
   {
    "name": "int 8 \"0O17\"",
@@ -579,7 +579,7 @@
      ", maxLength: 0O17"
     ]
    },
-   "catalog": "12f5bac1653443da"
+   "catalog": "1adc0d0aa5e48ae9"
   },
   {
    "name": "int 9 \"017\"",
@@ -590,7 +590,7 @@
      ", maxLength: 017"
     ]
    },
-   "catalog": "12f5bac1653443da"
+   "catalog": "1adc0d0aa5e48ae9"
   },
   {
    "name": "int 10 \"09\"",
@@ -601,7 +601,7 @@
      ", maxLength: 09"
     ]
    },
-   "catalog": "a65b9abdb4baddc7"
+   "catalog": "b2aa4c68d807b5ae"
   },
   {
    "name": "int 11 \"0b11\"",
@@ -612,7 +612,7 @@
      ", maxLength: 0b11"
     ]
    },
-   "catalog": "7ff5467c933132cd"
+   "catalog": "448fd7f69411ba13"
   },
   {
    "name": "int 12 \"-0b11\"",
@@ -623,7 +623,7 @@
      ", maxLength: -0b11"
     ]
    },
-   "catalog": "eea88fdc4be72ac2"
+   "catalog": "4bdddf4eea7f29d3"
   },
   {
    "name": "int 13 \"0b-11\"",
@@ -634,7 +634,7 @@
      ", maxLength: 0b-11"
     ]
    },
-   "catalog": "eea88fdc4be72ac2"
+   "catalog": "4bdddf4eea7f29d3"
   },
   {
    "name": "int 14 \"0o+7\"",
@@ -645,7 +645,7 @@
      ", maxLength: 0o+7"
     ]
    },
-   "catalog": "faf932c7ae420c7a"
+   "catalog": "4da1c2d6bf0ad2e6"
   },
   {
    "name": "int 15 \"1_000\"",
@@ -656,7 +656,7 @@
      ", maxLength: 1_000"
     ]
    },
-   "catalog": "6c615fff1e9114a4"
+   "catalog": "0ec47382c938ebdb"
   },
   {
    "name": "int 16 \"_1\"",
@@ -678,7 +678,7 @@
      ", maxLength: 1.5"
     ]
    },
-   "catalog": "90afbe97bb3faf31"
+   "catalog": "cd8d87cdee3b2aed"
   },
   {
    "name": "int 18 \"-1.5\"",
@@ -689,7 +689,7 @@
      ", maxLength: -1.5"
     ]
    },
-   "catalog": "db20ea39ebea98b3"
+   "catalog": "b44333dae8864f13"
   },
   {
    "name": "int 19 \"1e3\"",
@@ -700,7 +700,7 @@
      ", maxLength: 1e3"
     ]
    },
-   "catalog": "6c615fff1e9114a4"
+   "catalog": "0ec47382c938ebdb"
   },
   {
    "name": "int 20 \".5\"",
@@ -711,7 +711,7 @@
      ", maxLength: .5"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "int 21 \"1.\"",
@@ -722,7 +722,7 @@
      ", maxLength: 1."
     ]
    },
-   "catalog": "90afbe97bb3faf31"
+   "catalog": "cd8d87cdee3b2aed"
   },
   {
    "name": "int 22 \"1e400\"",
@@ -755,7 +755,7 @@
      ", maxLength: -.inf"
     ]
    },
-   "catalog": "ab7b95fc77bbf928"
+   "catalog": "873213bab54354a3"
   },
   {
    "name": "int 25 \".nan\"",
@@ -799,7 +799,7 @@
      ", maxLength: 9223372036854775807"
     ]
    },
-   "catalog": "77a402c721cd641c"
+   "catalog": "1ab81d2f416dc0cb"
   },
   {
    "name": "int 29 \"-9223372036854775808\"",
@@ -810,7 +810,7 @@
      ", maxLength: -9223372036854775808"
     ]
    },
-   "catalog": "ab7b95fc77bbf928"
+   "catalog": "873213bab54354a3"
   },
   {
    "name": "int 30 \"9223372036854775808\"",
@@ -865,7 +865,7 @@
      ", maxLength: ~"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "int 35 \"[1]\"",
@@ -898,7 +898,7 @@
      ", maxLength: !!int 5"
     ]
    },
-   "catalog": "cb86618f8322843b"
+   "catalog": "c577c782d540cd2f"
   },
   {
    "name": "int 38 \"!!int \\\"5\\\"\"",
@@ -909,7 +909,7 @@
      ", maxLength: !!int \"5\""
     ]
    },
-   "catalog": "cb86618f8322843b"
+   "catalog": "c577c782d540cd2f"
   },
   {
    "name": "int 39 \"!!int abc\"",
@@ -931,7 +931,7 @@
      ", maxLength: !!float 5"
     ]
    },
-   "catalog": "cb86618f8322843b"
+   "catalog": "c577c782d540cd2f"
   },
   {
    "name": "int 41 \"!!str 5\"",
@@ -1074,7 +1074,7 @@
      "true"
     ]
    },
-   "catalog": "61add53248886f47"
+   "catalog": "9af556e0e2faa8e3"
   },
   {
    "name": "string 1 \"No\"",
@@ -1085,7 +1085,7 @@
      "No"
     ]
    },
-   "catalog": "96912487fa3574ac"
+   "catalog": "e86be0ba0ee16bb7"
   },
   {
    "name": "string 2 \"0x10\"",
@@ -1096,7 +1096,7 @@
      "0x10"
     ]
    },
-   "catalog": "817b9db86015b67f"
+   "catalog": "74a7ab4a80a06bc7"
   },
   {
    "name": "string 3 \"1.50\"",
@@ -1107,7 +1107,7 @@
      "1.50"
     ]
    },
-   "catalog": "7d25fe2f024209a3"
+   "catalog": "95da6b4b10df7d0f"
   },
   {
    "name": "string 4 \"-0\"",
@@ -1118,7 +1118,7 @@
      "-0"
     ]
    },
-   "catalog": "6ed64ea6e085cdee"
+   "catalog": "0ce237cd52f77677"
   },
   {
    "name": "string 5 \"1_000\"",
@@ -1129,7 +1129,7 @@
      "1_000"
     ]
    },
-   "catalog": "479a3675128638ca"
+   "catalog": "a77d9f824e6cd199"
   },
   {
    "name": "string 6 \"2020-01-01\"",
@@ -1140,7 +1140,7 @@
      "2020-01-01"
     ]
    },
-   "catalog": "05d2fa2ad84afe65"
+   "catalog": "b6268e54c393fbaf"
   },
   {
    "name": "string 7 \"2001-12-14t21:59:43.10-05:00\"",
@@ -1151,7 +1151,7 @@
      "2001-12-14t21:59:43.10-05:00"
     ]
    },
-   "catalog": "ac71d3fd9e172718"
+   "catalog": "74787d82f2d4ab4b"
   },
   {
    "name": "string 8 \"~\"",
@@ -1195,7 +1195,7 @@
      "\"null\""
     ]
    },
-   "catalog": "b783c35033462659"
+   "catalog": "35b5871c5929a0ba"
   },
   {
    "name": "string 12 \"''\"",
@@ -1228,7 +1228,7 @@
      "'it''s'"
     ]
    },
-   "catalog": "a99b83e714ad699e"
+   "catalog": "98509f6de6ea2c4c"
   },
   {
    "name": "string 15 \"\\\"tab\\\\there \\\\xe9\\\"\"",
@@ -1239,7 +1239,7 @@
      "\"tab\\there \\xe9\""
     ]
    },
-   "catalog": "4f1c5811ee5430b2"
+   "catalog": "1d4831b198a8aad4"
   },
   {
    "name": "string 16 \"plain: no\"",
@@ -1261,7 +1261,7 @@
      "a # comment"
     ]
    },
-   "catalog": "b7472c100499cf8d"
+   "catalog": "2e53c7111d187d2f"
   },
   {
    "name": "string 18 \"\\\"#\\\"\"",
@@ -1272,7 +1272,7 @@
      "\"#\""
     ]
    },
-   "catalog": "9dc434a1126d2051"
+   "catalog": "c5d4e611f7d3da78"
   },
   {
    "name": "string 19 \"- x\"",
@@ -1316,7 +1316,7 @@
      "!!str 12"
     ]
    },
-   "catalog": "0551a48e0ade43d7"
+   "catalog": "850278b98768bed9"
   },
   {
    "name": "string 23 \"!!int 12\"",
@@ -1327,7 +1327,7 @@
      "!!int 12"
     ]
    },
-   "catalog": "0551a48e0ade43d7"
+   "catalog": "850278b98768bed9"
   },
   {
    "name": "string 24 \"!!int x\"",
@@ -1349,7 +1349,7 @@
      "!!binary aGVsbG8="
     ]
    },
-   "catalog": "25ebd85162da4846"
+   "catalog": "bbc0b3bfb6dc4e95"
   },
   {
    "name": "string 26 \"!!binary |\\n      aGVs\\n      bG8=\"",
@@ -1360,7 +1360,7 @@
      "!!binary |\n      aGVs\n      bG8="
     ]
    },
-   "catalog": "25ebd85162da4846"
+   "catalog": "bbc0b3bfb6dc4e95"
   },
   {
    "name": "string 27 \"!!binary ???\"",
@@ -1382,7 +1382,7 @@
      "!local text"
     ]
    },
-   "catalog": "a6324415e13db236"
+   "catalog": "d59a06babc2540e6"
   },
   {
    "name": "string 29 \"!!map text\"",
@@ -1393,7 +1393,7 @@
      "!!map text"
     ]
    },
-   "catalog": "a6324415e13db236"
+   "catalog": "d59a06babc2540e6"
   },
   {
    "name": "string 30 \"<<\"",
@@ -1404,7 +1404,7 @@
      "<<"
     ]
    },
-   "catalog": "af19b3009b13ee1c"
+   "catalog": "4333807a0d25f222"
   },
   {
    "name": "string 31 \"!!merge <<\"",
@@ -1415,7 +1415,7 @@
      "!!merge <<"
     ]
    },
-   "catalog": "af19b3009b13ee1c"
+   "catalog": "4333807a0d25f222"
   },
   {
    "name": "string 32 \".NaN\"",
@@ -1426,7 +1426,7 @@
      ".NaN"
     ]
    },
-   "catalog": "9e59082e4fd246b9"
+   "catalog": "ee2447efa4e5195e"
   },
   {
    "name": "string 33 \"+.INF\"",
@@ -1437,7 +1437,7 @@
      "+.INF"
     ]
    },
-   "catalog": "77af75dc37c26c04"
+   "catalog": "cae8793f19f3e60a"
   },
   {
    "name": "string 34 \"=\"",
@@ -1448,7 +1448,7 @@
      "="
     ]
    },
-   "catalog": "fbef386647ac8fe5"
+   "catalog": "dcb37b1c247895f5"
   },
   {
    "name": "string 35 \"@at\"",
@@ -1492,7 +1492,7 @@
      "|\n      one\n      two\n\n"
     ]
    },
-   "catalog": "1675b56e08d82368"
+   "catalog": "942897d6a4ac323c"
   },
   {
    "name": "string 39 \"|-\\n      one\\n      two\"",
@@ -1503,7 +1503,7 @@
      "|-\n      one\n      two"
     ]
    },
-   "catalog": "c53227a7900fc337"
+   "catalog": "0d8977ec7eeb446b"
   },
   {
    "name": "string 40 \"|+\\n      one\\n\\n\"",
@@ -1514,7 +1514,7 @@
      "|+\n      one\n\n"
     ]
    },
-   "catalog": "74474831f064deda"
+   "catalog": "2f30521b775546d8"
   },
   {
    "name": "string 41 \"|2\\n        indented\"",
@@ -1525,7 +1525,7 @@
      "|2\n        indented"
     ]
    },
-   "catalog": "57c18088cb3df9c8"
+   "catalog": "23ec9f5a06a3932a"
   },
   {
    "name": "string 42 \">\\n      one\\n      two\\n\\n      three\"",
@@ -1536,7 +1536,7 @@
      ">\n      one\n      two\n\n      three"
     ]
    },
-   "catalog": "ad221a5bc74eb7a5"
+   "catalog": "526a2b2dee51497b"
   },
   {
    "name": "string 43 \">-\\n      one\\n       kept\\n      two\"",
@@ -1547,7 +1547,7 @@
      ">-\n      one\n       kept\n      two"
     ]
    },
-   "catalog": "b7132b8103b6e5f5"
+   "catalog": "9e35ea47b95eacc6"
   },
   {
    "name": "string 44 \"two\\n      lines\"",
@@ -1558,7 +1558,7 @@
      "two\n      lines"
     ]
    },
-   "catalog": "c43b29dcf5d618bc"
+   "catalog": "09efb8177beb646b"
   },
   {
    "name": "string 45 \"\\\"two\\n      lines\\\"\"",
@@ -1569,7 +1569,7 @@
      "\"two\n      lines\""
     ]
    },
-   "catalog": "c43b29dcf5d618bc"
+   "catalog": "09efb8177beb646b"
   },
   {
    "name": "anchors and aliases",
@@ -1580,7 +1580,7 @@
      "&s track work\n    doc: *s"
     ]
    },
-   "catalog": "8b9c951bdca9351e"
+   "catalog": "34a7067acfaaa59d"
   },
   {
    "name": "an alias of a whole list",
@@ -1646,7 +1646,7 @@
      "&first {name: seed, type: seed, required: true, cli: pos}\n      - {<<: *first, name: other, required: false"
     ]
    },
-   "catalog": "0039a7c829ccfb1c"
+   "catalog": "1ff4b0f9b2f1e2c9"
   },
   {
    "name": "a merge after the keys",
@@ -1657,7 +1657,7 @@
      "&first {name: seed, type: seed, required: true, cli: pos}\n      - {name: other, required: false, <<: *first"
     ]
    },
-   "catalog": "0039a7c829ccfb1c"
+   "catalog": "1ff4b0f9b2f1e2c9"
   },
   {
    "name": "a merge of two",
@@ -1668,7 +1668,7 @@
      "&first {name: seed, type: seed, cli: pos, doc: first}\n      - &second {name: two, type: seed, cli: --two, doc: second, placeholder: p}\n      - {<<: [*first, *second], name: third, cli: --three"
     ]
    },
-   "catalog": "5b491b35b47a1f81"
+   "catalog": "26992630ec913298"
   },
   {
    "name": "a merge within a merge",
@@ -1679,7 +1679,7 @@
      "&a {name: seed, type: seed, cli: pos, doc: a}\n      - &b {<<: *a, name: b, cli: --b, placeholder: b}\n      - {<<: *b, name: c, cli: --c"
     ]
    },
-   "catalog": "4824bde8bfb59dad"
+   "catalog": "bbc74885fcc7ed53"
   },
   {
    "name": "a merge written in place",
@@ -1690,7 +1690,7 @@
      "<<: {doc: Merged, grant: full}"
     ]
    },
-   "catalog": "11eaee7d2eca01a6"
+   "catalog": "b4d9796bbd2595ba"
   },
   {
    "name": "a merge of a scalar",
@@ -1756,7 +1756,7 @@
      "  merged:\n    json: {<<: &base {type: string, minLength: 2}, minLength: 3, anyOf: [*base]}\n"
     ]
    },
-   "catalog": "00d7a75dede56117"
+   "catalog": "f5f8ff866be2cbb0"
   },
   {
    "name": "an unknown field of a command",
@@ -1921,7 +1921,7 @@
      "a\n    ~: 1"
     ]
    },
-   "catalog": "b7472c100499cf8d"
+   "catalog": "2e53c7111d187d2f"
   },
   {
    "name": "a number key",
@@ -1976,7 +1976,7 @@
      "!!binary ZG9j"
     ]
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "a map for a string",
@@ -2119,7 +2119,7 @@
      " ~"
     ]
    },
-   "catalog": "81330dc501f83ef7"
+   "catalog": "32d26e04945eada9"
   },
   {
    "name": "a list for effect",
@@ -2174,7 +2174,7 @@
      "  every:\n    json:\n      type: object\n      int: 5\n      negative: -5\n      big: 18446744073709551615\n      float: 1.5\n      whole: 2.0\n      exponent: 1.0e+22\n      small: 1.0e-9\n      hex: 0x1F\n      yes: yes\n      truth: true\n      quoted: \"5\"\n      nothing: ''\n      date: 2020-01-02\n      instant: 2001-12-14t21:59:43.10-05:00\n      spaced: 2001-12-14 21:59:43.000000001\n      zulu: 2001-1-2T3:4:5Z\n      twospaces: 2001-12-14  21:59:43\n      sixtieth: 2001-12-14T21:59:43+05:60\n      notadate: 2020-13-40\n      yearly: 2020-02-30\n      offset: 2020-01-01T00:00:00+00:00\n      list: [1, a, ~, [2, {b: ~}]]\n      nested: {deeper: {deepest: [{}]}}\n      tagged: !thing x\n      binary: !!binary aGVsbG8=\n      \"quoted key\": 1\n      7: seven\n      true: yes\n"
     ]
    },
-   "catalog": "bcde52118eab212e"
+   "catalog": "230e1c0a73717f9a"
   },
   {
    "name": "examples",
@@ -2240,7 +2240,7 @@
      "  other:\n    json: {}\n"
     ]
    },
-   "catalog": "dbfe740b0d67a4a5"
+   "catalog": "afa50d932bca6694"
   },
   {
    "name": "an empty file",
@@ -2261,21 +2261,21 @@
    "changes": {
     "other.yaml": "~\n"
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "a file of an empty map",
    "changes": {
     "other.yaml": "{}\n"
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "a document start alone",
    "changes": {
     "other.yaml": "---\n"
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "a file of a scalar",
@@ -2296,7 +2296,7 @@
    "changes": {
     "other.yaml": "commands: []\n---\ncommands: 5\n"
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "a second document that does not parse",
@@ -2429,14 +2429,14 @@
    "changes": {
     "other.yaml": "﻿commands: []\n"
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "windows line ends",
    "changes": {
     "other.yaml": "commands:\r\n  - {name: daemon, summary: s, offered: false, reason: r}\r\n"
    },
-   "catalog": "afd069c24b2ba91b"
+   "catalog": "99ec7ddbb9f87857"
   },
   {
    "name": "a scalar tagged a list",
@@ -2527,7 +2527,7 @@
     "deeper/x.yaml": "[",
     "notes.md": "["
    },
-   "catalog": "f2b45c7fa8aa5460"
+   "catalog": "a72f9fc040da81de"
   },
   {
    "name": "families in the order of their names",
@@ -2535,7 +2535,7 @@
     "a.yaml": "commands:\n  - {name: daemon, usage: \"[ensure|stop]\", summary: run the daemon, offered: false, reason: Stops the process that serves the call.}\n",
     "z.yaml": "commands:\n  - {name: later, usage: \"[ensure|stop]\", summary: run the later, offered: false, reason: Stops the process that serves the call.}\n"
    },
-   "catalog": "f08d8abf87956b3c"
+   "catalog": "b23612b34d15d8df"
   },
   {
    "name": "internal on a required arg",
@@ -2650,7 +2650,7 @@
      "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
     ]
    },
-   "catalog": "0713411698205d55"
+   "catalog": "095c5d90dbe9bc71"
   },
   {
    "name": "a do description over the cut",
@@ -2743,7 +2743,7 @@
      "leads: [list, seed, nothing]\n  "
     ]
    },
-   "catalog": "ce12d88dcef71af3"
+   "catalog": "e6e8948e66bff013"
   },
   {
    "name": "a family that offers tools without a map",
@@ -2845,7 +2845,7 @@
      ", cli_extra: [seed old, seed older, seed check a, seed check b]"
     ]
    },
-   "catalog": "ce616bbbf0956c16"
+   "catalog": "743ff1bf566f2446"
   },
   {
    "name": "a shell command a row already names as a tool",
@@ -2892,7 +2892,7 @@
    "changes": {
     "list.yaml": "commands:\n  - {name: list, summary: list sessions, runs: home, grant: full, effect: read, doc: Lists sessions., map: {rows: [{need: See every session, tools: [list]}]}}\n"
    },
-   "catalog": "85d7dccb1e815cc7"
+   "catalog": "89cff1b36579a2b4"
   },
   {
    "name": "a command without runs",
@@ -3182,7 +3182,7 @@
      "doc: \"  éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé  \"\n    "
     ]
    },
-   "catalog": "0d115ca84a4afba5"
+   "catalog": "56ae157c4c7ccbce"
   },
   {
    "name": "a command without a name",
@@ -3280,7 +3280,7 @@
      "  items:\n    json: {type: array, items: {type: object, required: [a]}}\n"
     ]
    },
-   "catalog": "4cd9f90ff6876efa"
+   "catalog": "b530263bdbafbebb"
   },
   {
    "name": "dashes without a list",
@@ -3313,7 +3313,7 @@
      "-x..."
     ]
    },
-   "catalog": "b28cfc98c5f57667"
+   "catalog": "e0183c2b7bd47d11"
   },
   {
    "name": "flags without values",
@@ -3378,7 +3378,7 @@
      "  id:\n    json: {type: string, pattern: \"^s-\"}\n  word:\n    json: {type: string}\n  anchored:\n    json: {type: string, pattern: \"^s-.\"}\n"
     ]
    },
-   "catalog": "b83a49dd453d3dd0"
+   "catalog": "e51fbb3e73a452da"
   },
   {
    "name": "an example that names no arg",

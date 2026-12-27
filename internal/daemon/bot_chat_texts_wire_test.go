@@ -15,14 +15,13 @@ import (
 )
 
 // textsBot is a Codex bot with a phone, which writes "before the gate" and "after the gate" in one turn.
-func textsBot(t *testing.T, shows string) (*changedBot, *pushedPhone) {
+func textsBot(t *testing.T) (*changedBot, *pushedPhone) {
 	t.Helper()
 	fake := acpChatFake(fakeagent.Codex)
 	w, app, cli, phone := phonePushWorldRunning(t, true, true, pairHybrid, fake.harness)
 	b := &changedBot{world: w, t: t, fake: fake, app: app, cli: cli}
 	turnBotsOn(t, app)
 	setSetting(t, app, "new_chat_harness", string(fake.harness))
-	setSetting(t, app, botChatShows, shows)
 	b.bot = runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
 	testworld.AwaitSession(app, string(b.bot.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	return b, phone
@@ -56,8 +55,8 @@ func (b *changedBot) requireExcerpt(routine string, want ...string) {
 	}
 }
 
-func TestATurnOfTwoTextsUnderLastIsOneMessageEverywhereAPersonOrARoutineReadsIt(t *testing.T) {
-	b, phone := textsBot(t, "last")
+func TestATurnOfTwoTextsThatSentNothingIsOneMessageEverywhereAPersonOrARoutineReadsIt(t *testing.T) {
+	b, phone := textsBot(t)
 	b.makesRoutine(b.bot.SessionID, "Mail", mailLine)
 	setAnalyticsEnabled(b.app, "true")
 	b.writesTwoTexts("words-1")
@@ -69,8 +68,8 @@ func TestATurnOfTwoTextsUnderLastIsOneMessageEverywhereAPersonOrARoutineReadsIt(
 	for _, row := range rows {
 		tags = append(tags, row.Tag)
 	}
-	if got := strings.Join(tags, " "); got != "user work assistant" || rows[2].Text != "after the gate" {
-		t.Fatalf("the turn shows %q, want the words, a work row and the last text", rowTexts(rows))
+	if got := strings.Join(tags, " "); got != "user assistant" || rows[1].Text != "after the gate" {
+		t.Fatalf("the turn shows %q, want the words and the last text", rowTexts(rows))
 	}
 	b.requireExcerpt("Mail", "You: after the gate")
 
@@ -86,16 +85,16 @@ func TestATurnOfTwoTextsUnderLastIsOneMessageEverywhereAPersonOrARoutineReadsIt(
 			got = append(got, string(run.BotChat))
 		}
 	}
-	if want := []string{`{"hidden":1,"sent":0,"shows":"last","texts":2}`}; !slices.Equal(got, want) {
+	if want := []string{`{"hidden":1,"sent":0,"texts":2}`}; !slices.Equal(got, want) {
 		t.Fatalf("the run records tell of the bot's chat %q, want %q", got, want)
 	}
 }
 
-func TestATurnUnderSentWithACardAndNothingSentRingsNoPhoneWithAnEarlierTurnsText(t *testing.T) {
-	b, phone := textsBot(t, "sent")
+func TestATurnWithACardAndNothingSentRingsNoPhoneWithAnEarlierTurnsText(t *testing.T) {
+	b, phone := textsBot(t)
 	setSetting(t, b.app, "modules_enabled", "true")
 	b.makesRoutine("", "Mail", mailLine)
-	b.inATurn("words-1", func() { launchedWith(t, b.world, b.bot.SessionID, "?shows=sent").says(t, "The rent is due.") })
+	b.inATurn("words-1", func() { agentOf(t, b.world, b.bot.SessionID).says(t, "The rent is due.") })
 	phone.expect("waiting", "The rent is due.")
 	b.awaitLastLine("The rent is due.")
 	b.requireExcerpt("Mail", "You: The rent is due.")
@@ -112,7 +111,7 @@ func TestATurnUnderSentWithACardAndNothingSentRingsNoPhoneWithAnEarlierTurnsText
 }
 
 func TestABotsAnswerRingsThePhoneAgainAfterASnoozeThroughACompaction(t *testing.T) {
-	b, phone := textsBot(t, "all")
+	b, phone := textsBot(t)
 	session := b.bot.SessionID
 	b.writesTwoTexts("words-1")
 	phone.expect("waiting", "after the gate")
@@ -128,7 +127,7 @@ func TestABotsAnswerRingsThePhoneAgainAfterASnoozeThroughACompaction(t *testing.
 	phone.expectLoud("waiting", "after the gate")
 }
 
-func TestWhatABotUnderLastSaidLastIsWhatAttnJudgesItsStopFromWhileItsCommandsRun(t *testing.T) {
+func TestWhatABotSaidLastIsWhatAttnJudgesItsStopFromWhileItsCommandsRun(t *testing.T) {
 	w := newTitlingWorld(t, fakeagent.Claude)
 	judged := make(chan string, 1)
 	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
@@ -146,7 +145,6 @@ func TestWhatABotUnderLastSaidLastIsWhatAttnJudgesItsStopFromWhileItsCommandsRun
 			task.Answer("Serve the pages")
 		}
 	})
-	setSetting(t, w.App(), botChatShows, "last")
 	app, _, made := idleBot(t, w, fakeagent.Claude)
 	session := string(made.SessionID)
 	mark := sendToChat(t, app, session, "work", "start the server")

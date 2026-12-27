@@ -263,11 +263,10 @@ func TestTheNoteOnABotsInstructionsWaitsWhileItsAgentStillHasTheOldOnes(t *testi
 		}
 		screen := watchChat(t, b.app, session, "screen-1", nil)
 		compacting.StartCompacting()
+		screen.awaitState(statusIs(protocol.ChatStatusCompacting))
 		b.HeadlessTask().Compacted(200_000, 15_000)
 		b.HeadlessTask().Answer("")
-		screen.awaitRow(func(r chatRow) bool {
-			return r.Tag == "notice" && strings.HasPrefix(r.Text, "Compacted while idle")
-		})
+		screen.awaitState(statusIs(protocol.ChatStatusIdle))
 		b.requireNote("after the compaction", "and now?", note)
 	})
 	t.Run("a slash command", func(t *testing.T) {

@@ -25,6 +25,7 @@ end
 
 local bot_id: string? = subject_bot_id()
 local tab: string = "profile"
+local asked_for_tab = false
 local initialized = false
 local sync_pending = false
 local synced_name = ""
@@ -57,6 +58,10 @@ local function sync_from_bot(bot: any, initial: boolean)
 			attn.setText("instructions", b_instr)
 		end
 		local cur_instr = attn.text("instructions")
+		if asked_for_tab then
+			initialized = true
+			return
+		end
 		if trim(b_instr) == "" or (cur_instr ~= "" and cur_instr ~= b_instr) then
 			tab = "instructions"
 			attn.focus("instructions")
@@ -187,17 +192,17 @@ local function step_tab(by: number)
 	end
 end
 
-local function take_asked_tab(id: string)
-	task.defer(function()
-		local asked = store.read.value("open-tab", id)
-		if asked then
-			store.remove("open-tab", id)
-			switch_tab(asked.tab)
-			if asked.routine then
-				routines.show(asked.routine)
+local function go_to(asked: string)
+	local name, routine = string.match(asked, "^(%a+)/?(%d*)$")
+	for _, each in TABS do
+		if each.id == name then
+			asked_for_tab = true
+			switch_tab(name)
+			if routine ~= "" then
+				routines.show(tonumber(routine))
 			end
 		end
-	end)
+	end
 end
 
 local function tab_button(id: string, label: string, active: boolean)
@@ -460,6 +465,7 @@ local function render_instructions(bot: any)
 end
 
 return {
+	action = go_to,
 	render = function()
 		if not bot_id then
 			return ui.col({ key = "page.empty", px = 16, py = 16, grow = 1, minH = 0, center = true }, {
@@ -481,14 +487,9 @@ return {
 			schedule_sync(bot_id)
 		end
 
-		local asked = store.read.value("open-tab", bot_id)
-		if asked then
-			take_asked_tab(bot_id)
-		end
-		local showing = if asked then asked.tab else tab
 		local tabs: { any } = {}
 		for _, each in TABS do
-			table.insert(tabs, tab_button(each.id, each.label, showing == each.id))
+			table.insert(tabs, tab_button(each.id, each.label, tab == each.id))
 		end
 
 		local tab_bar = ui.keys({
@@ -509,9 +510,9 @@ return {
 			}, tabs),
 		})
 
-		local body = if showing == "instructions"
+		local body = if tab == "instructions"
 			then render_instructions(bot)
-			elseif showing == "routines" then routines.render(bot)
+			elseif tab == "routines" then routines.render(bot)
 			else render_profile(bot)
 
 		return ui.col({ key = "page", grow = 1, minH = 0, fill = "tile" }, {

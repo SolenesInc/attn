@@ -108,14 +108,12 @@ landing gate runs:
 - the tests of each crate that the change touches, and of each crate whose Rust
   code names a changed file or its folder. So write the path in the code of the
   crate that reads the file, such as `"../../internal/modules/builtin"`
-- each test of another crate that failed on `main` and has not cleared
 - the tests of every crate, when the change replaces or removes a dependency in
   `rust/Cargo.lock`
 
 For a change to `native/` the gate runs `make check-native`, which compiles the
 whole app and all of its tests. It chooses the tests of the app's crates by the
-same rules, also for a file outside `native/` that the app reads, but adds no
-test of another app crate that failed on `main`.
+same rules, also for a file outside `native/` that the app reads.
 
 The Go tests need the debug `attnd` of the landed commit. On Linux a gate that
 passed starts `scripts/build-main-attnd`, which waits for the push, builds the one

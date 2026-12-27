@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::chat_pictures::{attached, composed, paste, png, taken};
 use super::chat_tile::{
     COURIER, SESSION, chat_session, draft_saves, emit, focused, idle, press, press_chord, says,
-    shown, start_as, talked,
+    shown, start_as, talked, timeline,
 };
 
 const COMPOSER: &str = "tile.c.chat.composer";
@@ -313,57 +313,112 @@ fn a_summary_that_is_asked_for_can_be_edited_and_goes_with_the_message_that_goes
     assert!(says(&world, "It passed."));
     draft_saves(&mut world);
     assert!(world.comes_to_rest());
-    click(&mut world, "tile.c.chat.summary.g7");
-    assert!(!says(&world, "It passed."));
-}
-
-/// Records `change` and holds that the number of the small deck paints above its cards in each frame
-/// that shows them.
-fn number_stays_above_its_cards(
-    world: &mut World,
-    what: &str,
-    change: impl FnOnce(&Daemon, &mut Driver),
-) {
-    let rec = world.record(60.0, 0.6, change);
-    let of_deck = |part: &str| {
-        let part = format!("/tile.c.chat.aside.g7{part}");
-        rec.tracks.iter().filter(move |t| t.path.contains(&part))
-    };
-    let mut seen = 0;
-    for number in of_deck("/").filter(|track| track.text.as_deref() == Some("2")) {
-        for (frame, at) in &number.frames {
-            for card in of_deck("/tile.c.chat.aside.g7.").filter_map(|card| card.at(*frame)) {
-                seen += 1;
-                assert!(
-                    at.draw_order > card.draw_order,
-                    "{what}: a card covers the number in frame {frame}"
-                );
-            }
-        }
-    }
-    assert!(seen > 0, "{what}: the deck shows its number and its cards");
 }
 
 #[test]
-fn the_number_of_the_small_deck_stays_above_its_cards_on_sending_and_as_the_summary_opens() {
+fn the_cards_that_fly_into_a_go_back_never_cover_its_words() {
     let daemon = Daemon::scripted();
     daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
     let mut world = opened(daemon);
     go_back_to(&mut world, "u3");
     press(&mut world, Key::Enter);
-    let mut rows = after_going_back(true);
-    rows[2]["note"] = json!(TRIED);
     let went_back = json!([{"_tag": "timeline", "timeline": {
-        "conversation": "c2", "rows": rows, "state": idle(),
+        "conversation": "c2", "rows": after_going_back(true), "state": idle(),
     }}]);
-    number_stays_above_its_cards(&mut world, "sending", |daemon, _| {
+    let rec = world.record(60.0, 0.6, |daemon, _| {
         daemon.deliver(COURIER, 2, true, &went_back);
     });
-    for what in ["closing the summary", "opening the summary"] {
-        number_stays_above_its_cards(&mut world, what, |_, app| {
-            app.click(Target::key("tile.c.chat.summary.g7"));
-        });
+    let tracks = || rec.tracks.iter();
+    let cards = || tracks().filter(|track| track.path.contains(".chat.aside.g7.deck."));
+    let mut seen = 0;
+    for words in tracks().filter(|track| track.text.as_deref() == Some("2 messages set aside")) {
+        for (frame, at) in &words.frames {
+            for card in cards().filter_map(|card| card.at(*frame)) {
+                seen += 1;
+                assert!(
+                    at.draw_order > card.draw_order,
+                    "a card covers the words in frame {frame}"
+                );
+            }
+        }
     }
+    assert!(seen > 0, "the go-back shows its words and its cards");
+}
+
+fn went_back_twice() -> Vec<Value> {
+    let mut rows = after_going_back(true);
+    rows[2]["turns"] = json!(1);
+    rows[2]["said"] = json!("Add a test for [Picture 1]");
+    rows[2]["note"] = json!(TRIED);
+    let long: Vec<String> = (1..=5).map(|i| format!("- Finding {i}")).collect();
+    let second = json!({"_tag": "went_back", "id": "g10", "entry": 10, "turns": 2,
+                        "brings_back": true, "said": "Rename it", "note": long.join("\n")});
+    rows.insert(3, second);
+    rows
+}
+
+fn name_of(world: &World, key: &str) -> Option<String> {
+    world.screen().get(Target::key(key.to_owned())).name
+}
+
+#[test]
+fn go_backs_in_a_row_stand_as_one_card_and_each_opens_its_own_turns() {
+    let daemon = Daemon::scripted();
+    let aside = three_turns().split_off(4);
+    daemon.answer_in_turn("chat_rows", [Answer::Rows(json!({"rows": aside}))]);
+    let mut world = opened(daemon);
+    holds(&mut world, 2, "c2", went_back_twice());
+    for words in ["1 message set aside", "2 messages set aside", "· Rename it"] {
+        assert!(says(&world, words), "{words}");
+    }
+    assert!(says(&world, "· Add a test for Picture 1"));
+    let row = |id: &str| format!("chat.{SESSION}.{id}");
+    let [_, y, _, height] = world.rect("tile.c.chat.summary.g7");
+    let apart = world.rect(&row("g10"))[1] - (y + height);
+    assert!(
+        apart.abs() < 1.0,
+        "one card holds both, but {apart} px part them"
+    );
+
+    click(&mut world, "tile.c.chat.aside.g7");
+    assert_eq!(world.daemon.sent_of("chat_rows")[0]["aside"], 7);
+    let rows = shown(&world);
+    let at = |id: &str| rows.iter().position(|row| row == id).unwrap();
+    assert!(
+        at("g7") < at("g7/u5") && at("g7/a6") < at("g10"),
+        "{rows:?}"
+    );
+    click(&mut world, "tile.c.chat.aside.g7");
+    assert!(!says(&world, "Renamed."));
+
+    let wide = world.rect("tile.c.chat.bring_back.g7")[2];
+    world.resize((700.0, 900.0));
+    world.settle();
+    let narrow = world.rect("tile.c.chat.bring_back.g7")[2];
+    assert!(narrow < wide / 2.0, "a narrow chat shows the icon alone");
+    let names =
+        ["tile.c.chat.aside.g7", "tile.c.chat.bring_back.g7"].map(|key| name_of(&world, key));
+    assert_eq!(
+        names,
+        [Some("Read".to_owned()), Some("Bring back".to_owned())]
+    );
+    assert!(says(&world, "2 messages set aside"));
+}
+
+#[test]
+fn a_long_summary_that_was_sent_shows_its_start_until_all_of_it_is_asked_for() {
+    let mut world = opened(Daemon::scripted());
+    holds(&mut world, 2, "c2", went_back_twice());
+    let (short, long) = ("tile.c.chat.summary.g7", "tile.c.chat.summary.g10");
+    assert!(has(&world, short) && !has(&world, &format!("{short}.all")));
+    let height = |world: &mut World| world.rect(long)[3];
+    let start = height(&mut world);
+    click(&mut world, &format!("{long}.all"));
+    assert!(height(&mut world) > start);
+    click(&mut world, &format!("{long}.all"));
+    assert_eq!(height(&mut world), start);
+    draft_saves(&mut world);
+    assert!(world.comes_to_rest());
 }
 
 #[test]
@@ -470,6 +525,7 @@ fn a_final_go_back_has_no_way_back_and_its_deck_opens_the_turns_to_read() {
 
     click(&mut world, "tile.c.chat.aside.g7");
     assert!(!says(&world, "The test is there."));
+    world.gesture(|app| app.move_to((5.0, 5.0)));
     assert!(world.comes_to_rest());
 }
 
@@ -656,4 +712,140 @@ fn sending_and_bringing_back_in_a_tall_chat_keep_the_turns_that_stay_in_view() {
         click(&mut world, "tile.c.chat.bring_back.g20");
         takes(&mut world, "bring back again", 5, tall_after_going_back());
     }
+}
+
+const FILES: &str = "tile.c.chat.deck.files";
+
+fn files_since(changes: i64, left_out: i64) -> Value {
+    json!({"event": "chat_result", "success": true,
+           "files": {"changes": changes, "added": 6, "removed": 40, "left_out": left_out}})
+}
+
+fn asks_for_files(daemon: Daemon, answers: Vec<Answer>) -> World {
+    daemon.answer_in_turn("chat_point_files", answers);
+    opened(daemon)
+}
+
+#[test]
+fn files_that_changed_since_the_message_go_back_with_it_once_the_person_says_so() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_send",
+        [
+            Answer::Reply(refused("another agent works in this folder")),
+            Answer::Reply(talked()),
+        ],
+    );
+    let answers = vec![Answer::Reply(files_since(3, 2)), Answer::Hold];
+    let mut world = asks_for_files(daemon, answers);
+    go_back_to(&mut world, "u3");
+    let asked = world.daemon.sent_of("chat_point_files").remove(0);
+    assert_eq!(
+        (&asked["session_id"], &asked["back_to"]),
+        (&json!(SESSION), &json!(3))
+    );
+    assert_eq!(name_of(&world, FILES).as_deref(), Some("3 files stay"));
+    click(&mut world, FILES);
+    assert_eq!(name_of(&world, FILES).as_deref(), Some("3 files go back"));
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+
+    press(&mut world, Key::Enter);
+    assert!(says_anywhere(&world, "another agent works in this folder"));
+    assert_eq!(world.daemon.sent_of("chat_point_files").len(), 2);
+    assert_eq!(
+        name_of(&world, FILES).as_deref(),
+        Some("Files go back"),
+        "the choice stands while attn counts the files again"
+    );
+
+    press(&mut world, Key::Enter);
+    let sent = world.daemon.sent_of("chat_send");
+    assert_eq!(sent.len(), 2);
+    for sent in &sent {
+        assert_eq!(
+            (&sent["back_to"], &sent["restore_files"]),
+            (&json!(3), &json!(true))
+        );
+    }
+
+    let mut rows = after_going_back(true);
+    rows[2]["files"] = json!(3);
+    holds(&mut world, 3, "c2", rows);
+    assert!(says(&world, "2 messages and 3 files set aside"));
+}
+
+#[test]
+fn files_that_were_to_go_back_still_do_after_a_picture_fails_to_upload() {
+    let daemon = Daemon::scripted();
+    daemon.on("attachment_put", |_| Vec::<Value>::new());
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let since = || Answer::Reply(files_since(3, 0));
+    let mut world = asks_for_files(daemon, vec![since(), since()]);
+    go_back_to(&mut world, "u5");
+    click(&mut world, FILES);
+    paste(&mut world, &png(8, 8));
+    press(&mut world, Key::Enter);
+    assert!(world.daemon.sent_of("chat_send").is_empty());
+
+    let put = world.daemon.sent_of("attachment_put").remove(0);
+    world.daemon.reply_to(
+        &put,
+        json!({"event": "attachment_result", "success": false, "error": "no room",
+               "profile_id": put["profile_id"]}),
+    );
+    world.settle();
+    assert_eq!(world.daemon.sent_of("chat_point_files").len(), 2);
+    assert_eq!(name_of(&world, FILES).as_deref(), Some("3 files go back"));
+    press(&mut world, Key::Enter);
+    let sent = world.daemon.sent_of("chat_send").remove(0);
+    assert_eq!(
+        (&sent["back_to"], &sent["restore_files"]),
+        (&json!(5), &json!(true))
+    );
+}
+
+#[test]
+fn files_can_go_back_with_a_message_whose_agent_still_works_before_any_has_changed() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let mut world = asks_for_files(daemon, vec![Answer::Reply(files_since(0, 0))]);
+    let works = timeline(json!(three_turns()), json!({"status": "working"}));
+    emit(&mut world, 2, true, works);
+    go_back_to(&mut world, "u5");
+    assert_eq!(name_of(&world, FILES).as_deref(), Some("Files stay"));
+    click(&mut world, FILES);
+    assert_eq!(name_of(&world, FILES).as_deref(), Some("Files go back"));
+    press(&mut world, Key::Enter);
+    let sent = world.daemon.sent_of("chat_send").remove(0);
+    assert_eq!(sent["restore_files"], true);
+}
+
+#[test]
+fn files_that_stay_say_why_and_a_message_with_none_to_return_shows_no_control() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let answers = vec![
+        Answer::Reply(refused("another agent works in this folder")),
+        Answer::Reply(files_since(0, 0)),
+        Answer::Reply(files_since(1, 0)),
+    ];
+    let mut world = asks_for_files(daemon, answers);
+    go_back_to(&mut world, "u5");
+    let button = world.screen().get(Target::key(FILES));
+    assert!(button.is("disabled"));
+    assert_eq!(
+        button.description.as_deref(),
+        Some("Another agent works in this folder")
+    );
+    types(&mut world, "[");
+    assert!(has(&world, DECK) && !has(&world, FILES));
+    types(&mut world, "[");
+    assert_eq!(name_of(&world, FILES).as_deref(), Some("1 file stays"));
+    draft_saves(&mut world);
+    assert!(world.comes_to_rest());
+
+    press(&mut world, Key::Enter);
+    let sent = world.daemon.sent_of("chat_send").remove(0);
+    assert_eq!(sent["back_to"], 1);
+    assert!(sent.get("restore_files").is_none());
 }

@@ -57,6 +57,7 @@ type chatRow struct {
 		Text string `json:"text"`
 	} `json:"withdrawn"`
 	Back       *protocol.ChatBack `json:"back"`
+	Files      *int               `json:"files"`
 	Turns      int                `json:"turns"`
 	BringsBack bool               `json:"brings_back"`
 	Note       string             `json:"note"`

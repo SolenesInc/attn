@@ -1162,6 +1162,9 @@ func TestPhonePushBellPrecedenceProfileIsolationAndHomeGatewayAPI(t *testing.T) 
 	testworld.AwaitSince(app, beforeClear, protocol.EventSessionStateChanged, func(e protocol.WebSocketEvent) bool {
 		return e.Session != nil && string(e.Session.ID) == session && e.Session.PushBell == nil
 	})
+	if facts := producedBy(busStatus(t, app), "session.push_bell.changed"); facts != 2 {
+		t.Fatalf("setting and clearing the bell of every phone, and the bell of one, left %d session.push_bell.changed facts; want 2, none for the one phone", facts)
+	}
 
 	// phoneA is default:attention, phoneB is paused.
 	// 1) Routine waiting stop -> neither phone gets it.

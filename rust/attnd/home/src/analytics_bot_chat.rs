@@ -2,7 +2,6 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use attn_foundation::setting;
 use attn_harness::Error;
 use attn_harness::chatlog::{Chat, Data, NEWEST, has_words};
 use attn_session_monitor::{RUN_END_CLOSED, Run};
@@ -16,21 +15,9 @@ const PAGE: i64 = 64;
 
 #[derive(Default, Serialize)]
 pub struct BotChatProps {
-    shows: String,
     texts: i64,
     hidden: i64,
     sent: i64,
-}
-
-impl BotChatProps {
-    fn under(mut self, value: &str) -> BotChatProps {
-        for shows in [value, setting::BOT_CHAT_SHOWS_ALL] {
-            if self.shows.is_empty() {
-                self.shows = shows.into();
-            }
-        }
-        self
-    }
 }
 
 fn unix_millis(at: Option<SystemTime>) -> i64 {
@@ -53,13 +40,10 @@ async fn bot_chat_texts(chat: &Chat, run: &Run) -> Result<BotChatProps, Error> {
             match &*entry.data {
                 Data::End(end) => {
                     if end.at < began {
-                        return Ok(props.under(&texts.value));
+                        return Ok(props);
                     }
                     texts = chat.texts_until(entry).await?;
                     counts = end.at <= ended;
-                    if counts && props.shows.is_empty() {
-                        props.shows.clone_from(&texts.value);
-                    }
                 }
                 Data::Assistant(said) if counts && has_words(&said.text) => {
                     props.texts += 1;
@@ -71,7 +55,7 @@ async fn bot_chat_texts(chat: &Chat, run: &Run) -> Result<BotChatProps, Error> {
         }
         match page.first() {
             Some(oldest) if page.len() as i64 == PAGE => before = oldest.seq,
-            _ => return Ok(props.under(&texts.value)),
+            _ => return Ok(props),
         }
     }
 }

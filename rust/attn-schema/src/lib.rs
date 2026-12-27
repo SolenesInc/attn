@@ -17,16 +17,8 @@ mod session_cost;
 pub mod sqlite;
 pub mod storage_split;
 
-/// Go's log.Printf, which goes on when the log cannot be written.
-pub(crate) fn log(line: std::fmt::Arguments<'_>) {
-    use std::io::Write;
-    let now = attn_rt::golang::log_stamp(attn_rt::clock::process().wall());
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a migration is given no log; `attn db` shows these lines and a daemon in the background loses them"
-    )]
-    let _ = writeln!(std::io::stderr(), "{now} {line}");
-}
+/// Where an upgrade tells what it did, one line at a time.
+pub type Log<'a> = &'a dyn Fn(String);
 
 /// Why Go's json.Unmarshal refuses a text that is not JSON, in Go's words. None for JSON of any shape.
 pub fn json_syntax_error(text: &[u8]) -> Option<String> {

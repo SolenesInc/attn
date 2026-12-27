@@ -91,12 +91,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\ncolour = \"red\"\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: colour is not a key module.toml takes",
+    "message": "module.toml: unknown key \"colour\" (valid: name, title, screen, data, program, command, event)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "colour is not a key module.toml takes"
+      "text": "unknown key \"colour\" (valid: name, title, screen, data, program, command, event)"
      }
     ]
    }
@@ -105,27 +105,27 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[extra]\na = 1\n[extra.more]\nb = 2\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: extra is not a key module.toml takes; module.toml: extra.a is not a key module.toml takes; module.toml: extra.more is not a key module.toml takes; module.toml: extra.more.b is not a key module.toml takes",
+    "message": "module.toml: unknown key \"extra\" (valid: name, title, screen, data, program, command, event); module.toml: unknown key \"a\" in [extra]; module.toml: unknown key \"more\" in [extra]; module.toml: unknown key \"b\" in [extra.more]",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "extra is not a key module.toml takes"
+      "text": "unknown key \"extra\" (valid: name, title, screen, data, program, command, event)"
      },
      {
       "file": "module.toml",
       "line": 0,
-      "text": "extra.a is not a key module.toml takes"
+      "text": "unknown key \"a\" in [extra]"
      },
      {
       "file": "module.toml",
       "line": 0,
-      "text": "extra.more is not a key module.toml takes"
+      "text": "unknown key \"more\" in [extra]"
      },
      {
       "file": "module.toml",
       "line": 0,
-      "text": "extra.more.b is not a key module.toml takes"
+      "text": "unknown key \"b\" in [extra.more]"
      }
     ]
    }
@@ -134,17 +134,17 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[[rows]]\na = 1\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: rows is not a key module.toml takes; module.toml: rows.a is not a key module.toml takes",
+    "message": "module.toml: unknown key \"rows\" (valid: name, title, screen, data, program, command, event); module.toml: unknown key \"a\" in [rows]",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "rows is not a key module.toml takes"
+      "text": "unknown key \"rows\" (valid: name, title, screen, data, program, command, event)"
      },
      {
       "file": "module.toml",
       "line": 0,
-      "text": "rows.a is not a key module.toml takes"
+      "text": "unknown key \"a\" in [rows]"
      }
     ]
    }
@@ -159,7 +159,6 @@
        "person",
        "agent"
       ],
-      "in": "",
       "name": "cards",
       "saved": true
      }
@@ -561,7 +560,6 @@
     "data": [
      {
       "allow": [],
-      "in": "",
       "name": "cards",
       "saved": false
      }
@@ -572,79 +570,6 @@
     "programs": [],
     "screens": [],
     "title": "Board"
-   }
-  },
-  {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.filter]\nin = \"window\"\n[data.folded]\nin = \"machine\"\n",
-   "read": {
-    "commands": [],
-    "data": [
-     {
-      "allow": [],
-      "in": "window",
-      "name": "filter",
-      "saved": false
-     },
-     {
-      "allow": [],
-      "in": "machine",
-      "name": "folded",
-      "saved": false
-     }
-    ],
-    "events": [],
-    "forPerson": [],
-    "name": "board",
-    "programs": [],
-    "screens": [],
-    "title": "Board"
-   }
-  },
-  {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.filter]\nin = \"home\"\n",
-   "refusal": {
-    "code": "bad_manifest",
-    "message": "module.toml: data.filter: in \"home\" is not window or machine; leave in out for data at the home",
-    "problems": [
-     {
-      "file": "module.toml",
-      "line": 0,
-      "text": "data.filter: in \"home\" is not window or machine; leave in out for data at the home"
-     }
-    ]
-   }
-  },
-  {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.filter]\nin = \"window\"\nsaved = true\n[data.folded]\nin = \"machine\"\nallow = [\"person\"]\n",
-   "refusal": {
-    "code": "bad_manifest",
-    "message": "module.toml: data.filter: saved is for data at the home; leave it out with in = \"window\"; module.toml: data.folded: allow is for data at the home; leave it out with in = \"machine\"",
-    "problems": [
-     {
-      "file": "module.toml",
-      "line": 0,
-      "text": "data.filter: saved is for data at the home; leave it out with in = \"window\""
-     },
-     {
-      "file": "module.toml",
-      "line": 0,
-      "text": "data.folded: allow is for data at the home; leave it out with in = \"machine\""
-     }
-    ]
-   }
-  },
-  {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nin = \"window\"\n[screen.a]\nsurface = \"cards\"\nplace = \"tile\"\n",
-   "refusal": {
-    "code": "bad_manifest",
-    "message": "module.toml: screen.a: surface \"cards\" is data with in = \"window\", and a program draws a surface only in data at the home",
-    "problems": [
-     {
-      "file": "module.toml",
-      "line": 0,
-      "text": "screen.a: surface \"cards\" is data with in = \"window\", and a program draws a surface only in data at the home"
-     }
-    ]
    }
   },
   {
@@ -855,12 +780,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[event.Selected]\nkind = \"x\"\n[event.moved]\nvalue = { path = \"text\" }\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: event.Selected.kind is not a key module.toml takes; module.toml: event.Selected: \"Selected\" is not a name of lowercase letters, digits and dashes; module.toml: event.moved: value.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types",
+    "message": "module.toml: unknown key \"kind\" in [event.Selected] (valid: value); module.toml: event.Selected: \"Selected\" is not a name of lowercase letters, digits and dashes; module.toml: event.moved: value.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "event.Selected.kind is not a key module.toml takes"
+      "text": "unknown key \"kind\" in [event.Selected] (valid: value)"
      },
      {
       "file": "module.toml",
@@ -893,12 +818,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nkeep = true\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: data.cards.keep is not a key module.toml takes",
+    "message": "module.toml: unknown key \"keep\" in [data.cards] (valid: saved, allow)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "data.cards.keep is not a key module.toml takes"
+      "text": "unknown key \"keep\" in [data.cards] (valid: saved, allow)"
      }
     ]
    }
@@ -907,12 +832,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nby = [\"person\"]\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: data.cards.by is not a key module.toml takes",
+    "message": "module.toml: unknown key \"by\" in [data.cards] (valid: saved, allow)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "data.cards.by is not a key module.toml takes"
+      "text": "unknown key \"by\" in [data.cards] (valid: saved, allow)"
      }
     ]
    }
@@ -921,12 +846,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.p]\nrun = [\"x\"]\nwhen = \"always\"\nstart = \"always\"\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: program.p.start is not a key module.toml takes",
+    "message": "module.toml: unknown key \"start\" in [program.p] (valid: run, when, every)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "program.p.start is not a key module.toml takes"
+      "text": "unknown key \"start\" in [program.p] (valid: run, when, every)"
      }
     ]
    }
@@ -1260,12 +1185,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\ntitle2 = 1979-05-27T07:32:00Z\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: title2 is not a key module.toml takes",
+    "message": "module.toml: unknown key \"title2\" (valid: name, title, screen, data, program, command, event)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "title2 is not a key module.toml takes"
+      "text": "unknown key \"title2\" (valid: name, title, screen, data, program, command, event)"
      }
     ]
    }
@@ -1279,7 +1204,6 @@
       "allow": [
        "person"
       ],
-      "in": "",
       "name": "cards",
       "saved": true
      }
@@ -1301,7 +1225,6 @@
       "allow": [
        "person"
       ],
-      "in": "",
       "name": "cards",
       "saved": true
      }
@@ -1318,12 +1241,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[[screen]]\nscript = \"board.luau\"\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: screen.script is not a key module.toml takes",
+    "message": "module.toml: unknown key \"script\" in [screen]",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "screen.script is not a key module.toml takes"
+      "text": "unknown key \"script\" in [screen]"
      }
     ]
    }
@@ -1346,12 +1269,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n\"a b\".c = 1\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: \"a b\".c is not a key module.toml takes",
+    "message": "module.toml: unknown key \"c\" in [\"a b\"]",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "\"a b\".c is not a key module.toml takes"
+      "text": "unknown key \"c\" in [\"a b\"]"
      }
     ]
    }

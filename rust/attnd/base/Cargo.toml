@@ -12,7 +12,6 @@ doctest = false
 workspace = true
 
 [dependencies]
-attn = { path = "../../cli/attn" }
 attn-adapters = { path = "../../attn-adapters" }
 attn-asks = { path = "../../attn-asks" }
 attn-documents = { path = "../../attn-documents" }

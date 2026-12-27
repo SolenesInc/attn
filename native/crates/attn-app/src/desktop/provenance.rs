@@ -421,7 +421,7 @@ pub(crate) fn status_said(pr: &SessionPullRequest) -> &'static str {
     status(pr).0
 }
 
-fn capitalized(said: &str) -> String {
+pub(crate) fn capitalized(said: &str) -> String {
     let mut chars = said.chars();
     chars
         .next()

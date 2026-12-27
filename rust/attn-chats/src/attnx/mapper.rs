@@ -101,6 +101,7 @@ impl Mapper {
             approval::answer(&mut fx).await;
             fx.configure().await?;
             fx.pump(&ctx).await?;
+            fx.ask_beside().await;
         }
         if let Some(err) = fx.failure.take() {
             return Err(err);
@@ -305,6 +306,7 @@ impl Fx<'_> {
             "status" => self.status(message).await,
             "background" => self.background(&message.calls).await,
             "submission" => self.submitted(&message),
+            "beside" => self.answered_beside(message),
             "event" if message.event.event == "modelCalled" => {
                 let at = self.at();
                 self.st.model_called(at, message.event.model_call());
@@ -315,16 +317,11 @@ impl Fx<'_> {
 
     fn problem(&mut self, message: Message) {
         let Message { server, why, .. } = message;
-        let known = self.config.problems.get(&server);
-        if known.map_or("", |known| known) == why {
-            return;
+        let text = format!("attnx has a problem with the MCP server {server}: {why}");
+        let shown = self.config.shown_problems.entry(server).or_default();
+        if shown.insert(why) {
+            self.note(format!("problem/{}/{}", self.st.agent.id, self.end), text);
         }
-        let id = format!("problem/{}/{server}", self.st.agent.id);
-        self.note(
-            id,
-            format!("attnx has a problem with the MCP server {server}: {why}"),
-        );
-        self.config.problems.insert(server, why);
     }
 
     fn note(&mut self, id: String, text: String) {
@@ -389,7 +386,7 @@ impl Fx<'_> {
         {
             return Ok(());
         }
-        let tools = self.m.chat.tools(&want.shows).await;
+        let tools = self.m.chat.tools().await;
         let same_tools = want.tools_hash == has.tools_hash;
         let (setup, mut applied) = self.m.setup(&want, &tools, &self.s.dir, has).await?;
         if !model_waits && same_tools {

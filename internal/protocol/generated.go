@@ -3976,6 +3976,34 @@ type ChatPlaceResult struct {
 	ID string `json:"id"`
 }
 
+type ChatPointFiles struct {
+	// Added corresponds to the JSON schema field "added".
+	Added int `json:"added"`
+
+	// Changes corresponds to the JSON schema field "changes".
+	Changes int `json:"changes"`
+
+	// LeftOut corresponds to the JSON schema field "left_out".
+	LeftOut int `json:"left_out"`
+
+	// Removed corresponds to the JSON schema field "removed".
+	Removed int `json:"removed"`
+}
+
+type ChatPointFilesMessage struct {
+	// BackTo corresponds to the JSON schema field "back_to".
+	BackTo int `json:"back_to"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
 type ChatProvider struct {
 	// Account corresponds to the JSON schema field "account".
 	Account *string `json:"account,omitempty,omitzero"`
@@ -4151,6 +4179,9 @@ type ChatResultMessage struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
 
+	// Files corresponds to the JSON schema field "files".
+	Files *ChatPointFiles `json:"files,omitempty,omitzero"`
+
 	// Note corresponds to the JSON schema field "note".
 	Note *string `json:"note,omitempty,omitzero"`
 
@@ -4238,6 +4269,9 @@ type ChatSendMessage struct {
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 
+	// RestoreFiles corresponds to the JSON schema field "restore_files".
+	RestoreFiles *bool `json:"restore_files,omitempty,omitzero"`
+
 	// SendAnyway corresponds to the JSON schema field "send_anyway".
 	SendAnyway *bool `json:"send_anyway,omitempty,omitzero"`
 
@@ -4247,12 +4281,6 @@ type ChatSendMessage struct {
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
 }
-
-type ChatShows string
-
-const ChatShowsAll ChatShows = "all"
-const ChatShowsLast ChatShows = "last"
-const ChatShowsSent ChatShows = "sent"
 
 type ChatSignIn struct {
 	// Command corresponds to the JSON schema field "command".
@@ -4401,6 +4429,9 @@ type ChatState struct {
 	// Background corresponds to the JSON schema field "background".
 	Background []ChatBackgroundTask `json:"background,omitempty,omitzero"`
 
+	// Bot corresponds to the JSON schema field "bot".
+	Bot *bool `json:"bot,omitempty,omitzero"`
+
 	// Commands corresponds to the JSON schema field "commands".
 	Commands []ChatSlashCommand `json:"commands,omitempty,omitzero"`
 
@@ -4424,9 +4455,6 @@ type ChatState struct {
 
 	// Permission corresponds to the JSON schema field "permission".
 	Permission *ChatPermission `json:"permission,omitempty,omitzero"`
-
-	// Shows corresponds to the JSON schema field "shows".
-	Shows *ChatShows `json:"shows,omitempty,omitzero"`
 
 	// Silent corresponds to the JSON schema field "silent".
 	Silent *bool `json:"silent,omitempty,omitzero"`
@@ -4585,6 +4613,9 @@ type ChatWentBackRow struct {
 
 	// Entry corresponds to the JSON schema field "entry".
 	Entry int `json:"entry"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files *int `json:"files,omitempty,omitzero"`
 
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
@@ -12655,9 +12686,6 @@ type ModuleData struct {
 	// Allow corresponds to the JSON schema field "allow".
 	Allow []ModuleCaller `json:"allow"`
 
-	// In corresponds to the JSON schema field "in".
-	In *ModuleDataIn `json:"in,omitempty,omitzero"`
-
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
@@ -12697,11 +12725,6 @@ type ModuleDataChangedEvent struct {
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`
 }
-
-type ModuleDataIn string
-
-const ModuleDataInMachine ModuleDataIn = "machine"
-const ModuleDataInWindow ModuleDataIn = "window"
 
 type ModuleDataResult struct {
 	// Module corresponds to the JSON schema field "module".
@@ -12869,9 +12892,6 @@ type ModuleLoaded struct {
 	// Files corresponds to the JSON schema field "files".
 	Files RecordString `json:"files"`
 
-	// LocalData corresponds to the JSON schema field "local_data".
-	LocalData []ModuleLocalData `json:"local_data"`
-
 	// Module corresponds to the JSON schema field "module".
 	Module string `json:"module"`
 
@@ -12886,14 +12906,6 @@ type ModuleLoaded struct {
 
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`
-}
-
-type ModuleLocalData struct {
-	// In corresponds to the JSON schema field "in".
-	In ModuleDataIn `json:"in"`
-
-	// Name corresponds to the JSON schema field "name".
-	Name string `json:"name"`
 }
 
 type ModuleMakerKind string
@@ -13273,9 +13285,6 @@ type ModuleSource struct {
 	// Files corresponds to the JSON schema field "files".
 	Files RecordString `json:"files"`
 
-	// LocalData corresponds to the JSON schema field "local_data".
-	LocalData []ModuleLocalData `json:"local_data"`
-
 	// Module corresponds to the JSON schema field "module".
 	Module string `json:"module"`
 
@@ -13301,9 +13310,6 @@ type ModuleSourceEvent struct {
 
 	// Files corresponds to the JSON schema field "files".
 	Files RecordString `json:"files"`
-
-	// LocalData corresponds to the JSON schema field "local_data".
-	LocalData []ModuleLocalData `json:"local_data"`
 
 	// Module corresponds to the JSON schema field "module".
 	Module string `json:"module"`
@@ -19729,6 +19735,9 @@ type SessionPlaceMessage struct {
 
 	// Pictures corresponds to the JSON schema field "pictures".
 	Pictures []SessionPlacePicture `json:"pictures,omitempty,omitzero"`
+
+	// RestoreFiles corresponds to the JSON schema field "restore_files".
+	RestoreFiles *bool `json:"restore_files,omitempty,omitzero"`
 
 	// Ring corresponds to the JSON schema field "ring".
 	Ring *InboxRingRecord `json:"ring,omitempty,omitzero"`

@@ -250,9 +250,9 @@ pub struct Command {
     pub hidden: bool,
     pub map: Option<FamilyMap>,
     pub file: String,
-    /// What the tools URL of a launch must say for its agent to be offered the command, as a tool of its own. No script,
-    /// map or CLI has such a command.
-    pub only_with: Option<BTreeMap<String, String>>,
+    /// Offers the command only to the agent of a bot's own chat, as a tool of its own. No script, map or CLI has such a
+    /// command.
+    pub bots_only: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -346,7 +346,7 @@ impl Command {
     }
 
     pub fn is_launch_tool(&self) -> bool {
-        self.only_with.as_ref().is_some_and(|with| !with.is_empty())
+        self.bots_only
     }
 }
 
@@ -694,7 +694,7 @@ impl Catalog {
                 || command.map.is_some())
         {
             add(
-                ": only_with is for an offered command of one word with tool: true and no map"
+                ": bots_only is for an offered command of one word with tool: true and no map"
                     .into(),
             );
         }

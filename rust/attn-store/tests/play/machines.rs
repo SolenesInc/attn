@@ -299,11 +299,11 @@ pub async fn answer(
         }
 
         "SetPhonePushBell" => store
-            .set_phone_push_bell(set_bell(given.take()))
+            .set_phone_push_bell(set_bell(given.take()), Vec::new())
             .await
             .and_then(told),
         "ClearPhonePushBell" => store
-            .clear_phone_push_bell(&given.text(), &given.text(), &given.text())
+            .clear_phone_push_bell(&given.text(), &given.text(), &given.text(), Vec::new())
             .await
             .and_then(told),
         "LivePhonePushBells" => {

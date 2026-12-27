@@ -292,6 +292,7 @@ fn codex_chat() -> Definition {
     };
     Definition {
         download: Some(downloads::codex_acp()),
+        answers_beside: true,
         attn_server_in_env: true,
         map_at_launch: true,
         goes_back: Some(GoesBack::AtCursor),
@@ -460,6 +461,7 @@ fn open_code() -> Definition {
     };
     Definition {
         download: Some(downloads::open_code()),
+        answers_beside: true,
         args: vec!["acp"],
         login: auth("login"),
         logout: auth("logout"),
@@ -489,6 +491,7 @@ fn pi() -> Definition {
     );
     Definition {
         download: Some(downloads::pi_acp()),
+        answers_beside: true,
         attn_server_in_env: true,
         map_at_launch: true,
         pi_command: "pi",
@@ -512,6 +515,7 @@ fn attnx() -> Definition {
         approved_prefix: "mcp__attn__",
         marks_background: true,
         goes_back: Some(GoesBack::InCopy),
+        answers_beside: true,
         efforts: EffortSource::InDiscovery,
         modes: BTreeMap::from([(ACCEPT_EDITS, "files"), (YOLO, "*")]),
         ..definition(

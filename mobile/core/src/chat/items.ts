@@ -33,7 +33,6 @@ export type ChatItem = { readonly key: string; readonly aside?: true } & (
   | {
       readonly kind: 'group'
       readonly works: ReadonlyArray<ChatWorkRow>
-      readonly ms?: number
       readonly open: boolean
       readonly depth: number
     }
@@ -51,7 +50,13 @@ export type ChatItem = { readonly key: string; readonly aside?: true } & (
       readonly holds: 'calls' | 'turns'
       readonly depth: number
     }
-  | { readonly kind: 'wentBack'; readonly row: ChatWentBackRow; readonly open: boolean }
+  | {
+      readonly kind: 'wentBack'
+      readonly row: ChatWentBackRow
+      readonly open: boolean
+      /** Whether the chat still runs the agent that it had when it went back. */
+      readonly sameAgent: boolean
+    }
   | { readonly kind: 'leaving'; readonly leaving: Leaving }
   | { readonly kind: 'workEnd' }
   | { readonly kind: 'answer'; readonly row: ChatAssistantRow; readonly settled?: { readonly at?: number } }
@@ -141,9 +146,6 @@ const runsOf = (rows: ReadonlyArray<ChatRow>): ReadonlyArray<RunRows> => {
   return runs
 }
 
-const isWithin = (row: FoldedRow, inner: ChatRow): boolean =>
-  row._tag !== 'work' || (firstEntry(inner) ?? row.from) <= row.to
-
 const readingItems = (row: FoldedRow, shown: Shown, depth: number): ReadonlyArray<ChatItem> => {
   const unfolded = shown.unfolded.get(row.id)
   const failed = unfolded?.failed
@@ -162,8 +164,7 @@ const foldedItems = (
   rows.flatMap((row) => {
     const unfolded = shown.unfolded.get(row.id)
     const reading = readingItems(row, shown, depth)
-    const rows = (unfolded?.rows ?? []).filter((inner) => isWithin(row, inner))
-    return [...stepItems(rows, shown, opened, depth, false), ...reading]
+    return [...stepItems(unfolded?.rows ?? [], shown, opened, depth, false), ...reading]
   })
 
 const stepItems = (
@@ -228,7 +229,9 @@ const wentBackItems = (
   opened: ReadonlySet<string>,
 ): ReadonlyArray<ChatItem> => {
   const open = opened.has(row.id)
-  const line: ChatItem = { kind: 'wentBack', key: row.id, row, open }
+  const since = shown.rows.slice(shown.rows.indexOf(row) + 1)
+  const sameAgent = !since.some(({ _tag, event }) => _tag === 'notice' && event === 'model')
+  const line: ChatItem = { kind: 'wentBack', key: row.id, row, open, sameAgent }
   if (!open) return [line]
   const { state } = shown
   const turns: Shown = {
@@ -331,23 +334,10 @@ const placedRunItems = (
             ...(row.streaming ? {} : { settled: row.at === undefined ? {} : { at: row.at } }),
           },
         ]
-      case 'work': {
-        const open = opened.has(row.id)
-        return [
-          {
-            kind: 'group',
-            key: row.id,
-            works: [row],
-            ...(row.ms === undefined ? {} : { ms: row.ms }),
-            open,
-            depth: 0,
-          },
-          ...(open ? foldedItems([row], shown, opened, 1) : []),
-        ]
-      }
-      case 'reasoning':
       case 'call':
-        return stepItems([row], shown, opened, 0, live && index === rows.length - 1)
+        return stepItems([row], shown, opened, 0, false)
+      case 'reasoning':
+      case 'work':
       case 'turn':
       case 'end':
         return []
@@ -366,7 +356,7 @@ const placedRunItems = (
   }
 }
 
-const isBotsOwn = ({ state }: Shown): boolean => state?.shows !== undefined
+const isBotsOwn = ({ state }: Shown): boolean => state?.bot === true
 
 export const foldKey = (item: Extract<ChatItem, { readonly kind: 'worked' }>): string =>
   item.key.slice(0, -'/worked'.length)

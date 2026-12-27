@@ -6,7 +6,7 @@ import { App } from './App'
 import * as native from './native'
 import { installInlineReplyHandler } from './Phone'
 import { AppRoute } from './routes'
-import { TileProof } from './TileProof'
+import { AnswerWrites, TileProof } from './TileProof'
 import { tileProof } from './tileProof/proof.generated'
 import { timingLink } from './TimingScreen'
 
@@ -15,7 +15,7 @@ native.installWebCrypto(native.crypto())
 
 NativeApp.register(
   tileProof
-    ? NativeApp.mount(TileProof, {})
+    ? NativeApp.mount(TileProof, {}).pipe(Layer.provide(AnswerWrites.layer))
     : NativeApp.mount(App, NativeRouter.props(AppRoute)).pipe(
         Layer.provide(
           NativeRouter.layer({

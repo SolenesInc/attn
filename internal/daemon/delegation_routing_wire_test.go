@@ -67,8 +67,12 @@ func TestADelegationFollowsItsCallThenItsChainThenTheHomesRouting(t *testing.T) 
 	mark := 0
 	routeAt := func(session, routing string) {
 		t.Helper()
+		facts := producedBy(busStatus(t, app), "session.routing.changed")
 		mark = len(app.Log())
 		setRouting(t, app, session, routing)
+		if added := producedBy(busStatus(t, app), "session.routing.changed") - facts; added != 1 {
+			t.Errorf("routing %s to %q added %d session.routing.changed facts, want 1", session, routing, added)
+		}
 	}
 	delegatesTo := func(session string, want *protocol.SessionDelegatesTo) {
 		t.Helper()

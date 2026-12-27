@@ -5188,20 +5188,10 @@ model ModuleScreenShown {
   warnings: string[]; // Each distinct warning its script logged in a window that shows it, such as a prop or a colour the screen was drawn without
 }
 
-// Where a data name lives when module.toml keeps it off the home. window: in the app's window, gone when the window closes
-// or shows another profile; machine: the same, and saved on the app's machine for the profile.
-enum ModuleDataIn { window, machine }
-
 model ModuleData {
   name: string;
-  in?: ModuleDataIn; // Absent for data that lives at the home
   saved: boolean; // Saved to files and read back when the home restarts
-  allow: ModuleCaller[]; // The callers that may write it from the command line or a screen; empty for data off the home
-}
-
-model ModuleLocalData {
-  name: string;
-  in: ModuleDataIn;
+  allow: ModuleCaller[]; // The callers that may write it from the command line or a screen
 }
 
 // When a module's program runs. shown goes with every: runs start only while a tile or the sidebar shows a screen of the
@@ -5235,7 +5225,6 @@ model ModuleSource {
   built_in?: boolean; // true only when this module runs attn's shipped built-in, unchanged
   files: Record<string>; // module.toml and the scripts, by path in the module's folder
   screens: ModuleScreen[]; // The screens module.toml declares, so an app draws them without reading TOML
-  local_data: ModuleLocalData[]; // The data names the app keeps itself; the home holds every other name
   commands: ModulePersonCommand[]; // The commands the app offers in the palette and for a key: each has a title, is run by a program, allows the person and needs no arguments
 }
 
@@ -13139,6 +13128,8 @@ model SessionPlaceMessage {
   back_to?: safeint;
   // Beside back_to: what the agent is told about the turns that leave.
   note?: string;
+  // Beside back_to: the files go back too.
+  restore_files?: boolean;
 }
 model SessionPlacePicture {
   ...ChatPicture;
@@ -13497,6 +13488,9 @@ model ChatWentBackRow {
   // How the first of the user's messages that stand aside now begins, at most
   // 200 characters. Absent for a message of pictures alone.
   said?: string;
+  // How many files went back with the turns, or returned with them. Present
+  // only when the files moved too; chat_bring_back then moves them again.
+  files?: int32;
   // When, ms since the epoch.
   at?: safeint;
   // The request_id of the chat_send or the chat_bring_back that did it last.
@@ -13777,8 +13771,6 @@ model ChatRateLimit {
 
 enum ChatStatus { idle, working, compacting }
 
-enum ChatShows { last, sent, all }
-
 // Why a chat compacts. idle: its cache is about to expire and nobody waits.
 // full: the run's context is full, and the run goes on after it. request: the
 // person asked for it with /compact. `return`: the person's message waits for it.
@@ -13856,10 +13848,9 @@ model ChatState {
   compaction?: ChatCompactionCause;
   `model`?: ChatModelSelection;
   permission?: ChatPermission;
-  // In a bot's own chat: the value of bot_chat_shows that its agent runs with, or will start with.
-  // A client then draws the chat's rows in the daemon's order, with every text row outside a work
-  // row as a message.
-  shows?: ChatShows;
+  // Set in a bot's own chat. Its rows leave out how the bot worked, and a client draws them in the
+  // daemon's order, with every text row as a message.
+  bot?: boolean;
   // Oldest first.
   inbox?: ChatQueuedInput[];
   // The tokens the chat's runs spent.
@@ -13910,6 +13901,34 @@ model ChatSendMessage {
   // Beside back_to: what the agent is told about the turns that leave, before
   // the text.
   note?: string;
+  // Beside back_to: also returns the files of the chat's checkout to how they
+  // were before that message. Refused for the reasons that chat_point_files
+  // gives. When it fails after the send was taken, the chat does not go back:
+  // an interrupted row says why and returns the words.
+  restore_files?: boolean;
+}
+
+// Asks what chat_send with back_to and restore_files would do to the files now.
+// It changes nothing. chat_result answers with files, or with why the files
+// cannot go back, such as another agent in the checkout or a message from
+// before attn kept the files.
+@extension("x-on", #{ session: "session_id" })
+model ChatPointFilesMessage {
+  cmd: "chat_point_files";
+  request_id: string;
+  session_id: SessionID;
+  // The entry of the ChatUserRow that chat_send would name.
+  back_to: safeint;
+}
+model ChatPointFiles {
+  // How many files would change, be made or be removed.
+  changes: int32;
+  // The lines that going back would add to them and remove from them.
+  added: int32;
+  removed: int32;
+  // How many files and folders stay as they are because attn kept no copy:
+  // they are too big, were ignored, or are repositories of their own.
+  left_out: int32;
 }
 
 // Asks the chat's agent for a short note about the turns from back_to on, for
@@ -14015,7 +14034,7 @@ model ChatPermissionModeMessage {
   mode: ChatPermissionMode;
 }
 
-// Answers chat_send, chat_bring_back, chat_note, chat_stop, chat_approve, chat_continue,
+// Answers chat_send, chat_point_files, chat_bring_back, chat_note, chat_stop, chat_approve, chat_continue,
 // chat_model, chat_permission_mode, approval_rules and approval_rule_revoke.
 model ChatResultMessage {
   event: "chat_result";
@@ -14026,6 +14045,8 @@ model ChatResultMessage {
   rules?: ApprovalRule[];
   // chat_note's: what the agent wrote.
   note?: string;
+  // chat_point_files'.
+  files?: ChatPointFiles;
 }
 
 // Lists the approval rules of the client's profile.

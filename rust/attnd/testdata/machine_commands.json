@@ -639,6 +639,36 @@
    }
   ]
  },
+ "chat_point_files": {
+  "Call": [
+   {
+    "back_to": 0,
+    "cmd": "",
+    "request_id": "",
+    "session_id": ""
+   },
+   {
+    "back_to": -7,
+    "cmd": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "added": 0,
+    "changes": 0,
+    "left_out": 0,
+    "removed": 0
+   },
+   {
+    "added": -7,
+    "changes": -7,
+    "left_out": -7,
+    "removed": -7
+   }
+  ]
+ },
  "chat_providers": {
   "Call": [
    {

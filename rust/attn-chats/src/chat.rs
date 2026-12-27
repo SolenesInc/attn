@@ -5,6 +5,7 @@ mod adapter;
 mod beside;
 mod calls;
 mod catchup;
+mod checkout;
 mod compaction;
 mod conn;
 mod connections;
@@ -37,7 +38,6 @@ pub use calls::*;
 pub use catchup::*;
 pub use compaction::*;
 pub use conn::*;
-pub use connections::{CHOOSE_MODEL, NOT_SENT};
 pub(crate) use connections::{Connections, Snapshot};
 pub use harness::*;
 pub use journal::*;
@@ -153,6 +153,13 @@ struct Reported {
     waiting: bool,
     background: bool,
     compacting: bool,
+}
+
+/// A batch that the log refused, and the log's position then. The same refusal at the same position comes again each time.
+#[derive(PartialEq)]
+struct Refused {
+    why: String,
+    position: i64,
 }
 
 /// An error, and what attn was doing when it came.
@@ -473,11 +480,22 @@ impl Chat {
         Box::pin(async move {
             let life = self.host().life().clone();
             let ctx = life.ctx();
-            while let Err(err) = Conn::new(self.clone(), agent.clone()).run(ctx).await {
+            let mut refused = None;
+            let mut is_refused_again = false;
+            loop {
+                let mut conn = Conn::new(self.clone(), agent.clone());
+                let ran = match &refused {
+                    Some(Refused { why, .. }) if is_refused_again => conn.give_up(ctx, why).await,
+                    _ => conn.run(ctx).await,
+                };
+                let Err(err) = ran else { break };
                 if ctx.err().is_some() {
                     return;
                 }
                 self.logf(&format!("agent {}: {err}", agent.id));
+                let now = self.refused(&err).await;
+                is_refused_again = now.is_some() && now == refused;
+                refused = now;
                 let clock = self.host().clock();
                 let mut retry = clock.new_timer(CHAT_RETRY_TIMER, RETRY_AFTER);
                 if ctx.wait(retry.fired()).await.is_err() {
@@ -488,6 +506,28 @@ impl Chat {
                 self.agent_ended(ctx, &agent).await;
             }
         })
+    }
+
+    fn not_kept(&self, agent: &Agent, why: &str) -> Change {
+        let name = &self.h.def().harness.display_name;
+        let text = format!(
+            "attn could not keep what {name} wrote and stopped it, so some of its words may be missing here: {why}"
+        );
+        Change::Add(Add {
+            id: format!("unkept/{}", agent.id),
+            data: Data::Notice(Notice {
+                event: NoticeEvent::INFO,
+                text,
+                at: self.now(),
+                ..Notice::default()
+            }),
+        })
+    }
+
+    async fn refused(&self, err: &Error) -> Option<Refused> {
+        let why = cause::<Conflict>(&**err)?.to_string();
+        let position = self.log.head().await.ok()?.position;
+        Some(Refused { why, position })
     }
 
     async fn agent_ended(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent) {
@@ -692,13 +732,14 @@ impl Chat {
         }
     }
 
-    async fn remove(self: &Arc<Self>, _ctx: &CancelCtx) {
+    async fn remove(self: &Arc<Self>, ctx: &CancelCtx) {
         self.disarm_compact_timer().await;
         self.settle_rings_on_remove().await;
         self.forget_all_allowed();
         if let Ok(head) = self.log.head().await {
             self.remove_journal(&head.journal.host).await;
         }
+        self.forget_files(ctx).await;
         if let Err(err) = remove_folder(&self.folder()).await {
             self.logf(&format!("remove its files: {err}"));
         }
@@ -1247,7 +1288,6 @@ impl Chat {
             let head = self.log.head().await?;
             let mut cut = End {
                 harness: end.harness.clone(),
-                shows: head.applied.shows.clone(),
                 at: self.now(),
                 ..End::default()
             };

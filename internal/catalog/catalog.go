@@ -172,9 +172,9 @@ type Command struct {
 	Map               *FamilyMap       `yaml:"map"`
 	File              string           `yaml:"-"`
 
-	// OnlyWith is what the tools URL of a launch must say for its agent to be offered the command, as a tool of its own. No
-	// script, map or CLI has such a command.
-	OnlyWith map[string]string `yaml:"only_with"`
+	// BotsOnly offers the command only to the agent of a bot's own chat, as a tool of its own. No script, map or CLI has
+	// such a command.
+	BotsOnly bool `yaml:"bots_only"`
 }
 
 type Error struct {
@@ -386,7 +386,7 @@ func (c *Command) ThroughLayer() bool { return c.Runs != "" }
 // IsTool holds for a command that every session's agent is offered.
 func (c *Command) IsTool() bool { return c.ThroughLayer() && c.IsOffered() && !c.IsLaunchTool() }
 
-func (c *Command) IsLaunchTool() bool { return len(c.OnlyWith) > 0 }
+func (c *Command) IsLaunchTool() bool { return c.BotsOnly }
 
 type TopLevel struct {
 	Name    string
@@ -511,7 +511,7 @@ func (c *Catalog) check() []string {
 			add("%s: map belongs to the family: put it on the group, or on the command only when the command is the whole family", where)
 		}
 		if cmd.IsLaunchTool() && (!top || !cmd.Tool || !cmd.ThroughLayer() || !cmd.IsOffered() || cmd.Map != nil) {
-			add("%s: only_with is for an offered command of one word with tool: true and no map", where)
+			add("%s: bots_only is for an offered command of one word with tool: true and no map", where)
 		}
 		if (cmd.Tool || cmd.Upfront) && !cmd.IsTool() && !cmd.IsLaunchTool() {
 			add("%s: tool and upfront are for an offered command", where)

@@ -5,16 +5,18 @@ use attn_adapters::chatdef::Protocol;
 use attn_foundation::crashpoint;
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, Applied, Author, BackgroundTask, Batch, Change, Data, Desired, Head, Hold, Input,
+    self, Add, Applied, Author, BackgroundTask, Batch, Change, Data, Desired, Head, Hold, Input,
     InputChange, InputState, MAX_BATCH_LINES, Mark, Outcome, Place, SessionRef, SettleModel, Wait,
 };
 use attn_harness::harness::{self, CHAT_WAKE_TIMER, CompactionResult, ModelCall, TurnUse};
 use attn_ptyhost::harnesshost::{self, Host, Watch, journal_path, read_exit};
 use attn_rt::{CancelCtx, clock, files, pausepoint};
+use attn_transcript::sessioncost::Observation;
 use futures_util::future::{BoxFuture, OptionFuture};
 
 use super::beside::Question;
 use super::journal::{JournalEvent, JournalLine, exited_at, read_journal};
+use super::spent::spent_beside;
 use super::{Chat, at_millis, millis_of, remove_folder};
 use crate::points;
 
@@ -199,6 +201,7 @@ pub struct Step {
     start_refusal: String,
     asked: Option<String>,
     answered_beside: Vec<(String, Result<String, String>)>,
+    spent_beside: Vec<Observation>,
 }
 
 impl Step {
@@ -219,12 +222,22 @@ impl Step {
         self.chat.beside.unsent()
     }
 
+    /// Whether someone still waits for the answer to that question.
+    pub fn awaits(&self, question: &str) -> bool {
+        self.chat.beside.awaits(question)
+    }
+
     pub fn asked(&mut self, question: Question) {
         self.asked = Some(question.id);
     }
 
     pub fn answered_beside(&mut self, question: &str, answer: Result<String, String>) {
         self.answered_beside.push((question.into(), answer));
+    }
+
+    /// What the answer to that question used, for a harness that states no cost of the whole session.
+    pub fn spent_beside(&mut self, question: &str, model: String, used: &chatlog::Usage) {
+        self.spent_beside.push(spent_beside(question, model, used));
     }
 
     pub fn set_state(&mut self, state: Vec<u8>) {
@@ -425,6 +438,8 @@ pub(super) struct Conn {
     mapper: Box<dyn Mapper>,
     chat: Arc<Chat>,
     wake: i64,
+    /// Why attn ends the agent itself, when the log refuses what the agent wrote.
+    refused: Option<String>,
 }
 
 enum Stepped {
@@ -439,6 +454,7 @@ impl Conn {
             agent,
             chat,
             wake: 0,
+            refused: None,
         }
     }
 
@@ -447,6 +463,7 @@ impl Conn {
         let mut watch = self.watch(ctx).await?;
         let mut sent = 0;
         let mut seen = -1;
+        let mut questions = 0;
         loop {
             if let Some(ended) = ctx.err() {
                 return Err(ended.into());
@@ -471,16 +488,12 @@ impl Conn {
             };
             let host_gone = lines.is_empty() && watch.is_none();
             if host_gone {
-                lines.push(JournalLine {
-                    at: 0,
-                    event: JournalEvent::Exited { code: 0 },
-                    end: offset,
-                });
+                lines.push(JournalLine::host_gone(offset));
             }
             let read = lines.len();
-            let asks = self.chat.beside.unsent().is_some();
-            if read > 0 || head.position != seen || self.due() || asks {
-                seen = head.position;
+            let changes = self.chat.beside.changes();
+            if read > 0 || head.position != seen || self.due() || changes != questions {
+                (seen, questions) = (head.position, changes);
                 if let Stepped::Ended = self.step(ctx, lines, host_gone).await? {
                     return Ok(());
                 }
@@ -490,6 +503,43 @@ impl Conn {
                 watch = self.wait(ctx, watch, seen).await?;
             }
         }
+    }
+
+    /// Ends the agent, of which the log refuses the next words, and keeps only that it ended. The mapper then does what it
+    /// does for any agent that ends by itself.
+    pub(super) async fn give_up(&mut self, ctx: &CancelCtx, why: &str) -> Result<(), Error> {
+        self.refused = Some(why.into());
+        let mut watch = self.watch(ctx).await?;
+        match self.chat.end_agent(ctx, &self.agent).await {
+            Err(err) if !cannot_be_told(&err) => return Err(err.into()),
+            _ => {}
+        }
+        let mut offset = self.chat.log.head().await?.journal.offset;
+        let mut lines = Vec::new();
+        let host_gone = loop {
+            let seen = self.chat.log.head().await?.position;
+            let read = match self.read(offset).await? {
+                Read::Lines(read) => read,
+                Read::Exited | Read::NoJournal => Vec::new(),
+            };
+            let is_all = read.len() < MAX_BATCH_LINES;
+            offset = read.last().map_or(offset, |line| line.end);
+            let is_agents =
+                |line: &JournalLine| matches!(line.event, JournalEvent::FromAgent { .. });
+            lines.extend(read.into_iter().filter(|line| !is_agents(line)));
+            if lines.last().is_some_and(JournalLine::is_exit) {
+                break false;
+            }
+            if is_all && watch.is_none() {
+                lines.push(JournalLine::host_gone(offset));
+                break true;
+            }
+            if is_all {
+                watch = self.wait(ctx, watch, seen).await?;
+            }
+        };
+        self.step(ctx, lines, host_gone).await?;
+        Ok(())
     }
 
     async fn read(&self, offset: i64) -> Result<Read, Error> {
@@ -533,6 +583,10 @@ impl Conn {
                 std::future::pending::<()>().await;
             }
         };
+        let rests = async {
+            pausepoint::at(points::CHAT_RESTS).await;
+            std::future::pending::<()>().await;
+        };
         tokio::select! {
             biased;
             err = ctx.done() => return Err(err.into()),
@@ -544,6 +598,7 @@ impl Conn {
                 drop(watch);
                 return self.watch(ctx).await;
             }
+            () = rests => {}
         }
         Ok(Some(watch))
     }
@@ -585,6 +640,7 @@ impl Conn {
             start_refusal: String::new(),
             asked: None,
             answered_beside: Vec::new(),
+            spent_beside: Vec::new(),
         };
         let journaled = lines.last().map(|line| line.end);
         let (mut passed, mut ended) = (0, false);
@@ -599,17 +655,26 @@ impl Conn {
                 JournalEvent::Exited { code } => {
                     ended = true;
                     let dir = self.agent.dir();
-                    let exit = files::run(move |fs| read_exit(fs, &dir)).await;
+                    let stderr = match &self.refused {
+                        Some(why) => why.clone(),
+                        None => {
+                            let exit = files::run(move |fs| read_exit(fs, &dir)).await;
+                            exit.map(|exit| exit.stderr).unwrap_or_default()
+                        }
+                    };
                     Got::Exited(Exit {
                         code,
                         host_gone,
-                        stderr: exit.map(|exit| exit.stderr).unwrap_or_default(),
+                        stderr,
                         read: self.read_by_agent(&step.head, passed).await?,
                     })
                 }
             };
             let at = millis_of(clock::process().wall_at(at_millis(at)));
             step.got.push(Received { end, at, what });
+        }
+        if let Some(why) = &self.refused {
+            step.change(self.chat.not_kept(&self.agent, why));
         }
         self.mapper.step(&mut step).await?;
         self.commit(ctx, step, journaled, passed, ended).await?;
@@ -667,6 +732,9 @@ impl Conn {
         for (question, answer) in step.answered_beside {
             chat.beside.answer(&question, answer);
         }
+        for spent in step.spent_beside {
+            chat.report_beside(spent).await;
+        }
         if !step.start_refusal.is_empty() {
             chat.beside.drop_question(&step.start_refusal);
             chat.set_start_refusal(step.start_refusal);
@@ -718,13 +786,7 @@ impl Conn {
             let host = &self.agent.host;
             match host.write(ctx, &self.agent.id, line.seq, &line.text).await {
                 Ok(_) => {}
-                Err(err)
-                    if err == harnesshost::Error::Gone
-                        || err.is_agent_not_found()
-                        || err.is_agent_stopping() =>
-                {
-                    return Ok(sent);
-                }
+                Err(err) if cannot_be_told(&err) => return Ok(sent),
                 Err(err) => return Err(err.into()),
             }
             pausepoint::at(points::CHAT_LINE_WRITTEN).await;
@@ -739,6 +801,11 @@ enum Read {
     Lines(Vec<JournalLine>),
     Exited,
     NoJournal,
+}
+
+/// Whether the agent has ended, is ending, or went with its host.
+fn cannot_be_told(err: &harnesshost::Error) -> bool {
+    *err == harnesshost::Error::Gone || err.is_agent_not_found() || err.is_agent_stopping()
 }
 
 fn answers_run(change: &Change) -> bool {

@@ -89,14 +89,13 @@ impl Chat {
             at: self.now(),
             ..Notice::default()
         };
-        let shows = self.shows().await;
         let next = Desired {
             harness: to.harness.clone(),
             model: to.model.clone(),
             effort: to.effort.clone(),
-            instructions_version: self.instructions_version(&shows).await,
+            instructions_version: self.instructions_version().await,
             permission_mode: mode.clone(),
-            shows,
+            bot: self.is_bots_own().await,
             ..Desired::default()
         };
         let batch = Batch {

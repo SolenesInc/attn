@@ -6,9 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use super::entry::SENT_ALONE;
 use super::{
-    Applied, Chat, Data, Head, Input, InputState, Kind, Log, Mark, Notice, NoticeEvent, Result,
-    WentBack, Withdrawn, Writer, applied_in_session, conflict, from_text, inputs_where, last_seq,
-    of_chat, optional_text, read_head, stored_args, text, text_or_empty,
+    Applied, Chat, Data, Head, Input, InputState, Kind, Log, Mark, MovedFiles, Notice, NoticeEvent,
+    Result, WentBack, Withdrawn, Writer, applied_in_session, conflict, from_text, inputs_where,
+    last_seq, of_chat, optional_text, read_head, stored_args, text, text_or_empty,
 };
 use crate::harness;
 
@@ -41,6 +41,9 @@ pub struct GoBack {
     /// What the agent is told about the turns that leave.
     #[serde(skip_serializing_if = "is_default")]
     pub note: String,
+    /// The files go back too. A swap moves them when the go-back did.
+    #[serde(skip_serializing_if = "is_default")]
+    pub files: bool,
     /// Stored before the harness cuts its session, which may have been cut from then on.
     #[serde(skip_serializing_if = "is_default")]
     pub begun: bool,
@@ -86,6 +89,17 @@ pub struct Leaving {
     pub first: String,
 }
 
+/// What the caller of a go-back has ready for the chat.
+#[derive(Clone, Debug, Default)]
+pub struct Ready {
+    /// Where the harness opens the chat's next session, or None for a new one.
+    pub open: Option<SessionRef>,
+    /// The files that moved already.
+    pub files: Option<MovedFiles>,
+    /// What the agent is told of the files that the turns which leave changed.
+    pub told_files: String,
+}
+
 /// What a go-back did, for what its caller does after it.
 #[derive(Clone, Debug, Default)]
 pub struct Turned {
@@ -96,7 +110,7 @@ pub struct Turned {
 
 /// The chat cannot do what a go-back asks, for the reason given to the person.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CannotGoBack(&'static str);
+pub struct CannotGoBack(pub &'static str);
 
 impl fmt::Display for CannotGoBack {
     fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -364,6 +378,21 @@ impl Chat {
         .await
     }
 
+    /// The input that was the user's message at a point, refused as going back to it is.
+    pub async fn point_input(&self, point: i64) -> Result<String> {
+        self.read(move |tx, chat| {
+            if let Point::Unmarked = point_at(tx, chat, point)? {
+                return Err(UNMARKED.into());
+            }
+            Ok(tx.query_row(
+                "SELECT COALESCE(data ->> 'input', '') FROM entry WHERE chat = ? AND seq = ?",
+                params![chat, point],
+                |row| text(row, 0),
+            )?)
+        })
+        .await
+    }
+
     /// The notes of the go-backs after which no agent has said anything yet, oldest first. Going back to the message that
     /// carried a note takes the note from the agent again.
     pub async fn untold_notes(&self) -> Result<Vec<String>> {
@@ -374,6 +403,36 @@ impl Chat {
             )?;
             let notes = untold.query_map(params![chat, WENT_BACK_ENTRY], |row| text(row, 0))?;
             Ok(notes.collect::<rusqlite::Result<_>>()?)
+        })
+        .await
+    }
+
+    /// The files that moved with the turns of that go-back.
+    pub async fn moved_files(&self, go_back: i64) -> Result<Option<MovedFiles>> {
+        self.read(move |tx, chat| {
+            require_go_back(tx, chat, go_back)?;
+            let files: String = tx.query_row(
+                "SELECT COALESCE(data -> '$.went_back.files', '') FROM entry WHERE chat = ? AND seq = ?",
+                params![chat, go_back],
+                |row| text(row, 0),
+            )?;
+            match files.is_empty() {
+                true => Ok(None),
+                false => Ok(Some(serde_json::from_str(&files)?)),
+            }
+        })
+        .await
+    }
+
+    /// What the agent is to be told of the files at the go-backs after which no agent has said anything yet.
+    pub async fn untold_files(&self) -> Result<Vec<String>> {
+        self.read(|tx, chat| {
+            let mut untold = tx.prepare_cached(
+                "SELECT data ->> '$.went_back.told_files' FROM entry WHERE chat = ?1 AND aside = 0 AND substr(id, 1, length(?2)) = ?2 AND COALESCE(data ->> '$.went_back.told_files', '') != ''
+                 AND seq > COALESCE((SELECT max(seq) FROM entry WHERE chat = ?1 AND aside = 0 AND kind IN ('assistant', 'reasoning', 'call')), 0) ORDER BY seq",
+            )?;
+            let told = untold.query_map(params![chat, WENT_BACK_ENTRY], |row| text(row, 0))?;
+            Ok(told.collect::<rusqlite::Result<_>>()?)
         })
         .await
     }
@@ -399,13 +458,12 @@ impl Chat {
         .await
     }
 
-    /// Does what the input's go-back asks, once, and gives nothing when it was done before. The harness opens the chat's next
-    /// session from open, or a new one for None.
+    /// Does what the input's go-back asks, once, and gives nothing when it was done before.
     pub async fn turn(
         &self,
         input: &str,
         harness: &str,
-        open: Option<SessionRef>,
+        ready: Ready,
         at: i64,
     ) -> Result<Option<Turned>> {
         let (input, harness) = (input.to_string(), harness.to_string());
@@ -440,7 +498,7 @@ impl Chat {
                 at,
                 head,
             };
-            let turned = turn.run(&input, &asked, open)?;
+            let turned = turn.run(&input, &asked, ready)?;
             Ok((Some(turned), Some(turn.position)))
         };
         self.change(turn).await
@@ -493,8 +551,13 @@ struct Next {
 }
 
 impl Turn<'_> {
-    fn run(&self, input: &Input, asked: &GoBack, open: Option<SessionRef>) -> Result<Turned> {
+    fn run(&self, input: &Input, asked: &GoBack, ready: Ready) -> Result<Turned> {
         let (tx, chat) = (self.tx, self.chat);
+        let Ready {
+            open,
+            files,
+            told_files,
+        } = ready;
         let withdrawn = self.withdraw_before(input)?;
         let turns = user_messages_after(tx, chat, self.go_back)?;
         let (note, note_aside) = self.notes(asked)?;
@@ -524,6 +587,8 @@ impl Turn<'_> {
                     true => self.head.harness.clone(),
                     false => harness::ID::default(),
                 },
+                files,
+                told_files,
             }),
             at: self.at,
             ..Notice::default()

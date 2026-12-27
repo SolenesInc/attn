@@ -6,8 +6,9 @@ use attn_documents::livedoc::Time;
 use attn_foundation::command::HandlerError;
 use attn_links::homegateway::*;
 use attn_protocol::{
-    ApprovalRule, ChatApproveMessage, ChatBringBackMessage, ChatContinueMessage, ChatRowsMessage,
-    ChatStopMessage, ChatStopTarget, ChatWatchMessage, Command,
+    ApprovalRule, ChatApproveMessage, ChatBringBackMessage, ChatContinueMessage, ChatNoteMessage,
+    ChatNoteResult, ChatPointFiles, ChatPointFilesMessage, ChatRowsMessage, ChatStopMessage,
+    ChatStopTarget, ChatWatchMessage, Command,
 };
 use attn_rt::files;
 use attn_rt::golang::parse_rfc3339;
@@ -15,6 +16,7 @@ use attn_rt::receive::Client;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 use crate::home_gateway_asks::image_chunk;
 use crate::prelude::*;
@@ -136,6 +138,61 @@ pub fn register(f: &mut Features) {
                 ..ChatBringBackMessage::new()
             };
             d.home_gateway_answer_chat(conn, session_id, request_id, bring_back)
+                .await
+        },
+    );
+    f.gateway(
+        "chat_note",
+        chat_result_unread,
+        |d, conn, asked| async move {
+            let HomeGatewayChatNote {
+                request_id,
+                session_id,
+                back_to,
+                ..
+            } = asked;
+            let note = ChatNoteMessage {
+                request_id: request_id.clone(),
+                session_id: session_id.clone(),
+                back_to,
+                ..ChatNoteMessage::new()
+            };
+            let written = |request_id, wrote: ChatNoteResult| HomeGatewayChatResult {
+                request_id,
+                note: Some(wrote.note),
+                ..HomeGatewayChatResult::new()
+            };
+            d.home_gateway_tell_chat(conn, session_id, request_id, note, written)
+                .await
+        },
+    );
+    f.gateway(
+        "chat_point_files",
+        chat_result_unread,
+        |d, conn, asked| async move {
+            let HomeGatewayChatPointFiles {
+                request_id,
+                session_id,
+                back_to,
+                ..
+            } = asked;
+            let point = ChatPointFilesMessage {
+                request_id: request_id.clone(),
+                session_id: session_id.clone(),
+                back_to,
+                ..ChatPointFilesMessage::new()
+            };
+            let would = |request_id, files: ChatPointFiles| HomeGatewayChatResult {
+                request_id,
+                files: Some(HomeGatewayPointFiles {
+                    changes: files.changes,
+                    added: files.added,
+                    removed: files.removed,
+                    left_out: files.left_out,
+                }),
+                ..HomeGatewayChatResult::new()
+            };
+            d.home_gateway_tell_chat(conn, session_id, request_id, point, would)
                 .await
         },
     );
@@ -312,14 +369,37 @@ impl Daemon {
     where
         M: Command + Serialize + Send + Sync + 'static,
     {
+        let done = |request_id, _: Nothing| HomeGatewayChatResult {
+            request_id,
+            ..HomeGatewayChatResult::new()
+        };
+        self.home_gateway_tell_chat(conn, session, request_id, asked, done)
+            .await
+    }
+
+    async fn home_gateway_tell_chat<M, R>(
+        self: Arc<Self>,
+        conn: Arc<PhoneConn>,
+        session: String,
+        request_id: String,
+        asked: M,
+        result: fn(String, R) -> HomeGatewayChatResult,
+    ) -> Result<(), String>
+    where
+        M: Command + Serialize + Send + Sync + 'static,
+        R: DeserializeOwned + Send + 'static,
+    {
         let profile = &conn.phone.profile_id;
         if let Err(err) = self.chat_profile_for(profile, &session).await {
             return conn.send(&chat_result(request_id, Err(err))).await;
         }
         let life = self.life.clone();
         life.go("homeGatewayAnswerChat", async move {
-            let answered = self.call::<_, Nothing>(self.life.ctx(), asked).await;
-            let result = chat_result(request_id, answered.map(|_| Vec::new()));
+            let answered = self.call::<_, R>(self.life.ctx(), asked).await;
+            let result = match answered {
+                Ok(answer) => result(request_id, answer),
+                Err(err) => chat_result(request_id, Err(err)),
+            };
             let _ = conn.send(&result).await;
         });
         Ok(())

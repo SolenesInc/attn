@@ -165,6 +165,9 @@ impl Fx<'_> {
         let known = self.h.tail.call(&self.h.chat, &id).await?;
         let is_known = known.is_some();
         if !is_known {
+            if self.answers_beside() {
+                return self.called_beside(kind, update);
+            }
             if kind != UPDATE_TOOL_CALL || !self.h.turn.open {
                 return Ok(());
             }
@@ -206,13 +209,17 @@ impl Fx<'_> {
         asked: RequestPermissionParams,
         at: i64,
     ) -> Result<(), Error> {
+        let call = call_id(&self.h.agent, &asked.tool_call.tool_call_id);
+        let known = self.h.tail.call(&self.h.chat, &call).await?;
+        if known.is_none() && self.answers_beside() {
+            let outcome = pick(&asked.options, [REJECT_ONCE, REJECT_ALWAYS]);
+            return self.reply(id, &RequestPermissionResult { outcome });
+        }
         let request = golang::json(&HeldRequest {
             id: id.clone(),
             options: Some(asked.options).filter(|options| !options.is_empty()),
         })?;
         let request = RawJson::new(request);
-        let call = call_id(&self.h.agent, &asked.tool_call.tool_call_id);
-        let known = self.h.tail.call(&self.h.chat, &call).await?;
         let is_known = known.is_some();
         let mut held = known.unwrap_or_else(|| new_call(at));
         let def = self.h.chat.harness().def();

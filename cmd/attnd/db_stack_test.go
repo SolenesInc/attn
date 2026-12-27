@@ -319,3 +319,26 @@ func TestDBRestoreBringsBackTheChatLogTakenWithTheSnapshotAndKeepsTheOneItReplac
 		t.Errorf("after restoring a snapshot with no chat log, the preserved chat logs are %v, want only the first restore's", preserved)
 	}
 }
+
+func TestADatabaseUpgradeIsToldInTheDaemonsLogAndOnTheStderrOfDBRestore(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t)
+	restoreHomeBeforeAttachmentOwners(t, s.Dir)
+	s.Start()
+	s.AwaitLogged("[store] pre-migration backup written to ")
+	s.AwaitLogged("[store] migrated legacy ")
+	s.Stop()
+
+	old, err := filepath.Glob(filepath.Join(s.Dir, "backups", "attn-premigration-*.db"))
+	if err != nil || len(old) != 1 {
+		t.Fatalf("the upgrade left the backups %v (%v), want one from before it", old, err)
+	}
+	if err := os.MkdirAll(filepath.Join(s.Dir, "conversations"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	restored := s.Attn("db", "restore", old[0])
+	restoredLines(t, restored)
+	if !strings.Contains(restored.Stderr, "[store] pre-migration backup written to ") {
+		t.Errorf("restoring a database of an older attn printed on stderr:\n%s\nwant the line about its backup", restored.Stderr)
+	}
+}

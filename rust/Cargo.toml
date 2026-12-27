@@ -19,84 +19,108 @@ codegen-units = 1
 panic = "unwind"
 strip = "debuginfo"
 
-# What a public release carries on Linux. 2026-12-26, amd64: 118 MB against 167 MB for [profile.release] stripped, and
-# 37.5 against 51.9 MB compressed, for about twice the compile time.
+# What a public release carries on Linux. 2026-12-27, amd64, attnd's crates at "s": 109 MB, 49 compressed, built in 682 s,
+# against 126, 49 and 262 s with thin LTO. While 16 agents wrote at once, "s" with thin LTO took 6% more CPU than opt-level
+# 3. With full LTO, 30 rounds showed no difference beyond that of a daemon against itself.
 [profile.public]
 inherits = "release"
-lto = "thin"
+lto = "fat"
 incremental = false
 strip = "symbols"
 
-# 2026-12-27, amd64: 163 MB and 67 compressed, against 116 and 46 while attnd was one crate. Each crate compiles the generic code
-# of others for itself.
+# rustc shares generic code between crates at "s" and not at 3. 2026-12-27, amd64, thin LTO: 126 MB at "s", 165 at 3, and
+# 116 at 3 while attnd was one crate.
 [profile.public.package.attnd]
+opt-level = "s"
 codegen-units = 1
 strip = "symbols"
 
 [profile.public.package.attnd-state]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-base]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-api]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-agents]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-asks]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-commands]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-conversations]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-crew]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-daemon]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-delegation]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-desktops-files]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-documents]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-garden]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-home]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-machines]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-modules]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-monitor]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-phones]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-plugins]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-repositories]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-sessions]
+opt-level = "s"
 codegen-units = 1
 
 [profile.public.package.attnd-terminals]
+opt-level = "s"
 codegen-units = 1
 
 [profile.dev]

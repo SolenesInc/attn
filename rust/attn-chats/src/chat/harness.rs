@@ -13,7 +13,9 @@ use attn_harness::harness::{
 use attn_harness::timeline::{self, Harnesses, Query};
 use attn_harness::{Error, RawJson, cause};
 use attn_machine::courier;
-use attn_protocol::{ChatFrom, ChatPermission, ChatStopTarget, TranscriptActivityResult};
+use attn_protocol::{
+    ChatFrom, ChatPermission, ChatPointFiles, ChatStopTarget, TranscriptActivityResult,
+};
 use attn_ptyhost::harnesshost::Hosts;
 use attn_rt::CancelCtx;
 use attn_rt::golang::json;
@@ -170,6 +172,11 @@ impl Harness {
     async fn read_go_back(&self) {
         let on = setting::parse_bool(&self.host().setting(&CHAT_GO_BACK_ENABLED).await);
         *self.0.go_back_on.lock() = on;
+    }
+
+    pub(super) async fn going_back_is_on(&self) -> bool {
+        self.read_go_back().await;
+        self.goes_back(self.id()).is_some()
     }
 
     /// How a chat goes back while that harness runs it.
@@ -355,6 +362,7 @@ impl Harness {
         let chat = self.chat(session).await?;
         let sessions = self.host().sessions();
         sessions.restore_run(session, chat.epoch()).await;
+        chat.mark_bots_own().await?;
         chat.recover(ctx).await?;
         chat.claim(ctx).await?;
         chat.go_on(ctx).await?;
@@ -384,17 +392,11 @@ impl Harness {
                 modes: modes.map(str::to_string).collect(),
             })
         };
-        let of = chat.clone();
-        let shows = move || -> attn_rt::BoxFuture<String> {
-            let chat = of.clone();
-            Box::pin(async move { chat.shows().await })
-        };
         let h = self.clone();
         let goes_back = move |id: &str| h.goes_back(id);
         let harnesses = Harnesses {
             compact_threshold: Some(Arc::new(compact_threshold)),
             permission: Some(Arc::new(permission)),
-            shows: Some(Arc::new(shows)),
             goes_back: Some(Arc::new(goes_back)),
         };
         Ok(timeline::source(chat.log.clone(), session, harnesses))
@@ -448,6 +450,7 @@ impl Harness {
         if self.def().goes_back.is_none() {
             return Err(self.cannot_go_back());
         }
+        chat.require_files_return(ctx, go_back).await?;
         let asked = chatlog::GoBack {
             to: go_back,
             swap: true,
@@ -461,6 +464,32 @@ impl Harness {
             ..chatlog::Input::default()
         };
         chat.keep_go_back(ctx, input).await
+    }
+
+    pub async fn point_files(
+        &self,
+        ctx: &CancelCtx,
+        session: &str,
+        point: i64,
+    ) -> Result<ChatPointFiles, Error> {
+        let chat = self.held_chat(session).await?;
+        self.require_way_back(&chat, point).await?;
+        let preview = chat.preview_files(ctx, point).await?;
+        let files = preview.restored;
+        Ok(ChatPointFiles {
+            changes: files.changed.len() as i64,
+            added: preview.added,
+            removed: preview.removed,
+            left_out: (files.left_out.len() + files.kept.len()) as i64,
+        })
+    }
+
+    async fn require_way_back(&self, chat: &Chat, point: i64) -> Result<(), Error> {
+        let is_marked = matches!(chat.log.mark_before(point).await, Ok(Some(_)));
+        match self.def().goes_back.is_some() || is_marked {
+            true => Ok(()),
+            false => Err(self.cannot_go_back()),
+        }
     }
 
     fn cannot_go_back(&self) -> Error {
@@ -642,15 +671,20 @@ impl ChatConversation {
 
     async fn go_back(&self, ctx: &CancelCtx, to: BackTo, input: Input) -> Result<Custody, Error> {
         let chat = self.h.held_chat(&self.session).await?;
-        let is_marked = matches!(chat.log.mark_before(to.entry).await, Ok(Some(_)));
-        if self.h.def().goes_back.is_none() && !is_marked {
-            return Ok(rejected(&self.h.cannot_go_back()));
+        if let Err(err) = self.h.require_way_back(&chat, to.entry).await {
+            return Ok(rejected(&err));
+        }
+        if to.restore_files
+            && let Err(err) = chat.preview_files(ctx, to.entry).await
+        {
+            return Ok(rejected(&err));
         }
         chat.clear_start_refusal();
         let asked = chatlog::GoBack {
             to: to.entry,
             request_id: to.request_id,
             note: to.note,
+            files: to.restore_files,
             ..chatlog::GoBack::default()
         };
         let input = chatlog::Input {

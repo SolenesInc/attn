@@ -13,10 +13,10 @@ import {
   clockTime,
   dayName,
   endedWithout,
-  groupSaid,
   heldBack,
   took,
   waitingFor,
+  workDone,
   workedFor,
   type Agent,
 } from 'attn-phone-core/chat/words'
@@ -30,8 +30,16 @@ import { AppMessage, type HeldRule, type OpenSession } from '../model'
 import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
 import { Elapsed } from './Clocks'
-import { GoBackButton, LeavingCard, SetAside, WentBackRow, goBackCardHeight } from './GoBack'
-import { Icon, Spinner, StateMark, turning, type ChatIcon } from './Marks'
+import {
+  GoBackButton,
+  LeavingCard,
+  SetAside,
+  WentBackRow,
+  goBackCardHeight,
+  type Summarizing,
+  type TakingFiles,
+} from './GoBack'
+import { Fade, Icon, Spinner, StateMark, turning, type ChatIcon } from './Marks'
 import { SaidWithChips, SentPictures, sentSize, type PictureStates } from './Pictures'
 
 export type Revoke = { readonly status: 'sending' } | { readonly status: 'failed'; readonly message: string }
@@ -54,6 +62,8 @@ export type Shown = {
   readonly revokes: Readonly<Record<string, Revoke>>
   readonly chooses: boolean
   readonly bringsBack: boolean
+  readonly summarizing: Summarizing
+  readonly takingFiles: TakingFiles
   readonly readsAside: boolean
 }
 
@@ -61,13 +71,15 @@ export const fullKey = (rowId: string) => `full/${rowId}`
 
 const parsedRows = new WeakMap<ChatRow, Parsed>()
 
-const parsedRow = (row: ChatRow & { readonly text: string }): Parsed => {
+const parsedText = (row: ChatRow, text: string): Parsed => {
   const known = parsedRows.get(row)
   if (known) return known
-  const parsed = parseMarkdown(row.text)
+  const parsed = parseMarkdown(text)
   parsedRows.set(row, parsed)
   return parsed
 }
+
+const parsedRow = (row: ChatRow & { readonly text: string }): Parsed => parsedText(row, row.text)
 
 const answerHeadings = [
   { fontSize: 20, lineHeight: 26 },
@@ -125,21 +137,6 @@ const Time = (h: H, palette: ChatPalette, at: number | undefined) =>
 const foldedMessage = 176
 const messageLine = 23
 const foldedText = messageLine * (Math.floor(foldedMessage / messageLine) + 2)
-const fadeHeight = 28
-const fadeStrips = 14
-
-const Fade = (h: H, color: string) =>
-  h.view
-    .prop('pointerEvents', 'none')
-    .style({ position: 'absolute', left: 0, right: 0, bottom: 0, height: fadeHeight })
-    .children(
-      ...Array.from({ length: fadeStrips }, (_, strip) =>
-        h.view
-          .key(String(strip))
-          .style({ flex: 1, backgroundColor: color, opacity: (strip + 1) / fadeStrips }),
-      ),
-    )
-
 export const longMessage = 352
 // At most 52 characters fit a line on a 402 pt phone, so a guess from 60 stays below the real height.
 const charactersPerLine = 60
@@ -305,7 +302,7 @@ const Group = (h: H, palette: ChatPalette, item: Extract<ChatItem, { readonly ki
     .children(
       h.text
         .style({ flexShrink: 1, fontSize: 14, color: palette.muted, ...numbers })
-        .children(groupSaid(item.works, item.ms)),
+        .children(workDone(item.works)),
       Chevron(h, palette, item.open),
     )
 
@@ -661,7 +658,17 @@ export const ItemView = (
 ): any => {
   const inner = ItemInner(h, shown, item, next, previous)
   return item.aside
-    ? SetAside(h, shown.palette, { turn: item.kind === 'turnEnd', all: next?.aside !== true }, inner)
+    ? SetAside(
+        h,
+        shown.palette,
+        {
+          first: previous?.aside !== true,
+          turn: item.kind === 'turnEnd',
+          all: next?.aside !== true,
+          card: next?.aside !== true && next?.kind !== 'wentBack',
+        },
+        inner,
+      )
     : inner
 }
 
@@ -778,9 +785,32 @@ const ItemInner = (
         open: item.open,
         reads: shown.readsAside,
         swaps: shown.bringsBack && item.row.brings_back && !item.aside,
+        aside: item.aside === true,
+        summary:
+          item.row.note === undefined
+            ? undefined
+            : {
+                agent: item.sameAgent ? shown.agent.name : undefined,
+                words: ParsedMarkdown(
+                  h,
+                  contextOf(shown, item.row.id, 'work'),
+                  parsedText(item.row, item.row.note),
+                ),
+                long: shown.long.has(item.row.id),
+                whole: shown.opened.has(fullKey(item.row.id)),
+                fold: fullKey(item.row.id),
+              },
       })
     case 'leaving':
-      return LeavingCard(h, palette, shown.open, item.leaving)
+      return LeavingCard(
+        h,
+        palette,
+        shown.open,
+        shown.agent.name,
+        item.leaving,
+        shown.summarizing,
+        shown.takingFiles,
+      )
   }
 }
 

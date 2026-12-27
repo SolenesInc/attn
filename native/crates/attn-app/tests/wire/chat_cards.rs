@@ -2,16 +2,15 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     Bot, BotVersionsMessage, BotsUpdatedMessage, GardenSeedsUpdatedMessage, InitialStateMessage,
-    ModuleDataChange, ModuleDataChangedEvent, ModuleLocalData, ModuleRemovedEvent, ModuleScreen,
-    ModuleSourceEvent,
+    ModuleDataChange, ModuleDataChangedEvent, ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent,
 };
-use attn_testkit::{Daemon, Node, Target, World};
+use attn_testkit::{Answer, Daemon, Node, Target, World};
 use rune::Key;
 use serde_json::{Value, json};
 
 use super::bots::with_bots;
 use super::chat_tile::{
-    COMPOSER, chat_session, emit, focused, idle, press, shown, start_with, timeline,
+    COMPOSER, SESSION, chat_session, emit, focused, idle, press, shown, start_with, timeline,
 };
 use super::garden::seed;
 use super::module_kept_data::every_module;
@@ -278,17 +277,13 @@ fn a_card_whose_screen_is_not_a_chat_screen_or_whose_modules_are_off_shows_its_t
 
 const KEPT: &str = r#"
 local ui = require("@rune/ui")
-local store = require("@attn/store")
 local pressed = 0
 return {
 	render = function()
-		local read = store.read
 		return ui.col({}, {
-			ui.text(`pressed {pressed} window {read.value("window") or "-"} machine {read.value("machine") or "-"}`, { key = "pinned.seed" }),
+			ui.text(`pressed {pressed}`, { key = "pinned.seed" }),
 			ui.button({ key = "pinned.press", label = "Press", onPress = function()
 				pressed += 1
-				store.put("window", "seen")
-				store.put("machine", "kept")
 			end }),
 		})
 	end,
@@ -296,15 +291,9 @@ return {
 "#;
 
 #[test]
-fn a_card_keeps_its_window_and_machine_data_and_its_screen_across_a_reconnect() {
+fn a_card_keeps_its_screen_across_a_reconnect() {
     let mut keeping = notes();
     keeping.files = BTreeMap::from([("pinned.luau".to_owned(), KEPT.to_owned())]);
-    keeping.local_data = ["machine", "window"]
-        .map(|place| ModuleLocalData {
-            name: place.into(),
-            r#in: place.into(),
-        })
-        .into();
     let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
     world.open_desktop();
     world.daemon.emit(every_module(vec![keeping.clone()]));
@@ -312,18 +301,15 @@ fn a_card_keeps_its_window_and_machine_data_and_its_screen_across_a_reconnect() 
     emit(&mut world, 1, true, timeline(rows(), idle()));
     world.settle_until("the card draws its screen", |world| drawn(world).is_some());
     world.gesture(|app| app.click(Target::key("pinned.press")));
-    world.settle_until("the card reads what its press kept", |world| {
-        drawn(world).as_deref() == Some("pressed 1 window seen machine kept")
+    world.settle_until("the card draws again after the press", |world| {
+        drawn(world).as_deref() == Some("pressed 1")
     });
 
     world.reconnect();
     world.daemon.emit(every_module(vec![keeping]));
     seed_arrives(&mut world);
     world.settle();
-    assert_eq!(
-        drawn(&world).as_deref(),
-        Some("pressed 1 window seen machine kept")
-    );
+    assert_eq!(drawn(&world).as_deref(), Some("pressed 1"));
 }
 
 const SAID: &str = r#"
@@ -436,4 +422,31 @@ fn a_card_s_script_runs_while_the_card_is_in_view_and_stops_once_the_chat_scroll
         reports(world) == [true, false]
     });
     assert_eq!(drawn(&world), None);
+}
+
+#[test]
+fn a_card_among_the_turns_that_a_go_back_set_aside_opens_inside_the_card_of_the_go_back() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_rows", [Answer::Rows(json!({"rows": rows()}))]);
+    let mut world = start_with(daemon, chat_session(None), with_modules);
+    world.open_desktop();
+    world.daemon.emit(notes());
+    seed_arrives(&mut world);
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    world.settle_until("the card draws its screen", |world| drawn(world).is_some());
+    let [stood, ..] = world.rect(&format!("tile.{SESSION}/card/k1.render"));
+
+    let went_back = json!([
+        {"_tag": "went_back", "id": "g5", "entry": 5, "turns": 1, "brings_back": true},
+        {"_tag": "user", "id": "u6", "entry": 6, "text": "Pin them again"},
+    ]);
+    emit(&mut world, 2, true, timeline(went_back, idle()));
+    assert_eq!(drawn(&world), None);
+    world.gesture(|app| app.click(Target::key("tile.c.chat.aside.g5")));
+    world.settle_until("Read shows the card", |world| drawn(world).is_some());
+    let [stands, ..] = world.rect(&format!("tile.{SESSION}/card/k1.render"));
+    assert!(
+        stands > stood,
+        "it stands in from the go-back's edge: {stood} and then {stands}"
+    );
 }

@@ -33,7 +33,7 @@ type toolDefinition struct {
 	Receipt     []string       `json:"receipt,omitempty"`
 	Picture     string         `json:"picture,omitempty"`
 
-	OnlyWith map[string]string `json:"onlyWith,omitempty"`
+	BotsOnly bool `json:"botsOnly,omitempty"`
 }
 
 type scriptTool struct {
@@ -65,7 +65,7 @@ func writeTools(c *catalog.Catalog, goRoot string) error {
 			Setting:     c.Setting(cmd),
 			Receipt:     cmd.Receipt,
 			Picture:     cmd.Picture,
-			OnlyWith:    cmd.OnlyWith,
+			BotsOnly:    cmd.BotsOnly,
 		}
 		if len(tool.InputSchema["properties"].(map[string]any)) > 0 {
 			tool.Args = argsForm(tool.InputSchema)

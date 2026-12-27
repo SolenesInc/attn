@@ -929,6 +929,20 @@ type HomeGatewayChatDrafts struct {
 	Event string `json:"event"`
 }
 
+type HomeGatewayChatNote struct {
+	// BackTo corresponds to the JSON schema field "back_to".
+	BackTo int `json:"back_to"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
 type HomeGatewayChatPicture struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -977,12 +991,32 @@ type HomeGatewayChatPictureError struct {
 	RequestID string `json:"request_id"`
 }
 
+type HomeGatewayChatPointFiles struct {
+	// BackTo corresponds to the JSON schema field "back_to".
+	BackTo int `json:"back_to"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
 type HomeGatewayChatResult struct {
 	// Error corresponds to the JSON schema field "error".
 	Error *string `json:"error,omitempty,omitzero"`
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files *HomeGatewayPointFiles `json:"files,omitempty,omitzero"`
+
+	// Note corresponds to the JSON schema field "note".
+	Note *string `json:"note,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -1504,6 +1538,20 @@ type HomeGatewayPlotProgress struct {
 
 	// Withered corresponds to the JSON schema field "withered".
 	Withered int `json:"withered"`
+}
+
+type HomeGatewayPointFiles struct {
+	// Added corresponds to the JSON schema field "added".
+	Added int `json:"added"`
+
+	// Changes corresponds to the JSON schema field "changes".
+	Changes int `json:"changes"`
+
+	// LeftOut corresponds to the JSON schema field "left_out".
+	LeftOut int `json:"left_out"`
+
+	// Removed corresponds to the JSON schema field "removed".
+	Removed int `json:"removed"`
 }
 
 type HomeGatewayPong struct {
@@ -2380,11 +2428,17 @@ type SubmitPrompt struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// Note corresponds to the JSON schema field "note".
+	Note *string `json:"note,omitempty,omitzero"`
+
 	// Pictures corresponds to the JSON schema field "pictures".
 	Pictures []string `json:"pictures,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// RestoreFiles corresponds to the JSON schema field "restore_files".
+	RestoreFiles *bool `json:"restore_files,omitempty,omitzero"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID string `json:"session_id"`

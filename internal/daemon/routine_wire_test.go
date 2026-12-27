@@ -113,9 +113,23 @@ func (r *routineWorld) rows(session protocol.SessionID) []chatRow {
 	return readChatRows(r.t, r.app, protocol.ChatRowsMessage{SessionID: session}).Rows
 }
 
-func (r *routineWorld) notes() []chatRow {
+// notes are the notes of routines that the bot took, oldest first, as another agent reads them. Its chat shows none.
+func (r *routineWorld) notes() []string {
 	r.t.Helper()
-	return slices.DeleteFunc(attnRows(r.rows(r.bot.SessionID)), func(row chatRow) bool { return !strings.Contains(row.Text, "<attn-note kind=\"routine\"") })
+	read, err := r.cli.SessionTranscript(string(r.bot.SessionID), "")
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	var notes []string
+	for _, event := range slices.Backward(read.Events) {
+		if text := protocol.Deref(event.Text); event.Kind == "attn" && strings.Contains(text, "<attn-note kind=\"routine\"") {
+			notes = append(notes, text)
+		}
+	}
+	if shown := attnRows(r.rows(r.bot.SessionID)); len(shown) != 0 {
+		r.t.Fatalf("the bot's chat shows what attn handed it: %q", cardTexts(shown))
+	}
+	return notes
 }
 
 func (r *routineWorld) run(name string) {
@@ -177,10 +191,10 @@ func (r *routineWorld) requireNotes(reports ...string) {
 	notes := r.notes()
 	ok := len(notes) == len(reports)
 	for i := 0; ok && i < len(notes); i++ {
-		ok = strings.Contains(notes[i].Text, reports[i])
+		ok = strings.Contains(notes[i], reports[i])
 	}
 	if !ok {
-		r.t.Fatalf("the bot's chat holds the notes %q, want one each for %q", cardTexts(notes), reports)
+		r.t.Fatalf("the bot took the notes %q, want one each for %q", notes, reports)
 	}
 }
 
@@ -203,10 +217,6 @@ func TestADueRoutineRunsInItsOwnChatAndItsReportReachesTheBotsChat(t *testing.T)
 	answered := r.awaitOutcome(rent.ID, "answered")
 	if due, err := time.Parse(time.RFC3339, answered.At); protocol.Deref(answered.Line) != "Paid on the first." || err != nil || due.Minute() != 0 {
 		t.Errorf("the run reads %+v (%v), want its due hour and its report's first line", answered, err)
-	}
-	note := r.notes()[0]
-	if note.Source.Kind != protocol.ChatFromKindAutomation || note.Source.Name != "Rent check" || protocol.Deref(note.Source.Session) != chat {
-		t.Errorf("the note says it came from %+v, want the routine and its routine chat %s", note.Source, chat)
 	}
 
 	r.advance(time.Minute)

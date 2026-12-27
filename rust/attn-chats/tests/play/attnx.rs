@@ -453,12 +453,12 @@ pub async fn play(stage: &mut Stage, seed: u64, has_storm: bool) {
             }
             let lives = reads.iter().all(|line| attnx.hears(line));
             let opened = attnx.out.iter().any(|line| line["type"] == "opened");
-            let failures = (stage.restarts, stage.dies_at);
+            let restarts = stage.restarts;
             if opening && opened {
-                (stage.restarts, stage.dies_at) = (false, None);
+                (stage.restarts, stage.is_spared) = (false, true);
             }
             attnx.flush(stage, lives, &mut storm).await;
-            (stage.restarts, stage.dies_at) = failures;
+            (stage.restarts, stage.is_spared) = (restarts, false);
             opening = opened;
         }
         match dice.below(9) {

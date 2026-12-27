@@ -375,7 +375,7 @@ mod tests {
 }
 `
 
-func TestACargoTestThatFailedOnMainRunsByNameUntilItClears(t *testing.T) {
+func TestACratesTestThatFailedOnMainRunsOnlyWithItsCrate(t *testing.T) {
 	t.Setenv("CARGO_TERM_COLOR", "always")
 	repo := newCheckout(t)
 	start := time.Now().Add(-time.Hour).Truncate(time.Second)
@@ -425,16 +425,15 @@ func TestACargoTestThatFailedOnMainRunsByNameUntilItClears(t *testing.T) {
 	if rust := choiceOf(t, selection, "cargo rust"); !rust.Baseline || rust.Status != testhistory.Selected || rust.Command != "(cd rust && cargo test --workspace)" {
 		t.Fatalf("a change under rust/attnd runs the whole rust/ workspace from rust/: %+v", rust)
 	}
-	daemon := choiceOf(t, selection, "cargo attnd --lib")
-	if daemon.Status != testhistory.Selected || daemon.Standing == nil || daemon.Standing.PassesSince != 1 {
-		t.Fatalf("a daemon test that failed on main and passed once since runs until it clears: %+v %+v", daemon, daemon.Standing)
-	}
-	if daemon.Command != "(cd rust && cargo test -p attnd --lib)" {
-		t.Fatalf("rerun command %q", daemon.Command)
-	}
 	for _, choice := range selection.Choices {
-		if strings.HasPrefix(choice.Unit, "cargo good ") {
-			t.Fatalf("a landing names the app crates it changes, so no app test is a candidate of its own: %+v", choice)
+		if !choice.Baseline {
+			t.Fatalf("the gate names the crates a landing changes, so no crate's test is a candidate of its own: %+v", choice)
+		}
+	}
+	explained, _ := repo.history("explain", "--test", "cargo attnd --lib")
+	for _, want := range []string{"main runs every crate's tests after a landing", "rerun: (cd rust && cargo test -p attnd --lib)"} {
+		if !strings.Contains(explained, want) {
+			t.Fatalf("explain lacks %q:\n%s", want, explained)
 		}
 	}
 }

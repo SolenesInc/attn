@@ -23,6 +23,7 @@ pub async fn read_rows(chat: &Chat, query: Query) -> Result<Page, Error> {
     }
     let (mut over, mut hides, mut tail) = run_at(chat, query.to).await?;
     over |= chat.set_aside();
+    let bots_own = tail.bots_own;
     let goes_back = query.goes_back;
     if query.from != 0 {
         let entries = span(chat, query.from, query.to).await?;
@@ -33,6 +34,7 @@ pub async fn read_rows(chat: &Chat, query: Query) -> Result<Page, Error> {
             over,
             live: false,
             run: run_before(chat, query.from).await?,
+            bots_own,
             hides,
             tail,
             work: query.work,
@@ -51,6 +53,7 @@ pub async fn read_rows(chat: &Chat, query: Query) -> Result<Page, Error> {
         run.reverse();
         let options = Options {
             over,
+            bots_own,
             hides,
             tail: std::mem::take(&mut tail),
             goes_back: goes_back.clone(),

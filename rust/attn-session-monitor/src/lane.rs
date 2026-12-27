@@ -93,6 +93,8 @@ pub struct Delivery {
     pub after_turn: bool,
     /// The entry of the user's message that the text replaces, once the chat went back to before it.
     pub back_to: Option<i64>,
+    /// The files go back too then.
+    pub restore_files: bool,
     pub send_anyway: bool,
     /// What the agent is told about the turns that leave then.
     pub note: String,
@@ -211,6 +213,7 @@ impl Delivery {
                 entry,
                 request_id: self.id.key().into(),
                 note: self.note.clone(),
+                restore_files: self.restore_files,
             }),
             send_anyway: self.send_anyway,
             pending_approval,

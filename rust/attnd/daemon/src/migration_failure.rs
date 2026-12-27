@@ -33,7 +33,7 @@ fn open_upgraded(
     database: &Path,
     logf: Logf,
 ) -> Result<(Store, String, SchemaUpgrade), OpenFailure> {
-    let opened = open_upgraded_store(fs, database)?;
+    let opened = open_upgraded_store(fs, database, &*logf)?;
     let upgrade = opened.upgrade;
     let over = || {
         let own = machine_db::read_identity(&opened.machine)?
@@ -44,11 +44,12 @@ fn open_upgraded(
             machine: opened.machine,
             mirror: opened.mirror,
         };
+        let mirror_logf = logf.clone();
         let options = Options {
             clock: clock::process(),
             logf,
-            open_mirror: Box::new(|fs, path| {
-                mirror_db::open(fs, path).map_err(|err| err.to_string())
+            open_mirror: Box::new(move |fs, path| {
+                mirror_db::open(fs, path, &*mirror_logf).map_err(|err| err.to_string())
             }),
         };
         let store = Store::over(databases, options).map_err(|err| Error::new(err.to_string()))?;

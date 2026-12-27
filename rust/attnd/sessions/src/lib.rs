@@ -55,7 +55,6 @@ use std::sync::Arc;
 use attn_harness::harness::Host;
 
 use crate::prelude::*;
-use attnd_api::agents::chat_agents::chats;
 use attnd_api::plugins::host::DaemonPlugins;
 use attnd_api::sessions::app_server_host::{AdapterHost, HostParts};
 use attnd_macros::methods;
@@ -75,7 +74,7 @@ impl Sessions {
             lifecycles: Arc::default(),
             harnesses: Harnesses::new(
                 &of,
-                &chats(&host.daemon),
+                &harnesses::chats(&host.daemon),
                 Arc::new(DaemonPlugins(host.daemon.clone())),
             ),
             registered: host.registered.clone(),

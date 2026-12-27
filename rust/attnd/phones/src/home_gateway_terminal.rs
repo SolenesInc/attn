@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_foundation::protocol::{encode_pty_output_frame, pty_output_frame_header_bytes};
-use attn_harness::harness::Kind;
+use attn_harness::harness::{CHOOSE_MODEL, Kind, NOT_SENT};
 use attn_links::homegateway::*;
 use attn_network::cloudlink::MAX_MESSAGE_BYTES;
 use attn_protocol::{
@@ -307,17 +307,19 @@ impl Daemon {
                 pictures: Some(asked.pictures.clone()).filter(|pictures| !pictures.is_empty()),
                 after_turn: asked.after_turn,
                 back_to: asked.back_to,
+                note: asked.note.clone(),
+                restore_files: asked.restore_files,
                 ..ChatSendMessage::new()
             };
             let ctx = CancelCtx::background();
             let sent = self.send_to_chat(&ctx, &conn.phone.profile_id, &sent).await;
             return sent.map_err(|err| {
                 let why = err.to_string();
-                if why == attn_chats::chat::CHOOSE_MODEL {
+                if why == CHOOSE_MODEL {
                     return "Choose a model for this chat on your computer. Your words stay here."
                         .into();
                 }
-                if why.ends_with(attn_chats::chat::NOT_SENT) {
+                if why.ends_with(NOT_SENT) {
                     return format!(
                         "{why} To answer with another model, open this chat on your computer."
                     );

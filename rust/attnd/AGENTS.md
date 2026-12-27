@@ -13,8 +13,8 @@ features use.
 | `api` | What each feature offers to the others, in `src/interfaces/`, and the shared code that calls it |
 | every other folder | One feature |
 
-`scripts/check-attnd-crates` refuses a feature that declares another one, and a
-shared crate over its size.
+`scripts/check-attnd-crates` refuses a feature that declares another one, a
+shared crate over its size, and a shared crate that declares `attn-chats`.
 
 ## Calling another feature
 

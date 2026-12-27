@@ -236,8 +236,8 @@ fn pin_conversation_archives(fs: &Fs, database: &str) -> Result<(), String> {
         found => found.map_err(|err| err.to_string())?,
     };
     block_on(async {
-        let opened =
-            open_upgraded_store(fs, Path::new(database)).map_err(|err| err.error.to_string())?;
+        let opened = open_upgraded_store(fs, Path::new(database), &stamp_to_stderr)
+            .map_err(|err| err.error.to_string())?;
         let store = store_over(database, opened)?;
         let pinned = pin_kept_conversations(fs, &store, &archives).await;
         let closed = store.close().await.map_err(|err| err.to_string());
@@ -282,6 +282,10 @@ async fn pin_kept_conversations(fs: &Fs, store: &Store, archives: &str) -> Resul
     Ok(())
 }
 
+pub(super) fn stamp_to_stderr(line: String) {
+    errprintln!("{} {line}", golang::log_stamp(clock::process().wall()));
+}
+
 /// The store over databases that are open. It wants a runtime.
 pub(super) fn store_over(database: &str, opened: OpenStore) -> Result<Store, String> {
     let databases = Opened {
@@ -292,10 +296,10 @@ pub(super) fn store_over(database: &str, opened: OpenStore) -> Result<Store, Str
     };
     let options = Options {
         clock: clock::process(),
-        logf: Arc::new(|line| {
-            errprintln!("{} {line}", golang::log_stamp(clock::process().wall()));
+        logf: Arc::new(stamp_to_stderr),
+        open_mirror: Box::new(|fs, path| {
+            mirror_db::open(fs, path, &stamp_to_stderr).map_err(|err| err.to_string())
         }),
-        open_mirror: Box::new(|fs, path| mirror_db::open(fs, path).map_err(|err| err.to_string())),
     };
     Store::over(databases, options).map_err(|err| err.to_string())
 }

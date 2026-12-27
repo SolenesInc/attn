@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use attn_foundation::setting;
 use attn_machine::courier::{self, Load};
 use attn_protocol::{
     ChatBackgroundTask, ChatModelSelection, ChatPermission, ChatQueuedInput, ChatSlashCommand,
@@ -20,7 +19,7 @@ use super::{
 use crate::Error;
 use crate::chatlog::{
     self, Applied, BackgroundTask, Chat, CompactTrigger, Data, Desired, End, Entry, Input, Notice,
-    NoticeEvent, Outcome, Read, SlashCommands, Texts, Usage,
+    NoticeEvent, Outcome, Read, SlashCommands, Usage,
 };
 use crate::harness::TurnUse;
 
@@ -36,15 +35,11 @@ pub type Permission = Arc<dyn Fn(&str, &str) -> Option<ChatPermission> + Send + 
 /// Gives how a chat goes back while that harness runs it, and nothing when it cannot.
 pub type GoesBackOf = Arc<dyn Fn(&str) -> Option<GoesBack> + Send + Sync>;
 
-/// Gives bot_chat_shows in a bot's own chat, and nothing in every other chat.
-pub type Shows = Arc<dyn Fn() -> attn_rt::BoxFuture<String> + Send + Sync>;
-
 /// Answers what the timeline shows of a harness and its log does not hold.
 #[derive(Clone, Default)]
 pub struct Harnesses {
     pub compact_threshold: Option<CompactThreshold>,
     pub permission: Option<Permission>,
-    pub shows: Option<Shows>,
     pub goes_back: Option<GoesBackOf>,
 }
 
@@ -131,7 +126,6 @@ struct View {
     desired: Desired,
     applied: Applied,
     applied_agent_runs: bool,
-    shows_at_open: String,
     background: Vec<BackgroundTask>,
     commands_harness: String,
     commands: Arc<[ChatSlashCommand]>,
@@ -158,9 +152,6 @@ impl View {
             background: newest.background,
             ..View::default()
         };
-        if let Some(shows) = &view.harnesses.shows {
-            view.shows_at_open = shows().await;
-        }
         if view.turned_at != 0 {
             for entry in chat.every_end().await?.entries {
                 view.count(&entry);
@@ -384,8 +375,8 @@ impl View {
         let options = Options {
             live: true,
             run: self.window_run.clone(),
+            bots_own: self.desired.bot,
             hides: Hiding::of(&self.run.speech),
-            tail: Texts::of(&self.applied.shows),
             goes_back: self.goes_back(),
             ..Options::default()
         };
@@ -398,24 +389,13 @@ impl View {
         })
     }
 
-    /// The value the chat's agent runs with, or will start with. A log that an older attn wrote holds neither: its agent ran
-    /// as all.
-    fn shows(&self) -> Option<String> {
-        let shows = or(&self.desired.shows, &self.shows_at_open);
-        let shows = match !shows.is_empty() && self.applied_agent_runs {
-            true => or(&self.applied.shows, setting::BOT_CHAT_SHOWS_ALL),
-            false => shows,
-        };
-        optional(shows)
-    }
-
     fn state(&self, inputs: Vec<Input>) -> ChatState {
         let working = self.run.entry != 0;
         let mut state = ChatState {
             status: "idle".into(),
             tokens: nonzero(self.tokens.values().sum()),
             model: current_model(&self.desired, &self.applied),
-            shows: self.shows(),
+            bot: truthy(self.desired.bot),
             contextWindow: nonzero(self.size),
             compactThreshold: nonzero(self.compacts_at),
             ..ChatState::default()
@@ -457,7 +437,8 @@ impl View {
             steer: working && input.turn == TurnUse::Steer,
         });
         state.inbox = some(queued.collect());
-        let tasks = self.background.iter().map(|task| ChatBackgroundTask {
+        let seen = self.background.iter().filter(|_| !self.desired.bot);
+        let tasks = seen.map(|task| ChatBackgroundTask {
             id: task.id.clone(),
             kind: task.kind.to_string(),
             description: optional(&task.description),
@@ -466,10 +447,6 @@ impl View {
         state.background = some(tasks.collect());
         state
     }
-}
-
-fn or<'a>(text: &'a str, other: &'a str) -> &'a str {
-    if text.is_empty() { other } else { text }
 }
 
 fn some<T>(list: Vec<T>) -> Option<Vec<T>> {

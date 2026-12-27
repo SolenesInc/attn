@@ -4,14 +4,15 @@ use std::rc::Rc;
 use attn_client::{Chat, Row, RowKind};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    DECK_CARDS, DeckCard, TURN_ROOM, chat_deck_row, chat_mini_deck, chat_notice, chat_turn_deck,
-    chat_went_back,
+    DECK_CARDS, TURN_ROOM, chat_card_notice, chat_deck, chat_deck_controls, chat_deck_head,
+    chat_leaving_card,
 };
-use attn_ui::system::{IconSize, icon_button};
+use attn_ui::system::{Button, IconSize, Look, Size, icon_button};
 use attn_ui::{glyph, icon};
 use rune::{El, TextEdit, Tx};
 use serde_json::Value;
 
+use super::point_files::{self, Files};
 use super::summary::{self, Summary};
 use super::talk::{self, Message, Talk, composer_key, give_back, talk_of};
 use super::{Item, Tile, Tiles};
@@ -28,12 +29,14 @@ pub(super) struct Point {
     conversation: String,
     pictures: Vec<String>,
     summary: bool,
+    brings_back: bool,
 }
 
 impl Point {
     fn of(chat: &Chat, row: &Row) -> Option<Point> {
-        brings_back(row)?;
+        let brings_back = brings_back(row)?;
         Some(Point {
+            brings_back,
             row: row.id().to_owned(),
             entry: row.value().get("entry")?.as_i64()?,
             conversation: chat.conversation()?.to_owned(),
@@ -46,6 +49,11 @@ impl Point {
 
     pub(super) fn offers_summary(&self) -> bool {
         self.summary
+    }
+
+    /// Whether what leaves can come back.
+    pub(super) fn brings_back(&self) -> bool {
+        self.brings_back
     }
 
     pub(super) fn entry(&self) -> i64 {
@@ -71,18 +79,26 @@ pub(super) struct Staged {
     /// The draft that was there, which comes back.
     before: TextEdit,
     pub(super) summary: Option<Summary>,
+    pub(super) files: Option<Files>,
+    /// The person chose that the files go back too.
+    pub(super) takes_files: bool,
 }
 
 impl Staged {
+    pub(super) fn returns_files(&self) -> bool {
+        self.takes_files && !self.files.as_ref().is_some_and(Files::stay)
+    }
+
     pub(super) fn point(&self) -> &Point {
         &self.point
     }
 }
 
-/// A point on its way to the daemon, with the summary that went with it.
+/// A point on its way to the daemon, with what went with it.
 pub(super) struct Sent {
     pub(super) point: Point,
     pub(super) summary: Option<String>,
+    pub(super) returns_files: bool,
 }
 
 /// The turns from a point on, out of the chat until the point is sent or canceled.
@@ -107,7 +123,8 @@ pub(super) enum Turn {
 
 #[derive(Debug, PartialEq, Eq, Hash)]
 pub(super) struct Folded {
-    cards: Vec<(String, String)>,
+    cards: Vec<String>,
+    said: String,
     turns: usize,
     sent: bool,
 }
@@ -151,6 +168,7 @@ impl Talk {
     pub(super) fn stage(&mut self, point: Point, mut message: Message) {
         let before = self.draft.clone();
         let summary = message.summary.take().map(Summary::written);
+        let takes_files = message.returns_files;
         self.draft.clear();
         self.compose([message]);
         self.forget_typing();
@@ -160,6 +178,8 @@ impl Talk {
             untouched: None,
             before,
             summary,
+            files: None,
+            takes_files,
         });
     }
 
@@ -250,18 +270,17 @@ impl Tile {
         rows: impl Iterator<Item = &'a Row>,
         fold: &Fold,
     ) -> Folded {
-        let mut turns = 0;
-        let mut cards = Vec::new();
-        for row in rows.filter(|row| row.kind() == Some(RowKind::User)) {
-            turns += 1;
-            if cards.len() < DECK_CARDS {
-                let said = super::minimap::said_in_short(row.value());
-                cards.push((self.flight(session, row.id()), said));
-            }
-        }
+        let leave: Vec<&Row> = rows
+            .filter(|row| row.kind() == Some(RowKind::User))
+            .collect();
         Folded {
-            cards,
-            turns,
+            cards: (leave.iter().take(DECK_CARDS))
+                .map(|row| self.flight(session, row.id()))
+                .collect(),
+            said: (leave.first())
+                .map(|row| super::minimap::said_in_short(row.value()))
+                .unwrap_or_default(),
+            turns: leave.len(),
             sent: fold.sent,
         }
     }
@@ -312,10 +331,6 @@ impl Tile {
             let swapped = changed == Some(id);
             if !swapped && self.decks.contains_key(id) {
                 continue;
-            }
-            if made == Some(id) && swapped {
-                self.open
-                    .insert(summary::open_key(&format!("chat.{session}.{id}")));
             }
             if let Some(out) = self.decks.remove(id) {
                 self.flights.extend(came.iter().cloned().zip(out));
@@ -384,6 +399,7 @@ fn choose(state: &mut State, (pane, session): (&str, &str), row: &str, tx: &mut 
     let leaving = format!("chat.{session}.{}", row.id());
     talk.choose(point, Message::said_in(row.value()));
     talk::changed(state);
+    point_files::ask(state, session, tx);
     crate::scroll::to_end_as_rows_fold(
         super::view_key(pane),
         (leaving, fold_key(session)),
@@ -500,101 +516,164 @@ pub(super) fn control(
     El::from(button).group_opacity(0.0, 1.0)
 }
 
+fn counted(turns: usize) -> String {
+    match turns {
+        1 => "1 message".to_owned(),
+        turns => format!("{turns} messages"),
+    }
+}
+
+/// The card of the turns that leave with the next message.
 pub(super) fn deck(
     state: &State,
     (pane, session): (&str, &str),
     folded: &Folded,
+    [narrow, short_of_wide]: [bool; 2],
     t: &Tokens,
 ) -> El {
-    let cards = (folded.cards.iter().cloned())
-        .map(|(flight, said)| DeckCard { flight, said })
-        .collect();
-    let deck = chat_turn_deck(&format!("tile.{pane}.chat.deck"), cards, folded.turns, t);
-    if folded.sent {
-        return chat_deck_row(deck.label("Going back"), Vec::new(), None);
-    }
-    let unfold = {
-        let at = (pane.to_owned(), session.to_owned());
-        move |state: &mut State, tx: &mut Tx| {
-            cancel(state, (&at.0, &at.1), tx);
-        }
+    let key = format!("tile.{pane}.chat.deck");
+    let head = |controls: Vec<El>| {
+        chat_deck_head(
+            chat_deck(&key, folded.cards.clone(), t),
+            format!("{} will leave", counted(folded.turns)),
+            Some(folded.said.clone()),
+            controls,
+            t,
+        )
     };
+    if folded.sent {
+        return chat_leaving_card(&key, vec![head(Vec::new())], t);
+    }
+    let at = (pane.to_owned(), session.to_owned());
     let close = icon_button(
-        format!("tile.{pane}.chat.deck.cancel"),
+        format!("{key}.cancel"),
         "Cancel",
         glyph::TIMES,
         IconSize::Regular,
     )
     .help("Cancel (Esc)")
-    .on_press(unfold.clone())
+    .on_press(move |state: &mut State, tx: &mut Tx| {
+        cancel(state, (&at.0, &at.1), tx);
+    })
     .build(t);
-    let deck = deck
-        .role("button")
-        .label("Unfold and cancel")
-        .help("Unfold (Esc)")
-        .help_above()
-        .focusable(true)
-        .on_press(unfold);
-    let controls = summary::button(state, (pane, session), t)
-        .into_iter()
-        .chain([close.into()])
+    let choices: Vec<El> = (point_files::button(state, (pane, session), t).into_iter())
+        .chain(summary::button(state, (pane, session), t))
         .collect();
-    chat_deck_row(deck, controls, summary::staged(state, (pane, session), t))
+    let (beside, below) = match narrow || (short_of_wide && choices.len() > 1) {
+        true => (Vec::new(), choices),
+        false => (choices, Vec::new()),
+    };
+    let head = head(beside.into_iter().chain([close.into()]).collect());
+    let below = (!below.is_empty()).then(|| chat_deck_controls(below));
+    let summary = summary::staged(state, (pane, session), t);
+    let parts = [head].into_iter().chain(below).chain(summary).collect();
+    chat_leaving_card(&key, parts, t)
 }
 
-/// The line of a go-back: its deck, the control that brings the turns back, and `summary`, what the
-/// agent got of them as drawn while it is open.
-pub(super) fn line(
+/// A control of a go-back: `icon` and its `name`, or the icon alone where the chat is `narrow`.
+fn head_control(
+    key: String,
+    (name, help): (&'static str, &str),
+    icon: &'static rune::Icon,
+    (narrow, open): (bool, Option<bool>),
+    press: impl Fn(&mut State, &mut Tx) + 'static,
+    t: &Tokens,
+) -> El {
+    if narrow {
+        let button = icon_button(key, name, icon, IconSize::Regular).help(help);
+        let button = match open {
+            Some(open) => button.expanded(open),
+            None => button,
+        };
+        return button.on_press(press).build(t).into();
+    }
+    let button = Button::new(name)
+        .look(Look::Quiet)
+        .size(Size::Compact)
+        .leading(attn_ui::system::icon(
+            icon,
+            IconSize::Small,
+            t.text_secondary,
+        ))
+        .help(help);
+    let button = match open {
+        Some(open) => button.expanded(open),
+        None => button,
+    };
+    El::from(button.on_press(press).build(t)).key(key)
+}
+
+/// A go-back in its card: the deck of the turns set aside, the controls that read them and bring
+/// them back, and `summary`, what the agent got of them.
+pub(super) fn set_aside(
     (pane, session, key): (&str, &str, &str),
     row: &Row,
     flights: &[String],
-    (open, unread): (bool, bool),
+    (open, unread, narrow): (bool, bool, bool),
     summary: Option<El>,
     t: &Tokens,
 ) -> El {
     let value = row.value();
     let id = row.id();
     let turns = value.get("turns").and_then(Value::as_u64).unwrap_or(1) as usize;
-    let help = match open {
-        true => "Hide what was set aside",
-        false => "Show what was set aside",
+    let words = match open {
+        true => ("Hide", "Hide what was set aside"),
+        false => ("Read", "Read what was set aside"),
     };
-    let (shown_on, shown_in, shown) = (pane.to_owned(), session.to_owned(), key.to_owned());
-    let deck = chat_mini_deck(
-        &format!("tile.{pane}.chat.aside.{id}"),
-        flights.to_vec(),
-        turns,
-        open,
+    let read = {
+        let (pane, session, key) = (pane.to_owned(), session.to_owned(), key.to_owned());
+        move |state: &mut State, tx: &mut Tx| {
+            read_in_place(state, (&pane, &session), &key, tx);
+            super::fold_or_unfold(state, &session, &key);
+        }
+    };
+    let read = head_control(
+        format!("tile.{pane}.chat.aside.{id}"),
+        words,
+        &icon::EYE,
+        (narrow, Some(open)),
+        read,
         t,
-    )
-    .label(help)
-    .help(help)
-    .on_press(move |state: &mut State, tx: &mut Tx| {
-        read_in_place(state, (&shown_on, &shown_in), &shown, tx);
-        super::fold_or_unfold(state, &shown_in, &shown);
-    });
+    );
     let returns = value.get("brings_back").and_then(Value::as_bool) == Some(true);
+    let files = value.get("files").and_then(Value::as_i64).unwrap_or(0);
+    let with_files = match files {
+        0 => String::new(),
+        files => format!(" and {}", point_files::counted(files)),
+    };
     let swap = row.went_back().filter(|_| returns).map(|go_back| {
-        let (pane, session) = (pane.to_owned(), session.to_owned());
-        icon_button(
+        let help = format!("Bring {}{with_files} back", counted(turns));
+        let (pane_p, session) = (pane.to_owned(), session.to_owned());
+        head_control(
             format!("tile.{pane}.chat.bring_back.{id}"),
-            "Bring back",
+            ("Bring back", &help),
             &icon::SWAP,
-            IconSize::Regular,
+            (narrow, None),
+            move |state: &mut State, tx: &mut Tx| {
+                tx.release_stick_bottom(super::view_key(&pane_p));
+                talk::bring_back(state, &session, go_back, tx)
+            },
+            t,
         )
-        .help("Bring back")
-        .on_press(move |state: &mut State, tx: &mut Tx| {
-            tx.release_stick_bottom(super::view_key(&pane));
-            talk::bring_back(state, &session, go_back, tx)
-        })
-        .build(t)
-        .into()
     });
-    let told =
-        summary::sent(row).map(|_| summary::toggle((pane, session, key), id, summary.is_some(), t));
-    let line = chat_went_back(deck, told.into_iter().chain(swap).collect(), t);
-    let unread =
-        (open && unread).then(|| chat_notice("Couldn't read what was set aside", t.warning));
-    let summary = summary.map(|said| summary::under_the_line(pane, id, said, t));
-    chat_deck_row(line, Vec::new(), summary).children(unread)
+    let said = (value.get("said").and_then(Value::as_str))
+        .map(super::minimap::words_in_short)
+        .filter(|said| !said.is_empty());
+    let head = chat_deck_head(
+        chat_deck(
+            &format!("tile.{pane}.chat.aside.{id}.deck"),
+            flights.to_vec(),
+            t,
+        ),
+        format!("{}{with_files} set aside", counted(turns)),
+        said,
+        [read].into_iter().chain(swap).collect(),
+        t,
+    );
+    let unread = (open && unread).then(|| chat_card_notice("Couldn't read what was set aside", t));
+    rune::col()
+        .w_full()
+        .child(head)
+        .children(summary)
+        .children(unread)
 }

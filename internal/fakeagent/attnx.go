@@ -40,6 +40,10 @@ const Attnx = Harness("attnx")
 //	full           compacts before it answers, as when the next request would be too long
 //	cut            answers, and the next compaction ends the process once
 //	unplaced       answers, and ends the process before it says the positions of the answer and of its end
+//	problems       reports two problems with one MCP server, as attnx does when two tools have names it cannot use, and
+//	               answers
+//	repeat         says two answers and then the first one again, which no attnx does and attn's log refuses, and once a
+//	               new process goes on with the run answers "went on"
 //	lose           ends the process and takes the session's file with it
 //	lose <fifo>    does the same, and the next process says that the session is gone, but refuses to open it and ends
 //	               only once a writer opens fifo
@@ -73,6 +77,7 @@ const (
 	AttnxDecide    = "attnx decide"
 	AttnxWithdraw  = "attnx withdraw"
 	AttnxStop      = "attnx stop"
+	AttnxBeside    = "attnx askBeside"
 )
 
 // FakeAttnxRefusedKey is a key that the fake attnx's model service refuses.
@@ -272,6 +277,7 @@ type attnxCommand struct {
 	Call     string `json:"call"`
 	Decision string `json:"decision"`
 	Words    string `json:"words"`
+	Question string `json:"question"`
 }
 
 func attnxRefresh() error {
@@ -405,6 +411,8 @@ func (a *attnxAgent) handle(c attnxCommand) bool {
 		answer, _ := json.Marshal(map[string]string{"decision": c.Decision, "words": c.Words})
 		a.tell(ACPRead{Method: AttnxDecide, Text: string(answer)})
 		waits <- string(answer)
+	case "askBeside":
+		a.answersBeside(c.Request, c.Question)
 	case "withdraw":
 		a.mu.Lock()
 		if at := slices.IndexFunc(a.kept.Queue, func(m attnxMessage) bool { return m.Request == c.Request }); at >= 0 {
@@ -555,16 +563,39 @@ func (a *attnxAgent) hearsStopped(call string) {
 	a.kept.Items = append(a.kept.Items, told)
 }
 
-func (a *attnxAgent) recalls() string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+func (a *attnxAgent) users() []string {
 	var said []string
 	for _, it := range a.kept.Items {
 		if it.Item["kind"] == "user" {
 			said = append(said, fmt.Sprint(it.Item["text"]))
 		}
 	}
+	return said
+}
+
+func (a *attnxAgent) recalls() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	said := a.users()
 	return "I know: " + strings.Join(said[:len(said)-1], ", ")
+}
+
+// AttnxBesideTokens is what an answer beside the conversation uses. No run counts it.
+const AttnxBesideTokens = 100
+
+// answersBeside says what the conversation holds and keeps nothing of it. After the words "silent" it fails as attnx
+// 5c311e9 does when its model only calls tools.
+func (a *attnxAgent) answersBeside(request, question string) {
+	a.tell(ACPRead{Method: AttnxBeside, Text: question})
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	said := a.users()
+	usage := map[string]any{"input": 0, "output": AttnxBesideTokens, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0}
+	if said[len(said)-1] == "silent" {
+		a.say("beside", map[string]any{"request": request, "status": "failed", "why": "The model gave no answer in words.", "usage": usage})
+		return
+	}
+	a.say("beside", map[string]any{"request": request, "status": "answered", "text": "The user said " + strings.Join(said, ", "), "usage": usage})
 }
 
 // refusesOnce is the file that names the fifo of a lose.
@@ -1072,6 +1103,26 @@ func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
 		a.unplaced = true
 		a.mu.Unlock()
 		a.speaks("said once")
+	case "problems":
+		for _, tool := range []string{"read.file", "read_file"} {
+			a.emit("problem", map[string]any{"server": "docs", "why": "its tool " + tool + " has a name that cannot be used"})
+		}
+		a.speaks("answered with neither tool")
+	case "repeat":
+		a.mu.Lock()
+		died := a.kept.Died
+		a.kept.Died = true
+		first := fmt.Sprintf("%d.0", a.kept.Last+1)
+		a.mu.Unlock()
+		if died {
+			a.speaks("went on")
+			break
+		}
+		a.speaks("first")
+		a.speaks("second")
+		a.emit("item", map[string]any{"id": first, "item": map[string]any{"kind": "text", "text": "first"}})
+		<-stopping
+		return attnxAborted
 	case "lose":
 		a.mu.Lock()
 		if arg != "" {

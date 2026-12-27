@@ -382,18 +382,23 @@ impl ProfileStore {
             .await
     }
 
-    pub async fn set_phone_push_bell(&self, bell: PhonePushBell) -> Result<()> {
+    pub async fn set_phone_push_bell(&self, bell: PhonePushBell, facts: Vec<Event>) -> Result<()> {
         let bell = PhonePushBell {
             profile_id: self.required()?.into(),
             ..bell
         };
-        self.store.set_phone_push_bell(bell).await
+        self.store.set_phone_push_bell(bell, facts).await
     }
 
-    pub async fn clear_phone_push_bell(&self, phone_id: &str, session_id: &str) -> Result<bool> {
+    pub async fn clear_phone_push_bell(
+        &self,
+        phone_id: &str,
+        session_id: &str,
+        facts: Vec<Event>,
+    ) -> Result<bool> {
         let profile = self.required()?;
         self.store
-            .clear_phone_push_bell(profile, phone_id, session_id)
+            .clear_phone_push_bell(profile, phone_id, session_id, facts)
             .await
     }
 
@@ -722,6 +727,8 @@ impl ProfileStore {
         if record.is_none_or(|record| record.operation.session_id != session_id) {
             return Err(another_profiles("delegation", operation_id));
         }
-        self.store.set_session_routing(session_id, routing).await
+        self.store
+            .set_session_routing(session_id, routing, Vec::new())
+            .await
     }
 }
