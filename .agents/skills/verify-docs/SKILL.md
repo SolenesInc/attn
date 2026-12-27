@@ -48,6 +48,8 @@ Product prompts (`internal/prompts/**`), tool/CLI/MCP catalog text
   used, sections follow from each other, and lists stay parallel.
 - Does anything now refer to a renamed or removed thing, or give an example
   that is no longer true?
+- Does a number come from an incident or a single run? Remove it, or point to
+  the limit, such as the one in `scripts/check-limits`.
 - Does the change use glossary terms, and no legacy names?
 - Text that agents load in every session, like `AGENTS.md` and the glossary,
   costs context everywhere. Does each added line earn that cost?
@@ -62,12 +64,3 @@ For each finding, give:
   the patch
 
 If no change has a finding, say so in one line.
-
-## Corrected classes
-
-If a class below recurs, its guard did not hold. Move it to a higher level in
-the same change.
-
-| Class | Instance | What prevents it |
-|---|---|---|
-| Maintainer docs that record who decided a rule and when, or a probe's dates and raw runs, beside the rule | `AGENTS.md`: `The user ordered this on 27 December 2026: full lists had taken 226 hours of two machines in a week` (`24de4f8cbc`) | `scripts/check-agent-docs`, in `scripts/land-gate.sh` and CI, refuses a calendar date and `the user decided this` in the prose of every `AGENTS.md`, `.agents/skills/`, `docs/internal/` and the READMEs under `scripts/`. It allows dates in code and in the log `rune-syncs.md`. It does not see an anecdote with no date |

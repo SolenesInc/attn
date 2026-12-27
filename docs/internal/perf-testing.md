@@ -59,8 +59,6 @@ gates keep the parked launch so the app never takes focus.
    cd <clone> && git worktree remove --force ../attn--perf-gates
    ```
 
-Reference runtime on Mac17,3: 976 s for 5 runs of each workload.
-
 ## Measuring on a copy of production
 
 ```sh

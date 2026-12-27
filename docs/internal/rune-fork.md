@@ -92,7 +92,7 @@ Driven weekly by `.agents/skills/rune-upstream-sync/SKILL.md` (`scripts/rune-ups
 - **The whole suite and macOS:** after `rune-bump` pushes `main`,
   `.github/workflows/fork-tests.yml` runs `suite` and `fork` (`scripts/ci.sh`)
   on Linux and macOS. GitHub can cancel a macOS job no runner took
-  (`runner_id: 0`, zero steps; seen after 15–28 min), leaving that
+  (`runner_id: 0`, zero steps), leaving that
   revision without a macOS run until the next push. The fork's `macos_harness`
   GUI suites run only in `scripts/ci.sh fork` (`RUNE_GUI_TESTS=1`), so the
   `suite` step prints them as skipped before `fork` runs them.
