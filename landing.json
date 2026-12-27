@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "28bd414a49c8b35a285415652c8323ad3bc85441",
+  "head": "047ed1290f0d78e86fb95ed6eab0a5a09b3cfb18",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 187.159,
+    "ranOn": "047ed1290f0d78e86fb95ed6eab0a5a09b3cfb18"
+  },
+  "noMediaReason": "The note shows the source and what it generates in a diagram",
+  "recordings": []
+}
