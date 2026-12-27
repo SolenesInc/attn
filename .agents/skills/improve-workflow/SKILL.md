@@ -69,8 +69,7 @@ sessions of every host through the attn CLI, so any connected host serves.
    on a cheap model, such as Sonnet, with this task: group the escapes by
    what would have caught each before it landed (a test kind, a review step,
    a check, a rule an agent skipped), count each group, quote one example per
-   group, and name the largest. Keep the reading under about 400,000 tokens:
-   two weeks measured 410 KB on 18 November, about 105,000 tokens. Over
+   group, and name the largest. Keep the reading under about 400,000 tokens. Over
    1.6 MB, cut the Sheriff notes from the file, give the reader the rest, and
    record the size on this cycle's seed.
 4. Read what pstack changed. pstack is the workflow attn-workflow adopted

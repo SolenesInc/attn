@@ -36,7 +36,7 @@ it.
   `scripts/harnesslint/violations.txt` (shrinking debt only).
 - **Approved single-implementer parts** (checked by
   `.agents/skills/verify-harness`):
-  - `Accounts::check_key` (attn checks an Attnx key before saving it, ask `a-z2btz7`)
+  - `Accounts::check_key` (attn checks an Attnx key before saving it)
   - `TurnEvent.Stop.{Left,Yielded}` (Claude's stops)
   - `Outcome.Held`, `Events.{Returned,Reach}` (Claude mod)
   - `Events::model_called` (attnx, the one harness that reports its model calls)

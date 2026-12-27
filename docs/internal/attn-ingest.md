@@ -44,6 +44,6 @@ ATTN_TEST_CLICKHOUSE_URL="$(make ingest-clickhouse)" go test -count=1 ./cmd/attn
   DELETE FROM events WHERE install_id IN (SELECT install_id FROM quarantine WHERE install_id != '');
   ```
 
-- **ClickHouse memory receipt** (2026-10-24, ClickHouse 25.8.33.6, 1 GiB limit,
+- **ClickHouse memory receipt** (ClickHouse 25.8.33.6, 1 GiB limit,
   87,414 redacted peak-day rows = 697 KiB on disk): 420 MiB RSS empty, 466 MiB
   loaded, 505 MiB after queries (658 MiB cgroup peak).

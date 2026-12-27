@@ -62,7 +62,7 @@ via `Attn-Seed:` trailers):
 - `scripts/linux-bundle.sh` refuses a bundle that is missing, expired, damaged,
   or built from another commit, a changed tree or other settings. The release
   then compiles the programs with the same profile, which took 32 minutes on
-  amd64 and 37 on arm64 on 2026-12-26, against 7 seconds for a bundle. The run
+  amd64 and 37 on arm64, against 7 seconds for a bundle. The run
   shows a notice, and the step's log says why.
 - The Mac app keeps the `release` profile. On GitHub's `macos-15` runner with
   7 GB of memory the `public` attnd was still compiling after 59 minutes

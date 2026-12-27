@@ -10,7 +10,7 @@ The desktop app lives in `native/` (its own Cargo workspace on attn's
   into its own store and removes old builds within a disk budget, but only when
   no `build-dir` is set. Never delete another checkout's build directory while
   builds may run.
-- Checkouts from before 2026-12-26 build in
+- Older checkouts build in
   `~/.cargo/attn-native-build/<checkout path>/native`. The daemon deletes such a
   directory once its checkout is gone, after each worktree removal and each
   worktree sweep.

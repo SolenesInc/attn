@@ -93,8 +93,7 @@ your stake is the seed of this bump.
    exists, find out what made it before you start.
 2. Run the bump in a background terminal, keep its report, and wait for it
    to end. It records every scenario ten times at the new pin, so expect
-   over an hour on ai-sandbox. On SDK 0.3.353 there, `bump --verify` took
-   37 min.
+   over an hour on ai-sandbox.
 
    ```sh
    set -o pipefail; go run ./scripts/sdk-parity bump <sdk> 2>&1 | tee bump.txt

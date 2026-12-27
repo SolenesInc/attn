@@ -49,8 +49,7 @@ gates keep the parked launch so the app never takes focus.
 3. Read one `{"type":"summary"}` line per workload (`runs.jsonl` and rest
    samples live in the artifacts folder named by `ATTN_VERDICT`).
 4. In `rest`, `metalHeapPurge` excludes Apple's Metal post-launch heap purge
-   (`AGX::Device::purgeDevice` → `AGX::Heap::shrink`, observed in 1 of 5 samples
-   on 2026-12-04). Any other `timer` sample warrants reading its stack.
+   (`AGX::Device::purgeDevice` → `AGX::Heap::shrink`, observed in 1 of 5 samples). Any other `timer` sample warrants reading its stack.
 5. Clean up (stop mock GitHub before `instance clean`; follow
    [Instances](instances.md) cleanup rules):
 
@@ -60,7 +59,7 @@ gates keep the parked launch so the app never takes focus.
    cd <clone> && git worktree remove --force ../attn--perf-gates
    ```
 
-Reference runtime on Mac17,3 (2026-12-04): 976 s for 5 runs of each workload.
+Reference runtime on Mac17,3: 976 s for 5 runs of each workload.
 
 ## Measuring on a copy of production
 

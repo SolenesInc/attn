@@ -82,7 +82,7 @@ git rev-parse origin/main
   in `scripts/check-limits`. It is no failure, and `main` can be green beside
   it. Search the Garden for a seed about the workflow's length, and note the
   run, its minutes and its longest job there. Plant a seed when there is none.
-  Do not raise the limit: the user chose it. Each track names one slow run a
+  Do not raise the limit. Each track names one slow run a
   day (UTC), the first that finished.
 - On a scheduled run, also read the captured `guard_output` from the
   occurrence. Use the fresh scan for current health and triage each distinct

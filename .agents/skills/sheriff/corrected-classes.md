@@ -14,7 +14,7 @@ seed.
 - Do not plant a Correction seed when catching the class before push would slow
   down most landings (for example, running untouched scenarios or extra
   cross-platform test suites on every push). Repair those breaks as they happen.
-  - **Precedent (`s-fyn95b`, 2026-11-20)**: a product change to shared code
+  - **Precedent (`s-fyn95b`)**: a product change to shared code
     alters what an untouched scenario expects and fails on `main` (such as
     `060f446b9` restyling the close-desktop dialog and failing
     `native-close-desktop`). Every rule that caught shared-code scenario breaks
