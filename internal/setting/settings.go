@@ -80,15 +80,6 @@ var (
 		Since:   "2026-12-22",
 		Search:  "attnx coding agent openai chatgpt anthropic claude opencode sign in api key own chat harness",
 	})
-	CodexChatBackgroundCompactionEnabled = feature("codex_chat_background_compaction_enabled", "Let Codex compact a chat in the background once it reaches 85% of its context window: true or false. Needs chat_agents_enabled. Experimental and in progress; off by default.", Info{
-		Name:    "Codex background compaction",
-		Summary: "Let Codex compact a chat in the background once it reaches 85% of its context window. Needs Chat agents.",
-		Group:   Agents,
-		Applies: NewAgents,
-		Stage:   Experimental,
-		Since:   "2026-12-21",
-		Search:  "codex chat background async compaction threshold",
-	})
 	ChatIdleCompactionEnabled = feature("chat_idle_compaction_enabled", "Compact idle Claude Code chats of 200,000 tokens or more as chat_idle_compaction says: true or false. Needs chat_agents_enabled. Experimental and in progress; off by default.", Info{
 		Name:    "Idle chat compaction",
 		Summary: "Compact idle Claude Code chats of 200k tokens or more before their prompt cache expires, or before your next message once it has. Needs Chat agents.",

@@ -3,8 +3,7 @@
 use std::collections::BTreeMap;
 
 use attn_adapters::builtinfacts;
-use attn_adapters::chatdef::{self, Definition, EffortSource, SettingOf, Terminal};
-use attn_foundation::setting::{self, Setting};
+use attn_adapters::chatdef::{self, Definition, EffortSource, Terminal};
 use attn_harness::Named;
 use attn_harness::harness::{
     AdapterFacts, AgentTools, Kind, Provider, Recovery, StateAuthority, TurnStarts,
@@ -44,13 +43,6 @@ fn shown_provider(provider: Option<&Provider>) -> [String; 3] {
     [provider.id, provider.name, provider.logo.hash()]
 }
 
-fn background(answer: &'static str) -> impl Fn(&Setting) -> String + Sync {
-    move |asked| match asked.key == setting::CODEX_CHAT_BACKGROUND_COMPACTION_ENABLED.key {
-        true => answer.into(),
-        false => String::new(),
-    }
-}
-
 fn shown_terminal(at: Option<&Terminal>) -> Value {
     at.map_or(Value::Null, |at| {
         json!([at.of_terminal.to_string(), at.beside, at.args.join(" ")])
@@ -70,8 +62,6 @@ fn shown_definition(def: &Definition) -> Value {
         credential: "secret".into(),
         ..AgentTools::default()
     };
-    let (on, off, one) = (background("true"), background("off"), background("1"));
-    let env = |settings: Option<SettingOf>, tools| def.extra_env(settings, tools);
     json!({
         "harness": words![def.harness.id, def.harness.display_name, def.harness.logo.hash(), provider, provider_name, provider_logo, def.harness.owner, skills, def.provider_id()],
         "texts": words![def.protocol.as_str(), def.feature.map_or("", |feature| &feature.key), def.args.join(" "), def.pi_command, def.approved_prefix, def.skill_prefix, def.instructions_meta.join(" "), def.startup_meta.join(" "), def.approved_tools().join(" ")],
@@ -88,7 +78,7 @@ fn shown_definition(def: &Definition) -> Value {
         "picked": BTreeMap::from(picked),
         "kinds": BTreeMap::from(kinds),
         "download": def.download,
-        "env": [env(None, None), env(Some(&on), None), env(Some(&off), Some(&tools)), env(Some(&one), Some(&tools))],
+        "env": [def.extra_env(None), def.extra_env(Some(&tools))],
     })
 }
 
@@ -154,17 +144,9 @@ fn the_harnesses_state_what_go_states() {
     }
     assert_eq!(definitions.len(), builtinfacts::ids().len());
     for (asked, want) in go["compact"].as_object().unwrap() {
-        let [id, model, on] = asked.split('|').collect::<Vec<_>>()[..] else {
-            panic!("{asked} names no setting");
-        };
-        let on = if on.is_empty() { "" } else { "true" };
-        let settings = background(on);
-        let at = WINDOWS.map(|window| {
-            format!(
-                "{} ",
-                chatdef::compact_threshold(id, model, window, Some(&settings))
-            )
-        });
+        let (id, model) = asked.split_once('|').unwrap();
+        let at =
+            WINDOWS.map(|window| format!("{} ", chatdef::compact_threshold(id, model, window)));
         assert_eq!(json!(at.concat()), *want, "where {asked} compacts");
     }
 }

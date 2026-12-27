@@ -163,7 +163,7 @@ impl Chat {
         let executable = self.host().setting(&named).await;
         let executable = executable.trim();
         let tools = self.tools(shows).await;
-        let extra_env = self.h.extra_env(tools.attn.as_ref()).await;
+        let extra_env = self.h.extra_env(tools.attn.as_ref());
         if executable.is_empty()
             && extra_env.is_empty()
             && tools.attn.is_none()
@@ -229,7 +229,7 @@ impl Harness {
         let compact_changed =
             key == CHAT_IDLE_COMPACTION_ENABLED.key || key == CHAT_IDLE_COMPACTION.key;
         let executable = CHAT_EXECUTABLE.named(self.id());
-        let desired_changed = key == executable.key || self.def().sets_env();
+        let desired_changed = key == executable.key;
         if !compact_changed && !desired_changed {
             return;
         }

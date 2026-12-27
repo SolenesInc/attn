@@ -2,10 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_adapters::chatdef::{self, Definition};
-use attn_foundation::setting::{
-    self, CHAT_AGENTS_ENABLED, CHAT_GO_BACK_ENABLED, CODEX_CHAT_BACKGROUND_COMPACTION_ENABLED,
-    Setting, YOUR_NAME,
-};
+use attn_foundation::setting::{self, CHAT_AGENTS_ENABLED, CHAT_GO_BACK_ENABLED, YOUR_NAME};
 use attn_harness::chatlog::{self, Author, Batch, CannotGoBack, CompactTrigger, Head, InputChange};
 use attn_harness::harness::{
     AdapterFacts, AgentTools, Approval, AssistantWindow, Availability, BackTo, Card, Conversation,
@@ -66,8 +63,6 @@ struct Parts {
     connections: Option<Connections>,
     /// Held while a chat's log is first read, so that a chat is loaded once.
     chats: Mutex<HashMap<SessionID, Arc<Chat>>>,
-    /// The one setting that a definition asks for, as a timeline reads it while it cannot wait.
-    background_compaction: ShortMutex<String>,
     /// Whether chats may go back, as a timeline reads it while it cannot wait.
     go_back_on: ShortMutex<bool>,
 }
@@ -87,7 +82,6 @@ impl Harness {
             mappers,
             connections,
             chats: Mutex::default(),
-            background_compaction: ShortMutex::default(),
             go_back_on: ShortMutex::default(),
         }))
     }
@@ -172,13 +166,6 @@ impl Harness {
         }
     }
 
-    async fn read_background_compaction(&self) -> String {
-        let setting = &CODEX_CHAT_BACKGROUND_COMPACTION_ENABLED;
-        let value = self.host().setting(setting).await;
-        self.0.background_compaction.lock().clone_from(&value);
-        value
-    }
-
     async fn read_go_back(&self) {
         let on = setting::parse_bool(&self.host().setting(&CHAT_GO_BACK_ENABLED).await);
         *self.0.go_back_on.lock() = on;
@@ -199,16 +186,11 @@ impl Harness {
         if changed == CHAT_GO_BACK_ENABLED.key {
             self.read_go_back().await;
         }
-        if changed == CODEX_CHAT_BACKGROUND_COMPACTION_ENABLED.key {
-            self.read_background_compaction().await;
-        }
     }
 
     /// The environment that the harness's definition adds to an agent's.
-    pub async fn extra_env(&self, attn: Option<&AgentTools>) -> Vec<String> {
-        let value = self.read_background_compaction().await;
-        let settings = |asked: &Setting| background_compaction(asked, &value);
-        self.def().extra_env(Some(&settings), attn)
+    pub fn extra_env(&self, attn: Option<&AgentTools>) -> Vec<String> {
+        self.def().extra_env(attn)
     }
 
     pub fn facts(&self) -> AdapterFacts {
@@ -381,7 +363,6 @@ impl Harness {
 
     pub async fn timeline(&self, session: &str) -> Result<courier::Source, Error> {
         let chat = self.held_chat(session).await?;
-        self.read_background_compaction().await;
         self.read_go_back().await;
         let h = self.clone();
         let compact_threshold = move |id: &str, model: &str, window: i64| {
@@ -390,9 +371,7 @@ impl Harness {
             {
                 return window.min(at);
             }
-            let value = h.0.background_compaction.lock().clone();
-            let settings = |asked: &Setting| background_compaction(asked, &value);
-            chatdef::compact_threshold(id, model, window, Some(&settings))
+            chatdef::compact_threshold(id, model, window)
         };
         let permission = |id: &str, picked: &str| {
             let def = chatdef::of(id)?;
@@ -525,13 +504,6 @@ fn active_harness(head: &Head) -> &str {
     match head.desired.harness.is_empty() {
         true => &head.applied.harness,
         false => &head.desired.harness,
-    }
-}
-
-fn background_compaction(asked: &Setting, value: &str) -> String {
-    match asked.key == CODEX_CHAT_BACKGROUND_COMPACTION_ENABLED.key {
-        true => value.into(),
-        false => String::new(),
     }
 }
 

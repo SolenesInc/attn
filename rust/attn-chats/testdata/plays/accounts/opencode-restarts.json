@@ -2370,18 +2370,15 @@
   },
   {
     "did": "{\"do\":\"setting\",\"key\":\"chat_agents_enabled\"}",
-    "rows": [
-      "chat chat: position=2 | desired.harness=opencode | desired.instructions_version=1 | desired.tools_hash=d574529a5e024bbba9e8f9b9a78551a7 | desired_gen=1"
-    ],
     "at": [
-      2,
+      1,
       0
     ]
   },
   {
     "did": "restart",
     "at": [
-      2,
+      1,
       0
     ]
   },
@@ -2389,14 +2386,14 @@
     "did": "{\"do\":\"provider\"}",
     "err": "chats are off: turn on chat_agents_enabled",
     "at": [
-      2,
+      1,
       0
     ]
   },
   {
     "did": "restart",
     "at": [
-      2,
+      1,
       0
     ]
   },
@@ -2404,14 +2401,14 @@
     "did": "{\"do\":\"install\"}",
     "err": "chats are off: turn on chat_agents_enabled",
     "at": [
-      2,
+      1,
       0
     ]
   },
   {
     "did": "restart",
     "at": [
-      2,
+      1,
       0
     ]
   },
@@ -2419,14 +2416,14 @@
     "did": "{\"do\":\"remove\"}",
     "err": "chats are off: turn on chat_agents_enabled",
     "at": [
-      2,
+      1,
       0
     ]
   },
   {
     "did": "restart",
     "at": [
-      2,
+      1,
       0
     ]
   },
@@ -2434,14 +2431,14 @@
     "did": "{\"do\":\"signIn\"}",
     "err": "chats are off: turn on chat_agents_enabled",
     "at": [
-      2,
+      1,
       0
     ]
   },
   {
     "did": "restart",
     "at": [
-      2,
+      1,
       0
     ]
   },
@@ -2449,14 +2446,14 @@
     "did": "{\"do\":\"signOut\"}",
     "err": "chats are off: turn on chat_agents_enabled",
     "at": [
-      2,
+      1,
       0
     ]
   },
   {
     "did": "restart",
     "at": [
-      2,
+      1,
       0
     ]
   },
@@ -2464,14 +2461,14 @@
     "did": "{\"do\":\"models\"}",
     "err": "ask OpenCode for its models: start <root>/bin/none: fork/exec <root>/bin/none: no such file or directory",
     "at": [
-      2,
+      1,
       0
     ]
   },
   {
     "did": "restart",
     "at": [
-      2,
+      1,
       0
     ]
   },
@@ -2479,21 +2476,21 @@
     "did": "{\"do\":\"health\"}",
     "gives": "[1,false,\"<root>/bin/none\",\"\"]",
     "at": [
-      2,
+      1,
       0
     ]
   },
   {
     "did": "restart",
     "at": [
-      2,
+      1,
       0
     ]
   },
   {
     "did": "nothing more",
     "at": [
-      2,
+      1,
       0
     ]
   }

@@ -709,7 +709,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "rows": [
-      "chat chat: position=75 | harness=codex | owed=0 | desired.tools_hash=0c469131c01658fac110ee6bfbafa189 | desired_gen=8 | leaving_for.harness= | leaving_for.model="
+      "chat chat: position=75 | harness=codex | owed=0 | desired.tools_hash=78eee154a534d4a25d87ae8eeedb6384 | desired_gen=8 | leaving_for.harness= | leaving_for.model="
     ],
     "died": [
       [
@@ -726,14 +726,14 @@
     "did": "{\"do\":\"deliver\",\"input\":\"input-6\",\"text\":\"are we back\"}",
     "gives": "[1,true,\"\",0,false]",
     "read": [
-      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=codex ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn CODEX_CONFIG={\"mcp_servers.attn.bearer_token_env_var\":\"ATTN_AGENT_CREDENTIAL\",\"mcp_servers.attn.tools.ask.approval_mode\":\"approve\",\"mcp_servers.attn.tools.attn_record.approval_mode\":\"approve\",\"mcp_servers.attn.tools.say.approval_mode\":\"approve\",\"mcp_servers.attn.tools.skill.approval_mode\":\"approve\",\"mcp_servers.attn.tools.tell.approval_mode\":\"approve\",\"mcp_servers.attn.url\":\"http://127.0.0.1:1/mcp/attn?map=launch\"} HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=codex ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn CODEX_CONFIG={\"features\":{\"async_compaction\":{\"enabled\":true,\"model_async_compact_threshold_percent\":85}},\"mcp_servers.attn.bearer_token_env_var\":\"ATTN_AGENT_CREDENTIAL\",\"mcp_servers.attn.tools.ask.approval_mode\":\"approve\",\"mcp_servers.attn.tools.attn_record.approval_mode\":\"approve\",\"mcp_servers.attn.tools.say.approval_mode\":\"approve\",\"mcp_servers.attn.tools.skill.approval_mode\":\"approve\",\"mcp_servers.attn.tools.tell.approval_mode\":\"approve\",\"mcp_servers.attn.url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"suppress_unstable_features_warning\":true} HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
       "{\"id\":15,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
     ],
     "said": [
       "[\"turn\",\"chat\",true,1,78,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=79 | journal_host=<host>/<agent3> | journal_offset=308 | out_seq=15 | journal_state.launched.tools_hash=0c469131c01658fac110ee6bfbafa189 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={}",
+      "chat chat: position=79 | journal_host=<host>/<agent3> | journal_offset=308 | out_seq=15 | journal_state.launched.tools_hash=78eee154a534d4a25d87ae8eeedb6384 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={}",
       "new table=input | chat=chat | id=input-6 | seq=10 | author_id=ada | author_name=Ada | text=are we back | turn=steer | state=stored | ring_settled=1",
       "new table=waiting | chat=chat | rpc_id=15 | method=initialize | input="
     ],
@@ -749,7 +749,7 @@
     ],
     "rows": [
       "chat chat: position=81 | journal_offset=554 | out_seq=16 | journal_state.loadSession=true",
-      "new table=waiting | chat=chat | rpc_id=16 | method=session/new | input.tools_hash=0c469131c01658fac110ee6bfbafa189",
+      "new table=waiting | chat=chat | rpc_id=16 | method=session/new | input.tools_hash=78eee154a534d4a25d87ae8eeedb6384",
       "gone waiting chat 15"
     ],
     "at": [
@@ -767,7 +767,7 @@
       "[\"turn\",\"chat\",true,1,82,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=83 | agent_session=made-up | journal_offset=61339 | out_seq=17 | applied.agent=<agent3> | applied.agent_mode=workspace-write | applied.desired_gen=8 | applied.harness=codex | applied.instructed=true | applied.instructions_sent=true | applied.instructions_version=1 | applied.tools_hash=0c469131c01658fac110ee6bfbafa189 | owed=",
+      "chat chat: position=83 | agent_session=made-up | journal_offset=61339 | out_seq=17 | applied.agent=<agent3> | applied.agent_mode=workspace-write | applied.desired_gen=8 | applied.harness=codex | applied.instructed=true | applied.instructions_sent=true | applied.instructions_version=1 | applied.tools_hash=78eee154a534d4a25d87ae8eeedb6384 | owed=",
       "new table=entry | chat=chat | seq=32 | id=mode/<agent3>/81 | kind=notice | data.at=<time> | data.event=info | data.text=Codex did not switch to YOLO: it offers no such mode | changed=82",
       "new table=entry | chat=chat | seq=33 | id=u/input-6 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-6 | data.text=are we back | changed=82",
       "input chat input-6: state=sent",

@@ -282,7 +282,7 @@ func TestEachChatShowsItsContextWindowAndWhereItsAgentCompacts(t *testing.T) {
 		window    int
 		threshold *int
 	}{
-		{fakeagent.Codex, "context 1000 258400", 258_400, protocol.Ptr(244_800)},
+		{fakeagent.Codex, "context 1000 258400", 258_400, protocol.Ptr(231_200)},
 		{fakeagent.OpenCode, "context 1000 1000000", 1_000_000, protocol.Ptr(850_000)},
 		{fakeagent.OpenCode, "context 1000 64000", 64_000, protocol.Ptr(48_000)},
 		{fakeagent.Pi, fakeagent.RecordedPrompt, 272_000, protocol.Ptr(255_616)},
@@ -864,44 +864,28 @@ func TestSlashCompactOnClaudeWhileCatchUpIsOwedLeavesCatchUpForTheNextMessage(t 
 	turnEnded(app, session, nextMark)
 }
 
-func TestACodexChatCompactsInTheBackgroundOnlyWhileTheFlagIsOn(t *testing.T) {
-	compacting := map[string]any{
+func TestACodexChatCompactsInTheBackgroundAt85PercentOfItsWindow(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Codex, "context 1000 258400")
+	env, _ := envEntry(w.AwaitACPRead("initialize").Env, "CODEX_CONFIG")
+	got := map[string]any{}
+	if err := json.Unmarshal([]byte(env), &got); err != nil {
+		t.Fatalf("CODEX_CONFIG=%q: %v", env, err)
+	}
+	maps.DeleteFunc(got, func(key string, _ any) bool { return strings.HasPrefix(key, "mcp_servers.attn.") })
+	want := map[string]any{
 		"features":                           map[string]any{"async_compaction": map[string]any{"enabled": true, "model_async_compact_threshold_percent": 85.0}},
 		"suppress_unstable_features_warning": true,
 	}
-	for _, tc := range []struct {
-		name       string
-		on         bool
-		wantConfig map[string]any
-		threshold  int
-	}{
-		{"off", false, map[string]any{}, 244_800},
-		{"on", true, compacting, 231_200},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			w := newWorld(t, fakeagent.Codex)
-			app := w.App()
-			if tc.on {
-				setSetting(t, app, "codex_chat_background_compaction_enabled", "true")
-			}
-			session := acpChat(t, w, app, fakeagent.Codex, "context 1000 258400")
-			init := w.AwaitACPRead("initialize")
-			env, _ := envEntry(init.Env, "CODEX_CONFIG")
-			got := map[string]any{}
-			if err := json.Unmarshal([]byte(env), &got); err != nil {
-				t.Fatalf("CODEX_CONFIG=%q: %v", env, err)
-			}
-			maps.DeleteFunc(got, func(key string, _ any) bool { return strings.HasPrefix(key, "mcp_servers.attn.") })
-			if !reflect.DeepEqual(got, tc.wantConfig) {
-				t.Fatalf("with background compaction %s, Codex started with CODEX_CONFIG=%q, want %v beside attn's server", tc.name, env, tc.wantConfig)
-			}
-			screen := watchChat(t, app, session, "screen-1", nil)
-			screen.next()
-			state := screen.awaitState(func(s protocol.ChatState) bool { return s.ContextWindow != nil })
-			if *state.ContextWindow != 258_400 || protocol.Deref(state.CompactThreshold) != tc.threshold {
-				t.Fatalf("with background compaction %s, Codex shows a window of %d compacting at %v, want 258400 at %d", tc.name, *state.ContextWindow, state.CompactThreshold, tc.threshold)
-			}
-		})
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Codex started with CODEX_CONFIG=%q, want %v beside attn's server", env, want)
+	}
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.next()
+	state := screen.awaitState(func(s protocol.ChatState) bool { return s.ContextWindow != nil })
+	if *state.ContextWindow != 258_400 || protocol.Deref(state.CompactThreshold) != 231_200 {
+		t.Fatalf("Codex shows a window of %d compacting at %v, want 258400 at 231200", *state.ContextWindow, protocol.Deref(state.CompactThreshold))
 	}
 }
 

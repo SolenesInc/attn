@@ -10206,7 +10206,7 @@ fn chat_compacting_codex(dark: bool) {
     ]);
     let state = json!({"status": "compacting", "since": attn_testkit::WALL_START_MS - 18_000,
                        "model": {"harness": "codex", "model": "gpt-5.5", "effort": "high"},
-                       "tokens": 1_100_000, "context": 212_000, "contextWindow": 258_400, "compactThreshold": 244_800});
+                       "tokens": 1_100_000, "context": 212_000, "contextWindow": 258_400, "compactThreshold": 231_200});
     let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
     snap(&mut world, "chat-compacting-codex", dark);
 }

@@ -86,7 +86,7 @@ impl Mapper {
             own: credential.collect(),
             routing: host.spawn_routing_env(),
         };
-        let extra = chat.harness().extra_env(tools.attn.as_ref()).await;
+        let extra = chat.harness().extra_env(tools.attn.as_ref());
         let env = launchenv::merge_environment(&host.login_env().await, &extra);
         let mut env = identity(&in_attn.env(&env));
         env.push(INHERITED_ENV_SDK_ADDS.into());
