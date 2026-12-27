@@ -46,11 +46,11 @@ in_clone sh -c '[ -f rust/target/state ] && [ ! -L rust/target ]' || fail 'the c
 if [ -w /proc/self/oom_score_adj ]; then [ "$(in_clone cat /proc/self/oom_score_adj)" = 500 ] || fail 'a build of a gate is not ended before an agent'; fi
 
 mkdir "$work/limited"
-in_clone sh -c 'mkdir -p rust/target/debug/incremental/old rust/target/debug/incremental/new && touch -t 202601010000 rust/target/debug/incremental/old'
+in_clone sh -c 'cd rust/target && mkdir -p debug/incremental && cd debug/incremental && mkdir low-1 low-2 low-3 top-1 && touch -t 202601010000 low-1 top-1 && touch -t 202601020000 low-2'
 cp -R "$root/scripts/in-gate-clone" "$root/scripts/lib" "$work/limited/"
 sed -i.bak 's/^gate_clone_limit_gb=.*/gate_clone_limit_gb=0/' "$work/limited/lib/gate-clone.sh"
-sed -i.bak 's/^is_over_gb() .*/is_over_gb() { [ -e "$2\/debug\/incremental\/old" ]; }/' "$work/limited/lib/machine-clone.sh"
-bash "$work/limited/in-gate-clone" trial sh -c 'cd rust/target && [ ! -e debug/incremental/old ] && [ -e debug/incremental/new ] && [ -e state ]' || fail 'a folder over its limit lost more than the state that no build used'
+sed -i.bak 's/^is_over_gb() .*/is_over_gb() { [ -e "$2\/debug\/incremental\/low-1" ]; }/' "$work/limited/lib/machine-clone.sh"
+bash "$work/limited/in-gate-clone" trial sh -c 'cd rust/target && [ "$(ls debug/incremental | tr "\n" " ")" = "low-2 low-3 top-1 " ] && [ -e state ]' || fail 'a folder over its limit lost more than the state that no build used'
 cp "$root/scripts/lib/machine-clone.sh" "$work/limited/lib/"
 bash "$work/limited/in-gate-clone" trial sh -c '[ -z "$(ls rust/target native/target | grep state)" ]' || fail 'a target folder over its limit was not emptied'
 

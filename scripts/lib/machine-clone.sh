@@ -17,11 +17,18 @@ switch_clone() {
 
 is_over_gb() { [ "$(du -sk "$2" | cut -f1)" -gt $(($1 * 1048576)) ]; }
 
+# Cargo compiles a crate for its users and for its own tests, so the two newest states of a crate are the ones in use. Where
+# more targets share a name, the next change of the third compiles it once from nothing.
+delete_superseded_states() {
+  (cd "$1" && ls -t | awk '{ crate = $0; sub(/-[^-]*$/, "", crate) } ++seen[crate] > 2' | while IFS= read -r state; do rm -rf "./$state"; done)
+}
+
 # Moves a target folder back that mbx took into its store, see machine-cargo.sh. Cargo never deletes what it compiled, so
-# over the limit this deletes the compiler state that no build used for a day, and everything only when that is not enough.
+# over the limit this deletes superseded compiler state, and everything only when that is not enough. A landing that changes
+# the profile or a manifest gives each crate above it a new state. 2026-12-27, ai-sandbox: 22 of 64 GB were superseded.
 # keep_targets_up_to <GB> <clone>
 keep_targets_up_to() {
-  local limit_gb="$1" clone="$2" workspace target managed
+  local limit_gb="$1" clone="$2" workspace target managed states
   for workspace in rust rust/attnd-linked native cli pty-host; do
     [ -f "$clone/$workspace/Cargo.toml" ] || continue
     target="$clone/$workspace/target"
@@ -32,7 +39,9 @@ keep_targets_up_to() {
     fi
     mkdir -p "$target"
     is_over_gb "$limit_gb" "$target" || continue
-    find "$target" -mindepth 3 -maxdepth 3 -path '*/incremental/*' -mtime +0 -exec rm -rf {} +
+    for states in "$target"/*/incremental "$target"/*/*/incremental; do
+      [ ! -d "$states" ] || delete_superseded_states "$states"
+    done
     ! is_over_gb "$limit_gb" "$target" || { rm -rf "$target" && mkdir "$target"; }
   done
 }
