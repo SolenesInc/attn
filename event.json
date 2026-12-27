@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Going back in a chat is refused while the picked harness is taking it",
+  "at": "2026-12-27T15:35:18.732Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52124731436",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "83ea70f7b26b14491c590f6baa4a2670c90911c3"
+}
