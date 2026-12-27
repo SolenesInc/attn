@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: phone push tests raced on daemon.log",
+  "at": "2026-12-27T12:46:08.923Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52102275759"
+}
