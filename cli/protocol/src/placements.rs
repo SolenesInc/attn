@@ -273,5 +273,6 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("worktree_restore", &[(Locator::Here, "")]),
     ("worktree_seed_owners", &[(Locator::Home, "")]),
     ("worktree_sweep_log", &[(Locator::Here, "")]),
+    ("worktree_sweep_start", &[(Locator::Home, "")]),
     ("worktree_work", &[(Locator::Home, "")]),
 ];

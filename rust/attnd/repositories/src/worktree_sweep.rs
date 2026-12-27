@@ -48,7 +48,7 @@ const REPOSITORY_GONE_REASON: &str = "its repository folder is gone; attn tracks
 const REPOSITORY_UNREFRESHED_REASON: &str =
     "the repository could not be refreshed, so nothing here is decided";
 
-const SWEEP_OFF_REASON: &str =
+pub const SWEEP_OFF_REASON: &str =
     "eligible now; the sweep is off (Settings › Files and locations › Worktree sweep)";
 
 const DEFAULT_IDLE_DAYS: u64 = 14;
@@ -171,7 +171,7 @@ impl Daemon {
     }
 
     pub fn sweeps_by_policy(&self) -> bool {
-        parse_bool(&self.setting(&IDLE_WORKTREE_CLEANUP_ENABLED)) && self.role.active()
+        parse_bool(&self.setting(&IDLE_WORKTREE_CLEANUP_ENABLED))
     }
 
     pub fn sweep_saves_unfinished_changes(&self) -> bool {

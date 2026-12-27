@@ -35,6 +35,7 @@ pub(crate) use crate::worktree_saved::{
 pub(crate) use crate::worktree_surface::{DaemonMethods as _, SessionDirectoriesMethods as _};
 pub(crate) use crate::worktree_sweep::DaemonMethods as _;
 pub(crate) use crate::worktree_sweep_policy::DaemonMethods as _;
+pub(crate) use crate::worktree_sweep_start::DaemonMethods as _;
 pub(crate) use crate::worktree_unrecoverable::DaemonMethods as _;
 pub(crate) use crate::worktree_work::DaemonMethods as _;
 pub(crate) use crate::ws_pr::DaemonMethods as _;
