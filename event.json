@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: a_disabled_consumer_is_handed_nothing race in attn-rt bus test",
+  "at": "2026-12-27T21:09:02.415Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52167324862",
+  "repairs": "cbc0a9c882"
+}
