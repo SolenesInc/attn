@@ -20,6 +20,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/script"
 	"github.com/victorarias/attn/internal/testworld"
@@ -443,6 +444,7 @@ func TestExternalMCPHTTPAndTokenBoundaries(t *testing.T) {
 
 func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
+	endEachWindow(w, machinevitals.WindowTimer)
 	app, cli := w.TrustedApp(), w.Client()
 	setSetting(t, app, "external_mcp_enabled", "true")
 	setSetting(t, app, "asks_enabled", "true")
