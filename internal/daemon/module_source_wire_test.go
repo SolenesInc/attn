@@ -497,8 +497,15 @@ func TestModulesThatAreBuiltInPassTheCheckTheirFoldersGetWhenAPersonEditsThem(t 
 	})
 }
 
+func runsWithTheModuleChecker(t testing.TB) bool {
+	return strings.HasPrefix(t.Name(), "TestModules")
+}
+
 func requireModuleChecker(t *testing.T) {
 	t.Helper()
+	if !runsWithTheModuleChecker(t) {
+		t.Fatal("CI runs only the tests named TestModules... with attn-module-check: start this test's name so")
+	}
 	if os.Getenv("ATTN_MODULE_CHECK_BIN") != "" {
 		return
 	}

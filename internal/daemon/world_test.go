@@ -235,7 +235,7 @@ func (w *world) start() {
 		sessionmonitor.EnvSubmitDelay + "=" + sessionmonitor.SubmitDelay.String(),
 		sessionmonitor.EnvInputPlacementWindow + "=" + sessionmonitor.InputPlacementWindow.String(),
 	}
-	if checker := os.Getenv("ATTN_MODULE_CHECK_BIN"); checker != "" {
+	if checker := os.Getenv("ATTN_MODULE_CHECK_BIN"); checker != "" && runsWithTheModuleChecker(w.T) {
 		vars = append(vars, "ATTN_MODULE_CHECK_BIN="+checker)
 	}
 	if w.terms != nil {
