@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Attnx chats show the wrong compaction mark when two providers offer the same model id",
+  "at": "2026-12-27T15:23:27.845Z",
+  "detail": "- Commit: ec23964fbb361cc9ac369fca611d1f8490631085\n- Location: rust/attn-chats/src/attnx/catalog.rs:193-196; attnx/mapper.rs:552-555; rust/attn-harness/src/timeline/source.rs:240-247\n- Severity: P1\n- Title: compact_at is keyed by bare model id, so later providers overwrite earlier ones\n- Trigger: a chat on a model several providers offer with different compactAt values (ChatGPT-plan openai models under opencode's numbers, opencode-go qwen3.8-max and minimax-m3).\n- Effect: ChatState.compactThreshold, the mark on the context meter in desktop and phone, is wrong. The prefixed entry is never read.\n- Fix: look it up by the provider-qualified id, or carry compact_at on the run or end context.\n- Confirmed: reviewer and a fresh subagent. Still on origin/main a6e2ce3298.\n"
+}
