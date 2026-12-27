@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The real-Claude stack tests no longer compile after the Go daemon's deletion",
+  "at": "2026-12-27T05:16:23.213Z",
+  "detail": "- Commit: 08a1afd23d4c1c4a1479bca2c03ff88a315eedde\n- Location: internal/testworld/stack.go:55-63, internal/sessionstate/sessionstate.go:1-8\n- Severity: P1\n- Title: deleted testworld.WithRealClaude and three sessionstate constants break all realclaude-tagged tests in cmd/attnd\n- Trigger: go test -tags realclaude on cmd/attnd, as docs/internal/sdk-contract/headless.md and the write-test skill say to do. CI never compiles with that tag.\n- Effect: the whole real-Claude suite fails to compile (9 files).\n- Fix: restore WithRealClaude and SourceClassifier, ReasonTurnAborted, ReasonClassifierVerdict, or inline the strings where nothing else shares them.\n- Confirmed: reviewer and a fresh subagent by reading; nothing compiled. Still on origin/main 00da2aa9d9.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/testworld/stack.go",
+    "line": 55
+  },
+  "culprit": "08a1afd23d4c1c4a1479bca2c03ff88a315eedde"
+}
