@@ -5947,6 +5947,7 @@
       "answered_by": "",
       "answers": "",
       "base_dir": "",
+      "bot_id": "",
       "created_at": "",
       "cwd": "",
       "default_due_at": "",
@@ -5955,12 +5956,14 @@
       "id": "ask-2",
       "markdown": "",
       "note": "",
+      "passed_at": "",
       "put_away": 0,
       "re_answer": "",
       "re_answered_at": "",
       "re_answered_by": "",
       "re_ask_id": "",
       "re_subject": "",
+      "reason": "",
       "session_id": "two",
       "subject": ""
      }
