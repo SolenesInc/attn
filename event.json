@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "On the phone, a go-back chosen while the agent works offers no choice to take the files back",
+  "at": "2026-12-27T19:18:42.213Z",
+  "detail": "Commit 9584f05774 (seed s-9rvbcd), still present at origin/main 99d5b0cbb6.\n\nLocation: mobile/app/src/Owner.ts:840-866 and 934-958 (with mobile/app/src/chat/GoBack.ts:302-332, mobile/core/src/chat/goBack.ts:79-80).\n\nTrigger: on a phone paired with an api 44 home, tap Go Back on a message while the chat's agent is still working. ChoseGoBack sends chat_point_files at once. If the agent has written no file yet, AnsweredPointFiles caches {_tag: 'Change', changes: 0}, FilesChoice returns null (GoBack.ts:321) and returnsFiles returns false (goBack.ts:80). askingFiles runs only while chosen.files === null (Owner.ts:942) and nothing refreshes it as the agent edits or finishes, so the files toggle never appears (or keeps a stale count) unless the user cancels and chooses again. The desktop handles this case (native/crates/attn-app/src/chat/point_files.rs, Files::Moving).\n\nWhat a fix needs: give the phone a state for a working chat's files (as the desktop does), or ask again once the chat is idle, so the toggle is offered while working even when changes is 0 and returnsFiles is true when chosen, with a named play test in Chat.play.test.ts.\n\nConfirmed by a fresh subagent of the reviewer (s-x649kv).\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "mobile/app/src/Owner.ts",
+    "line": 934
+  },
+  "culprit": "9584f05774e91fffa2285dbd7302fedbd90a71fd"
+}
