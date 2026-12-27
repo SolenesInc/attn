@@ -13,7 +13,8 @@ source "$gate_clone_lib/gate-steps.sh"
 
 # 2026-12-27: attnd and its tests take 11 GB, and each change of a dependency or of the profile adds a set. After a day with
 # three of them the folder held 33 GB on oma and 41 on ai-sandbox.
-gate_clone_limit_gb=64
+# A Mac has less disk to give. There the folder held 32 GB after such a day: 8 were superseded state, and one gate needs 11.
+gate_clone_limit_gb=$([ "$(uname -s)" = Darwin ] && echo 25 || echo 64)
 
 # A gate keeps its clone while its tests run. 2026-12-27, one clone for each purpose: the second of two gates on a machine
 # waited 208 and 526 s, longer than its own builds took.
