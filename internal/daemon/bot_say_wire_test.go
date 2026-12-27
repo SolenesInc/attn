@@ -3,12 +3,9 @@ package daemon_test
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -267,25 +264,16 @@ func TestWhatABotSendsInWorkThatAttnOpensNoRunForArrivesAloneMarksTheBotAndRings
 	b, phone := textsBot(t, "sent")
 	session := string(b.bot.SessionID)
 	bot := launchedWith(t, b.world, b.bot.SessionID, "?shows=sent")
-	work := filepath.Join(t.TempDir(), "work")
-	if err := syscall.Mkfifo(work, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	goOn := func() {
-		t.Helper()
-		f, err := os.OpenFile(work, os.O_WRONLY, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		f.Close()
-	}
-	answer := "you said: own " + work
-	turnEnded(b.app, session, sendToChat(t, b.app, session, "words-1", "own "+work))
+	start, startWork := gate(t, "start")
+	end, endWork := gate(t, "end")
+	own := "own " + start + " " + end
+	answer := "you said: " + own
+	turnEnded(b.app, session, sendToChat(t, b.app, session, "words-1", own))
 	phone.expect("waiting", answer)
 	owed := func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) }
 	settleFromApp(b.app, testworld.AwaitSession(b.app, session, owed))
 
-	goOn()
+	startWork()
 	mark := len(b.app.Log())
 	bot.says(t, "The build is done.")
 	marked := testworld.AwaitSessionSince(b.app, mark, session, owed)
@@ -294,7 +282,7 @@ func TestWhatABotSendsInWorkThatAttnOpensNoRunForArrivesAloneMarksTheBotAndRings
 	}
 	phone.expectLoud("waiting", "The build is done.")
 	b.awaitLastLine("The build is done.")
-	goOn()
+	endWork()
 	b.requireTexts("after the bot's own work", []string{answer, "The build is done."}, nil)
 
 	settleFromApp(b.app, marked)
