@@ -255,6 +255,7 @@ func TestEphemeralOwnLaunchDesktopsReapWhenEmptyAndRecreateOnNextRun(t *testing.
 
 		// Switch to it, close its run while viewing it: must stay alive while current.
 		switchDesktop(app, profile, firstDesktop.ID)
+		lifeMove(t, cli, firstSession, protocol.Deref(firstRun.SeedID), "harvest", "done", "")
 		closeSession(t, cli, firstSession, "done")
 		awaitClosed(app, firstSession)
 		w.advance(time.Hour)
@@ -310,6 +311,7 @@ func TestEphemeralOwnLaunchDesktopsReapWhenEmptyAndRecreateOnNextRun(t *testing.
 		if err := cli.AutomationDelete(defined.ID); err != nil {
 			t.Fatal(err)
 		}
+		lifeMove(t, cli, secondSession, protocol.Deref(secondRun.SeedID), "harvest", "done", "")
 		closeSession(t, cli, secondSession, "done")
 		awaitClosed(app, secondSession)
 		w.advance(30 * time.Second)

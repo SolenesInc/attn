@@ -227,8 +227,8 @@ func keptAgentFollowsAQuietOccurrence(t *testing.T, joinQueue string) {
 				t.Fatalf("turn_open refused: %s", text)
 			}
 		case !needsUser && strings.Contains(note, "pass `agent_close({self: true"):
-			if text, failed := tools.script(t, "attn_do", `agent_close({self: true, reason: "Nothing to act on."})`); failed {
-				t.Fatalf("agent_close refused: %s", text)
+			if text, failed := tools.script(t, "attn_do", fmt.Sprintf(`seed_harvest({seed: %q, reason: "Nothing to act on."}); agent_close({self: true, reason: "Nothing to act on."})`, seed)); failed {
+				t.Fatalf("harvesting the run's seed and closing was refused: %s", text)
 			}
 		}
 	}
@@ -250,6 +250,18 @@ func keptAgentFollowsAQuietOccurrence(t *testing.T, joinQueue string) {
 		agent.AwaitGone()
 		if by := protocol.Deref(showSession(t, cli, string(session)).ClosedBy); by != string(session) {
 			t.Fatalf("after following the note %q with nothing for the user, the session was closed by %q, want itself", note, by)
+		}
+		if status := lifeShow(t, cli, string(seed)).Seed.Status; status != "harvested" {
+			t.Fatalf("the kept agent closed itself over %s, which is %s, want it harvested", seed, status)
+		}
+		fourth := occurrence(first.ID, second.ID, third.ID)
+		resumed := w.Launched(string(session))
+		if protocol.Deref(fourth.SessionID) != session || protocol.Deref(fourth.SeedID) != seed || !resumed.Resumed || resumed.ConversationID != agent.ConversationID {
+			t.Fatalf("after the agent harvested %s and closed itself, the next occurrence ran on %s/%s as %+v, want session %s resumed on its conversation", seed, protocol.Deref(fourth.SessionID), protocol.Deref(fourth.SeedID), resumed, session)
+		}
+		taken := lifeShow(t, cli, string(seed)).Seed
+		if taken.Status != "growing" || taken.Tender == nil || !strings.Contains(string(taken.Tender.Ref), string(session)) {
+			t.Fatalf("the next occurrence left %s %s, tended by %+v, want it growing with %s again", seed, taken.Status, taken.Tender, session)
 		}
 		return
 	}
