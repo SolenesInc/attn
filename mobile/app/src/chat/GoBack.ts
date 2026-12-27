@@ -1,8 +1,12 @@
-import { Animation, Pressable } from '@effect/ui-native/kit'
+import { AccessibilityInfo, Animation, Pressable } from '@effect/ui-native/kit'
+import * as Native from '@effect/ui-native/Native'
+import * as Subscription from '@effect/ui/Subscription'
+import * as UiSchema from '@effect/ui/UiSchema'
 import type { ChatItem } from 'attn-phone-core/chat/items'
 import type { Leaving } from 'attn-phone-core/chat/goBack'
 import type { ChatWentBackRow } from 'attn-phone-core/chat/rows.generated'
 import { counted } from 'attn-phone-core/chat/words'
+import { Schema, Stream } from 'effect'
 import { AppMessage, type OpenSession } from '../model'
 import type { ChatPalette, H } from '../ui'
 import { Icon, type ChatIcon } from './Marks'
@@ -28,27 +32,67 @@ export const goBackCardHeight = rowHeight + cardGap
 
 const messages = (turns: number) => counted(turns, 'message', 'messages')
 
-const Deck = (h: H, palette: ChatPalette, folds: boolean) => {
-  const card = (key: string, offset: number) => {
-    const drawn = h.view.key(key).style({
-      position: 'absolute',
-      left: offset,
-      top: offset,
-      ...deckCard,
-      borderRadius: 4,
-      borderWidth: 1.3,
-      borderColor: palette.goBackEdge,
-      backgroundColor: palette.sunken,
-    })
-    if (!folds) return drawn
-    const from = { opacity: 0, transform: [{ translateY: foldsFrom * (offset === 0 ? 1 : 2) }] }
-    return Animation.style(drawn, { opacity: 1, transform: [{ translateY: 0 }] }, fold, from)
-  }
-  return h.view
+const cardLook = (color: string, fill: string, offset: number) =>
+  ({
+    position: 'absolute',
+    left: offset,
+    top: offset,
+    ...deckCard,
+    borderRadius: 4,
+    borderWidth: 1.3,
+    borderColor: color,
+    backgroundColor: fill,
+  }) as const
+
+const Deck = (h: H, palette: ChatPalette) =>
+  h.view
     .key('deck')
     .style({ ...deck, flexShrink: 0 })
-    .children(card('behind', 5), card('front', 0))
-}
+    .children(
+      h.view.key('behind').style(cardLook(palette.goBackEdge, palette.sunken, 5)),
+      h.view.key('front').style(cardLook(palette.goBackEdge, palette.sunken, 0)),
+    )
+
+const FoldMessage = UiSchema.TaggedEnum({ LearnedReduceMotion: { reduced: Schema.Boolean } })
+
+/** The turns that leave fold into the deck, or it is just there for someone who asked for less motion. */
+const FoldingDeck = Native.component({
+  name: 'FoldingDeck',
+  props: Schema.Struct({ color: Schema.String, fill: Schema.String }),
+  model: Schema.Struct({ motion: Schema.Literals(['asking', 'reduced', 'full']) }),
+  message: FoldMessage,
+}).make({
+  init: () => ({ motion: 'asking' as const }),
+  update: {
+    LearnedReduceMotion: (_, { reduced }) => ({ motion: reduced ? ('reduced' as const) : ('full' as const) }),
+  },
+  subscriptions: ({ model }) => [
+    model.motion === 'asking' &&
+      Subscription.make(
+        'reduce-motion',
+        Stream.fromEffect(AccessibilityInfo.isEnabled('reduceMotion')).pipe(
+          Stream.map((reduced) => FoldMessage.LearnedReduceMotion({ reduced })),
+        ),
+      ),
+  ],
+  view: (h, { motion }) => {
+    const { color, fill } = h.props
+    const drawn = (key: string, offset: number, from: number) =>
+      motion === 'full'
+        ? Animation.style(
+            h.view.key(key).style(cardLook(color, fill, offset)),
+            { opacity: 1, transform: [{ translateY: 0 }] },
+            fold,
+            { opacity: 0, transform: [{ translateY: from }] },
+          )
+        : h.view.key(`${key}-still`).style(cardLook(color, fill, offset))
+    return h.view
+      .style({ ...deck, flexShrink: 0 })
+      .children(
+        ...(motion === 'asking' ? [] : [drawn('behind', 5, foldsFrom * 2), drawn('front', 0, foldsFrom)]),
+      )
+  },
+})
 
 const Said = (h: H, palette: ChatPalette, count: string, words: string | undefined) =>
   h.view
@@ -108,14 +152,14 @@ export const LeavingCard = (h: H, palette: ChatPalette, open: OpenSession, leavi
     .prop('testID', 'chat-leaving')
     .style({
       ...rowLook,
-      marginVertical: cardGap / 2,
+      marginBottom: cardGap,
       borderWidth: 1,
       borderRadius: cardRadius,
       borderColor: palette.goBackEdge,
       backgroundColor: palette.surface,
     })
     .children(
-      Deck(h, palette, true),
+      FoldingDeck(h, { key: 'deck', props: { color: palette.goBackEdge, fill: palette.sunken } }),
       sent
         ? Said(h, palette, count, said)
             .prop('accessible', true)
@@ -145,8 +189,7 @@ export const WentBackRow = (
     .prop('testID', 'chat-went-back')
     .style({
       ...rowLook,
-      marginTop: starts ? cardGap / 2 : 0,
-      marginBottom: ends ? cardGap / 2 : 0,
+      marginBottom: ends ? cardGap : 0,
       borderWidth: 1,
       borderTopWidth: starts ? 1 : 0,
       borderColor: palette.line,
@@ -157,7 +200,7 @@ export const WentBackRow = (
       borderBottomRightRadius: ends ? cardRadius : 0,
     })
     .children(
-      Deck(h, palette, false),
+      Deck(h, palette),
       Said(h, palette, `${what} set aside`, undefined),
       RowButton(
         h,
@@ -174,14 +217,21 @@ export const WentBackRow = (
     )
 }
 
-export const SetAside = (h: H, palette: ChatPalette, endsTurn: boolean, element: unknown): any =>
+/** The rule beside what was set aside runs unbroken to the last row of it. */
+export const SetAside = (
+  h: H,
+  palette: ChatPalette,
+  ends: { readonly turn: boolean; readonly all: boolean },
+  element: unknown,
+): any =>
   h.view
     .prop('testID', 'chat-aside')
     .style({
       borderLeftWidth: 2,
       borderLeftColor: palette.goBackEdge,
       paddingLeft: 12,
-      marginBottom: endsTurn ? 12 : 0,
+      paddingBottom: ends.turn && !ends.all ? 12 : 0,
+      marginBottom: ends.all ? cardGap : 0,
       opacity: asideStrength,
     })
     .children(element as any)

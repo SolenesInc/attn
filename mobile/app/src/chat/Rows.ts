@@ -658,7 +658,9 @@ export const ItemView = (
   previous: ChatItem | undefined,
 ): any => {
   const inner = ItemInner(h, shown, item, next, previous)
-  return item.aside ? SetAside(h, shown.palette, item.kind === 'turnEnd', inner) : inner
+  return item.aside
+    ? SetAside(h, shown.palette, { turn: item.kind === 'turnEnd', all: next?.aside !== true }, inner)
+    : inner
 }
 
 const ItemInner = (
