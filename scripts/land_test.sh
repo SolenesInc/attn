@@ -920,12 +920,13 @@ cp "$root/scripts/landing-tests" "$root/scripts/landing-tests.sh" "$root/scripts
 cp "$root/scripts/lib/"{gate-clone,gate-steps,libghostty-vt,lock-fd,machine-cargo,machine-clone,rust-build-turn,sha256}.sh scripts/lib/
 cat >scripts/lib/rust-build-store.sh <<'EOF'
 [ "$*" != 'entry rust-attnd' ] || { echo "$LAND_ATTND_ENTRY"; exit 0; }
+[ "$*" != 'entry attn' ] || { echo "$LAND_ATTN_ENTRY"; exit 0; }
 [ "$*" != 'build-env rust-attnd' ] || { echo 'ATTN_STORE_VARIABLE=set'; exit 0; }
 printf 'store %s of %s in %s with tests of %s\n' "$*" "$ATTN_RUST_ATTND_PROFILE" "$PWD" "$ATTN_RUST_TESTS_TOO" >>"$LAND_CHECK_LOG"
 EOF
 printf 'echo "library in $PWD" >>"$LAND_CHECK_LOG"\n' >scripts/build-libghostty-vt.sh
 chmod +x scripts/build-libghostty-vt.sh
-export LAND_ATTND_ENTRY="$work/attnd-entry"
+export LAND_ATTND_ENTRY="$work/attnd-entry" LAND_ATTN_ENTRY="$work/attn-entry"
 cat >scripts/test-go.sh <<'EOF'
 #!/usr/bin/env bash
 if [ "$1" = --provide-test-binaries ]; then
@@ -996,8 +997,10 @@ grep -qxF "library in $tests_clone" "$LAND_CHECK_LOG" || { echo 'the clone has n
 [ "$(git -C "$tests_clone" rev-parse HEAD)" = "$(git rev-parse HEAD)" ] || { echo 'the clone is not on the commit of the landing' >&2; exit 1; }
 [ "$(in_the_gate --rust-crates 'attnd attn-chats' --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne')" = 'rust -p attnd -p attn-chats' ]
 grep -qxF "store provide rust-attnd of debug in $tests_clone with tests of  -p attnd -p attn-chats" "$LAND_CHECK_LOG" || { echo "the gate did not build attnd's tests beside attnd" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-mkdir "$LAND_ATTND_ENTRY"
+grep -qF "store provide attn of " "$LAND_CHECK_LOG" || { echo 'the gate did not build the CLI in its clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+mkdir "$LAND_ATTND_ENTRY" "$LAND_ATTN_ENTRY"
 : >"$LAND_ATTND_ENTRY/attnd"
+: >"$LAND_ATTN_ENTRY/attn"
 exec 9>"$tests_clone.lock"
 flock 9 2>/dev/null || perl -MFcntl=:flock -e 'open(my $lock, ">&=", 9) or die; flock($lock, LOCK_EX) or die'
 [ "$(in_the_gate --app-crates attn-ui --unit 'cargo .')" = 'native -p attn-ui' ]
@@ -1005,6 +1008,11 @@ grep -qxF "library in $app_tests_clone" "$LAND_CHECK_LOG" || { echo "the gate di
 in_the_gate --unit 'go ./cmd/attnd TestOne' >/dev/null
 exec 9>&-
 if grep -q '^store provide' "$LAND_CHECK_LOG"; then echo 'the gate built an attnd that is stored' >&2; exit 1; fi
+mkdir -p "$tests_clone/rust/target/debug/examples"
+touch "$tests_clone/rust/target/debug/examples/"{backend_driver,bridge_driver}
+in_the_gate --unit 'go ./internal/ptybackend TestOne' >/dev/null
+grep -qE '^cargo in rust: build .*backend_driver.*bridge_driver' "$LAND_CHECK_LOG" || { echo 'the gate did not build the Rust drivers in its clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+if LAND_CARGO_EXIT=101 ATTN_LAND_STEPS="$work/clone-steps" scripts/landing-tests.sh --unit 'go ./internal/ptybackend TestOne' >/dev/null 2>&1; then echo 'the gate went on without the Rust drivers' >&2; exit 1; fi
 mkdir -p native/crates/attn-app/tests/wire/settings
 printf '\n' >native/crates/attn-app/tests/wire/settings/example.rs
 git add -A
