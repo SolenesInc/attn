@@ -732,9 +732,6 @@ func TestAnIdleClaudeChatCompactsAfterARunAttnStartedWithAndWithoutWords(t *test
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, fakeagent.Claude)
 			app, cli := w.App(), w.Client()
-			for key, value := range map[string]string{"chat_idle_compaction_enabled": "true", "chat_idle_compaction": "before_cache_expires"} {
-				setSetting(t, app, key, value)
-			}
 			registerSessions(t, w, cli, "lead")
 			session := chatAtRest(t, w, app, fakeagent.Claude)
 			mark := len(app.Log())

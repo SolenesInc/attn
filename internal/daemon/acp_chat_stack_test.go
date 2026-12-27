@@ -821,7 +821,6 @@ func TestAnOpenCodeChatRestartedInItsFirstTurnSendsTheWordsQueuedBehindItWithout
 func TestAnIdleClaudeCompactionSurvivesADaemonRestartAndFiresAtCacheExpiryLead(t *testing.T) {
 	t.Parallel()
 	s, app, session := acpChatStack(t, fakeagent.Claude)
-	setSetting(t, app, "chat_idle_compaction_enabled", "true")
 	screen := watchChat(t, app, session, "screen-1", nil)
 
 	mark := len(app.Log())

@@ -471,7 +471,6 @@ func TestABotWhoseFirstStartWasRetriedRestsOnceARoutineStartsAfterARunThatDidNot
 
 func TestABotThatCompactsWhileItWaitsSinceARunDidNotStartRestsOnceARoutineStarts(t *testing.T) {
 	r := newRoutineWorld(t)
-	setSetting(t, r.app, "chat_idle_compaction_enabled", "true")
 	r.hourly("Rent check", "Check the rent.")
 	r.set("Rent check", command.RoutineSetArgs{Cron: "0 0 1 1 *"})
 	mark := len(r.app.Log())
