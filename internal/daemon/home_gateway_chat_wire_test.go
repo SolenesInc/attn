@@ -391,12 +391,27 @@ func TestAPhoneGoesBackOnceWhenItsReplyIsLostAndReadsAndBringsBackTheTurnsThatLe
 	aside := drawnRows(phone.readChat(homegateway.HomeGatewayChatRows{SessionID: session, From: protocol.Ptr(1), Aside: &went}).Rows)
 	requireRows(t, "among the turns that left, on the phone,", aside, "user: second | assistant: two")
 
+	phone.send(homegateway.HomeGatewayChatNote{Cmd: "chat_note", RequestID: "note-1", SessionID: session, BackTo: int(g.find("another way").Entry)})
+	g.questioned().Answer("Another way was tried.")
+	var r homegateway.HomeGatewayChatResult
+	if phone.next("chat_result", &r); r.RequestID != "note-1" || r.Error != nil || protocol.Deref(r.Note) != "Another way was tried." {
+		t.Fatalf("the summary reached the phone as %+v", r)
+	}
+
 	bring := homegateway.HomeGatewayChatBringBack{Cmd: "chat_bring_back", RequestID: "bring-1", SessionID: session, GoBack: went}
 	screen := watchChat(t, app, session, "screen-1", nil)
 	requirePhoneTalked(t, "bringing the turns back", phone.talk(bring, bring.RequestID))
 	screen.awaitRow(func(r chatRow) bool { return r.RequestID == bring.RequestID })
 	requirePhoneTalked(t, "bringing the turns back, sent again", phone.talk(bring, bring.RequestID))
 	requireRows(t, "after the phone brought the turns back", live(), "user: first | assistant: one | went_back: 1 | user: second | assistant: two")
+
+	told := homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: "back-2", SessionID: session, Text: "a third way", BackTo: protocol.Ptr(int(g.find("second").Entry)), Note: protocol.Ptr("Two ways were tried.")}
+	requireSubmitted(t, "a go-back with a summary", phone.submit(told))
+	task = w.HeadlessTask()
+	if !strings.Contains(task.Prompt, "Two ways were tried.") {
+		t.Fatalf("after a phone went back with a summary Claude read %q", task.Prompt)
+	}
+	task.Answer("four")
 }
 
 func TestAPhonesLoneCompactWaitsForTheRunCompactsOnceAndStopsWhenThePhoneCancelsIt(t *testing.T) {

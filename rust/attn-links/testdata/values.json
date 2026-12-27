@@ -1005,6 +1005,10 @@
    "{\"drafts\":[{\"generation\":-7,\"pictures\":[{\"height\":-7,\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"width\":-7}],\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
    "{\"drafts\":[],\"event\":\"\"}"
   ],
+  "HomeGatewayChatNote": [
+   "{\"back_to\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"back_to\":0,\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
+  ],
   "HomeGatewayChatPicture": [
    "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"offset\":-7,\"picture_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
    "{\"cmd\":\"\",\"offset\":0,\"picture_id\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
@@ -1018,7 +1022,7 @@
    "{\"event\":\"\",\"message\":\"\",\"request_id\":\"\"}"
   ],
   "HomeGatewayChatResult": [
-   "{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"rules\":[{\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"made_at\":\"2026-01-02T03:04:05.00000006Z\",\"made_in\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"pattern\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"scope\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tool\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}]}",
+   "{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"note\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"rules\":[{\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"made_at\":\"2026-01-02T03:04:05.00000006Z\",\"made_in\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"pattern\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"scope\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"tool\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}]}",
    "{\"event\":\"\",\"request_id\":\"\"}"
   ],
   "HomeGatewayChatRows": [
@@ -1354,7 +1358,7 @@
    "{\"api\":0,\"event\":\"\",\"home_name\":\"\",\"profile\":{\"id\":\"\",\"name\":\"\"}}"
   ],
   "SubmitPrompt": [
-   "{\"after_turn\":true,\"back_to\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"pictures\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"after_turn\":true,\"back_to\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"note\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"pictures\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
    "{\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\",\"text\":\"\"}"
   ],
   "SubmitResult": [

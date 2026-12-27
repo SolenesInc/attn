@@ -249,7 +249,7 @@ fn a_phones_messages_are_read_and_written_as_in_go() {
         HomeGatewayCardUnwatch HomeGatewayCardWatch HomeGatewayChatApprove
         HomeGatewayChatApproveResult HomeGatewayChatBringBack HomeGatewayChatContinue HomeGatewayChatDraft
         HomeGatewayChatDraftChanged HomeGatewayChatDraftPicture HomeGatewayChatDraftSave
-        HomeGatewayChatDraftSaveResult HomeGatewayChatDrafts HomeGatewayChatPicture
+        HomeGatewayChatDraftSaveResult HomeGatewayChatDrafts HomeGatewayChatNote HomeGatewayChatPicture
         HomeGatewayChatPictureChunk HomeGatewayChatPictureError HomeGatewayChatResult
         HomeGatewayChatRows HomeGatewayChatRowsResult HomeGatewayChatStop HomeGatewayChatStopTarget
         HomeGatewayChatWatch HomeGatewayCheckTally HomeGatewayCourierAck HomeGatewayCourierClose
