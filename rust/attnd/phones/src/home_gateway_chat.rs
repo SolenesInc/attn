@@ -7,7 +7,8 @@ use attn_foundation::command::HandlerError;
 use attn_links::homegateway::*;
 use attn_protocol::{
     ApprovalRule, ChatApproveMessage, ChatBringBackMessage, ChatContinueMessage, ChatNoteMessage,
-    ChatNoteResult, ChatRowsMessage, ChatStopMessage, ChatStopTarget, ChatWatchMessage, Command,
+    ChatNoteResult, ChatPointFiles, ChatPointFilesMessage, ChatRowsMessage, ChatStopMessage,
+    ChatStopTarget, ChatWatchMessage, Command,
 };
 use attn_rt::files;
 use attn_rt::golang::parse_rfc3339;
@@ -162,6 +163,36 @@ pub fn register(f: &mut Features) {
                 ..HomeGatewayChatResult::new()
             };
             d.home_gateway_tell_chat(conn, session_id, request_id, note, written)
+                .await
+        },
+    );
+    f.gateway(
+        "chat_point_files",
+        chat_result_unread,
+        |d, conn, asked| async move {
+            let HomeGatewayChatPointFiles {
+                request_id,
+                session_id,
+                back_to,
+                ..
+            } = asked;
+            let point = ChatPointFilesMessage {
+                request_id: request_id.clone(),
+                session_id: session_id.clone(),
+                back_to,
+                ..ChatPointFilesMessage::new()
+            };
+            let would = |request_id, files: ChatPointFiles| HomeGatewayChatResult {
+                request_id,
+                files: Some(HomeGatewayPointFiles {
+                    changes: files.changes,
+                    added: files.added,
+                    removed: files.removed,
+                    left_out: files.left_out,
+                }),
+                ..HomeGatewayChatResult::new()
+            };
+            d.home_gateway_tell_chat(conn, session_id, request_id, point, would)
                 .await
         },
     );

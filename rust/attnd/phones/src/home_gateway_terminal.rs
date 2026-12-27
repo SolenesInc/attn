@@ -308,6 +308,7 @@ impl Daemon {
                 after_turn: asked.after_turn,
                 back_to: asked.back_to,
                 note: asked.note.clone(),
+                restore_files: asked.restore_files,
                 ..ChatSendMessage::new()
             };
             let ctx = CancelCtx::background();

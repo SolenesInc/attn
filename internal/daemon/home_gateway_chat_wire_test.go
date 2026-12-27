@@ -414,6 +414,30 @@ func TestAPhoneGoesBackOnceWhenItsReplyIsLostAndReadsAndBringsBackTheTurnsThatLe
 	task.Answer("four")
 }
 
+func TestAPhoneTakesTheFilesBackWithTheTurnsThatLeave(t *testing.T) {
+	w, app := phoneWorld(t, fakeagent.Claude)
+	folder := newCheckoutFolder(t, w.Path("shop"))
+	g := newGoingBack(t, w, app, claudeChatFake().idle(t, w, app))
+	session := string(g.session)
+	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	before := folder.files()
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
+	folder.write("a", "a, by the agent\n")
+	folder.write("new", "new\n")
+	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+
+	second := int(g.find("second").Entry)
+	phone.send(homegateway.HomeGatewayChatPointFiles{Cmd: "chat_point_files", RequestID: "files-1", SessionID: session, BackTo: second})
+	var r homegateway.HomeGatewayChatResult
+	if phone.next("chat_result", &r); r.RequestID != "files-1" || r.Error != nil || r.Files == nil || *r.Files != (homegateway.HomeGatewayPointFiles{Changes: 2, Added: 1, Removed: 2}) {
+		t.Fatalf("what going back would do to the files reached the phone as %+v, files %+v", r, r.Files)
+	}
+
+	requireSubmitted(t, "a go-back with the files", phone.submit(homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: "back-1", SessionID: session, Text: "another way", BackTo: &second, RestoreFiles: protocol.Ptr(true)}))
+	w.HeadlessTask().Answer("three")
+	folder.requireFiles("after a phone took the files back", before)
+}
+
 func TestAPhonesLoneCompactWaitsForTheRunCompactsOnceAndStopsWhenThePhoneCancelsIt(t *testing.T) {
 	w, app := phoneWorld(t, fakeagent.OpenCode)
 	fake := acpChatFake(fakeagent.OpenCode)

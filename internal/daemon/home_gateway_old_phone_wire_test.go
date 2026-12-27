@@ -114,6 +114,8 @@ var oldPhoneSteps = []oldPhoneStep{
 	{42, `{"cmd":"chat_bring_back","session_id":"$session","go_back":1,"request_id":"bring-back"}`, []string{"chat_result"}},
 	{43, `{"cmd":"chat_note","session_id":"$session","back_to":1,"request_id":"note"}`, []string{"chat_result"}},
 	{43, `{"cmd":"submit_prompt","session_id":"$session","text":"Again.","back_to":1,"note":"It was tried.","request_id":"submit-note"}`, []string{"submit_result"}},
+	{44, `{"cmd":"chat_point_files","session_id":"$session","back_to":1,"request_id":"files"}`, []string{"chat_result"}},
+	{44, `{"cmd":"submit_prompt","session_id":"$session","text":"Once more.","back_to":1,"restore_files":true,"request_id":"submit-files"}`, []string{"submit_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 
