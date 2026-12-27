@@ -1,5 +1,6 @@
+# Each line holds a step's seconds, the second of the clock when it started, and its name.
 record_step() {
-  [ -z "${ATTN_LAND_STEPS:-}" ] || printf '%s %s%s\n' "$2" "$1" "${3:+ (failed)}" >>"$ATTN_LAND_STEPS"
+  [ -z "${ATTN_LAND_STEPS:-}" ] || printf '%s %s %s%s\n' "$2" $(($(date +%s) - $2)) "$1" "${3:+ (failed)}" >>"$ATTN_LAND_STEPS"
 }
 
 timed_step() {

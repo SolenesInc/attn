@@ -102,7 +102,35 @@ if [ -n "$whole_workspaces" ] && [ -z "$the_gate_runs_this" ]; then
 fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/attn-landing-tests.XXXXXX")"
-trap 'rm -rf "$work"' EXIT
+# Each job has a process group of its own, so a run that ends early stops all of it. Left running, it would keep the lock
+# of its clone and the next gate would wait for it.
+jobs=()
+start_job() {
+  local log="$work/$1.log"
+  shift
+  set -m
+  "$@" </dev/null >"$log" 2>&1 &
+  set +m
+  jobs+=("$! $log")
+}
+stop_the_jobs() {
+  local job
+  for job in ${jobs[@]+"${jobs[@]}"}; do
+    kill -TERM -- "-${job%% *}" 2>/dev/null || true
+    wait "${job%% *}" 2>/dev/null || true
+  done
+}
+settle_the_jobs() {
+  local job
+  while [ "${#jobs[@]}" -gt 0 ]; do
+    job="${jobs[0]}"
+    wait "${job%% *}" || failed=1
+    jobs=("${jobs[@]:1}")
+    cat "${job#* }"
+  done
+}
+trap 'stop_the_jobs; rm -rf "$work"' EXIT
+trap 'exit 130' INT TERM HUP
 summary="$work/summary"
 : >"$summary"
 : >"$work/reruns"
@@ -307,7 +335,7 @@ settle_cargo_units() {
     workspace="$(cargo_workspace "$unit")"
     if ! summarize "$work/cargo-$run.json" "$(cat "$work/cargo-$run.status")" "$unit"; then
       failed=1
-      cat "$work/cargo-$run.log" >&2
+      cat "$work/cargo-$run.log" >&2 || true
       awk -v suite="$unit" -v workspace="$workspace" -v suite_args="$(cargo_test_args "$unit")" '$1 != "PASS" && $1 != "SKIP" {
         if ($2 " " $3 == suite) {
           print "repro: (cd " workspace " && cargo test " suite_args ")"
@@ -334,19 +362,27 @@ runs_tests_of() {
   return 1
 }
 
+run_cargo_tests_in() {
+  local workspace
+  for workspace in "$@"; do
+    runs_tests_of "$workspace" || { leave_the_clone; continue; }
+    if [ -n "$the_gate_runs_this" ]; then enter_the_clone_for_tests_of "$workspace"; fi
+    run_cargo_units_of "$workspace"
+    if [ "$workspace" = native ] && [ -n "$wire_as_linux_since" ]; then run_changed_wire_tests_as_linux; fi
+    leave_the_clone
+  done
+}
+
+# The app shares no build folder with the daemon and its tests start no attnd, so its job starts first, before this shell
+# opens a lock that the job would inherit. Jobs and gates cannot wait for each other in a circle: each job holds one clone at
+# most, takes the turn for building only after its clone, and gives the turn back without waiting for anything.
+if runs_tests_of native; then start_job app run_cargo_tests_in native; fi
 if [ -n "$the_gate_runs_this" ] && [ -n "$go_entries" ]; then
   store_the_debug_attnd
   build_the_programs_of_go_tests
 fi
-if [ -n "$cargo_entries" ]; then
-  for workspace in rust native rust/attnd-linked; do
-    runs_tests_of "$workspace" || { leave_the_clone; continue; }
-    if [ -n "$the_gate_runs_this" ]; then enter_the_clone_for_tests_of "$workspace"; fi
-    run_cargo_units_of "$workspace" >>"$work/cargo.log" 2>&1
-    if [ "$workspace" = native ] && [ -n "$wire_as_linux_since" ]; then run_changed_wire_tests_as_linux >>"$work/cargo.log" 2>&1; fi
-    leave_the_clone
-  done &
-fi
+# This job inherits the clone in which the lines above built attnd.
+if [ -n "$cargo_entries" ]; then start_job daemon run_cargo_tests_in rust rust/attnd-linked; fi
 leave_the_clone
 
 if [ -n "$go_entries" ]; then
@@ -365,8 +401,7 @@ if [ "${#go_run_names[@]}" -gt 0 ]; then timed_step "go tests" run_all_go_units;
 settle_all_go_units
 
 if [ -n "$cargo_entries" ]; then
-  wait
-  cat "$work/cargo.log"
+  settle_the_jobs
   settle_cargo_units
 fi
 if [ -n "$wire_as_linux_since" ]; then settle_changed_wire_tests_as_linux; fi

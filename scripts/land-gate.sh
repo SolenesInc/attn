@@ -287,9 +287,9 @@ write_steps() {
   case "$status" in 0) verdict=passed ;; 130) verdict=stopped ;; *) verdict=failed ;; esac
   records="$(git rev-parse --git-common-dir)/attn-land-steps"
   mkdir -p "$records"
-  awk -v commit="$(git rev-parse HEAD)" -v machine="$(hostname)" -v started="$gate_started_at" -v verdict="$verdict" -v seconds="$SECONDS" '
-    { name = $0; sub(/^[0-9]+ /, "", name); failed = sub(/ \(failed\)$/, "", name) ? ", \"failed\": true" : ""
-      steps = steps (NR > 1 ? ", " : "") "{\"name\": \"" name "\", \"seconds\": " $1 failed "}" }
+  awk -v commit="$(git rev-parse HEAD)" -v machine="$(hostname)" -v started="$gate_started_at" -v verdict="$verdict" -v seconds="$SECONDS" -v gate_start=$(($(date +%s) - SECONDS)) '
+    { name = $0; sub(/^[0-9]+ [0-9]+ /, "", name); failed = sub(/ \(failed\)$/, "", name) ? ", \"failed\": true" : ""
+      steps = steps (NR > 1 ? ", " : "") "{\"name\": \"" name "\", \"start\": " $2 - gate_start ", \"seconds\": " $1 failed "}" }
     END { printf "{\"commit\": \"%s\", \"machine\": \"%s\", \"startedAt\": \"%s\", \"verdict\": \"%s\", \"gate\": {\"seconds\": %d, \"steps\": [%s]}}\n", commit, machine, started, verdict, seconds, steps }
   ' "$ATTN_LAND_STEPS" >"$records/${gate_started_at//:/}-$$.json"
 }
@@ -299,7 +299,7 @@ name_steps_of_a_slow_gate() {
   limit="$(awk '$1 == "gate" { print $2 }' scripts/check-limits)"
   [ "$SECONDS" -ge $((limit * 60)) ] || return 0
   sort -rn "$ATTN_LAND_STEPS" | awk -v minutes=$(((SECONDS + 59) / 60)) -v limit="$limit" '
-    $2 != "landing-tests" && ++count <= 3 { seconds = $1; sub(/^[0-9]+ /, ""); steps = steps (count > 1 ? ", " : "") $0 " " seconds " s" }
+    $3 != "landing-tests" && ++count <= 3 { seconds = $1; sub(/^[0-9]+ [0-9]+ /, ""); steps = steps (count > 1 ? ", " : "") $0 " " seconds " s" }
     END { printf "land: the gate took %d min, over its limit of %d min. Longest steps: %s\n", minutes, limit, steps }
   '
 }

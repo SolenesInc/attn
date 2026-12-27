@@ -87,6 +87,13 @@ chmod +x "$work/bin/go"
 cat >"$work/bin/cargo" <<'EOF'
 #!/usr/bin/env bash
 printf 'cargo in %s: %s RUNE_PLATFORM=%s\n' "$(basename "$PWD")" "$*" "${RUNE_PLATFORM-}" >>"$LAND_CHECK_LOG"
+if [ "$(basename "$PWD")" = native ] && [ -n "${LAND_HELD_APP:-}" ]; then
+  exec 7>"$LAND_HELD_APP/alive"
+  echo started >"$LAND_HELD_APP/started"
+  read -r _ <"$LAND_HELD_APP/release"
+  echo survived >&7
+fi
+if [ "$(basename "$PWD")" = "${LAND_BROKEN_WORKSPACE:-}" ]; then echo "the code of $LAND_BROKEN_WORKSPACE is broken"; exit 101; fi
 [ "${RUNE_PLATFORM-}" != linux ] || exit "${LAND_CARGO_AS_LINUX_EXIT:-0}"
 exit "${LAND_CARGO_EXIT:-0}"
 EOF
@@ -475,7 +482,7 @@ expect_steps() {
     const run = runs.find((run) => run.commit === commit)
     if (!run) throw new Error("no gate run of " + commit + " in " + folder)
     require("node:assert").deepStrictEqual([run.verdict, ...run.gate.steps.map((step) => step.name).sort()], [verdict, ...names.sort()])
-    for (const seconds of [run.gate.seconds, ...run.gate.steps.map((step) => step.seconds)]) {
+    for (const seconds of [run.gate.seconds, ...run.gate.steps.flatMap((step) => [step.seconds, step.start])]) {
       if (!Number.isInteger(seconds)) throw new Error("not a number of seconds: " + seconds)
     }
     if (!run.machine || !(Date.parse(run.startedAt) > 0)) throw new Error("no machine or start in " + JSON.stringify(run))
@@ -931,13 +938,20 @@ cd "$work/tests-repo"
 git init -q
 cp "$root/scripts/landing-tests" "$root/scripts/landing-tests.sh" "$root/scripts/native-wire-as-linux" "$root/scripts/refuse-full-list" scripts/
 cp "$root/scripts/lib/"{gate-clone,gate-steps,libghostty-vt,lock-fd,machine-cargo,machine-clone,rust-build-turn,sha256}.sh scripts/lib/
+# The memory of the machine must not decide here whether builds take turns: attnd's stand-in waits for the app's build below.
+sed -i.bak 's/^memory_for_two_rust_builds_gb=.*/memory_for_two_rust_builds_gb=0/' scripts/lib/rust-build-turn.sh
 cat >scripts/lib/rust-build-store.sh <<'EOF'
 [ "$*" != 'entry rust-attnd' ] || { echo "$LAND_ATTND_ENTRY"; exit 0; }
 [ "$*" != 'entry attn' ] || { echo "$LAND_ATTN_ENTRY"; exit 0; }
 [ "$*" != 'build-env rust-attnd' ] || { echo 'ATTN_STORE_VARIABLE=set'; exit 0; }
 printf 'store %s of %s in %s with tests of %s\n' "$*" "${ATTN_RUST_ATTND_PROFILE:-$ATTN_RUST_CLI_PROFILE}" "$PWD" "$ATTN_RUST_TESTS_TOO" >>"$LAND_CHECK_LOG"
+[ -z "${LAND_HELD_APP:-}" ] || { read -r _ <"$LAND_HELD_APP/started"; exit 1; }
 EOF
-printf '#!/usr/bin/env bash\necho "library in $PWD" >>"$LAND_CHECK_LOG"\n' >scripts/build-libghostty-vt.sh
+cat >scripts/build-libghostty-vt.sh <<'EOF'
+#!/usr/bin/env bash
+echo "library in $PWD" >>"$LAND_CHECK_LOG"
+case "$PWD" in *"${LAND_CLONE_WITHOUT_LIBRARY:-no such clone}"*) echo "no library in $LAND_CLONE_WITHOUT_LIBRARY"; exit 1 ;; esac
+EOF
 chmod +x scripts/build-libghostty-vt.sh
 export LAND_ATTND_ENTRY="$work/attnd-entry" LAND_ATTN_ENTRY="$work/attn-entry"
 cat >scripts/test-go.sh <<'EOF'
@@ -1011,6 +1025,26 @@ grep -qxF "library in $tests_clone" "$LAND_CHECK_LOG" || { echo 'the clone has n
 [ "$(in_the_gate --rust-crates 'attnd attn-chats' --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne')" = 'rust -p attnd -p attn-chats' ]
 grep -qxF "store provide rust-attnd of debug in $tests_clone with tests of  -p attnd -p attn-chats" "$LAND_CHECK_LOG" || { echo "the gate did not build attnd's tests beside attnd" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 grep -qF "store provide attn of debug in $tests_clone " "$LAND_CHECK_LOG" || { echo 'the gate did not build a debug CLI in its clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+# The app builds beside attnd. Here attnd's build waits until the app's has started, and then fails.
+mkdir "$work/held-app"
+mkfifo "$work/held-app/alive" "$work/held-app/started" "$work/held-app/release"
+exec 5<>"$work/held-app/alive" 6<"$work/held-app/alive" 5>&-
+if LAND_HELD_APP="$work/held-app" ATTN_LAND_STEPS="$work/clone-steps" scripts/landing-tests.sh --unit 'cargo .' --unit 'go ./cmd/attnd TestOne' >/dev/null 2>&1; then echo 'the gate went on without attnd' >&2; exit 1; fi
+exec 4<>"$work/held-app/release"
+echo release >&4
+after_the_failure="$(cat <&6)"
+exec 4>&- 6<&-
+[ -z "$after_the_failure" ] || { echo "a gate that failed left the app's build running" >&2; exit 1; }
+both_jobs() { ATTN_LAND_STEPS="$work/clone-steps" scripts/landing-tests.sh --unit 'cargo .' --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne' >"$work/output" 2>&1; }
+both_jobs || { echo 'the tests of the app and of the daemon did not pass beside each other' >&2; cat "$work/output" >&2; exit 1; }
+for workspace in native rust; do
+  if LAND_BROKEN_WORKSPACE="$workspace" both_jobs; then echo "the gate passed with broken code in $workspace/" >&2; exit 1; fi
+  expect_output "the code of $workspace is broken"
+  expect_output 'landing tests failed'
+done
+if LAND_CLONE_WITHOUT_LIBRARY=gate-clone-app-tests both_jobs; then echo "the gate passed without a clone for the app's tests" >&2; exit 1; fi
+expect_output 'no library in gate-clone-app-tests'
+expect_output 'landing tests failed'
 mkdir "$LAND_ATTND_ENTRY" "$LAND_ATTN_ENTRY"
 : >"$LAND_ATTND_ENTRY/attnd"
 : >"$LAND_ATTN_ENTRY/attn"
@@ -1040,11 +1074,11 @@ if wire_as_linux ''; then echo 'landing tests that did not run the changed wire 
 
 : >"$LAND_CHECK_LOG"
 ATTN_LAND_STEPS="$work/steps" scripts/landing-tests.sh --unit 'cargo example --test wire' >"$work/output"
-[ "$(sed 's/^[0-9]* //' "$work/steps")" = $'cargo example --test wire build\ncargo example --test wire run' ] || { echo 'the landing tests did not record how long a cargo unit took to build and to run' >&2; cat "$work/steps" >&2; exit 1; }
+[ "$(sed 's/^[0-9]* [0-9]* //' "$work/steps")" = $'cargo example --test wire build\ncargo example --test wire run' ] || { echo 'the landing tests did not record how long a cargo unit took to build and to run' >&2; cat "$work/steps" >&2; exit 1; }
 if LAND_CARGO_EXIT=101 scripts/landing-tests.sh --unit 'cargo example --test wire' >"$work/output" 2>&1; then echo 'a cargo unit whose build failed passed on a second try' >&2; exit 1; fi
 : >"$work/steps"
 ATTN_LAND_STEPS="$work/steps" scripts/landing-tests.sh --unit 'cargo example --doc' >"$work/output"
-[ "$(sed 's/^[0-9]* //' "$work/steps")" = 'cargo example --doc run' ] || { echo 'the landing tests built doc tests, which cargo refuses to build ahead' >&2; cat "$work/steps" >&2; exit 1; }
+[ "$(sed 's/^[0-9]* [0-9]* //' "$work/steps")" = 'cargo example --doc run' ] || { echo 'the landing tests built doc tests, which cargo refuses to build ahead' >&2; cat "$work/steps" >&2; exit 1; }
 grep -qF -- "--unit cargo example --test wire --receipt-out" "$LAND_CHECK_LOG" && grep -qF -- '-- --no-fail-fast -p example --test wire' "$LAND_CHECK_LOG" || { echo 'a cargo unit did not run its own target' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 if scripts/landing-tests.sh --unit 'cargo example' >"$work/output" 2>&1; then echo 'a cargo unit without a target ran' >&2; exit 1; fi
 expect_output "'cargo .', 'cargo rust/attnd-linked', 'cargo rust', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"

@@ -93,7 +93,7 @@ the_last_gate_waits_until() {
   read -r line <&7
   [ "$line" = ran ] || fail "the last gate did not run after the one before: $line"
   wait "$last"
-  grep -qE "^[0-9]+ $step$" "$ATTN_LAND_STEPS" || fail "the steps of the gate have no '$step'"
+  grep -qE "^[0-9]+ [0-9]+ $step$" "$ATTN_LAND_STEPS" || fail "the steps of the gate have no '$step'"
 }
 
 needing_free_memory_gb 1000000
