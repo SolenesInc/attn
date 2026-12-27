@@ -30,7 +30,7 @@ import { AppMessage, type HeldRule, type OpenSession } from '../model'
 import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
 import { Elapsed } from './Clocks'
-import { GoBackButton, LeavingDeck, SetAside, WentBackLine, leavingHeight, wentBackHeight } from './GoBack'
+import { GoBackButton, LeavingCard, SetAside, WentBackRow, goBackCardHeight } from './GoBack'
 import { Icon, Spinner, StateMark, turning, type ChatIcon } from './Marks'
 import { SaidWithChips, SentPictures, sentSize, type PictureStates } from './Pictures'
 
@@ -644,18 +644,30 @@ export const leastHeight = (item: ChatItem): number => {
     case 'turnEnd':
       return 0
     case 'wentBack':
-      return wentBackHeight
+      return 52
     case 'leaving':
-      return leavingHeight(item.leaving)
+      return goBackCardHeight
   }
 }
 
-export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | undefined): any => {
-  const inner = ItemInner(h, shown, item, next)
+export const ItemView = (
+  h: H,
+  shown: Shown,
+  item: ChatItem,
+  next: ChatItem | undefined,
+  previous: ChatItem | undefined,
+): any => {
+  const inner = ItemInner(h, shown, item, next, previous)
   return item.aside ? SetAside(h, shown.palette, item.kind === 'turnEnd', inner) : inner
 }
 
-const ItemInner = (h: H, shown: Shown, item: ChatItem, next: ChatItem | undefined): any => {
+const ItemInner = (
+  h: H,
+  shown: Shown,
+  item: ChatItem,
+  next: ChatItem | undefined,
+  previous: ChatItem | undefined,
+): any => {
   const { palette } = shown
   const nested = (element: unknown) =>
     Nested(h, palette, depthOf(item), depthOf(item) - depthOf(next), element)
@@ -756,12 +768,14 @@ const ItemInner = (h: H, shown: Shown, item: ChatItem, next: ChatItem | undefine
     case 'turnEnd':
       return h.view.style({ height: next === undefined ? 0 : item.aside ? 14 : 26 })
     case 'wentBack':
-      return WentBackLine(h, palette, item.row, {
+      return WentBackRow(h, palette, item.row, {
+        above: previous,
+        below: next,
         open: item.open,
         swaps: shown.goesBack && item.row.brings_back && !item.aside,
       })
     case 'leaving':
-      return LeavingDeck(h, palette, shown.open, item.leaving)
+      return LeavingCard(h, palette, shown.open, item.leaving)
   }
 }
 

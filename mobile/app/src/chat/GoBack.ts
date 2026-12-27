@@ -1,188 +1,176 @@
 import { Animation, Pressable } from '@effect/ui-native/kit'
-import { deckCards, type Leaving } from 'attn-phone-core/chat/goBack'
+import type { ChatItem } from 'attn-phone-core/chat/items'
+import type { Leaving } from 'attn-phone-core/chat/goBack'
 import type { ChatWentBackRow } from 'attn-phone-core/chat/rows.generated'
 import { counted } from 'attn-phone-core/chat/words'
 import { AppMessage, type OpenSession } from '../model'
 import type { ChatPalette, H } from '../ui'
-import { Icon } from './Marks'
+import { Icon, type ChatIcon } from './Marks'
 
-// The sizes of the desktop's decks, in blocks/turn_deck.rs.
-const deckWidth = 430
-const deckCard = 50
-const deckStep = 7
-const miniDeck = { width: 48, height: 32 }
-const miniCard = { width: 30, height: 19 }
-const miniStep = 4
-const asideStrength = 0.55
-
+// The sizes of the card in look.html on s-t0xqm1.
+const deck = { width: 34, height: 24 }
+const deckCard = { width: 25, height: 16 }
+const cardRadius = 14
+const cardGap = 20
 const target = 44
-const deckGap = 14
+const rowHeight = 52
+
+// How the desktop shows what was set aside, in blocks/turn_deck.rs.
+const asideStrength = 0.55
 
 const pressedStyle = { opacity: 0.6 }
 
 // The desktop's FOLD, a spring of 0.42 s with a bounce of 0.12, as stiffness and damping for a mass of 1.
 const fold = Animation.spring({ stiffness: 224, damping: 26.3, mass: 1 })
-const spreadBetween = 34
+const foldsFrom = 48
 
-const deckHeight = (cards: number) => deckCard + (cards - 1) * deckStep
+export const goBackCardHeight = rowHeight + cardGap
 
-export const leavingHeight = ({ said }: Leaving) => deckGap + deckHeight(said.length) + target
+const messages = (turns: number) => counted(turns, 'message', 'messages')
 
-export const wentBackHeight = 52
-
-const Count = (h: H, palette: ChatPalette, turns: number) =>
-  h.view
-    .style({
-      minWidth: 20,
-      height: 20,
-      borderRadius: 10,
-      paddingHorizontal: 6,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: palette.goBack,
+const Deck = (h: H, palette: ChatPalette, folds: boolean) => {
+  const card = (key: string, offset: number) => {
+    const drawn = h.view.key(key).style({
+      position: 'absolute',
+      left: offset,
+      top: offset,
+      ...deckCard,
+      borderRadius: 4,
+      borderWidth: 1.3,
+      borderColor: palette.goBackEdge,
+      backgroundColor: palette.sunken,
     })
+    if (!folds) return drawn
+    const from = { opacity: 0, transform: [{ translateY: foldsFrom * (offset === 0 ? 1 : 2) }] }
+    return Animation.style(drawn, { opacity: 1, transform: [{ translateY: 0 }] }, fold, from)
+  }
+  return h.view
+    .key('deck')
+    .style({ ...deck, flexShrink: 0 })
+    .children(card('behind', 5), card('front', 0))
+}
+
+const Said = (h: H, palette: ChatPalette, count: string, words: string | undefined) =>
+  h.view
+    .key('said')
+    .style({ flex: 1, flexDirection: 'row', minWidth: 0 })
     .children(
       h.text
-        .style({
-          fontSize: 12,
-          lineHeight: 16,
-          fontWeight: '600',
-          color: palette.onGoBack,
-          fontVariant: ['tabular-nums'],
-        })
-        .children(String(turns)),
+        .key('count')
+        .style({ flexShrink: 0, fontSize: 15, lineHeight: 21, fontWeight: '500', color: palette.text })
+        .children(count),
+      words === undefined
+        ? null
+        : h.text
+            .key('words')
+            .prop('numberOfLines', 1)
+            .style({ flexShrink: 1, fontSize: 15, lineHeight: 21, color: palette.muted })
+            .children(` · ${words}`),
     )
 
-export const GoBackButton = (h: H, palette: ChatPalette, rowId: string, bringsBack: boolean) =>
-  Pressable(h, { onPress: AppMessage.PressedGoBack({ rowId }), props: { pressedStyle } })
+const RowButton = (
+  h: H,
+  icon: ChatIcon,
+  color: string,
+  label: string,
+  onPress: AppMessage | (() => AppMessage),
+) =>
+  Pressable(h, { onPress, props: { pressedStyle } })
+    .key(icon)
+    .prop('accessible', true)
     .prop('accessibilityRole', 'button')
-    .prop('accessibilityLabel', bringsBack ? 'Go back to here' : 'Go back to here. This is final')
+    .prop('accessibilityLabel', label)
     .style({ width: target, height: target, alignItems: 'center', justifyContent: 'center' })
-    .children(Icon(h, 'goBack', 17, palette.muted))
+    .children(Icon(h, icon, 19, color))
 
-export const LeavingDeck = (h: H, palette: ChatPalette, open: OpenSession, leaving: Leaving) => {
-  const { said, turns, sent } = leaving
-  const cards = said.map((words, depth) =>
-    Animation.style(
-      h.view
-        .key(`card/${depth}`)
-        .prop('testID', 'chat-deck-card')
-        .style({
-          position: 'absolute',
-          top: depth * deckStep,
-          left: depth * deckStep,
-          right: depth * deckStep,
-          height: deckCard,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 8,
-          paddingHorizontal: 14,
-          borderRadius: 14,
-          borderWidth: 1,
-          borderColor: palette.goBackEdge,
-          backgroundColor: palette.surface,
-        }),
-      { opacity: 1, transform: [{ translateY: 0 }] },
-      fold,
-      { opacity: 0, transform: [{ translateY: (depth + 1) * spreadBetween }] },
-    ).children(
-      h.text
-        .prop('numberOfLines', 1)
-        .style({ flex: 1, fontSize: 15, lineHeight: 21, color: palette.muted })
-        .children(words),
-      depth === 0 ? Count(h, palette, turns) : null,
-    ),
+const rowLook = {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 8,
+  minHeight: rowHeight,
+  paddingLeft: 12,
+  paddingRight: 4,
+} as const
+
+export const GoBackButton = (h: H, palette: ChatPalette, rowId: string, bringsBack: boolean) =>
+  RowButton(
+    h,
+    'goBack',
+    palette.muted,
+    bringsBack ? 'Go back to here' : 'Go back to here. This is final',
+    AppMessage.PressedGoBack({ rowId }),
   )
-  const look = { width: '100%', maxWidth: deckWidth, height: deckHeight(said.length) } as const
-  const what = counted(turns, 'turn', 'turns')
+
+export const LeavingCard = (h: H, palette: ChatPalette, open: OpenSession, leaving: Leaving) => {
+  const { said, turns, sent, point } = leaving
+  const count = `${messages(turns)} will leave${point.bringsBack ? '' : ' for good'}`
   return h.view
     .prop('testID', 'chat-leaving')
-    .style({ alignItems: 'center', paddingTop: deckGap })
+    .style({
+      ...rowLook,
+      marginVertical: cardGap / 2,
+      borderWidth: 1,
+      borderRadius: cardRadius,
+      borderColor: palette.goBackEdge,
+      backgroundColor: palette.surface,
+    })
     .children(
+      Deck(h, palette, true),
       sent
-        ? h.view
-            .key('deck')
+        ? Said(h, palette, count, said)
             .prop('accessible', true)
             .prop('accessibilityRole', 'progressbar')
-            .prop('accessibilityLabel', `Going back, ${what}`)
-            .prop('accessibilityLiveRegion', 'polite')
-            .style(look)
-            .children(...[...cards].reverse())
-        : Pressable(h, { onPress: AppMessage.PressedCancelGoBack(open), props: { pressedStyle } })
-            .key('deck')
-            .prop('accessibilityRole', 'button')
-            .prop('accessibilityLabel', `Unfold and cancel, ${what}`)
-            .style(look)
-            .children(...[...cards].reverse()),
-      sent
-        ? h.view.key('cancel').style({ height: target })
-        : Pressable(h, { onPress: AppMessage.PressedCancelGoBack(open), props: { pressedStyle } })
-            .key('cancel')
-            .prop('accessibilityRole', 'button')
-            .prop('accessibilityLabel', 'Cancel going back')
-            .style({ width: target, height: target, alignItems: 'center', justifyContent: 'center' })
-            .children(Icon(h, 'close', 18, palette.muted)),
+            .prop('accessibilityLabel', `Going back, ${count}`)
+        : Said(h, palette, count, said),
+      sent ? null : RowButton(h, 'close', palette.text, 'Cancel', AppMessage.PressedCancelGoBack(open)),
     )
 }
 
-export const WentBackLine = (
+/** A go-back is a row of a card, and go-backs with nothing between them share one. */
+export const WentBackRow = (
   h: H,
   palette: ChatPalette,
   row: ChatWentBackRow,
-  look: { readonly open: boolean; readonly swaps: boolean },
+  look: {
+    readonly open: boolean
+    readonly swaps: boolean
+    readonly above: ChatItem | undefined
+    readonly below: ChatItem | undefined
+  },
 ) => {
-  const rule = (key: string) =>
-    h.view.key(key).style({ flex: 1, minWidth: 16, height: 1, backgroundColor: palette.line })
-  const cards = Math.min(row.turns, deckCards)
+  const starts = look.above?.kind !== 'wentBack'
+  const ends = look.below?.kind !== 'wentBack'
+  const what = messages(row.turns)
   return h.view
     .prop('testID', 'chat-went-back')
-    .style({ flexDirection: 'row', alignItems: 'center', gap: 8, height: wentBackHeight })
+    .style({
+      ...rowLook,
+      marginTop: starts ? cardGap / 2 : 0,
+      marginBottom: ends ? cardGap / 2 : 0,
+      borderWidth: 1,
+      borderTopWidth: starts ? 1 : 0,
+      borderColor: palette.line,
+      backgroundColor: palette.surface,
+      borderTopLeftRadius: starts ? cardRadius : 0,
+      borderTopRightRadius: starts ? cardRadius : 0,
+      borderBottomLeftRadius: ends ? cardRadius : 0,
+      borderBottomRightRadius: ends ? cardRadius : 0,
+    })
     .children(
-      rule('before'),
-      Pressable(h, { onPress: AppMessage.PressedChatFold({ key: row.id }), props: { pressedStyle } })
-        .key('deck')
-        .prop('accessibilityRole', 'button')
-        .prop(
-          'accessibilityLabel',
-          `${look.open ? 'Hide' : 'Show'} what was set aside, ${counted(row.turns, 'turn', 'turns')}`,
-        )
-        .prop('accessibilityState', { expanded: look.open })
-        .style({ minWidth: target, height: target, alignItems: 'center', justifyContent: 'center' })
-        .children(
-          look.open
-            ? Icon(h, 'close', 18, palette.muted)
-            : h.view.style(miniDeck).children(
-                ...Array.from({ length: cards }, (_, depth) =>
-                  h.view.key(String(depth)).style({
-                    position: 'absolute',
-                    left: depth * miniStep,
-                    top: depth * miniStep,
-                    ...miniCard,
-                    borderRadius: 5,
-                    borderWidth: 1,
-                    borderColor: palette.goBackEdge,
-                    backgroundColor: palette.surface,
-                  }),
-                ).reverse(),
-                h.view
-                  .key('count')
-                  .style({ position: 'absolute', right: 0, bottom: 0 })
-                  .children(Count(h, palette, row.turns)),
-              ),
-        ),
+      Deck(h, palette, false),
+      Said(h, palette, `${what} set aside`, undefined),
+      RowButton(
+        h,
+        'read',
+        look.open ? palette.goBack : palette.text,
+        `${look.open ? 'Hide' : 'Read'} ${what} set aside`,
+        AppMessage.PressedChatFold({ key: row.id }),
+      ).prop('accessibilityState', { expanded: look.open }),
       look.swaps
-        ? Pressable(h, {
-            onPress: () => AppMessage.PressedBringBack({ goBack: row.entry, requestId: crypto.randomUUID() }),
-            props: { pressedStyle },
-          })
-            .key('swap')
-            .prop('accessible', true)
-            .prop('accessibilityRole', 'button')
-            .prop('accessibilityLabel', 'Bring back')
-            .style({ width: target, height: target, alignItems: 'center', justifyContent: 'center' })
-            .children(Icon(h, 'swap', 18, palette.text))
+        ? RowButton(h, 'swap', palette.text, `Bring back ${what}`, () =>
+            AppMessage.PressedBringBack({ goBack: row.entry, requestId: crypto.randomUUID() }),
+          )
         : null,
-      rule('after'),
     )
 }
 

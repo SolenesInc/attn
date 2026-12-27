@@ -1691,7 +1691,7 @@ describe('going back in a chat', () => {
     ...more,
   })
   const deck = testId('chat-leaving')
-  const cancel = button('Cancel going back')
+  const cancel = button('Cancel')
   const sends = button('Go back and send')
 
   const chatWith = <E>(body: (w: World) => Effect.Effect<void, E, any>, view = chat) =>
@@ -1712,7 +1712,8 @@ describe('going back in a chat', () => {
         yield* chooses(w, 1)
         assert.strictEqual(yield* written(w), 'Teach it quotes')
         yield* w.expect(deck).toExist()
-        yield* w.expect(button('Unfold and cancel, 2 turns')).toExist()
+        yield* sees(w, '2 messages will leave')
+        yield* sees(w, ' · Teach it quotes')
         yield* sees(w, 'A margin.')
         yield* lacks(w, 'Slower.')
         yield* lacks(w, 'Still slow.')
@@ -1737,7 +1738,7 @@ describe('going back in a chat', () => {
         assert.deepInclude(sent.command, { text: 'Use the crate', back_to: 3 })
         assert.notProperty(sent.command, 'after_turn')
         assert.strictEqual(yield* written(w), 'My own draft')
-        yield* w.expect(role('progressbar', 'Going back, 2 turns')).toExist()
+        yield* w.expect(role('progressbar', 'Going back, 2 messages will leave')).toExist()
         yield* w.expect(cancel).toBeAbsent()
         yield* w.expect(button(here)).toBeAbsent()
 
@@ -1756,7 +1757,7 @@ describe('going back in a chat', () => {
         yield* w.showChat({ ...after })
         yield* w.expect(deck).toBeAbsent()
         assert.strictEqual(yield* written(w), 'It waited\n\nMy own draft')
-        yield* w.expect(button('Show what was set aside, 2 turns')).toExist()
+        yield* w.expect(button('Read 2 messages set aside')).toExist()
         yield* w.home(personal).welcome(homeGoesBack)
         assert.lengthOf(w.sent('submit_prompt'), 2)
       }),
@@ -1820,14 +1821,14 @@ describe('going back in a chat', () => {
     chatWith(
       (w) =>
         Effect.gen(function* () {
-          yield* w.press(button('Show what was set aside, 2 turns'))
+          yield* w.press(button('Read 2 messages set aside'))
           assert.include(w.chats()[0]!.told, 'unfold back/x')
           const unfolded = new Map([['back/x', { rows: second, reading: false }]])
           yield* w.showChat(chatOf([...first, line('x')], { ...one, unfolded }))
           yield* sees(w, 'Slower.')
           assert.lengthOf(yield* w.all(button(here)), 1)
-          yield* w.press(button('Bring back'))
-          yield* w.press(button('Bring back'))
+          yield* w.press(button('Bring back 2 messages'))
+          yield* w.press(button('Bring back 2 messages'))
           const call = brought(w)
           assert.strictEqual(call.broughtBack?.goBack, 7)
           assert.throws(() => brought(w))
@@ -1843,8 +1844,10 @@ describe('going back in a chat', () => {
       (w) =>
         Effect.gen(function* () {
           yield* w.expect(button('Go back to here. This is final')).toExist()
-          yield* w.expect(button('Show what was set aside, 2 turns')).toExist()
-          yield* w.expect(button('Bring back')).toBeAbsent()
+          yield* w.expect(button('Read 2 messages set aside')).toExist()
+          yield* w.expect(button('Bring back 2 messages')).toBeAbsent()
+          yield* w.press(button('Go back to here. This is final'))
+          yield* sees(w, '1 message will leave for good')
         }),
       chatOf([asked('u', 'Go', { back: { brings_back: false } }), line('x', { brings_back: false })], one),
     ),
@@ -1857,7 +1860,7 @@ describe('going back in a chat', () => {
         yield* shows(w, chatOf([...first, line('x')], one))
         yield* sees(w, 'A margin.')
         yield* w.expect(button(here)).toBeAbsent()
-        yield* w.expect(button('Bring back')).toBeAbsent()
+        yield* w.expect(button('Bring back 2 messages')).toBeAbsent()
       }),
     ),
   )

@@ -470,8 +470,8 @@ describe('a chat that went back', () => {
       'wentBack back',
       'leaving leaving',
     ])
-    expect(leaving).toMatchObject({ turns: 1, said: ['u2'], sent: false })
-    expect(foldedAt(live, point, true).leaving).toMatchObject({ turns: 2, said: ['u1', 'u2'], sent: true })
+    expect(leaving).toMatchObject({ turns: 1, said: 'u2', sent: false })
+    expect(foldedAt(live, point, true).leaving).toMatchObject({ turns: 2, said: 'u1', sent: true })
     expect(foldedAt(live, { ...point, row: 'gone' }, false)).toEqual({ rows: live, leaving: undefined })
   })
 

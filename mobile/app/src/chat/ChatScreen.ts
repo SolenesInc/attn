@@ -866,7 +866,9 @@ const Feed = (
           ...list.items.map((index) => {
             const item = items[index]!
             return list.item({
-              element: h.view.key(item.key).children(ItemView(h, shown, item, items[index + 1])),
+              element: h.view
+                .key(item.key)
+                .children(ItemView(h, shown, item, items[index + 1], items[index - 1])),
               index,
             })
           }),

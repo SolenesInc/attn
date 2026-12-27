@@ -45,12 +45,10 @@ export const writtenFor = (chosen: Chosen | null): Words =>
 export type Leaving = {
   readonly point: Point
   readonly turns: number
-  /** The words of the first turns, the point's first. */
-  readonly said: ReadonlyArray<string>
+  /** The first words of the message chosen. */
+  readonly said: string
   readonly sent: boolean
 }
-
-export const deckCards = 4
 
 const saidIn = ({ text, pictures = [] }: ChatUserRow): string => {
   const line = text.trim().replace(/\s+/g, ' ')
@@ -67,6 +65,6 @@ export const foldedAt = (rows: ReadonlyArray<ChatRow>, point: Point | null, sent
   const messages = rows.slice(from).filter((row) => row._tag === 'user')
   return {
     rows: rows.slice(0, from),
-    leaving: { point, turns: messages.length, said: messages.slice(0, deckCards).map(saidIn), sent },
+    leaving: { point, turns: messages.length, said: saidIn(messages[0]!), sent },
   }
 }
