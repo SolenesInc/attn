@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: adapter launch fixtures held the old sentence about other agents",
+  "at": "2026-12-27T15:35:14.283Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52126041840",
+  "repairs": "e2cc5b18d8"
+}
