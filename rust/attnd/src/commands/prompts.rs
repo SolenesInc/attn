@@ -1,7 +1,7 @@
 //! `attnd prompts`: shows the prompts that are bundled in this program, and what they become for given inputs.
 
 use attn_rt::golang::quote;
-use attn_transcript::prompts::{Node, Recipient, Trace, builtin};
+use attn_transcript::prompts::{Node, Recipient, SOURCE_FOLDER, Trace, builtin};
 
 use super::analytics::{
     UNKNOWN_COMMAND, UNKNOWN_FLAG, command_path, exit, record_usage_error, set_command_path_in,
@@ -173,7 +173,7 @@ fn render(
 
 fn label(node: &Node) -> String {
     match (&node.kind[..], &node.field, &node.condition) {
-        ("text", _, _) => format!("{} <- internal/prompts/{}", node.id, node.source),
+        ("text", _, _) => format!("{} <- {SOURCE_FOLDER}/{}", node.id, node.source),
         ("input", Some(field), _) => {
             let from = match &field.from[..] {
                 "" => String::new(),
@@ -220,7 +220,7 @@ fn add_trace(text: &mut String, trace: &Trace, indent: &str) {
     };
     *text += &format!("{indent}[{status}] {label}");
     if !trace.source.is_empty() {
-        *text += &format!(" <- internal/prompts/{}", trace.source);
+        *text += &format!(" <- {SOURCE_FOLDER}/{}", trace.source);
     }
     if !trace.reason.is_empty() {
         *text += &format!(" ({})", trace.reason);

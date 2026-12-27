@@ -21,6 +21,9 @@ pub use session::*;
 /// Written by cmd/promptgen from Go's definitions, over the same texts that both languages embed.
 const MANIFEST: &str = include_str!("../../../internal/prompts/catalog.generated.json");
 
+/// Where the repository keeps the files that a node or a trace names as its source.
+pub const SOURCE_FOLDER: &str = "internal/prompts";
+
 static BUILTIN: LazyLock<Catalog> = LazyLock::new(|| {
     load_manifest(MANIFEST, &files()).unwrap_or_else(|err| panic!("prompts: {err}"))
 });
