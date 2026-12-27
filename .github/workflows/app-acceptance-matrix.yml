@@ -17,6 +17,12 @@ on:
         required: false
         default: ubuntu-24.04
         type: string
+      app-tree:
+        description: >-
+          build, or run when the calling run has built the tree without attnd and attnd by itself
+        required: false
+        default: build
+        type: string
   workflow_dispatch:
     inputs:
       shards:
@@ -34,6 +40,7 @@ on:
 jobs:
   build:
     name: Build
+    if: inputs.app-tree != 'run'
     permissions:
       actions: read
       contents: read
@@ -70,7 +77,9 @@ jobs:
   native-app-stack:
     name: Native app stack
     needs: build
-    if: inputs.os == 'ubuntu-24.04'
+    if: >-
+      !cancelled() && inputs.os == 'ubuntu-24.04' &&
+      (needs.build.result == 'success' || inputs.app-tree == 'run')
     permissions:
       actions: read
       contents: read
@@ -124,7 +133,11 @@ jobs:
           path: ${{ runner.temp }}
 
       - name: Unpack the app tree
-        run: tar -xzf "$RUNNER_TEMP/app-tree.tar.gz"
+        uses: ./.github/actions/unpack-app-tree
+        with:
+          instance: ${{ env.ATTN_INSTANCE }}
+          archive: ${{ runner.temp }}/app-tree.tar.gz
+          attnd: ${{ inputs.app-tree != 'run' }}
 
       - name: Ensure the Rust library that Go's bridge links
         uses: ./.github/actions/cache-attnd-linked
@@ -158,6 +171,7 @@ jobs:
   app-acceptance-shard:
     name: App acceptance shard ${{ matrix.shard }}/${{ strategy.job-total }}
     needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.app-tree == 'run') }}
     permissions:
       actions: read
       contents: read
@@ -192,6 +206,7 @@ jobs:
         with:
           instance: ${{ env.ATTN_INSTANCE }}
           archive: ${{ runner.temp }}/app-tree.tar.gz
+          attnd: ${{ inputs.app-tree != 'run' }}
 
       - name: Run serial matrix shard
         id: matrix
@@ -303,7 +318,7 @@ jobs:
           node: 'true'
 
       - name: Download shard results
-        if: needs.build.result == 'success'
+        if: needs.build.result == 'success' || inputs.app-tree == 'run'
         uses: actions/download-artifact@v4
         with:
           pattern: app-acceptance-result-shard-*
@@ -311,7 +326,7 @@ jobs:
 
       - name: Aggregate the shard digests
         id: matrix
-        if: needs.build.result == 'success'
+        if: needs.build.result == 'success' || inputs.app-tree == 'run'
         continue-on-error: true
         env:
           SHARDS: ${{ inputs.shards }}
@@ -331,7 +346,7 @@ jobs:
       - name: Report the matrix verdict
         if: always()
         env:
-          BUILD_RESULT: ${{ needs.build.result }}
+          BUILD_RESULT: ${{ inputs.app-tree == 'run' && 'success' || needs.build.result }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           MATRIX_OUTCOME: ${{ steps.matrix.outcome }}
           SHARD_RESULT: ${{ needs.app-acceptance-shard.result }}

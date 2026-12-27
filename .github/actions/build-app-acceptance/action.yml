@@ -5,6 +5,11 @@ inputs:
   instance:
     description: Non-production instance to package
     required: true
+  attnd:
+    description: >-
+      'false' leaves attnd out of the tree, so that the app compiles while the run's Daemon build
+      does. unpack-app-tree adds it. Linux only.
+    default: 'true'
 
 outputs:
   archive:
@@ -73,6 +78,7 @@ runs:
         out: ${{ runner.temp }}/attn-cli-out/attn
 
     - name: Take the attnd that this run built
+      if: inputs.attnd == 'true'
       uses: ./.github/actions/take-built-attnd
 
     - name: Build the packaged app
@@ -81,7 +87,7 @@ runs:
         CI: 'true'
         ATTN_RUST_ATTND_PROFILE: debug
         MACOS_CODESIGN_IDENTITY: ${{ runner.os == 'macOS' && '-' || '' }}
-      run: make build-app INSTANCE="${{ inputs.instance }}"
+      run: make ${{ inputs.attnd == 'true' && 'build-app' || 'build-app-without-attnd' }} INSTANCE="${{ inputs.instance }}"
 
     - name: Save Go build cache
       if: steps.go-cache.outputs.cache-hit != 'true'
@@ -106,8 +112,7 @@ runs:
         esac
         archive="$RUNNER_TEMP/app-tree.tar.gz"
         tar -czf "$archive" \
-          attn \
-          attnd \
+          attn ${{ inputs.attnd == 'true' && 'attnd' || '' }} \
           "$app_tree"
         echo "archive=$archive" >> "$GITHUB_OUTPUT"
         ls -l "$archive"

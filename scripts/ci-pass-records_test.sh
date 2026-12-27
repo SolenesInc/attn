@@ -121,7 +121,7 @@ cd "$root"
 for workflow in .github/workflows/ci.yml .github/workflows/ci-macos.yml; do
   gated="$(awk '
     /^  [a-z0-9-]+:$/ { job = substr($1, 1, length($1) - 1) }
-    /^    if: needs\.changes\.outputs\.[a-z_]+ != .carried.$/ {
+    /^    if: "?(!cancelled\(\) && )?needs\.changes\.outputs\.[a-z_]+ != .carried.( && .*)?$/ {
       match($0, /outputs\.[a-z_]+/); print job, substr($0, RSTART + 8, RLENGTH - 8)
     }
     /needs\.changes\.outputs\.[a-z_]+ != .carried. \|\|/ {

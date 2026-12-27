@@ -1,0 +1,34 @@
+name: Unpack the App acceptance tree
+description: >-
+  Unpack the tree that build-app-acceptance packed, at the root of the checkout. Set up Go first
+  when the tree comes without attnd.
+
+inputs:
+  instance:
+    description: The instance the tree was packed for
+    required: true
+  archive:
+    description: Path to the packed application tree
+    required: true
+  attnd:
+    description: >-
+      'false' for a tree that was packed without attnd. It gets the one of the run's Daemon build.
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Unpack the tree
+      shell: bash
+      run: tar -xzf "${{ inputs.archive }}"
+
+    - name: Take the attnd that this run built
+      if: inputs.attnd != 'true'
+      uses: ./.github/actions/take-built-attnd
+
+    - name: Add attnd to the tree
+      if: inputs.attnd != 'true'
+      shell: bash
+      env:
+        ATTN_RUST_ATTND_PROFILE: debug
+      run: scripts/add-attnd-to-app-tree.sh "${{ inputs.instance }}"

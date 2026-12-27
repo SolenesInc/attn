@@ -639,10 +639,47 @@ jobs:
     with:
       os: ubuntu-24.04
 
+  # The app needs nothing of attnd until it is packed, so it compiles beside the Daemon build: that took 424 s, and the
+  # app 567 s after it (2026-12-27, run 52057507009). App acceptance of a pull request tests the head commit and the
+  # Daemon build the merged one, so there the matrix builds both.
+  app-build:
+    name: App build
+    needs: changes
+    if: needs.changes.outputs.app_acceptance != 'carried' && github.event_name != 'pull_request'
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    # 2026-12-26: 1529s for the app tree with a cold Rust cache, 846s of it attnd (run 51928090058).
+    timeout-minutes: 120
+    env:
+      ATTN_INSTANCE: app-acceptance
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Report runner class
+        run: ./scripts/ci-runner-class.sh
+
+      - name: Build the App acceptance tree without attnd
+        id: build-app
+        uses: ./.github/actions/build-app-acceptance
+        with:
+          instance: ${{ env.ATTN_INSTANCE }}
+          attnd: 'false'
+
+      - name: Upload the app tree
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-acceptance-tree
+          path: ${{ steps.build-app.outputs.archive }}
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+
   app-acceptance-native:
     name: App acceptance (native)
-    needs: [changes, daemon-build]
-    if: needs.changes.outputs.app_acceptance != 'carried'
+    needs: [changes, daemon-build, app-build]
+    if: "!cancelled() && needs.changes.outputs.app_acceptance != 'carried' && needs.daemon-build.result == 'success' && (needs.app-build.result == 'success' || github.event_name == 'pull_request')"
     permissions:
       actions: read
       contents: read
@@ -650,6 +687,7 @@ jobs:
     uses: ./.github/workflows/app-acceptance-matrix.yml
     with:
       shards: '[1, 2]'
+      app-tree: ${{ github.event_name == 'pull_request' && 'build' || 'run' }}
 
   app-acceptance:
     name: App acceptance
@@ -772,6 +810,7 @@ jobs:
       - rust
       - rust-daemon
       - attn-cli
+      - app-build
       - app-acceptance-native
       - app-acceptance
       - release-preflight
@@ -807,6 +846,7 @@ jobs:
       - rust
       - rust-daemon
       - attn-cli
+      - app-build
       - app-acceptance-native
       - app-acceptance
       - release-preflight
@@ -827,7 +867,7 @@ jobs:
         "mobile": ["mobile"],
         "native": ["native"],
         "rust": ["rust"], "rust-daemon": ["rust"],
-        "app-acceptance-native": ["app_acceptance"],
+        "app-build": ["app_acceptance"], "app-acceptance-native": ["app_acceptance"],
         "release-preflight": ["release_preflight"]}
     steps:
       - uses: actions/checkout@v4
