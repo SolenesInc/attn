@@ -61,7 +61,7 @@ impl Daemon {
             Vec::new()
         });
         let mut open = Vec::with_capacity(asks.len());
-        for asked in asks {
+        for asked in asks.into_iter().filter(|asked| !asked.is_kept_from_user()) {
             open.push(SeedOpenAsk {
                 needs_no_answer: (!awaits_answer(&asked).await).then_some(true),
                 id: asked.id,
@@ -196,7 +196,9 @@ impl Daemon {
         let mut asks = Vec::new();
         for asked in stored {
             let stays = seed.status == STATUS_HARVESTED && !awaits_answer(&asked).await
-                || asked.reply.is_some() && self.bot_of_session(&asked.session_id).await.is_some();
+                || asked.reply.is_some()
+                    && (!asked.bot.is_empty()
+                        || self.bot_of_session(&asked.session_id).await.is_some());
             if !stays {
                 asks.push(asked);
             }

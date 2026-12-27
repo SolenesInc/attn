@@ -377,6 +377,10 @@ pub const ROUTINE_PROMPT_PLACED: &str = "routine-prompt-placed";
 
 pub const ROUTINE_RESULT_HANDING: &str = "routine-result-handing";
 
+pub const WORKER_QUESTION_HANDING: &str = "worker-question-handing";
+
+pub const WORKER_QUESTION_PASSED: &str = "worker-question-passed";
+
 pub const ROUTINE_RESULT_PLACED: &str = "routine-result-placed";
 
 pub const ROUTINE_RUN_FAILING: &str = "routine-run-failing";

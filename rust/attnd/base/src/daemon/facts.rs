@@ -62,6 +62,8 @@ pub const UPDATE_CHANGED: &str = "update.changed";
 
 pub const ASK_OPENED: &str = "ask.opened";
 
+pub const ASK_PASSED: &str = "ask.passed";
+
 pub const ASK_AMENDED: &str = "ask.amended";
 
 pub const ASK_CLOSED: &str = "ask.closed";

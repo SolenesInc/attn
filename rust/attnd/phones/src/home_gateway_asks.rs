@@ -318,7 +318,7 @@ impl Daemon {
         let names = self.machine_names_by_host().await;
         let (mut ids, mut frames) = (Vec::new(), HashMap::new());
         for shown in self.shown_asks().await {
-            if !shown.shown_in(&conn.phone.profile_id) {
+            if !shown.shown_in(&conn.phone.profile_id) || shown.stored.is_kept_from_user() {
                 continue;
             }
             let id = shown.wire.id.clone();

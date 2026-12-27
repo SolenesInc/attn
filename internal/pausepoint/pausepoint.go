@@ -192,6 +192,8 @@ const (
 	RoutinePromptPlaced            = "routine-prompt-placed"
 	RoutineResultHanding           = "routine-result-handing"
 	RoutineResultPlaced            = "routine-result-placed"
+	WorkerQuestionHanding          = "worker-question-handing"
+	WorkerQuestionPassed           = "worker-question-passed"
 	RoutineRunFailing              = "routine-run-failing"
 	RoutineRunAnnounced            = "routine-run-announced"
 	AutomationReviewBatchSettled   = "automation-review-batch-settled"

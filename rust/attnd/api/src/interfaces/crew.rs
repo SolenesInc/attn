@@ -18,7 +18,7 @@ use attn_protocol::{
 use attn_rt::CancelCtx;
 use attn_rt::receive::Denied;
 use attn_session_monitor::Policy;
-use attn_store::{AutomationDefinition, AutomationRun, RoutineChat, StoreError};
+use attn_store::{Ask as StoredAsk, AutomationDefinition, AutomationRun, RoutineChat, StoreError};
 
 use attnd_base::crew::CannotStart;
 use attnd_base::crew::automation_provenance::StartingRun;
@@ -96,6 +96,12 @@ pub trait CrewInterface {
     async fn launch_requester(&self, session: &str, otherwise: &str) -> String;
     fn policy_of(&self, session: &str) -> Policy;
     async fn place_bot_question(self: &Arc<Self>, bot: &Bot, asked: &Ask);
+    fn settle_worker_questions(self: &Arc<Self>, bot: &str);
+    async fn pass_to_user(
+        self: &Arc<Self>,
+        bot: &Bot,
+        asked: StoredAsk,
+    ) -> Result<bool, HandlerError>;
     async fn show_message_sent_alone(self: &Arc<Self>, session: &str);
     async fn standalone_is_newest(&self, session: &str, said: &BotSaid) -> bool;
     async fn said_earlier(&self, session: &str, said: &BotSaid) -> bool;

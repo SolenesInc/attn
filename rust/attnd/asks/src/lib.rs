@@ -8,6 +8,7 @@ mod ask_references;
 mod asking;
 mod attachments;
 mod commands_ask;
+mod commands_worker;
 mod drafts;
 mod prelude;
 mod projections;
@@ -44,6 +45,7 @@ pub fn register(f: &mut Features) {
     asking::register(f);
     attachments::register(f);
     commands_ask::register(f);
+    commands_worker::register(f);
     drafts::register(f);
     projections::register(f);
     quick_captures::register(f);

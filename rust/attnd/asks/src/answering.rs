@@ -4,7 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_asks::ask;
-use attn_asks::ask::{ArtifactNames, Sent};
+use attn_asks::ask::{ArtifactNames, MAX_ANSWER_BYTES, Sent};
+use attn_documents::bot::Bot;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::sessionref::short;
@@ -234,6 +235,64 @@ impl Daemon {
         let holder = self
             .inbox_holder(&self.reply_address(&shown.stored).await)
             .await;
+        self.hand_back_turn_of(holder.as_ref()).await;
+        if !shown.stored.bot.is_empty() {
+            self.settle_worker_questions(&shown.stored.bot);
+        }
+        Ok(())
+    }
+
+    /// Answers the question of the bot's worker for the user.
+    pub(super) async fn answer_worker(
+        self: &Arc<Self>,
+        profile: &str,
+        bot: &Bot,
+        asked: Ask,
+        answer: &str,
+        reason: &str,
+    ) -> Result<(), AnswerError> {
+        if answer.len() > MAX_ANSWER_BYTES {
+            let most = MAX_ANSWER_BYTES >> 10;
+            return Err(AnswerError::Invalid(format!(
+                "{{answer}} holds at most {most} KiB"
+            )));
+        }
+        let shown = self.read_ask(asked).await?;
+        let stored = &shown.stored;
+        let to = self.answer_address(profile, stored, false).await?;
+        let text = ask::answer_from_bot(&shown.wire, &bot.name, answer);
+        let item = Item {
+            id: Uuid::new_v4().to_string(),
+            to: to.clone(),
+            kind: ASK_ANSWER.into(),
+            source: stored.id.clone(),
+            text: self.addressed_text(stored, &to, &text).await,
+            hint: String::new(),
+            key: String::new(),
+            notice: None,
+        };
+        let reply = AskReply {
+            note: some_text(answer),
+            answered_by: some_text(&bot.name),
+            reason: some_text(reason),
+            ..AskReply::default()
+        };
+        let note = Note {
+            kind: NOTE_KIND_ANSWER.into(),
+            body: text,
+            author: Some(self.party_of_session(&bot.session_id).await.actor()),
+            ..Note::default()
+        };
+        let held = self.asks.attachments.lock().await;
+        let saved = self.save_reply(profile, stored, reply, Some(item), note);
+        saved.await.map_err(|err| match err {
+            SaveError::Taken => AnswerError::Gone,
+            SaveError::Failed(err) => format!("save the answer: {err}").into(),
+        })?;
+        drop(held);
+        self.kick_inbox(&to);
+        self.announce_committed().await;
+        let holder = self.inbox_holder(&self.reply_address(stored).await).await;
         self.hand_back_turn_of(holder.as_ref()).await;
         Ok(())
     }

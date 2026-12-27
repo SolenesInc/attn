@@ -27,7 +27,7 @@ use crate::prelude::*;
 use attnd_base::agents::courier::ChatRows;
 use attnd_base::asks::reading::ShownAsk;
 use attnd_base::crew::bot_turns::BotSaid;
-use attnd_base::daemon::facts::{ASK_OPENED, SESSION_STATE_CHANGED};
+use attnd_base::daemon::facts::{ASK_OPENED, ASK_PASSED, SESSION_STATE_CHANGED};
 use attnd_base::monitor::calls::apply_committed_view;
 use attnd_base::phones::phone_push_fit::{PushApproval, PushAsk, PushAskChoice, PushNote};
 use attnd_macros::methods;
@@ -223,7 +223,7 @@ impl Pushing {
     pub(super) async fn phone_note(&mut self, ctx: &CancelCtx, event: &Event) -> Option<PhoneNote> {
         let note = match &event.name[..] {
             SESSION_STATE_CHANGED => self.waiting_note(ctx, event).await,
-            ASK_OPENED => self.d.ask_note(&event.subject).await,
+            ASK_OPENED | ASK_PASSED => self.d.ask_note(&event.name, &event.subject).await,
             _ => None,
         };
         note.filter(|note| Some(self.d.clock.wall()) < note.fresh_until)
@@ -308,8 +308,8 @@ impl Pushing {
         held: &HeldPhonePush,
     ) -> Option<PhoneNote> {
         let d = &self.d;
-        if held.fact == ASK_OPENED {
-            return d.ask_note(&held.subject).await;
+        if [ASK_OPENED, ASK_PASSED].contains(&&held.fact[..]) {
+            return d.ask_note(&held.fact, &held.subject).await;
         }
         let (session, view) = d.phone_push_session(&held.subject).await;
         let (mut session, view) = (session?, view?);
@@ -544,7 +544,8 @@ impl Daemon {
             && (session.kind == CHAT || !self.primary_terminal(&session.id).await.is_empty())
     }
 
-    async fn ask_note(self: &Arc<Self>, id: &str) -> Option<PhoneNote> {
+    /// A worker's question rings when it reaches the user, as its bot's question, and any other when it is asked.
+    async fn ask_note(self: &Arc<Self>, fact: &str, id: &str) -> Option<PhoneNote> {
         let stored = match self.store.get_ask(id).await {
             Ok(stored) => stored,
             Err(err) => {
@@ -553,12 +554,24 @@ impl Daemon {
             }
         };
         let shown = self.read_ask(stored).await.ok()?;
-        let created = parse_rfc3339(&shown.stored.created_at)?;
+        let of_worker = !shown.stored.bot.is_empty();
+        if of_worker != (fact == ASK_PASSED) {
+            return None;
+        }
+        let (asker, since) = if of_worker {
+            let bot = self.bot_named(&shown.profile, &shown.stored.bot).await.ok();
+            let asker = bot.map(|bot| bot.session_id);
+            let asker = asker.unwrap_or_else(|| shown.stored.session_id.clone());
+            (asker, &shown.stored.passed_at)
+        } else {
+            (shown.stored.session_id.clone(), &shown.stored.created_at)
+        };
+        let since = parse_rfc3339(since)?;
         if shown.profile.is_empty() || shown.stored.reply.is_some() {
             return None;
         }
         let mut title = shown.wire.seed_title.clone().unwrap_or_default();
-        if let Some(mut session) = self.store.session(&shown.stored.session_id).await {
+        if let Some(mut session) = self.store.session(&asker).await {
             if self.turn_snoozed(&session) {
                 return None;
             }
@@ -566,12 +579,12 @@ impl Daemon {
         }
         let told = ask_metadata(&shown);
         Some(PhoneNote {
-            fresh_until: Some(created + FRESH_FOR),
+            fresh_until: Some(since + FRESH_FOR),
             attention: true,
             wire: PushNote {
                 id: format!("a:{id}"),
                 profile_id: shown.profile.clone(),
-                session_id: shown.stored.session_id.clone(),
+                session_id: asker,
                 title: title.trim().into(),
                 kind: ASK.into(),
                 text: plain(&shown.stored.subject).trim().into(),

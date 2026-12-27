@@ -83,6 +83,7 @@ pub enum Step {
     SettleJobQueueRole,
     SettleLeftoverSaves,
     SettleStartupMoveCheckTerminals,
+    SettleWorkerQuestions,
     StartAttentionCheckpoints,
     StartBridgeSocket,
     StartEventBus,

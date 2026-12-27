@@ -4,11 +4,13 @@ use std::sync::Arc;
 
 use attn_asks::ask;
 use attn_asks::ask::Place;
+use attn_documents::bot::Bot;
 use attn_foundation::command;
 use attn_foundation::command::{HandlerError, as_refusal};
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::setting::ASKS_ENABLED;
 use attn_foundation::who::Address;
+use attn_garden::inbox::Message;
 use attn_garden::profiles::Code;
 use attn_protocol::go_values::{
     ASK_MAX_MARKDOWN_BYTES, REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE,
@@ -19,6 +21,7 @@ use attn_rt::golang::rfc3339_nano;
 use attn_rt::pausepoint;
 use attn_rt::receive::{Recovery, within_profile};
 use attn_store::{Ask, AskAmendment, Kind};
+use uuid::Uuid;
 
 use crate::ask_defaults::default_due_at;
 use crate::ask_images::parse_ask_images;
@@ -154,6 +157,8 @@ impl Daemon {
             .ask_references(written_subject, &m.markdown, place, &m.base_dir, "")
             .await?;
         let awaits_answer = ask::awaits_answer(&parts);
+        let works_for = self.bot_of_worker(&session.id).await;
+        let works_for = works_for.filter(|_| self.bots_on());
         let stored = Ask {
             id: ask::new_id(),
             session_id: session.id.clone(),
@@ -168,8 +173,18 @@ impl Daemon {
             amendments: Vec::new(),
             references,
             reply: None,
+            bot: works_for
+                .as_ref()
+                .map(|bot| bot.id.clone())
+                .unwrap_or_default(),
+            passed_at: String::new(),
         };
         let opened = self.describe_ask(stored, parts).await?;
+        if let Some(bot) = works_for.as_ref().filter(|_| !awaits_answer) {
+            self.tell_bot(bot, &session.id, given.trim(), &opened.stored.markdown)
+                .await?;
+            return Ok(opened.wire);
+        }
         let id = opened.stored.id.clone();
         self.write_ask_images(&id, images)
             .await
@@ -188,10 +203,40 @@ impl Daemon {
             });
         }
         self.announce_committed().await;
-        if awaits_answer && let Some(bot) = self.bot_of_session(&session.id).await {
+        if let Some(bot) = works_for {
+            self.settle_worker_questions(&bot.id);
+        } else if awaits_answer && let Some(bot) = self.bot_of_session(&session.id).await {
             self.place_bot_question(&bot, &opened.wire).await;
         }
         Ok(opened.wire)
+    }
+
+    /// Brings what a worker tells the user to its bot, as the worker's message.
+    async fn tell_bot(
+        &self,
+        bot: &Bot,
+        worker: &str,
+        subject: &str,
+        markdown: &str,
+    ) -> Result<(), HandlerError> {
+        let before_save = self.clock.now();
+        let said = [subject, markdown]
+            .into_iter()
+            .filter(|part| !part.is_empty());
+        let message = Message {
+            id: Uuid::new_v4().to_string(),
+            sender: Some(self.party_of_session(worker).await.actor()),
+            body: said.collect::<Vec<_>>().join("\n\n"),
+            created_at: rfc3339_nano(self.clock.wall()),
+            ..Message::default()
+        };
+        let (to, item) = (
+            self.inbox_address_of(&bot.session_id).await,
+            message.id.clone(),
+        );
+        self.store.put_peer_message(message, &to).await?;
+        self.deliver_saved_inbox(&to, &item, before_save).await;
+        Ok(())
     }
 
     async fn ask_thread(

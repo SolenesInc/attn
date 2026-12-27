@@ -114,6 +114,7 @@ pub const RECOVER: Order = &[
     (FinishRecovery, Always),
     (StartPermanentMaintenance, Always),
     (SettleAllRoutines, AtHome),
+    (SettleWorkerQuestions, AtHome),
     (KeepMissingAskFiles, AtHome),
     (ReconcileUpdateRun, NotIdle),
 ];
@@ -148,6 +149,7 @@ pub const ACTIVATE_HOME: Order = &[
     (ResumePendingDelegations, AtHome),
     (RecoverAutomations, AtHome),
     (SettleAllRoutines, AtHome),
+    (SettleWorkerQuestions, AtHome),
     (KeepMissingAskFiles, AtHome),
     (RecoverInbox, AtHome),
     (ReviveRecoverableAgents, AtHome),

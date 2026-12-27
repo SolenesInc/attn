@@ -553,10 +553,10 @@ impl Store {
             .await
     }
 
-    /// The open questions of workers that have not reached the user.
-    pub async fn held_asks(&self) -> Result<Vec<Ask>> {
+    /// The questions of bots' workers that are open or were answered of late.
+    pub async fn asks_of_workers(&self) -> Result<Vec<Ask>> {
         let query = format!(
-            "SELECT {ASK_COLUMNS} FROM asks WHERE bot_id != '' AND passed_at = '' AND {OPEN_ASK} ORDER BY created_at, id"
+            "SELECT {ASK_COLUMNS} FROM asks WHERE bot_id != '' AND {SHOWN_ASK} ORDER BY created_at, id"
         );
         self.query_asks(query, Vec::new()).await
     }

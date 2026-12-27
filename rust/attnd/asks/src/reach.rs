@@ -257,7 +257,11 @@ impl Daemon {
             return Err("no profile selected".into());
         }
         let asked = self.shown_asks().await.into_iter();
-        let open = asked.filter(|asked| asked.stored.reply.is_none() && asked.shown_in(profile));
+        let open = asked.filter(|asked| {
+            asked.stored.reply.is_none()
+                && asked.shown_in(profile)
+                && !asked.stored.is_kept_from_user()
+        });
         Ok(AskListResult {
             enabled: true,
             asks: open.map(|asked| asked.wire).collect(),
@@ -270,7 +274,7 @@ impl Daemon {
         let store = self.store.for_profile(profile);
         let stored = store.get_open_ask(id.trim()).await;
         let shown = self.read_ask(stored.map_err(|_| unreachable())?).await?;
-        match shown.shown_in(profile) {
+        match shown.shown_in(profile) && !shown.stored.is_kept_from_user() {
             true => Ok(shown),
             false => Err(unreachable().into()),
         }

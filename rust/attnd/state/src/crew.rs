@@ -5,8 +5,15 @@ use std::sync::Arc;
 
 use attn_asks::automation::DeliveryResult;
 use attn_protocol::SessionID;
+use attn_rt::clock::FuncTimer;
 use attn_rt::keyed::KeyedLocks;
 use parking_lot::Mutex;
+
+/// When a bot that could not take a worker's question yet is offered it again.
+#[derive(Default)]
+pub struct WorkerQuestions {
+    pub retries: HashMap<String, FuncTimer>,
+}
 
 /// What the crew keeps in memory.
 #[derive(Default)]
@@ -25,6 +32,8 @@ pub struct Crew {
     pub charters: Arc<tokio::sync::Mutex<()>>,
     /// Held while the results of routines are handed to their bots, so that none is handed twice.
     pub handoffs: tokio::sync::Mutex<routine_runs::RoutineHandoffs>,
+    /// Held while the questions of workers are handed to their bots or passed on, so that each goes once.
+    pub worker_questions: tokio::sync::Mutex<WorkerQuestions>,
     /// The session of each member that ended by itself, until its next start names it.
     pub exited: Mutex<HashMap<String, SessionID>>,
 }

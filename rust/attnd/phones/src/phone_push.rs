@@ -28,8 +28,8 @@ use crate::phone_push_fit::Fitted;
 use crate::phone_push_note::{FRESH_FOR, PhoneNote};
 use crate::prelude::*;
 use attnd_base::daemon::facts::{
-    ASK_AMENDED, ASK_CLOSED, ASK_OPENED, SESSION_CLOSED, SESSION_STATE_CHANGED, SESSION_TERMINATED,
-    SESSION_UNREGISTERED, WORKTREE_SESSIONS_REMOVED,
+    ASK_AMENDED, ASK_CLOSED, ASK_OPENED, ASK_PASSED, SESSION_CLOSED, SESSION_STATE_CHANGED,
+    SESSION_TERMINATED, SESSION_UNREGISTERED, WORKTREE_SESSIONS_REMOVED,
 };
 use attnd_base::pausepoints::PHONE_PUSH_SENT;
 use attnd_macros::methods;
@@ -47,9 +47,10 @@ const RELEASE_TIMER: &str = "phone-push-release";
 /// pairing or its profile. 30 days covers a long absence, and what Apple and Google keep of a push, 28 to 30 days.
 const SENT_KEPT_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
-pub const PHONE_PUSH_FACTS: [&str; 8] = [
+pub const PHONE_PUSH_FACTS: [&str; 9] = [
     SESSION_STATE_CHANGED,
     ASK_OPENED,
+    ASK_PASSED,
     ASK_AMENDED,
     ASK_CLOSED,
     SESSION_CLOSED,
@@ -251,6 +252,7 @@ impl Pushing {
         match &event.name[..] {
             ASK_CLOSED => {
                 self.forget(ASK_OPENED, subject).await;
+                self.forget(ASK_PASSED, subject).await;
                 self.clear(ctx, &format!("a:{subject}"), now, |_| true)
                     .await
             }
@@ -286,7 +288,7 @@ impl Pushing {
                 }
                 self.clear(ctx, &session_push, now, |_| true).await
             }
-            ASK_OPENED => self.push(ctx, event).await,
+            ASK_OPENED | ASK_PASSED => self.push(ctx, event).await,
             _ => Ok(()),
         }
     }

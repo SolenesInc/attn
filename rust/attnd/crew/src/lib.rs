@@ -44,6 +44,7 @@ mod routine_changes;
 mod routine_commands;
 mod routine_runs;
 mod routines;
+mod worker_questions;
 mod ws_automations;
 
 use std::error::Error;
@@ -124,6 +125,7 @@ pub fn register(f: &mut Features) {
     bot_turns::register(f);
     routine_commands::register(f);
     routine_runs::register(f);
+    worker_questions::register(f);
     onboarding::register(f);
 }
 

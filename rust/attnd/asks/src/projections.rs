@@ -14,8 +14,8 @@ use crate::prelude::*;
 use attnd_base::asks::projections::ASKS_UPDATED;
 use attnd_base::asks::reading::ShownAsk;
 use attnd_base::daemon::facts::{
-    ASK_AMENDED, ASK_CLOSED, ASK_COMMAND_ENDED, ASK_OPENED, QUICK_CAPTURE_READ, SESSION_CLOSED,
-    SESSION_REGISTERED, SESSION_REREGISTERED, SESSION_UNREGISTERED,
+    ASK_AMENDED, ASK_CLOSED, ASK_COMMAND_ENDED, ASK_OPENED, ASK_PASSED, QUICK_CAPTURE_READ,
+    SESSION_CLOSED, SESSION_REGISTERED, SESSION_REREGISTERED, SESSION_UNREGISTERED,
 };
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -54,7 +54,13 @@ pub fn register(f: &mut Features) {
         Ok(Map::from_iter([("asks".into(), asks)]))
     });
     f.projections.on(
-        [ASK_OPENED, ASK_AMENDED, ASK_CLOSED, ASK_COMMAND_ENDED],
+        [
+            ASK_OPENED,
+            ASK_PASSED,
+            ASK_AMENDED,
+            ASK_CLOSED,
+            ASK_COMMAND_ENDED,
+        ],
         |d, _| async move { d.project_snapshot(ASKS_UPDATED).await },
     );
     f.projections.on(MAY_STRAND, |d, event| async move {
@@ -119,7 +125,7 @@ impl Daemon {
 
     pub async fn asks_shown_in(&self, profile: &str) -> Vec<attn_protocol::Ask> {
         let asks = self.shown_asks().await.into_iter();
-        let shown = asks.filter(|ask| ask.shown_in(profile));
+        let shown = asks.filter(|ask| ask.shown_in(profile) && !ask.stored.is_kept_from_user());
         shown.map(|ask| ask.wire).collect()
     }
 
