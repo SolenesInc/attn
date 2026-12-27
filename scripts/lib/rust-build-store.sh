@@ -64,6 +64,7 @@ vt_platform() {
 load_recipe() {
   recipe="$1"
   declared=()
+  tests_too=()
   target_dir=""
   depinfo=""
   local vt="third_party/ghostty-vt/$(vt_platform)"
@@ -196,7 +197,7 @@ build_notebook_sync() {
 cargo_build() {
   local messages="$1"
   local build_env=(${link_vars[@]+"${link_vars[@]}"} ${declared[@]+"${declared[@]}"})
-  local args=(cargo build --locked --message-format=json-render-diagnostics --target-dir "$target_dir" ${cargo_args[@]+"${cargo_args[@]}"})
+  local args=(cargo build --locked --message-format=json-render-diagnostics --target-dir "$target_dir" ${cargo_args[@]+"${cargo_args[@]}"} ${tests_too[@]+"${tests_too[@]}"})
   [[ -z "$link_target" ]] || args+=(--target "$triple")
   (
     cd "$repo/$workspace"
@@ -371,7 +372,7 @@ build_the_tests_too() {
   [[ "$recipe $profile" == 'rust-attnd debug' && -n "${ATTN_RUST_TESTS_TOO:-}" ]] || return 0
   ! rust_builds_take_turns || return 0
   read -r -a crates <<<"$ATTN_RUST_TESTS_TOO"
-  cargo_args+=("${crates[@]}" --bin attnd --tests)
+  tests_too=("${crates[@]}" --bin attnd --tests)
 }
 
 wait_for_the_turn() {

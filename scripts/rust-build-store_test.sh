@@ -186,6 +186,8 @@ sed -i.bak 's/^memory_for_two_rust_builds_gb=.*/memory_for_two_rust_builds_gb=0/
 in_place() { env -u GITHUB_ACTIONS ATTN_RUST_ATTND_IN_PLACE=1 ATTN_RUST_ATTND_PROFILE=debug "$@"; }
 attnd="$(in_place ATTN_RUST_TESTS_TOO='-p attn-low -p attnd' bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 [[ "$("$attnd")" == 'low format' ]]
+again="$(in_place bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
+[[ "$attnd" == "$store/rust-attnd/"* && "$again" == "$attnd" && ! -s "$work/attnd.log" ]] || { echo 'an attnd built together with tests was not stored for the next one who asks' >&2; cat "$work/attnd.log" >&2; exit 1; }
 variables="$(in_place bash "$work/third/scripts/lib/rust-build-store.sh" build-env rust-attnd)"
 (
   while IFS= read -r variable; do export "${variable?}"; done <<< "$variables"
