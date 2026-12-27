@@ -54,6 +54,7 @@ pub use words::*;
 use std::collections::HashSet;
 use std::fmt;
 use std::io;
+use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -62,7 +63,8 @@ use attn_foundation::crashpoint;
 use attn_harness::chatlog::{
     self, Add, Answer, Approval, ApprovalChoice, ApprovalState, Author, BackgroundTask, Batch,
     CARD_ENTRY, Change, CompactTrigger, Conflict, Data, End, Head, Input, InputChange, InputState,
-    Mark, Move, NotRunning, Notice, NoticeEvent, Outcome, Withdrawn, sent_alone_end,
+    Mark, Move, NotRunning, Notice, NoticeEvent, Outcome, Withdrawn, is_storage_failure,
+    sent_alone_end,
 };
 use attn_harness::harness::{
     self as api, CHAT_IDLE_TIMER, CHAT_RETRY_TIMER, CompactionResult, Host, LaunchRequest, Left,
@@ -77,7 +79,8 @@ use attn_rt::golang::filepath::join;
 use attn_rt::golang::quote;
 use attn_rt::{BoxFuture, CancelCtx, files, pausepoint, random};
 use parking_lot::Mutex as ShortMutex;
-use tokio::sync::{Mutex, oneshot};
+use tokio::sync::futures::Notified;
+use tokio::sync::{Mutex, Notify, oneshot};
 
 use crate::points;
 use beside::{Beside, GOT_MESSAGE, STOPPED};
@@ -87,6 +90,11 @@ use turn::handed;
 
 /// Keeps a journal read or a commit that fails, and fails again at once, from spinning. No healthy chat ever waits it.
 const RETRY_AFTER: Duration = Duration::from_secs(1);
+
+/// How often in a row a chat may be cut off from its agent, with nothing new in its log, before attn stops the agent.
+/// Receipt (2026-12-27, seed s-4yatr6): the daemon logs of two machines hold no cut-off in 67 runs of 6 chats, so the
+/// longest row that a healthy chat came back from is 0.
+const RESTART_LIMIT: u32 = 5;
 
 /// How long a chat's agent runs on with nothing to do before it stops. Receipt (2026-12-20): an idle Claude chat's Claude
 /// Code 2.1.353 holds 145 MB and spends one 10 ms tick in 30 s, besides Claude Code's own cleanup sweep, 7 to 14 s of CPU
@@ -113,6 +121,8 @@ pub struct Chat {
     draining: ShortMutex<HashSet<String>>,
     start_refused: ShortMutex<Option<String>>,
     beside: Beside,
+    /// Told when something is asked of the chat, for a loop that waits because the log or the agent failed.
+    asked: Notify,
 }
 
 #[derive(Default)]
@@ -155,11 +165,21 @@ struct Reported {
     compacting: bool,
 }
 
-/// A batch that the log refused, and the log's position then. The same refusal at the same position comes again each time.
-#[derive(PartialEq)]
-struct Refused {
-    why: String,
+/// How often in a row a chat was cut off from its agent with its log at the same position.
+#[derive(Default)]
+struct CutOffs {
     position: i64,
+    times: u32,
+}
+
+impl CutOffs {
+    fn count(&mut self, position: i64) -> u32 {
+        if position != self.position {
+            *self = CutOffs { position, times: 0 };
+        }
+        self.times += 1;
+        self.times
+    }
 }
 
 /// An error, and what attn was doing when it came.
@@ -390,6 +410,7 @@ impl Chat {
                 }
                 self.log.commit(extra).await?;
             }
+            self.asked.notify_waiters();
             if let Some(launch) = launch {
                 let dir = launch.dir.clone();
                 if files::outside(move |fs| found(fs, &dir)).await? {
@@ -480,22 +501,33 @@ impl Chat {
         Box::pin(async move {
             let life = self.host().life().clone();
             let ctx = life.ctx();
-            let mut refused = None;
-            let mut is_refused_again = false;
+            let mut cut_offs = CutOffs::default();
             loop {
                 let mut conn = Conn::new(self.clone(), agent.clone());
-                let ran = match &refused {
-                    Some(Refused { why, .. }) if is_refused_again => conn.give_up(ctx, why).await,
-                    _ => conn.run(ctx).await,
+                let Err(err) = conn.run(ctx).await else {
+                    break;
                 };
-                let Err(err) = ran else { break };
                 if ctx.err().is_some() {
                     return;
                 }
+                let mut asked = pin!(self.asked.notified());
+                asked.as_mut().enable();
                 self.logf(&format!("agent {}: {err}", agent.id));
-                let now = self.refused(&err).await;
-                is_refused_again = now.is_some() && now == refused;
-                refused = now;
+                let head = match is_storage_failure(&err) {
+                    true => None,
+                    false => self.log.head().await.ok(),
+                };
+                let Some(head) = head else {
+                    if self.pause(ctx, &err, asked).await {
+                        continue;
+                    }
+                    break;
+                };
+                if cut_offs.count(head.position) >= RESTART_LIMIT {
+                    self.expect_nothing_after(&agent).await;
+                    self.give_up(ctx, &mut conn, &err).await;
+                    break;
+                }
                 let clock = self.host().clock();
                 let mut retry = clock.new_timer(CHAT_RETRY_TIMER, RETRY_AFTER);
                 if ctx.wait(retry.fired()).await.is_err() {
@@ -508,26 +540,49 @@ impl Chat {
         })
     }
 
-    fn not_kept(&self, agent: &Agent, why: &str) -> Change {
-        let name = &self.h.def().harness.display_name;
-        let text = format!(
-            "attn could not keep what {name} wrote and stopped it, so some of its words may be missing here: {why}"
-        );
-        Change::Add(Add {
-            id: format!("unkept/{}", agent.id),
-            data: Data::Notice(Notice {
-                event: NoticeEvent::INFO,
-                text,
-                at: self.now(),
-                ..Notice::default()
-            }),
-        })
+    /// Tries again each time that something is asked of the chat, until the agent has ended or the chat closes.
+    async fn give_up(&self, ctx: &CancelCtx, conn: &mut Conn, why: &Error) {
+        loop {
+            let mut asked = pin!(self.asked.notified());
+            asked.as_mut().enable();
+            let Err(err) = conn.give_up(ctx, &why.to_string()).await else {
+                return;
+            };
+            if ctx.err().is_some() {
+                return;
+            }
+            self.logf(&format!("give up its agent: {err}"));
+            if !self.pause(ctx, why, asked).await {
+                return;
+            }
+        }
     }
 
-    async fn refused(&self, err: &Error) -> Option<Refused> {
-        let why = cause::<Conflict>(&**err)?.to_string();
-        let position = self.log.head().await.ok()?.position;
-        Some(Refused { why, position })
+    fn gave_up(&self, why: &str) -> String {
+        let name = &self.h.def().harness.display_name;
+        format!("attn stopped {name} because the chat kept failing: {why}")
+    }
+
+    /// Forgets what the chat was to do once this agent has ended. What is asked of it from now on counts again.
+    async fn expect_nothing_after(&self, agent: &Agent) {
+        let mut state = self.state.lock().await;
+        if state.runs(agent) {
+            state.wake();
+            (state.ending, state.again, state.serve_stored) = (false, false, false);
+        }
+    }
+
+    /// Reports the run as failed, and waits until something is asked of the chat. The agent stays the chat's own meanwhile,
+    /// so that no other starts beside it. False when the chat closes.
+    async fn pause(&self, ctx: &CancelCtx, why: &Error, asked: Pin<&mut Notified<'_>>) -> bool {
+        if self.state.lock().await.closing {
+            return false;
+        }
+        self.beside.drop_question(&why.to_string());
+        self.compaction(false).await;
+        self.report_paused(why).await;
+        let _ = ctx.wait(asked).await;
+        true
     }
 
     async fn agent_ended(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent) {
@@ -604,6 +659,7 @@ impl Chat {
     fn stop_running(self: &Arc<Self>, state: &mut State, agent: Agent) {
         state.ending = true;
         state.wake();
+        self.asked.notify_waiters();
         let chat = self.clone();
         self.host().life().go("chatStop", async move {
             let ctx = chat.host().life().ctx();
@@ -883,6 +939,25 @@ impl Chat {
         host.events().turn(&from, host.clock().wall(), event).await;
     }
 
+    /// Reports a run as failed that the log cannot say so of.
+    async fn report_paused(&self, why: &Error) {
+        let mut reported = self.reported.lock().await;
+        if !reported.working && !reported.waiting {
+            return;
+        }
+        (reported.working, reported.waiting) = (false, false);
+        let event = TurnEvent {
+            turn: api::Turn::Failed,
+            epoch: self.epoch().into(),
+            seq: reported.position as u64,
+            detail: why.to_string(),
+            ..TurnEvent::default()
+        };
+        let host = self.host();
+        let from = Reporter::Session(self.id.clone());
+        host.events().turn(&from, host.clock().wall(), event).await;
+    }
+
     async fn compaction(&self, open: bool) {
         let mut reported = self.reported.lock().await;
         if open == reported.compacting {
@@ -1130,6 +1205,7 @@ impl Chat {
                 Err(err) => return Err(err),
                 Ok(_) => {}
             }
+            self.asked.notify_waiters();
             self.drain_rings().await;
             for compact in compacts {
                 self.compaction_failed(&compact.id, "stopped").await;
@@ -1484,7 +1560,11 @@ impl Chat {
             };
             match self.log.commit(batch).await {
                 Err(err) if cause::<Conflict>(&*err).is_some() => {}
-                committed => return committed.map(|_| ()),
+                Err(err) => return Err(err),
+                Ok(_) => {
+                    self.asked.notify_waiters();
+                    return Ok(());
+                }
             }
         }
     }

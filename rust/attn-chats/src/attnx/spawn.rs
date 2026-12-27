@@ -86,7 +86,10 @@ impl Mapper {
     ) -> Result<Spawn, Error> {
         let (chat, attnx) = (&self.chat, &self.attnx);
         let head = chat.log().head().await?;
-        let mut state = Saved::decode(&chat.log().state().await?)?;
+        let raw = chat.log().state().await?;
+        let mut state = Saved::decode(&raw)?;
+        let has_session = head.open_from.is_none() && !head.agent_session.is_empty();
+        state.given_up |= has_session && raw.is_empty();
         match (&head.open_from, &head.agent_session[..]) {
             (Some(from), _) => state.session.clone_from(&from.session),
             (None, "") => {
@@ -118,7 +121,8 @@ impl Mapper {
         let env = self.env(keys.env, tools).await?;
         let folder = chat.folder();
         files::run(move |fs| filepath::mkdir_all(fs, &folder, 0o700)).await?;
-        let config = Config::at(&head);
+        let mut config = Config::at(&head);
+        config.stop_on_open |= state.given_up;
         let open = Command::Open {
             protocol: PROTOCOL_VERSION,
             conversation: config.conversation,

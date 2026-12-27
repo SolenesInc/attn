@@ -30,21 +30,23 @@ use std::path::Path;
 use std::sync::Arc;
 
 use attn_protocol::{ApprovalRule, ChatFrom, ChatPermissionMode, ChatPicture, InboxRingRecord};
-use attn_rt::db::{self, Database};
+use attn_rt::db::{self, Database, DbError};
 use attn_rt::files::{self, Fs};
 use attn_rt::gojson::{self, is_default};
 use attn_rt::golang::{filepath, json, quote};
 use attn_rt::{CancelCtx, golang};
 use parking_lot::Mutex;
 use rusqlite::types::Value;
-use rusqlite::{OptionalExtension, Row, ToSql, Transaction, TransactionBehavior, params};
+use rusqlite::{
+    ErrorCode, OptionalExtension, Row, ToSql, Transaction, TransactionBehavior, params,
+};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{oneshot, watch};
 
 use go_back::{LIVE, going_back, input_known, may_go_back, on_side, point, point_named, replaced};
 
-use crate::error::errors;
+use crate::error::{cause, errors};
 use crate::harness::{self, BotTold, Choice, TurnUse};
 use crate::names::stored_names;
 use crate::{Error, RawJson};
@@ -488,6 +490,16 @@ impl std::error::Error for Conflict {}
 
 fn conflict(how: impl Into<String>) -> Error {
     Conflict(how.into()).into()
+}
+
+/// Whether the database of the log failed. A broken constraint is of the batch, which breaks it on a healthy database too.
+pub fn is_storage_failure(err: &Error) -> bool {
+    let failed = match cause::<DbError>(&**err) {
+        Some(DbError::Closed) => return true,
+        Some(DbError::Sqlite(err)) => Some(err),
+        None => cause::<rusqlite::Error>(&**err),
+    };
+    matches!(failed, Some(rusqlite::Error::SqliteFailure(failure, _)) if failure.code != ErrorCode::ConstraintViolation)
 }
 
 errors! {

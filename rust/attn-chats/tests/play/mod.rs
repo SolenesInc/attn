@@ -9,6 +9,7 @@ pub mod attnx;
 pub mod closing;
 pub mod daemon;
 pub mod failed_start;
+pub mod given_up;
 pub mod harness_table;
 pub mod left;
 pub mod program;

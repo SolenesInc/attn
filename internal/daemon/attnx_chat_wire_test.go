@@ -88,12 +88,16 @@ func TestTwoProblemsWithOneMCPServerBothShowInAnAttnxChatThatGoesOnAnswering(t *
 func TestAnAttnxWhoseWordsTheChatCannotKeepIsReplacedAndTheChatSaysSo(t *testing.T) {
 	w, app, session := attnxChat(t)
 	w.stack.FireTimers(harness.ChatRetryTimer)
-	shown := rowTexts(turnRows(t, app, session, sendToChat(t, app, session, "words-1", "repeat")))
-	if !slices.ContainsFunc(shown, func(row string) bool { return strings.HasPrefix(row, "notice: attn could not keep") }) || shown[len(shown)-1] != "assistant: went on" {
-		t.Fatalf("the chat shows %q, want a notice of what attn could not keep and the run going on", shown)
+	rows := turnRows(t, app, session, sendToChat(t, app, session, "words-1", "repeat"))
+	if end := rows[len(rows)-1]; end.Outcome != "failed" || !strings.Contains(end.Message, "because the chat kept failing: ") {
+		t.Fatalf("the chat ends with %+v, want a run that failed because the chat could not go on", end)
 	}
 	if got := answerTo(t, app, session, "words-2", "and now?"); got != "you said: and now?" {
 		t.Fatalf("after words that the chat could not keep it answered %q", got)
+	}
+	rows = readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+	if shown := rowTexts(rows); slices.Contains(shown, "assistant: went on") {
+		t.Fatalf("the chat shows %q, want the failed run left as it ended", shown)
 	}
 }
 

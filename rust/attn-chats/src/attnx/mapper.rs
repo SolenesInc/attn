@@ -353,6 +353,7 @@ impl Fx<'_> {
             return self.refuse(TOO_OLD.into()).await;
         }
         self.s.opened = true;
+        self.config.stop_on_open |= std::mem::take(&mut self.s.given_up);
         self.st.set_agent_session(&self.s.session);
         self.config.conversation = message.conversation;
         if needs_conversations {

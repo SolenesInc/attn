@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use play::storm::Storm;
 use play::{
-    Stage, Step, accounts, attnx, closing, daemon, failed_start, harness_table, left, program,
-    recorded, stops, unkept,
+    Stage, Step, accounts, attnx, closing, daemon, failed_start, given_up, harness_table, left,
+    program, recorded, stops, unkept,
 };
 
 #[tokio::test(flavor = "multi_thread")]
@@ -473,6 +473,24 @@ async fn a_program_whose_start_the_chat_log_did_not_keep_leaves_no_folder() {
     let mut stage = Stage::new("claude", None);
     unkept::play(&mut stage).await;
     stage.end().await;
+}
+
+macro_rules! chats_that_give_up {
+    ($($name:ident: $play:ident;)*) => {$(
+        #[tokio::test(flavor = "multi_thread")]
+        async fn $name() {
+            let mut stage = Stage::new("attnx", None);
+            given_up::$play(&mut stage).await;
+            stage.end().await;
+        }
+    )*};
+}
+
+chats_that_give_up! {
+    a_chat_whose_step_always_fails_ends_its_run_as_failed: on_a_journal_it_cannot_read;
+    a_chat_whose_log_refuses_a_batch_ends_its_run_as_failed: on_a_batch_that_the_log_refuses;
+    a_chat_whose_log_cannot_be_written_waits_for_the_next_message: on_a_log_that_cannot_be_written;
+    a_chat_whose_agent_cannot_be_ended_ends_its_run_on_the_next_message: on_an_agent_it_cannot_see_the_end_of;
 }
 
 macro_rules! failed_starts {

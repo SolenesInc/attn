@@ -125,6 +125,22 @@ pub(super) async fn open_compaction(log: &Log) -> Result<Option<Compaction>, Err
     Ok(open)
 }
 
+/// The calls of the open run that have not returned, in the order of the log.
+pub(super) async fn running_calls(log: &Log) -> Result<Vec<String>, Error> {
+    let mut running = Vec::new();
+    since_end(log, |entry| {
+        if let Data::Call(call) = &*entry.data
+            && call.status == CallStatus::RUNNING
+        {
+            running.push(entry.id.clone());
+        }
+        true
+    })
+    .await?;
+    running.reverse();
+    Ok(running)
+}
+
 /// Visits the entries after the newest end of a run, newest first, while visit asks for more.
 async fn since_end(log: &Log, mut visit: impl FnMut(&Entry) -> bool) -> Result<(), Error> {
     backward(log, |entry| match &*entry.data {

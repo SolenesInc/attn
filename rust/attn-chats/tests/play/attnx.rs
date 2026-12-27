@@ -53,7 +53,7 @@ impl Attnx {
     }
 
     /// Answers the line. False ends the process.
-    fn hears(&mut self, line: &Value) -> bool {
+    pub(super) fn hears(&mut self, line: &Value) -> bool {
         match line["type"].as_str().unwrap_or_default() {
             "open" => return self.open(line),
             "configure" => self.set_up(line),
@@ -232,7 +232,7 @@ impl Attnx {
         }
     }
 
-    fn end(&mut self, how: &str) {
+    pub(super) fn end(&mut self, how: &str) {
         if let Some(id) = self.compacting.take() {
             let item = json!({"kind": "compaction", "reason": "manual", "end": "aborted"});
             self.commit(vec![(id, item)]);
@@ -404,6 +404,22 @@ impl Attnx {
             }
         }
         true
+    }
+
+    pub(super) fn says_text(&mut self, text: &str) -> String {
+        let id = format!("{}.0", self.last + 1);
+        self.commit(vec![(id.clone(), json!({"kind": "text", "text": text}))]);
+        id
+    }
+
+    /// Says a stored item again, which no attnx does and the chat's log refuses.
+    pub(super) fn repeats(&mut self, id: &str) {
+        let (_, _, item) = self.items.iter().find(|(_, known, _)| known == id).unwrap();
+        self.say("item", json!({"id": id, "item": item.clone()}));
+    }
+
+    pub(super) fn said_since(&mut self) -> String {
+        self.out.drain(..).map(|line| format!("{line}\n")).collect()
     }
 
     async fn flush(&mut self, stage: &mut Stage, lives: bool, dice: &mut Option<Storm>) {

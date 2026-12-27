@@ -5,8 +5,9 @@ use attn_adapters::chatdef::Protocol;
 use attn_foundation::crashpoint;
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    self, Add, Applied, Author, BackgroundTask, Batch, Change, Data, Desired, Head, Hold, Input,
-    InputChange, InputState, MAX_BATCH_LINES, Mark, Outcome, Place, SessionRef, SettleModel, Wait,
+    self, Add, Applied, Approval, ApprovalState, Author, BackgroundTask, Batch, Change, Data,
+    Desired, End, Head, Hold, Input, InputChange, InputState, MAX_BATCH_LINES, Mark, Outcome,
+    Place, SessionRef, SettleModel, Wait,
 };
 use attn_harness::harness::{self, CHAT_WAKE_TIMER, CompactionResult, ModelCall, TurnUse};
 use attn_ptyhost::harnesshost::{self, Host, Watch, journal_path, read_exit};
@@ -15,7 +16,9 @@ use attn_transcript::sessioncost::Observation;
 use futures_util::future::{BoxFuture, OptionFuture};
 
 use super::beside::Question;
-use super::journal::{JournalEvent, JournalLine, exited_at, read_journal};
+use super::compaction::input_of;
+use super::journal::{JournalEvent, JournalLine, exited_at, has_ended, read_journal};
+use super::resume::{open_compaction, running_calls};
 use super::spent::spent_beside;
 use super::{Chat, at_millis, millis_of, remove_folder};
 use crate::points;
@@ -438,8 +441,6 @@ pub(super) struct Conn {
     mapper: Box<dyn Mapper>,
     chat: Arc<Chat>,
     wake: i64,
-    /// Why attn ends the agent itself, when the log refuses what the agent wrote.
-    refused: Option<String>,
 }
 
 enum Stepped {
@@ -454,7 +455,6 @@ impl Conn {
             agent,
             chat,
             wake: 0,
-            refused: None,
         }
     }
 
@@ -505,40 +505,86 @@ impl Conn {
         }
     }
 
-    /// Ends the agent, of which the log refuses the next words, and keeps only that it ended. The mapper then does what it
-    /// does for any agent that ends by itself.
+    /// Ends the agent, and then in the log what is open for it, with why as the reason. Asks nothing of the mapper, which can
+    /// be what fails, and leaves the next one no state, so that it does not go on with the run.
     pub(super) async fn give_up(&mut self, ctx: &CancelCtx, why: &str) -> Result<(), Error> {
-        self.refused = Some(why.into());
+        if self.chat.log.head().await?.journal_ended == self.agent.journal() {
+            return Ok(());
+        }
+        self.end_agent(ctx).await?;
+        let mut step = self.next_step().await?;
+        let message = self.chat.gave_up(why);
+        let compaction = open_compaction(&self.chat.log).await?;
+        if let Some(compaction) = &compaction {
+            step.change(compaction.failed(&message));
+            step.compacted(input_of(Some(compaction)), &message);
+        }
+        for call in step.held.clone() {
+            self.withdraw(&mut step, &call.call).await?;
+        }
+        step.change(Change::Add(Add {
+            id: format!("end/{}/given-up/{}", self.agent.id, step.head.position),
+            data: Data::End(End {
+                outcome: Outcome::FAILED,
+                message,
+                calls: running_calls(&self.chat.log).await?,
+                model: step.applied.model.clone(),
+                harness: self.chat.h.id().clone(),
+                at: step.now(),
+                ..End::default()
+            }),
+        }));
+        step.set_state(Vec::new());
+        step.set_background(Vec::new());
+        step.compacting(false);
+        step.report(Activity {
+            working: false,
+            turned: true,
+        });
+        self.commit(ctx, step, None, 0, true).await
+    }
+
+    async fn withdraw(&self, step: &mut Step, call: &str) -> Result<(), Error> {
+        if let Some(entry) = self.chat.log.entry(call).await?
+            && let Data::Call(shown) = &*entry.data
+            && let Some(approval) = &shown.approval
+        {
+            let mut shown = shown.clone();
+            shown.approval = Some(Approval {
+                state: ApprovalState::CANCELLED,
+                ..approval.clone()
+            });
+            step.change(Change::Set {
+                id: call.into(),
+                data: Data::Call(shown),
+            });
+        }
+        step.release(call);
+        Ok(())
+    }
+
+    /// Returns once the agent has ended.
+    async fn end_agent(&self, ctx: &CancelCtx) -> Result<(), Error> {
         let mut watch = self.watch(ctx).await?;
         match self.chat.end_agent(ctx, &self.agent).await {
-            Err(err) if !cannot_be_told(&err) => return Err(err.into()),
-            _ => {}
+            Err(err) if err.is_agent_stopping() => {}
+            Err(err) if cannot_be_told(&err) => return Ok(()),
+            ended => ended?,
         }
-        let mut offset = self.chat.log.head().await?.journal.offset;
-        let mut lines = Vec::new();
-        let host_gone = loop {
-            let seen = self.chat.log.head().await?.position;
-            let read = match self.read(offset).await? {
-                Read::Lines(read) => read,
-                Read::Exited | Read::NoJournal => Vec::new(),
-            };
-            let is_all = read.len() < MAX_BATCH_LINES;
-            offset = read.last().map_or(offset, |line| line.end);
-            let is_agents =
-                |line: &JournalLine| matches!(line.event, JournalEvent::FromAgent { .. });
-            lines.extend(read.into_iter().filter(|line| !is_agents(line)));
-            if lines.last().is_some_and(JournalLine::is_exit) {
-                break false;
+        while let Some(watching) = watch {
+            let journal = journal_path(&self.agent.dir());
+            if files::run(move |fs| has_ended(fs, &journal)).await? {
+                break;
             }
-            if is_all && watch.is_none() {
-                lines.push(JournalLine::host_gone(offset));
-                break true;
+            tokio::select! {
+                err = ctx.done() => return Err(err.into()),
+                () = watching.woken() => watch = Some(watching),
+                () = watching.lost() => {
+                    drop(watching);
+                    watch = self.watch(ctx).await?;
+                }
             }
-            if is_all {
-                watch = self.wait(ctx, watch, seen).await?;
-            }
-        };
-        self.step(ctx, lines, host_gone).await?;
+        }
         Ok(())
     }
 
@@ -614,9 +660,42 @@ impl Conn {
         host_gone: bool,
     ) -> Result<Stepped, Error> {
         self.chat.sync_desired().await?;
+        let mut step = self.next_step().await?;
+        let journaled = lines.last().map(|line| line.end);
+        let (mut passed, mut ended) = (0, false);
+        for JournalLine { at, event, end } in lines {
+            let what = match event {
+                JournalEvent::Started { .. } => continue,
+                JournalEvent::ToAgent { seq, .. } => {
+                    passed = passed.max(seq);
+                    continue;
+                }
+                JournalEvent::FromAgent { text, unterminated } => Got::Line { text, unterminated },
+                JournalEvent::Exited { code } => {
+                    ended = true;
+                    let dir = self.agent.dir();
+                    let exit = files::run(move |fs| read_exit(fs, &dir)).await;
+                    let stderr = exit.map(|exit| exit.stderr).unwrap_or_default();
+                    Got::Exited(Exit {
+                        code,
+                        host_gone,
+                        stderr,
+                        read: self.read_by_agent(&step.head, passed).await?,
+                    })
+                }
+            };
+            let at = millis_of(clock::process().wall_at(at_millis(at)));
+            step.got.push(Received { end, at, what });
+        }
+        self.mapper.step(&mut step).await?;
+        self.commit(ctx, step, journaled, passed, ended).await?;
+        Ok(if ended { Stepped::Ended } else { Stepped::Goes })
+    }
+
+    async fn next_step(&self) -> Result<Step, Error> {
         let held = self.chat.log.read_step().await?;
         let attn_sent = held.stored.iter().any(|input| input.from.is_some());
-        let mut step = Step {
+        Ok(Step {
             in_bot_chat: attn_sent && self.chat.is_a_bots().await,
             desired: held.head.desired.clone(),
             applied: held.head.applied.clone(),
@@ -641,44 +720,7 @@ impl Conn {
             asked: None,
             answered_beside: Vec::new(),
             spent_beside: Vec::new(),
-        };
-        let journaled = lines.last().map(|line| line.end);
-        let (mut passed, mut ended) = (0, false);
-        for JournalLine { at, event, end } in lines {
-            let what = match event {
-                JournalEvent::Started { .. } => continue,
-                JournalEvent::ToAgent { seq, .. } => {
-                    passed = passed.max(seq);
-                    continue;
-                }
-                JournalEvent::FromAgent { text, unterminated } => Got::Line { text, unterminated },
-                JournalEvent::Exited { code } => {
-                    ended = true;
-                    let dir = self.agent.dir();
-                    let stderr = match &self.refused {
-                        Some(why) => why.clone(),
-                        None => {
-                            let exit = files::run(move |fs| read_exit(fs, &dir)).await;
-                            exit.map(|exit| exit.stderr).unwrap_or_default()
-                        }
-                    };
-                    Got::Exited(Exit {
-                        code,
-                        host_gone,
-                        stderr,
-                        read: self.read_by_agent(&step.head, passed).await?,
-                    })
-                }
-            };
-            let at = millis_of(clock::process().wall_at(at_millis(at)));
-            step.got.push(Received { end, at, what });
-        }
-        if let Some(why) = &self.refused {
-            step.change(self.chat.not_kept(&self.agent, why));
-        }
-        self.mapper.step(&mut step).await?;
-        self.commit(ctx, step, journaled, passed, ended).await?;
-        Ok(if ended { Stepped::Ended } else { Stepped::Goes })
+        })
     }
 
     async fn commit(

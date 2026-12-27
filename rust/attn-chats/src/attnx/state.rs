@@ -34,6 +34,9 @@ pub(super) struct Saved {
     pub(super) steering: Vec<Steering>,
     #[serde(skip_serializing_if = "is_default")]
     pub(super) stopping: bool,
+    /// attn gave the agent before this one up, so attnx may still have its run open.
+    #[serde(skip_serializing_if = "is_default")]
+    pub(super) given_up: bool,
     #[serde(skip_serializing_if = "is_default")]
     pub(super) answer: i64,
     /// The texts of the answer, in their order.

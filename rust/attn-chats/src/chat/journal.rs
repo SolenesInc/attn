@@ -1,5 +1,5 @@
-use std::fs::OpenOptions;
-use std::io::{BufRead, BufReader, ErrorKind, Seek, SeekFrom};
+use std::fs::{File, OpenOptions};
+use std::io::{self, BufRead, BufReader, ErrorKind, Seek, SeekFrom};
 use std::os::unix::fs::FileExt;
 
 use attn_harness::Error;
@@ -36,10 +36,6 @@ impl JournalLine {
             event: JournalEvent::Exited { code: 0 },
             end: offset,
         }
-    }
-
-    pub(super) fn is_exit(&self) -> bool {
-        matches!(self.event, JournalEvent::Exited { .. })
     }
 }
 
@@ -116,16 +112,30 @@ pub fn read_journal(
     Ok(Some(lines))
 }
 
+/// Whether the journal ends with the exit of its agent, whatever the lines before that hold. One that is gone does too.
+pub(super) fn has_ended(fs: &Fs, path: &str) -> io::Result<bool> {
+    let journal = match fs.open(OpenOptions::new().read(true), path) {
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(true),
+        opened => opened?,
+    };
+    let length = journal.metadata()?.len();
+    is_exit_before(&journal, length)
+}
+
 /// Whether the line that ends at that place says that the agent exited.
 pub fn exited_at(fs: &Fs, path: &str, offset: i64) -> bool {
-    let last_line = || {
-        let offset = u64::try_from(offset).ok()?;
-        let file = fs.open(OpenOptions::new().read(true), path).ok()?;
-        let length = offset.min(EXIT_LINE_MAX);
-        let mut tail = vec![0; length as usize];
-        file.read_exact_at(&mut tail, offset - length).ok()?;
-        let tail = tail.strip_suffix(b"\n").unwrap_or(&tail);
-        parse(tail.rsplit(|byte| *byte == b'\n').next()?)
+    let Ok(offset) = u64::try_from(offset) else {
+        return false;
     };
-    last_line().is_some_and(|line| matches!(line.event, JournalEvent::Exited { .. }))
+    let journal = fs.open(OpenOptions::new().read(true), path);
+    journal.is_ok_and(|journal| is_exit_before(&journal, offset).unwrap_or_default())
+}
+
+fn is_exit_before(journal: &File, offset: u64) -> io::Result<bool> {
+    let length = offset.min(EXIT_LINE_MAX);
+    let mut tail = vec![0; length as usize];
+    journal.read_exact_at(&mut tail, offset - length)?;
+    let tail = tail.strip_suffix(b"\n").unwrap_or(&tail);
+    let last = tail.rsplit(|byte| *byte == b'\n').next().and_then(parse);
+    Ok(last.is_some_and(|line| matches!(line.event, JournalEvent::Exited { .. })))
 }

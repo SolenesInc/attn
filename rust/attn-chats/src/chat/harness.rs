@@ -22,7 +22,7 @@ use attn_rt::golang::json;
 use attn_transcript::transcript::{EventPage, PageOptions};
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex as ShortMutex;
-use tokio::sync::{Mutex, oneshot};
+use tokio::sync::{Mutex, Notify, oneshot};
 
 use super::beside::{Beside, GOT_MESSAGE};
 use super::connections::Gate;
@@ -294,6 +294,7 @@ impl Harness {
             draining: ShortMutex::default(),
             start_refused: ShortMutex::default(),
             beside: Beside::default(),
+            asked: Notify::new(),
         });
         chats.insert(session.into(), chat.clone());
         Ok(chat)
