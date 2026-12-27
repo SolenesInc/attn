@@ -10432,7 +10432,9 @@ fn chat_went_back(
 }
 
 fn chat_go_back(dark: bool) {
-    let whole = |status: &str| {
+    let changed = json!({"event": "chat_result", "success": true,
+        "files": {"changes": 3, "added": 6, "removed": 40, "left_out": 0}});
+    let asked = |status: &str, files: Value| {
         let rows = json!(chat_turns(0..4));
         let load = chat_timeline(rows, chat_state(status));
         chat_beside_answering(dark, load, json!([]), |daemon| {
@@ -10442,8 +10444,10 @@ fn chat_go_back(dark: bool) {
                     json!({"event": "chat_result", "success": true, "note": CHAT_SUMMARY}),
                 )],
             );
+            daemon.answer_in_turn("chat_point_files", [attn_testkit::Answer::Reply(files)]);
         })
     };
+    let whole = |status: &str| asked(status, changed.clone());
     let mut world = whole("idle");
     let [x, y, w, h] = world.rect("tile.c.chat.back.u1");
     world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
@@ -10454,6 +10458,14 @@ fn chat_go_back(dark: bool) {
     snap(&mut world, "chat-go-back-choosing", dark);
     click(&mut world, Target::key("tile.c.chat.summary.ask"));
     snap(&mut world, "chat-go-back-choosing-summary", dark);
+    click(&mut world, Target::key("tile.c.chat.deck.files"));
+    snap(&mut world, "chat-go-back-choosing-files", dark);
+
+    let shared = json!({"event": "chat_result", "success": false,
+                        "error": "another agent works in this folder"});
+    let mut world = asked("idle", shared);
+    click(&mut world, Target::key("tile.c.chat.back.u1"));
+    snap(&mut world, "chat-go-back-choosing-files-stay", dark);
 
     let mut world = whole("working");
     click(&mut world, Target::key("tile.c.chat.back.u1"));

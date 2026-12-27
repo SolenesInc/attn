@@ -7,6 +7,10 @@ use crate::system::{Radius, Space, Type, door, shimmer_words, words};
 
 const CARD: (f32, f32) = (30.0, 19.0);
 const CARD_STEP: f32 = 4.0;
+/// The bar of the mock on s-t0xqm1, five squares of 8 points, 2 apart.
+const LINE_SQUARES: i64 = 5;
+const LINE_SQUARE: f32 = 8.0;
+const LINE_SQUARE_CORNER: f32 = 2.0;
 const HEAD: f32 = 52.0;
 const SUMMARY_FOLD: f32 = 3.0 * door::document::NOTE_LINE;
 const ASIDE_RAIL: f32 = 2.0;
@@ -58,6 +62,32 @@ pub fn chat_deck(key: &str, flights: Vec<String>, t: &Tokens) -> El {
     )
 }
 
+/// The mark of the control for the files, and how the lines that changed since the message divide
+/// into written and taken out: gray once they leave too, and absent when no line changed.
+pub fn chat_files_mark(mark: El, lines: (i64, i64), leaves: bool, t: &Tokens) -> El {
+    let (written, taken_out) = lines;
+    let all = written + taken_out;
+    let red = match (written, taken_out) {
+        (_, 0) => 0,
+        (0, _) => LINE_SQUARES,
+        _ => (LINE_SQUARES * taken_out / all).clamp(1, LINE_SQUARES - 1),
+    };
+    let square = |i: i64| {
+        let color = match leaves {
+            true => t.text_tertiary,
+            false if i < LINE_SQUARES - red => t.success,
+            false => t.error,
+        };
+        let square = rune::el().size(LINE_SQUARE, LINE_SQUARE).fill(color);
+        door::round_corners(square, [LINE_SQUARE_CORNER; 4])
+    };
+    let squares =
+        (all > 0).then(|| door::gap(row(), Space::S2).children((0..LINE_SQUARES).map(square)));
+    door::gap(row().items_center(), Space::S8)
+        .child(mark)
+        .children(squares)
+}
+
 /// The head of a go-back in its card: the deck, how many messages it holds as `count`, which is
 /// never cut, the first words of them, and the controls.
 pub fn chat_deck_head(
@@ -82,6 +112,16 @@ pub fn chat_deck_head(
         .child(deck)
         .child(told)
         .child(door::gap(row().items_center(), Space::S4).children(controls))
+}
+
+/// The controls of a go-back on a line of their own, under its words, where the chat is too narrow
+/// to hold them beside.
+pub fn chat_deck_controls(controls: Vec<El>) -> El {
+    let deck = CARD.0 + (DECK_CARDS - 1) as f32 * CARD_STEP;
+    let line = door::sides(row().w_full().items_center(), Space::S16, Space::S16);
+    door::below(door::gap(line, Space::S12), Space::S12)
+        .child(rune::el().w(deck))
+        .child(door::gap(row().items_center(), Space::S8).children(controls))
 }
 
 /// Which ends of a card a row of the chat draws: neighbouring rows draw one card together.

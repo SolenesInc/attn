@@ -184,8 +184,9 @@ pub use trail::Trail;
 pub use tray::Tray;
 pub use turn_deck::{
     ASIDE_INSET, CardPart, DECK_CARDS, SummaryTitle, TURN_ROOM, chat_card_notice, chat_card_part,
-    chat_deck, chat_deck_head, chat_leaving_card, chat_set_aside, chat_summary_field,
-    chat_summary_goes_on, chat_summary_more, chat_summary_words, chat_turn_summary,
+    chat_deck, chat_deck_controls, chat_deck_head, chat_files_mark, chat_leaving_card,
+    chat_set_aside, chat_summary_field, chat_summary_goes_on, chat_summary_more,
+    chat_summary_words, chat_turn_summary,
 };
 pub use window::{Foot, WindowBar, at_foot, pointing_ring};
 

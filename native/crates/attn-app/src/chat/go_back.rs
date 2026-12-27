@@ -4,13 +4,15 @@ use std::rc::Rc;
 use attn_client::{Chat, Row, RowKind};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    DECK_CARDS, TURN_ROOM, chat_card_notice, chat_deck, chat_deck_head, chat_leaving_card,
+    DECK_CARDS, TURN_ROOM, chat_card_notice, chat_deck, chat_deck_controls, chat_deck_head,
+    chat_leaving_card,
 };
 use attn_ui::system::{Button, IconSize, Look, Size, icon_button};
 use attn_ui::{glyph, icon};
 use rune::{El, TextEdit, Tx};
 use serde_json::Value;
 
+use super::point_files::{self, Files};
 use super::summary::{self, Summary};
 use super::talk::{self, Message, Talk, composer_key, give_back, talk_of};
 use super::{Item, Tile, Tiles};
@@ -27,12 +29,14 @@ pub(super) struct Point {
     conversation: String,
     pictures: Vec<String>,
     summary: bool,
+    brings_back: bool,
 }
 
 impl Point {
     fn of(chat: &Chat, row: &Row) -> Option<Point> {
-        brings_back(row)?;
+        let brings_back = brings_back(row)?;
         Some(Point {
+            brings_back,
             row: row.id().to_owned(),
             entry: row.value().get("entry")?.as_i64()?,
             conversation: chat.conversation()?.to_owned(),
@@ -45,6 +49,11 @@ impl Point {
 
     pub(super) fn offers_summary(&self) -> bool {
         self.summary
+    }
+
+    /// Whether what leaves can come back.
+    pub(super) fn brings_back(&self) -> bool {
+        self.brings_back
     }
 
     pub(super) fn entry(&self) -> i64 {
@@ -70,18 +79,26 @@ pub(super) struct Staged {
     /// The draft that was there, which comes back.
     before: TextEdit,
     pub(super) summary: Option<Summary>,
+    pub(super) files: Option<Files>,
+    /// The person chose that the files go back too.
+    pub(super) takes_files: bool,
 }
 
 impl Staged {
+    pub(super) fn returns_files(&self) -> bool {
+        self.takes_files && !self.files.as_ref().is_some_and(Files::stay)
+    }
+
     pub(super) fn point(&self) -> &Point {
         &self.point
     }
 }
 
-/// A point on its way to the daemon, with the summary that went with it.
+/// A point on its way to the daemon, with what went with it.
 pub(super) struct Sent {
     pub(super) point: Point,
     pub(super) summary: Option<String>,
+    pub(super) returns_files: bool,
 }
 
 /// The turns from a point on, out of the chat until the point is sent or canceled.
@@ -151,6 +168,7 @@ impl Talk {
     pub(super) fn stage(&mut self, point: Point, mut message: Message) {
         let before = self.draft.clone();
         let summary = message.summary.take().map(Summary::written);
+        let takes_files = message.returns_files;
         self.draft.clear();
         self.compose([message]);
         self.forget_typing();
@@ -160,6 +178,8 @@ impl Talk {
             untouched: None,
             before,
             summary,
+            files: None,
+            takes_files,
         });
     }
 
@@ -379,6 +399,7 @@ fn choose(state: &mut State, (pane, session): (&str, &str), row: &str, tx: &mut 
     let leaving = format!("chat.{session}.{}", row.id());
     talk.choose(point, Message::said_in(row.value()));
     talk::changed(state);
+    point_files::ask(state, session, tx);
     crate::scroll::to_end_as_rows_fold(
         super::view_key(pane),
         (leaving, fold_key(session)),
@@ -507,16 +528,15 @@ pub(super) fn deck(
     state: &State,
     (pane, session): (&str, &str),
     folded: &Folded,
-    narrow: bool,
+    [narrow, short_of_wide]: [bool; 2],
     t: &Tokens,
 ) -> El {
     let key = format!("tile.{pane}.chat.deck");
     let head = |controls: Vec<El>| {
-        let said = (!narrow || controls.len() < 2).then(|| folded.said.clone());
         chat_deck_head(
             chat_deck(&key, folded.cards.clone(), t),
             format!("{} will leave", counted(folded.turns)),
-            said,
+            Some(folded.said.clone()),
             controls,
             t,
         )
@@ -536,22 +556,24 @@ pub(super) fn deck(
         cancel(state, (&at.0, &at.1), tx);
     })
     .build(t);
-    let controls = summary::button(state, (pane, session), t)
-        .into_iter()
-        .chain([close.into()])
+    let choices: Vec<El> = (point_files::button(state, (pane, session), t).into_iter())
+        .chain(summary::button(state, (pane, session), t))
         .collect();
+    let (beside, below) = match narrow || (short_of_wide && choices.len() > 1) {
+        true => (Vec::new(), choices),
+        false => (choices, Vec::new()),
+    };
+    let head = head(beside.into_iter().chain([close.into()]).collect());
+    let below = (!below.is_empty()).then(|| chat_deck_controls(below));
     let summary = summary::staged(state, (pane, session), t);
-    chat_leaving_card(
-        &key,
-        [head(controls)].into_iter().chain(summary).collect(),
-        t,
-    )
+    let parts = [head].into_iter().chain(below).chain(summary).collect();
+    chat_leaving_card(&key, parts, t)
 }
 
 /// A control of a go-back: `icon` and its `name`, or the icon alone where the chat is `narrow`.
 fn head_control(
     key: String,
-    (name, help): (&'static str, &'static str),
+    (name, help): (&'static str, &str),
     icon: &'static rune::Icon,
     (narrow, open): (bool, Option<bool>),
     press: impl Fn(&mut State, &mut Tx) + 'static,
@@ -614,11 +636,17 @@ pub(super) fn set_aside(
         t,
     );
     let returns = value.get("brings_back").and_then(Value::as_bool) == Some(true);
+    let files = value.get("files").and_then(Value::as_i64).unwrap_or(0);
+    let with_files = match files {
+        0 => String::new(),
+        files => format!(" and {}", point_files::counted(files)),
+    };
     let swap = row.went_back().filter(|_| returns).map(|go_back| {
+        let help = format!("Bring {}{with_files} back", counted(turns));
         let (pane_p, session) = (pane.to_owned(), session.to_owned());
         head_control(
             format!("tile.{pane}.chat.bring_back.{id}"),
-            ("Bring back", "Bring these messages back"),
+            ("Bring back", &help),
             &icon::SWAP,
             (narrow, None),
             move |state: &mut State, tx: &mut Tx| {
@@ -637,7 +665,7 @@ pub(super) fn set_aside(
             flights.to_vec(),
             t,
         ),
-        format!("{} set aside", counted(turns)),
+        format!("{}{with_files} set aside", counted(turns)),
         said,
         [read].into_iter().chain(swap).collect(),
         t,

@@ -26,6 +26,7 @@ mod go_back;
 mod minimap;
 mod permission;
 mod pictures;
+mod point_files;
 mod rows;
 pub(crate) mod rules;
 mod state_line;
