@@ -9,14 +9,14 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 ## [2026-12-27]
 
 ### Changed
-- **The attention supervisor is on by default.** Attn now watches agents that
-  stop quietly: it puts an agent in your queue when you are needed, messages
-  the agent or its dispatcher first when they can still act, and closes
-  delegates whose seed is harvested or withered. When its rules cannot decide,
-  it sends what Attn knows of the agent and the end of its last message to a
-  model on your account, so both those calls and any runs its messages start
-  can cost money. Turn it off at the top of Settings → Decision, and any home
-  that already turned it off stays off.
+- **The attention supervisor is on by default.** Every home starts with it on,
+  even if you had it off while it was experimental, and you can turn it off in
+  Settings → Decision. Attn watches agents that stop quietly, puts them in your
+  queue when you are needed, messages them or their dispatcher first when they
+  can still act, and closes delegates whose seed is harvested or withered. When
+  rules cannot decide, it sends what Attn knows of an agent and the end of its
+  last message to a model on your account, and those calls and any runs its
+  messages start can cost money.
 
 ### Fixed
 - **Letters such as å show right on a Mac with fish or bash.** Attn's terminals

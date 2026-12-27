@@ -30,8 +30,11 @@ decision for the user. If the request did not say, ask with `attn ask`.
 
 1. In the `feature(...)` entry, set `Stage` to `OnByDefault` or
    `OffByDefault`, as the user decides, and `Where` to the Settings page that
-   holds the switch. The feature then leaves the Experimental page, and a
-   stored value keeps working. `Refusal()` names that page.
+   holds the switch. The feature then leaves the Experimental page, and
+   `Refusal()` names that page. For `OnByDefault`,
+   [delete the stored row](#delete-the-stored-row) so every home starts with
+   the feature on. A user can turn it off afterwards. For `OffByDefault`,
+   leave any stored row alone so a stored `true` stays on.
 2. Name the feature on that page's entry in
    `native/crates/attn-app/src/settings/sections.rs`, as Analytics does with
    `feature_item`, so the page head carries its switch. A feature with its own
@@ -63,7 +66,9 @@ DELETE FROM settings WHERE key = '<key>';
 
 The statement also matches outpost copies (which carry `copied_from`). Follow
 `docs/internal/db-migrations.md` to create the migration and regenerate the
-schema. A switch that stays needs no migration.
+schema. An `OnByDefault` promotion uses the same migration so homes that
+stored `false` while the feature was experimental start with it on. An
+`OffByDefault` switch needs no migration.
 
 ## Leave no trace of a drop
 
@@ -140,7 +145,9 @@ Show these results in your report:
 - For a removal, the row is gone after the migration runs:
   `SELECT * FROM settings WHERE key = '<key>'` returns nothing.
 - For a promotion, the feature works on a fresh database and on one that stored
-  a value. With a switch, the stored value stays.
+  a value. For `OnByDefault`, the migration deletes the stored row so the
+  database starts on, and turning the switch off afterwards stores `false` and
+  keeps it off. For `OffByDefault`, a stored `true` stays on.
 
 Land with the `land-on-main` skill. Write commit messages that say what users
 observe, because the release notes come from them.
