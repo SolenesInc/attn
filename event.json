@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Reading a gone-back card on the phone against an api 41 home recurses until the chat crashes",
+  "at": "2026-12-27T17:14:02.558Z",
+  "detail": "Commit 987987071d (seed s-9rvbcd), still present at origin/main 9622da799f.\n\nLocation: mobile/app/src/chat/Rows.ts:773-779 (with mobile/app/src/chat/ChatScreen.ts:1353-1376, mobile/app/src/chat/GoBack.ts:213-224, mobile/core/src/chat/items.ts:225-245).\n\nTrigger: a phone at 2d7e12eeed connects to a home on Home Gateway api 41, which already streams went_back rows (since 83ea70f7b2), and opens a chat that holds one. ChatScreen gates choosing and bringing back on home.api >= homeGoBackApi (42), but WentBackRow shows Read unconditionally. Tapping it sends chat_rows {from: 1, aside: row.entry}. The api 41 home ignores the unknown aside field and returns the live chat rows from entry 1, which include the same went_back row. wentBackItems then projects unfolded.get(row.id).rows with row.id still in the opened set and recurses without end (RangeError: Maximum call stack size exceeded).\n\nWhat a fix needs: show Read only when the home has api >= homeGoBackApi; make wentBackItems refuse to re-enter a went_back row it is already expanding; assert in the api < 42 play in mobile/app/src/Chat.play.test.ts that the Read button is absent.\n\nConfirmed by one fresh subagent of the reviewer (s-rvtgv8).\n"
+}
