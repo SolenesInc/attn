@@ -299,11 +299,21 @@ func TestAFolderAnEditorWatchesGoesQuietWhileItIsAnotherProfilesNotebook(t *test
 	fsAwaitChanged(ownerApp, func(m protocol.FsChangedMessage) bool {
 		return m.Root == folder && m.Origin == "external" && slices.Contains(m.Paths, "one.txt")
 	})
+	fsWriteFile(t, filepath.Join(folder, "two.txt"), []byte("x"))
+	fsAwaitChanged(ownerApp, func(m protocol.FsChangedMessage) bool {
+		return m.Root == folder && m.Origin == "external" && slices.Contains(m.Paths, "two.txt")
+	})
 	letGo := fsRequest[protocol.FsUnwatchResultMessage](browsingApp, protocol.EventFsUnwatchResult, func(id *string) any {
 		return protocol.FsUnwatchMessage{Cmd: protocol.CmdFsUnwatch, RequestID: id, Root: fsRoot(folder), Path: protocol.Ptr("let-go.txt")}
 	})
 	if !letGo.Success {
 		t.Errorf("letting go of a file watched before the folder became a Notebook: %s", protocol.Deref(letGo.Error))
+	}
+	for _, raw := range browsingApp.Log()[taken:] {
+		var changed protocol.FsChangedMessage
+		if json.Unmarshal(raw, &changed) == nil && changed.Event == protocol.EventFsChanged && changed.Root == folder {
+			t.Errorf("while the folder was Owner's Notebook the other profile's watch heard %v, want nothing", changed.Paths)
+		}
 	}
 
 	if _, err := w.Client().SetSetting(client.SettingsCaller{Profile: owner.ID}, "notebook.root", ""); err != nil {
@@ -314,12 +324,6 @@ func TestAFolderAnEditorWatchesGoesQuietWhileItIsAnotherProfilesNotebook(t *test
 	testworld.AwaitSince(browsingApp, taken, protocol.EventFsChanged, func(m protocol.FsChangedMessage) bool {
 		return m.Root == folder && m.Origin == "external" && slices.Contains(m.Paths, "after-owner-left.txt")
 	})
-	for _, raw := range browsingApp.Log()[taken:] {
-		var changed protocol.FsChangedMessage
-		if json.Unmarshal(raw, &changed) == nil && changed.Event == protocol.EventFsChanged && changed.Root == folder && !slices.Equal(changed.Paths, []string{"after-owner-left.txt"}) {
-			t.Errorf("while the folder was Owner's Notebook the other profile's watch heard %v, want nothing", changed.Paths)
-		}
-	}
 }
 
 func TestAFolderAnEditorWatchesStillTellsItsOwnSavesApartWhenItBecomesItsProfilesNotebook(t *testing.T) {
