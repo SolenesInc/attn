@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: module command refused while its program restarts",
+  "at": "2026-12-27T14:04:12.458Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52110787629",
+  "repairs": "83c2e9e780"
+}
