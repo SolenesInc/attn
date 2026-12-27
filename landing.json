@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "d286df5989cca7ede9413f3add4553e35d518e88",
+  "head": "ecd5a2fabebf52749bc36e0791cef9f3c382f731",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 230.502,
+    "ranOn": "ecd5a2fabebf52749bc36e0791cef9f3c382f731"
+  },
+  "fixesBugs": [
+    "b097f99"
+  ],
+  "noMediaReason": "What the agent remembers changes, not a screen; the note shows it in a table",
+  "recordings": []
+}
