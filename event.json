@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: module command refused while its program restarts",
+  "at": "2026-12-27T14:04:20.404Z",
+  "fixesBug": "35e5bd163c6598bc14e24b1be598ae95f34b5f4e"
+}
