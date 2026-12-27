@@ -149,7 +149,10 @@ impl Play {
 }
 
 macro_rules! plays {
-    ($($test:ident $harness:literal $recording:expr;)*) => {$(
+    ($($test:ident $harness:literal $recording:expr;)*) => {
+        plays! { |_: &mut super::Stage| {} => $($test $harness $recording;)* }
+    };
+    ($set:expr => $($test:ident $harness:literal $recording:expr;)*) => {$(
         mod $test {
             use super::{Play, recorded::*};
 
@@ -164,12 +167,16 @@ macro_rules! plays {
 
             #[tokio::test(flavor = "multi_thread")]
             async fn as_recorded() {
-                play("").runs(|_| {}).await;
+                play("").runs($set).await;
             }
 
             #[tokio::test(flavor = "multi_thread")]
             async fn with_a_new_daemon_after_each_step() {
-                play("-restarts").runs(|stage| stage.restarts = true).await;
+                let restarts = |stage: &mut super::Stage| {
+                    ($set)(stage);
+                    stage.restarts = true;
+                };
+                play("-restarts").runs(restarts).await;
             }
         }
     )*};
@@ -208,6 +215,15 @@ plays! {
     pi_work "pi" acp("work");
     agy_work "agy" acp("work");
     switch "opencode" acp("switch");
+}
+
+plays! {
+    super::Stage::goes_back =>
+    go_back "claude" claude("go-back");
+    go_back_during_a_run "claude" claude("go-back-during-a-run");
+    go_back_twice "claude" claude("go-back-twice");
+    bring_back "claude" claude("bring-back");
+    go_back_past_a_switch "codex" acp("go-back-past-a-switch");
 }
 
 /// In Go a call ends what it began when nobody waits for its answer any more. The values are those of the callers that wait.

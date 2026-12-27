@@ -111,6 +111,10 @@ struct Order {
     ask: String,
     shown: String,
     after_turn: bool,
+    /// The input that was the message to go back to.
+    back_to: Option<String>,
+    /// The input that took the chat back, whose turns return or are read.
+    went_back: Option<String>,
     pending_approval: bool,
     in_turn: bool,
     from: Option<ChatFrom>,
@@ -294,6 +298,21 @@ fn lines_of(conn: UnixStream) -> mpsc::UnboundedReceiver<String> {
     lines
 }
 
+async fn message_entry(chat: &chatlog::Chat, input: &str) -> Result<i64, Error> {
+    let live = chat.from(0, i64::MAX).await?.entries;
+    let message = live
+        .iter()
+        .find(|entry| matches!(&*entry.data, chatlog::Data::User(said) if said.input == input));
+    let message = message.ok_or_else(|| format!("no message {input} is in the chat"))?;
+    Ok(message.seq)
+}
+
+async fn went_back_entry(chat: &chatlog::Chat, input: &str) -> Result<i64, Error> {
+    let entry = chat.entry(&format!("back/{input}")).await?;
+    let entry = entry.ok_or_else(|| format!("{input} did not take the chat back"))?;
+    Ok(entry.seq)
+}
+
 fn as_json(value: &impl serde::Serialize) -> Value {
     serde_json::from_str(&golang::json(value).unwrap()).unwrap()
 }
@@ -402,7 +421,20 @@ impl Daemon {
                 h.launch(ctx, request).await?;
                 Ok(Value::Null)
             }
+            "bringBack" => {
+                let went_back = order.went_back.as_ref().unwrap();
+                let entry = went_back_entry(&chat, went_back).await?;
+                done(h.bring_back(ctx, &id, &order.request, entry).await)
+            }
             "deliver" | "compact" => {
+                let back_to = match &order.back_to {
+                    Some(input) => Some(BackTo {
+                        entry: message_entry(&chat, input).await?,
+                        request_id: order.input.clone(),
+                        ..BackTo::default()
+                    }),
+                    None => None,
+                };
                 let input = Input {
                     id: order.input.clone(),
                     text: order.text.clone(),
@@ -425,7 +457,7 @@ impl Daemon {
                     pending_approval: order.pending_approval,
                     asked_in_turn: order.in_turn,
                     bot_instructions: None,
-                    back_to: None,
+                    back_to,
                 };
                 let conversation = h.conversation(&SessionFacts::new(id, "", Kind::Chat));
                 let took = match &order.what[..] {
@@ -490,13 +522,17 @@ impl Daemon {
                 Ok(h.place(ctx, &id, card).await?.into())
             }
             "rows" => {
+                let aside = match &order.went_back {
+                    Some(input) => Some(went_back_entry(&chat, input).await?),
+                    None => None,
+                };
                 let query = RowsQuery {
                     from: order.rows_from,
                     to: order.rows_to,
                     limit: order.limit,
                     work: order.work.clone(),
                     waiting: order.waiting,
-                    aside: None,
+                    aside,
                 };
                 let rows = h.rows(ctx, &id, query).await?;
                 Ok(serde_json::from_str(rows.text())?)

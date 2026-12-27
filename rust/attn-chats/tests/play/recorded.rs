@@ -17,6 +17,8 @@ enum Cue {
     Asked(String, String),
     /// attn sent what a person typed, under this id.
     Sent(String, String),
+    /// The next message that a person sends takes the chat back to the message of this input.
+    GoesBack(String),
     Interrupted,
     /// attn answered a call that waited.
     Decided(&'static str),
@@ -96,6 +98,7 @@ fn stream_json(event: &Value) -> Option<Cue> {
         "stdin_end" => Cue::InputEnded,
         "does" => Cue::Does(event["does"].clone()),
         "answers" => Cue::Answers(event.clone()),
+        "goes_back" => Cue::GoesBack(text(&event["to"])),
         _ => return None,
     })
 }
@@ -107,6 +110,9 @@ fn json_rpc(line: &str) -> Option<Cue> {
     let id = message["id"].to_string();
     match (direction, message["method"].as_str()) {
         ("!", _) if message["does"].is_object() => Some(Cue::Does(message["does"].clone())),
+        ("!", _) if message["goes_back"].is_string() => {
+            Some(Cue::GoesBack(text(&message["goes_back"])))
+        }
         ("!", _) => Some(Cue::Answers(message)),
         ("<", _) => Some(Cue::Said(said.into())),
         (">", Some("session/prompt")) => Some(Cue::Sent(text_of(&message["params"]["prompt"]), id)),
@@ -148,6 +154,13 @@ struct Ids {
 const PROMPT: &str = "session/prompt";
 
 impl Ids {
+    /// A new program is asked everything anew.
+    fn clear(&mut self) {
+        self.now.clear();
+        self.answered.clear();
+        self.then.clear();
+    }
+
     fn note(&mut self, reads: Vec<Value>) {
         for line in reads {
             let (kind, id) = match (self.speaks, line["type"].as_str()) {
@@ -327,6 +340,7 @@ pub async fn play(stage: &mut Stage, path: &Path, mut storm: Option<Storm>) {
     let mut inputs = 0;
     let mut early = 0;
     let mut programs = 0;
+    let mut back_to = None;
     if let Some(Cue::Does(what)) = cues.front()
         && what["put"].is_object()
     {
@@ -344,9 +358,7 @@ pub async fn play(stage: &mut Stage, path: &Path, mut storm: Option<Storm>) {
         if stage.started() != programs {
             programs = stage.started();
             if programs > 1 {
-                ids.now.clear();
-                ids.answered.clear();
-                ids.then.clear();
+                ids.clear();
             }
         }
         match cue {
@@ -360,7 +372,7 @@ pub async fn play(stage: &mut Stage, path: &Path, mut storm: Option<Storm>) {
                     if let Some(text) = next {
                         inputs += 1;
                         early += 1;
-                        deliver(stage, inputs, &text).await;
+                        deliver(stage, inputs, &text, None).await;
                     }
                 }
                 continue;
@@ -377,14 +389,19 @@ pub async fn play(stage: &mut Stage, path: &Path, mut storm: Option<Storm>) {
                         .await;
                 }
             }
+            Cue::GoesBack(to) => back_to = Some(to),
             Cue::Sent(text, id) => {
-                ids.then.entry(PROMPT.into()).or_default().push(id);
                 if early > 0 {
                     early -= 1;
                 } else {
                     inputs += 1;
-                    deliver(stage, inputs, &text).await;
+                    deliver(stage, inputs, &text, back_to.as_deref()).await;
                 }
+                if back_to.take().is_some() {
+                    programs = stage.started();
+                    ids.clear();
+                }
+                ids.then.entry(PROMPT.into()).or_default().push(id);
             }
             Cue::Said(line) => {
                 answer(stage, &mut ids).await;
@@ -432,9 +449,10 @@ pub async fn play(stage: &mut Stage, path: &Path, mut storm: Option<Storm>) {
     stage.order(json!({"do": "lastReply", "limit": 4000})).await;
 }
 
-pub async fn deliver(stage: &mut Stage, n: usize, text: &str) {
-    let input = format!("input-{n}");
-    stage
-        .order(json!({"do": "deliver", "input": input, "text": text}))
-        .await;
+async fn deliver(stage: &mut Stage, n: usize, text: &str, back_to: Option<&str>) {
+    let mut order = json!({"do": "deliver", "input": format!("input-{n}"), "text": text});
+    if let Some(to) = back_to {
+        order["backTo"] = to.into();
+    }
+    stage.order(order).await;
 }

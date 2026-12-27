@@ -202,6 +202,8 @@ pub struct Stage {
     held_ends: Vec<UnixStream>,
     /// What the daemon has in its environment beside what each play gives it.
     env: Vec<(&'static str, String)>,
+    /// What a play compares of the log includes the places that the chat can go back to.
+    compares_places: bool,
     /// Has the program answer a line by itself, with one message or a list, while an order waits for that.
     replies: Option<fn(&Value) -> Option<Value>>,
 }
@@ -298,6 +300,7 @@ type Row = Vec<(String, String)>;
 fn key(row: &Row) -> Vec<&str> {
     let columns = match &row[0].1[..] {
         "chat" => 2,
+        "aside_session" => 4,
         _ => 3,
     };
     row.iter()
@@ -658,6 +661,7 @@ impl Stage {
             holds_ends: false,
             held_ends: Vec::new(),
             env: Vec::new(),
+            compares_places: false,
             replies: None,
         }
     }
@@ -665,6 +669,12 @@ impl Stage {
     /// Has the daemon die in each step that gets there. The one started after it gets past.
     pub fn dies_at(&mut self, point: &'static str) {
         self.dies_at = Some(point);
+    }
+
+    /// Has the chat go back, and compares where it can. The other plays were recorded without those places.
+    pub fn goes_back(&mut self) {
+        self.compares_places = true;
+        self.change_world(&json!({"settings": {"chat_go_back_enabled": "true"}}));
     }
 
     /// Has the daemon stop in order in each step that gets there.
@@ -888,6 +898,12 @@ impl Stage {
             }
             Event::Started(id, hello, says) => {
                 assert_eq!(id, self.programs.len());
+                let mut env: Vec<&str> = hello["env"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect();
                 self.programs.push(Program {
                     digits: hello["program"].to_string().len() as i64,
                     host: hello["host"].as_i64().unwrap() as i32,
@@ -896,16 +912,10 @@ impl Stage {
                     seen: 0,
                     alive: true,
                     eof: false,
-                    is_asked: ["attn-acp-probe", "attn-model-discovery"]
+                    is_asked: !env
                         .iter()
-                        .any(|asks| hello["cwd"].to_string().contains(asks)),
+                        .any(|entry| entry.starts_with("ATTN_TERMINAL_ID=")),
                 });
-                let mut env: Vec<&str> = hello["env"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .collect();
                 env.retain(|entry| {
                     let name = entry.split('=').next().unwrap();
                     !name.starts_with("ATTN_PAUSE_") && !NOT_FROM_ATTN.contains(&name)
@@ -1043,14 +1053,14 @@ impl Stage {
 
     /// The journal names the process of its program, so an offset in it depends on how long that id is.
     fn shift(&self, agent: usize) -> i64 {
-        let program = agent.checked_sub(1).and_then(|n| self.programs.get(n));
+        let program = agent.checked_sub(1).and_then(|n| self.agents().nth(n));
         program.map_or(0, |program| 7 - program.digits)
     }
 
     /// Gives each stored offset as it is when a process id has seven digits. Two offsets compare only then, because the ids
     /// of two programs in a play can differ in length.
     fn align_offsets(&mut self, rows: &mut [Row]) {
-        let newest = self.shift(self.programs.len());
+        let newest = self.shift(self.agents().count());
         for row in rows {
             let Some((_, journal)) = row.iter().find(|(name, _)| name == "journal_host") else {
                 continue;
@@ -1078,7 +1088,7 @@ impl Stage {
         let offset = match of(1) {
             named @ 1.. => {
                 let known = at["gives"][3].as_str().and_then(|of| self.shifts.get(of));
-                let newest = || self.shift(self.programs.len());
+                let newest = || self.shift(self.agents().count());
                 named + known.copied().unwrap_or_else(newest)
             }
             none => none,
@@ -1192,8 +1202,7 @@ impl Stage {
     /// Waits until the host has written down the end of each program that ended. Else the next daemon reads of it at once
     /// or a little later, in either language.
     async fn ends_written(&self) {
-        let hosted = self.programs.iter().filter(|program| !program.is_asked);
-        let alive = hosted.filter(|program| program.alive).count();
+        let alive = self.agents().filter(|program| program.alive).count();
         let asked = tokio::time::Instant::now();
         while open_journals(format!("{}/data", self.root).into()) > alive
             && asked.elapsed() < self.patience
@@ -1387,8 +1396,8 @@ impl Stage {
         format!("<time after {far}>")
     }
 
-    /// What the daemon stored, without where a chat can go back to, which Go never kept: session_mark and the newest
-    /// message in the state of a Claude chat.
+    /// What the daemon stored. Where a chat can go back to is session_mark and the newest message in the state of a Claude
+    /// chat.
     fn dump(&self) -> Vec<Row> {
         let path = format!("{}/chatlog.db", self.root);
         let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
@@ -1397,11 +1406,14 @@ impl Stage {
         };
         db.busy_timeout(STUCK).unwrap();
         let mut tables = db
-            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('schema_migrations', 'sqlite_sequence', 'session_mark') ORDER BY name")
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('schema_migrations', 'sqlite_sequence') ORDER BY name")
             .unwrap();
         let tables = tables.query_map([], |row| row.get::<_, String>(0)).unwrap();
         let mut all = Vec::new();
         for table in tables.map(Result::unwrap) {
+            if table == "session_mark" && !self.compares_places {
+                continue;
+            }
             let mut read = db
                 .prepare(&format!("SELECT * FROM {table} ORDER BY 1, 2"))
                 .unwrap();
@@ -1427,7 +1439,7 @@ impl Stage {
                     };
                     spread(&name, value, &mut line);
                 }
-                line.retain(|(name, _)| name != "journal_state.newest");
+                line.retain(|(name, _)| self.compares_places || name != "journal_state.newest");
                 all.push(line);
             }
         }
@@ -1448,7 +1460,9 @@ impl Stage {
         if order.get("harness").is_none() {
             order["harness"] = self.harness.clone().into();
         }
-        self.is_ending = ["end", "leave", "launch"].contains(&order["do"].as_str().unwrap());
+        self.is_ending = ["end", "leave", "launch", "bringBack"]
+            .contains(&order["do"].as_str().unwrap())
+            || order["backTo"].is_string();
         let id = self.send(order.clone()).await;
         self.answered(did, id, &order).await
     }
@@ -1531,9 +1545,13 @@ impl Stage {
             .filter(|program| program.alive && !program.eof)
     }
 
-    /// Whether the chat has a program, beside those that attn starts only to ask what they offer.
+    /// The programs that ran the chat, without those that attn started only to ask something of them.
+    fn agents(&self) -> impl DoubleEndedIterator<Item = &Program> {
+        self.programs.iter().filter(|program| !program.is_asked)
+    }
+
     fn has_agent(&self) -> bool {
-        let agent = self.programs.iter().rfind(|program| !program.is_asked);
+        let agent = self.agents().next_back();
         agent.is_some_and(|agent| agent.alive && !agent.eof)
     }
 
