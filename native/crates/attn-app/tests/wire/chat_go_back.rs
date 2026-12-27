@@ -4,10 +4,10 @@ use attn_testkit::{Answer, Daemon, Driver, Target, World};
 use rune::Key;
 use serde_json::{Value, json};
 
-use super::chat_pictures::{attached, composed};
+use super::chat_pictures::{attached, composed, paste, png, taken};
 use super::chat_tile::{
-    COURIER, SESSION, chat_session, draft_saves, emit, focused, idle, press, says, shown, start_as,
-    talked,
+    COURIER, SESSION, chat_session, draft_saves, emit, focused, idle, press, press_chord, says,
+    shown, start_as, talked,
 };
 
 const COMPOSER: &str = "tile.c.chat.composer";
@@ -38,7 +38,7 @@ fn three_turns() -> Vec<Value> {
 fn withdrew(mut rows: Vec<Value>, request: &Value, words: &str) -> Vec<Value> {
     let row = (rows.iter_mut().find(|row| row["_tag"] == "went_back")).unwrap();
     row["requestId"] = request.clone();
-    row["withdrawn"] = json!([{"text": words}]);
+    row["withdrawn"] = json!([{"author": {"id": "ada", "name": "ada"}, "text": words}]);
     rows
 }
 
@@ -201,6 +201,29 @@ fn a_go_back_that_fails_after_it_was_taken_keeps_the_words_and_says_why() {
     press(&mut world, Key::Escape);
     assert_eq!(composed(&world), "Half a thought");
     assert_eq!(shown(&world)[..all.len()], all[..]);
+}
+
+#[test]
+fn stashing_the_words_for_a_go_back_discards_no_picture_of_the_chat_or_of_the_draft_before() {
+    let daemon = Daemon::scripted();
+    daemon.on("attachment_put", taken);
+    daemon.on_file_open(|_| Ok(png(40, 30)));
+    let mut world = opened(daemon);
+    types(&mut world, "Half a thought");
+    let mine = paste(&mut world, &png(40, 30));
+    go_back_to(&mut world, "u3");
+    let other = paste(&mut world, &png(40, 30));
+    assert_eq!(attached(&world), ["p1", other.as_str()]);
+
+    press_chord(&mut world, "mod+s");
+    assert_eq!(composed(&world), "");
+    let discarded = world.daemon.sent_of("attachment_discard");
+    let discarded: Vec<&Value> = discarded.iter().map(|r| &r["attachment_id"]).collect();
+    assert_eq!(discarded, [&json!(other)]);
+
+    press(&mut world, Key::Escape);
+    assert_eq!(composed(&world), "Half a thought Picture 1 ");
+    assert_eq!(attached(&world), [mine]);
 }
 
 #[test]

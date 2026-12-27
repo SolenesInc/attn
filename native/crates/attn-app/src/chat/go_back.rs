@@ -141,6 +141,18 @@ impl Talk {
         });
     }
 
+    /// The pictures that outlive the words for the chosen point: its message's in the chat, and
+    /// those of the draft that comes back.
+    pub(super) fn pictures_of_the_go_back(&self) -> HashSet<String> {
+        let Some(staged) = &self.staged else {
+            return HashSet::new();
+        };
+        let before = self.with_draft(staged.before.clone()).attached();
+        (staged.point.pictures.iter().cloned())
+            .chain(before.into_iter().map(|at| at.held.picture.id))
+            .collect()
+    }
+
     fn unstage(&mut self) -> bool {
         let Some(point) = self.take_point() else {
             return false;

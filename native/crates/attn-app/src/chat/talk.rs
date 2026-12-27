@@ -1068,12 +1068,13 @@ fn taken_back(chat: &Chat, talk: &Talk) -> Vec<TakenBack> {
                 return None;
             }
             let stopper = author(row);
+            let mine = |input: &&Value| !notice || author(input) == stopper;
             let messages = row
                 .get("withdrawn")
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
-                .filter(|input| author(input) == stopper)
+                .filter(mine)
                 .filter(|input| input.get("text").is_some_and(Value::is_string))
                 .map(Message::said_in)
                 .collect();
@@ -1764,7 +1765,11 @@ fn stash_draft(state: &mut State, (profile, session): (&str, &str), tx: &mut Tx)
         ..Message::default()
     }]);
     talk.history_nav = None;
-    let left = std::mem::take(&mut talk.pictures);
+    let kept = talk.pictures_of_the_go_back();
+    let (stay, left): (Vec<Attached>, Vec<Attached>) = std::mem::take(&mut talk.pictures)
+        .into_iter()
+        .partition(|at| kept.contains(&at.held.picture.id));
+    talk.pictures = stay;
     chats.revision += 1;
     for at in left {
         let_go(state, session, &at.held.picture.id, tx);
