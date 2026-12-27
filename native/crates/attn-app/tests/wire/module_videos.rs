@@ -1,12 +1,16 @@
 //! A module's screen that shows a video with `ui.video` and works it with `attn.video`.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use attn_protocol::{ModuleScreen, ModuleSourceEvent, SettingsUpdatedMessage, TileRequestMessage};
 use attn_testkit::{Target, World};
 
 use super::module_agent_presses::middle_in;
 use super::module_screens::{in_a_window_beside_an_agent, says};
+use super::video_player::{hold_file_opens, no_file, the_first_file};
+
+const WIDE: (f32, f32) = (1600.0, 1000.0);
 
 const CLIP: &str = r#"
 local ui = require("@rune/ui")
@@ -161,10 +165,59 @@ fn only_a_video_of_a_screen_reaches_the_systems_app_whoever_presses() {
     }
 }
 
+fn started(size: (f32, f32)) -> World {
+    let mut world = unplayed(size);
+    world
+        .daemon
+        .on_file_open(|_| Ok(include_bytes!("../fixtures/twenty-seconds.mp4").to_vec()));
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(BTreeMap::from([
+            ("modules_enabled".into(), "true".into()),
+            ("tile_calls_enabled".into(), "true".into()),
+            ("video_player_enabled".into(), "true".into()),
+        ])),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    world
+}
+
+fn said(world: &World) -> String {
+    says(world, "said").unwrap_or_default()
+}
+
+fn click(world: &mut World, key: &str) {
+    world.gesture(|app| app.click(Target::key(key)));
+    world.advance(Duration::from_millis(100));
+    world.settle();
+}
+
+#[test]
+fn a_late_answer_for_a_file_that_the_screen_shows_no_more_changes_nothing() {
+    if !crate::wire::mac() {
+        return;
+    }
+    for late in [the_first_file(), no_file()] {
+        let mut world = started(WIDE);
+        hold_file_opens(&world);
+        click(&mut world, "hide");
+        click(&mut world, "hide");
+        click(&mut world, "other");
+        let asked = world.daemon.sent_of("file_open");
+        assert_eq!(asked.len(), 3);
+        assert_eq!(asked[2]["address"]["path"]["path"], "/far/other.mp4");
+
+        world.daemon.reply_to(&asked[1], &late);
+        world.settle();
+        assert_eq!(said(&world), "loading rests 0/0 at 1", "after {late}");
+        world.daemon.reply_to(&asked[2], no_file());
+        world.settle();
+        assert_eq!(said(&world), "failed rests 0/0 at 1", "after {late}");
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod on_the_mac {
-    use std::time::Duration;
-
     use attn_protocol::{LeafMoved, Profile, ProfileArrangementChangedMessage};
     use attn_testkit::tree::{pane, row};
     use serde_json::{Value, json};
@@ -176,42 +229,13 @@ mod on_the_mac {
     use super::super::video_player::on_the_mac::picture_its_video;
     use super::*;
 
-    const WIDE: (f32, f32) = (1600.0, 1000.0);
-
     fn module_tile() -> Value {
         json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module",
             "tile_params": json!({"module": "clips", "screen": "player"}).to_string()})
     }
 
-    fn started(size: (f32, f32)) -> World {
-        let mut world = unplayed(size);
-        world
-            .daemon
-            .on_file_open(|_| Ok(include_bytes!("../fixtures/twenty-seconds.mp4").to_vec()));
-        world.daemon.emit(SettingsUpdatedMessage {
-            settings: Some(BTreeMap::from([
-                ("modules_enabled".into(), "true".into()),
-                ("tile_calls_enabled".into(), "true".into()),
-                ("video_player_enabled".into(), "true".into()),
-            ])),
-            ..SettingsUpdatedMessage::new()
-        });
-        world.settle();
-        world
-    }
-
-    fn said(world: &World) -> String {
-        says(world, "said").unwrap_or_default()
-    }
-
     fn renders(world: &World) -> u32 {
         says(world, "renders").unwrap().parse().unwrap()
-    }
-
-    fn click(world: &mut World, key: &str) {
-        world.gesture(|app| app.click(Target::key(key)));
-        world.advance(Duration::from_millis(100));
-        world.settle();
     }
 
     fn play_for(world: &mut World, seconds: u64) {

@@ -3,7 +3,7 @@ use std::sync::MutexGuard;
 use std::time::Duration;
 
 use attn_client::{Connection, TileKey};
-use attn_protocol::FileOpenMessage;
+use attn_protocol::{FileAddress, FileOpenMessage};
 use rune::{Player, PlayerState, Tx};
 
 use crate::State;
@@ -43,7 +43,7 @@ impl Recording {
         format!("tile-video-{:016x}", hasher.finish())
     }
 
-    pub(super) fn address(&self) -> attn_protocol::FileAddress {
+    pub(super) fn address(&self) -> FileAddress {
         super::on_machine(self.host.clone(), self.path.clone())
     }
 }
@@ -89,7 +89,7 @@ pub(crate) struct Videos {
 
 enum Look {
     Unasked,
-    Asked,
+    Asked { request: String },
     Refused(String),
     Held(Player),
 }
@@ -176,7 +176,7 @@ impl Default for Video {
 impl Video {
     pub(super) fn stage(&self) -> Stage {
         match &self.look {
-            Look::Unasked | Look::Asked => Stage::Loading,
+            Look::Unasked | Look::Asked { .. } => Stage::Loading,
             Look::Refused(why) => Stage::Failed(why.clone()),
             Look::Held(player) => match player.state() {
                 PlayerState::Failed(why) => Stage::Failed(why),
@@ -338,7 +338,7 @@ impl Video {
                 player.is_waiting() || (player.is_seeking() && !self.dragging)
             }
             Look::Held(_) | Look::Refused(_) => true,
-            Look::Unasked | Look::Asked => false,
+            Look::Unasked | Look::Asked { .. } => false,
         }
     }
 
@@ -440,6 +440,11 @@ impl Video {
 impl Videos {
     pub(super) fn get(&self, place: &Place) -> Option<&Video> {
         self.by_place.get(place)
+    }
+
+    fn waiting_for(&mut self, request: &str) -> Option<&mut Video> {
+        (self.by_place.values_mut())
+            .find(|video| matches!(&video.look, Look::Asked { request: own } if own == request))
     }
 
     fn take_opening(&mut self, place: &Place, recording: &Recording) -> Option<Opening> {
@@ -613,11 +618,12 @@ pub(super) fn follow(
                     video.again();
                 }
                 if matches!(video.look, Look::Unasked) {
-                    video.look = Look::Asked;
+                    let request = state.next_request_id();
+                    asked.push((request.clone(), recording.address()));
+                    video.look = Look::Asked { request };
                     video.reached = reached;
                     video.recording = Some(recording.clone());
                     video.profile = Some(profile.clone());
-                    asked.push((place.clone(), recording.clone()));
                 }
             }
         }
@@ -633,30 +639,35 @@ pub(super) fn follow(
             video.remember();
         }
     }
-    for (place, recording) in asked {
-        ask(state, place, &recording, tx);
+    for (request, address) in asked {
+        ask(state, request, address, tx);
     }
     next
 }
 
-fn ask(state: &mut State, place: Place, recording: &Recording, tx: &mut Tx) {
-    let address = recording.address();
-    state.ask(
-        |request_id| FileOpenMessage {
-            address,
-            request_id,
-            ..FileOpenMessage::new()
-        },
+fn ask(state: &mut State, request: String, address: FileAddress, tx: &mut Tx) {
+    let message = FileOpenMessage {
+        address,
+        request_id: request.clone(),
+        ..FileOpenMessage::new()
+    };
+    state.ask_as(
+        request.clone(),
+        &message,
         move |state, answer, _| {
             let url = super::found(answer).and_then(|file| {
                 let daemon = (state.daemon.daemon()).ok_or("not connected to the daemon")?;
                 Ok(format!("http://{daemon}/file/{}", file.ticket))
             });
             let waker = state.shared.waker();
-            control(state, &place, |video| match url {
+            let mut videos = videos(state);
+            let Some(video) = videos.waiting_for(&request) else {
+                return;
+            };
+            match url {
                 Ok(url) => video.hold(Player::url(url), waker),
                 Err(why) => video.look = Look::Refused(why),
-            });
+            }
         },
         tx,
     );

@@ -26,6 +26,28 @@ fn said(world: &World, key: &str) -> Option<String> {
     world.screen().find(Target::key(key))?.name
 }
 
+/// Keeps what the app asks from now on for the test to answer.
+pub(super) fn hold_file_opens(world: &World) {
+    world
+        .daemon
+        .on("file_open", |_| Vec::<serde_json::Value>::new());
+}
+
+/// The answer with the first file that the daemon served.
+pub(super) fn the_first_file() -> serde_json::Value {
+    json!({
+        "event": "file_open_result", "success": true,
+        "file": {
+            "ticket": "ticket-0", "name": "clip.mp4", "media_type": "video/mp4",
+            "version": "1", "bytes": 1, "text": false, "place": {"path": "/far/clip.mp4"},
+        },
+    })
+}
+
+pub(super) fn no_file() -> serde_json::Value {
+    json!({"event": "file_open_result", "success": false, "error": "box is away"})
+}
+
 #[test]
 fn a_recording_opens_beside_the_ask_and_one_that_cannot_play_says_why_and_is_tried_again() {
     let mut world = playing(Shown::Ask, &["clip.mp4"]);
@@ -195,6 +217,25 @@ pub(super) mod on_the_mac {
         world.settle();
     }
 
+    fn move_to_another_desktop(world: &mut World) {
+        let left = markdown::desktop(pane("a"), 2);
+        let mut second = left.clone();
+        second.id = "work/desktop_2".into();
+        second.name = "Desktop 2".into();
+        second.shortcut_slot = Some(2);
+        second.order_key = "2".into();
+        second.tree_json = tile().to_string();
+        second.active_pane_id = "m".into();
+        second.panes = vec![];
+        let moved = LeafMoved {
+            from_desktop_id: left.id.clone(),
+            from_leaf_id: "m".into(),
+            to_desktop_id: second.id.clone(),
+            to_leaf_id: "m".into(),
+        };
+        arrange(world, vec![second, left], vec![moved]);
+    }
+
     fn show_other_profile(world: &mut World) {
         world.daemon.emit(ProfileArrangementChangedMessage {
             profile: Profile {
@@ -324,6 +365,31 @@ pub(super) mod on_the_mac {
     }
 
     #[test]
+    fn a_tile_takes_only_the_answer_it_still_waits_for_and_takes_it_where_it_moved_to() {
+        let mut world = tiled();
+        hold_file_opens(&world);
+        let asked = world.daemon.sent_of("file_open").len();
+        for seq in [2, 3] {
+            show_other_profile(&mut world);
+            let back = markdown::desktop(row(vec![pane("a"), tile()]), seq);
+            arrange(&mut world, vec![back], vec![]);
+        }
+        let waits = world.daemon.sent_of("file_open").split_off(asked);
+        assert_eq!(waits.len(), 2);
+        world.daemon.reply_to(&waits[0], no_file());
+        world.settle();
+        assert_eq!(said(&world, "player.m.failed"), None);
+
+        move_to_another_desktop(&mut world);
+        world.daemon.reply_to(&waits[1], the_first_file());
+        world.settle();
+        assert_eq!(
+            said(&world, "player.m.time").as_deref(),
+            Some("0:00 / 0:20")
+        );
+    }
+
+    #[test]
     fn full_screen_ends_as_the_window_leaves_the_recordings_profile() {
         let mut world = tiled();
         world.gesture(|app| app.click(Target::key("player.m.screen")));
@@ -350,22 +416,7 @@ pub(super) mod on_the_mac {
         play_for(&mut world, 5);
         world.gesture(|app| app.click(Target::key("player.m.play")));
 
-        let left = markdown::desktop(pane("a"), 2);
-        let mut second = left.clone();
-        second.id = "work/desktop_2".into();
-        second.name = "Desktop 2".into();
-        second.shortcut_slot = Some(2);
-        second.order_key = "2".into();
-        second.tree_json = tile().to_string();
-        second.active_pane_id = "m".into();
-        second.panes = vec![];
-        let moved = LeafMoved {
-            from_desktop_id: left.id.clone(),
-            from_leaf_id: "m".into(),
-            to_desktop_id: second.id.clone(),
-            to_leaf_id: "m".into(),
-        };
-        arrange(&mut world, vec![second, left], vec![moved]);
+        move_to_another_desktop(&mut world);
         assert_eq!(
             said(&world, "player.m.time").as_deref(),
             Some("0:05 / 0:20")
