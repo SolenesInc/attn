@@ -8,10 +8,12 @@ mod backup;
 mod call_input;
 mod entry;
 mod go_back;
+mod kernel;
 mod migrate;
 mod pictures;
 mod silence;
 mod texts;
+mod writer;
 
 pub use backup::*;
 pub use call_input::CallInput;
@@ -23,6 +25,7 @@ pub use migrate::migrations;
 pub use pictures::*;
 pub use silence::*;
 pub use texts::*;
+pub use writer::{Row as KeptRow, Rows as KeptRows};
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -30,6 +33,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use attn_protocol::{ApprovalRule, ChatFrom, ChatPermissionMode, ChatPicture, InboxRingRecord};
+use attn_rt::bus::Logf;
 use attn_rt::db::{self, Database, DbError};
 use attn_rt::files::{self, Fs};
 use attn_rt::gojson::{self, is_default};
@@ -46,6 +50,9 @@ use tokio::sync::{oneshot, watch};
 
 use go_back::{LIVE, going_back, input_known, may_go_back, on_side, point, point_named, replaced};
 
+use kernel::{Kernel, remove_session, session_path};
+use writer::{Changes, track};
+
 use crate::error::{cause, errors};
 use crate::harness::{self, BotTold, Choice, TurnUse};
 use crate::names::stored_names;
@@ -61,6 +68,9 @@ pub const MAX_BATCH_LINES: usize = 512;
 // Go opens a connection for each read that finds none free. Not measured: a read past it waits for one of these.
 const READERS: usize = 4;
 
+/// Set to 1 to keep each chat in a kernel session too, beside the log. Unset, no session is written.
+pub const IN_SESSIONS: &str = "ATTN_CHATS_IN_SESSIONS";
+
 pub struct Log(Arc<Shared>);
 
 struct Shared {
@@ -68,6 +78,7 @@ struct Shared {
     path: String,
     dir: String,
     chats: Mutex<HashMap<String, Seen>>,
+    kernel: Option<Kernel>,
 }
 
 /// How far a chat's log has come, for those that wait for more of it.
@@ -86,7 +97,17 @@ fn no_home_setting(_: &str) -> Result<bool, String> {
 
 impl Log {
     /// Blocks its thread while it opens the file and brings its schema up to date.
-    pub fn open(fs: &Fs, path: &str) -> Result<Log> {
+    pub fn open(fs: &Fs, path: &str, logf: Logf) -> Result<Log> {
+        let in_sessions = std::env::var(IN_SESSIONS).is_ok_and(|set| set == "1");
+        Log::open_with(fs, path, logf, in_sessions)
+    }
+
+    /// The same, with each chat in a kernel session too, whatever the environment says.
+    pub fn open_in_sessions(fs: &Fs, path: &str, logf: Logf) -> Result<Log> {
+        Log::open_with(fs, path, logf, true)
+    }
+
+    fn open_with(fs: &Fs, path: &str, logf: Logf, in_sessions: bool) -> Result<Log> {
         let path = filepath::abs(path)?;
         let dir = filepath::dir(&path);
         filepath::mkdir_all(fs, &dir, 0o700)?;
@@ -95,7 +116,11 @@ impl Log {
             &path,
         )?;
         let db = Database::open(fs, Path::new(&path), READERS, no_home_setting)?;
+        let kernel = in_sessions
+            .then(|| Kernel::start(fs, &dir, logf))
+            .transpose()?;
         Ok(Log(Arc::new(Shared {
+            kernel,
             db,
             path,
             dir,
@@ -105,6 +130,9 @@ impl Log {
 
     pub async fn close(&self) {
         self.0.db.close().await;
+        if let Some(kernel) = &self.0.kernel {
+            kernel.end().await;
+        }
     }
 
     fn path(&self) -> &str {
@@ -155,11 +183,15 @@ impl Log {
         };
         let (commit, committed) = oneshot::channel();
         let pictures = pictures_dir(&self.0.dir, chat);
+        let session = session_path(&self.0.dir, chat);
         let removed = files::start(move |fs| match committed.blocking_recv() {
-            Ok(()) => fs.remove_dir_all(&pictures),
+            Ok(()) => remove_session(fs, &session).and(fs.remove_dir_all(&pictures)),
             Err(_) => Ok(()),
         });
         let forget = move |_: &rusqlite::Connection, id: &String| {
+            if let Some(kernel) = &log.kernel {
+                let _ = kernel.close(id);
+            }
             let _ = commit.send(());
             let removed = log.chats.lock().remove(id);
             if let Some(seen) = removed {
@@ -492,8 +524,12 @@ fn conflict(how: impl Into<String>) -> Error {
     Conflict(how.into()).into()
 }
 
-/// Whether the database of the log failed. A broken constraint is of the batch, which breaks it on a healthy database too.
+/// Whether the database of the log or the session of the chat failed. A broken constraint is of the batch, which breaks it on
+/// a healthy database too.
 pub fn is_storage_failure(err: &Error) -> bool {
+    if kernel::is_storage_failure(err) {
+        return true;
+    }
     let failed = match cause::<DbError>(&**err) {
         Some(DbError::Closed) => return true,
         Some(DbError::Sqlite(err)) => Some(err),
@@ -524,15 +560,33 @@ impl Chat {
     ) -> Result<T> {
         let chat = self.clone();
         let change = move |conn: &mut rusqlite::Connection| {
+            let kernel = chat.log.kernel.as_ref();
+            let touched = kernel.map(|_| track(conn)).transpose()?;
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let (value, position) = change(&tx, &chat.id)?;
             if let Some(position) = position {
+                if let Some((kernel, touched)) = kernel.zip(touched) {
+                    kernel.keep(&tx, &chat.id, &touched)?;
+                }
                 tx.commit()?;
                 chat.committed(position);
             }
             Ok(value)
         };
         self.log.db.with_writer(change).await
+    }
+
+    /// What the log has of the chat and what the chat's session has, at one moment. None without sessions.
+    pub async fn in_both_stores(&self) -> Result<Option<[KeptRows; 2]>> {
+        let chat = self.clone();
+        let read = move |conn: &mut rusqlite::Connection| {
+            let Some(kernel) = &chat.log.kernel else {
+                return Ok(None);
+            };
+            let whole = Changes::whole(&conn.transaction()?, &chat.id)?;
+            Ok(Some([whole.into_rows(), kernel.rows(&chat.id)?]))
+        };
+        self.log.db.with_writer(read).await
     }
 
     async fn read<T: Send + 'static>(

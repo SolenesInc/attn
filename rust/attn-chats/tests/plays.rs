@@ -251,6 +251,39 @@ callers_leave! {
     switch "opencode" acp("switch");
 }
 
+/// The daemon keeps each chat in a kernel session too. The values are those of the daemon that does not.
+macro_rules! in_sessions {
+    ($($test:ident $values:literal $harness:literal $recording:expr, $set:expr;)*) => {mod in_sessions {$(
+        #[tokio::test(flavor = "multi_thread")]
+        async fn $test() {
+            use super::recorded::*;
+
+            let play = super::Play {
+                harness: $harness,
+                recording: $recording,
+                name: concat!($harness, "/", $values).into(),
+            };
+            let set: fn(&mut super::Stage) = $set;
+            play.runs(|stage| {
+                stage.in_sessions = true;
+                set(stage);
+            })
+            .await;
+        }
+    )*}};
+}
+
+in_sessions! {
+    tool_call "tool_call" "claude" claude("tool-call"), |_| {};
+    a_new_daemon_after_each_step "tool_call-restarts" "claude" claude("tool-call"), |stage| stage.restarts = true;
+    another_harness "switch-restarts" "opencode" acp("switch"), |stage| stage.restarts = true;
+    go_back_during_a_run "go_back_during_a_run" "claude" claude("go-back-during-a-run"), super::Stage::goes_back;
+    go_back_past_a_switch "go_back_past_a_switch-restarts" "codex" acp("go-back-past-a-switch"), |stage| {
+        stage.goes_back();
+        stage.restarts = true;
+    };
+}
+
 macro_rules! ends {
     ($how:ident: $($test:ident $point:literal in $($of:ident $harness:literal $recording:expr),*;)*) => {$(
         mod $test {

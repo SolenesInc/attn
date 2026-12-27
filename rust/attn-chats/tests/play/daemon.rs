@@ -216,7 +216,7 @@ pub async fn run(config: &str) {
         Arc::new(builds),
         life.clone(),
     ));
-    let log = Arc::new(here(|fs| chatlog::Log::open(fs, &cfg.log)).unwrap());
+    let log = Arc::new(here(|fs| chatlog::Log::open(fs, &cfg.log, Arc::new(|_| {}))).unwrap());
     let daemon = Arc::new(Daemon {
         world: Mutex::new(cfg.world.clone()),
         cfg,
@@ -364,6 +364,10 @@ impl Daemon {
                     out.len(),
                     journal.host
                 ]));
+            }
+            "stores" => {
+                let [log, session] = chat.in_both_stores().await?.unwrap();
+                return Ok(json!([log, session]));
             }
             "wait" => {
                 chat.wait(ctx, order.position).await?;

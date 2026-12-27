@@ -360,7 +360,7 @@ async fn play(scenario: &str) -> String {
     let ctx = CancelCtx::background();
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("chatlog.db");
-    let log = here(|fs| Log::open(fs, path.to_str().unwrap())).unwrap();
+    let log = here(|fs| Log::open(fs, path.to_str().unwrap(), Arc::new(|_| {}))).unwrap();
     let chat = log.chat("c");
     let mut watching = screen(&chat);
     let mut said = Vec::new();
@@ -636,7 +636,7 @@ fn chat_dump(path: &Path) -> String {
 pub fn schema() -> String {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("chatlog.db");
-    let log = here(|fs| Log::open(fs, path.to_str().unwrap())).unwrap();
+    let log = here(|fs| Log::open(fs, path.to_str().unwrap(), Arc::new(|_| {}))).unwrap();
     let made = [
         "SELECT name || ' ' || sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name",
         "SELECT version FROM schema_migrations ORDER BY 1",

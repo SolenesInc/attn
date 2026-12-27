@@ -87,7 +87,9 @@ fn chat_log_path() -> String {
 impl Daemon {
     pub async fn open_chat_log(&self) -> Result<Arc<Log>, Error> {
         let open = || async {
-            let log = files::run(|fs| Log::open(fs, &chat_log_path())).await?;
+            let log = self.log.clone();
+            let logf = Arc::new(move |line: String| log.info(&line));
+            let log = files::run(move |fs| Log::open(fs, &chat_log_path(), logf)).await?;
             Ok::<_, Error>(Arc::new(log))
         };
         self.chats.log.get_or_try_init(open).await.cloned()

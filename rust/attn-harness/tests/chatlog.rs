@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use attn_harness::chatlog::{
     self, Add, Applied, Approval, ApprovalState, Assistant, Attn, Author, Batch, Call, CallInput,
@@ -18,7 +19,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 fn open(path: &Path) -> Result<Log, attn_harness::Error> {
-    here(|fs| Log::open(fs, path.to_str().unwrap()))
+    here(|fs| Log::open(fs, path.to_str().unwrap(), Arc::new(|_| {})))
 }
 
 fn new_log() -> (TempDir, PathBuf, Log) {

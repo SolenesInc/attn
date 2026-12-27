@@ -279,10 +279,13 @@ dependencies = [
  "fastrand",
  "flate2",
  "form_urlencoded",
+ "futures-channel",
+ "futures-io",
  "futures-util",
  "hashbrown",
  "hybrid-array",
  "hyper",
+ "indexmap",
  "libc",
  "log",
  "num-traits",
@@ -383,6 +386,8 @@ dependencies = [
  "attn-protocol",
  "attn-rt",
  "attn-transcript",
+ "attnx-kernel",
+ "attnx-storage-tests",
  "base64 0.23.1",
  "futures-util",
  "libc",
@@ -1529,6 +1534,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "attnx-kernel"
+version = "0.1.8"
+source = "git+https://github.com/SolenesInc/attnx?rev=cafde1177b4b46e31c9bc43b8e8867eba01ae2f3#cafde1177b4b46e31c9bc43b8e8867eba01ae2f3"
+dependencies = [
+ "futures",
+ "indexmap",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "attnx-storage-tests"
+version = "0.1.8"
+source = "git+https://github.com/SolenesInc/attnx?rev=cafde1177b4b46e31c9bc43b8e8867eba01ae2f3#cafde1177b4b46e31c9bc43b8e8867eba01ae2f3"
+dependencies = [
+ "attnx-kernel",
+ "futures",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2219,12 +2247,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "futures"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9a31d2a3fbaaeb2af2368bbdd904aa8e812d3c04a1ee10d3171f52d556e5d0a3"
+dependencies = [
+ "futures-channel",
+ "futures-core",
+ "futures-io",
+ "futures-sink",
+ "futures-task",
+ "futures-util",
+]
+
+[[package]]
 name = "futures-channel"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4"
 dependencies = [
  "futures-core",
+ "futures-sink",
 ]
 
 [[package]]
@@ -2281,6 +2324,7 @@ version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
 dependencies = [
+ "futures-channel",
  "futures-core",
  "futures-io",
  "futures-macro",
@@ -2651,6 +2695,8 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown",
+ "serde",
+ "serde_core",
 ]
 
 [[package]]

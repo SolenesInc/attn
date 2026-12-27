@@ -16,10 +16,13 @@ crypto-common = { version = "0.2", default-features = false, features = ["getran
 digest = { version = "0.11", default-features = false, features = ["mac"] }
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 form_urlencoded = "1"
-futures-util = "0.3"
+futures-channel = { version = "0.3", features = ["sink"] }
+futures-io = "0.3"
+futures-util = { version = "0.3", features = ["channel", "io"] }
 hashbrown = "0.17"
 hybrid-array = { version = "0.4", default-features = false, features = ["ctutils", "extra-sizes"] }
 hyper = { version = "1", default-features = false, features = ["server"] }
+indexmap = { version = "2", features = ["serde"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 num-traits = "0.2"
 regex-automata = { version = "0.4", default-features = false, features = ["dfa-onepass", "dfa-search", "hybrid", "meta", "nfa", "perf", "std", "syntax", "unicode"] }

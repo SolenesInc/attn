@@ -27,6 +27,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use self::daemon::LOGIN_ENV_ASKED;
 use attn_adapters::chatdef::definitions;
+use attn_harness::chatlog::IN_SESSIONS;
 use attn_harness::harness::CHAT_RETRY_TIMER;
 use attn_ptyhost::harnesshost::{Config as HostConfig, Hosts};
 use attn_rt::{Lifetime as Life, golang};
@@ -203,6 +204,10 @@ pub struct Stage {
     held_ends: Vec<UnixStream>,
     /// What the daemon has in its environment beside what each play gives it.
     env: Vec<(&'static str, String)>,
+    /// The daemon keeps each chat in a session too, and after each step the session must have what the log has.
+    pub in_sessions: bool,
+    /// The play changed the log itself at that position, so the session has the change with the next one.
+    log_alone_until: i64,
     /// What a play compares of the log includes the places that the chat can go back to.
     compares_places: bool,
     /// Has the program answer a line by itself, with one message or a list, while an order waits for that.
@@ -662,6 +667,8 @@ impl Stage {
             holds_ends: false,
             held_ends: Vec::new(),
             env: Vec::new(),
+            in_sessions: std::env::var(IN_SESSIONS).is_ok(),
+            log_alone_until: -1,
             compares_places: false,
             replies: None,
         }
@@ -732,6 +739,7 @@ impl Stage {
             .env("ATTN_STEP_CLOCK_SOCK", format!("{}/clock.sock", self.root))
             .env("ATTN_ATTNX_LATEST_RELEASE", "http://127.0.0.1:1/attnx.json")
             .envs(std::env::vars().filter(|(name, _)| name == "LLVM_PROFILE_FILE"))
+            .envs(self.in_sessions.then_some((IN_SESSIONS, "1")))
             .envs(self.env.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -793,6 +801,7 @@ impl Stage {
             let db = Connection::open(format!("{}/chatlog.db", self.root)).unwrap();
             db.execute("UPDATE chat SET journal_state = ?1", [state.as_bytes()])
                 .unwrap();
+            self.log_alone_until = self.position();
         }
         self.spawn().await;
         let harness = self.harness.clone();
@@ -919,7 +928,8 @@ impl Stage {
                 });
                 env.retain(|entry| {
                     let name = entry.split('=').next().unwrap();
-                    !name.starts_with("ATTN_PAUSE_") && !NOT_FROM_ATTN.contains(&name)
+                    let is_of_the_play = name.starts_with("ATTN_PAUSE_") || name == IN_SESSIONS;
+                    !is_of_the_play && !NOT_FROM_ATTN.contains(&name)
                 });
                 env.sort_unstable();
                 self.step.read.push(format!(
@@ -1268,6 +1278,9 @@ impl Stage {
                 .await;
         }
         let at = self.at().await.unwrap_or_default();
+        if self.in_sessions && at.0 > self.log_alone_until {
+            self.compare_stores(&did).await;
+        }
         let mut rows = self.dump();
         self.align_offsets(&mut rows);
         let mut changed = changes(&self.rows, &rows);
@@ -1297,6 +1310,19 @@ impl Stage {
         }
         self.steps.push(step);
         self.tick().await;
+    }
+
+    async fn compare_stores(&mut self, did: &str) {
+        let answer = self.tell(json!({"do": "stores"})).await.unwrap();
+        let [log, session] = [0, 1].map(|of| answer["gives"][of].as_object());
+        let (log, session) = log
+            .zip(session)
+            .unwrap_or_else(|| panic!("{did}: {answer}"));
+        for (table, rows) in log {
+            let kept = &session[table];
+            assert_eq!(rows, kept, "{did}: the session has other rows of {table}");
+        }
+        assert_eq!(log.len(), session.len());
     }
 
     /// The host stamps a line with the millisecond that it falls in, so the one of the tick is over before the next line.
