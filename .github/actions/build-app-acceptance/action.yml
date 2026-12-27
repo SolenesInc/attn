@@ -60,7 +60,7 @@ runs:
       uses: ./.github/actions/cache-ghostty-vt
 
     - name: Cache Rust build
-      uses: Swatinem/rust-cache@v2
+      uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # 2.9.3 and #395
       with:
         shared-key: app-acceptance-native-fast-profile
         workspaces: |
