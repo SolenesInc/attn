@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/garden"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -239,18 +240,37 @@ func TestSeedAttnDocStoreSearchCoalesceAndRollback(t *testing.T) {
 		t.Fatalf("edit after >60s idle produced versions %v, want [2 3 4]", got)
 	}
 
-	// Closing the last Block OT client closes the coalescing window so the next session starts v5.
+	// Closing the last Block OT client closes the coalescing window so the next session starts v5, also when the app
+	// opens the seed again while the close still runs. An open of another seed does not wait for that close.
+	otherSeed := plantSeedAs(t, cli, "", "opened meanwhile")
+	closing, reopened := w.PauseAt(pausepoint.DocBlockClosing), w.PassesOf(pausepoint.DocBlockOpening+":"+seedID)
 	app.Send(protocol.DocBlockCloseMessage{
 		Cmd:    protocol.CmdDocBlockClose,
 		Doc:    docID,
 		Client: clientID,
 	})
-	snap2 := testworld.Request(app, protocol.DocBlockOpenMessage{
+	closing.Await()
+	app.Send(protocol.DocBlockOpenMessage{
 		Cmd:       protocol.CmdDocBlockOpen,
 		RequestID: protocol.Ptr("open-coalesce-2"),
 		Path:      "seed:" + seedID,
 		SeedID:    protocol.Ptr(seedID),
+	})
+	testworld.Request(app, protocol.DocBlockOpenMessage{
+		Cmd:       protocol.CmdDocBlockOpen,
+		RequestID: protocol.Ptr("open-meanwhile"),
+		Path:      "seed:" + otherSeed,
+		SeedID:    protocol.Ptr(otherSeed),
 	}, protocol.EventDocBlockSnapshot, func(m protocol.DocBlockSnapshotMessage) bool {
+		return protocol.Deref(m.RequestID) == "open-meanwhile"
+	})
+	select {
+	case <-reopened:
+		t.Error("the seed was opened again while the close sent before it still ran")
+	default:
+	}
+	closing.Release()
+	snap2 := testworld.Await(app, protocol.EventDocBlockSnapshot, func(m protocol.DocBlockSnapshotMessage) bool {
 		return protocol.Deref(m.RequestID) == "open-coalesce-2"
 	})
 	docID = protocol.Deref(snap2.Doc)

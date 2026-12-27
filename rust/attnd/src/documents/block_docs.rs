@@ -11,11 +11,11 @@ use attn_protocol::{
     DocBlockOpenMessage, DocBlockOpsMessage, DocBlockRefusedMessage, DocBlockReplyMessage,
     DocBlockSnapshotMessage, DocBlockThreadResultMessage,
 };
-use attn_rt::CancelCtx;
 use attn_rt::gojson;
 use attn_rt::golang::text::to_lower;
 use attn_rt::golang::{self, filepath};
 use attn_rt::receive::{From, Refusal};
+use attn_rt::{CancelCtx, pausepoint};
 use attn_store::AttnDocSidecarOp;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -26,6 +26,7 @@ use super::live_doc::{DAEMON_CLIENT, new_id};
 use super::live_docs::{LEFT_PROFILE, Opening, shows};
 use crate::daemon::Daemon;
 use crate::daemon::websocket::WsClient;
+use crate::pausepoints;
 
 const CHANGED_ON_DISK: &str = "document changed on disk; reopen to resync";
 const NOT_OPEN: &str = "document is not open";
@@ -294,6 +295,16 @@ impl Registry {
 }
 
 impl BlockDocs {
+    /// The id of the seed's document, when it is open.
+    pub fn of_seed(&self, seed: &str) -> Option<String> {
+        let registry = self.0.lock();
+        let mut open = registry.by_id.values();
+        let of_seed = open.find(|open| {
+            matches!(&*open.doc.backing.lock(), DocBacking::Seed { seed_id, .. } if seed_id == seed)
+        });
+        of_seed.map(|open| open.doc.id.clone())
+    }
+
     fn members(&self, id: &str) -> HashMap<String, Arc<WsClient>> {
         let registry = self.0.lock();
         let open = registry.by_id.get(id);
@@ -720,6 +731,8 @@ impl Daemon {
     }
 
     pub async fn doc_block_open(self: Arc<Self>, from: From<Self>, msg: DocBlockOpenMessage) {
+        let opening = format!("{}:{}", pausepoints::DOC_BLOCK_OPENING, asked_seed(&msg));
+        pausepoint::at(&opening).await;
         let (client, profile_id) = (from.client, from.profile);
         let request_id = msg.request_id.clone();
         if let Err(err) = self.open_block_doc(&client, &profile_id, msg).await {
@@ -738,15 +751,10 @@ impl Daemon {
         profile_id: &str,
         msg: &DocBlockOpenMessage,
     ) -> Result<DocBacking, String> {
-        let trimmed =
-            |value: &Option<String>| value.as_deref().unwrap_or_default().trim().to_owned();
         let path = msg.path.trim();
-        let mut seed_id = trimmed(&msg.seed_id);
-        if let Some(named) = path.strip_prefix("seed:").filter(|_| seed_id.is_empty()) {
-            named.trim().clone_into(&mut seed_id);
-        }
+        let seed_id = asked_seed(msg);
         if !seed_id.is_empty() {
-            let seed = self.read_seed(&seed_id).await.ok();
+            let seed = self.read_seed(seed_id).await.ok();
             let seed = seed.filter(|(seed, _)| seed.profile_id == profile_id);
             let (seed, _) = seed.ok_or_else(|| format!("seed {seed_id} not found"))?;
             return Ok(DocBacking::Seed {
@@ -755,14 +763,12 @@ impl Daemon {
                 author: Some(Actor::USER),
             });
         }
-        let host = trimmed(&msg.host);
+        let host = msg.host.as_deref().unwrap_or_default().trim();
         let trusted = client.is_trusted();
         if !trusted && (!host.is_empty() || filepath::is_abs(path)) {
             return Err(APP_ONLY.to_owned());
         }
-        let backing = self
-            .resolve_doc_backing(profile_id, &host, path, "")
-            .await?;
+        let backing = self.resolve_doc_backing(profile_id, host, path, "").await?;
         if !attndoc::is_attndoc_path(&backing.path()) {
             return Err(format!("{} is not an .attndoc file", backing.display()));
         }
@@ -828,6 +834,7 @@ impl Daemon {
     }
 
     pub async fn doc_block_close(self: Arc<Self>, from: From<Self>, msg: DocBlockCloseMessage) {
+        pausepoint::at(pausepoints::DOC_BLOCK_CLOSING).await;
         let Some(doc) = self.hold_block_doc_by_id(&msg.doc) else {
             return;
         };
@@ -1171,6 +1178,16 @@ impl Daemon {
         self.save_next_rev(&doc, &mut state).await;
         self.refuse_block_doc(&doc, self.block_doc_audience(&doc), "resync");
     }
+}
+
+/// The seed whose body the message asks to open, or empty when it asks for a file.
+pub fn asked_seed(msg: &DocBlockOpenMessage) -> &str {
+    let seed_id = msg.seed_id.as_deref().unwrap_or_default().trim();
+    if seed_id.is_empty() {
+        let named = msg.path.trim().strip_prefix("seed:");
+        return named.unwrap_or_default().trim();
+    }
+    seed_id
 }
 
 fn agent_op_id() -> String {

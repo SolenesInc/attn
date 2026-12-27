@@ -33,6 +33,8 @@ const (
 	GardenCommitAnnouncing    = "garden-commit-announcing"
 	BusEventHandled           = "bus-event-handled"
 	SeedRollbackRead          = "seed-rollback-read"
+	DocBlockOpening           = "doc-block-opening"
+	DocBlockClosing           = "doc-block-closing"
 	SeedWaitRead              = "seed-wait-read"
 	SeedWaitSaving            = "seed-wait-saving"
 

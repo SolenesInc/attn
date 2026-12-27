@@ -138,7 +138,10 @@ fn register_live_docs(f: &mut Features) {
 fn register_block_docs(f: &mut Features) {
     f.commands.app(
         Daemon::doc_block_open,
-        Beside,
+        |d: &Daemon, m: &DocBlockOpenMessage| {
+            let open = d.open_documents.blocks.of_seed(block_docs::asked_seed(m));
+            open.map_or(Way::Beside, Way::InOrderBeside)
+        },
         within_profile(|d: &Daemon, profile, m: &DocBlockOpenMessage| {
             Box::pin(d.require_seed_ref_in_profile(profile, m.seed_id.as_deref(), true))
         }),
