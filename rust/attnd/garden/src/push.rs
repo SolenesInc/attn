@@ -4,7 +4,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use attn_foundation::setting::GARDEN_V2_ENABLED;
 use attn_garden::garden::live_window;
 use attn_protocol::{
     GardenBedsUpdatedMessage, GardenClosedCounts, GardenSeedsChangedMessage,
@@ -44,10 +43,6 @@ impl Held {
             closed_counts: self.closed_counts.clone(),
         }
     }
-}
-
-pub fn is_garden_setting(key: &str) -> bool {
-    key == GARDEN_V2_ENABLED.key
 }
 
 /// The garden for a client's first screen. The client holds it once `sent` is called, and until this is dropped nothing

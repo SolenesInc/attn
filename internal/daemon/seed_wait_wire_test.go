@@ -435,8 +435,8 @@ func TestClearingAWaitEndsItWithoutAWake(t *testing.T) {
 			cleared.Seed.Wait.Ended.Cause != protocol.SeedWaitEndCauseCanceled || cleared.Seed.Wait.Ended.Woke != nil {
 			t.Fatalf("seed wait --clear = %+v, want the wait ended as canceled, waking nobody, and no close", cleared)
 		}
-		if _, err := cli.AgentClose(string(delegated.SessionID), delegated.SessionID, "the user told me to close"); err != nil {
-			t.Fatalf("close the tender: %v", err)
+		if closed := closeFromApp(w.App(), string(delegated.SessionID)); !closed.Accepted {
+			t.Fatalf("closing the tender was refused: %+v", closed)
 		}
 
 		w.advance(30 * time.Minute)

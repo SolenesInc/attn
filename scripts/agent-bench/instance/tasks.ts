@@ -617,7 +617,6 @@ const contract = (seed: string) =>
 const delegatedRunbook: Task = {
   id: "delegated-runbook",
   title: "A delegate follows a runbook written as CLI lines",
-  settings: { garden_v2_enabled: "true" },
   setup: (w) => {
     const seed = plant(w, "Triage the failing tests", "Follow RUNBOOK.md for results.txt.", ["--check", "The failing tests are counted and named on the seed"])
     w.attn(["seed", "tend", seed], { session: w.session })

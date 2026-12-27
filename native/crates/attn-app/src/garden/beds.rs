@@ -23,7 +23,6 @@ use crate::State;
 use crate::sidebar::model::AgentState;
 use crate::sidebar::queue;
 
-pub(crate) const SETTING: &str = "garden_v2_enabled";
 pub(crate) const BED_RAIL_WIDTH: f32 = 180.0;
 const FORM_NAME: &str = "garden.bed-form.name";
 const FORM_NOTE: &str = "garden.bed-form.note";
@@ -32,10 +31,6 @@ const PICKER_PREFIX: &str = "garden.bed-picker.item.";
 const PICKER_CLEAR: &str = "garden.bed-picker.clear";
 const PICKER_NEW: &str = "garden.bed-picker.new";
 const MAX_PARENT_HOPS: usize = 32;
-
-pub(crate) fn enabled(state: &State) -> bool {
-    crate::setting::on(&state.facts.settings, SETTING)
-}
 
 pub(crate) fn beds(state: &State) -> &[GardenBed] {
     state.facts.garden.beds_of(&state.facts.profiles.selected)
@@ -115,23 +110,15 @@ pub(crate) fn bed_scope(filter: &BedFilter) -> String {
 
 pub(crate) fn closed_tally(
     counts: Option<&GardenClosedCounts>,
-    filter: Option<&BedFilter>,
+    filter: &BedFilter,
 ) -> Option<(usize, usize)> {
     let counts = counts?;
     let pair = |h: i64, w: i64| (h.max(0) as usize, w.max(0) as usize);
     Some(match filter {
-        None => pair(
-            counts.all.harvested + counts.automations.harvested,
-            counts.all.withered + counts.automations.withered,
-        ),
-        Some(BedFilter::All) => pair(counts.all.harvested, counts.all.withered),
-        Some(BedFilter::Unassigned) => {
-            pair(counts.unassigned.harvested, counts.unassigned.withered)
-        }
-        Some(BedFilter::Automations) => {
-            pair(counts.automations.harvested, counts.automations.withered)
-        }
-        Some(BedFilter::Bed(id)) => counts
+        BedFilter::All => pair(counts.all.harvested, counts.all.withered),
+        BedFilter::Unassigned => pair(counts.unassigned.harvested, counts.unassigned.withered),
+        BedFilter::Automations => pair(counts.automations.harvested, counts.automations.withered),
+        BedFilter::Bed(id) => counts
             .by_bed
             .iter()
             .find(|b| b.bed_id == *id)
@@ -468,7 +455,6 @@ impl BedCounts {
 }
 
 pub(crate) struct Snapshot {
-    pub(crate) on: bool,
     pub(crate) bed: BedFilter,
     pub(crate) counts: BedCounts,
     pub(crate) attention: HashMap<String, Attention>,
@@ -476,15 +462,6 @@ pub(crate) struct Snapshot {
 
 impl Snapshot {
     pub(crate) fn of(state: &State, index: &Index) -> Snapshot {
-        let on = enabled(state);
-        if !on {
-            return Snapshot {
-                on: false,
-                bed: BedFilter::All,
-                counts: BedCounts::default(),
-                attention: HashMap::new(),
-            };
-        }
         let bed = active_bed(state);
         let att_idx = AttentionIndex::of(&state.facts);
         let attention = att_idx.compute(index);
@@ -494,7 +471,6 @@ impl Snapshot {
             .closed_counts_of(&state.facts.profiles.selected);
         let counts = BedCounts::of(&index.roots, &attention, closed_counts);
         Snapshot {
-            on: true,
             bed,
             counts,
             attention,
@@ -1080,9 +1056,6 @@ pub(crate) fn open_bed_picker(
     return_focus: Option<String>,
     tx: &mut Tx,
 ) {
-    if !enabled(state) {
-        return;
-    }
     let index = Index::of(super::seeds(state));
     let root_id = root_id(seed_id, &index);
     let root = index.by_id.get(root_id).map(Arc::as_ref).or_else(|| {
@@ -1325,9 +1298,6 @@ fn bed_picker_popover(state: &State, picker: &BedPicker, t: &Tokens) -> El {
 }
 
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
-    if !enabled(state) {
-        return;
-    }
     if let Some(form) = &state.window.garden.bed_form {
         bed_form_dialog(form, t, layers);
     } else if let Some(picker) = &state.window.garden.bed_picker {

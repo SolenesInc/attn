@@ -15,11 +15,11 @@ use attn_ui::{GlyphButton, Tokens};
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, memo, row};
 use rune_kit::ScrollBar;
 
+use super::beds::{self, Attention, BedFilter, Lens};
 use super::model::{self, Index, SessionNames};
 use super::reading;
 use super::search::{self, Lookups, Partial, Query};
 use super::sheet::{Go, Sheet};
-use super::v2::{self, Attention, BedFilter, Lens};
 use super::{BODY, Mode, PageBucket, PageKey, SEARCH_FIELD, SearchHit};
 use crate::State;
 
@@ -32,18 +32,15 @@ pub(super) const ROW_PREFIX: &str = "garden.row.";
 pub(super) const RESULTS: &str = "garden.results";
 const RESULTS_COLUMN: &str = "garden.column.results";
 const COLUMNS_MIN: f32 = 1160.0;
-const THIRD_COLUMN_MIN: f32 = 1460.0;
 /// A list column's width.
 const COLUMN_WIDTH: f32 = 300.0;
 /// The column a seed's page reads in beside the Garden's columns, which its head, its sections
 /// and its plan's lines keep to: the 760 pt page the Tauri app read seeds at (Nov 17), less the
 /// page's 32 pt sides. The plan's tables, pictures and diagrams run past it across the pane.
 pub(super) const READER_TEXT: f32 = 696.0;
-/// How wide the expanded garden's root list grows before it centers.
-const ROOT_MAX_WIDTH: f32 = 880.0;
 
 pub(super) fn searching(state: &State) -> bool {
-    search::parse(&state.window.garden.query.text, v2::enabled(state)).searches
+    search::parse(&state.window.garden.query.text).searches
 }
 
 pub(super) fn row_key(id: &str) -> String {
@@ -103,7 +100,7 @@ struct Place {
     root_closed_count: usize,
     root_page_key: PageKey,
     now_ms: i64,
-    v2: Rc<v2::Snapshot>,
+    snapshot: beds::Snapshot,
     lens: Lens,
     has_beds: bool,
 }
@@ -143,10 +140,10 @@ impl Place {
         let trail = super::living_trail(state);
         let here_seed = trail.last().and_then(|id| super::lookup_seed(state, id));
         let garden = &state.window.garden;
-        let v2_snap = Rc::new(v2::Snapshot::of(state, &index));
-        let query = search::parse(&garden.query.text, v2_snap.on);
+        let snapshot = beds::Snapshot::of(state, &index);
+        let query = search::parse(&garden.query.text);
         let lens = garden.lens;
-        let has_beds = v2_snap.on && !v2::beds(state).is_empty();
+        let has_beds = !beds::beds(state).is_empty();
         let plot = trail.last().cloned();
         let wide = query.searches && plot.is_some() && garden.wide_in == plot;
         let (
@@ -177,20 +174,16 @@ impl Place {
             .facts
             .garden
             .closed_counts_of(&state.facts.profiles.selected);
-        let root_closed_count = v2::closed_tally(closed_counts, v2_snap.on.then_some(&v2_snap.bed))
-            .map_or_else(
-                || {
-                    index
-                        .roots
-                        .iter()
-                        .filter(|s| {
-                            (!v2_snap.on || v2::matches_bed(s, &v2_snap.bed))
-                                && v2::is_hidden_closed(s)
-                        })
-                        .count()
-                },
-                |(h, w)| h + w,
-            );
+        let root_closed_count = beds::closed_tally(closed_counts, &snapshot.bed).map_or_else(
+            || {
+                index
+                    .roots
+                    .iter()
+                    .filter(|s| beds::matches_bed(s, &snapshot.bed) && beds::is_hidden_closed(s))
+                    .count()
+            },
+            |(h, w)| h + w,
+        );
         let root_page_key = PageKey::root(state);
         Place {
             index,
@@ -210,7 +203,7 @@ impl Place {
             root_closed_count,
             root_page_key,
             now_ms: state.window.now_ms,
-            v2: v2_snap,
+            snapshot,
             lens,
             has_beds,
         }
@@ -222,23 +215,10 @@ impl Place {
     }
 
     fn attention_of(&self, seed: &Seed) -> Attention {
-        self.v2.attention_of(seed)
+        self.snapshot.attention_of(seed)
     }
 
-    fn v1_roots(&self, state: &State) -> Vec<Arc<Seed>> {
-        let live = self.lens(&self.index.roots);
-        if self.shows_closed_page() {
-            merge_paged(
-                live,
-                &self.index,
-                state.window.garden.pages.get(&self.root_page_key),
-            )
-        } else {
-            live
-        }
-    }
-
-    fn v2_roots(&self, state: &State, docked: bool) -> Vec<Arc<Seed>> {
+    fn roots(&self, state: &State, docked: bool) -> Vec<Arc<Seed>> {
         let look = self.look();
         let explicit_is = !self.query.is.is_empty();
         let lens = if docked && self.lens == Lens::Triage {
@@ -250,12 +230,12 @@ impl Place {
             .index
             .roots
             .iter()
-            .filter(|s| v2::matches_bed(s, &self.v2.bed))
+            .filter(|s| beds::matches_bed(s, &self.snapshot.bed))
             .filter(|s| {
                 if explicit_is {
                     search::satisfies_lens(s, &self.query.is, &look)
                 } else {
-                    if v2::is_hidden_closed(s) {
+                    if beds::is_hidden_closed(s) {
                         return false;
                     }
                     match lens {
@@ -265,7 +245,7 @@ impl Place {
                             let att = self.attention_of(s);
                             matches!(att, Attention::Quiet | Attention::Parked)
                                 || (self.has_beds
-                                    && !v2::is_automation(s)
+                                    && !beds::is_automation(s)
                                     && s.bed_id.as_deref().unwrap_or("").is_empty())
                         }
                     }
@@ -326,7 +306,7 @@ impl Place {
                 .iter()
                 .filter(|child| {
                     let current = self.index.by_id.get(&child.id).map_or(*child, Arc::as_ref);
-                    v2::is_hidden_closed(current)
+                    beds::is_hidden_closed(current)
                 })
                 .count();
         }
@@ -334,7 +314,7 @@ impl Place {
             .index
             .children_of(&here.id)
             .iter()
-            .filter(|child| v2::is_hidden_closed(child))
+            .filter(|child| beds::is_hidden_closed(child))
             .count();
         if live_closed > 0 {
             return live_closed;
@@ -373,28 +353,6 @@ impl Place {
     fn question(&self, raw: &str) -> String {
         format!("{} {raw}", self.trail.last().map_or("", String::as_str))
     }
-
-    fn levels(&self, state: &State) -> Vec<(Vec<Arc<Seed>>, String, Option<PageKey>)> {
-        let mut levels = vec![(
-            self.v1_roots(state),
-            self.trail.first().cloned().unwrap_or_default(),
-            self.shows_closed_page().then(|| self.root_page_key.clone()),
-        )];
-        for depth in 0..self.trail.len() {
-            let id = &self.trail[depth];
-            let kids = self.children_of(state, id);
-            let is_plot = super::lookup_seed(state, id).is_some_and(|s| model::is_plot(&s));
-            if kids.is_empty() && !is_plot {
-                break;
-            }
-            levels.push((
-                kids,
-                self.trail.get(depth + 1).cloned().unwrap_or_default(),
-                self.shows_closed_page().then(|| PageKey::plot(state, id)),
-            ));
-        }
-        levels
-    }
 }
 
 pub(super) struct Answers {
@@ -424,40 +382,23 @@ pub(super) fn walkable_rows(state: &State, focused: Option<&str>) -> Vec<String>
     if place.query.searches {
         return place.answers.iter().map(|m| m.seed.id.clone()).collect();
     }
-    if place.v2.on {
-        let docked = super::mode(state) != Mode::Full;
-        if columns(state) {
-            if let Some(here) = place.here()
-                && model::is_plot(here)
-            {
-                let children = place.children_of(state, &here.id);
-                if !children.is_empty()
-                    && focused.is_none_or(|id| children.iter().any(|child| child.id == id))
-                {
-                    return ids(&children);
-                }
-            }
-            return ids(&place.v2_roots(state, docked));
-        }
-        return match place.here() {
-            Some(here) => ids(&place.children_of(state, &here.id)),
-            None => ids(&place.v2_roots(state, docked)),
-        };
-    }
+    let docked = super::mode(state) != Mode::Full;
     if columns(state) {
-        let levels = place.levels(state);
-        let column = focused
-            .and_then(|id| {
-                levels
-                    .iter()
-                    .find(|(seeds, _, _)| seeds.iter().any(|s| s.id == id))
-            })
-            .or(levels.last());
-        return column.map(|(seeds, _, _)| ids(seeds)).unwrap_or_default();
+        if let Some(here) = place.here()
+            && model::is_plot(here)
+        {
+            let children = place.children_of(state, &here.id);
+            if !children.is_empty()
+                && focused.is_none_or(|id| children.iter().any(|child| child.id == id))
+            {
+                return ids(&children);
+            }
+        }
+        return ids(&place.roots(state, docked));
     }
     match place.here() {
         Some(here) => ids(&place.children_of(state, &here.id)),
-        None => ids(&place.v1_roots(state)),
+        None => ids(&place.roots(state, docked)),
     }
 }
 
@@ -466,36 +407,18 @@ pub(super) fn active_page_key(state: &State, focused: Option<&str>) -> Option<Pa
     if !place.shows_closed_page() {
         return None;
     }
-    if place.v2.on {
-        if columns(state) {
-            if let Some(here) = place.here()
-                && model::is_plot(here)
-            {
-                let children = place.children_of(state, &here.id);
-                if !children.is_empty()
-                    && focused.is_none_or(|id| children.iter().any(|child| child.id == id))
-                {
-                    return Some(PageKey::plot(state, &here.id));
-                }
-            }
-            return Some(place.root_page_key);
-        }
-        return match place.here() {
-            Some(here) if model::is_plot(here) => Some(PageKey::plot(state, &here.id)),
-            Some(_) => None,
-            None => Some(place.root_page_key),
-        };
-    }
     if columns(state) {
-        let levels = place.levels(state);
-        let column = focused
-            .and_then(|id| {
-                levels
-                    .iter()
-                    .find(|(seeds, _, _)| seeds.iter().any(|s| s.id == id))
-            })
-            .or(levels.last());
-        return column.and_then(|(_, _, key)| key.clone());
+        if let Some(here) = place.here()
+            && model::is_plot(here)
+        {
+            let children = place.children_of(state, &here.id);
+            if !children.is_empty()
+                && focused.is_none_or(|id| children.iter().any(|child| child.id == id))
+            {
+                return Some(PageKey::plot(state, &here.id));
+            }
+        }
+        return Some(place.root_page_key);
     }
     match place.here() {
         Some(here) if model::is_plot(here) => Some(PageKey::plot(state, &here.id)),
@@ -509,21 +432,9 @@ pub(super) fn press_row(state: &mut State, id: &str, tx: &mut Tx) {
     if place.query.searches {
         return super::open_found(state, id, tx);
     }
-    if place.v2.on && columns(state) {
-        let docked = super::mode(state) != Mode::Full;
-        if place.v2_roots(state, docked).iter().any(|s| s.id == id) {
-            return super::select_at(state, 0, id, tx);
-        }
-        return super::drill(state, id, tx);
-    }
-    if columns(state) {
-        let levels = place.levels(state);
-        if let Some(level) = levels
-            .iter()
-            .position(|(seeds, _, _)| seeds.iter().any(|s| s.id == id))
-        {
-            return super::select_at(state, level, id, tx);
-        }
+    let docked = super::mode(state) != Mode::Full;
+    if columns(state) && place.roots(state, docked).iter().any(|s| s.id == id) {
+        return super::select_root(state, id, tx);
     }
     super::drill(state, id, tx);
 }
@@ -589,8 +500,8 @@ fn body(state: &State, t: &Tokens) -> El {
         .min_h(0.0)
         .on_key(super::key)
         .child(chrome(state, &place, t));
-    if place.v2.on && !wide {
-        view = view.child(v2::dock_bed_chips(state, &place.v2.counts, t));
+    if !wide {
+        view = view.child(beds::dock_bed_chips(state, &place.snapshot.counts, t));
     }
     view.child(search_line(state, &place, t)).child(content)
 }
@@ -614,8 +525,8 @@ fn chrome(state: &State, place: &Place, t: &Tokens) -> El {
     let mut bar = Bar::new("garden.chrome").lead(trail_nav(state, place, t));
     if full {
         bar = bar.push(view_switch(state, t));
-    } else if place.v2.on {
-        bar = bar.push(v2::dock_lens_button(state, t));
+    } else {
+        bar = bar.push(beds::dock_lens_button(state, t));
     }
     if let Some((count, on)) = closed_toggle(state, place, columns(state)) {
         let label = match (on, count) {
@@ -686,45 +597,13 @@ pub(super) fn view_switch(state: &State, t: &Tokens) -> El {
         .child(choice("board", board, true))
 }
 
-fn visible_column_start(state: &State, count: usize) -> usize {
-    let max = if frame_width(state) >= THIRD_COLUMN_MIN {
-        3
-    } else {
-        2
-    };
-    count.saturating_sub(max)
-}
-
 fn closed_toggle(state: &State, place: &Place, wide: bool) -> Option<(usize, bool)> {
     let on = place.query.is.contains(&"any");
     let other = place.query.is.iter().any(|v| *v != "any");
-    let hidden_here = if wide && !place.v2.on && !place.trail.is_empty() {
-        let levels = place.levels(state);
-        let first = visible_column_start(state, levels.len());
-        (first..levels.len()).fold(0usize, |sum, level| {
-            let hidden = if level == 0 {
-                place.root_closed_count
-            } else {
-                place
-                    .trail
-                    .get(level - 1)
-                    .and_then(|id| super::lookup_seed(state, id))
-                    .map_or(0, |plot| place.plot_closed_count(state, &plot))
-            };
-            sum + hidden
-        })
-    } else {
-        match place.here() {
-            Some(here) => {
-                let child_hidden = place.plot_closed_count(state, here);
-                if place.v2.on && wide {
-                    place.root_closed_count + child_hidden
-                } else {
-                    child_hidden
-                }
-            }
-            None => place.root_closed_count,
-        }
+    let hidden_here = match place.here() {
+        Some(here) if wide => place.root_closed_count + place.plot_closed_count(state, here),
+        Some(here) => place.plot_closed_count(state, here),
+        None => place.root_closed_count,
     };
     let count = if !place.query.searches {
         hidden_here
@@ -753,37 +632,25 @@ fn trail_nav(state: &State, place: &Place, t: &Tokens) -> El {
             "The way back"
         },
     );
-    let scoped_bed = place.v2.on && place.v2.bed != BedFilter::All;
+    let scoped_bed = place.snapshot.bed != BedFilter::All;
     let Some(here) = place.here() else {
         if scoped_bed {
             let root: El = Link::new("garden.trail.0", "Garden").build(t).into();
             let root = root.on_press(|state: &mut State, tx: &mut Tx| {
-                v2::select_bed(state, BedFilter::All, tx)
+                beds::select_bed(state, BedFilter::All, tx)
             });
             return nav
                 .step(root)
-                .here("garden.trail.here", v2::bed_label(state, &place.v2.bed), t)
+                .here(
+                    "garden.trail.here",
+                    beds::bed_label(state, &place.snapshot.bed),
+                    t,
+                )
                 .build(t);
         }
         return nav.here("garden.trail.here", "The garden", t).build(t);
     };
-    let first_visible = if !place.v2.on && columns(state) && !place.query.searches {
-        let levels = place.levels(state);
-        let shown = levels.len().min(if frame_width(state) >= THIRD_COLUMN_MIN {
-            3
-        } else {
-            2
-        });
-        let first = levels.len() - shown;
-        if first == 0 && trail.len() > 1 && !levels[0].0.iter().any(|s| s.id == trail[0]) {
-            trail.len() - 1
-        } else {
-            first
-        }
-    } else {
-        usize::MAX
-    };
-    let ancestors = &trail[..first_visible.min(trail.len() - 1)];
+    let ancestors = &trail[..trail.len() - 1];
     let fold = !state.window.garden.trail_open && ancestors.len() > 3;
     let shown = if fold {
         &ancestors[ancestors.len() - 2..]
@@ -798,10 +665,10 @@ fn trail_nav(state: &State, place: &Place, t: &Tokens) -> El {
     let mut nav = if scoped_bed {
         let root: El = Link::new("garden.trail.0", "Garden").build(t).into();
         let root = root
-            .on_press(|state: &mut State, tx: &mut Tx| v2::select_bed(state, BedFilter::All, tx));
+            .on_press(|state: &mut State, tx: &mut Tx| beds::select_bed(state, BedFilter::All, tx));
         nav.step(root).step(step(
             "garden.trail.bed".into(),
-            v2::bed_label(state, &place.v2.bed),
+            beds::bed_label(state, &place.snapshot.bed),
             0,
         ))
     } else {
@@ -819,10 +686,8 @@ fn trail_nav(state: &State, place: &Place, t: &Tokens) -> El {
         let title = super::lookup_seed(state, id).map_or_else(|| id.clone(), |s| s.title.clone());
         nav = nav.step(step(format!("garden.trail.{depth}"), title, depth));
     }
-    if place.query.searches || place.v2.on {
-        nav = nav.here("garden.trail.here", here.title.clone(), t);
-    }
-    nav.build(t)
+    nav.here("garden.trail.here", here.title.clone(), t)
+        .build(t)
 }
 
 fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
@@ -838,16 +703,11 @@ fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
         .searches
         .then(|| place.answers.get(place.active(state)))
         .flatten();
-    let placeholder = if place.v2.on {
-        "search — or is:ready, bed:attn, tender:…"
-    } else {
-        "search — or is:ready, tender:…"
-    };
     let field: El = search_field(
         TextInput::new(&garden.query)
             .key(SEARCH_FIELD)
             .label(format!("Search {place_word}"))
-            .placeholder(placeholder)
+            .placeholder("search — or is:ready, bed:attn, tender:…")
             .active_descendant(found.map(|m| row_key(&m.seed.id)))
             .on_edit(|state: &mut State| &mut state.window.garden.query)
             .on_change(super::follow)
@@ -887,8 +747,8 @@ fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
                     t.text_tertiary,
                 ));
             }
-            Partial::Bed if place.v2.on => {
-                let profile_beds = v2::beds(state);
+            Partial::Bed => {
+                let profile_beds = beds::beds(state);
                 if profile_beds.is_empty() {
                     meta.push(words(
                         "a bed name or unassigned",
@@ -916,7 +776,6 @@ fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
                     }
                 }
             }
-            Partial::Bed => {}
         }
     } else if q.active && plot {
         if !place.wide && place.outside > 0 {
@@ -942,7 +801,7 @@ fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
     }
     let prompt = words("/", Type::Mono, t.text_dimmed).a11y_hidden();
     let mut bar = Bar::new("garden.search").start(prompt).lead(field);
-    if !place.v2.on || !meta.is_empty() {
+    if !meta.is_empty() {
         bar = bar.push(
             Inline::tight()
                 .key("garden.search.meta")
@@ -953,9 +812,9 @@ fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
                 .children(meta),
         );
     }
-    if place.v2.on && super::mode(state) == Mode::Full {
-        let waiting_any = place.v2.counts.waiting_for(&place.v2.bed);
-        bar = bar.push(v2::lens_switch(state, waiting_any, t));
+    if super::mode(state) == Mode::Full {
+        let waiting_any = place.snapshot.counts.waiting_for(&place.snapshot.bed);
+        bar = bar.push(beds::lens_switch(state, waiting_any, t));
     }
     bar.build(t)
 }
@@ -963,321 +822,56 @@ fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Pick {
     Drill,
-    Level(usize),
-    Found,
+    Select,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
-struct RowLook {
+struct SeedLook {
     seed: usize,
-    blockers: usize,
     selected: bool,
-    active: bool,
     pick: Pick,
-    title_ranges: Vec<search::Range>,
-    snippet: Option<search::Snippet>,
-    where_log: bool,
-    id_hit: bool,
-    home: Option<String>,
+    attention: Attention,
     tender: String,
     wait: Option<model::Wait>,
-    v2: bool,
-    attention: Attention,
     show_bed: bool,
     short_age: String,
 }
 
-struct RowListCtx {
-    index: Rc<Index>,
+struct SeedRows {
     names: Rc<SessionNames>,
-    v2: Rc<v2::Snapshot>,
     now_ms: i64,
     pick: Pick,
     selected: String,
-    active: Option<usize>,
-    trail_last: String,
     show_bed: bool,
 }
 
-#[derive(Clone)]
-enum RowItems {
-    Seeds(Rc<[Arc<Seed>]>),
-    Hits(Rc<[SearchHit]>),
-}
-
-impl RowItems {
-    fn len(&self) -> usize {
-        match self {
-            RowItems::Seeds(seeds) => seeds.len(),
-            RowItems::Hits(hits) => hits.len(),
-        }
-    }
-
-    fn seed(&self, i: usize) -> &Arc<Seed> {
-        match self {
-            RowItems::Seeds(seeds) => &seeds[i],
-            RowItems::Hits(hits) => &hits[i].seed,
-        }
-    }
-
-    fn hit(&self, i: usize) -> Option<&SearchHit> {
-        match self {
-            RowItems::Seeds(_) => None,
-            RowItems::Hits(hits) => Some(&hits[i]),
-        }
-    }
-}
-
-fn row_look(items: &RowItems, i: usize, ctx: &RowListCtx) -> RowLook {
-    let seed = items.seed(i);
-    let hit = items.hit(i);
-    let parent = model::parent_of(seed);
-    let home = (hit.is_some() && parent != ctx.trail_last)
-        .then(|| {
-            hit.and_then(|h| h.plot_title.clone())
-                .or_else(|| ctx.index.by_id.get(parent).map(|p| p.title.clone()))
-        })
-        .flatten();
-    let v2_row = ctx.v2.on && ctx.pick != Pick::Found;
-    let short_age = if v2_row && seed.plot_progress.is_none() {
-        let age_iso = if seed.updated_at.is_empty() {
-            &seed.created_at
-        } else {
-            &seed.updated_at
-        };
-        model::short_age(age_iso, ctx.now_ms)
-    } else {
-        String::new()
-    };
-    RowLook {
-        seed: Arc::as_ptr(seed) as usize,
-        blockers: if v2_row {
-            0
-        } else {
-            ctx.index.blockers(&seed.id)
-        },
-        selected: seed.id == ctx.selected,
-        active: ctx.active == Some(i),
-        pick: ctx.pick,
-        title_ranges: hit.map(|h| h.title_ranges.clone()).unwrap_or_default(),
-        snippet: hit.and_then(|h| h.snippet.clone()),
-        where_log: hit.is_some_and(|h| h.where_ == "log"),
-        id_hit: hit.is_some_and(|h| h.id_hit),
-        home,
-        tender: if v2_row {
-            String::new()
-        } else {
-            model::tender_of(seed, &ctx.names)
-        },
-        wait: model::wait_of(seed, ctx.now_ms),
-        v2: ctx.v2.on,
-        attention: ctx.v2.attention_of(seed),
-        show_bed: ctx.show_bed,
-        short_age,
-    }
-}
-
-fn list(
-    (key, role, label): (&str, &'static str, &str),
-    items: RowItems,
-    place: &Place,
-    pick: Pick,
-    selected: &str,
-    active: Option<usize>,
-    t: &Tokens,
-) -> El {
-    let keys = items.clone();
-    let ctx = Rc::new(RowListCtx {
-        index: place.index.clone(),
-        names: place.names.clone(),
-        v2: place.v2.clone(),
-        now_ms: place.now_ms,
-        pick,
-        selected: selected.to_owned(),
-        active,
-        trail_last: place.trail.last().cloned().unwrap_or_default(),
-        show_bed: place.v2.on && place.v2.bed == BedFilter::All,
-    });
-    let t = *t;
-    col()
-        .key(key.to_owned())
-        .role(role)
-        .label(label.to_owned())
-        .self_stretch()
-        .growth(GrowthSpec::default())
-        .virtual_rows(
-            items.len(),
-            ListRow::two_line_height(),
-            move |_: &State, i| row_key(&keys.seed(i).id).into(),
-            move |_: &State, i| {
-                let look = row_look(&items, i, &ctx);
-                seed_row(items.seed(i), &look, &t)
-            },
-        )
-}
-
-fn seed_row(seed: &Arc<Seed>, look: &RowLook, t: &Tokens) -> El {
-    if look.v2 && look.pick != Pick::Found {
-        let v2_look = V2RowLook {
-            seed: look.seed,
-            selected: look.selected,
-            pick: look.pick,
-            attention: look.attention,
-            tender: look.tender.clone(),
-            wait: look.wait.clone(),
-            show_bed: look.show_bed,
-            short_age: look.short_age.clone(),
-        };
-        return seed_row_v2(seed, &v2_look, t);
-    }
-    let key = row_key(&seed.id);
-    memo(key.clone(), (look.clone(), *t), || {
-        ROWS_BUILT.with(|n| n.set(n.get() + 1));
-        let closed = model::is_closed(seed);
-        let armed = model::harvest_when(seed);
-        let ink = if closed && !look.selected {
-            t.text_tertiary
-        } else {
-            t.text_primary
-        };
-        let title = marked(&seed.title, &look.title_ranges, Type::Name, ink, t.brand)
-            .wrap()
-            .w_full()
-            .key(format!("{key}.title"));
-        let mut row = ListRow::new(key.clone(), seed.title.clone())
-            .wrap()
-            .lead(
-                dot(
-                    state_color(&seed.status, t),
-                    DotShape::Filled,
-                    DotSize::Regular,
-                )
-                .a11y_hidden(),
-            )
-            .title_el(title)
-            .selected(look.selected || look.active);
-        if let Some(wait) = &look.wait {
-            row = row
-                .aside(
-                    words(
-                        wait.word(),
-                        Type::Small,
-                        if wait.troubled() { t.warning } else { t.brand },
-                    )
-                    .key(format!("{key}.wait"))
-                    .help(wait.details()),
-                )
-                .controls(
-                    super::wait_controls("garden.wait", &seed.id, &look.tender, wait, t),
-                    Reveal::Quiet,
-                );
-        } else if let Some((signal, tone)) = model::signal(seed, look.blockers)
-            && !(armed.is_some() && signal == "parked")
-        {
-            row = row.aside(words(signal, Type::Small, tone_color(tone, t)));
-        }
-        if let Some((sentence, marker)) = &armed {
-            row = row
-                .aside(words(marker.clone(), Type::Small, t.text_tertiary).help(sentence.clone()));
-        }
-        let found = look.pick == Pick::Found;
-        let mut facts = Byline::new().id(
-            seed.id.clone(),
-            if look.id_hit {
-                t.brand
+impl SeedRows {
+    fn row(&self, seed: &Arc<Seed>, attention: Attention, t: &Tokens) -> El {
+        let short_age = if seed.plot_progress.is_none() {
+            let age_iso = if seed.updated_at.is_empty() {
+                &seed.created_at
             } else {
-                t.text_tertiary
-            },
-        );
-        let mut say = |fact: String| {
-            facts = if found {
-                std::mem::take(&mut facts).push(
-                    words(fact, Type::Small, t.text_tertiary)
-                        .wrap()
-                        .shrink()
-                        .min_w(0.0),
-                )
-            } else {
-                std::mem::take(&mut facts).said(fact, t)
+                &seed.updated_at
             };
-        };
-        if model::open_wait(seed).is_some() && look.blockers > 0 {
-            say(format!("blocked by {}", look.blockers));
-        }
-        if !look.tender.is_empty() {
-            say(format!("tended by {}", look.tender));
-        }
-        if let Some(home) = &look.home {
-            say(format!("in {home}"));
-        }
-        if look.where_log {
-            say("in log".to_owned());
-        }
-        if let Some(tally) = model::check_tally(seed) {
-            say(model::tally_words(&tally));
-        }
-        let line = if found {
-            facts.wrap().build(t)
+            model::short_age(age_iso, self.now_ms)
         } else {
-            facts.build(t)
+            String::new()
         };
-        row = row.subtitle_el(match &look.snippet {
-            Some(snippet) => Stack::tight().w_full().min_w(0.0).child(line).child(
-                marked(
-                    &snippet.text,
-                    &snippet.ranges,
-                    Type::Small,
-                    t.text_tertiary,
-                    t.brand,
-                )
-                .key(format!("{key}.excerpt"))
-                .wrap()
-                .w_full(),
-            ),
-            None => line,
-        });
-        if let Some(progress) = &seed.plot_progress {
-            row = row
-                .aside(words(
-                    format!("{}/{}", progress.done, progress.total),
-                    Type::Small,
-                    t.text_tertiary,
-                ))
-                .aside(words("›", Type::Small, t.text_tertiary).a11y_hidden());
-        }
-        let id = seed.id.clone();
-        let pick = look.pick;
-        if found {
-            row = row.description(match &look.home {
-                Some(home) => format!("{} in {home}", seed.id),
-                None => seed.id.clone(),
-            });
-        }
-        row.role(if found { "option" } else { "button" })
-            .build(t)
-            .a11y_value(seed.status.clone())
-            .focus_selected(found && look.active)
-            .on_press(move |state: &mut State, tx: &mut Tx| match pick {
-                Pick::Drill => super::drill(state, &id, tx),
-                Pick::Level(level) => super::select_at(state, level, &id, tx),
-                Pick::Found => super::open_found(state, &id, tx),
-            })
-    })
+        let look = SeedLook {
+            seed: Arc::as_ptr(seed) as usize,
+            selected: seed.id == self.selected,
+            pick: self.pick,
+            attention,
+            tender: model::tender_of(seed, &self.names),
+            wait: model::wait_of(seed, self.now_ms),
+            show_bed: self.show_bed,
+            short_age,
+        };
+        seed_row(seed, &look, t)
+    }
 }
 
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct V2RowLook {
-    seed: usize,
-    selected: bool,
-    pick: Pick,
-    attention: Attention,
-    tender: String,
-    wait: Option<model::Wait>,
-    show_bed: bool,
-    short_age: String,
-}
-
-fn seed_row_v2(seed: &Arc<Seed>, look: &V2RowLook, t: &Tokens) -> El {
+fn seed_row(seed: &Arc<Seed>, look: &SeedLook, t: &Tokens) -> El {
     let key = row_key(&seed.id);
     memo(key.clone(), (look.clone(), *t), || {
         ROWS_BUILT.with(|n| n.set(n.get() + 1));
@@ -1350,9 +944,174 @@ fn seed_row_v2(seed: &Arc<Seed>, look: &V2RowLook, t: &Tokens) -> El {
             .build(t)
             .a11y_value(seed.status.clone())
             .on_press(move |state: &mut State, tx: &mut Tx| match pick {
-                Pick::Level(level) => super::select_at(state, level, &id, tx),
-                Pick::Drill | Pick::Found => super::drill(state, &id, tx),
+                Pick::Select => super::select_root(state, &id, tx),
+                Pick::Drill => super::drill(state, &id, tx),
             })
+    })
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct HitLook {
+    seed: usize,
+    blockers: usize,
+    active: bool,
+    title_ranges: Vec<search::Range>,
+    snippet: Option<search::Snippet>,
+    where_log: bool,
+    id_hit: bool,
+    home: Option<String>,
+    tender: String,
+    wait: Option<model::Wait>,
+}
+
+struct HitRows {
+    index: Rc<Index>,
+    names: Rc<SessionNames>,
+    now_ms: i64,
+    active: usize,
+    trail_last: String,
+}
+
+fn hit_look(hit: &SearchHit, i: usize, ctx: &HitRows) -> HitLook {
+    let seed = &hit.seed;
+    let parent = model::parent_of(seed);
+    let home = (parent != ctx.trail_last)
+        .then(|| {
+            (hit.plot_title.clone())
+                .or_else(|| ctx.index.by_id.get(parent).map(|p| p.title.clone()))
+        })
+        .flatten();
+    HitLook {
+        seed: Arc::as_ptr(seed) as usize,
+        blockers: ctx.index.blockers(&seed.id),
+        active: ctx.active == i,
+        title_ranges: hit.title_ranges.clone(),
+        snippet: hit.snippet.clone(),
+        where_log: hit.where_ == "log",
+        id_hit: hit.id_hit,
+        home,
+        tender: model::tender_of(seed, &ctx.names),
+        wait: model::wait_of(seed, ctx.now_ms),
+    }
+}
+
+fn hit_row(seed: &Arc<Seed>, look: &HitLook, t: &Tokens) -> El {
+    let key = row_key(&seed.id);
+    memo(key.clone(), (look.clone(), *t), || {
+        ROWS_BUILT.with(|n| n.set(n.get() + 1));
+        let closed = model::is_closed(seed);
+        let armed = model::harvest_when(seed);
+        let ink = if closed {
+            t.text_tertiary
+        } else {
+            t.text_primary
+        };
+        let title = marked(&seed.title, &look.title_ranges, Type::Name, ink, t.brand)
+            .wrap()
+            .w_full()
+            .key(format!("{key}.title"));
+        let mut row = ListRow::new(key.clone(), seed.title.clone())
+            .wrap()
+            .lead(
+                dot(
+                    state_color(&seed.status, t),
+                    DotShape::Filled,
+                    DotSize::Regular,
+                )
+                .a11y_hidden(),
+            )
+            .title_el(title)
+            .selected(look.active);
+        if let Some(wait) = &look.wait {
+            row = row
+                .aside(
+                    words(
+                        wait.word(),
+                        Type::Small,
+                        if wait.troubled() { t.warning } else { t.brand },
+                    )
+                    .key(format!("{key}.wait"))
+                    .help(wait.details()),
+                )
+                .controls(
+                    super::wait_controls("garden.wait", &seed.id, &look.tender, wait, t),
+                    Reveal::Quiet,
+                );
+        } else if let Some((signal, tone)) = model::signal(seed, look.blockers)
+            && !(armed.is_some() && signal == "parked")
+        {
+            row = row.aside(words(signal, Type::Small, tone_color(tone, t)));
+        }
+        if let Some((sentence, marker)) = &armed {
+            row = row
+                .aside(words(marker.clone(), Type::Small, t.text_tertiary).help(sentence.clone()));
+        }
+        let mut facts = Byline::new().id(
+            seed.id.clone(),
+            if look.id_hit {
+                t.brand
+            } else {
+                t.text_tertiary
+            },
+        );
+        let mut say = |fact: String| {
+            facts = std::mem::take(&mut facts).push(
+                words(fact, Type::Small, t.text_tertiary)
+                    .wrap()
+                    .shrink()
+                    .min_w(0.0),
+            );
+        };
+        if model::open_wait(seed).is_some() && look.blockers > 0 {
+            say(format!("blocked by {}", look.blockers));
+        }
+        if !look.tender.is_empty() {
+            say(format!("tended by {}", look.tender));
+        }
+        if let Some(home) = &look.home {
+            say(format!("in {home}"));
+        }
+        if look.where_log {
+            say("in log".to_owned());
+        }
+        if let Some(tally) = model::check_tally(seed) {
+            say(model::tally_words(&tally));
+        }
+        let line = facts.wrap().build(t);
+        row = row.subtitle_el(match &look.snippet {
+            Some(snippet) => Stack::tight().w_full().min_w(0.0).child(line).child(
+                marked(
+                    &snippet.text,
+                    &snippet.ranges,
+                    Type::Small,
+                    t.text_tertiary,
+                    t.brand,
+                )
+                .key(format!("{key}.excerpt"))
+                .wrap()
+                .w_full(),
+            ),
+            None => line,
+        });
+        if let Some(progress) = &seed.plot_progress {
+            row = row
+                .aside(words(
+                    format!("{}/{}", progress.done, progress.total),
+                    Type::Small,
+                    t.text_tertiary,
+                ))
+                .aside(words("›", Type::Small, t.text_tertiary).a11y_hidden());
+        }
+        let id = seed.id.clone();
+        row.description(match &look.home {
+            Some(home) => format!("{} in {home}", seed.id),
+            None => seed.id.clone(),
+        })
+        .role("option")
+        .build(t)
+        .a11y_value(seed.status.clone())
+        .focus_selected(look.active)
+        .on_press(move |state: &mut State, tx: &mut Tx| super::open_found(state, &id, tx))
     })
 }
 
@@ -1536,14 +1295,21 @@ fn results(state: &State, place: &Place, t: &Tokens) -> El {
         return nothing_found(state, place, t);
     }
     let active = place.active(state).min(place.answers.len() - 1);
-    let list_el = list(
-        (RESULTS, "listbox", "Results"),
-        RowItems::Hits(place.answers.clone()),
-        place,
-        Pick::Found,
-        "",
-        Some(active),
-        t,
+    let hits = place.answers.clone();
+    let keys = hits.clone();
+    let ctx = HitRows {
+        index: place.index.clone(),
+        names: place.names.clone(),
+        now_ms: place.now_ms,
+        active,
+        trail_last: place.trail.last().cloned().unwrap_or_default(),
+    };
+    let tokens = *t;
+    let list_el = list_of((RESULTS, "listbox", "Results")).virtual_rows(
+        hits.len(),
+        ListRow::two_line_height(),
+        move |_: &State, i| row_key(&keys[i].seed.id).into(),
+        move |_: &State, i| hit_row(&hits[i].seed, &hit_look(&hits[i], i, &ctx), &tokens),
     );
     match search_tail(place, t) {
         Some(tail) => col().w_full().child(list_el).child(tail),
@@ -1564,54 +1330,13 @@ pub(super) fn scroll(key: &str, content: El, t: &Tokens) -> El {
         .scroll_bar_styled(attn_ui::scroll_bar(t))
 }
 
-fn root_list(state: &State, place: &Place, pick: Pick, t: &Tokens) -> Vec<Block> {
-    if place.v2.on {
-        return v2_root_list(state, place, pick, t);
-    }
-    let roots = place.v1_roots(state);
-    let closed = place.root_closed_count;
-    let stacked = pick == Pick::Drill;
-    let bucket = place
-        .shows_closed_page()
-        .then(|| state.window.garden.pages.get(&place.root_page_key))
-        .flatten();
-    let mut page: Vec<Block> = Vec::new();
-    if roots.is_empty() && bucket.is_some_and(|b| b.loading || b.error.is_some()) {
-        if let Some(tail) = page_tail(place.root_page_key.clone(), bucket, t) {
-            page.push(Block::custom("garden.more.block", tail));
-        }
-        return page;
-    } else if roots.is_empty() && closed > 0 && !place.shows_closed_page() {
-        page.push(Prose::empty("garden.empty", hidden_closed_words(closed)).build(t));
-    } else if roots.is_empty() && stacked {
-        page.push(
-            Prose::empty(
-                "garden.empty",
-                "The garden is empty. `attn seed plant \"what this is\"` puts something in it.",
-            )
-            .build(t),
-        );
-    } else if roots.is_empty() {
-        page.push(Prose::empty("garden.empty", "Nothing here yet.").build(t));
-    } else {
-        let selected = place.trail.first().map_or("", String::as_str);
-        page.push(Block::custom(
-            "garden.list.block",
-            list(
-                ("garden.list", "list", "Seeds"),
-                RowItems::Seeds(roots.into()),
-                place,
-                pick,
-                selected,
-                None,
-                t,
-            ),
-        ));
-    }
-    if let Some(tail) = page_tail(place.root_page_key.clone(), bucket, t) {
-        page.push(Block::custom("garden.more.block", tail));
-    }
-    page
+fn list_of((key, role, label): (&'static str, &'static str, &'static str)) -> El {
+    col()
+        .key(key)
+        .role(role)
+        .label(label)
+        .self_stretch()
+        .growth(GrowthSpec::default())
 }
 
 fn hidden_closed_words(closed: usize) -> String {
@@ -1621,7 +1346,7 @@ fn hidden_closed_words(closed: usize) -> String {
     )
 }
 
-enum V2Line {
+enum RootLine {
     Head {
         key: &'static str,
         label: &'static str,
@@ -1633,61 +1358,30 @@ enum V2Line {
     },
 }
 
-impl V2Line {
+impl RootLine {
     fn key(&self) -> String {
         match self {
-            V2Line::Head { key, .. } => (*key).to_owned(),
-            V2Line::Seed { seed, .. } => row_key(&seed.id),
+            RootLine::Head { key, .. } => (*key).to_owned(),
+            RootLine::Seed { seed, .. } => row_key(&seed.id),
         }
     }
 }
 
-struct V2ListCtx {
-    pick: Pick,
-    selected: String,
-    names: Rc<SessionNames>,
-    show_bed: bool,
-    now_ms: i64,
-}
-
-fn build_v2_line(line: &V2Line, ctx: &V2ListCtx, t: &Tokens) -> El {
+fn root_line(line: &RootLine, ctx: &SeedRows, t: &Tokens) -> El {
     match line {
-        V2Line::Head { key, label, count } => GroupHead::new(*key, *label)
+        RootLine::Head { key, label, count } => GroupHead::new(*key, *label)
             .section(*label)
             .heading()
             .aside(words(count.to_string(), Type::Mono, t.text_muted))
             .build(t),
-        V2Line::Seed { seed, attention } => {
-            let wait = model::wait_of(seed, ctx.now_ms);
-            let short_age = if seed.plot_progress.is_none() {
-                let age_iso = if seed.updated_at.is_empty() {
-                    &seed.created_at
-                } else {
-                    &seed.updated_at
-                };
-                model::short_age(age_iso, ctx.now_ms)
-            } else {
-                String::new()
-            };
-            let look = V2RowLook {
-                seed: Arc::as_ptr(seed) as usize,
-                selected: seed.id == ctx.selected,
-                pick: ctx.pick,
-                attention: *attention,
-                tender: model::tender_of(seed, &ctx.names),
-                wait,
-                show_bed: ctx.show_bed,
-                short_age,
-            };
-            seed_row_v2(seed, &look, t)
-        }
+        RootLine::Seed { seed, attention } => ctx.row(seed, *attention, t),
     }
 }
 
-fn v2_root_list(state: &State, place: &Place, pick: Pick, t: &Tokens) -> Vec<Block> {
+fn root_list(state: &State, place: &Place, pick: Pick, t: &Tokens) -> Vec<Block> {
     let docked = super::mode(state) != Mode::Full;
-    let roots = place.v2_roots(state, docked);
-    let open_in_bed = place.v2.counts.open_for(&place.v2.bed);
+    let roots = place.roots(state, docked);
+    let open_in_bed = place.snapshot.counts.open_for(&place.snapshot.bed);
     let closed_in_bed = place.root_closed_count;
     let bucket = place
         .shows_closed_page()
@@ -1701,8 +1395,8 @@ fn v2_root_list(state: &State, place: &Place, pick: Pick, t: &Tokens) -> Vec<Blo
             }
             return page;
         } else if open_in_bed > 0 && place.lens != Lens::All && place.query.is.is_empty() {
-            let bed_name = v2::bed_label(state, &place.v2.bed);
-            let msg = if place.v2.bed == BedFilter::All {
+            let bed_name = beds::bed_label(state, &place.snapshot.bed);
+            let msg = if place.snapshot.bed == BedFilter::All {
                 format!(
                     "Nothing in {}. {open_in_bed} open in the garden.",
                     place.lens.label()
@@ -1715,20 +1409,20 @@ fn v2_root_list(state: &State, place: &Place, pick: Pick, t: &Tokens) -> Vec<Blo
             };
             page.push(Prose::empty("garden.empty", msg).build(t));
             page.push(
-                Actions::new("garden.v2.empty.actions")
+                Actions::new("garden.empty.actions")
                     .push(
                         plain("Show all open")
                             .on_press(|state: &mut State, tx: &mut Tx| {
-                                v2::select_lens(state, Lens::All, tx)
+                                beds::select_lens(state, Lens::All, tx)
                             })
                             .build(t)
-                            .key("garden.v2.show-all"),
+                            .key("garden.empty.show-all"),
                     )
                     .build(),
             );
         } else if closed_in_bed > 0 && !place.shows_closed_page() {
             page.push(Prose::empty("garden.empty", hidden_closed_words(closed_in_bed)).build(t));
-        } else if place.v2.bed == BedFilter::All {
+        } else if place.snapshot.bed == BedFilter::All {
             page.push(
                 Prose::empty(
                     "garden.empty",
@@ -1752,13 +1446,13 @@ fn v2_root_list(state: &State, place: &Place, pick: Pick, t: &Tokens) -> Vec<Blo
     let rest_count = roots.len() - waiting_count;
     let mut lines = Vec::with_capacity(roots.len() + 2);
     if waiting_count > 0 {
-        lines.push(V2Line::Head {
+        lines.push(RootLine::Head {
             key: "garden.group.waiting",
             label: "Waiting on you",
             count: waiting_count,
         });
         for seed in &roots[..waiting_count] {
-            lines.push(V2Line::Seed {
+            lines.push(RootLine::Seed {
                 attention: place.attention_of(seed),
                 seed: seed.clone(),
             });
@@ -1780,40 +1474,34 @@ fn v2_root_list(state: &State, place: &Place, pick: Pick, t: &Tokens) -> Vec<Blo
                 Lens::All => "Open",
             }
         };
-        lines.push(V2Line::Head {
+        lines.push(RootLine::Head {
             key: "garden.group.rest",
             label: rest_label,
             count: rest_count,
         });
         for seed in &roots[waiting_count..] {
-            lines.push(V2Line::Seed {
+            lines.push(RootLine::Seed {
                 attention: place.attention_of(seed),
                 seed: seed.clone(),
             });
         }
     }
-    let lines: Rc<[V2Line]> = lines.into();
+    let lines: Rc<[RootLine]> = lines.into();
     let keys = lines.clone();
-    let ctx = Rc::new(V2ListCtx {
+    let ctx = SeedRows {
         pick,
         selected: place.trail.first().cloned().unwrap_or_default(),
         names: place.names.clone(),
-        show_bed: place.v2.bed == BedFilter::All,
+        show_bed: place.snapshot.bed == BedFilter::All,
         now_ms: place.now_ms,
-    });
+    };
     let t = *t;
-    let list_el = col()
-        .key("garden.list")
-        .role("list")
-        .label("Seeds")
-        .self_stretch()
-        .growth(GrowthSpec::default())
-        .virtual_rows(
-            lines.len(),
-            ListRow::two_line_height(),
-            move |_: &State, i| keys[i].key().into(),
-            move |_: &State, i| build_v2_line(&lines[i], &ctx, &t),
-        );
+    let list_el = list_of(("garden.list", "list", "Seeds")).virtual_rows(
+        lines.len(),
+        ListRow::two_line_height(),
+        move |_: &State, i| keys[i].key().into(),
+        move |_: &State, i| root_line(&lines[i], &ctx, &t),
+    );
     page.push(Block::custom("garden.list.block", list_el));
     if let Some(tail) = page_tail(place.root_page_key.clone(), bucket, &t) {
         page.push(Block::custom("garden.more.block", tail));
@@ -1888,98 +1576,25 @@ fn reader_pane(state: &State, place: &Place, page: Reader, t: &Tokens) -> El {
 fn columns_view(state: &State, place: &Place, t: &Tokens) -> El {
     let mut columns = row().key("garden.columns").w_full().grow(1.0).min_h(0.0);
     let column = |key: String, content: El| Pane::new(key, content).width(COLUMN_WIDTH).build(t);
-    if place.v2.on {
-        columns = columns.child(v2::beds_rail(state, &place.v2.counts, t));
-        if place.query.searches {
-            columns = columns.child(column(
-                RESULTS_COLUMN.into(),
-                col().w_full().child(results(state, place, t)),
-            ));
-        } else {
-            columns = columns.child(column(
-                "garden.column.0".into(),
-                blocks_column(root_list(state, place, Pick::Level(0), t), t),
-            ));
-        }
-        let reader_inner = match (place.here(), place.trail.last()) {
-            (Some(here), _) => page(state, place, here, false, t),
-            (None, Some(id)) => loading_page(state, id, t),
-            (None, None) => Reader::new()
-                .push(Prose::empty("garden.reader.empty", "Select a seed to read it.").build(t)),
-        };
-        return columns.child(reader_pane(state, place, reader_inner, t));
-    }
+    columns = columns.child(beds::beds_rail(state, &place.snapshot.counts, t));
     if place.query.searches {
         columns = columns.child(column(
             RESULTS_COLUMN.into(),
             col().w_full().child(results(state, place, t)),
         ));
-    } else if place.trail.is_empty() {
-        let root =
-            blocks_column(root_list(state, place, Pick::Level(0), t), t).max_w(ROOT_MAX_WIDTH);
-        return columns.child(
-            Pane::new("garden.column.0", col().w_full().items_center().child(root)).build(t),
-        );
     } else {
-        let levels = place.levels(state);
-        let first = visible_column_start(state, levels.len());
-        for (level, (seeds, selected, page_key)) in levels.iter().enumerate().skip(first) {
-            let content = if level == 0 {
-                blocks_column(root_list(state, place, Pick::Level(0), t), t)
-            } else {
-                let bucket = page_key
-                    .as_ref()
-                    .and_then(|k| state.window.garden.pages.get(k));
-                let tail = page_key.clone().and_then(|k| page_tail(k, bucket, t));
-                if seeds.is_empty() {
-                    if bucket.is_some_and(|b| b.loading || b.error.is_some())
-                        && let Some(tail) = tail
-                    {
-                        tail
-                    } else {
-                        let closed = place
-                            .trail
-                            .get(level - 1)
-                            .and_then(|id| super::lookup_seed(state, id))
-                            .map_or(0, |plot| place.plot_closed_count(state, &plot));
-                        let words = if closed > 0 && !place.shows_closed_page() {
-                            hidden_closed_words(closed)
-                        } else {
-                            "Nothing here yet.".to_owned()
-                        };
-                        let empty = Prose::empty("garden.column.empty", words).el(t);
-                        match tail {
-                            Some(tail) => col().w_full().child(empty).child(tail),
-                            None => empty,
-                        }
-                    }
-                } else {
-                    let list_el = list(
-                        (&format!("garden.list.{level}"), "list", "Seeds"),
-                        RowItems::Seeds(seeds.clone().into()),
-                        place,
-                        Pick::Level(level),
-                        selected,
-                        None,
-                        t,
-                    );
-                    match tail {
-                        Some(tail) => col().w_full().child(list_el).child(tail),
-                        None => list_el,
-                    }
-                }
-            };
-            columns = columns.child(column(format!("garden.column.{level}"), content));
-        }
+        columns = columns.child(column(
+            "garden.column.0".into(),
+            blocks_column(root_list(state, place, Pick::Select, t), t),
+        ));
     }
-    if let Some(here) = place.here() {
-        let page = page(state, place, here, false, t);
-        columns = columns.child(reader_pane(state, place, page, t));
-    } else if let Some(id) = place.trail.last() {
-        let page = loading_page(state, id, t);
-        columns = columns.child(reader_pane(state, place, page, t));
-    }
-    columns
+    let page = match (place.here(), place.trail.last()) {
+        (Some(here), _) => page(state, place, here, false, t),
+        (None, Some(id)) => loading_page(state, id, t),
+        (None, None) => Reader::new()
+            .push(Prose::empty("garden.reader.empty", "Select a seed to read it.").build(t)),
+    };
+    columns.child(reader_pane(state, place, page, t))
 }
 
 fn blocks_column(blocks: Vec<Block>, t: &Tokens) -> El {
@@ -2008,7 +1623,6 @@ fn page(state: &State, place: &Place, here: &Arc<Seed>, stacked: bool, t: &Token
         seeds: super::seeds(state),
         terminals: &state.terminals,
         facts: &state.facts,
-        v2: place.v2.on,
         chief: model::has_chief(&state.facts.sessions, &state.facts.profiles.selected),
         readings: &state.readings,
         pictures: &state.pictures,
@@ -2027,7 +1641,7 @@ fn page(state: &State, place: &Place, here: &Arc<Seed>, stacked: bool, t: &Token
         .push(sheet.authorization(shown))
         .push(sheet.plan(shown))
         .push_all(sheet.checks(shown, document));
-    if (stacked || place.v2.on) && model::is_plot(shown) {
+    if model::is_plot(shown) {
         page = page.push(plot_children(state, place, shown, t));
     }
     let cached = super::reading_seeds(&state.window.garden, &here.id);
@@ -2091,16 +1705,23 @@ fn plot_children(state: &State, place: &Place, here: &Seed, t: &Tokens) -> Block
             )
             .build(t);
     }
+    let keys = open.clone();
+    let attention: Vec<Attention> = open.iter().map(|s| place.attention_of(s)).collect();
+    let ctx = SeedRows {
+        names: place.names.clone(),
+        now_ms: place.now_ms,
+        pick: Pick::Drill,
+        selected: String::new(),
+        show_bed: place.snapshot.bed == BedFilter::All,
+    };
+    let tokens = *t;
     let mut section = plot.push(Block::custom(
         "garden.plot.list.block",
-        list(
-            ("garden.plot.list", "list", "Plot"),
-            RowItems::Seeds(open.into()),
-            place,
-            Pick::Drill,
-            "",
-            None,
-            t,
+        list_of(("garden.plot.list", "list", "Plot")).virtual_rows(
+            open.len(),
+            ListRow::two_line_height(),
+            move |_: &State, i| row_key(&keys[i].id).into(),
+            move |_: &State, i| ctx.row(&open[i], attention[i], &tokens),
         ),
     ));
     if let Some(tail) = page_tail(plot_key, bucket, t) {

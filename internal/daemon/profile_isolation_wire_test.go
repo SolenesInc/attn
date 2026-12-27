@@ -1244,7 +1244,6 @@ func TestDeleteProfileCleansMachineDBDocstoreModulesAndChatLog(t *testing.T) {
 	sessSharedB := w.Spawn(appB, fakeagent.Codex, wtShared)
 	w.Launched(sessSharedB)
 
-	setSetting(t, appA, "garden_v2_enabled", "true")
 	bedA := testworld.Request(appA, protocol.GardenBedSaveMessage{
 		Cmd: protocol.CmdGardenBedSave, RequestID: "bed-a", Name: "Home Bed", Repos: []string{},
 	}, protocol.EventGardenBedSaveResult, func(m protocol.GardenBedSaveResultMessage) bool { return m.RequestID == "bed-a" })

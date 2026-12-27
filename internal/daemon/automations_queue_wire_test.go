@@ -350,7 +350,9 @@ func TestADelegateStaysInTheAutomationsQueueAfterItsRunCloses(t *testing.T) {
 		testworld.AwaitSession(app, string(id), func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
 	}
 
-	closeSession(t, cli, string(q.outsideRun), "the triage is done")
+	if closed := closeFromApp(app, string(q.outsideRun)); !closed.Accepted {
+		t.Fatalf("closing the run was refused: %+v", closed)
+	}
 	awaitClosed(app, string(q.outsideRun))
 	sessions, err := cli.Query("")
 	if err != nil {

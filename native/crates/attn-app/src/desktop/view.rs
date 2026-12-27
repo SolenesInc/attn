@@ -181,16 +181,14 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                 desktop
                     .is_some_and(holds_a_seed)
                     .then_some(state.window.now_ms / 60_000),
-                (desktop.is_some_and(holds_a_seed) && crate::garden::v2::enabled(state)).then(
-                    || {
-                        (
-                            version(&facts.sessions),
-                            version(&facts.asks),
-                            crate::setting::on(&facts.settings, queue::QUEUE_MODE),
-                            crate::setting::on(&facts.settings, queue::QUEUE_CREW),
-                        )
-                    },
-                ),
+                desktop.is_some_and(holds_a_seed).then(|| {
+                    (
+                        version(&facts.sessions),
+                        version(&facts.asks),
+                        crate::setting::on(&facts.settings, queue::QUEUE_MODE),
+                        crate::setting::on(&facts.settings, queue::QUEUE_CREW),
+                    )
+                }),
                 crate::garden::model::has_chief(&facts.sessions, &facts.profiles.selected),
             ),
             (

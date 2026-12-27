@@ -71,7 +71,6 @@ fn initial(crew: Vec<CrewMember>, sessions: Vec<Session>, seeds: Vec<Seed>) -> I
             name: "Work".into(),
             ..Profile::default()
         }]),
-        settings: Some(super::garden::garden_settings()),
         sessions: Some(sessions),
         crew: Some(crew),
         seeds_total: Some(seeds.len() as i64),

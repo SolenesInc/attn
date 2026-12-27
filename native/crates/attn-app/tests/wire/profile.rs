@@ -87,7 +87,6 @@ fn keeping(profiles: Vec<Profile>, selected: &str, not_empty: &[&str]) -> Daemon
         desktops: Some(vec![desktop_of(selected)]),
         profiles: Some(profiles),
         selected_profile_id: Some(selected.into()),
-        settings: Some(super::garden::garden_settings()),
         ..InitialStateMessage::new()
     });
     daemon.on("get_command_usage", |r: &Request| {

@@ -743,74 +743,30 @@
                             "kind": "when",
                             "condition": {
                               "field": {
-                                "name": "garden_v2_enabled",
-                                "kind": "flag",
-                                "description": "Include Garden v2 beds and pulse guidance when garden_v2_enabled is on."
+                                "name": "garden_beds",
+                                "kind": "text",
+                                "description": "Comma-separated curated bed names in the session's profile.",
+                                "trim_space": true
                               },
-                              "test": "enabled"
+                              "test": "present"
                             },
                             "children": [
                               {
-                                "kind": "compose",
-                                "children": [
+                                "kind": "text",
+                                "id": "session.garden-beds",
+                                "source": "content/garden/beds.md",
+                                "bindings": [
                                   {
-                                    "kind": "text",
-                                    "id": "session.garden-v2",
-                                    "source": "content/garden-v2.md"
-                                  },
-                                  {
-                                    "kind": "when",
-                                    "condition": {
+                                    "name": "beds",
+                                    "node": {
+                                      "kind": "input",
                                       "field": {
                                         "name": "garden_beds",
                                         "kind": "text",
-                                        "description": "Comma-separated curated bed names in the session's profile when garden_v2_enabled is on.",
+                                        "description": "Comma-separated curated bed names in the session's profile.",
                                         "trim_space": true
-                                      },
-                                      "test": "present"
-                                    },
-                                    "children": [
-                                      {
-                                        "kind": "text",
-                                        "id": "session.garden-v2-beds",
-                                        "source": "content/garden-v2-beds.md",
-                                        "bindings": [
-                                          {
-                                            "name": "beds",
-                                            "node": {
-                                              "kind": "input",
-                                              "field": {
-                                                "name": "garden_beds",
-                                                "kind": "text",
-                                                "description": "Comma-separated curated bed names in the session's profile when garden_v2_enabled is on.",
-                                                "trim_space": true
-                                              }
-                                            }
-                                          }
-                                        ]
                                       }
-                                    ]
-                                  },
-                                  {
-                                    "kind": "choose",
-                                    "condition": {
-                                      "field": {
-                                        "name": "agent_tools",
-                                        "kind": "flag",
-                                        "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                                      },
-                                      "test": "enabled"
-                                    },
-                                    "children": [
-                                      {
-                                        "kind": "compose"
-                                      },
-                                      {
-                                        "kind": "text",
-                                        "id": "session.garden-v2-cli",
-                                        "source": "content/garden-v2-cli.md"
-                                      }
-                                    ]
+                                    }
                                   }
                                 ]
                               }
@@ -13520,5 +13476,5 @@
       ]
     }
   ],
-  "definitions_hash": "e8e136b96866167113a4ed1f9c9f046a5a0b8e9229b1ac92acf09f7b8906abc7"
+  "definitions_hash": "6b518d799547403b52f4318ceeaed0fba8cbac36042e90f739bffa453920ba21"
 }

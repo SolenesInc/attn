@@ -1,4 +1,5 @@
 mod authorization;
+pub(crate) mod beds;
 mod board;
 mod checks;
 mod continuation;
@@ -12,7 +13,6 @@ mod sheet;
 mod spot;
 mod state_menu;
 mod tile;
-pub(crate) mod v2;
 mod view;
 
 use std::collections::{HashMap, HashSet};
@@ -47,7 +47,7 @@ pub(super) struct CancelWaitConfirm {
 }
 
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
-    v2::overlay(state, t, layers);
+    beds::overlay(state, t, layers);
     state_menu::overlay(state, t, layers);
     plan_editor::menus(state, t, layers);
     if let Some(confirm) = &state.window.garden.cancel_wait {
@@ -247,11 +247,7 @@ impl PageKey {
     pub(super) fn root(state: &State) -> Self {
         Self {
             profile: state.facts.profiles.selected.clone(),
-            bed: if v2::enabled(state) {
-                v2::bed_scope(&v2::active_bed(state))
-            } else {
-                String::new()
-            },
+            bed: beds::bed_scope(&beds::active_bed(state)),
             plot_id: String::new(),
             status: "closed".to_owned(),
         }
@@ -344,10 +340,10 @@ pub(crate) struct Garden {
     pub(super) check_focus: Option<CheckFocus>,
     pub(crate) board_walk: board::Board,
     last_profile: String,
-    pub(crate) bed: v2::BedFilter,
-    pub(crate) lens: v2::Lens,
-    pub(crate) bed_form: Option<v2::BedForm>,
-    pub(crate) bed_picker: Option<v2::BedPicker>,
+    pub(crate) bed: beds::BedFilter,
+    pub(crate) lens: beds::Lens,
+    pub(crate) bed_form: Option<beds::BedForm>,
+    pub(crate) bed_picker: Option<beds::BedPicker>,
     state_menu: Option<state_menu::Open>,
     pub(super) cancel_wait: Option<CancelWaitConfirm>,
     pub(super) pages: HashMap<PageKey, PageBucket>,
@@ -646,7 +642,7 @@ pub(crate) fn sync_profile(state: &mut State) {
         if !state.window.garden.last_profile.is_empty() {
             clear_all_overlays(&mut state.window);
             let garden = &mut state.window.garden;
-            garden.bed = v2::BedFilter::All;
+            garden.bed = beds::BedFilter::All;
             garden.readings.clear();
             garden.folds.clear();
             garden.trail.clear();
@@ -668,16 +664,6 @@ pub(crate) fn sync_profile(state: &mut State) {
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     sync_profile(state);
     let selected_profile = state.facts.profiles.selected.clone();
-    if !v2::enabled(state) {
-        state.window.garden.bed_form = None;
-        state.window.garden.bed_picker = None;
-        state
-            .window
-            .leave_overlay(crate::focus::Overlay::GardenBedForm);
-        state
-            .window
-            .leave_overlay(crate::focus::Overlay::GardenBedPicker);
-    }
     mark_in_terminals(state);
     let shown = shown_seeds(state);
     let reach: Vec<_> = state
@@ -835,7 +821,7 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
                                 .and_then(|a| a.first())
                                 .unwrap_or(&doc.seed)
                                 .clone();
-                            align_v2_to_root(state, &root);
+                            bring_root_into_view(state, &root);
                             trail_changed = true;
                         }
                     }
@@ -891,29 +877,26 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
     );
 }
 
-fn align_v2_to_root(state: &mut State, root: &Seed) {
-    if !v2::enabled(state) {
-        return;
+fn bring_root_into_view(state: &mut State, root: &Seed) {
+    let current_bed = beds::active_bed(state);
+    if !beds::matches_bed(root, &current_bed) {
+        state.window.garden.bed = beds::filter_for_root(root);
     }
-    let current_bed = v2::active_bed(state);
-    if !v2::matches_bed(root, &current_bed) {
-        state.window.garden.bed = v2::filter_for_root(root);
-    }
-    if state.window.garden.lens != v2::Lens::All {
+    if state.window.garden.lens != beds::Lens::All {
         let index = view::index(state);
-        let att = v2::AttentionIndex::of(&state.facts).attention(root, &index);
+        let att = beds::AttentionIndex::of(&state.facts).attention(root, &index);
         let shown_in_lens = match state.window.garden.lens {
-            v2::Lens::Now => att.is_now(),
-            v2::Lens::Triage => {
-                matches!(att, v2::Attention::Quiet | v2::Attention::Parked)
-                    || (!v2::beds(state).is_empty()
-                        && !v2::is_automation(root)
+            beds::Lens::Now => att.is_now(),
+            beds::Lens::Triage => {
+                matches!(att, beds::Attention::Quiet | beds::Attention::Parked)
+                    || (!beds::beds(state).is_empty()
+                        && !beds::is_automation(root)
                         && root.bed_id.as_deref().unwrap_or("").is_empty())
             }
-            v2::Lens::All => true,
+            beds::Lens::All => true,
         };
         if !shown_in_lens || model::is_closed(root) {
-            state.window.garden.lens = v2::Lens::All;
+            state.window.garden.lens = beds::Lens::All;
         }
     }
 }
@@ -932,7 +915,7 @@ fn wanted_pages(state: &State) -> Vec<PageKey> {
             _ => Vec::new(),
         };
     }
-    let query = search::parse(&state.window.garden.query.text, v2::enabled(state));
+    let query = search::parse(&state.window.garden.query.text);
     if query.searches || !(query.is.contains(&"closed") || query.is.contains(&"any")) {
         return Vec::new();
     }
@@ -942,16 +925,7 @@ fn wanted_pages(state: &State) -> Vec<PageKey> {
     if trail.is_empty() || wide {
         keys.push(PageKey::root(state));
     }
-    if wide && !v2::enabled(state) {
-        for id in &trail {
-            if lookup_seed(state, id).is_some_and(|s| model::is_plot(&s)) {
-                let key = PageKey::plot(state, id);
-                if !keys.contains(&key) {
-                    keys.push(key);
-                }
-            }
-        }
-    } else if let Some(last) = trail.last()
+    if let Some(last) = trail.last()
         && lookup_seed(state, last).is_some_and(|s| model::is_plot(&s))
     {
         keys.push(PageKey::plot(state, last));
@@ -1192,16 +1166,15 @@ fn wanted_search_key(state: &State) -> Option<SearchKey> {
     if profile.is_empty() {
         return None;
     }
-    let v2_on = v2::enabled(state);
-    let query = search::parse(&state.window.garden.query.text, v2_on);
+    let query = search::parse(&state.window.garden.query.text);
     if !query.searches || !query.unknown.is_empty() {
         return None;
     }
     let plot_id = living_trail(state).last().cloned().unwrap_or_default();
     let wide =
         !plot_id.is_empty() && state.window.garden.wide_in.as_deref() == Some(plot_id.as_str());
-    let bed_scope = if v2_on && query.beds.is_empty() {
-        v2::bed_scope(&v2::active_bed(state))
+    let bed_scope = if query.beds.is_empty() {
+        beds::bed_scope(&beds::active_bed(state))
     } else {
         String::new()
     };
@@ -1594,11 +1567,8 @@ pub(crate) fn climb_to(state: &mut State, depth: usize, tx: &mut Tx) {
     follow(state, tx);
 }
 
-pub(crate) fn select_at(state: &mut State, level: usize, id: &str, tx: &mut Tx) {
-    let mut trail = living_trail(state);
-    trail.truncate(level);
-    trail.push(id.to_owned());
-    state.window.garden.trail = trail;
+pub(crate) fn select_root(state: &mut State, id: &str, tx: &mut Tx) {
+    state.window.garden.trail = vec![id.to_owned()];
     tx.focus(BODY, false);
     follow(state, tx);
 }
@@ -1710,7 +1680,7 @@ pub(crate) fn open_found(state: &mut State, id: &str, tx: &mut Tx) {
                 .unwrap_or(&doc.seed)
                 .clone();
             state.window.garden.pending_open = None;
-            align_v2_to_root(state, &root);
+            bring_root_into_view(state, &root);
         } else {
             path = vec![id.to_owned()];
             state.window.garden.pending_open = Some(id.to_owned());
@@ -1718,7 +1688,7 @@ pub(crate) fn open_found(state: &mut State, id: &str, tx: &mut Tx) {
     } else if let Some(root) = path.first().and_then(|root_id| index.by_id.get(root_id)) {
         let root = (**root).clone();
         state.window.garden.pending_open = None;
-        align_v2_to_root(state, &root);
+        bring_root_into_view(state, &root);
     }
     let garden = &mut state.window.garden;
     garden.trail = path;
@@ -1829,15 +1799,13 @@ pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.text_focused() || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;
     }
-    if v2::enabled(state)
-        && let Key::Text(ref t) = ev.key
-    {
+    if let Key::Text(ref t) = ev.key {
         match t.as_str() {
             "b" => {
                 let target = focused_row(tx).or_else(|| living_trail(state).pop());
                 if let Some(seed_id) = target {
                     let back = tx.focused().map(str::to_owned);
-                    v2::open_bed_picker(state, &seed_id, back, tx);
+                    beds::open_bed_picker(state, &seed_id, back, tx);
                     return true;
                 }
             }

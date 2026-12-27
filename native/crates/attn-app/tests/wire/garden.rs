@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use attn_app::Action;
 use attn_protocol::{
     ActorView, GardenBed, GardenBedClosedTally, GardenClosedCounts, GardenClosedTally,
@@ -14,6 +12,7 @@ use serde_json::Value;
 
 mod attndoc;
 mod authorization;
+mod beds;
 mod board;
 mod checks;
 mod continuation;
@@ -28,7 +27,6 @@ mod state_menu;
 mod terminal_seeds;
 mod tile;
 pub(super) use tile::linking;
-mod v2;
 mod wait;
 
 const PROFILE: &str = "work";
@@ -110,11 +108,6 @@ fn session(id: &str, label: &str) -> Session {
     }
 }
 
-/// Every seed in one list, with beds and lenses.
-pub(super) fn garden_settings() -> BTreeMap<String, String> {
-    [("garden_v2_enabled".to_owned(), "true".to_owned())].into()
-}
-
 pub(super) fn initial(seeds: Vec<Seed>, sessions: Vec<Session>) -> InitialStateMessage {
     InitialStateMessage {
         selected_profile_id: Some(PROFILE.into()),
@@ -123,7 +116,6 @@ pub(super) fn initial(seeds: Vec<Seed>, sessions: Vec<Session>) -> InitialStateM
             name: "Work".into(),
             ..Profile::default()
         }]),
-        settings: Some(garden_settings()),
         sessions: Some(sessions),
         seeds_total: Some(seeds.len() as i64),
         seeds: Some(seeds),

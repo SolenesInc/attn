@@ -166,7 +166,7 @@ closed agent in the delegation chain, l moves instead of opening its ledger row.
 
 The garden splits these keys between its list and the seed it shows. In the
 list, j, k, gg and G walk the rows and / goes to the search. Fullscreen, with
-the seeds in columns, Ctrl+D and Ctrl+U scroll the open seed from the list, and l
+the seed beside the list, Ctrl+D and Ctrl+U scroll the open seed from the list, and l
 or Enter on the open seed's row moves the keys into the seed, as a click on it
 does. There the reading keys and Cmd+F work as in a tile, and h or Esc goes back
 to the row once the find bar is closed. In the dock, the reading keys act on the

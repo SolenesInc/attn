@@ -3250,7 +3250,7 @@ fn a_command_shift_click_on_a_notebook_link_saves_the_note_and_leaves_the_notebo
 fn a_command_shift_click_on_a_link_in_a_seed_closes_the_full_garden_over_the_browser_tile() {
     let mut seed = super::garden::seed("s-linked1", "a seed with a link");
     seed.body = format!("Read [the docs]({OVER_TILES}).");
-    let mut initial = initial_state(row(vec![pane("a")]), &[("garden_v2_enabled", "true")]);
+    let mut initial = initial_state(row(vec![pane("a")]), &[]);
     initial.seeds_total = Some(1);
     initial.seeds = Some(vec![seed.clone()]);
     let sessions = initial.sessions.clone().unwrap_or_default();

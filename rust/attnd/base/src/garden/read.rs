@@ -18,8 +18,6 @@ pub struct GardenRead {
     pub beds: Arc<GardenBeds>,
     pub ready: HashSet<String>,
     pub watches: HashMap<String, Vec<WatchedPullRequest>>,
-    /// Whether beds and pulses are shown.
-    pub v2: bool,
 }
 
 impl GardenRead {

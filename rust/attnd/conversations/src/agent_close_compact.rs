@@ -3,7 +3,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use attn_foundation::setting::GARDEN_V2_ENABLED;
 use attn_foundation::who::{Address, Party};
 use attn_garden::garden::trim_reason;
 use attn_garden::inbox::{Item, NOTICE};
@@ -560,11 +559,8 @@ impl Daemon {
             }
             let stranding = self.refuse_stranding_self_close(&target.id).await;
             stranding.map_err(|err| err.to_string())?;
-            if self.is_on(&GARDEN_V2_ENABLED) {
-                let growing = self.refuse_growing_seeds_self_close(&target, "").await;
-                growing.map_err(|err| err.to_string())?;
-            }
-            Ok::<_, String>(())
+            let growing = self.refuse_growing_seeds_self_close(&target, "").await;
+            growing.map_err(|err| err.to_string())
         };
         if let Err(refused) = refused.await {
             self.tell_deferred_close_stays_open(&target.id, &refused)

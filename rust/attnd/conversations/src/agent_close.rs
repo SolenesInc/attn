@@ -6,7 +6,6 @@ use attn_foundation::command::{
     HandlerError, Then, refuse, usage,
 };
 use attn_foundation::protocol::{RefusedError, mentioned_text};
-use attn_foundation::setting::GARDEN_V2_ENABLED;
 use attn_foundation::who::Party;
 use attn_garden::garden::{Ask, MAX_REASON_CHARS, Verb, validate_id};
 use attn_protocol::go_values::{NOTE_KIND_NOTE, REFUSAL_WRONG_STATE, STATUS_GROWING};
@@ -232,12 +231,9 @@ impl Daemon {
         self.refuse_stranding_self_close(&session.id)
             .await
             .map_err(|err| refused("asks_stranded", err))?;
-        if self.is_on(&GARDEN_V2_ENABLED) {
-            self.refuse_growing_seeds_self_close(session, "")
-                .await
-                .map_err(|err| refused("growing_seeds_held", mentioned_text(&*err)))?;
-        }
-        Ok(())
+        self.refuse_growing_seeds_self_close(session, "")
+            .await
+            .map_err(|err| refused("growing_seeds_held", mentioned_text(&*err)))
     }
 
     async fn close_once_compacted(
@@ -413,7 +409,7 @@ impl Daemon {
             }
         };
         let tender = Some(Party::session(&target.id));
-        let parks = self.is_on(&GARDEN_V2_ENABLED) && rule != RULE_SELF;
+        let parks = rule != RULE_SELF;
         for seed in &all.seeds {
             if seed.profile_id != target.profile_id || seed.tender != tender {
                 continue;

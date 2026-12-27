@@ -37,7 +37,7 @@ while people and maintainers can inspect the exact output with `attn skill` and
   - Crew priming and `session/quick-capture.md`.
   - Attn map: `session/attn-map.md` with `session/attn-map/{cli,skill}.md` and the rows (`map:` in `internal/catalog/content/*.yaml`, generated into `internal/prompts/hints_generated.go`), or `session/attn-map/tools.md` when attn's tools are present. A launch without the tools lists a row whose map names a setting only while that setting is on, and the ask and vent rows only when the session launched with asks or vents. It leaves out the ask lead, because the launch has its own section on asks. `attn skill` and `attn --help` list the leads and rows that no setting gates.
   - Behavior: `agent-cli.md`, `agent-reach.md` and, except for a bot, `session/rename-session.md` (or `agent-tools.md`), `claude-code-peer-tools.md` (Claude Code), `agent-trust.md`, and `delegation-boundary.md` (`cli.md` or `tools.md`).
-  - Garden: `garden.md` (`garden/{ids,guide,search,planting}-{cli,tools}.md`, plus `garden-cli.md` when attn's tools are absent), and `garden-v2.md`, `garden-v2-beds.md`, plus `garden-v2-cli.md` (when tools are absent) when `garden_v2_enabled` is on.
+  - Garden: `garden.md` (`garden/{ids,guide,search,planting}-{cli,tools}.md`, plus `garden-cli.md` when attn's tools are absent), and `garden/beds.md` when the profile has beds.
   - Feature blocks: `ask/{rules,visuals}.md` (always included when asks are enabled), and CLI-only blocks omitted when attn's tools are present: `session/queue.md`, `ask/{cli,example}.md`, `session/vent-guidance.md` (`vent-tools.md` / `vent-attn-only.md`, `vent-rules.md`), and `session/pull-request-guidance.md`.
   - Bundled references: `internal/prompts/content/skills/attn/references/`.
 

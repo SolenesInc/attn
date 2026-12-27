@@ -401,7 +401,6 @@ func TestGardenSearchWSFiltersSnippetsAndPaging(t *testing.T) {
 			t.Fatalf("is:ready+parked union IDs = %v, want parked(%s) and ready(%s), excluding growing/blocked/closed", unionIDs, parkedSeed.ID, openChild.ID)
 		}
 
-		setSetting(t, app, "garden_v2_enabled", "true")
 		bedRes := testworld.Request(app, protocol.GardenBedSaveMessage{
 			Cmd: protocol.CmdGardenBedSave, RequestID: "bed-search-1", Name: "Payments", Repos: []string{},
 		}, protocol.EventGardenBedSaveResult, func(m protocol.GardenBedSaveResultMessage) bool { return m.RequestID == "bed-search-1" })
@@ -425,8 +424,6 @@ func TestGardenSearchFindsAnExactAutomationSeedIDFromAll(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
 	cli := w.Client().WithGardenProfile(app.SelectedProfile(), "")
-	setSetting(t, app, "garden_v2_enabled", "true")
-
 	var automation protocol.AutomationDefinitionSummary
 	automationUnreachableFolder(t, w, "check", func() {
 		automation = applyAutomation(t, cli, manualAutomation(w, "Check locally."))

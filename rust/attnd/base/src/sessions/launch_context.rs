@@ -10,7 +10,6 @@ pub struct LaunchContext {
 /// Whether what the agents are told changes with the setting.
 pub fn is_instruction_setting(key: &str) -> bool {
     let settings = [
-        &setting::GARDEN_V2_ENABLED,
         &setting::ASKS_ENABLED,
         &setting::ANALYTICS_ENABLED,
         &setting::ANALYTICS_TOOL_VENTS,

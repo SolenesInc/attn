@@ -1,8 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use attn_foundation::command::Refusal;
-use attn_foundation::setting::GARDEN_V2_ENABLED;
 use attn_foundation::who::Actor;
 use attn_garden::garden::{
     Bed, BedRepositories, COLLECTION_BEDS, MAX_BED_REPOS, RepoPath, Seed, bed_slug, closed,
@@ -36,14 +34,6 @@ const MINT_ATTEMPTS: usize = 3;
 
 const WRITE_ATTEMPTS: usize = 3;
 
-pub fn garden_v2_off() -> Error {
-    Error::from(Refusal {
-        code: "setting_off".into(),
-        message: GARDEN_V2_ENABLED.refusal(),
-        ..Refusal::default()
-    })
-}
-
 /// What changes in a bed. None leaves it.
 #[derive(Debug, Default)]
 pub struct BedPatch {
@@ -59,13 +49,6 @@ fn is_repository_name(repo: &str) -> bool {
 
 #[methods]
 impl Daemon {
-    fn require_garden_v2(&self) -> Result<()> {
-        match self.is_on(&GARDEN_V2_ENABLED) {
-            true => Ok(()),
-            false => Err(garden_v2_off()),
-        }
-    }
-
     fn bed_repo_address(&self, path: &RepoPath) -> String {
         let machine = match self.machine_id_of(&path.machine) == self.store.machine_id() {
             true => "home",
@@ -93,9 +76,9 @@ impl Daemon {
         }
     }
 
-    /// The beds that the app shows, which are none while Garden v2 is off.
+    /// The beds that the app shows.
     pub async fn beds_shown(&self, profile: &str) -> Vec<GardenBed> {
-        if profile.is_empty() || !self.is_on(&GARDEN_V2_ENABLED) {
+        if profile.is_empty() {
             return Vec::new();
         }
         match self.beds_in_profile(profile).await {
@@ -182,21 +165,18 @@ impl Daemon {
         ctx: &CancelCtx,
         from: &PlantedFrom,
     ) -> Result<String> {
-        let (asked, on) = (from.bed.trim(), self.is_on(&GARDEN_V2_ENABLED));
-        if !asked.is_empty() {
-            self.require_garden_v2()?;
-            if !from.part_of.is_empty() {
-                return refuse(
-                    REFUSAL_INVALID_INPUT,
-                    format!(
-                        "a child seed inherits its root plot's bed; omit the bed here or assign the root plot with {{attn seed bed assign {} <bed>}}",
-                        from.part_of
-                    ),
-                );
+        let asked = from.bed.trim();
+        if !from.part_of.is_empty() {
+            if asked.is_empty() {
+                return Ok(String::new());
             }
-        }
-        if !on || !from.part_of.is_empty() {
-            return Ok(String::new());
+            return refuse(
+                REFUSAL_INVALID_INPUT,
+                format!(
+                    "a child seed inherits its root plot's bed; omit the bed here or assign the root plot with {{attn seed bed assign {} <bed>}}",
+                    from.part_of
+                ),
+            );
         }
         if !asked.is_empty() {
             return Ok(self.resolve_bed(&from.profile_id, asked).await?.id);
@@ -214,9 +194,6 @@ impl Daemon {
 
     /// The bed that holds the seeds of a repository, or the empty string.
     pub async fn bed_of_repo(&self, profile: &str, repo: &Place) -> String {
-        if !self.is_on(&GARDEN_V2_ENABLED) {
-            return String::new();
-        }
         let Ok(beds) = self.beds_in_profile(profile).await else {
             return String::new();
         };
@@ -330,7 +307,6 @@ impl Daemon {
     }
 
     pub async fn list_beds(&self, profile: &str) -> Result<SeedBedListResult> {
-        self.require_garden_v2()?;
         let beds = self.beds_in_profile(profile).await?;
         let garden = self.remembered_garden_seeds().await?.in_profile(profile);
         let mut open: HashMap<&str, i64> = HashMap::new();
@@ -375,7 +351,6 @@ impl Daemon {
         note: &str,
         repos: &[String],
     ) -> Result<SeedBedResult> {
-        self.require_garden_v2()?;
         let name = validate_bed_name(name)?;
         let mut bed = Bed {
             id: String::new(),
@@ -423,7 +398,6 @@ impl Daemon {
         reference: &str,
         patch: BedPatch,
     ) -> Result<SeedBedResult> {
-        self.require_garden_v2()?;
         let mut reference = reference.to_string();
         let mut repositories = None;
         if let Some(repos) = &patch.repos {
@@ -476,7 +450,6 @@ impl Daemon {
     }
 
     pub async fn remove_bed(&self, profile: &str, reference: &str) -> Result<SeedBedDeleteResult> {
-        self.require_garden_v2()?;
         let _changing = self.garden.bed_changes.lock().await;
         let existing = self.beds_in_profile(profile).await?;
         let Some(bed) = find_bed(&existing.beds, reference) else {
@@ -582,7 +555,6 @@ impl Daemon {
         setter: Option<&Actor>,
         cause: &str,
     ) -> Result<SeedBedAssignResult> {
-        self.require_garden_v2()?;
         let bed_id = match bed {
             Some(bed) => self.resolve_bed(profile, bed).await?.id,
             None => String::new(),
@@ -654,7 +626,6 @@ impl Daemon {
         setter: Option<&Actor>,
         cause: &str,
     ) -> Result<SeedPulseResult> {
-        self.require_garden_v2()?;
         let text = match text {
             Some(text) => validate_pulse(text)?,
             None => "",

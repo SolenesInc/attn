@@ -63,7 +63,7 @@ removes outposts in Settings. Agents open shells and delegate onto them with
 - `attn enrollment status`, `attn enrollment join [--name <name>] [--json] <ssh-destination>`, and `attn enrollment leave [--home <home-id>]` (`cli/attn/src/commands/enrollment.rs`).
 - `attn home move [--check] [--via <ssh-destination>] [--json] <machine>`, `attn home status`, and `attn home rollback` (`cli/attn/src/commands/home/mod.rs`). While a move wraps up, `attn crew start` and `attn automation run` refuse.
 - `attn home paths [--json] [--profile <name|id>]` and tool `home_paths` (`internal/catalog/content/home.yaml`) list missing paths on the home with fix commands such as `attn automation set <id> --path location.path=<folder>` (`internal/catalog/content/automation.yaml`).
-- `attn home fix [--crew <member>] [--json] [--profile <name|id>]` and tool `home_fix` (`rust/attnd/home/src/home_fix.rs`) plant and assign a fix seed (`internal/prompts/content/home/fix-seed.md`, `internal/prompts/content/home/fix-assigned.md`; seed pulse requires `garden_v2_enabled`).
+- `attn home fix [--crew <member>] [--json] [--profile <name|id>]` and tool `home_fix` (`rust/attnd/home/src/home_fix.rs`) plant and assign a fix seed (`internal/prompts/content/home/fix-seed.md`, `internal/prompts/content/home/fix-assigned.md`).
 - All other `attn` verbs on an outpost route through the outpost daemon to the home, failing immediately naming the home when unreachable.
 
 ### Triggers

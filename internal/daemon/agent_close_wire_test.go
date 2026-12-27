@@ -169,23 +169,12 @@ func TestAPrefixThatAnotherProfilesSessionSharesNamesTheCallersOwnSession(t *tes
 	}
 }
 
-func TestGardenV2GuardsSelfCloseOnGrowingSeedsAndAutoParksOnDispatcherClose(t *testing.T) {
+func TestGrowingSeedsRefuseASelfCloseAndParkOnADispatcherClose(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 
-	panes := spawnPanes(w, app, w.Path("legacy"), w.Path("worker"), w.Path("dispatcher"))
-	legacy, worker, dispatcher := panes[0].session, panes[1].session, panes[2].session
-
-	legacySeed := plantSeedAs(t, cli, legacy, "Legacy self-close while growing")
-	lifeMove(t, cli, legacy, legacySeed, "tend", "", "")
-	if _, err := cli.AgentClose(legacy, protocol.SessionID(legacy), "flag is off"); err != nil {
-		t.Fatalf("self-close with garden_v2_enabled off refused: %v", err)
-	}
-	if shown := lifeShow(t, cli, legacySeed).Seed; shown.Status != "growing" {
-		t.Fatalf("seed after legacy self-close = %q, want growing", shown.Status)
-	}
-
-	setSetting(t, app, "garden_v2_enabled", "true")
+	panes := spawnPanes(w, app, w.Path("worker"), w.Path("dispatcher"))
+	worker, dispatcher := panes[0].session, panes[1].session
 
 	seedA := plantSeedAs(t, cli, worker, "Finish widget migration")
 	seedB := plantSeedAs(t, cli, worker, "Clean up widget tests")
@@ -260,13 +249,5 @@ func TestGardenV2GuardsSelfCloseOnGrowingSeedsAndAutoParksOnDispatcherClose(t *t
 	kept := lifeShow(t, cli, waitingSeed).Seed
 	if kept.Status != "growing" || !waitOpen(kept) {
 		t.Fatalf("waiting seed after dispatcher close = status %q wait %+v, want growing and waiting", kept.Status, kept.Wait)
-	}
-
-	setSetting(t, app, "garden_v2_enabled", "false")
-	offWorker := spawnPanes(w, app, w.Path("off-again"))[0].session
-	offSeed := plantSeedAs(t, cli, offWorker, "Self-close allowed once flag toggles back off")
-	lifeMove(t, cli, offWorker, offSeed, "tend", "", "")
-	if _, err := cli.AgentClose(offWorker, protocol.SessionID(offWorker), "flag toggled off"); err != nil {
-		t.Fatalf("self-close after toggling garden_v2_enabled off refused: %v", err)
 	}
 }

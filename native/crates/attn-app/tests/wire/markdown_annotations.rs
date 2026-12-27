@@ -98,7 +98,7 @@ fn start_with(doc: &str, kept: Kept) -> (World, Shared) {
         )]),
         seeds: kept.seed.map(|tender| vec![plan_seed(doc, tender)]),
         settings: Some({
-            let mut settings = super::garden::garden_settings();
+            let mut settings = std::collections::BTreeMap::new();
             settings.extend(
                 kept.smallest
                     .then(|| ("uiScale".to_owned(), "1.5".to_owned())),

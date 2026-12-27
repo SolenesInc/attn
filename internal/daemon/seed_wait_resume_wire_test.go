@@ -420,6 +420,7 @@ func TestATenderWithAnOpenAskStaysOpenUnlessItWaitsWithStayAndClosesItself(t *te
 	other := plantSeedAs(t, cli, session, "Tune the queue")
 	moveDelegationSeed(t, cli, session, other, "tend", "")
 	refusedAndOpen(session, other, asked, "about "+seed)
+	moveDelegationSeed(t, cli, session, other, "park", "The user asked first.")
 
 	set, err := waitAs(t, cli, delegated, false)
 	if err != nil || set.Close != nil || set.Seed.Wait == nil {

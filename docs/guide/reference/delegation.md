@@ -446,6 +446,37 @@ Agents work the garden with `attn seed`: `plant`, `tend`, `park`, `harvest`,
 `attn seed --help` lists them all, and `attn seed guide` explains how agents
 write seeds and plots.
 
+### Beds, lenses and pulses
+
+A bed is a group of seeds, such as one for each project. You make the beds:
+press + beside **Beds** in the garden, name the bed, and list its repositories.
+A new seed goes to the bed that lists the repository it was planted from, and
+`--bed` picks another one. To move a seed, select it and press B. A seed inside a
+plot is in the bed of its plot. **Unassigned** holds the seeds without a bed, and
+**Automations** those that automations planted. From a terminal, `attn seed bed`
+lists, adds, changes and removes beds.
+
+The garden opens on **Now**. Three lenses choose which open seeds the list
+shows:
+
+| Lens | Shows |
+|---|---|
+| **Now** | Seeds that an agent works on, and seeds that wait for you |
+| **Triage** | Parked seeds, seeds whose agent is gone, and seeds without a bed when you have beds |
+| **All** | Every open seed |
+
+When no seed is in **Now**, the list says how many are open, and **Show all
+open** shows them. In the dock, one button switches between **Now** and **All**.
+
+A pulse is one line that says where a seed stands. Its agent writes it with
+`attn seed pulse`, and you read it in the list, on the board and on the seed's
+page.
+
+An agent cannot close itself while it tends a growing seed that has no wait. It
+harvests, parks or withers the seed first, or sets a wait on it. When another
+agent closes it, Attn parks those seeds and notes why. When you close it, the
+seeds keep their state, and another agent can take them.
+
 ### Waits
 
 An agent that waits on a time, a pull request, the seeds under its own, a seed

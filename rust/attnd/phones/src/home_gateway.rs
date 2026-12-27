@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use attn_foundation::protocol::{AGENT_SHELL, FRAME_PART};
-use attn_foundation::setting::{GARDEN_TENDER_RESUME, GARDEN_V2_ENABLED, PHONE_ACCESS_ENABLED};
+use attn_foundation::setting::{GARDEN_TENDER_RESUME, PHONE_ACCESS_ENABLED};
 use attn_foundation::who::Actor;
 use attn_garden::crew::Member;
 use attn_garden::garden;
@@ -452,7 +452,6 @@ impl Daemon {
             docstore::CHANGED | docstore::COLLECTION_REMOVED | docstore::COLLECTION_REDECLARED => {
                 is_seeds_fact(&event.subject) || is_beds_fact(&event.subject)
             }
-            SETTING_CHANGED if event.subject == GARDEN_V2_ENABLED.key => true,
             SETTING_CHANGED if event.subject == GARDEN_TENDER_RESUME.key => {
                 self.any_open_seed_wait().await
             }

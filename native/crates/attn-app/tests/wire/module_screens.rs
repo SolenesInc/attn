@@ -573,8 +573,7 @@ fn a_list_whose_rows_ignore_the_cursor_shows_that_it_has_the_keyboard() {
 }
 
 fn reply_beside_an_agent() -> World {
-    let mut world =
-        in_a_tile_beside_an_agent_with(the_reply_module(), &[("garden_v2_enabled", "true")]);
+    let mut world = in_a_tile_beside_an_agent_with(the_reply_module(), &[]);
     world.settle_until("the reply screen draws in its tile", |world| {
         says(world, "reply.said").as_deref() == Some("chat 1, browsing")
     });

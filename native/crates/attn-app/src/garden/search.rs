@@ -24,7 +24,7 @@ pub(crate) struct Query {
     pub(crate) searches: bool,
 }
 
-pub(crate) fn parse(raw: &str, bed_op: bool) -> Query {
+pub(crate) fn parse(raw: &str) -> Query {
     let mut q = Query::default();
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -37,7 +37,7 @@ pub(crate) fn parse(raw: &str, bed_op: bool) -> Query {
         let op = token.split_once(':').filter(|(name, _)| {
             name.eq_ignore_ascii_case("is")
                 || name.eq_ignore_ascii_case("tender")
-                || (bed_op && name.eq_ignore_ascii_case("bed"))
+                || name.eq_ignore_ascii_case("bed")
         });
         let Some((name, value)) = op else {
             q.terms.push(token.to_lowercase());
@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn separates_operators_from_the_words_that_are_just_words() {
-        let q = parse("reconnect is:ready tender:hazel socket", false);
+        let q = parse("reconnect is:ready tender:hazel socket");
         assert_eq!(q.terms, ["reconnect", "socket"]);
         assert_eq!(q.is, ["ready"]);
         assert_eq!(q.tenders, ["hazel"]);
@@ -161,17 +161,17 @@ mod tests {
 
     #[test]
     fn leaves_every_other_colon_alone() {
-        let q = parse("GardenPanel.tsx:250", false);
+        let q = parse("GardenPanel.tsx:250");
         assert_eq!(q.terms, ["gardenpanel.tsx:250"]);
         assert!(q.unknown.is_empty());
     }
 
     #[test]
     fn treats_the_operator_being_typed_as_a_request_for_the_values() {
-        assert_eq!(parse("is:", false).partial, Some(Partial::Is));
-        assert_eq!(parse("is:re", false).partial, Some(Partial::Is));
-        assert_eq!(parse("tender:", false).partial, Some(Partial::Tender));
-        assert!(parse("is:", false).unknown.is_empty());
+        assert_eq!(parse("is:").partial, Some(Partial::Is));
+        assert_eq!(parse("is:re").partial, Some(Partial::Is));
+        assert_eq!(parse("tender:").partial, Some(Partial::Tender));
+        assert!(parse("is:").unknown.is_empty());
     }
 
     #[test]

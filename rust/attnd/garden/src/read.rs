@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use attn_foundation::setting::GARDEN_V2_ENABLED;
 use attn_garden::garden::{Bed, HarvestCondition, Seed, effective_bed_id, ready};
 use attn_protocol::{SeedEdge, SeedHarvestCondition, SeedRow, SeedVar};
 use attn_rt::golang;
@@ -31,11 +30,7 @@ impl Daemon {
             true => self.store.pull_request_watches_to_waiting_seeds().await?,
             false => HashMap::new(),
         };
-        let v2 = self.is_on(&GARDEN_V2_ENABLED);
-        let beds = match v2 {
-            true => self.beds_in_profile(profile).await?,
-            false => Arc::default(),
-        };
+        let beds = self.beds_in_profile(profile).await?;
         let garden = all.in_profile(profile);
         let ready = ready(&garden.seeds, |seed| parties.claim_holds(seed));
         Ok(GardenRead {
@@ -44,7 +39,6 @@ impl Daemon {
             parties,
             beds,
             watches,
-            v2,
         })
     }
 
@@ -56,10 +50,7 @@ impl Daemon {
                     "garden: reading the garden around {}: {err}",
                     seed.id
                 ));
-                GardenRead {
-                    v2: self.is_on(&GARDEN_V2_ENABLED),
-                    ..GardenRead::default()
-                }
+                GardenRead::default()
             })
     }
 
@@ -219,7 +210,7 @@ impl GardenRead {
     }
 
     fn pulse(&self, seed: &Seed) -> (Option<String>, Option<String>) {
-        let pulse = shown(&seed.pulse).filter(|_| self.v2);
+        let pulse = shown(&seed.pulse);
         let at = pulse.as_ref().and_then(|_| shown(&seed.pulse_at));
         (pulse, at)
     }

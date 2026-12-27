@@ -21,7 +21,6 @@ use attn_rt::receive::{Beside, Holds, Recovery, Refusal, Rules, Scope, everyone,
 use serde_json::{Map, json};
 
 use crate::prelude::*;
-use crate::push::is_garden_setting;
 use crate::roles::{SEED_BELL_CONSUMER, SEED_EVENTS};
 use crate::wait_moves::SEED_WAIT_VIEW_CHANGED;
 use attnd_base::daemon::facts::SESSION_RESPAWNED;
@@ -296,10 +295,6 @@ fn projections(f: &mut Features) {
     rules.on([SETTING_CHANGED], |d, event| async move {
         if event.subject == GARDEN_TENDER_RESUME.key {
             d.project_wake_checks().await;
-        }
-        if is_garden_setting(&event.subject) {
-            d.project_garden_beds().await;
-            d.project_garden_seeds().await;
         }
     });
     let seeds_shown = [

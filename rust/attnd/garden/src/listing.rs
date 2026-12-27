@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_documents::attndoc::{ParseOutcome, import_markdown, marshal_canonical, parse_tolerant};
-use attn_foundation::setting::{ATTN_DOCS_ENABLED, GARDEN_V2_ENABLED};
+use attn_foundation::setting::ATTN_DOCS_ENABLED;
 use attn_garden::garden::{
     COLLECTION_NOTES, DEFAULT_STALE_WINDOW, NAMESPACE, SHOW_NOTES, Seed, Seeds, blockers, closed,
     current_linked_documents, outline, parent_of, plot_headers, relations, stale, validate_id,
@@ -20,7 +20,6 @@ use attn_rt::CancelCtx;
 use attn_rt::docstore::{Filter, Query, Sort};
 use attn_rt::golang::text::equal_fold;
 
-use crate::beds::garden_v2_off;
 use crate::check_moves::mark_evidence_changed_since_report;
 use crate::error::failure;
 use crate::log::document_wire;
@@ -68,9 +67,6 @@ impl Daemon {
         }
         let bed = asked.bed.trim();
         if !bed.is_empty() {
-            if !self.is_on(&GARDEN_V2_ENABLED) {
-                return Err(garden_v2_off());
-            }
             let bed = match equal_fold(bed, "unassigned") {
                 true => String::new(),
                 false => self.resolve_bed(&asked.profile, bed).await?.id,

@@ -2,7 +2,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use attn_foundation::setting::GARDEN_V2_ENABLED;
 use attn_garden::garden::{
     COLLECTION_NOTES, COLLECTION_SEED_BODIES, COLLECTION_SEEDS, DEFAULT_SEARCH_RESULTS, NAMESPACE,
     Place, Seed, closed, merge_spans, parent_of, rank, search_words, snippet, snippet_with_spans,
@@ -206,7 +205,6 @@ impl Daemon {
         let wanted = Wanted::of(terms);
         let indexed = self.indexed_seeds(&read, &wanted.words).await?;
         let blocked = blocked_by_open(&read);
-        let pulses = self.is_on(&GARDEN_V2_ENABLED);
         let below: HashSet<&str> = match plot {
             "" => HashSet::new(),
             plot => {
@@ -237,10 +235,7 @@ impl Daemon {
             if !in_beds {
                 continue;
             }
-            let pulse = match pulses {
-                true => to_lower(&seed.pulse),
-                false => String::new(),
-            };
+            let pulse = to_lower(&seed.pulse);
             let index = indexed.get(&seed.id);
             let Some(mut found) = Candidate::of(seed, &wanted, index, &tender, &pulse) else {
                 continue;

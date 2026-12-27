@@ -8,11 +8,11 @@ import (
 )
 
 const (
-	// Measured 2026-12-26 with Garden, Asks and every hint setting on:
-	// tools-mode launch = 11,615 chars; CLI-mode launch = 17,849 chars without its shell hints.
+	// Measured 2026-12-27 with Garden, Asks and every hint setting on:
+	// tools-mode launch = 11,825 chars; CLI-mode launch = 18,177 chars without its shell hints.
 	// Tripwires catch unbudgeted launch growth paid on every session.
-	maxLaunchToolsChars = 11700
-	maxLaunchCLIChars   = 17900
+	maxLaunchToolsChars = 11900
+	maxLaunchCLIChars   = 18250
 )
 
 func TestLaunchPromptFitsContextBudgetAndScopesTerminalGuidance(t *testing.T) {

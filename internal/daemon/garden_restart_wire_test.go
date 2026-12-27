@@ -109,7 +109,9 @@ func TestAPlotTendersUnreadNewsSurvivesAStartUntilItsSessionCloses(t *testing.T)
 
 		cli = p.Client()
 		gardenNudgeNote(t, cli, "", p.child, "unread when the tender closes", true)
-		closeSession(t, cli, p.tender, "done")
+		if closed := closeFromApp(p.App(), p.tender); !closed.Accepted {
+			t.Fatalf("closing the tender was refused: %+v", closed)
+		}
 		registerSessions(t, p.world, cli, "next")
 		lifeMove(t, cli, "next", p.plot, "tend", "", "")
 		p.settle()

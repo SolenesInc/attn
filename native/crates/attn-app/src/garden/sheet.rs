@@ -13,8 +13,8 @@ use attn_ui::system::{
 };
 use rune::{El, KeyEvent, Tx, col, memo, row};
 
+use super::beds;
 use super::model::{self, Index, Relation, SessionNames};
-use super::v2;
 use crate::State;
 use crate::files::place::{self, From, Thing};
 
@@ -27,7 +27,6 @@ pub(super) struct Sheet<'a> {
     pub(super) seeds: &'a [Arc<Seed>],
     pub(super) terminals: &'a crate::terminal::Terminals,
     pub(super) facts: &'a Facts,
-    pub(super) v2: bool,
     pub(super) chief: bool,
     pub(super) readings: &'a crate::markdown::Readings,
     pub(super) pictures: &'a crate::markdown::Pictures,
@@ -127,33 +126,30 @@ impl Sheet<'_> {
         if let Some((sentence, _)) = model::harvest_when(here) {
             facts = facts.push(self.harvest_when(here, sentence));
         }
-        if self.v2 {
-            let bed_name = here.bed.as_deref().filter(|b| !b.is_empty());
-            let is_root = model::parent_of(here).is_empty();
-            if is_root && !v2::is_automation(here) {
-                let label = bed_name.unwrap_or("Unassigned");
-                let bed_key = self.key("head.bed");
-                let return_key = bed_key.clone();
-                let seed_id = here.id.clone();
-                let btn: El = Button::new(label.to_owned())
-                    .look(Look::Plain)
-                    .size(Size::Compact)
-                    .on_press(move |state: &mut State, tx: &mut Tx| {
-                        v2::open_bed_picker(state, &seed_id, Some(return_key.clone()), tx)
-                    })
-                    .build(t)
-                    .key(bed_key)
-                    .label(format!("Bed: {label}. Press to assign bed"))
-                    .into();
-                facts = facts.push(btn);
-            } else if let Some(name) = bed_name {
-                let bed_tag: El =
-                    tag(self.key("head.bed"), name.to_owned(), Tone::Neutral, t).into();
-                facts = facts.push(bed_tag.help("Inherited from root plot"));
-            } else if v2::is_automation(here) {
-                let auto_tag: El = tag(self.key("head.bed"), "automation", Tone::Neutral, t).into();
-                facts = facts.push(auto_tag);
-            }
+        let bed_name = here.bed.as_deref().filter(|b| !b.is_empty());
+        let is_root = model::parent_of(here).is_empty();
+        if is_root && !beds::is_automation(here) {
+            let label = bed_name.unwrap_or("Unassigned");
+            let bed_key = self.key("head.bed");
+            let return_key = bed_key.clone();
+            let seed_id = here.id.clone();
+            let btn: El = Button::new(label.to_owned())
+                .look(Look::Plain)
+                .size(Size::Compact)
+                .on_press(move |state: &mut State, tx: &mut Tx| {
+                    beds::open_bed_picker(state, &seed_id, Some(return_key.clone()), tx)
+                })
+                .build(t)
+                .key(bed_key)
+                .label(format!("Bed: {label}. Press to assign bed"))
+                .into();
+            facts = facts.push(btn);
+        } else if let Some(name) = bed_name {
+            let bed_tag: El = tag(self.key("head.bed"), name.to_owned(), Tone::Neutral, t).into();
+            facts = facts.push(bed_tag.help("Inherited from root plot"));
+        } else if beds::is_automation(here) {
+            let auto_tag: El = tag(self.key("head.bed"), "automation", Tone::Neutral, t).into();
+            facts = facts.push(auto_tag);
         }
         let tender = model::tender_of(here, self.names);
         if !tender.is_empty() {
@@ -205,33 +201,30 @@ impl Sheet<'_> {
         &self,
         here: &Seed,
         index: &Index,
-        attention: Option<v2::Attention>,
+        attention: Option<beds::Attention>,
     ) -> Vec<Block> {
         let t = self.t;
         let mut after = Vec::new();
-        if self.v2 {
-            let att = attention
-                .unwrap_or_else(|| v2::AttentionIndex::of(self.facts).attention(here, index));
-            let live =
-                v2::live_session(here, &self.facts.sessions).map(|(session, agent_state)| {
-                    let name = self
-                        .names
-                        .get(&session.id)
-                        .cloned()
-                        .filter(|n| !n.is_empty())
-                        .unwrap_or_else(|| session.label.clone());
-                    (session.id.clone(), name, agent_state)
-                });
-            if let Some(strip) = v2::pulse_strip(
-                self.key("head.pulse"),
-                here.pulse.as_deref(),
-                att,
-                live,
-                matches!(self.go, Go::Garden),
-                t,
-            ) {
-                after.push(Block::custom(self.key("head.pulse.block"), strip));
-            }
+        let att = attention
+            .unwrap_or_else(|| beds::AttentionIndex::of(self.facts).attention(here, index));
+        let live = beds::live_session(here, &self.facts.sessions).map(|(session, agent_state)| {
+            let name = self
+                .names
+                .get(&session.id)
+                .cloned()
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| session.label.clone());
+            (session.id.clone(), name, agent_state)
+        });
+        if let Some(strip) = beds::pulse_strip(
+            self.key("head.pulse"),
+            here.pulse.as_deref(),
+            att,
+            live,
+            matches!(self.go, Go::Garden),
+            t,
+        ) {
+            after.push(Block::custom(self.key("head.pulse.block"), strip));
         }
         if let Some(wait) = model::wait_of(here, self.now_ms) {
             let tender = model::tender_of(here, self.names);

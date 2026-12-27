@@ -32,11 +32,9 @@ func mustRunSeedCmd[T any](t *testing.T, cli *client.Client, cmd string, session
 	return out
 }
 
-func TestGardenV2BedsCurationAutoRoutingAndInheritance(t *testing.T) {
+func TestGardenBedsCurationAutoRoutingAndInheritance(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "garden_v2_enabled", "true")
-
 	shopDir := w.Path("shop")
 	coreDir := w.Path("core-repo")
 	otherDir := w.Path("unrelated")
@@ -190,11 +188,9 @@ func TestGardenV2BedsCurationAutoRoutingAndInheritance(t *testing.T) {
 	}
 }
 
-func TestGardenV2PulseLifecycleAndStanding(t *testing.T) {
+func TestGardenPulseLifecycleAndStanding(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "garden_v2_enabled", "true")
-
 	panes := spawnPanes(w, app, w.Path("owner"), w.Path("stranger"))
 	owner, stranger := panes[0].session, panes[1].session
 	seed := plantSeedAs(t, cli, owner, "Pulse test seed")
@@ -274,11 +270,9 @@ func TestGardenV2PulseLifecycleAndStanding(t *testing.T) {
 	}
 }
 
-func TestGardenV2WebSocketAndLaunchPrompt(t *testing.T) {
+func TestGardenBedsOverTheWebSocketAndInTheLaunchPrompt(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "garden_v2_enabled", "true")
-
 	// Save bed over WS.
 	app.Send(protocol.GardenBedSaveMessage{
 		Cmd:       protocol.CmdGardenBedSave,
@@ -319,10 +313,10 @@ func TestGardenV2WebSocketAndLaunchPrompt(t *testing.T) {
 		t.Fatalf("seed_bed_set_result = %+v", assigned)
 	}
 
-	// Launch instructions for spawned session include Garden v2 guidance + profile beds.
+	// Launch instructions for spawned session name the profile's beds and say how to write a pulse.
 	launchArgs := strings.Join(w.Launched(session).Argv, " ")
 	if !strings.Contains(launchArgs, "Profile beds: Payments.") || !strings.Contains(launchArgs, "one-line pulse") {
-		t.Errorf("launch instructions missing Garden v2 beds/pulse guidance: %s", launchArgs)
+		t.Errorf("launch instructions missing beds/pulse guidance: %s", launchArgs)
 	}
 
 	// Delete bed over WS.
@@ -342,88 +336,9 @@ func TestGardenV2WebSocketAndLaunchPrompt(t *testing.T) {
 	})
 }
 
-func TestGardenV2ToggleOffHidesAndRestoresBedsAndPulse(t *testing.T) {
+func TestGardenBedsAutoRouteWorktreesSubdirsAndSymlinks(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "garden_v2_enabled", "true")
-
-	bed := mustRunSeedCmd[protocol.SeedBedResult](t, cli, "seed bed add", "", map[string]any{"name": "Payments"}).Bed
-	seed := mustRunSeedCmd[protocol.SeedPlantResult](t, cli, "seed plant", "", map[string]any{
-		"title": "Toggle seed",
-		"bed":   bed.ID,
-	}).ID
-	mustRunSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", "", map[string]any{
-		"seed":  seed,
-		"pulse": "Halfway through rollout",
-	})
-
-	setSetting(t, app, "garden_v2_enabled", "false")
-	testworld.Await(app, protocol.EventGardenBedsUpdated, func(msg protocol.GardenBedsUpdatedMessage) bool {
-		return len(msg.Beds) == 0
-	})
-	testworld.Await(app, protocol.EventGardenSeedsChanged, func(msg protocol.GardenSeedsChangedMessage) bool {
-		for _, s := range msg.Seeds {
-			if s.ID == seed {
-				return protocol.Deref(s.BedID) == "" && protocol.Deref(s.Pulse) == ""
-			}
-		}
-		return false
-	})
-
-	shownOff, err := cli.SeedShow("", seed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if protocol.Deref(shownOff.Seed.BedID) != "" || protocol.Deref(shownOff.Seed.Bed) != "" || protocol.Deref(shownOff.Seed.Pulse) != "" {
-		t.Fatalf("seed show with garden_v2_enabled=false leaked bed/pulse: %+v", shownOff.Seed)
-	}
-
-	for _, tc := range []struct {
-		cmd  string
-		args map[string]any
-	}{
-		{"seed bed ls", map[string]any{}},
-		{"seed bed add", map[string]any{"name": "Billing"}},
-		{"seed bed set", map[string]any{"bed": "Payments", "name": "Billing"}},
-		{"seed bed rm", map[string]any{"bed": "Payments"}},
-		{"seed bed assign", map[string]any{"seed": seed, "bed": "Payments"}},
-		{"seed pulse", map[string]any{"seed": seed, "pulse": "Working on tests"}},
-		{"seed plant", map[string]any{"title": "With bed", "bed": "Payments"}},
-		{"seed plot", map[string]any{"plot": map[string]any{"title": "Plot", "bed": "Payments", "children": []any{map[string]any{"title": "Step 1"}}}}},
-		{"seed ls", map[string]any{"bed": "Payments"}},
-	} {
-		err := cli.RunCommand(tc.cmd, "", tc.args, &struct{}{})
-		if err == nil || !strings.Contains(err.Error(), "garden_v2_enabled") {
-			t.Errorf("%s while garden_v2_enabled is off = %v, want refusal naming garden_v2_enabled", tc.cmd, err)
-		}
-	}
-
-	app.Send(protocol.GardenBedSaveMessage{Cmd: protocol.CmdGardenBedSave, RequestID: "save-off", Name: "Billing", Repos: []string{}})
-	saveReply := testworld.Await(app, protocol.EventGardenBedSaveResult, func(msg protocol.GardenBedSaveResultMessage) bool {
-		return msg.RequestID == "save-off"
-	})
-	if saveReply.Success || !strings.Contains(protocol.Deref(saveReply.Error), "garden_v2_enabled") {
-		t.Errorf("WS garden_bed_save while off = %+v, want failure naming garden_v2_enabled", saveReply)
-	}
-
-	setSetting(t, app, "garden_v2_enabled", "true")
-	testworld.Await(app, protocol.EventGardenBedsUpdated, func(msg protocol.GardenBedsUpdatedMessage) bool {
-		return len(msg.Beds) == 1 && msg.Beds[0].ID == bed.ID
-	})
-	shownBack, err := cli.SeedShow("", seed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if protocol.Deref(shownBack.Seed.BedID) != bed.ID || protocol.Deref(shownBack.Seed.Pulse) != "Halfway through rollout" {
-		t.Fatalf("seed show after re-enabling lost bed/pulse: %+v", shownBack.Seed)
-	}
-}
-
-func TestGardenV2AutoRoutesWorktreesSubdirsAndSymlinks(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "garden_v2_enabled", "true")
-
 	realRoot := filepath.Join(t.TempDir(), "payments-api")
 	if err := os.MkdirAll(filepath.Join(realRoot, "services", "billing"), 0o755); err != nil {
 		t.Fatal(err)
@@ -519,10 +434,9 @@ func TestGardenV2AutoRoutesWorktreesSubdirsAndSymlinks(t *testing.T) {
 	}
 }
 
-func TestGardenV2RoutesHomeAndOutpostWorkWhenTheirPathsOverlap(t *testing.T) {
+func TestGardenBedsRouteHomeAndOutpostWorkWhenTheirPathsOverlap(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "garden_v2_enabled", "true")
 	homeRepo := newRepo(t, "billing")
 	outpostRepo := filepath.Join(t.TempDir(), "shop")
 	outpostSubdir := filepath.Join(outpostRepo, "web")

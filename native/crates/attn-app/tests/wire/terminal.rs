@@ -1715,7 +1715,6 @@ fn a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_command_or_
 fn a_screen_reader_does_not_hear_a_terminal_behind_another_window_or_hidden_by_home_or_the_garden()
 {
     let mut world = World::start(Daemon::scripted().state(InitialStateMessage {
-        settings: Some(super::garden::garden_settings()),
         ..showing(vec![pane("t1", "r1")], "daemon-1")
     }));
     world.gesture(|app| app.runtime.window_focus(true));

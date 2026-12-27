@@ -16,7 +16,6 @@ use attnd_state::daemon::Daemon;
 
 #[derive(Default)]
 pub struct InstructionSnapshot {
-    garden_v2: bool,
     asks: bool,
     vent: bool,
     tool_vents: bool,
@@ -38,7 +37,6 @@ impl InstructionSnapshot {
         let mut field = |key: &str, value: &str| fields.push((key.into(), value.into()));
         let flag = |on: bool| if on { "true" } else { "false" };
         let on = |setting: &Setting| flag(self.settings.contains(&setting.key.to_string()));
-        field("garden_v2", flag(self.garden_v2));
         field("asks", flag(self.asks));
         field("vent", flag(self.vent));
         field("tool_vents", flag(self.tool_vents));
@@ -104,21 +102,18 @@ impl Daemon {
     async fn base_instructions(&self, session: &str) -> InstructionSnapshot {
         let vents = self.launch_vent_intent(session).await;
         let mut snapshot = InstructionSnapshot {
-            garden_v2: self.on(&setting::GARDEN_V2_ENABLED),
             settings: self.hint_settings_on(),
             asks: self.launched_with_asks(session).await,
             vent: vents.vent,
             tool_vents: vents.tool_vents,
             ..InstructionSnapshot::default()
         };
-        if snapshot.garden_v2 {
-            let profile = self.store.session_profile_id(session).await;
-            if let Some(profile) = profile.ok().filter(|profile| !profile.is_empty()) {
-                let beds = self.beds_in_profile(&profile).await;
-                let beds = beds.map(|beds| beds.beds.clone()).unwrap_or_default();
-                let names: Vec<_> = beds.iter().map(|bed| &*bed.name).collect();
-                snapshot.garden_beds = names.join(", ");
-            }
+        let profile = self.store.session_profile_id(session).await;
+        if let Some(profile) = profile.ok().filter(|profile| !profile.is_empty()) {
+            let beds = self.beds_in_profile(&profile).await;
+            let beds = beds.map(|beds| beds.beds.clone()).unwrap_or_default();
+            let names: Vec<_> = beds.iter().map(|bed| &*bed.name).collect();
+            snapshot.garden_beds = names.join(", ");
         }
         snapshot
     }
@@ -139,7 +134,6 @@ impl Daemon {
         let (_, kind, _) = self.store.session_lifetime(session).await;
         let mut launch = Launch {
             garden: true,
-            garden_v2: snapshot.garden_v2,
             asks: snapshot.asks,
             vent: snapshot.vent,
             tool_vents: snapshot.tool_vents,

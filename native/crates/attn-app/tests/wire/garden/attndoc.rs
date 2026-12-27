@@ -29,7 +29,7 @@ fn a1_seed(id: &str) -> Seed {
 }
 
 fn a1_settings() -> BTreeMap<String, String> {
-    let mut settings = garden_settings();
+    let mut settings = BTreeMap::new();
     settings.insert("attn_docs_enabled".into(), "true".into());
     settings
 }

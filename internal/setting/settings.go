@@ -22,15 +22,6 @@ var (
 		Since:   "2026-12-04",
 		Search:  "a- skills slash discuss align plan prototype debug correct reframe sharpen reflect catchup ketchup video attn-workflow",
 	})
-	GardenV2Enabled = feature("garden_v2_enabled", "Enable Garden v2: curated project beds with repository auto-routing, one-line seed pulses, calm Beds/lenses Garden views, and growing-seed close guards: true or false. Experimental; off by default.", Info{
-		Name:    "Garden v2",
-		Summary: "Organize seeds into curated beds with repository auto-routing, Now/Triage/All lenses, one-line seed pulses, and growing-seed close guards.",
-		Group:   Interface,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-11-24",
-		Search:  "garden v2 beds lens now triage pulse close guard growing seed park wait",
-	})
 	PhoneAccessEnabled = feature("phone_access_enabled", "Let paired phones reach this home's sessions: true or false. Off by default.", Info{
 		Name:    "Phone access",
 		Summary: "Let phones you pair see this home's agents.",

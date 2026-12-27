@@ -389,7 +389,7 @@ func TestJoinRefusesWhileTheMachineHasOpenSessionsAndLeaveBringsItsOwnHomeBack(t
 		ID string `json:"id"`
 	}
 	w.laptop.Attn("seed", "plant", "The laptop's own seed", "--json").JSON(t, &seed)
-	requireStdout(t, w.laptop.Attn("settings", "set", "garden_v2_enabled", "true"), "true")
+	requireStdout(t, w.laptop.Attn("settings", "set", "theme", "light"), "light")
 	spawned, desktop, tile := w.laptop.RequestSpawn(lp, fakeagent.Claude, w.laptop.Path("own"))
 	if !spawned.Success {
 		t.Fatalf("spawn on the laptop: %s", protocol.Deref(spawned.Error))
@@ -414,7 +414,7 @@ func TestJoinRefusesWhileTheMachineHasOpenSessionsAndLeaveBringsItsOwnHomeBack(t
 	seedBefore := w.laptop.Attn("seed", "show", seed.ID)
 	requireStdout(t, closedBefore, shortID(own))
 	requireStdout(t, seedBefore, "The laptop's own seed")
-	requireStdout(t, w.laptop.Attn("settings", "get", "garden_v2_enabled"), "true")
+	requireStdout(t, w.laptop.Attn("settings", "get", "theme"), "light")
 
 	var ownHome enrollmentJSON
 	w.laptop.Attn("enrollment", "status", "--json").JSON(t, &ownHome)
@@ -454,7 +454,7 @@ func TestJoinRefusesWhileTheMachineHasOpenSessionsAndLeaveBringsItsOwnHomeBack(t
 	}
 	seedAfter := w.laptop.Attn("seed", "show", seed.ID)
 	requireStdout(t, seedAfter, "The laptop's own seed")
-	requireStdout(t, w.laptop.Attn("settings", "get", "garden_v2_enabled"), "true")
+	requireStdout(t, w.laptop.Attn("settings", "get", "theme"), "light")
 	t.Log("after leave, the machine's own closed session, seed and setting read as they did before the join")
 }
 

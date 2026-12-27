@@ -12,8 +12,8 @@ use attn_ui::blocks::{
 use attn_ui::system::{DotSize, FieldState, Link, ListRow, TextInput, Type, dot, line_box, words};
 use rune::{El, GrowthSpec, Key, KeyEvent, Phase, TextEdit, Tx, col, el, memo, row};
 
+use super::beds::{self, Attention, BedFilter};
 use super::model::{self, SessionNames};
-use super::v2::{self, Attention, BedFilter};
 use super::{PageBucket, PageKey};
 use crate::State;
 use crate::sidebar::queue::epoch_ms;
@@ -257,13 +257,13 @@ struct Place {
     foldable_withered: usize,
     folded: bool,
     page_key: PageKey,
-    v2: Rc<v2::Snapshot>,
+    snapshot: Rc<beds::Snapshot>,
 }
 
 impl Place {
     fn of(state: &State) -> Place {
         let index = Rc::new(model::Index::of(super::seeds(state)));
-        let v2_snap = Rc::new(v2::Snapshot::of(state, &index));
+        let snapshot = Rc::new(beds::Snapshot::of(state, &index));
         let walk = &state.window.garden.board_walk;
         let trail: Vec<String> = walk
             .trail
@@ -274,13 +274,12 @@ impl Place {
         let page_key = page_key_for(state, trail.last().map(String::as_str));
         let scoped_seeds: Vec<Arc<Seed>> = match trail.last() {
             Some(plot) => index.children_of(plot).to_vec(),
-            None if v2_snap.on => index
+            None => index
                 .roots
                 .iter()
-                .filter(|s| v2::matches_bed(s, &v2_snap.bed))
+                .filter(|s| beds::matches_bed(s, &snapshot.bed))
                 .cloned()
                 .collect(),
-            None => index.roots.clone(),
         };
         let mut columns: [Vec<Arc<Seed>>; 4] = Default::default();
         for seed in &scoped_seeds {
@@ -288,20 +287,14 @@ impl Place {
         }
         let at = |iso: &str| epoch_ms(iso).unwrap_or(0);
         columns[0].sort_by_key(|s| (!s.ready, at(&s.created_at)));
-        if v2_snap.on {
-            columns[1].sort_by_key(|s| {
-                (
-                    v2_snap.attention_of(s),
-                    std::cmp::Reverse(at(&s.updated_at)),
-                )
-            });
-            for column in &mut columns[2..] {
-                column.sort_by_key(|s| std::cmp::Reverse(at(&s.updated_at)));
-            }
-        } else {
-            for column in &mut columns[1..] {
-                column.sort_by_key(|s| std::cmp::Reverse(at(&s.updated_at)));
-            }
+        columns[1].sort_by_key(|s| {
+            (
+                snapshot.attention_of(s),
+                std::cmp::Reverse(at(&s.updated_at)),
+            )
+        });
+        for column in &mut columns[2..] {
+            column.sort_by_key(|s| std::cmp::Reverse(at(&s.updated_at)));
         }
         let ready = columns[0].iter().filter(|s| s.ready).count();
         let closed = &mut columns[slot(Column::Closed)];
@@ -322,8 +315,7 @@ impl Place {
                 .facts
                 .garden
                 .closed_counts_of(&state.facts.profiles.selected);
-            v2::closed_tally(counts, v2_snap.on.then_some(&v2_snap.bed))
-                .unwrap_or((local_harvested, local_withered))
+            beds::closed_tally(counts, &snapshot.bed).unwrap_or((local_harvested, local_withered))
         } else if super::history_is_capped(state)
             && let Some(b) = bucket.filter(|b| b.answered)
         {
@@ -380,7 +372,7 @@ impl Place {
             foldable_withered,
             folded,
             page_key,
-            v2: v2_snap,
+            snapshot,
         }
     }
 
@@ -731,13 +723,12 @@ fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if walk.menu_for.is_some() {
         return menu_key(state, ev, tx);
     }
-    if v2::enabled(state)
-        && let Key::Text(ref t) = ev.key
+    if let Key::Text(ref t) = ev.key
         && t == "b"
         && let Some(selected) = walk.selected.clone()
     {
         let back = tx.focused().map(str::to_owned);
-        v2::open_bed_picker(state, &selected, back, tx);
+        beds::open_bed_picker(state, &selected, back, tx);
         return true;
     }
     let place = Place::of(state);
@@ -747,8 +738,8 @@ fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         .iter()
         .find_map(|c| place.column(*c).first())
         .map(|s| s.id.clone());
-    let down = ev.key == Key::Down || (place.v2.on && matches!(&ev.key, Key::Text(t) if t == "j"));
-    let up = ev.key == Key::Up || (place.v2.on && matches!(&ev.key, Key::Text(t) if t == "k"));
+    let down = ev.key == Key::Down || matches!(&ev.key, Key::Text(t) if t == "j");
+    let up = ev.key == Key::Up || matches!(&ev.key, Key::Text(t) if t == "k");
     if down || up {
         let Some((column, row)) = here else {
             return first.is_some_and(|id| {
@@ -970,8 +961,8 @@ pub(super) fn view(state: &State, t: &Tokens) -> El {
         .min_h(0.0)
         .on_key(key)
         .child(header(state, &place, t));
-    if place.v2.on && !super::view::columns(state) {
-        page = page.child(v2::dock_bed_chips(state, &place.v2.counts, t));
+    if !super::view::columns(state) {
+        page = page.child(beds::dock_bed_chips(state, &place.snapshot.counts, t));
     }
     if !place.trail.is_empty() {
         page = page.child(
@@ -1011,14 +1002,14 @@ pub(super) fn view(state: &State, t: &Tokens) -> El {
         ));
     }
     let body = board_body("garden.board.page", parts);
-    if place.v2.on && super::view::columns(state) {
+    if super::view::columns(state) {
         page = page.child(
             row()
                 .key("garden.board.layout")
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .child(v2::beds_rail(state, &place.v2.counts, t))
+                .child(beds::beds_rail(state, &place.snapshot.counts, t))
                 .child(body),
         );
     } else {
@@ -1032,15 +1023,15 @@ pub(super) fn view(state: &State, t: &Tokens) -> El {
 }
 
 fn header(state: &State, place: &Place, t: &Tokens) -> El {
-    let lead = if place.v2.on && place.v2.bed != BedFilter::All {
+    let lead = if place.snapshot.bed != BedFilter::All {
         let root: El = Link::new("garden.board.bed.root", "Garden").build(t).into();
         let root = root
-            .on_press(|state: &mut State, tx: &mut Tx| v2::select_bed(state, BedFilter::All, tx));
+            .on_press(|state: &mut State, tx: &mut Tx| beds::select_bed(state, BedFilter::All, tx));
         Trail::new("garden.board.bed.trail", "Selected bed")
             .step(root)
             .here(
                 "garden.board.bed.here",
-                v2::bed_label(state, &place.v2.bed),
+                beds::bed_label(state, &place.snapshot.bed),
                 t,
             )
             .build(t)
@@ -1067,8 +1058,8 @@ fn trail(state: &State, place: &Place, t: &Tokens) -> El {
         let link: El = Link::new(key, said).build(t).into();
         link.on_press(move |state: &mut State, tx: &mut Tx| climb_to(state, depth, tx))
     };
-    let root_label = if place.v2.on && place.v2.bed != BedFilter::All {
-        v2::bed_label(state, &place.v2.bed)
+    let root_label = if place.snapshot.bed != BedFilter::All {
+        beds::bed_label(state, &place.snapshot.bed)
     } else {
         "Garden".into()
     };
@@ -1101,7 +1092,7 @@ struct ClosedCardCtx {
     now_ms: i64,
     names: Rc<SessionNames>,
     index: Rc<model::Index>,
-    v2: Rc<v2::Snapshot>,
+    snapshot: Rc<beds::Snapshot>,
 }
 
 fn column_view(
@@ -1163,7 +1154,7 @@ fn column_view(
             now_ms: state.window.now_ms,
             names: names.clone(),
             index: place.index.clone(),
-            v2: place.v2.clone(),
+            snapshot: place.snapshot.clone(),
         });
         let tokens = *t;
         let list_el = Lane::cards_column()
@@ -1192,9 +1183,8 @@ fn column_view(
                             ctx.now_ms,
                         ),
                         wait: model::wait_of(seed, ctx.now_ms),
-                        v2: ctx.v2.on,
-                        attention: ctx.v2.attention_of(seed),
-                        show_bed: ctx.v2.on && ctx.v2.bed == BedFilter::All,
+                        attention: ctx.snapshot.attention_of(seed),
+                        show_bed: ctx.snapshot.bed == BedFilter::All,
                     };
                     memo(
                         format!("garden.board.slot.{}", seed.id),
@@ -1295,9 +1285,8 @@ fn card_look(
             state.window.now_ms,
         ),
         wait: model::wait_of(seed, state.window.now_ms),
-        v2: place.v2.on,
-        attention: place.v2.attention_of(seed),
-        show_bed: place.v2.on && place.v2.bed == BedFilter::All,
+        attention: place.snapshot.attention_of(seed),
+        show_bed: place.snapshot.bed == BedFilter::All,
     }
 }
 
@@ -1330,7 +1319,6 @@ struct CardLook {
     tender: String,
     age: String,
     wait: Option<model::Wait>,
-    v2: bool,
     attention: Attention,
     show_bed: bool,
 }
@@ -1346,88 +1334,66 @@ fn card_face(seed: &Arc<Seed>, look: &CardLook, t: &Tokens) -> El {
     } else {
         Standing::Resting
     };
-    let face = if look.v2 {
-        let (dot_color, dot_shape) = look.attention.dot_look(t);
-        let head = Inline::joined()
-            .w_full()
-            .child(dot(dot_color, dot_shape, DotSize::Small).a11y_hidden())
-            .child(
-                words(seed.title.clone(), Type::Body, t.text_primary)
-                    .single_line()
-                    .truncate()
-                    .grow(1.0)
-                    .min_w(0.0),
-            );
-        let pulse = seed
-            .pulse
+    let (dot_color, dot_shape) = look.attention.dot_look(t);
+    let head = Inline::joined()
+        .w_full()
+        .child(dot(dot_color, dot_shape, DotSize::Small).a11y_hidden())
+        .child(
+            words(seed.title.clone(), Type::Body, t.text_primary)
+                .single_line()
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        );
+    let pulse = seed
+        .pulse
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            words(p.to_owned(), Type::Small, t.text_tertiary)
+                .key(format!("garden.board.pulse.{}", seed.id))
+                .single_line()
+                .truncate()
+        });
+    let left_tag = if look.show_bed {
+        seed.bed
             .as_deref()
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-            .map(|p| {
-                words(p.to_owned(), Type::Small, t.text_tertiary)
-                    .key(format!("garden.board.pulse.{}", seed.id))
-                    .single_line()
-                    .truncate()
-            });
-        let left_tag = if look.show_bed {
-            seed.bed
-                .as_deref()
-                .filter(|b| !b.is_empty())
-                .map_or_else(|| seed.id.clone(), str::to_owned)
-        } else {
-            seed.id.clone()
-        };
-        let left_meta = match &seed.plot_progress {
-            Some(p) => format!("{left_tag} · {}/{}", p.done, p.total),
-            None => left_tag,
-        };
-        let foot = Inline::joined()
-            .w_full()
-            .justify_between()
-            .child(
-                words(left_meta, Type::Mono, t.text_muted)
-                    .single_line()
-                    .truncate()
-                    .shrink()
-                    .min_w(0.0),
-            )
-            .child(words(look.age.clone(), Type::Mono, t.text_muted));
-        let facts = match look.column {
-            Column::Ready if !seed.ready => card_meta(look, seed, t),
-            Column::Ready | Column::Parked => harvest_marker(seed, t).into_iter().collect(),
-            _ => Vec::new(),
-        };
-        let readiness = (!facts.is_empty()).then(|| Byline::new().wrap().push_all(facts).build(t));
-        Card::new(card_key(&seed.id))
-            .control("button", seed.title.clone())
-            .standing(standing)
-            .push(head)
-            .push_all(pulse)
-            .push_all(readiness)
-            .push_all(look.wait.as_ref().map(|s| wait_marker(s, t)))
-            .push(foot)
-            .build(t)
+            .filter(|b| !b.is_empty())
+            .map_or_else(|| seed.id.clone(), str::to_owned)
     } else {
-        let mut facts = Byline::new().wrap().push_all(card_meta(look, seed, t));
-        if let Some(tally) = model::check_tally(seed) {
-            facts = facts.push(words(
-                model::tally_words(&tally),
-                Type::Small,
-                t.text_secondary,
-            ));
-        }
-        let facts = facts
-            .id(seed.id.clone(), t.text_tertiary)
-            .said(look.age.clone(), t);
-        Card::new(card_key(&seed.id))
-            .control("button", seed.title.clone())
-            .standing(standing)
-            .push(words(seed.title.clone(), Type::Body, t.text_primary).wrap())
-            .push_all(look.wait.as_ref().map(|s| wait_marker(s, t)))
-            .push(facts.build(t))
-            .build(t)
+        seed.id.clone()
     };
-    let face = face
+    let left_meta = match &seed.plot_progress {
+        Some(p) => format!("{left_tag} · {}/{}", p.done, p.total),
+        None => left_tag,
+    };
+    let foot = Inline::joined()
+        .w_full()
+        .justify_between()
+        .child(
+            words(left_meta, Type::Mono, t.text_muted)
+                .single_line()
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
+        .child(words(look.age.clone(), Type::Mono, t.text_muted));
+    let facts = match look.column {
+        Column::Ready if !seed.ready => unready_facts(look.blockers, seed, t),
+        Column::Ready | Column::Parked => harvest_marker(seed, t).into_iter().collect(),
+        _ => Vec::new(),
+    };
+    let readiness = (!facts.is_empty()).then(|| Byline::new().wrap().push_all(facts).build(t));
+    let face = Card::new(card_key(&seed.id))
+        .control("button", seed.title.clone())
+        .standing(standing)
+        .push(head)
+        .push_all(pulse)
+        .push_all(readiness)
+        .push_all(look.wait.as_ref().map(|s| wait_marker(s, t)))
+        .push(foot)
+        .build(t)
         .expanded(menu_open)
         .on_press(move |state: &mut State, tx: &mut Tx| press_card(state, &pressed, tx))
         .on_drag(move |state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
@@ -1480,7 +1446,7 @@ fn harvest_marker(seed: &Seed, t: &Tokens) -> Option<El> {
         .map(|(sentence, marker)| words(marker, Type::Small, t.text_secondary).help(sentence))
 }
 
-fn card_meta(look: &CardLook, seed: &Seed, t: &Tokens) -> Vec<El> {
+fn unready_facts(blockers: usize, seed: &Seed, t: &Tokens) -> Vec<El> {
     let word = |said: String, color| words(said, Type::Small, color);
     if model::is_plot(seed) {
         return plot_counts(seed)
@@ -1488,49 +1454,15 @@ fn card_meta(look: &CardLook, seed: &Seed, t: &Tokens) -> Vec<El> {
             .map(|count| word(count, t.text_secondary))
             .collect();
     }
-    let marker = harvest_marker(seed, t);
-    let blockers = look.blockers;
-    match look.column {
-        Column::Ready if seed.ready => std::iter::once(word("ready".into(), t.accent))
-            .chain(marker)
-            .collect(),
-        Column::Ready if blockers > 0 => {
-            vec![word(format!("blocked by {blockers}"), t.warning)]
-        }
-        Column::Ready => match marker {
-            Some(marker) => vec![marker],
-            None if seed.template => vec![word("packet".into(), t.text_muted)],
-            None if seed.gate => vec![word("gate".into(), t.text_muted)],
-            None => vec![word("not ready".into(), t.text_muted)],
-        },
-        Column::Growing => {
-            let tender = look.tender.clone();
-            let live = seed.tender.is_none() || seed.claimed;
-            let mut words = if tender.is_empty() {
-                "held".to_owned()
-            } else {
-                tender
-            };
-            if !live {
-                words.push_str(" · session gone");
-            }
-            vec![word(
-                words,
-                if live { t.text_secondary } else { t.text_muted },
-            )]
-        }
-        Column::Parked => {
-            vec![marker.unwrap_or_else(|| word("parked".into(), t.text_muted))]
-        }
-        Column::Closed => {
-            let words = seed
-                .reason
-                .clone()
-                .filter(|r| !r.is_empty())
-                .unwrap_or_else(|| seed.status.clone());
-            vec![word(words, t.text_muted)]
-        }
+    if blockers > 0 {
+        return vec![word(format!("blocked by {blockers}"), t.warning)];
     }
+    vec![match harvest_marker(seed, t) {
+        Some(marker) => marker,
+        None if seed.template => word("packet".into(), t.text_muted),
+        None if seed.gate => word("gate".into(), t.text_muted),
+        None => word("not ready".into(), t.text_muted),
+    }]
 }
 
 fn menu(seed: &Arc<Seed>, verbs: &[Verb], t: &Tokens) -> El {

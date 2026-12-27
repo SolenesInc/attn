@@ -115,8 +115,8 @@ func TestSessionCloseAndReopenRefreshItsGardenClaim(t *testing.T) {
 		})
 	}
 	awaitClaim(true)
-	if _, err := cli.AgentClose(id, protocol.SessionID(id), "Pause the conversation."); err != nil {
-		t.Fatal(err)
+	if closed := closeFromApp(app, id); !closed.Accepted {
+		t.Fatalf("closing the tender was refused: %+v", closed)
 	}
 	awaitClaim(false)
 	reopened := make(chan error, 1)

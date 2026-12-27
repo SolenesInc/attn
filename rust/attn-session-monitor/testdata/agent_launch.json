@@ -3,7 +3,6 @@
   "Context": {
    "SelfReportPullRequests": false,
    "Garden": false,
-   "GardenV2": false,
    "GardenBeds": "",
    "Asks": false,
    "Vent": false,
@@ -97,7 +96,6 @@
   "Context": {
    "SelfReportPullRequests": false,
    "Garden": true,
-   "GardenV2": false,
    "GardenBeds": "attn",
    "Asks": false,
    "Vent": false,

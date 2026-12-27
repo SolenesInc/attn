@@ -21,7 +21,7 @@ fn bed(id: &str, name: &str, repos: &[&str]) -> GardenBed {
     }
 }
 
-fn v2_daemon(
+fn beds_daemon(
     beds: Vec<GardenBed>,
     seeds: Vec<Seed>,
     sessions: Vec<Session>,
@@ -51,7 +51,7 @@ fn plain_key(key: Key) -> KeyEvent {
 }
 
 #[test]
-fn v2_fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pulse() {
+fn fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pulse() {
     let beds = vec![
         bed("b-attn01", "attn", &["attn"]),
         bed("b-pay001", "Payments", &["payments-api"]),
@@ -115,7 +115,7 @@ fn v2_fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pu
     });
 
     let mut world = open_garden_on_now(
-        v2_daemon(
+        beds_daemon(
             beds,
             vec![
                 waiting_seed,
@@ -219,9 +219,9 @@ fn v2_fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pu
 }
 
 #[test]
-fn v2_inline_bed_form_creates_edits_and_deletes_beds_over_ws() {
+fn inline_bed_form_creates_edits_and_deletes_beds_over_ws() {
     let existing = bed("b-attn01", "attn", &["attn"]);
-    let daemon = v2_daemon(
+    let daemon = beds_daemon(
         vec![existing.clone()],
         vec![seed("s-one001", "Seed one")],
         Vec::new(),
@@ -376,7 +376,7 @@ fn v2_inline_bed_form_creates_edits_and_deletes_beds_over_ws() {
 }
 
 #[test]
-fn v2_b_shortcut_assigns_bed_over_ws_and_board_scopes_by_bed() {
+fn the_b_key_assigns_bed_over_ws_and_board_scopes_by_bed() {
     let beds = vec![
         bed("b-attn01", "attn", &["attn"]),
         bed("b-pay001", "Payments", &["payments-api"]),
@@ -399,7 +399,7 @@ fn v2_b_shortcut_assigns_bed_over_ws_and_board_scopes_by_bed() {
         s.claimed = true;
         s.automation_id = Some(9);
     });
-    let daemon = v2_daemon(beds, vec![s1.clone(), s2, auto], Vec::new(), Vec::new());
+    let daemon = beds_daemon(beds, vec![s1.clone(), s2, auto], Vec::new(), Vec::new());
     daemon.on("seed_bed_set", move |r: &Request| {
         let mut updated = s1.clone();
         updated.bed_id = r["bed_id"].as_str().map(str::to_owned);
@@ -518,7 +518,7 @@ fn v2_b_shortcut_assigns_bed_over_ws_and_board_scopes_by_bed() {
 }
 
 #[test]
-fn v2_dock_shows_bed_chips_and_now_all_toggle_and_plot_bubbles_child_waiting() {
+fn dock_shows_bed_chips_and_now_all_toggle_and_plot_bubbles_child_waiting() {
     let beds = vec![
         bed("b-attn01", "attn", &["attn"]),
         bed("b-mob001", "Mobile", &["mobile"]),
@@ -553,7 +553,7 @@ fn v2_dock_shows_bed_chips_and_now_all_toggle_and_plot_bubbles_child_waiting() {
     });
 
     let mut world = open_garden_on_now(
-        v2_daemon(
+        beds_daemon(
             beds,
             vec![plot_seed, child_ask, ready_mobile],
             Vec::new(),
@@ -606,7 +606,7 @@ fn v2_dock_shows_bed_chips_and_now_all_toggle_and_plot_bubbles_child_waiting() {
 }
 
 #[test]
-fn v2_virtualizes_large_gardens_and_rebuilds_only_one_changed_row_and_card() {
+fn virtualizes_large_gardens_and_rebuilds_only_one_changed_row_and_card() {
     let beds = vec![bed("b-attn01", "attn", &["attn"])];
     let seeds: Vec<Seed> = (0..250)
         .map(|i| {
@@ -621,7 +621,7 @@ fn v2_virtualizes_large_gardens_and_rebuilds_only_one_changed_row_and_card() {
         })
         .collect();
     let mut world = open_garden_on_now(
-        v2_daemon(beds, seeds.clone(), Vec::new(), Vec::new()),
+        beds_daemon(beds, seeds.clone(), Vec::new(), Vec::new()),
         TWO_COLUMNS,
     );
     world.gesture(|app| app.key(board()));
@@ -663,7 +663,7 @@ fn v2_virtualizes_large_gardens_and_rebuilds_only_one_changed_row_and_card() {
 }
 
 #[test]
-fn v2_keyboard_picker_assigns_root_for_child_clears_and_walks_with_jk() {
+fn keyboard_picker_assigns_root_for_child_clears_and_walks_with_jk() {
     let beds = vec![
         bed("b-attn01", "attn", &["attn"]),
         bed("b-pay001", "Payments", &["payments-api"]),
@@ -690,7 +690,7 @@ fn v2_keyboard_picker_assigns_root_for_child_clears_and_walks_with_jk() {
         s.bed_id = Some("b-pay001".into());
         s.bed = Some("Payments".into());
     });
-    let daemon = v2_daemon(
+    let daemon = beds_daemon(
         beds,
         vec![plot_seed.clone(), child, quiet_other],
         Vec::new(),
@@ -713,10 +713,10 @@ fn v2_keyboard_picker_assigns_root_for_child_clears_and_walks_with_jk() {
     assert!(
         world
             .screen()
-            .find(Target::key("garden.v2.show-all"))
+            .find(Target::key("garden.empty.show-all"))
             .is_some()
     );
-    world.gesture(|app| app.click(Target::key("garden.v2.show-all")));
+    world.gesture(|app| app.click(Target::key("garden.empty.show-all")));
     assert!(has_row(&world, "Ready billing task"));
 
     world.gesture(|app| app.click(Target::key("garden.bed.all")));
@@ -766,7 +766,7 @@ fn v2_keyboard_picker_assigns_root_for_child_clears_and_walks_with_jk() {
 }
 
 #[test]
-fn v2_bed_search_autocomplete_pulse_session_jump() {
+fn bed_search_autocomplete_pulse_session_jump() {
     let beds = vec![
         bed("b-attn01", "attn", &["attn"]),
         bed("b-pay001", "Cloud Payments", &["payments-api"]),
@@ -802,7 +802,7 @@ fn v2_bed_search_autocomplete_pulse_session_jump() {
     };
 
     let mut world = open_garden_on_now(
-        v2_daemon(
+        beds_daemon(
             beds.clone(),
             vec![s1.clone(), s2.clone(), express],
             vec![sess],
@@ -853,7 +853,7 @@ fn v2_bed_search_autocomplete_pulse_session_jump() {
 }
 
 #[test]
-fn v2_bed_search_keeps_a_delegated_seed_in_its_root_automations_bed() {
+fn bed_search_keeps_a_delegated_seed_in_its_root_automations_bed() {
     let run = with(plot("s-auto01", "Daily automation", ""), |s| {
         s.status = "growing".into();
         s.claimed = true;
@@ -862,7 +862,7 @@ fn v2_bed_search_keeps_a_delegated_seed_in_its_root_automations_bed() {
     let child = part_of(&run.id, "s-kid001", "Delegated work");
     let ordinary = seed("s-plain1", "Unassigned work");
     let mut world = open_garden_on_now(
-        v2_daemon(
+        beds_daemon(
             Vec::new(),
             vec![run, child, ordinary],
             Vec::new(),
@@ -914,13 +914,13 @@ fn v2_bed_search_keeps_a_delegated_seed_in_its_root_automations_bed() {
 }
 
 #[test]
-fn v2_closed_automation_history_is_reachable_from_its_bed_and_an_exact_id() {
+fn closed_automation_history_is_reachable_from_its_bed_and_an_exact_id() {
     let run = with(seed("s-auto01", "Nightly review"), |s| {
         s.status = "harvested".into();
         s.automation_id = Some(1);
     });
     let mut world = open_garden_on_now(
-        v2_daemon(Vec::new(), vec![run], Vec::new(), Vec::new()),
+        beds_daemon(Vec::new(), vec![run], Vec::new(), Vec::new()),
         TWO_COLUMNS,
     );
     assert!(
@@ -956,7 +956,7 @@ fn v2_closed_automation_history_is_reachable_from_its_bed_and_an_exact_id() {
 }
 
 #[test]
-fn v2_uses_bed_scoped_closed_counts_shows_archived_automations_rail_and_pages_by_bed() {
+fn uses_bed_scoped_closed_counts_shows_archived_automations_rail_and_pages_by_bed() {
     let beds = vec![bed("b-pay001", "Payments", &["payments-api"])];
     let open_pay = with(seed("s-open01", "Active payment"), |s| {
         s.bed_id = Some("b-pay001".into());
@@ -1057,7 +1057,7 @@ fn v2_uses_bed_scoped_closed_counts_shows_archived_automations_rail_and_pages_by
 }
 
 #[test]
-fn v2_opening_archived_search_hit_aligns_bed_and_lens_from_ancestors_and_cached_readings() {
+fn opening_archived_search_hit_aligns_bed_and_lens_from_ancestors_and_cached_readings() {
     let beds = vec![bed("b-pay001", "Payments", &["payments-api"])];
     let open_other = with(seed("s-open01", "Other open"), |s| s.ready = true);
     let archived_auto_root = with(

@@ -8,7 +8,6 @@ use attn_foundation::command::{
     CODE_CLEAR_WITH_WAIT, CODE_IN_AND_AT, CODE_NEEDS_DEADLINE, CODE_NEEDS_NEXT,
     CODE_WAKE_NOW_WITH_WAIT, Caller, SeedWaitArgs, Then, refuse as refuse_command,
 };
-use attn_foundation::setting::GARDEN_V2_ENABLED;
 use attn_foundation::who::{Actor, Address};
 use attn_garden::garden::{
     Moment, Note, Seed, WAIT_END_ANSWER, WAIT_END_CANCELED, WAIT_END_CONDITION, WAIT_END_DEADLINE,
@@ -249,10 +248,8 @@ impl Daemon {
             .await?;
         self.refuse_closing_wait_with_held_asks(&caller.id, &seed.id)
             .await?;
-        if self.is_on(&GARDEN_V2_ENABLED) {
-            self.refuse_growing_seeds_self_close(caller, &seed.id)
-                .await?;
-        }
+        self.refuse_growing_seeds_self_close(caller, &seed.id)
+            .await?;
         Ok(())
     }
 

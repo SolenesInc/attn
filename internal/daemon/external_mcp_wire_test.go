@@ -448,7 +448,6 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 	app, cli := w.TrustedApp(), w.Client()
 	setSetting(t, app, "external_mcp_enabled", "true")
 	setSetting(t, app, "asks_enabled", "true")
-	setSetting(t, app, "garden_v2_enabled", "true")
 	home := app.SelectedProfile()
 	private := createProfile(app, "Private")
 

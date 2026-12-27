@@ -262,7 +262,6 @@ func TestACompactingCloseKeepsTheSessionOpenForAnAskOpenedInALaterTurnAndSaysWhy
 func TestACompactingCloseKeepsTheSessionOpenForAGrowingSeedTendedInALaterTurnAndSaysWhy(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "garden_v2_enabled", "true")
 	registerSessions(t, w, cli, "sender")
 	session, codex := sharedCodexInATurn(t, w, app)
 	conversation := codex.ConversationID

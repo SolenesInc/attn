@@ -503,7 +503,7 @@ fn garden() -> Vec<Seed> {
 fn start_garden(vim: bool, size: (f32, f32), tiles: serde_json::Value, active: &str) -> World {
     let seeds = garden();
     let known = seeds.clone();
-    let mut settings = super::garden::garden_settings();
+    let mut settings = std::collections::BTreeMap::new();
     settings.insert("vim_mode_enabled".into(), vim.to_string());
     let daemon = Daemon::scripted().state(InitialStateMessage {
         settings: Some(settings),
@@ -725,7 +725,7 @@ fn saved_shortcuts_take_precedence_over_garden_reading_keys() {
 }
 
 fn bind_keyboard_shortcuts(world: &mut World, binding: serde_json::Value) {
-    let mut settings = super::garden::garden_settings();
+    let mut settings = std::collections::BTreeMap::new();
     settings.insert("vim_mode_enabled".into(), "true".into());
     settings.insert(
         "keybindings_config".into(),

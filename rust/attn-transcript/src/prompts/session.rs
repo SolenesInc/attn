@@ -12,7 +12,6 @@ fn list<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<String>, D::Error> {
 pub struct Launch {
     pub self_report_pull_requests: bool,
     pub garden: bool,
-    pub garden_v2: bool,
     pub garden_beds: String,
     pub asks: bool,
     pub vent: bool,
@@ -54,7 +53,6 @@ impl Launch {
                 flag(self.self_report_pull_requests),
             ),
             ("garden_available", flag(self.garden)),
-            ("garden_v2_enabled", flag(self.garden_v2)),
             ("asks_enabled", flag(self.asks)),
             ("vent_enabled", flag(self.vent)),
             ("tool_vents_enabled", flag(self.tool_vents)),

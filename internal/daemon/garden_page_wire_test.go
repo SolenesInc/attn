@@ -179,7 +179,6 @@ func TestGardenSeedsPageLookupAndClosedCounts(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cli := w.Client().WithGardenProfile(app.SelectedProfile(), "")
-		setSetting(t, app, "garden_v2_enabled", "true")
 		bedRes := testworld.Request(app, protocol.GardenBedSaveMessage{
 			Cmd: protocol.CmdGardenBedSave, RequestID: "bed-1", Name: "Core", Repos: []string{},
 		}, protocol.EventGardenBedSaveResult, func(m protocol.GardenBedSaveResultMessage) bool { return m.RequestID == "bed-1" })

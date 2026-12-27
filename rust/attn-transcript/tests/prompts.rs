@@ -24,7 +24,6 @@ fn each_part_of_a_launch_changes_what_its_agent_is_told() {
     let plain = Launch::default;
     let garden = || Launch {
         garden: true,
-        garden_v2: true,
         ..plain()
     };
     let vent = || Launch {
@@ -51,14 +50,6 @@ fn each_part_of_a_launch_changes_what_its_agent_is_told() {
                 garden: true,
                 ..plain()
             },
-        ),
-        (
-            "garden v2",
-            Launch {
-                garden: true,
-                ..plain()
-            },
-            garden(),
         ),
         (
             "beds",
@@ -140,7 +131,6 @@ fn each_part_of_a_launch_changes_what_its_agent_is_told() {
 fn a_launch_carries_the_words_it_is_given() {
     let launch = Launch {
         garden: true,
-        garden_v2: true,
         garden_beds: "land, ink".into(),
         agent_tools: true,
         crew: "Keel keeps the ship.".into(),

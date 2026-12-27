@@ -2517,7 +2517,7 @@ fn garden_board_plot(dark: bool) {
     snap(&mut world, "garden-board-plot", dark);
 }
 
-fn garden_v2_world(dark: bool) -> World {
+fn garden_beds_world(dark: bool) -> World {
     let beds = vec![
         GardenBed {
             id: "b-attn01".into(),
@@ -2550,7 +2550,7 @@ fn garden_v2_world(dark: bool) -> World {
             updated_at: "2026-11-13T09:00:00Z".into(),
         },
     ];
-    let v2_seeds = vec![
+    let bed_seeds = vec![
         Seed {
             id: "s-g7k2m1".into(),
             profile_id: PROFILE.into(),
@@ -2692,13 +2692,10 @@ fn garden_v2_world(dark: bool) -> World {
             ..Seed::default()
         },
     ];
-    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), v2_seeds.clone());
-    if let Some(ref mut map) = state.settings {
-        map.insert("garden_v2_enabled".into(), "true".into());
-    }
+    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), bed_seeds.clone());
     state.garden_beds = Some(beds);
     let daemon = scripted().state(state);
-    let known = v2_seeds;
+    let known = bed_seeds;
     daemon.on("seed_document_get", move |r: &Request| {
         message(SeedDocumentGetResultMessage {
             request_id: r["request_id"].as_str().unwrap_or_default().into(),
@@ -2711,9 +2708,9 @@ fn garden_v2_world(dark: bool) -> World {
                     seed,
                     notes_total: 1,
                     notes: vec![log_note(
-                        "n-v2",
+                        "n-beds",
                         "note",
-                        "Step 3 landed; native List, Board and Dock wired behind garden_v2_enabled.",
+                        "Step 3 landed; the list, the board and the dock show beds.",
                         "2026-11-13T09:16:00Z",
                     )],
                     ..SeedDocument::default()
@@ -2726,26 +2723,26 @@ fn garden_v2_world(dark: bool) -> World {
     world
 }
 
-fn garden_v2_list(dark: bool) {
-    let mut world = garden_v2_world(dark);
+fn garden_beds_list(dark: bool) {
+    let mut world = garden_beds_world(dark);
     press(&mut world, Action::BoardOpen);
     click(&mut world, Target::role("button").name("Expand the garden"));
     click(&mut world, Target::key("garden.row.s-g7k2m1"));
-    snap(&mut world, "garden-v2-list", dark);
+    snap(&mut world, "garden-beds-list", dark);
 }
 
-fn garden_v2_board(dark: bool) {
-    let mut world = garden_v2_world(dark);
+fn garden_beds_board(dark: bool) {
+    let mut world = garden_beds_world(dark);
     press(&mut world, Action::BoardOpen);
     click(&mut world, Target::role("button").name("Expand the garden"));
     click(&mut world, Target::key("garden.view.board"));
-    snap(&mut world, "garden-v2-board", dark);
+    snap(&mut world, "garden-beds-board", dark);
 }
 
-fn garden_v2_dock(dark: bool) {
-    let mut world = garden_v2_world(dark);
+fn garden_beds_dock(dark: bool) {
+    let mut world = garden_beds_world(dark);
     press(&mut world, Action::BoardOpen);
-    snap(&mut world, "garden-v2-dock", dark);
+    snap(&mut world, "garden-beds-dock", dark);
 }
 
 fn garden_seed_resume_unreachable(dark: bool) {
@@ -12904,9 +12901,9 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("garden_search_body", || garden_search_body(dark, true));
         scene("garden_board_menu", || garden_board_menu(dark));
         scene("garden_board_plot", || garden_board_plot(dark));
-        scene("garden_v2_list", || garden_v2_list(dark));
-        scene("garden_v2_board", || garden_v2_board(dark));
-        scene("garden_v2_dock", || garden_v2_dock(dark));
+        scene("garden_beds_list", || garden_beds_list(dark));
+        scene("garden_beds_board", || garden_beds_board(dark));
+        scene("garden_beds_dock", || garden_beds_dock(dark));
         scene("garden_seed_resume_unreachable", || {
             garden_seed_resume_unreachable(dark)
         });
