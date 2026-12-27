@@ -37,6 +37,7 @@ else
   if [ -f "$listing" ]; then cat "$listing"; else echo '[]'; fi |
     jq --arg event "${event:-}" --arg status "${status:-}" '
       map(.event //= $event | .status //= "completed"
+        | .startedAt //= "2026-11-01T00:00:00Z" | .updatedAt //= .startedAt
         | select($event == "" or .event == $event)
         | select($status == "" or .status == $status))' |
     jq -r "${jq_filter:-.}"
@@ -325,6 +326,34 @@ for run in $(seq 501 577); do
   fixture red-behind-many-superseded-pushes "$run" '{"attempt":1,"conclusion":"cancelled","jobs":[]}'
 done
 expect red-behind-many-superseded-pushes 0 "500 1
+window 2026-11-23T22:00Z"
+
+limit="$(awk '$1 == "ci.yml" { print $2 }' "$root/scripts/check-limits")"
+long_job() { # long_job <name> <hour it starts> <hour it ends>
+  printf '{"name":"%s","conclusion":"success","started_at":"2026-11-23T%s:00:00Z","completed_at":"2026-11-23T%s:00:00Z"}' "$@"
+}
+fixture slow-runs \
+  ci.yml-push '[
+    {"databaseId":125,"attempt":1,"conclusion":"success","startedAt":"2026-11-23T14:00:00Z","updatedAt":"2026-11-23T18:00:00Z"},
+    {"databaseId":126,"attempt":2,"conclusion":"success","startedAt":"2026-11-23T10:00:00Z","updatedAt":"2026-11-23T14:00:00Z"},
+    {"databaseId":123,"attempt":1,"conclusion":"success","startedAt":"2026-11-23T01:00:00Z","updatedAt":"2026-11-23T10:00:00Z"},
+    {"databaseId":122,"attempt":1,"conclusion":"cancelled","startedAt":"2026-11-23T00:00:00Z","updatedAt":"2026-11-23T09:00:00Z"},
+    {"databaseId":121,"attempt":1,"conclusion":"success","startedAt":"2026-11-22T01:00:00Z","updatedAt":"2026-11-22T09:00:00Z"}
+  ]' \
+  125 "{\"jobs\":[$(long_job Daemon 14 18)]}" \
+  126 "{\"jobs\":[$(long_job 'Passed in attempt 1' 02 09),$(long_job Changes 10 11),$(long_job Daemon 11 14)]}" \
+  123 '{"jobs":[{"name":"Waited for the run before it","conclusion":"success","started_at":"2026-11-23T09:59:00Z","completed_at":"2026-11-23T10:00:00Z"}]}' \
+  122 "{\"jobs\":[$(long_job Daemon 00 09)]}" \
+  121 "{\"jobs\":[$(long_job Daemon 01 09)]}"
+expect slow-runs 0 "slow 126 2 ci.yml took 240 min, limit $limit min, longest job Daemon: 180 min"
+
+fixture long-run-whose-jobs-cannot-be-read \
+  ci.yml-push '[{"databaseId":131,"attempt":1,"conclusion":"success","startedAt":"2026-11-23T14:00:00Z","updatedAt":"2026-11-23T18:00:00Z"}]'
+expect long-run-whose-jobs-cannot-be-read 1 ""
+fixture long-run-whose-jobs-cannot-be-read \
+  ci-macos.yml-push '[{"databaseId":132,"attempt":1,"conclusion":"failure"}]' \
+  132 '{"attempt":1,"conclusion":"failure","jobs":[{"conclusion":"failure"}]}'
+expect long-run-whose-jobs-cannot-be-read 0 "132 1
 window 2026-11-23T22:00Z"
 
 echo "ci-main-red: ok"

@@ -76,6 +76,12 @@ git rev-parse origin/main
   `gh`'s `-R SolenesInc/rune`. Inspect the attempt named on each line. Handle
   current failures first. A `window <UTC half hour>` line changes every 30
   minutes while anything is red so the guard starts fresh runs ([Step 6](#6-wrap-up-when-the-pass-is-settled)).
+- A `slow <run-id> <attempt> …` line names a run that took longer than its limit
+  in `scripts/check-limits`. It is no failure, and `main` can be green beside
+  it. Search the Garden for a seed about the workflow's length, and note the
+  run, its minutes and its longest job there. Plant a seed when there is none.
+  Do not raise the limit: the user chose it. Each track names one slow run a
+  day (UTC), the first that finished.
 - On a scheduled run, also read the captured `guard_output` from the
   occurrence. Use the fresh scan for current health and triage each distinct
   failed attempt from either output. If a captured run is absent from the

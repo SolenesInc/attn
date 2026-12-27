@@ -114,7 +114,8 @@ Each gate run, also one that fails or is stopped, leaves the seconds of its
 steps in a JSON file in `$(git rev-parse --git-common-dir)/attn-land-steps`,
 which every worktree of the clone shares. Steps overlap, so they do not add up
 to the total: `landing-tests` holds the `go` and `cargo` steps, and
-`scenarios` and `check-go` run beside others.
+`scenarios` and `check-go` run beside others. A gate over its limit in
+`scripts/check-limits` names its longest steps, and the limit never fails it.
 
 One selected scenario adds about five minutes, and 23 added about 17. The gate
 prints the run's URL while checks run, cancels the scenario run if checks fail,

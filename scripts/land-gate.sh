@@ -292,11 +292,22 @@ write_steps() {
   ' "$ATTN_LAND_STEPS" >"$records/${gate_started_at//:/}-$$.json"
 }
 
+name_steps_of_a_slow_gate() {
+  local limit
+  limit="$(awk '$1 == "gate" { print $2 }' scripts/check-limits)"
+  [ "$SECONDS" -ge $((limit * 60)) ] || return 0
+  sort -rn "$ATTN_LAND_STEPS" | awk -v minutes=$(((SECONDS + 59) / 60)) -v limit="$limit" '
+    $2 != "landing-tests" && ++count <= 3 { seconds = $1; sub(/^[0-9]+ /, ""); steps = steps (count > 1 ? ", " : "") $0 " " seconds " s" }
+    END { printf "land: the gate took %d min, over its limit of %d min. Longest steps: %s\n", minutes, limit, steps }
+  '
+}
+
 finish_gate() {
   local status=$?
   stop_scenario_step
   stop_linux_clippy
   write_steps "$status" || echo "land: the seconds of the gate steps were not written" >&2
+  name_steps_of_a_slow_gate || echo "land: could not tell whether the gate went over its limit" >&2
   rm -f "$units_file" "$linux_clippy_log" "$ATTN_LAND_STEPS"
 }
 

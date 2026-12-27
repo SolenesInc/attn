@@ -227,6 +227,7 @@ EOF
 chmod +x scripts/landing-tests.sh
 cp "$root/scripts/land-linux.sh" scripts/land-linux.sh
 cp "$root/scripts/lib/github-run.sh" "$root/scripts/lib/gate-steps.sh" scripts/lib/
+cp "$root/scripts/check-limits" scripts/check-limits
 cp "$root/scripts/land-resolve.sh" scripts/land-resolve.sh
 cp "$root/scripts/land-record.sh" scripts/land-record.sh
 mkdir -p app/scripts/real-app-harness
@@ -461,6 +462,13 @@ expect_steps() {
   ' "$(git rev-parse --git-common-dir)/attn-land-steps" "$@"
 }
 expect_steps "$(git rev-parse HEAD)" passed choose-tests check-rust landing-tests native-wire-as-linux sync-history
+if grep -qF 'over its limit' "$work/output"; then echo 'a quick gate was named as slow' >&2; cat "$work/output" >&2; exit 1; fi
+
+printf 'gate 0\n' >scripts/check-limits
+printf '// a gate over its limit\n' >>rust/attnd/src/main.rs
+gate 'A gate that takes longer than its limit'
+grep -qE '^land: the gate took [0-9]+ min, over its limit of 0 min\. Longest steps: ([a-z-]+ [0-9]+ s(, |$)){3}' "$work/output" || { echo 'a gate over its limit did not name its steps' >&2; cat "$work/output" >&2; exit 1; }
+cp "$root/scripts/check-limits" scripts/check-limits
 
 for embedded in rust/attnd-linked/approval/src/lib.rs cli/attn/src/example.rs internal/colors/schemes/example.json internal/modules/builtin/example/module.toml internal/modules/builtin/example/logo.png internal/claudemod/mod/example.tsx internal/attndoc/testdata/golden/example.attndoc; do
   mkdir -p "$(dirname "$embedded")"
