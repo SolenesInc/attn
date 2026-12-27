@@ -294,6 +294,55 @@ fn a_summary_that_is_asked_for_can_be_edited_and_goes_with_the_message_that_goes
     assert!(!says(&world, "It passed."));
 }
 
+/// Records `change` and holds that the number of the small deck paints above its cards in each frame
+/// that shows them.
+fn number_stays_above_its_cards(
+    world: &mut World,
+    what: &str,
+    change: impl FnOnce(&Daemon, &mut Driver),
+) {
+    let rec = world.record(60.0, 0.6, change);
+    let of_deck = |part: &str| {
+        let part = format!("/tile.c.chat.aside.g7{part}");
+        rec.tracks.iter().filter(move |t| t.path.contains(&part))
+    };
+    let mut seen = 0;
+    for number in of_deck("/").filter(|track| track.text.as_deref() == Some("2")) {
+        for (frame, at) in &number.frames {
+            for card in of_deck("/tile.c.chat.aside.g7.").filter_map(|card| card.at(*frame)) {
+                seen += 1;
+                assert!(
+                    at.draw_order > card.draw_order,
+                    "{what}: a card covers the number in frame {frame}"
+                );
+            }
+        }
+    }
+    assert!(seen > 0, "{what}: the deck shows its number and its cards");
+}
+
+#[test]
+fn the_number_of_the_small_deck_stays_above_its_cards_on_sending_and_as_the_summary_opens() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let mut world = opened(daemon);
+    go_back_to(&mut world, "u3");
+    press(&mut world, Key::Enter);
+    let mut rows = after_going_back(true);
+    rows[2]["note"] = json!(TRIED);
+    let went_back = json!([{"_tag": "timeline", "timeline": {
+        "conversation": "c2", "rows": rows, "state": idle(),
+    }}]);
+    number_stays_above_its_cards(&mut world, "sending", |daemon, _| {
+        daemon.deliver(COURIER, 2, true, &went_back);
+    });
+    for what in ["closing the summary", "opening the summary"] {
+        number_stays_above_its_cards(&mut world, what, |_, app| {
+            app.click(Target::key("tile.c.chat.summary.g7"));
+        });
+    }
+}
+
 #[test]
 fn a_summary_that_fails_is_removed_or_is_not_offered_leaves_going_back_as_it_was() {
     let daemon = Daemon::scripted();

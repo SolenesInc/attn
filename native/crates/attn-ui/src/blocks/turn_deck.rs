@@ -181,7 +181,7 @@ pub fn chat_mini_deck(key: &str, flights: Vec<String>, turns: usize, open: bool,
                         .fill(t.bg_elevated)
                         .border(1.0, edge(t))
                         .group_scale(FANNED);
-                    folds(door::corner(face, Radius::Tag), flight)
+                    folds(door::corner(face, Radius::Tag), flight).matched_in_place()
                 }),
             )
             .child(count(turns, t).pin(None, None, Some(MINI_COUNT_INSET), Some(MINI_COUNT_INSET))),

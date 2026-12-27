@@ -584,8 +584,5 @@ pub(super) fn line(
     let unread =
         (open && unread).then(|| chat_notice("Couldn't read what was set aside", t.warning));
     let summary = summary.map(|said| summary::under_the_line(pane, id, said, t));
-    if unread.is_none() && summary.is_none() {
-        return line;
-    }
     chat_deck_row(line, Vec::new(), summary).children(unread)
 }
