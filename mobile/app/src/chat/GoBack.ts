@@ -298,8 +298,17 @@ const LineSquares = (h: H, palette: ChatPalette, written: number, takenOut: numb
 /** What a chat that goes back knows about its files, and whether they go back too. */
 export type TakingFiles = { readonly files: PointFiles | null; readonly takes: boolean }
 
-/** Says whether the files go back too, when some changed since the message or something keeps them. */
-const FilesChoice = (h: H, palette: ChatPalette, open: OpenSession, { files: known, takes }: TakingFiles) => {
+/**
+ * Says whether the files go back too, when some changed since the message, something keeps them, or the agent
+ * works and may still change them.
+ */
+const FilesChoice = (
+  h: H,
+  palette: ChatPalette,
+  open: OpenSession,
+  { files: known, takes }: TakingFiles,
+  works: boolean,
+) => {
   const toggle = {
     icon: takes ? 'goBack' : 'file',
     onPress: AppMessage.PressedPointFiles(open),
@@ -315,9 +324,17 @@ const FilesChoice = (h: H, palette: ChatPalette, open: OpenSession, { files: kno
       disabled: true,
       note: known.why,
     })
-  if (known?._tag !== 'Change')
-    return takes ? Choice(h, palette, 'files', { ...toggle, label: 'Files go back', hint: leave }) : null
-  const { changes, added, removed, leftOut } = known
+  const take = 'Takes the files back to how they were before this message'
+  const kept =
+    takes && known?._tag === 'Change' && known.leftOut > 0
+      ? { note: `${known.leftOut} more stay: attn kept no copy` }
+      : {}
+  const moves = known?._tag === 'Moved' || (known?._tag === 'Change' && works)
+  if (takes && (moves || known?._tag !== 'Change' || known.changes === 0))
+    return Choice(h, palette, 'files', { ...toggle, label: 'Files go back', hint: leave, ...kept })
+  if (moves) return Choice(h, palette, 'files', { ...toggle, label: 'Files stay', hint: take })
+  if (known?._tag !== 'Change') return null
+  const { changes, added, removed } = known
   if (changes === 0) return null
   const one = changes === 1
   const lines = added + removed > 0
@@ -325,9 +342,9 @@ const FilesChoice = (h: H, palette: ChatPalette, open: OpenSession, { files: kno
   return Choice(h, palette, 'files', {
     ...toggle,
     label: `${files(changes)} ${takes ? (one ? 'goes back' : 'go back') : one ? 'stays' : 'stay'}`,
-    hint: takes ? leave : `Takes the files back to how they were before this message${since}`,
+    hint: takes ? leave : `${take}${since}`,
     ...(lines ? { mark: LineSquares(h, palette, removed, added, takes) } : {}),
-    ...(takes && leftOut > 0 ? { note: `${leftOut} more stay: attn kept no copy` } : {}),
+    ...kept,
   })
 }
 
@@ -407,7 +424,7 @@ export const LeavingCard = (
             : Said(h, palette, count, said),
           sent ? null : RowButton(h, 'close', palette.text, 'Cancel', AppMessage.PressedCancelGoBack(open)),
         ),
-      sent ? null : FilesChoice(h, palette, open, takingFiles),
+      sent ? null : FilesChoice(h, palette, open, takingFiles, works),
       kept === null ? null : KeptSummary(h, palette, open, agent, kept),
       offered && kept === null ? AskSummary(h, palette, open, works) : null,
       summary?._tag === 'Failed'

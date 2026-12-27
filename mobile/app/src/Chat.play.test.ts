@@ -1971,6 +1971,36 @@ describe('going back in a chat', () => {
     ),
   )
 
+  const working = chatOf(chat.rows, { ...one, state: { status: 'working', since: now } })
+
+  it.effect('takes back the files that the agent still changes, and counts them when it stops', () =>
+    chatWith(
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.home(personal).welcome(homeTakesFiles)
+          yield* chooses(w, 1)
+          yield* w.replyTo(filesAsked(w), { event: 'chat_result', files: { ...moved, changes: 0 } })
+          yield* w.press(button('Files stay'))
+          yield* w.press(sends)
+          const sent = submitted(w)
+          assert.deepInclude(sent.command, { back_to: 3, restore_files: true })
+          yield* w.replyTo(sent, { event: 'submit_result', delivered: false, message: 'not now' })
+          yield* w.replyTo(filesAsked(w), { event: 'chat_result', files: { ...moved, changes: 0 } })
+          yield* w.press(button('Files go back'))
+          yield* w.press(button('Files stay'))
+          yield* w.showChat(chat)
+          yield* w.replyTo(filesAsked(w), { event: 'chat_result', files: { ...moved, changes: 0 } })
+          yield* w.press(button('Files go back'))
+          yield* w.expect(button('Files stay')).toBeAbsent()
+          yield* w.showChat(working)
+          yield* w.showChat(chat)
+          yield* w.replyTo(filesAsked(w), { event: 'chat_result', files: moved })
+          yield* w.expect(button('3 files stay')).toExist()
+        }),
+      working,
+    ),
+  )
+
   it.effect('says why the files stay, and does not take them back then', () =>
     choosesFiles((w) =>
       Effect.gen(function* () {

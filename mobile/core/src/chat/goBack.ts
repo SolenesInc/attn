@@ -25,6 +25,8 @@ export type Summary = typeof Summary.Type
 /** What taking the files back with the turns would do. */
 export const PointFiles = Schema.Union([
   Schema.TaggedStruct('Coming', {}),
+  /** The agent changed them, and the new count is on its way. */
+  Schema.TaggedStruct('Moved', {}),
   Schema.TaggedStruct('Change', {
     changes: Schema.Finite,
     added: Schema.Finite,
@@ -75,9 +77,8 @@ export const chosenAt = (point: Point, { text, pictures = [] }: ChatUserRow): Ch
 export const summaryFor = ({ summary }: Chosen): string | null =>
   summary?._tag === 'Written' && summary.text.trim() !== '' ? summary.text.trim() : null
 
-/** Whether the files go back with the next send. A choice made counts while the answer is on its way. */
-export const returnsFiles = ({ files, takesFiles }: Chosen): boolean =>
-  takesFiles && files?._tag !== 'Stay' && !(files?._tag === 'Change' && files.changes === 0)
+/** Whether the files go back with the next send. A choice made counts unless they cannot, as the agent may still change them. */
+export const returnsFiles = ({ files, takesFiles }: Chosen): boolean => takesFiles && files?._tag !== 'Stay'
 
 export const stands = (
   point: Point,

@@ -443,6 +443,7 @@ const ownerCases = {
   PressedRemoveSummary: Sessioned,
   AnsweredPointFiles: { ...Sessioned, backTo: Schema.Finite, files: Schema.NullOr(PointFiles) },
   PressedPointFiles: Sessioned,
+  RestedAtPoint: Sessioned,
   LostGoBackPoint: Sessioned,
   AskedBringBack: { ...Sessioned, requestId: Schema.String },
   RefusedBringBack: { ...Sessioned, requestId: Schema.String },

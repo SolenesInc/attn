@@ -1051,7 +1051,9 @@ export const ChatScreen = Native.component({
           returned.length === 0
             ? shown
             : shown.send(Owner, AppMessage.ReturnedWords({ ...props, returned })).run(showCaret)
-        return lost ? given.send(Owner, AppMessage.LostGoBackPoint(props)) : given
+        if (lost) return given.send(Owner, AppMessage.LostGoBackPoint(props))
+        const rested = view.state?.status === 'idle' && before?.state?.status !== 'idle'
+        return rested && draft.chosen !== null ? given.send(Owner, AppMessage.RestedAtPoint(props)) : given
       }
       case 'ReachedDay':
         return $.evolve({ now: message.now })

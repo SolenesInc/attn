@@ -2185,11 +2185,19 @@ export const Owner = Native.component({
     },
     AnsweredPointFiles: ($, { backTo, files, ...open }) => {
       const { chatDrafts } = changedDraft($.model, open, (draft) =>
-        withChosen(draft, (chosen) =>
-          chosen.point.entry === backTo && chosen.files?._tag === 'Coming' ? { ...chosen, files } : chosen,
-        ),
+        withChosen(draft, (chosen) => (chosen.point.entry === backTo ? { ...chosen, files } : chosen)),
       )
       return $.evolve({ chatDrafts })
+    },
+    RestedAtPoint: ($, open) => {
+      const { files, point } = $.model.chatDrafts[composerKey(open)]?.chosen ?? {}
+      if (!files || !point) return $.model
+      const { chatDrafts } = changedDraft($.model, open, (draft) =>
+        withChosen(draft, (chosen) =>
+          files._tag === 'Stay' ? chosen : { ...chosen, files: { _tag: 'Moved' } },
+        ),
+      )
+      return $.evolve({ chatDrafts }).run(AskPointFiles.make({ ...open, backTo: point.entry }))
     },
     PressedPointFiles: ($, open) => {
       const { chatDrafts } = changedDraft($.model, open, (draft) =>
