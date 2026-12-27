@@ -848,7 +848,7 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 	default:
 	}
 	command, arg, _ := strings.Cut(words, " ")
-	if words == "/compact" {
+	if a.compacts(words) {
 		a.compactCommand(id, session)
 		return
 	}

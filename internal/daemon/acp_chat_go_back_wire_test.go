@@ -141,6 +141,15 @@ func TestACodexChatGoesBackAfterACommandAndReadsInstructionsAgainThatLeftWithThe
 	}
 }
 
+func TestAnOpenCodeChatThatGoesBackToACompactionHasItsTurnsWhole(t *testing.T) {
+	w, g := acpChatThatGoesBack(t, fakeagent.OpenCode)
+	for _, words := range []string{"first", "/compact keep the fruits", "second"} {
+		g.acpReads(w, protocol.ChatSendMessage{Text: words})
+	}
+	read := g.acpBackTo(w, "/compact keep the fruits", "go on")
+	requireACPRead(t, "after going back to the compaction", read, "go on", "user: first", "assistant: you said: first")
+}
+
 func TestAChatThatStartsOverOffersNoGoingBackIntoTheSessionItsAgentLost(t *testing.T) {
 	t.Parallel()
 	s, app, session := acpChatStack(t, fakeagent.OpenCode)

@@ -113,14 +113,25 @@ func (a *scriptedACP) remembers(session string) []string {
 	return said
 }
 
+// compacts says whether the words are the command that compacts. OpenCode 2.4.5 also takes words after it (probe on seed
+// s-mdzahy).
+func (a *scriptedACP) compacts(words string) bool {
+	return words == "/compact" || a.name == OpenCodeACPAgentName && strings.HasPrefix(words, "/compact ")
+}
+
 // begins remembers a prompt. The fake codex-acp first names the place before it, unless it is a command, the session's first
-// or the first after a session/resume, as codex-acp 2.17.0 with codex 0.179.0 did (probe on seed s-mdzahy).
+// or the first after a session/resume, as codex-acp 2.17.0 with codex 0.179.0 did. The fake OpenCode keeps the command that
+// compacts as a compaction and not a prompt, as OpenCode 2.4.5 did (probes on seed s-mdzahy).
 func (a *scriptedACP) begins(session, said string) {
 	if a.name == CodexACPAgentName && strings.HasPrefix(said, "/") {
 		return
 	}
 	first := len(readSession(acpSessionPath(a.name, session))) == 0
-	turn := a.hear(session, "user", said)
+	kind := "user"
+	if a.name == OpenCodeACPAgentName && a.compacts(said) {
+		kind = "compaction"
+	}
+	turn := a.hear(session, kind, said)
 	unplaced := a.unplaced
 	a.unplaced = false
 	if a.name != CodexACPAgentName || !a.rewinds || first || unplaced {

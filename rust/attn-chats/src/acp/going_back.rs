@@ -275,7 +275,7 @@ impl Handler {
                 if message.id == at {
                     return Ok(after);
                 }
-                if message.kind == "user" {
+                if ["user", "compaction"].contains(&message.kind.as_str()) {
                     after = Some(message.id);
                 }
             }
