@@ -150,6 +150,25 @@ func TestAnOpenCodeChatThatGoesBackToACompactionHasItsTurnsWhole(t *testing.T) {
 	requireACPRead(t, "after going back to the compaction", read, "go on", "user: first", "assistant: you said: first")
 }
 
+func TestTurnsBroughtBackToPiStayInItsSessionWhenTheChatPassesThroughAnotherAgentUnused(t *testing.T) {
+	w := newWorld(t, fakeagent.Pi, fakeagent.Codex)
+	w.SignInToACP(fakeagent.PiACPAgentName)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Pi, "")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	g := newGoingBack(t, nil, app, session)
+	for _, words := range []string{"first", "second"} {
+		g.acpReads(w, protocol.ChatSendMessage{Text: words})
+	}
+	g.acpBackTo(w, "second", "another way")
+	g.bringBack("bring-1", wentBack(t, g.rows()).Entry)
+	g.pick(fakeagent.Codex, "gpt-6.2-astra")
+	g.pick(fakeagent.Pi, "")
+
+	read := g.acpReads(w, protocol.ChatSendMessage{Text: "go on"})
+	requireACPRead(t, "back in the session whose turns returned", read, "go on", "user: first", "assistant: you said: first", "user: second", "assistant: you said: second")
+}
+
 func TestAChatThatStartsOverOffersNoGoingBackIntoTheSessionItsAgentLost(t *testing.T) {
 	t.Parallel()
 	s, app, session := acpChatStack(t, fakeagent.OpenCode)

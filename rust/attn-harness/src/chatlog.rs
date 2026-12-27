@@ -1255,17 +1255,22 @@ fn held(tx: &Transaction, chat: &str) -> Result<Vec<Hold>> {
     Ok(held)
 }
 
-/// Sets the harness that holds the chat aside, with what it needs to come back to it.
+/// Sets the harness that holds the chat aside, with what it needs to come back to it. A session that it has not opened yet
+/// is kept only whole, not when it opens from a place in it.
 fn park(tx: &Transaction, chat: &str, head: &Head) -> Result<()> {
-    let seen = match (&head.open_from, head.owed) {
-        (Some(_), _) => 0,
-        (None, Some(owed)) => owed,
-        (None, None) => last_seq(tx, chat)?,
+    let session = match &head.open_from {
+        Some(from) if from.at.is_empty() => &from.session,
+        _ => &head.agent_session,
+    };
+    let seen = match (session.is_empty() && head.open_from.is_some(), head.owed) {
+        (true, _) => 0,
+        (false, Some(owed)) => owed,
+        (false, None) => last_seq(tx, chat)?,
     };
     let applied = text_or_empty(&applied_in_session(head))?;
     tx.execute(
         "INSERT INTO harness_session (chat, harness, session, config, seen, applied) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (chat, harness) DO UPDATE SET session = excluded.session, config = excluded.config, seen = excluded.seen, applied = excluded.applied",
-        params![chat, head.harness, head.agent_session, head.agent_config, seen, applied],
+        params![chat, head.harness, session, head.agent_config, seen, applied],
     )?;
     for table in ["outbox", "waiting"] {
         tx.execute(&format!("DELETE FROM {table} WHERE chat = ?"), [chat])?;
