@@ -936,7 +936,6 @@ fn policy(value: &Value) -> Policy {
         bot: yes(&value["Bot"]),
         routine: yes(&value["Routine"]),
         quiet_notifications: yes(&value["QuietNotifications"]),
-        replays_states: yes(&value["ReplaysStates"]),
         signals: Signals {
             turn_starts: match number(&signals["TurnStarts"]) {
                 0 => TurnStarts::Inferred,

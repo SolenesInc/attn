@@ -117,15 +117,6 @@ var (
 		Since:   "2026-11-28",
 		Search:  "attention supervisor verdict queue quiet stop open turn judge brout decision model routing provider",
 	})
-	StateReplayEnabled = feature("state_replay_enabled", "Count an agent's run that starts and ends between two of attn's state checks: it opens a turn when the run ends in a state that owes one, delivers messages that waited in the agent's inbox and records the run, while the app shows only the state the agent ended in: true or false. Experimental; off by default.", Info{
-		Name:    "Catch fast runs",
-		Summary: "Count a run that starts and ends between two of attn's state checks, so its turn and waiting messages are not lost, without showing a state the agent already left.",
-		Group:   Agents,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-11-30",
-		Search:  "resolver state replay fast run missed turn doorbell mail flicker",
-	})
 	MachinesEnabled = feature("machines_enabled", "Let each machine of this home report its capacity, its vitals, one health word and its processes when asked, keep the last hour of its load in memory, and add attn machine: true or false. Experimental; off by default.", Info{
 		Name:    "Machine health",
 		Summary: "Show each machine's capacity, vitals and health with attn machine ls, and its processes with attn machine ps.",
