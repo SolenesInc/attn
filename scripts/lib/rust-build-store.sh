@@ -273,8 +273,21 @@ build_script_stdout() {
   fi
 }
 
+# With shared crates, mbx compiles against a copy of a build script's files in its own folder, named by their content. Such a
+# file is an input of this build only when a build script of this build wrote the same one.
+is_a_copy_of_a_generated_file() {
+  local path="$1" file out_dir
+  [[ "$path" == */out-dirs/v1/*/* ]] || return 1
+  file="${path##*/out-dirs/v1/}"
+  file="${file#*/}"
+  while IFS= read -r out_dir; do
+    [[ -n "$out_dir" ]] && cmp -s "$path" "$out_dir/$file" && return 0
+  done <<< "$2"
+  return 1
+}
+
 check_inputs() {
-  local messages="$1" built_dir="$2" profile_rel build_dirs=() build_dir build_outputs=() path paths root allowed outside=() name undeclared=() declared_names=" "
+  local messages="$1" built_dir="$2" out_dirs profile_rel build_dirs=() build_dir build_outputs=() path paths root allowed outside=() name undeclared=() declared_names=" "
   profile_rel="${built_dir##*"$target_dir"/}"
   while IFS= read -r build_dir; do
     [[ -n "$build_dir" ]] || continue
@@ -288,6 +301,7 @@ check_inputs() {
   repo_real="$(cd "$repo" && pwd -P)"
   paths="$(dep_info_paths "$depinfo" | normalize_paths | LC_ALL=C sort -u)"
   [[ -n "$paths" ]] || die "no inputs read from $depinfo, so $recipe's inputs cannot be checked"
+  out_dirs="$(grep -o '"out_dir":"[^"]*"' "$messages" | sed 's/^"out_dir":"\(.*\)"$/\1/')" || true
   while IFS= read -r path; do
     allowed=""
     for build_dir in "${build_outputs[@]}"; do
@@ -307,7 +321,7 @@ check_inputs() {
         fi
       done
     fi
-    [[ -n "$allowed" ]] || outside+=("$path")
+    [[ -n "$allowed" ]] || is_a_copy_of_a_generated_file "$path" "$out_dirs" || outside+=("$path")
   done <<< "$paths"
   if [[ ${#outside[@]} -gt 0 ]]; then
     {
@@ -321,7 +335,7 @@ check_inputs() {
   local entry run_dir script_vars=""
   while IFS= read -r run_dir; do
     script_vars+="$(build_script_stdout "$run_dir" | sed -n 's/^cargo::*rerun-if-env-changed=//p')"$'\n'
-  done < <(grep -o '"out_dir":"[^"]*"' "$messages" | sed 's/^"out_dir":"\(.*\)\/out"$/\1/')
+  done < <(sed -n 's/\/out$//p' <<< "$out_dirs")
   for entry in ${link_vars[@]+"${link_vars[@]}"} ${declared[@]+"${declared[@]}"}; do declared_names+="${entry%%=*} "; done
   while IFS= read -r name; do
     [[ -n "$name" && "$name" != RUSTUP_TOOLCHAIN ]] || continue

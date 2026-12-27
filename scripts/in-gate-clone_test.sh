@@ -64,6 +64,17 @@ printf '#!/bin/sh\necho the cargo of mbx, views $MBX_TARGET_VIEWS\n' >"$HOME/.lo
 chmod +x "$HOME/.local/share/mise/command-wrappers/bin/cargo"
 [ "$(in_clone sh -c 'cargo; echo "$ATTN_RUST_ATTND_IN_PLACE"')" = "the cargo of mbx, views false
 $XDG_CACHE_HOME/attn/gate-clone-trial-mbx" ] || fail 'a machine with mbx did not build with it, in a clone of its own'
+printf '#!/bin/sh\necho "$MBX_INCREMENTAL$MBX_SHARE_OUT_DIR$MBX_SHARE_WORKSPACE_ROOT,$MBX_TARGET_VIEWS"\n' >"$HOME/.local/share/mise/command-wrappers/bin/cargo"
+with_mbx() { "$root/scripts/in-gate-clone" "$1" sh -c "$2"; }
+shares=',false'
+[ "$(uname -s)" = Linux ] || shares='100,false'
+[ "$(with_mbx clippy cargo) $(with_mbx tests cargo)" = "100,false $shares" ] || fail 'not only the clone for the Rust tests on Linux takes shared crates'
+with_mbx tests 'echo built >rust/target/state'
+[ "$(with_mbx tests 'cat rust/target/state')" = built ] || fail 'the clone for the Rust tests lost what the last gate built'
+if [ "$(uname -s)" = Linux ]; then
+  with_mbx tests 'rm rust/target/.takes-shared-crates'
+  [ "$(with_mbx tests 'ls rust/target')" = '' ] || fail 'the clone for the Rust tests kept what was built before it took shared crates'
+fi
 rm -r "$HOME/.local"
 
 mkfifo "$work/started" "$work/finish-first" "$work/finish-second" "$work/says"

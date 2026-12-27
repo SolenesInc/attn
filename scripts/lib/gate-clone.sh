@@ -31,6 +31,21 @@ take_a_gate_clone() {
   timed_step "wait for $(basename "$gate_clone")" lock_fd 9
 }
 
+# build-main-attnd stores the crates of attnd as cargo build makes them, so only the clone for the Rust tests, which also
+# builds attnd, finds them. 2026-12-27, ai-sandbox, after a wire change on main: attnd 85 s without and 9 to 23 with them,
+# the tests of attn-chats 41 and 16; clippy of rust/ 48 and 43, the app's tests 101 and 91.
+# A Mac's clone keeps to itself: build-main-attnd does not run there, and that no build holds old code is shown on Linux only.
+take_shared_crates_for() {
+  local target="$gate_clone/rust/target"
+  gate_clone_shares=0
+  [[ "$(uname -s) $1 $gate_clone" == 'Linux tests '*-mbx* ]] || return 0
+  gate_clone_shares=1
+  [ ! -e "$target/.takes-shared-crates" ] || return 0
+  rm -rf "$target"
+  mkdir -p "$target"
+  touch "$target/.takes-shared-crates"
+}
+
 # Takes one of the machine's two clones for <purpose>, on the HEAD of this worktree. It stays taken until file descriptor 9 is closed.
 enter_gate_clone() {
   local origin
@@ -40,6 +55,7 @@ enter_gate_clone() {
   # Receipts of tests name the repository by its origin.
   ! origin="$(git remote get-url origin 2>/dev/null)" || git -C "$gate_clone" remote set-url origin "$origin"
   keep_targets_up_to "$gate_clone_limit_gb" "$gate_clone"
+  take_shared_crates_for "$1"
 }
 
 # Take the clone first and then this turn, and end it before the tests run.
@@ -62,7 +78,7 @@ in_gate_clone() {
   local folder="$1" status=0 ended
   shift
   ended="$(processes_ended_for_memory)"
-  (offer_this_shell_for_memory && use_the_machines_cargo && cd "$gate_clone/$folder" && ATTN_RUST_ATTND_IN_PLACE="$gate_clone" "$@" 8>&- 9>&-) 2>&1 | sed "s|$gate_clone/|$gate_worktree/|g" || status=$?
+  (offer_this_shell_for_memory && export ATTN_TAKE_SHARED_CRATES="$gate_clone_shares" && use_the_machines_cargo && cd "$gate_clone/$folder" && ATTN_RUST_ATTND_IN_PLACE="$gate_clone" "$@" 8>&- 9>&-) 2>&1 | sed "s|$gate_clone/|$gate_worktree/|g" || status=$?
   if [ "$status" != 0 ] && [ "$(processes_ended_for_memory)" != "$ended" ]; then
     echo "land: this machine ran out of memory and Linux ended a process while this ran: $*" >&2
   fi
