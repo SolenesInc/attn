@@ -3,7 +3,8 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 unset ATTN_AGENT
-work="$(mktemp -d "${TMPDIR:-/tmp}/attn-land-test.XXXXXX")"
+tmp="${TMPDIR:-/tmp}"
+work="$(mktemp -d "${tmp%/}/attn-land-test.XXXXXX")"
 release_held_checks() {
   local fifo
   for fifo in "$work/soak-release"; do
