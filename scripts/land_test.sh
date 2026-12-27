@@ -213,7 +213,6 @@ cp "$root/scripts/check-cloud-relay-privacy" scripts/check-cloud-relay-privacy
 cp "$root/scripts/check-agent-docs" scripts/check-agent-docs
 cp "$root/scripts/check-rust-target-tests" scripts/check-rust-target-tests
 : >scripts/rust-target-tests
-cp "$root/scripts/check-go-daemon-changes" scripts/check-go-daemon-changes
 cat >scripts/native-clippy-on-linux <<EOF
 #!/usr/bin/env bash
 [ -z "\${LAND_CLIPPY_EXITS:-}" ] || exec 7>"\$LAND_CLIPPY_EXITS"
@@ -377,15 +376,6 @@ if gate 'That test renamed, its old name still listed' 2>/dev/null; then
   exit 1
 fi
 expect_output './internal/example TestListed'
-git reset -q --hard origin/main
-
-mkdir -p internal/store/migrations
-printf 'SELECT 1;\n' >internal/store/migrations/1798000000000001_new.sql
-if gate 'A migration while the Go daemon can come back' 2>/dev/null; then
-  echo 'the gate let a migration land' >&2
-  exit 1
-fi
-expect_output 'internal/store/migrations/1798000000000001_new.sql'
 git reset -q --hard origin/main
 
 mkdir -p internal/example/testdata/fixture

@@ -19,7 +19,7 @@ const usage = `Usage:
   go run ./cmd/db-migrations check-history [--base <git-ref>]
 
 new creates a SQL migration of attn.db. --go creates a Go data migration of
-attn.db instead. --chatlog creates a SQL migration of the chat log, chatlog.db.
+attn.db instead, which also needs its Rust twin (docs/internal/db-migrations.md). --chatlog creates a SQL migration of the chat log, chatlog.db.
 Use lowercase words separated by underscores for the slug.
 Edit the created migration. For attn.db, then run make generate-schema.
 `

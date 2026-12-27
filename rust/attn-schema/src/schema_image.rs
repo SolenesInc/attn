@@ -204,3 +204,20 @@ fn stamp_identity(conn: &Connection, identity: &Identity) -> Result<()> {
     }
     Ok(tx.commit()?)
 }
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_schema_image_holds_the_migrations_of_this_build() {
+        let image = attn_rt::files::here(|fs| committed(fs)).expect("the committed image");
+        let build: BTreeSet<i64> = versions().collect();
+        let differ: Vec<_> = image.versions.symmetric_difference(&build).collect();
+        assert!(
+            differ.is_empty(),
+            "{differ:?}: a migration needs its line in this crate and in the image, see docs/internal/db-migrations.md"
+        );
+    }
+}

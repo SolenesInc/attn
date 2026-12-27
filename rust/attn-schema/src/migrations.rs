@@ -102,7 +102,7 @@ static ALL: LazyLock<Vec<Migration>> = LazyLock::new(|| {
         });
     let mut all: Vec<Migration> = legacy::LEGACY
         .iter()
-        .chain(timestamped::WRITTEN_IN_GO)
+        .chain(timestamped::WRITTEN_IN_CODE)
         .copied()
         .chain(sql)
         .collect();
@@ -443,14 +443,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_migration_id_is_one_that_go_registers() {
+    fn every_migration_has_a_timestamp_of_its_own() {
         for pair in all_migrations().windows(2) {
             assert!(pair[0].version < pair[1].version, "{}", pair[1].version);
         }
         let after_legacy = SQL_MIGRATIONS
             .iter()
             .map(|&(version, ..)| version)
-            .chain(timestamped::WRITTEN_IN_GO.iter().map(|m| m.version));
+            .chain(timestamped::WRITTEN_IN_CODE.iter().map(|m| m.version));
         for version in after_legacy {
             assert!(version > LAST_LEGACY_VERSION, "{version}");
             assert!(version < 1 << 53, "{version}");

@@ -446,7 +446,7 @@ install: ensure-codesign-identity build build-pty-host
 install-staged:
 	@$(INSTALL_APP_TREE)
 
-# Fast path: swap just the Go daemon sidecar into the already-installed INSTANCE
+# Fast path: swap just the daemon sidecar into the already-installed INSTANCE
 # bundle, re-sign, and restart its daemon. `make install-daemon INSTANCE=agent7`.
 install-daemon: ensure-codesign-identity build build-pty-host
 	@set -e; \

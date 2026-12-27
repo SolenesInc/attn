@@ -1,8 +1,8 @@
-//! The migrations written in Go, one for each internal/store/migration_*.go.
+//! The migrations that SQL cannot express, one for each internal/store/migration_*.go.
 
 use super::{Body, Migration};
 
-pub(super) const WRITTEN_IN_GO: &[Migration] = &[
+pub(super) const WRITTEN_IN_CODE: &[Migration] = &[
     Migration {
         version: 1791667794877795,
         desc: "remove crew restart",

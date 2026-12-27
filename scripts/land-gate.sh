@@ -223,7 +223,6 @@ run_checks() {
   local file dir script_tests packages="" go_checks=()
   touches '(^|/)(AGENTS|CLAUDE)\.md$|^\.(agents|claude)/|^docs/internal/' && scripts/check-agent-docs
   touches '_test\.go$|^scripts/(check-)?rust-target-tests$' && scripts/check-rust-target-tests
-  touches '\.(go|rs|sql)$' && scripts/check-go-daemon-changes "$base"
   if touches '\.go$|^go\.(mod|sum)$'; then
     packages='./...'
     if ! touches '^go\.(mod|sum)$'; then

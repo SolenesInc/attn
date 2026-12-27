@@ -1,11 +1,17 @@
 # Database migrations
 
-Until the Go daemon is deleted, add no migration, as `AGENTS.md` says.
-
 Create migrations with `go run ./cmd/db-migrations new [--go | --chatlog] <slug>`
-(run `go run ./cmd/db-migrations --help` for flags). Use `--go` only for data
-logic SQL cannot express. Verify with `make check-migrations` and
+(run `go run ./cmd/db-migrations --help` for flags). For `attn.db`, then run
+`make generate-schema`. Verify with `make check-migrations` and
 `make check-schema` (not needed for `--chatlog`, which has no schema image).
+
+Data logic that SQL cannot express is written twice. `--go` creates the Go
+migration, which `make generate-schema` runs to build the schema image that a new
+home starts from. Write the same change in
+`rust/attn-schema/src/migrations/migration_<version>_<slug>.rs` and list it in
+`timestamped.rs` beside it: the daemon runs that one on every existing home.
+`the_schema_image_holds_the_migrations_of_this_build` in `attn-schema` fails
+until both have it.
 
 ## Rules
 
@@ -15,7 +21,7 @@ logic SQL cannot express. Verify with `make check-migrations` and
   migrations against `origin/main`).
 - **System SQLite compatibility:** write SQL that the system SQLite on every
   supported platform can read (it may be older than the SQLite bundled with the
-  Go driver; packaged-app checks exercise system SQLite).
+  daemon; packaged-app checks exercise system SQLite).
 - **Persisted fields on typed documents:** add a migration whenever you add a
   persisted field to a typed document (such as a seed), even when the SQL schema
   stays the same. Older builds decode the document into their own type and write
@@ -25,9 +31,9 @@ logic SQL cannot express. Verify with `make check-migrations` and
   `seed_waits` does). When no SQL change is needed, write `SELECT 1;` (an empty
   file does not load).
 - **Backfill over permanent fallbacks:** when older rows can supply a new
-  field's state, backfill them in a Go migration instead of keeping permanent
-  runtime fallback logic. Test against a pre-migration database with
-  `newStoreAtVersion` or `OpenDBAtSchemaVersion`.
+  field's state, backfill them in a migration instead of keeping permanent
+  runtime fallback logic. Test it in `attn-schema` against a database that
+  `open_db_at_schema_version` made at the version before.
 - **Rolling upgrade floor:** migration tests cover recent releases (currently
   `v0.15.0`, roughly three minor releases or 30 days) plus the schema image
   checks. Build older upgrade checks from static `testdata/` snapshots rather

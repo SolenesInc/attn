@@ -60,11 +60,6 @@ jobs:
           scripts/check-agent-docs
           scripts/check-cloud-relay-privacy
 
-      - name: Refuse a migration
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
-        run: scripts/check-go-daemon-changes "$BASE"
-
       - name: Decide whether every group runs
         id: full
         env:
