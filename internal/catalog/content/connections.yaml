@@ -1,0 +1,12 @@
+commands:
+  - name: connections
+    summary: list chat agents, their providers, machines, connection states and payers
+    runs: home
+    grant: full
+    effect: read
+    anyone: true
+    offered: false
+    reason: People check who pays for their chats. Agents choose a model by its access.
+    doc: |
+      Lists each chat agent and its providers on the home and its outposts, whether each provider is connected and who pays when the agent reports it. Shows no account names or keys. An unreachable machine has a row of its own.
+    result: ConnectionsResult

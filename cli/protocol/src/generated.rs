@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "5ec2e68771e0";
+pub const PROTOCOL_VERSION: &str = "684c91769d36";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -135,6 +135,8 @@ pub struct AgentCatalogMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refresh_models: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub renew_models: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
@@ -148,12 +150,13 @@ impl Default for AgentCatalogMessage {
             models_kind: Default::default(),
             profile_id: Default::default(),
             refresh_models: Default::default(),
+            renew_models: Default::default(),
             request_id: Default::default(),
         }
     }
 }
 
-read_object!(AgentCatalogMessage requires [0, 1] reads [0 "cmd" cmd required, 1 "host" host required, 2 "machine_models" machine_models plain, 3 "models_for" models_for plain, 4 "models_kind" models_kind plain, 5 "profile_id" profile_id plain, 6 "refresh_models" refresh_models plain, 7 "request_id" request_id plain]);
+read_object!(AgentCatalogMessage requires [0, 1] reads [0 "cmd" cmd required, 1 "host" host required, 2 "machine_models" machine_models plain, 3 "models_for" models_for plain, 4 "models_kind" models_kind plain, 5 "profile_id" profile_id plain, 6 "refresh_models" refresh_models plain, 7 "renew_models" renew_models plain, 8 "request_id" request_id plain]);
 
 impl AgentCatalogMessage {
     #[must_use]
@@ -4379,6 +4382,32 @@ impl ChatCardRow {
     }
 }
 pub type ChatCompactionCause = String;
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ChatConnection {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_sign_out: Option<bool>,
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_page: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_set: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_setting: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limits: Option<Vec<ChatLimit>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payer: Option<String>,
+    pub serves: Vec<String>,
+    pub sign_in: Vec<String>,
+    pub state: String,
+}
+
+read_object!(ChatConnection requires [2, 8, 10, 11, 12] reads [0 "account" account plain, 1 "can_sign_out" can_sign_out plain, 2 "id" id required, 3 "key_page" key_page plain, 4 "key_set" key_set plain, 5 "key_setting" key_setting plain, 6 "limits" limits many_or_none, 7 "message" message plain, 8 "name" name required, 9 "payer" payer plain, 10 "serves" serves many, 11 "sign_in" sign_in many, 12 "state" state required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatContinueMessage {
     pub cmd: String,
@@ -4612,6 +4641,15 @@ impl ChatInstallResultMessage {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ChatLimit {
+    pub name: String,
+    pub percent: i64,
+    pub resets_at: i64,
+    pub serves: Vec<String>,
+}
+
+read_object!(ChatLimit requires [0, 1, 2, 3] reads [0 "name" name required, 1 "percent" percent required, 2 "resets_at" resets_at required, 3 "serves" serves many]);
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatLinkPathMessage {
     pub cmd: String,
@@ -4844,6 +4882,8 @@ pub struct ChatProvider {
     pub can_remove: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub can_sign_out: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub connections: Option<Vec<ChatConnection>>,
     pub id: String,
     pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -4861,7 +4901,7 @@ pub struct ChatProvider {
     pub version: Option<String>,
 }
 
-read_object!(ChatProvider requires [4, 5, 8, 10, 11] reads [0 "account" account plain, 1 "can_install" can_install plain, 2 "can_remove" can_remove plain, 3 "can_sign_out" can_sign_out plain, 4 "id" id required, 5 "kind" kind required, 6 "logo" logo plain, 7 "message" message plain, 8 "name" name required, 9 "one_shot" one_shot plain, 10 "sign_in" sign_in many, 11 "status" status required, 12 "update" update plain, 13 "version" version plain]);
+read_object!(ChatProvider requires [5, 6, 9, 11, 12] reads [0 "account" account plain, 1 "can_install" can_install plain, 2 "can_remove" can_remove plain, 3 "can_sign_out" can_sign_out plain, 4 "connections" connections many_or_none, 5 "id" id required, 6 "kind" kind required, 7 "logo" logo plain, 8 "message" message plain, 9 "name" name required, 10 "one_shot" one_shot plain, 11 "sign_in" sign_in many, 12 "status" status required, 13 "update" update plain, 14 "version" version plain]);
 pub type ChatProviderStatus = String;
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatProvidersMessage {
@@ -5156,6 +5196,8 @@ pub struct ChatSendMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pictures: Option<Vec<String>>,
     pub request_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_anyway: Option<bool>,
     pub session_id: SessionID,
     pub text: String,
 }
@@ -5168,13 +5210,14 @@ impl Default for ChatSendMessage {
             cmd: "chat_send".to_string(),
             pictures: Default::default(),
             request_id: Default::default(),
+            send_anyway: Default::default(),
             session_id: Default::default(),
             text: Default::default(),
         }
     }
 }
 
-read_object!(ChatSendMessage requires [2, 4, 5, 6] reads [0 "after_turn" after_turn plain, 1 "back_to" back_to plain, 2 "cmd" cmd required, 3 "pictures" pictures many_or_none, 4 "request_id" request_id required, 5 "session_id" session_id required, 6 "text" text required]);
+read_object!(ChatSendMessage requires [2, 4, 6, 7] reads [0 "after_turn" after_turn plain, 1 "back_to" back_to plain, 2 "cmd" cmd required, 3 "pictures" pictures many_or_none, 4 "request_id" request_id required, 5 "send_anyway" send_anyway plain, 6 "session_id" session_id required, 7 "text" text required]);
 
 impl ChatSendMessage {
     #[must_use]
@@ -6618,6 +6661,23 @@ impl ConnectOutpostInTerminalMessage {
 impl Command for ConnectOutpostInTerminalMessage {
     const CMD: &'static str = "connect_outpost_in_terminal";
 }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ConnectionRow {
+    pub agent: String,
+    pub machine: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payer: Option<String>,
+    pub provider: String,
+    pub state: String,
+}
+
+read_object!(ConnectionRow requires [0, 1, 3, 4] reads [0 "agent" agent required, 1 "machine" machine required, 2 "payer" payer plain, 3 "provider" provider required, 4 "state" state required]);
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ConnectionsResult {
+    pub connections: Vec<ConnectionRow>,
+}
+
+read_object!(ConnectionsResult requires [0] reads [0 "connections" connections many]);
 pub type ConversationLifetime = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ConversationOutcome {
@@ -13155,6 +13215,8 @@ pub struct HarnessModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alias_of: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub default: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_effort: Option<String>,
@@ -13166,8 +13228,12 @@ pub struct HarnessModel {
     pub family: Option<String>,
     pub harness: String,
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub more: Option<bool>,
     pub name: String,
     pub one_shot: ModelCapabilitySupport,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub price: Option<ModelPrice>,
     pub provider: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shipped_tier: Option<ModelTier>,
@@ -13176,7 +13242,7 @@ pub struct HarnessModel {
     pub tier_source: ModelTierSource,
 }
 
-read_object!(HarnessModel requires [0, 4, 5, 6, 7, 9, 10, 11, 12, 13, 16] reads [0 "access" access required, 1 "alias_of" alias_of plain, 2 "default" default plain, 3 "default_effort" default_effort plain, 4 "description" description required, 5 "detail" detail required, 6 "effort_levels" effort_levels many, 7 "effort_support" effort_support required, 8 "family" family plain, 9 "harness" harness required, 10 "id" id required, 11 "name" name required, 12 "one_shot" one_shot required, 13 "provider" provider required, 14 "shipped_tier" shipped_tier plain, 15 "tier" tier plain, 16 "tier_source" tier_source required]);
+read_object!(HarnessModel requires [0, 5, 6, 7, 8, 10, 11, 13, 14, 16, 19] reads [0 "access" access required, 1 "alias_of" alias_of plain, 2 "context_window" context_window plain, 3 "default" default plain, 4 "default_effort" default_effort plain, 5 "description" description required, 6 "detail" detail required, 7 "effort_levels" effort_levels many, 8 "effort_support" effort_support required, 9 "family" family plain, 10 "harness" harness required, 11 "id" id required, 12 "more" more plain, 13 "name" name required, 14 "one_shot" one_shot required, 15 "price" price plain, 16 "provider" provider required, 17 "shipped_tier" shipped_tier plain, 18 "tier" tier plain, 19 "tier_source" tier_source required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct HarnessModelsChangedMessage {
     pub event: String,
@@ -13211,6 +13277,8 @@ pub struct HarnessModelsMessage {
     pub machine_models: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refresh: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub renew: Option<bool>,
     pub request_id: String,
 }
 
@@ -13222,12 +13290,13 @@ impl Default for HarnessModelsMessage {
             kind: Default::default(),
             machine_models: Default::default(),
             refresh: Default::default(),
+            renew: Default::default(),
             request_id: Default::default(),
         }
     }
 }
 
-read_object!(HarnessModelsMessage requires [0, 1, 2, 5] reads [0 "cmd" cmd required, 1 "harness" harness required, 2 "kind" kind required, 3 "machine_models" machine_models plain, 4 "refresh" refresh plain, 5 "request_id" request_id required]);
+read_object!(HarnessModelsMessage requires [0, 1, 2, 6] reads [0 "cmd" cmd required, 1 "harness" harness required, 2 "kind" kind required, 3 "machine_models" machine_models plain, 4 "refresh" refresh plain, 5 "renew" renew plain, 6 "request_id" request_id required]);
 
 impl HarnessModelsMessage {
     #[must_use]
@@ -16688,6 +16757,13 @@ impl ModelCostsResultEvent {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ModelPrice {
+    pub input: f64,
+    pub output: f64,
+}
+
+read_object!(ModelPrice requires [0, 1] reads [0 "input" input required, 1 "output" output required]);
 pub type ModelTier = String;
 pub type ModelTierSource = String;
 pub type ModuleAt = String;
@@ -25103,6 +25179,8 @@ pub struct SessionPlaceMessage {
     pub pictures: Option<Vec<SessionPlacePicture>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ring: Option<InboxRingRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_anyway: Option<bool>,
     pub session_id: SessionID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shown: Option<String>,
@@ -25134,6 +25212,7 @@ impl Default for SessionPlaceMessage {
             phase: Default::default(),
             pictures: Default::default(),
             ring: Default::default(),
+            send_anyway: Default::default(),
             session_id: Default::default(),
             shown: Default::default(),
             source: Default::default(),
@@ -25144,7 +25223,7 @@ impl Default for SessionPlaceMessage {
     }
 }
 
-read_object!(SessionPlaceMessage requires [6, 8, 12, 13, 16, 19] reads [0 "after_turn" after_turn plain, 1 "allow_user_composer" allow_user_composer plain, 2 "ask" ask plain, 3 "back_to" back_to plain, 4 "bot_instructions" bot_instructions plain, 5 "bypass_initial_gate" bypass_initial_gate plain, 6 "cmd" cmd required, 7 "compact" compact plain, 8 "delivery_id" delivery_id required, 9 "expected_conversation" expected_conversation plain, 10 "expected_driver_run" expected_driver_run plain, 11 "from" from plain, 12 "origin" origin required, 13 "phase" phase required, 14 "pictures" pictures many_or_none, 15 "ring" ring plain, 16 "session_id" session_id required, 17 "shown" shown plain, 18 "source" source plain, 19 "text" text required, 20 "turn" turn plain, 21 "user_words" user_words plain]);
+read_object!(SessionPlaceMessage requires [6, 8, 12, 13, 17, 20] reads [0 "after_turn" after_turn plain, 1 "allow_user_composer" allow_user_composer plain, 2 "ask" ask plain, 3 "back_to" back_to plain, 4 "bot_instructions" bot_instructions plain, 5 "bypass_initial_gate" bypass_initial_gate plain, 6 "cmd" cmd required, 7 "compact" compact plain, 8 "delivery_id" delivery_id required, 9 "expected_conversation" expected_conversation plain, 10 "expected_driver_run" expected_driver_run plain, 11 "from" from plain, 12 "origin" origin required, 13 "phase" phase required, 14 "pictures" pictures many_or_none, 15 "ring" ring plain, 16 "send_anyway" send_anyway plain, 17 "session_id" session_id required, 18 "shown" shown plain, 19 "source" source plain, 20 "text" text required, 21 "turn" turn plain, 22 "user_words" user_words plain]);
 
 impl SessionPlaceMessage {
     #[must_use]

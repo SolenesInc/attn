@@ -2,12 +2,14 @@
 
 use std::sync::Arc;
 
+use attn_foundation::command::{Caller, ConnectionsArgs, HandlerError, Then};
 use attn_harness::harness::{Accounts, Adapter, Kind, SignInAnswer};
 use attn_protocol::{
-    ChatInstallMessage, ChatInstallResult, ChatInstallResultMessage, ChatProvidersMessage,
-    ChatProvidersResult, ChatProvidersResultMessage, ChatRemoveMessage, ChatSignIn,
-    ChatSignInAnswerMessage, ChatSignInMessage, ChatSignInResultMessage, ChatSignOutMessage,
-    Command,
+    AgentCatalogMessage, AgentCatalogResult, ChatInstallMessage, ChatInstallResult,
+    ChatInstallResultMessage, ChatProvidersMessage, ChatProvidersResult,
+    ChatProvidersResultMessage, ChatRemoveMessage, ChatSignIn, ChatSignInAnswerMessage,
+    ChatSignInMessage, ChatSignInResultMessage, ChatSignOutMessage, Command, ConnectionRow,
+    ConnectionsResult,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Beside, From, PartError, Recovery, Rules, everyone};
@@ -19,6 +21,7 @@ use crate::daemon::{Daemon, Features};
 const INSTALLED: &str = "succeeded";
 
 pub fn register(f: &mut Features) {
+    f.catalog("connections", Daemon::run_connections);
     let accounts = "chat provider accounts are machine-wide";
     let sign_in = "chat provider sign-in is machine-wide";
     f.commands.app(
@@ -116,6 +119,72 @@ impl WithAccounts {
 }
 
 impl Daemon {
+    async fn run_connections(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        _: Caller,
+        _: ConnectionsArgs,
+    ) -> Result<Then, HandlerError> {
+        let mut connections = Vec::new();
+        for machine in self.machine_names().await? {
+            let host = if machine.home {
+                String::new()
+            } else {
+                machine.id
+            };
+            let name = match machine.name.is_empty() {
+                true if machine.home => "home".into(),
+                true => host.clone(),
+                false => machine.name,
+            };
+            let row = |agent: &str, state: &str| ConnectionRow {
+                agent: agent.into(),
+                machine: name.clone(),
+                provider: agent.into(),
+                state: state.into(),
+                payer: None,
+            };
+            let asked = AgentCatalogMessage {
+                host: host.clone(),
+                ..AgentCatalogMessage::new()
+            };
+            let catalog: Result<AgentCatalogResult, _> = self.call(&ctx, asked).await;
+            let Ok(catalog) = catalog else {
+                connections.push(row("—", "unreachable"));
+                continue;
+            };
+            for agent in catalog.harnesses {
+                let Some(chat) = agent.chat.filter(|chat| chat.offered) else {
+                    continue;
+                };
+                if chat.installation == "missing" {
+                    connections.push(row(&agent.name, "not_installed"));
+                    continue;
+                }
+                let asked = ChatProvidersMessage {
+                    host: host.clone(),
+                    agent: agent.id,
+                    ..ChatProvidersMessage::new()
+                };
+                let result: Result<ChatProvidersResult, _> = self.call(&ctx, asked).await;
+                let Ok(ChatProvidersResult { provider, .. }) = result else {
+                    connections.push(row(&agent.name, "unavailable"));
+                    continue;
+                };
+                if let Some(list) = provider.connections {
+                    connections.extend(list.into_iter().map(|connection| ConnectionRow {
+                        provider: connection.name,
+                        payer: connection.payer,
+                        ..row(&agent.name, &connection.state)
+                    }));
+                } else {
+                    connections.push(row(&agent.name, &provider.status));
+                }
+            }
+        }
+        Then::answer(&ConnectionsResult { connections })
+    }
+
     fn chat_accounts(&self, agent: &str) -> Result<WithAccounts, PartError> {
         let adapter = self.harnesses().find(agent)?.adapter(Kind::Chat);
         let with = adapter.filter(|adapter| adapter.accounts().is_some());

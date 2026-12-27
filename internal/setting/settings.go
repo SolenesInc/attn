@@ -61,14 +61,14 @@ var (
 		Since:   "2026-12-08",
 		Search:  "chat acp sdk harness agent courier",
 	})
-	AttnxChatEnabled = feature("attnx_chat_enabled", "Run attnx, attn's own coding agent, in attn chats: true or false. Needs chat_agents_enabled, attnx on the machine, which attn downloads in Settings → Chat and then keeps at the newest release, and a sign-in with ChatGPT there, or a key in attnx.openai_key or attnx.anthropic_key. Experimental and in progress; off by default.", Info{
+	AttnxChatEnabled = feature("attnx_chat_enabled", "Run attnx, attn's own coding agent, in attn chats: true or false. Needs chat_agents_enabled, attnx on the machine, which attn downloads in Settings → Chat and then keeps at the newest release, and a sign-in with ChatGPT there, or a key in attnx.openai_key, attnx.anthropic_key or attnx.opencode_key. Experimental and in progress; off by default.", Info{
 		Name:    "attnx chats",
-		Summary: "Run attnx, attn's own coding agent, in attn chats on your ChatGPT plan, or on your own API key of OpenAI or Anthropic. attnx keeps each step of a chat on disk, so a chat goes on after a crash without doing a step twice. Needs Chat agents, attnx, which attn downloads in Settings → Chat and then keeps at the newest release, and a sign-in with ChatGPT there, or a key in attnx.openai_key or attnx.anthropic_key.",
+		Summary: "Run attnx, attn's own coding agent, in attn chats on your ChatGPT plan, or on your own OpenAI, Anthropic or OpenCode API key. attnx keeps each step of a chat on disk, so a chat goes on after a crash without doing a step twice. Needs Chat agents, attnx, which attn downloads in Settings → Chat and then keeps at the newest release, and a sign-in with ChatGPT there, or a key in attnx.openai_key, attnx.anthropic_key or attnx.opencode_key.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,
 		Since:   "2026-12-22",
-		Search:  "attnx coding agent openai chatgpt anthropic claude sign in api key own chat harness",
+		Search:  "attnx coding agent openai chatgpt anthropic claude opencode sign in api key own chat harness",
 	})
 	CodexChatBackgroundCompactionEnabled = feature("codex_chat_background_compaction_enabled", "Let Codex compact a chat in the background once it reaches 85% of its context window: true or false. Needs chat_agents_enabled. Experimental and in progress; off by default.", Info{
 		Name:    "Codex background compaction",
@@ -340,6 +340,7 @@ var (
 	BroutSecrets                 = add(&Setting{Key: "brout.secrets", Class: Home, Kind: Secret, SetBy: "attn brout apply", Description: "The API keys and header values of brout.config's providers, kept together in the home machine's keychain when attn finds one, otherwise in attn's database; settings show only which."})
 	AttnxOpenAIKey               = add(&Setting{Key: "attnx.openai_key", Class: Home, Kind: Secret, Description: "The OpenAI API key that attnx's chats use for OpenAI's models while nobody is signed in to attnx with ChatGPT, kept in the home machine's keychain when attn finds one, otherwise in attn's database; settings show only which. attn settings set attnx.openai_key - reads it from stdin. Empty removes it. Needs attnx_chat_enabled."})
 	AttnxAnthropicKey            = add(&Setting{Key: "attnx.anthropic_key", Class: Home, Kind: Secret, Description: "The Anthropic API key that attnx's chats use for Claude, kept in the home machine's keychain when attn finds one, otherwise in attn's database; settings show only which. attn settings set attnx.anthropic_key - reads it from stdin. Empty removes it. Needs attnx_chat_enabled."})
+	AttnxOpenCodeKey             = add(&Setting{Key: "attnx.opencode_key", Class: Home, Kind: Secret, Description: "The OpenCode API key that Attnx uses for OpenCode Go and pay as you go, kept in the home machine's keychain when attn finds one, otherwise in attn's database. attn settings set attnx.opencode_key - reads it from stdin. attn checks it with OpenCode before saving it. Empty removes it. Needs attnx_chat_enabled."})
 	BroutListen                  = add(&Setting{Key: "brout.listen", Class: Machine, Kind: Checked, Default: "127.0.0.1:7979", Description: "Loopback address and port where this machine serves brout's API to its other programs while the home's brout.config has a routing entry; an outpost forwards each request to the home. 127.0.0.1:7979 by default; off turns it off."})
 	BroutState                   = add(&Setting{Key: "brout.state", Class: Machine, Kind: Computed, Description: "Whether this machine serves brout's API: serving and the address, with the home it forwards to on an outpost, or off and why."})
 	ReviewerModel                = add(&Setting{Key: "reviewer_model", Class: Home, Kind: Free, Description: "Review model. Empty uses the default review model."})

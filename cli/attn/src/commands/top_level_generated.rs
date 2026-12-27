@@ -32,6 +32,7 @@ pub const TOP_LEVEL: &[TopLevel] = &[
     TopLevel { name: "callout", usage: "callout <command>", summary: "point at something in the app", hidden: false },
     TopLevel { name: "chat", usage: "chat place", summary: "put a chat card in your own chat", hidden: false },
     TopLevel { name: "codex", usage: "codex status|update|restart", summary: "shared Codex versions, its update and restart", hidden: false },
+    TopLevel { name: "connections", usage: "connections [--json]", summary: "list chat agents, their providers, machines, connection states and payers", hidden: false },
     TopLevel { name: "conversation", usage: "conversation <command>", summary: "list, keep forever or forget attn's conversation copies", hidden: false },
     TopLevel { name: "crew", usage: "crew <command>", summary: "work with permanent agents that keep a charter and letters", hidden: false },
     TopLevel { name: "daemon", usage: "daemon [ensure|stop]", summary: "run the daemon, ensure it is running, or stop it", hidden: false },

@@ -104,6 +104,9 @@ type AgentCatalogMessage struct {
 	// RefreshModels corresponds to the JSON schema field "refresh_models".
 	RefreshModels *bool `json:"refresh_models,omitempty,omitzero"`
 
+	// RenewModels corresponds to the JSON schema field "renew_models".
+	RenewModels *bool `json:"renew_models,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
 }
@@ -3504,6 +3507,47 @@ const ChatCompactionCauseIdle ChatCompactionCause = "idle"
 const ChatCompactionCauseRequest ChatCompactionCause = "request"
 const ChatCompactionCauseReturn ChatCompactionCause = "return"
 
+type ChatConnection struct {
+	// Account corresponds to the JSON schema field "account".
+	Account *string `json:"account,omitempty,omitzero"`
+
+	// CanSignOut corresponds to the JSON schema field "can_sign_out".
+	CanSignOut *bool `json:"can_sign_out,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// KeyPage corresponds to the JSON schema field "key_page".
+	KeyPage *string `json:"key_page,omitempty,omitzero"`
+
+	// KeySet corresponds to the JSON schema field "key_set".
+	KeySet *bool `json:"key_set,omitempty,omitzero"`
+
+	// KeySetting corresponds to the JSON schema field "key_setting".
+	KeySetting *string `json:"key_setting,omitempty,omitzero"`
+
+	// Limits corresponds to the JSON schema field "limits".
+	Limits []ChatLimit `json:"limits,omitempty,omitzero"`
+
+	// Message corresponds to the JSON schema field "message".
+	Message *string `json:"message,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Payer corresponds to the JSON schema field "payer".
+	Payer *string `json:"payer,omitempty,omitzero"`
+
+	// Serves corresponds to the JSON schema field "serves".
+	Serves []string `json:"serves"`
+
+	// SignIn corresponds to the JSON schema field "sign_in".
+	SignIn []string `json:"sign_in"`
+
+	// State corresponds to the JSON schema field "state".
+	State string `json:"state"`
+}
+
 type ChatContinueMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -3726,6 +3770,20 @@ type ChatInstallResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type ChatLimit struct {
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Percent corresponds to the JSON schema field "percent".
+	Percent int `json:"percent"`
+
+	// ResetsAt corresponds to the JSON schema field "resets_at".
+	ResetsAt int `json:"resets_at"`
+
+	// Serves corresponds to the JSON schema field "serves".
+	Serves []string `json:"serves"`
+}
+
 type ChatLinkPathMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -3903,6 +3961,9 @@ type ChatProvider struct {
 
 	// CanSignOut corresponds to the JSON schema field "can_sign_out".
 	CanSignOut *bool `json:"can_sign_out,omitempty,omitzero"`
+
+	// Connections corresponds to the JSON schema field "connections".
+	Connections []ChatConnection `json:"connections,omitempty,omitzero"`
 
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
@@ -4143,6 +4204,9 @@ type ChatSendMessage struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// SendAnyway corresponds to the JSON schema field "send_anyway".
+	SendAnyway *bool `json:"send_anyway,omitempty,omitzero"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
@@ -5180,6 +5244,28 @@ type ConnectOutpostInTerminalMessage struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+}
+
+type ConnectionRow struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent string `json:"agent"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine string `json:"machine"`
+
+	// Payer corresponds to the JSON schema field "payer".
+	Payer *string `json:"payer,omitempty,omitzero"`
+
+	// Provider corresponds to the JSON schema field "provider".
+	Provider string `json:"provider"`
+
+	// State corresponds to the JSON schema field "state".
+	State string `json:"state"`
+}
+
+type ConnectionsResult struct {
+	// Connections corresponds to the JSON schema field "connections".
+	Connections []ConnectionRow `json:"connections"`
 }
 
 type ConversationLifetime string
@@ -9629,6 +9715,9 @@ type HarnessModel struct {
 	// AliasOf corresponds to the JSON schema field "alias_of".
 	AliasOf *string `json:"alias_of,omitempty,omitzero"`
 
+	// ContextWindow corresponds to the JSON schema field "context_window".
+	ContextWindow *int `json:"context_window,omitempty,omitzero"`
+
 	// Default corresponds to the JSON schema field "default".
 	Default *bool `json:"default,omitempty,omitzero"`
 
@@ -9656,11 +9745,17 @@ type HarnessModel struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
+	// More corresponds to the JSON schema field "more".
+	More *bool `json:"more,omitempty,omitzero"`
+
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
 	// OneShot corresponds to the JSON schema field "one_shot".
 	OneShot ModelCapabilitySupport `json:"one_shot"`
+
+	// Price corresponds to the JSON schema field "price".
+	Price *ModelPrice `json:"price,omitempty,omitzero"`
 
 	// Provider corresponds to the JSON schema field "provider".
 	Provider string `json:"provider"`
@@ -9701,6 +9796,9 @@ type HarnessModelsMessage struct {
 
 	// Refresh corresponds to the JSON schema field "refresh".
 	Refresh *bool `json:"refresh,omitempty,omitzero"`
+
+	// Renew corresponds to the JSON schema field "renew".
+	Renew *bool `json:"renew,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -12415,6 +12513,14 @@ type ModelCostsResultEvent struct {
 
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`
+}
+
+type ModelPrice struct {
+	// Input corresponds to the JSON schema field "input".
+	Input float64 `json:"input"`
+
+	// Output corresponds to the JSON schema field "output".
+	Output float64 `json:"output"`
 }
 
 type ModelTier string
@@ -19544,6 +19650,9 @@ type SessionPlaceMessage struct {
 
 	// Ring corresponds to the JSON schema field "ring".
 	Ring *InboxRingRecord `json:"ring,omitempty,omitzero"`
+
+	// SendAnyway corresponds to the JSON schema field "send_anyway".
+	SendAnyway *bool `json:"send_anyway,omitempty,omitzero"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`

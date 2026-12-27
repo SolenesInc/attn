@@ -24,6 +24,7 @@ var catalogFamilies = map[string]bool{
 	"callout":            true,
 	"chat":               true,
 	"codex":              false,
+	"connections":        false,
 	"conversation":       false,
 	"crew":               true,
 	"daemon":             false,

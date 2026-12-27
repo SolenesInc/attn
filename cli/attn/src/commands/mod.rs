@@ -9,6 +9,7 @@ pub mod browser;
 pub mod callout;
 pub mod chat;
 pub mod codex;
+pub mod connections;
 pub mod conversation;
 pub mod crew;
 pub mod delegate;

@@ -1489,6 +1489,11 @@ model TierDefaults {
   deep?: string;
 }
 
+model ModelPrice {
+  input: float64;
+  output: float64;
+}
+
 model HarnessModel {
   harness: string;
   provider: string;
@@ -1507,6 +1512,9 @@ model HarnessModel {
   tier?: ModelTier;
   tier_source: ModelTierSource;
   shipped_tier?: ModelTier;
+  price?: ModelPrice;
+  more?: boolean;
+  context_window?: safeint;
 }
 
 enum HarnessInstallation { installed, missing, checking }
@@ -1617,6 +1625,7 @@ model HarnessModelsMessage {
   harness: string;
   kind: SessionKind;                   // the adapter whose models to list
   refresh?: boolean;
+  renew?: boolean;                     // answer first, then refresh in the background
   machine_models?: boolean;            // list the machine's own models, not the selected profile's, for a setting every profile shares
 }
 
@@ -4567,6 +4576,7 @@ model AgentCatalogMessage {
   models_for?: string;
   models_kind?: SessionKind;           // the adapter of models_for whose models to list; absent: terminal
   refresh_models?: boolean;
+  renew_models?: boolean;
   request_id?: string;
   profile_id?: string;                 // the profile whose models to list, set by the home from its caller; absent: the machine's own
   machine_models?: boolean;            // the home leaves profile_id absent, for a setting every profile shares
@@ -13056,6 +13066,7 @@ model SessionPlaceMessage {
   ring?: InboxRingRecord;
   user_words?: boolean;
   after_turn?: boolean;
+  send_anyway?: boolean;
   turn?: PeerTurn;
   expected_driver_run?: string;
   expected_conversation?: string;
@@ -13828,6 +13839,7 @@ model ChatSendMessage {
   // True makes the words wait for the end of the run that works. Without it
   // they join that run.
   after_turn?: boolean;
+  send_anyway?: boolean;
   // The entry of the ChatUserRow that these words replace. It and everything
   // after it leave the chat, and the run that works stops.
   back_to?: safeint;
@@ -13953,6 +13965,41 @@ model ApprovalRuleRevokeMessage {
 // usable there; message says why and what to do).
 enum ChatProviderStatus { ready, signed_out, unconfirmed, not_installed, unavailable }
 
+model ConnectionRow {
+  agent: string;
+  machine: string;
+  provider: string;
+  state: string;
+  payer?: string;
+}
+
+model ConnectionsResult {
+  connections: ConnectionRow[];
+}
+
+model ChatLimit {
+  name: string;
+  serves: string[];                    // the model prefixes this limit applies to
+  percent: int32;
+  resets_at: safeint;                  // seconds since the epoch
+}
+
+model ChatConnection {
+  id: string;
+  name: string;
+  serves: string[];
+  state: string;                       // none, connected, ended or refused
+  payer?: string;
+  account?: string;
+  message?: string;
+  limits?: ChatLimit[];
+  key_setting?: string;
+  key_set?: boolean;
+  key_page?: string;
+  sign_in: string[];
+  can_sign_out?: boolean;
+}
+
 // A provider of a chat harness on one machine, which people see as name, as
 // the harness names it. sign_in lists the ways attn can sign in
 // to it there, the preferred first; empty when the provider signs in by
@@ -13971,6 +14018,7 @@ model ChatProvider {
   name: string;
   kind: string;
   status: ChatProviderStatus;
+  connections?: ChatConnection[];
   can_install?: boolean;
   can_sign_out?: boolean;
   can_remove?: boolean;

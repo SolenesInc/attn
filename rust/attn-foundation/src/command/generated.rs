@@ -207,6 +207,7 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "callout anchors", needs_session: false, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("no_session", "Run inside an attn session, or pass {session} <id>."), ("unknown_session", "Pass the id of a live session in {session}.")] },
     Spec { name: "callout show", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("no_session", "Run inside an attn session, or pass {session} <id>."), ("unknown_session", "Pass the id of a live session in {session}."), ("step_needs_text", "Give every step its text."), ("unknown_anchor", "Use an anchor that callout_anchors lists."), ("ambiguous_session", "Put the id of the session you mean in the anchor; the message lists each one's id."), ("too_many_steps", "Show at most 20 steps."), ("step_too_long", "Keep each step's text to 160 characters."), ("not_on_screen", "Point at an anchor the message lists as on screen."), ("app_not_showing_profile", "Ask the user to open the attn app on your profile.")] },
     Spec { name: "chat place", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
+    Spec { name: "connections", needs_session: false, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "crew apply", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "crew close", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "crew create", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
@@ -884,6 +885,11 @@ pub struct ChatPlaceArgs {
     pub subject: Option<Box<RawValue>>,
     #[serde(deserialize_with = "zero_if_null")]
     pub text: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ConnectionsArgs {
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
