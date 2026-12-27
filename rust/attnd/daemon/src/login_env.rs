@@ -59,7 +59,7 @@ impl LoginEnv {
         })
     }
 
-    /// Waits for a capture that worked, and runs the shell again when the last one failed.
+    /// Waits for the shell to answer, and runs it again when the last run failed.
     pub async fn wait(self: &Arc<Self>, ctx: &CancelCtx) -> Result<Vec<String>, String> {
         let capture = {
             let mut captures = self.captures.lock();
@@ -74,11 +74,7 @@ impl LoginEnv {
                 None => self.start(&mut captures),
             }
         };
-        let answer = capture.wait(ctx).await?;
-        match &answer.err {
-            Some(err) => Err(err.clone()),
-            None => Ok(answer.env.clone()),
-        }
+        Ok(capture.wait(ctx).await?.env.clone())
     }
 
     fn answered(&self) -> Option<Answer> {
@@ -89,14 +85,10 @@ impl LoginEnv {
 
 #[methods]
 impl Daemon {
-    /// The environment for something that is started now. Empty when the shell cannot be read.
+    /// The environment for something that is started now. The daemon's own when the shell cannot be read.
     pub async fn launch_env(&self, ctx: &CancelCtx) -> Result<Vec<String>, String> {
-        match self.login_env.wait(ctx).await {
-            Err(err) if ctx.err().is_some() => {
-                Err(format!("stopped waiting for the login environment: {err}"))
-            }
-            env => Ok(env.unwrap_or_default()),
-        }
+        let env = self.login_env.wait(ctx).await;
+        env.map_err(|err| format!("stopped waiting for the login environment: {err}"))
     }
 
     pub fn capturing_login_env(&self) -> bool {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -281,6 +282,48 @@ func TestALoginShellThatLeavesAChildHoldingItsOutputStillGivesItsEnvironment(t *
 	run := w.Launched(w.Spawn(app, fakeagent.Claude, w.Path("shop")))
 	if got, _ := envEntry(run.Env, "ATTN_TEST_LOGIN_ONLY"); got != "present" {
 		t.Fatalf("the agent has ATTN_TEST_LOGIN_ONLY=%q, want the login environment", got)
+	}
+}
+
+func TestAnAgentGetsTheLanguageOfTheLoginShellThenOfTheDaemonThenOfTheMac(t *testing.T) {
+	ofTheSystem := ""
+	if _, err := os.Stat("/usr/share/locale/C.UTF-8"); runtime.GOOS == "darwin" && err == nil {
+		ofTheSystem = "C.UTF-8"
+	}
+	w := &world{World: prepareWorld(t, fakeagent.Claude)}
+	startup, path := filepath.Join(w.Dir, "login-startup"), filepath.Join(w.Dir, "login-shell")
+	script := fmt.Sprintf(`#!/bin/sh
+if [ "$3" = 'env -0' ]; then
+  . '%s'
+  exec env -0
+fi
+shift
+exec /bin/sh "$@"
+`, startup)
+	if err := fakeagent.WriteExecutable(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", path)
+	for i, row := range []struct{ name, startup, daemon, want string }{
+		{"the login shell sets one", "export LANG=sv_SE.UTF-8", "en_US.UTF-8", "sv_SE.UTF-8"},
+		{"only the daemon has one", "", "en_US.UTF-8", "en_US.UTF-8"},
+		{"the login shell fails and the daemon has one", "exit 7", "en_US.UTF-8", "en_US.UTF-8"},
+		{"nothing sets one", "", "", ofTheSystem},
+		{"the login shell fails and nothing sets one", "exit 7", "", ofTheSystem},
+	} {
+		if err := os.WriteFile(startup, []byte(row.startup+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("LANG", row.daemon)
+		if i == 0 {
+			w.start()
+		} else {
+			w.restart()
+		}
+		run := w.Launched(w.Spawn(w.App(), fakeagent.Claude, w.Path(fmt.Sprintf("shop-%d", i))))
+		if got, _ := envEntry(run.Env, "LANG"); got != row.want {
+			t.Errorf("%s: the agent has LANG=%q, want %q", row.name, got, row.want)
+		}
 	}
 }
 

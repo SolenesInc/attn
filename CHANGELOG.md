@@ -6,6 +6,15 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-27]
+
+### Fixed
+- **Letters such as å show right on a Mac with fish or bash.** Attn's terminals
+  and agents had no `LANG` there, so `ls` showed `??` and `less` showed codes
+  in their place. On macOS 15.4 and later they now get `C.UTF-8`, as zsh does
+  since macOS 26. A `LANG` that your shell's own files set still wins, and dates
+  and sorting stay as they were.
+
 ## [2026-12-26]
 
 ### Fixed

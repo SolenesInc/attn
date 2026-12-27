@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use attn_harness::harness::environ;
-use attn_machine::login_shell::{read_login_shell_env, user_login_shell};
+use attn_machine::login_shell::{read_login_shell_env, user_login_shell, with_a_language};
 use attn_rt::{CancelCtx, files};
 
 use attnd_macros::methods;
@@ -52,33 +52,25 @@ impl LoginEnv {
 
     async fn capture(&self) -> Answer {
         let shell = files::outside(move |fs| user_login_shell(fs)).await;
-        let read = match shell.is_empty() {
-            true => Ok(Vec::new()),
-            false => read_login_shell_env(self.life.ctx(), &shell, &environ()).await,
-        };
-        match read {
+        let own = environ();
+        let read = read_login_shell_env(self.life.ctx(), &shell, &own).await;
+        let (env, err) = match read {
             Ok(env) => {
                 let vars = env.len();
                 (self.log)(format!(
                     "login environment captured: shell={shell} vars={vars}"
                 ));
-                Answer {
-                    shell,
-                    env,
-                    err: None,
-                }
+                (env, None)
             }
             Err(err) => {
                 (self.log)(format!(
                     "login environment capture failed for {shell}: {err}"
                 ));
-                Answer {
-                    shell,
-                    env: Vec::new(),
-                    err: Some(err),
-                }
+                (own, Some(err))
             }
-        }
+        };
+        let env = files::run(move |fs| with_a_language(fs, env)).await;
+        Answer { shell, env, err }
     }
 
     fn settle(&self, captures: &mut Captures, capture: Arc<Capture>, answer: Answer) {

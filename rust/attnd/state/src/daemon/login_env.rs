@@ -6,7 +6,7 @@ use parking_lot::Mutex;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
-/// One run of the login shell, once it ended.
+/// One run of the login shell, once it ended. When it failed, `env` is the daemon's own, which the shell started with.
 #[derive(Clone, Default)]
 pub struct Answer {
     pub shell: String,

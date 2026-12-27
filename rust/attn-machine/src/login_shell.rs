@@ -4,6 +4,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use attn_foundation::config;
+use attn_foundation::launchenv::{lookup, merge_environment};
 use attn_rt::files::Fs;
 use attn_rt::golang::{duration_string, tolerant_text};
 use attn_rt::{CancelCtx, CtxError, process};
@@ -17,6 +18,8 @@ use crate::supervise::exit_of;
 pub const SHELL_ENV_TIMEOUT: Duration = Duration::from_secs(10);
 // Go's receipt: killing fish, zsh or bash closed its stdout within 3.6 ms over 50 kills each at load 22.
 const STDOUT_CLOSE_LIMIT: Duration = Duration::from_millis(500);
+// Apple's sources name this locale since macOS 15.4, and since 26.0 its /etc/zprofile gives it to a zsh without a LANG.
+const MAC_LANG: &str = "C.UTF-8";
 
 /// The shell that the user works in. A Mac asks the account first, because an app from the Dock has the SHELL of launchd.
 pub fn user_login_shell(fs: &Fs) -> String {
@@ -181,6 +184,18 @@ pub async fn read_login_shell_env(
         return Err("it printed no environment".into());
     }
     Ok(env)
+}
+
+/// Gives an environment without a LANG the one that zsh gets on a Mac, when this Mac has it. fish and bash get none there, and
+/// then `ls` and `less` show no letter outside ASCII.
+pub fn with_a_language(fs: &Fs, env: Vec<String>) -> Vec<String> {
+    if !cfg!(target_os = "macos") || !lookup(&env, "LANG").is_empty() {
+        return env;
+    }
+    match fs.metadata(format!("/usr/share/locale/{MAC_LANG}")) {
+        Ok(_) => merge_environment(&env, &[format!("LANG={MAC_LANG}")]),
+        Err(_) => env,
+    }
 }
 
 fn parse_null_separated_env(output: &[u8]) -> Vec<String> {
