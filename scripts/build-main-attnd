@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# usage: scripts/build-main-attnd <process id of land>
+# Waits for a land to end, which is after its push, builds the debug attnd of the newest main into this machine's build
+# store, and ends. So the gate of the next landing without a Rust change finds the one of its base there. A gate that
+# passed starts it. It builds at idle priority in a clone of its own, so no gate waits for it. Linux only.
+set -euo pipefail
+
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$scripts/lib/libghostty-vt.sh"
+source "$scripts/lib/lock-fd.sh"
+source "$scripts/lib/machine-clone.sh"
+
+clone="$(dirname "$(vt_cache_root)")/main-clone"
+# A debug build of one version takes 7.4 GB of disk and 9.5 GB of memory (2026-12-26). There must be room for a gate's too.
+target_limit_gb=16
+memory_for_two_builds_gb=20
+main_at="$(git remote get-url origin)"
+
+mkdir -p "$(dirname "$clone")"
+exec >>"$clone.log" 2>&1 </dev/null
+tail --pid="$1" -f /dev/null
+
+exec 9>"$clone.lock"
+lock_fd 9
+exec >"$clone.log" 2>&1
+echo "$(date -u +%H:%M:%S) build-main-attnd $$"
+if [ "$(awk '$1 == "MemAvailable:" { print int($2 / 1048576) }' /proc/meminfo)" -lt "$memory_for_two_builds_gb" ]; then
+  echo "less than $memory_for_two_builds_gb GB of memory are free, so nothing is built"
+  exit 0
+fi
+renice -n 19 $$ >/dev/null
+ionice -c 3 -p $$
+# When the memory runs out, this build is killed and not the one of a gate.
+echo 1000 >/proc/$$/oom_score_adj
+unset TMPDIR
+
+switch_clone "$clone" "$main_at" refs/heads/main
+empty_target_over "$target_limit_gb" "$clone"
+cd "$clone"
+ATTN_RUST_ATTND_IN_PLACE=1 ATTN_RUST_ATTND_PROFILE=debug \
+  bash scripts/lib/rust-build-store.sh provide rust-attnd 9>&-
+echo "$(date -u +%H:%M:%S) $(git rev-parse HEAD) is ready"
