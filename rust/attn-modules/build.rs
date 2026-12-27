@@ -5,9 +5,13 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
+/// Starts from an empty folder, because a file of another commit there makes the crate differ from other worktrees'.
+#[allow(clippy::disallowed_methods)]
 fn main() {
     let repo = Path::new("../..");
     let out = Path::new(&env::var("OUT_DIR").expect("cargo sets it")).to_path_buf();
+    fs::remove_dir_all(&out).expect("the output folder can be emptied");
+    fs::create_dir(&out).expect("the output folder can be made");
     embed(repo, "internal/modules/builtin", &out.join("builtin.rs"));
     embed(
         repo,

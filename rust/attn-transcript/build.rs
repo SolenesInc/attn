@@ -6,13 +6,16 @@ use std::{env, fs};
 
 const PROMPTS: &str = "../../internal/prompts";
 
-/// Writes a table of every file that internal/prompts embeds, so both languages read the same prompt texts.
+/// Writes a table of every file that internal/prompts embeds, so both languages read the same prompt texts. It starts
+/// from an empty folder, because a file of another commit there makes the crate differ from other worktrees'.
 fn main() {
     println!("cargo::rerun-if-changed={PROMPTS}/content");
     let mut files = Vec::new();
     collect(&Path::new(PROMPTS).join("content"), &mut files);
     files.sort();
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    fs::remove_dir_all(&out).unwrap();
+    fs::create_dir(&out).unwrap();
     let mut table = String::from("&[\n");
     for file in files {
         let name = file.strip_prefix(PROMPTS).unwrap();

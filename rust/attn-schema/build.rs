@@ -5,6 +5,7 @@ use std::path::Path;
 
 const SQL: &str = "../../internal/store/migrations";
 
+/// Starts from an empty folder, because a file of another commit there makes the crate differ from other worktrees'.
 fn main() {
     println!("cargo::rerun-if-changed={SQL}");
     let mut names: Vec<String> = std::fs::read_dir(SQL)
@@ -14,6 +15,7 @@ fn main() {
     names.sort();
     let out_dir = std::env::var("OUT_DIR").unwrap();
     let copies = Path::new(&out_dir).join("migrations");
+    std::fs::remove_dir_all(&out_dir).unwrap();
     std::fs::create_dir_all(&copies).unwrap();
     let mut out = String::from("&[\n");
     for name in names {
