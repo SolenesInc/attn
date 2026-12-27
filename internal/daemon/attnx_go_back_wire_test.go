@@ -211,7 +211,7 @@ func TestAnAttnxTooOldToGoBackIsGivenNoWordsAndTheChatGoesOnOnceItIsUpdated(t *t
 	refused := func(what string, message protocol.ChatSendMessage) {
 		t.Helper()
 		prompts := w.ACPReadCount(fakeagent.AttnxPrompt)
-		if end := g.attnxSays(message); !strings.Contains(end.Message, "too old") {
+		if end := g.attnxSays(message); !strings.Contains(protocol.Deref(end.failed().Details), "too old") {
 			t.Fatalf("%s ended in %+v, want it to say that attnx is too old", what, end)
 		}
 		if got := w.ACPReadCount(fakeagent.AttnxPrompt); got != prompts {

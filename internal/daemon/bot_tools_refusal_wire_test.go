@@ -11,6 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
 func (r *routineWorld) keyFile() string { return filepath.Join(r.Dir, "agent-key") }
@@ -74,7 +75,7 @@ func TestNoBotStartsWhileAttnCannotReadItsKeyAndItsMessageGoesOutOnContinueOnceT
 
 	r.say(r.bot.SessionID, "which receipts came in?")
 	r.awaitRow(r.bot.SessionID, func(row chatRow) bool {
-		return row.Tag == "end" && row.NotStarted && row.Message == refusal
+		return row.Tag == "end" && row.NotStarted && protocol.Deref(row.failed().Details) == refusal
 	})
 	r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
 	mark := len(r.app.Log())
@@ -116,7 +117,7 @@ func (r *routineWorld) requireFailedStarts(step string, session protocol.Session
 	var shown []string
 	for _, row := range r.rows(session) {
 		if row.Tag == "end" && row.NotStarted {
-			shown = append(shown, row.Message)
+			shown = append(shown, protocol.Deref(row.failed().Details))
 		}
 	}
 	if !slices.Equal(shown, want) {
@@ -142,7 +143,7 @@ func TestANewBotWhoseAgentDoesNotStartIsMadeAndWaitsForTheUserUntilARetryStartsI
 		t.Errorf("the app's bot_new = %+v, want ok for a bot whose agent did not start", made)
 	}
 
-	if again := r.retry(quill.SessionID); again.Success || !strings.Contains(protocol.Deref(again.Error), refusal) {
+	if again := r.retry(quill.SessionID); again.Success || !strings.Contains(testworld.Refusal(again), refusal) {
 		t.Errorf("a retry that fails again = %+v, want refused with %q", again, refusal)
 	}
 	r.requireFailedStarts("after a retry that failed again", quill.SessionID, refusal)

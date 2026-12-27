@@ -144,7 +144,7 @@ func (g *goingBack) pointFiles(request string, entry int64) protocol.ChatResultM
 
 func requireRefused(t *testing.T, what string, r protocol.ChatResultMessage, why string) {
 	t.Helper()
-	if r.Success || protocol.Deref(r.Error) != why {
+	if r.Success || testworld.Refusal(r) != why {
 		t.Fatalf("%s answered %+v, want it refused with %q", what, r, why)
 	}
 }

@@ -13,9 +13,10 @@ use super::{GoesBack, Row, nonzero};
 use crate::RawJson;
 use crate::chatlog::{
     self, Approval, ApprovalChoice, ApprovalState, Author, Call, CallStatus, Card, CompactTrigger,
-    Compaction, Data, End, Entry, Kind, Notice, NoticeEvent, Outcome, Point, Speech, Texts,
-    ToolKind, WentBack,
+    Compaction, Data, End, Entry, Failure, FailureKind, Kind, Notice, NoticeEvent, Outcome, Point,
+    Speech, Texts, ToolKind, WentBack,
 };
+use crate::names::Named;
 
 #[derive(Clone, Debug, Default)]
 pub struct Options {
@@ -581,21 +582,20 @@ impl<'a> CardRow<'a> {
 }
 
 fn end_row(entry: &Entry, end: &End, run: &RunStart) -> ChatEndRow {
-    let message = match end.message.is_empty() && end.outcome == Outcome::CUT_SHORT {
-        true => "the agent stopped before it answered",
-        false => &end.message,
-    };
+    let failure = end.failure.as_ref();
+    let limit = failure.filter(|failure| failure.kind == FailureKind::RateLimited);
     ChatEndRow {
         id: entry.id.clone(),
         entry: entry.seq,
         outcome: end.outcome.to_string(),
-        message: optional(message),
-        reason: optional(&end.reason),
+        failure: failure.map(Failure::wire),
+        message: failure.map(|failure| failure.said().into()),
+        reason: failure.map(|failure| failure.kind.as_str().into()),
         notStarted: truthy(end.not_started),
         harness: optional(&end.harness),
-        rateLimit: end.rate_limit.as_ref().map(|limit| ChatRateLimit {
-            name: optional(&limit.name),
-            resetsAt: nonzero(limit.resets_at),
+        rateLimit: limit.map(|failure| ChatRateLimit {
+            name: optional(&failure.limit),
+            resetsAt: nonzero(failure.resets_at),
         }),
         at: nonzero(end.at),
         ms: run.lasted(end.at),

@@ -765,8 +765,10 @@ fn a_subagent_s_row_says_what_its_calls_did_and_unfolds_them_beside_the_notices_
         {"_tag": "notice", "id": "n6", "entry": 6, "event": "compacted", "text": "Claude compacted the context"},
         {"_tag": "notice", "id": "n7", "entry": 7, "event": "background", "text": "Build in the background finished"},
         {"_tag": "notice", "id": "n8", "entry": 8, "event": "info", "text": "Opus 5.5's safeguards stopped the response above"},
-        {"_tag": "end", "id": "e9", "entry": 9, "outcome": "failed", "message": "Claude Code ended the run: Usage limit reached",
-         "reason": "rate_limited", "rateLimit": {"name": "Five-hour limit", "resetsAt": 4102444800i64}},
+        {"_tag": "end", "id": "e9", "entry": 9, "outcome": "failed",
+         "failure": {"kind": "rate_limited", "text": "The agent reached a usage limit.", "steps": ["wait", "switch_model"],
+                     "details": "Claude Code ended the run: Usage limit reached",
+                     "limit": "Five-hour limit", "resets_at": 4102444800i64}},
     ]);
     emit(&mut world, 1, true, timeline(rows, idle()));
 
@@ -825,17 +827,27 @@ fn a_subagent_s_row_says_what_its_calls_did_and_unfolds_them_beside_the_notices_
 #[test]
 fn a_run_that_failed_ends_on_a_card_whose_retry_continues_the_newest_and_a_stopped_run_keeps_its_line()
  {
-    let end = |id: &str, entry: i64, outcome: &str, message: &str| json!({"_tag": "end", "id": id, "entry": entry, "outcome": outcome, "message": message});
+    let end = |id: &str, entry: i64, outcome: &str, failure: Value| json!({"_tag": "end", "id": id, "entry": entry, "outcome": outcome, "failure": failure});
+    let exited = json!({"kind": "agent_exited", "text": "The agent stopped before it answered.", "steps": ["retry", "details"]});
     let said =
         |id: &str, entry: i64| json!({"_tag": "user", "id": id, "entry": entry, "text": "Go on"});
     let mut world = start(Daemon::scripted());
     let rows = json!([
         said("u1", 1),
-        end("e2", 2, "interrupted", "you stopped it"),
+        json!({"_tag": "end", "id": "e2", "entry": 2, "outcome": "interrupted"}),
         said("u3", 3),
-        end("e4", 4, "failed", "the first error"),
+        end(
+            "e4",
+            4,
+            "failed",
+            failure(
+                "no_credit",
+                "The account has no credit left.",
+                "the first error"
+            )
+        ),
         said("u5", 5),
-        end("e6", 6, "cut_short", "the agent stopped before it answered"),
+        end("e6", 6, "cut_short", exited),
     ]);
     emit(&mut world, 1, true, timeline(rows, idle()));
 
@@ -844,19 +856,24 @@ fn a_run_that_failed_ends_on_a_card_whose_retry_continues_the_newest_and_a_stopp
             .screen()
             .find(Target::key(format!("tile.c.chat.failed.{id}.card")))
     };
-    let error = |world: &World, id: &str| {
-        let well = Target::key(format!("tile.c.chat.failed.{id}.error"));
-        world.screen().get(well).name
+    let part = |world: &World, id: &str, part: &str| {
+        let key = Target::key(format!("tile.c.chat.failed.{id}.{part}"));
+        world.screen().find(key).and_then(|node| node.name)
     };
-    assert!(says(&world, "Stopped before it answered: you stopped it"));
+    assert!(says(&world, "Stopped before it answered"));
     assert!(card(&world, "e2").is_none(), "{}", world.screen());
-    for (id, why) in [
-        ("e4", "the first error"),
-        ("e6", "the agent stopped before it answered"),
+    for (id, sentence, details) in [
+        (
+            "e4",
+            "The account has no credit left.",
+            Some("the first error"),
+        ),
+        ("e6", "The agent stopped before it answered.", None),
     ] {
         let drawn = card(&world, id).expect("a failed run draws its card");
         assert_eq!(drawn.name.as_deref(), Some("The run failed"));
-        assert_eq!(error(&world, id).as_deref(), Some(why));
+        assert_eq!(part(&world, id, "says").as_deref(), Some(sentence));
+        assert_eq!(part(&world, id, "error").as_deref(), details);
         let step = Target::key(format!("tile.c.chat.failed.{id}.step"));
         assert!(world.screen().find(step).is_none(), "{}", world.screen());
     }
@@ -888,8 +905,8 @@ fn a_run_that_failed_ends_on_a_card_whose_retry_continues_the_newest_and_a_stopp
 
 #[test]
 fn a_start_that_a_signed_out_agent_refused_shows_the_card_of_an_agent_that_did_not_start() {
-    let refused = json!({"_tag": "end", "id": "e2", "entry": 2, "outcome": "failed", "reason": "signed_out",
-        "notStarted": true, "harness": "codex", "message": "Authentication required"});
+    let refused = json!({"_tag": "end", "id": "e2", "entry": 2, "outcome": "failed", "notStarted": true, "harness": "codex",
+        "failure": failure("signed_out", "The agent is signed out.", "Authentication required")});
     let mut world = start(Daemon::scripted());
     let rows = json!([{"_tag": "user", "id": "u1", "entry": 1, "text": "Go on"}, refused]);
     emit(&mut world, 1, true, timeline(rows, idle()));
@@ -900,6 +917,7 @@ fn a_start_that_a_signed_out_agent_refused_shows_the_card_of_an_agent_that_did_n
     };
     assert_eq!(named("card"), "Codex did not start");
     assert_eq!(named("step"), "Start the Codex conversation, failed");
+    assert_eq!(named("says"), "The agent is signed out.");
     assert_eq!(named("error"), "Authentication required");
 }
 
@@ -908,8 +926,8 @@ fn failed_starts_stay_whole_until_a_start_works_and_then_fold_to_lines_that_open
     let said =
         |id: &str, entry: i64| json!({"_tag": "user", "id": id, "entry": entry, "text": "Go on"});
     let failed = |id: &str, entry: i64, why: &str| {
-        json!({"_tag": "end", "id": id, "entry": entry, "outcome": "failed", "reason": "unsent",
-        "notStarted": true, "harness": "codex", "message": why})
+        json!({"_tag": "end", "id": id, "entry": entry, "outcome": "failed", "notStarted": true, "harness": "codex",
+        "failure": failure("not_started", "The agent did not start.", why)})
     };
     let continued = json!({"_tag": "notice", "id": "n5", "entry": 5, "event": "continued", "text": "Ana continued"});
     let mut rows = vec![
@@ -1156,6 +1174,17 @@ pub(crate) fn talked() -> Value {
     json!({"event": "chat_result", "success": true})
 }
 
+/// A failure as the daemon sends it.
+pub(super) fn failure(kind: &str, text: &str, details: &str) -> Value {
+    json!({"kind": kind, "text": text, "details": details, "steps": ["retry", "details"]})
+}
+
+/// The answer of a chat that did not do what the app asked.
+pub(super) fn refused(why: &str) -> Value {
+    json!({"event": "chat_result", "success": false,
+           "failure": failure("unknown", "Something went wrong.", why)})
+}
+
 pub(super) fn change(world: &mut World, n: i64, ops: Value) {
     emit(world, n, false, json!([{"_tag": "change", "ops": ops}]));
 }
@@ -1265,10 +1294,9 @@ fn a_send_the_chat_refuses_puts_its_words_back_ahead_of_the_words_typed_meanwhil
     world.gesture(|app| app.type_text("second draft"));
     world.settle();
 
-    world.daemon.reply_to(
-        &request,
-        json!({"event": "chat_result", "success": false, "error": "studio is unreachable"}),
-    );
+    world
+        .daemon
+        .reply_to(&request, refused("studio is unreachable"));
     world.settle();
     assert_eq!(composed(&world), "first message\n\nsecond draft");
 }
@@ -1762,8 +1790,7 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
         })
     });
     daemon.on("chat_model", |_| {
-        json!({"event": "chat_result", "success": false,
-            "error": "a chat cannot switch to codex: not offered"})
+        refused("a chat cannot switch to codex: not offered")
     });
     let mut world = start_as(
         daemon,

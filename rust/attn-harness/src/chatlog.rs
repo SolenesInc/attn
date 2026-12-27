@@ -7,6 +7,7 @@
 mod backup;
 mod call_input;
 mod entry;
+mod failure;
 mod go_back;
 mod kernel;
 mod migrate;
@@ -18,6 +19,7 @@ mod writer;
 pub use backup::*;
 pub use call_input::CallInput;
 pub use entry::*;
+pub use failure::*;
 pub use go_back::{
     CannotGoBack, GoBack, Leaving, Place, Point, Ready, SessionMark, SessionRef, Turned,
 };

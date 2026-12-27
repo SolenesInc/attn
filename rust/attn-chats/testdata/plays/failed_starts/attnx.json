@@ -26,7 +26,7 @@
     ],
     "rows": [
       "new table=chat | id=chat | position=2 | desired.harness=attnx | desired.instructions_version=1 | desired.model=openai/gpt-6.1-terra | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1",
-      "new table=entry | chat=chat | seq=1 | id=end/start | kind=end | data.at=<time> | data.harness=attnx | data.message=chats are off: turn on chat_agents_enabled | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=2"
+      "new table=entry | chat=chat | seq=1 | id=end/start | kind=end | data.at=<time> | data.failure.details=chats are off: turn on chat_agents_enabled | data.failure.kind=not_started | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=2"
     ],
     "at": [
       2,
@@ -72,7 +72,7 @@
   },
   {
     "did": "{\"do\":\"rows\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":1,\"harness\":\"attnx\",\"id\":\"end/start\",\"message\":\"chats are off: turn on chat_agents_enabled\",\"notStarted\":true,\"outcome\":\"failed\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":1,\"failure\":{\"details\":\"chats are off: turn on chat_agents_enabled\",\"kind\":\"not_started\",\"model\":\"openai/gpt-6.1-terra\",\"steps\":[\"install\",\"retry\"],\"text\":\"The agent did not start.\"},\"harness\":\"attnx\",\"id\":\"end/start\",\"message\":\"chats are off: turn on chat_agents_enabled\",\"notStarted\":true,\"outcome\":\"failed\",\"reason\":\"not_started\"}]}",
     "at": [
       2,
       0
@@ -116,7 +116,7 @@
   },
   {
     "did": "{\"do\":\"rows\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":1,\"harness\":\"attnx\",\"id\":\"end/start\",\"message\":\"chats are off: turn on chat_agents_enabled\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"continued\",\"id\":\"continue/end/start\",\"text\":\"Ada continued\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":1,\"failure\":{\"details\":\"chats are off: turn on chat_agents_enabled\",\"kind\":\"not_started\",\"model\":\"openai/gpt-6.1-terra\",\"steps\":[\"install\",\"retry\"],\"text\":\"The agent did not start.\"},\"harness\":\"attnx\",\"id\":\"end/start\",\"message\":\"chats are off: turn on chat_agents_enabled\",\"notStarted\":true,\"outcome\":\"failed\",\"reason\":\"not_started\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"continued\",\"id\":\"continue/end/start\",\"text\":\"Ada continued\"}]}",
     "at": [
       7,
       252

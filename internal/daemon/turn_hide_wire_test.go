@@ -8,6 +8,7 @@ import (
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
 const (
@@ -122,7 +123,7 @@ func TestACallThatWaitsShowsInATurnTheBotHides(t *testing.T) {
 	}
 	mark := len(r.app.Log())
 	if result := approve(t, r.app, session, waiting.ID, "approve-1", "now", ""); !result.Success {
-		t.Fatalf("approve: %s", protocol.Deref(result.Error))
+		t.Fatalf("approve: %s", testworld.Refusal(result))
 	}
 	r.HeadlessTask().Answer("Cleared.")
 	turnEnded(r.app, session, mark)

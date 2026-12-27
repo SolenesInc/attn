@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
+use attn_harness::chatlog::Failure;
 use attn_harness::harness::{BackTo, Input, Outcome, STOP_HOLD, TurnStarts, TurnUse, Voice};
 use attn_harness::sessionstate::Reason;
 use attn_protocol::go_values::{STATE_PENDING_APPROVAL, STATE_WORKING};
@@ -328,6 +329,8 @@ pub enum InputError {
     HarnessStarting,
     /// The call to the machine that runs the session failed.
     CallFailed(String),
+    /// A chat did not take the input, with the words that its reason has here.
+    Refused(String, Failure),
     Other(String),
 }
 
@@ -340,6 +343,20 @@ impl InputError {
         match self {
             InputError::UserTyping(after) | InputError::SessionStopped(after) => *after,
             _ => None,
+        }
+    }
+
+    pub fn failure(&self) -> Option<&Failure> {
+        match self {
+            InputError::Refused(_, failure) => Some(failure),
+            _ => None,
+        }
+    }
+
+    fn of_chat(reason: String, failure: Option<Failure>) -> InputError {
+        match failure {
+            Some(failure) => InputError::Refused(reason, failure),
+            None => InputError::Other(reason),
         }
     }
 
@@ -392,7 +409,9 @@ impl fmt::Display for InputError {
                 "session input blocked while the initial prompt is pending"
             }
             InputError::HarnessStarting => "session input waits for the harness to start",
-            InputError::CallFailed(text) | InputError::Other(text) => text,
+            InputError::CallFailed(text)
+            | InputError::Refused(text, _)
+            | InputError::Other(text) => text,
         })?;
         match self {
             InputError::UserTyping(Some(after)) => {
@@ -684,11 +703,11 @@ impl Monitor {
             }
             Outcome::Rejected => Attempt {
                 harness_refused_turn_use: delivery.turn != TurnUse::Queue,
-                ..Attempt::failed(InputError::Other(custody.reason))
+                ..Attempt::failed(InputError::of_chat(custody.reason, custody.failure))
             },
             Outcome::Deferred => Attempt {
                 uncertain: custody.uncertain,
-                ..Attempt::deferred(InputError::Other(custody.reason))
+                ..Attempt::deferred(InputError::of_chat(custody.reason, custody.failure))
             },
             Outcome::Taken | Outcome::Held => {
                 let held = custody.outcome == Outcome::Held;

@@ -391,7 +391,7 @@ func TestARoutinesResultIsHandedOnceThroughARestartAndAStop(t *testing.T) {
 		r.awaitOutcome(rent.ID, "answered")
 		r.requireNotes()
 		if result := approve(t, r.app, string(r.bot.SessionID), waiting.ID, "approve-1", "now", ""); !result.Success {
-			t.Fatalf("approve: %s", protocol.Deref(result.Error))
+			t.Fatalf("approve: %s", testworld.Refusal(result))
 		}
 		r.HeadlessTask().Answer("Cleared.")
 		r.takesNote(report)

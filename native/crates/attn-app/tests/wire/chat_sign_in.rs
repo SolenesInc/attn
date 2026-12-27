@@ -592,7 +592,7 @@ fn a_run_the_provider_signed_out_reads_the_account_again_and_continue_opens_the_
         .daemon
         .on("chat_providers", |_| providers("signed_out"));
     let ended = json!({"_tag": "end", "id": "e5", "entry": 5, "outcome": "failed",
-                       "reason": "signed_out"});
+                       "failure": super::chat_tile::failure("signed_out", "The agent is signed out.", "Please run /login")});
     change(&mut world, 2, json!([["s", ["rows", 3], ended]]));
     let listed = sent(&world, "chat_providers");
     assert_eq!(listed.last().unwrap()["refresh"], true, "{listed:?}");

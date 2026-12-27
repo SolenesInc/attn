@@ -138,10 +138,9 @@ fn a_waiting_card_switches_its_chat_to_yolo() {
 #[test]
 fn a_refused_mode_says_why() {
     let daemon = Daemon::scripted();
-    daemon.on(
-        "chat_permission_mode",
-        |_| json!({"event": "chat_result", "success": false, "error": "OpenCode has no Auto"}),
-    );
+    daemon.on("chat_permission_mode", |_| {
+        super::chat_tile::refused("OpenCode has no Auto")
+    });
     let mut world = start_as(daemon, chat_session(None));
     emit(
         &mut world,

@@ -199,26 +199,29 @@ const (
 	NoReply Outcome = "no_reply"
 )
 
-// End is how a run ended. When its agent did not start, NotStarted holds and Message is the error alone.
+// End is how a run ended. One that failed or was cut short has its Failure.
 type End struct {
-	Outcome        Outcome    `json:"outcome"`
-	StopReason     string     `json:"stop_reason,omitempty"`
-	Message        string     `json:"message,omitempty"`
-	Reason         string     `json:"reason,omitempty"`
-	NotStarted     bool       `json:"not_started,omitempty"`
-	RateLimit      *RateLimit `json:"rate_limit,omitempty"`
-	Calls          []string   `json:"calls,omitempty"`
-	Usage          *Usage     `json:"usage,omitempty"`
-	Cost           *Cost      `json:"cost,omitempty"`
-	Context        *Context   `json:"context,omitempty"`
-	CacheExpiresAt int64      `json:"cache_expires_at,omitempty"`
-	Model          string     `json:"model,omitempty"`
-	Harness        string     `json:"harness,omitempty"`
-	At             int64      `json:"at"`
+	Outcome        Outcome  `json:"outcome"`
+	StopReason     string   `json:"stop_reason,omitempty"`
+	Failure        *Failure `json:"failure,omitempty"`
+	NotStarted     bool     `json:"not_started,omitempty"`
+	Calls          []string `json:"calls,omitempty"`
+	Usage          *Usage   `json:"usage,omitempty"`
+	Cost           *Cost    `json:"cost,omitempty"`
+	Context        *Context `json:"context,omitempty"`
+	CacheExpiresAt int64    `json:"cache_expires_at,omitempty"`
+	Model          string   `json:"model,omitempty"`
+	Harness        string   `json:"harness,omitempty"`
+	At             int64    `json:"at"`
 }
 
-type RateLimit struct {
-	Name     string `json:"name,omitempty"`
+// Failure is the record of why a run ended without success. Model is the id that the chat chose the model by. Limit and
+// ResetsAt name a usage limit.
+type Failure struct {
+	Kind     string `json:"kind"`
+	Details  string `json:"details,omitempty"`
+	Model    string `json:"model,omitempty"`
+	Limit    string `json:"limit,omitempty"`
 	ResetsAt int64  `json:"resets_at,omitempty"`
 }
 

@@ -3667,6 +3667,9 @@ type ChatEndRow struct {
 	// Entry corresponds to the JSON schema field "entry".
 	Entry int `json:"entry"`
 
+	// Failure corresponds to the JSON schema field "failure".
+	Failure *ChatFailure `json:"failure,omitempty,omitzero"`
+
 	// Harness corresponds to the JSON schema field "harness".
 	Harness *string `json:"harness,omitempty,omitzero"`
 
@@ -3691,6 +3694,58 @@ type ChatEndRow struct {
 	// Reason corresponds to the JSON schema field "reason".
 	Reason *string `json:"reason,omitempty,omitzero"`
 }
+
+type ChatFailure struct {
+	// Details corresponds to the JSON schema field "details".
+	Details *string `json:"details,omitempty,omitzero"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind ChatFailureKind `json:"kind"`
+
+	// Limit corresponds to the JSON schema field "limit".
+	Limit *string `json:"limit,omitempty,omitzero"`
+
+	// Model corresponds to the JSON schema field "model".
+	Model *string `json:"model,omitempty,omitzero"`
+
+	// ResetsAt corresponds to the JSON schema field "resets_at".
+	ResetsAt *int `json:"resets_at,omitempty,omitzero"`
+
+	// Steps corresponds to the JSON schema field "steps".
+	Steps []ChatFailureStep `json:"steps"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type ChatFailureKind string
+
+const ChatFailureKindAgentExited ChatFailureKind = "agent_exited"
+const ChatFailureKindAgentSilent ChatFailureKind = "agent_silent"
+const ChatFailureKindAttnFailed ChatFailureKind = "attn_failed"
+const ChatFailureKindContextFull ChatFailureKind = "context_full"
+const ChatFailureKindKeyRefused ChatFailureKind = "key_refused"
+const ChatFailureKindModelNotOffered ChatFailureKind = "model_not_offered"
+const ChatFailureKindNoCredit ChatFailureKind = "no_credit"
+const ChatFailureKindNotStarted ChatFailureKind = "not_started"
+const ChatFailureKindOverloaded ChatFailureKind = "overloaded"
+const ChatFailureKindRateLimited ChatFailureKind = "rate_limited"
+const ChatFailureKindSignedOut ChatFailureKind = "signed_out"
+const ChatFailureKindStorageFailed ChatFailureKind = "storage_failed"
+const ChatFailureKindUnknown ChatFailureKind = "unknown"
+
+type ChatFailureStep string
+
+const ChatFailureStepChooseModel ChatFailureStep = "choose_model"
+const ChatFailureStepCompact ChatFailureStep = "compact"
+const ChatFailureStepConnect ChatFailureStep = "connect"
+const ChatFailureStepDetails ChatFailureStep = "details"
+const ChatFailureStepInstall ChatFailureStep = "install"
+const ChatFailureStepRestart ChatFailureStep = "restart"
+const ChatFailureStepRetry ChatFailureStep = "retry"
+const ChatFailureStepSignIn ChatFailureStep = "sign_in"
+const ChatFailureStepSwitchModel ChatFailureStep = "switch_model"
+const ChatFailureStepWait ChatFailureStep = "wait"
 
 type ChatFrom struct {
 	// ID corresponds to the JSON schema field "id".
@@ -4179,11 +4234,11 @@ type ChatRemoveMessage struct {
 }
 
 type ChatResultMessage struct {
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+
+	// Failure corresponds to the JSON schema field "failure".
+	Failure *ChatFailure `json:"failure,omitempty,omitzero"`
 
 	// Files corresponds to the JSON schema field "files".
 	Files *ChatPointFiles `json:"files,omitempty,omitzero"`
@@ -19816,6 +19871,9 @@ type SessionPlaceResult struct {
 
 	// ErrorKind corresponds to the JSON schema field "error_kind".
 	ErrorKind *SessionPlaceErrorKind `json:"error_kind,omitempty,omitzero"`
+
+	// Failure corresponds to the JSON schema field "failure".
+	Failure *ChatFailure `json:"failure,omitempty,omitzero"`
 
 	// Held corresponds to the JSON schema field "held".
 	Held *bool `json:"held,omitempty,omitzero"`

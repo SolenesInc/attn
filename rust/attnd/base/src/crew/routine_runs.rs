@@ -1,6 +1,6 @@
 use attn_asks::automation::Zone;
 use attn_documents::bot;
-use attn_harness::chatlog::{End, Outcome};
+use attn_harness::chatlog::{End, Failure, FailureKind, Outcome};
 use attn_store::{AutomationDefinition, AutomationRun};
 
 use crate::crew::filled;
@@ -45,8 +45,9 @@ impl EndedRun {
     }
 
     fn limit_reset(&self, home: &Zone) -> Option<String> {
-        let limit = self.end.rate_limit.as_ref()?;
-        let name = filled(&limit.name).unwrap_or_else(|| "Usage limit".into());
+        let limited = |failure: &&Failure| failure.kind == FailureKind::RateLimited;
+        let limit = self.end.failure.as_ref().filter(limited)?;
+        let name = filled(&limit.limit).unwrap_or_else(|| "Usage limit".into());
         if limit.resets_at == 0 {
             return Some(format!("{name} reached"));
         }

@@ -65,8 +65,8 @@ func TestAnAttnxChatOnAnOutpostRunsWithTheHomesKeyWhichTheOutpostKeepsNowhere(t 
 	requireStdout(t, home.Attn("settings", "set", key, ""), key+" =")
 	testworld.AwaitSince(there, mark, protocol.EventHarnessModelsChanged, changed)
 	refused := testworld.Request(app, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "after-removal", SessionID: protocol.SessionID(session), Text: "do not send"}, protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == "after-removal" })
-	if refused.Success || !strings.Contains(protocol.Deref(refused.Error), key) || outpost.ACPReadCount(fakeagent.AttnxPrompt) != 2 {
-		t.Fatalf("after removal: %+v, %q", refused, protocol.Deref(refused.Error))
+	if refused.Success || !strings.Contains(testworld.Refusal(refused), key) || outpost.ACPReadCount(fakeagent.AttnxPrompt) != 2 {
+		t.Fatalf("after removal: %+v, %q", refused, testworld.Refusal(refused))
 	}
 	setKey(home, ofHome)
 	home.Stop()

@@ -8,7 +8,7 @@ use std::time::Duration;
 use attn_harness::harness::CHAT_RETRY_TIMER;
 use attn_ptyhost::harnesshost::journal_path;
 use rusqlite::Connection;
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::io::AsyncWriteExt;
 
 use super::attnx::{Attnx, offers};
@@ -81,9 +81,7 @@ impl Play<'_> {
     }
 
     fn db(&self) -> Connection {
-        let db = Connection::open(format!("{}/chatlog.db", self.stage.root)).unwrap();
-        db.busy_timeout(STUCK).unwrap();
-        db
+        self.stage.db()
     }
 
     async fn journal(&mut self) -> String {
@@ -108,13 +106,6 @@ impl Play<'_> {
         self.db()
             .query_row(count, [kind], |row| row.get(0))
             .unwrap()
-    }
-
-    fn last_end(&self) -> Value {
-        let newest =
-            "SELECT CAST(data AS TEXT) FROM entry WHERE kind = 'end' ORDER BY seq DESC LIMIT 1";
-        let end: String = self.db().query_row(newest, [], |row| row.get(0)).unwrap();
-        serde_json::from_str(&end).unwrap()
     }
 
     fn stored(&self) -> i64 {
@@ -156,10 +147,12 @@ impl Play<'_> {
             play.rows("end") == 1 && play.stage.ends == 0 && !play.stage.runs()
         })
         .await;
-        let end = self.last_end();
+        let end = self.stage.newest("end");
         assert_eq!(end["outcome"], "failed", "{end}");
-        let message = end["message"].as_str().unwrap();
-        assert!(message.contains(why), "{message:?} does not say {why:?}");
+        assert_eq!(end["failure"]["kind"], "attn_failed", "{end}");
+        assert_eq!(end["failure"]["model"], "openai/gpt-6.1-terra", "{end}");
+        let details = end["failure"]["details"].as_str().unwrap();
+        assert!(details.contains(why), "{details:?} does not say {why:?}");
         assert_eq!(
             self.stored(),
             1,

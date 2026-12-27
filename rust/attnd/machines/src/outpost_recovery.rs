@@ -33,7 +33,7 @@ pub fn register(f: &mut Features) {
             |ctx, incoming| async move {
                 let report = |_, _| async move {
                     serving.recovered().await?;
-                    Ok(serving.outpost_machine_report().await)
+                    Ok::<_, String>(serving.outpost_machine_report().await)
                 };
                 bridge::answer(&ctx, incoming, report).await
             },

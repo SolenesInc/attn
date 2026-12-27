@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, CallStatus, Change, Data, End, Entry, Input, InputChange, Notice, NoticeEvent, Outcome,
-    SessionRef,
+    Add, CallStatus, Change, Data, End, Entry, Failure, FailureKind, Input, InputChange, Notice,
+    NoticeEvent, SessionRef,
 };
 use attn_harness::harness::{BotTold, Voice};
 use attn_rt::{CancelCtx, gojson, golang, pausepoint};
@@ -298,7 +298,7 @@ impl Fx<'_> {
                 let line = format!("attnx refused a command: {}", message.why);
                 self.m.chat.logf(&line);
             }
-            "refused" => self.refuse(message.why).await,
+            "refused" => self.refuse(FailureKind::Unknown, message.why).await,
             "item" => self.item(&message.id, message.item).await,
             "text" => self.text(&message.id, message.at, &message.text).await,
             "answer" => self.answer_holds(message.answer, message.texts),
@@ -346,11 +346,11 @@ impl Fx<'_> {
         if speaks != PROTOCOL_VERSION {
             let reason =
                 format!("this attnx speaks protocol {speaks}, and attn speaks {PROTOCOL_VERSION}");
-            return self.refuse(reason).await;
+            return self.refuse(FailureKind::AttnFailed, reason).await;
         }
         let needs_conversations = self.config.needs_conversations(&self.st.head);
         if needs_conversations && message.conversation == 0 {
-            return self.refuse(TOO_OLD.into()).await;
+            return self.refuse(FailureKind::AttnFailed, TOO_OLD.into()).await;
         }
         self.s.opened = true;
         self.config.stop_on_open |= std::mem::take(&mut self.s.given_up);
@@ -499,11 +499,7 @@ impl Fx<'_> {
             approval::drop_all(self).await;
             if self.m.turn.open && self.st.switching() {
                 self.config.stop_on_open = true;
-                let end = End {
-                    outcome: Outcome::CUT_SHORT,
-                    calls: self.m.tail.unreturned(&self.s.session),
-                    ..End::default()
-                };
+                let end = End::cut_short("", self.m.tail.unreturned(&self.s.session));
                 self.end_run(format!("end/{}", self.st.agent.id), end);
             } else {
                 self.s.stopping = self.m.turn.open;
@@ -528,24 +524,25 @@ impl Fx<'_> {
             return;
         }
         if !self.s.opened && !exit.host_gone {
-            return self.refuse(reason).await;
+            return self.refuse(FailureKind::NotStarted, reason).await;
         }
         self.s.cut += 1;
         if self.s.cut > MAX_CUT {
-            return self.refuse(reason).await;
+            return self.refuse(FailureKind::AgentExited, reason).await;
         }
         self.st.restart(true).await;
     }
 
     /// Gives the person their words back, as this agent cannot run the chat.
-    async fn refuse(&mut self, reason: String) {
+    async fn refuse(&mut self, kind: FailureKind, reason: String) {
         if self.s.refused {
             return;
         }
         self.s.refused = true;
+        let failure = Failure::new(kind, &*reason);
         let refused = End {
             not_started: !self.s.opened,
-            ..not_started(self.m.attnx.def.id(), &reason)
+            ..not_started(self.m.attnx.def.id(), &self.st.head, failure.clone())
         };
         let message = refused.why();
         let line = format!("the agent cannot run this chat: {reason}");
@@ -553,11 +550,9 @@ impl Fx<'_> {
         approval::drop_all(self).await;
         if self.m.turn.open {
             let mut end = End {
-                outcome: Outcome::CUT_SHORT,
                 not_started: refused.not_started,
-                message: reason,
-                calls: self.m.tail.unreturned(&self.s.session),
-                ..End::default()
+                failure: Some(failure),
+                ..End::cut_short(reason, self.m.tail.unreturned(&self.s.session))
             };
             for sending in &self.s.sending {
                 if sending.mode == Mode::FollowUp && !sending.taken {
@@ -589,7 +584,7 @@ impl Fx<'_> {
 
     async fn lost(&mut self, message: Message) {
         if self.config.needs_conversations(&self.st.head) && message.conversation == 0 {
-            return self.refuse(TOO_OLD.into()).await;
+            return self.refuse(FailureKind::AttnFailed, TOO_OLD.into()).await;
         }
         pausepoint::at(points::ATTNX_SESSION_LOST).await;
         self.st.forget_agent_session();
@@ -605,7 +600,8 @@ impl Fx<'_> {
                 ..Notice::default()
             }),
         }));
-        self.refuse("attnx had no session to resume".into()).await;
+        let why = "attnx had no session to resume".into();
+        self.refuse(FailureKind::NotStarted, why).await;
     }
 
     pub(super) fn end_run(&mut self, id: String, mut end: End) {
@@ -637,7 +633,7 @@ impl Fx<'_> {
                 .snapshot(attnx.offered_models(ctx, false))
                 .await
             {
-                Err(why) => Some(why.to_string()),
+                Err(why) => Some(Failure::from_error(&why, FailureKind::NotStarted)),
                 Ok(snapshot) => snapshot.refusal(
                     &self.st.desired.model,
                     chat::millis_of(attnx.host.clock().wall()) / 1000,
@@ -646,7 +642,7 @@ impl Fx<'_> {
                 ),
             };
             if let Some(why) = reason {
-                let end = not_started(attnx.def.id(), &why);
+                let end = not_started(attnx.def.id(), &self.st.head, why);
                 self.give_back(&end);
                 return Ok(());
             }

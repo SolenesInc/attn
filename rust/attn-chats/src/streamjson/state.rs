@@ -43,6 +43,12 @@ pub(super) struct Saved {
     pub(super) tokens: Tokens,
     #[serde(skip_serializing_if = "is_default")]
     pub(super) limit: Option<Limit>,
+    /// The error that Claude Code names on the newest reply of the run.
+    #[serde(skip_serializing_if = "is_default")]
+    pub(super) reply_error: String,
+    /// The notice that says that Claude Code asks the model again, until the model replies.
+    #[serde(skip_serializing_if = "is_default")]
+    pub(super) retry: String,
     /// The newest message of the run that the session keeps, by its UUID.
     #[serde(skip_serializing_if = "is_default")]
     pub(super) newest: String,

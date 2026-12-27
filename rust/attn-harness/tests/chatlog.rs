@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use attn_harness::chatlog::{
     self, Add, Applied, Approval, ApprovalState, Assistant, Attn, Author, Batch, Call, CallInput,
-    Change, Chat, Data, Desired, End, FILE_NAME, Log, Notice, NoticeEvent, Outcome, Reasoning,
-    Removed, ToolKind, User, migrations, snapshot,
+    Change, Chat, Data, Desired, End, FILE_NAME, Failure, FailureKind, Log, Notice, NoticeEvent,
+    Outcome, Reasoning, Removed, ToolKind, User, migrations, snapshot,
 };
 use attn_harness::timeline::{Harnesses, Query, read_rows, source};
 use attn_protocol::{ChatFromKind, SessionPlacePicture};
@@ -215,6 +215,52 @@ async fn what_attn_handed_a_chat_before_its_own_entry_kind_reads_as_attns() {
             Some((ChatFromKind::from("attn".to_string()), "attn".into()))
         ]
     );
+}
+
+#[tokio::test]
+async fn the_ends_of_a_log_from_before_the_failure_record_read_with_a_kind() {
+    let (_folder, log) = log_before(
+        1798411668213407,
+        r#"INSERT INTO chat (id, position, agent_session, agent_config, journal_host, journal_offset, out_seq) VALUES ('c', 9, 's', '', '', 0, 0);
+        INSERT INTO entry (chat, seq, id, kind, data, changed) VALUES
+        ('c', 1, 'e/1', 'end', '{"outcome":"failed","message":"Please run /login","reason":"signed_out","at":1}', 1),
+        ('c', 2, 'e/2', 'end', '{"outcome":"failed","message":"You hit your limit","reason":"rate_limited","rate_limit":{"name":"5-hour limit","resets_at":1784600000},"at":2}', 2),
+        ('c', 3, 'e/3', 'end', '{"outcome":"failed","message":"no such model","reason":"not_offered","at":3}', 3),
+        ('c', 4, 'e/4', 'end', '{"outcome":"failed","message":"no key","reason":"key_refused","at":4}', 4),
+        ('c', 5, 'e/5', 'end', CAST('{"outcome":"failed","message":"exited with code 1","not_started":true,"stop_reason":"unsent","at":5}' AS BLOB), 5),
+        ('c', 6, 'e/6', 'end', '{"outcome":"cut_short","calls":["t/1"],"at":6}', 6),
+        ('c', 7, 'e/7', 'end', '{"outcome":"failed","message":"something broke","at":7}', 7),
+        ('c', 8, 'e/8', 'end', '{"outcome":"interrupted","at":8}', 8),
+        ('c', 9, 'e/9', 'end', '{"outcome":"answered","at":9}', 9);"#,
+    );
+    let limited = Failure {
+        limit: "5-hour limit".into(),
+        resets_at: 1784600000,
+        ..Failure::new(FailureKind::RateLimited, "You hit your limit")
+    };
+    let read = log.chat("c").page(0, 20).await.unwrap().entries;
+    let ends = read.iter().map(|entry| match &*entry.data {
+        Data::End(end) => end,
+        other => panic!("the log holds {other:?}"),
+    });
+    let failures: Vec<_> = ends.clone().map(|end| end.failure.clone()).collect();
+    let of = |kind, details: &str| Some(Failure::new(kind, details));
+    assert_eq!(
+        failures,
+        [
+            of(FailureKind::SignedOut, "Please run /login"),
+            Some(limited),
+            of(FailureKind::ModelNotOffered, "no such model"),
+            of(FailureKind::KeyRefused, "no key"),
+            of(FailureKind::NotStarted, "exited with code 1"),
+            of(FailureKind::AgentExited, ""),
+            of(FailureKind::Unknown, "something broke"),
+            None,
+            None,
+        ]
+    );
+    let kept: Vec<_> = ends.map(|end| (end.at, end.calls.len())).collect();
+    assert_eq!(kept[4..6], [(5, 0), (6, 1)]);
 }
 
 fn session(id: &str) -> Batch {

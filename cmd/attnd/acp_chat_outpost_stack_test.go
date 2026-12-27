@@ -59,7 +59,7 @@ func sendToChat(t *testing.T, app *testworld.Peer, session, request, text string
 	r := testworld.Request(app, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: text},
 		protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == request })
 	if !r.Success {
-		t.Fatalf("sending %q to the chat on the outpost: %s", text, protocol.Deref(r.Error))
+		t.Fatalf("sending %q to the chat on the outpost: %s", text, testworld.Refusal(r))
 	}
 }
 
@@ -271,7 +271,7 @@ func TestAChatOnAnOutpostSwitchesHarnessAndEveryRowOfItNamesTheNewOneAlsoAfterTh
 	picked := testworld.Request(app, protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-1", SessionID: protocol.SessionID(session), Harness: protocol.Ptr(string(fakeagent.Codex)), Model: "gpt-6.2-astra"},
 		protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == "model-1" })
 	if !picked.Success {
-		t.Fatalf("picking Codex's Astra in the chat on the outpost: %s", protocol.Deref(picked.Error))
+		t.Fatalf("picking Codex's Astra in the chat on the outpost: %s", testworld.Refusal(picked))
 	}
 	switched := testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.Agent == string(fakeagent.Codex) })
 	requireRowsName(t, pair, session, fakeagent.Codex, "after the switch")
@@ -390,7 +390,7 @@ func TestAnAlwaysAnsweredInAChatOnAnOutpostIsKeptAtTheHomeAndHoldsInEveryChatOfT
 		request := uuid.NewString()
 		if switched := testworld.Request(app, protocol.ChatPermissionModeMessage{Cmd: protocol.CmdChatPermissionMode, RequestID: request, SessionID: protocol.SessionID(session), Mode: protocol.ChatPermissionModeAcceptEdits},
 			protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == request }); !switched.Success {
-			t.Fatalf("switch chat %s to accept edits: %s", session, protocol.Deref(switched.Error))
+			t.Fatalf("switch chat %s to accept edits: %s", session, testworld.Refusal(switched))
 		}
 	}
 	outpostScreen, homeScreen := watchCourier(t, app, onOutpost, "outpost-screen", nil), watchCourier(t, app, atHome, "home-screen", nil)
@@ -441,7 +441,7 @@ func TestAnAlwaysAnsweredInAChatOnAnOutpostIsKeptAtTheHomeAndHoldsInEveryChatOfT
 		t.Fatalf("the card on the outpost offers commands %q with choices %v, want the push with a choice of patterns", push.Approval.Commands, push.Approval.Choices)
 	}
 	if r := approve(onOutpost, push, protocol.ChatApprovalChoiceAlways, "git push *"); !r.Success {
-		t.Fatalf("always on the outpost's card: %s", protocol.Deref(r.Error))
+		t.Fatalf("always on the outpost's card: %s", testworld.Refusal(r))
 	}
 	requireAllowedOnce(pair.Outpost, "after always")
 	kept := rulesAtHome()
@@ -468,7 +468,7 @@ func TestAnAlwaysAnsweredInAChatOnAnOutpostIsKeptAtTheHomeAndHoldsInEveryChatOfT
 	request := uuid.NewString()
 	if r := testworld.Request(app, protocol.ApprovalRuleRevokeMessage{Cmd: protocol.CmdApprovalRuleRevoke, RequestID: request, ID: kept[0].ID},
 		protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == request }); !r.Success {
-		t.Fatalf("revoke at the home: %s", protocol.Deref(r.Error))
+		t.Fatalf("revoke at the home: %s", testworld.Refusal(r))
 	}
 	<-rulesCopied
 	again := ask(outpostScreen, onOutpost, "git push origin again", func(r courierRow) bool { return true })

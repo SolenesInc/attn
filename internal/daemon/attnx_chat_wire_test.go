@@ -89,7 +89,7 @@ func TestAnAttnxWhoseWordsTheChatCannotKeepIsReplacedAndTheChatSaysSo(t *testing
 	w, app, session := attnxChat(t)
 	w.stack.FireTimers(harness.ChatRetryTimer)
 	rows := turnRows(t, app, session, sendToChat(t, app, session, "words-1", "repeat"))
-	if end := rows[len(rows)-1]; end.Outcome != "failed" || !strings.Contains(end.Message, "because the chat kept failing: ") {
+	if end := rows[len(rows)-1]; end.Outcome != "failed" || end.failed().Kind != protocol.ChatFailureKindAttnFailed || protocol.Deref(end.failed().Details) == "" {
 		t.Fatalf("the chat ends with %+v, want a run that failed because the chat could not go on", end)
 	}
 	if got := answerTo(t, app, session, "words-2", "and now?"); got != "you said: and now?" {
@@ -104,8 +104,8 @@ func TestAnAttnxWhoseWordsTheChatCannotKeepIsReplacedAndTheChatSaysSo(t *testing
 func requireAttnxRefusal(t *testing.T, app *testworld.Peer, session, request, why string) {
 	t.Helper()
 	reply := talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "do not send"})
-	if reply.Success || !strings.Contains(protocol.Deref(reply.Error), why) {
-		t.Fatalf("sending to a model which cannot answer: %+v (%q), want a refusal naming %q", reply, protocol.Deref(reply.Error), why)
+	if reply.Success || !strings.Contains(testworld.Refusal(reply), why) {
+		t.Fatalf("sending to a model which cannot answer: %+v (%q), want a refusal naming %q", reply, testworld.Refusal(reply), why)
 	}
 }
 
@@ -135,12 +135,14 @@ func TestAttnxReturnsQueuedWordsWhenTheKeyGoesAwayAndContinuesThemOnlyOnceItIsBa
 	setSetting(t, app, key, "")
 	release()
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "user" && r.Text == words })
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.NotStarted && strings.Contains(r.Message, key) })
+	screen.awaitRow(func(r chatRow) bool {
+		return r.Tag == "end" && r.NotStarted && strings.Contains(protocol.Deref(r.failed().Details), key)
+	})
 	screen.awaitState(statusIs(protocol.ChatStatusIdle))
 	resume := func(id string) protocol.ChatResultMessage {
 		return talkToChat(app, id, protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: id, SessionID: sent})
 	}
-	if result := resume("too-soon"); result.Success || !strings.Contains(protocol.Deref(result.Error), key) {
+	if result := resume("too-soon"); result.Success || !strings.Contains(testworld.Refusal(result), key) {
 		t.Fatalf("continue without a key: %+v", result)
 	}
 	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: sent}).Rows
@@ -232,7 +234,7 @@ func TestAnAttnxReattachedAfterADaemonRestartCannotRefuseTheNewKey(t *testing.T)
 	screen.awaitState(statusIs(protocol.ChatStatusWorking))
 	w.awaitJobsSettled()
 	refuse()
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.Reason == "key_refused" })
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.failed().Kind == protocol.ChatFailureKindKeyRefused })
 	screen.awaitState(statusIs(protocol.ChatStatusIdle))
 	if got := answerTo(t, app, session, "second", "again"); got != "you said: again" {
 		t.Fatalf("the old process refused the key and the chat answered %q", got)

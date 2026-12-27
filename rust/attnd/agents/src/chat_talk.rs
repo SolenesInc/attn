@@ -76,7 +76,7 @@ fn app<M: ToChat, F: Future<Output = ()> + Send + 'static>(
         Recovery::Served,
         Rules {
             refuses: Some(|d, client, m: &M, refusal| {
-                let refused = Err(refusal.reason().to_string());
+                let refused = Err(refusal.reason().into());
                 d.send_to_client(client, &chat_result(m.request(), refused));
             }),
             ..Rules::default()
@@ -201,7 +201,7 @@ impl Daemon {
     ) {
         let own = self.chat_profile_for(&from.profile, m.session()).await;
         let (done, answer) = match own {
-            Err(err) => (Err(err.to_string()), Answer::default()),
+            Err(err) => (Err(err.into()), Answer::default()),
             Ok(()) => {
                 let done = act.await;
                 if from.ctx.err().is_some() {
@@ -209,7 +209,7 @@ impl Daemon {
                 }
                 match done {
                     Ok(answer) => (Ok(Vec::new()), answer),
-                    Err(err) => (Err(err.to_string()), Answer::default()),
+                    Err(err) => (Err(err), Answer::default()),
                 }
             }
         };

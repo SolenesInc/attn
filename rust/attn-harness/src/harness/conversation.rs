@@ -6,6 +6,7 @@ use futures_util::future::{BoxFuture, ready};
 
 use super::{ID, Kind, LaunchConversation, LaunchRequest, Lifetime, SessionID, TerminalID};
 use crate::Error;
+use crate::chatlog::Failure;
 use crate::error::errors;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -131,6 +132,8 @@ pub struct Custody {
     pub outcome: Outcome,
     pub at: Option<SystemTime>,
     pub reason: String,
+    /// Why a chat did not take the input, beside the words of its reason.
+    pub failure: Option<Failure>,
     pub took_as: TurnUse,
     pub uncertain: bool,
 }

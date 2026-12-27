@@ -62,9 +62,9 @@ use attn_claude_sdk::approvaljudge;
 use attn_foundation::crashpoint;
 use attn_harness::chatlog::{
     self, Add, Answer, Approval, ApprovalChoice, ApprovalState, Author, BackgroundTask, Batch,
-    CARD_ENTRY, Change, CompactTrigger, Conflict, Data, End, Head, Input, InputChange, InputState,
-    Mark, Move, NotRunning, Notice, NoticeEvent, Outcome, Withdrawn, is_storage_failure,
-    sent_alone_end,
+    CARD_ENTRY, Change, CompactTrigger, Conflict, Data, End, Failure, FailureKind, Head, Input,
+    InputChange, InputState, Mark, Move, NotRunning, Notice, NoticeEvent, Outcome, Withdrawn,
+    is_storage_failure, sent_alone_end,
 };
 use attn_harness::harness::{
     self as api, CHAT_IDLE_TIMER, CHAT_RETRY_TIMER, CompactionResult, Host, LaunchRequest, Left,
@@ -85,6 +85,7 @@ use tokio::sync::{Mutex, Notify, oneshot};
 use crate::points;
 use beside::{Beside, GOT_MESSAGE, STOPPED};
 use idle::CompactTimer;
+use model::from_model;
 use resume::{last_run, open_compaction, run_open};
 use turn::handed;
 
@@ -269,14 +270,17 @@ pub fn first_interrupt(stored: &[Input]) -> Option<&Input> {
 }
 
 /// Ends the run of words that no agent read, because the harness's agent did not start.
-pub fn not_started(harness: &str, why: &str) -> End {
+pub fn not_started(harness: &str, head: &Head, failure: Failure) -> End {
+    let wanted = from_model(head).filter(|model| model.harness == harness);
+    let failure = Failure {
+        model: wanted.map_or_else(String::new, |model| model.id),
+        ..failure
+    };
     End {
-        outcome: Outcome::FAILED,
         stop_reason: STOP_UNSENT.into(),
         not_started: true,
-        message: why.into(),
         harness: harness.into(),
-        ..End::default()
+        ..End::failed(failure)
     }
 }
 
@@ -556,11 +560,6 @@ impl Chat {
                 return;
             }
         }
-    }
-
-    fn gave_up(&self, why: &str) -> String {
-        let name = &self.h.def().harness.display_name;
-        format!("attn stopped {name} because the chat kept failing: {why}")
     }
 
     /// Forgets what the chat was to do once this agent has ended. What is asked of it from now on counts again.
@@ -1338,7 +1337,8 @@ impl Chat {
             if ctx.err().is_some() {
                 return started;
             }
-            let shown = self.show_not_started(&reason.to_string()).await;
+            let failure = Failure::from_error(reason, FailureKind::NotStarted);
+            let shown = self.show_not_started(failure).await;
             if let Err(err) = shown {
                 self.logf(&format!("show that its agent could not start: {err}"));
             }
@@ -1346,14 +1346,15 @@ impl Chat {
         started
     }
 
-    async fn show_not_started(self: &Arc<Self>, reason: &str) -> Result<(), Error> {
+    async fn show_not_started(self: &Arc<Self>, failure: Failure) -> Result<(), Error> {
         let stored = self.log.stored().await?;
         let open = run_open(&self.log).await?;
         let compaction = open_compaction(&self.log).await?;
         if !open && compaction.is_none() && stored.is_empty() {
             return Ok(());
         }
-        let end = not_started(self.h.id(), reason);
+        let head = self.log.head().await?;
+        let end = not_started(self.h.id(), &head, failure);
         let message = end.why();
         let compacted = input_of(compaction.as_ref()).to_string();
         let mut entries = Vec::new();
@@ -1361,7 +1362,6 @@ impl Chat {
             entries.push(compaction.failed(&message));
         }
         if open || !compacted.is_empty() {
-            let head = self.log.head().await?;
             let mut cut = End {
                 harness: end.harness.clone(),
                 at: self.now(),
@@ -1369,7 +1369,7 @@ impl Chat {
             };
             if open {
                 (cut.outcome, cut.not_started) = (Outcome::CUT_SHORT, true);
-                cut.message = end.message.clone();
+                cut.failure.clone_from(&end.failure);
             } else {
                 cut.outcome = Outcome::ANSWERED;
             }
@@ -1407,12 +1407,13 @@ impl Chat {
         &self,
         ctx: &CancelCtx,
         id: &str,
-        reason: &str,
+        reason: &Error,
     ) -> Result<(), Error> {
         self.logf(&format!("start its agent: {reason}"));
+        let failure = Failure::from_error(reason, FailureKind::NotStarted);
         let end = End {
             at: self.now(),
-            ..not_started(self.h.id(), reason)
+            ..not_started(self.h.id(), &self.log.head().await?, failure)
         };
         let (shown, id, data) = (self.log.entry(id).await?, id.to_string(), Data::End(end));
         let entry = match shown {
@@ -1436,9 +1437,7 @@ impl Chat {
         notice: Change,
     ) -> Result<(), Error> {
         if let Err(reason) = self.start(ctx).await {
-            let shown = self
-                .show_start_failed(ctx, failed, &reason.to_string())
-                .await;
+            let shown = self.show_start_failed(ctx, failed, &reason).await;
             return match shown {
                 Ok(()) => Err(reason),
                 Err(err) => Err(format!("{reason}\n{err}").into()),

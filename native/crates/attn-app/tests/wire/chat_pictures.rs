@@ -525,10 +525,9 @@ fn a_picture_comes_back_to_the_composer_when_its_message_is_refused_or_a_stop_ta
     world.settle();
     press(&mut world, Key::Enter);
     let request = world.daemon.sent_of("chat_send").remove(0);
-    world.daemon.reply_to(
-        &request,
-        json!({"event": "chat_result", "success": false, "error": "studio is unreachable"}),
-    );
+    world
+        .daemon
+        .reply_to(&request, super::chat_tile::refused("studio is unreachable"));
     world.settle();
     assert_eq!(
         (composed(&world).as_str(), attached(&world)),

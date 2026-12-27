@@ -235,7 +235,7 @@ impl EndedRun {
 
     fn failure(&self, home: &Zone) -> RunFailure {
         match self.never_began {
-            true => RunFailure::NotStarted(self.end.message.clone()),
+            true => RunFailure::NotStarted(self.end.said().into()),
             false => RunFailure::CouldNotFinish(self.line(home)),
         }
     }

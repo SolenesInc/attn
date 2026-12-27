@@ -83,7 +83,7 @@ func TestAnAttnxChatWhoseChatGPTSignInEndedSaysSoAndGoesOnAfterTheNextSignIn(t *
 	w.awaitJobsSettled()
 	w.EndAttnxSignIn()
 	rows := turnRows(t, app, session, sendToChat(t, app, session, "words-2", "still there?"))
-	if end := rows[len(rows)-1]; end.Tag != "end" || end.Reason != "signed_out" {
+	if end := rows[len(rows)-1]; end.Tag != "end" || end.failed().Kind != protocol.ChatFailureKindSignedOut {
 		t.Fatalf("once OpenAI ended the sign-in the chat's rows are %+v, want its run ended signed out and not answered on the key", rows)
 	}
 	if ended := testworld.ChatProvider(app, "", string(fakeagent.Attnx)); ended.Status != protocol.ChatProviderStatusSignedOut || protocol.Deref(ended.Message) == "" || !protocol.Deref(ended.CanSignOut) {

@@ -217,6 +217,13 @@ chat                    a session that attn shows as a timeline instead of a
 ├─ chat log (1)         attn's own record of the chat, in SQLite, in commit
 │                       order: its entries, the messages for the agent, and
 │                       what attn still has to send them
+├─ chat task (0..n)     one piece of attn's own work on a chat, stored in the
+│                       chat log with its last step; like a durable job
+├─ chat request (0..n)  a command a client sends about a chat, stored with its
+│                       id and outcome
+├─ chat failure (0..n)  the record of why an agent run or a chat task ended
+│                       without success: kind, sentence, raw details, next
+│                       steps
 └─ timeline (1)         the rows that show a chat to the user, made from the
    │                    chat log; like a rendered transcript
    └─ timeline row (0..n)  one item in a timeline, such as a message, a tool

@@ -430,7 +430,7 @@ func TestAnAttnxLimitFollowsOnlyGoUntilTheResetUnlessTheUserSendsAnyway(t *testi
 	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
 	reset := w.now().Add(time.Hour)
 	rows := turnRows(t, app, session, sendToChat(t, app, session, "one", fmt.Sprintf("limit %d", reset.UnixMilli())))
-	if end := rows[len(rows)-1]; end.Reason != "rate_limited" {
+	if end := rows[len(rows)-1]; end.failed().Kind != protocol.ChatFailureKindRateLimited {
 		t.Fatalf("end: %+v", end)
 	}
 	requireAttnxRefusal(t, app, session, "two", "OpenCode Go is at its limit.")
@@ -459,7 +459,7 @@ func TestAnAttnxLimitFollowsOnlyGoUntilTheResetUnlessTheUserSendsAnyway(t *testi
 	w.clock.Advance(time.Hour)
 	runsOn("six", goModel)
 	rows = turnRows(t, app, session, sendToChat(t, app, session, "seven", "notOffered"))
-	if end := rows[len(rows)-1]; end.Reason != "not_offered" {
+	if end := rows[len(rows)-1]; end.failed().Kind != protocol.ChatFailureKindModelNotOffered {
 		t.Fatalf("end: %+v", end)
 	}
 	requireAttnxRefusal(t, app, session, "eight", "no longer offered")

@@ -81,7 +81,7 @@ func TestAChatOfAnAgentThatSpeaksACPGoesBackInTheAgentsOwnMemory(t *testing.T) {
 			went = wentBack(t, g.rows())
 			if !returns {
 				bring := protocol.ChatBringBackMessage{Cmd: protocol.CmdChatBringBack, RequestID: "bring-1", SessionID: g.session, GoBack: int(went.Entry)}
-				if r := talkToChat(g.app, "bring-1", bring); r.Success || protocol.Deref(r.Error) != "those turns cannot be brought back" {
+				if r := talkToChat(g.app, "bring-1", bring); r.Success || testworld.Refusal(r) != "those turns cannot be brought back" {
 					t.Fatalf("bringing Codex's turns back answered %+v, want a refusal", r)
 				}
 				return

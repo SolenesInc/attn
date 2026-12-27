@@ -23,7 +23,7 @@ func TestGoingBackInAChatIsRefusedByItsSettingsNameWhileThatIsOff(t *testing.T) 
 		"bring-1": protocol.ChatBringBackMessage{Cmd: protocol.CmdChatBringBack, RequestID: "bring-1", SessionID: session, GoBack: 1},
 		"files-1": protocol.ChatPointFilesMessage{Cmd: protocol.CmdChatPointFiles, RequestID: "files-1", SessionID: session, BackTo: 1},
 	} {
-		if r := talkToChat(app, request, message); r.Success || !strings.Contains(protocol.Deref(r.Error), "chat_go_back_enabled") {
+		if r := talkToChat(app, request, message); r.Success || !strings.Contains(testworld.Refusal(r), "chat_go_back_enabled") {
 			t.Errorf("%s with the setting off answered %+v, want a refusal that names chat_go_back_enabled", request, r)
 		}
 	}
@@ -204,7 +204,7 @@ func TestAClaudeChatGoesBackToAMessageAndKeepsTheTurnsThatLeftToReadAndToBringBa
 	if slices.ContainsFunc(aside, func(r chatRow) bool { return r.Back != nil }) {
 		t.Fatalf("a turn that left offers going back to it: %+v", aside)
 	}
-	if r := g.send(protocol.ChatSendMessage{Text: "again", BackTo: protocol.Ptr(int(left))}); r.Success || protocol.Deref(r.Error) != "that message is not in the chat any more" {
+	if r := g.send(protocol.ChatSendMessage{Text: "again", BackTo: protocol.Ptr(int(left))}); r.Success || testworld.Refusal(r) != "that message is not in the chat any more" {
 		t.Fatalf("going back to a message that left answered %+v, want it refused as gone", r)
 	}
 
@@ -386,7 +386,7 @@ func TestAChatRefusesToGoBackToAMessageThatJoinedARun(t *testing.T) {
 		t.Fatalf("the message that joined a run offers %+v, want no going back to it", joined.Back)
 	}
 	before := backTexts(g.rows())
-	if r := g.send(protocol.ChatSendMessage{Text: "another way", BackTo: protocol.Ptr(int(joined.Entry))}); r.Success || protocol.Deref(r.Error) != "the chat cannot go back to that message" {
+	if r := g.send(protocol.ChatSendMessage{Text: "another way", BackTo: protocol.Ptr(int(joined.Entry))}); r.Success || testworld.Refusal(r) != "the chat cannot go back to that message" {
 		t.Fatalf("going back to it answered %+v, want a refusal", r)
 	}
 	requireRows(t, "after the refusal", g.rows(), before)

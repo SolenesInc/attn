@@ -20,7 +20,7 @@ mod approval;
 mod cards;
 mod composer_md;
 mod drafts;
-mod failed_run;
+pub(crate) mod failed_run;
 mod files;
 mod go_back;
 mod minimap;

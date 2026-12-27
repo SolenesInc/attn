@@ -21,7 +21,7 @@ func talkToChat(app *testworld.Peer, request string, msg any) protocol.ChatResul
 func requireTalked(t *testing.T, what string, r protocol.ChatResultMessage) {
 	t.Helper()
 	if !r.Success {
-		t.Fatalf("%s: %s", what, protocol.Deref(r.Error))
+		t.Fatalf("%s: %s", what, testworld.Refusal(r))
 	}
 }
 
@@ -125,7 +125,7 @@ func TestStopEndsTheChatsRunAndItsRowNamesTheStopWithTheWordsThatWaitedAndContin
 			fake.continued(t, w, session)
 			testworld.AwaitSessionSince(app, continuing, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 
-			if r := talkToChat(app, "continue-2", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-2", SessionID: sent}); r.Success || protocol.Deref(r.Error) == "" {
+			if r := talkToChat(app, "continue-2", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-2", SessionID: sent}); r.Success || testworld.Refusal(r) == "" {
 				t.Fatalf("continuing a chat that was just continued answered %+v, want a refusal", r)
 			}
 		})

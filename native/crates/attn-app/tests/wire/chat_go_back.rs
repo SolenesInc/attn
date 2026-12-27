@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 use super::chat_pictures::{attached, composed, paste, png, taken};
 use super::chat_tile::{
-    COURIER, SESSION, chat_session, draft_saves, emit, focused, idle, press, press_chord, says,
-    shown, start_as, talked, timeline,
+    COURIER, SESSION, chat_session, draft_saves, emit, focused, idle, press, press_chord, refused,
+    says, shown, start_as, talked, timeline,
 };
 
 const COMPOSER: &str = "tile.c.chat.composer";
@@ -87,10 +87,6 @@ fn types(world: &mut World, text: &str) {
 
 fn has(world: &World, key: &str) -> bool {
     world.screen().find(Target::key(key.to_owned())).is_some()
-}
-
-fn refused(why: &str) -> Value {
-    json!({"event": "chat_result", "success": false, "error": why})
 }
 
 #[test]
@@ -265,10 +261,6 @@ fn wrote(note: &str) -> Value {
     json!({"event": "chat_result", "success": true, "note": note})
 }
 
-fn could_not_write(why: &str) -> Value {
-    json!({"event": "chat_result", "success": false, "error": why})
-}
-
 fn summary_said(world: &World) -> Option<String> {
     (world.screen().find(Target::key(WORDS))).map(|node| node.value.clone().unwrap_or_default())
 }
@@ -426,7 +418,7 @@ fn a_summary_that_fails_is_removed_or_is_not_offered_leaves_going_back_as_it_was
     let daemon = Daemon::scripted();
     daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
     let answers = vec![
-        Answer::Reply(could_not_write("Claude Code did not answer")),
+        Answer::Reply(refused("Claude Code did not answer")),
         Answer::Hold,
     ];
     let mut world = summarizes(daemon, answers);

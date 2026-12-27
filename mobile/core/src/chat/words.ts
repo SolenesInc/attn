@@ -170,10 +170,14 @@ const endedAs = ({ outcome, notStarted, harness = '' }: ChatEndRow, now: Agent):
     : 'The run failed'
 }
 
+/** Why a run ended without an answer: its limit, or else the sentence of its failure. */
+const endedFor = ({ failure, message }: ChatEndRow, reset: string | undefined): string | undefined =>
+  failure === undefined
+    ? [message, reset].filter(Boolean).join(' · ')
+    : (reset ?? (failure.kind === 'not_started' ? undefined : failure.text))
+
 export const endedWithout = (end: ChatEndRow, agent: Agent, now: number): string =>
-  [[endedAs(end, agent), end.message].filter(Boolean).join(': '), limitReset(end, now)]
-    .filter(Boolean)
-    .join(' · ')
+  [endedAs(end, agent), endedFor(end, limitReset(end, now))].filter(Boolean).join(': ')
 
 /** The words of a message, split where they name one of its `count` pictures outside code, as `[Picture 2]`. */
 export const pictureNames = (

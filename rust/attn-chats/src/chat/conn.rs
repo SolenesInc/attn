@@ -6,8 +6,8 @@ use attn_foundation::crashpoint;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     self, Add, Applied, Approval, ApprovalState, Author, BackgroundTask, Batch, Change, Data,
-    Desired, End, Head, Hold, Input, InputChange, InputState, MAX_BATCH_LINES, Mark, Outcome,
-    Place, SessionRef, SettleModel, Wait,
+    Desired, End, Failure, FailureKind, Head, Hold, Input, InputChange, InputState,
+    MAX_BATCH_LINES, Mark, Outcome, Place, SessionRef, SettleModel, Wait,
 };
 use attn_harness::harness::{self, CHAT_WAKE_TIMER, CompactionResult, ModelCall, TurnUse};
 use attn_ptyhost::harnesshost::{self, Host, Watch, journal_path, read_exit};
@@ -513,7 +513,17 @@ impl Conn {
         }
         self.end_agent(ctx).await?;
         let mut step = self.next_step().await?;
-        let message = self.chat.gave_up(why);
+        let end = End {
+            calls: running_calls(&self.chat.log).await?,
+            model: step.applied.model.clone(),
+            harness: self.chat.h.id().clone(),
+            at: step.now(),
+            ..End::failed(Failure {
+                model: step.applied.model.clone(),
+                ..Failure::new(FailureKind::AttnFailed, why)
+            })
+        };
+        let message = end.why();
         let compaction = open_compaction(&self.chat.log).await?;
         if let Some(compaction) = &compaction {
             step.change(compaction.failed(&message));
@@ -524,15 +534,7 @@ impl Conn {
         }
         step.change(Change::Add(Add {
             id: format!("end/{}/given-up/{}", self.agent.id, step.head.position),
-            data: Data::End(End {
-                outcome: Outcome::FAILED,
-                message,
-                calls: running_calls(&self.chat.log).await?,
-                model: step.applied.model.clone(),
-                harness: self.chat.h.id().clone(),
-                at: step.now(),
-                ..End::default()
-            }),
+            data: Data::End(end),
         }));
         step.set_state(Vec::new());
         step.set_background(Vec::new());

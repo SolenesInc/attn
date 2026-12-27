@@ -889,7 +889,8 @@ fn a_message_whose_agent_did_not_start_shows_why_on_a_card_and_goes_out_again_al
     let said = json!({"_tag": "user", "id": "u1", "entry": 1, "author": {"id": "ana", "name": "Ana"},
         "text": "Which receipts came in?"});
     let failed = json!({"_tag": "end", "id": "end/u1", "entry": 2, "outcome": "failed", "at": 1794475860000_i64,
-        "notStarted": true, "harness": "codex", "message": "open /home/ana/agent-key: permission denied"});
+        "notStarted": true, "harness": "codex",
+        "failure": super::chat_tile::failure("not_started", "The agent did not start.", "open /home/ana/agent-key: permission denied")});
     let made = change(3, "made", 1, "Made the routine Morning check-in");
     let mut world = start(&home, json!([said, failed, made]));
     world.settle_until("the card draws", |world| !offers(world, 3).is_empty());
@@ -983,7 +984,8 @@ fn a_routines_chat_whose_agent_did_not_start_names_the_bot() {
     click(&mut world, "run.r2.open");
     shows_the_run_beside_the_bot_chat(&mut world);
     let failed = json!({"_tag": "end", "id": "end/p1", "entry": 1, "outcome": "failed", "at": 1794475860000_i64,
-        "notStarted": true, "harness": "codex", "message": "permission denied"});
+        "notStarted": true, "harness": "codex",
+        "failure": super::chat_tile::failure("not_started", "The agent did not start.", "permission denied")});
     world.daemon.deliver(
         "wire-client/s-routine-1",
         1,

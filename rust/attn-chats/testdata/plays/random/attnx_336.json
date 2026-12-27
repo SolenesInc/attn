@@ -98,7 +98,7 @@
     "rows": [
       "chat chat: position=9 | journal_offset=433 | journal_state.refused=true | journal_ended=<host>/<agent1>",
       "new table=entry | chat=chat | seq=1 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=go on | changed=9",
-      "new table=entry | chat=chat | seq=2 | id=end/input-1 | kind=end | data.at=<time> | data.harness=attnx | data.message=attnx ended with 137 | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=9",
+      "new table=entry | chat=chat | seq=2 | id=end/input-1 | kind=end | data.at=<time> | data.failure.details=attnx ended with 137 | data.failure.kind=not_started | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=9",
       "new table=entry | chat=chat | seq=3 | id=n/unsent/c/input-2 | kind=notice | data.at=<time> | data.compaction.message=attn could not start the agent: attnx ended with 137 | data.compaction.trigger=request | data.event=compaction_failed | data.text= | changed=9",
       "input chat input-1: state=unsent",
       "input chat input-2: state=unsent"
@@ -226,7 +226,7 @@
     ],
     "rows": [
       "chat chat: position=22 | journal_offset=2576 | agent_config.after=4 | journal_state.ended=4 | journal_ended=<host>/<agent2>",
-      "new table=entry | chat=chat | seq=6 | id=end/<agent2>/4 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=3370 | data.harness=attnx | data.message=It ended as signedOut. | data.model=gpt-6.1-terra | data.outcome=failed | data.reason=signed_out | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=3000 | data.usage.output=50 | changed=21",
+      "new table=entry | chat=chat | seq=6 | id=end/<agent2>/4 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=3370 | data.failure.details=It ended as signedOut. | data.failure.kind=signed_out | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=failed | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=3000 | data.usage.output=50 | changed=21",
       "new table=entry | chat=chat | seq=7 | id=n/unsent/c/input-4 | kind=notice | data.at=<time> | data.compaction.message=attn could not start the agent: OpenAI refused the key. Replace it in Settings → Chat. | data.compaction.trigger=request | data.event=compaction_failed | data.text= | changed=21",
       "input chat input-4: state=unsent"
     ],

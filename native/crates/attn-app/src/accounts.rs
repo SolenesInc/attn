@@ -558,8 +558,8 @@ fn signed_out_row(state: &State, session: &str) -> Option<String> {
     let row = state.facts.chats.get(session)?.rows().next_back()?;
     let value = row.value();
     (row.kind() == Some(attn_client::RowKind::End)
-        && value.get("reason").and_then(|r| r.as_str()) == Some("signed_out"))
-    .then(|| row.id().to_owned())
+        && crate::chat::failed_run::failure(value, "kind") == "signed_out")
+        .then(|| row.id().to_owned())
 }
 
 pub(crate) fn answers_without_its_sign_in(account: &ChatProvider) -> bool {

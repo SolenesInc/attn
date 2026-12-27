@@ -1,5 +1,6 @@
 pub mod agent_close;
 pub mod agent_close_compact;
+pub mod chat_failure;
 pub mod commands_session;
 pub mod conversation_keep;
 pub mod conversation_ledger;

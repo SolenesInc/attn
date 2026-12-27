@@ -1163,6 +1163,7 @@ impl Conversation for ReplayedConversation {
                 outcome,
                 at,
                 reason: text(&answer[0]["Reason"]),
+                failure: None,
                 took_as: turn_use(&answer[0]["TookAs"]),
                 uncertain: yes(&answer[0]["Uncertain"]),
             }

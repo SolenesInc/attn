@@ -245,7 +245,7 @@ func TestARunAttnStartedShowsFromItsFirstWordAndACallThatWaitsShowsAtOnce(t *tes
 				t.Fatalf("with a call that waits and no word said the chat shows %q, want the call alone", cardTexts(screen.rows))
 			}
 			if r := approve(t, app, session, waiting.ID, "approve-1", "now", ""); !r.Success {
-				t.Fatalf("approve: %s", protocol.Deref(r.Error))
+				t.Fatalf("approve: %s", testworld.Refusal(r))
 			}
 			if !fake.heard(t, w).allowed {
 				t.Fatal("the agent did not hear the approval")

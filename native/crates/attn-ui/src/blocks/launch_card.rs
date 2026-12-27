@@ -19,6 +19,7 @@ pub struct LaunchCard {
     key: String,
     title: Said,
     place: Option<String>,
+    says: Option<String>,
     steps: Option<Checklist>,
     error: Option<(String, String)>,
     actions: Vec<El>,
@@ -33,6 +34,7 @@ impl LaunchCard {
             key: key.into(),
             title: title.into(),
             place: None,
+            says: None,
             steps: None,
             error: None,
             actions: Vec::new(),
@@ -44,6 +46,12 @@ impl LaunchCard {
     /// Where it starts, such as a folder, read exactly as given.
     pub fn place(mut self, place: impl Into<String>) -> Self {
         self.place = Some(place.into());
+        self
+    }
+
+    /// What went wrong, as one sentence under the title, keyed `{key}.says`.
+    pub fn says(mut self, sentence: impl Into<String>) -> Self {
+        self.says = Some(sentence.into());
         self
     }
 
@@ -87,7 +95,12 @@ impl LaunchCard {
             .children(
                 self.place
                     .map(|place| words(place, Type::Small, t.text_tertiary).wrap_anywhere()),
-            );
+            )
+            .children(self.says.map(|sentence| {
+                words(sentence, Type::Body, t.text_secondary)
+                    .key(format!("{}.says", self.key))
+                    .wrap()
+            }));
         let steps = self
             .steps
             .map(|steps| door::ruled_above(steps.build(t).el, Space::S16, t.border_subtle));

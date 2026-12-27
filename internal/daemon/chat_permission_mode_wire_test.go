@@ -189,7 +189,7 @@ func TestACallASubagentAsksAboutAfterTheTurnWaitsOnACard(t *testing.T) {
 	call := screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" && r.Approval != nil && r.Approval.State == "waiting" })
 	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
 	if r := approve(t, app, session, call.ID, "allow-1", "now", ""); !r.Success {
-		t.Fatalf("allowing the subagent's call: %s", protocol.Deref(r.Error))
+		t.Fatalf("allowing the subagent's call: %s", testworld.Refusal(r))
 	}
 	if got := opencode.heard(t, w); !got.allowed {
 		t.Fatalf("the subagent heard %+v, want its call allowed", got)
@@ -210,7 +210,7 @@ func TestAChatRefusesAModeItsHarnessDoesNotHave(t *testing.T) {
 			app := w.App()
 			session := acpChat(t, w, app, c.harness, "")
 			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-			if r := askForPermissionMode(app, session, c.asked); r.Success || !strings.Contains(protocol.Deref(r.Error), c.says) {
+			if r := askForPermissionMode(app, session, c.asked); r.Success || !strings.Contains(testworld.Refusal(r), c.says) {
 				t.Fatalf("a switch to %s was answered %+v, want it refused with %q", c.asked, r, c.says)
 			}
 		})

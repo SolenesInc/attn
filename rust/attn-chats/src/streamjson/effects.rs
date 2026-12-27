@@ -9,8 +9,8 @@ use attn_claude_sdk::claudesdk::{
     RunEnded, RunOpened, Task, Write, Yield, to_raw,
 };
 use attn_harness::chatlog::{
-    self, Add, Approval, Call, Change, CompactTrigger, Data, End, Input, InputChange, Notice,
-    NoticeEvent, Outcome, ToolKind,
+    self, Add, Approval, Call, Change, CompactTrigger, Data, End, Failure, FailureKind, Input,
+    InputChange, Notice, NoticeEvent, Outcome, ToolKind,
 };
 use attn_harness::harness::BotTold;
 use attn_harness::{Error, RawJson};
@@ -339,18 +339,13 @@ impl<'a> Fx<'a> {
                 let unread = InputChange::MarkUnsent(self.s.sent_input.clone());
                 self.st.input(unread);
             }
+            let why = "Claude Code ended before it read these words";
             return End {
-                outcome: Outcome::FAILED,
                 stop_reason: STOP_UNSENT.into(),
-                message: "Claude Code ended before it read these words".into(),
-                ..End::default()
+                ..End::failed(Failure::new(FailureKind::AgentExited, why))
             };
         }
-        End {
-            outcome: Outcome::CUT_SHORT,
-            calls: self.m.tail.unreturned(&self.m.agent),
-            ..End::default()
-        }
+        End::cut_short("", self.m.tail.unreturned(&self.m.agent))
     }
 
     /// Remembers the newest message that the session keeps in its own line, which no subagent's message is.
@@ -384,6 +379,7 @@ impl<'a> Fx<'a> {
         }
         if let Some(reply) = message.assistant() {
             self.limited_reply(&reply);
+            self.model_replied(&reply);
             return self.assistant(&reply).await;
         }
         if let Some(user) = message.user() {
@@ -638,7 +634,8 @@ impl<'a> Fx<'a> {
         let line = format!("the agent cannot run this chat: {why}");
         self.m.chat.logf(&line);
         self.refused = true;
-        let end = not_started(self.m.chat.harness().id(), why);
+        let failure = Failure::new(FailureKind::NotStarted, why);
+        let end = not_started(self.m.chat.harness().id(), &self.st.head, failure);
         self.give_back(&end);
         self.st.refuse_start(end.why());
         if self.exit.is_none() && !self.st.ending().await {
@@ -675,6 +672,8 @@ impl<'a> Fx<'a> {
         (self.s.sent, self.s.replied, self.s.interrupted) = (0, false, false);
         self.s.sent_input.clear();
         (self.s.tokens, self.s.limit) = (Tokens::default(), None);
+        self.s.reply_error.clear();
+        self.s.retry.clear();
         ClosedRun {
             compact: std::mem::take(&mut self.s.compact),
             compact_input: std::mem::take(&mut self.s.compact_input),
@@ -700,10 +699,11 @@ impl<'a> Fx<'a> {
                 end
             }
             (by, None) => End {
-                outcome: Outcome::FAILED,
                 stop_reason: run_end_name(*by).into(),
-                message: "Claude Code ended the run without a result".into(),
-                ..End::default()
+                ..End::failed(Failure::new(
+                    FailureKind::Unknown,
+                    "Claude Code ended the run without a result",
+                ))
             },
         };
         let run = self.close_run();
@@ -729,7 +729,7 @@ impl<'a> Fx<'a> {
             Some(compaction) if *compaction.event() == NoticeEvent::COMPACTION_FAILED => {
                 or_failed(compaction.of().message)
             }
-            _ if end.outcome != Outcome::ANSWERED => or_failed(end.message.clone()),
+            _ if end.outcome != Outcome::ANSWERED => or_failed(end.why()),
             _ => String::new(),
         }
     }
@@ -763,7 +763,9 @@ impl<'a> Fx<'a> {
     fn lost_session(&mut self) {
         let at = self.at();
         let harness = self.m.chat.harness().id();
-        let end = not_started(harness, "Claude Code had no conversation to resume");
+        let why = "Claude Code had no conversation to resume";
+        let failure = Failure::new(FailureKind::NotStarted, why);
+        let end = not_started(harness, &self.st.head, failure);
         self.give_back(&end);
         let text =
             "Claude Code could not resume its conversation, so the next prompt starts a new one";

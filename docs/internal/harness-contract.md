@@ -46,6 +46,41 @@ it.
   hook adapters in `cli/attn/src/hooks/{claude,codex}.rs`, and `pty-host` title
   parsers selected via spawn `TitleKind`.
 
+## Failures
+
+A chat run that ends without success carries a *chat failure*, `Failure` in
+`rust/attn-harness/src/chatlog/failure.rs`. The log stores its kind, the raw
+details, the model by the id the chat chose it by, and the limit with its reset
+time. `FailureKind::sentence` and `FailureKind::steps` derive the rest, and are
+the only place with that wording.
+
+- The chat mapper names the kind, from what its protocol states: an error code,
+  a stop reason, an HTTP status. It never reads the kind from the words of a
+  message. A failure that the protocol gives no code for is `unknown`.
+- Generic code and the screens act on the kind and never on the harness. A
+  screen shows the sentence and the details of a kind it does not know.
+- While a harness asks its model again on its own, the mapper shows a notice
+  and does not end the run.
+
+| Kind | When |
+|---|---|
+| `signed_out` | The harness has no sign-in, or it ended |
+| `key_refused` | No API key, or one the provider refuses |
+| `no_credit` | The account has no credit left |
+| `rate_limited` | A usage limit, with its reset time when known |
+| `overloaded` | The provider cannot serve the call now |
+| `model_not_offered` | The provider does not offer the model |
+| `context_full` | The conversation is too long for the model |
+| `agent_exited` | The program ended during the run |
+| `agent_silent` | The program runs and says nothing |
+| `not_started` | The program did not start |
+| `attn_failed` | attn could not go on with the chat |
+| `storage_failed` | attn could not write the chat log |
+| `unknown` | Nothing above |
+
+A new kind goes in `FailureKind`, in `ChatFailureKind` of `main.tsp` and in
+`HomeGatewayChatFailureKind` of `home_gateway.tsp`.
+
 ## Adding a harness
 
 Prefer a plugin (`driver.register`; see

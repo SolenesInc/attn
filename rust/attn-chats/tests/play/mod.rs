@@ -1675,6 +1675,22 @@ impl Stage {
         waiting.map(|(id, _)| id).collect()
     }
 
+    pub fn db(&self) -> Connection {
+        let db = Connection::open(format!("{}/chatlog.db", self.root)).unwrap();
+        db.busy_timeout(STUCK).unwrap();
+        db
+    }
+
+    /// The newest entry of that kind in the chat log.
+    pub fn newest(&self, kind: &str) -> Value {
+        let newest =
+            "SELECT CAST(data AS TEXT) FROM entry WHERE kind = ? ORDER BY seq DESC LIMIT 1";
+        let data: String = (self.db())
+            .query_row(newest, [kind], |row| row.get(0))
+            .unwrap();
+        serde_json::from_str(&data).unwrap()
+    }
+
     /// Ends the daemon, the hosts and their programs, and gives the steps.
     pub async fn end(mut self) -> Vec<Step> {
         self.dies_at = None;

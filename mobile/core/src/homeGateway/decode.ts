@@ -2,6 +2,8 @@ import { concatBytes } from '@noble/hashes/utils.js'
 import {
   Convert,
   HomeGatewayApprovalRuleScope,
+  HomeGatewayChatFailureKind,
+  HomeGatewayChatFailureStep,
   HomeGatewayAskCommandRunState,
   HomeGatewayAskQuestionKind,
   HomeGatewayAskWhenOp,
@@ -154,6 +156,10 @@ const fileKinds = new Set<string>(Object.values(HomeGatewayFileKind))
 
 const approvalRuleScopes = new Set<string>(Object.values(HomeGatewayApprovalRuleScope))
 
+const failureKinds = new Set<string>(Object.values(HomeGatewayChatFailureKind))
+
+const failureSteps = new Set<string>(Object.values(HomeGatewayChatFailureStep))
+
 const pushBellScopes = new Set<string>(Object.values(HomeGatewayPushBellScope))
 
 function withKnownPushBell(bell: unknown): unknown {
@@ -218,6 +224,14 @@ function withKnownRunStates(ask: Fields): unknown {
 function withKnown(record: unknown, field: string, members: Set<string>, unknown: string): unknown {
   const fields = record as Fields | undefined
   return fields ? { ...fields, [field]: known(members, unknown, fields[field]) } : record
+}
+
+function withKnownFailure(failure: Fields | undefined): unknown {
+  if (failure === undefined) return undefined
+  const steps = Array.isArray(failure.steps)
+    ? failure.steps.map((step) => known(failureSteps, HomeGatewayChatFailureStep.Unknown, step))
+    : failure.steps
+  return { ...failure, kind: known(failureKinds, HomeGatewayChatFailureKind.Unknown, failure.kind), steps }
 }
 
 function withKnownWait(wait: Fields): unknown {
@@ -377,6 +391,7 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayChatResult(
         JSON.stringify({
           ...message,
+          failure: withKnownFailure(message.failure),
           rules: message.rules?.map((rule: unknown) =>
             withKnown(rule, 'scope', approvalRuleScopes, HomeGatewayApprovalRuleScope.Unknown),
           ),

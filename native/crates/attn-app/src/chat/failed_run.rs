@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::State;
 use crate::keymap::{ScopedCommand, scoped_label};
 
-/// Measured in the app: 188 with a one-line error and no step, 223 with a step and a two-line error.
+/// Measured with a one-line error: 206 with Retry, 148 without. An agent that did not start, with a two-line error: 223.
 pub(super) const TYPICAL_CARD: f32 = 205.0;
 
 /// A run that ended on a card: its agent did not start, or it failed after that.
@@ -39,7 +39,7 @@ impl FailedRun {
 pub(super) fn ends_on_card(row: &Row) -> bool {
     row.kind() == Some(RowKind::End)
         && text(row.value(), "outcome") != "interrupted"
-        && text(row.value(), "reason") != "rate_limited"
+        && failure(row.value(), "kind") != "rate_limited"
 }
 
 /// Whether `row` ends on the card of an agent that did not start.
@@ -116,8 +116,20 @@ fn key(pane: &str, row: &Row) -> String {
     format!("tile.{pane}.chat.failed.{}", row.id())
 }
 
-fn error(row: &Row) -> Option<&str> {
-    Some(text(row.value(), "message")).filter(|error| !error.is_empty())
+/// What the row's failure says as `field`, empty when it says nothing there.
+pub(crate) fn failure<'a>(row: &'a Value, field: &str) -> &'a str {
+    row.get("failure")
+        .map_or("", |failure| text(failure, field))
+}
+
+fn details(row: &Row) -> Option<&str> {
+    Some(failure(row.value(), "details")).filter(|details| !details.is_empty())
+}
+
+/// The sentence of the row's failure, unless the heading of an agent that did not start says it.
+fn sentence(row: &Row) -> Option<&str> {
+    let heading_says_it = failure(row.value(), "kind") == "not_started";
+    Some(failure(row.value(), "text")).filter(|text| !text.is_empty() && !heading_says_it)
 }
 
 /// The line of a failed start that a later start left behind.
@@ -129,7 +141,7 @@ pub(super) fn line(
     t: &Tokens,
 ) -> Option<El> {
     let who = &run.unstarted.as_ref()?.who;
-    let error = error(row).map(str::to_owned);
+    let error = details(row).or_else(|| sentence(row)).map(str::to_owned);
     let (session, item) = (session.to_owned(), item.to_owned());
     let press = move |state: &mut State| super::fold_or_unfold(state, &session, &item);
     Some(chat_failed_start(
@@ -144,9 +156,13 @@ pub(super) fn line(
 
 pub(super) fn card(run: &FailedRun, (pane, session): (&str, &str), row: &Row, t: &Tokens) -> El {
     let key = key(pane, row);
-    let error = error(row);
+    let error = details(row);
     let error_key = format!("{key}.error");
     let card = LaunchCard::new(key.clone(), run.heading());
+    let card = match sentence(row) {
+        Some(sentence) => card.says(sentence),
+        None => card,
+    };
     let card = match (&run.unstarted, error) {
         (Some(Unstarted { harness, .. }), error) => {
             let steps = Checklist::new(format!("{key}.steps"), "Steps").step(

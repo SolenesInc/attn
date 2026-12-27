@@ -49,7 +49,7 @@ func TestASignedOutChatAgentThatRefusesItsSessionEndsTheRunSignedOutAndNamesItsH
 	w.SignOutOfACP(fakeagent.CodexACPAgentName)
 
 	session := acpChat(t, w, app, fakeagent.Codex, "hello")
-	if rows := idleRows(t, app, session, 0); rows[len(rows)-1].Tag != "end" || rows[len(rows)-1].Reason != "signed_out" || !rows[len(rows)-1].NotStarted {
+	if rows := idleRows(t, app, session, 0); rows[len(rows)-1].Tag != "end" || rows[len(rows)-1].failed().Kind != protocol.ChatFailureKindSignedOut || !rows[len(rows)-1].NotStarted {
 		t.Fatalf("the chat's rows are %+v, want its run ended signed out, by an agent that did not start", rows)
 	}
 	named := chatModelShown(t, app, session, "screen-1").Harness

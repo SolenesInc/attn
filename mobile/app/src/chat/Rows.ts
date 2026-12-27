@@ -3,7 +3,13 @@ import { linkedSurfaces, parseMarkdown, type Parsed } from 'attn-phone-core/asks
 import type { ChatItem } from 'attn-phone-core/chat/items'
 import { foldKey, isCompaction } from 'attn-phone-core/chat/items'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
-import type { ChatCallRow, ChatNoticeRow, ChatState, ChatUserRow } from 'attn-phone-core/chat/rows.generated'
+import type {
+  ChatCallRow,
+  ChatEndRow,
+  ChatNoticeRow,
+  ChatState,
+  ChatUserRow,
+} from 'attn-phone-core/chat/rows.generated'
 import { answerOf, patternWords } from 'attn-phone-core/chat/rules'
 import {
   answered,
@@ -547,6 +553,41 @@ const Step = (h: H, shown: Shown, item: Extract<ChatItem, { readonly kind: 'step
   }
 }
 
+const Aside = (h: H, palette: ChatPalette, text: string) =>
+  h.text
+    .prop('selectable', true)
+    .style({
+      fontSize: 14,
+      lineHeight: 20,
+      color: palette.text,
+      backgroundColor: palette.sunken,
+      borderRadius: 10,
+      overflow: 'hidden',
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      marginBottom: 8,
+    })
+    .children(text)
+
+const Ended = (h: H, shown: Shown, row: ChatEndRow) => {
+  const { palette } = shown
+  const details = row.failure?.details
+  const said = h.text
+    .prop('testID', 'chat-end')
+    .style({ flexShrink: 1, fontSize: 14, lineHeight: 20, color: palette.approval })
+    .children(endedWithout(row, shown.agent, shown.now))
+  if (details === undefined) return h.view.style({ paddingTop: 10 }).children(said)
+  const open = shown.opened.has(row.id)
+  return h.view.style({ paddingTop: 10 }).children(
+    Pressable(h, { onPress: AppMessage.PressedChatFold({ key: row.id }), props: { pressedStyle } })
+      .prop('accessibilityRole', 'button')
+      .prop('accessibilityState', { expanded: open })
+      .style(lineLook)
+      .children(said, Chevron(h, palette, open)),
+    open ? Aside(h, palette, details) : null,
+  )
+}
+
 const Handed = (h: H, palette: ChatPalette, item: Extract<ChatItem, { readonly kind: 'handed' }>) =>
   h.view
     .prop('testID', 'chat-handed')
@@ -569,22 +610,7 @@ const Handed = (h: H, palette: ChatPalette, item: Extract<ChatItem, { readonly k
                 .children(`· ${clockTime(item.row.at)}`),
           Chevron(h, palette, item.open),
         ),
-      item.open
-        ? h.text
-            .prop('selectable', true)
-            .style({
-              fontSize: 14,
-              lineHeight: 20,
-              color: palette.text,
-              backgroundColor: palette.sunken,
-              borderRadius: 10,
-              overflow: 'hidden',
-              paddingHorizontal: 12,
-              paddingVertical: 9,
-              marginBottom: 8,
-            })
-            .children(item.row.text)
-        : null,
+      item.open ? Aside(h, palette, item.row.text) : null,
     )
 
 const depthOf = (item: ChatItem | undefined) => (item !== undefined && 'depth' in item ? item.depth : 0)
@@ -772,10 +798,7 @@ const ItemInner = (
             : null,
         )
     case 'end':
-      return h.text
-        .prop('testID', 'chat-end')
-        .style({ fontSize: 14, lineHeight: 20, color: palette.approval, paddingTop: 10 })
-        .children(endedWithout(item.row, shown.agent, shown.now))
+      return Ended(h, shown, item.row)
     case 'turnEnd':
       return h.view.style({ height: next === undefined ? 0 : item.aside ? 14 : 26 })
     case 'wentBack':

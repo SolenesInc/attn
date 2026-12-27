@@ -508,6 +508,34 @@ async fn a_program_whose_start_the_chat_log_did_not_keep_leaves_no_folder() {
     stage.end().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claude_that_is_signed_out_ends_its_run_with_that_kind_and_its_own_words() {
+    let mut stage = Stage::new("claude", None);
+    recorded::play(&mut stage, &recorded::claude("signed-out"), None).await;
+    let end = stage.newest("end");
+    assert_eq!(end["outcome"], "failed", "{end}");
+    assert_eq!(end["failure"]["kind"], "signed_out", "{end}");
+    assert_eq!(
+        end["failure"]["details"],
+        "Claude Code ended the run: Invalid API key · Fix external API key"
+    );
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claude_that_asks_the_model_again_shows_it_and_the_run_still_answers() {
+    let mut stage = Stage::new("claude", None);
+    recorded::play(&mut stage, &recorded::claude("rate-limit"), None).await;
+    let notice = stage.newest("notice");
+    assert_eq!(
+        notice["text"],
+        "Asking the model again, try 1 of 10: The agent reached a usage limit."
+    );
+    assert_eq!(notice["own_work"], true, "{notice}");
+    assert_eq!(stage.newest("end")["outcome"], "answered");
+    stage.end().await;
+}
+
 macro_rules! chats_that_give_up {
     ($($name:ident: $play:ident;)*) => {$(
         #[tokio::test(flavor = "multi_thread")]

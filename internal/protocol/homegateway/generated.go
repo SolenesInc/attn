@@ -932,6 +932,59 @@ type HomeGatewayChatDrafts struct {
 	Event string `json:"event"`
 }
 
+type HomeGatewayChatFailure struct {
+	// Details corresponds to the JSON schema field "details".
+	Details *string `json:"details,omitempty,omitzero"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind HomeGatewayChatFailureKind `json:"kind"`
+
+	// Limit corresponds to the JSON schema field "limit".
+	Limit *string `json:"limit,omitempty,omitzero"`
+
+	// Model corresponds to the JSON schema field "model".
+	Model *string `json:"model,omitempty,omitzero"`
+
+	// ResetsAt corresponds to the JSON schema field "resets_at".
+	ResetsAt *int `json:"resets_at,omitempty,omitzero"`
+
+	// Steps corresponds to the JSON schema field "steps".
+	Steps []HomeGatewayChatFailureStep `json:"steps"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type HomeGatewayChatFailureKind string
+
+const HomeGatewayChatFailureKindAgentExited HomeGatewayChatFailureKind = "agent_exited"
+const HomeGatewayChatFailureKindAgentSilent HomeGatewayChatFailureKind = "agent_silent"
+const HomeGatewayChatFailureKindAttnFailed HomeGatewayChatFailureKind = "attn_failed"
+const HomeGatewayChatFailureKindContextFull HomeGatewayChatFailureKind = "context_full"
+const HomeGatewayChatFailureKindKeyRefused HomeGatewayChatFailureKind = "key_refused"
+const HomeGatewayChatFailureKindModelNotOffered HomeGatewayChatFailureKind = "model_not_offered"
+const HomeGatewayChatFailureKindNoCredit HomeGatewayChatFailureKind = "no_credit"
+const HomeGatewayChatFailureKindNotStarted HomeGatewayChatFailureKind = "not_started"
+const HomeGatewayChatFailureKindOverloaded HomeGatewayChatFailureKind = "overloaded"
+const HomeGatewayChatFailureKindRateLimited HomeGatewayChatFailureKind = "rate_limited"
+const HomeGatewayChatFailureKindSignedOut HomeGatewayChatFailureKind = "signed_out"
+const HomeGatewayChatFailureKindStorageFailed HomeGatewayChatFailureKind = "storage_failed"
+const HomeGatewayChatFailureKindUnknown HomeGatewayChatFailureKind = "unknown"
+
+type HomeGatewayChatFailureStep string
+
+const HomeGatewayChatFailureStepChooseModel HomeGatewayChatFailureStep = "choose_model"
+const HomeGatewayChatFailureStepCompact HomeGatewayChatFailureStep = "compact"
+const HomeGatewayChatFailureStepConnect HomeGatewayChatFailureStep = "connect"
+const HomeGatewayChatFailureStepDetails HomeGatewayChatFailureStep = "details"
+const HomeGatewayChatFailureStepInstall HomeGatewayChatFailureStep = "install"
+const HomeGatewayChatFailureStepRestart HomeGatewayChatFailureStep = "restart"
+const HomeGatewayChatFailureStepRetry HomeGatewayChatFailureStep = "retry"
+const HomeGatewayChatFailureStepSignIn HomeGatewayChatFailureStep = "sign_in"
+const HomeGatewayChatFailureStepSwitchModel HomeGatewayChatFailureStep = "switch_model"
+const HomeGatewayChatFailureStepUnknown HomeGatewayChatFailureStep = "unknown"
+const HomeGatewayChatFailureStepWait HomeGatewayChatFailureStep = "wait"
+
 type HomeGatewayChatNote struct {
 	// BackTo corresponds to the JSON schema field "back_to".
 	BackTo int `json:"back_to"`
@@ -1014,6 +1067,9 @@ type HomeGatewayChatResult struct {
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+
+	// Failure corresponds to the JSON schema field "failure".
+	Failure *HomeGatewayChatFailure `json:"failure,omitempty,omitzero"`
 
 	// Files corresponds to the JSON schema field "files".
 	Files *HomeGatewayPointFiles `json:"files,omitempty,omitzero"`

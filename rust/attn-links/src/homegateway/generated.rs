@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 44;
+pub const API_VERSION: i64 = 45;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -47,6 +47,34 @@ pub const HOME_GATEWAY_CHAT_APPROVAL_CHOICE_NOW: &str = "now";
 pub const HOME_GATEWAY_CHAT_APPROVAL_CHOICE_SESSION: &str = "session";
 pub const HOME_GATEWAY_CHAT_APPROVAL_CHOICE_ALWAYS: &str = "always";
 pub const HOME_GATEWAY_CHAT_APPROVAL_CHOICE_REFUSE: &str = "refuse";
+
+pub type HomeGatewayChatFailureKind = String;
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_SIGNED_OUT: &str = "signed_out";
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_KEY_REFUSED: &str = "key_refused";
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_NO_CREDIT: &str = "no_credit";
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_RATE_LIMITED: &str = "rate_limited";
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_OVERLOADED: &str = "overloaded";
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_MODEL_NOT_OFFERED: &str = "model_not_offered";
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_CONTEXT_FULL: &str = "context_full";
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_AGENT_EXITED: &str = "agent_exited";
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_AGENT_SILENT: &str = "agent_silent";
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_NOT_STARTED: &str = "not_started";
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_ATTN_FAILED: &str = "attn_failed";
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_STORAGE_FAILED: &str = "storage_failed";
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_UNKNOWN: &str = "unknown";
+
+pub type HomeGatewayChatFailureStep = String;
+pub const HOME_GATEWAY_CHAT_FAILURE_STEP_SIGN_IN: &str = "sign_in";
+pub const HOME_GATEWAY_CHAT_FAILURE_STEP_CONNECT: &str = "connect";
+pub const HOME_GATEWAY_CHAT_FAILURE_STEP_WAIT: &str = "wait";
+pub const HOME_GATEWAY_CHAT_FAILURE_STEP_SWITCH_MODEL: &str = "switch_model";
+pub const HOME_GATEWAY_CHAT_FAILURE_STEP_CHOOSE_MODEL: &str = "choose_model";
+pub const HOME_GATEWAY_CHAT_FAILURE_STEP_COMPACT: &str = "compact";
+pub const HOME_GATEWAY_CHAT_FAILURE_STEP_RESTART: &str = "restart";
+pub const HOME_GATEWAY_CHAT_FAILURE_STEP_INSTALL: &str = "install";
+pub const HOME_GATEWAY_CHAT_FAILURE_STEP_RETRY: &str = "retry";
+pub const HOME_GATEWAY_CHAT_FAILURE_STEP_DETAILS: &str = "details";
+pub const HOME_GATEWAY_CHAT_FAILURE_STEP_UNKNOWN: &str = "unknown";
 
 pub type HomeGatewayCheckState = String;
 pub const HOME_GATEWAY_CHECK_STATE_OPEN: &str = "open";
@@ -722,6 +750,21 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatFailure {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub details: Option<String>,
+        pub kind: HomeGatewayChatFailureKind,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub limit: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub model: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub resets_at: Option<i64>,
+        pub steps: Vec<HomeGatewayChatFailureStep>,
+        pub text: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayChatNote {
         pub back_to: i64,
         pub cmd: String,
@@ -768,6 +811,8 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub error: Option<String>,
         pub event: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub failure: Option<HomeGatewayChatFailure>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub files: Option<HomeGatewayPointFiles>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -1742,6 +1787,7 @@ gojson::to_json!(HomeGatewayChatDraftPicture);
 gojson::to_json!(HomeGatewayChatDraftSave);
 gojson::to_json!(HomeGatewayChatDraftSaveResult);
 gojson::to_json!(HomeGatewayChatDrafts);
+gojson::to_json!(HomeGatewayChatFailure);
 gojson::to_json!(HomeGatewayChatNote);
 gojson::to_json!(HomeGatewayChatPicture);
 gojson::to_json!(HomeGatewayChatPictureChunk);

@@ -389,7 +389,7 @@ func TestANoteOnABotsInstructionsThatItsAgentDiedBeforeReadingGoesWithTheNextWor
 	s.KillHarnessHosts()
 	owed.Release()
 	testworld.AwaitSessionSince(app, dying, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWaitingInput })
-	if rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: made.SessionID}).Rows; !strings.Contains(rows[len(rows)-1].Message, "before it read") {
+	if rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: made.SessionID}).Rows; !strings.Contains(protocol.Deref(rows[len(rows)-1].failed().Details), "before it read") {
 		t.Fatalf("the words sent to the dead agent end as %+v, want it said that the agent never read them", rows[len(rows)-1])
 	}
 

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use attn_links::bridge::{
-    Conn, INPUT_CHANNEL, NewChannel, RejectReason, answer, call_header, serve_input,
+    Conn, INPUT_CHANNEL, NewChannel, RejectReason, Unanswerable, answer, call_header, serve_input,
 };
 use attn_links::placement::placement;
 use attn_protocol::Locator;
@@ -12,6 +12,7 @@ use attn_rt::{CancelCtx, CtxError};
 use serde_json::Value;
 
 use crate::prelude::*;
+use attnd_base::conversations::chat_failure::carried_failure;
 use attnd_base::daemon::route::BRIDGE_CALL;
 use attnd_base::machines::bridge_session;
 use attnd_base::machines::outpost_terminal::Origin;
@@ -110,8 +111,11 @@ impl Daemon {
         ctx: &CancelCtx,
         cmd: &str,
         frame: &[u8],
-    ) -> Result<Value, String> {
-        let said = |err: attn_rt::receive::PartError| err.to_string();
+    ) -> Result<Value, Unanswerable> {
+        let said = |err: attn_rt::receive::PartError| Unanswerable {
+            reason: err.to_string(),
+            failure: carried_failure(&err),
+        };
         let host = session.host();
         if host.is_empty() {
             self.recovered().await?;
@@ -122,7 +126,7 @@ impl Daemon {
                 .map_err(said);
         }
         if !session.active() {
-            return Err(CtxError::Canceled.to_string());
+            return Err(CtxError::Canceled.to_string().into());
         }
         let origin = Origin {
             name: self.known_machine(host).await.map_err(said)?.name,

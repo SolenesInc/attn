@@ -366,7 +366,8 @@ fn a_bot_whose_agent_did_not_start_opens_on_why_and_its_row_waits_for_the_user_u
         world.settle();
         let why = "attn cannot read its key for agent tools: permission denied";
         let end = json!({"_tag": "end", "id": "end/start", "entry": 1, "outcome": "failed",
-            "reason": "unsent", "notStarted": true, "harness": "claude", "message": why});
+            "notStarted": true, "harness": "claude",
+            "failure": super::chat_tile::failure("not_started", "The agent did not start.", why)});
         world.daemon.deliver(
             "wire-client/s-quill",
             1,

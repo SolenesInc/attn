@@ -10,6 +10,7 @@ use attn_rt::CancelCtx;
 use attn_rt::receive::{Denied, From, Holds, PartError, Recovery, Rules, within_profile};
 
 use crate::prelude::*;
+use attnd_base::conversations::chat_failure::failure_of;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -34,7 +35,7 @@ pub fn register(f: &mut Features) {
         Recovery::Served,
         Rules {
             refuses: Some(|d, client, m, refusal| {
-                let refused = Err(refusal.reason().to_string());
+                let refused = Err(refusal.reason().into());
                 d.send_to_client(client, &chat_result(&m.request_id, refused));
             }),
             ..Rules::default()
@@ -43,7 +44,7 @@ pub fn register(f: &mut Features) {
     f.commands.machine(false, Daemon::keep_approval_rules);
 }
 
-pub fn chat_result(request: &str, done: Result<Vec<ApprovalRule>, String>) -> ChatResultMessage {
+pub fn chat_result(request: &str, done: Result<Vec<ApprovalRule>, PartError>) -> ChatResultMessage {
     let mut result = ChatResultMessage {
         request_id: request.into(),
         success: done.is_ok(),
@@ -51,7 +52,7 @@ pub fn chat_result(request: &str, done: Result<Vec<ApprovalRule>, String>) -> Ch
     };
     match done {
         Ok(rules) => result.rules = Some(rules).filter(|rules| !rules.is_empty()),
-        Err(err) => result.error = Some(err),
+        Err(err) => result.failure = Some(failure_of(&err).wire()),
     }
     result
 }
@@ -83,14 +84,14 @@ impl Daemon {
 
     async fn show_approval_rules(self: Arc<Self>, from: From<Self>, m: ApprovalRulesMessage) {
         let rules = self.client_store(&from.client).approval_rules().await;
-        let result = chat_result(&m.request_id, rules.map_err(|err| err.to_string()));
+        let result = chat_result(&m.request_id, rules.map_err(Into::into));
         self.send_to_client(&from.client, &result);
     }
 
     async fn revoke_approval_rule(self: Arc<Self>, from: From<Self>, m: ApprovalRuleRevokeMessage) {
         let store = self.client_store(&from.client);
         let revoked = store.revoke_approval_rule(&m.id).await;
-        let done = revoked.map(|()| Vec::new()).map_err(|err| err.to_string());
+        let done = revoked.map(|()| Vec::new()).map_err(Into::into);
         self.send_to_client(&from.client, &chat_result(&m.request_id, done));
     }
 

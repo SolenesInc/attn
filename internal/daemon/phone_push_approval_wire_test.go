@@ -193,8 +193,8 @@ func TestAReleasedApprovalPushIsNotSentAgainWhenAnotherWaitingCallIsAnswered(t *
 	h.advance(holdIdleLimit)
 	requireApprovalPush(t, pushed.nextApprovalPush(session), status)
 
-	if r := approve(t, app, session, log.ID, uuid.NewString(), "now", ""); r.Error != nil {
-		t.Fatalf("now at the computer answered %q", *r.Error)
+	if r := approve(t, app, session, log.ID, uuid.NewString(), "now", ""); r.Failure != nil {
+		t.Fatalf("now at the computer answered %q", testworld.Refusal(r))
 	}
 	h.ask("reviewer", "Ship it?")
 	pushed.expect("ask", "Ship it?")

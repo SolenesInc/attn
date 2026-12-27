@@ -10060,7 +10060,8 @@ fn chat_tile(dark: bool) {
         {"_tag": "work", "id": "w1", "from": 2, "to": 5, "calls": {"read": 1, "edit": 1, "execute": 1}, "files": 1, "ms": 16000},
         {"_tag": "assistant", "id": "a1", "entry": 6, "text": CHAT_ANSWER},
         {"_tag": "user", "id": "u2", "entry": 7, "text": "Thanks, and the lexer?"},
-        {"_tag": "end", "id": "e1", "entry": 8, "outcome": "failed", "message": "the provider closed the stream"},
+        {"_tag": "end", "id": "e1", "entry": 8, "outcome": "failed",
+         "failure": {"kind": "unknown", "text": "Something went wrong.", "details": "the provider closed the stream", "steps": ["retry", "details"]}},
     ]);
     let mut world = chat_beside(dark, chat_timeline(rows, chat_state("idle")), calls);
     for key in [
@@ -10448,7 +10449,7 @@ fn chat_go_back(dark: bool) {
     snap(&mut world, "chat-go-back-choosing-files", dark);
 
     let shared = json!({"event": "chat_result", "success": false,
-                        "error": "another agent works in this folder"});
+                        "failure": {"kind": "unknown", "text": "Something went wrong.", "details": "another agent works in this folder", "steps": ["retry", "details"]}});
     let mut world = asked("idle", shared);
     click(&mut world, Target::key("tile.c.chat.back.u1"));
     snap(&mut world, "chat-go-back-choosing-files-stay", dark);
@@ -10490,7 +10491,8 @@ fn chat_go_back(dark: bool) {
 fn chat_tile_signed_out(dark: bool) {
     let rows = json!([
         {"_tag": "user", "id": "u1", "entry": 1, "text": "The parser drops the last token of a file with no trailing newline. Can you fix it?"},
-        {"_tag": "end", "id": "e1", "entry": 2, "outcome": "failed", "reason": "signed_out"},
+        {"_tag": "end", "id": "e1", "entry": 2, "outcome": "failed",
+         "failure": {"kind": "signed_out", "text": "The agent is signed out.", "details": "Not logged in · Please run /login", "steps": ["sign_in"]}},
     ]);
     let state = chat_state("idle");
     let mut world = chat_beside_answering(dark, chat_timeline(rows, state), json!([]), |daemon| {

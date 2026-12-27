@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use attn_harness::chatlog::Failure;
 use attn_harness::harness::{TurnUse, Voice};
 use attn_protocol::{Command, PeerTurn, SessionPlaceMessage, SessionPlaceResult};
 use attn_rt::golang::{parse_rfc3339, rfc3339_nano};
@@ -169,6 +170,7 @@ impl Attempt {
             taken_as: self.taken_as.clone(),
             error: err.map(InputError::to_string),
             error_kind: err.and_then(InputError::kind).map(Into::into),
+            failure: err.and_then(InputError::failure).map(Failure::wire),
             retry_after_ms: retry_after
                 .map(|after| i64::try_from(whole_millis(after)).unwrap_or(i64::MAX)),
         }
@@ -177,8 +179,11 @@ impl Attempt {
     pub fn from_result(result: SessionPlaceResult) -> Attempt {
         let retry_after = result.retry_after_ms.map(|ms| ms.max(0).unsigned_abs());
         let kind = result.error_kind.unwrap_or_default();
-        let read =
-            |text: String| InputError::read(&kind, &text, retry_after.map(Duration::from_millis));
+        let failure = result.failure.map(Failure::of_wire);
+        let read = |text: String| match failure {
+            Some(failure) => InputError::Refused(text, failure),
+            None => InputError::read(&kind, &text, retry_after.map(Duration::from_millis)),
+        };
         Attempt {
             stage: Stage::read(&result.stage),
             held: result.held.unwrap_or_default(),

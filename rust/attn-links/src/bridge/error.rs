@@ -1,6 +1,7 @@
 use std::io;
 use std::sync::Arc;
 
+use attn_harness::chatlog::Failure;
 use attn_rt::CtxError;
 use attn_rt::golang::text::os_error;
 
@@ -17,7 +18,7 @@ pub struct Error {
 #[derive(Clone, Debug)]
 pub enum Kind {
     Refused(Arc<Refusal>),
-    Rejected(CallRejected),
+    Rejected(Box<CallRejected>),
     /// The bridge ended before the answer to an input came.
     Unanswered,
     Timeout,
@@ -38,6 +39,24 @@ pub struct CallRejected {
     pub reason: String,
     /// None when the call ran and answered with an error.
     pub code: Option<RejectReason>,
+    /// What a chat failed with, when the call was one to a chat.
+    pub failure: Option<Failure>,
+}
+
+/// Why a call that ran has no response.
+#[derive(Debug)]
+pub struct Unanswerable {
+    pub reason: String,
+    pub failure: Option<Failure>,
+}
+
+impl From<String> for Unanswerable {
+    fn from(reason: String) -> Unanswerable {
+        Unanswerable {
+            reason,
+            failure: None,
+        }
+    }
 }
 
 impl CallRejected {
@@ -89,7 +108,7 @@ impl Error {
 
     pub(super) fn rejected(rejected: CallRejected) -> Error {
         let text = rejected.reason.clone();
-        Error::of(Kind::Rejected(rejected), text)
+        Error::of(Kind::Rejected(Box::new(rejected)), text)
     }
 
     /// Go's fmt.Errorf("before: %w", err).

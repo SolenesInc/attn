@@ -9,7 +9,7 @@ use attn_claude_sdk::claudesdk::{
     UserMessage, to_raw,
 };
 use attn_harness::Error;
-use attn_harness::chatlog::{BackgroundTask, End, Input, Outcome, SessionRef};
+use attn_harness::chatlog::{BackgroundTask, End, Input, SessionRef};
 use attn_harness::harness::TurnUse;
 use attn_protocol::ChatPicture;
 use attn_rt::CancelCtx;
@@ -215,11 +215,7 @@ impl Mapper {
         self.chat.logf(&line);
         for got in st.got.clone() {
             if got.exited().is_some() && self.turn.open {
-                let end = End {
-                    outcome: Outcome::CUT_SHORT,
-                    calls: self.tail.unreturned(&self.agent),
-                    ..End::default()
-                };
+                let end = End::cut_short("", self.tail.unreturned(&self.agent));
                 let id = end_id(&self.agent, &got);
                 self.end(st, id, end, got.at, false);
             }

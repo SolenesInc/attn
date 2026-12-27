@@ -193,7 +193,7 @@ impl LastRun {
         } else if end.outcome == Outcome::INTERRUPTED {
             "The user stopped your last turn.".into()
         } else {
-            format!("Your last turn failed: {}.", end.message)
+            format!("Your last turn failed: {}.", end.why())
         };
         let started = self
             .calls

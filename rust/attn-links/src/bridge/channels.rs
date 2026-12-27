@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use attn_harness::chatlog::Failure;
+use attn_protocol::ChatFailure;
 use attn_rt::{BoxFuture, CancelCtx, gojson, golang, pausepoint};
 use serde::Serialize;
 use serde_json::value::RawValue;
 
 use super::conn::{Conn, Serves, write_line};
-use super::error::{CallRejected, Error};
+use super::error::{CallRejected, Error, Unanswerable};
 use super::lines::Lines;
 use super::transport::{Channel, NewChannel, OpenError, RejectReason, Requests};
 
@@ -65,6 +67,7 @@ gojson::from_json! {
 
     struct Reply {
         error: String,
+        failure: Option<ChatFailure>,
         |
         response,
     }
@@ -76,6 +79,8 @@ struct Answered {
     response: Option<Box<RawValue>>,
     #[serde(skip_serializing_if = "String::is_empty")]
     error: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    failure: Option<ChatFailure>,
 }
 
 fn words(err: impl std::fmt::Display) -> String {
@@ -102,6 +107,7 @@ impl Conn {
                     kind: kind.into(),
                     reason: message,
                     code: Some(reason),
+                    failure: None,
                 }),
             }),
             err = ctx.done() => Err(err.into()),
@@ -153,6 +159,7 @@ impl Conn {
             kind: kind.into(),
             reason: reply.error,
             code: None,
+            failure: reply.failure.map(Failure::of_wire),
         }))
     }
 }
@@ -168,7 +175,7 @@ pub fn call_header(incoming: &NewChannel) -> Vec<u8> {
 }
 
 /// Answers one call. The context of `handle` ends when the caller goes away, and `handle` still runs to its end.
-pub async fn answer<T: Serialize, F: Future<Output = Result<T, String>>>(
+pub async fn answer<T: Serialize, E: Into<Unanswerable>, F: Future<Output = Result<T, E>>>(
     parent: &CancelCtx,
     incoming: NewChannel,
     handle: impl FnOnce(CancelCtx, Vec<u8>) -> F,
@@ -197,18 +204,23 @@ pub async fn answer<T: Serialize, F: Future<Output = Result<T, String>>>(
         if parent.err().is_some() {
             return;
         }
-        let written = response.and_then(|response| {
+        let written = response.map_err(Into::into).and_then(|response| {
             let text = golang::json(&response).map_err(words)?;
-            RawValue::from_string(text).map_err(words)
+            Ok(RawValue::from_string(text).map_err(words)?)
         });
-        let (response, error) = match written {
-            Ok(response) => (Some(response), String::new()),
-            Err(err) => (None, err),
+        let answered = match written {
+            Ok(response) => Answered {
+                response: Some(response),
+                error: String::new(),
+                failure: None,
+            },
+            Err(Unanswerable { reason, failure }) => Answered {
+                response: None,
+                error: reason,
+                failure: failure.as_ref().map(Failure::wire),
+            },
         };
-        if write_line(&channel, &Answered { response, error })
-            .await
-            .is_ok()
-        {
+        if write_line(&channel, &answered).await.is_ok() {
             channel.close_write();
         }
     };

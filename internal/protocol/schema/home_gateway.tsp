@@ -42,10 +42,11 @@ using TypeSpec.JsonSchema;
 // and submit_prompt takes it as note.
 // Since api 44, the files can go back too: chat_point_files says what that would
 // do, and submit_prompt takes restore_files.
+// Since api 45, chat_result and the end rows of a chat carry a failure.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 44;
+const HOME_GATEWAY_API_VERSION = 45;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -487,13 +488,38 @@ enum HomeGatewayApprovalRuleScope {
 model HomeGatewayChatResult {
   event: "chat_result";
   request_id: string;
+  // The details of failure, or its text when it has none.
   error?: string;
+  // Since api 45: set when error is.
+  failure?: HomeGatewayChatFailure;
   // approval_rules': oldest first, absent when there are none.
   rules?: HomeGatewayApprovalRule[];
   // chat_note's answer.
   note?: string;
   // chat_point_files'.
   files?: HomeGatewayPointFiles;
+}
+
+enum HomeGatewayChatFailureKind {
+  signed_out, key_refused, no_credit, rate_limited, overloaded, model_not_offered,
+  context_full, agent_exited, agent_silent, not_started, attn_failed, storage_failed,
+  failure_unknown: "unknown",
+}
+
+enum HomeGatewayChatFailureStep {
+  sign_in, connect, wait, switch_model, choose_model, compact, restart, install, retry, details,
+  step_unknown: "unknown",
+}
+
+// As main.tsp's ChatFailure.
+model HomeGatewayChatFailure {
+  kind: HomeGatewayChatFailureKind;
+  text: string;
+  details?: string;
+  steps: HomeGatewayChatFailureStep[];
+  `model`?: string;
+  limit?: string;
+  resets_at?: safeint;
 }
 
 // Since api 16: updates this phone pairing's default push level and/or pause state.

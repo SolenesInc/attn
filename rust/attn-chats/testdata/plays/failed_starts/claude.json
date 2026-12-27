@@ -22,7 +22,7 @@
     ],
     "rows": [
       "new table=chat | id=chat | position=2 | desired.harness=claude | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1",
-      "new table=entry | chat=chat | seq=1 | id=end/start | kind=end | data.at=<time> | data.harness=claude | data.message=chats are off: turn on chat_agents_enabled | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=2"
+      "new table=entry | chat=chat | seq=1 | id=end/start | kind=end | data.at=<time> | data.failure.details=chats are off: turn on chat_agents_enabled | data.failure.kind=not_started | data.harness=claude | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=2"
     ],
     "at": [
       2,
@@ -52,7 +52,7 @@
     ],
     "rows": [
       "chat chat: position=4 | harness=claude",
-      "entry chat 1: data.at=<time> | data.message=no claude was found | changed=4"
+      "entry chat 1: data.at=<time> | data.failure.details=no claude was found | changed=4"
     ],
     "at": [
       4,
@@ -76,7 +76,7 @@
   },
   {
     "did": "{\"do\":\"rows\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":1,\"harness\":\"claude\",\"id\":\"end/start\",\"message\":\"no claude was found\",\"notStarted\":true,\"outcome\":\"failed\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":1,\"failure\":{\"details\":\"no claude was found\",\"kind\":\"not_started\",\"steps\":[\"install\",\"retry\"],\"text\":\"The agent did not start.\"},\"harness\":\"claude\",\"id\":\"end/start\",\"message\":\"no claude was found\",\"notStarted\":true,\"outcome\":\"failed\",\"reason\":\"not_started\"}]}",
     "at": [
       5,
       0
@@ -123,7 +123,7 @@
   },
   {
     "did": "{\"do\":\"rows\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":1,\"harness\":\"claude\",\"id\":\"end/start\",\"message\":\"no claude was found\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"continued\",\"id\":\"continue/end/start\",\"text\":\"Ada continued\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":1,\"failure\":{\"details\":\"no claude was found\",\"kind\":\"not_started\",\"steps\":[\"install\",\"retry\"],\"text\":\"The agent did not start.\"},\"harness\":\"claude\",\"id\":\"end/start\",\"message\":\"no claude was found\",\"notStarted\":true,\"outcome\":\"failed\",\"reason\":\"not_started\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"continued\",\"id\":\"continue/end/start\",\"text\":\"Ada continued\"}]}",
     "timers": [
       "chat-wake about 1m"
     ],

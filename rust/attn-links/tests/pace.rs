@@ -85,7 +85,7 @@ async fn joined(way: &Way) -> Pair {
                 if let Some(echo) = echo {
                     let _ = echo.send(printed(b"echo".to_vec())).await;
                 }
-                Ok(())
+                Ok::<(), String>(())
             })
             .await;
         })

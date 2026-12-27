@@ -1599,6 +1599,74 @@
     ],
     "type": "object"
   },
+  "HomeGatewayChatFailure": {
+    "properties": {
+      "details": {
+        "type": "string"
+      },
+      "kind": {
+        "$ref": "HomeGatewayChatFailureKind.json"
+      },
+      "limit": {
+        "type": "string"
+      },
+      "model": {
+        "type": "string"
+      },
+      "resets_at": {
+        "type": "integer"
+      },
+      "steps": {
+        "items": {
+          "$ref": "HomeGatewayChatFailureStep.json"
+        },
+        "type": "array"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "kind",
+      "text",
+      "steps"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatFailureKind": {
+    "enum": [
+      "signed_out",
+      "key_refused",
+      "no_credit",
+      "rate_limited",
+      "overloaded",
+      "model_not_offered",
+      "context_full",
+      "agent_exited",
+      "agent_silent",
+      "not_started",
+      "attn_failed",
+      "storage_failed",
+      "unknown"
+    ],
+    "type": "string"
+  },
+  "HomeGatewayChatFailureStep": {
+    "enum": [
+      "sign_in",
+      "connect",
+      "wait",
+      "switch_model",
+      "choose_model",
+      "compact",
+      "restart",
+      "install",
+      "retry",
+      "details",
+      "unknown"
+    ],
+    "type": "string"
+  },
   "HomeGatewayChatNote": {
     "properties": {
       "back_to": {
@@ -1741,6 +1809,9 @@
       "event": {
         "const": "chat_result",
         "type": "string"
+      },
+      "failure": {
+        "$ref": "HomeGatewayChatFailure.json"
       },
       "files": {
         "$ref": "HomeGatewayPointFiles.json"

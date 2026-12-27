@@ -1,5 +1,5 @@
 use attn_claude_sdk::claudesdk::{Assistant, Message};
-use attn_harness::chatlog::{End, Outcome, REASON_RATE_LIMITED, RateLimit};
+use attn_harness::chatlog::{End, FailureKind};
 use attn_rt::gojson::{from_json, is_default};
 use serde::{Deserialize, Serialize};
 
@@ -106,12 +106,9 @@ impl Fx<'_> {
 
 /// Says on a failed end that the limit held in the run is why.
 pub(super) fn give_reason(held: Option<Limit>, end: &mut End) {
-    let Some(held) = held.filter(|_| end.outcome == Outcome::FAILED) else {
-        return;
-    };
-    end.reason = REASON_RATE_LIMITED.into();
-    end.rate_limit = Some(RateLimit {
-        name: name_of(&held.kind).into(),
-        resets_at: held.resets_at,
-    });
+    if let (Some(held), Some(failure)) = (held, &mut end.failure) {
+        failure.kind = FailureKind::RateLimited;
+        failure.limit = name_of(&held.kind).into();
+        failure.resets_at = held.resets_at;
+    }
 }

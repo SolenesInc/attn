@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "516afaf6a301";
+pub const PROTOCOL_VERSION: &str = "3a9285bf32fd";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4511,6 +4511,8 @@ pub struct ChatEndRow {
     pub at: Option<i64>,
     pub entry: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure: Option<ChatFailure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub harness: Option<String>,
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -4532,6 +4534,7 @@ impl Default for ChatEndRow {
             _tag: "end".to_string(),
             at: Default::default(),
             entry: Default::default(),
+            failure: Default::default(),
             harness: Default::default(),
             id: Default::default(),
             message: Default::default(),
@@ -4544,7 +4547,7 @@ impl Default for ChatEndRow {
     }
 }
 
-read_object!(ChatEndRow requires [0, 2, 4, 8] reads [0 "_tag" _tag required, 1 "at" at plain, 2 "entry" entry required, 3 "harness" harness plain, 4 "id" id required, 5 "message" message plain, 6 "ms" ms plain, 7 "notStarted" notStarted plain, 8 "outcome" outcome required, 9 "rateLimit" rateLimit plain, 10 "reason" reason plain]);
+read_object!(ChatEndRow requires [0, 2, 5, 9] reads [0 "_tag" _tag required, 1 "at" at plain, 2 "entry" entry required, 3 "failure" failure plain, 4 "harness" harness plain, 5 "id" id required, 6 "message" message plain, 7 "ms" ms plain, 8 "notStarted" notStarted plain, 9 "outcome" outcome required, 10 "rateLimit" rateLimit plain, 11 "reason" reason plain]);
 
 impl ChatEndRow {
     #[must_use]
@@ -4552,6 +4555,24 @@ impl ChatEndRow {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ChatFailure {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub details: Option<String>,
+    pub kind: ChatFailureKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<i64>,
+    pub steps: Vec<ChatFailureStep>,
+    pub text: String,
+}
+
+read_object!(ChatFailure requires [1, 5, 6] reads [0 "details" details plain, 1 "kind" kind required, 2 "limit" limit plain, 3 "model" model plain, 4 "resets_at" resets_at plain, 5 "steps" steps many, 6 "text" text required]);
+pub type ChatFailureKind = String;
+pub type ChatFailureStep = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatFrom {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5163,9 +5184,9 @@ impl Command for ChatRemoveMessage {
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatResultMessage {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
     pub event: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure: Option<ChatFailure>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub files: Option<ChatPointFiles>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5179,8 +5200,8 @@ pub struct ChatResultMessage {
 impl Default for ChatResultMessage {
     fn default() -> Self {
         Self {
-            error: Default::default(),
             event: "chat_result".to_string(),
+            failure: Default::default(),
             files: Default::default(),
             note: Default::default(),
             request_id: Default::default(),
@@ -5190,7 +5211,7 @@ impl Default for ChatResultMessage {
     }
 }
 
-read_object!(ChatResultMessage requires [1, 4, 6] reads [0 "error" error plain, 1 "event" event required, 2 "files" files plain, 3 "note" note plain, 4 "request_id" request_id required, 5 "rules" rules many_or_none, 6 "success" success required]);
+read_object!(ChatResultMessage requires [0, 4, 6] reads [0 "event" event required, 1 "failure" failure plain, 2 "files" files plain, 3 "note" note plain, 4 "request_id" request_id required, 5 "rules" rules many_or_none, 6 "success" success required]);
 
 impl ChatResultMessage {
     #[must_use]
@@ -25415,6 +25436,8 @@ pub struct SessionPlaceResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_kind: Option<SessionPlaceErrorKind>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure: Option<ChatFailure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub held: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retry_after_ms: Option<i64>,
@@ -25425,7 +25448,7 @@ pub struct SessionPlaceResult {
     pub uncertain: Option<bool>,
 }
 
-read_object!(SessionPlaceResult requires [5] reads [0 "at" at plain, 1 "error" error plain, 2 "error_kind" error_kind plain, 3 "held" held plain, 4 "retry_after_ms" retry_after_ms plain, 5 "stage" stage required, 6 "taken_as" taken_as plain, 7 "uncertain" uncertain plain]);
+read_object!(SessionPlaceResult requires [6] reads [0 "at" at plain, 1 "error" error plain, 2 "error_kind" error_kind plain, 3 "failure" failure plain, 4 "held" held plain, 5 "retry_after_ms" retry_after_ms plain, 6 "stage" stage required, 7 "taken_as" taken_as plain, 8 "uncertain" uncertain plain]);
 pub type SessionPlaceStage = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SessionPlacement {

@@ -68,7 +68,7 @@ impl Daemon {
             move |ctx, incoming| async move {
                 bridge::answer(&ctx, incoming, |ctx, raw| async move {
                     let request: CheckRequest = parsed(&raw)?;
-                    Ok(d.answer_home_move_check(&ctx, request).await)
+                    Ok::<_, String>(d.answer_home_move_check(&ctx, request).await)
                 })
                 .await;
             },
@@ -104,7 +104,7 @@ impl Daemon {
                             () = life.done().cancelled() => {}
                         }
                     });
-                    Ok(())
+                    Ok::<_, String>(())
                 })
                 .await;
             },

@@ -433,7 +433,7 @@ func TestAChatWhoseAgentCannotStartShowsTheWordsFailedAndContinueSendsThemAgain(
 	}
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "hello", Pictures: []string{pasted}}))
 	end := screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.Outcome == "failed" })
-	if !end.NotStarted || end.Harness != "claude" || !strings.Contains(end.Message, gone) {
+	if !end.NotStarted || end.Harness != "claude" || !strings.Contains(protocol.Deref(end.failed().Details), gone) {
 		t.Fatalf("the words an agent that could not start never took end as %+v, want a failed run that says why", end)
 	}
 	if read := s.Attn("session", "transcript", session); !strings.Contains(read.Stdout, "attn could not start the agent: ") {
@@ -686,7 +686,7 @@ func TestAnIdleChatWhoseHarnessHostDiesAsItsNextWordsArriveEndsThemUnreadAndCont
 	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | assistant: you said: hello | user: are you there? | end: "; got != want {
 		t.Fatalf("after the host died under the next words the chat's rows are %q, want %q", got, want)
 	}
-	if end := rows[len(rows)-1]; end.Outcome != "failed" || !strings.Contains(end.Message, "before it read") {
+	if end := rows[len(rows)-1]; end.Outcome != "failed" || !strings.Contains(protocol.Deref(end.failed().Details), "before it read") {
 		t.Fatalf("the words the dead agent never read end as %+v, want a failed run that says the agent never read them", end)
 	}
 
@@ -735,7 +735,7 @@ func TestChangedInstructionsAnAgentDiedBeforeReadingGoWithTheNextWordsAndOnlyThe
 			owed.Await()
 			s.KillHarnessHosts()
 			owed.Release()
-			if rows := turnRows(t, app, session, dying); !strings.Contains(rows[len(rows)-1].Message, "before it read") {
+			if rows := turnRows(t, app, session, dying); !strings.Contains(protocol.Deref(rows[len(rows)-1].failed().Details), "before it read") {
 				t.Fatalf("the words sent to the dead agent end as %+v, want it said that the agent never read them", rows[len(rows)-1])
 			}
 
@@ -780,7 +780,9 @@ func TestWhatAttnHandedAnAgentThatDiedBeforeReadingItGoesBackUnread(t *testing.T
 	owed.Await()
 	s.KillHarnessHosts()
 	owed.Release()
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && strings.Contains(r.Message, "before it read") })
+	screen.awaitRow(func(r chatRow) bool {
+		return r.Tag == "end" && strings.Contains(protocol.Deref(r.failed().Details), "before it read")
+	})
 	for range senders {
 		<-settled
 	}
@@ -947,7 +949,7 @@ func TestAChatWhoseHarnessHostDiesDuringStartupReturnsItsPeerRingUnread(t *testi
 			rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
 			sawHostGone := false
 			for _, r := range rows {
-				if r.Tag == "end" && r.Outcome == "failed" && strings.Contains(r.Message, "harness host gone") {
+				if r.Tag == "end" && r.Outcome == "failed" && strings.Contains(protocol.Deref(r.failed().Details), "harness host gone") {
 					sawHostGone = true
 				}
 			}

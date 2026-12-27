@@ -93,7 +93,7 @@ impl Fx<'_> {
             if end.outcome == Outcome::FAILED {
                 (end.outcome, end.not_started) = (Outcome::ANSWERED, false);
                 end.stop_reason.clear();
-                end.message.clear();
+                end.failure = None;
             }
         }
         self.m.tail.set_compaction(settled);

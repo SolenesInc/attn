@@ -41,7 +41,7 @@ func TestEachWayOfTalkingToAChatReachesItsAgentOnAnOutpostAndANewChatThereOpensO
 		t.Helper()
 		r := testworld.Request(app, msg, protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == request })
 		if !r.Success {
-			t.Fatalf("%s on the outpost: %s", what, protocol.Deref(r.Error))
+			t.Fatalf("%s on the outpost: %s", what, testworld.Refusal(r))
 		}
 	}
 
@@ -100,7 +100,7 @@ func TestAPicturePastedIntoAChatOnAnOutpostReachesItsAgentThereAndReadsBackAtThe
 	sent := testworld.Request(app, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "what is this?", Pictures: []string{id}},
 		protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == "words-1" })
 	if !sent.Success {
-		t.Fatalf("sending a picture to the chat on the outpost: %s", protocol.Deref(sent.Error))
+		t.Fatalf("sending a picture to the chat on the outpost: %s", testworld.Refusal(sent))
 	}
 	read := pair.Outpost.AwaitACPRead(acpPrompt)
 	if read.Text != "what is this?" || !slices.Equal(read.Images, []string{base64.StdEncoding.EncodeToString(picture)}) {

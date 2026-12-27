@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, Attn, Change, CompactTrigger, Data, End, Entry, HANDED_ENTRY, Input, Notice, NoticeEvent,
-    Point, User,
+    Add, Attn, Change, CompactTrigger, Data, End, Entry, Failure, HANDED_ENTRY, Input, Notice,
+    NoticeEvent, Point, User,
 };
 use attn_harness::harness::ID;
 
@@ -161,7 +161,15 @@ impl Turn {
         harness: &ID,
         quiet: bool,
     ) -> Entry {
+        let failure = end.failure.map(|failure| match failure.model.is_empty() {
+            true => Failure {
+                model: st.applied.model.clone(),
+                ..failure
+            },
+            false => failure,
+        });
         let end = End {
+            failure,
             at,
             harness: harness.clone(),
             ..end

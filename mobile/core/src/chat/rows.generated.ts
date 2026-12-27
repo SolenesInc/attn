@@ -127,6 +127,7 @@ export interface ChatEndRow {
     readonly _tag:        ChatEndRowTag;
     readonly at?:         number;
     readonly entry:       number;
+    readonly failure?:    Failure;
     readonly harness?:    string;
     readonly id:          string;
     readonly message?:    string;
@@ -139,6 +140,21 @@ export interface ChatEndRow {
 }
 
 export type ChatEndRowTag = "end";
+
+export interface Failure {
+    readonly details?:   string;
+    readonly kind:       FailureKind;
+    readonly limit?:     string;
+    readonly model?:     string;
+    readonly resets_at?: number;
+    readonly steps:      ChatFailureStep[];
+    readonly text:       string;
+    [property: string]: unknown;
+}
+
+export type FailureKind = "signed_out" | "key_refused" | "no_credit" | "rate_limited" | "overloaded" | "model_not_offered" | "context_full" | "agent_exited" | "agent_silent" | "not_started" | "attn_failed" | "storage_failed" | "unknown";
+
+export type ChatFailureStep = "sign_in" | "connect" | "wait" | "switch_model" | "choose_model" | "compact" | "restart" | "install" | "retry" | "details";
 
 export type Outcome = "interrupted" | "failed" | "cut_short" | "no_reply";
 

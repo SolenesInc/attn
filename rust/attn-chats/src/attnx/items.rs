@@ -3,7 +3,8 @@ use attn_claude_sdk::approvaljudge;
 use attn_harness::RawJson;
 use attn_harness::chatlog::{
     self, Add, Approval, ApprovalState, BackgroundKind, BackgroundTask, Call, CallInput,
-    CallStatus, Change, Data, Diff, End, Notice, NoticeEvent, Outcome, REASON_SIGNED_OUT, ToolKind,
+    CallStatus, Change, Data, Diff, End, Failure, FailureKind, Notice, NoticeEvent, Outcome,
+    ToolKind,
 };
 use attn_rt::gojson::{self, from_json};
 use attn_rt::golang;
@@ -384,28 +385,32 @@ impl Fx<'_> {
         for hold in self.st.holds() {
             approval::withdraw(self, &hold.call).await;
         }
-        let mut end = End {
-            outcome: Outcome::FAILED,
-            stop_reason: item.end.clone(),
-            message: item.detail,
-            ..End::default()
+        let mut end = match &item.end[..] {
+            ANSWERED | COMPACTED => End {
+                outcome: Outcome::ANSWERED,
+                ..End::default()
+            },
+            ABORTED => End {
+                outcome: Outcome::INTERRUPTED,
+                ..End::default()
+            },
+            INTERRUPTED => End::cut_short(item.detail, self.m.tail.unreturned(&self.s.session)),
+            of => End::failed(Failure::new(
+                FailureKind::Unknown,
+                match item.detail.is_empty() {
+                    true => format!("attnx ended the run: {of}"),
+                    false => item.detail,
+                },
+            )),
         };
-        match &item.end[..] {
-            ANSWERED | COMPACTED => {
-                end = End {
-                    outcome: Outcome::ANSWERED,
-                    ..End::default()
-                };
-            }
-            ABORTED => end.outcome = Outcome::INTERRUPTED,
-            INTERRUPTED => {
-                end.outcome = Outcome::CUT_SHORT;
-                end.calls = self.m.tail.unreturned(&self.s.session);
-            }
-            SIGNED_OUT => end.reason = REASON_SIGNED_OUT.into(),
-            _ => {}
+        if end.outcome != Outcome::ANSWERED {
+            end.stop_reason.clone_from(&item.end);
         }
-        if end.outcome == Outcome::FAILED {
+        if let Some(failed) = end
+            .failure
+            .as_mut()
+            .filter(|_| end.outcome == Outcome::FAILED)
+        {
             let failure = item.failure.as_ref();
             let kind = failure.map_or(item.end.as_str(), |failure| &failure.kind);
             let resets_at = failure
@@ -420,22 +425,18 @@ impl Fx<'_> {
                     resets_at,
                 )
                 .await;
-            match kind {
-                "keyRefused" => end.reason = "key_refused".into(),
-                "limit" => {
-                    end.reason = chatlog::REASON_RATE_LIMITED.into();
-                    end.rate_limit = Some(chatlog::RateLimit {
-                        name: "Usage limit".into(),
-                        resets_at: resets_at.unwrap_or_default(),
-                    });
-                }
-                "noCredit" => end.reason = "no_credit".into(),
-                "notOffered" => end.reason = "not_offered".into(),
-                _ => {}
+            failed.kind = match kind {
+                SIGNED_OUT => FailureKind::SignedOut,
+                "keyRefused" => FailureKind::KeyRefused,
+                "limit" => FailureKind::RateLimited,
+                "noCredit" => FailureKind::NoCredit,
+                "notOffered" => FailureKind::ModelNotOffered,
+                _ => FailureKind::Unknown,
+            };
+            if failed.kind == FailureKind::RateLimited {
+                failed.limit = "Usage limit".into();
+                failed.resets_at = resets_at.unwrap_or_default();
             }
-        }
-        if end.outcome == Outcome::FAILED && end.message.is_empty() {
-            end.message = format!("attnx ended the run: {}", item.end);
         }
         let used = &item.usage;
         if used.total() > 0 {

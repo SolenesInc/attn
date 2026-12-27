@@ -148,7 +148,7 @@ func TestSessionTranscriptCLIPagesNewestFirstSearchesAndShowsChatCompaction(t *t
 		mark := len(app.Log())
 		r := testworld.Request(app, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: reqID, SessionID: protocol.SessionID(chatID), Text: text}, protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == reqID })
 		if !r.Success {
-			t.Fatalf("chat_send %q failed: %s", text, protocol.Deref(r.Error))
+			t.Fatalf("chat_send %q failed: %s", text, testworld.Refusal(r))
 		}
 		working := testworld.AwaitSessionSince(app, mark, chatID, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
 		testworld.AwaitStateAfter(app, working, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })

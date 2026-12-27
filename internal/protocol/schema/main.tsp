@@ -13135,6 +13135,8 @@ model SessionPlaceResult {
   at?: string;
   error?: string;
   error_kind?: SessionPlaceErrorKind;
+  // Why a chat refused the input, when the chat knows it.
+  failure?: ChatFailure;
   retry_after_ms?: int32;
   uncertain?: boolean;
   held?: boolean; // The Claude mod took the input and has not placed it yet, so it can still give it back.
@@ -13728,11 +13730,13 @@ model ChatEndRow {
   id: string;
   entry: safeint;
   outcome: ChatRunOutcome;
+  // Set when outcome is failed or cut_short.
+  failure?: ChatFailure;
+  // For phones before api 45, which know no failure: its details or its
+  // sentence, its kind, and its limit in rateLimit.
   message?: string;
-  // Why, when a screen acts on it: signed_out offers to sign in again;
-  // rate_limited names the limit in rateLimit.
   reason?: string;
-  // The agent did not start, and message is its error alone.
+  // The agent did not start.
   notStarted?: boolean;
   // The id of the harness that ran it, which the chat may have left since.
   harness?: string;
@@ -13754,6 +13758,37 @@ model ChatCardRow {
   subject?: unknown;
   text: string;
   at?: safeint;
+}
+
+enum ChatFailureKind {
+  signed_out, key_refused, no_credit, rate_limited, overloaded, model_not_offered,
+  context_full, agent_exited, agent_silent, not_started, attn_failed, storage_failed,
+  failure_unknown: "unknown",
+}
+
+// What a person can do about a failure.
+enum ChatFailureStep {
+  sign_in, connect, wait, switch_model, choose_model, compact, restart, install, retry, details,
+}
+
+// Why an agent run, a chat task or a chat request ended without success. A
+// screen that does not know the kind shows text and details.
+model ChatFailure {
+  kind: ChatFailureKind;
+  // The kind as a sentence.
+  text: string;
+  // What the agent or attn said, as it said it.
+  details?: string;
+  // The main step first.
+  steps: ChatFailureStep[];
+  // The model it happened with, by the id that the chat chose it by, such as
+  // opencode-go/glm-5.3.
+  `model`?: string;
+  // The usage limit that was reached, as a person reads it, such as Five-hour
+  // limit.
+  limit?: string;
+  // When that limit resets, in seconds since the epoch.
+  resets_at?: safeint;
 }
 
 // The usage limit a run reached.
@@ -14035,7 +14070,8 @@ model ChatResultMessage {
   event: "chat_result";
   request_id: string;
   success: boolean;
-  error?: string;
+  // Set when success is false.
+  failure?: ChatFailure;
   // approval_rules': the rules of the client's profile, oldest first.
   rules?: ApprovalRule[];
   // chat_note's: what the agent wrote.

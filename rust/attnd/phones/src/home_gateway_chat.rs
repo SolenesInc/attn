@@ -6,13 +6,13 @@ use attn_documents::livedoc::Time;
 use attn_foundation::command::HandlerError;
 use attn_links::homegateway::*;
 use attn_protocol::{
-    ApprovalRule, ChatApproveMessage, ChatBringBackMessage, ChatContinueMessage, ChatNoteMessage,
-    ChatNoteResult, ChatPointFiles, ChatPointFilesMessage, ChatRowsMessage, ChatStopMessage,
-    ChatStopTarget, ChatWatchMessage, Command,
+    ApprovalRule, ChatApproveMessage, ChatBringBackMessage, ChatContinueMessage, ChatFailure,
+    ChatNoteMessage, ChatNoteResult, ChatPointFiles, ChatPointFilesMessage, ChatRowsMessage,
+    ChatStopMessage, ChatStopTarget, ChatWatchMessage, Command,
 };
 use attn_rt::files;
 use attn_rt::golang::parse_rfc3339;
-use attn_rt::receive::Client;
+use attn_rt::receive::{Client, PartError};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use serde::Serialize;
@@ -21,6 +21,7 @@ use serde::de::DeserializeOwned;
 use crate::home_gateway_asks::image_chunk;
 use crate::prelude::*;
 use attnd_api::agents::chat_watch::{ack_courier_of, close_courier_of};
+use attnd_base::conversations::chat_failure::failure_of;
 use attnd_base::daemon::route::Nothing;
 use attnd_base::phones::home_gateway_commands::{
     NOTHING, chat_approve_unread, chat_picture_unread, chat_result_unread, chat_rows_unread,
@@ -258,13 +259,25 @@ impl PhoneConn {
     }
 }
 
+fn phone_failure(failure: ChatFailure) -> HomeGatewayChatFailure {
+    HomeGatewayChatFailure {
+        kind: failure.kind,
+        text: failure.text,
+        details: failure.details,
+        steps: failure.steps,
+        model: failure.model,
+        limit: failure.limit,
+        resets_at: failure.resets_at,
+    }
+}
+
 fn chat_result(
     request_id: String,
-    rules: Result<Vec<ApprovalRule>, impl ToString>,
+    rules: Result<Vec<ApprovalRule>, impl Into<PartError>>,
 ) -> HomeGatewayChatResult {
-    let (rules, error) = match rules {
+    let (rules, failure) = match rules {
         Ok(rules) => (rules, None),
-        Err(err) => (Vec::new(), Some(err.to_string())),
+        Err(err) => (Vec::new(), Some(failure_of(&err.into()))),
     };
     let rules = rules.into_iter().map(|rule| HomeGatewayApprovalRule {
         id: rule.id,
@@ -278,7 +291,8 @@ fn chat_result(
     });
     HomeGatewayChatResult {
         request_id,
-        error,
+        error: failure.as_ref().map(|failure| failure.said().into()),
+        failure: failure.map(|failure| failure.wire()).map(phone_failure),
         rules: rules.collect(),
         ..HomeGatewayChatResult::new()
     }

@@ -1,13 +1,17 @@
 use std::collections::BTreeMap;
 
-use attn_harness::chatlog::{self, Cost, End, Outcome, Usage};
+use attn_claude_sdk::claudesdk::{
+    ASSISTANT_ERROR_AUTHENTICATION_FAILED, ASSISTANT_ERROR_BILLING_ERROR,
+    ASSISTANT_ERROR_CLOUD_CREDENTIAL_ERROR, ASSISTANT_ERROR_MODEL_NOT_FOUND,
+    ASSISTANT_ERROR_OAUTH_ORG_NOT_ALLOWED, ASSISTANT_ERROR_OVERLOADED, ASSISTANT_ERROR_RATE_LIMIT,
+    TERMINAL_BLOCKING_LIMIT, TERMINAL_PROMPT_TOO_LONG,
+};
+use attn_harness::chatlog::{self, Cost, End, Failure, FailureKind, Outcome, Usage};
 use attn_rt::gojson::{from_json, is_default, parse};
 use serde::{Deserialize, Serialize};
 
 use super::effects::Fx;
 use super::mapper::config_of;
-
-const SIGNED_OUT_STATUS: i64 = 401;
 
 /// How long the longest prompt cache that a call wrote lives, and the shorter one, in milliseconds.
 const CACHE_1H: i64 = 60 * 60 * 1000;
@@ -136,7 +140,29 @@ fn is_aborted(terminal_reason: &str) -> bool {
     rest.is_some_and(|rest| !rest.is_empty())
 }
 
-fn failure(result: &RunResult) -> String {
+/// The kind of an error that Claude Code names on a reply or a retry, or else of the status that the provider answered.
+pub(super) fn error_kind(error: &str, status: Option<i64>) -> FailureKind {
+    match error {
+        ASSISTANT_ERROR_AUTHENTICATION_FAILED | ASSISTANT_ERROR_OAUTH_ORG_NOT_ALLOWED => {
+            FailureKind::SignedOut
+        }
+        ASSISTANT_ERROR_CLOUD_CREDENTIAL_ERROR => FailureKind::KeyRefused,
+        ASSISTANT_ERROR_BILLING_ERROR => FailureKind::NoCredit,
+        ASSISTANT_ERROR_RATE_LIMIT => FailureKind::RateLimited,
+        ASSISTANT_ERROR_OVERLOADED => FailureKind::Overloaded,
+        ASSISTANT_ERROR_MODEL_NOT_FOUND => FailureKind::ModelNotOffered,
+        _ => match status {
+            Some(401) => FailureKind::SignedOut,
+            Some(402) => FailureKind::NoCredit,
+            Some(404) => FailureKind::ModelNotOffered,
+            Some(429) => FailureKind::RateLimited,
+            Some(529) => FailureKind::Overloaded,
+            _ => FailureKind::Unknown,
+        },
+    }
+}
+
+fn details(result: &RunResult) -> String {
     let said = Some(&result.result).filter(|said| result.is_error && !said.is_empty());
     let stopped = Some(&result.terminal_reason).filter(|why| !why.is_empty());
     let why = result.errors.first().or(said).or(stopped);
@@ -150,11 +176,8 @@ impl Fx<'_> {
             Ok(result) => result,
             Err(err) => {
                 let why = "Claude Code ended the run with a result attn cannot read";
-                return End {
-                    outcome: Outcome::FAILED,
-                    message: format!("{why}: {err}"),
-                    ..End::default()
-                };
+                let why = format!("{why}: {err}");
+                return End::failed(Failure::new(FailureKind::Unknown, why));
             }
         };
         let mut end = End::default();
@@ -163,10 +186,11 @@ impl Fx<'_> {
         } else if !result.is_error && result.subtype == "success" {
             end.outcome = Outcome::ANSWERED;
         } else {
-            (end.outcome, end.message) = (Outcome::FAILED, failure(&result));
-            if result.api_error_status == Some(SIGNED_OUT_STATUS) {
-                end.reason = chatlog::REASON_SIGNED_OUT.into();
-            }
+            let kind = match &result.terminal_reason[..] {
+                TERMINAL_PROMPT_TOO_LONG | TERMINAL_BLOCKING_LIMIT => FailureKind::ContextFull,
+                _ => error_kind(&self.s.reply_error, result.api_error_status),
+            };
+            end = End::failed(Failure::new(kind, details(&result)));
         }
         end.usage = result.usage.map(|usage| Usage {
             input: usage.input_tokens,

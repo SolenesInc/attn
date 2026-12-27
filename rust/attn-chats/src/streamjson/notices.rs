@@ -1,8 +1,9 @@
-use attn_claude_sdk::claudesdk::Message;
+use attn_claude_sdk::claudesdk::{APIRetryMessage, Assistant, Message};
 use attn_harness::chatlog::{self, Add, Change, Data, Notice, NoticeEvent, SlashCommand};
 use attn_rt::gojson::from_json;
 
 use super::effects::{Fx, read};
+use super::ends::error_kind;
 use super::mapper::config_of;
 use super::state::Model;
 
@@ -127,9 +128,46 @@ impl Fx<'_> {
                     });
                 }
             }
+            "system/api_retry" => {
+                if let Some(retry) = message.api_retry() {
+                    self.asks_again(&retry);
+                }
+            }
             _ => return false,
         }
         true
+    }
+
+    /// Says in one notice how often Claude Code has asked the model again since the model last replied.
+    fn asks_again(&mut self, retry: &APIRetryMessage) {
+        let why = error_kind(&retry.error, retry.error_status.get().copied()).sentence();
+        let (attempt, most) = (retry.attempt, retry.max_retries);
+        let data = Data::Notice(Notice {
+            event: NoticeEvent::INFO,
+            text: format!("Asking the model again, try {attempt} of {most}: {why}"),
+            own_work: true,
+            at: self.at(),
+            ..Notice::default()
+        });
+        let shown = self.s.retry.clone();
+        self.st.change(if shown.is_empty() {
+            let id = self.line_id("retry");
+            self.s.retry.clone_from(&id);
+            self.dirty = true;
+            Change::Add(Add { id, data })
+        } else {
+            Change::Set { id: shown, data }
+        });
+    }
+
+    /// Keeps what the reply says of the run, which a subagent's reply does not.
+    pub(super) fn model_replied(&mut self, reply: &Assistant) {
+        if reply.parent_tool_use_id.is_some() {
+            return;
+        }
+        self.dirty |= self.s.reply_error != reply.error || !self.s.retry.is_empty();
+        self.s.reply_error.clone_from(&reply.error);
+        self.s.retry.clear();
     }
 
     fn note(&mut self, said: Notice) {

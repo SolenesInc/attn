@@ -165,7 +165,7 @@ func TestAPicturePastedIntoAChatReachesItsAgentWithTheWordsAndShowsInTheMessageU
 			}
 
 			theirs := paste(other)
-			if r := send("words-4", "look", theirs); r.Success || !strings.Contains(protocol.Deref(r.Error), theirs) {
+			if r := send("words-4", "look", theirs); r.Success || !strings.Contains(testworld.Refusal(r), theirs) {
 				t.Fatalf("sending another chat's picture answered %+v, want a refusal naming it", r)
 			}
 			if r := send("words-5", "/compact", first); r.Success {

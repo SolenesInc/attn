@@ -12,6 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
 // answersQuestions makes the chat's fake agent run script for each prompt that is none, such as the question for a
@@ -82,7 +83,7 @@ func TestAnAgentOverACPWritesASummaryThatTheChatNeverShows(t *testing.T) {
 			g.answersQuestions(w, "pr https://github.com/acme/app/pull/7")
 			before = backTexts(g.rows())
 			g.presses("note-3", first)
-			if r := g.result("note-3"); !strings.HasSuffix(protocol.Deref(r.Error), " ran gh pr create --fill instead of writing a summary") {
+			if r := g.result("note-3"); !strings.HasSuffix(testworld.Refusal(r), " ran gh pr create --fill instead of writing a summary") {
 				t.Fatalf("after the agent ran a command that nobody was asked about, the summary came as %+v", r)
 			}
 			w.AwaitACPRead(acpCancel)

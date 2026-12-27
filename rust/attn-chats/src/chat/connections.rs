@@ -2,9 +2,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
 
 use attn_harness::Error;
-use attn_harness::chatlog::Desired;
+use attn_harness::chatlog::{Desired, Failure, FailureKind};
 use attn_harness::harness::{CHOOSE_MODEL, Models, NOT_SENT, Voice};
-use attn_protocol::{ChatConnection, HarnessModel};
+use attn_protocol::{ChatConnection, ChatLimit, HarnessModel};
 use attn_rt::CancelCtx;
 use parking_lot::Mutex;
 
@@ -80,11 +80,24 @@ impl Connections {
     }
 }
 
+fn no_model() -> Failure {
+    Failure::new(FailureKind::ModelNotOffered, CHOOSE_MODEL)
+}
+
+fn not_connected(connection: &ChatConnection) -> FailureKind {
+    match connection.sign_in.is_empty() || connection.state == "refused" {
+        true => FailureKind::KeyRefused,
+        false => FailureKind::SignedOut,
+    }
+}
+
 impl Snapshot {
-    pub fn refusal(&self, id: &str, now: i64, send_anyway: bool, voice: Voice) -> Option<String> {
+    pub fn refusal(&self, id: &str, now: i64, send_anyway: bool, voice: Voice) -> Option<Failure> {
         if id.is_empty() {
-            return Some(CHOOSE_MODEL.into());
+            return Some(no_model());
         }
+        let not_offered = |why: String| Some(Failure::new(FailureKind::ModelNotOffered, why));
+        let gone = || not_offered(format!("{id} is no longer offered. Choose another model."));
         let model = self.models.iter().find(|m| m.id == id);
         let provider =
             model.map_or_else(|| id.split('/').next().unwrap_or_default(), |m| &m.provider);
@@ -93,38 +106,43 @@ impl Snapshot {
             .iter()
             .find(|c| c.serves.iter().any(|prefix| prefix == provider));
         let Some(connection) = connection else {
-            return Some(format!("{id} is no longer offered. Choose another model."));
+            return gone();
         };
         if connection.state != "connected" {
+            let kind = not_connected(connection);
             if voice == Voice::Attn
                 && let Some(model) = model.filter(|m| !m.detail.is_empty())
             {
-                return Some(model.detail.clone());
+                return Some(Failure::new(kind, &*model.detail));
             }
-            return Some(
-                connection
-                    .message
-                    .clone()
-                    .unwrap_or_else(|| format!("{} is not connected", connection.name)),
-            );
+            let why = connection.message.clone();
+            let why = why.unwrap_or_else(|| format!("{} is not connected", connection.name));
+            return Some(Failure::new(kind, why));
         }
         let Some(model) = model else {
-            return Some(format!("{id} is no longer offered. Choose another model."));
+            return gone();
         };
         if model.access == "unsupported" {
-            return Some(model.detail.clone());
+            return not_offered(model.detail.clone());
         }
-        let limited = connection.limits.iter().flatten().any(|limit| {
+        let reached = |limit: &&ChatLimit| {
             limit.percent >= 100 && limit.resets_at > now && limit.serves.contains(&model.provider)
-        });
-        if limited && !send_anyway {
+        };
+        let reached = connection.limits.iter().flatten().filter(reached);
+        let last = reached.max_by_key(|limit| limit.resets_at);
+        if let Some(limit) = last.filter(|_| !send_anyway) {
             let fact = connection
                 .message
                 .clone()
                 .unwrap_or_else(|| format!("{} is at its limit.", connection.name));
-            return Some(match voice {
+            let why = match voice {
                 Voice::User => format!("{fact} {NOT_SENT}"),
                 Voice::Attn => fact,
+            };
+            return Some(Failure {
+                limit: limit.name.clone(),
+                resets_at: limit.resets_at,
+                ..Failure::new(FailureKind::RateLimited, why)
             });
         }
         None
@@ -216,7 +234,7 @@ impl Harness {
         };
         let model = &desired.model;
         if model.is_empty() {
-            return Err(CHOOSE_MODEL.into());
+            return Err(no_model().into());
         }
         let snapshot = connections
             .snapshot(protocol.models(ctx, "", false))

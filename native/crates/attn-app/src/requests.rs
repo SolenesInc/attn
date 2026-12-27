@@ -31,11 +31,15 @@ impl Answer {
     pub(crate) fn settled(self) -> Result<Reply, Failure> {
         match self {
             Answer::Reply(reply) if reply.body["success"] == true => Ok(reply),
-            Answer::Reply(reply) => Err(Failure::Refused(
-                (reply.body["error"].as_str())
-                    .filter(|e| !e.is_empty())
-                    .map_or_else(|| format!("{} failed", reply.event), str::to_owned),
-            )),
+            Answer::Reply(reply) => {
+                let failure = &reply.body["failure"];
+                let said = [&reply.body["error"], &failure["details"], &failure["text"]];
+                let mut said = said.into_iter().filter_map(|said| said.as_str());
+                Err(Failure::Refused(
+                    said.find(|said| !said.is_empty())
+                        .map_or_else(|| format!("{} failed", reply.event), str::to_owned),
+                ))
+            }
             Answer::NotSent => Err(Failure::Lost("not connected to the daemon")),
             Answer::Dropped => Err(Failure::Lost("the daemon did not answer")),
         }

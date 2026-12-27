@@ -351,16 +351,53 @@ describe('a live chat', () => {
               outcome: 'failed',
               notStarted: true,
               harness: 'claude',
-              message: 'no claude executable is installed',
+              failure: {
+                kind: 'not_started',
+                text: 'The agent did not start.',
+                details: 'no claude executable is installed',
+                steps: ['install', 'retry'],
+              },
             },
           ]),
         )
-        yield* sees(w, 'Claude Code did not start: no claude executable is installed')
+        yield* lacks(w, 'no claude executable is installed')
+        yield* w.press(testId('chat-end'))
+        yield* sees(w, 'Claude Code did not start')
+        yield* sees(w, 'no claude executable is installed')
       }),
     ),
   )
 
-  it.effect('names the bot whose agent did not start, with its error', () =>
+  it.effect('says why a run failed, and opens to what the agent said', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* shows(
+          w,
+          chatOf([
+            asked('u', 'Go on'),
+            {
+              _tag: 'end',
+              id: 'e',
+              entry: 2,
+              outcome: 'failed',
+              failure: {
+                kind: 'no_credit',
+                text: 'The account has no credit left.',
+                details: 'Your credit balance is too low',
+                steps: ['connect'],
+              },
+            },
+          ]),
+        )
+        yield* sees(w, 'The run failed: The account has no credit left.')
+        yield* lacks(w, 'Your credit balance is too low')
+        yield* w.press(testId('chat-end'))
+        yield* sees(w, 'Your credit balance is too low')
+      }),
+    ),
+  )
+
+  it.effect('names the bot whose agent did not start, with the error of a home from before failures', () =>
     opened(
       (w) =>
         Effect.gen(function* () {

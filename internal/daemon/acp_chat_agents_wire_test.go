@@ -161,7 +161,7 @@ func TestAPiChatWithNoSignInEndsItsFirstRunWithWhatPiAsks(t *testing.T) {
 	session := acpChat(t, w, app, fakeagent.Pi, "Reply with exactly one word: hello")
 	w.AwaitACPRead(acpNew)
 	rows := idleRows(t, app, session, 0)
-	if len(rows) != 2 || rows[1].Tag != "end" || rows[1].Outcome != "failed" || !strings.Contains(rows[1].Message, "Authentication required") {
+	if len(rows) != 2 || rows[1].Tag != "end" || rows[1].Outcome != "failed" || !strings.Contains(protocol.Deref(rows[1].failed().Details), "Authentication required") {
 		t.Fatalf("the chat's rows are %+v, want the words and a failed end that says pi needs a sign-in", rows)
 	}
 }
@@ -174,7 +174,7 @@ func TestAPiTurnThatPiEndsWithAnErrorFailsWithPisMessage(t *testing.T) {
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.Pi, fakeagent.RecordedPrompt)
 	rows := idleRows(t, app, session, 0)
-	if len(rows) != 2 || rows[1].Tag != "end" || rows[1].Outcome != "failed" || !strings.Contains(rows[1].Message, "The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.") || rows[1].Reason != "" {
+	if len(rows) != 2 || rows[1].Tag != "end" || rows[1].Outcome != "failed" || !strings.Contains(protocol.Deref(rows[1].failed().Details), "The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.") || rows[1].failed().Kind != protocol.ChatFailureKindUnknown {
 		t.Fatalf("the chat's rows are %+v, want the words and a failed run that says why OpenAI refused the model", rows)
 	}
 }

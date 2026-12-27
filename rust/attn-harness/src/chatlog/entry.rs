@@ -6,7 +6,7 @@ use attn_rt::golang::quote;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use super::{CallInput, Point};
+use super::{CallInput, Failure, FailureKind, Point};
 use crate::names::{names, stored_names};
 use crate::{Error, RawJson, harness};
 
@@ -498,13 +498,7 @@ pub struct Withdrawn {
     pub pictures: Vec<ChatPicture>,
 }
 
-/// The reason of a run that ended because its agent asks for a sign-in first.
-pub const REASON_SIGNED_OUT: &str = "signed_out";
-
-/// The reason of a run that ended because its agent reached a usage limit, which the end's rate limit names.
-pub const REASON_RATE_LIMITED: &str = "rate_limited";
-
-/// How a run ended. When its agent did not start, the message is the error alone.
+/// How a run ended. One that failed or was cut short has its failure.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct End {
@@ -512,13 +506,9 @@ pub struct End {
     #[serde(skip_serializing_if = "is_default")]
     pub stop_reason: String,
     #[serde(skip_serializing_if = "is_default")]
-    pub message: String,
-    #[serde(skip_serializing_if = "is_default")]
-    pub reason: String,
+    pub failure: Option<Failure>,
     #[serde(skip_serializing_if = "is_default")]
     pub not_started: bool,
-    #[serde(skip_serializing_if = "is_default")]
-    pub rate_limit: Option<RateLimit>,
     #[serde(skip_serializing_if = "is_default")]
     pub calls: Vec<String>,
     #[serde(skip_serializing_if = "is_default")]
@@ -537,22 +527,42 @@ pub struct End {
 }
 
 impl End {
-    /// The message as a sentence that stands without the run it ended.
-    pub fn why(&self) -> String {
-        match self.not_started {
-            true => format!("attn could not start the agent: {}", self.message),
-            false => self.message.clone(),
+    pub fn failed(failure: Failure) -> End {
+        End {
+            outcome: Outcome::FAILED,
+            failure: Some(failure),
+            ..End::default()
         }
     }
-}
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct RateLimit {
-    #[serde(skip_serializing_if = "is_default")]
-    pub name: String,
-    #[serde(skip_serializing_if = "is_default")]
-    pub resets_at: i64,
+    /// The end of a run whose agent was gone, with the calls that had not returned.
+    pub fn cut_short(details: impl Into<String>, calls: Vec<String>) -> End {
+        End {
+            outcome: Outcome::CUT_SHORT,
+            calls,
+            ..End::failed(Failure::new(FailureKind::AgentExited, details))
+        }
+    }
+
+    pub fn kind(&self) -> Option<FailureKind> {
+        self.failure.as_ref().map(|failure| failure.kind)
+    }
+
+    /// Why it failed. Empty when it did not.
+    pub fn said(&self) -> &str {
+        self.failure.as_ref().map_or("", Failure::said)
+    }
+
+    /// Why it failed, as a sentence that stands without the run it ended.
+    pub fn why(&self) -> String {
+        if self.not_started {
+            return format!("attn could not start the agent: {}", self.said());
+        }
+        match &self.failure {
+            Some(failure) if failure.kind == FailureKind::AttnFailed => failure.explained(),
+            _ => self.said().into(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

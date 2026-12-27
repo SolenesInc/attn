@@ -4,6 +4,7 @@ use attn_foundation::setting::{
     ATTNX_ANTHROPIC_KEY, ATTNX_OPEN_AI_KEY, ATTNX_OPEN_CODE_KEY, Setting,
 };
 use attn_harness::Error;
+use attn_harness::chatlog::{Failure, FailureKind};
 use attn_protocol::{ChatConnection, ChatLimit};
 use attn_rt::{CancelCtx, golang};
 use std::collections::HashSet;
@@ -246,10 +247,15 @@ impl Attnx {
         }
         let runs = Provider::of(model);
         if let Some(provider) = runs.filter(|runs| !of.iter().any(|id| id == runs.id)) {
-            return Err(cannot_answer(&account, [provider]).into());
+            let kind = match provider.id == OPEN_AI {
+                true => FailureKind::SignedOut,
+                false => FailureKind::KeyRefused,
+            };
+            return Err(Failure::new(kind, cannot_answer(&account, [provider])).into());
         }
         if of.is_empty() {
-            return Err(cannot_answer(&account, &PROVIDERS).into());
+            let why = cannot_answer(&account, &PROVIDERS);
+            return Err(Failure::new(FailureKind::SignedOut, why).into());
         }
         Ok(Keys { env, of })
     }

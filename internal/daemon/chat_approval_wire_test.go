@@ -208,7 +208,7 @@ func allowTheWaitingCall(t *testing.T, app *testworld.Peer, screen *chatScreen, 
 	})
 	screen.allowed = append(screen.allowed, call.ID)
 	if r := approve(t, app, session, call.ID, "allow-"+uuid.NewString(), "now", ""); !r.Success {
-		t.Fatalf("allowing %q: %s", call.Subject, protocol.Deref(r.Error))
+		t.Fatalf("allowing %q: %s", call.Subject, testworld.Refusal(r))
 	}
 	return call
 }
@@ -393,7 +393,7 @@ func TestAStopForARunThatEndedLeavesTheNextRunItsHeldCallAndTheWaitingWords(t *t
 			elsewhere := *running.StopTarget
 			elsewhere.Conversation = "another conversation"
 			for name, target := range map[string]*protocol.ChatStopTarget{"the run that ended": ended, "another conversation": &elsewhere} {
-				if r := stop("late-stop", target); r.Success || protocol.Deref(r.Error) == "" {
+				if r := stop("late-stop", target); r.Success || testworld.Refusal(r) == "" {
 					t.Fatalf("a stop for %s answered %+v, want it refused", name, r)
 				}
 			}

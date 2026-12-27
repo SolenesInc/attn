@@ -110,6 +110,7 @@ impl InputSender {
                     kind: INPUT_CHANNEL.into(),
                     reason: answer.error,
                     code: None,
+                    failure: None,
                 }))
             });
         }

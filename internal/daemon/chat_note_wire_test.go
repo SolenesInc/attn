@@ -46,8 +46,8 @@ func (g *goingBack) result(request string) protocol.ChatResultMessage {
 
 func (g *goingBack) requireNoSummary(request, why string) {
 	g.t.Helper()
-	if r := g.result(request); r.Success || r.Note != nil || protocol.Deref(r.Error) != why {
-		g.t.Fatalf("%s ended as success=%t %q, want no summary because %q", request, r.Success, protocol.Deref(r.Error), why)
+	if r := g.result(request); r.Success || r.Note != nil || testworld.Refusal(r) != why {
+		g.t.Fatalf("%s ended as success=%t %q, want no summary because %q", request, r.Success, testworld.Refusal(r), why)
 	}
 }
 

@@ -182,7 +182,7 @@ func TestAPhoneReadsAndDrivesAChatOnAnOutpostAndALateStopSparesTheNextRun(t *tes
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	if r := testworld.Request(app, protocol.ChatPermissionModeMessage{Cmd: protocol.CmdChatPermissionMode, RequestID: "mode", SessionID: protocol.SessionID(session), Mode: protocol.ChatPermissionModeAcceptEdits},
 		protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == "mode" }); !r.Success {
-		t.Fatalf("switch the outpost's chat to accept edits: %s", protocol.Deref(r.Error))
+		t.Fatalf("switch the outpost's chat to accept edits: %s", testworld.Refusal(r))
 	}
 	phone := pairChatPhone(t, app, cloud)
 	agentAllowed := func(what string) {
@@ -228,7 +228,7 @@ func TestAPhoneReadsAndDrivesAChatOnAnOutpostAndALateStopSparesTheNextRun(t *tes
 	const queued = "then read the docs"
 	if r := testworld.Request(app, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-3", SessionID: protocol.SessionID(session), Text: queued, AfterTurn: protocol.Ptr(true)},
 		protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == "words-3" }); !r.Success {
-		t.Fatalf("words that wait for the run's end on the outpost: %s", protocol.Deref(r.Error))
+		t.Fatalf("words that wait for the run's end on the outpost: %s", testworld.Refusal(r))
 	}
 	refused := phone.request("late-stop", homegateway.HomeGatewayChatStop{Cmd: "chat_stop", RequestID: "late-stop", SessionID: session, Target: ended})
 	if refused.Error == nil {
@@ -281,7 +281,7 @@ func TestAPhoneReadsAndDrivesAChatOnAnOutpostAndALateStopSparesTheNextRun(t *tes
 	screen.awaitRows(countTag("user", 5))
 	if r := testworld.Request(app, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-6", SessionID: protocol.SessionID(session), Pictures: []string{picture}, AfterTurn: protocol.Ptr(true)},
 		protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == "words-6" }); !r.Success {
-		t.Fatalf("a picture that waits for the run's end on the outpost: %s", protocol.Deref(r.Error))
+		t.Fatalf("a picture that waits for the run's end on the outpost: %s", testworld.Refusal(r))
 	}
 	phone.do("stop", "stop-2", homegateway.HomeGatewayChatStop{Cmd: "chat_stop", RequestID: "stop-2", SessionID: session, Target: phoneStopTarget(screen)})
 	pair.Outpost.AwaitACPRead(acpCancel)

@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use attn_client::{Chat, Row, RowKind};
 use attn_protocol::{
-    ChatBringBackMessage, ChatContinueMessage, ChatModelMessage, ChatPicture, ChatResultMessage,
-    ChatSendMessage, ChatStopMessage,
+    ChatBringBackMessage, ChatContinueMessage, ChatModelMessage, ChatPicture, ChatSendMessage,
+    ChatStopMessage,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
@@ -990,31 +990,26 @@ fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
 }
 
 fn answered(state: &mut State, session: &str, request: &str, answer: Answer, tx: &mut Tx) {
-    let reply = match answer {
-        Answer::NotSent | Answer::Dropped => {
+    let why = match answer.settled() {
+        Err(Failure::Lost(_)) => {
             if let Some(talk) = state.window.desk.chats.talks.get_mut(session) {
                 talk.pending_sends.on_transport_lost(request);
                 changed(state);
             }
             return;
         }
-        Answer::Reply(reply) => reply,
-    };
-    let refused = match reply.parse::<ChatResultMessage>() {
-        Some(result) if result.success => None,
-        Some(result) => Some(result.error.unwrap_or_else(|| "the chat refused it".into())),
-        None => Some(format!("{} failed", reply.event)),
-    };
-    let Some(why) = refused else {
-        if talk_of(state, session)
-            .pending_sends
-            .ack(request, 0)
-            .is_some()
-        {
-            changed(state);
-            flush_sends(state, session, tx);
+        Err(Failure::Refused(why)) => why,
+        Ok(_) => {
+            if talk_of(state, session)
+                .pending_sends
+                .ack(request, 0)
+                .is_some()
+            {
+                changed(state);
+                flush_sends(state, session, tx);
+            }
+            return;
         }
-        return;
     };
     let talk = talk_of(state, session);
     let Some(message) = talk.pending_sends.take_in_flight(request) else {

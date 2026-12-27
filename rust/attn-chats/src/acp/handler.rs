@@ -3,9 +3,9 @@ use std::sync::Arc;
 
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    self, Add, Applied, Change, CompactTrigger, Data, End, Entry, Input, InputChange, InputState,
-    Kind as EntryKind, Move, NoticeEvent, Outcome, REASON_SIGNED_OUT, SessionRef, SlashCommand,
-    Wait,
+    self, Add, Applied, Change, CompactTrigger, Data, End, Entry, Failure, FailureKind, Input,
+    InputChange, InputState, Kind as EntryKind, Move, NoticeEvent, Outcome, SessionRef,
+    SlashCommand, Wait,
 };
 use attn_harness::harness::BotTold;
 use attn_network::acp::{
@@ -37,7 +37,7 @@ use crate::chat::{
     self, Block, COMPACT_COMMAND, Chat, Compaction, Convergence, Drift, Exit, Got,
     McpServer as Server, Offered, Program, PumpOptions, Pumping, Reach, Received, ReconcilePlan,
     STOP_UNSENT, Spawn, Spawning, Step, Tail, TailOptions, Tools, Turn, Watching, Words, call_id,
-    end_id, entry_of, input_of, is_open, pump, unsent,
+    end_id, entry_of, input_of, is_open, not_started, pump, unsent,
 };
 use crate::{approval, points};
 
@@ -724,8 +724,8 @@ impl<'a> Fx<'a> {
             let leaves = self.st.ending().await || self.st.switching();
             if !leaves && !started && !self.stored.is_empty() {
                 let name = &self.h.chat.harness().def().harness.display_name;
-                let end = failed_with(exit_start_error(name, &exit));
-                self.fail_start(got, end);
+                let why = exit_start_error(name, &exit);
+                self.fail_start(got, Failure::new(FailureKind::NotStarted, why));
             }
         }
         let agent = &self.h.agent;
@@ -1038,13 +1038,13 @@ impl<'a> Fx<'a> {
         let line = format!("the agent refused its session: {err}");
         let name = &self.h.chat.harness().def().harness.display_name;
         self.leave_unasked(wrote_none(name, &err));
-        self.fail_start(got, failed_end(&err));
+        self.fail_start(got, refusal(&err, FailureKind::NotStarted));
         self.h.chat.logf(&line);
         self.st.stop().await;
     }
 
     /// Ends the runs that the stored inputs would have started, as no agent reads them.
-    fn fail_start(&mut self, got: &Received, end: End) {
+    fn fail_start(&mut self, got: &Received, failure: Failure) {
         let mut stored = std::mem::take(&mut self.stored).into_iter();
         let Some(first) = stored.next() else {
             return;
@@ -1059,12 +1059,7 @@ impl<'a> Fx<'a> {
             ..Move::default()
         }));
         self.open_run(&first, got.at);
-        let end = End {
-            stop_reason: STOP_UNSENT.into(),
-            not_started: true,
-            harness: self.h.chat.harness().id().clone(),
-            ..end
-        };
+        let end = not_started(self.h.chat.harness().id(), &self.st.head, failure);
         self.end_run(&got, end.clone());
         let others: Vec<Input> = stored.collect();
         let (inputs, entries) = unsent(&others, &end, got.at);
@@ -1080,25 +1075,27 @@ impl<'a> Fx<'a> {
         let prompt = self.waiting(&[METHOD_SESSION_PROMPT]);
         let unread = prompt.filter(|prompt| prompt.rpc > exit.read);
         let Some(input) = unread.map(|prompt| prompt.input.clone()) else {
-            return End {
-                outcome: Outcome::CUT_SHORT,
-                calls: self.h.tail.unreturned(&self.h.agent),
-                ..End::default()
-            };
+            return End::cut_short("", self.h.tail.unreturned(&self.h.agent));
         };
         if !input.is_empty() {
             self.st.input(InputChange::MarkUnsent(input));
         }
         End {
             stop_reason: STOP_UNSENT.into(),
-            ..failed_with("the agent ended before it read these words".into())
+            ..End::failed(Failure::new(
+                FailureKind::AgentExited,
+                "the agent ended before it read these words",
+            ))
         }
     }
 
     fn prompt_end(&self, message: &Message) -> End {
         let result = match message.decode_result::<PromptResult>() {
             Ok(result) => result,
-            Err(err) => return self.usage_end(failed_end(&err)),
+            Err(err) => {
+                let end = End::failed(refusal(&err, FailureKind::Unknown));
+                return self.usage_end(end);
+            }
         };
         let turn = &self.h.turn;
         let mut end = match &result.stop_reason[..] {
@@ -1114,7 +1111,10 @@ impl<'a> Fx<'a> {
                 outcome: Outcome::ANSWERED,
                 ..End::default()
             },
-            reason => failed_with(format!("the agent stopped its run: {reason}")),
+            reason => End::failed(Failure::new(
+                FailureKind::Unknown,
+                format!("the agent stopped its run: {reason}"),
+            )),
         };
         end.usage = result.usage.as_ref().map(used);
         end.stop_reason = result.stop_reason;
@@ -1490,22 +1490,13 @@ fn instructed(applied: &Applied, version: i64) -> Applied {
     }
 }
 
-fn failed_with(message: String) -> End {
-    End {
-        outcome: Outcome::FAILED,
-        message,
-        ..End::default()
-    }
-}
-
-fn failed_end(err: &NoResult) -> End {
-    let mut end = failed_with(err.to_string());
-    if let NoResult::Refused(refused) = err
-        && refused.code == CODE_AUTH_REQUIRED
-    {
-        end.reason = REASON_SIGNED_OUT.into();
-    }
-    end
+/// The failure of a request that the agent refused, of that kind when the refusal names none.
+fn refusal(err: &NoResult, kind: FailureKind) -> Failure {
+    let kind = match err {
+        NoResult::Refused(refused) if refused.code == CODE_AUTH_REQUIRED => FailureKind::SignedOut,
+        _ => kind,
+    };
+    Failure::new(kind, err.to_string())
 }
 
 fn exit_start_error(name: &str, exit: &Exit) -> String {

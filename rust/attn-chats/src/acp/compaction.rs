@@ -1,4 +1,4 @@
-use attn_harness::chatlog::{self, End, NoticeEvent, Outcome};
+use attn_harness::chatlog::{self, End, FailureKind, NoticeEvent, Outcome};
 use attn_network::acp::{
     COMPACTION_CANCELLED, COMPACTION_COMPLETED, COMPACTION_FAILED, ClientCapabilities,
     ClientSessionCapabilities, CompactionUpdate, Empty, Implementation, InitializeParams,
@@ -108,10 +108,11 @@ impl Fx<'_> {
     /// Ends the compaction of a run of /compact with the run. The run itself ends answered, as its notice says the rest.
     pub(super) fn finish_compact_run(&mut self, mut end: End) -> End {
         let answered = end.outcome == Outcome::ANSWERED;
-        let failure = End {
-            message: failure_message(&end.message).into(),
-            ..end.clone()
-        };
+        let mut failed = end.clone();
+        if let Some(failure) = &mut failed.failure {
+            failure.details = failure_message(&failure.details).into();
+        }
+        let why = failed.why();
         if is_open(self.h.tail.compaction()) {
             if answered {
                 self.end_compaction(NoticeEvent::COMPACTED, "");
@@ -119,7 +120,7 @@ impl Fx<'_> {
                 self.compacted_instructions();
                 end.context = None;
             } else {
-                self.end_compaction(NoticeEvent::COMPACTION_FAILED, &failure.why());
+                self.end_compaction(NoticeEvent::COMPACTION_FAILED, &why);
             }
         }
         if !self.h.turn.compact_input.is_empty() {
@@ -127,14 +128,14 @@ impl Fx<'_> {
                 |compaction: &&Compaction| *compaction.event() == NoticeEvent::COMPACTION_FAILED;
             let failed = match self.h.tail.compaction().filter(has_failed) {
                 Some(failed) => or_no_reason(failed.of().message),
-                None if !answered => or_no_reason(failure.why()),
+                None if !answered => or_no_reason(why),
                 None => String::new(),
             };
             self.st.compacted(&self.h.turn.compact_input, &failed);
         }
-        if !answered && end.reason.is_empty() {
+        if !answered && end.kind() != Some(FailureKind::SignedOut) {
             (end.outcome, end.not_started) = (Outcome::ANSWERED, false);
-            end.message.clear();
+            end.failure = None;
         }
         end
     }

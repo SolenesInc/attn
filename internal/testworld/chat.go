@@ -2,6 +2,7 @@ package testworld
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"image"
@@ -52,6 +53,14 @@ func (p *Peer) recordChatFrame(data []byte) bool {
 	}
 	p.frames = append(p.frames, frame{event: event, raw: raw})
 	return true
+}
+
+// Refusal is why a chat did not do what an app asked, and nothing when it did.
+func Refusal(r protocol.ChatResultMessage) string {
+	if r.Failure == nil {
+		return ""
+	}
+	return cmp.Or(protocol.Deref(r.Failure.Details), r.Failure.Text)
 }
 
 // ChatRows sends a chat_rows read, with a request id of its own when msg has none, and awaits its answer: the page

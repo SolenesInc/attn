@@ -14,6 +14,7 @@ use rune::{El, Tx, col, memo, row};
 use rune_kit::Markdown;
 use serde_json::Value;
 
+use super::failed_run::failure;
 use super::go_back::Turn;
 use crate::State;
 use crate::files::place::From;
@@ -1279,9 +1280,10 @@ fn ended(value: &Value, t: &Tokens) -> El {
         "interrupted" => "Stopped before it answered".to_owned(),
         _ => "The run failed".to_owned(),
     };
-    let said = match value.get("message").and_then(Value::as_str) {
-        Some(message) => format!("{said}: {message}"),
-        None => said,
+    let said = match (failure(value, "details"), failure(value, "text")) {
+        ("", "") => said,
+        ("", sentence) => format!("{said}: {sentence}"),
+        (details, _) => format!("{said}: {details}"),
     };
     let said = match limit_reset(value) {
         Some(reset) => format!("{said} · {reset}"),
@@ -1292,14 +1294,14 @@ fn ended(value: &Value, t: &Tokens) -> El {
 
 /// When the usage limit that stopped a run resets, in the limit's own words.
 fn limit_reset(value: &Value) -> Option<String> {
-    if text(value, "reason") != "rate_limited" {
+    if failure(value, "kind") != "rate_limited" {
         return None;
     }
-    let limit = value.get("rateLimit")?;
-    let name = Some(text(limit, "name"))
+    let name = Some(failure(value, "limit"))
         .filter(|name| !name.is_empty())
         .unwrap_or("Usage limit");
-    let Some(seconds) = limit.get("resetsAt").and_then(Value::as_i64) else {
+    let resets_at = (value.get("failure")).and_then(|failure| failure.get("resets_at"));
+    let Some(seconds) = resets_at.and_then(Value::as_i64) else {
         return Some(format!("{name} reached"));
     };
     Some(format!(

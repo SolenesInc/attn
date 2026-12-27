@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use attn_adapters::chatdef::{self, Definition};
 use attn_foundation::setting::{self, CHAT_AGENTS_ENABLED, CHAT_GO_BACK_ENABLED, YOUR_NAME};
-use attn_harness::chatlog::{self, Author, Batch, CannotGoBack, CompactTrigger, Head, InputChange};
+use attn_harness::chatlog::{
+    self, Author, Batch, CannotGoBack, CompactTrigger, Failure, FailureKind, Head, InputChange,
+};
 use attn_harness::harness::{
     AdapterFacts, AgentTools, Approval, AssistantWindow, Availability, BackTo, Card, Conversation,
     ConversationRef, ConversationStore, Custody, Ending, Health, Host, ID, Input, Kind,
@@ -241,7 +243,8 @@ impl Harness {
                     return Err(format!("Not started. {why}").into());
                 }
                 if !chat.has_agent().await {
-                    chat.show_not_started(&why.to_string()).await?;
+                    let failure = Failure::from_error(&why, FailureKind::NotStarted);
+                    chat.show_not_started(failure).await?;
                 }
                 chat.report_started(&head).await;
                 return Ok(());
@@ -265,8 +268,7 @@ impl Harness {
         };
         match started {
             Err(reason) if req.keeps_failed_start && ctx.err().is_none() => {
-                chat.show_start_failed(ctx, FIRST_START, &reason.to_string())
-                    .await
+                chat.show_start_failed(ctx, FIRST_START, &reason).await
             }
             started => started,
         }
@@ -554,6 +556,13 @@ fn deferred(reason: impl ToString) -> Custody {
     }
 }
 
+fn broke(why: Error) -> Custody {
+    Custody {
+        failure: Some(Failure::from_error(&why, FailureKind::AttnFailed)),
+        ..deferred(why)
+    }
+}
+
 fn came_from(input: &Input) -> Option<ChatFrom> {
     match input.voice {
         Voice::User => None,
@@ -585,6 +594,7 @@ impl ChatConversation {
                 Voice::User => reason.to_string(),
                 Voice::Attn => format!("Not started. {reason}"),
             },
+            failure: Some(Failure::from_error(&reason, FailureKind::Unknown)),
             ..Custody::default()
         }))
     }
@@ -778,6 +788,7 @@ fn rejected(why: &Error) -> Custody {
     Custody {
         outcome: Outcome::Rejected,
         reason: why.to_string(),
+        failure: Some(Failure::from_error(why, FailureKind::Unknown)),
         ..Custody::default()
     }
 }
@@ -795,7 +806,7 @@ impl Conversation for ChatConversation {
         let (chat, ctx) = (self.clone(), ctx.clone());
         self.h.to_the_end(|_| async move {
             let took = chat.try_deliver(&ctx, input).await;
-            took.unwrap_or_else(deferred)
+            took.unwrap_or_else(broke)
         })
     }
 
@@ -803,7 +814,7 @@ impl Conversation for ChatConversation {
         let (chat, ctx) = (self.clone(), ctx.clone());
         self.h.to_the_end(|_| async move {
             let took = chat.try_compact(&ctx, input).await;
-            took.unwrap_or_else(deferred)
+            took.unwrap_or_else(broke)
         })
     }
 
