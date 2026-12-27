@@ -99,7 +99,9 @@ impl Channel {
             }
             Channel::Ask => "When a new open ask arrives.",
             Channel::TurnOwed => "When an agent finishes and waits for you.",
-            Channel::DelegateDone => "When a delegated agent or automation run finishes or closes.",
+            Channel::DelegateDone => {
+                "When a delegated agent or a run in the automations queue finishes or closes."
+            }
         }
     }
 

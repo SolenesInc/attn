@@ -235,9 +235,10 @@ unless the run failed.
 ## Sounds
 
 The desktop app can play a short sound when an agent needs you, or when a
-delegation or an automation run finishes. Sounds are off by default. Turn on
-**Desktop audio** in **Settings → Attention queue → Sounds**. The switch
-applies across profiles, in both queue flow and desktop flow.
+delegated agent or a run in [the automations queue](#the-automations-queue)
+finishes. Sounds are off by default. Turn on **Desktop audio** in **Settings →
+Attention queue → Sounds**. The switch applies across profiles, in both queue
+flow and desktop flow.
 
 For each event, choose **Always**, **When focused**, **When unfocused**, or
 **Off**, and use **Test** to hear the sound:
@@ -245,17 +246,17 @@ For each event, choose **Always**, **When focused**, **When unfocused**, or
 | Event | Plays when | Default |
 |---|---|---|
 | **Needs approval** | An agent stops for permission | Always |
-| **Errors** | An agent hits an error, a launch fails, or a critical alert arrives | Always |
+| **Errors** | An agent hits an error, Attn cannot tell what an agent is doing, a launch fails, or a critical alert arrives | Always |
 | **Asks** | An agent opens an ask | When unfocused |
-| **Owed turns** | An agent owes you a turn in queue flow, or waits for you in desktop flow | When unfocused |
-| **Delegations and automations** | A delegated agent or an automation run finishes or closes | Off |
+| **Owed turns** | An agent outside the automations queue owes you a turn in queue flow, or waits for you in desktop flow | When unfocused |
+| **Delegations and automations** | A delegated agent or a run in the automations queue finishes or closes | Off |
 
 **Sound pack** offers **Subtle**, **Crisp**, and **System**, with **Subtle** as
 the default. **System** plays macOS alert sounds on a Mac, or **Subtle** on
 Linux. **Volume** runs from 0% to 100%, at 70% by default.
 
-On a Mac, nothing plays while the screen is locked. Starting Attn, reconnecting,
-or switching profiles plays nothing for what was already waiting.
+On a Mac, nothing plays while the screen is locked. Starting Attn, reconnecting
+to the home, or switching profiles plays nothing for what was already waiting.
 
 On Linux, Attn plays sounds with PipeWire's `pw-play` or PulseAudio's `paplay`.
 Without either in `PATH`, nothing plays, including **Test**, and the **Sounds**
