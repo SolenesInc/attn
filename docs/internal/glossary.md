@@ -416,18 +416,18 @@ bot                     a permanent agent the user can message at any time;
 │                       like a personal assistant. Unlike a crew member, they
 │                       have no sessions to start or close
 ├─ bot profile (1)      their name and description; like a bio
-├─ instructions (1)     the standing rules attn gives the bot; like a system
-│                       prompt
+├─ instructions (1)     the text that says how the bot works; like a system
+│                       prompt. The user or the bot writes it, and attn gives
+│                       it to the bot
 ├─ bot version (0..n)   one saved copy of their description or instructions;
-│                       like a revision. Each is numbered on its own, and a
+│                       like a revision. The two are numbered apart, and a
 │                       revert saves a new version
 ├─ bot chat (1)         their one chat with the user; like a direct message.
 │                       It closes only when the bot is removed
 ├─ routine (0..n)       an automation the bot runs on a schedule or once at a
 │  │                    set time; like a scheduled task
 │  └─ routine chat (at most 1)  the chat where the bot runs the routine, apart
-│                       from the bot chat and started on the first run; like a
-│                       background job's log
+│                       from the bot chat; like a background job's log
 ├─ bot page (1)         the tile with their bot profile, instructions and
 │                       routines, opened beside the bot chat; like a contact
 │                       card
@@ -436,8 +436,9 @@ bot                     a permanent agent the user can message at any time;
 ```
 
 ```text
-automation              a saved prompt that attn starts a session for, sends
-                        to a crew member, or runs as a bot's routine
+automation              a saved prompt that attn runs on its own: in a
+                        session, as a message to a crew member, or as a bot's
+                        routine
 ├─ trigger (1)          a schedule or an event, like a PR review request
 │  └─ guard (at most 1) a shell command that decides whether a due tick starts a run
 ├─ launch desktop (at most 1) the desktop where its sessions start
@@ -628,6 +629,7 @@ Temporary debt. Read the old name as the new term. Never write the old name.
 - driver (for an adapter) → adapter
 - has a link → server lifetime
 - address (a <machine>:<path>) → machine path
+- attn chat → chat
 
 ### Changes to make
 
