@@ -1255,7 +1255,7 @@
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_7257696915568905724\",\"",
     "rows": [
       "chat chat: position=76 | journal_offset=31730",
-      "new table=entry | chat=chat | seq=21 | id=c/<agent1>/call_7257696915568905724 | kind=call | data.input.script=return presence() | data.input.toolSummary=Check attn presence | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.title=Run mcp_attn_attn_record | data.tool=other | changed=76"
+      "new table=entry | chat=chat | seq=21 | id=c/<agent1>/call_7257696915568905724 | kind=call | data.input.script=return presence() | data.input.toolSummary=Check attn presence | data.name=other | data.output.text= | data.server=attn | data.started=<time> | data.status=running | data.title=attn_record | data.tool=other | changed=76"
     ],
     "at": [
       76,
@@ -1395,7 +1395,7 @@
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_2100825804900450709\",\"",
     "rows": [
       "chat chat: position=83 | journal_offset=34896",
-      "new table=entry | chat=chat | seq=22 | id=c/<agent1>/call_2100825804900450709 | kind=call | data.input.command=seed_note | data.input.toolSummary=Read seed_note skill rules | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.subject=seed_note | data.title=Run mcp_attn_skill | data.tool=other | changed=83"
+      "new table=entry | chat=chat | seq=22 | id=c/<agent1>/call_2100825804900450709 | kind=call | data.input.command=seed_note | data.input.toolSummary=Read seed_note skill rules | data.name=other | data.output.text= | data.server=attn | data.started=<time> | data.status=running | data.subject=seed_note | data.title=skill | data.tool=other | changed=83"
     ],
     "at": [
       83,
@@ -1535,7 +1535,7 @@
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_15084562369947383759\",",
     "rows": [
       "chat chat: position=90 | journal_offset=39443",
-      "new table=entry | chat=chat | seq=23 | id=c/<agent1>/call_15084562369947383759 | kind=call | data.input.markdown=Test note | data.input.toolSummary=Open test ask note | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.title=Run mcp_attn_ask | data.tool=other | changed=90"
+      "new table=entry | chat=chat | seq=23 | id=c/<agent1>/call_15084562369947383759 | kind=call | data.input.markdown=Test note | data.input.toolSummary=Open test ask note | data.name=other | data.output.text= | data.server=attn | data.started=<time> | data.status=running | data.title=ask | data.tool=other | changed=90"
     ],
     "at": [
       90,
@@ -1675,7 +1675,7 @@
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_3072272707258939798\",\"",
     "rows": [
       "chat chat: position=97 | journal_offset=42505",
-      "new table=entry | chat=chat | seq=24 | id=c/<agent1>/call_3072272707258939798 | kind=call | data.input.script=return presence() | data.input.toolSummary=Check attn presence via attn_do | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.title=Run mcp_attn_attn_do | data.tool=other | changed=97"
+      "new table=entry | chat=chat | seq=24 | id=c/<agent1>/call_3072272707258939798 | kind=call | data.input.script=return presence() | data.input.toolSummary=Check attn presence via attn_do | data.name=other | data.output.text= | data.server=attn | data.started=<time> | data.status=running | data.title=attn_do | data.tool=other | changed=97"
     ],
     "at": [
       97,
@@ -2084,7 +2084,7 @@
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid2>\",\"name\":\"call_mcp_t",
     "rows": [
       "chat chat: position=118 | journal_offset=49520",
-      "new table=entry | chat=chat | seq=29 | id=c/<agent1>/<uuid2> | kind=call | data.input.Arguments.script=return presence() | data.input.ServerName=attn | data.input.ToolName=attn_record | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool attn_record | data.tool=execute | changed=118"
+      "new table=entry | chat=chat | seq=29 | id=c/<agent1>/<uuid2> | kind=call | data.input.Arguments.script=return presence() | data.input.ServerName=attn | data.input.ToolName=attn_record | data.name=execute | data.output.text= | data.server=attn | data.started=<time> | data.status=running | data.title=attn_record | data.tool=execute | changed=118"
     ],
     "at": [
       118,
@@ -2202,7 +2202,7 @@
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid3>\",\"name\":\"call_mcp_t",
     "rows": [
       "chat chat: position=124 | journal_offset=52613",
-      "new table=entry | chat=chat | seq=30 | id=c/<agent1>/<uuid3> | kind=call | data.input.Arguments.command=seed_note | data.input.ServerName=attn | data.input.ToolName=skill | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool skill | data.tool=execute | changed=124"
+      "new table=entry | chat=chat | seq=30 | id=c/<agent1>/<uuid3> | kind=call | data.input.Arguments.command=seed_note | data.input.ServerName=attn | data.input.ToolName=skill | data.name=execute | data.output.text= | data.server=attn | data.started=<time> | data.status=running | data.title=skill | data.tool=execute | changed=124"
     ],
     "at": [
       124,
@@ -2320,7 +2320,7 @@
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid4>\",\"name\":\"call_mcp_t",
     "rows": [
       "chat chat: position=130 | journal_offset=55574",
-      "new table=entry | chat=chat | seq=31 | id=c/<agent1>/<uuid4> | kind=call | data.input.Arguments.markdown=Test note | data.input.ServerName=attn | data.input.ToolName=ask | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool ask | data.tool=execute | changed=130"
+      "new table=entry | chat=chat | seq=31 | id=c/<agent1>/<uuid4> | kind=call | data.input.Arguments.markdown=Test note | data.input.ServerName=attn | data.input.ToolName=ask | data.name=execute | data.output.text= | data.server=attn | data.started=<time> | data.status=running | data.title=ask | data.tool=execute | changed=130"
     ],
     "at": [
       130,
@@ -2438,7 +2438,7 @@
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid5>\",\"name\":\"call_mcp_t",
     "rows": [
       "chat chat: position=136 | journal_offset=58545",
-      "new table=entry | chat=chat | seq=32 | id=c/<agent1>/<uuid5> | kind=call | data.input.Arguments.script=return presence() | data.input.ServerName=attn | data.input.ToolName=attn_do | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool attn_do | data.tool=execute | changed=136"
+      "new table=entry | chat=chat | seq=32 | id=c/<agent1>/<uuid5> | kind=call | data.input.Arguments.script=return presence() | data.input.ServerName=attn | data.input.ToolName=attn_do | data.name=execute | data.output.text= | data.server=attn | data.started=<time> | data.status=running | data.title=attn_do | data.tool=execute | changed=136"
     ],
     "at": [
       136,
@@ -2556,7 +2556,7 @@
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid6>\",\"name\":\"call_mcp_t",
     "rows": [
       "chat chat: position=142 | journal_offset=61546",
-      "new table=entry | chat=chat | seq=33 | id=c/<agent1>/<uuid6> | kind=call | data.input.Arguments={} | data.input.ServerName=other | data.input.ToolName=ask | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool ask | data.tool=execute | changed=142"
+      "new table=entry | chat=chat | seq=33 | id=c/<agent1>/<uuid6> | kind=call | data.input.Arguments={} | data.input.ServerName=other | data.input.ToolName=ask | data.name=execute | data.output.text= | data.server=other | data.started=<time> | data.status=running | data.title=ask | data.tool=execute | changed=142"
     ],
     "at": [
       142,

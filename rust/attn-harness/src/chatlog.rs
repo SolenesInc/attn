@@ -5,6 +5,7 @@
 //! wait. Not a backup: a second one that starts beside an abandoned one spoils both.
 
 mod backup;
+mod call_input;
 mod entry;
 mod go_back;
 mod migrate;
@@ -13,6 +14,7 @@ mod silence;
 mod texts;
 
 pub use backup::*;
+pub use call_input::CallInput;
 pub use entry::*;
 pub use go_back::{CannotGoBack, GoBack, Place, Point, SessionMark, SessionRef, Turned};
 pub use migrate::migrations;

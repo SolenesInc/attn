@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
-use attn_harness::RawJson;
-use attn_harness::chatlog::{Diff, Output};
+use attn_harness::chatlog::{Call, Diff, Output};
 use attn_rt::gojson::{self, Raw};
 
 /// The characters of a call's output that a call entry keeps: the most that timeline::output_chars gives. 94.6% of 58,656
@@ -74,18 +73,26 @@ const SUBJECT_KEYS: [&str; 9] = [
 ];
 const DESCRIPTION_KEYS: [&str; 2] = ["description", "toolSummary"];
 
-pub fn subject(input: &RawJson) -> String {
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the one reader for the code of each protocol"
+)]
+pub(crate) fn passed_to(call: &Call) -> &str {
+    call.input.in_words_of_agent()
+}
+
+pub fn subject(input: &str) -> String {
     first_text(input, &SUBJECT_KEYS)
 }
 
 /// What the agent said the call with this input does.
-pub fn description(input: &RawJson) -> String {
+pub fn description(input: &str) -> String {
     first_text(input, &DESCRIPTION_KEYS)
 }
 
 /// The first text of the input under one of the keys that is not empty.
-pub fn first_text(input: &RawJson, keys: &[&str]) -> String {
-    let args: BTreeMap<String, Raw> = gojson::read(input.text().as_bytes()).unwrap_or_default();
+pub fn first_text(input: &str, keys: &[&str]) -> String {
+    let args: BTreeMap<String, Raw> = gojson::read(input.as_bytes()).unwrap_or_default();
     let texts = keys.iter().filter_map(|key| {
         let said = args.get(*key)?.text();
         serde_json::from_str::<String>(said).ok()
@@ -94,10 +101,4 @@ pub fn first_text(input: &RawJson, keys: &[&str]) -> String {
         .into_iter()
         .find(|text| !text.is_empty())
         .unwrap_or_default()
-}
-
-/// The server and the tool that a call's name names.
-pub fn parse_mcp_name(name: &str) -> Option<(&str, &str)> {
-    let (server, tool) = name.strip_prefix("mcp__")?.split_once("__")?;
-    (!server.is_empty() && !tool.is_empty()).then_some((server, tool))
 }

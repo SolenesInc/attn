@@ -96,7 +96,7 @@ fn judge(call: &Call, mut rules: Vec<ApprovalRule>, waiting: Approval) -> Approv
     }
 }
 
-pub fn shell(input: &RawJson, command_keys: &[&str]) -> Call {
+pub fn shell(input: &str, command_keys: &[&str]) -> Call {
     Call {
         tool: approvaljudge::SHELL.into(),
         command: first_text(input, command_keys),
@@ -104,7 +104,7 @@ pub fn shell(input: &RawJson, command_keys: &[&str]) -> Call {
     }
 }
 
-pub fn fetch(input: &RawJson) -> Call {
+pub fn fetch(input: &str) -> Call {
     Call {
         tool: approvaljudge::FETCH.into(),
         command: String::new(),

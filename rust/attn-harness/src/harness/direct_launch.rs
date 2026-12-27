@@ -4,6 +4,9 @@ use super::{AdapterFacts, TurnStarts};
 
 pub const AGENT_CREDENTIAL_ENV: &str = "ATTN_AGENT_CREDENTIAL";
 
+/// The name under which each agent has attn's own MCP server.
+pub const ATTN_SERVER: &str = "attn";
+
 pub const APPROVED_AGENT_TOOLS: [&str; 5] = ["attn_record", "skill", "ask", "tell", "say"];
 
 pub fn resolve_executable(env_var: &str, configured: &str, fallback: &str) -> String {

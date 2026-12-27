@@ -1,4 +1,5 @@
 disallowed-methods = [
+    { path = "attn_harness::chatlog::call_input::CallInput::in_words_of_agent", allow-invalid = true, reason = "each agent words its calls its own way: have its mapper in attn-chats fill a field of Call, and read that" },
     { path = "tokio::spawn", reason = "start tasks through a Lifetime (attn_rt::Lifetime::go), so a stop waits for them" },
     { path = "tokio::task::spawn", reason = "start tasks through a Lifetime (attn_rt::Lifetime::go), so a stop waits for them" },
     { path = "tokio::task::spawn_blocking", reason = "start tasks through a Lifetime (attn_rt::Lifetime::go), so a stop waits for them" },

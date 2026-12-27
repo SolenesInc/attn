@@ -1,11 +1,11 @@
+use attn_adapters::chatdef::ServerTool;
 use attn_claude_sdk::claudesdk::User;
-use attn_harness::RawJson;
-use attn_harness::chatlog::{Add, Call, CallStatus, Change, Data, Diff, ToolKind};
+use attn_harness::chatlog::{Add, Call, CallInput, CallStatus, Change, Data, Diff, ToolKind};
 use attn_rt::gojson::{Raw, from_json};
 
 use super::effects::{Fx, read};
 use super::text::Block;
-use crate::chat::{bound, call_id, description, diff, parse_mcp_name, subject};
+use crate::chat::{bound, call_id, description, diff, subject};
 
 fn tool_kind(name: &str) -> ToolKind {
     match name {
@@ -21,12 +21,13 @@ fn tool_kind(name: &str) -> ToolKind {
 }
 
 fn new_call(name: &str, started: i64, parent: &str) -> Call {
-    let (server, title) = parse_mcp_name(name).unwrap_or_default();
+    let named = ServerTool::named(name);
+    let (server, title) = named.map(|of| (of.server, of.tool)).unwrap_or_default();
     Call {
         tool: tool_kind(name),
         name: name.into(),
-        server: server.into(),
-        title: title.into(),
+        server,
+        title,
         status: CallStatus::RUNNING,
         started,
         parent: parent.into(),
@@ -127,12 +128,11 @@ impl Fx<'_> {
         let mut call = known.unwrap_or_else(|| new_call(name, self.at(), parent));
         if !input.is_empty() && input != "{}" {
             call.diff = diff_of(name, input);
-            let input = RawJson::new(input);
-            call.subject = subject(&input);
+            call.subject = subject(input);
             if call.tool == ToolKind::EXECUTE {
-                call.title = description(&input);
+                call.title = description(input);
             }
-            call.input = input;
+            call.input = CallInput::new(input);
         }
         self.put_call(id, call, is_known);
     }

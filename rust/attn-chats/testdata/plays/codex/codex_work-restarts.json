@@ -598,7 +598,7 @@
     ],
     "rows": [
       "chat chat: position=50 | journal_offset=6577",
-      "new table=entry | chat=chat | seq=8 | id=c/<agent1>/call-1 | kind=call | data.input.text=a note | data.name=other | data.output.text= | data.server=notes | data.started=<time> | data.status=running | data.title=add | data.tool=other | changed=50"
+      "new table=entry | chat=chat | seq=8 | id=c/<agent1>/call-1 | kind=call | data.input.text=a note | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.title=mcp__notes__add | data.tool=other | changed=50"
     ],
     "at": [
       50,

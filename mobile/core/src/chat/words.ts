@@ -60,7 +60,8 @@ export const callVerb = (call: ChatCallRow): string => {
 export const callSubject = (call: ChatCallRow): string =>
   (call.server ? call.summary || call.subject : call.subject || call.summary) ?? ''
 
-export const waitingFor = (call: ChatCallRow): string => asked[call.kind] ?? `Use ${call.server ?? call.name}`
+export const waitingFor = (call: ChatCallRow): string =>
+  call.server ? `Use ${call.server}` : (asked[call.kind] ?? `Use ${call.name}`)
 
 export const answered = ({ approval }: ChatCallRow): string | undefined => {
   switch (approval?.state) {

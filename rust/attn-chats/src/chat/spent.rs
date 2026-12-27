@@ -6,7 +6,7 @@ use attn_harness::harness::ToolUse;
 use attn_network::tooldetect;
 use attn_transcript::sessioncost::{Observation, PURPOSE_AGENT, Usage};
 
-use super::Chat;
+use super::{Chat, passed_to};
 
 /// The one source of a chat's cost, whichever harness runs it, so a report of any of them replaces the last.
 const USAGE_SOURCE: &str = "chat";
@@ -76,7 +76,7 @@ impl Chat {
         let host = self.host();
         let session = host.sessions().get(&self.id).await;
         let cwd = session.map(|session| session.directory).unwrap_or_default();
-        let input = call.input.text().as_bytes();
+        let input = passed_to(call).as_bytes();
         let mut used = ToolUse::default();
         if call.tool == ToolKind::EDIT {
             used.edited_files = match call.paths.is_empty() {

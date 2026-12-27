@@ -67,8 +67,9 @@ Runs `agy acp` over stdio (versions are agy's; attn-side config lives in
   definition's `approved_tools`: `attn_record`, `skill`, `ask`, `tell` and `say`.
   `attn_do` and other servers' tools get a card. Live turns on 2026-12-22, which
   called all of them but `tell` and `say` `[1.5.25]`. In 1.5.27 every MCP call is named
-  `call_mcp_tool` (the definition's `MCPCaller`), with `ServerName` and
-  `ToolName` in `rawInput`, so attn matches those two `[1.5.27]`. A turn of
+  `call_mcp_tool`, with `ServerName` and `ToolName` in `rawInput` `[1.5.27]`.
+  `agy_server_tool` in `chatdef.rs` reads both forms, for the row and for the
+  approval. A turn of
   each version is in `internal/fakeagent/journals/agy.journal`; the 1.5.27 one
   ran against a local stand-in for the model.
 - **Model and sign-in:** `session/new` offers config options of category

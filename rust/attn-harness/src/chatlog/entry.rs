@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
 use attn_protocol::{ApprovalRule, ChatFrom, ChatPicture, ChatSlashCommandKind};
-use attn_rt::gojson::{self, from_json, is_default, write_float};
+use attn_rt::gojson::{self, is_default, write_float};
 use attn_rt::golang::quote;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use super::Point;
+use super::{CallInput, Point};
 use crate::names::{names, stored_names};
 use crate::{Error, RawJson, harness};
 
@@ -287,7 +287,7 @@ pub struct Call {
     pub paths: Vec<String>,
     pub status: CallStatus,
     #[serde(skip_serializing_if = "is_default")]
-    pub input: RawJson,
+    pub input: CallInput,
     #[serde(skip_serializing_if = "is_default")]
     pub diff: Option<Diff>,
     pub output: Output,
@@ -303,37 +303,10 @@ pub struct Call {
     pub parent: String,
 }
 
-from_json! {
-    /// How Codex and agy name a server's tool, which they call by way of a tool of their own.
-    struct Through {
-        server: String,
-        tool: String,
-        #[serde(rename = "ServerName")]
-        server_name: String,
-        #[serde(rename = "ToolName")]
-        tool_name: String,
-    }
-}
-
 impl Call {
     /// Whether the call is of the tool with which a bot sends the person a message.
     pub fn is_say(&self) -> bool {
-        const SERVER: &str = "attn";
-        const TOOL: &str = "say";
-        if !self.server.is_empty() {
-            return self.server == SERVER && self.title == TOOL;
-        }
-        let input = self.input.text();
-        input.contains("\"say\"")
-            && gojson::read::<Through>(input.as_bytes()).is_some_and(|through| {
-                let names = [
-                    (through.server, through.tool),
-                    (through.server_name, through.tool_name),
-                ];
-                names
-                    .iter()
-                    .any(|(server, tool)| server == SERVER && tool == TOOL)
-            })
+        self.server == harness::ATTN_SERVER && self.title == "say"
     }
 
     /// Whether the person decided against the call, or is still to decide.

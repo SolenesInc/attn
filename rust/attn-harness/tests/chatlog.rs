@@ -4,10 +4,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use attn_harness::RawJson;
 use attn_harness::chatlog::{
-    self, Add, Applied, Approval, ApprovalState, Assistant, Batch, Call, Change, Chat, Data,
-    Desired, End, FILE_NAME, Log, Outcome, Removed, ToolKind, User, migrations, snapshot,
+    self, Add, Applied, Approval, ApprovalState, Assistant, Batch, Call, CallInput, Change, Chat,
+    Data, Desired, End, FILE_NAME, Log, Outcome, Removed, ToolKind, User, migrations, snapshot,
 };
 use attn_harness::timeline::{Harnesses, Query, read_rows, source};
 use attn_protocol::{ChatFromKind, SessionPlacePicture};
@@ -328,7 +327,7 @@ fn call(name: &str, server: &str, title: &str, status: &str, input: &str) -> Cal
         server: server.into(),
         title: title.into(),
         status: status.to_string().into(),
-        input: RawJson::new(input),
+        input: CallInput::new(input),
         started: 1,
         ..Call::default()
     }
@@ -446,7 +445,6 @@ async fn a_say_call_that_sent_draws_nothing_and_counts_nowhere() {
         let parent = parent.into();
         call_data(Call { parent, ..call })
     };
-    let through = |input: &str| call_data(call("execute", "", "a title", "done", input));
     let task = || call_data(call("Task", "", "", "done", "{}"));
     let runs = [
         (
@@ -472,26 +470,6 @@ async fn a_say_call_that_sent_draws_nothing_and_counts_nowhere() {
             ],
             true,
             "user, work {read:2}, sent, turn | Read done null, aside, Read done null",
-        ),
-        (
-            "Codex's own form",
-            vec![
-                through(r#"{"server":"attn","tool":"say","arguments":{"markdown":"hello"}}"#),
-                sent(),
-            ],
-            true,
-            "user, sent, turn",
-        ),
-        (
-            "agy's own form",
-            vec![
-                through(
-                    r#"{"Arguments":{"markdown":"hello"},"ServerName":"attn","ToolName":"say"}"#,
-                ),
-                sent(),
-            ],
-            true,
-            "user, sent, turn",
         ),
         (
             "a subagent's say",
@@ -534,13 +512,10 @@ async fn a_say_call_that_sent_draws_nothing_and_counts_nowhere() {
             vec![
                 read_file(),
                 call_data(call("mcp__other__say", "other", "say", "done", "{}")),
-                through(
-                    r#"{"server":"other","tool":"say","arguments":{"tool":"say","server":"attn"}}"#,
-                ),
                 sent(),
             ],
             true,
-            "user, work {other:2,read:1}, sent, turn | Read done null, mcp__other__say done null, execute done null",
+            "user, work {other:1,read:1}, sent, turn | Read done null, mcp__other__say done null",
         ),
     ];
     for (name, did, ended, want) in runs {

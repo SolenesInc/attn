@@ -116,7 +116,7 @@
     "never": "accept_edits",
     "yolo": "yolo"
    },
-   "texts": "acp||acp||mcp_attn_|call_mcp_tool||antigravity systemPrompt append||mcp_attn_attn_record mcp_attn_skill mcp_attn_ask mcp_attn_tell mcp_attn_say"
+   "texts": "acp||acp||mcp_attn_||antigravity systemPrompt append||mcp_attn_attn_record mcp_attn_skill mcp_attn_ask mcp_attn_tell mcp_attn_say"
   },
   "attnx": {
    "download": null,
@@ -153,7 +153,7 @@
     "never": "accept_edits",
     "yolo": "yolo"
    },
-   "texts": "attnx-serve|attnx_chat_enabled|||mcp__attn__|||||mcp__attn__attn_record mcp__attn__skill mcp__attn__ask mcp__attn__tell mcp__attn__say"
+   "texts": "attnx-serve|attnx_chat_enabled|||mcp__attn__||||mcp__attn__attn_record mcp__attn__skill mcp__attn__ask mcp__attn__tell mcp__attn__say"
   },
   "claude": {
    "download": null,
@@ -192,7 +192,7 @@
     "never": "accept_edits",
     "yolo": "yolo"
    },
-   "texts": "stream-json||||mcp__attn__|||||mcp__attn__attn_record mcp__attn__skill mcp__attn__ask mcp__attn__tell mcp__attn__say"
+   "texts": "stream-json||||mcp__attn__||||mcp__attn__attn_record mcp__attn__skill mcp__attn__ask mcp__attn__tell mcp__attn__say"
   },
   "codex": {
    "download": {
@@ -251,7 +251,7 @@
     "never": "accept_edits",
     "yolo": "yolo"
    },
-   "texts": "acp||||||$|||"
+   "texts": "acp|||||$|||"
   },
   "opencode": {
    "download": {
@@ -324,7 +324,7 @@
     "never": "accept_edits",
     "yolo": "yolo"
    },
-   "texts": "acp||acp|||||||"
+   "texts": "acp||acp||||||"
   },
   "pi": {
    "download": {
@@ -365,7 +365,7 @@
     "never": "yolo",
     "yolo": "yolo"
    },
-   "texts": "acp|||pi|||skill:||piAcp startupInfo|"
+   "texts": "acp|||pi||skill:||piAcp startupInfo|"
   }
  },
  "facts": {

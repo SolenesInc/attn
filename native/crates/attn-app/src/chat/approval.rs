@@ -442,9 +442,13 @@ fn answer(
     state.ask_as(message.request_id.clone(), &message, then, tx);
 }
 
-/// What the call it waits on asks the person, as its kind says it.
-fn asks(kind: &str, name: &str) -> String {
-    match kind {
+/// What the call it waits on asks the person: the server whose tool it is, or what its kind says.
+fn asks(call: &Value) -> String {
+    let server = text(call, "server");
+    if !server.is_empty() {
+        return format!("Use {server}");
+    }
+    match text(call, "kind") {
         "read" => "Read a file",
         "edit" => "Edit a file",
         "execute" => "Run a command",
@@ -452,7 +456,7 @@ fn asks(kind: &str, name: &str) -> String {
         "fetch" => "Read a web page",
         "agent" => "Start an agent",
         "plan" => "Make a plan",
-        _ => return format!("Use {name}"),
+        _ => return format!("Use {}", text(call, "name")),
     }
     .to_owned()
 }
@@ -473,10 +477,7 @@ pub(super) fn card(
     t: &Tokens,
 ) -> El {
     let value = row.value();
-    let head = format!(
-        "Needs your OK · {}",
-        asks(text(value, "kind"), text(value, "name"))
-    );
+    let head = format!("Needs your OK · {}", asks(value));
     let question = value
         .get("summary")
         .and_then(Value::as_str)

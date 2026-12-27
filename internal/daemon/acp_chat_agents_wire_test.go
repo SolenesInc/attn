@@ -71,7 +71,7 @@ func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWordsAndAsksAboutNoAppro
 	}
 
 	mark = sendToChat(t, app, session, "words-4", agyToolsPrompt)
-	for _, want := range []string{"Run mcp_attn_attn_do", "Run mcp_other_ask"} {
+	for _, want := range []string{"attn_do", "Run mcp_other_ask"} {
 		if asked := allowTheWaitingCall(t, app, screen, session); asked.Summary != want {
 			t.Fatalf("agy's call %q waits on a card, want the next card for %q", asked.Summary, want)
 		}
@@ -81,7 +81,7 @@ func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWordsAndAsksAboutNoAppro
 	}
 
 	mark = sendToChat(t, app, session, "words-5", "Call these MCP tools once each")
-	for _, want := range []string{"MCP Tool attn_do", "MCP Tool ask"} {
+	for _, want := range []string{"attn_do", "ask"} {
 		if asked := allowTheWaitingCall(t, app, screen, session); asked.Summary != want {
 			t.Fatalf("agy 1.5.27's call %q waits on a card, want the next card for %q", asked.Summary, want)
 		}

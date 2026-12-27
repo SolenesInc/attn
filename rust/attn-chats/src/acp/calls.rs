@@ -1,5 +1,8 @@
+use attn_adapters::chatdef::Definition;
 use attn_claude_sdk::approvaljudge;
-use attn_harness::chatlog::{ApprovalState, Call, CallStatus, Change, Data, Diff, ToolKind};
+use attn_harness::chatlog::{
+    ApprovalState, Call, CallInput, CallStatus, Change, Data, Diff, ToolKind,
+};
 use attn_harness::{Error, RawJson, chatlog};
 use attn_network::acp::{
     ALLOW_ALWAYS, ALLOW_ONCE, Id, PermissionOption, PermissionOutcome, REJECT_ALWAYS, REJECT_ONCE,
@@ -7,13 +10,13 @@ use attn_network::acp::{
     TOOL_EXECUTE, TOOL_FAILED, TOOL_FETCH, TOOL_MOVE, TOOL_OTHER, TOOL_READ, TOOL_SEARCH, ToolCall,
     ToolCallContent, UPDATE_TOOL_CALL,
 };
-use attn_rt::gojson::{self, from_json};
+use attn_rt::gojson;
 use attn_rt::golang;
 use serde::{Deserialize, Serialize};
 
-use super::handler::{Fx, Handler};
+use super::handler::Fx;
 use crate::approval::{self, Decision, Port};
-use crate::chat::{Step, bound, call_id, description, diff, parse_mcp_name, subject};
+use crate::chat::{Step, bound, call_id, description, diff, passed_to, subject};
 
 const SELECTED: &str = "selected";
 const CANCELLED: &str = "cancelled";
@@ -24,16 +27,6 @@ struct HeldRequest {
     id: Id,
     #[serde(default)]
     options: Option<Vec<PermissionOption>>,
-}
-
-from_json! {
-    /// A call that the agent makes by way of its one tool for the tools of servers.
-    struct Through {
-        #[serde(rename = "ServerName")]
-        server: String,
-        #[serde(rename = "ToolName")]
-        tool: String,
-    }
 }
 
 fn tool_kind(kind: &str) -> ToolKind {
@@ -61,30 +54,28 @@ fn new_call(at: i64) -> Call {
 }
 
 /// Takes over what the agent says of a call now.
-fn merge(call: &mut Call, update: &ToolCall, at: i64) {
+fn merge(call: &mut Call, def: &Definition, update: &ToolCall, at: i64) {
     if let Some(kind) = &update.kind {
         (call.tool, call.name) = (tool_kind(kind), kind.clone());
     }
-    if let Some(title) = &update.title {
-        let of_server = parse_mcp_name(title).filter(|_| call.tool == ToolKind::OTHER);
-        match of_server {
-            Some((server, tool)) => (call.server, call.title) = (server.into(), tool.into()),
-            None => call.title.clone_from(title),
-        }
+    if let Some(named) = (def.server_tool)(update) {
+        (call.server, call.title) = (named.server, named.tool);
+    } else if let Some(title) = &update.title {
+        call.title.clone_from(title);
     }
     if call.name.is_empty() {
         call.name = call.tool.as_str().into();
     }
     let input = update.raw_input.text();
     if !input.is_empty() && input != "{}" {
-        call.input = RawJson::new(input);
-        let subject = subject(&call.input);
+        call.input = CallInput::new(input);
+        let subject = subject(input);
         if !subject.is_empty() {
             call.subject = subject;
         }
     }
-    let said = description(&call.input);
-    if !said.is_empty() && call.tool == ToolKind::EXECUTE {
+    let said = description(passed_to(call));
+    if !said.is_empty() && call.tool == ToolKind::EXECUTE && call.server.is_empty() {
         call.title = said;
     }
     let task = update.background_task();
@@ -137,10 +128,13 @@ fn shown(content: &[ToolCallContent]) -> (String, Option<Diff>) {
 /// What a rule of the person's can allow from now on. None for a call whose kind the agent does not say.
 fn lasting_subject(call: &Call) -> Option<approvaljudge::Call> {
     if call.tool == ToolKind::EXECUTE {
-        return Some(approval::shell(&call.input, &["command", "CommandLine"]));
+        return Some(approval::shell(
+            passed_to(call),
+            &["command", "CommandLine"],
+        ));
     }
     if call.tool == ToolKind::FETCH {
-        return Some(approval::fetch(&call.input));
+        return Some(approval::fetch(passed_to(call)));
     }
     (call.name != TOOL_OTHER).then(|| approval::tool(&call.name))
 }
@@ -157,21 +151,6 @@ fn pick(options: &[PermissionOption], kinds: [&str; 2]) -> PermissionOutcome {
             outcome: CANCELLED.into(),
             ..PermissionOutcome::default()
         },
-    }
-}
-
-impl Handler {
-    /// Whether the call is of a tool of attn's that no person is asked about.
-    fn is_approved(&self, call: &ToolCall) -> bool {
-        let def = self.chat.harness().def();
-        let through = gojson::read::<Through>(call.raw_input.text().as_bytes());
-        let through =
-            through.filter(|through| call.name == def.mcp_caller && through.server == "attn");
-        let name = match through {
-            Some(through) => [def.approved_prefix, &through.tool].concat(),
-            None => call.name.clone(),
-        };
-        def.approved_tools().contains(&name)
     }
 }
 
@@ -200,7 +179,7 @@ impl Fx<'_> {
             call = self.h.tail.call(&self.h.chat, &id).await?.unwrap_or(call);
         }
         let was_running = call.status == CallStatus::RUNNING;
-        merge(&mut call, update, at);
+        merge(&mut call, self.h.chat.harness().def(), update, at);
         if call.status == CallStatus::RUNNING || self.h.turn.open {
             self.h.tail.put_call(&id, call.clone());
         } else {
@@ -236,11 +215,13 @@ impl Fx<'_> {
         let known = self.h.tail.call(&self.h.chat, &call).await?;
         let is_known = known.is_some();
         let mut held = known.unwrap_or_else(|| new_call(at));
-        merge(&mut held, &asked.tool_call, at);
+        let def = self.h.chat.harness().def();
+        let is_approved = def.approves(&asked.tool_call);
+        merge(&mut held, def, &asked.tool_call, at);
         self.h.tail.put_call(&call, held.clone());
         let subject = lasting_subject(&held);
         self.show_call(call.clone(), held, is_known);
-        if self.h.is_approved(&asked.tool_call) {
+        if is_approved {
             self.answer(&request, Decision::AllowOnce).await;
         } else {
             approval::ask(self, &call, subject, "", request).await;

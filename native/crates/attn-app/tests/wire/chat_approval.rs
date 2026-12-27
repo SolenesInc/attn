@@ -111,6 +111,16 @@ fn a_waiting_call_says_why_its_agent_left_it_to_the_person_only_when_the_agent_s
 }
 
 #[test]
+fn a_call_of_a_servers_tool_asks_by_the_servers_name_whatever_kind_its_agent_gives_it() {
+    let mut deletes = asking("c1", 2, "");
+    deletes["server"] = json!("github");
+    deletes["summary"] = json!("delete_repo");
+    let world = waiting_on(&[deletes]);
+    assert!(says(&world, "Needs your OK · Use github"));
+    assert!(says(&world, "delete_repo"));
+}
+
+#[test]
 fn a_waiting_call_shows_its_card_and_return_allows_it_now_and_its_row_says_so() {
     let mut world = waiting_on(&[asking("c1", 2, "git push origin main")]);
     assert!(

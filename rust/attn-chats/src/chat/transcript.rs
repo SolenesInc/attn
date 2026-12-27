@@ -17,7 +17,7 @@ use attn_transcript::transcript::{
 };
 use serde::Serialize;
 
-use super::{Harness, PAGE_SIZE, at_millis, written};
+use super::{Harness, PAGE_SIZE, at_millis, passed_to, written};
 
 /// Takes the newest entries of the chat.
 async fn without_folded_texts(log: &Log, entries: Vec<Entry>) -> Result<Vec<Entry>, Error> {
@@ -331,7 +331,7 @@ fn went_back(turns: i64) -> String {
 }
 
 fn call_input(call: &Call) -> String {
-    let texts = [render_json(call.input.text()), call.subject.clone()];
+    let texts = [render_json(passed_to(call)), call.subject.clone()];
     let mut texts = texts.into_iter();
     texts
         .find(|text| !text.is_empty())

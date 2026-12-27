@@ -10,10 +10,12 @@ use attn_claude_sdk::claudesdk::{
 };
 use attn_foundation::setting::{self, Setting};
 use attn_harness::harness::{
-    AGENT_CREDENTIAL_ENV, APPROVED_AGENT_TOOLS, AdapterFacts, AgentTools, Executable, Harness, ID,
-    Options, Provider, Recovery, Signals, StateAuthority,
+    AGENT_CREDENTIAL_ENV, APPROVED_AGENT_TOOLS, ATTN_SERVER, AdapterFacts, AgentTools, Executable,
+    Harness, ID, Options, Provider, Recovery, Signals, StateAuthority,
 };
+use attn_network::acp::{TOOL_OTHER, ToolCall};
 use attn_ptyhost::harnesshost::Finish;
+use attn_rt::gojson::{self, from_json};
 use attn_rt::golang::{self, filepath, quote};
 use serde_json::{Value, json};
 
@@ -29,6 +31,34 @@ type Env = fn(Option<SettingOf>, Option<&AgentTools>) -> Vec<String>;
 
 /// From a model, its context window and the settings to the tokens at which the agent compacts.
 type AutoCompact = fn(&str, i64, Option<SettingOf>) -> i64;
+
+/// A tool of an MCP server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerTool {
+    pub server: String,
+    pub tool: String,
+}
+
+impl ServerTool {
+    /// The tool that a name in the form mcp__<server>__<tool> names.
+    pub fn named(name: &str) -> Option<ServerTool> {
+        let (server, tool) = name.strip_prefix("mcp__")?.split_once("__")?;
+        ServerTool::of(server, tool)
+    }
+
+    fn of(server: &str, tool: &str) -> Option<ServerTool> {
+        (!server.is_empty() && !tool.is_empty()).then(|| ServerTool {
+            server: server.into(),
+            tool: tool.into(),
+        })
+    }
+}
+
+fn named_in_title(call: &ToolCall) -> Option<ServerTool> {
+    let kind = call.kind.as_deref().unwrap_or(TOOL_OTHER);
+    let title = call.title.as_deref().filter(|_| kind == TOOL_OTHER)?;
+    ServerTool::named(title)
+}
 
 pub mod permission_mode {
     pub const ACCEPT_EDITS: &str = "accept_edits";
@@ -66,7 +96,8 @@ pub struct Definition {
     pub map_at_launch: bool,
     pub pi_command: &'static str,
     pub approved_prefix: &'static str,
-    pub mcp_caller: &'static str,
+    /// Tells which server's tool a call is of, from what an agent that speaks ACP reports of the call.
+    pub server_tool: fn(&ToolCall) -> Option<ServerTool>,
     pub skill_prefix: &'static str,
     pub marks_background: bool,
     /// Whether its chats can go back to an earlier message, and how.
@@ -147,7 +178,7 @@ fn definition(protocol: Protocol, harness: Harness, executable: Executable) -> D
         map_at_launch: false,
         pi_command: "",
         approved_prefix: "",
-        mcp_caller: "",
+        server_tool: named_in_title,
         skill_prefix: "",
         marks_background: false,
         goes_back: None,
@@ -276,6 +307,7 @@ fn codex_chat() -> Definition {
         download: Some(downloads::codex_acp()),
         attn_server_in_env: true,
         map_at_launch: true,
+        server_tool: codex_server_tool,
         efforts: EffortSource::BySwitching,
         login: beside_codex(&["login", "--device-auth"]),
         logout: beside_codex(&["logout"]),
@@ -296,6 +328,26 @@ fn codex_chat() -> Definition {
         }),
         ..definition(Protocol::Acp, codex::harness(), executable)
     }
+}
+
+from_json! {
+    struct CodexServerCall {
+        server: String,
+        tool: String,
+    }
+
+    struct AgyServerCall {
+        #[serde(rename = "ServerName")]
+        server: String,
+        #[serde(rename = "ToolName")]
+        tool: String,
+    }
+}
+
+/// codex-acp 2.13.0 puts both names in the input of a call that it reports as a command (McpToolReporter.ts).
+fn codex_server_tool(call: &ToolCall) -> Option<ServerTool> {
+    let named: CodexServerCall = gojson::read(call.raw_input.text().as_bytes())?;
+    ServerTool::of(&named.server, &named.tool)
 }
 
 fn codex_env(settings: Option<SettingOf>, attn: Option<&AgentTools>) -> Vec<String> {
@@ -324,6 +376,22 @@ fn codex_env(settings: Option<SettingOf>, attn: Option<&AgentTools>) -> Vec<Stri
     vec![format!("CODEX_CONFIG={config}")]
 }
 
+const AGY_ATTN_PREFIX: &str = "mcp_attn_";
+const AGY_SERVER_CALLER: &str = "call_mcp_tool";
+
+/// agy 1.5.27 calls the tools of servers by way of one of its own. In the names of 1.5.25, mcp_<server>_<tool>, only a
+/// server that attn knows can be told from its tool.
+fn agy_server_tool(call: &ToolCall) -> Option<ServerTool> {
+    if let Some(tool) = call.name.strip_prefix(AGY_ATTN_PREFIX) {
+        return ServerTool::of(ATTN_SERVER, tool);
+    }
+    if call.name != AGY_SERVER_CALLER {
+        return None;
+    }
+    let named: AgyServerCall = gojson::read(call.raw_input.text().as_bytes())?;
+    ServerTool::of(&named.server, &named.tool)
+}
+
 /// agy steers by a second session/prompt: agy 1.5.25 ended the first with end_turn at once and answered the second when the
 /// whole turn ended, in 4 of 4 live runs.
 fn agy() -> Definition {
@@ -341,8 +409,8 @@ fn agy() -> Definition {
         download: Some(downloads::antigravity_cli()),
         args: vec!["acp"],
         map_at_launch: true,
-        approved_prefix: "mcp_attn_",
-        mcp_caller: "call_mcp_tool",
+        approved_prefix: AGY_ATTN_PREFIX,
+        server_tool: agy_server_tool,
         steers_by_prompt: true,
         instructions_meta: vec!["antigravity", "systemPrompt", "append"],
         efforts: EffortSource::BySwitching,
@@ -480,6 +548,15 @@ impl Definition {
             "" => Vec::new(),
             prefix => approved_tools(prefix),
         }
+    }
+
+    /// Whether the call is of a tool of attn's that no person is asked about.
+    pub fn approves(&self, call: &ToolCall) -> bool {
+        let of_attn = (self.server_tool)(call).filter(|named| named.server == ATTN_SERVER);
+        of_attn.is_some_and(|named| {
+            let name = [self.approved_prefix, &named.tool].concat();
+            self.approved_tools().contains(&name)
+        })
     }
 
     /// Empty for a harness whose commands name no skills.

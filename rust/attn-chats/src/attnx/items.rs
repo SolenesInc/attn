@@ -1,8 +1,9 @@
+use attn_adapters::chatdef::ServerTool;
 use attn_claude_sdk::approvaljudge;
 use attn_harness::RawJson;
 use attn_harness::chatlog::{
-    self, Add, Approval, ApprovalState, BackgroundKind, BackgroundTask, Call, CallStatus, Change,
-    Data, Diff, End, Notice, NoticeEvent, Outcome, REASON_SIGNED_OUT, ToolKind,
+    self, Add, Approval, ApprovalState, BackgroundKind, BackgroundTask, Call, CallInput,
+    CallStatus, Change, Data, Diff, End, Notice, NoticeEvent, Outcome, REASON_SIGNED_OUT, ToolKind,
 };
 use attn_rt::gojson::{self, from_json};
 use attn_rt::golang;
@@ -13,7 +14,7 @@ use super::mapper::Fx;
 use super::state::Said;
 use super::wire::{ANSWERED, Command, Decided, Item, Mode};
 use crate::approval::{self, Decision, Port};
-use crate::chat::{Step, Words, bound, call_id, diff, parse_mcp_name, patch, subject};
+use crate::chat::{Step, Words, bound, call_id, diff, passed_to, patch, subject};
 
 const BASH: &str = "bash";
 const READ: &str = "read";
@@ -79,7 +80,7 @@ fn text_of(id: &str) -> Option<(i64, usize)> {
 
 fn subject_of(call: &Call) -> approvaljudge::Call {
     match call.name == BASH {
-        true => approval::shell(&call.input, &["command"]),
+        true => approval::shell(passed_to(call), &["command"]),
         false => approval::tool(&call.name),
     }
 }
@@ -267,13 +268,13 @@ impl Fx<'_> {
             tool: tool_kind(&item.tool),
             name: item.tool.clone(),
             status: CallStatus::RUNNING,
-            input: RawJson::new(arguments),
+            input: CallInput::new(arguments),
             started: self.at(),
             ..Call::default()
         };
-        call.subject = subject(&call.input);
-        if let Some((server, tool)) = parse_mcp_name(&item.tool) {
-            (call.server, call.title) = (server.into(), tool.into());
+        call.subject = subject(arguments);
+        if let Some(named) = ServerTool::named(&item.tool) {
+            (call.server, call.title) = (named.server, named.tool);
         }
         if !item.by.is_empty() {
             call.parent = call_id(&self.s.session, &item.by);

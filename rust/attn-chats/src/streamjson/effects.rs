@@ -25,7 +25,9 @@ use super::mapper::{Config, MODE_REF, Mapper, SWITCH_REF, config_of};
 use super::notices::WireSlashCommand;
 use super::state::{Model, Saved};
 use crate::approval::{self, Decision, Port};
-use crate::chat::{Exit, Received, STOP_UNSENT, Step, call_id, end_id, not_started, unsent};
+use crate::chat::{
+    Exit, Received, STOP_UNSENT, Step, call_id, end_id, not_started, passed_to, unsent,
+};
 use crate::points;
 
 const RESUME_TARGET_NOT_FOUND: &str = "resume_target_not_found";
@@ -181,9 +183,9 @@ struct HeldAsk {
 
 fn lasting_subject(call: &Call) -> approvaljudge::Call {
     if call.tool == ToolKind::EXECUTE {
-        approval::shell(&call.input, &["command"])
+        approval::shell(passed_to(call), &["command"])
     } else if call.tool == ToolKind::FETCH {
-        approval::fetch(&call.input)
+        approval::fetch(passed_to(call))
     } else {
         approval::tool(&call.name)
     }
