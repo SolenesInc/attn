@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "lint-harness names opencode in attnx/keys.rs",
+  "at": "2026-12-27T14:03:52.757Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52113939034",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "ec23964fbb361cc9ac369fca611d1f8490631085"
+}
