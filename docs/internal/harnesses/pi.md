@@ -70,6 +70,10 @@ two turns signed in to OpenAI with a ChatGPT account, on 2026-12-16
   has `session/load` and no `session/resume`. The next turn read 98.6% of its
   input from the cache, and 99.7% after Bring back. Live turns on 2026-12-27
   `[0.0.36, pi 1.3.0]`.
+- **A summary of the turns that leave:** asked as [Codex](codex.md) is. One took
+  4.8 s and read 95.6% of its input from the cache. Given a rule to run a
+  command before each handover note, Pi ran none. Live turns on 2026-12-27
+  `[0.0.36, pi 1.3.0]`.
 - **Compaction:** pi-acp sends no `compaction_update`. Its automatic
   compaction is only two `agent_message_chunk` texts, and a manual one
   sends nothing (`dist/index.js`) `[0.0.36]`. So attn logs no notice for

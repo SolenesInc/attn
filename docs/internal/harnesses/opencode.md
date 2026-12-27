@@ -214,6 +214,12 @@ refusals only, on a free model (no test account sign-in).
   starts, not a standalone server (`packages/server/src/process.ts`). The next
   turn read 98% of its input from the cache, and 99% after Bring back. Live
   turns on 2026-12-27 `[2.4.5]`.
+- **A summary of the turns that leave:** asked as [Codex](codex.md) is. One took
+  8.7 s and read 96% of its input from the cache. Given a rule to run a
+  command before each handover note, OpenCode ran it on YOLO without asking, so
+  attn cancels the summary once such a call completes. On Accept edits it asked,
+  attn refused, and it wrote no summary. It says that a call runs before it asks. Live
+  turns on 2026-12-27 `[2.4.5]`.
 - **Compaction:** attn declares `clientCapabilities.session.compaction`.
   OpenCode then sends `compaction_update` `in_progress`, a stream of
   `compaction_summary_chunk`, and `completed` with the summary. No

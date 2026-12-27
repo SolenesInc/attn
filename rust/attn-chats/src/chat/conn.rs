@@ -5,16 +5,18 @@ use attn_adapters::chatdef::Protocol;
 use attn_foundation::crashpoint;
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, Applied, Author, BackgroundTask, Batch, Change, Data, Desired, Head, Hold, Input,
+    self, Add, Applied, Author, BackgroundTask, Batch, Change, Data, Desired, Head, Hold, Input,
     InputChange, InputState, MAX_BATCH_LINES, Mark, Outcome, Place, SessionRef, SettleModel, Wait,
 };
 use attn_harness::harness::{self, CHAT_WAKE_TIMER, CompactionResult, ModelCall, TurnUse};
 use attn_ptyhost::harnesshost::{self, Host, Watch, journal_path, read_exit};
 use attn_rt::{CancelCtx, clock, files, pausepoint};
+use attn_transcript::sessioncost::Observation;
 use futures_util::future::{BoxFuture, OptionFuture};
 
 use super::beside::Question;
 use super::journal::{JournalEvent, JournalLine, exited_at, read_journal};
+use super::spent::spent_beside;
 use super::{Chat, at_millis, millis_of, remove_folder};
 use crate::points;
 
@@ -199,6 +201,7 @@ pub struct Step {
     start_refusal: String,
     asked: Option<String>,
     answered_beside: Vec<(String, Result<String, String>)>,
+    spent_beside: Vec<Observation>,
 }
 
 impl Step {
@@ -219,12 +222,22 @@ impl Step {
         self.chat.beside.unsent()
     }
 
+    /// Whether someone still waits for the answer to that question.
+    pub fn awaits(&self, question: &str) -> bool {
+        self.chat.beside.awaits(question)
+    }
+
     pub fn asked(&mut self, question: Question) {
         self.asked = Some(question.id);
     }
 
     pub fn answered_beside(&mut self, question: &str, answer: Result<String, String>) {
         self.answered_beside.push((question.into(), answer));
+    }
+
+    /// What the answer to that question used, for a harness that states no cost of the whole session.
+    pub fn spent_beside(&mut self, question: &str, model: String, used: &chatlog::Usage) {
+        self.spent_beside.push(spent_beside(question, model, used));
     }
 
     pub fn set_state(&mut self, state: Vec<u8>) {
@@ -447,6 +460,7 @@ impl Conn {
         let mut watch = self.watch(ctx).await?;
         let mut sent = 0;
         let mut seen = -1;
+        let mut questions = 0;
         loop {
             if let Some(ended) = ctx.err() {
                 return Err(ended.into());
@@ -478,9 +492,9 @@ impl Conn {
                 });
             }
             let read = lines.len();
-            let asks = self.chat.beside.unsent().is_some();
-            if read > 0 || head.position != seen || self.due() || asks {
-                seen = head.position;
+            let changes = self.chat.beside.changes();
+            if read > 0 || head.position != seen || self.due() || changes != questions {
+                (seen, questions) = (head.position, changes);
                 if let Stepped::Ended = self.step(ctx, lines, host_gone).await? {
                     return Ok(());
                 }
@@ -585,6 +599,7 @@ impl Conn {
             start_refusal: String::new(),
             asked: None,
             answered_beside: Vec::new(),
+            spent_beside: Vec::new(),
         };
         let journaled = lines.last().map(|line| line.end);
         let (mut passed, mut ended) = (0, false);
@@ -666,6 +681,9 @@ impl Conn {
         }
         for (question, answer) in step.answered_beside {
             chat.beside.answer(&question, answer);
+        }
+        for spent in step.spent_beside {
+            chat.report_beside(spent).await;
         }
         if !step.start_refusal.is_empty() {
             chat.beside.drop_question(&step.start_refusal);

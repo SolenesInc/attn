@@ -486,6 +486,13 @@ on spike seed `s-0f85xz`, and
   turn read all the turns that stayed from the cache, and a cut before a
   `/compact` worked. 2.18.0 offers `session/rewind` only in ACP v2, so attn pins
   2.17.0. Live turns on 2026-12-27 `[2.17.0, codex 0.179.0]`.
+- **A summary of the turns that leave:** ACP has no question beside a session, and
+  a copy of the session would read nothing from the cache, so attn asks with a
+  `session/prompt` that the chat does not show. One took 8.1 s and read 98.6%
+  of its input from the cache. codex-acp states tokens and no cost, so attn
+  counts the question's tokens itself. Given a rule to run a command
+  before each handover note, Codex ran none in any mode. Live turns on 2026-12-27
+  `[2.13.0]`, and going back with a summary `[2.17.0, codex 0.179.0]`.
 - **Tools that arrive late:** the first prompt after Codex finds more MCP tools
   or skills carries them, about 6,200 tokens in one chat. When that prompt is
   among the turns that left, the next one carries them again

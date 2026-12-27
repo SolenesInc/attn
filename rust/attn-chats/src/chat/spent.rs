@@ -1,14 +1,14 @@
 use std::collections::HashMap;
 
 use attn_foundation::config;
-use attn_harness::chatlog::{Call, Data, Entry, ToolKind};
+use attn_harness::chatlog::{self, Call, Data, Entry, ToolKind};
 use attn_harness::harness::ToolUse;
 use attn_network::tooldetect;
 use attn_transcript::sessioncost::{Observation, PURPOSE_AGENT, Usage};
 
 use super::{Chat, passed_to};
 
-/// The one source of a chat's cost, whichever harness runs it, so a report of any of them replaces the last.
+/// The one source of what a chat's runs cost, whichever harness runs it, so a report of any of them replaces the last.
 const USAGE_SOURCE: &str = "chat";
 
 pub(super) fn spent_by(entries: &[Entry]) -> Vec<Observation> {
@@ -58,7 +58,32 @@ pub(super) fn spent_by(entries: &[Entry]) -> Vec<Observation> {
     spent
 }
 
+pub(super) fn spent_beside(question: &str, model: String, used: &chatlog::Usage) -> Observation {
+    Observation {
+        observation_id: question.into(),
+        model,
+        purpose: PURPOSE_AGENT.into(),
+        usage: Usage {
+            input_tokens: used.input,
+            output_tokens: used.output,
+            cache_read_input_tokens: used.cached_read,
+            cache_write_5m_input_tokens: used.cached_write,
+            ..Usage::default()
+        },
+        ..Observation::default()
+    }
+}
+
 impl Chat {
+    /// Counts what the agent wrote beside the chat. No entry of the log holds it, so it is a source of its own.
+    pub async fn report_beside(&self, spent: Observation) {
+        if spent.usage.has_usage() && !spent.model.is_empty() {
+            let source = format!("{USAGE_SOURCE}/{}", spent.observation_id);
+            let events = self.host().events();
+            events.usage(&self.id, &source, true, vec![spent]).await;
+        }
+    }
+
     pub async fn report_usage(&self) {
         let ends = match self.log.every_end().await {
             Ok(ends) => ends,

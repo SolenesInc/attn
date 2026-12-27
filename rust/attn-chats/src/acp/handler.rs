@@ -29,6 +29,7 @@ use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::beside::{Answering, PROMPT_BESIDE, wrote_none};
 use super::compaction::{client_capabilities, initialize};
 use super::install::Agents;
 use super::model::Config;
@@ -72,6 +73,7 @@ pub(super) struct Handler {
     pub(super) seen: Seen,
     /// The message of the agent that the run had last.
     pub(super) run_message: String,
+    pub(super) answering: Answering,
 }
 
 /// What the entries say of the size of the agent's context.
@@ -205,6 +207,7 @@ impl Handler {
             created: String::new(),
             seen: Seen::default(),
             run_message: String::new(),
+            answering: Answering::default(),
         }
     }
 
@@ -321,7 +324,9 @@ impl Handler {
             approval::answer(&mut fx).await;
             fx.failed()?;
             fx.pump(&ctx).await?;
+            fx.ask_beside().await?;
             let idle = fx.is_set_up()
+                && !fx.answers_beside()
                 && !fx.h.turn.open
                 && fx.stored.is_empty()
                 && fx.st.holds().is_empty()
@@ -534,7 +539,7 @@ struct Line {
 pub(super) struct Fx<'a> {
     pub(super) h: &'a mut Handler,
     pub(super) st: &'a mut Step,
-    stored: Vec<Input>,
+    pub(super) stored: Vec<Input>,
     /// The calls that the agent has not answered, by their numbers.
     waits: BTreeMap<i64, Wait>,
     pub(super) session: String,
@@ -606,11 +611,22 @@ impl<'a> Fx<'a> {
     }
 
     fn call(&mut self, method: &str, params: &impl Serialize, input: &str) -> Result<(), Error> {
+        self.call_as(method, method, params, input)
+    }
+
+    /// Calls the method, and waits for its answer under another name.
+    pub(super) fn call_as(
+        &mut self,
+        name: &str,
+        method: &str,
+        params: &impl Serialize,
+        input: &str,
+    ) -> Result<(), Error> {
         let rpc = self.st.next_seq();
         self.st.send(acp::request(rpc, method, params)?);
         let wait = Wait {
             rpc,
-            method: method.into(),
+            method: name.into(),
             input: input.into(),
         };
         self.st.wait_for(wait.clone());
@@ -639,7 +655,7 @@ impl<'a> Fx<'a> {
     }
 
     /// The newest call of one of the methods that the agent has not answered.
-    fn waiting(&self, methods: &[&str]) -> Option<&Wait> {
+    pub(super) fn waiting(&self, methods: &[&str]) -> Option<&Wait> {
         let mut newest_first = self.waits.values().rev();
         newest_first.find(|wait| methods.contains(&&wait.method[..]))
     }
@@ -650,7 +666,7 @@ impl<'a> Fx<'a> {
         steers.map(|wait| wait.input.clone()).collect()
     }
 
-    fn is_set_up(&self) -> bool {
+    pub(super) fn is_set_up(&self) -> bool {
         !self.session.is_empty() && self.waiting(&SETUP_METHODS).is_none()
     }
 
@@ -787,6 +803,10 @@ impl<'a> Fx<'a> {
                     let end = self.prompt_end(message);
                     self.end_run(got, end);
                 }
+                Ok(())
+            }
+            PROMPT_BESIDE => {
+                self.answered_beside(message, &wait.input);
                 Ok(())
             }
             METHOD_SESSION_STEERING => {
@@ -1016,11 +1036,15 @@ impl<'a> Fx<'a> {
             }),
         }));
         self.st.forget_agent_session();
+        let name = &self.h.chat.harness().def().harness.display_name;
+        self.leave_unasked(format!("{name} no longer has the turns to write about"));
         self.new_session().await
     }
 
     async fn setup_failed(&mut self, got: &Received, err: NoResult) {
         let line = format!("the agent refused its session: {err}");
+        let name = &self.h.chat.harness().def().harness.display_name;
+        self.leave_unasked(wrote_none(name, &err));
         self.fail_start(got, failed_end(&err));
         self.h.chat.logf(&line);
         self.st.stop().await;
@@ -1099,18 +1123,20 @@ impl<'a> Fx<'a> {
             },
             reason => failed_with(format!("the agent stopped its run: {reason}")),
         };
-        end.usage = result.usage.map(|used| chatlog::Usage {
-            input: used.input_tokens,
-            output: used.output_tokens,
-            cached_read: used.cached_read_tokens,
-            cached_write: used.cached_write_tokens,
-        });
+        end.usage = result.usage.as_ref().map(used);
         end.stop_reason = result.stop_reason;
         self.usage_end(end)
     }
 
+    /// The model that the agent last said it used, or the one that it is set to.
+    pub(super) fn paid_model(&self) -> String {
+        let told = self.h.usage.as_ref().map(UsageUpdate::model);
+        told.filter(|model| !model.is_empty())
+            .unwrap_or_else(|| self.config.current(CATEGORY_MODEL))
+    }
+
     fn usage_end(&self, mut end: End) -> End {
-        end.model = self.config.current(CATEGORY_MODEL);
+        end.model = self.paid_model();
         let Some(usage) = &self.h.usage else {
             return end;
         };
@@ -1118,10 +1144,6 @@ impl<'a> Fx<'a> {
             used: usage.used,
             size: usage.size,
         });
-        let model = usage.model();
-        if !model.is_empty() {
-            end.model = model;
-        }
         if let Some(cost) = &usage.cost {
             end.cost = Some(chatlog::Cost {
                 amount: cost.amount,
@@ -1157,7 +1179,9 @@ impl<'a> Fx<'a> {
                 let kind = &told.update.kind;
                 let is_notice = self.h.is_startup_notice(kind, &chunk);
                 self.said_in(&told.session_id, &chunk);
-                if !is_notice && self.h.turn.open && self.h.turn.compact.is_empty() {
+                if !is_notice && self.answers_beside() {
+                    self.said_beside(kind, &chunk);
+                } else if !is_notice && self.h.turn.open && self.h.turn.compact.is_empty() {
                     self.chunk(kind, &chunk, got);
                 }
             }
@@ -1252,7 +1276,7 @@ impl<'a> Fx<'a> {
         let is_prompted = self.waiting(&[METHOD_SESSION_PROMPT]).is_some();
         let turn = &self.h.turn;
         let opts = PumpOptions {
-            ready: self.is_set_up(),
+            ready: self.is_set_up() && !self.answers_beside(),
             active_turn: is_prompted || (turn.open && turn.own),
             can_send_while_open: false,
             steers: self.h.takes_steers()
@@ -1653,5 +1677,14 @@ impl Pumping for Fx<'_> {
 
     fn on_input_entry(&mut self, entry: Entry) {
         self.h.tail.set_newest(entry);
+    }
+}
+
+pub(super) fn used(tokens: &acp::Usage) -> chatlog::Usage {
+    chatlog::Usage {
+        input: tokens.input_tokens,
+        output: tokens.output_tokens,
+        cached_read: tokens.cached_read_tokens,
+        cached_write: tokens.cached_write_tokens,
     }
 }

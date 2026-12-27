@@ -106,6 +106,8 @@ const RecordedPrompt = "recorded"
 //	                 answers, and once a writer opens the first fifo, with no run open, starts a compaction that
 //	                 completes once a writer opens the second
 //	say <words>      answers words, a quoted Go string
+//	count <words>    answers words, a quoted Go string, and from then on each usage_update names no cost, as those of
+//	                 codex-acp 2.13.0 and 2.17.0 do (live chats on 2026-12-27)
 //	noted <script>   answers, and from then on runs script for each prompt that is no script, such as what attn itself
 //	                 writes, as an agent that keeps an instruction about them does
 //	anything else    answers "you said: <words>"
@@ -404,6 +406,8 @@ type scriptedACP struct {
 	rewinds bool
 	// unplaced: the session was resumed without its history, so its next prompt gets no cursor.
 	unplaced bool
+	// costless leaves the cost out of each usage_update.
+	costless bool
 }
 
 type acpLine struct {
@@ -506,6 +510,7 @@ func handshakeJournal(name string) ([]byte, bool) {
 }
 
 func (a *scriptedACP) tell(read ACPRead) {
+	read.PID = os.Getpid()
 	_ = a.control.call(context.Background(), methodACPRead, read, nil)
 }
 
@@ -614,6 +619,9 @@ func (a *scriptedACP) closeUsage(session string, meta map[string]any, used, size
 	_ = os.WriteFile(sessionCostPath(session), []byte(strconv.FormatFloat(spent, 'g', -1, 64)), 0o600)
 	a.mu.Unlock()
 	usage := map[string]any{"sessionUpdate": "usage_update", "used": used, "size": size, "cost": map[string]any{"amount": spent, "currency": "USD"}}
+	if a.costless {
+		delete(usage, "cost")
+	}
 	if meta != nil {
 		usage["_meta"] = meta
 	}
@@ -906,7 +914,8 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "opened"}}}})
 		a.say(session, "after the gate")
 		ended("end_turn")
-	case "say":
+	case "say", "count":
+		a.costless = a.costless || command == "count"
 		text, err := strconv.Unquote(arg)
 		if err != nil {
 			text = err.Error()
