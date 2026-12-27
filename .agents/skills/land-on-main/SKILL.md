@@ -117,7 +117,8 @@ only the tests that the change can break: `docs/internal/testing.md` names them.
 
 Each gate run, also one that fails or is stopped, leaves the seconds of its
 steps in a JSON file in `$(git rev-parse --git-common-dir)/attn-land-steps`,
-which every worktree of the clone shares. Steps overlap, so they do not add up
+which every worktree of the clone shares. A step that failed has
+`"failed": true`. Steps overlap, so they do not add up
 to the total: `landing-tests` holds the `go` and `cargo` steps, and
 `scenarios`, `check-go`, `check-native` and `check-rust` run beside others. A gate over its limit in
 `scripts/check-limits` names its longest steps, and the limit never fails it.

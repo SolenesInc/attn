@@ -1,11 +1,11 @@
 record_step() {
-  [ -z "${ATTN_LAND_STEPS:-}" ] || printf '%s %s\n' "$2" "$1" >>"$ATTN_LAND_STEPS"
+  [ -z "${ATTN_LAND_STEPS:-}" ] || printf '%s %s%s\n' "$2" "$1" "${3:+ (failed)}" >>"$ATTN_LAND_STEPS"
 }
 
 timed_step() {
-  local name="$1" started=$SECONDS status=0
+  local name="$1" started=$SECONDS status=0 failed=""
   shift
-  "$@" || status=$?
-  record_step "$name" $((SECONDS - started))
+  "$@" || status=$? failed=yes
+  record_step "$name" $((SECONDS - started)) "$failed"
   return "$status"
 }

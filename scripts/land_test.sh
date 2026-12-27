@@ -693,6 +693,13 @@ for rust_source in native/crates/demo/src/lib.rs rust/attnd/src/main.rs; do
   grep -qF "make ran: check-$rust_check" "$work/failure" || { echo "the failed check-$rust_check left no output" >&2; cat "$work/failure" >&2; exit 1; }
 done
 refuses 'a failed landing test beside passing Go checks' LAND_TESTS_EXIT=1 internal/example/example.go
+node -e '
+  const fs = require("node:fs")
+  const folder = process.argv[1]
+  const runs = fs.readdirSync(folder).map((name) => JSON.parse(fs.readFileSync(folder + "/" + name, "utf8")))
+  const failed = runs.map((run) => run.gate.steps.filter((step) => step.failed).map((step) => step.name).join())
+  for (const step of ["check-go", "landing-tests"]) if (!failed.includes(step)) throw new Error("no gate run says that " + step + " failed: " + failed)
+' "$(git rev-parse --git-common-dir)/attn-land-steps"
 grep -qF 'make ran: check-go' "$work/failure" || { echo 'the Go checks left no output' >&2; cat "$work/failure" >&2; exit 1; }
 refuses 'a changed scenario that fails on CI' LAND_SOAK_EXIT=1 app/scripts/real-app-harness/scenario-native-row-overview.mjs
 grep -qF 'gh run view 7 --log-failed' "$work/failure" || { echo 'the failed scenario did not say how to read it' >&2; cat "$work/failure" >&2; exit 1; }

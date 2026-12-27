@@ -284,7 +284,8 @@ write_steps() {
   records="$(git rev-parse --git-common-dir)/attn-land-steps"
   mkdir -p "$records"
   awk -v commit="$(git rev-parse HEAD)" -v machine="$(hostname)" -v started="$gate_started_at" -v verdict="$verdict" -v seconds="$SECONDS" '
-    { name = $0; sub(/^[0-9]+ /, "", name); steps = steps (NR > 1 ? ", " : "") "{\"name\": \"" name "\", \"seconds\": " $1 "}" }
+    { name = $0; sub(/^[0-9]+ /, "", name); failed = sub(/ \(failed\)$/, "", name) ? ", \"failed\": true" : ""
+      steps = steps (NR > 1 ? ", " : "") "{\"name\": \"" name "\", \"seconds\": " $1 failed "}" }
     END { printf "{\"commit\": \"%s\", \"machine\": \"%s\", \"startedAt\": \"%s\", \"verdict\": \"%s\", \"gate\": {\"seconds\": %d, \"steps\": [%s]}}\n", commit, machine, started, verdict, seconds, steps }
   ' "$ATTN_LAND_STEPS" >"$records/${gate_started_at//:/}-$$.json"
 }
