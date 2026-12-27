@@ -39,7 +39,7 @@ return {
 - `ui.list` scrolls on its own, so keep it the last child of a column with `grow = 1, minH = 0`. Pass `scrollY = false` to share scroll with an enclosing `ui.col({ scrollY = true })`.
 - `row` and `head` may draw `ui.field`, `ui.keys`, `ui.menu` and `ui.popover`, as in [Controls in a row](#controls-in-a-row). Draw `ui.nameCard` from `render` only.
 - Use `attn.size()` for layout size (treat `0, 0` before first layout as wide). Per-frame motion uses `attn.everyFrame(true)` with exported `frame(dt)`: return `true` only when parts must rebuild (`nil` or `false` updates canvases and `ui.live` values without rebuilding parts). `task.wait(seconds)` and `task.delay(seconds, fn)` are for waiting.
-- `attn.run(command, args)` and a write to the module's data (`store.put(...parts, value)`, `store.remove(...parts)`) run from any handler, timer, or task and return `{ outcome, result, reason, run }`. Because `frame` and `reappear` cannot wait, wrap those calls in `task.spawn` there. No command or write runs while a screen draws or orders a list.
+- `attn.run(command, args)`, `store.put(...parts, value)`, and `store.remove(...parts)` run from any handler, timer, or task and return `{ outcome, result, reason, run }`. Wrap them in `task.spawn` inside `frame` and `reappear`, which cannot wait. None of them runs while a screen draws or orders a list.
 - Bind `Escape` in a screen only while it has somewhere to go back to (such as closing a detail view), so `Escape` still lets the user leave the tile.
 - A `ui.list` row's key, for an `anchor` or `attn.scrollIntoView`, is `<list key>/<item key>`.
 - Give every `ui.keys` a `key` (the check requires it). Keys are scoped to each screen drawing (`attn.focus`, `attn.scrollIntoView`, and overlay `anchor` act only on the calling drawing). `attn.focus(key)` on a `ui.list` shows its cursor, on its first row unless it is already on one of its rows. A `ui.keys` hears unbound typed keys in `onText` (`{ text, paste }`), including while a `ui.list` inside holds focus, so typing on a list can feed a field with `attn.appendText(key, text)` and `attn.focus(key)`. Space on a focused control inside presses it instead. Neither `attn.setText` nor `attn.appendText` runs the field's `onChange`; read `attn.text(key)` for the updated text.
@@ -49,17 +49,15 @@ return {
 
 ## Controls in a row
 
-A row's controls work while the row is in view, and its shortcuts run before those of a `ui.keys` around the list. Put the item's key in each control's key, because a screen's parts share one set of keys. attn runs `row` again only when the item, its selection or a value it read changes, and not when a local variable does. So keep which row's menu is open in a local variable, and draw that one menu in `render`, beside the list: `{ ui.list({ key = "tasks", from = tasks }), menu() }`.
+Row controls work while in view, and their shortcuts run before an outer `ui.keys`. Put the item's key in each control's key, because a screen shares one set of keys. Keep the open row in a local variable and draw `menu()` beside `ui.list` in `render`. Unlike `render`, `row` reruns only when the item, selection, or read data changes.
 
 ```luau
-local open: string? = nil
-local function close() open = nil end
-local function remove(id) store.remove("tasks", id) end
+local open: string?
 local tasks = store.list("tasks", {
 	order = function(task, read, key) return { "all", key } end,
 	row = function(task, read, at)
 		local id = at.key
-		return ui.keys({ key = "row-" .. id, keys = { { "x", "Remove" } }, onKey = function() remove(id) end }, {
+		return ui.keys({ key = "row-" .. id, keys = { { "x", "Remove" } }, onKey = function() store.remove("tasks", id) end }, {
 			ui.field({ key = "note-" .. id, label = "Note on " .. task.title, onSubmit = function(e) store.put("notes", id, e.text) end }),
 			ui.button({ key = "more-" .. id, label = "More", onPress = function() open = id end }),
 		})
@@ -67,8 +65,10 @@ local tasks = store.list("tasks", {
 })
 local function menu()
 	local id = open
-	return id and ui.menu({ key = "menu", anchor = "more-" .. id, open = true, label = "Task", onDismiss = close,
-		items = { { key = "remove", label = "Remove" } }, onPick = function() close() remove(id) end })
+	if not id then return nil end
+	return ui.menu({ key = "menu", anchor = "more-" .. id, open = true, label = "Task",
+		items = { { key = "remove", label = "Remove" } }, onDismiss = function() open = nil end,
+		onPick = function() open = nil; store.remove("tasks", id) end })
 end
 ```
 
@@ -112,7 +112,7 @@ Colours are attn's palette names: `bg`, `panel`, `tile`, `elevated`, `selected`,
 - `ui.drop`: takes tile drops in a sidebar, title-bar or shelf screen (`desktop` id). Read `store.of("attn").read.value("drag", "from")` and `"to"` while a drag is active to highlight source and target.
 - `ui.dragFile`: `{ key, path, onPress }` lets the person drag its children into another app, such as Finder, as a copy of the file at `path`: the full path of a regular file, not a folder or a symbolic link, on the home's machine. A child with an `onPress` of its own keeps the press and does not drag, so for a row that both opens and drags, put `onPress` on `ui.dragFile`. It drags only while `tile_calls_enabled` is on, in attn's desktop app on the home's machine; elsewhere the children draw and press as usual.
 - `ui.ask({ key, ask })`: draws the open ask with that id for the user to answer in place. It draws an answered ask, with its answer, only in the screen whose subject names it, and nothing for any other id.
-- `ui.field`: state persists across module reloads by `(screen, key)`. With `lines = n`, Return inserts a newline and Cmd/Ctrl+Return calls `onSubmit`. To keep a draft when a command is refused, omit `clears` and call `attn.setText(key, "")` only when `outcome == "ok"`. Show the refusal with `failed = true` and a `ui.refusal` under the field. Pasted images fire `onPaste` with `{ kind = "image", width, height, src }` (saved under `ATTN_MODULE_FILES`, or `{ error }` over 20 MB). Pass `src` to `ui.image` or to the command that sends the image. Only a command or a `store.put` to home data that names `src` waits for the upload, and attn refuses the call if the upload fails. Every other command runs at once. Writes to home data keep their order, so a write waits behind an earlier one that waits.
+- `ui.field`: state persists across module reloads by `(screen, key)`. With `lines = n`, Return inserts a newline and Cmd/Ctrl+Return calls `onSubmit`. To keep a draft when a command is refused, omit `clears` and call `attn.setText(key, "")` only when `outcome == "ok"`. Show the refusal with `failed = true` and a `ui.refusal` under the field. Pasted images fire `onPaste` with `{ kind = "image", width, height, src }` (saved under `ATTN_MODULE_FILES`, or `{ error }` over 20 MB). Pass `src` to `ui.image` or to the command that sends the image. A command or `store.put` that names `src` waits for the upload, and attn refuses the call if the upload fails. Other commands run at once. Data writes stay in order, so a write that waits on an upload holds up later writes too.
 - `ui.form({ key, submit = "Save", onSubmit }, { ui.field({ key = "title" }), ui.choice({ key = "ink", options = { "Teal", "Ochre" } }) })`: `onSubmit` hears the values inside by key, such as `event.values.title`. Needs `surfaces_enabled`.
 - `ui.steps({ key, submit = "Finish", onSubmit }, { ui.col({ key = "rome", label = "Trip to Rome" }, { ui.field({ key = "rome-title" }) }), ... })`: the person keeps or skips one child at a time, then submits from a summary. `onSubmit` hears `event.items.rome.verdict` and `event.values["rome-title"]`. Needs `surfaces_enabled`.
 - `ui.image`: `w` and `h` are required in points so layout does not jump. `src` is a relative path in `ATTN_MODULE_FILES` or bundled inside the module folder (PNG/JPEG/GIF/WebP/AVIF/BMP/ICO/SVG; animations show frame 1). `alt` renders on missing/unsupported files.
@@ -122,13 +122,11 @@ Colours are attn's palette names: `bg`, `panel`, `tile`, `elevated`, `selected`,
 
 ## A module's own data
 
-A module declares `[data.<name>]` in `module.toml`; its own screens read it with `store.read.value("<name>", ...)` and list it with `store.list("<name>", spec)`. Store collections as maps keyed by item id so `store.list("<name>", spec)` updates one item at a time.
+Declare `[data.<name>]` in `module.toml`. All module data lives at the home, shared by programs, agents, and every client. Values stay in memory until the home restarts. Set `saved = true` to keep them across restarts, as for search or folds.
 
-The data lives at the home, where programs, agents and every client of the person reach it. Add `saved = true` for what should last after the home restarts, such as a typed search or folded sections. Keep what belongs to one drawing, such as an open menu or a picked row, in a local variable of the script, which starts over when the module reloads.
+Read values with `store.read.value("<name>", ...)`. Store collections as maps keyed by item id so `store.list("<name>", spec)` updates one item at a time. Write with `store.put(...parts, value)` and `store.remove(...parts)` when `allow` lists `"person"`. `attn.now()` has 1-second resolution, so add a counter when a key is taken.
 
-When a field's text is kept there, show what another client typed with `attn.setText`, but not while a write of your own waits for its answer: older text would replace newer letters.
-
-Screens write their own module's data with `store.put(...parts, value)` and `store.remove(...parts)` (the data must `allow` `"person"`). `attn.now()` has 1-second resolution: add a counter when a key made from it is taken.
+Keep state for one drawing, such as an open menu, in a local variable instead. Local variables reset on reload. When a field's text is module data, call `attn.setText` only when you have no write in flight, or stale data overwrites typing.
 
 ## When it goes wrong
 

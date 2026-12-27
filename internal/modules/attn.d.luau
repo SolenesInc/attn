@@ -329,8 +329,8 @@ declare store: {
 	-- Items and what read returns are read-only.
 	list: (...any) -> List,
 	read: Read,
-	-- Puts a value into this module's own data at (...parts): store.put("todo", key, value).
-	-- put waits for the home and requires "person" in the [data] allow list.
+	-- Writes a value to this module's data at (...parts): store.put("todo", key, value).
+	-- Waits for the home and requires "person" in the [data] allow list.
 	put: (...any) -> Outcome,
 	-- Removes the value at (...parts) in this module's own data, on put's terms:
 	-- store.remove("todo", key).
@@ -418,8 +418,8 @@ declare attn: {
 	--   bot.set                  { bot, name?, description?, instructions? }  updates the bot
 	--   bot.revert               { bot, what, version? }  brings back the bot's instructions or description from before its newest change; what: instructions or description; version: refused unless it is the newest
 	--   bot.remove               { bot }          asks the person to confirm removing the bot, naming what goes and what stays
-	--   bot.page                 { bot, tab? }    opens or focuses the bot's page beside its chat; tab turns it to
-	--                                              profile, instructions, routines, or routines/<id> for one routine
+	--   bot.page                 { bot, tab? }    opens or focuses the bot's page beside its chat
+	--                                              (tab: profile, instructions, routines, or routines/<id>)
 	-- On routines, while bots are on as above (routine is the routine's id in automations; revision: refused unless it is the newest):
 	--   routine.new              { bot, name, prompt, cron?, at?, time_zone?, catch_up? }  gives the bot a routine; cron or at;
 	--                                              time_zone: the home's clock when absent; catch_up, for runs that
@@ -472,13 +472,13 @@ declare attn: {
 	-- { path }, the file's absolute path, unless the user chose another opener in Settings; needs
 	-- tile_calls_enabled.
 	subject: () -> any?,
-	drawing: () -> string, -- names this drawing of the screen, the same across versions: "sidebar" in the sidebar
+	drawing: () -> string, -- stable name for this drawing across versions, such as "sidebar"
 	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes
-	-- Puts text in the ui.field keyed key, all selected, and returns whether it changed the field.
-	-- When a handler's first wait is on attn.run or a write to the module's data, setText after it skips the
-	-- field if the person typed in it since the handler started. In every other case, as in a timer,
-	-- setText replaces the text. Raises an error while a screen draws. To keep a refused command's
-	-- text, omit clears and call setText(key, "") once the outcome is ok.
+	-- Replaces the text of the ui.field keyed key (all selected) and returns whether it changed.
+	-- If a handler's first wait is attn.run or a data write, setText skips the field when the person
+	-- typed since the handler started. Elsewhere, as in a timer, it always replaces the text.
+	-- Raises an error while a screen draws. To keep a draft on refusal, omit clears and call
+	-- setText(key, "") only when outcome == "ok".
 	setText: (key: string, text: string) -> boolean,
 	-- Adds text at the end of the ui.field keyed key, the caret after it and nothing selected, on
 	-- setText's terms, and returns whether it did.

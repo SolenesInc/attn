@@ -397,6 +397,20 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
     Ok(raw)
 }
 
+fn unknown_key(decoder: &Decoder, key: &[String]) -> String {
+    let (name, table) = key.split_last().expect("a key has a name");
+    let place = if table.is_empty() {
+        String::new()
+    } else {
+        format!(" in [{}]", toml_read::key_text(table))
+    };
+    let valid = match decoder.names_at(table) {
+        Some(names) => format!(" (valid: {})", names.join(", ")),
+        None => String::new(),
+    };
+    format!("unknown key {}{place}{valid}", quote(name))
+}
+
 /// Reads module.toml for the module named `name`, whose folder holds `files`.
 pub fn parse_manifest(name: &str, files: &Files) -> Result<Manifest, Error> {
     let Some(content) = files.get(MANIFEST_NAME) else {
@@ -410,12 +424,7 @@ pub fn parse_manifest(name: &str, files: &Files) -> Result<Manifest, Error> {
     let mut problems: Vec<String> = decoder
         .undecoded(&parsed)
         .filter(|key| !inside_type(key))
-        .map(|key| {
-            format!(
-                "{} is not a key module.toml takes",
-                toml_read::key_text(key)
-            )
-        })
+        .map(|key| unknown_key(&decoder, key))
         .collect();
     let mut manifest = Manifest {
         name: raw.name.trim().to_owned(),

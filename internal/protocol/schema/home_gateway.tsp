@@ -503,7 +503,7 @@ model HomeGatewayModule {
   version: int32;
   screens: HomeGatewayModuleScreen[];
   files: Record<string>;
-  // Retired: no home sends it. It stays because this API only grows.
+  // Retired: no home sends this field. It stays because the Home Gateway API only grows.
   local_data?: HomeGatewayModuleLocalData[];
 }
 
@@ -1185,7 +1185,7 @@ model HomeGatewayCardSource {
   version: int32;
   files: Record<string>;
   screens: HomeGatewayCardScreen[];
-  // Retired: no home sends it. It stays because this API only grows.
+  // Retired: no home sends this field. It stays because the Home Gateway API only grows.
   local_data?: HomeGatewayModuleLocalData[];
 }
 
