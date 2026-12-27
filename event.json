@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A seed reopen can overtake its close, folding the next edit into the old version",
+  "at": "2026-12-27T13:01:37.291Z",
+  "fixesBug": "e9815b593fcfe4f368aaf9e895f936715b81a1b8"
+}
