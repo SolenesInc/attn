@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "info",
+  "title": "Withdrawn: c61842b is not a bug",
+  "at": "2026-12-27T19:22:52.083Z",
+  "detail": "The pass 268 finding c61842b on a4c83e85fc was wrong and is withdrawn. Nothing was fixed, because nothing was broken; a \"fixed by a4c83e85fc\" mark on the bug means withdrawn.\n\nThe report traced chat::reads and missed that the summary card is a row of the chat's virtual list, built from live state (chat/mod.rs:946) outside the cached tiles.area, as the composer draft is inside it. The author ran a wire test with no product change at 99d5b0cbb6 that moves the caret and selection with End, Home, Shift+Right and a click: it passes. Control: with the composer's carets taken out of chat::reads, the composer's caret test fails and the summary test still passes. The test is summary-caret-test.patch on seed s-b4r5e6, not landed.\n"
+}
