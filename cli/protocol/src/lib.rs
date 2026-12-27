@@ -2,6 +2,7 @@
 mod generated;
 #[rustfmt::skip]
 pub mod go_values;
+mod object;
 #[rustfmt::skip]
 mod placements;
 pub mod session_id;

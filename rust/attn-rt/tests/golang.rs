@@ -256,3 +256,13 @@ fn a_folder_is_made_below_more_missing_ones_than_a_stack_has_room_for() {
         fs::remove_dir(folder).unwrap();
     }
 }
+
+#[test]
+fn a_message_without_a_field_or_with_null_in_its_place_has_the_zero_value() {
+    let sent = r#"{"patterns":[null,"p"],"scope":null}"#;
+    let read: attn_protocol::ApprovalRulesKeepMessage = serde_json::from_str(sent).unwrap();
+    assert_eq!(
+        serde_json::to_string(&read).unwrap(),
+        r#"{"cmd":"approval_rules_keep","patterns":["","p"],"scope":"","session_id":"","tool":""}"#
+    );
+}
