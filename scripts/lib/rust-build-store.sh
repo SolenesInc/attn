@@ -2,6 +2,8 @@
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/libghostty-vt.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lock-fd.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/machine-cargo.sh"
 
 readonly usage="usage: rust-build-store.sh provide <recipe> [--target TRIPLE]
        rust-build-store.sh provide-variants <list-file>
@@ -168,10 +170,6 @@ entry_for() {
 
 link_vars=()
 
-# mbx sets HOST_CC, and Cargo then builds every C library and what uses it again. 2026-12-27, ai-sandbox: 51 of 371
-# units before attnd, in a build of 439 s, when a worktree with mbx followed one without it.
-readonly same_cargo_for_every_worktree=(MBX_DISABLE=1 RUSTC_WRAPPER=)
-
 set_link_vars() {
   [[ -n "$link_target" ]] || return 0
   local triple_env upper zig
@@ -199,7 +197,6 @@ cargo_build() {
   local build_env=(${link_vars[@]+"${link_vars[@]}"} ${declared[@]+"${declared[@]}"})
   local args=(cargo build --locked --message-format=json-render-diagnostics --target-dir "$target_dir" ${cargo_args[@]+"${cargo_args[@]}"})
   [[ -z "$link_target" ]] || args+=(--target "$triple")
-  ! builds_in_the_shared_folder || build_env+=("${same_cargo_for_every_worktree[@]}")
   (
     cd "$repo/$workspace"
     env -u RUSTUP_TOOLCHAIN ${build_env[@]+"${build_env[@]}"} "${args[@]}"
@@ -362,16 +359,6 @@ evict_longest_unused_attnds() {
   done < <(ls -1td "$store"/rust-attnd/*/)
 }
 
-lock_fd() {
-  local fd="$1"
-  shift
-  if command -v flock >/dev/null; then
-    flock "$@" "$fd"
-  else
-    perl -MFcntl=:flock -e 'open(my $lock, ">&=", shift) or die $!; exit !flock($lock, @ARGV ? LOCK_EX | LOCK_NB : LOCK_EX)' -- "$fd" "$@"
-  fi
-}
-
 available_memory_gb() {
   if [[ -r /proc/meminfo ]]; then
     awk '$1 == "MemAvailable:" { print int($2 / 1048576) }' /proc/meminfo
@@ -385,9 +372,12 @@ ci_caches_this_target_folder() { [[ -n "${GITHUB_ACTIONS:-}" && "$profile" == de
 builds_in_the_shared_folder() { [[ "$recipe" == rust-attnd && -z "${ATTN_RUST_ATTND_IN_PLACE:-}" ]] && ! ci_caches_this_target_folder; }
 
 wait_for_the_turn() {
-  exec 9>"$store/$profile-attnd.lock"
+  local lock="$store/$profile-attnd.lock"
+  # A gate compiles Rust under this lock, see take_the_rust_build_turn in gate-clone.sh.
+  [[ "$profile" != debug ]] || lock="$(dirname "$store")/gate-rust-build.lock"
+  exec 9>"$lock"
   if ! lock_fd 9 -n; then
-    echo "rust-build-store: another $profile build of attnd runs in this machine's folder for them, so this one waits for it" >&2
+    echo "rust-build-store: another build of Rust holds this machine's turn for a $profile attnd, so this one waits for it" >&2
     lock_fd 9
   fi
   [[ "$profile" == debug ]] && (($(available_memory_gb) < debug_build_memory_gb)) || return 0
@@ -406,7 +396,7 @@ is_over_the_limit() {
 # the machine for its profile, where only files whose content differs are written again.
 move_to_the_shared_folder() {
   local inputs wanted held path shared_attnd
-  shared_attnd="$(dirname "$store")/attnd-build"
+  shared_attnd="$(dirname "$store")/attnd-build-$machine_cargo"
   [[ "$profile" == release ]] || shared_attnd+="-$profile"
   inputs=("${roots[@]}" rust-toolchain.toml .tool-versions scripts/lib/{libghostty-vt,sha256}.sh scripts/rust-zig-{linker,ar}.sh)
   mkdir -p "$shared_attnd"
@@ -436,6 +426,7 @@ provide() {
     return
   fi
   mkdir -p "$store"
+  [[ "$recipe" != rust-attnd ]] || use_the_machines_cargo
   if builds_in_the_shared_folder; then
     wait_for_the_turn
     move_to_the_shared_folder
