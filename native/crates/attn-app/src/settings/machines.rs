@@ -2336,9 +2336,6 @@ fn actions(state: &State, row: &Row, t: &Tokens) -> Vec<El> {
 }
 
 fn health(state: &State, row: &Row, key: &str, t: &Tokens) -> Vec<El> {
-    if !crate::machines::enabled(&state.facts) {
-        return Vec::new();
-    }
     let Some(card) = crate::machines::card_of_row(&state.window.machines, &row.id, row.home) else {
         return Vec::new();
     };

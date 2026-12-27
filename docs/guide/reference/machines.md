@@ -8,11 +8,6 @@ from `attn machine ls`. The tile draws the last hour of every machine, agent by
 agent, and lists what runs on all of them. `attn machine ps` lists one machine's
 processes, grouped by the agent they descend from. The tile can stop a process.
 
-Machine health is experimental and off by default. Turn it on in
-**Settings → Experimental → Machine health**, or run
-`attn settings set machines_enabled true`. While it is off, the app shows none
-of it and `attn machine` refuses and names the setting.
-
 ## Watch every machine in the app
 
 Press **⇧⌘M** (**Ctrl+Alt+Shift+M** on Linux), or choose **Open Machines** in
@@ -194,11 +189,11 @@ nothing waiting.
   moves its river on and draws the tile once; nothing moves in between. An
   answer draws nothing where it changes nothing on screen: beside the title
   bar's button, or while the river stands in the past.
-- While machine health is on, each machine also records its own load every 10
-  seconds: its busy cores and used memory, and the part of each agent. It keeps
-  the last hour in memory, so a restart of its daemon starts the hour again. One
-  recording costs about 20 ms of CPU, 0.2% of one core. The tile reads the hour
-  once when it opens and then only what is new.
+- Each machine also records its own load every 10 seconds: its busy cores and
+  used memory, and the part of each agent. It keeps the last hour in memory, so a
+  restart of its daemon starts the hour again. One recording costs about 20 ms of
+  CPU, 0.2% of one core. The tile reads the hour once when it opens and then only
+  what is new.
 - Everything else a machine samples only when asked. Its vitals average busy
   cores since its last answer, over at least 250 ms and at most 20 seconds. A
   machine asked every few seconds answers at once. The first answer after 20

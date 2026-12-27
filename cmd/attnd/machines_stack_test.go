@@ -28,10 +28,6 @@ func TestMachineLsPrintsEveryMachineAndKeepsTheAgentsOfAnOutpostCutOff(t *testin
 	defer home.FireTimers(machinevitals.WindowTimer)()
 	defer outpost.FireTimers(machinevitals.WindowTimer)()
 
-	if off := home.Attn("machine", "ls"); off.Code == 0 || !strings.Contains(off.Stderr, "machines_enabled") {
-		t.Fatalf("attn machine ls with the feature off = %+v; want a refusal that names machines_enabled", off)
-	}
-	requireStdout(t, home.Attn("settings", "set", "machines_enabled", "true"), "true")
 	shop := outpost.Path("shop")
 	if err := os.MkdirAll(shop, 0o755); err != nil {
 		t.Fatal(err)
@@ -50,7 +46,7 @@ func TestMachineLsPrintsEveryMachineAndKeepsTheAgentsOfAnOutpostCutOff(t *testin
 	}
 	first.JSON(t, &read)
 	if len(read.Machines) != 2 || read.Machines[1].Vitals == nil {
-		t.Fatalf("right after machines_enabled turned on, attn machine ls read %+v; want the outpost's vitals", read.Machines)
+		t.Fatalf("with no setting stored, attn machine ls read %+v; want the outpost's vitals", read.Machines)
 	}
 
 	terminal := app.Terminal(stopped)
@@ -106,10 +102,6 @@ func TestMachinePsListsAnOutpostShellsProcessUnderItsSession(t *testing.T) {
 		go outpost.Clock().FireEach(t.Context(), window)
 	}
 
-	if off := home.Attn("machine", "ps", "outpost"); off.Code == 0 || !strings.Contains(off.Stderr, "machines_enabled") {
-		t.Fatalf("attn machine ps with the feature off = %+v; want a refusal that names machines_enabled", off)
-	}
-	requireStdout(t, home.Attn("settings", "set", "machines_enabled", "true"), "true")
 	shop := outpost.Path("shop")
 	if err := os.MkdirAll(shop, 0o755); err != nil {
 		t.Fatal(err)
@@ -149,7 +141,7 @@ func TestMachinePsListsAnOutpostShellsProcessUnderItsSession(t *testing.T) {
 	}
 	recorded := testworld.Request(app, protocol.MachineLoadMessage{Cmd: protocol.CmdMachineLoad, Host: pair.Host, RequestID: protocol.Ptr("load")}, protocol.EventMachineLoadResult, func(m protocol.MachineLoadResultMessage) bool { return m.RequestID == "load" })
 	if !slices.ContainsFunc(protocol.Deref(recorded.Load).Owners, func(o protocol.MachineOwnerLoad) bool {
-		return o.Owner != nil && protocol.Deref(o.Owner.ID) == session && o.MemoryMb[0] > 0
+		return o.Owner != nil && protocol.Deref(o.Owner.ID) == session && o.MemoryMb[len(o.MemoryMb)-1] > 0
 	}) {
 		t.Errorf("machine_load of the outpost after a reading = %+v (%s); want the session %s with its memory", recorded, protocol.Deref(recorded.Error), session)
 	}

@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use attn_foundation::command::{Caller, HandlerError, MachinePsArgs, Then, refuse};
 use attn_foundation::sessionref;
-use attn_foundation::setting::MACHINES_ENABLED;
 use attn_machine::machine_processes::{
     OWNER_ATTN, OWNER_PROGRAM, OWNER_SESSION, OWNER_TERMINAL, Owner, SORT_CPU, arrange, attn_owner,
     filter_of, redact,
@@ -188,11 +187,7 @@ impl Daemon {
             request_id: m.request_id.clone().unwrap_or_default(),
             ..MachineSignalResultMessage::new()
         };
-        let sent = match self.on(&MACHINES_ENABLED) {
-            true => self.call_machine::<_, Nothing>(self.life.ctx(), m).await,
-            false => Err(MACHINES_ENABLED.refusal().into()),
-        };
-        match sent {
+        match self.call_machine::<_, Nothing>(self.life.ctx(), m).await {
             Ok(_) => answer.success = true,
             Err(err) => answer.error = Some(err.to_string()),
         }
@@ -205,9 +200,6 @@ impl Daemon {
         m: MachineProcessesMessage,
         profile: &str,
     ) -> Result<MachineProcesses, PartError> {
-        if !self.on(&MACHINES_ENABLED) {
-            return Err(MACHINES_ENABLED.refusal().into());
-        }
         if m.limit < 1 {
             let message = format!("limit is {}; list at least 1 process", m.limit);
             return Err(refuse(REFUSAL_INVALID_INPUT, message).into());
@@ -258,9 +250,6 @@ impl Daemon {
         caller: Caller,
         args: MachinePsArgs,
     ) -> Result<Then, HandlerError> {
-        if !self.on(&MACHINES_ENABLED) {
-            return Err(MACHINES_ENABLED.refusal().into());
-        }
         let asked = MachineProcessesMessage {
             host: self.read_machine(&args.machine).await?.id().into(),
             sort: match args.sort.is_empty() {

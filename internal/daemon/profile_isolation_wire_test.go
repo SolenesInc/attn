@@ -1507,10 +1507,10 @@ func TestR1RegressionFailClosedSocketAndBroadcastIsolation(t *testing.T) {
 			}
 		}
 
-		w.awaitArmed(daemon.MachineLoadTimer)
-		setSetting(t, appA, "machines_enabled", "true")
 		endEachWindow(w, machinevitals.ProcessWindowTimer)
 		endEachWindow(w, machinevitals.WindowTimer)
+		w.awaitArmed(daemon.MachineLoadTimer)
+		before := recordedLoad(t, appA, 0).NowMs
 		procRes := testworld.Request(appA, protocol.MachineProcessesMessage{
 			Cmd: protocol.CmdMachineProcesses, RequestID: protocol.Ptr("proc-home"),
 			Host: "", Limit: 100, Sort: protocol.MachineProcessSortMemory,
@@ -1528,7 +1528,7 @@ func TestR1RegressionFailClosedSocketAndBroadcastIsolation(t *testing.T) {
 
 		w.clock.Advance(10 * time.Second)
 		w.awaitTimer(daemon.MachineLoadTimer)
-		load := recordedLoad(t, appA, 0)
+		load := recordedLoad(t, appA, int(before))
 		if len(sessionLoad(load, sessA).MemoryMb) != 1 {
 			t.Errorf("Profile A machine_load has no reading of its own session %s: %+v", sessA, load)
 		}
@@ -1849,7 +1849,6 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 		codexB := w.Spawn(appB, fakeagent.Codex, codexSideDir)
 		w.Launched(codexB)
 
-		setSetting(t, appA, "machines_enabled", "true")
 		localAll := testworld.Request(appA, protocol.MachineProcessesMessage{
 			Cmd:       protocol.CmdMachineProcesses,
 			RequestID: protocol.Ptr("local-all-a"),

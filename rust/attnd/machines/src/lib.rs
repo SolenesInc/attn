@@ -23,7 +23,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_foundation::command::{Caller, HandlerError, MachineLsArgs, Then};
-use attn_foundation::setting::MACHINES_ENABLED;
 use attn_links::bridge::STALL_AFTER;
 use attn_machine::machinehealth;
 use attn_machine::machinevitals::{Processes, Sampler};
@@ -123,9 +122,6 @@ impl Daemon {
         ctx: &CancelCtx,
         sees: impl Fn(&str) -> bool,
     ) -> Result<Vec<MachineReading>, HandlerError> {
-        if !self.on(&MACHINES_ENABLED) {
-            return Err(MACHINES_ENABLED.refusal().into());
-        }
         let mut readings = self.machine_readings(sees).await?;
         let answering = self.answering_within(ctx, ANSWER_TIMER, ANSWER_WITHIN);
         self.answer_vitals(&answering.ctx, &mut readings, false)

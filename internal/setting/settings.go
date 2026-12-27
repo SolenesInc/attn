@@ -127,15 +127,6 @@ var (
 		Since:   "2026-11-28",
 		Search:  "attention supervisor verdict queue quiet stop open turn judge brout decision model routing provider",
 	})
-	MachinesEnabled = feature("machines_enabled", "Let each machine of this home report its capacity, its vitals, one health word and its processes when asked, keep the last hour of its load in memory, and add attn machine: true or false. Experimental; off by default.", Info{
-		Name:    "Machine health",
-		Summary: "Show each machine's capacity, vitals and health with attn machine ls, and its processes with attn machine ps.",
-		Group:   Connections,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-12-05",
-		Search:  "machines health vitals cpu memory disk pressure outposts load processes",
-	})
 	RepositoryResolverEnabled = feature("repository_resolver_enabled", "Let attn delegate --repo find a repository on the target machine, or clone it into that machine's projects folder, and show each machine's projects folder in Settings → Machines: true or false. Experimental; off by default.", Info{
 		Name:    "Repositories on every machine",
 		Summary: "Delegate with attn delegate --repo, which finds the repository on the machine or clones it into the machine's projects folder. Show and change each machine's projects folder in Settings → Machines.",

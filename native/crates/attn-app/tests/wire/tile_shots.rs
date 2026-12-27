@@ -1,6 +1,6 @@
-use attn_protocol::{TilePoint, TileRequestMessage};
+use attn_protocol::{MachineReading, MachinesReadResultMessage, TilePoint, TileRequestMessage};
 use attn_testkit::tree::{pane, row, tile};
-use attn_testkit::{Daemon, Target, World};
+use attn_testkit::{Daemon, Target, World, message};
 use base64::Engine as _;
 use serde_json::Value;
 
@@ -13,11 +13,25 @@ fn a_terminal_beside_the_machines() -> World {
 }
 
 fn a_terminal_beside_the_machines_in(size: (f32, f32), active: &str) -> World {
-    let mut message = one_desktop(vec![session("a1", "working")]);
-    let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
+    let mut home = one_desktop(vec![session("a1", "working")]);
+    let desktop = (home.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     desktop.tree_json = row([pane("p0"), tile("m1", "machines")]).to_string();
     desktop.active_pane_id = active.into();
-    let mut world = World::start_sized(Daemon::scripted().state(message), size);
+    let daemon = Daemon::scripted().state(home);
+    daemon.on("machines_read", |_| {
+        message(MachinesReadResultMessage {
+            success: true,
+            machines: vec![MachineReading {
+                id: "home-id".into(),
+                name: "home".into(),
+                reach: "here".into(),
+                health: "ok".into(),
+                ..MachineReading::default()
+            }],
+            ..MachinesReadResultMessage::new()
+        })
+    });
+    let mut world = World::start_sized(daemon, size);
     world.settle();
     world.open_desktop();
     world

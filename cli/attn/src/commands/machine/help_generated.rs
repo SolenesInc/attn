@@ -3,7 +3,7 @@
 #![allow(clippy::all, clippy::pedantic)]
 
 #[rustfmt::skip]
-pub const GROUP_HELP: &str = "usage: attn machine <command>\n\nEach machine of this home, read when you ask: what it has, what it uses now, one\nhealth word the home derives from them, and its processes grouped by the session\nthey descend from. Needs the experimental setting machines_enabled.\nUse attn machine <command> --help for one command's syntax and flags.\n\ncommands:\n  ls [--json]\n        each machine's capacity, vitals and health\n  ps <machine> [--filter <text>] [--sort cpu|memory] [--limit <n>] [--json]\n        one machine's processes, grouped by the session they descend from\n\nflags:\n  --json                         print the result as JSON (every command that prints a result)\n";
+pub const GROUP_HELP: &str = "usage: attn machine <command>\n\nEach machine of this home, read when you ask: what it has, what it uses now, one\nhealth word the home derives from them, and its processes grouped by the session\nthey descend from.\nUse attn machine <command> --help for one command's syntax and flags.\n\ncommands:\n  ls [--json]\n        each machine's capacity, vitals and health\n  ps <machine> [--filter <text>] [--sort cpu|memory] [--limit <n>] [--json]\n        one machine's processes, grouped by the session they descend from\n\nflags:\n  --json                         print the result as JSON (every command that prints a result)\n";
 
 #[rustfmt::skip]
 pub fn help(verb: &str) -> &'static str {

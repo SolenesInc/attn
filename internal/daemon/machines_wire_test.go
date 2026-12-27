@@ -43,9 +43,6 @@ func TestMachineReadingsFinishAndRecoverWhenTheHomeDiskProbeStalls(t *testing.T)
 		})
 		app, cli := w.App(), w.Client()
 		w.awaitTimer(daemon.MachineLoadTimer)
-		setSetting(t, app, "machines_enabled", "true")
-		w.clock.Fire(daemon.MachineLoadTimer)
-		w.awaitTimer(daemon.MachineLoadTimer)
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		far := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected

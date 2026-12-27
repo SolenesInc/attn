@@ -132,12 +132,9 @@ fn home(routing: &str) -> Home {
     }
 }
 
-/// `home` with a Machines tile beside its agents, which machine health shows.
+/// `home` with a Machines tile beside its agents.
 fn with_tile(home: Home) -> Home {
-    let mut settings = home.settings;
-    settings.insert("machines_enabled".into(), "true".into());
     Home {
-        settings,
         tree: with_machines_tile(),
         ..home
     }
@@ -239,7 +236,10 @@ fn named(world: &World, key: &str) -> Option<String> {
 
 fn rest(world: &mut World) {
     world.advance(Duration::from_secs(2));
-    assert!(world.runtime_rests_for(Duration::from_secs(30)));
+    let commits = world.runtime().stats.commits;
+    world.advance(Duration::from_secs(30));
+    assert!(!world.runtime().animating);
+    assert_eq!(world.runtime().stats.commits, commits);
 }
 
 fn menu(world: &World) -> Vec<(String, bool)> {

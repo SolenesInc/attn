@@ -79,7 +79,7 @@ pub(crate) fn title_panels(state: &State, t: &Tokens) -> Vec<El> {
     let automations_open = crate::automations::is_open(state);
     crate::module::title_bar(state, crate::module::At::End, t)
         .into_iter()
-        .chain(crate::machines::button(state, t))
+        .chain(std::iter::once(crate::machines::button(state, t)))
         .chain(
             [
                 (

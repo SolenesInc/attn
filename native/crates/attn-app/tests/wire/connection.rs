@@ -38,9 +38,10 @@ fn the_app_says_hello_with_its_token_and_shows_the_daemon_state() {
             "home_paths",
             "home_move_status",
             "set_terminal_theme",
-            "set_client_presence"
+            "set_client_presence",
+            "machines_read"
         ],
-        "the app says hello, then asks which program waits to pair, counts its notifications, lists the home's paths that don't work on its machine, reads the last home move, gives the daemon its terminal colors and says the user is at Home once the handshake completes"
+        "the app says hello, then asks which program waits to pair, counts its notifications, lists the home's paths that don't work on its machine, reads the last home move, gives the daemon its terminal colors, says the user is at Home and asks how the machines are once the handshake completes"
     );
     let hello = &hello[0];
     assert_eq!(hello["client_kind"], "native-app");

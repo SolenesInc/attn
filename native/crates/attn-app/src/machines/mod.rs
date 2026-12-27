@@ -20,7 +20,6 @@ pub(crate) use processes::{FILTER, run};
 pub(crate) use view::{Keys, button, card, health_tag, ink, overlay, tile_body};
 
 pub(crate) const KIND: &str = "machines";
-const SETTING: &str = "machines_enabled";
 
 /// How often the window asks while a Machines tile is on screen: the fastest rate a person reads
 /// a moving line at (D10 of s-q3a6rm). Measured on s-3g1644: one frame per answer while the tile
@@ -241,10 +240,6 @@ fn hold_selected_profile(state: &mut State) {
     };
 }
 
-pub(crate) fn enabled(facts: &Facts) -> bool {
-    crate::setting::on(&facts.settings, SETTING)
-}
-
 pub(crate) fn troubled(cards: &[Card]) -> Vec<&Card> {
     let mut troubled: Vec<&Card> = cards.iter().filter(|c| c.health != Health::Ok).collect();
     troubled.sort_by_key(|c| std::cmp::Reverse(c.health.rank()));
@@ -263,11 +258,10 @@ fn button_face(cards: &[Card]) -> Vec<(&str, &Health)> {
     cards.iter().map(|c| (c.name.as_str(), &c.health)).collect()
 }
 
-pub(crate) fn reads(state: &State) -> (u64, bool, [usize; 3]) {
+pub(crate) fn reads(state: &State) -> (u64, [usize; 3]) {
     let facts = &state.facts;
     (
         state.window.machines.revision,
-        enabled(facts),
         [
             std::sync::Arc::as_ptr(&facts.sessions) as usize,
             std::sync::Arc::as_ptr(&facts.settings) as usize,
@@ -290,7 +284,7 @@ fn show_all(state: &mut State, tx: &mut Tx) {
 
 fn take_route(state: &mut State) -> bool {
     let facts = &state.facts;
-    if !enabled(facts) || !crate::routing::shown(facts) || !tile_on_screen(state) {
+    if !crate::routing::shown(facts) || !tile_on_screen(state) {
         return false;
     }
     let machines = &mut state.window.machines;
@@ -378,10 +372,7 @@ pub(crate) fn tile_on_screen(state: &State) -> bool {
 }
 
 fn cadence(state: &State, vis: &crate::visibility::SurfaceVisibility) -> Option<f64> {
-    if !enabled(&state.facts)
-        || !vis.window_visible
-        || state.facts.connection != Connection::Connected
-    {
+    if !vis.window_visible || state.facts.connection != Connection::Connected {
         return None;
     }
     if vis.shows_tile_kind(&state.facts, KIND) {
@@ -392,7 +383,7 @@ fn cadence(state: &State, vis: &crate::visibility::SurfaceVisibility) -> Option<
 
 pub(crate) fn follow(state: &mut State) {
     hold_selected_profile(state);
-    if !enabled(&state.facts) || state.facts.connection != Connection::Connected {
+    if state.facts.connection != Connection::Connected {
         state.window.machines.hovered = false;
         state.window.machines.focused = false;
         state
@@ -419,13 +410,14 @@ pub(crate) fn poll(
 
 pub(crate) fn loading(state: &State) -> bool {
     let machines = &state.window.machines;
-    enabled(&state.facts) && machines.cards.is_empty() && machines.refused.is_none()
+    machines.cards.is_empty() && machines.refused.is_none()
 }
 
 fn read(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
     let machines = &mut state.window.machines;
     let Some(every) = every else {
         machines.asking = None;
+        machines.asked_at = None;
         return;
     };
     if state.window.machines.asking.is_some() {

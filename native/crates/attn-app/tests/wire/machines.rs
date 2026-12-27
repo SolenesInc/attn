@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -159,8 +158,8 @@ fn without_tile() -> Value {
     row(vec![pane("a")])
 }
 
-fn start(readings: Vec<MachineReading>, tree: Value, enabled: bool) -> (World, Readings) {
-    start_on(readings, vec![desktop(tree)], DESKTOP, enabled)
+fn start(readings: Vec<MachineReading>, tree: Value) -> (World, Readings) {
+    start_on(readings, vec![desktop(tree)], DESKTOP)
 }
 
 const OTHER: &str = "work/desktop_2";
@@ -195,9 +194,8 @@ fn start_on(
     readings: Vec<MachineReading>,
     desktops: Vec<Desktop>,
     current: &str,
-    enabled: bool,
 ) -> (World, Readings) {
-    let (mut world, served) = start_at_home(readings, desktops, current, enabled);
+    let (mut world, served) = start_at_home(readings, desktops, current);
     world.open_desktop();
     (world, served)
 }
@@ -206,10 +204,7 @@ fn start_at_home(
     readings: Vec<MachineReading>,
     desktops: Vec<Desktop>,
     current: &str,
-    enabled: bool,
 ) -> (World, Readings) {
-    let mut settings = BTreeMap::new();
-    settings.insert("machines_enabled".to_owned(), enabled.to_string());
     let daemon = Daemon::scripted().state(InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![Profile {
@@ -218,7 +213,6 @@ fn start_at_home(
             current_desktop_id: current.into(),
             ..Profile::default()
         }]),
-        settings: Some(settings),
         sessions: Some(vec![
             Session {
                 id: "s-a".into(),
@@ -356,7 +350,6 @@ fn the_tile_heads_each_machines_river_redraws_it_as_its_reading_changes_and_a_pr
     let (mut world, served) = start(
         vec![home_busy(), oma_strained(), sandbox_unreachable()],
         with_tile(),
-        true,
     );
 
     for (id, says) in [
@@ -443,7 +436,7 @@ fn shows(world: &World, key: &str) -> bool {
 #[test]
 fn a_press_on_a_machine_narrows_the_list_to_it_until_escape_and_one_that_turns_unreachable_drops_its_rows()
  {
-    let (mut world, served) = start(typical(), with_tile(), true);
+    let (mut world, served) = start(typical(), with_tile());
     world.advance(Duration::from_secs(2));
     let (home, oma) = (
         group_row("home-id", "session-s-b"),
@@ -495,7 +488,6 @@ fn focusing_the_machines_button_shows_the_machines_not_ok_worst_first_and_pressi
         ],
         vec![desktop(without_tile())],
         DESKTOP,
-        true,
     );
     assert!(
         world.screen().find(Target::key(CARD)).is_none(),
@@ -529,22 +521,17 @@ fn focusing_the_machines_button_shows_the_machines_not_ok_worst_first_and_pressi
 }
 
 #[test]
-fn with_machine_health_off_nothing_asks_and_neither_the_button_nor_the_chord_opens_machines() {
-    let (mut world, _) = start(typical(), without_tile(), false);
-    world.advance(Duration::from_secs(30));
-    assert_eq!(asked(&world), 0);
-    assert_eq!(button(&world), None);
+fn the_chord_opens_machines_in_a_home_that_stored_no_setting() {
+    let (mut world, _) = start(typical(), without_tile());
     open_machines(&mut world);
-    assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
-    assert!(
-        world.runtime_is_at_rest(),
-        "machine health off still wakes the window"
-    );
+    let docks = world.daemon.sent_of("desktop_dock_tile");
+    assert_eq!(docks.len(), 1);
+    assert_eq!(docks[0]["tile_kind"], "machines");
 }
 
 #[test]
 fn the_window_asks_every_ten_seconds_for_the_button_and_every_two_while_the_tile_shows() {
-    let (mut world, _) = start(typical(), without_tile(), true);
+    let (mut world, _) = start(typical(), without_tile());
     assert_eq!(asked(&world), 1, "the button did not ask on start");
     for _ in 0..9 {
         world.advance(Duration::from_secs(1));
@@ -553,12 +540,22 @@ fn the_window_asks_every_ten_seconds_for_the_button_and_every_two_while_the_tile
     world.advance(Duration::from_secs(1));
     assert_eq!(asked(&world), 2, "the button did not ask again at 10 s");
 
-    let (mut world, _) = start(typical(), with_tile(), true);
+    let (mut world, _) = start(typical(), with_tile());
     let first = asked(&world);
     for _ in 0..10 {
         world.advance(Duration::from_secs(1));
     }
     assert_eq!(asked(&world) - first, 5, "the tile did not ask every 2 s");
+}
+
+#[test]
+fn a_window_shown_again_within_the_interval_asks_at_once() {
+    let (mut world, _) = start(typical(), without_tile());
+    world.cover(true);
+    world.advance(Duration::from_secs(1));
+    world.cover(false);
+    world.settle();
+    assert_eq!(asked(&world), 2);
 }
 
 fn load_asks(world: &World, host: &str) -> Vec<Option<i64>> {
@@ -571,7 +568,7 @@ fn load_asks(world: &World, host: &str) -> Vec<Option<i64>> {
 #[test]
 fn a_covered_window_stops_asking_and_once_it_shows_asks_only_for_what_the_machines_recorded_since()
 {
-    let (mut world, _) = start(typical(), with_tile(), true);
+    let (mut world, _) = start(typical(), with_tile());
     world.advance(Duration::from_secs(2));
     assert_eq!(
         load_asks(&world, "oma"),
@@ -599,7 +596,7 @@ fn a_covered_window_stops_asking_and_once_it_shows_asks_only_for_what_the_machin
 
 #[test]
 fn with_only_the_button_on_screen_vitals_that_move_run_no_view_until_a_health_word_changes() {
-    let (mut world, served) = start(typical(), without_tile(), true);
+    let (mut world, served) = start(typical(), without_tile());
     world.advance(Duration::from_secs(10));
     let commits = world.runtime().stats.commits;
     served.lock().unwrap()[0] = reading("home", "home", "busy", "here", 7.1, 8);
@@ -624,7 +621,6 @@ fn a_tile_popped_out_of_another_desktop_asks_at_its_rate_until_covered_and_never
         typical(),
         vec![desktop(with_tile_popped_out()), other_desktop()],
         OTHER,
-        true,
     );
     let window = world.tile_windows().remove(0).key;
     for _ in 0..70 {
@@ -737,7 +733,7 @@ fn press(world: &mut World, key: rune::Key) {
 
 #[test]
 fn each_keystroke_in_the_filter_asks_every_machine_with_the_whole_filter() {
-    let (mut world, _) = start(typical(), with_tile(), true);
+    let (mut world, _) = start(typical(), with_tile());
     filter(&mut world);
     let before = asks_for_processes(&world).len();
     world.gesture(|app| app.type_text("rus"));
@@ -817,7 +813,7 @@ fn point_at(world: &mut World, key: &str) {
 #[test]
 fn the_rows_move_at_most_every_ten_seconds_and_never_under_the_pointer_or_a_picked_row() {
     let one = vec![reading("oma", "oma", "ok", "reachable", 3.0, 24)];
-    let (mut world, _) = start(one, with_tile(), true);
+    let (mut world, _) = start(one, with_tile());
     let wait = |world: &mut World, times: usize| {
         for _ in 0..times {
             world.advance(Duration::from_secs(2));
@@ -871,7 +867,7 @@ const PROCESS: &str = "machines.process.oma.41188";
 
 #[test]
 fn an_answer_older_than_the_latest_ask_is_dropped() {
-    let (mut world, _) = start(typical(), with_tile(), true);
+    let (mut world, _) = start(typical(), with_tile());
     world
         .daemon
         .answer_in_turn("machine_processes", (0..16).map(|_| Answer::Hold));
@@ -902,7 +898,7 @@ fn an_answer_older_than_the_latest_ask_is_dropped() {
 
 #[test]
 fn the_kill_chord_sends_term_then_kill_to_the_same_pid_and_start_time() {
-    let (mut world, _) = start(vec![oma_strained()], with_tile(), true);
+    let (mut world, _) = start(vec![oma_strained()], with_tile());
     filter(&mut world);
     press(&mut world, rune::Key::Down);
     press(&mut world, rune::Key::Down);
@@ -940,7 +936,7 @@ fn the_kill_chord_sends_term_then_kill_to_the_same_pid_and_start_time() {
 #[test]
 fn after_a_refused_signal_the_row_shows_the_machines_words_and_both_stop_controls_still_say_force_kill_as_a_press_sends_kill()
  {
-    let (mut world, _) = start(vec![oma_strained()], with_tile(), true);
+    let (mut world, _) = start(vec![oma_strained()], with_tile());
     world.daemon.on("machine_signal", |_| {
         json!({
             "event": "machine_signal_result",
@@ -978,7 +974,7 @@ fn after_a_refused_signal_the_row_shows_the_machines_words_and_both_stop_control
 
 #[test]
 fn the_kill_chord_signals_nothing_once_the_keyboard_left_the_filter() {
-    let (mut world, _) = start(vec![oma_strained()], with_tile(), true);
+    let (mut world, _) = start(vec![oma_strained()], with_tile());
     filter(&mut world);
     press(&mut world, rune::Key::Down);
     press(&mut world, rune::Key::Down);
@@ -995,7 +991,7 @@ fn the_kill_chord_signals_nothing_once_the_keyboard_left_the_filter() {
 fn a_folded_machines_tile_asks_at_the_button_rate_without_drawing_its_vitals() {
     let mut agent = pane("a");
     agent["accordion"] = true.into();
-    let (mut world, served) = start(typical(), below(agent, tile("m", "machines")), true);
+    let (mut world, served) = start(typical(), below(agent, tile("m", "machines")));
     assert!(
         world
             .screen()
@@ -1017,7 +1013,7 @@ fn a_folded_machines_tile_asks_at_the_button_rate_without_drawing_its_vitals() {
 #[test]
 fn an_unchanged_late_reply_wakes_polling_without_requesting_a_new_view() {
     let readings = typical();
-    let (mut world, _) = start(readings.clone(), with_tile(), true);
+    let (mut world, _) = start(readings.clone(), with_tile());
     for _ in 0..35 {
         world.advance(Duration::from_secs(2));
     }
@@ -1047,7 +1043,7 @@ fn an_unchanged_late_reply_wakes_polling_without_requesting_a_new_view() {
 
 #[test]
 fn fullscreen_layers_pause_machines_tile_polling_and_hiding_the_window_rests() {
-    let (mut world, _) = start(typical(), with_tile(), true);
+    let (mut world, _) = start(typical(), with_tile());
     choose(&mut world, "home-id");
     world.advance(Duration::from_secs(2));
     assert!(!asks_for_processes(&world).is_empty());
@@ -1105,7 +1101,7 @@ fn drag_river(world: &mut World, by: f32) {
 
 #[test]
 fn the_river_names_who_uses_a_machine_and_an_arrow_or_a_drag_goes_back_to_who_did() {
-    let (mut world, _) = start(vec![oma_strained()], with_tile(), true);
+    let (mut world, _) = start(vec![oma_strained()], with_tile());
     world.advance(Duration::from_secs(2));
     let names = |world: &World| words(world, OMA);
     let now = names(&world);
@@ -1139,7 +1135,7 @@ fn the_river_names_who_uses_a_machine_and_an_arrow_or_a_drag_goes_back_to_who_di
 
 #[test]
 fn a_press_on_a_name_unfolds_the_agents_group_with_all_its_processes_and_a_second_folds_it() {
-    let (mut world, _) = start(typical(), with_tile(), true);
+    let (mut world, _) = start(typical(), with_tile());
     world.advance(Duration::from_secs(2));
     let name = format!("{OMA}.name.session-s-b");
     world.gesture(|app| app.click(Target::key(name.as_str())));
@@ -1174,7 +1170,7 @@ fn a_press_on_a_name_unfolds_the_agents_group_with_all_its_processes_and_a_secon
 
 #[test]
 fn agents_that_delegate_share_an_ink_whose_press_narrows_the_list_to_them() {
-    let (mut world, served) = start(typical(), with_tile(), true);
+    let (mut world, served) = start(typical(), with_tile());
     world.advance(Duration::from_secs(2));
     assert!(
         !shows(&world, "machines.work.s-c"),
@@ -1244,7 +1240,7 @@ fn agents_that_delegate_share_an_ink_whose_press_narrows_the_list_to_them() {
 
 #[test]
 fn stepping_down_from_an_unfolded_group_reaches_processes_past_the_first_three() {
-    let (mut world, _) = start(vec![oma_strained()], with_tile(), true);
+    let (mut world, _) = start(vec![oma_strained()], with_tile());
     world.daemon.on("machine_processes", |ask| {
         let count = if ask["expand"] == "s-b" { 5 } else { 3 };
         let procs: Vec<Value> = (0..count)
@@ -1304,7 +1300,7 @@ fn stepping_down_from_an_unfolded_group_reaches_processes_past_the_first_three()
 
 #[test]
 fn a_river_outside_its_recorded_time_shows_no_future_reading_and_no_negative_age() {
-    let (mut world, served) = start(vec![oma_strained(), sandbox_ok()], with_tile(), true);
+    let (mut world, served) = start(vec![oma_strained(), sandbox_ok()], with_tile());
     world.daemon.on("machine_load", |ask| {
         if ask["host"] == "sandbox" {
             recorded(ask, 4, 1.0)
@@ -1386,7 +1382,7 @@ fn a_river_outside_its_recorded_time_shows_no_future_reading_and_no_negative_age
 
 #[test]
 fn a_window_that_moves_to_another_profile_keeps_no_agent_of_the_one_it_left() {
-    let (mut world, _) = start(vec![oma_strained()], with_tile(), true);
+    let (mut world, _) = start(vec![oma_strained()], with_tile());
     world.advance(Duration::from_secs(2));
     assert!(words(&world, "machines.tile").contains("Agent b"));
 
@@ -1422,7 +1418,7 @@ fn a_window_that_moves_to_another_profile_keeps_no_agent_of_the_one_it_left() {
 
 #[test]
 fn a_tile_that_stands_in_the_past_draws_nothing_for_an_answer_that_changes_nothing() {
-    let (mut world, _) = start(vec![oma_strained()], with_tile(), true);
+    let (mut world, _) = start(vec![oma_strained()], with_tile());
     world.advance(Duration::from_secs(12));
     drag_river(&mut world, 200.0);
     world.gesture(|app| app.click(Target::key("terminal.r-a")));

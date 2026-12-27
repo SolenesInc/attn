@@ -25,7 +25,6 @@ func TestACallFromAnOutpostMeansItsOwnFilesWhateverMachineItNames(t *testing.T) 
 	pair.Start()
 	defer home.FireTimers(machinevitals.WindowTimer)()
 	defer outpost.FireTimers(machinevitals.WindowTimer)()
-	requireStdout(t, home.Attn("settings", "set", "machines_enabled", "true"), "true")
 	var listed protocol.MachinesResult
 	home.Attn("machine", "ls", "--json").JSON(t, &listed)
 	seed := plant(t, home, "Files of two machines", "-m", "Kept at the home")
