@@ -14128,12 +14128,27 @@ model ChatLimit {
   resets_at: safeint;                  // seconds since the epoch
 }
 
+model ChatPayer {
+  serves: string;
+  name: string;
+  short: string;
+  label: string;
+  per_token: boolean;
+  detail?: string;
+}
+
 model ChatConnection {
   id: string;
   name: string;
   serves: string[];
   state: string;                       // none, connected, ended or refused
   payer?: string;
+  payers?: ChatPayer[];
+  key_starts?: string[];
+  sign_in_name?: string;
+  model_group?: string;
+  console?: string;
+  usage_page?: string;
   account?: string;
   message?: string;
   limits?: ChatLimit[];

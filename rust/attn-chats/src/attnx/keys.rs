@@ -5,7 +5,7 @@ use attn_foundation::setting::{
 };
 use attn_harness::Error;
 use attn_harness::chatlog::{Failure, FailureKind};
-use attn_protocol::{ChatConnection, ChatLimit};
+use attn_protocol::{ChatConnection, ChatLimit, ChatPayer};
 use attn_rt::{CancelCtx, golang};
 use std::collections::HashSet;
 
@@ -34,6 +34,11 @@ pub(super) struct Provider {
     pub(super) root: &'static str,
     pub(super) list: &'static str,
     page: &'static str,
+    console: &'static str,
+    usage_page: Option<&'static str>,
+    sign_in_name: Option<&'static str>,
+    model_group: Option<&'static str>,
+    key_starts: &'static [&'static str],
     serves: &'static [&'static str],
     address: &'static str,
     pub(super) key: &'static Setting,
@@ -46,6 +51,11 @@ pub(super) static PROVIDERS: [Provider; 3] = [
         root: "https://api.openai.com",
         list: "/v1/models",
         page: "https://platform.openai.com/api-keys",
+        console: "OpenAI Platform",
+        usage_page: Some("https://chatgpt.com/codex/settings/usage"),
+        sign_in_name: Some("ChatGPT"),
+        model_group: Some("GPT models"),
+        key_starts: &["sk-"],
         serves: &[OPEN_AI],
         env: "OPENAI_API_KEY",
         address: "OPENAI_BASE_URL",
@@ -57,6 +67,11 @@ pub(super) static PROVIDERS: [Provider; 3] = [
         root: "https://api.anthropic.com",
         list: "/v1/models",
         page: "https://console.anthropic.com/settings/keys",
+        console: "Anthropic Console",
+        usage_page: None,
+        sign_in_name: None,
+        model_group: Some("Claude models"),
+        key_starts: &["sk-ant-"],
         serves: &["anthropic"],
         env: "ANTHROPIC_API_KEY",
         address: "ANTHROPIC_BASE_URL",
@@ -68,6 +83,11 @@ pub(super) static PROVIDERS: [Provider; 3] = [
         root: "https://opencode.ai",
         list: "/inference/v1/models",
         page: "https://opencode.ai/console",
+        console: "OpenCode Console",
+        usage_page: Some("https://opencode.ai/console"),
+        sign_in_name: None,
+        model_group: None,
+        key_starts: &["oc_sk_"],
         serves: &[OPEN_CODE, GO],
         env: "OPENCODE_API_KEY",
         address: "ATTNX_OPENCODE_URL",
@@ -88,6 +108,52 @@ impl Provider {
 
     pub(super) fn for_key(key: &str) -> Option<&'static Provider> {
         PROVIDERS.iter().find(|p| p.key.key == key)
+    }
+
+    fn payers(&self, signed: bool, plan: &Plan) -> Vec<ChatPayer> {
+        if signed && let Some(name) = self.sign_in_name {
+            let label = format!("{name} plan");
+            return vec![ChatPayer {
+                serves: self.id.into(),
+                name: label.clone(),
+                label,
+                short: "plan".into(),
+                per_token: false,
+                detail: None,
+            }];
+        }
+        if self.id == OPEN_CODE {
+            let mut payers = Vec::new();
+            if plan.has_go != Some(false) {
+                payers.push(ChatPayer {
+                    serves: GO.into(),
+                    name: "Go plan".into(),
+                    short: if plan.has_go.is_some() { "Go" } else { "key" }.into(),
+                    label: "OpenCode Go".into(),
+                    per_token: false,
+                    detail: None,
+                });
+            }
+            payers.push(ChatPayer {
+                serves: OPEN_CODE.into(),
+                name: "Pay as you go".into(),
+                short: "balance".into(),
+                label: "OpenCode balance".into(),
+                per_token: true,
+                detail: Some(
+                    "From your balance. OpenCode does not tell attn how much is left.".into(),
+                ),
+            });
+            return payers;
+        }
+        vec![ChatPayer {
+            serves: self.id.into(),
+            name: format!("Your {} key", self.name),
+            label: format!("{} key", self.name),
+            short: "key".into(),
+            per_token: true,
+            detail: None,
+        }]
     }
 
     fn needs(&self, account: &Account) -> String {
@@ -167,6 +233,11 @@ impl Attnx {
                 key_set: Some(set),
                 key_setting: Some(p.key.key.to_string()),
                 key_page: Some(p.page.into()),
+                key_starts: Some(p.key_starts.iter().copied().map(String::from).collect()),
+                sign_in_name: p.sign_in_name.map(String::from),
+                model_group: p.model_group.map(String::from),
+                console: Some(p.console.into()),
+                usage_page: p.usage_page.map(String::from),
                 state: "none".into(),
                 ..ChatConnection::default()
             };
@@ -193,26 +264,24 @@ impl Attnx {
                 ));
             } else {
                 connection.state = "connected".into();
-                connection.payer = Some(match p.id {
-                    OPEN_AI if signed => "ChatGPT plan".into(),
-                    OPEN_CODE => {
-                        let limits: Vec<_> = facts
-                            .plan
-                            .limits
-                            .iter()
-                            .filter(|l| l.resets_at > now)
-                            .cloned()
-                            .collect();
-                        connection.message = limit_message(&limits, now);
-                        connection.limits = Some(limits).filter(|limits| !limits.is_empty());
-                        match facts.plan.has_go {
-                            Some(true) => "OpenCode Go".into(),
-                            Some(false) => "OpenCode balance".into(),
-                            None => "OpenCode key".into(),
-                        }
-                    }
-                    _ => format!("{} key", p.name),
-                });
+                let payers = p.payers(signed, &facts.plan);
+                connection.payer = if p.id == OPEN_CODE && facts.plan.has_go.is_none() {
+                    Some(format!("{} key", p.name))
+                } else {
+                    payers.first().map(|payer| payer.label.clone())
+                };
+                connection.payers = Some(payers);
+                if p.id == OPEN_CODE {
+                    let limits: Vec<_> = facts
+                        .plan
+                        .limits
+                        .iter()
+                        .filter(|l| l.resets_at > now)
+                        .cloned()
+                        .collect();
+                    connection.message = limit_message(&limits, now);
+                    connection.limits = Some(limits).filter(|limits| !limits.is_empty());
+                }
             }
             connections.push(connection);
         }

@@ -3536,6 +3536,9 @@ type ChatConnection struct {
 	// CanSignOut corresponds to the JSON schema field "can_sign_out".
 	CanSignOut *bool `json:"can_sign_out,omitempty,omitzero"`
 
+	// Console corresponds to the JSON schema field "console".
+	Console *string `json:"console,omitempty,omitzero"`
+
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
@@ -3548,11 +3551,17 @@ type ChatConnection struct {
 	// KeySetting corresponds to the JSON schema field "key_setting".
 	KeySetting *string `json:"key_setting,omitempty,omitzero"`
 
+	// KeyStarts corresponds to the JSON schema field "key_starts".
+	KeyStarts []string `json:"key_starts,omitempty,omitzero"`
+
 	// Limits corresponds to the JSON schema field "limits".
 	Limits []ChatLimit `json:"limits,omitempty,omitzero"`
 
 	// Message corresponds to the JSON schema field "message".
 	Message *string `json:"message,omitempty,omitzero"`
+
+	// ModelGroup corresponds to the JSON schema field "model_group".
+	ModelGroup *string `json:"model_group,omitempty,omitzero"`
 
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
@@ -3560,14 +3569,23 @@ type ChatConnection struct {
 	// Payer corresponds to the JSON schema field "payer".
 	Payer *string `json:"payer,omitempty,omitzero"`
 
+	// Payers corresponds to the JSON schema field "payers".
+	Payers []ChatPayer `json:"payers,omitempty,omitzero"`
+
 	// Serves corresponds to the JSON schema field "serves".
 	Serves []string `json:"serves"`
 
 	// SignIn corresponds to the JSON schema field "sign_in".
 	SignIn []string `json:"sign_in"`
 
+	// SignInName corresponds to the JSON schema field "sign_in_name".
+	SignInName *string `json:"sign_in_name,omitempty,omitzero"`
+
 	// State corresponds to the JSON schema field "state".
 	State string `json:"state"`
+
+	// UsagePage corresponds to the JSON schema field "usage_page".
+	UsagePage *string `json:"usage_page,omitempty,omitzero"`
 }
 
 type ChatContinueMessage struct {
@@ -3969,6 +3987,26 @@ type ChatNoticeRow struct {
 
 	// Withdrawn corresponds to the JSON schema field "withdrawn".
 	Withdrawn []ChatWithdrawnInput `json:"withdrawn,omitempty,omitzero"`
+}
+
+type ChatPayer struct {
+	// Detail corresponds to the JSON schema field "detail".
+	Detail *string `json:"detail,omitempty,omitzero"`
+
+	// Label corresponds to the JSON schema field "label".
+	Label string `json:"label"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// PerToken corresponds to the JSON schema field "per_token".
+	PerToken bool `json:"per_token"`
+
+	// Serves corresponds to the JSON schema field "serves".
+	Serves string `json:"serves"`
+
+	// Short corresponds to the JSON schema field "short".
+	Short string `json:"short"`
 }
 
 type ChatPermission struct {

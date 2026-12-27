@@ -25,6 +25,7 @@ use crate::clock::Clock;
 use crate::daemon::{Daemon, end_hosts};
 use crate::faults::{Fault, Faults};
 use crate::pauses::{Pause, Pauses};
+use crate::providers::Providers;
 use crate::terminals::Terminals;
 
 /// Nothing listens there.
@@ -89,6 +90,7 @@ pub struct World {
     terminals: Option<Terminals>,
     root: TempDir,
     _home: TempDir,
+    _providers: Option<Providers>,
 }
 
 impl World {
@@ -110,6 +112,16 @@ impl World {
     /// the daemon types at a probe, because the daemon tries each host out this way before it uses it.
     pub fn with_fake_terminals() -> World {
         World::start_with(&[], true, &[])
+    }
+
+    /// Attnx checks keys and reads Go usage on loopback. The key `balance` has no Go plan.
+    pub fn with_attnx_providers() -> World {
+        let providers = Providers::serve();
+        let url = providers.url();
+        let mut world =
+            World::start_with(&["attnx"], false, &[("ATTN_ATTNX_TEST_SERVER", &url)]);
+        world._providers = Some(providers);
+        world
     }
 
     fn start_with(harnesses: &[&str], fake_terminals: bool, more: &[(&str, &str)]) -> World {
@@ -163,6 +175,7 @@ impl World {
             terminals,
             root,
             _home: home,
+            _providers: None,
         };
         world.start();
         world

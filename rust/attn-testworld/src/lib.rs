@@ -18,6 +18,7 @@ mod daemon;
 mod door;
 mod faults;
 mod pauses;
+mod providers;
 mod steps;
 mod terminals;
 mod watched;

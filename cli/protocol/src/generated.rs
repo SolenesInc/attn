@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "a33f60fb2a35";
+pub const PROTOCOL_VERSION: &str = "cb586fda6279";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4408,6 +4408,8 @@ pub struct ChatConnection {
     pub account: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub can_sign_out: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub console: Option<String>,
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key_page: Option<String>,
@@ -4416,18 +4418,28 @@ pub struct ChatConnection {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key_setting: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_starts: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub limits: Option<Vec<ChatLimit>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_group: Option<String>,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payers: Option<Vec<ChatPayer>>,
     pub serves: Vec<String>,
     pub sign_in: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sign_in_name: Option<String>,
     pub state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage_page: Option<String>,
 }
 
-read_object!(ChatConnection requires [2, 8, 10, 11, 12] reads [0 "account" account plain, 1 "can_sign_out" can_sign_out plain, 2 "id" id required, 3 "key_page" key_page plain, 4 "key_set" key_set plain, 5 "key_setting" key_setting plain, 6 "limits" limits many_or_none, 7 "message" message plain, 8 "name" name required, 9 "payer" payer plain, 10 "serves" serves many, 11 "sign_in" sign_in many, 12 "state" state required]);
+read_object!(ChatConnection requires [3, 11, 14, 15, 17] reads [0 "account" account plain, 1 "can_sign_out" can_sign_out plain, 2 "console" console plain, 3 "id" id required, 4 "key_page" key_page plain, 5 "key_set" key_set plain, 6 "key_setting" key_setting plain, 7 "key_starts" key_starts many_or_none, 8 "limits" limits many_or_none, 9 "message" message plain, 10 "model_group" model_group plain, 11 "name" name required, 12 "payer" payer plain, 13 "payers" payers many_or_none, 14 "serves" serves many, 15 "sign_in" sign_in many, 16 "sign_in_name" sign_in_name plain, 17 "state" state required, 18 "usage_page" usage_page plain]);
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatContinueMessage {
     pub cmd: String,
@@ -4854,6 +4866,18 @@ impl ChatNoticeRow {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ChatPayer {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    pub label: String,
+    pub name: String,
+    pub per_token: bool,
+    pub serves: String,
+    pub short: String,
+}
+
+read_object!(ChatPayer requires [1, 2, 3, 4, 5] reads [0 "detail" detail plain, 1 "label" label required, 2 "name" name required, 3 "per_token" per_token required, 4 "serves" serves required, 5 "short" short required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatPermission {
     pub mode: ChatPermissionMode,
