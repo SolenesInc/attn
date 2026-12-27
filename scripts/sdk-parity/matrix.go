@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -66,6 +67,9 @@ func matrixCommand(args []string) error {
 	if plan.Fakeagent, err = buildFakeagent(filepath.Join(batch, "bin")); err != nil {
 		return err
 	}
+	if plan.PortDriver, err = buildPortDriver(); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(plan.Out, 0o755); err != nil {
 		return err
 	}
@@ -77,8 +81,15 @@ func matrixCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	cmd := offline(self, matrixRunCommand, planPath)
+	ctx, stop := untilInterrupted()
+	defer stop()
+	cmd := offline(ctx, self, matrixRunCommand, planPath)
 	cmd.Dir, cmd.Stdout, cmd.Stderr = repoRoot(), os.Stdout, os.Stderr
+	cmd.Cancel = func() error {
+		var stopped interrupted
+		errors.As(context.Cause(ctx), &stopped)
+		return cmd.Process.Signal(stopped.signal)
+	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start the matrix without network: %w", err)
 	}
@@ -99,10 +110,11 @@ type matrixRole struct {
 }
 
 type matrixPlan struct {
-	CLIs      []matrixCLI `json:"clis"`
-	Out       string      `json:"out"`
-	Batch     string      `json:"batch"`
-	Fakeagent string      `json:"fakeagent"`
+	CLIs       []matrixCLI `json:"clis"`
+	Out        string      `json:"out"`
+	Batch      string      `json:"batch"`
+	Fakeagent  string      `json:"fakeagent"`
+	PortDriver string      `json:"portDriver"`
 }
 
 // matrixCLI is one CLI the matrix runs, with every role it plays: pinned, newest, floor or rotating.
@@ -151,8 +163,11 @@ func matrixRun(args []string) error {
 		return err
 	}
 	defer driftFile.Close()
+	ctx, stop := untilInterrupted()
+	defer stop()
 	w := io.MultiWriter(os.Stdout, report)
 	drift := io.MultiWriter(w, driftFile)
+	checks := &matrixReport{w: w}
 	started := time.Now()
 	fmt.Fprintf(w, "network interfaces: %s\n", networkInterfaces())
 	for _, c := range plan.CLIs {
@@ -172,60 +187,33 @@ func matrixRun(args []string) error {
 	if err != nil {
 		return err
 	}
-	var failures []string
-	fail := func(format string, a ...any) {
-		line := fmt.Sprintf(format, a...)
-		fmt.Fprintln(w, "FAILED: "+line)
-		failures = append(failures, line)
+	slow, err := scenariosTagged(sdkparity.TagSlow)
+	if err != nil {
+		return err
 	}
 	runs := map[string]*cliRuns{}
+	var pinnedLane, otherCLIsLane, slowSteps []*matrixStep
 	for _, c := range plan.CLIs {
-		run := newCLIRuns(c, f, pinnedDir, plan.Batch, standIns)
+		run := newCLIRuns(c, f, pinnedDir, plan.Batch, standIns, plan.PortDriver)
 		runs[c.CLI] = run
-		step := time.Now()
-		fmt.Fprintf(w, "== live on CLI %s (%s)\n", c.CLI, strings.Join(c.Roles, ", "))
-		for _, name := range inForce {
-			if !c.is("pinned") && !slices.Contains(recorded, name) {
-				continue
-			}
-			outcome, err := run.live(name)
-			switch {
-			case errors.As(err, new(interrupted)):
-				return err
-			case err != nil:
-				fail("%s on CLI %s: %v", name, c.CLI, err)
-			case len(outcome.diffs) > 0:
-				for _, d := range outcome.diffs {
-					fmt.Fprintf(w, "%s: %s\n", name, d)
-				}
-				fail("%s on CLI %s: the port differs from the reference on %d channels", name, c.CLI, len(outcome.diffs))
-				if err := run.diagnose(w, name, outcome.reference); err != nil {
-					return err
-				}
-			default:
-				fmt.Fprintf(w, "%s: the port matches the reference on every live channel (CLI %s)\n", name, c.CLI)
-			}
+		names, lane := inForce, &pinnedLane
+		if !c.is("pinned") {
+			names, lane = intersection(inForce, recorded), &otherCLIsLane
 		}
-		fmt.Fprintf(w, "== live on CLI %s took %s\n", c.CLI, time.Since(step).Round(time.Second))
+		title := fmt.Sprintf("live on CLI %s (%s)", c.CLI, strings.Join(c.Roles, ", "))
+		*lane = append(*lane, newMatrixStep(title, without(names, slow), run.check(run.compare), run.references))
+		slowSteps = append(slowSteps, newMatrixStep(title+", slow scenarios", intersection(names, slow), run.check(run.compareAtOnce), run.references))
 	}
-	step := time.Now()
-	fmt.Fprintln(w, "== player fidelity: the reference against every recording through the player")
 	names, err := allScenarios()
 	if err != nil {
 		return err
 	}
-	failed, err := replayAll(w, names, f, pinnedDir, filepath.Join(plan.Batch, "replay-ts"), standIns)
-	if err != nil {
+	replay := playerCheck(f, pinnedDir, plan.Batch, standIns)
+	pinnedLane = append(pinnedLane, newMatrixStep("player fidelity", without(names, slow), replay, nil))
+	slowSteps = append(slowSteps, newMatrixStep("player fidelity, slow scenarios", intersection(names, slow), replay, nil))
+	if err := checks.runBeside(ctx, slowSteps, pinnedLane, otherCLIsLane); err != nil {
 		return err
 	}
-	if len(failed) > 0 {
-		fail("player fidelity: %d of %d recordings were not reproduced", len(failed), len(names))
-		fmt.Fprintln(w, "== player fidelity, paired: each recording not reproduced, replayed once more")
-		if _, err := replayAll(w, failed, f, pinnedDir, filepath.Join(plan.Batch, "replay-ts-paired"), standIns); err != nil {
-			return err
-		}
-	}
-	fmt.Fprintf(w, "== player fidelity took %s\n", time.Since(step).Round(time.Second))
 	for _, c := range plan.CLIs {
 		if !c.is("newest") && !c.is("floor") {
 			continue
@@ -235,7 +223,7 @@ func matrixRun(args []string) error {
 		fmt.Fprintf(drift, "== drift: the reference on CLI %s (%s) against the recordings of CLI %s\n", c.CLI, strings.Join(c.Roles, ", "), f.CLI)
 		broken := 0
 		for _, name := range recorded {
-			got, err := run.reference(name)
+			got, err := run.reference(ctx, name)
 			if errors.As(err, new(interrupted)) {
 				return err
 			}
@@ -257,7 +245,7 @@ func matrixRun(args []string) error {
 			}
 			if len(added) > 0 {
 				broken++
-				if err := run.diagnoseBreaks(drift, name, want); err != nil {
+				if err := run.diagnoseBreaks(ctx, drift, name, want); err != nil {
 					return err
 				}
 			}
@@ -266,14 +254,14 @@ func matrixRun(args []string) error {
 		case broken == 0:
 			fmt.Fprintf(drift, "drift on CLI %s: no recording shows a new error answer or silence\n", c.CLI)
 		case c.is("newest"):
-			fail("drift on the newest CLI %s: %d of %d recordings show a new error answer or silence, or the reference failed", c.CLI, broken, len(recorded))
+			checks.fail("drift on the newest CLI %s: %d of %d recordings show a new error answer or silence, or the reference failed", c.CLI, broken, len(recorded))
 		default:
 			fmt.Fprintf(drift, "drift on the floor CLI %s: %d of %d recordings show a new error answer or silence, or the reference failed: the floor has risen; probe it with sdk-parity floor --probe at the next bump\n", c.CLI, broken, len(recorded))
 		}
 		fmt.Fprintf(w, "== drift on CLI %s took %s\n", c.CLI, time.Since(step).Round(time.Second))
 	}
 	fmt.Fprintf(w, "== matrix took %s\n", time.Since(started).Round(time.Second))
-	if len(failures) > 0 {
+	if failures := checks.failures; len(failures) > 0 {
 		fmt.Fprintf(w, "matrix: %d failures:\n  %s\n", len(failures), strings.Join(failures, "\n  "))
 		return fmt.Errorf("matrix: %d failures", len(failures))
 	}
@@ -288,12 +276,13 @@ type cliRuns struct {
 	cliPath    string
 	batch      string
 	standIns   *standIns
+	portDriver string
 	references map[string]sdkparity.Recording
 }
 
 // newCLIRuns runs c with the reference SDK at the pin, which pinned and pinnedDir name.
-func newCLIRuns(c matrixCLI, pinned fetched, pinnedDir, batch string, standIns *standIns) *cliRuns {
-	run := &cliRuns{f: pinned, versionDir: pinnedDir, batch: filepath.Join(batch, c.CLI), standIns: standIns, references: map[string]sdkparity.Recording{}}
+func newCLIRuns(c matrixCLI, pinned fetched, pinnedDir, batch string, standIns *standIns, portDriver string) *cliRuns {
+	run := &cliRuns{f: pinned, versionDir: pinnedDir, batch: filepath.Join(batch, c.CLI), standIns: standIns, portDriver: portDriver, references: map[string]sdkparity.Recording{}}
 	if c.CLI != pinned.CLI {
 		run.f.CLI = c.CLI
 		run.cliPath = filepath.Join(c.Dir, "cli", "claude")
@@ -301,50 +290,68 @@ func newCLIRuns(c matrixCLI, pinned fetched, pinnedDir, batch string, standIns *
 	return run
 }
 
-func (c *cliRuns) live(name string) (liveOutcome, error) {
-	outcome, err := liveScenario(name, c.f, c.versionDir, c.cliPath, c.batch, c.standIns)
+func (c *cliRuns) live(ctx context.Context, name string) (liveOutcome, error) {
+	outcome, err := c.compare(ctx, name)
 	if err == nil {
 		c.references[name] = outcome.reference
 	}
 	return outcome, err
 }
 
-func (c *cliRuns) reference(name string) (sdkparity.Recording, error) {
+func (c *cliRuns) reference(ctx context.Context, name string) (sdkparity.Recording, error) {
 	if r, ok := c.references[name]; ok {
 		return r, nil
 	}
-	r, err := runSide(name, "reference", c.f, c.versionDir, c.cliPath, c.batch, c.standIns)
+	r, err := c.side(ctx, name, "reference")
 	if err == nil {
 		c.references[name] = r
 	}
 	return r, err
 }
 
+func (c *cliRuns) check(compare func(context.Context, string) (liveOutcome, error)) func(context.Context, string) *finding {
+	return func(ctx context.Context, name string) *finding {
+		found := &finding{scenario: name}
+		outcome, err := compare(ctx, name)
+		if err != nil {
+			found.fail("%s on CLI %s: %v", name, c.f.CLI, err)
+			return found
+		}
+		found.reference = &outcome.reference
+		if len(outcome.diffs) == 0 {
+			found.say("%s: the port matches the reference on every live channel (CLI %s)", name, c.f.CLI)
+			return found
+		}
+		for _, d := range outcome.diffs {
+			found.say("%s: %s", name, d)
+		}
+		found.fail("%s on CLI %s: the port differs from the reference on %d channels", name, c.f.CLI, len(outcome.diffs))
+		c.diagnose(ctx, &found.lines, name, outcome.reference)
+		return found
+	}
+}
+
 // diagnose runs the reference once more beside a run where the port differed, and says whether the reference
 // reproduces itself. A failure is diagnosed in pairs and never rerun: the CLI's own concurrency orders some frames
 // (F22).
-func (c *cliRuns) diagnose(w io.Writer, name string, first sdkparity.Recording) error {
-	paired, err := runSide(name, "reference-paired", c.f, c.versionDir, c.cliPath, c.batch, c.standIns)
-	switch {
-	case errors.As(err, new(interrupted)):
-		return err
-	case err != nil:
+func (c *cliRuns) diagnose(ctx context.Context, w io.Writer, name string, first sdkparity.Recording) {
+	paired, err := c.side(ctx, name, "reference-paired")
+	if err != nil {
 		fmt.Fprintf(w, "%s: paired reference run failed: %v\n", name, err)
-		return nil
+		return
 	}
 	diffs := sdkparity.Diff(name, sdkparity.Normalize(first), sdkparity.Normalize(paired), sdkparity.Live, stableAcrossRuns())
 	if len(diffs) == 0 {
 		fmt.Fprintf(w, "%s: paired reference run reproduces the first: the port differs, or the CLI varies too rarely for one pair to show\n", name)
-		return nil
+		return
 	}
 	fmt.Fprintf(w, "%s: paired reference run differs from the first on %d channels, so the CLI may order these frames itself:\n%s\n", name, len(diffs), diffs[0])
-	return nil
 }
 
 // diagnoseBreaks runs the reference once more beside a run with a new error answer or silence, and says whether the
 // paired run shows the same.
-func (c *cliRuns) diagnoseBreaks(w io.Writer, name string, want sdkparity.Recording) error {
-	paired, err := runSide(name, "reference-paired-drift", c.f, c.versionDir, c.cliPath, c.batch, c.standIns)
+func (c *cliRuns) diagnoseBreaks(ctx context.Context, w io.Writer, name string, want sdkparity.Recording) error {
+	paired, err := c.side(ctx, name, "reference-paired-drift")
 	switch {
 	case errors.As(err, new(interrupted)):
 		return err
@@ -358,6 +365,27 @@ func (c *cliRuns) diagnoseBreaks(w io.Writer, name string, want sdkparity.Record
 		fmt.Fprintf(w, "%s: paired reference run shows none of them\n", name)
 	}
 	return nil
+}
+
+func playerCheck(pinned fetched, pinnedDir, batch string, standIns *standIns) func(context.Context, string) *finding {
+	return func(ctx context.Context, name string) *finding {
+		found := &finding{scenario: name}
+		if reproduces(ctx, &found.lines, name, pinned, pinnedDir, filepath.Join(batch, "replay-ts"), standIns) {
+			return found
+		}
+		found.fail("player fidelity: %s was not reproduced", name)
+		found.say("%s: paired replay:", name)
+		reproduces(ctx, &found.lines, name, pinned, pinnedDir, filepath.Join(batch, "replay-ts-paired"), standIns)
+		return found
+	}
+}
+
+func intersection(names, others []string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !slices.Contains(others, name) })
+}
+
+func without(names, others []string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return slices.Contains(others, name) })
 }
 
 // realCLIRecordings names every recorded scenario the real CLI runs, the ones a CLI's version can change.

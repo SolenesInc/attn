@@ -48,6 +48,10 @@ func floorCommand(args []string) error {
 	if err != nil {
 		return err
 	}
+	portDriver, err := buildPortDriver()
+	if err != nil {
+		return err
+	}
 	batch := filepath.Join(runsDir(), "floor-"+time.Now().Format("20060102-150405"))
 	standIns := &standIns{dir: batch}
 	floor := p.CLI
@@ -66,7 +70,7 @@ func floorCommand(args []string) error {
 		}
 		fmt.Printf("== CLI %s\n", cf.CLI)
 		started := time.Now()
-		run := newCLIRuns(matrixCLI{CLI: cf.CLI, Dir: dir}, f, pinnedDir, batch, standIns)
+		run := newCLIRuns(matrixCLI{CLI: cf.CLI, Dir: dir}, f, pinnedDir, batch, standIns, portDriver)
 		failures, err := probeCLI(run, inForce, recorded)
 		if err != nil {
 			return err
@@ -87,19 +91,21 @@ func floorCommand(args []string) error {
 		fmt.Printf("floor: %s, unchanged\n", floor)
 		return nil
 	}
-	fmt.Printf("floor: %s, was %s; written to pin.json. Move claudesdk.Floor with it (TestPortContractMatchesCorpus)\n", floor, p.Floor)
+	fmt.Printf("floor: %s, was %s; written to pin.json. Move claudesdk.Floor and the Rust port's FLOOR with it\n", floor, p.Floor)
 	p.Floor = floor
 	return writeJSON(filepath.Join(corpusDir(), "pin.json"), p)
 }
 
 // probeCLI checks one CLI and returns each scenario that fails on it with why; it stops only when interrupted.
 func probeCLI(run *cliRuns, inForce, recorded []string) ([]string, error) {
+	ctx, stop := untilInterrupted()
+	defer stop()
 	var failures []string
 	for _, name := range inForce {
 		if !slices.Contains(recorded, name) {
 			continue
 		}
-		outcome, err := run.live(name)
+		outcome, err := run.live(ctx, name)
 		switch {
 		case errors.As(err, new(interrupted)):
 			return nil, err
@@ -110,7 +116,7 @@ func probeCLI(run *cliRuns, inForce, recorded []string) ([]string, error) {
 		}
 	}
 	for _, name := range recorded {
-		got, err := run.reference(name)
+		got, err := run.reference(ctx, name)
 		switch {
 		case errors.As(err, new(interrupted)):
 			return nil, err

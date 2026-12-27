@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -15,8 +16,8 @@ import (
 // offline runs self with args in a new user and network namespace that holds only loopback, so nothing it starts
 // reaches past this machine whether or not it honours the proxy variables. The user namespace maps this user to
 // itself, so the CLI's temp folder and every path stay what they are outside.
-func offline(self string, args ...string) *exec.Cmd {
-	cmd := exec.Command(self, append([]string{loopbackOnlyCommand, self}, args...)...)
+func offline(ctx context.Context, self string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, self, append([]string{loopbackOnlyCommand, self}, args...)...)
 	uid, gid := os.Getuid(), os.Getgid()
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Cloneflags:  syscall.CLONE_NEWUSER | syscall.CLONE_NEWNET,

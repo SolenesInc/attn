@@ -102,22 +102,41 @@ func TestABumpKeepsARecordingOnlyWhileItsNormalizedChannelsAreUnchanged(t *testi
 }
 
 func TestABumpMovesThePortsConstantsWithThePin(t *testing.T) {
-	path := filepath.Join(repoRoot(), "internal", "claudesdk", "version.go")
-	src, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
 	want := pin{SDK: "0.3.400", CLI: "2.1.400", Floor: "2.1.390"}
-	out, err := portConstants(src, want)
-	if err != nil {
-		t.Fatal(err)
+	declared := map[string]func(*testing.T, []byte) pin{
+		"internal/claudesdk/version.go":                 declaredPin,
+		"rust/attn-claude-sdk/src/claudesdk/version.rs": declaredRustPin,
 	}
-	if got := declaredPin(t, out); got != want {
-		t.Fatalf("version.go declares %+v after the bump, want %+v", got, want)
+	for _, constants := range portVersions {
+		t.Run(constants.file, func(t *testing.T) {
+			src, err := os.ReadFile(filepath.Join(repoRoot(), filepath.FromSlash(constants.file)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := constants.moveTo(src, want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := declared[constants.file](t, out); got != want {
+				t.Fatalf("it declares %+v after the bump, want %+v", got, want)
+			}
+			if _, err := constants.moveTo([]byte("a file without the constants\n"), want); err == nil {
+				t.Fatal("a file without the pin's constants was rewritten without an error")
+			}
+		})
 	}
-	if _, err := portConstants([]byte("package claudesdk\n"), want); err == nil {
-		t.Fatal("a version.go without the pin's constants was rewritten without an error")
+}
+
+func declaredRustPin(t *testing.T, src []byte) pin {
+	t.Helper()
+	values := map[string]string{}
+	for line := range strings.Lines(string(src)) {
+		name, value, ok := strings.Cut(strings.TrimRight(strings.TrimSpace(line), ",;"), " \"")
+		if ok {
+			values[strings.TrimRight(name, ":= ")] = strings.TrimSuffix(value, "\"")
+		}
 	}
+	return pin{SDK: values["sdk"], CLI: values["cli"], Floor: values["pub const FLOOR: &str"]}
 }
 
 func remap(t *testing.T, r sdkparity.Recording, f func(string) string) sdkparity.Recording {

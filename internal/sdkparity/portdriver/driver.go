@@ -1,5 +1,5 @@
 // Package portdriver drives the Go port through a scenario as scripts/sdk-parity/node/driver.mjs drives the
-// TypeScript SDK, and writes the same four channels under their TypeScript names: yielded, callbacks, calls, errors.
+// TypeScript SDK, and returns the same four channels under their TypeScript names: yielded, callbacks, calls, errors.
 package portdriver
 
 import (
@@ -11,7 +11,6 @@ import (
 	"iter"
 	"math"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -49,23 +48,6 @@ func Drive(sc sdkparity.Scenario, h Host) (Channels, error) {
 		}
 	}
 	return d.out, nil
-}
-
-// WriteChannels writes each channel as <dir>/<channel>.jsonl, as the node driver does.
-func WriteChannels(dir string, c Channels) error {
-	for name, lines := range map[string][]json.RawMessage{
-		"yielded": c.Yielded, "callbacks": c.Callbacks, "calls": c.Calls, "errors": c.Errors,
-	} {
-		var b strings.Builder
-		for _, l := range lines {
-			b.Write(l)
-			b.WriteByte('\n')
-		}
-		if err := os.WriteFile(dir+"/"+name+".jsonl", []byte(b.String()), 0o644); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 type driver struct {

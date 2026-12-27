@@ -201,13 +201,13 @@ type pin struct {
 	Floor string `json:"floor,omitempty"`
 }
 
-func repoRoot() string {
+var repoRoot = sync.OnceValue(func() string {
 	out, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		fail("sdk-parity runs inside the attn repository: " + err.Error())
 	}
 	return strings.TrimSpace(string(out))
-}
+})
 
 func corpusDir() string {
 	return filepath.Join(repoRoot(), "internal", "sdkparity", "corpus")

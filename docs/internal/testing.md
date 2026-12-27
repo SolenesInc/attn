@@ -61,9 +61,9 @@ the daemon's database.
 
 ### SDK parity
 
-The Go port of the Claude Agent SDK is tested against recordings of the
-genuine SDK; see [SDK parity](sdk-parity.md) for its tiers, channels and
-scenario vocabulary.
+The ports of the Claude Agent SDK, in Rust and in Go, are tested against the
+genuine SDK and recordings of it; see [SDK parity](sdk-parity.md) for the tiers,
+the port each check judges, the channels and the scenario vocabulary.
 
 ## Time
 

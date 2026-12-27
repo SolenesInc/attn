@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -33,8 +34,8 @@ type runSpec struct {
 	standIn       *standIn
 	extraEnv      []string
 	sdkEntrypoint bool
-	// port runs the Go port through scenario's queries in place of the TypeScript SDK.
-	port bool
+	// portDriver, when set, runs the Rust port through scenario's queries in place of the TypeScript SDK.
+	portDriver string
 	// cli is the claude the tap runs in place of the pinned CLI in the cache.
 	cli string
 	// accounts runs against Anthropic's API, with a short-lived token, in place of the fake API.
@@ -74,8 +75,14 @@ type driverRun struct {
 	Zod        string         `json:"zod"`
 }
 
-// runReference returns the recording also when an accounts run was stopped, beside the error that says why.
-func runReference(spec runSpec) (_ runResult, err error) {
+func runReference(spec runSpec) (runResult, error) {
+	ctx, stop := untilInterrupted()
+	defer stop()
+	return runReferenceUntil(ctx, spec)
+}
+
+// runReferenceUntil returns the recording also when an accounts run was stopped, beside the error that says why.
+func runReferenceUntil(ctx context.Context, spec runSpec) (_ runResult, err error) {
 	root := spec.root
 	rules, err := fakeclaudeapi.ScenarioScript(spec.scenario)
 	if err != nil {
@@ -170,7 +177,7 @@ func runReference(spec runSpec) (_ runResult, err error) {
 		return runResult{}, err
 	}
 	defer driverLog.Close()
-	node, err := driverCommand(spec, self, runFile)
+	node, err := driverCommand(spec, runFile)
 	if err != nil {
 		return runResult{}, err
 	}
@@ -178,9 +185,9 @@ func runReference(spec runSpec) (_ runResult, err error) {
 	node.Dir = work
 	node.Stdout, node.Stderr = driverLog, driverLog
 	node.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
-	defer signal.Stop(signals)
+	if err := context.Cause(ctx); err != nil {
+		return runResult{}, err
+	}
 	started := time.Now()
 	if err := node.Start(); err != nil {
 		return runResult{}, err
@@ -195,8 +202,8 @@ func runReference(spec runSpec) (_ runResult, err error) {
 	case runErr = <-finished:
 	case <-time.After(spec.tripwire):
 		runErr = fmt.Errorf("the run passed its tripwire of %s; see %s", spec.tripwire, root)
-	case sig := <-signals:
-		runErr = interrupted{signal: sig.(syscall.Signal)}
+	case <-ctx.Done():
+		runErr = context.Cause(ctx)
 	}
 	duration := time.Since(started)
 	runErr = errors.Join(runErr, endGroup(node.Process.Pid))
@@ -232,16 +239,10 @@ func runReference(spec runSpec) (_ runResult, err error) {
 	return runResult{recording: rec, duration: duration, refused: refused, tokens: tokens}, stopped
 }
 
-// portDriverEnv names a build of rust/attn-claude-sdk's port_driver example, which then drives the port's run.
-const portDriverEnv = "ATTN_CLAUDESDK_DRIVER"
-
-// driverCommand is the caller the run drives the CLI with: the reference's node driver, or a port's driver.
-func driverCommand(spec runSpec, self, runFile string) (*exec.Cmd, error) {
-	if spec.port {
-		if bin := os.Getenv(portDriverEnv); bin != "" {
-			return exec.Command(bin, runFile), nil
-		}
-		return exec.Command(self, portDriverCommand, runFile), nil
+// driverCommand is the caller the run drives the CLI with: the reference's node driver, or the port's driver.
+func driverCommand(spec runSpec, runFile string) (*exec.Cmd, error) {
+	if spec.portDriver != "" {
+		return exec.Command(spec.portDriver, runFile), nil
 	}
 	nodePath, err := nodeBinary()
 	if err != nil {
@@ -294,9 +295,46 @@ func buildFakeagent(dir string) (string, error) {
 	return bin, nil
 }
 
+func buildPortDriver() (string, error) {
+	build := exec.Command("cargo", "build", "--locked", "-p", "attn-claude-sdk", "--example", "port_driver", "--message-format=json-render-diagnostics")
+	build.Dir = filepath.Join(repoRoot(), "rust")
+	build.Stderr = os.Stderr
+	out, err := build.Output()
+	if err != nil {
+		return "", fmt.Errorf("cargo build --example port_driver: %w", err)
+	}
+	for line := range strings.Lines(string(out)) {
+		var built struct {
+			Target     struct{ Name string }
+			Executable string
+		}
+		if json.Unmarshal([]byte(line), &built) == nil && built.Target.Name == "port_driver" && built.Executable != "" {
+			return built.Executable, nil
+		}
+	}
+	return "", errors.New("cargo build --example port_driver named no executable")
+}
+
 type interrupted struct{ signal syscall.Signal }
 
 func (i interrupted) Error() string { return "interrupted by " + sdkparity.SignalName(i.signal) }
+
+func untilInterrupted() (context.Context, func()) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	go func() {
+		select {
+		case sig := <-signals:
+			cancel(interrupted{signal: sig.(syscall.Signal)})
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, func() {
+		signal.Stop(signals)
+		cancel(nil)
+	}
+}
 
 func endGroup(pgid int) error {
 	if syscall.Kill(-pgid, 0) != nil {

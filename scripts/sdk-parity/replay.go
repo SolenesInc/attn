@@ -1,7 +1,7 @@
 package main
 
 import (
-	"errors"
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -37,43 +37,44 @@ func replayCommand(args []string) error {
 		}
 	}
 	batch := filepath.Join(runsDir(), "replay-ts-"+time.Now().Format("20060102-150405"))
-	failed, err := replayAll(os.Stdout, names, f, versionDir, batch, &standIns{dir: batch})
-	if err != nil {
-		return err
+	standIns := &standIns{dir: batch}
+	ctx, stop := untilInterrupted()
+	defer stop()
+	failed := 0
+	for _, name := range names {
+		reproduced := reproduces(ctx, os.Stdout, name, f, versionDir, batch, standIns)
+		if err := context.Cause(ctx); err != nil {
+			return err
+		}
+		if !reproduced {
+			failed++
+		}
 	}
-	if len(failed) > 0 {
-		return fmt.Errorf("%d of %d recordings were not reproduced", len(failed), len(names))
+	fmt.Printf("replay-ts: %d of %d recordings reproduced\n", len(names)-failed, len(names))
+	if failed > 0 {
+		return fmt.Errorf("%d of %d recordings were not reproduced", failed, len(names))
 	}
 	return nil
 }
 
-// replayAll replays the reference against each named recording and returns those it did not reproduce. It stops
-// only when interrupted.
-func replayAll(w io.Writer, names []string, f fetched, versionDir, batch string, standIns *standIns) ([]string, error) {
-	var failed []string
-	for _, name := range names {
-		diffs, err := replayScenario(w, name, f, versionDir, batch, standIns)
-		switch {
-		case errors.As(err, new(interrupted)):
-			return failed, err
-		case err != nil:
-			fmt.Fprintf(w, "%s: FAILED: %v\n", name, err)
-			failed = append(failed, name)
-		case len(diffs) > 0:
-			for _, d := range diffs {
-				fmt.Fprintf(w, "%s: %s\n", name, d)
-			}
-			fmt.Fprintf(w, "%s: the reference against the player differs from the recording on %d channels\n", name, len(diffs))
-			failed = append(failed, name)
-		default:
-			fmt.Fprintf(w, "%s: the reference against the player reproduces the recording on every compared channel\n", name)
-		}
+func reproduces(ctx context.Context, w io.Writer, name string, f fetched, versionDir, batch string, standIns *standIns) bool {
+	diffs, err := replayScenario(ctx, w, name, f, versionDir, batch, standIns)
+	if err != nil {
+		fmt.Fprintf(w, "%s: FAILED: %v\n", name, err)
+		return false
 	}
-	fmt.Fprintf(w, "replay-ts: %d of %d recordings reproduced\n", len(names)-len(failed), len(names))
-	return failed, nil
+	if len(diffs) > 0 {
+		for _, d := range diffs {
+			fmt.Fprintf(w, "%s: %s\n", name, d)
+		}
+		fmt.Fprintf(w, "%s: the reference against the player differs from the recording on %d channels\n", name, len(diffs))
+		return false
+	}
+	fmt.Fprintf(w, "%s: the reference against the player reproduces the recording on every compared channel\n", name)
+	return true
 }
 
-func replayScenario(w io.Writer, name string, f fetched, versionDir, batch string, standIns *standIns) ([]sdkparity.Difference, error) {
+func replayScenario(ctx context.Context, w io.Writer, name string, f fetched, versionDir, batch string, standIns *standIns) ([]sdkparity.Difference, error) {
 	sc, path, err := loadScenario(name)
 	if err != nil {
 		return nil, err
@@ -92,7 +93,7 @@ func replayScenario(w io.Writer, name string, f fetched, versionDir, batch strin
 	}
 	root := filepath.Join(batch, filepath.FromSlash(sc.Name))
 	tripwire := recordedTripwire(want.Meta.DurationMS)
-	result, err := runReference(runSpec{scenario: sc, scenarioPath: path, fetched: f, versionDir: versionDir, root: root, tripwire: tripwire, standIn: player})
+	result, err := runReferenceUntil(ctx, runSpec{scenario: sc, scenarioPath: path, fetched: f, versionDir: versionDir, root: root, tripwire: tripwire, standIn: player})
 	if err != nil {
 		return nil, err
 	}

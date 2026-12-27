@@ -1,4 +1,4 @@
-# The accounts tier of SDK parity: the reference and the Go port on the pinned
+# The accounts tier of SDK parity: the reference and the Rust port on the pinned
 # CLI against Anthropic's API (docs/internal/sdk-parity.md, The accounts tier).
 # Each run costs money, so it starts only by hand. It stores no key: Claude
 # Platform gives it short-lived tokens because GitHub signs that this workflow
@@ -17,13 +17,41 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  accounts:
-    name: Accounts tier
+  port-driver:
+    name: Build the port
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+
+      - name: Build the port's driver
+        working-directory: rust
+        run: cargo build --locked -p attn-claude-sdk --example port_driver
+
+      - name: Hand the driver to the accounts job
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-driver
+          path: rust/target/debug/examples/port_driver
+          if-no-files-found: error
+          overwrite: true
+
+  accounts:
+    name: Accounts tier
+    needs: port-driver
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,6 +63,15 @@ jobs:
           go: 'true'
           node: 'true'
 
+      - name: Take the port's driver
+        uses: actions/download-artifact@v4
+        with:
+          name: port-driver
+          path: ${{ runner.temp }}/port-driver
+
+      - name: Let the driver run
+        run: chmod +x "$RUNNER_TEMP/port-driver/port_driver"
+
       - name: Fetch the pinned SDK and CLI
         run: go run ./scripts/sdk-parity fetch
 
@@ -44,7 +81,7 @@ jobs:
           ANTHROPIC_ORGANIZATION_ID: e8602e39-31cb-4f23-bff2-2ef1f2aca6cc
           ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01WZbpzYoFNY4c6c9UUu44ou
           ANTHROPIC_WORKSPACE_ID: wrkspc_01G2PxuLB5dpMKf44rVta5nz
-        run: go run ./scripts/sdk-parity accounts --out "$RUNNER_TEMP/sdk-parity-accounts"
+        run: go run ./scripts/sdk-parity accounts --port-driver "$RUNNER_TEMP/port-driver/port_driver" --out "$RUNNER_TEMP/sdk-parity-accounts"
 
       - name: Upload the report and the recordings
         if: always()

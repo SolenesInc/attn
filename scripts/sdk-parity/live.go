@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/victorarias/attn/internal/sdkparity"
@@ -44,15 +46,21 @@ func liveCommand(args []string) error {
 	if len(names) == 0 {
 		return errors.New("no scenario is in force")
 	}
+	portDriver, err := buildPortDriver()
+	if err != nil {
+		return err
+	}
 	batch := filepath.Join(runsDir(), "live-"+time.Now().Format("20060102-150405"))
-	standIns := &standIns{dir: batch}
+	run := &cliRuns{f: f, versionDir: versionDir, cliPath: *cliPath, batch: batch, standIns: &standIns{dir: batch}, portDriver: portDriver}
 	cli := "CLI " + f.CLI
 	if *cliPath != "" {
 		cli += " at " + *cliPath
 	}
+	ctx, stop := untilInterrupted()
+	defer stop()
 	failed := 0
 	for _, name := range names {
-		outcome, err := liveScenario(name, f, versionDir, *cliPath, batch, standIns)
+		outcome, err := run.compare(ctx, name)
 		switch {
 		case errors.As(err, new(interrupted)):
 			return err
@@ -81,17 +89,33 @@ type liveOutcome struct {
 	diffs     []sdkparity.Difference
 }
 
-func liveScenario(name string, f fetched, versionDir, cliPath, batch string, standIns *standIns) (liveOutcome, error) {
-	reference, err := runSide(name, "reference", f, versionDir, cliPath, batch, standIns)
+func (c *cliRuns) compare(ctx context.Context, name string) (liveOutcome, error) {
+	reference, err := c.side(ctx, name, "reference")
 	if err != nil {
 		return liveOutcome{}, err
 	}
-	port, err := runSide(name, "port", f, versionDir, cliPath, batch, standIns)
+	port, err := c.side(ctx, name, "port")
 	if err != nil {
 		return liveOutcome{}, err
 	}
-	diffs := sdkparity.Diff(name, sdkparity.Normalize(reference), sdkparity.Normalize(port), sdkparity.Live, sdkparity.Deviations())
-	return liveOutcome{reference: reference, diffs: diffs}, nil
+	return liveOutcome{reference: reference, diffs: liveDiffs(name, reference, port)}, nil
+}
+
+func (c *cliRuns) compareAtOnce(ctx context.Context, name string) (liveOutcome, error) {
+	var reference, port sdkparity.Recording
+	var referenceErr, portErr error
+	var sides sync.WaitGroup
+	sides.Go(func() { reference, referenceErr = c.side(ctx, name, "reference") })
+	sides.Go(func() { port, portErr = c.side(ctx, name, "port") })
+	sides.Wait()
+	if err := errors.Join(referenceErr, portErr); err != nil {
+		return liveOutcome{}, err
+	}
+	return liveOutcome{reference: reference, diffs: liveDiffs(name, reference, port)}, nil
+}
+
+func liveDiffs(name string, reference, port sdkparity.Recording) []sdkparity.Difference {
+	return sdkparity.Diff(name, sdkparity.Normalize(reference), sdkparity.Normalize(port), sdkparity.Live, sdkparity.Deviations())
 }
 
 // equalLengthDirs names the reference's and the port's run folders, and the matrix's paired reference run's, with one
@@ -99,14 +123,14 @@ func liveScenario(name string, f fetched, versionDir, cliPath, batch string, sta
 // moved post_tokens by 2 to 5; "ref" against "reference-paired" by 3 to 10 in context/*-compact).
 var equalLengthDirs = map[string]string{"reference": "ref", "port": "prt", "reference-paired": "rf2"}
 
-// runSide runs one scenario once on the CLI at cliPath (the pinned one when empty), or on the scripted CLI for a
-// scenario with a cli script, with the reference or, for side "port", the Go port, under batch/<scenario>/<side>.
-func runSide(name, side string, f fetched, versionDir, cliPath, batch string, standIns *standIns) (sdkparity.Recording, error) {
+// side runs one scenario once on the CLI at cliPath (the pinned one when empty), or on the scripted CLI for a
+// scenario with a cli script, with the reference or, for side "port", the Rust port, under batch/<scenario>/<side>.
+func (c *cliRuns) side(ctx context.Context, name, side string) (sdkparity.Recording, error) {
 	sc, path, err := loadScenario(name)
 	if err != nil {
 		return sdkparity.Recording{}, err
 	}
-	scripted, err := standIns.scripted(sc)
+	scripted, err := c.standIns.scripted(sc)
 	if err != nil {
 		return sdkparity.Recording{}, err
 	}
@@ -118,10 +142,14 @@ func runSide(name, side string, f fetched, versionDir, cliPath, batch string, st
 	if !ok {
 		dir = side
 	}
-	root := filepath.Join(batch, filepath.FromSlash(sc.Name), dir)
-	result, err := runReference(runSpec{
-		scenario: sc, scenarioPath: path, fetched: f, versionDir: versionDir, root: root,
-		tripwire: tripwire, standIn: scripted, port: side == "port", cli: cliPath,
+	portDriver := ""
+	if side == "port" {
+		portDriver = c.portDriver
+	}
+	root := filepath.Join(c.batch, filepath.FromSlash(sc.Name), dir)
+	result, err := runReferenceUntil(ctx, runSpec{
+		scenario: sc, scenarioPath: path, fetched: c.f, versionDir: c.versionDir, root: root,
+		tripwire: tripwire, standIn: scripted, portDriver: portDriver, cli: c.cliPath,
 	})
 	if err != nil {
 		return sdkparity.Recording{}, fmt.Errorf("%s: %w", side, err)

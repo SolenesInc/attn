@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/victorarias/attn/internal/sdkparity"
@@ -24,6 +23,7 @@ const accountsTokenTripwire = 250_000
 func accountsCommand(args []string) error {
 	flags := flag.NewFlagSet("accounts", flag.ContinueOnError)
 	out := flags.String("out", "", "write accounts.txt and the recordings under this folder")
+	portDriver := flags.String("port-driver", "", "the built port_driver of the Rust port")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -41,12 +41,15 @@ func accountsCommand(args []string) error {
 	}
 	names := flags.Args()
 	if len(names) == 0 {
-		if names, err = liveScenarios(); err != nil {
+		if names, err = scenariosTagged(sdkparity.TagLive); err != nil {
 			return err
 		}
 	}
 	if len(names) == 0 {
 		return errors.New("no scenario is tagged live")
+	}
+	if *portDriver == "" {
+		return errors.New("accounts needs --port-driver: its GitHub job may ask for tokens, so another job builds the port")
 	}
 	batch := filepath.Join(runsDir(), "accounts-"+time.Now().Format("20060102-150405"))
 	if *out == "" {
@@ -61,7 +64,7 @@ func accountsCommand(args []string) error {
 	}
 	defer report.Close()
 	w := io.MultiWriter(os.Stdout, report)
-	run := accountsRun{f: f, versionDir: versionDir, batch: batch, out: *out, signer: signer, rule: rule}
+	run := accountsRun{f: f, versionDir: versionDir, portDriver: *portDriver, batch: batch, out: *out, signer: signer, rule: rule}
 	fmt.Fprintf(w, "accounts: SDK %s on CLI %s with a short-lived token per run; token tripwire %d per run\n", f.SDK, f.CLI, accountsTokenTripwire)
 	failed, total, largest := 0, 0, 0
 	for _, name := range names {
@@ -125,6 +128,7 @@ func accountsCommand(args []string) error {
 type accountsRun struct {
 	f          fetched
 	versionDir string
+	portDriver string
 	batch      string
 	out        string
 	signer     githubSigner
@@ -148,11 +152,15 @@ func (a accountsRun) side(w io.Writer, name, side string) (runResult, error) {
 	if err != nil {
 		return runResult{}, noIdentity{err}
 	}
+	portDriver := ""
+	if side == "port" {
+		portDriver = a.portDriver
+	}
 	root := filepath.Join(a.batch, filepath.FromSlash(sc.Name), dir)
 	out := filepath.Join(a.out, filepath.FromSlash(sc.Name))
 	result, err := runReference(runSpec{
 		scenario: sc, scenarioPath: path, fetched: a.f, versionDir: a.versionDir, root: root, tripwire: firstRecordingTripwire,
-		port: side == "port", accounts: &accountsSpec{identity: identity, rule: a.rule, tokenTripwire: accountsTokenTripwire},
+		portDriver: portDriver, accounts: &accountsSpec{identity: identity, rule: a.rule, tokenTripwire: accountsTokenTripwire},
 	})
 	fmt.Fprintf(w, "%s: %s: %d tokens\n", name, side, result.tokens)
 	if err != nil {
@@ -215,24 +223,4 @@ func accountsOutcome(tapDir string, tripwire int, mask func(string) string) (int
 		}
 	}
 	return tokens, nil
-}
-
-// liveScenarios names every scenario tagged live.
-func liveScenarios() ([]string, error) {
-	names, err := allScenarios()
-	if err != nil {
-		return nil, err
-	}
-	var live []string
-	for _, name := range names {
-		sc, _, err := loadScenario(name)
-		if err != nil {
-			return nil, err
-		}
-		if sc.Has(sdkparity.TagLive) {
-			live = append(live, name)
-		}
-	}
-	slices.Sort(live)
-	return live, nil
 }

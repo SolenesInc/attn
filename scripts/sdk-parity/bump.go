@@ -399,7 +399,7 @@ func fixtureNames() ([]string, error) {
 }
 
 // checkFloor runs the floor CLI as the matrix runs the newest one. When it fails there, the floor has risen: it walks
-// up the paired releases to the oldest that passes and writes it to pin.json and claudesdk.Floor.
+// up the paired releases to the oldest that passes and writes it to pin.json and to both ports.
 func checkFloor() error {
 	p, err := readPin()
 	if err != nil {
@@ -426,6 +426,10 @@ func checkFloor() error {
 	if err != nil {
 		return err
 	}
+	portDriver, err := buildPortDriver()
+	if err != nil {
+		return err
+	}
 	batch := filepath.Join(runsDir(), "floor-"+time.Now().Format("20060102-150405"))
 	standIns := &standIns{dir: batch}
 	risen := p.CLI
@@ -442,7 +446,7 @@ func checkFloor() error {
 			return err
 		}
 		fmt.Printf("== floor: CLI %s\n", cf.CLI)
-		failures, err := probeCLI(newCLIRuns(matrixCLI{CLI: cf.CLI, Dir: dir}, f, pinnedDir, batch, standIns), inForce, recorded)
+		failures, err := probeCLI(newCLIRuns(matrixCLI{CLI: cf.CLI, Dir: dir}, f, pinnedDir, batch, standIns, portDriver), inForce, recorded)
 		if err != nil {
 			return err
 		}
@@ -456,38 +460,62 @@ func checkFloor() error {
 		fmt.Printf("floor: %s passes, unchanged\n", p.Floor)
 		return nil
 	}
-	fmt.Printf("floor: %s, was %s; written to pin.json and claudesdk.Floor\n", risen, p.Floor)
+	fmt.Printf("floor: %s, was %s; written to pin.json and to both ports\n", risen, p.Floor)
 	p.Floor = risen
 	return writePin(p)
 }
 
-// writePin writes pin.json and the port's constants that TestPortContractMatchesCorpus keeps equal to it.
+// writePin writes pin.json and each port's version constants, which hold the same releases.
 func writePin(p pin) error {
 	if err := writeJSON(filepath.Join(corpusDir(), "pin.json"), p); err != nil {
 		return err
 	}
-	path := filepath.Join(repoRoot(), "internal", "claudesdk", "version.go")
-	src, err := os.ReadFile(path)
-	if err != nil {
-		return err
+	for _, constants := range portVersions {
+		path := filepath.Join(repoRoot(), filepath.FromSlash(constants.file))
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		out, err := constants.moveTo(src, p)
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		if err := os.WriteFile(path, out, 0o644); err != nil {
+			return err
+		}
 	}
-	out, err := portConstants(src, p)
-	if err != nil {
-		return fmt.Errorf("%s: %w", path, err)
-	}
-	return os.WriteFile(path, out, 0o644)
+	return nil
 }
 
-var (
-	pinnedLine = regexp.MustCompile(`(?m)^(\s*Pinned\s*=\s*Pin\{SDK: )"[^"]*"(, CLI: )"[^"]*"\}`)
-	floorLine  = regexp.MustCompile(`(?m)^(\s*Floor\s*=\s*)"[^"]*"`)
-)
+type versionConstants struct {
+	file            string
+	sdk, cli, floor *regexp.Regexp
+}
 
-// portConstants rewrites claudesdk.Pinned and claudesdk.Floor in version.go's source to p.
-func portConstants(src []byte, p pin) ([]byte, error) {
-	if len(pinnedLine.FindAllIndex(src, -1)) != 1 || len(floorLine.FindAllIndex(src, -1)) != 1 {
-		return nil, errors.New("holds no single Pinned = Pin{SDK: ..., CLI: ...} and Floor = ... line")
+var portVersions = []versionConstants{
+	{
+		file:  "internal/claudesdk/version.go",
+		sdk:   regexp.MustCompile(`(?m)^(\s*Pinned\s*=\s*Pin\{SDK: )"[^"]*"`),
+		cli:   regexp.MustCompile(`(?m)^(\s*Pinned\s*=\s*Pin\{SDK: "[^"]*", CLI: )"[^"]*"`),
+		floor: regexp.MustCompile(`(?m)^(\s*Floor\s*=\s*)"[^"]*"`),
+	},
+	{
+		file:  "rust/attn-claude-sdk/src/claudesdk/version.rs",
+		sdk:   regexp.MustCompile(`(?m)^(\s*sdk: )"[^"]*"`),
+		cli:   regexp.MustCompile(`(?m)^(\s*cli: )"[^"]*"`),
+		floor: regexp.MustCompile(`(?m)^(pub const FLOOR: &str = )"[^"]*"`),
+	},
+}
+
+func (v versionConstants) moveTo(src []byte, p pin) ([]byte, error) {
+	for _, constant := range []struct {
+		line  *regexp.Regexp
+		value string
+	}{{v.sdk, p.SDK}, {v.cli, p.CLI}, {v.floor, p.Floor}} {
+		if len(constant.line.FindAllIndex(src, -1)) != 1 {
+			return nil, fmt.Errorf("holds no single line that matches %s", constant.line)
+		}
+		src = constant.line.ReplaceAll(src, []byte(fmt.Sprintf("${1}%q", constant.value)))
 	}
-	src = pinnedLine.ReplaceAll(src, []byte(fmt.Sprintf("${1}%q${2}%q}", p.SDK, p.CLI)))
-	return floorLine.ReplaceAll(src, []byte(fmt.Sprintf("${1}%q", p.Floor))), nil
+	return src, nil
 }

@@ -730,11 +730,12 @@ jobs:
         && contains(github.event.head_commit.message, '/release/v')))
         && 'public' || 'release' }}
 
-  # The Go port of the Agent SDK against the genuine SDK on the pinned, newest,
-  # floor and one rotating CLI (docs/internal/sdk-parity.md). It downloads each
-  # CLI from npm on every run and caches none: on 2026-12-19 the Actions cache
+  # The Rust port of the Agent SDK, which every build of attn carries, against
+  # the genuine SDK on the pinned, newest, floor and one rotating CLI
+  # (docs/internal/sdk-parity.md). It downloads each CLI from npm on every run
+  # and caches neither them nor the port's build: on 2026-12-19 the Actions cache
   # held 10,075,958,890 bytes in 127 entries against its 10 GB limit, every one
-  # on main and read within the last 2.5 hours, so a cached CLI would evict
+  # on main and read within the last 2.5 hours, so one more entry would evict
   # one of attn's build caches.
   sdk-parity:
     name: SDK parity matrix
@@ -742,12 +743,13 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    # A tripwire: a whole run takes about 2 hours on this runner. It took 50 minutes
-    # with 428 scenarios on 2026-12-20, 72 with 429 on 12-21, and 82 and 79 with 434
-    # on 12-22 and 12-23. On 12-24, 90 minutes covered 319 of 469 on the first CLI,
-    # and the rest takes about 33 at the rates of 12-23. Four scenarios that wait out
-    # a 10-minute limit on both sides take 81 of those minutes.
-    timeout-minutes: 180
+    # A tripwire. Computed from the step times in the log of 2026-12-26 (run
+    # 51925820654), not measured: 13 minutes of matrix. The longest lane, the pinned
+    # CLI and player fidelity, takes 709 s of them; the other three CLIs (585 s) and
+    # the scenarios that wait out a 10-minute limit run beside it. The build of the
+    # port's driver comes on top. One of those scenarios that never ends fails by its
+    # own tripwire after 102 minutes, and this one lets it, so that the report names it.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -756,6 +758,11 @@ jobs:
         with:
           go: 'true'
           node: 'true'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
 
       # Lets the matrix bring loopback up in its own network namespace, which
       # holds every CLI it runs.

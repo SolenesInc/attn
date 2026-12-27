@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -105,6 +106,25 @@ func allScenarios() ([]string, error) {
 		return nil
 	})
 	return names, err
+}
+
+func scenariosTagged(tag sdkparity.Tag) ([]string, error) {
+	names, err := allScenarios()
+	if err != nil {
+		return nil, err
+	}
+	var tagged []string
+	for _, name := range names {
+		sc, _, err := loadScenario(name)
+		if err != nil {
+			return nil, err
+		}
+		if sc.Has(tag) {
+			tagged = append(tagged, name)
+		}
+	}
+	slices.Sort(tagged)
+	return tagged, nil
 }
 
 func loadManifest() (sdkparity.Manifest, error) {
