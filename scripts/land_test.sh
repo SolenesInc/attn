@@ -497,6 +497,10 @@ gate 'A gate that takes longer than its limit'
 grep -qE '^land: the gate took [0-9]+ min, over its limit of 0 min\. Longest steps: ([a-z-]+ [0-9]+ s(, |$)){3}' "$work/output" || { echo 'a gate over its limit did not name its steps' >&2; cat "$work/output" >&2; exit 1; }
 cp "$root/scripts/check-limits" scripts/check-limits
 
+mkdir -p cli
+printf '[workspace]\n' >cli/Cargo.toml
+ln -s ../cli rust/cli
+git add cli/Cargo.toml rust/cli
 for embedded in rust/attnd-linked/approval/src/lib.rs cli/attn/src/example.rs internal/colors/schemes/example.json internal/modules/builtin/example/module.toml internal/modules/builtin/example/logo.png internal/claudemod/mod/example.tsx internal/attndoc/testdata/golden/example.attndoc; do
   mkdir -p "$(dirname "$embedded")"
   printf '\n' >"$embedded"

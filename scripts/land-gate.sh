@@ -127,7 +127,7 @@ builds_the_pty_host=scripts/lib/rust-build-store.sh
 crates_to_test() {
   local crates_dir="$1" files="$2" crate
   { cut -d/ -f1 <<<"$files"; crates_naming "$crates_dir" "$files"; } | LC_ALL=C sort -u | while IFS= read -r crate; do
-    if [ "$crate" != attnd-linked ] && [ -f "$crates_dir/$crate/Cargo.toml" ]; then echo "$crate"; fi
+    if [ "$crate" != attnd-linked ] && [ ! -L "$crates_dir/$crate" ] && [ -f "$crates_dir/$crate/Cargo.toml" ]; then echo "$crate"; fi
   done | paste -sd' ' -
 }
 
