@@ -174,6 +174,7 @@ func TestAnAttnxChatWritesASummaryBesideItsConversation(t *testing.T) {
 		t.Fatalf("attnx was asked %q, want a summary of the last message", question)
 	}
 	summary := g.result("note-1")
+	awaitUsageTokens(g.app, string(g.session), 2*15+fakeagent.AttnxBesideTokens)
 	if protocol.Deref(summary.Note) != "The user said first, second" {
 		t.Fatalf("the summary came as %+v, want what attnx's conversation holds", summary)
 	}
@@ -187,6 +188,7 @@ func TestAnAttnxChatWritesASummaryBesideItsConversation(t *testing.T) {
 	g.attnxSays(protocol.ChatSendMessage{Text: "silent"})
 	g.presses("note-2", "first")
 	g.requireNoSummary("note-2", "attnx wrote no summary: The model gave no answer in words.")
+	awaitUsageTokens(g.app, string(g.session), 4*15+2*fakeagent.AttnxBesideTokens)
 }
 
 func TestAnAttnxTooOldToGoBackIsGivenNoWordsAndTheChatGoesOnOnceItIsUpdated(t *testing.T) {

@@ -3,6 +3,7 @@
 use std::fmt;
 use std::time::Duration;
 
+use attn_harness::chatlog;
 use attn_harness::harness::ModelCall;
 use attn_rt::gojson::from_json;
 use attn_rt::golang;
@@ -169,6 +170,8 @@ from_json! {
         pub(super) server: String,
         pub(super) why: String,
 
+        pub(super) usage: Usage,
+
         pub(super) event: Event,
     }
 
@@ -297,6 +300,15 @@ impl Event {
 }
 
 impl Usage {
+    pub(super) fn tokens(&self) -> chatlog::Usage {
+        chatlog::Usage {
+            input: self.input,
+            output: self.output,
+            cached_read: self.cache_read,
+            cached_write: self.cache_write,
+        }
+    }
+
     pub(super) fn total(&self) -> i64 {
         [self.output, self.cache_read, self.cache_write]
             .into_iter()

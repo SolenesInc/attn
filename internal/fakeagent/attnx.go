@@ -576,18 +576,22 @@ func (a *attnxAgent) recalls() string {
 	return "I know: " + strings.Join(said[:len(said)-1], ", ")
 }
 
+// AttnxBesideTokens is what an answer beside the conversation uses. No run counts it.
+const AttnxBesideTokens = 100
+
 // answersBeside says what the conversation holds and keeps nothing of it. After the words "silent" it fails as attnx
-// 95e4ce1 does when its model only calls tools.
+// 5c311e9 does when its model only calls tools.
 func (a *attnxAgent) answersBeside(request, question string) {
 	a.tell(ACPRead{Method: AttnxBeside, Text: question})
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	said := a.users()
+	usage := map[string]any{"input": 0, "output": AttnxBesideTokens, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0}
 	if said[len(said)-1] == "silent" {
-		a.say("beside", map[string]any{"request": request, "status": "failed", "why": "The model gave no answer in words."})
+		a.say("beside", map[string]any{"request": request, "status": "failed", "why": "The model gave no answer in words.", "usage": usage})
 		return
 	}
-	a.say("beside", map[string]any{"request": request, "status": "answered", "text": "The user said " + strings.Join(said, ", ")})
+	a.say("beside", map[string]any{"request": request, "status": "answered", "text": "The user said " + strings.Join(said, ", "), "usage": usage})
 }
 
 // refusesOnce is the file that names the fifo of a lose.

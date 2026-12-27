@@ -1,5 +1,5 @@
 use super::mapper::Fx;
-use super::wire::{ANSWERED, Command, Message};
+use super::wire::{ANSWERED, Command, Message, ModelRef};
 
 const TOO_OLD: &str = "this attnx is too old to write a summary, so it needs an update";
 
@@ -24,6 +24,10 @@ impl Fx<'_> {
     }
 
     pub(super) fn answered_beside(&mut self, message: Message) {
+        if let Some(runs) = ModelRef::of(&self.st.applied.model) {
+            let used = message.usage.tokens();
+            self.st.spent_beside(&message.request, runs.model, &used);
+        }
         let answer = match message.status == ANSWERED {
             true => Ok(message.text),
             false => Err(format!("attnx wrote no summary: {}", message.why)),
