@@ -1,0 +1,128 @@
+namespace surfacegen
+
+priv fn go_choice_type(kind: Kind, prop: Prop) -> str {
+    if prop.name == "look" { "${pascal(kind.name)}Look" } else { pascal(prop.name) }
+}
+
+priv fn go_type(kind: Kind, prop: Prop) -> str {
+    match prop.type {
+        .Text | .Date | .Action => "string",
+        .Flag => "bool",
+        .Choice(_) => go_choice_type(kind, prop),
+        .Keys => "map[string]string",
+        .TextList => "[]string",
+        .Rows => "[][]string",
+    }
+}
+
+priv fn go_field(name: str, type_name: str, required: bool) -> Vec<str> {
+    let options = if required { "" } else { ",omitempty" }
+    [pascal(name), type_name.clone(), "`json:\"$name$options\"`"]
+}
+
+priv fn gofmt_rows(rows: Vec<Vec<str>>) -> str {
+    let widths = std.text.column_widths(rows)
+    let out = ""
+    for row in rows {
+        let last = row.len() - 1
+        out.push("\t")
+        for i in 0..last {
+            out.push_pad_end(row[i], widths[i] + 1, std.text.Char(' '))
+        }
+        out.push("${row[last]}\n")
+    }
+    out
+}
+
+priv fn go_struct(name: str, fields: Vec<Vec<str>>) -> str {
+    "type $name struct {\n${gofmt_rows(fields)}}\n\n"
+}
+
+priv fn go_choices() -> Map<str, Vec<str>> {
+    let choices = Map.new()
+    for kind in KINDS {
+        for prop in kind.props {
+            if prop.type is .Choice(options) {
+                choices.insert(go_choice_type(kind, prop), options.clone())
+            }
+        }
+    }
+    choices
+}
+
+priv fn go_choice(type_name: str, options: Vec<str>) -> str {
+    let constants: Vec<Vec<str>> = [["$type_name${pascal(option)}", type_name.clone(), "= ${option.fmt_quoted()}"] for option in options]
+    "type $type_name string\n\nconst (\n${gofmt_rows(constants)})\n\n"
+}
+
+priv fn go_props(kind: Kind) -> str {
+    let name = pascal(kind.name)
+    let fields = [go_field(prop.name, go_type(kind, prop), prop.required) for prop in kind.props]
+    fields.append_move([go_field(prop.name, go_type(kind, prop), prop.required) for prop in COMMON])
+    let out = "// ${name}Props are the props of a ${kind.name} node. ${kind.summary}\n"
+    if kind.events.is_empty() {
+        out.push(go_struct("${name}Props", fields))
+    } else {
+        fields.push(go_field("actions", "${name}Actions", false))
+        out.push(go_struct("${name}Props", fields))
+        out.push(go_struct("${name}Actions", [go_field(event.name, "string", false) for event in kind.events]))
+    }
+    out
+}
+
+priv fn go_types() -> str {
+    let out = "// $HEADER\n\npackage surface\n\n"
+    go_choices().for_each { type_name, options => out.push(go_choice(type_name, options)) }
+    for kind in KINDS {
+        out.push(go_props(kind))
+    }
+    let cases = ["\tcase ${kind.name.fmt_quoted()}:\n\t\treturn &${pascal(kind.name)}Props{}, true\n" for kind in KINDS]
+    out.push("""
+        // Kinds are the kinds attn draws, in the catalog's order.
+        var Kinds = []string{${join_quoted(kind_names(), ", ")}}
+
+        // NewProps is an empty props value of kind, to decode a node's props into.
+        func NewProps(kind string) (any, bool) {
+        \tswitch kind {
+        ${std.text.join(cases, "")}\t}
+        \treturn nil, false
+        }
+
+        """)
+    out
+}
+
+priv fn go_catalog() -> str {
+    let common = ["\t${go_prop(prop)},\n" for prop in COMMON]
+    let kinds = ["\t${go_kind(kind)},\n" for kind in KINDS]
+    "// $HEADER\n\npackage catalog\n\nvar Common = []Prop{\n${std.text.join(common, "")}}\n\nvar Kinds = []Kind{\n${std.text.join(kinds, "")}}\n"
+}
+
+priv fn go_kind(kind: Kind) -> str {
+    let out = "{Name: ${kind.name.fmt_quoted()}"
+    if kind.children { out.push(", Children: true") }
+    if !kind.props.is_empty() { out.push(", Props: []Prop{${std.text.join([go_prop(prop) for prop in kind.props], ", ")}}") }
+    if !kind.events.is_empty() {
+        let events = ["{Name: ${event.name.fmt_quoted()}}" for event in kind.events]
+        out.push(", Events: []Event{${std.text.join(events, ", ")}}")
+    }
+    out.push("}")
+    out
+}
+
+priv fn go_prop(prop: Prop) -> str {
+    let out = "{Name: ${prop.name.fmt_quoted()}, Type: "
+    match prop.type {
+        .Text => out.push("Text"),
+        .Flag => out.push("Flag"),
+        .Choice(options) => out.push("Choice, Choices: []string{${join_quoted(options, ", ")}}"),
+        .Date => out.push("Date"),
+        .Action => out.push("Action"),
+        .Keys => out.push("Keys"),
+        .TextList => out.push("TextList"),
+        .Rows => out.push("Rows"),
+    }
+    if prop.required { out.push(", Required: true") }
+    out.push("}")
+    out
+}

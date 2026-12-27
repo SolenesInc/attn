@@ -1,0 +1,36 @@
+namespace surfacegen
+
+test "gofmt_rows pads every column but the last" {
+    assert gofmt_rows([["Go", "string", "x"], ["Gap", "[]string", "yy"]]) == "\tGo  string   x\n\tGap []string yy\n"
+    assert gofmt_rows([["Press", "string", "x"]]) == "\tPress string x\n"
+}
+
+test "main writes every output" {
+    provide { std.sys.Env.Test, std.sys.MemFs, std.sys.Stdio.Capture } {
+        for output in outputs() {
+            std.sys.Env.Test.push_arg("/${output.name}")
+        }
+        assert main() == 0
+        assert std.sys.Fs.read_text("/kinds_generated.go")?.starts_with("// $HEADER\n\npackage surface\n")
+        assert std.sys.Fs.read_text("/surface_catalog_generated.rs")?.contains("pub const VERSION: i64 = $VERSION;\n")
+    }
+}
+
+test "main refuses a wrong number of paths" {
+    provide { std.sys.Env.Test, std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Env.Test.push_arg("/kinds_generated.go")
+        assert main() == 1
+        assert std.sys.Stdio.Capture.stderr_text()?.starts_with("surfacegen: usage: surfacegen <kinds_generated.go> <catalog_generated.rs> ")
+        assert !std.sys.Fs.exists("/kinds_generated.go")?
+    }
+}
+
+test "main names the path it cannot write" {
+    provide { std.sys.Env.Test, std.sys.MemFs, std.sys.Stdio.Capture } {
+        for output in outputs() {
+            std.sys.Env.Test.push_arg("/missing/${output.name}")
+        }
+        assert main() == 1
+        assert std.sys.Stdio.Capture.stderr_text()? == "surfacegen: /missing/kinds_generated.go: No such file or directory\n"
+    }
+}

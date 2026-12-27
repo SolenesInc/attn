@@ -1,0 +1,242 @@
+namespace surfacegen
+
+pub enum Prop.Type {
+    Text
+    Flag
+    Choice { options: Vec<str> }
+    Date
+    Action
+    Keys
+    TextList
+    Rows
+}
+
+pub struct Prop {
+    pub name: str
+    pub type: Prop.Type
+    pub required: bool = false
+    pub doc: str
+}
+
+pub struct Event {
+    pub name: str
+    pub fields: str = ""
+    pub doc: str
+}
+
+pub struct Kind {
+    pub name: str
+    pub summary: str
+    pub plain: str
+    pub children: bool = false
+    pub rune: bool = false
+    pub props: Vec<Prop> = []
+    pub events: Vec<Event> = []
+}
+
+pub fn kind_names() -> Vec<str> {
+    [kind.name.clone() for kind in KINDS]
+}
+
+pub fn event_names(kind: Kind) -> Vec<str> {
+    [event.name.clone() for event in kind.events]
+}
+
+pub const VERSION: i64 = 2
+
+pub const KEY_FIELDS: str = "`key`, the key's name as `keys` gives it"
+
+pub const DROP_FIELDS: str = "`dragged`, the dropped node's id, and `before`, the id of the child it landed before, absent at the end"
+
+pub const TONES: Vec<str> = ["normal", "muted", "accent", "success", "warning", "error"]
+
+pub const GAPS: Vec<str> = ["none", "small", "normal", "large"]
+
+priv const TONE: Prop = Prop { name: "tone", type: .Choice(TONES), doc: "what the text means, which sets its colour in both themes" }
+
+priv const GAP: Prop = Prop { name: "gap", type: .Choice(GAPS), doc: "the room between its children" }
+
+pub const COMMON: Vec<Prop> = [
+    Prop { name: "drag", type: .Flag, doc: "the person may drag the node onto a node that takes a drop. attn draws the drag" },
+    Prop { name: "file", type: .Text, doc: "the full path of a file on the home's machine: the person drags the node into another app as a copy of that file, and on a phone a press opens it. Not on a node with `drag`" },
+    Prop { name: "drop", type: .Action, doc: "the action a drop on the node runs" },
+    Prop { name: "keys", type: .Keys, doc: "maps a key, such as `Backspace`, `Space`, `Enter`, `Left` or `e`, to the action it runs while the node has the keyboard; the node takes the keyboard when the person presses it or tabs to it. A phone has no such keys, so give each key's action a button too" },
+]
+
+pub const KINDS: Vec<Kind> = [
+    Kind {
+        name: "row",
+        summary: "Its children side by side, along their tops.",
+        plain: "its children on one line, two spaces apart",
+        children: true,
+        rune: true,
+        props: [GAP],
+    },
+    Kind {
+        name: "col",
+        summary: "Its children one below the other, under an optional heading.",
+        plain: "its heading, then each child on its own line",
+        children: true,
+        rune: true,
+        props: [
+            Prop { name: "head", type: .Text, doc: "the heading above its children" },
+            GAP,
+            Prop { name: "list", type: .Flag, doc: "its children are a long list: attn draws only those near the view" },
+            Prop { name: "well", type: .Flag, doc: "draws its heading and children in attn's tonal well, as a board's lane" },
+            Prop { name: "grow", type: .Flag, doc: "takes an equal share of the width its row has left, as each lane of a board does" },
+        ],
+    },
+    Kind {
+        name: "card",
+        summary: "Its children on attn's raised card.",
+        plain: "its children, indented under a line of dashes",
+        children: true,
+        events: [
+            Event { name: "press", doc: "the person pressed the card" },
+        ],
+    },
+    Kind {
+        name: "text",
+        summary: "Text that wraps.",
+        plain: "the text",
+        rune: true,
+        props: [
+            Prop { name: "text", type: .Text, required: true, doc: "the text" },
+            TONE,
+        ],
+    },
+    Kind {
+        name: "md",
+        summary: "Markdown: prose, lists, links and code. Keep it short: a long text that grows, such as a log, goes in a col of text nodes, one a line, which attn draws as fast at any length.",
+        plain: "the markdown as written",
+        props: [
+            Prop { name: "text", type: .Text, required: true, doc: "the markdown" },
+        ],
+    },
+    Kind {
+        name: "badge",
+        summary: "A short label in a pill, such as a tag.",
+        plain: "the label in brackets",
+        props: [
+            Prop { name: "text", type: .Text, required: true, doc: "the label" },
+            TONE,
+        ],
+    },
+    Kind {
+        name: "date",
+        summary: "A day, drawn short, such as Mar 1.",
+        plain: "the day as YYYY-MM-DD",
+        props: [
+            Prop { name: "value", type: .Date, required: true, doc: "the day, as YYYY-MM-DD" },
+            TONE,
+        ],
+    },
+    Kind {
+        name: "check",
+        summary: "A mark the person checks and unchecks.",
+        plain: "[x] or [ ], then its label",
+        props: [
+            Prop { name: "checked", type: .Flag, doc: "the mark is checked" },
+            Prop { name: "label", type: .Text, doc: "the text beside the mark" },
+        ],
+        events: [
+            Event { name: "change", fields: "checked: the mark the person set", doc: "the person checked or unchecked it" },
+        ],
+    },
+    Kind {
+        name: "field",
+        summary: "One line the person types in.",
+        plain: "its label, then > and its text or placeholder",
+        rune: true,
+        props: [
+            Prop { name: "label", type: .Text, doc: "the heading above the field" },
+            Prop { name: "placeholder", type: .Text, doc: "the hint shown while it is empty" },
+            Prop { name: "value", type: .Text, doc: "its text, while the person is not in the field and has not typed in it" },
+            Prop { name: "clears", type: .Flag, doc: "a submit empties it once the action's outcome is ok" },
+        ],
+        events: [
+            Event { name: "submit", fields: "text: what the person typed", doc: "the person pressed Return" },
+        ],
+    },
+    Kind {
+        name: "button",
+        summary: "A labelled button.",
+        plain: "the label in parentheses",
+        rune: true,
+        props: [
+            Prop { name: "label", type: .Text, required: true, doc: "the button's text" },
+            Prop { name: "look", type: .Choice(["plain", "primary", "quiet", "danger"]), doc: "how strongly it draws" },
+        ],
+        events: [
+            Event { name: "press", doc: "the person pressed it" },
+        ],
+    },
+    Kind {
+        name: "form",
+        summary: "Groups fields, checks and choices into one submit.",
+        plain: "its children, each on its own line",
+        children: true,
+        props: [
+            GAP,
+            Prop { name: "submit", type: .Text, doc: "the label of the form's submit button; leave out when a button inside submits the form" },
+        ],
+        events: [
+            Event { name: "submit", fields: "values: each input node's value under the form, by its id", doc: "the person submitted the form" },
+        ],
+    },
+    Kind {
+        name: "choice",
+        summary: "A question where the person picks one choice, or several with multiple.",
+        plain: "its label, then numbered choices with (*) or [x] on picked ones",
+        props: [
+            Prop { name: "label", type: .Text, doc: "the question above the choices" },
+            Prop { name: "options", type: .TextList, required: true, doc: "the choices the person picks from" },
+            Prop { name: "multiple", type: .Flag, doc: "the person may pick any number of choices instead of one" },
+            Prop { name: "value", type: .Text, doc: "the choice picked at first" },
+            Prop { name: "recommended", type: .Text, doc: "the choice marked as recommended" },
+        ],
+        events: [
+            Event { name: "change", fields: "value: the picked choice, or values when multiple is true", doc: "the person changed their pick" },
+        ],
+    },
+    Kind {
+        name: "steps",
+        summary: "Shows its children one item at a time, with progress, Keep/Skip keys (Enter, s, Left, Right), and a summary before sending.",
+        plain: "each child under a numbered 1/N..N/N header",
+        children: true,
+        props: [
+            Prop { name: "submit", type: .Text, doc: "the label of the send button on the summary step (Send answers by default)" },
+        ],
+        events: [
+            Event { name: "submit", fields: "items: each child's verdict (kept, skipped or unseen) and answers by child id; values: all input values by node id", doc: "the person sent their answers from the summary step" },
+        ],
+    },
+    Kind {
+        name: "facts",
+        summary: "Label and value pairs, aligned in two columns.",
+        plain: "each label: value on its own line",
+        props: [
+            Prop { name: "rows", type: .Rows, required: true, doc: "pairs of [label, value] text" },
+        ],
+    },
+    Kind {
+        name: "table",
+        summary: "Rows of cells under column headings.",
+        plain: "an aligned table of its headings and rows",
+        props: [
+            Prop { name: "caption", type: .Text, doc: "an optional heading above the table" },
+            Prop { name: "head", type: .TextList, required: true, doc: "the column headings" },
+            Prop { name: "rows", type: .Rows, required: true, doc: "the rows, each a list of cell strings" },
+        ],
+    },
+    Kind {
+        name: "media",
+        summary: "A picture or an audio clip from a file path.",
+        plain: "[media: alt or src] and its caption",
+        props: [
+            Prop { name: "src", type: .Text, required: true, doc: "the path to a picture (PNG, JPEG, GIF, WebP, BMP, TIFF, SVG) or audio clip (MP3, WAV, OGG, FLAC, M4A, AAC)" },
+            Prop { name: "alt", type: .Text, doc: "what the media shows, drawn when the file cannot be shown and in the plain form" },
+            Prop { name: "caption", type: .Text, doc: "a caption below the media" },
+        ],
+    },
+]

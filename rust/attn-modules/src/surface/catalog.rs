@@ -1,4 +1,4 @@
-//! The kinds of surface nodes. make generate-types writes the table from internal/surface/catalog.
+//! The kinds of surface nodes. make generate-types writes the table from blood/surfacegen/catalog.blood.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Type {

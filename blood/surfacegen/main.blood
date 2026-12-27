@@ -1,0 +1,40 @@
+namespace surfacegen
+
+priv struct Output {
+    name: str
+    text: str
+}
+
+priv fn outputs() -> Vec<Output> {
+    [
+        Output { name: "kinds_generated.go", text: go_types() },
+        Output { name: "catalog_generated.rs", text: rust_kind_specs() },
+        Output { name: "kinds.d.luau", text: luau_types() },
+        Output { name: "reference.md", text: reference() },
+        Output { name: "kinds.generated.ts", text: typescript_types() },
+        Output { name: "surface_catalog_generated.rs", text: rust_catalog() },
+        Output { name: "catalog_kinds_generated.go", text: go_catalog() },
+    ]
+}
+
+priv fn exit_with(problem: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("surfacegen: $problem")
+    1
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let outputs = outputs()
+    let paths = std.os.args()
+    if paths.len() != outputs.len() {
+        let operands = std.text.join(["<${output.name}>" for output in outputs], " ")
+        return exit_with("usage: surfacegen $operands")
+    }
+    try {
+        for i in 0..outputs.len() {
+            std.sys.Fs.write_atomic(paths[i], outputs[i].text)?
+        }
+        0
+    } catch {
+        std.sys.IoError { path, kind } => exit_with("$path: ${kind.message()}")
+    }
+}

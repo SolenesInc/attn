@@ -228,6 +228,10 @@ jobs:
         with:
           toolchain: '1.100.0'
 
+      # Installs the version that workspace.blood pins, checked against its release's checksums, and caches it.
+      - name: Set up Blood
+        uses: anomalyco/blood/.github/actions/setup-blood@427981f4d5a53da52eaa1f70b75170bd23c2de46 # v0.0.25
+
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -247,6 +251,9 @@ jobs:
         env:
           HOME_GATEWAY_COMPAT_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: make check-types check-schema check-home-gateway-compat
+
+      - name: Check, lint and test the Blood tools
+        run: make check-blood
 
   go-lint:
     name: Go vet and lint

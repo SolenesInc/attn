@@ -367,8 +367,8 @@ gate() {
 }
 
 checks_beside_the_tests_last() {
-  awk '!/^(check-(go|mobile|native|rust)|test-scripts)( |$)/' "$1"
-  awk '/^(check-(go|mobile|native|rust)|test-scripts)( |$)/' "$1" | LC_ALL=C sort
+  awk '!/^(check-(blood|go|mobile|native|rust)|test-scripts)( |$)/' "$1"
+  awk '/^(check-(blood|go|mobile|native|rust)|test-scripts)( |$)/' "$1" | LC_ALL=C sort
 }
 
 expect_checks() {
@@ -404,6 +404,15 @@ expect_checks 'check-go GO_PACKAGES=./internal/example' "${go_choice[@]}" sync
 printf '\n' >>go.mod
 gate 'Module change'
 expect_checks "${go_choice[0]}" 'check-types' 'check-go GO_PACKAGES=./...' "${go_choice[1]}" sync
+
+mkdir -p blood/example
+printf 'namespace example\n' >blood/example/main.blood
+gate 'Blood tool change'
+expect_checks 'check-blood' sync
+
+printf 'Workspace {}\n' >workspace.blood
+gate 'Blood version change'
+expect_checks 'check-types' 'check-blood' sync
 
 mkdir -p app/scripts/real-app-harness
 printf 'export {};\n' >app/scripts/real-app-harness/example.mjs
@@ -589,10 +598,10 @@ printf 'setting\n' >internal/setting/example.txt
 gate 'Settings declaration change'
 expect_checks 'land --group rust' 'check-types' 'check-rust' "landing-tests --rust-crates  $selected_units" sync
 
-mkdir -p internal/surface/catalog
-printf 'kind\n' >internal/surface/catalog/example.txt
+mkdir -p blood/surfacegen
+printf 'kind\n' >blood/surfacegen/example.txt
 gate 'Surface catalog change'
-expect_checks 'land --group rust' 'check-types' 'check-prompts' 'check-rust' "landing-tests --rust-crates  $selected_units" sync
+expect_checks 'check-types' 'check-prompts' 'check-blood' sync
 
 printf 'Home Gateway\n' >internal/protocol/schema/home_gateway.tsp
 gate 'HomeGateway API change'

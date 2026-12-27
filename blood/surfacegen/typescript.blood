@@ -1,0 +1,40 @@
+namespace surfacegen
+
+priv fn typescript_union(names: Vec<str>) -> str {
+    std.text.join(["'$name'" for name in names], " | ")
+}
+
+priv fn typescript_type(type: Prop.Type) -> str {
+    match type {
+        .Text | .Date | .Action => "string",
+        .Flag => "boolean",
+        .Choice(options) => typescript_union(options),
+        .Keys => "Readonly<Record<string, string>>",
+        .TextList => "readonly string[]",
+        .Rows => "readonly (readonly string[])[]",
+    }
+}
+
+priv fn typescript_field(prop: Prop) -> str {
+    "readonly ${prop.name}${optional_mark(prop)}: ${typescript_type(prop.type)}\n"
+}
+
+priv fn typescript_types() -> str {
+    let out = "// $HEADER\n\nexport interface CommonProps {\n"
+    for prop in COMMON {
+        out.push("  ${typescript_field(prop)}")
+    }
+    out.push("}\n\nexport interface SurfaceKinds {\n")
+    for kind in KINDS {
+        out.push("  readonly ${kind.name}: CommonProps & {\n")
+        for prop in kind.props {
+            out.push("    ${typescript_field(prop)}")
+        }
+        if !kind.events.is_empty() {
+            out.push("    readonly actions?: Readonly<Partial<Record<${typescript_union(event_names(kind))}, string>>>\n")
+        }
+        out.push("  }\n")
+    }
+    out.push("}\n\nexport type SurfaceKind = keyof SurfaceKinds\n")
+    out
+}

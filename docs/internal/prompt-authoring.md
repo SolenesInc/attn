@@ -3,7 +3,7 @@
 Follow `cmd/prompt-editor/authoring.md` (including its four-question Cut Test)
 for every edit to an agent-facing prompt surface: `internal/prompts/**`,
 `internal/catalog/content/*.yaml`, `internal/modules/*.md`,
-`internal/modules/attn.d.luau`, and `internal/surface/{guide.md,reference.md,catalog/}`.
+`internal/modules/attn.d.luau`, and `internal/surface/{guide.md,reference.md}`, whose kinds come from `blood/surfacegen/catalog.blood`.
 
 Run `go run ./cmd/prompt-editor help` for subcommands (`surfaces`, `context`,
 `list`, `inspect`, `uses`, `situations`, `compare`, `show`), and inspect

@@ -1,0 +1,6 @@
+Package {
+    name: "surfacegen"
+    version: "0.1.0"
+    entry: "surfacegen.main"
+    caps: [.Env, .Fs, .Stdio]
+}

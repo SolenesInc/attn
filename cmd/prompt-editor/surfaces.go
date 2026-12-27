@@ -88,7 +88,7 @@ func isPromptSurfaceFile(path string) bool {
 	if strings.HasPrefix(path, "internal/modules/") && (strings.HasSuffix(path, ".md") || strings.HasSuffix(path, ".d.luau")) {
 		return true
 	}
-	if strings.HasPrefix(path, "internal/surface/catalog/") || path == "internal/surface/reference.md" || path == "internal/surface/guide.md" {
+	if path == "blood/surfacegen/catalog.blood" || path == "internal/surface/reference.md" || path == "internal/surface/guide.md" {
 		return true
 	}
 	return false

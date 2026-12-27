@@ -1,6 +1,6 @@
 ---
 name: verify-prompts
-description: Use before landing or opening a pull request whose changes edit product prompts (`internal/prompts/**`), tool/CLI/MCP catalog text (`internal/catalog/content/*.yaml`), embedded agent guides (`internal/modules/*.md`, `internal/modules/attn.d.luau`, `internal/surface/{guide.md,reference.md,catalog/**}`), or bundled skills.
+description: Use before landing or opening a pull request whose changes edit product prompts (`internal/prompts/**`), tool/CLI/MCP catalog text (`internal/catalog/content/*.yaml`), embedded agent guides (`internal/modules/*.md`, `internal/modules/attn.d.luau`, `internal/surface/{guide.md,reference.md}`, `blood/surfacegen/catalog.blood`), or bundled skills.
 ---
 
 # Verify prompts

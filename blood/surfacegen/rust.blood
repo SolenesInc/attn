@@ -1,0 +1,92 @@
+namespace surfacegen
+
+priv fn rust_list(names: Vec<str>) -> str {
+    "&[${join_quoted(names, ", ")}]"
+}
+
+priv fn rust_kind_specs() -> str {
+    let out = """
+        // $HEADER
+
+        pub(crate) struct KindSpec {
+            pub(crate) name: &'static str,
+            pub(crate) props: &'static [&'static str],
+            pub(crate) events: &'static [&'static str],
+            pub(crate) rune: bool,
+        }
+
+        pub(crate) const KINDS: &[KindSpec] = &[
+
+        """
+    for kind in KINDS {
+        out.push("""
+                KindSpec {
+                    name: ${kind.name.fmt_quoted()},
+                    props: ${rust_list([prop.name.clone() for prop in kind.props])},
+                    events: ${rust_list(event_names(kind))},
+                    rune: ${kind.rune},
+                },
+
+            """)
+    }
+    out.push("];\n")
+    out
+}
+
+priv fn rust_type(type: Prop.Type) -> str {
+    match type {
+        .Text => "Text",
+        .Flag => "Flag",
+        .Choice(_) => "Choice",
+        .Date => "Date",
+        .Action => "Action",
+        .Keys => "Keys",
+        .TextList => "TextList",
+        .Rows => "Rows",
+    }
+}
+
+priv fn rust_props(props: Vec<Prop>) -> str {
+    let out = "&[\n"
+    for prop in props {
+        let choices = if prop.type is .Choice(options) { rust_list(options) } else { rust_list([]) }
+        out.push("Prop { name: ${prop.name.fmt_quoted()}, kind: Type::${rust_type(prop.type)}, required: ${prop.required}, choices: $choices, doc: ${prop.doc.fmt_quoted()} },\n")
+    }
+    out.push("]")
+    out
+}
+
+priv fn rust_events(events: Vec<Event>) -> str {
+    let out = "&[\n"
+    for event in events {
+        out.push("Event { name: ${event.name.fmt_quoted()}, fields: ${event.fields.fmt_quoted()}, doc: ${event.doc.fmt_quoted()} },\n")
+    }
+    out.push("]")
+    out
+}
+
+priv fn rust_catalog() -> str {
+    let out = """
+        // $HEADER
+
+        pub const VERSION: i64 = $VERSION;
+        #[rustfmt::skip]
+        pub const TONES: &[&str] = ${rust_list(TONES)};
+        #[rustfmt::skip]
+        pub const GAPS: &[&str] = ${rust_list(GAPS)};
+        #[rustfmt::skip]
+        pub const KIND_NAMES: &[&str] = ${rust_list(kind_names())};
+        pub const KEY_FIELDS: &str = ${KEY_FIELDS.fmt_quoted()};
+        pub const DROP_FIELDS: &str = ${DROP_FIELDS.fmt_quoted()};
+        #[rustfmt::skip]
+        pub const COMMON: &[Prop] = ${rust_props(COMMON)};
+        #[rustfmt::skip]
+        pub const KINDS: &[Kind] = &[
+
+        """
+    for kind in KINDS {
+        out.push("Kind { name: ${kind.name.fmt_quoted()}, summary: ${kind.summary.fmt_quoted()}, children: ${kind.children}, plain: ${kind.plain.fmt_quoted()}, rune: ${kind.rune}, props: ${rust_props(kind.props)}, events: ${rust_events(kind.events)} },\n")
+    }
+    out.push("];\n")
+    out
+}

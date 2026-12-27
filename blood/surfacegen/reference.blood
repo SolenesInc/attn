@@ -1,0 +1,51 @@
+namespace surfacegen
+
+priv fn code_list(names: Vec<str>) -> str {
+    std.text.join(["`$name`" for name in names], ", ")
+}
+
+priv fn reference_prop(prop: Prop) -> str {
+    let required = if prop.required { ", required" } else { "" }
+    let choices = if prop.type is .Choice(options) && prop.name != "tone" { ": one of ${code_list(options)}" } else { "" }
+    "- `${prop.name}`$required: ${prop.doc}$choices.\n"
+}
+
+priv fn reference_event(event: Event) -> str {
+    let fields = if event.fields.is_empty() { "" } else { " It hears ${event.fields}." }
+    "- event `${event.name}`: ${event.doc}.$fields\n"
+}
+
+priv fn reference() -> str {
+    let out = """
+        <!-- $HEADER -->
+
+        # Surface kinds
+
+        A node names its kind in `k` and its props in `p`. Every kind also takes these common props:
+
+
+        """
+    for prop in COMMON {
+        out.push(reference_prop(prop))
+    }
+    out.push("""
+
+        A drop's action hears $DROP_FIELDS. A key's action hears $KEY_FIELDS.
+
+        Bind node events in `actions`, such as `"actions": {"submit": "add"}`. attn sends the action with the node's `id` and the event's fields, marks the node busy until the call answers, and reverts the change showing `reason` on `refused` or `unknown`.
+
+        Tones: ${code_list(TONES)}.
+
+        """)
+    for kind in KINDS {
+        let children = if kind.children { " It holds children." } else { "" }
+        out.push("\n## ${kind.name}\n\n${kind.summary}$children\n\n")
+        for prop in kind.props {
+            out.push(reference_prop(prop))
+        }
+        for event in kind.events {
+            out.push(reference_event(event))
+        }
+    }
+    out
+}

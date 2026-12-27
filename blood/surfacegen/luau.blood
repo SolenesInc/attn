@@ -1,0 +1,35 @@
+namespace surfacegen
+
+priv fn luau_type(type: Prop.Type) -> str {
+    match type {
+        .Text | .Date | .Action => "string",
+        .Flag => "boolean",
+        .Choice(options) => "(${join_quoted(options, " | ")})",
+        .Keys => "{ [string]: string }",
+        .TextList => "{ string }",
+        .Rows => "{ { string } }",
+    }
+}
+
+priv fn luau_kind(kind: Kind) -> str {
+    let props = ["${prop.name}: ${luau_type(prop.type)}${optional_mark(prop)}" for prop in kind.props]
+    for event in kind.events {
+        props.push("on${pascal(event.name)}: ((event: { [string]: any }) -> ())?")
+    }
+    let children = if kind.children { ", children: { any }?" } else { "" }
+    "\t-- ${kind.summary}\n\t${kind.name}: (props: { ${std.text.join(props, ", ")} }$children) -> any,\n"
+}
+
+priv fn luau_types() -> str {
+    let kinds = [luau_kind(kind) for kind in KINDS if !kind.rune]
+    """
+    -- $HEADER
+    -- The kinds a module screen draws as ui.<kind> beside Rune's own, as a surface names them in k.
+
+    export type Kinds = {
+    ${std.text.join(kinds, "")}\t-- The surface a module keeps under the data name from, such as "board".
+    \tsurface: (props: { from: string }) -> any,
+    }
+
+    """
+}

@@ -2,6 +2,7 @@
 set -euo pipefail
 
 if [ -n "${BLOOD:-}" ]; then exec "$BLOOD" "$@"; fi
+export BLOOD_TOOLCHAIN_AUTO=1
 blood="$(command -v blood || true)"
 [ -n "$blood" ] || blood="$HOME/.blood/bin/blood"
 if [ ! -x "$blood" ]; then
@@ -9,8 +10,7 @@ if [ ! -x "$blood" ]; then
   cat >&2 <<MESSAGE
 attn's tools under blood/ need Blood $pin, and this machine has no blood on PATH or in ~/.blood/bin.
 Install it, with Clang 16 or later:
-  curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh -o /tmp/install-blood.sh && sh /tmp/install-blood.sh
-Then, if that installed another version: ~/.blood/bin/blood toolchain install $pin
+  curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh -o /tmp/install-blood.sh && sh /tmp/install-blood.sh --version $pin
 MESSAGE
   exit 127
 fi

@@ -35,6 +35,9 @@ every_group:
   - 'LICENSE'
   - 'CHANGELOG.md'
 cli:
+  - 'blood/**'
+  - 'workspace.blood'
+  - 'package.lock'
   - 'app/**'
   - 'native/**'
   - 'mobile/**'
@@ -60,6 +63,9 @@ generated:
   - 'lint/**'
   - '.oxlintrc.json'
 daemon:
+  - 'blood/**'
+  - 'workspace.blood'
+  - 'package.lock'
   - 'native/**'
   - '!native/crates/attn-app/prompts/**'
   - '!native/crates/attn-ui/src/icon.rs'
@@ -68,6 +74,9 @@ daemon:
   - 'lint/**'
   - '.oxlintrc.json'
 rust:
+  - 'blood/**'
+  - 'workspace.blood'
+  - 'package.lock'
   - 'native/**'
   - '!native/crates/attn-app/prompts/**'
   - '!native/crates/attn-ui/src/icon.rs'
@@ -76,6 +85,9 @@ rust:
   - 'lint/**'
   - '.oxlintrc.json'
 rust_macos:
+  - 'blood/**'
+  - 'workspace.blood'
+  - 'package.lock'
   - 'native/**'
   - '!native/crates/attn-app/prompts/**'
   - '!native/crates/attn-ui/src/icon.rs'
@@ -84,11 +96,17 @@ rust_macos:
   - 'lint/**'
   - '.oxlintrc.json'
 js_tools:
+  - 'blood/**'
+  - 'workspace.blood'
+  - 'package.lock'
   - 'native/**'
   - '!native/browser-runtime/**'
   - '!native/crates/attn-app/src/browser/runtime.js'
   - 'mobile/**'
 mobile:
+  - 'blood/**'
+  - 'workspace.blood'
+  - 'package.lock'
   - 'app/**'
   - 'native/**'
   - 'cmd/**'
@@ -103,6 +121,9 @@ mobile:
   - 'docs/**'
   - '.oxlintrc.json'
 script_tests:
+  - 'blood/**'
+  - 'workspace.blood'
+  - 'package.lock'
   - 'app/**'
   - '!app/scripts/real-app-harness/**'
   - 'cmd/**'
@@ -116,6 +137,9 @@ script_tests:
   - 'lint/**'
   - '.oxlintrc.json'
 native:
+  - 'blood/**'
+  - 'workspace.blood'
+  - 'package.lock'
   - 'app/**'
   - 'cli/**'
   - '!cli/protocol/**'
@@ -136,8 +160,14 @@ native:
   - 'lint/**'
   - '.oxlintrc.json'
 app_acceptance:
+  - 'blood/**'
+  - 'workspace.blood'
+  - 'package.lock'
   - 'mobile/**'
 release_preflight:
+  - 'blood/**'
+  - 'workspace.blood'
+  - 'package.lock'
   - 'native/**'
   - 'mobile/**'
   - 'sdk/**'
@@ -178,6 +208,9 @@ release_preflight:
   - '!scripts/check-attnd-carries-sync.sh'
   - '!scripts/check-binary-glibc.sh'
 native_macos:
+  - 'blood/**'
+  - 'workspace.blood'
+  - 'package.lock'
   - 'app/**'
   - 'cli/**'
   - 'cmd/**'
@@ -225,6 +258,9 @@ native_macos:
   - 'lint/**'
   - '.oxlintrc.json'
 pty_upgrade_macos:
+  - 'blood/**'
+  - 'workspace.blood'
+  - 'package.lock'
   - 'app/**'
   - 'cli/**'
   - 'cmd/**'
@@ -242,6 +278,9 @@ pty_upgrade_macos:
   - 'lint/**'
   - '.oxlintrc.json'
 native_release:
+  - 'blood/**'
+  - 'workspace.blood'
+  - 'package.lock'
   - 'mobile/**'
   - 'sdk/**'
   - 'test/**'
