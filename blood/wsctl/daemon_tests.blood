@@ -1,0 +1,18 @@
+namespace wsctl
+
+test "a daemon without an explicit url is never the production one" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(std.sys.EnvMap.empty()) } {
+        for instance in ["", "default", "DEFAULT", "dev", "mdclick1"] {
+            assert !daemon_url("", instance)?.contains(":9849/")
+        }
+        assert daemon_url("ws://localhost:9849/ws", "dev")? == "ws://localhost:9849/ws"
+    }
+}
+
+test "an instance name that no instance can have is refused, not dialed" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(std.sys.EnvMap.empty()) } {
+        for instance in ["-dev", "my instance", "a-name-of-seventeen"] {
+            assert (try daemon_url("", instance)).is_err()
+        }
+    }
+}

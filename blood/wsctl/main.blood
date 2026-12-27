@@ -1,0 +1,74 @@
+namespace wsctl
+
+@derive(Copy)
+priv enum wsctl.Outcome { Done, UnknownCommand }
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let daemon = Daemon.from_env() catch {
+        Failure { why } => {
+            std.sys.Stdio.eprintln("error: $why")
+            return 1
+        },
+    }
+    let args = std.os.args()
+    if args.is_empty() {
+        print_usage(daemon)
+        return 2
+    }
+    std.sys.Stdio.eprintln("[wsctl → ${daemon.url}]")
+    let outcome = run(daemon, args[0], args[1..]) catch {
+        Failure { why } => {
+            std.sys.Stdio.eprintln("error: $why")
+            return 1
+        },
+        FlagError.HelpAsked { listing } => {
+            print_error(listing)
+            return 0
+        },
+        FlagError.Invalid { why, listing } => {
+            print_error("$why\n$listing")
+            return 2
+        },
+    }
+    match outcome {
+        .Done => 0,
+        .UnknownCommand => {
+            std.sys.Stdio.eprintln("unknown command: ${args[0]}\n")
+            print_usage(daemon)
+            2
+        },
+    }
+}
+
+priv fn run(daemon: Daemon, name: str, args: [str]) -> Outcome needs { std.sys.Host } fails { Failure, FlagError } {
+    match name {
+        "add-session" => add_session(daemon, args)?,
+        "rm-session" => rm_session(daemon, args)?,
+        "kill-session" => kill_session(daemon, args)?,
+        "screen" => screen(daemon, args)?,
+        "input" => input(daemon, args)?,
+        "attach" => attach(daemon, args)?,
+        "list" => list(daemon)?,
+        "refresh-prs" => refresh_prs(daemon, args)?,
+        "seed-continuation" => seed_continuation(daemon, args)?,
+        "seed-resume" => seed_resume(daemon, args)?,
+        "request" => request(daemon, args)?,
+        "send" => send_command(daemon, args)?,
+        "presence" => presence(daemon)?,
+        "chat" => chat(daemon, args)?,
+        "outposts" => outposts(daemon, args)?,
+        "chat-rows" => chat_rows(daemon, args)?,
+        "live-doc" => live_doc(daemon, args)?,
+        "-h" | "--help" | "help" => print_usage(daemon),
+        _ => return .UnknownCommand,
+    }
+    .Done
+}
+
+priv fn print_error(text: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_err_bytes(text) ?? ()
+}
+
+priv fn print_usage(daemon: Daemon) needs { std.sys.Stdio } {
+    print_error(usage_text(daemon.url))
+}

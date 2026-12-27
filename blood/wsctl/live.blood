@@ -1,0 +1,65 @@
+namespace wsctl
+
+pub fn wsctl.live_doc(daemon: Daemon, args: [str]) needs { Wire } fails { Failure, FlagError } {
+    let flags = Flags.parse("live-doc", args, [text_flag("path", "the document's path in the Notebook (required)")])?
+    let path = required(flags, "path")?
+    let conn = Connection.open(daemon, OpenOptions { catches_signals: true })?
+    defer conn.close()
+    let open = command("live_doc_open")
+    push_text(mut open, "path", path)
+    push_text(mut open, "request_id", new_id("live-doc"))
+    conn.send(open.finish())?
+    let snapshot: Option<std.json.Value> = .None
+    loop {
+        match conn.next(NEVER)? {
+            .Interrupted => return,
+            .Line(line) => if snapshot is .Some(opened) { send_as_client(mut conn, opened, line) },
+            .Text(text) => {
+                let event = std.json.Value.parse(text) ?? continue
+                let name = text_of(event, "event")
+                if !name.starts_with("live_doc_") { continue }
+                say(text)
+                if name == "live_doc_snapshot" && snapshot is .None && !text_of(event, "doc").is_empty() {
+                    snapshot = .Some(event)
+                    conn.take_stdin()?
+                }
+            },
+            _ => (),
+        }
+    }
+}
+
+priv fn send_as_client(mut conn: Connection, snapshot: std.json.Value, line: str) needs { Wire } {
+    let quoted = std.text.fmt_quoted(line)
+    let fields = fields_of(line) catch {
+        Failure { why } => {
+            std.sys.Stdio.eprintln("command $quoted: $why")
+            return
+        },
+    }
+    for key in ["doc", "client"] {
+        if !fields.keys.view_of().any({ known => known == key }) { push_text(mut fields, key, text_of(snapshot, key)) }
+    }
+    conn.send(fields.finish()) catch { Failure { why } => std.sys.Stdio.eprintln("send $quoted: $why") }
+}
+
+pub fn wsctl.presence(daemon: Daemon) needs { Wire } fails { Failure } {
+    let conn = Connection.open(daemon, OpenOptions {})?
+    defer conn.close()
+    conn.take_stdin()?
+    loop {
+        match conn.next(NEVER)? {
+            .InputEnded => return,
+            .Line(line) => {
+                let line = line.trim()
+                if line.is_empty() { continue }
+                let report = fields_of(line) catch { Failure { why } => fail failure("report ${std.text.fmt_quoted(line)}: $why") }
+                push_text(mut report, "cmd", "set_client_presence")
+                let sent = report.finish()
+                conn.send(sent)?
+                say("${std.time.format_rfc3339(std.sys.Clock.wall())} sent ${go_json(sent)}")
+            },
+            _ => (),
+        }
+    }
+}

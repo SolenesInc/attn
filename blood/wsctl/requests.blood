@@ -1,0 +1,69 @@
+namespace wsctl
+
+priv const SEED_READ_TIMEOUT_NS: u64 = 10_000_000_000
+priv const SEED_RESUME_TIMEOUT_NS: u64 = 30_000_000_000
+priv const REFRESH_TIMEOUT_NS: u64 = 60_000_000_000
+priv const REQUEST_TIMEOUT_NS: i64 = 30_000_000_000
+priv const HELLO_ALLOWANCE_NS: u64 = 3_000_000_000
+
+pub fn wsctl.seed_continuation(daemon: Daemon, args: [str]) needs { Wire } fails { Failure, FlagError } {
+    let seed = seed_of("seed-continuation", args)?
+    let read = ask_about_seed(daemon, "seed_document_get", new_id("seed-doc"), seed, SEED_READ_TIMEOUT_NS)?
+    if !is_true(read, "success") { fail failure("read $seed: ${text_of(read, "error")}") }
+    say(go_json_pretty(picked(member(member(read, "document"), "seed"), ["tender", "continuation"])))
+}
+
+pub fn wsctl.seed_resume(daemon: Daemon, args: [str]) needs { Wire } fails { Failure, FlagError } {
+    let seed = seed_of("seed-resume", args)?
+    let resumed = ask_about_seed(daemon, "seed_resume", new_id("seed-resume"), seed, SEED_RESUME_TIMEOUT_NS)?
+    say(go_json_pretty(resumed))
+    if !is_true(resumed, "success") { fail failure("resume failed") }
+}
+
+pub fn wsctl.refresh_prs(daemon: Daemon, args: [str]) needs { Wire } fails { Failure } {
+    if !args.is_empty() { fail failure("refresh-prs takes no arguments") }
+    let refreshed = ask_alone(daemon, command("refresh_prs").finish(), Reply { event: "refresh_prs_result" }, REFRESH_TIMEOUT_NS)?
+    if !is_true(refreshed, "success") { fail failure("refresh PRs failed: ${text_of(refreshed, "error")}") }
+    say("PR refresh completed")
+}
+
+pub fn wsctl.request(daemon: Daemon, args: [str]) needs { Wire } fails { Failure, FlagError } {
+    let flags = Flags.parse("request", args, [
+        text_flag("json", "the command as JSON, with a request_id (required)"),
+        text_flag("event", "the reply event to wait for (required)"),
+        span_flag("timeout", "how long to wait for the reply", REQUEST_TIMEOUT_NS),
+    ])?
+    let payload = payload_of(flags)?
+    let id = text_of(payload, "request_id")
+    let event = flags.text("event")
+    if id.is_empty() || event.is_empty() { fail failure("--json needs a request_id, and --event is required") }
+    let timeout = std.num.max(flags.span_ns("timeout"), 0).to_u64()
+    say(go_json_pretty(ask_alone(daemon, payload, Reply { event, key: "request_id", id }, timeout)?))
+}
+
+pub fn wsctl.send_command(daemon: Daemon, args: [str]) needs { Wire } fails { Failure, FlagError } {
+    let flags = Flags.parse("send", args, [text_flag("json", "the command as JSON (required)")])?
+    send_alone(daemon, payload_of(flags)?)?
+}
+
+priv fn payload_of(flags: Flags) -> std.json.Value fails { Failure } {
+    let fields = fields_of(flags.text("json")) catch { Failure { why } => fail failure("--json: $why") }
+    fields.finish()
+}
+
+priv fn seed_of(name: str, args: [str]) -> str fails { Failure, FlagError } {
+    required(Flags.parse(name, args, [text_flag("seed", "seed id (required)")])?, "seed")?
+}
+
+priv fn ask_about_seed(daemon: Daemon, name: str, request_id: str, seed: str, timeout_ns: u64) -> std.json.Value needs { Wire } fails { Failure } {
+    let about = command(name)
+    push_text(mut about, "seed_id", seed)
+    push_text(mut about, "request_id", request_id)
+    ask_alone(daemon, about.finish(), Reply { event: "${name}_result", key: "request_id", id: request_id.clone() }, timeout_ns)?
+}
+
+priv fn ask_alone(daemon: Daemon, message: std.json.Value, reply: Reply, timeout_ns: u64) -> std.json.Value needs { Wire } fails { Failure } {
+    let conn = Connection.open(daemon, OpenOptions { deadline: deadline_in(timeout_ns + HELLO_ALLOWANCE_NS) })?
+    defer conn.close()
+    conn.ask(message, reply, timeout_ns)?
+}

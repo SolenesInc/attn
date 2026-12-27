@@ -5,7 +5,7 @@ name=${1:?usage: clean.sh <name>}
 env_file=/tmp/drive-attn-$name.env
 
 . "$env_file"
-outposts=$(./attn daemon ensure > /dev/null && go run ./scripts/wsctl outposts | jq -r '.outposts[].destination | select(. != "")') || {
+outposts=$(./attn daemon ensure > /dev/null && ./scripts/blood run wsctl.main -- outposts | jq -r '.outposts[].destination | select(. != "")') || {
   outposts=
   echo "drive-attn: could not read $name's outposts from its daemon; on each outpost, run \`ATTN_INSTANCE=$name ~/.local/share/attn-outpost-instances/$name/attn instance clean $name\` and remove that folder" >&2
 }

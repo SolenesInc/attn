@@ -1,0 +1,28 @@
+namespace wsctl
+
+priv const FINAL_EMPTY_BLOCK: [u8; 5] = b"\x01\x00\x00\xff\xff"
+
+pub struct wsctl.Inflater {
+    priv window: Vec<u8> = [],
+}
+
+pub fn Inflater.inflate(mut inflater: Inflater, deflated: [u8], fresh: bool) -> Vec<u8> fails { std.compress.deflate.Error } {
+    if fresh { inflater.window.clear() }
+    let known = inflater.window.len()
+    let stream = std.bytes.Bytes.with_capacity(known + deflated.len() + 16)
+    push_stored_block(mut stream, inflater.window)
+    stream.push_bytes(deflated)
+    stream.push_bytes(FINAL_EMPTY_BLOCK)
+    let inflated = std.compress.deflate.inflate_raw(stream, std.u64.MAX)?
+    let window_at = if inflated.len() > std.compress.deflate.WINDOW { inflated.len() - std.compress.deflate.WINDOW } else { 0 }
+    inflater.window = inflated[window_at..].to_vec()
+    inflated[known..].to_vec()
+}
+
+priv fn push_stored_block(mut stream: std.bytes.Bytes, content: [u8]) requires content.len() <= std.compress.deflate.WINDOW {
+    let len = content.len().to_u16()
+    stream.push_byte(0x00)
+    stream.push_u16_le(len)
+    stream.push_u16_le(len ^ 0xffff)
+    stream.push_bytes(content)
+}

@@ -27,7 +27,7 @@ export ATTN_AGY_CHAT_EXECUTABLE='$tool_home/absent/agy' ATTN_OPENCODE_CHAT_EXECU
 $pty_host_export
 export ATTN_MOCK_GH_URL=http://127.0.0.1:$mock_github_port ATTN_MOCK_GH_TOKEN=test-token ATTN_MOCK_GH_HOST=mock.github.local
 DRIVE_ENV=$env_file
-wsctl() { go run ./scripts/wsctl "\$@"; }
+wsctl() { ./scripts/blood run wsctl.main -- "\$@"; }
 bridge() { pnpm --silent --dir app run real-app:bridge-cli -- "\$@"; }
 [ "\$ATTN_INSTANCE" = $name ] || { echo "drive-attn: $env_file does not select instance $name" >&2; return 1; }
 EOF

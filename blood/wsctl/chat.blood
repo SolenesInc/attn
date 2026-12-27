@@ -1,0 +1,185 @@
+namespace wsctl
+
+priv const CHAT_TIMEOUT_NS: i64 = 60_000_000_000
+priv const MAX_ROWS_MESSAGE_BYTES: u64 = 67_108_864
+
+pub fn wsctl.chat(daemon: Daemon, args: [str]) needs { Wire } fails { Failure, FlagError } {
+    let flags = Flags.parse("chat", args, [
+        text_flag("session", "the session whose chat to watch (required)"),
+        text_flag("courier", "the courier id, kept across runs to resume (default: a new one)"),
+        number_flag("resume", "resume the courier from the last message applied, this n"),
+        number_flag("count", "end after this many chat messages", 1),
+        number_flag("quiet-from", "stop acknowledging from this n on"),
+        span_flag("quiet-for", "after a quiet message, acknowledge the newest once this long has passed"),
+        span_flag("timeout", "end after this long", CHAT_TIMEOUT_NS),
+    ])?
+    let session = required(flags, "session")?
+    let given = flags.text("courier")
+    let courier = if given.is_empty() { new_id("wsctl-courier") } else { given }
+    let count = flags.number("count")
+    let quiet_from = flags.number("quiet-from")
+    let quiet_for = flags.span_ns("quiet-for")
+    let ends_at = deadline_in(std.num.max(flags.span_ns("timeout"), 0).to_u64())
+    let conn = Connection.open(daemon, OpenOptions { deadline: ends_at })?
+    defer conn.close()
+    let watch = command("chat_watch")
+    push_text(mut watch, "courier", courier)
+    push_text(mut watch, "session_id", session)
+    push_positive(mut watch, "resume", flags.number("resume"))
+    conn.send(watch.finish())?
+    say("courier $courier")
+
+    let inflater = Inflater {}
+    let began = std.sys.Clock.now()
+    let quiet_ends = NEVER
+    let newest: i64 = 0
+    let seen: i64 = 0
+    while seen < count {
+        if std.sys.Clock.now() >= quiet_ends {
+            say("${since(began)} ack $newest after ${span_text(quiet_for)} quiet")
+            conn.send(acknowledgement(courier, newest))?
+            quiet_ends = NEVER
+        }
+        match conn.next(std.num.min(ends_at, quiet_ends))? {
+            .TimedOut => if std.sys.Clock.now() >= ends_at {
+                say("${since(began)} timed out after $seen messages; last n=$newest")
+                return
+            },
+            .Binary(bytes) => {
+                let .Some(frame) = courier_frame(bytes) else { continue }
+                if frame.courier != courier { continue }
+                let n = frame.n.to_i64()
+                if !frame.fresh && n != newest + 1 {
+                    say("${since(began)} n=$n skipped after n=$newest")
+                    continue
+                }
+                let load = inflater.inflate(frame.load, frame.fresh) catch { e => fail failure("inflate n=$n: $e") }
+                seen += 1
+                newest = n
+                say("${since(began)} n=$n fresh=${frame.fresh} wire=${bytes.len()} load=${load.len()} ${timeline_summary(load)}")
+                if quiet_from == 0 || n < quiet_from {
+                    conn.send(acknowledgement(courier, n))?
+                } else if quiet_ends == NEVER && quiet_for > 0 {
+                    quiet_ends = deadline_in(quiet_for.to_u64())
+                }
+            },
+            .Text(text) => {
+                let event = std.json.Value.parse(text) ?? continue
+                if text_of(event, "event") == "courier_ended" && text_of(event, "courier") == courier {
+                    say("${since(began)} ended: ${text_of(event, "reason")}")
+                    return
+                }
+            },
+            _ => (),
+        }
+    }
+    say("last n=$newest")
+}
+
+pub fn wsctl.chat_rows(daemon: Daemon, args: [str]) needs { Wire, std.sys.Fs } fails { Failure, FlagError } {
+    let flags = Flags.parse("chat-rows", args, [
+        text_flag("session", "the session whose chat rows to read (required)"),
+        number_flag("from", "the first entry of a range"),
+        number_flag("to", "the last entry, or where a page ends"),
+        number_flag("limit", "how many rows a page reads back"),
+        text_flag("work", "the work row whose calls to read"),
+        text_flag("out", "write the inflated page to this file"),
+        span_flag("timeout", "end after this long", CHAT_TIMEOUT_NS),
+    ])?
+    let session = required(flags, "session")?
+    let ends_at = deadline_in(std.num.max(flags.span_ns("timeout"), 0).to_u64())
+    let conn = Connection.open(daemon, OpenOptions { deadline: ends_at, max_message_bytes: MAX_ROWS_MESSAGE_BYTES })?
+    defer conn.close()
+    let request_id = new_id("wsctl-rows")
+    let read = command("chat_rows")
+    push_text(mut read, "session_id", session)
+    push_text(mut read, "request_id", request_id)
+    for key in ["from", "to", "limit"] { push_positive(mut read, key, flags.number(key)) }
+    let work = flags.text("work")
+    if !work.is_empty() { push_text(mut read, "work", work) }
+    let began = std.sys.Clock.now()
+    conn.send(read.finish())?
+    loop {
+        match conn.next(ends_at)? {
+            .TimedOut => fail failure("timed out waiting for the rows"),
+            .Text(text) => {
+                let event = std.json.Value.parse(text) ?? continue
+                if text_of(event, "event") == "chat_rows_result" && text_of(event, "request_id") == request_id {
+                    fail failure("chat_rows failed: ${text_of(event, "error")}")
+                }
+            },
+            .Binary(bytes) => {
+                let .Some(frame) = chat_rows_frame(bytes) else { continue }
+                if frame.request_id != request_id { continue }
+                let took = seconds_since(began)
+                let page = std.compress.deflate.inflate_raw(frame.page, std.u64.MAX) catch { e => fail failure("inflate the page: $e") }
+                say("${took}s wire=${bytes.len()} page=${page.len()} ${page_summary(page)}")
+                let out = flags.text("out")
+                if !out.is_empty() { write_file(out, page) catch { e => fail failure("$e") } }
+                return
+            },
+            _ => (),
+        }
+    }
+}
+
+priv fn acknowledgement(courier: str, applied: i64) -> std.json.Value {
+    let ack = command("courier_ack")
+    push_text(mut ack, "courier", courier)
+    ack.push("applied", .from_i64(applied))
+    ack.finish()
+}
+
+priv fn push_positive(mut fields: std.json.ObjectBuilder, key: str, n: i64) {
+    if n > 0 { fields.push(key, .from_i64(n)) }
+}
+
+priv fn seconds_since(began: u64) -> str needs { std.sys.Clock } {
+    std.text.fmt_f64_fixed((std.sys.Clock.now() - began).to_f64() / SECOND_NS.to_f64(), 3)
+}
+
+priv fn since(began: u64) -> str needs { std.sys.Clock } {
+    let out = ""
+    out.push_pad_start(seconds_since(began), 7, std.text.Char(' '))
+    out.push("s")
+    out
+}
+
+priv fn write_file(path: str, content: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .Truncate)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, content)?
+}
+
+priv fn page_summary(page: [u8]) -> str {
+    let parsed = std.json.Value.parse_bytes(page) ?? .Null
+    let before = if parsed.get_view("before") is .Some(.Number(n)) { n.text.clone() } else { "<nil>" }
+    "rows=${member(parsed, "rows").len()} before=$before"
+}
+
+priv fn timeline_summary(load: [u8]) -> str {
+    let .List(items) = std.json.Value.parse_bytes(load) ?? .Null else { return "unreadable load" }
+    let parts: Vec<str> = []
+    for i in 0..items.len() { parts.push(item_summary(items[i])) }
+    std.text.join(parts, "; ")
+}
+
+priv fn item_summary(item: std.json.Value) -> str {
+    let tag = text_of(item, "_tag")
+    match tag {
+        "timeline" => {
+            let timeline = member(item, "timeline")
+            "timeline rows=${member(timeline, "rows").len()} status=${text_of(member(timeline, "state"), "status")}"
+        },
+        "change" => "change ops=${std.text.join(op_kinds(member(item, "ops")), ",")}",
+        _ => tag,
+    }
+}
+
+priv fn op_kinds(ops: std.json.Value) -> Vec<str> {
+    let kinds: Vec<str> = []
+    for i in 0..ops.len() {
+        if ops.at_view(i) is .Some(op) && op.at_view(0) is .Some(.Str(kind)) { kinds.push(kind.clone()) }
+    }
+    kinds
+}

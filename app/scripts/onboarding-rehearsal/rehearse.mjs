@@ -174,7 +174,7 @@ function runner(env) {
   const run = (command, args) => execFileSync(command, args, { cwd: REPO, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   return {
     attn: (...args) => run(ATTN, args),
-    wsctl: (...args) => run('go', ['run', './scripts/wsctl', ...args]),
+    wsctl: (...args) => run('./scripts/blood', ['run', 'wsctl.main', '--', ...args]),
   };
 }
 

@@ -1,0 +1,251 @@
+namespace wsctl
+
+priv const SETTLE: std.time.Duration = std.time.Duration { ns: 150_000_000 }
+priv const SEND_TIMEOUT_NS: u64 = 3_000_000_000
+priv const SCREEN_TIMEOUT_NS: u64 = 5_000_000_000
+priv const SPAWN_TIMEOUT_NS: u64 = 30_000_000_000
+
+pub fn wsctl.add_session(daemon: Daemon, args: [str]) needs { Wire, std.sys.Fs } fails { Failure, FlagError } {
+    let flags = Flags.parse("add-session", args, [
+        text_flag("profile", "owning profile id (defaults to WSCTL_PROFILE, then the daemon's selected profile)", daemon.profile),
+        switch_flag("place", "place the session on the profile's current desktop beside its active pane"),
+        text_flag("ask", "the ask that holds the terminal, as an ask's Run places it"),
+        number_flag("ask-command", "the block of --ask to run, numbered from 1, as its Run sends it (the home places it, so --cwd is not sent)"),
+        text_flag("cwd", "session working directory (required)"),
+        text_flag("host", "outpost name or id to run the terminal on (defaults to the home's machine)"),
+        text_flag("agent", "agent: claude | codex | opencode | shell", "claude"),
+        text_flag("model", "model the agent launches on, as the harness's catalog names it"),
+        text_flag("effort", "effort the agent launches at"),
+        switch_flag("chat", "start the agent in a chat in place of a terminal"),
+        text_flag("label", "session label (defaults to dir basename)"),
+        text_flag("initial-prompt-file", "file containing the initial agent prompt"),
+        text_flag("typed", "text a shell holds at its first prompt, never run (agent shell only)"),
+        switch_flag("yolo", "launch with agent approval prompts bypassed"),
+        text_flag("id", "session id (defaults to a generated one)"),
+        number_flag("cols", "initial PTY cols", 80),
+        number_flag("rows", "initial PTY rows", 24),
+        switch_flag("watch-launch", "print the session's launch steps from each broadcast until spawn_result"),
+    ])?
+    let cwd = absolute_path(required(flags, "cwd")?)?
+    let id = given_or(flags, "id") { new_session_id() }
+    let spawn = spawn_command(flags, id, cwd)?
+    let owner = Daemon { profile: flags.text("profile"), ..daemon.clone() }
+    let conn = Connection.open(owner, OpenOptions { deadline: deadline_in(SPAWN_TIMEOUT_NS + SEND_TIMEOUT_NS) })?
+    defer conn.close()
+    let profile = if owner.profile.is_empty() { text_of(conn.initial, "selected_profile_id") } else { owner.profile }
+    push_text(mut spawn, "profile_id", profile)
+    let watches = flags.is_on("watch-launch")
+    let spawned = conn.ask_watching(spawn.finish(), Reply { event: "spawn_result", key: "id", id: id.clone() }, SPAWN_TIMEOUT_NS) { event =>
+        if watches { say_launch(event, id) }
+    }?
+    if !is_true(spawned, "success") { fail failure("daemon rejected spawn: ${text_of(spawned, "error")}") }
+    say("session spawned: id=$id profile=$profile agent=${flags.text("agent")} cwd=$cwd")
+}
+
+pub fn wsctl.rm_session(daemon: Daemon, args: [str]) needs { Wire } fails { Failure, FlagError } {
+    let flags = Flags.parse("rm-session", args, [text_flag("id", "session id (required)")])?
+    let id = required(flags, "id")?
+    let unregister = command("unregister")
+    push_text(mut unregister, "id", id)
+    send_alone(daemon, unregister.finish())?
+    say("session removed: id=$id")
+}
+
+pub fn wsctl.kill_session(daemon: Daemon, args: [str]) needs { Wire } fails { Failure, FlagError } {
+    let flags = Flags.parse("kill-session", args, [
+        text_flag("id", "session id (required)"),
+        switch_flag("reload", "mark the kill as the first half of an in-place reload"),
+    ])?
+    let id = required(flags, "id")?
+    let reload = flags.is_on("reload")
+    let kill = command("kill_session")
+    push_text(mut kill, "id", id)
+    if reload { kill.push("reload", .Bool(true)) }
+    send_alone(daemon, kill.finish())?
+    say("session killed: id=$id reload=$reload")
+}
+
+pub fn wsctl.screen(daemon: Daemon, args: [str]) needs { Wire } fails { Failure, FlagError } {
+    let flags = Flags.parse("screen", args, [text_flag("id", "session or terminal id (required)")])?
+    let id = required(flags, "id")?
+    let conn = Connection.open(daemon, OpenOptions { deadline: deadline_in(SCREEN_TIMEOUT_NS + SEND_TIMEOUT_NS) })?
+    defer conn.close()
+    let terminal = terminal_of(conn.initial, id)?
+    let get = command("get_screen_snapshot")
+    push_text(mut get, "id", terminal)
+    let snapshot = conn.ask(get.finish(), Reply { event: "get_screen_snapshot_result", key: "id", id: terminal }, SCREEN_TIMEOUT_NS)?
+    if !is_true(snapshot, "success") { fail failure("snapshot failed: ${text_of(snapshot, "error")}") }
+    let encoded = text_of(snapshot, "screen_snapshot")
+    if encoded.is_empty() { fail failure("snapshot contained no screen") }
+    let content = std.enc.base64_decode_vec(encoded, .Standard) catch {
+        std.Malformed { at } => fail failure("decode screen snapshot: illegal base64 data at input byte $at"),
+    }
+    std.sys.Stdio.write_out(content) catch { e => fail failure("$e") }
+}
+
+pub fn wsctl.input(daemon: Daemon, args: [str]) needs { Wire } fails { Failure, FlagError } {
+    let flags = Flags.parse("input", args, [
+        text_flag("id", "session or terminal id (required)"),
+        text_flag("text", "text to send"),
+        switch_flag("enter", "append carriage return"),
+    ])?
+    let id = required(flags, "id")?
+    let data = typed_data(flags)
+    if data.is_empty() { fail failure("--text or --enter is required") }
+    let conn = Connection.open(daemon, OpenOptions { deadline: deadline_in(SEND_TIMEOUT_NS) })?
+    defer conn.close()
+    conn.send(pty_input(terminal_of(conn.initial, id)?, data))?
+    std.sys.Clock.sleep(SETTLE)
+}
+
+pub fn wsctl.attach(daemon: Daemon, args: [str]) needs { Wire } fails { Failure, FlagError } {
+    let flags = Flags.parse("attach", args, [
+        text_flag("id", "session or terminal id (required)"),
+        number_flag("cols", "requested columns (required)"),
+        number_flag("rows", "requested rows (required)"),
+        text_flag("text", "text to type once attached"),
+        switch_flag("enter", "append carriage return"),
+    ])?
+    let id = flags.text("id")
+    let cols = flags.number("cols")
+    let rows = flags.number("rows")
+    if id.is_empty() || cols <= 0 || rows <= 0 { fail failure("--id, --cols and --rows are required") }
+    let conn = Connection.open(daemon, OpenOptions { catches_signals: true })?
+    defer conn.close()
+    let terminal = terminal_of(conn.initial, id)?
+    let attach = command("attach_session")
+    push_text(mut attach, "id", terminal)
+    conn.send(attach.finish())?
+    let resize = command("pty_resize")
+    push_text(mut resize, "id", terminal)
+    resize.push("cols", .from_i64(cols))
+    resize.push("rows", .from_i64(rows))
+    conn.send(resize.finish())?
+    let data = typed_data(flags)
+    if !data.is_empty() { conn.send(pty_input(terminal, data))? }
+    std.sys.Stdio.eprintln("attached to terminal $terminal at ${cols}x$rows; interrupt to detach")
+    while !(conn.next(NEVER)? is .Interrupted) {}
+}
+
+pub fn wsctl.list(daemon: Daemon) needs { Wire } fails { Failure } {
+    let conn = Connection.open(daemon, OpenOptions { deadline: deadline_in(SEND_TIMEOUT_NS) })?
+    defer conn.close()
+    say(go_json_pretty(picked(conn.initial, ["sessions", "terminal_bindings", "desktops"])))
+}
+
+pub fn wsctl.send_alone(daemon: Daemon, message: std.json.Value) needs { Wire } fails { Failure } {
+    let conn = Connection.open(daemon, OpenOptions { deadline: deadline_in(SEND_TIMEOUT_NS) })?
+    defer conn.close()
+    conn.send(message)?
+    std.sys.Clock.sleep(SETTLE)
+}
+
+pub fn wsctl.required(flags: Flags, name: str) -> str fails { Failure } {
+    let value = flags.text(name)
+    if value.is_empty() { fail failure("--$name is required") }
+    value
+}
+
+pub fn wsctl.terminal_of(initial: std.json.Value, id: str) -> str fails { Failure } {
+    let shown: Vec<str> = []
+    if initial.get_view("terminal_bindings") is .Some(.List(bindings)) {
+        for i in 0..bindings.len() {
+            let terminal = text_of(bindings[i], "terminal_id")
+            if terminal == id { return terminal }
+            if text_of(bindings[i], "session_id") == id { shown.push(terminal) }
+        }
+    }
+    match shown.len() {
+        0 => fail failure("$id is neither a session nor a terminal of this daemon; list shows terminal_bindings"),
+        1 => shown[0].clone(),
+        _ => fail failure("session $id shows in terminals ${std.text.join(shown, ", ")}; pass one of them as --id"),
+    }
+}
+
+priv fn spawn_command(flags: Flags, id: str, cwd: str) -> std.json.ObjectBuilder needs { std.sys.Fs } fails { Failure } {
+    let spawn = command("spawn_session")
+    push_text(mut spawn, "id", id)
+    push_text(mut spawn, "agent", flags.text("agent"))
+    spawn.push("cols", .from_i64(flags.number("cols")))
+    spawn.push("rows", .from_i64(flags.number("rows")))
+    if flags.is_on("chat") { push_text(mut spawn, "kind", "chat") }
+    if flags.is_on("yolo") { spawn.push("yolo_mode", .Bool(true)) }
+    for key in ["host", "label", "typed", "model", "effort"] {
+        let value = flags.text(key)
+        if !value.is_empty() { push_text(mut spawn, key, value) }
+    }
+    let ask_command = flags.number("ask-command")
+    push_text(mut spawn, "cwd", if ask_command > 0 { "" } else { cwd })
+    let ask = flags.text("ask")
+    if flags.is_on("place") || !ask.is_empty() || ask_command > 0 {
+        let placement = std.json.object()
+        if !ask.is_empty() || ask_command > 0 { push_text(mut placement, "ask_id", ask) }
+        if ask_command > 0 { placement.push("ask_command", .from_i64(ask_command)) }
+        spawn.push("placement", placement.finish())
+    }
+    let prompt_file = flags.text("initial-prompt-file")
+    if !prompt_file.is_empty() {
+        let prompt = std.sys.Fs.read(prompt_file) catch { e => fail failure("read initial prompt file: $e") }
+        push_text(mut spawn, "initial_prompt", std.text.from_utf8_lossy(prompt))
+    }
+    spawn
+}
+
+priv fn given_or(flags: Flags, name: str, otherwise: () -> str) -> str {
+    let value = flags.text(name)
+    if value.is_empty() { otherwise() } else { value }
+}
+
+priv fn new_session_id() -> str needs { std.sys.Random, std.sys.Clock } {
+    let id = std.Uuid.v4() catch { std.os.Errno { .. } => return new_id("sess") }
+    id.text()
+}
+
+priv fn typed_data(flags: Flags) -> str {
+    if flags.is_on("enter") { "${flags.text("text")}\r" } else { flags.text("text") }
+}
+
+priv fn pty_input(terminal: str, data: str) -> std.json.Value {
+    let typed = command("pty_input")
+    push_text(mut typed, "id", terminal)
+    push_text(mut typed, "data", data)
+    push_text(mut typed, "source", "wsctl")
+    typed.finish()
+}
+
+priv fn absolute_path(path: str) -> str needs { std.sys.Fs } fails { Failure } {
+    if path.starts_with("/") { return std.path.normalize(path) }
+    let here = std.sys.Fs.resolve(".") catch { e => fail failure("$e") }
+    std.path.normalize(std.path.join(here, path))
+}
+
+priv fn say_launch(event: std.json.Value, id: str) needs { std.sys.Stdio } {
+    let session = member(event, "session")
+    if text_of(session, "id") != id { return }
+    let head = "${text_of(event, "event")}: state=${shown(session, "state")}"
+    let launch = member(session, "launch")
+    if !launch.is_object() {
+        say("$head launch=none")
+        return
+    }
+    let parts: Vec<str> = []
+    if launch.get_view("steps") is .Some(.List(steps)) {
+        for i in 0..steps.len() { parts.push(launch_step(steps[i])) }
+    }
+    say("$head launch=[${std.text.join(parts, "; ")}]")
+}
+
+priv fn launch_step(step: std.json.Value) -> str {
+    let label = std.text.fmt_quoted(text_of(step, "label"))
+    let text = "${shown(step, "kind")} $label ${shown(step, "state")}"
+    if step.get_view("error") is .Some(.Str(why)) { text.push(" ($why)") }
+    text
+}
+
+priv fn shown(value: std.json.Value, key: str) -> str {
+    match value.get(key) ?? .Null {
+        .Null => "<nil>",
+        .Str(text) => text.clone(),
+        other => go_json(other),
+    }
+}

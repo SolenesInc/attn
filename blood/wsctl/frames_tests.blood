@@ -1,0 +1,17 @@
+namespace wsctl
+
+test "a courier frame carries its id, number, freshness and load" {
+    let bytes = b"\x03\x02ab\x00\x00\x01\x02\x01load"
+    let .Some(frame) = courier_frame(bytes) else { fail std.NotFound {} }
+    assert frame.courier == "ab"
+    assert frame.n == 258
+    assert frame.fresh
+    assert std.bytes.eq(frame.load, b"load")
+}
+
+test "frames cut short or of another kind are refused" {
+    let cases: Vec<Vec<u8>> = [b"", b"\x03", b"\x03\x00\x00\x00\x00\x01\x00", b"\x03\x02ab\x00\x00\x01", b"\x04\x02ab\x00\x00\x01\x02\x01"]
+    for bytes in cases {
+        assert courier_frame(bytes) is .None
+    }
+}

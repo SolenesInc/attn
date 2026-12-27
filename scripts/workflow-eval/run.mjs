@@ -232,7 +232,7 @@ const record = recordFile();
 fs.mkdirSync(path.dirname(record), { recursive: true });
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-eval-'));
 const snapshot = snapshotClaudeConfig(root);
-execFileSync('go', ['build', '-o', path.join(root, 'wsctl'), './scripts/wsctl'], { cwd: repository });
+execFileSync('./scripts/blood', ['build', 'wsctl.main', '-o', path.join(root, 'wsctl')], { cwd: repository });
 const results = [];
 try {
   for (const [label, ref] of [['base', options.base], ['candidate', options.candidate]].filter(([, ref]) => ref)) {

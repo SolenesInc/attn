@@ -1,0 +1,63 @@
+namespace wsctl
+
+pub fn wsctl.go_json(value: std.json.Value) -> str {
+    let writer = std.json.Writer.new()
+    write_sorted(mut writer, value)
+    escape_for_html(writer.finish())
+}
+
+pub fn wsctl.go_json_pretty(value: std.json.Value) -> str {
+    let compact = go_json(value)
+    std.json.format_pretty(compact) ?? compact
+}
+
+priv fn write_sorted(mut w: std.json.Writer, value: std.json.Value) {
+    match value {
+        .Null => w.null(),
+        .Bool(b) => w.bool(b),
+        .Number(number) => w.raw(go_number(number.text)) ?? w.null(),
+        .Str(text) => w.str(text),
+        .List(items) => {
+            w.begin_array()
+            for i in 0..items.len() { write_sorted(mut w, items[i]) }
+            w.end_array()
+        },
+        .Object { keys, values } => {
+            let order: Vec<u64> = [i for i in 0..keys.len()]
+            order.sort_by { a, b => if keys[a] == keys[b] { a.cmp(b) } else { keys[a].cmp(keys[b]) } }
+            w.begin_object()
+            for at in 0..order.len() {
+                let i = order[at]
+                if at + 1 < order.len() && keys[order[at + 1]] == keys[i] { continue }
+                w.key(keys[i])
+                write_sorted(mut w, values[i])
+            }
+            w.end_object()
+        },
+    }
+}
+
+priv fn escape_for_html(move text: str) -> str {
+    for (plain, escaped) in [("<", r"\u003c"), (">", r"\u003e"), ("&", r"\u0026"), ("\u{2028}", r"\u2028"), ("\u{2029}", r"\u2029")] {
+        if text.contains(plain) { text = text.replace(plain, escaped) }
+    }
+    text
+}
+
+priv fn go_number(text: str) -> str {
+    let x = std.num.parse_f64(text) ?? return text.clone()
+    let shortest = ""
+    shortest.push_f64_shortest_compact(std.f64.abs(x))
+    let sign = if text.starts_with("-") { "-" } else { "" }
+    let e = shortest.find("e") ?? return "$sign$shortest"
+    let mantissa = shortest[..e].clone()
+    let exponent = std.num.parse_i64(shortest[e + 1..]) ?? return text.clone()
+    if exponent >= 21 { return "$sign${mantissa}e+$exponent" }
+    if exponent < -6 { return "$sign${mantissa}e$exponent" }
+    let digits = mantissa.replace(".", "")
+    if exponent < 0 {
+        "${sign}0.${std.text.repeat("0", (-exponent - 1).to_u64())}$digits"
+    } else {
+        "$sign$digits${std.text.repeat("0", exponent.to_u64() + 1 - digits.len())}"
+    }
+}

@@ -1,0 +1,44 @@
+namespace wsctl
+
+pub fn wsctl.command(name: str) -> std.json.ObjectBuilder {
+    let fields = std.json.object()
+    push_text(mut fields, "cmd", name)
+    fields
+}
+
+pub fn wsctl.push_text(mut fields: std.json.ObjectBuilder, key: str, text: str) {
+    fields.push(key, .Str(text.clone()))
+}
+
+pub fn wsctl.text_of(value: std.json.Value, key: str) -> str {
+    if value.get_view(key) is .Some(.Str(text)) { text.clone() } else { "" }
+}
+
+pub fn wsctl.is_true(value: std.json.Value, key: str) -> bool {
+    value.get_view(key) is .Some(.Bool(true))
+}
+
+pub fn wsctl.member(value: std.json.Value, key: str) -> std.json.Value {
+    value.get(key) ?? .Null
+}
+
+pub fn wsctl.picked(value: std.json.Value, keys: [str]) -> std.json.Value {
+    let fields = std.json.object()
+    for key in keys { fields.push(key, member(value, key)) }
+    fields.finish()
+}
+
+pub fn wsctl.fields_of(text: str) -> std.json.ObjectBuilder fails { Failure } {
+    match std.json.Value.parse(text) catch { bad => fail failure(bad.format()) } {
+        .Object { keys, values } => std.json.ObjectBuilder { keys: keys.clone(), values: values.clone() },
+        _ => fail failure("expected a JSON object"),
+    }
+}
+
+pub fn wsctl.new_id(prefix: str) -> str needs { std.sys.Clock } {
+    "$prefix-${std.sys.Clock.wall().ns}"
+}
+
+pub fn wsctl.say(line: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out("$line\n") ?? ()
+}

@@ -1,0 +1,188 @@
+namespace wsctl
+
+pub const wsctl.NEVER: u64 = std.u64.MAX
+pub const wsctl.SECOND_NS: u64 = 1_000_000_000
+
+priv const BUFFERED_LOOK_NS: u64 = 1_000_000
+priv const CLOSE_TIMEOUT_MS: u64 = 5_000
+priv const TRACED_BYTES: u64 = 300
+
+pub bundle wsctl.Wire = {
+    std.sys.Net.Live, std.sys.Poll.Live, std.sys.Clock.Live, std.sys.Random.Live, std.sys.Dns.Live,
+    std.sys.TlsRoots.Live, std.sys.Signals.Live, std.sys.SystemStdio
+}
+
+@derive(Copy)
+pub struct wsctl.OpenOptions {
+    deadline: u64 = NEVER,
+    max_message_bytes: u64 = 16_777_216,
+    catches_signals: bool = false,
+}
+
+pub enum wsctl.Arrival {
+    Text(str),
+    Binary(Vec<u8>),
+    Line(str),
+    InputEnded,
+    Interrupted,
+    TimedOut,
+}
+
+pub struct wsctl.Reply {
+    event: str,
+    key: str = "",
+    id: str = "",
+}
+
+pub linear struct wsctl.Connection {
+    initial: std.json.Value,
+    priv wire: http.WsConn,
+    priv slot: std.sync.IoSlot,
+    priv socket: std.sync.WaitSource,
+    priv signals: Option<std.sys.SignalWatcher>,
+    priv interrupt: std.sync.WaitSource,
+    priv stdin: StdinLines,
+    priv deadline: u64,
+    priv traced: bool,
+}
+
+pub fn wsctl.deadline_in(ns: u64) -> u64 needs { std.sys.Clock } {
+    std.sys.Clock.now() + ns
+}
+
+pub fn Connection.open(daemon: Daemon, options: OpenOptions) -> Connection needs { Wire } fails { Failure } {
+    let (wire, descriptor) = dial(daemon.url, options) catch {
+        Failure { why } => fail failure("dial ${daemon.url}: $why"),
+    }
+    let conn = watching(move wire, descriptor, options, daemon.traced) catch { e => fail failure("$e") }
+    errdefer conn.close()
+    conn.greet(daemon)?
+    conn
+}
+
+pub fn Connection.close(move conn: Connection) needs { Wire } {
+    let Connection { wire, slot, signals, .. } = move conn
+    slot.close() ?? ()
+    wire.close(http.WsClose.normal(), CLOSE_TIMEOUT_MS)
+    close_signals(move signals)
+}
+
+pub fn Connection.send(mut conn: Connection, value: std.json.Value) needs { Wire } fails { Failure } {
+    conn.wire.send_text(go_json(value), conn.deadline) catch { e => fail failure("write: $e") }
+}
+
+pub fn Connection.take_stdin(mut conn: Connection) needs { Wire } fails { Failure } {
+    conn.stdin.watch(mut conn.slot) catch { e => fail failure("$e") }
+}
+
+pub fn Connection.next(mut conn: Connection, deadline: u64) -> Arrival needs { Wire } fails { Failure } {
+    conn.arrival(deadline) catch { Failure { why } => fail failure("read: $why") }
+}
+
+pub fn Connection.ask(mut conn: Connection, command: std.json.Value, reply: Reply, timeout_ns: u64) -> std.json.Value needs { Wire } fails { Failure } {
+    conn.ask_watching(command, reply, timeout_ns, { _ => () })?
+}
+
+pub fn Connection.ask_watching(
+    mut conn: Connection, command: std.json.Value, reply: Reply, timeout_ns: u64, watch: std.json.Value -> (),
+) -> std.json.Value needs { Wire } fails { Failure } {
+    conn.send(command)?
+    let deadline = deadline_in(timeout_ns)
+    loop {
+        match conn.next(deadline)? {
+            .Text(text) => {
+                let event = std.json.Value.parse(text) ?? continue
+                if conn.traced { std.sys.Stdio.eprintln("<- ${text[..text.floor_char_boundary(TRACED_BYTES)]}") }
+                watch(event)
+                if text_of(event, "event") == reply.event && text_of(event, reply.key) == reply.id { return event }
+            },
+            .TimedOut => fail failure("timed out waiting for ${reply.event}"),
+            _ => (),
+        }
+    }
+}
+
+priv fn watching(move wire: http.WsConn, descriptor: i32, options: OpenOptions, traced: bool) -> Connection needs { Wire } fails { std.sys.IoError } {
+    errdefer wire.close(http.WsClose.normal(), CLOSE_TIMEOUT_MS)
+    let slot = std.sync.IoSlot.new()
+    errdefer slot.close() ?? ()
+    let socket = watch_descriptor(mut slot, descriptor)?
+    let signals: Option<std.sys.SignalWatcher> = if options.catches_signals { .Some(std.sys.Signals.open([.Int, .Term])?) } else { .None }
+    errdefer close_signals(move signals)
+    let interrupt = if signals is .Some(watcher) && std.sys.Signals.poll_fd(watcher) is .Some(fd) {
+        slot.io(fd, std.sys.Interest.of(.Readable))?
+    } else {
+        std.sync.WaitSource.none()
+    }
+    Connection { initial: .Null, wire, slot, socket, signals, interrupt, stdin: StdinLines {}, deadline: options.deadline, traced }
+}
+
+priv fn close_signals(move signals: Option<std.sys.SignalWatcher>) needs { std.sys.Signals } {
+    if move signals is .Some(watcher) { watcher.close() ?? () }
+}
+
+priv fn Connection.greet(mut conn: Connection, daemon: Daemon) needs { Wire } fails { Failure } {
+    let hello = command("client_hello")
+    push_text(mut hello, "client_kind", "wsctl")
+    push_text(mut hello, "version", "wsctl")
+    hello.push("capabilities", .List(std.buf.new()))
+    push_text(mut hello, "client_token", daemon.token)
+    if !daemon.profile.is_empty() { push_text(mut hello, "profile_id", daemon.profile) }
+    conn.send(hello.finish())?
+    loop {
+        let arrival = conn.arrival(conn.deadline) catch { Failure { why } => fail failure("read initial_state: $why") }
+        match arrival {
+            .Text(text) => {
+                let event = std.json.Value.parse(text) catch { bad => fail failure("decode: ${bad.format()}") }
+                if text_of(event, "event") != "initial_state" { continue }
+                if !daemon.profile.is_empty() && text_of(event, "selected_profile_id") != daemon.profile {
+                    fail failure("the daemon has no profile with id ${std.text.fmt_quoted(daemon.profile)}")
+                }
+                conn.initial = event
+                return
+            },
+            .Interrupted => fail failure("read initial_state: interrupted"),
+            .TimedOut => fail failure("read initial_state: timed out"),
+            _ => (),
+        }
+    }
+}
+
+priv fn Connection.arrival(mut conn: Connection, deadline: u64) -> Arrival needs { Wire } fails { Failure } {
+    let ready: Vec<std.sync.WaitSource> = []
+    while std.sys.Clock.now() < deadline {
+        let _ = conn.slot.turn(mut ready) catch { e => fail failure("$e") }
+        if ready.contains(conn.interrupt) { return .Interrupted }
+        match conn.stdin.next(ready.contains(conn.stdin.source)) catch { e => fail failure("$e") } {
+            .Line(line) => return .Line(line),
+            .End => {
+                let _ = conn.slot.remove(conn.stdin.source) ?? false
+                return .InputEnded
+            },
+            .NotYet => (),
+        }
+        if conn.buffered_message()? is .Some(message) { return message }
+        let sources = [conn.interrupt, conn.stdin.source, conn.socket]
+        let _ = std.sync.wait_any(mut conn.slot, sources, .Some(deadline)) catch {
+            std.tasks.Cancelled {} => fail failure("cancelled"),
+            e => fail failure("$e"),
+        }
+    }
+    .TimedOut
+}
+
+priv fn Connection.buffered_message(mut conn: Connection) -> Option<Arrival> needs { Wire } fails { Failure } {
+    loop {
+        let event = conn.wire.next_event(deadline_in(BUFFERED_LOOK_NS)) catch {
+            http.WsConnError.Transport(http.FetchError.Timeout {}) => return .None,
+            e => fail failure("$e"),
+        }
+        match event {
+            .Some(.Message(.Text(text))) => return .Some(.Text(text)),
+            .Some(.Message(.Binary(bytes))) => return .Some(.Binary(bytes)),
+            .Some(.Closed(.Clean(.Status { code, reason }))) => fail failure("the daemon closed the connection: status $code $reason".trim()),
+            .Some(.Closed(_)) | .None => fail failure("the daemon closed the connection"),
+            .Some(_) => (),
+        }
+    }
+}

@@ -1,0 +1,49 @@
+namespace wsctl
+
+pub struct wsctl.StdinLines {
+    priv pending: std.bytes.Bytes = std.bytes.Bytes.new(),
+    priv source: std.sync.WaitSource = std.sync.WaitSource.none(),
+    priv state: StdinLines.State = .Unwatched,
+}
+
+@derive(Copy, std.Eq)
+priv enum StdinLines.State { Unwatched, Open, Ended }
+
+pub enum StdinLines.Next { Line(str), End, NotYet }
+
+pub fn StdinLines.watch(mut lines: StdinLines, mut slot: std.sync.IoSlot) needs { std.sys.Poll, std.sys.Stdio } fails { std.sys.IoError } {
+    lines.state = StdinLines.State.Open
+    lines.source = watch_descriptor(mut slot, 0) catch {
+        _ => {
+            while std.sys.Stdio.read_in(mut lines.pending)? > 0 {}
+            lines.state = StdinLines.State.Ended
+            std.sync.WaitSource.none()
+        },
+    }
+}
+
+pub fn StdinLines.next(mut lines: StdinLines, readable: bool) -> StdinLines.Next needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if lines.state is .Open && readable && std.sys.Stdio.read_in(mut lines.pending)? == 0 { lines.state = StdinLines.State.Ended }
+    let bytes = lines.pending.view_of()
+    let end = std.bytes.find_byte(bytes, 0, bytes.len(), '\n')
+    if end < bytes.len() || lines.state is .Ended && end > 0 {
+        let line = std.text.from_utf8_lossy(bytes[..end])
+        lines.pending.consume(std.num.min(end + 1, bytes.len()))
+        return .Line(line)
+    }
+    if lines.state is .Ended {
+        lines.state = StdinLines.State.Unwatched
+        return .End
+    }
+    .NotYet
+}
+
+pub fn wsctl.watch_descriptor(mut slot: std.sync.IoSlot, raw: i32) -> std.sync.WaitSource needs { std.sys.Poll } fails { std.sys.IoError } {
+    let fd = std.os.from_raw(raw)
+    let watched = try slot.io(fd.borrow(), std.sys.Interest.of(.Readable))
+    let _ = std.os.into_raw(move fd)
+    match watched {
+        .Ok(source) => source,
+        .Err(e) => fail e,
+    }
+}

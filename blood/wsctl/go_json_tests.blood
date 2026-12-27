@@ -1,0 +1,54 @@
+namespace wsctl
+
+priv fn rewritten(text: str) -> str {
+    go_json(std.json.Value.parse(text) ?? .Str("unreadable"))
+}
+
+test "objects are written with sorted keys and the last of a repeated key" {
+    let text = r#"{"b": 1, "a": {"d": [], "c": {}}, "b": [true, null, "x"]}"#
+    assert rewritten(text) == r#"{"a":{"c":{},"d":[]},"b":[true,null,"x"]}"#
+}
+
+test "text is escaped as encoding/json escapes it" {
+    let cases: Vec<(str, str)> = [
+        ("<b>&</b>", r"\u003cb\u003e\u0026\u003c/b\u003e"),
+        ("\u{2028}\u{2029}", r"\u2028\u2029"),
+        (r#""\/"#, r#"\"\\/"#),
+        ("\u{8}\u{c}\n\r\t\u{1}", r"\b\f\n\r\t\u0001"),
+        ("é☃", "é☃"),
+    ]
+    for (text, want) in cases {
+        assert go_json(.Str(text.clone())) == "\"$want\""
+    }
+}
+
+test "numbers are written as Go writes a float64" {
+    let cases: Vec<(str, str)> = [
+        ("0", "0"), ("-0", "-0"), ("3.0", "3"), ("1.50", "1.5"), ("-1", "-1"), ("100", "100"),
+        ("1e20", "100000000000000000000"), ("1e21", "1e+21"), ("-1e22", "-1e+22"),
+        ("12345678901234567890", "12345678901234567000"), ("9007199254740993", "9007199254740992"),
+        ("123456789012345678", "123456789012345680"), ("1.7976931348623157e308", "1.7976931348623157e+308"),
+        ("0.000001", "0.000001"), ("-0.0000015", "-0.0000015"), ("1e-7", "1e-7"), ("1.5e-10", "1.5e-10"),
+        ("0.00001", "0.00001"), ("5e-324", "5e-324"),
+    ]
+    for (text, want) in cases {
+        assert rewritten(text) == want
+    }
+}
+
+test "pretty output keeps empty containers on one line" {
+    let value = std.json.Value.parse(r#"{"b":[],"a":{},"c":[1,{"d":2}]}"#)?
+    let want = """
+        {
+          "a": {},
+          "b": [],
+          "c": [
+            1,
+            {
+              "d": 2
+            }
+          ]
+        }
+        """
+    assert go_json_pretty(value) == want.trim()
+}

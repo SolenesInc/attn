@@ -1,0 +1,69 @@
+namespace wsctl
+
+pub fn wsctl.dial(url: str, options: OpenOptions) -> (http.WsConn, i32) needs { Wire } fails { Failure } {
+    let target = http.ws_parse_url(url) catch { e => fail failure("$e") }
+    let limits = http.WsClientConfig { max_frame_bytes: options.max_message_bytes, max_message_bytes: options.max_message_bytes }
+    let nonce = random_nonce()?
+    let client = http.WsClient.connect("${target.host}:${target.port}", target.target, nonce, [], .None, limits) catch {
+        e => fail failure("$e"),
+    }
+    let trust: Option<tls.ClientConfig> = if target.scheme is .Https { .Some(trust_in(target.host)?) } else { .None }
+    let seed = random_seed()?
+    let fd = connect_any(target.host, target.port, options.deadline)?
+    let descriptor = fd.borrow().raw_fd()
+    let socket = match move trust {
+        .Some(config) => {
+            let handshake = tls.io.Handshake.client_manual(config, nonblocking(move fd)?, seed, std.sys.Clock.wall())
+            http.Socket.handshake(move handshake, options.deadline) catch {
+                std.sys.IoError { kind, path } => fail failure("$path: $kind"),
+                e => fail failure("$e"),
+            }
+        },
+        .None => http.Socket.from_fd(move fd) catch { e => fail failure("$e") },
+    }
+    let wire = http.WsConn.from_socket(move socket, client, options.deadline) catch { e => fail failure("$e") }
+    (wire, descriptor)
+}
+
+priv fn nonblocking(move fd: std.os.Fd) -> std.os.Fd needs { std.sys.Net } fails { Failure } {
+    errdefer std.sys.Net.close_quiet(move fd)
+    std.sys.Net.set_nonblocking(fd, true) catch { e => fail failure("$e") }
+    fd
+}
+
+priv fn random_seed() -> [u8; 32] needs { std.sys.Random } fails { Failure } {
+    tls.array32(std.sys.Random.bytes(32) catch { e => fail failure("$e") })
+}
+
+priv fn random_nonce() -> [u8; 16] needs { std.sys.Random } fails { Failure } {
+    let seed = random_seed()?
+    let nonce: [u8; 16] = [0; 16]
+    for i in 0..16 { nonce[i] = seed[i] }
+    nonce
+}
+
+priv fn trust_in(host: str) -> tls.ClientConfig needs { std.sys.TlsRoots } fails { Failure } {
+    tls.ClientConfig {
+        server_name: tls.ServerName.parse(host) ?? fail failure("not a server name: $host"),
+        roots: tls.TrustStore.system() catch { e => fail failure("$e") },
+    }
+}
+
+priv fn connect_any(host: str, port: u16, deadline: u64) -> std.os.Fd needs { std.sys.Net, std.sys.Dns, std.sys.Clock } fails { Failure } {
+    let refusal = "no address for $host"
+    let literals = std.sys.Dns.resolve(host.trim_matches("[]")) catch { e => fail failure("$e") }
+    for literal in literals {
+        let address = std.sys.SocketAddr.parse_ip(literal, port) ?? continue
+        match try std.sys.Net.connect(address, time_left(deadline)) {
+            .Ok(fd) => return fd,
+            .Err(e) => refusal = "$e",
+        }
+    }
+    fail failure(refusal)
+}
+
+priv fn time_left(deadline: u64) -> Option<std.os.Timespec> needs { std.sys.Clock } {
+    if deadline == NEVER { return .None }
+    let left = std.num.max(deadline, std.sys.Clock.now() + 1) - std.sys.Clock.now()
+    .Some(std.os.Timespec { sec: (left / SECOND_NS).to_i64(), nsec: (left % SECOND_NS).to_i64() })
+}

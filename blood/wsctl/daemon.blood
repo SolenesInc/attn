@@ -1,0 +1,74 @@
+namespace wsctl
+
+priv const DEV_URL: str = "ws://localhost:29849/ws"
+priv const DEV_PORT: u32 = 29849
+priv const DERIVED_PORT_BASE: u32 = 20000
+priv const DERIVED_PORT_SPAN: u32 = 9849
+priv const MAX_INSTANCE_NAME: u64 = 16
+
+pub struct wsctl.Daemon {
+    url: str,
+    profile: str,
+    token: str,
+    traced: bool,
+}
+
+pub fn Daemon.from_env() -> Daemon needs { std.sys.Env, std.sys.Fs } fails { Failure } {
+    Daemon {
+        url: daemon_url(trimmed_env("ATTN_WS_URL"), trimmed_env("ATTN_INSTANCE"))?,
+        profile: std.sys.Env.var("WSCTL_PROFILE") ?? "",
+        token: client_token(),
+        traced: std.sys.Env.var_non_empty("WSCTL_TRACE") is .Some(_),
+    }
+}
+
+priv fn daemon_url(explicit: str, instance: str) -> str needs { std.sys.Env, std.sys.Fs } fails { Failure } {
+    if !explicit.is_empty() { return explicit.clone() }
+    let name = std.text.lower(instance)
+    if name.is_empty() || name == "default" { return DEV_URL }
+    if !is_instance_name(name) { fail failure("invalid ATTN_INSTANCE=${std.text.fmt_quoted(instance)}: must match ^[a-z0-9][a-z0-9-]{0,15}$$") }
+    "ws://localhost:${instance_port(name)}/ws"
+}
+
+priv fn instance_port(name: str) -> u32 needs { std.sys.Env, std.sys.Fs } {
+    if name == "dev" { return DEV_PORT }
+    stored_port(name) ?? DERIVED_PORT_BASE + std.hash.fnv1a32(name) % DERIVED_PORT_SPAN
+}
+
+priv fn stored_port(name: str) -> Option<u32> needs { std.sys.Env, std.sys.Fs } {
+    let port = std.num.parse_u16(read_trimmed("${home_folder()}-$name/ws-port")) ?? 0
+    if port == 0 { .None } else { .Some(port.to_u32()) }
+}
+
+priv fn is_instance_name(name: str) -> bool {
+    if name.is_empty() || name.len() > MAX_INSTANCE_NAME || name.starts_with("-") { return false }
+    for i in 0..name.len() {
+        let b = name.byte(i)
+        if !(b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '-') { return false }
+    }
+    true
+}
+
+priv fn client_token() -> str needs { std.sys.Env, std.sys.Fs } {
+    let given = trimmed_env("ATTN_CLIENT_TOKEN")
+    if given.is_empty() { read_trimmed(std.path.join(data_folder(), "client-token")) } else { given }
+}
+
+priv fn data_folder() -> str needs { std.sys.Env } {
+    let given = trimmed_env("ATTN_DATA_DIR")
+    if !given.is_empty() { return std.path.normalize(given) }
+    let name = std.text.lower(trimmed_env("ATTN_INSTANCE"))
+    if name == "default" || !is_instance_name(name) { home_folder() } else { "${home_folder()}-$name" }
+}
+
+priv fn home_folder() -> str needs { std.sys.Env } {
+    std.path.join(std.sys.Env.var_non_empty("HOME") ?? "/tmp", ".attn")
+}
+
+priv fn trimmed_env(name: str) -> str needs { std.sys.Env } {
+    (std.sys.Env.var(name) ?? "").trim()
+}
+
+priv fn read_trimmed(path: str) -> str needs { std.sys.Fs } {
+    (std.sys.Fs.read_text(path) ?? "").trim()
+}

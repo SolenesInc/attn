@@ -29,8 +29,8 @@ const flag = (name: string) => process.argv.includes(`--${name}`)
 const list = (value: string | undefined, fallback: string) => (value ?? fallback).split(",").filter(Boolean)
 
 const grid = flag("grid")
-/** The checkout whose attn the bench measures: its attn, attnd, PTY host and wsctl, built there beforehand with
- * `make build build-pty-host`. The bench's own code and fixtures stay this checkout's, so one bench compares two
+/** The checkout whose attn the bench measures: its attn, attnd and PTY host, built there beforehand with
+ * `make build build-pty-host`. The bench's own code, wsctl and fixtures stay this checkout's, so one bench compares two
  * products. */
 const product = resolve(arg("product") ?? repository)
 const builtAttn = resolve(arg("attn") ?? join(product, "attn"))
@@ -860,8 +860,8 @@ function forgetCodexTrust() {
   }
 }
 
-const build = spawnSync("go", ["build", "-o", wsctlBinary, "./scripts/wsctl"], { cwd: product, encoding: "utf8" })
-if (build.status !== 0) throw new Error(`go build ./scripts/wsctl: ${build.stderr}`)
+const build = spawnSync("./scripts/blood", ["build", "wsctl.main", "-o", wsctlBinary], { cwd: repository, encoding: "utf8" })
+if (build.status !== 0) throw new Error(`blood build wsctl.main: ${build.stderr}`)
 const mermaidCheck = join(process.env.CARGO_TARGET_DIR ?? join(product, "native", "target"), "debug", "examples", "mermaid_check")
 if (tasks.some((t) => t.mermaid)) {
   const built = spawnSync("cargo", ["build", "--example", "mermaid_check", "-p", "attn-app"], { cwd: join(product, "native"), encoding: "utf8", stdio: ["ignore", "inherit", "inherit"] })

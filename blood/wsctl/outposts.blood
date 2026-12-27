@@ -1,0 +1,120 @@
+namespace wsctl
+
+@derive(std.Json)
+priv struct wsctl.Outpost {
+    id: str = "",
+    name: str = "",
+    state: str = "",
+    update: Option<OutpostUpdate> = .None,
+}
+
+@derive(std.Json)
+priv struct wsctl.OutpostUpdate {
+    outcome: Option<str> = .None,
+    phase: str = "",
+}
+
+@derive(std.Json)
+priv struct wsctl.OutpostsEvent {
+    event: str = "",
+    error: str = "",
+    outposts: Option<Vec<Outpost>> = .None,
+}
+
+priv const OUTPOST_STATES: [str; 5] = ["connecting", "connected", "stalled", "lost", "refused"]
+
+pub fn wsctl.outposts(daemon: Daemon, args: [str]) needs { Wire } fails { Failure } {
+    let flags = Flags.parse("outposts", args, [
+        text_flag("add", "add an outpost with this name"),
+        text_flag("destination", "ssh destination for --add"),
+        text_flag("remove", "remove this outpost id"),
+        text_flag("update", "update this outpost to the home build and wait for its outcome"),
+        text_flag("repair", "clear this outpost's pins and redial"),
+        text_flag("until", "wait for connecting, connected, stalled, lost or refused"),
+        switch_flag("watch", "print every outposts_updated event until interrupted"),
+    ]) catch {
+        FlagError.HelpAsked { listing } => {
+            std.sys.Stdio.eprintln(listing.trim_end())
+            fail failure("flag: help requested")
+        },
+        FlagError.Invalid { why, listing } => {
+            std.sys.Stdio.eprintln("$why\n${listing.trim_end()}")
+            fail failure(why)
+        },
+    }
+    let actions = [name.clone() for name in ["add", "remove", "repair", "update"] if !flags.text(name).is_empty()]
+    if actions.len() > 1 { fail failure("choose only one of --add, --remove, --repair or --update") }
+    if !flags.text("add").is_empty() && flags.text("destination").is_empty() { fail failure("--add requires --destination") }
+    let until = flags.text("until")
+    if !until.is_empty() && !OUTPOST_STATES.any({ state => state == until }) {
+        fail failure("unknown outpost state ${std.text.fmt_quoted(until)}")
+    }
+    let conn = Connection.open(daemon, OpenOptions { max_message_bytes: NEVER, catches_signals: true })?
+    defer conn.close()
+    if actions.is_empty() {
+        let known = outposts_event(go_json(conn.initial))?.outposts ?? []
+        say(snapshot_text(conn.initial))
+        if is_settled(flags, known) { return }
+    } else {
+        conn.send(action_command(flags, actions[0]))?
+    }
+    let updating = flags.text("update")
+    loop {
+        let text = match conn.next(NEVER)? {
+            .Text(text) => text,
+            .Interrupted => fail failure("read: interrupted"),
+            _ => continue,
+        }
+        let event = outposts_event(text)?
+        if event.event == "command_error" { fail failure(event.error) }
+        if event.event != "outposts_updated" { continue }
+        say(text)
+        let known = event.outposts ?? []
+        if updating.is_empty() {
+            if is_settled(flags, known) { return }
+        } else if update_of(known, updating) is .Some(update) {
+            if update.phase == "done" { return }
+            if update.phase == "failed" { fail failure(update.outcome ?? "") }
+        }
+    }
+}
+
+priv fn outposts_event(text: str) -> OutpostsEvent fails { Failure } {
+    std.json.decode<OutpostsEvent>(text) catch { bad => fail failure(bad.format()) }
+}
+
+priv fn snapshot_text(initial: std.json.Value) -> str {
+    let snapshot = std.json.object()
+    snapshot.push("event", .Str("outposts_updated"))
+    snapshot.push("outposts", initial.get("outposts") ?? .List(std.buf.new()))
+    go_json(snapshot.finish())
+}
+
+priv fn action_command(flags: Flags, action: str) -> std.json.Value {
+    let message = command("${action}_outpost")
+    if action == "add" {
+        push_text(mut message, "name", flags.text("add"))
+        push_text(mut message, "destination", flags.text("destination"))
+    } else {
+        push_text(mut message, "id", flags.text(action))
+    }
+    message.finish()
+}
+
+priv fn update_of(known: Vec<Outpost>, id: str) -> Option<OutpostUpdate> {
+    let row = known.find({ row => row.id == id })?
+    row.update
+}
+
+priv fn is_settled(flags: Flags, known: Vec<Outpost>) -> bool {
+    if flags.is_on("watch") { return false }
+    let removed = flags.text("remove")
+    if !removed.is_empty() { return !known.any({ row => row.id == removed }) }
+    let until = flags.text("until")
+    let added = flags.text("add")
+    let repaired = flags.text("repair")
+    if until.is_empty() && added.is_empty() && repaired.is_empty() { return true }
+    known.any { row =>
+        (added.is_empty() || row.name == added) && (repaired.is_empty() || row.id == repaired) && (until.is_empty() || row.state == until)
+    }
+}

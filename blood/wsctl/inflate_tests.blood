@@ -1,0 +1,13 @@
+namespace wsctl
+
+priv const FIRST_LOAD: str = r#"[{"_tag":"timeline"}]"#
+priv const SECOND_LOAD: str = r#"[{"_tag":"timeline"},{"_tag":"change"}]"#
+priv const FIRST_DEFLATED: [u8; 27] = b"\x8a\xae\x56\x8a\x2f\x49\x4c\x57\xb2\x52\x2a\xc9\xcc\x4d\xcd\xc9\xcc\x4b\x55\xaa\x8d\x05\x00\x00\x00\xff\xff"
+priv const SECOND_DEFLATED: [u8; 19] = b"\x8a\xc6\x22\xa8\x03\x17\x4b\xce\x48\xcc\x4b\x07\x29\x03\x00\x00\x00\xff\xff"
+
+test "a load reads back through the loads before it" {
+    let inflater = Inflater {}
+    assert std.text.from_utf8_lossy(inflater.inflate(FIRST_DEFLATED, true)?) == FIRST_LOAD
+    assert std.text.from_utf8_lossy(inflater.inflate(SECOND_DEFLATED, false)?) == SECOND_LOAD
+    assert std.text.from_utf8_lossy(inflater.inflate(FIRST_DEFLATED, true)?) == FIRST_LOAD
+}

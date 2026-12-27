@@ -1,0 +1,38 @@
+namespace wsctl
+
+priv const COURIER_FRAME: u8 = 0x03
+priv const CHAT_ROWS_FRAME: u8 = 0x04
+priv const COURIER_FRESH: u8 = 0x01
+priv const COURIER_HEADER_BYTES: u64 = 5
+
+pub struct wsctl.CourierFrame {
+    courier: str,
+    n: u64,
+    fresh: bool,
+    load: [u8],
+}
+
+pub struct wsctl.ChatRowsFrame {
+    request_id: str,
+    page: [u8],
+}
+
+pub fn wsctl.courier_frame(bytes: [u8]) -> Option<CourierFrame> from { bytes } {
+    let (courier, body) = addressed_body(COURIER_FRAME, bytes)?
+    if courier.is_empty() || body.len() < COURIER_HEADER_BYTES { return .None }
+    let n: u64 = 0
+    for b in body[..4] { n = n << 8 | b.to_u64() }
+    .Some(CourierFrame { courier, n, fresh: body[4] & COURIER_FRESH != 0, load: body[COURIER_HEADER_BYTES..] })
+}
+
+pub fn wsctl.chat_rows_frame(bytes: [u8]) -> Option<ChatRowsFrame> from { bytes } {
+    let (request_id, page) = addressed_body(CHAT_ROWS_FRAME, bytes)?
+    .Some(ChatRowsFrame { request_id, page })
+}
+
+priv fn addressed_body(kind: u8, bytes: [u8]) -> Option<(str, [u8])> from { bytes } {
+    if bytes.len() < 2 || bytes[0] != kind { return .None }
+    let body_at = 2 + bytes[1].to_u64()
+    if bytes.len() < body_at { return .None }
+    .Some((std.text.from_utf8_lossy(bytes[2..body_at]), bytes[body_at..]))
+}

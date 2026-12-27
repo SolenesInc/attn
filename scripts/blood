@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ -n "${BLOOD:-}" ]; then exec "$BLOOD" "$@"; fi
+blood="$(command -v blood || true)"
+[ -n "$blood" ] || blood="$HOME/.blood/bin/blood"
+if [ ! -x "$blood" ]; then
+  pin="$(sed -n 's/.*toolchain: "\(.*\)".*/\1/p' "$(dirname "$0")/../workspace.blood")"
+  cat >&2 <<MESSAGE
+attn's tools under blood/ need Blood $pin, and this machine has no blood on PATH or in ~/.blood/bin.
+Install it, with Clang 16 or later:
+  curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh -o /tmp/install-blood.sh && sh /tmp/install-blood.sh
+Then, if that installed another version: ~/.blood/bin/blood toolchain install $pin
+MESSAGE
+  exit 127
+fi
+case "${1:-}" in run | build | check | lint | test) "$blood" pkg fetch >/dev/null ;; esac
+exec "$blood" "$@"

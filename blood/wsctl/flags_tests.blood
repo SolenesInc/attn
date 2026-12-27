@@ -1,0 +1,104 @@
+namespace wsctl
+
+priv fn sample_flags() -> Vec<Flag> {
+    [
+        text_flag("id", "the id"),
+        text_flag("agent", "the agent", "claude"),
+        number_flag("cols", "columns", 80),
+        switch_flag("enter", "press enter"),
+        span_flag("timeout", "how long", 60_000_000_000),
+    ]
+}
+
+priv fn refusal(args: Vec<str>) -> str {
+    try {
+        let _ = Flags.parse("sample", args, sample_flags())?
+        "accepted"
+    } catch {
+        FlagError.HelpAsked(_) => "help",
+        FlagError.Invalid { why, .. } => why,
+    }
+}
+
+test "flags take Go's spellings" {
+    let flags = Flags.parse("sample", ["-id", "a", "--agent=x=y", "--cols", "0x20", "-enter", "--timeout=300ms", "rest", "-id", "b"], sample_flags())?
+    assert flags.text("id") == "a"
+    assert flags.text("agent") == "x=y"
+    assert flags.number("cols") == 32
+    assert flags.is_on("enter")
+    assert flags.span_ns("timeout") == 300_000_000
+}
+
+test "flags left out keep their initial value" {
+    let flags = Flags.parse("sample", [], sample_flags())?
+    assert flags.text("agent") == "claude"
+    assert flags.number("cols") == 80
+    assert !flags.is_on("enter")
+}
+
+test "refused flags read as Go words them" {
+    let cases: Vec<(Vec<str>, str)> = [
+        (["--wat", "1"], "flag provided but not defined: -wat"),
+        (["-id"], "flag needs an argument: -id"),
+        (["---id"], "bad flag syntax: ---id"),
+        (["--=x"], "bad flag syntax: --=x"),
+        (["--cols", "many"], "invalid value \"many\" for flag -cols: parse error"),
+        (["--cols", "1__0"], "invalid value \"1__0\" for flag -cols: parse error"),
+        (["--cols", "0x-5"], "invalid value \"0x-5\" for flag -cols: parse error"),
+        (["--cols", "9223372036854775808"], "invalid value \"9223372036854775808\" for flag -cols: value out of range"),
+        (["--enter=maybe"], "invalid boolean value \"maybe\" for -enter: parse error"),
+        (["--timeout", "5"], "invalid value \"5\" for flag -timeout: parse error"),
+        (["-h"], "help"),
+        (["--help"], "help"),
+    ]
+    for (args, want) in cases {
+        assert refusal(args) == want
+    }
+}
+
+test "the listing is sorted and shows initial values" {
+    let args: Vec<str> = ["--agent", "shell", "--wat"]
+    let listed = try { Flags.parse("sample", args, sample_flags())?.command } catch {
+        FlagError.HelpAsked { listing } | FlagError.Invalid { listing, .. } => listing,
+    }
+    assert listed == """
+        Usage of sample:
+          -agent string
+            \tthe agent (default "claude")
+          -cols int
+            \tcolumns (default 80)
+          -enter
+            \tpress enter
+          -id string
+            \tthe id
+          -timeout duration
+            \thow long (default 1m0s)
+
+        """
+}
+
+test "integers take Go's prefixes" {
+    let cases: Vec<(str, i64)> = [("7", 7), ("-7", -7), ("+7", 7), ("0", 0), ("0X1f", 31), ("0b101", 5), ("0o17", 15), ("017", 15), ("-0x10", -16), ("1_000", 1000), ("0x_ff", 255)]
+    for (text, want) in cases {
+        assert parse_integer(text)? == want
+    }
+}
+
+test "spans read and print as Go durations" {
+    let cases: Vec<(str, i64, str)> = [
+        ("300ms", 300_000_000, "300ms"),
+        ("1.5s", 1_500_000_000, "1.5s"),
+        ("90s", 90_000_000_000, "1m30s"),
+        ("1h2m3s", 3_723_000_000_000, "1h2m3s"),
+        ("60m", 3_600_000_000_000, "1h0m0s"),
+        ("1500us", 1_500_000, "1.5ms"),
+        ("42ns", 42, "42ns"),
+    ]
+    for (text, ns, shown) in cases {
+        assert parse_span(text)? == ns
+        assert span_text(ns) == shown
+    }
+    for text in ["", "s", "3", "3x", "1.2.3s"] {
+        assert (try parse_span(text)) is .Err(_)
+    }
+}

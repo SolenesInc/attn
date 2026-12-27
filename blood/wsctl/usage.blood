@@ -1,0 +1,32 @@
+namespace wsctl
+
+pub fn wsctl.usage_text(url: str) -> str {
+    """
+        wsctl — dev helper for driving the attn daemon over WebSocket.
+
+        URL: $url (ATTN_WS_URL > ATTN_INSTANCE-derived port > dev; prod needs an explicit ATTN_WS_URL)
+        Profile: the most recently used one, unless WSCTL_PROFILE names another by id. The daemon refuses a command on another profile's sessions.
+
+        Commands:
+          add-session --cwd D [--host OUTPOST] [--profile P] [--place | --ask A [--ask-command N]] [--agent claude] [--model M] [--effort E] [--label L] [--initial-prompt-file P] [--typed T] [--yolo] [--id I] [--cols 80] [--rows 24] [--watch-launch]
+          rm-session --id I
+          kill-session --id I [--reload]
+          screen --id I                       (for screen, input and attach, I is a session id or a terminal id from list's terminal_bindings)
+          input --id I --text T [--enter]
+          attach --id I --cols C --rows R [--text T] [--enter]   (a second client, such as a phone: asks for that size, types, and stays attached until interrupted)
+          list
+          refresh-prs
+          seed-continuation --seed S   (what a seed's page offers: Resume, Handover)
+          seed-resume --seed S         (the seed page's Resume)
+          request --json PAYLOAD --event EVENT [--timeout 30s]   (prints the EVENT reply carrying PAYLOAD's request_id)
+          send --json PAYLOAD                 (sends a command that has no reply)
+          live-doc --path P                   (opens the Notebook document at P, relative to the Notebook, as a client of its own, and prints its snapshot, whose client names that client, and each live_doc_ops and live_doc_refused addressed to it as a JSON line until interrupted; each stdin line is a command sent as that client, with doc and client filled in, such as {"cmd":"live_doc_refine","suggestion":"s1","base":3,"start":0,"end":12,"action":"tighten"})
+          presence                            (an app's connection: sends each stdin line as set_client_presence, such as {"visible":true,"system_idle_seconds":0}, and stays connected until stdin closes)
+          chat --session S [--courier C] [--resume N] [--count 1] [--quiet-from N] [--quiet-for D] [--timeout 60s]
+                                              (opens a courier for a chat: prints each message's bytes on the wire and inflated, acknowledges it unless quiet, and ends after count messages or courier_ended)
+          chat-rows --session S [--from N] [--to N] [--limit N] [--work W] [--out FILE] [--timeout 60s]
+                                              (reads a chat's rows: prints the reply's bytes on the wire and inflated, and writes the inflated page to FILE)
+          outposts [--add NAME --destination SSH_DESTINATION | --remove ID | --repair ID | --update ID] [--until STATE | --watch]
+
+        """
+}
