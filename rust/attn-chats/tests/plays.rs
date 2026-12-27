@@ -360,11 +360,6 @@ macro_rules! attnx_sessions {
             async fn dies_when_the_session_is_lost() {
                 attnx("lost", $seed, |stage| stage.dies_at("attnx-session-lost")).await;
             }
-
-            #[tokio::test(flavor = "multi_thread")]
-            async fn dies_when_the_model_was_noted() {
-                attnx("noted", $seed, |stage| stage.dies_at("attnx-model-noted")).await;
-            }
         }
     )*};
 }

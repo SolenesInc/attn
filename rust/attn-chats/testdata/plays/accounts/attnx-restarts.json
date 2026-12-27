@@ -3,6 +3,7 @@
     "did": "start",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "rows": [
@@ -25,6 +26,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -44,6 +46,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -63,6 +66,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -82,6 +86,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -101,6 +106,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -120,6 +126,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -139,6 +146,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -158,6 +166,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -177,6 +186,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -196,6 +206,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -215,6 +226,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -234,6 +246,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -243,8 +256,9 @@
   },
   {
     "did": "{\"do\":\"install\"}",
-    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"attnx\"},\"provider\":{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"attnx\"},\"provider\":{\"can_remove\":true,\"connections\":[{\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"message\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"name\":\"OpenAI\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"none\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}}",
     "said": [
+      "[\"models\",\"attnx\",\"chat\",\"\"]",
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
     ],
@@ -257,6 +271,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -266,7 +281,7 @@
   },
   {
     "did": "{\"do\":\"provider\",\"refresh\":false}",
-    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "gives": "{\"can_remove\":true,\"connections\":[{\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"message\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"name\":\"OpenAI\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"none\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
     "said": [
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
@@ -280,6 +295,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -289,7 +305,7 @@
   },
   {
     "did": "{\"do\":\"provider\",\"refresh\":true}",
-    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "gives": "{\"can_remove\":true,\"connections\":[{\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"message\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"name\":\"OpenAI\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"none\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
     "said": [
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
@@ -303,6 +319,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -312,7 +329,7 @@
   },
   {
     "did": "{\"do\":\"health\"}",
-    "gives": "[1,true,\"<root>/data/programs/attnx/chat/attnx\",\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key; Anthropic needs an API key in attnx.anthropic_key\"]",
+    "gives": "[1,true,\"<root>/data/programs/attnx/chat/attnx\",\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key; Anthropic needs an API key in attnx.anthropic_key; OpenCode needs an API key in attnx.opencode_key\"]",
     "said": [
       "[\"run\",\"account\"]"
     ],
@@ -325,6 +342,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -334,8 +352,9 @@
   },
   {
     "did": "{\"do\":\"install\"}",
-    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"attnx\"},\"provider\":{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"attnx\"},\"provider\":{\"can_remove\":true,\"connections\":[{\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"message\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"name\":\"OpenAI\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"none\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}}",
     "said": [
+      "[\"models\",\"attnx\",\"chat\",\"\"]",
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
     ],
@@ -348,6 +367,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -357,7 +377,7 @@
   },
   {
     "did": "{\"do\":\"provider\",\"refresh\":false}",
-    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"update\":\"1.1.0\",\"version\":\"1.0.0\"}",
+    "gives": "{\"can_remove\":true,\"connections\":[{\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"message\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"name\":\"OpenAI\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"none\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"update\":\"1.1.0\",\"version\":\"1.0.0\"}",
     "said": [
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
@@ -371,6 +391,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -380,7 +401,7 @@
   },
   {
     "did": "{\"do\":\"provider\",\"refresh\":true}",
-    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"update\":\"1.1.0\",\"version\":\"1.0.0\"}",
+    "gives": "{\"can_remove\":true,\"connections\":[{\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"message\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"name\":\"OpenAI\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"none\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"update\":\"1.1.0\",\"version\":\"1.0.0\"}",
     "said": [
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
@@ -394,6 +415,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -415,6 +437,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -424,8 +447,9 @@
   },
   {
     "did": "{\"do\":\"install\"}",
-    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"attnx\"},\"provider\":{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"attnx\"},\"provider\":{\"can_remove\":true,\"connections\":[{\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"message\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"name\":\"OpenAI\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"none\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}}",
     "said": [
+      "[\"models\",\"attnx\",\"chat\",\"\"]",
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
     ],
@@ -438,6 +462,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -447,7 +472,7 @@
   },
   {
     "did": "{\"do\":\"provider\",\"refresh\":false}",
-    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "gives": "{\"can_remove\":true,\"connections\":[{\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"message\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"name\":\"OpenAI\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"none\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
     "said": [
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
@@ -461,6 +486,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -470,7 +496,7 @@
   },
   {
     "did": "{\"do\":\"provider\",\"refresh\":true}",
-    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "gives": "{\"can_remove\":true,\"connections\":[{\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"message\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"name\":\"OpenAI\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"none\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
     "said": [
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
@@ -484,6 +510,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -493,9 +520,9 @@
   },
   {
     "did": "{\"do\":\"models\",\"refresh\":false}",
-    "gives": "[[{\"access\":\"unknown\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"openai/gpt-6.1-terra\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"}],\"The models attnx knows, with those of your ChatGPT account when you are signed in. Which of them an API key may use, its provider says when a chat asks one.\"]",
+    "gives": "[[{\"access\":\"unsupported\",\"context_window\":1050000,\"description\":\"\",\"detail\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"openai/gpt-6.1-terra\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"more\":false,\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"}],\"The models Attnx knows on this machine. Connect a provider to use its models.\"]",
     "said": [
-      "[\"run\",\"models\"]",
+      "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]"
     ],
     "at": [
@@ -507,6 +534,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -516,10 +544,11 @@
   },
   {
     "did": "{\"do\":\"models\",\"refresh\":true}",
-    "gives": "[[{\"access\":\"unknown\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"openai/gpt-6.1-terra\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"}],\"The models attnx knows, with those of your ChatGPT account when you are signed in. Which of them an API key may use, its provider says when a chat asks one.\"]",
+    "gives": "[[{\"access\":\"unsupported\",\"context_window\":1050000,\"description\":\"\",\"detail\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"openai/gpt-6.1-terra\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"more\":false,\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"}],\"The models Attnx knows on this machine. Connect a provider to use its models.\"]",
     "said": [
-      "[\"run\",\"models\"]",
-      "[\"run\",\"account\"]"
+      "[\"run\",\"account\"]",
+      "[\"run\",\"refresh\"]",
+      "[\"run\",\"models --all\"]"
     ],
     "at": [
       1,
@@ -530,6 +559,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -548,6 +578,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -557,7 +588,7 @@
   },
   {
     "did": "{\"do\":\"provider\",\"refresh\":false}",
-    "gives": "{\"account\":\"ada@example.com\",\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"1.0.0\"}",
+    "gives": "{\"account\":\"ada@example.com\",\"can_remove\":true,\"can_sign_out\":true,\"connections\":[{\"account\":\"ada@example.com\",\"can_sign_out\":true,\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"name\":\"OpenAI\",\"payer\":\"ChatGPT plan\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"connected\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"1.0.0\"}",
     "said": [
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
@@ -571,6 +602,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -580,7 +612,7 @@
   },
   {
     "did": "{\"do\":\"provider\",\"refresh\":true}",
-    "gives": "{\"account\":\"ada@example.com\",\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"1.0.0\"}",
+    "gives": "{\"account\":\"ada@example.com\",\"can_remove\":true,\"can_sign_out\":true,\"connections\":[{\"account\":\"ada@example.com\",\"can_sign_out\":true,\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"name\":\"OpenAI\",\"payer\":\"ChatGPT plan\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"connected\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"1.0.0\"}",
     "said": [
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
@@ -594,6 +626,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -613,6 +646,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -632,6 +666,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -651,6 +686,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -670,6 +706,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -693,6 +730,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -712,6 +750,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -731,6 +770,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -750,6 +790,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -769,6 +810,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -792,6 +834,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -810,6 +853,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -819,7 +863,7 @@
   },
   {
     "did": "{\"do\":\"provider\",\"refresh\":false}",
-    "gives": "{\"account\":\"ChatGPT\",\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"1.0.0\"}",
+    "gives": "{\"account\":\"ChatGPT\",\"can_remove\":true,\"can_sign_out\":true,\"connections\":[{\"can_sign_out\":true,\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"name\":\"OpenAI\",\"payer\":\"ChatGPT plan\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"connected\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"1.0.0\"}",
     "said": [
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
@@ -833,6 +877,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -842,7 +887,7 @@
   },
   {
     "did": "{\"do\":\"provider\",\"refresh\":true}",
-    "gives": "{\"account\":\"ChatGPT\",\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"1.0.0\"}",
+    "gives": "{\"account\":\"ChatGPT\",\"can_remove\":true,\"can_sign_out\":true,\"connections\":[{\"can_sign_out\":true,\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"name\":\"OpenAI\",\"payer\":\"ChatGPT plan\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"connected\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"1.0.0\"}",
     "said": [
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
@@ -856,6 +901,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -875,6 +921,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -894,6 +941,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -913,6 +961,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -932,6 +981,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -955,6 +1005,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -974,6 +1025,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -993,6 +1045,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1012,6 +1065,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1031,6 +1085,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1054,6 +1109,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1072,6 +1128,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1081,7 +1138,7 @@
   },
   {
     "did": "{\"do\":\"provider\",\"refresh\":false}",
-    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"The sign-in with ChatGPT has ended\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"connections\":[{\"account\":\"ada@example.com\",\"can_sign_out\":true,\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"message\":\"The sign-in with ChatGPT has ended: sign in again in Settings → Chat, or sign out there to use the API key in attnx.openai_key\",\"name\":\"OpenAI\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"ended\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"The sign-in with ChatGPT has ended\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
     "said": [
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
@@ -1095,6 +1152,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1104,7 +1162,7 @@
   },
   {
     "did": "{\"do\":\"provider\",\"refresh\":true}",
-    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"The sign-in with ChatGPT has ended\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"connections\":[{\"account\":\"ada@example.com\",\"can_sign_out\":true,\"id\":\"openai\",\"key_page\":\"https://platform.openai.com/api-keys\",\"key_set\":false,\"key_setting\":\"attnx.openai_key\",\"message\":\"The sign-in with ChatGPT has ended: sign in again in Settings → Chat, or sign out there to use the API key in attnx.openai_key\",\"name\":\"OpenAI\",\"serves\":[\"openai\"],\"sign_in\":[\"terminal\"],\"state\":\"ended\"},{\"id\":\"anthropic\",\"key_page\":\"https://console.anthropic.com/settings/keys\",\"key_set\":false,\"key_setting\":\"attnx.anthropic_key\",\"message\":\"Anthropic needs an API key in attnx.anthropic_key\",\"name\":\"Anthropic\",\"serves\":[\"anthropic\"],\"state\":\"none\"},{\"id\":\"opencode\",\"key_page\":\"https://opencode.ai/console\",\"key_set\":false,\"key_setting\":\"attnx.opencode_key\",\"message\":\"OpenCode needs an API key in attnx.opencode_key\",\"name\":\"OpenCode\",\"serves\":[\"opencode\",\"opencode-go\"],\"state\":\"none\"}],\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"The sign-in with ChatGPT has ended\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
     "said": [
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
@@ -1118,6 +1176,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1137,6 +1196,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1156,6 +1216,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1175,6 +1236,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1194,6 +1256,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1217,6 +1280,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1236,6 +1300,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1255,6 +1320,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1274,6 +1340,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1293,6 +1360,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1316,6 +1384,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1334,6 +1403,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1357,6 +1427,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1380,6 +1451,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1399,6 +1471,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1418,6 +1491,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1437,6 +1511,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1456,6 +1531,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1478,6 +1554,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1497,6 +1574,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1516,6 +1594,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1535,6 +1614,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1554,6 +1634,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1576,6 +1657,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1594,6 +1676,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1617,6 +1700,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1640,6 +1724,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1651,7 +1736,8 @@
     "did": "{\"do\":\"models\",\"refresh\":true}",
     "err": "read the account of <root>/data/programs/attnx/chat/attnx: <unread>",
     "said": [
-      "[\"run\",\"models\"]",
+      "[\"run\",\"account\"]",
+      "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]"
     ],
     "at": [
@@ -1663,6 +1749,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1682,6 +1769,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1701,6 +1789,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1720,6 +1809,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1739,6 +1829,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1761,6 +1852,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1784,6 +1876,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1807,6 +1900,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1818,7 +1912,8 @@
     "did": "{\"do\":\"models\",\"refresh\":true}",
     "err": "read the account of <root>/data/programs/attnx/chat/attnx: <unread>",
     "said": [
-      "[\"run\",\"models\"]",
+      "[\"run\",\"account\"]",
+      "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]"
     ],
     "at": [
@@ -1830,6 +1925,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1849,6 +1945,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1868,6 +1965,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1887,6 +1985,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1906,6 +2005,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1928,6 +2028,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1951,6 +2052,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1974,6 +2076,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -1985,7 +2088,8 @@
     "did": "{\"do\":\"models\",\"refresh\":true}",
     "err": "read the account of <root>/data/programs/attnx/chat/attnx: <unread>",
     "said": [
-      "[\"run\",\"models\"]",
+      "[\"run\",\"account\"]",
+      "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]"
     ],
     "at": [
@@ -1997,6 +2101,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2016,6 +2121,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2035,6 +2141,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2054,6 +2161,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2073,6 +2181,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2095,6 +2204,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2104,6 +2214,9 @@
   },
   {
     "did": "{\"do\":\"remove\"}",
+    "said": [
+      "[\"models\",\"attnx\",\"chat\",\"\"]"
+    ],
     "at": [
       1,
       0
@@ -2113,6 +2226,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2132,6 +2246,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2151,6 +2266,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2170,6 +2286,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2188,6 +2305,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2211,6 +2329,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2234,6 +2353,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2245,6 +2365,7 @@
     "did": "{\"do\":\"install\"}",
     "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"attnx\"},\"provider\":{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"read the account of <root>/bin/agent: <unread>\",\"name\":\"attnx\",\"status\":\"unavailable\",\"version\":\"1.0.0\"}}",
     "said": [
+      "[\"models\",\"attnx\",\"chat\",\"\"]",
       "[\"run\",\"--version\"]",
       "[\"run\",\"account\"]"
     ],
@@ -2257,6 +2378,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2276,6 +2398,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2294,6 +2417,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2317,6 +2441,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2340,6 +2465,7 @@
     "did": "restart",
     "said": [
       "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
     "at": [
@@ -2349,6 +2475,9 @@
   },
   {
     "did": "{\"do\":\"setting\",\"key\":\"chat_agents_enabled\"}",
+    "said": [
+      "[\"models\",\"attnx\",\"chat\",\"\"]"
+    ],
     "at": [
       1,
       0
@@ -2357,7 +2486,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"cron\",\"attnx_release_check\",21600000,true]"
+      "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]"
     ],
     "at": [
       1,
@@ -2375,7 +2505,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"cron\",\"attnx_release_check\",21600000,true]"
+      "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]"
     ],
     "at": [
       1,
@@ -2393,7 +2524,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"cron\",\"attnx_release_check\",21600000,true]"
+      "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]"
     ],
     "at": [
       1,
@@ -2411,7 +2543,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"cron\",\"attnx_release_check\",21600000,true]"
+      "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]"
     ],
     "at": [
       1,
@@ -2429,7 +2562,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"cron\",\"attnx_release_check\",21600000,true]"
+      "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]"
     ],
     "at": [
       1,
@@ -2447,7 +2581,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"cron\",\"attnx_release_check\",21600000,true]"
+      "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]"
     ],
     "at": [
       1,
@@ -2458,7 +2593,7 @@
     "did": "{\"do\":\"models\"}",
     "err": "read the account of <root>/bin/none: <unread>",
     "said": [
-      "[\"run\",\"models\"]",
+      "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]"
     ],
     "at": [
@@ -2469,7 +2604,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"cron\",\"attnx_release_check\",21600000,true]"
+      "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]"
     ],
     "at": [
       1,
@@ -2487,7 +2623,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"cron\",\"attnx_release_check\",21600000,true]"
+      "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]"
     ],
     "at": [
       1,

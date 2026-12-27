@@ -10,13 +10,16 @@ pub async fn play(stage: &mut Stage) {
         "executable": "",
         "secrets": {"attnx.openai_key": "sk-openai", "attnx.anthropic_key": "sk-anthropic"},
         "binaries": {
-            "models": {"output": "[]"},
+            "models --all": {"output": super::attnx::offers().to_string()},
             "account": {"output": r#"{"chatgpt":null}"#},
         },
         "settings": {"chat_agents_enabled": "false"},
     }));
     stage.start().await;
-    let launch = json!({"do": "launch", "reason": "start", "text": "Say hello."});
+    let mut launch = json!({"do": "launch", "reason": "start", "text": "Say hello."});
+    if stage.is_attnx {
+        launch["model"] = "openai/gpt-6.1-terra".into();
+    }
     stage.order(launch.clone()).await;
     let mut kept = launch;
     kept["keepsFailedStart"] = true.into();

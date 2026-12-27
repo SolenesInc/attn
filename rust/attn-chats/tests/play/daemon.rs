@@ -186,10 +186,7 @@ pub fn harnesses(settings: BTreeMap<String, String>) -> Vec<Harness> {
         log: None,
         compared: watch::Sender::new(-1),
     });
-    let deps = Deps {
-        hosts: Arc::new(|| unreachable!()),
-        log: Arc::new(|| unreachable!()),
-    };
+    let deps = Deps::new(Arc::new(|| unreachable!()), Arc::new(|| unreachable!()));
     builtin::all(&move |_| daemon.clone() as Arc<dyn Host>, &deps)
 }
 
@@ -228,16 +225,16 @@ pub async fn run(config: &str) {
     });
     daemon.print(json!({"daemon": std::process::id()}));
     let kept = log.clone();
-    let deps = Deps {
-        hosts: Arc::new(move || {
+    let deps = Deps::new(
+        Arc::new(move || {
             let hosts = hosts.clone();
             Box::pin(async move { Ok(hosts) })
         }),
-        log: Arc::new(move || {
+        Arc::new(move || {
             let log = kept.clone();
             Box::pin(async move { Ok(log) })
         }),
-    };
+    );
     let mut stops = signal(SignalKind::terminate()).unwrap();
     let ends = daemon.clone();
     tokio::spawn(async move {
@@ -418,6 +415,7 @@ impl Daemon {
                         _ => TurnUse::Queue,
                     },
                     after_turn: order.after_turn,
+                    send_anyway: false,
                     pending_approval: order.pending_approval,
                     asked_in_turn: order.in_turn,
                     bot_instructions: None,
@@ -687,13 +685,16 @@ impl Host for Daemon {
     }
 
     fn setting<'a>(&'a self, setting: &'a Setting) -> BoxFuture<'a, String> {
-        soon(
-            self.now()
-                .settings
-                .get(&*setting.key)
-                .cloned()
-                .unwrap_or_default(),
-        )
+        let world = self.now();
+        let key = &*setting.key;
+        if world
+            .secrets
+            .get(key)
+            .is_some_and(|value| !value.is_empty())
+        {
+            return soon(attn_foundation::setting::SECRET_IN_DATABASE.into());
+        }
+        soon(world.settings.get(key).cloned().unwrap_or_default())
     }
 
     fn secret<'a>(
@@ -809,6 +810,7 @@ impl Host for Daemon {
         _: &'a CancelCtx,
         _: &'a str,
         args: &'a [&'a str],
+        _: &'a [String],
     ) -> BoxFuture<'a, BinaryRun> {
         let asked = args.join(" ");
         self.say(json!(["run", asked]));

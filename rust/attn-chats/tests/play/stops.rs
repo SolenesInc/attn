@@ -11,7 +11,7 @@ pub async fn play(stage: &mut Stage) {
     stage.change_world(&json!({
         "secrets": {"attnx.openai_key": "sk-openai", "attnx.anthropic_key": "sk-anthropic"},
         "binaries": {
-            "models": {"output": "[]"},
+            "models --all": {"output": super::attnx::offers().to_string()},
             "account": {"output": r#"{"chatgpt":null}"#},
         },
     }));
@@ -32,6 +32,11 @@ pub async fn play(stage: &mut Stage) {
     );
     let host = std::mem::replace(&mut stage.host, held);
     stage.start().await;
+    if stage.is_attnx {
+        stage
+            .order(json!({"do":"model", "model":"openai/gpt-6.1-terra"}))
+            .await;
+    }
     let sends = stage
         .begin(json!({"do": "deliver", "input": "input-1", "text": "Say hello."}))
         .await;

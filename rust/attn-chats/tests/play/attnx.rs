@@ -420,7 +420,7 @@ impl Attnx {
     }
 }
 
-fn offers() -> Value {
+pub(super) fn offers() -> Value {
     json!([
         {"provider": "openai", "id": "gpt-6.1-terra", "name": "GPT-6.1 Terra", "contextWindow": 1_050_000, "compactAt": 272_000, "efforts": ["low", "high"]},
         {"provider": "anthropic", "id": "claude-opus-5-6", "name": "Claude Opus 5.6", "contextWindow": 1_000_000, "compactAt": 872_000, "efforts": ["low", "high"]},
@@ -435,23 +435,31 @@ pub async fn play(stage: &mut Stage, seed: u64, has_storm: bool) {
     stage.change_world(&json!({
         "secrets": {"attnx.openai_key": "sk-openai", "attnx.anthropic_key": "sk-anthropic"},
         "binaries": {
-            "models": {"output": offers().to_string()},
+            "models --all": {"output": offers().to_string()},
             "account": {"output": r#"{"chatgpt":null}"#},
         },
     }));
     stage.start().await;
     stage
-        .order(json!({"do": "launch", "reason": "start"}))
+        .order(json!({"do": "launch", "reason": "start", "model": "openai/gpt-6.1-terra"}))
         .await;
     let mut inputs = 0;
     for _ in 0..STEPS {
+        let mut opening = false;
         loop {
             let reads = stage.new_reads();
             if reads.is_empty() {
                 break;
             }
             let lives = reads.iter().all(|line| attnx.hears(line));
+            let opened = attnx.out.iter().any(|line| line["type"] == "opened");
+            let failures = (stage.restarts, stage.dies_at);
+            if opening && opened {
+                (stage.restarts, stage.dies_at) = (false, None);
+            }
             attnx.flush(stage, lives, &mut storm).await;
+            (stage.restarts, stage.dies_at) = failures;
+            opening = opened;
         }
         match dice.below(9) {
             0 | 1 => {

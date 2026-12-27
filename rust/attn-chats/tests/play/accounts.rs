@@ -260,7 +260,8 @@ pub async fn play(stage: &mut Stage) {
         "binaries": {
             "--version": {"output": "attnx 1.0.0\n"},
             "account": {"output": r#"{"chatgpt":null}"#},
-            "models": {"output": r#"[{"provider":"openai","id":"gpt-6.1-terra","name":"GPT-6.1 Terra","contextWindow":1050000,"efforts":["low","high"]}]"#},
+            "refresh": {"output": r#"{"changed":true,"failed":{}}"#},
+            "models --all": {"output": r#"[{"provider":"openai","id":"gpt-6.1-terra","name":"GPT-6.1 Terra","contextWindow":1050000,"efforts":["low","high"]}]"#},
         },
     }));
     stage.replies = Some(ready);
