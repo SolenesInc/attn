@@ -30,9 +30,9 @@ every way into a feature.
 When the machine has the capacity, you may run the scenarios that cover an
 app-observable change on a non-production instance. When no scenario covers the
 change, add one or tell the user. `land`'s gate (`scripts/land-gate.sh`) runs
-on Linux each scenario you add or change and, when you change product code,
-each scenario listed by a feature file you change, so a scenario you ran on a
-Mac still gets its Linux run before the push.
+on Linux each scenario you add or change, so a scenario you ran on a Mac still
+gets its Linux run before the push. Every other scenario runs on `main` after
+the landing.
 
 Before you land, clean every instance the check started, as the `drive-attn`
 skill's Cleanup says.
@@ -117,8 +117,8 @@ to the total: `landing-tests` holds the `go` and `cargo` steps, and
 `scenarios` and `check-go` run beside others. A gate over its limit in
 `scripts/check-limits` names its longest steps, and the limit never fails it.
 
-One selected scenario adds about five minutes, and 23 added about 17. The gate
-prints the run's URL while checks run, cancels the scenario run if checks fail,
+The run of a changed scenario took 10 to 27 minutes on 26 and 27 December 2026.
+The gate prints the run's URL while checks run, cancels the scenario run if checks fail,
 and skips any scenario that already passed for the same diff.
 
 When a native landing comes from a Mac, the gate also pushes it to a temporary

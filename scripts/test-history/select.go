@@ -213,6 +213,18 @@ type explanation struct {
 	Freshness    freshness             `json:"freshness"`
 }
 
+func printLanes(lanes []testhistory.LaneStanding) {
+	for _, lane := range lanes {
+		fmt.Printf("  %s: %s\n", lane.Lane, lane.Describe())
+		if len(lane.Anchor.Evidence) > 0 {
+			fmt.Printf("    failure receipts: %s\n", strings.Join(lane.Anchor.Evidence, " "))
+		}
+		for _, commit := range lane.PassRevisions {
+			fmt.Printf("    pass at %s\n", short(commit))
+		}
+	}
+}
+
 func explainCommand(args []string) int {
 	flags := flag.NewFlagSet("explain", flag.ContinueOnError)
 	unit := flags.String("test", "", "")
@@ -260,18 +272,14 @@ func explainCommand(args []string) int {
 	if !result.Available {
 		fmt.Println("  unavailable: " + result.Note)
 	}
-	if result.Standing == nil {
+	switch {
+	case testhistory.LeftToMain(*unit):
+		fmt.Println("  main runs every scenario after a landing: a landing runs this one only when it changes it")
+		printLanes(history.Lanes)
+	case result.Standing == nil:
 		fmt.Println("  no failure on main in the lane a landing here runs it in: landings run it only from the baseline or when they change it")
-	} else {
-		for _, lane := range result.Standing.Lanes {
-			fmt.Printf("  %s: %s\n", lane.Lane, lane.Describe())
-			if len(lane.Anchor.Evidence) > 0 {
-				fmt.Printf("    failure receipts: %s\n", strings.Join(lane.Anchor.Evidence, " "))
-			}
-			for _, commit := range lane.PassRevisions {
-				fmt.Printf("    pass at %s\n", short(commit))
-			}
-		}
+	default:
+		printLanes(result.Standing.Lanes)
 		switch left := result.ClearedAfter - result.Standing.PassesSince; {
 		case !result.Available:
 		case result.Standing.PassesSince == 0:

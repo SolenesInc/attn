@@ -60,22 +60,13 @@ func cargoTargetName(file, dir string) (string, bool) {
 
 type Inventory map[string]bool
 
-func runsInTheScenarioStep(unit string) bool {
+func LeftToMain(unit string) bool {
 	return UnitRunner(unit) == RunnerNative
-}
-
-const scenarioStepOS = "linux"
-
-func landingOS(unit, hostOS string) string {
-	if runsInTheScenarioStep(unit) {
-		return scenarioStepOS
-	}
-	return hostOS
 }
 
 func landingsRunItIn(unit, lane, hostOS string) bool {
 	laneOS, _, _ := strings.Cut(lane, "/")
-	return laneOS == landingOS(unit, hostOS)
+	return !LeftToMain(unit) && laneOS == hostOS
 }
 
 func (inventory Inventory) Has(unit string) bool {
@@ -84,7 +75,7 @@ func (inventory Inventory) Has(unit string) bool {
 }
 
 func (inventory Inventory) Unavailable(unit string) string {
-	if runsInTheScenarioStep(unit) {
+	if LeftToMain(unit) {
 		return ""
 	}
 	runs, present := inventory[unit]
@@ -188,9 +179,9 @@ func Select(request SelectRequest) Selection {
 		case !choice.Baseline && !choice.Changed && choice.PassesLeft() == 0:
 			choice.Status = Cleared
 			choice.Note = fmt.Sprintf("passed on %d main revisions since, %d clear it", choice.Standing.PassesSince, ClearedAfter)
-		case choice.Baseline && !runsInTheScenarioStep(unit) && !request.Inventory.Has(unit):
+		case choice.Baseline && !request.Inventory.Has(unit):
 			choice.Status, choice.Note = Missing, "not in this checkout; requested anyway, so the run fails until its baseline line names a test"
-		case !choice.Changed && !runsInTheScenarioStep(unit) && !request.Inventory.Has(unit):
+		case !choice.Changed && !request.Inventory.Has(unit):
 			choice.Status, choice.Note = Missing, "failed on main, and no longer in this checkout"
 		case request.Inventory.Unavailable(unit) != "":
 			choice.Status, choice.Note = Unavailable, request.Inventory.Unavailable(unit)

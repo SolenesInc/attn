@@ -628,18 +628,9 @@ expect_output 'scenario native-quick-capture changed and does not run on Linux'
 mkdir -p .agents/skills/drive-attn/features .claude/skills
 ln -s ../../.agents/skills/drive-attn .claude/skills/drive-attn
 printf '## Tests\n\n- Wire: `internal/example/example_wire_test.go`.\n- Scenario: `native-row-overview`, `native-quick-capture`, `native-tile-windows`.\n' >.agents/skills/drive-attn/features/example.md
-gate 'Reword a feature file without changing the product'
-if grep -qF 'soak' "$LAND_CHECK_LOG"; then echo 'a feature file alone ran its scenarios' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; fi
-
 printf '\n' >>internal/example/example.go
-gate 'Change the product without changing a feature file'
-if grep -qF 'soak' "$LAND_CHECK_LOG"; then echo 'a product change alone ran a scenario' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; fi
-
-printf '\n' >>internal/example/example.go
-printf '\n' >>.agents/skills/drive-attn/features/example.md
-gate 'Change the product and the feature file that describes it'
-grep -qF -- '-f scenarios=native-tile-windows,native-row-overview -f repeat=1' "$LAND_CHECK_LOG" || { echo 'the soak did not name the feature file scenarios that run on Linux' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-no_land_scenario_refs
+gate 'Change the product and a feature file that lists scenarios'
+if grep -qF 'soak' "$LAND_CHECK_LOG"; then echo 'a landing ran a scenario that it does not change' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; fi
 
 printf '\n' >>internal/example/example.go
 ATTN_LAND_BASELINE=1 gate 'Go change landed on the baseline'
@@ -757,26 +748,7 @@ env LAND_BASE="$(git rev-parse origin/main)" bash "$root/scripts/land-gate.sh" >
 grep -qF 'soak workflow run' "$LAND_CHECK_LOG" || { echo 'a changed diff did not run its scenario again' >&2; cat "$work/output" >&2; exit 1; }
 git push -q origin HEAD:main
 
-recently_failed="$selected"$'\nnative native-tile-windows\nnative native-quick-capture\nnative retired-scenario'
-expect_recent_scenarios_ran() {
-  grep -qxF "${go_choice[1]}" "$LAND_CHECK_LOG" || { echo 'the landing tests were not handed exactly the units that are not scenarios' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-  expect_output 'scenario native-quick-capture failed on main recently and does not run on Linux'
-  expect_output 'scenario retired-scenario failed on main recently and is no longer in the scenario catalog'
-}
-printf '\n' >>internal/example/example.go
-gate 'Go change while a scenario that failed on main has since passed there' LAND_SELECTED="$recently_failed"
-grep -qF -- '-f scenarios=native-tile-windows -f repeat=1' "$LAND_CHECK_LOG" || { echo 'the scenario step did not run the scenario the landing tests chose' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-expect_output 'land: scenarios native-tile-windows passed on CI'"'"'s Linux'
-expect_recent_scenarios_ran
-no_land_scenario_refs
-
 git config attn.landRunner ssh:runner.invalid
-printf '// on the landing runner\n' >>internal/example/example.go
-gate 'Go change on the landing runner while a scenario that failed on main has since passed there' LAND_SELECTED="$recently_failed"
-grep -qE '^runner soak --provider ssh --target runner.invalid --checkout land --turn-limit 654 --scenario native-tile-windows --out ' "$LAND_CHECK_LOG" || { echo 'the landing runner did not run the scenario the landing tests chose' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-expect_output 'scenario native-tile-windows passed on runner.invalid in 2s'
-expect_recent_scenarios_ran
-
 printf '\n' >>app/scripts/real-app-harness/scenario-native-row-overview.mjs
 gate 'Change a scenario on the landing runner' LAND_RUNNER_WAITED=7
 grep -qE '^runner soak --provider ssh --target runner.invalid --checkout land --turn-limit 654 --scenario native-row-overview --out ' "$LAND_CHECK_LOG" || { echo 'the scenario did not run on the landing runner' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
@@ -814,18 +786,18 @@ expect_output 'scenario native-row-overview passed on runner.invalid in 2s'
 git config --unset-all attn.landRunner
 git config attn.landRunner ssh:runner.invalid
 
-printf '\n' >>internal/example/example.go
-printf '\n' >>.agents/skills/drive-attn/features/example.md
-gate 'Change the product while a scenario fails on the landing runner' LAND_RUNNER_FAIL=native-tile-windows
+printf '// one of two fails\n' >>app/scripts/real-app-harness/scenario-native-row-overview.mjs
+printf '// one of two fails\n' >>app/scripts/real-app-harness/scenario-native-tile-windows.mjs
+gate 'Change two scenarios while one fails on the landing runner' LAND_RUNNER_FAIL=native-tile-windows
 [ "$(grep -c '^runner soak ' "$LAND_CHECK_LOG")" = 1 ] && grep -qE -- '--scenario (native-row-overview,native-tile-windows|native-tile-windows,native-row-overview) ' "$LAND_CHECK_LOG" || { echo 'the landing runner did not run every scenario in one run' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 grep -qF -- '-f scenarios=native-tile-windows -f repeat=1' "$LAND_CHECK_LOG" || { echo 'only the scenario that failed on the landing runner should run on CI' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 expect_output 'scenario native-tile-windows failed on runner.invalid in 3s, so it runs again on CI'
 grep -rqE '^native-row-overview ssh:runner.invalid ' "$records" || { echo 'a scenario that passed beside a failed one left no pass record' >&2; exit 1; }
 no_land_scenario_refs
 
-printf '// runner dies\n' >>internal/example/example.go
-printf 'runner dies\n' >>.agents/skills/drive-attn/features/example.md
-gate 'Change the product while the landing runner dies before its last scenario' LAND_RUNNER_CRASH_AT=native-row-overview
+printf '// runner dies\n' >>app/scripts/real-app-harness/scenario-native-row-overview.mjs
+printf '// runner dies\n' >>app/scripts/real-app-harness/scenario-native-tile-windows.mjs
+gate 'Change two scenarios while the landing runner dies before the last one' LAND_RUNNER_CRASH_AT=native-row-overview
 grep -qF -- '-f scenarios=native-row-overview -f repeat=1' "$LAND_CHECK_LOG" || { echo 'a scenario the landing runner did not finish should run on CI' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 expect_output 'scenario native-row-overview did not finish on runner.invalid, because a compiler was killed there, most likely for lack of memory, so it runs again on CI'
 record="$(grep -rlE '^native-row-overview github ' "$records" | xargs ls -t | head -1)"

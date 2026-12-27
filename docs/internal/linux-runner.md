@@ -32,7 +32,7 @@ pnpm --dir app real-app:linux soak --provider ssh --target attn-linux --scenario
 
 ## Landing runner
 
-`scripts/land-linux.sh` runs a landing's selected scenarios on a warm SSH
+`scripts/land-linux.sh` runs the scenarios a landing changes on a warm SSH
 machine that `attn.landRunner` names, instead of GitHub's Acceptance soak
 workflow.
 

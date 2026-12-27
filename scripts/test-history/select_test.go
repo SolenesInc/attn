@@ -260,12 +260,12 @@ func TestSelectChoosesTheCheckoutsTestsFromItsHistory(t *testing.T) {
 			t.Fatalf("a failure in this host's lane that has passed there once since runs: %+v %+v", nominated, standing)
 		}
 		for _, choice := range selection.Choices {
+			if choice.Unit == "native agent-reload" {
+				t.Fatalf("a scenario, which main runs after a landing, became a candidate: %+v", choice)
+			}
 			if choice.Unit == "go ./q TestE" {
 				t.Fatalf("a failure only on another platform, which a landing here cannot clear, became a candidate: %+v", choice)
 			}
-		}
-		if native := choiceOf(t, selection, "native agent-reload"); native.Status != testhistory.Red {
-			t.Fatalf("a native scenario red on main must stand red like any other test, not unavailable: %+v", native)
 		}
 		if gone := choiceOf(t, selection, "go ./p TestGone"); gone.Status != testhistory.Missing || gone.Note == "" {
 			t.Fatalf("missing baseline test: %+v", gone)
@@ -305,6 +305,10 @@ func TestSelectChoosesTheCheckoutsTestsFromItsHistory(t *testing.T) {
 		}
 		if evidence := explained.Standing.Anchor.Evidence; len(evidence) != 1 || evidence[0] != "ci-c-fails" {
 			t.Fatalf("evidence = %v", evidence)
+		}
+		out, _ = repo.history("explain", "--test", "native agent-reload")
+		if !strings.Contains(out, "failure receipts: ci-native-fails") || !strings.Contains(out, "main runs every scenario after a landing") {
+			t.Fatalf("explain hides the failure of a scenario or why no landing runs it:\n%s", out)
 		}
 		out, _ = repo.history("explain", "--test", "go ./q TestD", "--json")
 		if offMain := decode[explanation](t, out); offMain.Standing != nil {

@@ -153,13 +153,12 @@ func TestStandingFollowsTheSpecification(t *testing.T) {
 			receipts: []th.Receipt{
 				receipt(on("c01", mac), result(unit, th.Fail)),
 			}},
-		{name: "a native scenario counts only its Linux failures, whatever the host",
-			unit: "native agent-reload", host: "darwin",
+		{name: "a scenario is no candidate, because main runs every scenario after a landing",
+			unit: "native agent-reload", host: "linux",
 			receipts: []th.Receipt{
-				receipt(on("c03", mac), result("native agent-reload", th.Fail)),
 				receipt(on("c01", linux), result("native agent-reload", th.Fail)),
 				receipt(on("c02", linux), result("native agent-reload", th.Pass)),
-			}, standing: true, anchor: "c01", lane: "linux/amd64", passes: 1},
+			}},
 		{name: "dirty and unlanded failures are not health evidence",
 			receipts: []th.Receipt{
 				receipt(on("c02", mac, true), result(unit, th.Fail)),
@@ -259,7 +258,6 @@ func TestSelectionFollowsTheSpecification(t *testing.T) {
 		changed   = "cargo changed --lib"
 		gone      = "cargo gone --lib"
 		scenario  = "native agent-reload"
-		macOnly   = "native mac-only"
 		macTest   = "cargo mac-only --lib"
 		elsewhere = "go ./p TestElsewhere"
 		other     = "cargo x --lib"
@@ -273,9 +271,7 @@ func TestSelectionFollowsTheSpecification(t *testing.T) {
 		receipt(on(at(2), linux), result(recent, th.Fail)),
 		receipt(on(at(2), linux), result(red, th.Pass)),
 		receipt(on(at(2), linux), result(scenario, th.Pass)),
-		receipt(on(at(1), mac), result(macOnly, th.Fail), result(macTest, th.Fail)),
-		receipt(on(at(2), mac), result(macOnly, th.Pass)),
-		receipt(on(at(3), mac), result(scenario, th.Fail)),
+		receipt(on(at(1), mac), result(macTest, th.Fail)),
 		receipt(on(at(3), linux), result(red, th.Fail)),
 	}
 	for i := 2; i < n+2; i++ {
@@ -291,10 +287,10 @@ func TestSelectionFollowsTheSpecification(t *testing.T) {
 	selection := th.Select(request)
 	want := map[string]th.Status{
 		a: th.Selected, b: th.Selected, changed: th.Selected, recent: th.Selected, red: th.Red, elsewhere: th.Selected,
-		cleared: th.Cleared, gone: th.Missing, scenario: th.Selected,
+		cleared: th.Cleared, gone: th.Missing,
 	}
 	if got := statuses(selection); !reflect.DeepEqual(got, want) {
-		t.Fatalf("statuses = %v, want %v: the matched group's baseline, the changed test and a failure with %d of %d passes run; one still red since its last failure is listed, not run; one with %d passes has cleared; a native scenario that has passed on Linux since runs too, though no inventory lists it, and counts only its Linux failures, the lane the scenario step runs; a scenario or a test that failed only on macOS is no candidate on a Linux host; a test gone from the checkout is missing; a Go failure that has passed since joins a native-only landing", got, want, n-1, n, n)
+		t.Fatalf("statuses = %v, want %v: the matched group's baseline, the changed test and a failure with %d of %d passes run; one still red since its last failure is listed, not run; one with %d passes has cleared; a scenario is no candidate, because main runs every scenario after a landing; a test that failed only on macOS is no candidate on a Linux host; a test gone from the checkout is missing; a Go failure that has passed since joins a native-only landing", got, want, n-1, n, n)
 	}
 	for _, choice := range selection.Choices {
 		if choice.Unit == recent && choice.PassesLeft() != 1 {

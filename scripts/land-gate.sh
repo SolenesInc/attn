@@ -165,10 +165,6 @@ choose_landing_tests() {
   go tool test-history land --units-out "$1" --main "$base" "${group_options[@]}" || : >"$1"
 }
 
-scenarios_failed_on_main() {
-  sed -n 's/^native //p' "$1"
-}
-
 landing_tests_beside_the_checks() {
   local options=()
   if [ "${#go_checks[@]}" -gt 0 ]; then options+=(--no-go-vet); fi
@@ -189,7 +185,6 @@ run_landing_tests() {
   while IFS= read -r unit || [ -n "$unit" ]; do
     case "$unit" in
       "") ;;
-      "native "*) ;;
       *) units+=(--unit "$unit") ;;
     esac
   done <"$units_file"
@@ -352,9 +347,7 @@ changed="$(git diff --no-renames --name-only "$base...HEAD")"
 choose_landing_groups
 
 timed_step choose-tests choose_landing_tests "$units_file"
-scenarios=()
-while IFS= read -r scenario || [ -n "$scenario" ]; do scenarios+=("$scenario"); done < <(scenarios_failed_on_main "$units_file")
-scripts/land-linux.sh "$base" ${scenarios[@]+"${scenarios[@]}"} &
+scripts/land-linux.sh "$base" &
 scenario_step=$!
 if touches "$native_paths" && [ "$(uname -s)" != Linux ]; then
   perl -e 'setpgrp; exec @ARGV' scripts/native-clippy-on-linux >"$linux_clippy_log" 2>&1 &

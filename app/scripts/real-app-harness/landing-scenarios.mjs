@@ -1,55 +1,21 @@
 #!/usr/bin/env node
 
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { scenarioSkipReason } from './matrixDigest.mjs';
 import { scenarioCatalog } from './scenarioCatalog.mjs';
 
-const repositoryRoot = new URL('../../../', import.meta.url);
-
-function scenarioFile(scenario) {
-  return `app/${scenario.command[1]}`;
-}
-
-function changesProductCode(path) {
-  return /^(internal\/|cmd\/|pty-host\/|native\/)/.test(path)
-    && !/(_test\.go$|\/testdata\/|\/test\/|^native\/crates\/[^/]+\/tests\/|^internal\/prompts\/content\/|\.md$|\.generated\.)/.test(path);
-}
-
-function scenariosListedBy(featureFile) {
-  const url = new URL(featureFile, repositoryRoot);
-  if (!existsSync(url)) {
-    return [];
-  }
-  const scenarioLine = readFileSync(url, 'utf8').match(/^- Scenario: (.*)$/m)?.[1] ?? '';
-  return [...scenarioLine.matchAll(/`([a-z0-9-]+)`/g)].map((match) => match[1]);
-}
-
-const recentlyFailedOnMain = new Set(process.argv.slice(2));
-const changedPaths = readFileSync(0, 'utf8').split('\n').filter(Boolean);
-const changedFiles = new Set(changedPaths);
-const listed = new Set(
-  changedPaths.some(changesProductCode)
-    ? changedPaths.filter((path) => path.startsWith('.agents/skills/drive-attn/features/')).flatMap(scenariosListedBy)
-    : [],
-);
+const changedFiles = new Set(readFileSync(0, 'utf8').split('\n'));
 
 const runnable = [];
 for (const scenario of scenarioCatalog) {
-  const changed = changedFiles.has(scenarioFile(scenario));
-  const recentlyFailed = recentlyFailedOnMain.delete(scenario.id);
-  if (!changed && !recentlyFailed && !listed.has(scenario.id)) {
+  if (!changedFiles.has(`app/${scenario.command[1]}`)) {
     continue;
   }
   const skipReason = scenarioSkipReason(scenario, 'linux', {});
-  if (!skipReason) {
-    runnable.push(scenario.id);
-  } else if (changed) {
+  if (skipReason) {
     console.error(`land: scenario ${scenario.id} changed and does not run on Linux: ${skipReason}`);
-  } else if (recentlyFailed) {
-    console.error(`land: scenario ${scenario.id} failed on main recently and does not run on Linux: ${skipReason}`);
+  } else {
+    runnable.push(scenario.id);
   }
-}
-for (const id of recentlyFailedOnMain) {
-  console.error(`land: scenario ${id} failed on main recently and is no longer in the scenario catalog`);
 }
 console.log(runnable.join(','));

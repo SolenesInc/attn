@@ -36,13 +36,11 @@ func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
 		shareIn(hostLane(), id, commit, unit, outcome)
 	}
 	linux := testhistory.Lane{OS: "linux", Arch: "amd64"}
-	mac := testhistory.Lane{OS: "darwin", Arch: "arm64"}
 	share("recent-fails", failedAt, "go ./q TestRecent", testhistory.Fail)
 	share("cleared-fails", failedAt, "go ./q TestCleared", testhistory.Fail)
 	share("still-red-fails", failedAt, "go ./q TestStillRed", testhistory.Fail)
 	share("elsewhere-fails", failedAt, "go ./q TestElsewhere", testhistory.Fail)
 	shareIn(linux, "scenario-fails", failedAt, "native native-chief-slot", testhistory.Fail)
-	shareIn(mac, "mac-scenario-fails", failedAt, "native native-mac-only", testhistory.Fail)
 	shareIn(otherLane(), "other-platform-fails", failedAt, "go ./q TestOtherPlatform", testhistory.Fail)
 	for i := range testhistory.ClearedAfter {
 		repo.gitAt(start.Add(time.Duration(i+1)*time.Second), "commit", "-q", "--allow-empty", "-m", fmt.Sprintf("main %d", i))
@@ -52,7 +50,6 @@ func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
 			share("recent-passes", commit, "go ./q TestRecent", testhistory.Pass)
 			share("elsewhere-passes", commit, "go ./q TestElsewhere", testhistory.Pass)
 			shareIn(linux, "scenario-passes", commit, "native native-chief-slot", testhistory.Pass)
-			shareIn(mac, "mac-scenario-passes", commit, "native native-mac-only", testhistory.Pass)
 		}
 	}
 	repo.git("checkout", "-q", "-b", "change")
@@ -92,15 +89,13 @@ func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
 	repo.service.down = false
 	repo.service.mu.Unlock()
 	out, units, code = land("go")
-	if code != 0 || units != "go ./p TestA, go ./p TestNew, go ./p TestRenamed, go ./q TestRecent, native native-chief-slot" {
-		t.Fatalf("land --group go exited %d and chose %s, want the go group's baseline, the test the change adds, and the uncleared failures on this host's platform, the native scenario that failed on Linux included and the one that failed only on macOS left out, for land-gate.sh's scenario step on Linux:\n%s", code, units, out)
+	if code != 0 || units != "go ./p TestA, go ./p TestNew, go ./p TestRenamed, go ./q TestRecent" {
+		t.Fatalf("land --group go exited %d and chose %s, want the go group's baseline, the test the change adds, and the uncleared failures on this host's platform:\n%s", code, units, out)
 	}
 	for _, want := range []string{
 		"landing tests for " + short(head) + ":",
 		"ADDED       go ./q TestRecent",
-		"ADDED       native native-chief-slot",
 		fmt.Sprintf("failed on %s at %s; passed on 1 main revisions since, runs until %d more pass", hostLane(), short(failedAt), testhistory.ClearedAfter-1),
-		fmt.Sprintf("failed on linux/amd64 at %s; passed on 1 main revisions since, runs until %d more pass", short(failedAt), testhistory.ClearedAfter-1),
 		"RED         go ./q TestStillRed",
 		"still red on main: the sheriff owns it; landings run it once it passes on main",
 		"UNAVAILABLE go ./q TestElsewhere",
@@ -114,8 +109,8 @@ func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
 		}
 	}
 
-	if strings.Contains(out, "native-mac-only") {
-		t.Fatalf("land listed a scenario that failed only on macOS, which no landing's scenario step on Linux clears:\n%s", out)
+	if strings.Contains(out, "native-chief-slot") {
+		t.Fatalf("land listed a scenario, which main runs after the landing:\n%s", out)
 	}
 	if strings.Contains(out, "TestOtherPlatform") {
 		t.Fatalf("land listed a test that failed only on %s, which a landing on %s cannot clear:\n%s", otherLane(), hostLane(), out)

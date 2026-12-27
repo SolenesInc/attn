@@ -165,7 +165,7 @@ gathered through fast reads without reproducing bugs or burning context.
 - Check `CI flake ledger`, or run `scripts/ci-flake-report.sh` to inspect
   every lane from CI's receipts. `go tool test-history explain --test
   '<unit>'` asks the history service, but shows only this host's OS lane
-  and Linux native scenarios. Use that history to see whether the failure is
+  and, for a native scenario, every lane. Use that history to see whether the failure is
   recurring or already tracked. Step 2 owns the decision to dispatch every
   unowned flake without waiting for it to repeat.
 - The ledger's `Fixed waits` section lists tests that pass but sit out the same

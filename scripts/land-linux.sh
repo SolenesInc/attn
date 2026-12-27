@@ -57,7 +57,7 @@ run_on_github() {
     finished=1
     cat >&2 <<MESSAGE
 land: scenarios $scenarios failed on CI's Linux, so nothing was pushed to main.
-land: a landing runs each scenario it changes, each scenario that failed on main and has since passed there and, when it changes product code, each scenario a feature file it changes lists under ## Tests.
+land: a landing runs each scenario it changes; main runs every scenario after a landing.
 land: when the product change is right, update the scenario in this landing.
 land: read the failure with: gh run view $run_id --log-failed
 land: evidence: $url
@@ -154,16 +154,15 @@ run_on_ssh() {
 }
 
 run_linux_checks() {
-  usage="usage: scripts/land-linux.sh <base> [<scenario that failed on main recently>...]"
-  [ "$#" -ge 1 ] || { echo "$usage" >&2; exit 2; }
+  usage="usage: scripts/land-linux.sh <base>"
+  [ "$#" -eq 1 ] || { echo "$usage" >&2; exit 2; }
   base="$1"
-  shift
 
   cd "$(git rev-parse --show-toplevel)"
   source scripts/lib/github-run.sh
   source scripts/lib/gate-steps.sh
 
-  scenarios="$(git diff --name-only "$base...HEAD" | node app/scripts/real-app-harness/landing-scenarios.mjs "$@")"
+  scenarios="$(git diff --name-only "$base...HEAD" | node app/scripts/real-app-harness/landing-scenarios.mjs)"
   record="$(git rev-parse --git-common-dir)/attn-land-scenarios/$(git diff "$base...HEAD" | git patch-id --verbatim | cut -d' ' -f1)"
   [ -z "$scenarios" ] || scenarios="$(unrecorded_scenarios)"
   [ -n "$scenarios" ] || exit 0

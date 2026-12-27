@@ -249,11 +249,9 @@ Every feature file has these sections, in this order:
      that drive a daemon; and the app's wire tests,
      `native/crates/*/tests/wire/*.rs`.
    - Stack: real processes together: `*_stack_test.go` in any package.
-   - Scenario: an id in `app/scripts/real-app-harness/scenarioCatalog.mjs`,
-     all on one line. A landing that changes product code and this file runs
-     these scenarios before it pushes, so list the ones that prove this
-     feature. List a `scenario-*.mjs` script outside the catalog by its path,
-     after "outside the catalog".
+   - Scenario: ids in `app/scripts/real-app-harness/scenarioCatalog.mjs`
+     that prove this feature. List a `scenario-*.mjs` script outside the
+     catalog by its path, after "outside the catalog".
    - Kernel: package tests that start no daemon, such as a specified
      function's tables or properties.
    - A `scripts/verify-*` bundle sits under the kind of the tests it runs,
