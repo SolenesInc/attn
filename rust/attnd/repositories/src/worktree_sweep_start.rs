@@ -204,7 +204,7 @@ fn sweep_start_notice(
     NotificationRecord {
         kind: SWEEP_START.into(),
         severity: NotificationSeverity::Warning,
-        title: format!("attn will remove {worktrees} from {machine}"),
+        title: format!("Cleanup of {worktrees} on {machine}"),
         body: format!(
             "On {day} at {time}, attn starts to remove idle worktrees whose branch is not merged. Nothing is lost: attn keeps the branch and saves the files, so resuming a session or seed puts the worktree back. {ways_out}"
         ),
