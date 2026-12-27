@@ -212,7 +212,7 @@ const Message = (h: H, shown: Shown, row: ChatUserRow, aside: boolean) => {
           : null,
       ),
     h.view
-      .style({ flexDirection: 'row', alignItems: 'center', minHeight: 36, marginRight: -2 })
+      .style({ flexDirection: 'row', alignItems: 'center', height: 36, marginRight: -2 })
       .children(
         Time(h, palette, row.at),
         row.text === '' ? null : CopyButton(h, shown, row.id, row.text),
