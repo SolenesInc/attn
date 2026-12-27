@@ -142,7 +142,7 @@ impl Daemon {
         let (day, time) = day_and_time(&told).unwrap_or_default();
         SweepStart::Waits(WorktreeHold {
             status: WORKTREE_SWEEP_SCHEDULED,
-            why: format!("attn removes it after {day}, {time}"),
+            why: format!("attn can remove it after {day} at {time}"),
         })
     }
 
@@ -187,16 +187,16 @@ fn sweep_start_notice(
     removable: i64,
     at: SystemTime,
 ) -> NotificationRecord {
-    let worktrees = match removable {
-        1 => "1 idle worktree".to_string(),
-        n => format!("{n} idle worktrees"),
+    let qualify = match removable {
+        1 => "1 worktree qualifies".to_string(),
+        n => format!("{n} worktrees qualify"),
     };
     let ways_out = match here {
         true => format!(
-            "To keep one, choose Keep in the Worktrees tab. To stop cleanup on {machine}, turn off Worktree sweep in Settings → Files and locations."
+            "To keep a worktree, choose Keep in the Worktrees tab. To stop automatic cleanup on {machine}, turn off Worktree sweep in Settings → Files and locations."
         ),
         false => format!(
-            "To keep one, run attn worktree keep <path> on {machine}. To stop cleanup there, run attn settings set worktree_sweep_enabled false on it."
+            "To keep a worktree, run attn worktree keep <path> on {machine}. To stop automatic cleanup, run attn settings set worktree_sweep_enabled false on {machine}."
         ),
     };
     let at = rfc3339_local(at);
@@ -204,9 +204,9 @@ fn sweep_start_notice(
     NotificationRecord {
         kind: SWEEP_START.into(),
         severity: NotificationSeverity::Warning,
-        title: format!("Cleanup of {worktrees} on {machine}"),
+        title: format!("Worktree cleanup on {machine}"),
         body: format!(
-            "On {day} at {time}, attn starts to remove idle worktrees whose branch is not merged. Nothing is lost: attn keeps the branch and saves the files, so resuming a session or seed puts the worktree back. {ways_out}"
+            "attn will remove idle worktrees on {machine} whose branch is not merged, starting on {day} at {time}. Today, {qualify}. Nothing is lost: before removing a worktree, attn records its path, branch, and commit in the repository's local Git. The branch stays, and resuming a session recreates the worktree at the same path. Worktrees with unfinished changes stay by default. {ways_out}"
         ),
         source_kind: "machine".into(),
         ..NotificationRecord::default()
