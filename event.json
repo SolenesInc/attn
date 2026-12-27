@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: stale session list hides a waiting agent",
+  "at": "2026-12-27T05:29:35.213Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52019199101"
+}
