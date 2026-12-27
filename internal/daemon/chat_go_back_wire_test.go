@@ -225,10 +225,10 @@ func TestAClaudeChatGoesBackToAMessageAndKeepsTheTurnsThatLeftToReadAndToBringBa
 }
 
 func TestAChatGoesBackToTheMessageAfterOneThatItsBotSentWithNoRunOpen(t *testing.T) {
-	b := newSayingBot(t, claudeChatFake())
+	b := newChangedBot(t, claudeChatFake())
 	g := newGoingBack(t, b.world, b.app, string(b.bot.SessionID))
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
-	launchedWith(t, b.world, b.bot.SessionID, "?shows=sent").says(t, "The build is done.")
+	agentOf(t, b.world, b.bot.SessionID).says(t, "The build is done.")
 	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
 
 	second := g.find("second")

@@ -297,7 +297,6 @@ enum Step {
     Park(String),
     Pull(serde::de::IgnoredAny),
     Reopen(serde::de::IgnoredAny),
-    Shows(String),
     Rows(RowsAsked),
     Read(i64),
 }
@@ -311,8 +310,7 @@ fn or<T: ToString>(answer: Answered<T>) -> String {
     }
 }
 
-fn screen(chat: &Chat, shows: &str) -> Source {
-    let shows = shows.to_string();
+fn screen(chat: &Chat) -> Source {
     let harnesses = Harnesses {
         goes_back: None,
         compact_threshold: Some(Arc::new(|id, model, size| {
@@ -323,10 +321,6 @@ fn screen(chat: &Chat, shows: &str) -> Source {
                 mode: picked.into(),
                 modes: vec!["accept_edits".into(), "auto".into()],
             })
-        })),
-        shows: Some(Arc::new(move || {
-            let shows = shows.clone();
-            Box::pin(async move { shows })
         })),
     };
     timeline::source(chat.clone(), "c", harnesses)
@@ -368,8 +362,7 @@ async fn play(scenario: &str) -> String {
     let path = folder.path().join("chatlog.db");
     let log = here(|fs| Log::open(fs, path.to_str().unwrap())).unwrap();
     let chat = log.chat("c");
-    let mut shows = String::new();
-    let mut watching = screen(&chat, &shows);
+    let mut watching = screen(&chat);
     let mut said = Vec::new();
     let steps: Vec<Step> = serde_json::from_str(scenario).unwrap();
     for (i, step) in steps.into_iter().enumerate() {
@@ -386,7 +379,7 @@ async fn play(scenario: &str) -> String {
                 .map(|(left, to)| format!("{} {} {}", left.host, left.offset, json(&to).unwrap()))),
             step @ (Step::Pull(_) | Step::Reopen(_)) => {
                 if let Step::Reopen(_) = step {
-                    watching = screen(&chat, &shows);
+                    watching = screen(&chat);
                 }
                 let mark = BackgroundTask {
                     id: "pull".into(),
@@ -405,10 +398,6 @@ async fn play(scenario: &str) -> String {
                     }
                     Err(err) => format!("error: {err}"),
                 }
-            }
-            Step::Shows(value) => {
-                shows.clone_from(&value);
-                value
             }
             Step::Rows(asked) => {
                 let query = Query {

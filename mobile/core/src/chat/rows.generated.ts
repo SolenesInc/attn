@@ -263,6 +263,7 @@ export type ChatWorkRowTag = "work";
 
 export interface ChatState {
     readonly background?:       ChatBackgroundTask[];
+    readonly bot?:              boolean;
     readonly commands?:         ChatSlashCommand[];
     readonly compaction?:       Compaction;
     readonly compactThreshold?: number;
@@ -271,7 +272,6 @@ export interface ChatState {
     readonly inbox?:            ChatQueuedInput[];
     readonly model?:            Model;
     readonly permission?:       Permission;
-    readonly shows?:            Shows;
     readonly silent?:           boolean;
     readonly since?:            number;
     readonly status:            ChatStateStatus;
@@ -326,8 +326,6 @@ export interface Permission {
 }
 
 export type Mode = "accept_edits" | "auto" | "yolo";
-
-export type Shows = "last" | "sent" | "all";
 
 export type ChatStateStatus = "idle" | "working" | "compacting";
 

@@ -158,7 +158,6 @@ pub const RUN_FIELDS: &Fields = &[
     ("session.model", Safe),
     ("session.model_requested", Safe),
     ("session.launch", Safe),
-    ("bot_chat.shows", Safe),
 ];
 
 pub const CLI_FIELDS: &Fields = &[

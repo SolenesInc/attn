@@ -1,5 +1,5 @@
 use attn_claude_sdk::claudesdk::Message;
-use attn_harness::chatlog::{Add, Change, Data, Notice, NoticeEvent, SlashCommand};
+use attn_harness::chatlog::{self, Add, Change, Data, Notice, NoticeEvent, SlashCommand};
 use attn_rt::gojson::from_json;
 
 use super::effects::{Fx, read};
@@ -105,18 +105,24 @@ impl Fx<'_> {
                 let info = message.informational().ok();
                 let shown =
                     info.filter(|info| info.level != TRANSCRIPT_ONLY && info.tool_use_id.is_none());
-                self.note(shown.map(|info| info.content));
+                self.note(shown.map(|info| info.content), None);
             }
             "system/model_refusal_fallback" => {
-                let fallback = message.model_refusal_fallback();
-                self.note(fallback.map(|fallback| fallback.content));
+                if let Some(fallback) = message.model_refusal_fallback() {
+                    let model = chatlog::Model {
+                        harness: self.m.chat.harness().id().clone(),
+                        id: fallback.fallback_model,
+                        ..chatlog::Model::default()
+                    };
+                    self.note(Some(fallback.content), Some(model));
+                }
             }
             _ => return false,
         }
         true
     }
 
-    fn note(&mut self, text: Option<String>) {
+    fn note(&mut self, text: Option<String>, model: Option<chatlog::Model>) {
         let Some(text) = text.filter(|text| !text.is_empty()) else {
             return;
         };
@@ -125,6 +131,7 @@ impl Fx<'_> {
             data: Data::Notice(Notice {
                 event: NoticeEvent::INFO,
                 text,
+                model,
                 at: self.at(),
                 ..Notice::default()
             }),

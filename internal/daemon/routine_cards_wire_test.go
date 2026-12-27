@@ -487,12 +487,12 @@ func TestABotThatCompactsWhileItWaitsSinceARunDidNotStartRestsOnceARoutineStarts
 	if compacting.Prompt != "/compact" {
 		t.Fatalf("the waiting bot's agent reads %q, want the idle compaction", compacting.Prompt)
 	}
+	screen := watchChat(t, r.app, string(r.bot.SessionID), "compacting", nil)
 	compacting.StartCompacting()
+	screen.awaitState(statusIs(protocol.ChatStatusCompacting))
 	r.HeadlessTask().Compacted(200_000, 15_000)
 	r.HeadlessTask().Answer("")
-	r.awaitRow(r.bot.SessionID, func(row chatRow) bool {
-		return row.Tag == "notice" && strings.HasPrefix(row.Text, "Compacted while idle")
-	})
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
 	r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
 	r.run("Rent check")
 	r.HeadlessTask().Answer(noWords)

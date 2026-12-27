@@ -217,10 +217,8 @@ pub trait SessionsInterface {
         session: &str,
         self_report_pull_requests: bool,
         agent_tools: bool,
-        shows: &str,
     ) -> Result<LaunchContext, Error>;
-    async fn bot_chat_shows(&self, session: &str) -> String;
-    async fn instructions_version(&self, session: &str, shows: &str) -> i64;
+    async fn instructions_version(&self, session: &str) -> i64;
     async fn stored_launch_request(
         &self,
         id: &str,

@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "071a3ebd149a";
+pub const PROTOCOL_VERSION: &str = "86a5b9e6fc69";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -5326,7 +5326,6 @@ impl ChatSendMessage {
 impl Command for ChatSendMessage {
     const CMD: &'static str = "chat_send";
 }
-pub type ChatShows = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatSignIn {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5538,6 +5537,8 @@ pub struct ChatState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<Vec<ChatBackgroundTask>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub bot: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub commands: Option<Vec<ChatSlashCommand>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compactThreshold: Option<i64>,
@@ -5554,8 +5555,6 @@ pub struct ChatState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permission: Option<ChatPermission>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub shows: Option<ChatShows>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub silent: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub since: Option<i64>,
@@ -5566,7 +5565,7 @@ pub struct ChatState {
     pub tokens: Option<i64>,
 }
 
-read_object!(ChatState requires [12] reads [0 "background" background many_or_none, 1 "commands" commands many_or_none, 2 "compactThreshold" compactThreshold plain, 3 "compaction" compaction plain, 4 "context" context plain, 5 "contextWindow" contextWindow plain, 6 "inbox" inbox many_or_none, 7 "model" model plain, 8 "permission" permission plain, 9 "shows" shows plain, 10 "silent" silent plain, 11 "since" since plain, 12 "status" status required, 13 "stopTarget" stopTarget plain, 14 "tokens" tokens plain]);
+read_object!(ChatState requires [12] reads [0 "background" background many_or_none, 1 "bot" bot plain, 2 "commands" commands many_or_none, 3 "compactThreshold" compactThreshold plain, 4 "compaction" compaction plain, 5 "context" context plain, 6 "contextWindow" contextWindow plain, 7 "inbox" inbox many_or_none, 8 "model" model plain, 9 "permission" permission plain, 10 "silent" silent plain, 11 "since" since plain, 12 "status" status required, 13 "stopTarget" stopTarget plain, 14 "tokens" tokens plain]);
 pub type ChatStatus = String;
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatStopMessage {

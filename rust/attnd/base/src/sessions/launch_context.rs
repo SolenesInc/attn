@@ -15,7 +15,6 @@ pub fn is_instruction_setting(key: &str) -> bool {
         &setting::ANALYTICS_ENABLED,
         &setting::ANALYTICS_TOOL_VENTS,
         &setting::NOTEBOOK_ROOT,
-        &setting::BOT_CHAT_SHOWS,
     ];
     settings.iter().any(|setting| setting.key == key) || hint_settings().contains(&key)
 }

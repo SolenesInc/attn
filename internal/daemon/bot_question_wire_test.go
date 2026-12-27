@@ -540,13 +540,12 @@ func TestAQuestionFromARunThatShowsNothingOpensTheBotsTurnOnce(t *testing.T) {
 
 func TestAQuestionInAChatThatHomeHidesKeepsTheBotsTurnOpenUntilTheChatIsSeen(t *testing.T) {
 	r, _ := askingBot(t)
-	setSetting(t, r.app, botChatShows, "all")
 	w, app, session := r.world, r.app, string(r.bot.SessionID)
 	showApp(app, true)
 
 	line := r.failsARun()
 	asked := r.asks("Two renew this month.")
-	r.awaitOwed("after the question", "Two renew this month.")
+	r.awaitOwed("after the question", askedFirst)
 	r.requireRunCards("after the question", line)
 	want := []string{"bots/change  Made the routine Rent check", "bots/run  " + line, "bots/question " + asked.ID + " Asked you: What first?"}
 	if cards := questionCards(t, app, r.bot.SessionID); !slices.Equal(cards, want) {

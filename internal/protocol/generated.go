@@ -4282,12 +4282,6 @@ type ChatSendMessage struct {
 	Text string `json:"text"`
 }
 
-type ChatShows string
-
-const ChatShowsAll ChatShows = "all"
-const ChatShowsLast ChatShows = "last"
-const ChatShowsSent ChatShows = "sent"
-
 type ChatSignIn struct {
 	// Command corresponds to the JSON schema field "command".
 	Command []string `json:"command,omitempty,omitzero"`
@@ -4435,6 +4429,9 @@ type ChatState struct {
 	// Background corresponds to the JSON schema field "background".
 	Background []ChatBackgroundTask `json:"background,omitempty,omitzero"`
 
+	// Bot corresponds to the JSON schema field "bot".
+	Bot *bool `json:"bot,omitempty,omitzero"`
+
 	// Commands corresponds to the JSON schema field "commands".
 	Commands []ChatSlashCommand `json:"commands,omitempty,omitzero"`
 
@@ -4458,9 +4455,6 @@ type ChatState struct {
 
 	// Permission corresponds to the JSON schema field "permission".
 	Permission *ChatPermission `json:"permission,omitempty,omitzero"`
-
-	// Shows corresponds to the JSON schema field "shows".
-	Shows *ChatShows `json:"shows,omitempty,omitzero"`
 
 	// Silent corresponds to the JSON schema field "silent".
 	Silent *bool `json:"silent,omitempty,omitzero"`

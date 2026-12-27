@@ -33,7 +33,6 @@ export type ChatItem = { readonly key: string; readonly aside?: true } & (
   | {
       readonly kind: 'group'
       readonly works: ReadonlyArray<ChatWorkRow>
-      readonly ms?: number
       readonly open: boolean
       readonly depth: number
     }
@@ -147,9 +146,6 @@ const runsOf = (rows: ReadonlyArray<ChatRow>): ReadonlyArray<RunRows> => {
   return runs
 }
 
-const isWithin = (row: FoldedRow, inner: ChatRow): boolean =>
-  row._tag !== 'work' || (firstEntry(inner) ?? row.from) <= row.to
-
 const readingItems = (row: FoldedRow, shown: Shown, depth: number): ReadonlyArray<ChatItem> => {
   const unfolded = shown.unfolded.get(row.id)
   const failed = unfolded?.failed
@@ -168,8 +164,7 @@ const foldedItems = (
   rows.flatMap((row) => {
     const unfolded = shown.unfolded.get(row.id)
     const reading = readingItems(row, shown, depth)
-    const rows = (unfolded?.rows ?? []).filter((inner) => isWithin(row, inner))
-    return [...stepItems(rows, shown, opened, depth, false), ...reading]
+    return [...stepItems(unfolded?.rows ?? [], shown, opened, depth, false), ...reading]
   })
 
 const stepItems = (
@@ -339,23 +334,10 @@ const placedRunItems = (
             ...(row.streaming ? {} : { settled: row.at === undefined ? {} : { at: row.at } }),
           },
         ]
-      case 'work': {
-        const open = opened.has(row.id)
-        return [
-          {
-            kind: 'group',
-            key: row.id,
-            works: [row],
-            ...(row.ms === undefined ? {} : { ms: row.ms }),
-            open,
-            depth: 0,
-          },
-          ...(open ? foldedItems([row], shown, opened, 1) : []),
-        ]
-      }
-      case 'reasoning':
       case 'call':
-        return stepItems([row], shown, opened, 0, live && index === rows.length - 1)
+        return stepItems([row], shown, opened, 0, false)
+      case 'reasoning':
+      case 'work':
       case 'turn':
       case 'end':
         return []
@@ -374,7 +356,7 @@ const placedRunItems = (
   }
 }
 
-const isBotsOwn = ({ state }: Shown): boolean => state?.shows !== undefined
+const isBotsOwn = ({ state }: Shown): boolean => state?.bot === true
 
 export const foldKey = (item: Extract<ChatItem, { readonly kind: 'worked' }>): string =>
   item.key.slice(0, -'/worked'.length)

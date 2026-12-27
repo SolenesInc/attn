@@ -362,6 +362,7 @@ impl Harness {
         let chat = self.chat(session).await?;
         let sessions = self.host().sessions();
         sessions.restore_run(session, chat.epoch()).await;
+        chat.mark_bots_own().await?;
         chat.recover(ctx).await?;
         chat.claim(ctx).await?;
         chat.go_on(ctx).await?;
@@ -391,17 +392,11 @@ impl Harness {
                 modes: modes.map(str::to_string).collect(),
             })
         };
-        let of = chat.clone();
-        let shows = move || -> attn_rt::BoxFuture<String> {
-            let chat = of.clone();
-            Box::pin(async move { chat.shows().await })
-        };
         let h = self.clone();
         let goes_back = move |id: &str| h.goes_back(id);
         let harnesses = Harnesses {
             compact_threshold: Some(Arc::new(compact_threshold)),
             permission: Some(Arc::new(permission)),
-            shows: Some(Arc::new(shows)),
             goes_back: Some(Arc::new(goes_back)),
         };
         Ok(timeline::source(chat.log.clone(), session, harnesses))

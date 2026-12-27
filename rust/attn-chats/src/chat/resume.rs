@@ -60,7 +60,7 @@ pub(super) async fn last_run(log: &Log, shown: bool) -> Result<LastRun, Error> {
         return Ok(run);
     };
     let texts = log.texts_until(&entry).await?;
-    if texts.folds()
+    if texts.bots_own
         && let Some(Data::Assistant(said)) = texts.newest().map(|entry| &*entry.data)
     {
         run.said.clone_from(&said.text);

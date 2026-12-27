@@ -100,7 +100,7 @@ impl Mapper {
         state.dir.clone_from(&spawning.dir);
         (state.opened, state.refused) = (false, false);
         let executable = attnx.executable().await?;
-        let tools = chat.tools(&spawning.desired.shows).await;
+        let tools = chat.tools().await;
         let applied = Applied {
             agent: spawning.agent,
             harness: attnx.def.id().clone(),
@@ -108,7 +108,6 @@ impl Mapper {
             desired_gen: spawning.desired_gen,
             instructed: true,
             instructions_in_session: true,
-            shows: spawning.desired.shows.clone(),
             ..Applied::default()
         };
         let (setup, applied) = self
@@ -188,7 +187,7 @@ impl Mapper {
         let sessions = self.attnx.host.sessions();
         let has_attn = tools.attn.is_some();
         let (text, version) = sessions
-            .instructions(self.chat.id(), has_attn, &tools.launch_map, &desired.shows)
+            .instructions(self.chat.id(), has_attn, &tools.launch_map)
             .await;
         let mode = def.permission_mode(&desired.permission_mode);
         let mut applied = Applied {

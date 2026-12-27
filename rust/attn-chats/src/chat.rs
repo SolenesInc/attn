@@ -1288,7 +1288,6 @@ impl Chat {
             let head = self.log.head().await?;
             let mut cut = End {
                 harness: end.harness.clone(),
-                shows: head.applied.shows.clone(),
                 at: self.now(),
                 ..End::default()
             };

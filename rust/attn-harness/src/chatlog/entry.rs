@@ -306,17 +306,6 @@ pub struct Call {
 }
 
 impl Call {
-    /// Whether the call is of the tool with which a bot sends the person a message.
-    pub fn is_say(&self) -> bool {
-        self.server == harness::ATTN_SERVER && self.title == "say"
-    }
-
-    /// Whether the person decided against the call, or is still to decide.
-    pub fn is_held_back(&self) -> bool {
-        let approval = self.approval.as_ref();
-        approval.is_some_and(|approval| approval.state != ApprovalState::ALLOWED)
-    }
-
     /// Whether the call waits on the person's answer.
     pub fn waits(&self) -> bool {
         let approval = self.approval.as_ref();
@@ -464,6 +453,22 @@ impl Notice {
         self.event == NoticeEvent::COMPACTING && self.compaction.is_some()
     }
 
+    /// Whether the agent wrote it about its own work, and it tells of no change of model and of nothing a person asked for.
+    pub(crate) fn is_work(&self) -> bool {
+        let asked = |compaction: &Compaction| compaction.trigger == CompactTrigger::REQUEST;
+        let of_work = [
+            NoticeEvent::BACKGROUND,
+            NoticeEvent::INFO,
+            NoticeEvent::COMPACTING,
+            NoticeEvent::COMPACTED,
+            NoticeEvent::COMPACTION_FAILED,
+        ];
+        of_work.contains(&self.event)
+            && self.author.is_none()
+            && self.model.is_none()
+            && !self.compaction.as_ref().is_some_and(asked)
+    }
+
     pub fn quiet(&self) -> bool {
         let settles = self.model.is_some()
             || self.instructions.is_some()
@@ -528,9 +533,6 @@ pub struct End {
     pub model: String,
     #[serde(skip_serializing_if = "is_default")]
     pub harness: String,
-    /// The shows of the agent that ran it. Empty reads as all.
-    #[serde(skip_serializing_if = "is_default")]
-    pub shows: String,
     pub at: i64,
 }
 

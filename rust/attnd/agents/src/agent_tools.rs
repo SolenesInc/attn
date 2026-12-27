@@ -7,7 +7,7 @@ use std::time::Instant;
 use attn_asks::reading;
 use attn_foundation::command::{Caller, GuideArgs, LaunchTool, Refusal, SkillArgs, Then};
 use attn_foundation::{buildinfo, command, setting};
-use attn_harness::harness::{AgentTools, launch_carries_map, launch_says};
+use attn_harness::harness::{AgentTools, launch_carries_map};
 use attn_modules::catalog::{Effect, SearchDoc, SearchIndex, receipt_of};
 use attn_network::answers::{HttpBody, answer, runs_after};
 use attn_network::json::Raw;
@@ -27,7 +27,7 @@ use crate::agent_credential::{CalledFrom, ToolCaller};
 use crate::prelude::*;
 use attnd_base::agents::agent_script::{ScriptTool, cut_end, script_answer};
 use attnd_base::agents::agent_tools::{
-    AgentCall, SHOWS_OF_LAUNCH, check_arguments, schema, text, tool_catalog, tool_json,
+    AgentCall, check_arguments, schema, text, tool_catalog, tool_json,
 };
 use attnd_macros::methods;
 use attnd_state::agents::agent_tools::{AgentTool, Audience, OfferedTools, ToolDefinition};
@@ -87,9 +87,9 @@ impl Audience {
     }
 }
 
-static LAUNCH_TOOLS: LazyLock<Vec<AgentTool>> = LazyLock::new(|| {
+static BOT_TOOLS: LazyLock<Vec<AgentTool>> = LazyLock::new(|| {
     let tools = DEFINITIONS.tools.iter();
-    let tools = tools.filter(|def| !def.only_with.is_empty());
+    let tools = tools.filter(|def| def.bots_only);
     tools.cloned().map(AgentTool::new).collect()
 });
 
@@ -190,7 +190,7 @@ impl OfferedTools {
         let mut names = Vec::new();
         let mut docs = Vec::new();
         let offered = DEFINITIONS.tools.iter().filter(|def| to.is_served(def));
-        let offered = offered.filter(|def| def.only_with.is_empty());
+        let offered = offered.filter(|def| !def.bots_only);
         for def in offered.filter(|def| def.setting.is_empty() || on(&def.setting)) {
             let def = def.with(&on);
             names.push(def.name.clone());
@@ -323,7 +323,7 @@ impl Daemon {
         );
         let query = request.uri().query().unwrap_or_default();
         let carries_map = launch_carries_map(query);
-        let launch = self.launch_tools(query, &session).await;
+        let launch = self.launch_tools(&session).await;
         let server = self.agent_tool_server(&launch);
         #[expect(clippy::disallowed_methods, reason = "it times a request, for the log")]
         let started = Instant::now();
@@ -390,19 +390,12 @@ impl Daemon {
         keys.iter().filter(on).cloned().collect()
     }
 
-    /// The tools that the agent of a request is offered because of what its launch put in the tools URL.
-    async fn launch_tools(&self, query: &str, session: &str) -> Vec<AgentTool> {
-        let shows = launch_says(query, SHOWS_OF_LAUNCH);
-        let of_bot = shows.is_some() && self.bot_of_session(session).await.is_some();
-        let says = |key: &str| match key {
-            SHOWS_OF_LAUNCH if !of_bot => None,
-            _ => launch_says(query, key),
-        };
-        let offered = LAUNCH_TOOLS.iter().filter(|tool| {
-            let mut wants = tool.def.only_with.iter();
-            wants.all(|(key, value)| says(key).unwrap_or_default() == *value)
-        });
-        offered.cloned().collect()
+    /// The tools that this agent is offered and not every agent is.
+    async fn launch_tools(&self, session: &str) -> Vec<AgentTool> {
+        match self.bot_of_session(session).await {
+            Some(_) => BOT_TOOLS.clone(),
+            None => Vec::new(),
+        }
     }
 
     fn agent_tool_server(self: &Arc<Self>, launch: &[AgentTool]) -> Arc<Server> {
@@ -414,7 +407,7 @@ impl Daemon {
                 DEFINITIONS.act.offered(DO_TOOL),
             ];
             let own = DEFINITIONS.tools.iter();
-            let own = own.filter(|def| def.tool && def.only_with.is_empty());
+            let own = own.filter(|def| def.tool && !def.bots_only);
             let own = own.chain(launch.iter().map(|tool| &*tool.def));
             tools.extend(own.map(ToolDefinition::offered));
             let d = Arc::downgrade(self);

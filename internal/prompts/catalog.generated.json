@@ -95,40 +95,22 @@
                               "kind": "choose",
                               "condition": {
                                 "field": {
-                                  "name": "bot_chat_shows_last",
+                                  "name": "bot_chat",
                                   "kind": "flag",
-                                  "description": "This session is the bot chat of a bot whose agent starts with bot_chat_shows at last."
+                                  "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
                                 },
                                 "test": "enabled"
                               },
                               "children": [
                                 {
                                   "kind": "text",
-                                  "id": "session.bot-shows-last",
-                                  "source": "content/session/bot-shows-last.md"
+                                  "id": "session.bot-shows-sent",
+                                  "source": "content/session/bot-shows-sent.md"
                                 },
                                 {
-                                  "kind": "choose",
-                                  "condition": {
-                                    "field": {
-                                      "name": "bot_chat_shows_sent",
-                                      "kind": "flag",
-                                      "description": "This session is the bot chat of a bot whose agent starts with bot_chat_shows at sent."
-                                    },
-                                    "test": "enabled"
-                                  },
-                                  "children": [
-                                    {
-                                      "kind": "text",
-                                      "id": "session.bot-shows-sent",
-                                      "source": "content/session/bot-shows-sent.md"
-                                    },
-                                    {
-                                      "kind": "text",
-                                      "id": "session.bot-shows-all",
-                                      "source": "content/session/bot-shows-all.md"
-                                    }
-                                  ]
+                                  "kind": "text",
+                                  "id": "session.bot-shows-all",
+                                  "source": "content/session/bot-shows-all.md"
                                 }
                               ]
                             }
@@ -13515,5 +13497,5 @@
       ]
     }
   ],
-  "definitions_hash": "2efa25e7236680de4507e2ce513d10da4572eaecb4381760b5c9e9b65ea44721"
+  "definitions_hash": "d5a61f1f0443a5aa8531e6531dbbbe9183b4176a44ac33436ded2c61535dd36e"
 }

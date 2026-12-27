@@ -30,8 +30,8 @@ pub struct ToolDefinition {
     pub setting: String,
     pub receipt: Vec<String>,
     pub picture: String,
-    /// What the tools URL of a launch must say for its agent to be offered it.
-    pub only_with: BTreeMap<String, String>,
+    /// Whether only the agent of a bot's own chat is offered it.
+    pub bots_only: bool,
 }
 
 /// A command as the agents' tools and scripts run it.

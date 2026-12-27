@@ -731,7 +731,7 @@ impl Host for Daemon {
         unimplemented!()
     }
 
-    fn chat_tools<'a>(&'a self, session: &'a str, _: &'a str) -> BoxFuture<'a, Option<AgentTools>> {
+    fn chat_tools<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Option<AgentTools>> {
         let tools = self.now().tools.then(|| AgentTools {
             url: "http://127.0.0.1:1/mcp/attn".into(),
             credential: format!("secret-{session}"),
@@ -930,8 +930,8 @@ impl HostSessions for Daemon {
         })
     }
 
-    fn bot_chat_shows<'a>(&'a self, _: &'a str) -> BoxFuture<'a, String> {
-        Box::pin(async { String::new() })
+    fn is_bots_own_chat<'a>(&'a self, _: &'a str) -> BoxFuture<'a, bool> {
+        Box::pin(async { false })
     }
 
     fn instructions<'a>(
@@ -939,7 +939,6 @@ impl HostSessions for Daemon {
         _: &'a str,
         agent_tools: bool,
         launch_map: &'a str,
-        _: &'a str,
     ) -> BoxFuture<'a, (String, i64)> {
         let world = self.now();
         let text = match &world.instructions[..] {
@@ -949,7 +948,7 @@ impl HostSessions for Daemon {
         soon((text, world.instructions_version))
     }
 
-    fn instructions_version<'a>(&'a self, _: &'a str, _: &'a str) -> BoxFuture<'a, i64> {
+    fn instructions_version<'a>(&'a self, _: &'a str) -> BoxFuture<'a, i64> {
         Box::pin(async {
             let log = self.log.as_ref().unwrap();
             let head = log.chat(&self.cfg.session).head().await.unwrap();

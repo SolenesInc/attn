@@ -158,11 +158,11 @@ impl Fields {
 }
 
 impl Chat {
-    pub(super) async fn tools_hash(&self, shows: &str) -> String {
+    pub(super) async fn tools_hash(&self) -> String {
         let named = CHAT_EXECUTABLE.named(self.h.id());
         let executable = self.host().setting(&named).await;
         let executable = executable.trim();
-        let tools = self.tools(shows).await;
+        let tools = self.tools().await;
         let extra_env = self.h.extra_env(tools.attn.as_ref());
         if executable.is_empty()
             && extra_env.is_empty()
@@ -180,7 +180,7 @@ impl Chat {
 
     pub(super) async fn desired_from(&self, head: &Head) -> Desired {
         let mut desired = head.desired.clone();
-        desired.shows = self.shows().await;
+        desired.bot = self.is_bots_own().await;
         if self.leaves_for(head).is_some() {
             return desired;
         }
@@ -189,10 +189,29 @@ impl Chat {
             desired.harness = id.clone();
         }
         if desired.harness == *id {
-            desired.instructions_version = self.instructions_version(&desired.shows).await;
-            desired.tools_hash = self.tools_hash(&desired.shows).await;
+            desired.instructions_version = self.instructions_version().await;
+            desired.tools_hash = self.tools_hash().await;
         }
         desired
+    }
+
+    /// Marks a bot's own chat in its log, which an attn from before the mark wrote without it.
+    pub(super) async fn mark_bots_own(&self) -> Result<(), Error> {
+        let head = self.log.head().await?;
+        if head.desired.bot || !self.is_bots_own().await {
+            return Ok(());
+        }
+        let desired = Desired {
+            bot: true,
+            ..head.desired
+        };
+        let batch = Batch {
+            desired: Some(desired),
+            desired_expected_gen: Some(head.desired_gen),
+            ..Batch::default()
+        };
+        self.log.commit(batch).await?;
+        Ok(())
     }
 
     pub(super) async fn sync_desired(&self) -> Result<Head, Error> {

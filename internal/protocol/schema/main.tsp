@@ -13759,8 +13759,6 @@ model ChatRateLimit {
 
 enum ChatStatus { idle, working, compacting }
 
-enum ChatShows { last, sent, all }
-
 // Why a chat compacts. idle: its cache is about to expire and nobody waits.
 // full: the run's context is full, and the run goes on after it. request: the
 // person asked for it with /compact. `return`: the person's message waits for it.
@@ -13838,10 +13836,9 @@ model ChatState {
   compaction?: ChatCompactionCause;
   `model`?: ChatModelSelection;
   permission?: ChatPermission;
-  // In a bot's own chat: the value of bot_chat_shows that its agent runs with, or will start with.
-  // A client then draws the chat's rows in the daemon's order, with every text row outside a work
-  // row as a message.
-  shows?: ChatShows;
+  // Set in a bot's own chat. Its rows leave out how the bot worked, and a client draws them in the
+  // daemon's order, with every text row as a message.
+  bot?: boolean;
   // Oldest first.
   inbox?: ChatQueuedInput[];
   // The tokens the chat's runs spent.

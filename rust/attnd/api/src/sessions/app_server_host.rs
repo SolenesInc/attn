@@ -29,7 +29,6 @@ use attn_protocol::{
     CodexMachineMessage, Response, Session, StopMessage,
 };
 use attn_rt::bus::Event;
-use attn_rt::golang::url::query_escape;
 use attn_rt::socket::listen_atomically;
 use attn_rt::{CancelCtx, Clock, Lifetime as Life};
 use attn_session_monitor::Origin;
@@ -42,7 +41,6 @@ use tokio::net::UnixListener;
 use crate::monitor::headless::HeadlessCall;
 use crate::prelude::*;
 use crate::sessions::harness_events::HarnessEvents;
-use attnd_base::agents::agent_tools::SHOWS_OF_LAUNCH;
 use attnd_base::daemon::facts::{NOTIFICATION_CREATED, NOTIFICATION_READ};
 use attnd_base::sessions::adapter_terminals::AdapterTerminal;
 use attnd_base::sessions::app_server_host::{of_terminal, run_binary};
@@ -161,19 +159,8 @@ impl Host for AdapterHost {
         Box::pin(async move { self.d().tools_of_terminal(terminal).await })
     }
 
-    fn chat_tools<'a>(
-        &'a self,
-        session: &'a str,
-        shows: &'a str,
-    ) -> BoxFuture<'a, Option<AgentTools>> {
-        Box::pin(async move {
-            let mut tools = self.d().tools_of_chat(session).await?;
-            if !shows.is_empty() {
-                let shows = query_escape(shows);
-                tools.url.push_str(&format!("?{SHOWS_OF_LAUNCH}={shows}"));
-            }
-            Some(tools)
-        })
+    fn chat_tools<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Option<AgentTools>> {
+        Box::pin(async move { self.d().tools_of_chat(session).await })
     }
 
     fn executable_health<'a>(
@@ -464,8 +451,8 @@ impl HostSessions for AdapterHost {
         })
     }
 
-    fn bot_chat_shows<'a>(&'a self, id: &'a str) -> BoxFuture<'a, String> {
-        Box::pin(async move { self.d().bot_chat_shows(id).await })
+    fn is_bots_own_chat<'a>(&'a self, id: &'a str) -> BoxFuture<'a, bool> {
+        Box::pin(async move { self.d().bot_of_session(id).await.is_some() })
     }
 
     fn instructions<'a>(
@@ -473,13 +460,10 @@ impl HostSessions for AdapterHost {
         id: &'a str,
         agent_tools: bool,
         launch_map: &'a str,
-        shows: &'a str,
     ) -> BoxFuture<'a, (String, i64)> {
         Box::pin(async move {
             let d = self.d();
-            let prepared = d
-                .prepare_launch_context(id, false, agent_tools, shows)
-                .await;
+            let prepared = d.prepare_launch_context(id, false, agent_tools).await;
             match prepared {
                 Ok(prepared) => {
                     let mut launch = prepared.launch;
@@ -489,14 +473,14 @@ impl HostSessions for AdapterHost {
                 }
                 Err(err) => {
                     d.logf(&format!("no attn instructions for session {id}: {err}"));
-                    (launch_map.into(), d.instructions_version(id, shows).await)
+                    (launch_map.into(), d.instructions_version(id).await)
                 }
             }
         })
     }
 
-    fn instructions_version<'a>(&'a self, id: &'a str, shows: &'a str) -> BoxFuture<'a, i64> {
-        Box::pin(async move { self.d().instructions_version(id, shows).await })
+    fn instructions_version<'a>(&'a self, id: &'a str) -> BoxFuture<'a, i64> {
+        Box::pin(async move { self.d().instructions_version(id).await })
     }
 
     fn bot_notes<'a>(

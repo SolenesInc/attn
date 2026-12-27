@@ -13,10 +13,10 @@ import {
   clockTime,
   dayName,
   endedWithout,
-  groupSaid,
   heldBack,
   took,
   waitingFor,
+  workDone,
   workedFor,
   type Agent,
 } from 'attn-phone-core/chat/words'
@@ -302,7 +302,7 @@ const Group = (h: H, palette: ChatPalette, item: Extract<ChatItem, { readonly ki
     .children(
       h.text
         .style({ flexShrink: 1, fontSize: 14, color: palette.muted, ...numbers })
-        .children(groupSaid(item.works, item.ms)),
+        .children(workDone(item.works)),
       Chevron(h, palette, item.open),
     )
 

@@ -13,9 +13,6 @@ use crate::agents::agent_script::ledger_value;
 use attnd_macros::methods;
 use attnd_state::agents::agent_tools::{AgentTool, ToolDefinition};
 
-/// Where the tools URL of a bot's own chat carries the bot_chat_shows that its agent starts with.
-pub const SHOWS_OF_LAUNCH: &str = "shows";
-
 const LOGGED_READ_CHARS: usize = 200; // The longest arguments of 10,906 reads agents ran on oma in a week were a seed_search query of 144 characters.
 
 static CATALOG: LazyLock<Catalog> =

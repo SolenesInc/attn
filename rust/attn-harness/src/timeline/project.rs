@@ -26,6 +26,8 @@ pub struct Options {
     /// None for turns that no person can go back to or bring back from here.
     pub goes_back: Option<GoesBack>,
     pub(super) run: RunStart,
+    /// In a bot's own chat a person sees what they wrote and what the bot shows them, and none of its work.
+    pub(super) bots_own: bool,
     /// What a person does not see of the run that the entries end inside.
     pub(super) hides: Hiding,
     /// What the texts of that run are told of beyond the entries.
@@ -127,6 +129,8 @@ struct Placed {
     seq: i64,
     end: bool,
     message: bool,
+    /// It is part of how the agent works, and nothing in it waits for the person.
+    work: bool,
     folds: bool,
     /// It is a text that is no message.
     text: bool,
@@ -137,7 +141,10 @@ struct Placed {
 }
 
 pub fn rows(entries: &[Entry], options: &Options) -> Vec<Row> {
-    let (items, held) = place(&shown(entries, options.hides), options);
+    let (mut items, held) = place(&shown(entries, options.hides), options);
+    if options.bots_own {
+        items.retain(|placed| !placed.work);
+    }
     let (mut rows, mut made) = fold(items, options.over || !options.work.is_empty());
     made.extend(held);
     if !options.work.is_empty() {
@@ -221,12 +228,12 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                     at: nonzero(said.at),
                     ..ChatAttnRow::default()
                 });
-                placed.message = true;
+                (placed.message, placed.work) = (true, true);
                 placed.began = said.at;
             }
             Data::Assistant(said) => {
                 placed.message = shows[i];
-                (placed.text, placed.folds) = (!shows[i], !shows[i]);
+                (placed.text, placed.folds, placed.work) = (!shows[i], !shows[i], !shows[i]);
                 placed.began = said.at;
                 if placed.text && !chatlog::has_words(&said.text) {
                     continue;
@@ -249,21 +256,20 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                     at: nonzero(thought.at),
                     ..ChatReasoningRow::default()
                 });
-                placed.folds = true;
+                (placed.folds, placed.work) = (true, true);
                 placed.began = thought.at;
             }
             Data::Call(call) => {
-                if draws_nothing(call, run_over) {
-                    continue;
-                }
                 let row = call_row(entry, call, run_over);
                 placed.folds = row.status != CallStatus::RUNNING.as_str();
                 placed.row = Some(Drawn::Call(Box::new(row)));
                 placed.call = Some((call.tool.clone(), call.subject.clone()));
+                placed.work = !call.waits();
                 (placed.began, placed.ended_at) = (call.started, call.ended);
                 if let Some(&parent) = parents.get(&call.parent) {
                     let parent: &mut Placed = &mut items[parent];
                     parent.folds = false;
+                    parent.work &= !call.waits();
                     if let Some(Drawn::Call(row)) = &mut parent.row {
                         hold_call(row, call, seq);
                     }
@@ -284,6 +290,7 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                     Some(went) => drawn(&went_back_row(entry, notice, went, options)),
                     None => drawn(&notice_row(entry, notice)),
                 };
+                placed.work = notice.is_work();
                 placed.began = notice.at;
             }
             Data::Card(card) => {
@@ -329,6 +336,7 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
 fn messages(entries: &[Entry], options: &Options) -> Vec<bool> {
     let mut shows = Vec::with_capacity(entries.len());
     let mut texts = options.run.texts.clone();
+    texts.bots_own = options.bots_own;
     let run_to = |shows: &mut Vec<bool>, end: usize, texts: &Texts| {
         let run = &entries[shows.len()..end];
         shows.extend(run.iter().map(|entry| texts.message(entry)));
@@ -337,18 +345,12 @@ fn messages(entries: &[Entry], options: &Options) -> Vec<bool> {
         texts.hear(entry);
         if entry.data.kind() == Kind::End {
             run_to(&mut shows, i + 1, &texts);
-            texts = Texts::default();
+            texts = Texts::of(options.bots_own);
         }
     }
     texts.join(&options.tail);
     run_to(&mut shows, entries.len(), &texts);
     shows
-}
-
-/// Holds for a call that sends the person a message, which the message itself shows. One that did not send it shows.
-fn draws_nothing(call: &Call, run_over: bool) -> bool {
-    let sent = call.status == CallStatus::DONE || call.status == CallStatus::RUNNING && !run_over;
-    sent && !call.is_held_back() && call.is_say()
 }
 
 fn some_of<T: Clone>(list: &[T]) -> Option<Vec<T>> {

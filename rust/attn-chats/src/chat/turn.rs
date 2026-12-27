@@ -164,7 +164,6 @@ impl Turn {
         let end = End {
             at,
             harness: harness.clone(),
-            shows: st.applied.shows.clone(),
             ..end
         };
         let add = Add {
