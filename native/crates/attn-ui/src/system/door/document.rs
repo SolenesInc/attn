@@ -441,15 +441,21 @@ fn node_card(t: &Tokens) -> Color {
     mix_srgb(t.bg_panel, wash.alpha(1.0), wash.a)
 }
 
-pub(crate) fn note(ink: Color, t: &Tokens) -> MarkdownStyle {
-    let body = TextStyle {
+fn note_type(t: &Tokens) -> TextStyle {
+    TextStyle {
         line_height: NOTE_LINE,
-        ..super::style(Type::Body)
-    };
-    let body = TextStyle {
         family: crate::kit(t).ty.body.family,
-        ..body
-    };
+        ..super::style(Type::Body)
+    }
+}
+
+/// A field whose words are set as [`note`] sets a paragraph.
+pub(crate) fn note_input(edit: &rune::TextEdit, t: &Tokens) -> rune::El {
+    super::text_input(edit, Type::Body).font(note_type(t))
+}
+
+pub(crate) fn note(ink: Color, t: &Tokens) -> MarkdownStyle {
+    let body = note_type(t);
     let style = family(t)
         .body_font(body)
         .list(Space::S24.pt(), Space::S4.pt())
@@ -478,7 +484,7 @@ pub(crate) const LIST_MARKER_GAP: f32 = Space::S8.pt();
 pub(crate) const QUOTE_PAD: f32 = Space::S16.pt();
 const CHECK_RING: f32 = 11.0;
 /// `Body` read as a document: 13 on a 20 line.
-const NOTE_LINE: f32 = 20.0;
+pub(crate) const NOTE_LINE: f32 = 20.0;
 /// Code inside a note's sentence, as far under `Body` as `InlineCode` is under `Text`.
 const NOTE_CODE: f32 = 12.0;
 /// How large code stands in a document whose text is `body`.

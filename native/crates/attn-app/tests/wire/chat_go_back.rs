@@ -313,57 +313,112 @@ fn a_summary_that_is_asked_for_can_be_edited_and_goes_with_the_message_that_goes
     assert!(says(&world, "It passed."));
     draft_saves(&mut world);
     assert!(world.comes_to_rest());
-    click(&mut world, "tile.c.chat.summary.g7");
-    assert!(!says(&world, "It passed."));
-}
-
-/// Records `change` and holds that the number of the small deck paints above its cards in each frame
-/// that shows them.
-fn number_stays_above_its_cards(
-    world: &mut World,
-    what: &str,
-    change: impl FnOnce(&Daemon, &mut Driver),
-) {
-    let rec = world.record(60.0, 0.6, change);
-    let of_deck = |part: &str| {
-        let part = format!("/tile.c.chat.aside.g7{part}");
-        rec.tracks.iter().filter(move |t| t.path.contains(&part))
-    };
-    let mut seen = 0;
-    for number in of_deck("/").filter(|track| track.text.as_deref() == Some("2")) {
-        for (frame, at) in &number.frames {
-            for card in of_deck("/tile.c.chat.aside.g7.").filter_map(|card| card.at(*frame)) {
-                seen += 1;
-                assert!(
-                    at.draw_order > card.draw_order,
-                    "{what}: a card covers the number in frame {frame}"
-                );
-            }
-        }
-    }
-    assert!(seen > 0, "{what}: the deck shows its number and its cards");
 }
 
 #[test]
-fn the_number_of_the_small_deck_stays_above_its_cards_on_sending_and_as_the_summary_opens() {
+fn the_cards_that_fly_into_a_go_back_never_cover_its_words() {
     let daemon = Daemon::scripted();
     daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
     let mut world = opened(daemon);
     go_back_to(&mut world, "u3");
     press(&mut world, Key::Enter);
-    let mut rows = after_going_back(true);
-    rows[2]["note"] = json!(TRIED);
     let went_back = json!([{"_tag": "timeline", "timeline": {
-        "conversation": "c2", "rows": rows, "state": idle(),
+        "conversation": "c2", "rows": after_going_back(true), "state": idle(),
     }}]);
-    number_stays_above_its_cards(&mut world, "sending", |daemon, _| {
+    let rec = world.record(60.0, 0.6, |daemon, _| {
         daemon.deliver(COURIER, 2, true, &went_back);
     });
-    for what in ["closing the summary", "opening the summary"] {
-        number_stays_above_its_cards(&mut world, what, |_, app| {
-            app.click(Target::key("tile.c.chat.summary.g7"));
-        });
+    let tracks = || rec.tracks.iter();
+    let cards = || tracks().filter(|track| track.path.contains(".chat.aside.g7.deck."));
+    let mut seen = 0;
+    for words in tracks().filter(|track| track.text.as_deref() == Some("2 messages set aside")) {
+        for (frame, at) in &words.frames {
+            for card in cards().filter_map(|card| card.at(*frame)) {
+                seen += 1;
+                assert!(
+                    at.draw_order > card.draw_order,
+                    "a card covers the words in frame {frame}"
+                );
+            }
+        }
     }
+    assert!(seen > 0, "the go-back shows its words and its cards");
+}
+
+fn went_back_twice() -> Vec<Value> {
+    let mut rows = after_going_back(true);
+    rows[2]["turns"] = json!(1);
+    rows[2]["said"] = json!("Add a test for [Picture 1]");
+    rows[2]["note"] = json!(TRIED);
+    let long: Vec<String> = (1..=5).map(|i| format!("- Finding {i}")).collect();
+    let second = json!({"_tag": "went_back", "id": "g10", "entry": 10, "turns": 2,
+                        "brings_back": true, "said": "Rename it", "note": long.join("\n")});
+    rows.insert(3, second);
+    rows
+}
+
+fn name_of(world: &World, key: &str) -> Option<String> {
+    world.screen().get(Target::key(key.to_owned())).name
+}
+
+#[test]
+fn go_backs_in_a_row_stand_as_one_card_and_each_opens_its_own_turns() {
+    let daemon = Daemon::scripted();
+    let aside = three_turns().split_off(4);
+    daemon.answer_in_turn("chat_rows", [Answer::Rows(json!({"rows": aside}))]);
+    let mut world = opened(daemon);
+    holds(&mut world, 2, "c2", went_back_twice());
+    for words in ["1 message set aside", "2 messages set aside", "· Rename it"] {
+        assert!(says(&world, words), "{words}");
+    }
+    assert!(says(&world, "· Add a test for Picture 1"));
+    let row = |id: &str| format!("chat.{SESSION}.{id}");
+    let [_, y, _, height] = world.rect("tile.c.chat.summary.g7");
+    let apart = world.rect(&row("g10"))[1] - (y + height);
+    assert!(
+        apart.abs() < 1.0,
+        "one card holds both, but {apart} px part them"
+    );
+
+    click(&mut world, "tile.c.chat.aside.g7");
+    assert_eq!(world.daemon.sent_of("chat_rows")[0]["aside"], 7);
+    let rows = shown(&world);
+    let at = |id: &str| rows.iter().position(|row| row == id).unwrap();
+    assert!(
+        at("g7") < at("g7/u5") && at("g7/a6") < at("g10"),
+        "{rows:?}"
+    );
+    click(&mut world, "tile.c.chat.aside.g7");
+    assert!(!says(&world, "Renamed."));
+
+    let wide = world.rect("tile.c.chat.bring_back.g7")[2];
+    world.resize((700.0, 900.0));
+    world.settle();
+    let narrow = world.rect("tile.c.chat.bring_back.g7")[2];
+    assert!(narrow < wide / 2.0, "a narrow chat shows the icon alone");
+    let names =
+        ["tile.c.chat.aside.g7", "tile.c.chat.bring_back.g7"].map(|key| name_of(&world, key));
+    assert_eq!(
+        names,
+        [Some("Read".to_owned()), Some("Bring back".to_owned())]
+    );
+    assert!(says(&world, "2 messages set aside"));
+}
+
+#[test]
+fn a_long_summary_that_was_sent_shows_its_start_until_all_of_it_is_asked_for() {
+    let mut world = opened(Daemon::scripted());
+    holds(&mut world, 2, "c2", went_back_twice());
+    let (short, long) = ("tile.c.chat.summary.g7", "tile.c.chat.summary.g10");
+    assert!(has(&world, short) && !has(&world, &format!("{short}.all")));
+    let height = |world: &mut World| world.rect(long)[3];
+    let start = height(&mut world);
+    click(&mut world, &format!("{long}.all"));
+    assert!(height(&mut world) > start);
+    click(&mut world, &format!("{long}.all"));
+    assert_eq!(height(&mut world), start);
+    draft_saves(&mut world);
+    assert!(world.comes_to_rest());
 }
 
 #[test]
@@ -470,6 +525,7 @@ fn a_final_go_back_has_no_way_back_and_its_deck_opens_the_turns_to_read() {
 
     click(&mut world, "tile.c.chat.aside.g7");
     assert!(!says(&world, "The test is there."));
+    world.gesture(|app| app.move_to((5.0, 5.0)));
     assert!(world.comes_to_rest());
 }
 

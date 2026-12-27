@@ -1,23 +1,19 @@
 use rune::{Color, El, Spring, col, row};
 
-use super::chat::{CHAT_MEASURE, RowGap, chat_notice, spaced_row};
+use super::chat::{CHAT_MEASURE, RowGap, chat_measure, chat_notice, spaced_row};
 use crate::Tokens;
 use crate::colors::mix_srgb;
-use crate::system::{
-    IconSize, Radius, Space, Type, count_badge, door, focus, glyph, shimmer_words, words,
-};
+use crate::system::{Radius, Space, Type, door, shimmer_words, words};
 
-const DECK_WIDTH: f32 = 430.0;
-const DECK_CARD: f32 = 50.0;
-const DECK_STEP: f32 = 7.0;
-const MINI_DECK: (f32, f32) = (48.0, 32.0);
-const MINI_CARD: (f32, f32) = (30.0, 19.0);
-const MINI_STEP: f32 = 4.0;
-/// How far the count sits inside the small deck's corner, so it touches the card of a single turn.
-const MINI_COUNT_INSET: f32 = 4.0;
-const FANNED: f32 = 1.08;
+const CARD: (f32, f32) = (30.0, 19.0);
+const CARD_STEP: f32 = 4.0;
+const HEAD: f32 = 52.0;
+const SUMMARY_FOLD: f32 = 3.0 * door::document::NOTE_LINE;
 const ASIDE_RAIL: f32 = 2.0;
 const ASIDE_STRENGTH: f32 = 0.55;
+
+/// The width that a card takes from the turns it shows: its insets, and the rail with its gap.
+pub const ASIDE_INSET: f32 = 46.0;
 
 /// How many of its turns a deck draws as cards.
 pub const DECK_CARDS: usize = 4;
@@ -35,61 +31,96 @@ pub(crate) fn folds(e: El, flight: String) -> El {
     e.matched(flight).matched_crop().matched_motion(FOLD)
 }
 
-/// A turn as a card of a deck: the `flight` it shares with its message in the chat, and its words.
-pub struct DeckCard {
-    pub flight: String,
-    pub said: String,
-}
-
 fn edge(t: &Tokens) -> Color {
     mix_srgb(t.bg_tile, t.focus, 0.5)
 }
 
-fn count(turns: usize, t: &Tokens) -> El {
-    count_badge(turns, t.focus, crate::ink_on(t.focus, t))
+/// The turns that leave the chat or left it as a small deck, the first in front. Each card shares
+/// its flight with the turn's message, and flies in its own place in the paint order.
+pub fn chat_deck(key: &str, flights: Vec<String>, t: &Tokens) -> El {
+    let behind = |cards: usize| cards.saturating_sub(1) as f32 * CARD_STEP;
+    let (width, height) = CARD;
+    let deck = rune::el().size(
+        width + behind(DECK_CARDS),
+        height + behind(flights.len().min(DECK_CARDS)),
+    );
+    deck.children(
+        (flights.into_iter().take(DECK_CARDS).enumerate().rev()).map(|(depth, flight)| {
+            let step = depth as f32 * CARD_STEP;
+            let face = rune::el()
+                .key(format!("{key}.{flight}"))
+                .absolute(step, step)
+                .size(width, height)
+                .fill(t.bg_elevated)
+                .border(1.0, edge(t));
+            folds(door::corner(face, Radius::Tag), flight).matched_in_place()
+        }),
+    )
 }
 
-/// The turns that a go-back takes out of the chat, as a deck with its first turn in front.
-pub fn chat_turn_deck(key: &str, cards: Vec<DeckCard>, turns: usize, t: &Tokens) -> El {
-    let behind = cards.len().saturating_sub(1) as f32;
-    let drawn = (cards.into_iter().enumerate().rev()).map(|(depth, card)| {
-        let inset = depth as f32 * DECK_STEP;
-        let face = door::gap(
-            door::inset(row().items_center(), Space::S12, Space::S0),
-            Space::S8,
-        )
-        .key(format!("{key}.{}", card.flight))
-        .pin(Some(inset), Some(inset), Some(inset), None)
-        .h(DECK_CARD)
-        .fill(t.bg_elevated)
-        .border(1.0, edge(t))
-        .child(
-            words(card.said, Type::Body, t.text_secondary)
-                .single_line()
-                .truncate()
-                .grow(1.0)
-                .min_w(0.0),
-        )
-        .children((depth == 0).then(|| count(turns, t)));
-        folds(door::corner(face, Radius::Panel), card.flight)
+/// The head of a go-back in its card: the deck, how many messages it holds as `count`, which is
+/// never cut, the first words of them, and the controls.
+pub fn chat_deck_head(
+    deck: El,
+    count: String,
+    said: Option<String>,
+    controls: Vec<El>,
+    t: &Tokens,
+) -> El {
+    let said = said.map(|said| {
+        words(format!("· {said}"), Type::Body, t.text_secondary)
+            .single_line()
+            .truncate()
+            .shrink()
+            .min_w(0.0)
     });
-    let deck = col()
+    let told = door::gap(row().grow(1.0).min_w(0.0).items_center(), Space::S4)
+        .child(words(count, Type::Body, t.text_primary).single_line())
+        .children(said);
+    let head = row().w_full().min_h(HEAD).items_center();
+    door::gap(door::inset(head, Space::S16, Space::S8), Space::S12)
+        .child(deck)
+        .child(told)
+        .child(door::gap(row().items_center(), Space::S4).children(controls))
+}
+
+/// Which ends of a card a row of the chat draws: neighbouring rows draw one card together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CardPart {
+    pub starts: bool,
+    pub ends: bool,
+}
+
+/// A row of the chat as its `part` of a card as wide as the chat, `ruled` off from the row above.
+pub fn chat_card_part(
+    inner: El,
+    part: CardPart,
+    (ruled, selected): (bool, bool),
+    t: &Tokens,
+) -> El {
+    let radius = |round| if round { Radius::Panel.pt() } else { 0.0 };
+    let line = |drawn| if drawn { 1.0 } else { 0.0 };
+    let (top, bottom) = (radius(part.starts), radius(part.ends));
+    let card = col()
+        .w_full()
+        .fill(if selected { t.bg_selected } else { t.bg_panel })
+        .border_sides(
+            [line(part.starts || ruled), 1.0, line(part.ends), 1.0],
+            t.border,
+        )
+        .child(inner);
+    chat_measure(door::round_corners(card, [top, top, bottom, bottom]))
+}
+
+/// The card of the turns that leave with the next message: its head and what is under it.
+pub fn chat_leaving_card(key: &str, parts: Vec<El>, t: &Tokens) -> El {
+    let card = col()
         .key(key.to_owned())
         .w_full()
-        .max_w(DECK_WIDTH)
-        .h(DECK_CARD + behind * DECK_STEP)
-        .children(drawn);
-    focus::ring(door::corner(deck, Radius::Panel), t)
-}
-
-/// The staged deck above its controls, and under them the summary of its turns.
-pub fn chat_deck_row(deck: El, controls: Vec<El>, summary: Option<El>) -> El {
-    let controls = (!controls.is_empty())
-        .then(|| door::gap(row().items_center(), Space::S8).children(controls));
-    door::gap(col().w_full().items_center(), Space::S8)
-        .child(deck)
-        .children(controls)
-        .children(summary)
+        .fill(t.bg_panel)
+        .border(1.0, edge(t))
+        .children(parts);
+    door::corner(card, Radius::Panel)
 }
 
 /// What a summary's card says of it: words that rest, or words with light running through them
@@ -99,114 +130,76 @@ pub enum SummaryTitle {
     Runs(String),
 }
 
-/// The summary of the turns that leave, as wide as their deck: its title beside the control that
-/// removes it, over its words. Its edge lights while the person `writes` in it.
+/// A summary in the card of its go-back, ruled off from the head above it: its title beside
+/// `control`, over its words.
 pub fn chat_turn_summary(
     key: &str,
     title: SummaryTitle,
-    remove: Option<El>,
-    said: Option<El>,
-    writes: bool,
+    control: Option<El>,
+    said: Vec<El>,
     t: &Tokens,
 ) -> El {
     let title = match title {
-        SummaryTitle::Rests(title) => words(title, Type::Name, t.focus)
+        SummaryTitle::Rests(title) => words(title, Type::Small, t.text_tertiary)
             .single_line()
             .truncate()
             .min_w(0.0),
         SummaryTitle::Runs(title) => shimmer_words(
             format!("{key}.title"),
             title,
-            Type::Name,
-            t.focus,
-            t.bg_elevated,
+            Type::Small,
+            t.text_tertiary,
+            t.bg_panel,
         ),
     };
     let head = door::gap(row().w_full().items_center(), Space::S8)
         .child(title.grow(1.0))
-        .children(remove);
-    let card = door::gap(door::inset(col(), Space::S12, Space::S8), Space::S4)
+        .children(control);
+    door::gap(door::inset(col(), Space::S16, Space::S12), Space::S6)
         .key(key.to_owned())
         .w_full()
-        .max_w(DECK_WIDTH)
-        .self_center()
-        .fill(t.bg_elevated)
-        .border(1.0, if writes { t.focus } else { edge(t) })
+        .border_sides([1.0, 0.0, 0.0, 0.0], t.border)
         .child(head)
-        .children(said);
-    door::corner(card, Radius::Panel)
+        .children(said)
 }
 
-/// Why there is no summary of the turns that leave, as wide as their deck.
-pub fn chat_no_summary(why: String, t: &Tokens) -> El {
-    col()
-        .w_full()
-        .max_w(DECK_WIDTH)
-        .self_center()
-        .child(chat_notice(why, t.warning))
+/// The words of a summary that was sent, cut after three lines while it is `folded`. They fade
+/// there when there are `more`.
+pub fn chat_summary_words(said: El, folded: bool, more: bool) -> El {
+    let shown = col().w_full().items_start().child(said);
+    if !folded {
+        return shown;
+    }
+    let fade = if more { 24.0 } else { 0.0 };
+    shown
+        .max_h(SUMMARY_FOLD)
+        .clip_fade_linear(0.0, 0.0, 0.0, fade)
+}
+
+/// The control under the words of a summary, in line with them.
+pub fn chat_summary_more(button: El) -> El {
+    row().w_full().child(door::hang_left(button, Space::S8))
+}
+
+/// Whether the words of a summary, `height` high, go on after the lines that show while folded.
+pub fn chat_summary_goes_on(height: f32) -> bool {
+    height > SUMMARY_FOLD + 1.0
+}
+
+/// A line in the card of a go-back about what failed.
+pub fn chat_card_notice(why: impl Into<String>, t: &Tokens) -> El {
+    door::inset(col().w_full(), Space::S16, Space::S8).child(chat_notice(why, t.warning))
 }
 
 /// The words of a summary, which the person edits in its card.
 pub fn chat_summary_field(edit: &rune::TextEdit, t: &Tokens) -> El {
-    crate::system::text_input(edit, Type::Body)
+    door::document::note_input(edit, t)
         .w_full()
         .color(t.text_primary)
         .caret(t.text_primary, crate::kit(t).selection())
 }
 
-/// The small deck of the turns a go-back set aside, or the mark that closes it while they show.
-pub fn chat_mini_deck(key: &str, flights: Vec<String>, turns: usize, open: bool, t: &Tokens) -> El {
-    let (width, height) = MINI_DECK;
-    let deck = row()
-        .key(key.to_owned())
-        .role("button")
-        .expanded(open)
-        .focusable(true)
-        .size(width, height)
-        .hover_group();
-    let deck = match open {
-        true => deck.center().child(glyph(
-            crate::glyph::TIMES,
-            IconSize::Regular,
-            t.text_tertiary,
-        )),
-        false => deck
-            .children(
-                (flights.into_iter().enumerate().rev()).map(|(depth, flight)| {
-                    let step = depth as f32 * MINI_STEP;
-                    let face = rune::el()
-                        .key(format!("{key}.{flight}"))
-                        .absolute(step, step)
-                        .size(MINI_CARD.0, MINI_CARD.1)
-                        .fill(t.bg_elevated)
-                        .border(1.0, edge(t))
-                        .group_scale(FANNED);
-                    folds(door::corner(face, Radius::Tag), flight).matched_in_place()
-                }),
-            )
-            .child(count(turns, t).pin(None, None, Some(MINI_COUNT_INSET), Some(MINI_COUNT_INSET))),
-    };
-    focus::ring(door::corner(deck, Radius::Control), t)
-}
-
-/// The line that stays in the chat where it went back: the deck of the turns set aside and its
-/// controls, such as the one that swaps them in when they can come back.
-pub fn chat_went_back(deck: El, controls: Vec<El>, t: &Tokens) -> El {
-    let rule = || {
-        rune::el()
-            .h(1.0)
-            .grow(1.0)
-            .min_w(Space::S16.pt())
-            .fill(t.border)
-    };
-    door::gap(row().w_full().items_center(), Space::S8)
-        .child(rule())
-        .child(deck)
-        .children(controls)
-        .child(rule())
-}
-
-/// A row of the turns set aside, shown under their deck to read. The rail beside a turn breaks
+/// A row of the turns set aside, shown in the card under their deck to read. The rail beside a turn breaks
 /// where the row `ends_turn`.
 pub fn chat_set_aside(inner: El, gap: RowGap, ends_turn: bool, t: &Tokens) -> El {
     let (within, after) = match ends_turn {
@@ -230,5 +223,5 @@ pub fn chat_set_aside(inner: El, gap: RowGap, ends_turn: bool, t: &Tokens) -> El
             .opacity(ASIDE_STRENGTH)
             .child(spaced_row(inner, within)),
     );
-    spaced_row(railed, after)
+    door::inset(spaced_row(railed, after), Space::S16, Space::S0)
 }

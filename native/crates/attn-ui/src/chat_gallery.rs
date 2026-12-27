@@ -6,15 +6,16 @@
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
-    ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, Chipped, DeckCard, DiffSign, Kept,
+    ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, CardPart, Chipped, DiffSign, Kept,
     LiveCalls, LiveMark, RowGap, Setup, SummaryTitle, UserRun, Waiting, WaitingAs,
-    approval_answers, approval_card, call_diff_card, chat_background_line, chat_compaction,
-    chat_composer_card, chat_deck_row, chat_dock, chat_failed_start, chat_field, chat_from_line,
-    chat_icon_action, chat_live_card, chat_live_line, chat_measure, chat_meter, chat_mini_deck,
-    chat_notice, chat_queue_tray, chat_row, chat_rows, chat_set_aside, chat_stash_drawer,
-    chat_stash_row, chat_stash_shoulder, chat_summary_field, chat_turn_deck, chat_turn_summary,
-    chat_went_back, folded_body, minimap_preview, minimap_tick, person_said, spaced_row,
-    thought_row, thought_said, within_work, work_line, work_rail,
+    approval_answers, approval_card, call_diff_card, chat_background_line, chat_card_part,
+    chat_compaction, chat_composer_card, chat_deck, chat_deck_head, chat_dock, chat_failed_start,
+    chat_field, chat_from_line, chat_icon_action, chat_leaving_card, chat_live_card,
+    chat_live_line, chat_measure, chat_meter, chat_notice, chat_queue_tray, chat_row, chat_rows,
+    chat_set_aside, chat_stash_drawer, chat_stash_row, chat_stash_shoulder, chat_summary_field,
+    chat_summary_more, chat_summary_words, chat_turn_summary, folded_body, minimap_preview,
+    minimap_tick, person_said, spaced_row, thought_row, thought_said, within_work, work_line,
+    work_rail,
 };
 use crate::colors::scheme_for;
 use crate::glyph;
@@ -589,24 +590,15 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         ],
         &t,
     );
-    let turn = |flight: &str, said: &str| DeckCard {
-        flight: flight.to_owned(),
-        said: said.to_owned(),
-    };
     let first = match s.long {
         true => LONG_SUBJECT,
         false => "Add a test for the last token",
     };
-    let deck = chat_turn_deck(
-        "chat.deck",
-        vec![
-            turn("chat.deck.1", first),
-            turn("chat.deck.2", "Rename the helper"),
-            turn("chat.deck.3", "Run the benchmarks"),
-        ],
-        if s.long { 128 } else { 3 },
-        &t,
-    );
+    let turns = if s.long { 128 } else { 3 };
+    let quiet = |key: &str, label: &'static str| {
+        let button = Button::new(label).look(Look::Quiet).size(Size::Compact);
+        El::from(button.on_press(|_: &mut Chats| {}).build(&t)).key(key.to_owned())
+    };
     let control = |key: &str, label: &'static str, icon: crate::Glyph| {
         El::from(
             icon_button(key.to_owned(), label, icon, IconSize::Regular)
@@ -615,73 +607,104 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                 .build(&t),
         )
     };
-    let mini = |key: &str, open: bool, turns: usize| {
-        let flights = (0..3).map(|i| format!("{key}.{i}")).collect();
-        chat_mini_deck(key, flights, turns, open, &t)
+    let head = |key: &str, cards: usize, count: String, controls: Vec<El>| {
+        let flights = (0..cards).map(|i| format!("{key}.{i}")).collect();
+        chat_deck_head(
+            chat_deck(key, flights, &t),
+            count,
+            Some(first.to_owned()),
+            controls,
+            &t,
+        )
+    };
+    let leaves = |key: &str, summary: El| {
+        let close = control(
+            &format!("{key}.cancel"),
+            "Cancel",
+            crate::glyph::TIMES.into(),
+        );
+        let head = head(
+            &format!("{key}.cards"),
+            3,
+            format!("{turns} messages will leave"),
+            vec![close],
+        );
+        spaced_row(
+            chat_leaving_card(key, vec![head, summary], &t),
+            RowGap::Large,
+        )
     };
     let summary = rune::TextEdit::new(match s.long {
         true => format!("{LONG_SUBJECT}. {LONG_SUBJECT}. {LONG_SUBJECT}."),
         false => "The parser reads the last token now, but the benchmark went from 30 ms to 42 ms."
             .to_owned(),
     });
+    let said = words(summary.text.clone(), Type::Body, t.text_secondary).wrap();
+    let to_edit = chat_turn_summary(
+        "chat.summary",
+        SummaryTitle::Rests("Summary for Claude Code, you can edit it".to_owned()),
+        Some(quiet("chat.summary.remove", "Remove")),
+        vec![chat_summary_field(&summary, &t).key("chat.summary.words")],
+        &t,
+    );
+    let coming = chat_turn_summary(
+        "chat.summary.coming",
+        SummaryTitle::Runs("Claude Code writes a summary…".to_owned()),
+        Some(quiet("chat.summary.coming.remove", "Remove")),
+        Vec::new(),
+        &t,
+    );
+    let sent = chat_turn_summary(
+        "chat.summary.sent",
+        SummaryTitle::Rests("Claude Code got this summary".to_owned()),
+        None,
+        vec![
+            chat_summary_words(said, true, s.long),
+            chat_summary_more(quiet("chat.summary.all", "Show all")),
+        ],
+        &t,
+    );
+    let part = |starts, ends| CardPart { starts, ends };
+    let went_back = head(
+        "chat.aside",
+        3,
+        format!("{turns} messages set aside"),
+        vec![
+            control("chat.read", "Read", (&crate::icon::EYE).into()),
+            control("chat.bring_back", "Bring back", (&crate::icon::SWAP).into()),
+        ],
+    );
+    let final_one = head(
+        "chat.aside.final",
+        1,
+        "1 message set aside".to_owned(),
+        vec![quiet("chat.read.final", "Hide")],
+    );
     let going_back = col()
         .key("chat.going_back")
-        .child(spaced_row(
-            chat_deck_row(
-                deck,
-                vec![control(
-                    "chat.deck.cancel",
-                    "Cancel",
-                    crate::glyph::TIMES.into(),
-                )],
-                Some(chat_turn_summary(
-                    "chat.summary",
-                    SummaryTitle::Rests("Summary for Claude Code".to_owned()),
-                    Some(control(
-                        "chat.summary.remove",
-                        "Remove the summary",
-                        crate::glyph::TIMES.into(),
-                    )),
-                    Some(chat_summary_field(&summary, &t).key("chat.summary.words")),
-                    false,
-                    &t,
-                )),
-            ),
-            RowGap::Large,
+        .child(leaves("chat.deck", to_edit))
+        .child(leaves("chat.deck.coming", coming))
+        .child(chat_card_part(
+            col().w_full().child(went_back).child(sent),
+            part(true, false),
+            (true, false),
+            &t,
         ))
-        .child(spaced_row(
-            chat_turn_summary(
-                "chat.summary.coming",
-                SummaryTitle::Runs("Claude Code writes a summary…".to_owned()),
-                None,
-                None,
-                false,
+        .child(chat_card_part(
+            final_one,
+            part(false, false),
+            (true, false),
+            &t,
+        ))
+        .child(chat_card_part(
+            chat_set_aside(
+                words("The test is there.", Type::Body, t.text_primary),
+                RowGap::Large,
+                true,
                 &t,
             ),
-            RowGap::Large,
-        ))
-        .child(spaced_row(
-            chat_went_back(
-                mini("chat.aside", false, if s.long { 128 } else { 3 }),
-                vec![control(
-                    "chat.bring_back",
-                    "Bring back",
-                    (&crate::icon::SWAP).into(),
-                )],
-                &t,
-            )
-            .key("chat.went_back"),
-            RowGap::Large,
-        ))
-        .child(spaced_row(
-            chat_went_back(mini("chat.aside.open", true, 3), Vec::new(), &t)
-                .key("chat.went_back.final"),
-            RowGap::Large,
-        ))
-        .child(chat_set_aside(
-            words("The test is there.", Type::Body, t.text_primary),
-            RowGap::Medium,
-            true,
+            part(false, true),
+            (false, false),
             &t,
         ));
     let minimap_sample = col()

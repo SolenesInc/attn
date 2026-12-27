@@ -1,8 +1,11 @@
-use attn_client::Row;
+use attn_client::{Chat, Row, RowKind};
 use attn_protocol::{ChatNoteMessage, ChatResultMessage};
-use attn_ui::blocks::{SummaryTitle, chat_no_summary, chat_summary_field, chat_turn_summary};
-use attn_ui::system::{Button, IconSize, icon_button};
-use attn_ui::{Tokens, glyph, icon};
+use attn_ui::blocks::{
+    SummaryTitle, chat_card_notice, chat_summary_field, chat_summary_more, chat_summary_words,
+    chat_turn_summary,
+};
+use attn_ui::system::{Button, IconSize, Look, Size};
+use attn_ui::{Tokens, icon};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
 use serde_json::Value;
 
@@ -151,33 +154,30 @@ pub(super) fn staged(state: &State, (pane, session): (&str, &str), t: &Tokens) -
     let key = format!("tile.{pane}.chat.summary");
     let drop = || {
         let at = (pane.to_owned(), session.to_owned());
-        icon_button(
-            format!("{key}.remove"),
-            "Remove the summary",
-            glyph::TIMES,
-            IconSize::Regular,
-        )
-        .help("Remove the summary")
-        .on_press(move |state: &mut State, tx: &mut Tx| remove(state, (&at.0, &at.1), tx))
-        .build(t)
-        .into()
+        let button = Button::new("Remove")
+            .look(Look::Quiet)
+            .size(Size::Compact)
+            .help("Remove the summary")
+            .on_press(move |state: &mut State, tx: &mut Tx| remove(state, (&at.0, &at.1), tx))
+            .build(t);
+        El::from(button).key(format!("{key}.remove"))
     };
     let agent = || writer(state, session);
     Some(match talk.staged.as_ref()?.summary.as_ref()? {
         Summary::Coming(_) => {
             let title = SummaryTitle::Runs(format!("{} writes a summary…", as_subject(agent())));
-            chat_turn_summary(&key, title, Some(drop()), None, false, t).role("status")
+            chat_turn_summary(&key, title, Some(drop()), Vec::new(), t).role("status")
         }
         Summary::Written(edit) => {
             let title = SummaryTitle::Rests(format!(
-                "Summary for {}",
+                "Summary for {}, you can edit it",
                 agent().as_deref().unwrap_or("the agent")
             ));
             let field = field((pane, session), edit, t);
-            chat_turn_summary(&key, title, Some(drop()), Some(field), edit.focused, t)
+            chat_turn_summary(&key, title, Some(drop()), vec![field], t)
         }
         Summary::Failed(why) => {
-            chat_no_summary(format!("Could not write a summary: {why}"), t).key(key)
+            chat_card_notice(format!("Could not write a summary: {why}"), t).key(key)
         }
     })
 }
@@ -232,49 +232,48 @@ pub(super) fn sent(row: &Row) -> Option<&str> {
     row.value().get("note").and_then(Value::as_str)
 }
 
-/// Marks the summary of the go-back keyed `key` as open, beside the turns it opens to read.
-pub(super) fn open_key(key: &str) -> String {
+/// Names the summary of the go-back keyed `key` among what is tall and what is shown whole.
+pub(super) fn fold_key(key: &str) -> String {
     format!("{key}/summary")
 }
 
-/// The control on a go-back's line that shows what the agent got, and hides it again.
-pub(super) fn toggle(
-    (pane, session, key): (&str, &str, &str),
-    id: &str,
-    open: bool,
-    t: &Tokens,
-) -> El {
-    let help = match open {
-        true => "Hide the summary",
-        false => "Show the summary the agent got",
-    };
-    let (pane_p, session, key) = (pane.to_owned(), session.to_owned(), key.to_owned());
-    icon_button(
-        format!("tile.{pane}.chat.summary.{id}"),
-        help,
-        &icon::PENCIL,
-        IconSize::Regular,
-    )
-    .help(help)
-    .expanded(open)
-    .on_press(move |state: &mut State, tx: &mut Tx| {
-        go_back::read_in_place(state, (&pane_p, &session), &key, tx);
-        let chats = &mut state.window.desk.chats;
-        if let Some(tile) = chats.tiles.get_mut(&session) {
-            let at = open_key(&key);
-            if !tile.open.remove(&at) {
-                tile.open.insert(at);
-            }
-            chats.revision += 1;
-        }
-    })
-    .build(t)
-    .into()
+/// Who got the summary of the go-back `row`, as the title of its card. The agent has no name there
+/// once the chat may have changed it.
+pub(super) fn told(state: &State, session: &str, chat: &Chat, row: &Row) -> String {
+    let mut from = chat.rows().skip_while(|held| held.id() != row.id());
+    let same = from.next().is_some()
+        && from
+            .filter(|row| row.kind() == Some(RowKind::Notice))
+            .all(|row| row.value().get("event").and_then(Value::as_str) != Some("model"));
+    let agent = same.then(|| writer(state, session)).flatten();
+    format!("{} got this summary", as_subject(agent))
 }
 
-/// The summary under a go-back's line, with `said` its words as drawn.
-pub(super) fn under_the_line(pane: &str, id: &str, said: El, t: &Tokens) -> El {
-    let title = SummaryTitle::Rests("The agent got this summary".to_owned());
-    let key = format!("tile.{pane}.chat.summary.{id}.said");
-    chat_turn_summary(&key, title, None, Some(said), false, t)
+/// The summary under its go-back, with `said` its words as drawn: three lines of them, and the
+/// control that shows the rest when there is `more`.
+pub(super) fn got(
+    (pane, session, key): (&str, &str, &str),
+    id: &str,
+    title: String,
+    said: El,
+    (more, whole): (bool, bool),
+    t: &Tokens,
+) -> El {
+    let base = format!("tile.{pane}.chat.summary.{id}");
+    let (pane, session, key) = (pane.to_owned(), session.to_owned(), key.to_owned());
+    let toggle = more.then(|| {
+        let button = Button::new(if whole { "Show less" } else { "Show all" })
+            .look(Look::Quiet)
+            .size(Size::Compact)
+            .expanded(whole)
+            .on_press(move |state: &mut State, tx: &mut Tx| {
+                go_back::read_in_place(state, (&pane, &session), &key, tx);
+                super::toggle_fold(state, &session, &fold_key(&key));
+            })
+            .build(t);
+        chat_summary_more(El::from(button).key(format!("{base}.all")))
+    });
+    let words = chat_summary_words(said, !whole, more);
+    let parts = [words].into_iter().chain(toggle).collect();
+    chat_turn_summary(&base, SummaryTitle::Rests(title), None, parts, t)
 }
