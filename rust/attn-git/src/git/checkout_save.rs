@@ -134,7 +134,7 @@ pub(super) const GIT_OPERATION_MARKERS: [&str; 10] = [
 
 pub const DELEGATION_OWNER_FILE: &str = "attn-delegation-owner";
 
-const DISPOSABLE_WORKTREE_FILES: [&str; 13] = [
+const DISPOSABLE_WORKTREE_FILES: [&str; 14] = [
     "gitdir",
     "commondir",
     "HEAD",
@@ -145,6 +145,7 @@ const DISPOSABLE_WORKTREE_FILES: [&str; 13] = [
     "FETCH_HEAD",
     "COMMIT_EDITMSG",
     "AUTO_MERGE",
+    "MERGE_LABELS",
     "fsmonitor--daemon",
     "fsmonitor--daemon.ipc",
     DELEGATION_OWNER_FILE,
