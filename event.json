@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: going back in a chat was refused while the picked harness was taking it",
+  "at": "2026-12-27T15:35:05.717Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52124731436",
+  "repairs": "83ea70f7b2"
+}
