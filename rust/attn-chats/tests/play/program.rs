@@ -3,18 +3,28 @@
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
 use std::os::fd::FromRawFd;
+use std::os::unix::fs::symlink;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
 use serde_json::{Value, json};
 
-/// The script that attn starts. It moves the program's pipes aside, as a test prints its own words to stdout.
-pub fn script(root: &str) -> String {
-    let test = std::env::current_exe().unwrap();
-    let test = test.to_str().unwrap();
-    format!(
-        "#!/bin/sh\nprintf '%s\\0' \"$@\" > '{root}'/argv.$$\nenv > '{root}'/env.$$\nATTN_PLAY_PROGRAM='{root}' exec '{test}' --exact program --nocapture 3<&0 4>&1 >/dev/null\n"
-    )
+use super::link_kept;
+
+/// The script that attn starts, linked into `bin` of a play's root. It moves the program's pipes aside, as a test prints
+/// its own words to stdout.
+const SCRIPT: &str = r#"#!/bin/sh
+root="${0%/bin/agent}"
+printf '%s\0' "$@" > "$root/argv.$$"
+env > "$root/env.$$"
+ATTN_PLAY_PROGRAM="$root" exec "$root/bin/test" --exact program --nocapture 3<&0 4>&1 >/dev/null
+"#;
+
+pub fn install(root: &Path) {
+    let bin = root.join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    symlink(std::env::current_exe().unwrap(), bin.join("test")).unwrap();
+    link_kept(&bin.join("agent"), SCRIPT);
 }
 
 extern "C" fn end(_: libc::c_int) {

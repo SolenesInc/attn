@@ -5,7 +5,7 @@ use std::process::Command;
 
 use serde_json::json;
 
-use super::{STUCK, Stage, write};
+use super::{STUCK, Stage, link_kept};
 
 pub async fn play(stage: &mut Stage) {
     stage.change_world(&json!({
@@ -26,10 +26,9 @@ pub async fn play(stage: &mut Stage) {
             .unwrap()
             .success()
     );
-    write(
+    link_kept(
         held.as_ref(),
-        &format!("#!/bin/sh\nread never < '{starting}'\n"),
-        0o755,
+        "#!/bin/sh\nread never < \"${0%/held-host}/starting\"\n",
     );
     let host = std::mem::replace(&mut stage.host, held);
     stage.start().await;

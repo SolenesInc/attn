@@ -15,7 +15,7 @@ pub mod storm;
 pub mod unkept;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::LazyLock;
@@ -29,6 +29,7 @@ use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
@@ -379,6 +380,33 @@ pub fn write(path: &Path, text: &str, mode: u32) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
 }
 
+/// Links `path` to one file that holds the script for every play on the machine and stays between runs. macOS checks each
+/// new program before its first start, one at a time: up to 72 s while a landing starts its tests (2026-12-27). A script
+/// that names a folder of one run does not belong here.
+pub fn link_kept(path: &Path, script: &str) {
+    let caches = match cfg!(target_os = "macos") {
+        true => "Library/Caches",
+        false => ".cache",
+    };
+    let home = PathBuf::from(std::env::var("HOME").unwrap());
+    let programs = home.join(caches).join("attn/test-programs");
+    let sum: String = Sha256::digest(script)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let kept = programs.join(sum).join(path.file_name().unwrap());
+    if !kept.exists() {
+        let folder = kept.parent().unwrap();
+        std::fs::create_dir_all(folder).unwrap();
+        let staged = tempfile::NamedTempFile::new_in(folder)
+            .unwrap()
+            .into_temp_path();
+        write(&staged, script, 0o555);
+        staged.persist(&kept).unwrap();
+    }
+    symlink(kept, path).unwrap();
+}
+
 /// The path of attn-pty-host, built from pty-host/ of this checkout.
 fn pty_host() -> &'static str {
     static HOST: LazyLock<String> = LazyLock::new(|| {
@@ -485,7 +513,7 @@ impl Stage {
             std::fs::create_dir(root.join(made)).unwrap();
         }
         let name = root.to_str().unwrap().to_string();
-        write(&root.join("bin/agent"), &program::script(&name), 0o755);
+        program::install(&root);
         write(&root.join("attn/attn"), "#!/bin/sh\n", 0o755);
         let mut settings = json!({"chat_agents_enabled": "true", "your_name": "Ada"});
         for def in definitions() {
