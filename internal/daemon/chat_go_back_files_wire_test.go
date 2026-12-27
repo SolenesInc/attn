@@ -484,6 +484,62 @@ func TestGoingBackWithoutTheFilesLeavesThemAndNamesThemToTheAgent(t *testing.T) 
 	g.says(protocol.ChatSendMessage{Text: "go on"}, "three")
 }
 
+func TestFilesGoBackInTheChatsOfAgentsThatSpeakACP(t *testing.T) {
+	for _, h := range []fakeagent.Harness{fakeagent.Codex, fakeagent.OpenCode, fakeagent.Pi} {
+		t.Run(string(h), func(t *testing.T) {
+			w, g := acpChatThatGoesBack(t, h)
+			folder := newCheckoutFolder(t, w.Path("shop"))
+			g.acpReads(w, protocol.ChatSendMessage{Text: "first"})
+			then := folder.files()
+			g.acpReads(w, protocol.ChatSendMessage{Text: "second"})
+			folder.write("a", "a, by the agent\n")
+			folder.write("new", "new\n")
+			now := folder.files()
+
+			second := protocol.Ptr(int(g.find("second").Entry))
+			read := g.acpReads(w, protocol.ChatSendMessage{Text: "another way", BackTo: second, RestoreFiles: protocol.Ptr(true), Note: protocol.Ptr("a and new were tried")})
+			requireACPRead(t, "after going back with the files", read, "another way", "user: first", "assistant: you said: first")
+			_, afterSummary, summarized := strings.Cut(read.Text, "a and new were tried")
+			if !summarized || !strings.Contains(afterSummary, "The files went back too: these changed after that message and are now as they were before it: a, new") {
+				t.Fatalf("after going back with a summary and the files the agent read %q, want the summary, then the files by name", read.Text)
+			}
+			folder.requireFiles("after going back", then)
+			went := wentBack(t, g.rows())
+			if went.Files == nil || *went.Files != 2 {
+				t.Fatalf("the chat went back in row %+v, want it to say that 2 files did", went)
+			}
+			if h == fakeagent.Codex {
+				return
+			}
+			g.bringBack("bring-1", went.Entry)
+			folder.requireFiles("after bringing the turns back", now)
+		})
+	}
+}
+
+func TestFilesReturnWhenTheAgentRefusesToGoBack(t *testing.T) {
+	for _, h := range []fakeagent.Harness{fakeagent.Codex, fakeagent.OpenCode, fakeagent.Pi} {
+		t.Run(string(h), func(t *testing.T) {
+			w, g := acpChatThatGoesBack(t, h)
+			folder := newCheckoutFolder(t, w.Path("shop"))
+			for _, words := range []string{"first", "second", "lose"} {
+				g.acpReads(w, protocol.ChatSendMessage{Text: words})
+			}
+			folder.write("a", "a, by the agent\n")
+			folder.write("new", "new\n")
+			now := folder.files()
+			screen := watchChat(t, g.app, string(g.session), "screen-1", nil)
+			back := protocol.ChatSendMessage{RequestID: "back-1", Text: "another way", BackTo: protocol.Ptr(int(g.find("second").Entry)), RestoreFiles: protocol.Ptr(true)}
+			requireTalked(t, "going back with the files", g.send(back))
+			stayed := screen.awaitRow(func(r chatRow) bool { return r.RequestID == "back-1" })
+			if !strings.HasPrefix(stayed.Text, "The chat did not go back: ") || len(stayed.Withdrawn) != 1 || stayed.Withdrawn[0].Text != "another way" {
+				t.Fatalf("the refused cut shows as %+v, want a notice that says why and returns the words", stayed)
+			}
+			folder.requireFiles("after the refused cut", now)
+		})
+	}
+}
+
 func TestAClosedChatLeavesNothingInItsRepository(t *testing.T) {
 	w, g, folder := chatInACheckout(t)
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
