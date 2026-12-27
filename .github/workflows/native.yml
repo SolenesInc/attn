@@ -19,8 +19,9 @@ jobs:
       fail-fast: false
       matrix:
         # In one job on Linux, 2026-12-27: 119 s of setup and clippy, 24 of other checks, 263 of compiling the tests, and
-        # 378 of running them (run 52049864052).
-        do: ${{ fromJSON(inputs.os == 'macos-15' && '["all"]' || '["lint", "tests"]') }}
+        # 378 of running them (run 52049864052). All tests in one job, on the slowest runner: 330 s of compiling them, 241
+        # of attn-app's wire tests, 109 of those acting as Linux, and 808 in all (run 52059352323).
+        do: ${{ fromJSON(inputs.os == 'macos-15' && '["all"]' || '["lint", "app", "others"]') }}
     defaults:
       run:
         working-directory: native
@@ -32,14 +33,15 @@ jobs:
         run: ./scripts/ci-runner-class.sh
 
       - name: Cargo clippy
-        if: matrix.do != 'tests'
+        if: matrix.do == 'lint' || matrix.do == 'all'
         uses: ./.github/actions/native-clippy
 
       - name: Set up the runner for the tests
-        if: matrix.do == 'tests'
+        if: matrix.do == 'app' || matrix.do == 'others'
         uses: ./.github/actions/setup-native
         with:
           cache: tests
+          save: ${{ matrix.do == 'others' }}
 
       - name: Set up Node.js
         if: matrix.do == 'lint'
@@ -59,7 +61,7 @@ jobs:
         run: make check-browser-runtime
 
       - name: Native policy checks
-        if: matrix.do != 'tests'
+        if: matrix.do == 'lint' || matrix.do == 'all'
         run: |
           ../scripts/native-clippy-allows
           ../scripts/native-color-policy
@@ -68,26 +70,28 @@ jobs:
           ../scripts/cargo-feature-drift native
 
       - name: Cargo fmt
-        if: matrix.do != 'tests'
+        if: matrix.do == 'lint' || matrix.do == 'all'
         run: cargo fmt --all --check
 
       # The wire tests wait for half their time. On four cores of Linux, 185 of them take 13 s with 4 threads, 8 with 8 or
       # 16 (oma, 2026-12-27).
       - name: Run more tests at once than there are cores
-        if: matrix.do == 'tests'
+        if: matrix.do == 'app' || matrix.do == 'others'
         run: echo "RUST_TEST_THREADS=16" >> "$GITHUB_ENV"
 
       - name: Cargo test
         if: matrix.do != 'lint'
-        run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
+        env:
+          PACKAGES: ${{ fromJSON('{"all":"--workspace","app":"-p attn-app","others":"--workspace --exclude attn-app"}')[matrix.do] }}
+        run: go tool test-history capture cargo -- --locked --no-fail-fast $PACKAGES
 
       - name: Cargo test attnd-linked
-        if: matrix.do != 'lint'
+        if: matrix.do == 'others' || matrix.do == 'all'
         working-directory: rust/attnd-linked
         run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
 
       - name: Wire suite acting as Linux
-        if: matrix.do == 'tests'
+        if: matrix.do == 'others'
         env:
           RUNE_PLATFORM: linux
           FULL_EVENT: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
@@ -109,4 +113,4 @@ jobs:
         if: always() && matrix.do != 'lint'
         uses: ./.github/actions/upload-test-receipts
         with:
-          name: native-${{ inputs.os }}
+          name: native-${{ inputs.os }}-${{ matrix.do }}

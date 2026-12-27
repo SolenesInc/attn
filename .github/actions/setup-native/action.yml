@@ -5,6 +5,10 @@ inputs:
     description: Names the job's own Rust cache, for jobs that share a job id
     required: false
     default: ''
+  save:
+    description: "'false' for a job that builds only a part of what another job with the same cache builds"
+    required: false
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -35,4 +39,4 @@ runs:
           native
           rust/attnd-linked
         key: ${{ inputs.cache }}
-        save-if: ${{ github.ref == 'refs/heads/main' }}
+        save-if: ${{ github.ref == 'refs/heads/main' && inputs.save == 'true' }}
