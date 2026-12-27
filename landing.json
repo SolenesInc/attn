@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "b10223d51b9787512081e2c89d9f326af0bc63b4",
+  "head": "a9c1bf27632c2ad70ac16bb1bfec62883fb1f757",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 22.885,
+    "ranOn": "a9c1bf27632c2ad70ac16bb1bfec62883fb1f757"
+  },
+  "noMediaReason": "Four jobs of the macOS run each compiled the daemon and two the module checker; now one job builds the daemon for all",
+  "recordings": []
+}
