@@ -4,9 +4,9 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 work="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/attn-in-gate-clone-test.XXXXXX")" && pwd -P)"
 trap 'rm -rf "$work"' EXIT
-export XDG_CACHE_HOME="$work/cache" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-clone="$XDG_CACHE_HOME/attn/gate-clone"
-in_clone() { "$root/scripts/in-gate-clone" "$@"; }
+export HOME="$work/home" XDG_CACHE_HOME="$work/cache" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+clone="$XDG_CACHE_HOME/attn/gate-clone-trial-cargo"
+in_clone() { "$root/scripts/in-gate-clone" trial "$@"; }
 fail() { echo "$1" >&2; exit 1; }
 
 git init -q "$work/repo"
@@ -39,30 +39,43 @@ mkdir -p "$clone.new"
 in_clone sh -c '[ "$(cat rust/src/edited rust/src/kept)" = "two
 same" ] && [ ! -e rust/src/left ]' || fail 'a gate that was stopped left a clone that the next one could not use'
 
-sed 's/^target_limit_gb=.*/target_limit_gb=0/' "$root/scripts/in-gate-clone" >"$work/limited"
-mkdir "$work/lib"
-cp "$root/scripts/lib/"{gate-steps,libghostty-vt,lock-fd,machine-clone,sha256}.sh "$work/lib/"
-bash "$work/limited" sh -c '[ ! -e rust/target ]' || fail 'a target folder over its limit was not emptied'
+mkdir "$work/limited"
+cp -R "$root/scripts/in-gate-clone" "$root/scripts/lib" "$work/limited/"
+sed -i.bak 's/^gate_clone_limit_gb=.*/gate_clone_limit_gb=0/' "$work/limited/lib/gate-clone.sh"
+bash "$work/limited/in-gate-clone" trial sh -c '[ ! -e rust/target ]' || fail 'a target folder over its limit was not emptied'
 
 status=0
 output="$(in_clone sh -c 'echo "error in $PWD/rust/src/edited"; exit 3' 2>&1)" || status=$?
 [ "$status" = 3 ] || fail "a command that failed with 3 ended with $status"
 [ "$output" = "error in $work/other/rust/src/edited" ] || fail "a failure does not name the file of the own worktree: $output"
 
+mkdir -p "$HOME/.local/share/mise/command-wrappers/bin"
+printf '#!/bin/sh\necho the cargo of mbx\n' >"$HOME/.local/share/mise/command-wrappers/bin/cargo"
+chmod +x "$HOME/.local/share/mise/command-wrappers/bin/cargo"
+[ "$(in_clone sh -c 'cargo; echo "$ATTN_RUST_ATTND_IN_PLACE"')" = "the cargo of mbx
+$XDG_CACHE_HOME/attn/gate-clone-trial-mbx" ] || fail 'a machine with mbx did not build with it, in a clone of its own'
+rm -r "$HOME/.local"
+
 mkfifo "$work/started" "$work/finish" "$work/says"
-in_clone sh -c "echo started >$work/started; cat $work/finish" >/dev/null &
-first=$!
-read -r _ <"$work/started"
 export ATTN_LAND_STEPS="$work/steps"
-in_clone sh -c 'echo ran' >"$work/says" &
-second=$!
-exec 7<"$work/says"
-read -r line <&7
-[[ "$line" == *'another gate uses'*'waits for it' ]] || fail "the second gate did not say that it waits: $line"
-echo >"$work/finish"
-wait "$first"
-read -r line <&7
-[ "$line" = ran ] || fail "the second gate did not run after the first: $line"
-wait "$second"
-grep -qE '^[0-9]+ wait for the gate clone$' "$ATTN_LAND_STEPS" || fail 'the wait is not a step of the gate'
+one_waits_for_the_other() {
+  local purpose="$1" waits="$2" step="$3" line first second
+  : >"$ATTN_LAND_STEPS"
+  in_clone sh -c "echo started >$work/started; cat $work/finish" >/dev/null &
+  first=$!
+  read -r line <"$work/started"
+  "$root/scripts/in-gate-clone" "$purpose" sh -c 'echo ran' >"$work/says" &
+  second=$!
+  exec 7<"$work/says"
+  read -r line <&7
+  [[ "$line" == *"$waits"* ]] || fail "the second gate did not say that it waits: $line"
+  echo >"$work/finish"
+  wait "$first"
+  read -r line <&7
+  [ "$line" = ran ] || fail "the second gate did not run after the first: $line"
+  wait "$second"
+  grep -qE "^[0-9]+ $step$" "$ATTN_LAND_STEPS" || fail "the steps of the gate have no '$step'"
+}
+one_waits_for_the_other trial 'another gate uses' 'wait for gate-clone-trial-cargo'
+one_waits_for_the_other other 'another gate compiles Rust' 'wait for the Rust build turn'
 echo 'in-gate-clone: OK'

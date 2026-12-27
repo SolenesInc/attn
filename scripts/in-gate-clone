@@ -1,33 +1,12 @@
 #!/usr/bin/env bash
-# usage: scripts/in-gate-clone <command>...
-# Runs a command on HEAD in the one clone that all gates of this machine share. Git writes only the files that differ
-# from the last gate's commit, so Cargo compiles only those and what depends on them. In a new worktree it starts from
-# nothing. 2026-12-27, landing-runner, make check-rust's clippy: 138 s from nothing, 64 s six landings on, 8 s after one
-# edit in attnd.
+# usage: scripts/in-gate-clone <purpose> <command>...
+# Runs a command on HEAD in the machine's clone for <purpose>, see scripts/lib/gate-clone.sh.
 set -euo pipefail
 
-[ "$#" -gt 0 ] || { sed -n 's/^# \(usage: .*\)/\1/p' "${BASH_SOURCE[0]}" >&2; exit 2; }
-scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$scripts/lib/libghostty-vt.sh"
-source "$scripts/lib/lock-fd.sh"
-source "$scripts/lib/machine-clone.sh"
-source "$scripts/lib/gate-steps.sh"
+[ "$#" -gt 1 ] || { sed -n 's/^# \(usage: .*\)/\1/p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-clone.sh"
 
-worktree="$(git rev-parse --show-toplevel)"
-clone="$(dirname "$(vt_cache_root)")/gate-clone"
-
-# Clippy of one version takes 5.5 GB (2026-12-27).
-target_limit_gb=16
-
-wait_for_the_turn() {
-  mkdir -p "$(dirname "$clone")"
-  exec 9>"$clone.lock"
-  lock_fd 9 -n && return 0
-  echo "land: another gate uses this machine's clone for gates ($clone), so this one waits for it"
-  timed_step "wait for the gate clone" lock_fd 9
-}
-
-wait_for_the_turn
-switch_clone "$clone" "$worktree" HEAD
-empty_target_over "$target_limit_gb" "$clone"
-(cd "$clone" && MBX_DISABLE=1 RUSTC_WRAPPER= "$@" 9>&-) 2>&1 | sed "s|$clone/|$worktree/|g"
+enter_gate_clone "$1"
+take_the_rust_build_turn
+shift
+in_gate_clone . "$@"

@@ -184,7 +184,8 @@ EOF
 chmod +x "$work/bin/pnpm"
 export PATH="$work/bin:$PATH"
 unset ATTN_LAND_STEPS
-export XDG_CACHE_HOME="$work/cache"
+export HOME="$work/home" XDG_CACHE_HOME="$work/cache"
+mkdir -p "$HOME"
 export LAND_CHECK_LOG="$work/checks" LAND_OTHER="$work/other"
 export LAND_REMOTE="$work/remote" LAND_SOAK_REFS="$work/soak-refs"
 export selected=$'go ./internal/example TestExample\ncargo example --lib'
@@ -230,7 +231,7 @@ cp "$root/scripts/lib/github-run.sh" "$root/scripts/lib/gate-steps.sh" scripts/l
 cp "$root/scripts/in-gate-clone" scripts/in-gate-clone
 printf '#!/bin/sh\n' >scripts/build-main-attnd
 chmod +x scripts/build-main-attnd
-cp "$root/scripts/lib/"{libghostty-vt,lock-fd,machine-clone,sha256}.sh scripts/lib/
+cp "$root/scripts/lib/"{gate-clone,libghostty-vt,lock-fd,machine-cargo,machine-clone,sha256}.sh scripts/lib/
 cp "$root/scripts/check-limits" scripts/check-limits
 cp "$root/scripts/land-resolve.sh" scripts/land-resolve.sh
 cp "$root/scripts/land-record.sh" scripts/land-record.sh
@@ -889,7 +890,14 @@ mkdir -p "$work/tests-repo/scripts/lib"
 cd "$work/tests-repo"
 git init -q
 cp "$root/scripts/landing-tests" "$root/scripts/landing-tests.sh" "$root/scripts/refuse-full-list" scripts/
-cp "$root/scripts/lib/gate-steps.sh" scripts/lib/
+cp "$root/scripts/lib/"{gate-clone,gate-steps,libghostty-vt,lock-fd,machine-cargo,machine-clone,sha256}.sh scripts/lib/
+cat >scripts/lib/rust-build-store.sh <<'EOF'
+[ "$*" != 'entry rust-attnd' ] || { echo "$LAND_ATTND_ENTRY"; exit 0; }
+printf 'store %s of %s in %s\n' "$*" "$ATTN_RUST_ATTND_PROFILE" "$PWD" >>"$LAND_CHECK_LOG"
+EOF
+printf 'echo "library in $PWD" >>"$LAND_CHECK_LOG"\n' >scripts/build-libghostty-vt.sh
+chmod +x scripts/build-libghostty-vt.sh
+export LAND_ATTND_ENTRY="$work/attnd-entry"
 cat >scripts/test-go.sh <<'EOF'
 #!/usr/bin/env bash
 if [ "$1" = --provide-test-binaries ]; then
@@ -945,6 +953,25 @@ expect_ran 'rust -p attn-chats --test play' --rust-crates '' --unit 'cargo rust'
 expect_ran '' --rust-crates '' --unit 'cargo rust'
 expect_ran 'native -p attn-ui -p attn-tile' --app-crates 'attn-ui attn-tile' --unit 'cargo .' --unit 'cargo attn-ui --test wire'
 expect_ran '' --app-crates '' --unit 'cargo .'
+
+# In the gate the Rust tests and the debug attnd build in the machine's clone; by hand, and once attnd is stored, they do not.
+tests_clone="$XDG_CACHE_HOME/attn/gate-clone-tests-cargo"
+[ ! -e "$tests_clone" ] || { echo 'landing tests by hand used the clone for gates' >&2; exit 1; }
+git add -A
+git -c user.name=test -c user.email=test@example.invalid commit -qm fixture
+in_the_gate() { ATTN_LAND_STEPS="$work/clone-steps" ran "$@"; }
+[ "$(in_the_gate --rust-crates attn-chats --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne')" = 'rust -p attn-chats' ]
+grep -qxF "store provide rust-attnd of debug in $tests_clone" "$LAND_CHECK_LOG" || { echo 'the gate did not build the debug attnd in its clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qxF "library in $tests_clone" "$LAND_CHECK_LOG" || { echo 'the clone has no libghostty-vt, which the PTY host needs' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+[ "$(git -C "$tests_clone" rev-parse HEAD)" = "$(git rev-parse HEAD)" ] || { echo 'the clone is not on the commit of the landing' >&2; exit 1; }
+mkdir "$LAND_ATTND_ENTRY"
+: >"$LAND_ATTND_ENTRY/attnd"
+exec 9>"$tests_clone.lock"
+flock 9 2>/dev/null || perl -MFcntl=:flock -e 'open(my $lock, ">&=", 9) or die; flock($lock, LOCK_EX) or die'
+in_the_gate --unit 'go ./cmd/attnd TestOne' >/dev/null
+exec 9>&-
+if grep -q '^store provide' "$LAND_CHECK_LOG"; then echo 'the gate built an attnd that is stored' >&2; exit 1; fi
+
 : >"$LAND_CHECK_LOG"
 ATTN_LAND_STEPS="$work/steps" scripts/landing-tests.sh --unit 'cargo example --test wire' >"$work/output"
 [ "$(sed 's/^[0-9]* //' "$work/steps")" = $'cargo example --test wire build\ncargo example --test wire run' ] || { echo 'the landing tests did not record how long a cargo unit took to build and to run' >&2; cat "$work/steps" >&2; exit 1; }

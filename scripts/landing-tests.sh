@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 source scripts/lib/gate-steps.sh
+source scripts/lib/gate-clone.sh
 
 list=scripts/landing-tests
 groups="$(awk '$1 == "group" { print $2 }' "$list")"
@@ -188,10 +189,45 @@ settle_all_go_units() {
 
 cargo_entries="$(awk '$1 == "cargo"' <<<"$entries")"
 awk '$1 == "cargo" { print NR, $0 }' <<<"$entries" >"$work/cargo-units"
+# The gate builds and runs the Rust tests in the machine's clone for them. By hand they run in this worktree.
+rust_builds_in_the_clone=""
+enter_the_clone_for_rust_tests() {
+  [ -z "$rust_builds_in_the_clone" ] || return 0
+  enter_gate_clone tests
+  # Git ignores this library, and the PTY host that some Rust tests start needs it.
+  in_gate_clone . scripts/build-libghostty-vt.sh
+  rust_builds_in_the_clone=yes
+  # The clone is no place for receipts: they stay with this repository, from where they upload.
+  export ATTN_TEST_HISTORY_DIR="${ATTN_TEST_HISTORY_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/attn-test-history}"
+}
+leave_the_clone() { exec 9>&-; }
+
+builds_in_the_clone() { [ "$1" = rust ] && [ -n "$rust_builds_in_the_clone" ]; }
+
+in_workspace() {
+  local workspace="$1"
+  shift
+  if builds_in_the_clone "$workspace"; then
+    in_gate_clone rust "$@"
+  else
+    (cd "$workspace" && "$@" 9>&-)
+  fi
+}
+
+store_the_debug_attnd() {
+  local profile="${ATTN_RUST_ATTND_PROFILE:-debug}"
+  [ ! -f "$(ATTN_RUST_ATTND_PROFILE="$profile" bash scripts/lib/rust-build-store.sh entry rust-attnd)/attnd" ] || return 0
+  enter_the_clone_for_rust_tests
+  take_the_rust_build_turn
+  timed_step "attnd for the Go tests" in_gate_clone . env ATTN_RUST_ATTND_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide rust-attnd
+  end_the_rust_build_turn
+}
+
 run_cargo_units() {
-  local run unit args capture_options status workspace
+  local rust_or_other="$1" run unit args capture_options status workspace
   while read -r run unit; do
     workspace="$(cargo_workspace "$unit")"
+    case "$rust_or_other:$workspace" in rust:rust) ;; rust:* | other:rust) continue ;; esac
     read -r -a args <<<"$(cargo_test_args "$unit")"
     capture_options=()
     if [ "$unit" = 'cargo rust' ]; then capture_options=(--side-by-side); fi
@@ -199,9 +235,11 @@ run_cargo_units() {
     echo "landing tests: cargo test ${args[*]} (in $workspace/)"
     status=0
     if [[ "$unit" != *' --doc' ]]; then
-      (cd "$workspace" && timed_step "$unit build" cargo test --no-run "${args[@]}") >"$work/cargo-$run.log" 2>&1 || status=$?
+      if builds_in_the_clone "$workspace"; then take_the_rust_build_turn; fi
+      timed_step "$unit build" in_workspace "$workspace" cargo test --no-run "${args[@]}" >"$work/cargo-$run.log" 2>&1 || status=$?
+      if builds_in_the_clone "$workspace"; then end_the_rust_build_turn; fi
     fi
-    (cd "$workspace" && timed_step "$unit run" go tool test-history capture cargo ${capture_options[@]+"${capture_options[@]}"} --receipt-out "$work/cargo-$run.json" -- --no-fail-fast "${args[@]}") >>"$work/cargo-$run.log" 2>&1 || status=$?
+    timed_step "$unit run" in_workspace "$workspace" go tool test-history capture cargo ${capture_options[@]+"${capture_options[@]}"} --receipt-out "$work/cargo-$run.json" -- --no-fail-fast "${args[@]}" >>"$work/cargo-$run.log" 2>&1 || status=$?
     echo "$status" >"$work/cargo-$run.status"
   done <"$work/cargo-units"
 }
@@ -230,9 +268,26 @@ settle_cargo_units() {
     fi
   done <"$work/cargo-units"
 }
-if [ -n "$cargo_entries" ]; then
-  run_cargo_units >"$work/cargo.log" 2>&1 &
+runs_rust_tests() {
+  local unit
+  while read -r _ unit; do
+    [ "$(cargo_workspace "$unit")" != rust ] || return 0
+  done <"$work/cargo-units"
+  return 1
+}
+
+if [ -n "$the_gate_runs_this" ]; then
+  if [ -n "$go_entries" ]; then store_the_debug_attnd; fi
+  if runs_rust_tests; then enter_the_clone_for_rust_tests; fi
 fi
+if [ -n "$cargo_entries" ]; then
+  {
+    run_cargo_units rust
+    leave_the_clone
+    run_cargo_units other
+  } >"$work/cargo.log" 2>&1 &
+fi
+leave_the_clone
 
 if [ -n "$go_entries" ]; then
   go_packages=()

@@ -258,7 +258,7 @@ run_checks() {
   touches '^app/|^sdk/|^cmd/prompt-editor/(web|test)/|^lint/|^\.oxlintrc\.json$' && timed_make lint-js
   touches '^native/browser-runtime/|^native/crates/attn-app/src/browser/runtime\.js$' && timed_make check-browser-runtime
   touches "$native_paths" && timed_make check-native "NATIVE_CLIPPY=$(native_clippy_scope "$changed")"
-  touches "$rust_paths" && timed_step check-rust scripts/in-gate-clone make check-rust
+  touches "$rust_paths" && timed_step check-rust scripts/in-gate-clone clippy make check-rust
   touches '^mobile/|^lint/|^internal/cloudlink/testdata/|^native/crates/attn-(app/src/desktop/role_icon|ui/src/icon)\.rs$' && timed_make check-mobile
   script_tests="$(script_tests_for "$changed")"
   if [ -n "$script_tests" ]; then
