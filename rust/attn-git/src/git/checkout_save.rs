@@ -734,15 +734,7 @@ impl Client {
                 "{root} is a repository's main checkout, not a linked worktree"
             )));
         }
-        let (setup, mut reasons) = self.inspect_worktree_git_dir(ctx, git_dir).await?;
-        let only = self
-            .reflog_only_commits(ctx, root, git_dir, common_dir)
-            .await?;
-        if only > 0 {
-            reasons.push(format!(
-                "{only} commits are reachable only from this worktree's HEAD reflog"
-            ));
-        }
+        let (setup, mut reasons) = self.private_state(ctx, root, git_dir, common_dir).await?;
         let head = git(&["rev-parse", "--verify", "--quiet", "HEAD"])
             .await
             .map_err(|_| refuse(format!("{root} has no commit at HEAD")))?;
@@ -864,6 +856,50 @@ impl Client {
             paths.into_iter().filter(there).collect()
         })
         .await
+    }
+
+    /// Refuses a worktree whose Git folder holds what a save would lose. Its files are not read.
+    pub async fn check_private_state(&self, ctx: &CancelCtx, path: &str) -> Result<()> {
+        let root = canonical(path).await;
+        let args = [
+            "rev-parse",
+            "--absolute-git-dir",
+            "--path-format=absolute",
+            "--git-common-dir",
+        ];
+        let answer = self.ask(ctx, Operation::Metadata, &root, &args).await?;
+        let answer = trimmed(&answer);
+        let Some((git_dir, common_dir)) = answer.split_once('\n') else {
+            return Err(Error::new(format!(
+                "rev-parse in {root}: {}",
+                quote(&answer)
+            )));
+        };
+        let (_, reasons) = self.private_state(ctx, &root, git_dir, common_dir).await?;
+        match reasons.is_empty() {
+            true => Ok(()),
+            false => Err(Error::refused(reasons)),
+        }
+    }
+
+    /// The setup in the worktree's own Git folder, and why what else is there cannot be saved.
+    async fn private_state(
+        &self,
+        ctx: &CancelCtx,
+        root: &str,
+        git_dir: &str,
+        common_dir: &str,
+    ) -> Result<(BTreeMap<String, Vec<u8>>, Vec<String>)> {
+        let (setup, mut reasons) = self.inspect_worktree_git_dir(ctx, git_dir).await?;
+        let only = self
+            .reflog_only_commits(ctx, root, git_dir, common_dir)
+            .await?;
+        if only > 0 {
+            reasons.push(format!(
+                "{only} commits are reachable only from this worktree's HEAD reflog"
+            ));
+        }
+        Ok((setup, reasons))
     }
 
     async fn inspect_worktree_git_dir(
