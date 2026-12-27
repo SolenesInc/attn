@@ -8,9 +8,9 @@ description: Use before landing or opening a pull request whose changes touch ru
 Generic code works with every harness through `rust/attn-harness` and the
 pushed `harness_catalog`, and never knows which harness it has. Read
 [the harness contract](../../../docs/internal/harness-contract.md) first.
-`make lint-harness` finds harness ids in the clients, but it cannot catch
-generic code, and any code in the daemon, that knows one harness's formats, lifecycle, or
-habits without naming the harness. This skill covers both. Report findings. Do
+`make lint-harness` finds harness ids in the daemon and the clients, but it cannot
+catch generic code that knows one harness's formats, lifecycle, or habits without
+naming the harness. This skill covers both. Report findings. Do
 not edit.
 
 ## Run the lint
@@ -114,8 +114,8 @@ Approved leaks and single-implementer exceptions in
 `docs/internal/harness-contract.md` (or already approved by the user on the
 seed) are not findings. A new caller of a Leak 1 part is a finding.
 
-Where the last column names `harnesslint`, it guards only built-in ids in
-`pty-host/`, `native/`, `cli/` and `mobile/`.
+Where the last column names `harnesslint`, it guards only the ids of built-in
+harnesses.
 Apply every rule below to the changed code anyway.
 
 ### Values, files, and vocabulary
@@ -135,7 +135,7 @@ Apply every rule below to the changed code anyway.
 | --- | --- | --- |
 | Fit state or recovery logic to hook-based or server-based harnesses only | After a restart, recovered state trusted the terminal's last waiting or approval claim unless an adapter overrode it. A harness that forgets that claim now states `Signals.ForgetsRecoveredClaim` (cfcb2614a) | This review |
 | Treat one harness's delivery outcomes as all of them | Code that counts only `Taken` as delivered treats a `Held` input as lost or retries a `Rejected` input. Handle every `Outcome` a `Custody` can carry, and `Custody.Uncertain` | This review |
-| Pick a default harness or give generic behavior a default only one harness needs | Empty agent fields defaulted to Claude Code or Codex (71ee65bea). Session activity set effort `low` for Codex and the garden advisor accepted only `claude` and `codex` (b92f5c7cf). Empty harnesses are now refused, `AdapterFacts.Tiers` holds each harness's Light choice, and any harness with a `one_shot` part qualifies | `harnesslint` for built-in ids, this review otherwise |
+| Pick a default harness or give generic behavior a default only one harness needs | Empty agent fields defaulted to Claude Code or Codex (71ee65bea). Session activity set effort `low` for Codex and the garden advisor accepted only `claude` and `codex` (b92f5c7cf). The questions attn asks about a session went to Claude when its own harness takes none, until `answers_for` took the first that does. Empty harnesses are now refused, `AdapterFacts.Tiers` holds each harness's Light choice, and any harness with a `one_shot` part qualifies | `harnesslint` for built-in ids, this review otherwise |
 | Assume every harness is installed, offered, or owned by the same plugin on every machine | Cached model catalogs outlived a missing executable or unregistered plugin (93986a6af), and an outpost could launch an agent under another plugin until `Harness.Owner` traveled with the launch (d9e455f06) | This review |
 
 ### Boundaries, migrations, and the app

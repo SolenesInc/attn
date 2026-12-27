@@ -444,7 +444,7 @@ expect_checks 'land --group native' 'lint-harness' 'check-native' "landing-tests
 mkdir -p rust/attnd-linked/bridge-transport/src
 printf '\n' >rust/attnd-linked/bridge-transport/src/lib.rs
 gate 'Linked crate change'
-expect_checks 'land --group attnd-linked' 'check-rust' "landing-tests $selected_units" sync
+expect_checks 'land --group attnd-linked' 'lint-harness' 'check-rust' "landing-tests $selected_units" sync
 
 registry='source = "registry+https://github.com/rust-lang/crates.io-index"
 '
@@ -455,24 +455,24 @@ printf 'const BUILTIN: &str = "../../internal/modules/builtin";\nconst ROOT: &st
 { package_from attnd 0.0.0; package_from serde 1.0.0 "$registry"; } >rust/Cargo.lock
 printf '[workspace]\n' >rust/Cargo.toml
 gate 'The Rust workspace arrives'
-expect_checks 'land --group rust' 'check-rust' "landing-tests --rust-crates attn-chats attn-modules attnd $selected_units" sync
+expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates attn-chats attn-modules attnd $selected_units" sync
 
 printf '# every crate reads this file, and none is named by the change\n' >>rust/Cargo.toml
 gate 'The Rust workspace manifest changes'
-expect_checks 'land --group rust' 'check-rust' "landing-tests --rust-crates  $selected_units" sync
+expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates  $selected_units" sync
 
 printf '\n' >rust/attnd/src/main.rs
 gate 'Rust crate change'
-expect_checks 'land --group rust' 'check-rust' "landing-tests --rust-crates attnd $selected_units" sync
+expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates attnd $selected_units" sync
 
 { package_from attnd 0.0.1; package_from new-in-attnd 1.0.0 "$registry"; package_from serde 1.0.0 "$registry"; } >rust/Cargo.lock
 printf '\n' >>rust/attnd/Cargo.toml
 gate 'A Rust crate takes a new dependency'
-expect_checks 'land --group rust' 'check-rust' "landing-tests --rust-crates attnd $selected_units" sync
+expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates attnd $selected_units" sync
 
 { package_from attnd 0.0.1; package_from new-in-attnd 1.0.0 "$registry"; package_from serde 1.0.1 "$registry"; } >rust/Cargo.lock
 gate 'A dependency that every Rust crate may use moves to another version'
-expect_checks 'land --group rust' 'check-rust' "landing-tests $selected_units" sync
+expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests $selected_units" sync
 
 expect_steps() {
   node -e '
@@ -488,7 +488,7 @@ expect_steps() {
     if (!run.machine || !(Date.parse(run.startedAt) > 0)) throw new Error("no machine or start in " + JSON.stringify(run))
   ' "$(git rev-parse --git-common-dir)/attn-land-steps" "$@"
 }
-expect_steps "$(git rev-parse HEAD)" passed choose-tests choose-script-tests check-rust landing-tests sync-history
+expect_steps "$(git rev-parse HEAD)" passed choose-tests choose-script-tests lint-harness check-rust landing-tests sync-history
 if grep -qF 'over its limit' "$work/output"; then echo 'a quick gate was named as slow' >&2; cat "$work/output" >&2; exit 1; fi
 
 printf 'gate 0\n' >scripts/check-limits
@@ -737,7 +737,7 @@ if LAND_TESTS_EXIT=1 LAND_BASE="$(git rev-parse origin/main)" bash "$root/script
   echo 'a gate whose landing tests failed exited 0' >&2
   exit 1
 fi
-expect_steps "$failed_commit" failed choose-tests choose-script-tests check-rust landing-tests
+expect_steps "$failed_commit" failed choose-tests choose-script-tests lint-harness check-rust landing-tests
 git reset -q --hard origin/main
 
 printf '// the gate is stopped\n' >app/stopped.ts

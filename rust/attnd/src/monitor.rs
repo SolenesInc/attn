@@ -113,13 +113,6 @@ impl Daemon {
     pub(crate) async fn runtime_view(self: &Arc<Self>, session: &str) -> View {
         self.session_runtime_view(session).await.unwrap_or_default()
     }
-
-    pub(crate) async fn classifier_harness(&self, agent: &str) -> String {
-        match self.answers_one_shot(agent) {
-            true => agent.into(),
-            false => "claude".into(),
-        }
-    }
 }
 
 pub fn register(f: &mut Features) {

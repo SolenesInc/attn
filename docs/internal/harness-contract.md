@@ -16,10 +16,11 @@ kind; sessionless code names the kind or walks every adapter.
 Generic daemon, session monitor, PTY, CLI, and app code must not branch on a
 harness id or assume single-harness behavior. Nor may it reach into adapter
 code: the daemon asks the harness through `Adapter`. `make lint-harness`
-checks harness ids in `pty-host/`, `native/`, `cli/` and `mobile/`. In `rust/`,
+checks harness ids in `rust/`, `pty-host/`, `native/`, `cli/` and `mobile/`.
 Clippy refuses a read of what an agent passed to a call (`CallInput`) outside
-`rust/attn-chats`, and review holds the rest. The SDK port is Claude adapter
-code: the stream-json mapper and the Claude adapter's headless paths use it.
+`rust/attn-chats`. Review holds what names no harness. The SDK port is Claude
+adapter code: the stream-json mapper and the Claude adapter's headless paths use
+it.
 
 - **Approved leaks:**
   - **Leak 1:** the optional parts of `Adapter` that one harness implements:

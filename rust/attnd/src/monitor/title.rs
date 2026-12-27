@@ -21,7 +21,6 @@ pub(crate) const TIMEOUT: Duration = Duration::from_secs(90);
 const ATTEMPTS: i64 = 3;
 const BUDGET_USD: &str = "0.05";
 const MAX_TURNS: i64 = 2;
-const PROVIDERS: [&str; 2] = ["claude", "codex"];
 
 pub(super) fn register(f: &mut Features) {
     let config = HandlerConfig {
@@ -159,10 +158,8 @@ impl Daemon {
         session: &Session,
         conversation: &str,
     ) -> Result<String, Failure> {
-        let Some(agent) = self.title_provider(&session.agent) else {
-            let agent = golang::quote(&session.agent);
-            return Err(format!("no title provider available for agent {agent}").into());
-        };
+        let named = self.answers_for(&session.agent);
+        let agent = &*named.map_err(|err| err.to_string())?;
         let model = self
             .session_title_model(ctx, &session.profile_id, agent)
             .await;
@@ -195,12 +192,6 @@ impl Daemon {
             Failure::from(failed).with_diagnostic(&failure.result.failure_output)
         })?;
         Ok(result.text)
-    }
-
-    fn title_provider<'a>(&self, agent: &'a str) -> Option<&'a str> {
-        let candidates = std::iter::once(agent).chain(PROVIDERS);
-        let mut named = candidates.filter(|agent| !agent.is_empty());
-        named.find(|agent| self.answers_one_shot(agent))
     }
 
     async fn session_title_model(

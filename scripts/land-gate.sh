@@ -256,7 +256,7 @@ run_checks() {
   touches '^internal/protocol/(schema/home_gateway\.tsp|homegateway/)' && timed_make check-home-gateway-compat "HOME_GATEWAY_COMPAT_BASE=$base"
   touches '^internal/store/|^internal/db/|^cmd/db-migrations/' && { timed_make check-migrations "MIGRATION_BASE=$base"; timed_make check-schema; }
   touches '^internal/prompts/|^cmd/promptgen/|^internal/catalog/content/|^internal/modules/(guide|luau|programs)\.md$|^internal/modules/attn\.d\.luau$|^internal/surface/(guide\.md|catalog/)' && timed_make check-prompts
-  touches '^(pty-host|native|cli|mobile|scripts/harnesslint)/' && timed_make lint-harness
+  touches '^(pty-host|native|cli|mobile|rust|scripts/harnesslint)/' && timed_make lint-harness
   touches '^cli/' && timed_make check-cli
   touches '^app/' && timed_make check-harness
   touches '^app/|^sdk/|^cmd/prompt-editor/(web|test)/|^lint/|^\.oxlintrc\.json$' && timed_make lint-js

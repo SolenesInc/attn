@@ -11,6 +11,7 @@ use attn_harness::harness::{
 };
 use attn_harness::headless::{self, Task};
 use attn_protocol::{ModelCall, SessionID};
+use attn_rt::golang::quote;
 use attn_rt::{CancelCtx, CtxError, files};
 use attn_store::{StoreError, model_call_time};
 use attn_transcript::sessioncost::{self, Ledger, LedgerKey, Price, Usage};
@@ -163,8 +164,15 @@ impl Daemon {
         }
     }
 
-    pub(crate) fn answers_one_shot(&self, harness: &str) -> bool {
-        self.one_shot(harness).is_ok()
+    /// The harness that answers attn's questions about a session of `agent`: its own when that one
+    /// takes questions, or else the first that does.
+    pub(crate) fn answers_for(&self, agent: &str) -> Result<String, Error> {
+        let all = self.harnesses().all();
+        let others = all.iter().map(|harness| harness.id.as_str());
+        let answers = |id: &&str| self.one_shot(id).is_ok();
+        let found = std::iter::once(agent).chain(others).find(answers);
+        let none = || format!("no agent answers for {}", quote(agent));
+        Ok(found.map(str::to_owned).ok_or_else(none)?)
     }
 
     fn one_shot(&self, harness: &str) -> Result<Arc<dyn OneShot>, Error> {

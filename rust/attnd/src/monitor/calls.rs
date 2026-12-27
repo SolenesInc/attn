@@ -158,9 +158,12 @@ impl Daemon {
             text,
             timeout,
         } = request;
-        let own = self.answers_one_shot(&agent);
-        let id = if own { &*agent } else { "claude" };
-        let directory = if own { directory } else { String::new() };
+        let id = &*self.answers_for(&agent)?;
+        let directory = if id == agent {
+            directory
+        } else {
+            String::new()
+        };
         let call = match session.is_empty() {
             true => {
                 self.headless_for_profile(Task::Classifier, id, &profile)

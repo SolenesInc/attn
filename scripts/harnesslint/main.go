@@ -28,13 +28,15 @@ var builtinHarnessIDs = func() []string {
 	return out
 }()
 
-var appRoots = []string{"pty-host", "native", "cli", "mobile"}
+var appRoots = []string{"pty-host", "native", "cli", "mobile", "rust"}
 
 var appSkippedDirs = map[string]bool{"node_modules": true, "target": true, "dist": true, "build": true, ".git": true, "Pods": true, "DerivedData": true}
 
 var appExtensions = map[string]bool{".rs": true, ".ts": true, ".tsx": true, ".js": true, ".mjs": true, ".swift": true}
 
 var appHarnessLiteral = regexp.MustCompile("[\"'](" + strings.Join(builtinHarnessIDs, "|") + ")[\"']")
+
+var inlineModule = regexp.MustCompile(`^(pub(\([^)]*\))? )?mod \w+ \{`)
 
 type finding struct{ path, what string }
 
@@ -248,11 +250,13 @@ func appFileFindings(path string) ([]finding, error) {
 	var found []finding
 	scanner := bufio.NewScanner(file)
 	scanner.Buffer(make([]byte, 1<<20), 64<<20)
+	ofTests := false
 	for scanner.Scan() {
 		line := scanner.Text()
-		if strings.HasPrefix(line, "#[cfg(test)]") {
+		if ofTests && inlineModule.MatchString(line) {
 			break
 		}
+		ofTests = strings.HasPrefix(line, "#[cfg(test)]") || ofTests && strings.HasPrefix(line, "#[")
 		for _, match := range appHarnessLiteral.FindAllStringSubmatch(line, -1) {
 			found = append(found, finding{path: path, what: fmt.Sprintf("names %q", match[1])})
 		}

@@ -1,5 +1,6 @@
 # One line per allowance: <file, or a directory ending in /> <reason>.
-# Only strings that look like a harness id and are not one, and code that stands in for a harness in tests, belong here.
+# Only strings that look like a harness id and are not one, code that stands in for a harness in tests, a harness's own
+# code, and what an older version stored belong here.
 # A real violation goes on violations.txt, and only by shrinking.
 native/crates/attn-testkit/ the native test kit drives a daemon that runs the fakes by harness id
 native/crates/attn-app/examples/ screenshot fixtures that stand in for sessions of each harness
@@ -8,3 +9,11 @@ cli/attn/src/commands/codex.rs leak 2: shared Codex's update and restart command
 native/crates/attn-app/src/harness/codex/ leak 2: shared Codex's update and restart UI
 cli/attn/src/commands/model.rs an example reply in the command's help text
 pty-host/src/handover.rs reads the agent a handoff from a host older than stage 5 names, because such a handoff carries no title_signals; goes once every supported upgrade starts from a release that includes stage 5d
+rust/attn-adapters/ each harness's own code
+rust/attn-claude-sdk/ Claude's own code: the port of its Agent SDK
+rust/attn-schema/src/migrations/ what older versions stored
+rust/attnd/src/sessions/reload.rs reads the launch of a Claude session from a version that stored only Claude's executable
+rust/attnd/src/commands/vision_check.rs `attn vision-check` asks Claude about a picture
+rust/attn-git/src/prreadiness.rs the Codex review bot's watch mode, not a harness
+rust/attn-network/src/probetui.rs a terminal program for tests that draws as Codex and Claude do
+rust/attn-markdown/src/goldmark/tables.rs the HTML entity of the letter pi

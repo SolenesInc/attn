@@ -231,7 +231,7 @@ impl Daemon {
         facts: &Facts,
     ) -> Result<Verdict, Undecided> {
         let failed = |why| undecided(Failure::Harness, why, Cost::default());
-        let id = self.classifier_harness(agent).await;
+        let id = self.answers_for(agent).map_err(&failed)?;
         let task = headless::Task::AttentionSupervisor;
         let call = match self.headless(task, &id, session).await {
             Ok(call) => call,
