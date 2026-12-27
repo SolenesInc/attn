@@ -346,9 +346,9 @@ The tier compares argv, env, stdin and what each method call returned exactly, s
 
 `accounts.txt` prints each run's tokens and the total. The recordings keep every frame, `system/init` included, so each shows the tool list and the model.
 
-A run of the tier in the GitHub job spends about 158,000 tokens, about $0.05 by the CLI's own `total_cost_usd`.
+A run of the tier in the GitHub job spends about 158,000 tokens, about $0.05 by the CLI's own `total_cost_usd` (SDK 0.3.356, CLI 2.1.356).
 
-`turns/thinking-one-number` allows one turn, so it asks a question that takes reasoning and gives the model only the `Read` tool. With an easier question the model often does not think, and with the default tools it can end at the turn limit on a tool call.
+`turns/thinking-one-number` allows one turn, so it asks a question that takes reasoning and gives the model only the `Read` tool. With an easier question the model often does not think, and with the default tools it can end at the turn limit on a tool call (CLI 2.1.356).
 
 ## The attn-chat environment and production
 
@@ -361,4 +361,4 @@ A run of the tier in the GitHub job spends about 158,000 tokens, about $0.05 by 
 | The daemon's environment, the user's `HOME`, `PATH` and settings | the fixed base, a scratch `HOME`, `USER=sdk-parity` | settings, memory, skills and plugins the user has. |
 | The real `ATTN_TERMINAL_ID`, `ATTN_WRAPPER_PATH` and credential, and attn's MCP server | fixed values, no wrapper path, and a fake `attn` server with one tool | the tool list the model sees. |
 
-The refused hosts and the diffs behind the first row are on seed s-9mh681.
+The refused hosts and the diffs behind the first row (SDK 0.3.353, CLI 2.1.353) are on seed s-9mh681.

@@ -49,7 +49,7 @@ printf '# Root\n\n- Never start a full list. The user\n  ordered this on 27 Dece
 if run; then fail "decision history in AGENTS.md was accepted"; fi
 grep -qF "AGENTS.md:3: 'The user ordered this' is history" "$work/out" || fail "missing decision history message"
 grep -qF "AGENTS.md:4: '27 December' is history" "$work/out" || fail "missing date message"
-printf '# Root\nThe protocol is `2026-07-28`. Of 8 may be 3. The user may decide this.\n' >"$work/AGENTS.md"
+printf '# Root\nThe protocol is `2026-07-28`, see [it](https://example.com/2026-07-28/spec). Of 8 may be 3. The user may decide this.\n' >"$work/AGENTS.md"
 run || fail "a quoted protocol date failed"
 
 mkdir -p "$work/scripts/bench"

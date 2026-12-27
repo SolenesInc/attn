@@ -492,7 +492,7 @@ on spike seed `s-0f85xz`, and
   of its input from the cache. codex-acp states tokens and no cost, so attn
   counts the question's tokens itself. Given a rule to run a command
   before each handover note, Codex ran none in any mode
-  `[2.13.0]`, and going back with a summary `[2.17.0, codex 0.179.0]`.
+  `[2.13.0]`. Going back with a summary was run on `[2.17.0, codex 0.179.0]`.
 - **Tools that arrive late:** the first prompt after Codex finds more MCP tools
   or skills carries them, about 6,200 tokens in one chat. When that prompt is
   among the turns that left, the next one carries them again

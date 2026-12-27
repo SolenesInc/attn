@@ -63,8 +63,8 @@ via `Attn-Seed:` trailers):
   or built from another commit, a changed tree or other settings. The release
   then compiles the programs with the same profile, which is much slower
   than taking a bundle. The run shows a notice, and the step's log says why.
-- The Mac app keeps the `release` profile. The `public` profile is too
-  slow on GitHub's `macos-15` runner.
+- The Mac app keeps the `release` profile. The `public` profile takes
+  too long to build on GitHub's `macos-15` runner.
 
 ## The Chromium engine in a release
 

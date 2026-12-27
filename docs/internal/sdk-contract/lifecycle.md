@@ -21,6 +21,7 @@ How the SDK at the pin starts, refuses and ends a CLI process, and how it reads 
 - A `close()` after the SDK already ended stdin, as it does at a string prompt's `result`, still waits the grace: SIGTERM comes 2,000 ms after stdin ended, and SIGKILL 5,000 ms after that. (`lifecycle/close-after-stdin-ended`)
 - After `close()` or a broken message loop ended the query, `setModel()` rejects with `transportError` `query_closed` and writes nothing to stdin, while `initializationResult()` still resolves with the CLI's `initialize` answer. (`lifecycle/call-after-end`)
 - A call that needs the CLI's answer, made after `close()` and before the CLI is gone, rejects at once with the same `query_closed`: `initializationResult()` too when `initialize` was never answered. (`lifecycle/call-after-close`)
+
 | Delay | Scenario | Runs | Measured | Spread | Window |
 | --- | --- | --- | --- | --- | --- |
 | stdin end to SIGTERM | `lifecycle/close-stubborn-cli` | 60 in 3 batches | 2,001.3 to 2,013.4 ms | 12.2 ms | 1,995.2 to 2,019.5 ms |

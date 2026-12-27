@@ -89,6 +89,7 @@ MONTH = '(?:January|February|March|April|May|June|July|August|September|October|
 history_re = re.compile(
     rf'\b20\d\d-\d\d-\d\d\b|\b\d{{1,2}}\s+{MONTH}\b|\b{MONTH}\s+\d{{1,2}}\b'
     r'|\b[Tt]he\s+user\s+(?:chose|decided|ordered)\s+(?:it|this|that)\b')
+url_re = re.compile(r'https?://[^\s)>]+')
 DATED_LOGS = {'docs/internal/rune-syncs.md'}
 
 
@@ -113,7 +114,7 @@ for rel in sorted(set(md_files)):
             problems.append(f"{rel}: broken relative link {raw!r}")
     if rel in DATED_LOGS:
         continue
-    prose = inline_re.sub(blank, fenced_re.sub(blank, text))
+    prose = url_re.sub(blank, inline_re.sub(blank, fenced_re.sub(blank, text)))
     for m in history_re.finditer(prose):
         lineno = prose.count('\n', 0, m.start()) + 1
         found = ' '.join(m.group(0).split())
