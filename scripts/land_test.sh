@@ -232,7 +232,7 @@ cp "$root/scripts/lib/github-run.sh" "$root/scripts/lib/gate-steps.sh" scripts/l
 cp "$root/scripts/in-gate-clone" scripts/in-gate-clone
 printf '#!/bin/sh\n' >scripts/build-main-attnd
 chmod +x scripts/build-main-attnd
-cp "$root/scripts/lib/"{gate-clone,libghostty-vt,lock-fd,machine-cargo,machine-clone,sha256}.sh scripts/lib/
+cp "$root/scripts/lib/"{gate-clone,libghostty-vt,lock-fd,machine-cargo,machine-clone,rust-build-turn,sha256}.sh scripts/lib/
 cp "$root/scripts/check-limits" scripts/check-limits
 cp "$root/scripts/land-resolve.sh" scripts/land-resolve.sh
 cp "$root/scripts/land-record.sh" scripts/land-record.sh
@@ -891,7 +891,7 @@ mkdir -p "$work/tests-repo/scripts/lib"
 cd "$work/tests-repo"
 git init -q
 cp "$root/scripts/landing-tests" "$root/scripts/landing-tests.sh" "$root/scripts/refuse-full-list" scripts/
-cp "$root/scripts/lib/"{gate-clone,gate-steps,libghostty-vt,lock-fd,machine-cargo,machine-clone,sha256}.sh scripts/lib/
+cp "$root/scripts/lib/"{gate-clone,gate-steps,libghostty-vt,lock-fd,machine-cargo,machine-clone,rust-build-turn,sha256}.sh scripts/lib/
 cat >scripts/lib/rust-build-store.sh <<'EOF'
 [ "$*" != 'entry rust-attnd' ] || { echo "$LAND_ATTND_ENTRY"; exit 0; }
 printf 'store %s of %s in %s\n' "$*" "$ATTN_RUST_ATTND_PROFILE" "$PWD" >>"$LAND_CHECK_LOG"

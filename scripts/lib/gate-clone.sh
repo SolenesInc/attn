@@ -8,6 +8,7 @@ source "$gate_clone_lib/libghostty-vt.sh"
 source "$gate_clone_lib/lock-fd.sh"
 source "$gate_clone_lib/machine-cargo.sh"
 source "$gate_clone_lib/machine-clone.sh"
+source "$gate_clone_lib/rust-build-turn.sh"
 source "$gate_clone_lib/gate-steps.sh"
 
 # 2026-12-27: clippy of one version takes 5.5 GB, the tests and attnd of three versions 15 GB. mbx has a limit of its own
@@ -34,12 +35,12 @@ enter_gate_clone() {
   empty_target_over "$gate_clone_limit_gb" "$gate_clone"
 }
 
-# One gate per machine compiles Rust at a time: on 2026-12-27 four at once brought ai-sandbox to a load of 74. Take the
-# clone first and then this turn, and end it before the tests run.
+# Take the clone first and then this turn, and end it before the tests run.
 take_the_rust_build_turn() {
-  exec 8>"$(dirname "$gate_clone")/gate-rust-build.lock"
+  rust_builds_take_turns || return 0
+  exec 8>"$(rust_build_turn_lock)"
   lock_fd 8 -n && return 0
-  echo "land: another gate compiles Rust on this machine, so this one waits for its turn"
+  echo "land: another build of Rust runs on this machine and less than $memory_for_two_rust_builds_gb GB of memory are free, so this one waits for its turn"
   timed_step "wait for the Rust build turn" lock_fd 8
 }
 end_the_rust_build_turn() { exec 8>&-; }

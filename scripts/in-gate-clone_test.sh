@@ -58,13 +58,14 @@ rm -r "$HOME/.local"
 
 mkfifo "$work/started" "$work/finish" "$work/says"
 export ATTN_LAND_STEPS="$work/steps"
+gate="$root/scripts/in-gate-clone"
 one_waits_for_the_other() {
   local purpose="$1" waits="$2" step="$3" line first second
   : >"$ATTN_LAND_STEPS"
-  in_clone sh -c "echo started >$work/started; cat $work/finish" >/dev/null &
+  "$gate" trial sh -c "echo started >$work/started; cat $work/finish" >/dev/null &
   first=$!
   read -r line <"$work/started"
-  "$root/scripts/in-gate-clone" "$purpose" sh -c 'echo ran' >"$work/says" &
+  "$gate" "$purpose" sh -c 'echo ran' >"$work/says" &
   second=$!
   exec 7<"$work/says"
   read -r line <&7
@@ -77,5 +78,24 @@ one_waits_for_the_other() {
   grep -qE "^[0-9]+ $step$" "$ATTN_LAND_STEPS" || fail "the steps of the gate have no '$step'"
 }
 one_waits_for_the_other trial 'another gate uses' 'wait for gate-clone-trial-cargo'
-one_waits_for_the_other other 'another gate compiles Rust' 'wait for the Rust build turn'
+needing_free_memory_gb() {
+  rm -rf "$work/memory-$1"
+  mkdir "$work/memory-$1"
+  cp -R "$root/scripts/in-gate-clone" "$root/scripts/lib" "$work/memory-$1/"
+  sed -i.bak "s/^memory_for_two_rust_builds_gb=.*/memory_for_two_rust_builds_gb=$1/" "$work/memory-$1/lib/rust-build-turn.sh"
+  gate="$work/memory-$1/in-gate-clone"
+}
+needing_free_memory_gb 1000000
+one_waits_for_the_other other 'another build of Rust runs' 'wait for the Rust build turn'
+needing_free_memory_gb 0
+"$gate" trial sh -c "echo started >$work/started; cat $work/finish" >/dev/null &
+first=$!
+read -r line <"$work/started"
+"$gate" other sh -c 'echo ran' >"$work/says" &
+second=$!
+read -r line <"$work/says"
+[ "$line" = ran ] || fail "a gate waited for another although there is memory for both: $line"
+wait "$second"
+echo >"$work/finish"
+wait "$first"
 echo 'in-gate-clone: OK'

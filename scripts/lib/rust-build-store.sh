@@ -4,6 +4,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/libghostty-vt.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lock-fd.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/machine-cargo.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/rust-build-turn.sh"
 
 readonly usage="usage: rust-build-store.sh provide <recipe> [--target TRIPLE]
        rust-build-store.sh provide-variants <list-file>
@@ -359,32 +360,27 @@ evict_longest_unused_attnds() {
   done < <(ls -1td "$store"/rust-attnd/*/)
 }
 
-available_memory_gb() {
-  if [[ -r /proc/meminfo ]]; then
-    awk '$1 == "MemAvailable:" { print int($2 / 1048576) }' /proc/meminfo
-  else
-    vm_stat | awk '/page size of/ { size = $8 } /^Pages (free|inactive|speculative|purgeable):/ { pages += $NF } END { print int(pages * size / 1073741824) }'
-  fi
-}
-
 ci_caches_this_target_folder() { [[ -n "${GITHUB_ACTIONS:-}" && "$profile" == debug ]]; }
 
 builds_in_the_shared_folder() { [[ "$recipe" == rust-attnd && -z "${ATTN_RUST_ATTND_IN_PLACE:-}" ]] && ! ci_caches_this_target_folder; }
 
 wait_for_the_turn() {
-  local lock="$store/$profile-attnd.lock"
-  # A gate compiles Rust under this lock, see take_the_rust_build_turn in gate-clone.sh.
-  [[ "$profile" != debug ]] || lock="$(dirname "$store")/gate-rust-build.lock"
-  exec 9>"$lock"
+  exec 9>"$store/$profile-attnd.lock"
   if ! lock_fd 9 -n; then
-    echo "rust-build-store: another build of Rust holds this machine's turn for a $profile attnd, so this one waits for it" >&2
+    echo "rust-build-store: another $profile build of attnd runs in this machine's folder for them, so this one waits for it" >&2
     lock_fd 9
   fi
-  [[ "$profile" == debug ]] && (($(available_memory_gb) < debug_build_memory_gb)) || return 0
-  exec 8>"$store/release-attnd.lock"
-  lock_fd 8 -n && return 0
+  [[ "$profile" == debug ]] && rust_builds_take_turns || return 0
+  exec 8>"$(rust_build_turn_lock)"
+  if ! lock_fd 8 -n; then
+    echo "rust-build-store: another build of Rust runs on this machine and less than $memory_for_two_rust_builds_gb GB of memory are free, so this one waits for its turn" >&2
+    lock_fd 8
+  fi
+  (($(available_memory_gb) < debug_build_memory_gb)) || return 0
+  exec 7>"$store/release-attnd.lock"
+  lock_fd 7 -n && return 0
   echo "rust-build-store: a release build of attnd runs on this machine and less than $debug_build_memory_gb GB of memory are left, so this debug build waits for it" >&2
-  lock_fd 8
+  lock_fd 7
 }
 
 is_over_the_limit() {
@@ -436,10 +432,10 @@ provide() {
     [[ ! -f "$provided" ]] || return 0
   fi
   set_link_vars
-  [[ "$recipe" != rust-attnd ]] || build_notebook_sync 8>&- 9>&-
+  [[ "$recipe" != rust-attnd ]] || build_notebook_sync 7>&- 8>&- 9>&-
   messages="$(mktemp "$store/.cargo-messages.XXXXXX")"
   trap 'rm -f "$messages"' EXIT
-  cargo_build "$messages" 8>&- 9>&-
+  cargo_build "$messages" 7>&- 8>&- 9>&-
   built_dir="$(output_dir)"
   check_inputs "$messages" "$built_dir"
   rm -f "$messages"
