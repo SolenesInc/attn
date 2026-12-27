@@ -421,6 +421,49 @@ impl Daemon {
         })
     }
 
+    /// Records whether each worktree's work is merged. One that could not be read holds the error instead.
+    pub async fn refresh_merge_facts(
+        &self,
+        ctx: &CancelCtx,
+        rows: Vec<Worktree>,
+        states: &HashMap<String, WorktreeState>,
+        now: SystemTime,
+    ) -> Result<()> {
+        let mut by_repo: HashMap<String, Vec<&WorktreeState>> = HashMap::new();
+        for row in rows {
+            if let Some(state) = states.get(&row.path) {
+                by_repo.entry(row.main_repo).or_default().push(state);
+            }
+        }
+        for (repo, states) in by_repo {
+            let facts = self.repository_facts(ctx, &repo, now).await;
+            unless_ended(ctx)?;
+            for state in states {
+                let seen = match &facts {
+                    Err(failed) => Err(failed.err.to_string()),
+                    Ok(facts) => {
+                        let git = &self.repositories.git;
+                        let seen = git.run(
+                            ctx,
+                            observing(GitLane::Deferred),
+                            |ctx, client| async move {
+                                observe_worktree(&ctx, &client, facts, state, now).await
+                            },
+                        );
+                        seen.await.map_err(|err| err.to_string())
+                    }
+                };
+                unless_ended(ctx)?;
+                let (store, path) = (&self.store, &state.path);
+                match seen {
+                    Ok(seen) => store.record_worktree_observation(path, seen, now).await,
+                    Err(err) => store.record_worktree_refresh_error(path, &err).await,
+                }
+            }
+        }
+        Ok(())
+    }
+
     async fn session_activity_by_worktree(
         &self,
         live: HashMap<String, Vec<String>>,

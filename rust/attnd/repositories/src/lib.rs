@@ -28,6 +28,7 @@ mod worktree_saved;
 mod worktree_surface;
 mod worktree_sweep;
 mod worktree_sweep_policy;
+mod worktree_sweep_start;
 mod worktree_unrecoverable;
 mod worktree_work;
 mod ws_pr;
@@ -54,6 +55,7 @@ pub fn register(f: &mut Features) {
     worktree_removal_preview::register(f);
     worktree_saved::register(f);
     worktree_sweep::register(f);
+    worktree_sweep_start::register(f);
     native_build_cache::register(f);
     repository_machine::register(f);
     repository_places::register(f);

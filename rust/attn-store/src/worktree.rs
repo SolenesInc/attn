@@ -496,6 +496,16 @@ impl Store {
         self.0.machine_read(read).await.unwrap_or_default()
     }
 
+    /// Whether the sweep has removed a worktree for being idle alone. Its reasons for merged ones start with "merged (".
+    pub async fn sweep_removed_an_unmerged_worktree(&self) -> bool {
+        let read = |files: &Files| {
+            let query = "SELECT EXISTS (SELECT 1 FROM worktree_sweep_log
+		WHERE action = 'removed' AND reason LIKE 'idle %')";
+            Ok(files.machine().value(query, [])?)
+        };
+        self.0.machine_read(read).await.unwrap_or_default()
+    }
+
     pub async fn set_repo_integration_branch(
         &self,
         main_repo: &str,
