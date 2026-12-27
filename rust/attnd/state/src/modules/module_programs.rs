@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::time::SystemTime;
 
 use attn_machine::supervise::{Exit, Supervisor};
@@ -30,6 +30,24 @@ pub const AT_HOME: &str = "";
 pub struct Programs {
     pub sup: Supervisor,
     pub state: Mutex<State>,
+    pub for_home: ProgramsForHome,
+}
+
+/// The programs that this machine runs as an outpost, with one place for each.
+#[derive(Default)]
+pub struct ProgramsForHome {
+    pub places: Mutex<HashMap<ProgramKey, Arc<Place>>>,
+    /// Counts the channels that the home opened, because their starts can arrive in another order.
+    pub opened: AtomicU64,
+}
+
+/// A start, and then its process, that no other process of the program may run beside.
+pub struct Place {
+    pub opened: u64,
+    /// Cancelled when the process is to end, or the start when it has none yet.
+    pub ends: CancellationToken,
+    /// Cancelled when nothing is left of either.
+    pub gone: CancellationToken,
 }
 
 /// Held for a look or a change, and taken before the lock of a program or of a run.

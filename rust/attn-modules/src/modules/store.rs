@@ -270,6 +270,20 @@ pub struct Store {
     before_run: RwLock<Option<BeforeRun>>,
 }
 
+/// Makes the folder hold these files and nothing else, for a program that runs in it.
+pub fn fill_run_folder(
+    fs: &Fs,
+    dir: &str,
+    files: Files,
+    executables: Executables,
+) -> Result<(), Error> {
+    remove_all(fs, dir)?;
+    let contents = Contents { files, executables };
+    let _none_starts = attn_rt::process::hold_starts();
+    write_folder(fs, dir, &Contents::default(), &contents)?;
+    Ok(())
+}
+
 impl Store {
     pub fn new(root: &str) -> Store {
         Store {
@@ -375,14 +389,14 @@ impl Store {
         source: &Source,
     ) -> Result<String, Error> {
         let dir = filepath::join(&[&self.run_folders(profile, &source.name), program]);
-        remove_all(fs, &dir)?;
-        let contents = Contents {
-            files: source.files.clone(),
-            executables: source.executables.clone(),
-        };
-        let _none_starts = attn_rt::process::hold_starts();
-        write_folder(fs, &dir, &Contents::default(), &contents)?;
+        fill_run_folder(fs, &dir, source.files.clone(), source.executables.clone())?;
         Ok(dir)
+    }
+
+    /// Holds what an outpost keeps of its home's programs while its daemon runs: their run folders and the files that the
+    /// home sent.
+    pub fn outpost_folder(&self) -> String {
+        filepath::join(&[&self.root, ".outpost"])
     }
 
     fn run_folders(&self, profile: &str, name: &str) -> String {

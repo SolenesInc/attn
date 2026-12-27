@@ -12,6 +12,7 @@ mod module_screen_reports;
 mod module_source;
 mod module_surfaces;
 mod prelude;
+mod program_outpost;
 mod surface_commands;
 mod surface_session;
 mod surface_stream;
@@ -123,6 +124,7 @@ pub fn register(f: &mut Features) {
     module_programs::register(f);
     module_screen_reports::register(f);
     module_source::register(f);
+    program_outpost::register(f);
     surface_commands::register(f);
     surface_session::register(f);
     surface_stream::register(f);

@@ -17,13 +17,15 @@ pub(crate) use crate::module_copies::DaemonMethods as _;
 pub(crate) use crate::module_data::DaemonMethods as _;
 pub(crate) use crate::module_folders::{DaemonMethods as _, ModuleFoldersMethods as _};
 pub(crate) use crate::module_programs::{
-    DaemonMethods as _, ProgramKeyMethods as _, ProgramProcessMethods as _, ProgramsMethods as _,
+    DaemonMethods as _, LocalProcessMethods as _, ProgramKeyMethods as _,
+    ProgramProcessMethods as _, ProgramsMethods as _,
 };
 pub(crate) use crate::module_screen_reports::{
     DaemonMethods as _, ModuleScreenReportsMethods as _,
 };
 pub(crate) use crate::module_source::DaemonMethods as _;
 pub(crate) use crate::module_surfaces::DaemonMethods as _;
+pub(crate) use crate::program_outpost::DaemonMethods as _;
 pub(crate) use crate::surface_commands::DaemonMethods as _;
 pub(crate) use crate::surface_session::{DaemonMethods as _, SessionSurfacesMethods as _};
 pub(crate) use crate::surface_stream::{

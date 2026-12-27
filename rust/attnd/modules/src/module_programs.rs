@@ -57,7 +57,8 @@ use attnd_state::daemon::steps::Step;
 use attnd_state::modules::module_commands::CommandRun;
 use attnd_state::modules::module_data::{ModuleKey, Trees};
 use attnd_state::modules::module_programs::{
-    AT_HOME, EveryProgram, LocalProcess, OnCallProgram, ProgramKey, ProgramProcess, Programs, Stdin,
+    AT_HOME, EveryProgram, LocalProcess, OnCallProgram, ProgramKey, ProgramProcess, Programs,
+    ProgramsForHome, Stdin,
 };
 
 // Go's own number and receipt: the grace that the plugin reaper gives a plugin; the test adapter exits within milliseconds
@@ -86,7 +87,7 @@ impl ProgramKey {
         }
     }
 
-    fn child(&self) -> String {
+    pub fn child(&self) -> String {
         format!("{}.{}.{}", self.profile, self.module, self.program)
     }
 }
@@ -117,6 +118,7 @@ impl Programs {
         Programs {
             sup,
             state: Mutex::default(),
+            for_home: ProgramsForHome::default(),
         }
     }
 
@@ -159,6 +161,51 @@ impl Stdin {
     fn close(&self) {
         self.closed.cancel();
         self.pipe.lock().take();
+    }
+}
+
+/// What a program writes to its stdout, line by line.
+pub(super) struct ProgramLines {
+    out: BufReader<ChildStdout>,
+    line: Vec<u8>,
+}
+
+impl ProgramLines {
+    pub(super) fn new(out: ChildStdout) -> ProgramLines {
+        ProgramLines {
+            out: BufReader::new(out),
+            line: Vec::new(),
+        }
+    }
+
+    /// The next line that is not blank, without the space around it. None at the end, and an error for a line for which attn
+    /// ends the program.
+    pub(super) async fn next(&mut self) -> Result<Option<String>, String> {
+        loop {
+            let chunk: &[u8] = self.out.fill_buf().await.unwrap_or(&[]);
+            let ended = chunk.is_empty();
+            let end = chunk.iter().position(|byte| *byte == b'\n');
+            let taken = end.map_or(chunk.len(), |end| end + 1);
+            self.line.extend_from_slice(&chunk[..taken]);
+            self.out.consume(taken);
+            if self.line.len() > LINE_MAX {
+                return Err(format!(
+                    "a line longer than {LINE_MAX} bytes, so attn ends the program"
+                ));
+            }
+            if end.is_none() && !ended {
+                continue;
+            }
+            let whole = std::mem::take(&mut self.line);
+            let said = golang::tolerant_text(&whole);
+            let said = said.trim();
+            if !said.is_empty() {
+                return Ok(Some(said.to_owned()));
+            }
+            if ended {
+                return Ok(None);
+            }
+        }
     }
 }
 
@@ -323,13 +370,51 @@ impl Daemon {
             Ok::<_, String>((log, dir, kept))
         });
         let (log, dir, kept) = prepared.await?;
+        let errors = match &log {
+            Some(log) => log.try_clone().map_err(|err| os_error(&err))?.into(),
+            None => Stdio::null(),
+        };
+        let started = self.start_program_process(key, &program.run, &dir, &kept, errors);
+        let (process, out) = started.await?;
+        pausepoint::at(pausepoints::MODULE_PROGRAM_LAUNCHED).await;
+        let p = Arc::new(ProgramProcess {
+            key: key.clone(),
+            source: Mutex::new(source.clone()),
+            process,
+            started: self.clock.now(),
+            log,
+            stopped: AtomicBool::new(false),
+            read: CancellationToken::new(),
+            exited: CancellationToken::new(),
+            logged_undeclared: Mutex::default(),
+        });
+        let mut state = self.modules.programs.state.lock();
+        state.processes.insert(key.clone(), p.clone());
+        drop(state);
+        let (d, reads) = (self.clone(), p.clone());
+        self.transports.go("readProgramLines", async move {
+            d.read_program_lines(&reads, out).await;
+            reads.read.cancel();
+        });
+        Ok(p)
+    }
+
+    /// Starts a program in the folder that holds its files, in a process group of its own and with a process record.
+    pub(super) async fn start_program_process(
+        &self,
+        key: &ProgramKey,
+        run: &[String],
+        dir: &str,
+        kept: &str,
+        errors: Stdio,
+    ) -> Result<(LocalProcess, ChildStdout), String> {
         let extra = [
             format!("ATTN_MODULE={}", key.module),
             format!("ATTN_MODULE_PROGRAM={}", key.program),
             format!("ATTN_MODULE_FILES={kept}"),
         ];
         let env = self.plugin_command_env(&extra).await;
-        let name = program.run.first().cloned().unwrap_or_default();
+        let name = run.first().cloned().unwrap_or_default();
         let named = name.clone();
         let found = files::outside(move |fs| match named.contains('/') {
             true => Ok(named),
@@ -337,13 +422,9 @@ impl Daemon {
         });
         let found = found.await?;
         let mut command = process::command(&found);
-        command.arg0(&name).args(program.run.iter().skip(1));
+        command.arg0(&name).args(run.iter().skip(1));
         command.current_dir(dir).env_clear().process_group(0);
         command.envs(env.iter().filter_map(|set| set.split_once('=')));
-        let errors = match &log {
-            Some(log) => log.try_clone().map_err(|err| os_error(&err))?.into(),
-            None => Stdio::null(),
-        };
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -366,7 +447,7 @@ impl Daemon {
         };
         let records = self.modules.store.process_records();
         let record = filepath::join(&[&records, &format!("{}-{pid}.json", key.child())]);
-        let (at, id, args) = (record.clone(), key.child(), program.run.clone());
+        let (at, id, args) = (record.clone(), key.child(), run.to_vec());
         let recorded =
             files::run(move |fs| procreap::Entry::new(fs, &id, pid, pid, &args).write(fs, &at));
         if let Err(err) = recorded.await {
@@ -375,37 +456,18 @@ impl Daemon {
                 key.module, key.program
             ));
         }
-        pausepoint::at(pausepoints::MODULE_PROGRAM_LAUNCHED).await;
-        let p = Arc::new(ProgramProcess {
-            key: key.clone(),
-            source: Mutex::new(source.clone()),
-            process: LocalProcess {
-                child: Mutex::new(Some(child)),
-                pid,
-                record,
-                stdin: Stdin {
-                    turn: tokio::sync::Mutex::default(),
-                    pipe: Mutex::new(Some(Arc::new(stdin))),
-                    closed: CancellationToken::new(),
-                },
-                kill: Arc::default(),
+        let process = LocalProcess {
+            child: Mutex::new(Some(child)),
+            pid,
+            record,
+            stdin: Stdin {
+                turn: tokio::sync::Mutex::default(),
+                pipe: Mutex::new(Some(Arc::new(stdin))),
+                closed: CancellationToken::new(),
             },
-            started: self.clock.now(),
-            log,
-            stopped: AtomicBool::new(false),
-            read: CancellationToken::new(),
-            exited: CancellationToken::new(),
-            logged_undeclared: Mutex::default(),
-        });
-        let mut state = self.modules.programs.state.lock();
-        state.processes.insert(key.clone(), p.clone());
-        drop(state);
-        let (d, reads) = (self.clone(), p.clone());
-        self.transports.go("readProgramLines", async move {
-            d.read_program_lines(&reads, out).await;
-            reads.read.cancel();
-        });
-        Ok(p)
+            kill: Arc::default(),
+        };
+        Ok((process, out))
     }
 
     fn open_program_log(&self, fs: &Fs, key: &ProgramKey) -> Option<File> {
@@ -472,30 +534,15 @@ impl Daemon {
     }
 
     async fn read_program_lines(self: &Arc<Self>, p: &Arc<ProgramProcess>, out: ChildStdout) {
-        let mut out = BufReader::new(out);
-        let mut line = Vec::new();
+        let mut lines = ProgramLines::new(out);
         loop {
-            let chunk: &[u8] = out.fill_buf().await.unwrap_or(&[]);
-            let ended = chunk.is_empty();
-            let end = chunk.iter().position(|byte| *byte == b'\n');
-            let taken = end.map_or(chunk.len(), |end| end + 1);
-            line.extend_from_slice(&chunk[..taken]);
-            out.consume(taken);
-            if line.len() > LINE_MAX {
-                let why = format!("a line longer than {LINE_MAX} bytes, so attn ends the program");
-                self.complain(p, &why).await;
-                return self.end_program(p);
-            }
-            if end.is_none() && !ended {
-                continue;
-            }
-            let whole = std::mem::take(&mut line);
-            let said = golang::tolerant_text(&whole);
-            if !said.trim().is_empty() {
-                self.program_said(p, said.trim()).await;
-            }
-            if ended {
-                return;
+            match lines.next().await {
+                Ok(Some(said)) => self.program_said(p, &said).await,
+                Ok(None) => return,
+                Err(why) => {
+                    self.complain(p, &why).await;
+                    return self.end_program(p);
+                }
             }
         }
     }
@@ -1518,6 +1565,7 @@ pub fn register(f: &mut Features) {
     );
     f.step(Step::ReapModulePrograms, |d, _| async move {
         d.reap_module_programs().await;
+        d.remove_leftovers_of_home_programs().await;
         Ok(())
     });
     f.step(Step::StopModules, |d, _| async move {
