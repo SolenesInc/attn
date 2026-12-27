@@ -27,28 +27,43 @@ permissions:
 
 jobs:
   crates:
-    name: Crates / ${{ inputs.os }}
+    name: Crates (${{ matrix.do }}) / ${{ inputs.os }}
     if: inputs.part != 'daemon'
     runs-on: ${{ inputs.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # In one job on Linux, 2026-12-27: 140 s of setup, 166 of clippy, 338 of compiling the tests, about 270 of them
+        # attnd's, and 285 of running them (run 52036862216).
+        do: ${{ fromJSON(inputs.os == 'macos-15' && '["all"]' || '["lint", "attnd", "others"]') }}
     # 2026-12-26: 49 to 115 min on macos-15 (runs 51930569863, 51880766422, 51900998720); 24 to 31 min on Linux.
     timeout-minutes: ${{ inputs.os == 'macos-15' && 200 || 90 }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: ./.github/actions/setup-rust-daemon
+        with:
+          cache: ${{ matrix.do }}
 
       - name: Feature check, rustfmt and clippy
+        if: matrix.do == 'lint' || matrix.do == 'all'
         run: make check-rust
 
       # A test that hangs ends here, and the last line of this step names it: "has been running for over 60 seconds".
       # 2026-12-26: 25 to 100 min on macos-15 (runs 51930569863, 51900998720), 13 min on Linux (run 51930583183).
       - name: Cargo test
+        if: matrix.do != 'lint'
         timeout-minutes: ${{ inputs.os == 'macos-15' && 150 || 40 }}
         working-directory: rust
-        run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
+        env:
+          PACKAGES: ${{ fromJSON('{"all":"--workspace","attnd":"-p attnd","others":"--workspace --exclude attnd"}')[matrix.do] }}
+          # The plays of attn-chats mostly wait. On four cores of Linux they take 203 s with 4 threads, 111 with 8 and 79
+          # with 16 (2026-12-27).
+          RUST_TEST_THREADS: 16
+        run: go tool test-history capture cargo -- --locked --no-fail-fast $PACKAGES
 
       - name: Check alone the crates that the native app shares
-        if: runner.os == 'Linux'
+        if: matrix.do == 'lint'
         working-directory: rust
         run: |
           for crate in attn-livedoc attn-markdown; do
@@ -64,7 +79,7 @@ jobs:
         if: always()
         uses: ./.github/actions/upload-test-receipts
         with:
-          name: rust-crates-${{ inputs.os }}
+          name: rust-crates-${{ matrix.do }}-${{ inputs.os }}
 
       - name: Keep this repository's crates out of the Rust cache
         # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
