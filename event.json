@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: external MCP sweep hung waiting for the machine_ls vitals window",
+  "at": "2026-12-27T16:03:25.719Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52129110456",
+  "repairs": "491ce326ec"
+}
