@@ -1,5 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
 
 use attn_protocol::{
     ChatInstallMessage, ChatInstallResultMessage, ChatProvider, ChatProvidersMessage,
@@ -30,17 +29,20 @@ impl Harness {
 #[derive(Default)]
 pub(crate) struct Accounts {
     listed: HashMap<Harness, ChatProvider>,
-    listing: HashSet<Harness>,
-    refused: HashMap<Harness, u64>,
-    reaches: HashMap<String, (Reach, u64)>,
+    reads: HashMap<Harness, Read>,
     signing: HashMap<Harness, Signing>,
     signing_out: HashSet<Harness>,
     kept: HashSet<Harness>,
     installs: HashMap<Harness, Install>,
     signed_out: HashMap<String, String>,
     failed: HashMap<Harness, String>,
-    models_changed: Arc<BTreeMap<(String, String), u64>>,
     pub(crate) revision: u64,
+}
+
+enum Read {
+    Settled,
+    Reading,
+    Again { refresh: bool },
 }
 
 enum Signing {
@@ -210,39 +212,42 @@ pub(crate) fn reach(facts: &attn_client::Facts, host: &str) -> Reach {
     )
 }
 
-impl Accounts {
-    fn reach_changes(&mut self, facts: &attn_client::Facts, host: &str) -> u64 {
-        let now = reach(facts, host);
-        let (seen, changes) = (self.reaches.entry(host.to_owned())).or_insert((now.clone(), 0));
-        if *seen != now {
-            *seen = now;
-            *changes += 1;
-        }
-        *changes
+pub(crate) fn reread(state: &mut State, changed: impl Fn(&Harness) -> bool, tx: &mut Tx) {
+    let keys: Vec<_> = accounts(state)
+        .reads
+        .keys()
+        .filter(|h| changed(h))
+        .cloned()
+        .collect();
+    for key in keys {
+        read(state, key, false, tx);
     }
-}
-
-pub(crate) fn forget_refusals(state: &mut State) {
-    let facts = &state.facts;
-    let accounts = &mut state.window.accounts;
-    let hosts: Vec<String> = accounts.reaches.keys().cloned().collect();
-    for host in hosts {
-        accounts.reach_changes(facts, &host);
-    }
-    let reaches = &accounts.reaches;
-    (accounts.refused).retain(|harness, asked| {
-        reaches
-            .get(&harness.host)
-            .is_some_and(|(_, changes)| changes == asked)
-    });
 }
 
 pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
-    if state.facts.connection != attn_client::Connection::Connected
-        || !refresh && state.window.accounts.refused.contains_key(&harness)
-        || !accounts(state).listing.insert(harness.clone())
-    {
+    if refresh || !accounts(state).reads.contains_key(&harness) {
+        read(state, harness, refresh, tx);
+    }
+}
+
+fn read(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
+    if state.facts.connection != attn_client::Connection::Connected {
         return;
+    }
+    let read = accounts(state)
+        .reads
+        .entry(harness.clone())
+        .or_insert(Read::Settled);
+    match read {
+        Read::Settled => *read = Read::Reading,
+        Read::Reading => {
+            *read = Read::Again { refresh };
+            return;
+        }
+        Read::Again { refresh: pending } => {
+            *pending |= refresh;
+            return;
+        }
     }
     let message = ChatProvidersMessage {
         request_id: state.next_request_id(),
@@ -251,30 +256,22 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
         refresh: refresh.then_some(true),
         ..ChatProvidersMessage::new()
     };
-    let asked_under = (state.window.accounts).reach_changes(&state.facts, &harness.host);
     state.ask_as(
         message.request_id.clone(),
         &message,
         move |state: &mut State, answer: Answer, tx: &mut Tx| {
-            if matches!(answer, Answer::Dropped | Answer::NotSent) {
-                accounts(state).listing.remove(&harness);
+            let previous = accounts(state).reads.insert(harness.clone(), Read::Settled);
+            if let Some(Read::Again { refresh: probe }) = previous {
+                self::read(state, harness, probe || refresh, tx);
                 return;
             }
-            let account = (answer.parse::<ChatProvidersResultMessage>())
+            let Some(account) = (answer.parse::<ChatProvidersResultMessage>())
                 .filter(|l| l.success)
-                .and_then(|l| l.provider);
-            accounts(state).listing.remove(&harness);
-            let Some(account) = account else {
-                let now = (state.window.accounts).reach_changes(&state.facts, &harness.host);
-                if now == asked_under {
-                    accounts(state).refused.insert(harness, asked_under);
-                } else {
-                    list(state, harness, refresh, tx);
-                }
+                .and_then(|l| l.provider)
+            else {
                 return;
             };
             let accounts = accounts(state);
-            accounts.refused.remove(&harness);
             accounts.listed.insert(harness.clone(), account);
             accounts.changed();
             if refresh {
@@ -464,30 +461,7 @@ pub(crate) fn cancel_install(state: &mut State, harness: Harness, tx: &mut Tx) {
     );
 }
 
-fn follow_changed_models(state: &mut State, tx: &mut Tx) {
-    let now = state.facts.harness_models_changed.clone();
-    let seen = std::mem::replace(&mut accounts(state).models_changed, now.clone());
-    if seen == now {
-        return;
-    }
-    let changed: Vec<Harness> = (state.window.accounts.listed.keys())
-        .filter(|harness| {
-            let chat = (
-                harness.agent.clone(),
-                crate::harness::catalog::CHAT_KIND.to_owned(),
-            );
-            seen.get(&chat) != now.get(&chat)
-        })
-        .cloned()
-        .collect();
-    for harness in changed {
-        list(state, harness, false, tx);
-    }
-}
-
 pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
-    forget_refusals(state);
-    follow_changed_models(state, tx);
     for session in shown {
         let Some(harness) = of_chat(&state.facts, session) else {
             continue;

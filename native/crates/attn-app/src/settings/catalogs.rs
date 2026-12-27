@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_protocol::{
@@ -29,11 +29,22 @@ impl Catalog {
     }
 }
 
+type Key = (String, String, &'static str, bool);
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Load {
+    IfMissing,
+    Read,
+    Renew,
+    Refresh,
+}
+
 #[derive(Default)]
-pub(crate) struct Entry {
+struct Entry {
     pub(crate) catalog: Option<Catalog>,
     pub(crate) error: Option<String>,
-    pub(crate) loading: bool,
+    loading: bool,
+    next: Option<Load>,
     executable: String,
     generation: u64,
     epoch: u64,
@@ -41,12 +52,11 @@ pub(crate) struct Entry {
 
 #[derive(Default)]
 pub(crate) struct Catalogs {
-    entries: HashMap<(String, String, &'static str, bool), Entry>,
+    entries: HashMap<Key, Entry>,
     generation: u64,
     pub(crate) revision: u64,
     overrides: Option<String>,
     profile: String,
-    models_changed: Arc<BTreeMap<(String, String), u64>>,
     epoch: u64,
 }
 
@@ -103,7 +113,7 @@ pub(crate) fn at<'a>(
     }
 }
 
-pub(super) fn follow(state: &mut State) {
+pub(crate) fn follow(state: &mut State, previous: &attn_client::Facts, tx: &mut Tx) {
     let overrides = state.facts.settings.get(TIER_OVERRIDES).cloned();
     let profile = &state.facts.profiles.selected;
     let catalogs = &mut state.window.settings.catalogs;
@@ -118,43 +128,57 @@ pub(super) fn follow(state: &mut State) {
         catalogs.revision += 1;
         state.window.settings.stale = true;
     }
-    if catalogs.models_changed != state.facts.harness_models_changed {
-        let mut removed = false;
-        for ((harness, kind), count) in state.facts.harness_models_changed.iter() {
-            if catalogs
-                .models_changed
-                .get(&(harness.clone(), kind.clone()))
-                != Some(count)
-            {
-                let before = catalogs.entries.len();
-                catalogs.entries.retain(|(_, h, k, _), entry| {
-                    !(h == harness && *k == kind.as_str() && !entry.loading)
-                });
-                if catalogs.entries.len() != before {
-                    removed = true;
-                }
-            }
-        }
-        catalogs.models_changed = state.facts.harness_models_changed.clone();
-        if removed {
-            catalogs.revision += 1;
-            state.window.settings.stale = true;
-        }
+    let facts = state.facts.clone();
+    if facts.connection != attn_client::Connection::Connected {
+        return;
     }
+    let reconnected =
+        previous.connection != facts.connection || previous.home_closes != facts.home_closes;
+    if !reconnected
+        && Arc::ptr_eq(&previous.outposts, &facts.outposts)
+        && Arc::ptr_eq(
+            &previous.harness_models_changed,
+            &facts.harness_models_changed,
+        )
+    {
+        return;
+    }
+    let changed = |host: &str, agent: &str, kind: &str| {
+        reconnected
+            || (!host.is_empty()
+                && facts
+                    .outposts
+                    .iter()
+                    .any(|o| o.id == host && o.reach == "reachable")
+                && !previous
+                    .outposts
+                    .iter()
+                    .any(|o| o.id == host && o.reach == "reachable"))
+            || facts.harness_models_changed.iter().any(|(key, count)| {
+                key.0 == agent
+                    && key.1 == kind
+                    && previous.harness_models_changed.get(key) != Some(count)
+            })
+    };
+    let keys: Vec<_> = catalogs
+        .entries
+        .keys()
+        .filter(|(host, agent, kind, _)| changed(host, agent, kind))
+        .cloned()
+        .collect();
+    for key in keys {
+        load(state, key, Load::Read, tx);
+    }
+    crate::accounts::reread(
+        state,
+        |h| changed(&h.host, &h.agent, crate::harness::catalog::CHAT_KIND),
+        tx,
+    );
 }
 
 pub(super) fn rediscover(state: &mut State) {
     state.window.settings.catalogs.generation += 1;
     state.window.settings.catalogs.revision += 1;
-}
-
-pub(super) fn disconnected(state: &mut State) {
-    let catalogs = &mut state.window.settings.catalogs;
-    if !catalogs.entries.is_empty() {
-        catalogs.entries.clear();
-        catalogs.revision += 1;
-        state.window.settings.stale = true;
-    }
 }
 
 pub(crate) fn discover(
@@ -177,24 +201,61 @@ pub(crate) fn discover_at(
     refresh: bool,
     tx: &mut Tx,
 ) -> bool {
+    let mode = if refresh {
+        Load::Refresh
+    } else {
+        Load::IfMissing
+    };
+    load(
+        state,
+        (host.to_owned(), harness.to_owned(), kind, machine),
+        mode,
+        tx,
+    )
+}
+
+pub(super) fn renew(
+    state: &mut State,
+    host: &str,
+    machine: bool,
+    harness: &str,
+    kind: &'static str,
+    tx: &mut Tx,
+) {
+    load(
+        state,
+        (host.to_owned(), harness.to_owned(), kind, machine),
+        Load::Renew,
+        tx,
+    );
+}
+
+fn load(state: &mut State, key: Key, mode: Load, tx: &mut Tx) -> bool {
+    let (host, harness, kind, machine) = &key;
     if state.facts.connection != attn_client::Connection::Connected || harness.is_empty() {
         return false;
     }
     let exec = executable(state, host, harness, kind);
-    let key = (host.to_owned(), harness.to_owned(), kind, machine);
     let catalogs = &mut state.window.settings.catalogs;
     let generation = catalogs.generation;
-    let existing = catalogs.entries.get(&key);
-    if let Some(entry) = existing
+    let mut existing = catalogs.entries.get_mut(&key);
+    if let Some(entry) = existing.as_deref_mut()
         && entry.generation == generation
         && entry.executable == exec
-        && (entry.loading || (!refresh && (entry.catalog.is_some() || entry.error.is_some())))
     {
-        return false;
+        if mode == Load::IfMissing {
+            return false;
+        }
+        if entry.loading {
+            entry.next = Some(entry.next.map_or(mode, |queued| queued.max(mode)));
+            return false;
+        }
     }
     let kept = existing
         .filter(|entry| entry.executable == exec)
-        .and_then(|entry| entry.catalog.clone());
+        .and_then(|entry| entry.catalog.take());
+    let refresh = mode == Load::Refresh;
+    let renew = mode == Load::Renew;
     if refresh {
         catalogs
             .entries
@@ -208,11 +269,13 @@ pub(crate) fn discover_at(
             catalog: kept,
             error: None,
             loading: true,
+            next: None,
             executable: exec,
             generation,
             epoch,
         },
     );
+    let (host, harness, kind, machine) = key.clone();
     let settle = move |state: &mut State, found: Result<Catalog, String>, tx: &mut Tx| {
         let catalogs = &mut state.window.settings.catalogs;
         let current = catalogs.generation;
@@ -223,20 +286,23 @@ pub(crate) fn discover_at(
         if entry.generation != current {
             return;
         }
+        if let Some(mode) = entry.next.take() {
+            load(state, key, mode, tx);
+            return;
+        }
         match found {
             Ok(catalog) => {
                 entry.catalog = Some(catalog);
                 entry.error = None;
             }
             Err(why) => {
-                entry.catalog = None;
                 entry.error = Some(why);
             }
         }
         catalogs.revision += 1;
         crate::chief::setup::on_catalog_settled(state, tx);
     };
-    let id = harness.to_owned();
+    let id = harness;
     if host.is_empty() {
         state.ask(
             |request_id| HarnessModelsMessage {
@@ -244,6 +310,7 @@ pub(crate) fn discover_at(
                 harness: id,
                 kind: kind.to_owned(),
                 refresh: refresh.then_some(true),
+                renew: renew.then_some(true),
                 machine_models: machine.then_some(true),
                 ..HarnessModelsMessage::new()
             },
@@ -251,13 +318,13 @@ pub(crate) fn discover_at(
             tx,
         );
     } else {
-        let host = host.to_owned();
         state.ask(
             |request_id| AgentCatalogMessage {
                 host,
                 models_for: Some(id),
                 models_kind: Some(kind.to_owned()),
                 refresh_models: refresh.then_some(true),
+                renew_models: renew.then_some(true),
                 request_id: Some(request_id),
                 machine_models: machine.then_some(true),
                 ..AgentCatalogMessage::new()

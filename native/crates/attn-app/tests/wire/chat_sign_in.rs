@@ -1395,3 +1395,5 @@ fn a_provider_that_never_says_whether_it_is_signed_in_offers_its_models_and_its_
         "CLAUDE_CONFIG_DIR='/home/me/.claude two' claude auth login"
     );
 }
+
+mod connections;

@@ -1522,7 +1522,7 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_harness_and_picks_that_
                 &["low", "high"],
             )
         }];
-        if request["refresh"] == true {
+        if request["renew"] == true {
             models.push(attn_protocol::HarnessModel {
                 provider: "acme".into(),
                 family: Some("m2".into()),
@@ -2089,7 +2089,7 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
         sent(&world, "agent_catalog"),
         [
             json!({"cmd": "agent_catalog", "host": "studio", "models_for": "opencode", "models_kind": "chat"}),
-            json!({"cmd": "agent_catalog", "host": "studio", "models_for": "opencode", "models_kind": "chat", "refresh_models": true}),
+            json!({"cmd": "agent_catalog", "host": "studio", "models_for": "opencode", "models_kind": "chat", "renew_models": true}),
         ],
         "the chat's models are asked of its outpost"
     );

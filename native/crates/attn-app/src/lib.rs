@@ -402,7 +402,7 @@ pub fn bind(
             let home_closed = facts.home_closes != state.facts.home_closes;
             let machine_lost = state.facts.machine.connected && !facts.machine.connected;
             let tiles_moved = !Arc::ptr_eq(&state.facts.moved_tiles, &facts.moved_tiles);
-            state.facts = facts;
+            let previous = std::mem::replace(&mut state.facts, facts);
             if tiles_moved {
                 state.scripts.moved(&state.facts.moved_tiles);
                 state.module_pastes.moved(&state.facts.moved_tiles);
@@ -482,6 +482,7 @@ pub fn bind(
             update_run::follow(state, tx);
             outpost_updates::follow(state, tx);
             harness::logo::follow(state, tx);
+            settings::follow_catalogs(state, &previous, tx);
             settings::follow(state, changed, home_closed, tx);
             shortcut_editor::follow(state);
             quick_capture::shortcut::follow(state);
@@ -533,7 +534,7 @@ pub(crate) fn take_shared_snapshot(state: &mut State, tx: &mut Tx) -> bool {
     let home_closed = facts.home_closes != state.facts.home_closes;
     let machine_lost = state.facts.machine.connected && !facts.machine.connected;
     let tiles_moved = !Arc::ptr_eq(&state.facts.moved_tiles, &facts.moved_tiles);
-    state.facts = facts;
+    let previous = std::mem::replace(&mut state.facts, facts);
     if keymap_changed {
         state.keymap = keymap;
     }
@@ -562,6 +563,7 @@ pub(crate) fn take_shared_snapshot(state: &mut State, tx: &mut Tx) -> bool {
     if machine_lost {
         requests::forget(state, attn_client::Reach::Machine, tx);
     }
+    settings::follow_catalogs(state, &previous, tx);
     if !was && is {
         scripts::reconnected(state);
         state.shared.artifact_feeds_reconnected();

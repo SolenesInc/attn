@@ -20,7 +20,7 @@ mod permissions;
 mod skills;
 
 pub(crate) use brout::STATE as BROUT_STATE;
-pub(crate) use catalogs::discover_at as discover_models_at;
+pub(crate) use catalogs::{discover_at as discover_models_at, follow as follow_catalogs};
 pub(crate) use desktop::{EDITOR, EDITOR_IN_TERMINAL};
 pub(crate) use plugins::source_chosen as plugin_source_chosen;
 mod controls;
@@ -443,7 +443,6 @@ fn go_to(state: &mut State, to: Leave, tx: &mut Tx) {
 
 pub(crate) fn disconnected(state: &mut State) {
     hygiene::forget(state);
-    catalogs::disconnected(state);
 }
 
 pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: &mut Tx) {
@@ -469,7 +468,6 @@ pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: 
         senders::profile_switched(state);
         flushed(state, tx);
     }
-    catalogs::follow(state);
     tasks::follow(state, tx);
     machines::follow(state, changed, home_closed, tx);
     chat::follow(state, tx);
@@ -483,7 +481,6 @@ pub(crate) fn follow_route_picker(state: &mut State, tx: &mut Tx) {
         return;
     }
     invalidate(state);
-    catalogs::follow(state);
     route::follow_target(state, tx);
 }
 
