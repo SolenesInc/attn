@@ -132,13 +132,10 @@ window 2026-11-23T22:00Z"
 
 fixture red-nightly-behind-green-pushes \
   ci.yml-push '[{"databaseId":9,"attempt":1,"conclusion":"success"}]' \
-  ci-macos.yml-push '[{"databaseId":13,"attempt":1,"conclusion":"success"}]' \
   ci-macos.yml-all '[
-    {"databaseId":13,"event":"push","attempt":1,"conclusion":"success"},
     {"databaseId":8,"event":"schedule","attempt":1,"conclusion":"failure"}
   ]' \
   9 '{"attempt":1,"conclusion":"success","jobs":[]}' \
-  13 '{"attempt":1,"conclusion":"success","jobs":[]}' \
   8 '{"attempt":1,"conclusion":"failure","jobs":[{"conclusion":"success"},{"conclusion":"failure"}]}'
 expect red-nightly-behind-green-pushes 0 "8 1
 window 2026-11-23T22:00Z"
@@ -168,13 +165,10 @@ window 2026-11-23T22:00Z"
 
 fixture red-in-every-stream \
   ci.yml-push '[{"databaseId":31,"attempt":1,"conclusion":"failure"}]' \
-  ci-macos.yml-push '[{"databaseId":32,"attempt":1,"conclusion":"failure"}]' \
   ci-macos.yml-all '[{"databaseId":33,"event":"schedule","attempt":1,"conclusion":"failure"}]' \
   31 '{"attempt":1,"conclusion":"failure","jobs":[]}' \
-  32 '{"attempt":1,"conclusion":"failure","jobs":[]}' \
   33 '{"attempt":1,"conclusion":"failure","jobs":[]}'
 expect red-in-every-stream 0 "31 1
-32 1
 33 1
 window 2026-11-23T22:00Z"
 
@@ -202,8 +196,8 @@ fixture recovered-in-every-stream \
   401 '{"attempt":1,"conclusion":"timed_out","jobs":[{"conclusion":"timed_out"}]}'
 recovered="recovered 101 2
 recovered 201 1
-recovered 301 1
-recovered 401 1"
+recovered 401 1
+recovered 301 1"
 expect recovered-in-every-stream 0 "$recovered"
 
 fixture recovered-in-every-stream \
@@ -274,8 +268,7 @@ fixture unacquired-macos-push-and-full \
     {"name":"App acceptance macOS (native)","conclusion":"cancelled","runner_name":"","steps":[]},
     {"name":"Full macOS run","conclusion":"failure","runner_name":"GitHub Actions 3","steps":[{}]}
   ]}'
-expect unacquired-macos-push-and-full 0 "69 1
-73 1
+expect unacquired-macos-push-and-full 0 "73 1
 window 2026-11-23T22:00Z"
 
 fixture red-rune-fork-beside-green-attn \

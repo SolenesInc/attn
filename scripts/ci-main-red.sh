@@ -2,7 +2,7 @@
 set -euo pipefail
 
 batch_size=20
-# Receipt 2026-12-24: over main's last 998 completed ci-macos.yml push runs, the longest stretch from one run that passed or failed a job to the next was 77 runs.
+# Receipt 2026-12-24: over main's last 998 completed ci-macos.yml push runs, which every push started then, the longest stretch from one run that passed or failed a job to the next was 77 runs.
 listing_limit=200
 sheriff_takeover_minutes=30
 found_red=""
@@ -12,18 +12,18 @@ trap 'rm -rf "$job_conclusions_dir"' EXIT
 limits="$(dirname "${BASH_SOURCE[0]}")/check-limits"
 read -r hour minute < <(date -u '+%Y-%m-%dT%H %M')
 today="${hour%T*}"
-tracks=('ci.yml push' 'ci.yml full' 'ci-macos.yml push' 'ci-macos.yml full' 'fork-tests.yml push SolenesInc/rune')
+tracks=('ci.yml push' 'ci.yml full' 'ci-macos.yml every' 'fork-tests.yml push SolenesInc/rune')
 
 report_failures() {
   local workflow="$1" kind="$2" repo="${3:-}" runs batch scanned=0 run attempt conclusion failed_run job_conclusions
   local fields=databaseId,attempt,status,conclusion,startedAt,updatedAt events event listing
   local row='[.databaseId, .attempt, .conclusion] | @tsv'
   local current="" passed_after=""
-  if [ "$kind" = push ]; then
-    events=(push)
-  else
-    events=(schedule workflow_dispatch)
-  fi
+  case "$kind" in
+    push) events=(push) ;;
+    full) events=(schedule workflow_dispatch) ;;
+    every) events=(push schedule workflow_dispatch) ;;
+  esac
   listing="$(
     for event in "${events[@]}"; do
       GH_REPO="$repo" gh run list --workflow "$workflow" --branch main --event "$event" \
