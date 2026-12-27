@@ -132,7 +132,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
 
-  # On Linux the jobs Daemon (1) to (5) of ci.yml run these tests against the same attnd.
+  # On Linux the jobs Daemon of ci.yml run these tests against the same attnd.
   daemons:
     name: Daemons (${{ matrix.part }}) / ${{ inputs.os }}
     if: inputs.os == 'macos-15' && inputs.part != 'crates'

@@ -329,20 +329,26 @@ jobs:
       matrix:
         include:
           - group: 1
-            jobs: packages attn-1 attn-2
+            jobs: packages attn-1
           - group: 2
-            jobs: daemon-1 daemon-2 daemon-3 attn-3
+            jobs: daemon-1 daemon-2 daemon-3 attn-2
           - group: 3
-            jobs: daemon-4 daemon-5 daemon-6 attn-4
+            jobs: daemon-4 daemon-5 daemon-6 attn-3
           - group: 4
-            jobs: daemon-7 daemon-8 daemon-9 attn-5
+            jobs: daemon-7 daemon-8 daemon-9 attn-4
           - group: 5
-            jobs: daemon-10 daemon-11 daemon-12 attn-6
+            jobs: daemon-10 daemon-11 daemon-12 attn-5
+          - group: 6
+            jobs: daemon-13 daemon-14 daemon-15 attn-6
+          - group: 7
+            jobs: daemon-16 daemon-17 daemon-18 daemon-19
+          - group: 8
+            jobs: daemon-20 daemon-21 daemon-22 daemon-23 daemon-24
     env:
-      # A shard runs its tests one after another on about one core. With four shards, one ran 340 s of its 489 alone
-      # on a runner of four cores (2026-12-27, run 52036862216). Six at once took 172 to 422 s each (run 52057507009),
-      # so a machine gets four.
-      ATTN_GO_TEST_SHARDS: '12'
+      # A shard runs its tests one after another on about one core, so a machine of four cores gets four. Six at once took
+      # 172 to 422 s each (2026-12-27, run 52057507009). Twelve shards on five machines took 161 to 270 s each, and the
+      # jobs with them were the last of the run (run 52064013358).
+      ATTN_GO_TEST_SHARDS: '24'
     steps:
       - uses: actions/checkout@v4
         with:
