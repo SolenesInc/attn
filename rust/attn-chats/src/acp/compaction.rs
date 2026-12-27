@@ -16,6 +16,8 @@ pub(super) fn client_capabilities() -> ClientCapabilities {
     ClientCapabilities {
         session: Some(ClientSessionCapabilities {
             compaction: Some(Empty {}),
+            cursors: Some(Empty {}),
+            rewind: Some(Empty {}),
         }),
         ..ClientCapabilities::default()
     }

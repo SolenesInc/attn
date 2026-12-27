@@ -233,7 +233,7 @@
     "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"openai\"},\"provider\":{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -258,7 +258,7 @@
     "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -283,7 +283,7 @@
     "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -326,7 +326,7 @@
     "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"openai\"},\"provider\":{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -351,7 +351,7 @@
     "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"update\":\"1.1.0\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -376,7 +376,7 @@
     "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"update\":\"1.1.0\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -419,7 +419,7 @@
     "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"openai\"},\"provider\":{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -444,7 +444,7 @@
     "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -469,7 +469,7 @@
     "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -494,7 +494,7 @@
     "gives": "[[{\"access\":\"supported\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"small\",\"harness\":\"codex\",\"id\":\"small\",\"name\":\"Small\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"},{\"access\":\"supported\",\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"large\",\"harness\":\"codex\",\"id\":\"large\",\"name\":\"Large\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"}],\"Models Codex offers a new chat.\"]",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -519,7 +519,7 @@
     "gives": "[[{\"access\":\"supported\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"small\",\"harness\":\"codex\",\"id\":\"small\",\"name\":\"Small\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"},{\"access\":\"supported\",\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"large\",\"harness\":\"codex\",\"id\":\"large\",\"name\":\"Large\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"}],\"Models Codex offers a new chat.\"]",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -561,7 +561,7 @@
     "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -586,7 +586,7 @@
     "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -611,7 +611,7 @@
     "gives": "{\"command\":[\"<root>/data/programs/codex/chat/node_modules/.bin/codex-acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -690,7 +690,7 @@
     "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"succeeded\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -787,7 +787,7 @@
     "gives": "{\"flow\":\"\",\"phase\":\"succeeded\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -829,7 +829,7 @@
     "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -854,7 +854,7 @@
     "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -879,7 +879,7 @@
     "gives": "{\"command\":[\"<root>/data/programs/codex/chat/node_modules/.bin/codex-acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -958,7 +958,7 @@
     "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"succeeded\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -1055,7 +1055,7 @@
     "gives": "{\"flow\":\"\",\"phase\":\"succeeded\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -1097,7 +1097,7 @@
     "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -1122,7 +1122,7 @@
     "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -1147,7 +1147,7 @@
     "gives": "{\"command\":[\"<root>/data/programs/codex/chat/node_modules/.bin/codex-acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -1226,7 +1226,7 @@
     "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"succeeded\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -1323,7 +1323,7 @@
     "gives": "{\"flow\":\"\",\"phase\":\"succeeded\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -1365,7 +1365,7 @@
     "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -1390,7 +1390,7 @@
     "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -1415,7 +1415,7 @@
     "gives": "{\"command\":[\"<root>/data/programs/codex/chat/node_modules/.bin/codex-acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -1494,7 +1494,7 @@
     "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"succeeded\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -1591,7 +1591,7 @@
     "gives": "{\"flow\":\"\",\"phase\":\"succeeded\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -1633,7 +1633,7 @@
     "gives": "{\"can_remove\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "ended"
     ],
@@ -1657,7 +1657,7 @@
     "gives": "{\"can_remove\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "ended"
     ],
@@ -1681,7 +1681,7 @@
     "err": "ask Codex for its models: it asks you to sign in first",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "ended"
     ],
@@ -1705,7 +1705,7 @@
     "gives": "{\"command\":[\"<root>/data/programs/codex/chat/node_modules/.bin/codex-acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "ended"
     ],
@@ -1783,7 +1783,7 @@
     "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"Codex still asks you to sign in\",\"phase\":\"failed\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "ended"
     ],
@@ -1807,7 +1807,7 @@
     "gives": "{\"can_remove\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "ended"
     ],
@@ -1831,7 +1831,7 @@
     "gives": "{\"can_remove\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "ended"
     ],
@@ -1855,7 +1855,7 @@
     "err": "ask Codex for its models: it asks you to sign in first",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "ended"
     ],
@@ -1879,7 +1879,7 @@
     "gives": "{\"command\":[\"<root>/data/programs/codex/chat/node_modules/.bin/codex-acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "ended"
     ],
@@ -1957,7 +1957,7 @@
     "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"Codex still asks you to sign in\",\"phase\":\"failed\",\"provider\":\"openai\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "ended"
     ],
@@ -1981,7 +1981,7 @@
     "gives": "{\"can_remove\":true,\"id\":\"openai\",\"kind\":\"codex\",\"message\":\"acp: error -32603: it broke\",\"name\":\"Codex\",\"status\":\"unavailable\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "ended"
     ],
     "at": [
@@ -2004,7 +2004,7 @@
     "gives": "{\"can_remove\":true,\"id\":\"openai\",\"kind\":\"codex\",\"message\":\"acp: error -32603: it broke\",\"name\":\"Codex\",\"status\":\"unavailable\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "ended"
     ],
     "at": [
@@ -2027,7 +2027,7 @@
     "err": "ask Codex for its models: acp: error -32603: it broke",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "ended"
     ],
     "at": [
@@ -2050,7 +2050,7 @@
     "err": "acp: error -32603: it broke",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "ended"
     ],
     "at": [
@@ -2127,7 +2127,7 @@
     "err": "acp: error -32603: it broke",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "ended"
     ],
     "at": [
@@ -2150,7 +2150,7 @@
     "gives": "{\"can_remove\":true,\"id\":\"openai\",\"kind\":\"codex\",\"message\":\"unexpected EOF\",\"name\":\"Codex\",\"status\":\"unavailable\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/codex/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "ended"
     ],
     "at": [
@@ -2261,7 +2261,7 @@
     "gives": "{\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -2286,7 +2286,7 @@
     "gives": "{\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"
@@ -2311,7 +2311,7 @@
     "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"openai\"},\"provider\":{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"openai\",\"kind\":\"codex\",\"name\":\"Codex\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}}",
     "read": [
       "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/npm:/usr/bin:/bin",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
       "ended"

@@ -16,18 +16,18 @@
     "did": "{\"do\":\"launch\",\"reason\":\"start\"}",
     "read": [
       "start [\"acp\"] in \"<root>/work\" with ATTN_AGENT=opencode ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"attn_say\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"attn_say\":\"allow\",\"subagent\":\"deny\"}}},\"mcp\":{\"servers\":{\"attn\":{\"codemode\":false,\"headers\":{\"Authorization\":\"Bearer {env:ATTN_AGENT_CREDENTIAL}\"},\"oauth\":false,\"timeout\":{\"execution\":600000},\"type\":\"remote\",\"url\":\"http://127.0.0.1:1/mcp/attn\"}}}} PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
-      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
     ],
     "said": [
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
     "rows": [
-      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=281 | out_seq=1 | journal_state.launched.tools_hash=d574529a5e024bbba9e8f9b9a78551a7 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=opencode | desired.instructions_version=1 | desired.tools_hash=d574529a5e024bbba9e8f9b9a78551a7 | desired_gen=1",
+      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.tools_hash=d574529a5e024bbba9e8f9b9a78551a7 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=opencode | desired.instructions_version=1 | desired.tools_hash=d574529a5e024bbba9e8f9b9a78551a7 | desired_gen=1",
       "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
     ],
     "at": [
       5,
-      281
+      306
     ]
   },
   {
@@ -36,25 +36,25 @@
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
     ],
     "rows": [
-      "chat chat: position=7 | journal_offset=998 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
+      "chat chat: position=7 | journal_offset=1023 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
       "new table=waiting | chat=chat | rpc_id=2 | method=session/new | input.tools_hash=d574529a5e024bbba9e8f9b9a78551a7",
       "gone waiting chat 1"
     ],
     "at": [
       7,
-      998
+      1023
     ]
   },
   {
     "did": "write {\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"configOptions\":[{\"category\":\"model\",\"currentValue\":\"opencode/big-pickle\",\"id\":\"model\",\"name\":\"Model\",\"options\":[{\"name\"",
     "rows": [
-      "chat chat: position=8 | agent_session=@session@ | journal_offset=1647 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"opencode/big-pickle\",\"options\":[{\"value\":\"opencode/big-pickle\",\"name\":\"OpenCode / Big Pickle\"},{\"value\":\"opencode/deepseek-v4.1-flash-free\",\"name\":\"OpenCode / DeepSeek V4.1 Flash Free\"},{\"value\":\"opencode/flint-40b-free\",\"name\":\"OpenCode / Flint 40B Free\"}]},{\"id\":\"reasoning_effort\",\"name\":\"Effort\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"medium\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"}]}] | desired.effort=medium | desired.model=opencode/big-pickle | desired_gen=2 | applied.agent=<agent1> | applied.agent_mode=build | applied.desired_gen=2 | applied.effort=medium | applied.harness=opencode | applied.model=opencode/big-pickle | applied.tools_hash=d574529a5e024bbba9e8f9b9a78551a7",
+      "chat chat: position=8 | agent_session=@session@ | journal_offset=1672 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"opencode/big-pickle\",\"options\":[{\"value\":\"opencode/big-pickle\",\"name\":\"OpenCode / Big Pickle\"},{\"value\":\"opencode/deepseek-v4.1-flash-free\",\"name\":\"OpenCode / DeepSeek V4.1 Flash Free\"},{\"value\":\"opencode/flint-40b-free\",\"name\":\"OpenCode / Flint 40B Free\"}]},{\"id\":\"reasoning_effort\",\"name\":\"Effort\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"medium\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"}]}] | desired.effort=medium | desired.model=opencode/big-pickle | desired_gen=2 | applied.agent=<agent1> | applied.agent_mode=build | applied.desired_gen=2 | applied.effort=medium | applied.harness=opencode | applied.model=opencode/big-pickle | applied.tools_hash=d574529a5e024bbba9e8f9b9a78551a7",
       "new table=entry | chat=chat | seq=1 | id=mode/<agent1>/7 | kind=notice | data.at=<time> | data.event=info | data.text=OpenCode did not switch to YOLO: it offers no such mode | changed=8",
       "gone waiting chat 2"
     ],
     "at": [
       8,
-      1647
+      1672
     ]
   },
   {
@@ -68,36 +68,36 @@
       "[\"turn\",\"chat\",true,1,10,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=11 | journal_offset=1865 | out_seq=3 | applied.instructed=true | applied.instructions_sent=true | applied.instructions_version=1",
+      "chat chat: position=11 | journal_offset=1890 | out_seq=3 | applied.instructed=true | applied.instructions_sent=true | applied.instructions_version=1",
       "new table=entry | chat=chat | seq=2 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=look at the code | changed=10",
       "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=look at the code | turn=steer | state=sent | ring_settled=1",
       "new table=waiting | chat=chat | rpc_id=3 | method=session/prompt | input=input-1"
     ],
     "at": [
       11,
-      1865
+      1890
     ]
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_thought_chunk\",\"content\":{\"type\":\"text\",\"tex",
     "rows": [
-      "chat chat: position=12 | journal_offset=2053",
-      "new table=entry | chat=chat | seq=3 | id=m/<agent1>/2053 | kind=reasoning | data.at=<time> | data.text=I think. | changed=12"
+      "chat chat: position=12 | journal_offset=2078",
+      "new table=entry | chat=chat | seq=3 | id=m/<agent1>/2078 | kind=reasoning | data.at=<time> | data.text=I think. | changed=12"
     ],
     "at": [
       12,
-      2053
+      2078
     ]
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
     "rows": [
-      "chat chat: position=13 | journal_offset=2246",
-      "new table=entry | chat=chat | seq=4 | id=m/<agent1>/2246 | kind=assistant | data.at=<time> | data.text=I look at it. | changed=13"
+      "chat chat: position=13 | journal_offset=2271",
+      "new table=entry | chat=chat | seq=4 | id=m/<agent1>/2271 | kind=assistant | data.at=<time> | data.text=I look at it. | changed=13"
     ],
     "at": [
       13,
-      2246
+      2271
     ]
   },
   {
@@ -106,56 +106,56 @@
       "[\"said\",\"chat\",\"I look at it.\"]"
     ],
     "rows": [
-      "chat chat: position=14 | journal_offset=2497",
+      "chat chat: position=14 | journal_offset=2522",
       "new table=entry | chat=chat | seq=5 | id=c/<agent1>/call-1 | kind=call | data.input.command=cat notes | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.subject=cat notes | data.title=cat notes | data.tool=execute | changed=14"
     ],
     "at": [
       14,
-      2497
+      2522
     ]
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call-1\",\"status\":\"",
     "rows": [
-      "chat chat: position=15 | journal_offset=5248",
+      "chat chat: position=15 | journal_offset=5273",
       "entry chat 5: data.ended=<time> | data.output.text=0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789 | data.status=done | changed=15"
     ],
     "at": [
       15,
-      5248
+      5273
     ]
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call-2\",\"title\":\"Edit src",
     "rows": [
-      "chat chat: position=16 | journal_offset=5514",
+      "chat chat: position=16 | journal_offset=5539",
       "new table=entry | chat=chat | seq=6 | id=c/<agent1>/call-2 | kind=call | data.name=edit | data.output.text= | data.paths=[\"src/main.rs\"] | data.started=<time> | data.status=running | data.subject=src/main.rs | data.title=Edit src/main.rs | data.tool=edit | changed=16"
     ],
     "at": [
       16,
-      5514
+      5539
     ]
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call-2\",\"status\":\"",
     "rows": [
-      "chat chat: position=17 | journal_offset=5732",
+      "chat chat: position=17 | journal_offset=5757",
       "entry chat 6: data.ended=<time> | data.status=failed | changed=17"
     ],
     "at": [
       17,
-      5732
+      5757
     ]
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
     "rows": [
-      "chat chat: position=18 | journal_offset=5924",
-      "new table=entry | chat=chat | seq=7 | id=m/<agent1>/5924 | kind=assistant | data.at=<time> | data.text=It is short. | changed=18"
+      "chat chat: position=18 | journal_offset=5949",
+      "new table=entry | chat=chat | seq=7 | id=m/<agent1>/5949 | kind=assistant | data.at=<time> | data.text=It is short. | changed=18"
     ],
     "at": [
       18,
-      5924
+      5949
     ]
   },
   {
@@ -166,13 +166,13 @@
       "[\"replied\",\"chat\"]"
     ],
     "rows": [
-      "chat chat: position=19 | journal_offset=6000 | applied.instructions_sent=",
-      "new table=entry | chat=chat | seq=8 | id=end/<agent1>/6000 | kind=end | data.at=<time> | data.harness=opencode | data.model=opencode/big-pickle | data.outcome=answered | data.stop_reason=end_turn | changed=19",
+      "chat chat: position=19 | journal_offset=6025 | applied.instructions_sent=",
+      "new table=entry | chat=chat | seq=8 | id=end/<agent1>/6025 | kind=end | data.at=<time> | data.harness=opencode | data.model=opencode/big-pickle | data.outcome=answered | data.stop_reason=end_turn | changed=19",
       "gone waiting chat 3"
     ],
     "at": [
       19,
-      6000
+      6025
     ]
   },
   {
@@ -180,7 +180,7 @@
     "err": "chat chat runs on OpenCode already",
     "at": [
       19,
-      6000
+      6025
     ]
   },
   {
@@ -194,25 +194,25 @@
       "[\"turn\",\"chat\",true,1,21,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=22 | journal_offset=6146 | out_seq=4",
+      "chat chat: position=22 | journal_offset=6171 | out_seq=4",
       "new table=entry | chat=chat | seq=9 | id=u/input-2 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-2 | data.text=go on | changed=21",
       "new table=input | chat=chat | id=input-2 | seq=2 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=sent | ring_settled=1",
       "new table=waiting | chat=chat | rpc_id=4 | method=session/prompt | input=input-2"
     ],
     "at": [
       22,
-      6146
+      6171
     ]
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
     "rows": [
-      "chat chat: position=23 | journal_offset=6331",
-      "new table=entry | chat=chat | seq=10 | id=m/<agent1>/6331 | kind=assistant | data.at=<time> | data.text=Going | changed=23"
+      "chat chat: position=23 | journal_offset=6356",
+      "new table=entry | chat=chat | seq=10 | id=m/<agent1>/6356 | kind=assistant | data.at=<time> | data.text=Going | changed=23"
     ],
     "at": [
       23,
-      6331
+      6356
     ]
   },
   {
@@ -226,7 +226,7 @@
     ],
     "at": [
       24,
-      6331
+      6356
     ]
   },
   {
@@ -237,7 +237,7 @@
     ],
     "at": [
       25,
-      6331
+      6356
     ]
   },
   {
@@ -248,7 +248,7 @@
     ],
     "at": [
       26,
-      6331
+      6356
     ]
   },
   {
@@ -260,18 +260,18 @@
     ],
     "at": [
       27,
-      6331
+      6356
     ]
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
     "rows": [
-      "chat chat: position=28 | journal_offset=6515",
-      "new table=entry | chat=chat | seq=14 | id=m/<agent1>/6515 | kind=assistant | data.at=<time> | data.text= on. | changed=28"
+      "chat chat: position=28 | journal_offset=6540",
+      "new table=entry | chat=chat | seq=14 | id=m/<agent1>/6540 | kind=assistant | data.at=<time> | data.text= on. | changed=28"
     ],
     "at": [
       28,
-      6515
+      6540
     ]
   },
   {
@@ -287,7 +287,7 @@
     ],
     "rows": [
       "chat chat: position=31 | agent_session= | journal_host= | journal_offset= | agent_config= | harness= | journal_state.launched.tools_hash= | journal_state.loadSession= | journal_state.mcpCapabilities.http= | journal_state.mcpCapabilities.sse= | journal_state.promptCapabilities.audio= | journal_state.promptCapabilities.embeddedContext= | journal_state.promptCapabilities.image= | journal_state.sessionCapabilities.resume= | journal_state.steering= | applied.agent= | applied.agent_mode= | applied.desired_gen= | applied.effort= | applied.harness= | applied.instructed= | applied.instructions_version= | applied.model= | applied.tools_hash=",
-      "new table=entry | chat=chat | seq=15 | id=end/<agent1>/6591 | kind=end | data.at=<time> | data.harness=opencode | data.model=opencode/big-pickle | data.outcome=answered | data.stop_reason=end_turn | changed=29",
+      "new table=entry | chat=chat | seq=15 | id=end/<agent1>/6616 | kind=end | data.at=<time> | data.harness=opencode | data.model=opencode/big-pickle | data.outcome=answered | data.stop_reason=end_turn | changed=29",
       "new table=harness_session | chat=chat | harness=opencode | session=@session@ | config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"opencode/big-pickle\",\"options\":[{\"value\":\"opencode/big-pickle\",\"name\":\"OpenCode / Big Pickle\"},{\"value\":\"opencode/deepseek-v4.1-flash-free\",\"name\":\"OpenCode / DeepSeek V4.1 Flash Free\"},{\"value\":\"opencode/flint-40b-free\",\"name\":\"OpenCode / Flint 40B Free\"}]},{\"id\":\"reasoning_effort\",\"name\":\"Effort\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"medium\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"}]}] | seen=15 | applied.harness=opencode | applied.instructed=true | applied.instructions_version=1",
       "gone waiting chat 4"
     ],
@@ -307,7 +307,7 @@
     "did": "{\"do\":\"launch\",\"reason\":\"start\"}",
     "read": [
       "start [\"acp\"] in \"<root>/work\" with ATTN_AGENT=agy ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
-      "{\"id\":5,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+      "{\"id\":5,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
     ],
     "said": [
       "[\"begin\",\"chat\",\"\",\"\"]",
@@ -316,7 +316,7 @@
       "[\"turn\",\"chat\",true,1,35,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=36 | journal_host=<host>/<agent2> | journal_offset=281 | out_seq=5 | harness=agy | owed=0 | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=6 | leaving_for.harness=",
+      "chat chat: position=36 | journal_host=<host>/<agent2> | journal_offset=306 | out_seq=5 | harness=agy | owed=0 | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=6 | leaving_for.harness=",
       "new table=waiting | chat=chat | rpc_id=5 | method=initialize | input="
     ],
     "died": [
@@ -327,7 +327,7 @@
     ],
     "at": [
       36,
-      281
+      306
     ]
   },
   {
@@ -336,13 +336,13 @@
       "{\"id\":6,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
     ],
     "rows": [
-      "chat chat: position=38 | journal_offset=998 | out_seq=6 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
+      "chat chat: position=38 | journal_offset=1023 | out_seq=6 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
       "new table=waiting | chat=chat | rpc_id=6 | method=session/new | input=",
       "gone waiting chat 5"
     ],
     "at": [
       38,
-      998
+      1023
     ]
   },
   {
@@ -351,13 +351,13 @@
       "{\"id\":7,\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]}],\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":\"You run inside attn.\\ntools: true\\nUse them.\"}}}}}"
     ],
     "rows": [
-      "chat chat: position=40 | agent_session=@session@ | journal_offset=2045 | out_seq=7",
+      "chat chat: position=40 | agent_session=@session@ | journal_offset=2070 | out_seq=7",
       "new table=waiting | chat=chat | rpc_id=7 | method=session/resume | input.instructed=true | input.instructions_in_session=true | input.instructions_version=1 | input.tools_hash=a202eb86df87496257b7b160b7c9247e",
       "gone waiting chat 6"
     ],
     "at": [
       40,
-      2045
+      2070
     ]
   },
   {
@@ -370,7 +370,7 @@
       "[\"turn\",\"chat\",true,1,41,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=42 | journal_offset=5087 | out_seq=8 | applied.agent=<agent2> | applied.agent_mode=accept-edits | applied.desired_gen=6 | applied.harness=agy | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e | owed=",
+      "chat chat: position=42 | journal_offset=5112 | out_seq=8 | applied.agent=<agent2> | applied.agent_mode=accept-edits | applied.desired_gen=6 | applied.harness=agy | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e | owed=",
       "new table=entry | chat=chat | seq=16 | id=mode/<agent2>/40 | kind=notice | data.at=<time> | data.event=info | data.text=agy did not switch to YOLO: it offers no such mode | changed=41",
       "new table=entry | chat=chat | seq=17 | id=u/early-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=early-1 | data.text=and then the tests | changed=41",
       "input chat early-1: state=sent",
@@ -379,7 +379,7 @@
     ],
     "at": [
       42,
-      5087
+      5112
     ]
   },
   {
@@ -389,23 +389,23 @@
       "[\"replied\",\"chat\"]"
     ],
     "rows": [
-      "chat chat: position=43 | journal_offset=5163",
-      "new table=entry | chat=chat | seq=18 | id=end/<agent2>/5163 | kind=end | data.at=<time> | data.harness=agy | data.outcome=answered | data.stop_reason=end_turn | changed=43",
+      "chat chat: position=43 | journal_offset=5188",
+      "new table=entry | chat=chat | seq=18 | id=end/<agent2>/5188 | kind=end | data.at=<time> | data.harness=agy | data.outcome=answered | data.stop_reason=end_turn | changed=43",
       "gone waiting chat 8"
     ],
     "at": [
       43,
-      5163
+      5188
     ]
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
     "rows": [
-      "chat chat: position=44 | journal_offset=5363"
+      "chat chat: position=44 | journal_offset=5388"
     ],
     "at": [
       44,
-      5363
+      5388
     ]
   },
   {
@@ -419,14 +419,14 @@
       "[\"turn\",\"chat\",true,1,46,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=47 | journal_offset=5515 | out_seq=9",
+      "chat chat: position=47 | journal_offset=5540 | out_seq=9",
       "new table=entry | chat=chat | seq=19 | id=u/input-3 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-3 | data.text=who are you | changed=46",
       "new table=input | chat=chat | id=input-3 | seq=4 | author_id=ada | author_name=Ada | text=who are you | turn=steer | state=sent | ring_settled=1",
       "new table=waiting | chat=chat | rpc_id=9 | method=session/prompt | input=input-3"
     ],
     "at": [
       47,
-      5515
+      5540
     ]
   },
   {
@@ -436,13 +436,13 @@
       "[\"replied\",\"chat\"]"
     ],
     "rows": [
-      "chat chat: position=48 | journal_offset=5591",
-      "new table=entry | chat=chat | seq=20 | id=end/<agent2>/5591 | kind=end | data.at=<time> | data.harness=agy | data.outcome=answered | data.stop_reason=end_turn | changed=48",
+      "chat chat: position=48 | journal_offset=5616",
+      "new table=entry | chat=chat | seq=20 | id=end/<agent2>/5616 | kind=end | data.at=<time> | data.harness=agy | data.outcome=answered | data.stop_reason=end_turn | changed=48",
       "gone waiting chat 9"
     ],
     "at": [
       48,
-      5591
+      5616
     ]
   },
   {
@@ -456,14 +456,14 @@
       "[\"turn\",\"chat\",true,1,50,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=51 | journal_offset=5755 | out_seq=10",
+      "chat chat: position=51 | journal_offset=5780 | out_seq=10",
       "new table=entry | chat=chat | seq=21 | id=u/ring-1 | kind=attn | data.at=<time> | data.from.kind=attn | data.from.name=attn | data.input=ring-1 | data.text=somebody wrote to you | changed=50",
       "new table=input | chat=chat | id=ring-1 | seq=5 | author_id=attn | author_name=attn | text=somebody wrote to you | turn=queue | state=sent | ring.address=other | ring.notified=true | ring.profile_id=p | ring.stamp=s-1 | ring_settled=1 | origin.kind=attn | origin.name=attn",
       "new table=waiting | chat=chat | rpc_id=10 | method=session/prompt | input=ring-1"
     ],
     "at": [
       51,
-      5755
+      5780
     ]
   },
   {
@@ -472,13 +472,13 @@
       "[\"turn\",\"chat\",true,4,52,false,false,false,\"\",null,0,null,true]"
     ],
     "rows": [
-      "chat chat: position=52 | journal_offset=5832",
-      "new table=entry | chat=chat | seq=22 | id=end/<agent2>/5832 | kind=end | data.at=<time> | data.harness=agy | data.outcome=no_reply | data.stop_reason=end_turn | changed=52",
+      "chat chat: position=52 | journal_offset=5857",
+      "new table=entry | chat=chat | seq=22 | id=end/<agent2>/5857 | kind=end | data.at=<time> | data.harness=agy | data.outcome=no_reply | data.stop_reason=end_turn | changed=52",
       "gone waiting chat 10"
     ],
     "at": [
       52,
-      5832
+      5857
     ]
   },
   {
@@ -492,14 +492,14 @@
       "[\"turn\",\"chat\",true,1,54,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=55 | journal_offset=65975 | out_seq=11",
+      "chat chat: position=55 | journal_offset=66000 | out_seq=11",
       "new table=entry | chat=chat | seq=23 | id=u/long-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=long-1 | data.text=<60000 of a> | changed=54",
       "new table=input | chat=chat | id=long-1 | seq=6 | author_id=ada | author_name=Ada | text=<60000 of a> | turn=steer | state=sent | ring_settled=1",
       "new table=waiting | chat=chat | rpc_id=11 | method=session/prompt | input=long-1"
     ],
     "at": [
       55,
-      65975
+      66000
     ]
   },
   {
@@ -509,13 +509,13 @@
       "[\"replied\",\"chat\"]"
     ],
     "rows": [
-      "chat chat: position=56 | journal_offset=66052",
-      "new table=entry | chat=chat | seq=24 | id=end/<agent2>/66052 | kind=end | data.at=<time> | data.harness=agy | data.outcome=answered | data.stop_reason=end_turn | changed=56",
+      "chat chat: position=56 | journal_offset=66077",
+      "new table=entry | chat=chat | seq=24 | id=end/<agent2>/66077 | kind=end | data.at=<time> | data.harness=agy | data.outcome=answered | data.stop_reason=end_turn | changed=56",
       "gone waiting chat 11"
     ],
     "at": [
       56,
-      66052
+      66077
     ]
   },
   {
@@ -529,14 +529,14 @@
       "[\"turn\",\"chat\",true,1,58,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=59 | journal_offset=126195 | out_seq=12",
+      "chat chat: position=59 | journal_offset=126220 | out_seq=12",
       "new table=entry | chat=chat | seq=25 | id=u/long-2 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=long-2 | data.text=<60000 of b> | changed=58",
       "new table=input | chat=chat | id=long-2 | seq=7 | author_id=ada | author_name=Ada | text=<60000 of b> | turn=steer | state=sent | ring_settled=1",
       "new table=waiting | chat=chat | rpc_id=12 | method=session/prompt | input=long-2"
     ],
     "at": [
       59,
-      126195
+      126220
     ]
   },
   {
@@ -546,13 +546,13 @@
       "[\"replied\",\"chat\"]"
     ],
     "rows": [
-      "chat chat: position=60 | journal_offset=126272",
-      "new table=entry | chat=chat | seq=26 | id=end/<agent2>/126272 | kind=end | data.at=<time> | data.harness=agy | data.outcome=answered | data.stop_reason=end_turn | changed=60",
+      "chat chat: position=60 | journal_offset=126297",
+      "new table=entry | chat=chat | seq=26 | id=end/<agent2>/126297 | kind=end | data.at=<time> | data.harness=agy | data.outcome=answered | data.stop_reason=end_turn | changed=60",
       "gone waiting chat 12"
     ],
     "at": [
       60,
-      126272
+      126297
     ]
   },
   {
@@ -566,14 +566,14 @@
       "[\"turn\",\"chat\",true,1,62,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=63 | journal_offset=126426 | out_seq=13",
+      "chat chat: position=63 | journal_offset=126451 | out_seq=13",
       "new table=entry | chat=chat | seq=27 | id=u/input-4 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-4 | data.text=a short one | changed=62",
       "new table=input | chat=chat | id=input-4 | seq=8 | author_id=ada | author_name=Ada | text=a short one | turn=steer | state=sent | ring_settled=1",
       "new table=waiting | chat=chat | rpc_id=13 | method=session/prompt | input=input-4"
     ],
     "at": [
       63,
-      126426
+      126451
     ]
   },
   {
@@ -583,23 +583,23 @@
       "[\"replied\",\"chat\"]"
     ],
     "rows": [
-      "chat chat: position=64 | journal_offset=126503",
-      "new table=entry | chat=chat | seq=28 | id=end/<agent2>/126503 | kind=end | data.at=<time> | data.harness=agy | data.outcome=answered | data.stop_reason=end_turn | changed=64",
+      "chat chat: position=64 | journal_offset=126528",
+      "new table=entry | chat=chat | seq=28 | id=end/<agent2>/126528 | kind=end | data.at=<time> | data.harness=agy | data.outcome=answered | data.stop_reason=end_turn | changed=64",
       "gone waiting chat 13"
     ],
     "at": [
       64,
-      126503
+      126528
     ]
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
     "rows": [
-      "chat chat: position=65 | journal_offset=126689"
+      "chat chat: position=65 | journal_offset=126714"
     ],
     "at": [
       65,
-      126689
+      126714
     ]
   },
   {
@@ -607,7 +607,7 @@
     "err": "chat chat runs on agy already",
     "at": [
       65,
-      126689
+      126714
     ]
   },
   {
@@ -621,14 +621,14 @@
       "[\"turn\",\"chat\",true,1,67,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=68 | journal_offset=126847 | out_seq=14",
+      "chat chat: position=68 | journal_offset=126872 | out_seq=14",
       "new table=entry | chat=chat | seq=29 | id=u/input-5 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-5 | data.text=what did I miss | changed=67",
       "new table=input | chat=chat | id=input-5 | seq=9 | author_id=ada | author_name=Ada | text=what did I miss | turn=steer | state=sent | ring_settled=1",
       "new table=waiting | chat=chat | rpc_id=14 | method=session/prompt | input=input-5"
     ],
     "at": [
       68,
-      126847
+      126872
     ]
   },
   {
@@ -638,23 +638,23 @@
       "[\"replied\",\"chat\"]"
     ],
     "rows": [
-      "chat chat: position=69 | journal_offset=126924",
-      "new table=entry | chat=chat | seq=30 | id=end/<agent2>/126924 | kind=end | data.at=<time> | data.harness=agy | data.outcome=answered | data.stop_reason=end_turn | changed=69",
+      "chat chat: position=69 | journal_offset=126949",
+      "new table=entry | chat=chat | seq=30 | id=end/<agent2>/126949 | kind=end | data.at=<time> | data.harness=agy | data.outcome=answered | data.stop_reason=end_turn | changed=69",
       "gone waiting chat 14"
     ],
     "at": [
       69,
-      126924
+      126949
     ]
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
     "rows": [
-      "chat chat: position=70 | journal_offset=127110"
+      "chat chat: position=70 | journal_offset=127135"
     ],
     "at": [
       70,
-      127110
+      127135
     ]
   },
   {
@@ -727,19 +727,19 @@
     "gives": "[1,true,\"\",0,false]",
     "read": [
       "start [\"\"] in \"<root>/work\" with ATTN_AGENT=codex ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn CODEX_CONFIG={\"mcp_servers.attn.bearer_token_env_var\":\"ATTN_AGENT_CREDENTIAL\",\"mcp_servers.attn.tools.ask.approval_mode\":\"approve\",\"mcp_servers.attn.tools.attn_record.approval_mode\":\"approve\",\"mcp_servers.attn.tools.say.approval_mode\":\"approve\",\"mcp_servers.attn.tools.skill.approval_mode\":\"approve\",\"mcp_servers.attn.tools.tell.approval_mode\":\"approve\",\"mcp_servers.attn.url\":\"http://127.0.0.1:1/mcp/attn?map=launch\"} HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
-      "{\"id\":15,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+      "{\"id\":15,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
     ],
     "said": [
       "[\"turn\",\"chat\",true,1,78,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=79 | journal_host=<host>/<agent3> | journal_offset=283 | out_seq=15 | journal_state.launched.tools_hash=0c469131c01658fac110ee6bfbafa189 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={}",
+      "chat chat: position=79 | journal_host=<host>/<agent3> | journal_offset=308 | out_seq=15 | journal_state.launched.tools_hash=0c469131c01658fac110ee6bfbafa189 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={}",
       "new table=input | chat=chat | id=input-6 | seq=10 | author_id=ada | author_name=Ada | text=are we back | turn=steer | state=stored | ring_settled=1",
       "new table=waiting | chat=chat | rpc_id=15 | method=initialize | input="
     ],
     "at": [
       79,
-      283
+      308
     ]
   },
   {
@@ -748,13 +748,13 @@
       "{\"id\":16,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
     ],
     "rows": [
-      "chat chat: position=81 | journal_offset=529 | out_seq=16 | journal_state.loadSession=true",
+      "chat chat: position=81 | journal_offset=554 | out_seq=16 | journal_state.loadSession=true",
       "new table=waiting | chat=chat | rpc_id=16 | method=session/new | input.tools_hash=0c469131c01658fac110ee6bfbafa189",
       "gone waiting chat 15"
     ],
     "at": [
       81,
-      529
+      554
     ]
   },
   {
@@ -767,7 +767,7 @@
       "[\"turn\",\"chat\",true,1,82,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=83 | agent_session=made-up | journal_offset=61314 | out_seq=17 | applied.agent=<agent3> | applied.agent_mode=workspace-write | applied.desired_gen=8 | applied.harness=codex | applied.instructed=true | applied.instructions_sent=true | applied.instructions_version=1 | applied.tools_hash=0c469131c01658fac110ee6bfbafa189 | owed=",
+      "chat chat: position=83 | agent_session=made-up | journal_offset=61339 | out_seq=17 | applied.agent=<agent3> | applied.agent_mode=workspace-write | applied.desired_gen=8 | applied.harness=codex | applied.instructed=true | applied.instructions_sent=true | applied.instructions_version=1 | applied.tools_hash=0c469131c01658fac110ee6bfbafa189 | owed=",
       "new table=entry | chat=chat | seq=32 | id=mode/<agent3>/81 | kind=notice | data.at=<time> | data.event=info | data.text=Codex did not switch to YOLO: it offers no such mode | changed=82",
       "new table=entry | chat=chat | seq=33 | id=u/input-6 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-6 | data.text=are we back | changed=82",
       "input chat input-6: state=sent",
@@ -776,7 +776,7 @@
     ],
     "at": [
       83,
-      61314
+      61339
     ]
   },
   {
@@ -786,21 +786,21 @@
       "[\"replied\",\"chat\"]"
     ],
     "rows": [
-      "chat chat: position=84 | journal_offset=61391 | applied.instructions_sent=",
-      "new table=entry | chat=chat | seq=34 | id=end/<agent3>/61391 | kind=end | data.at=<time> | data.harness=codex | data.outcome=answered | data.stop_reason=end_turn | changed=84",
+      "chat chat: position=84 | journal_offset=61416 | applied.instructions_sent=",
+      "new table=entry | chat=chat | seq=34 | id=end/<agent3>/61416 | kind=end | data.at=<time> | data.harness=codex | data.outcome=answered | data.stop_reason=end_turn | changed=84",
       "gone waiting chat 17"
     ],
     "at": [
       84,
-      61391
+      61416
     ]
   },
   {
     "did": "{\"do\":\"rows\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"entry\":1,\"event\":\"info\",\"id\":\"mode/<agent1>/7\",\"text\":\"OpenCode did not switch to YOLO: it offers no such mode\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"look at the code\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":3,\"id\":\"m/<agent1>/2053\",\"text\":\"I think.\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":4,\"id\":\"m/<agent1>/2246\",\"text\":\"I look at it.\"},{\"_tag\":\"work\",\"calls\":{\"edit\":1,\"execute\":1},\"files\":1,\"from\":5,\"id\":\"w5\",\"ms\":<took>,\"to\":6},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":7,\"id\":\"m/<agent1>/5924\",\"text\":\"It is short.\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":8,\"id\":\"end/<agent1>/6000\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":9,\"id\":\"u/input-2\",\"text\":\"go on\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":10,\"id\":\"m/<agent1>/6331\",\"text\":\"Going\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":11,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched from OpenCode · opencode/big-pickle · medium to Pi · opencode/big-pickle · high\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":12,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched from Pi · opencode/big-pickle · high to Pi · opencode/big-pickle\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":13,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched from Pi · opencode/big-pickle to agy\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":14,\"id\":\"m/<agent1>/6515\",\"text\":\" on.\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":15,\"id\":\"end/<agent1>/6591\",\"ms\":<took>},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":16,\"event\":\"info\",\"id\":\"mode/<agent2>/40\",\"text\":\"agy did not switch to YOLO: it offers no such mode\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":17,\"id\":\"u/early-1\",\"text\":\"and then the tests\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":18,\"id\":\"end/<agent2>/5163\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":19,\"id\":\"u/input-3\",\"text\":\"who are you\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":20,\"id\":\"end/<agent2>/5591\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":23,\"id\":\"u/long-1\",\"text\":\"<60000 of a>\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":24,\"id\":\"end/<agent2>/66052\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":25,\"id\":\"u/long-2\",\"text\":\"<60000 of b>\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":26,\"id\":\"end/<agent2>/126272\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":27,\"id\":\"u/input-4\",\"text\":\"a short one\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":28,\"id\":\"end/<agent2>/126503\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":29,\"id\":\"u/input-5\",\"text\":\"what did I miss\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":30,\"id\":\"end/<agent2>/126924\",\"ms\":<took>},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":31,\"event\":\"model\",\"id\":\"<notice4>\",\"text\":\"Ada switched from agy to Codex · opencode/big-pickle\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":32,\"event\":\"info\",\"id\":\"mode/<agent3>/81\",\"text\":\"Codex did not switch to YOLO: it offers no such mode\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":33,\"id\":\"u/input-6\",\"text\":\"are we back\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":34,\"id\":\"end/<agent3>/61391\",\"ms\":<took>}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"entry\":1,\"event\":\"info\",\"id\":\"mode/<agent1>/7\",\"text\":\"OpenCode did not switch to YOLO: it offers no such mode\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"look at the code\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":3,\"id\":\"m/<agent1>/2078\",\"text\":\"I think.\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":4,\"id\":\"m/<agent1>/2271\",\"text\":\"I look at it.\"},{\"_tag\":\"work\",\"calls\":{\"edit\":1,\"execute\":1},\"files\":1,\"from\":5,\"id\":\"w5\",\"ms\":<took>,\"to\":6},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":7,\"id\":\"m/<agent1>/5949\",\"text\":\"It is short.\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":8,\"id\":\"end/<agent1>/6025\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":9,\"id\":\"u/input-2\",\"text\":\"go on\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":10,\"id\":\"m/<agent1>/6356\",\"text\":\"Going\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":11,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched from OpenCode · opencode/big-pickle · medium to Pi · opencode/big-pickle · high\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":12,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched from Pi · opencode/big-pickle · high to Pi · opencode/big-pickle\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":13,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched from Pi · opencode/big-pickle to agy\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":14,\"id\":\"m/<agent1>/6540\",\"text\":\" on.\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":15,\"id\":\"end/<agent1>/6616\",\"ms\":<took>},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":16,\"event\":\"info\",\"id\":\"mode/<agent2>/40\",\"text\":\"agy did not switch to YOLO: it offers no such mode\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":17,\"id\":\"u/early-1\",\"text\":\"and then the tests\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":18,\"id\":\"end/<agent2>/5188\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":19,\"id\":\"u/input-3\",\"text\":\"who are you\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":20,\"id\":\"end/<agent2>/5616\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":23,\"id\":\"u/long-1\",\"text\":\"<60000 of a>\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":24,\"id\":\"end/<agent2>/66077\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":25,\"id\":\"u/long-2\",\"text\":\"<60000 of b>\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":26,\"id\":\"end/<agent2>/126297\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":27,\"id\":\"u/input-4\",\"text\":\"a short one\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":28,\"id\":\"end/<agent2>/126528\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":29,\"id\":\"u/input-5\",\"text\":\"what did I miss\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":30,\"id\":\"end/<agent2>/126949\",\"ms\":<took>},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":31,\"event\":\"model\",\"id\":\"<notice4>\",\"text\":\"Ada switched from agy to Codex · opencode/big-pickle\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":32,\"event\":\"info\",\"id\":\"mode/<agent3>/81\",\"text\":\"Codex did not switch to YOLO: it offers no such mode\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":33,\"id\":\"u/input-6\",\"text\":\"are we back\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":34,\"id\":\"end/<agent3>/61416\",\"ms\":<took>}]}",
     "at": [
       84,
-      61391
+      61416
     ]
   },
   {
@@ -855,19 +855,19 @@
     "gives": "[1,true,\"\",0,false]",
     "read": [
       "start [\"acp\"] in \"<root>/work\" with ATTN_AGENT=opencode ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"attn_say\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"attn_say\":\"allow\",\"subagent\":\"deny\"}}},\"mcp\":{\"servers\":{\"attn\":{\"codemode\":false,\"headers\":{\"Authorization\":\"Bearer {env:ATTN_AGENT_CREDENTIAL}\"},\"oauth\":false,\"timeout\":{\"execution\":600000},\"type\":\"remote\",\"url\":\"http://127.0.0.1:1/mcp/attn\"}}}} PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
-      "{\"id\":18,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+      "{\"id\":18,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
     ],
     "said": [
       "[\"turn\",\"chat\",true,1,92,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=93 | journal_host=<host>/<agent4> | journal_offset=283 | out_seq=18 | journal_state.launched.tools_hash=d574529a5e024bbba9e8f9b9a78551a7 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={}",
+      "chat chat: position=93 | journal_host=<host>/<agent4> | journal_offset=308 | out_seq=18 | journal_state.launched.tools_hash=d574529a5e024bbba9e8f9b9a78551a7 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={}",
       "new table=input | chat=chat | id=input-7 | seq=11 | author_id=ada | author_name=Ada | text=are we back | turn=steer | state=stored | ring_settled=1",
       "new table=waiting | chat=chat | rpc_id=18 | method=initialize | input="
     ],
     "at": [
       93,
-      283
+      308
     ]
   },
   {
@@ -876,13 +876,13 @@
       "{\"id\":19,\"jsonrpc\":\"2.0\",\"method\":\"session/load\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
     ],
     "rows": [
-      "chat chat: position=95 | journal_offset=554 | out_seq=19 | journal_state.loadSession=true",
+      "chat chat: position=95 | journal_offset=579 | out_seq=19 | journal_state.loadSession=true",
       "new table=waiting | chat=chat | rpc_id=19 | method=session/load | input.tools_hash=d574529a5e024bbba9e8f9b9a78551a7",
       "gone waiting chat 18"
     ],
     "at": [
       95,
-      554
+      579
     ]
   },
   {
@@ -895,7 +895,7 @@
       "[\"turn\",\"chat\",true,1,96,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=97 | journal_offset=61303 | out_seq=20 | desired.effort=medium | desired.model=opencode/big-pickle | desired_gen=11 | applied.agent=<agent4> | applied.agent_mode=build | applied.desired_gen=11 | applied.effort=medium | applied.model=opencode/big-pickle | applied.tools_hash=d574529a5e024bbba9e8f9b9a78551a7 | owed=",
+      "chat chat: position=97 | journal_offset=61328 | out_seq=20 | desired.effort=medium | desired.model=opencode/big-pickle | desired_gen=11 | applied.agent=<agent4> | applied.agent_mode=build | applied.desired_gen=11 | applied.effort=medium | applied.model=opencode/big-pickle | applied.tools_hash=d574529a5e024bbba9e8f9b9a78551a7 | owed=",
       "new table=entry | chat=chat | seq=36 | id=mode/<agent4>/95 | kind=notice | data.at=<time> | data.event=info | data.text=OpenCode did not switch to YOLO: it offers no such mode | changed=96",
       "new table=entry | chat=chat | seq=37 | id=u/input-7 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-7 | data.text=are we back | changed=96",
       "input chat input-7: state=sent",
@@ -904,7 +904,7 @@
     ],
     "at": [
       97,
-      61303
+      61328
     ]
   },
   {
@@ -914,31 +914,31 @@
       "[\"replied\",\"chat\"]"
     ],
     "rows": [
-      "chat chat: position=98 | journal_offset=61380",
-      "new table=entry | chat=chat | seq=38 | id=end/<agent4>/61380 | kind=end | data.at=<time> | data.harness=opencode | data.model=opencode/big-pickle | data.outcome=answered | data.stop_reason=end_turn | changed=98",
+      "chat chat: position=98 | journal_offset=61405",
+      "new table=entry | chat=chat | seq=38 | id=end/<agent4>/61405 | kind=end | data.at=<time> | data.harness=opencode | data.model=opencode/big-pickle | data.outcome=answered | data.stop_reason=end_turn | changed=98",
       "gone waiting chat 20"
     ],
     "at": [
       98,
-      61380
+      61405
     ]
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
     "rows": [
-      "chat chat: position=99 | journal_offset=61567"
+      "chat chat: position=99 | journal_offset=61592"
     ],
     "at": [
       99,
-      61567
+      61592
     ]
   },
   {
     "did": "{\"do\":\"timeline\"}",
-    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"entry\":1,\"event\":\"info\",\"id\":\"mode/<agent1>/7\",\"text\":\"OpenCode did not switch to YOLO: it offers no such mode\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"look at the code\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":3,\"id\":\"m/<agent1>/2053\",\"text\":\"I think.\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":4,\"id\":\"m/<agent1>/2246\",\"text\":\"I look at it.\"},{\"_tag\":\"work\",\"calls\":{\"edit\":1,\"execute\":1},\"files\":1,\"from\":5,\"id\":\"w5\",\"ms\":<took>,\"to\":6},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":7,\"id\":\"m/<agent1>/5924\",\"text\":\"It is short.\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":8,\"id\":\"end/<agent1>/6000\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":9,\"id\":\"u/input-2\",\"text\":\"go on\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":10,\"id\":\"m/<agent1>/6331\",\"text\":\"Going\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":11,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched from OpenCode · opencode/big-pickle · medium to Pi · opencode/big-pickle · high\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":12,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched from Pi · opencode/big-pickle · high to Pi · opencode/big-pickle\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":13,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched from Pi · opencode/big-pickle to agy\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":14,\"id\":\"m/<agent1>/6515\",\"text\":\" on.\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":15,\"id\":\"end/<agent1>/6591\",\"ms\":<took>},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":16,\"event\":\"info\",\"id\":\"mode/<agent2>/40\",\"text\":\"agy did not switch to YOLO: it offers no such mode\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":17,\"id\":\"u/early-1\",\"text\":\"and then the tests\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":18,\"id\":\"end/<agent2>/5163\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":19,\"id\":\"u/input-3\",\"text\":\"who are you\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":20,\"id\":\"end/<agent2>/5591\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":23,\"id\":\"u/long-1\",\"text\":\"<60000 of a>\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":24,\"id\":\"end/<agent2>/66052\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":25,\"id\":\"u/long-2\",\"text\":\"<60000 of b>\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":26,\"id\":\"end/<agent2>/126272\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":27,\"id\":\"u/input-4\",\"text\":\"a short one\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":28,\"id\":\"end/<agent2>/126503\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":29,\"id\":\"u/input-5\",\"text\":\"what did I miss\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":30,\"id\":\"end/<agent2>/126924\",\"ms\":<took>},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":31,\"event\":\"model\",\"id\":\"<notice4>\",\"text\":\"Ada switched from agy to Codex · opencode/big-pickle\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":32,\"event\":\"info\",\"id\":\"mode/<agent3>/81\",\"text\":\"Codex did not switch to YOLO: it offers no such mode\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":33,\"id\":\"u/input-6\",\"text\":\"are we back\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":34,\"id\":\"end/<agent3>/61391\",\"ms\":<took>},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":35,\"event\":\"model\",\"id\":\"<notice5>\",\"text\":\"Ada switched from Codex · opencode/big-pickle to OpenCode\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":36,\"event\":\"info\",\"id\":\"mode/<agent4>/95\",\"text\":\"OpenCode did not switch to YOLO: it offers no such mode\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":37,\"id\":\"u/input-7\",\"text\":\"are we back\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":38,\"id\":\"end/<agent4>/61380\",\"ms\":<took>}],\"state\":{\"model\":{\"effort\":\"medium\",\"harness\":\"opencode\",\"model\":\"opencode/big-pickle\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"entry\":1,\"event\":\"info\",\"id\":\"mode/<agent1>/7\",\"text\":\"OpenCode did not switch to YOLO: it offers no such mode\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"look at the code\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":3,\"id\":\"m/<agent1>/2078\",\"text\":\"I think.\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":4,\"id\":\"m/<agent1>/2271\",\"text\":\"I look at it.\"},{\"_tag\":\"work\",\"calls\":{\"edit\":1,\"execute\":1},\"files\":1,\"from\":5,\"id\":\"w5\",\"ms\":<took>,\"to\":6},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":7,\"id\":\"m/<agent1>/5949\",\"text\":\"It is short.\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":8,\"id\":\"end/<agent1>/6025\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":9,\"id\":\"u/input-2\",\"text\":\"go on\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":10,\"id\":\"m/<agent1>/6356\",\"text\":\"Going\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":11,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched from OpenCode · opencode/big-pickle · medium to Pi · opencode/big-pickle · high\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":12,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched from Pi · opencode/big-pickle · high to Pi · opencode/big-pickle\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":13,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched from Pi · opencode/big-pickle to agy\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":14,\"id\":\"m/<agent1>/6540\",\"text\":\" on.\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":15,\"id\":\"end/<agent1>/6616\",\"ms\":<took>},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":16,\"event\":\"info\",\"id\":\"mode/<agent2>/40\",\"text\":\"agy did not switch to YOLO: it offers no such mode\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":17,\"id\":\"u/early-1\",\"text\":\"and then the tests\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":18,\"id\":\"end/<agent2>/5188\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":19,\"id\":\"u/input-3\",\"text\":\"who are you\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":20,\"id\":\"end/<agent2>/5616\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":23,\"id\":\"u/long-1\",\"text\":\"<60000 of a>\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":24,\"id\":\"end/<agent2>/66077\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":25,\"id\":\"u/long-2\",\"text\":\"<60000 of b>\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":26,\"id\":\"end/<agent2>/126297\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":27,\"id\":\"u/input-4\",\"text\":\"a short one\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":28,\"id\":\"end/<agent2>/126528\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":29,\"id\":\"u/input-5\",\"text\":\"what did I miss\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":30,\"id\":\"end/<agent2>/126949\",\"ms\":<took>},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":31,\"event\":\"model\",\"id\":\"<notice4>\",\"text\":\"Ada switched from agy to Codex · opencode/big-pickle\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":32,\"event\":\"info\",\"id\":\"mode/<agent3>/81\",\"text\":\"Codex did not switch to YOLO: it offers no such mode\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":33,\"id\":\"u/input-6\",\"text\":\"are we back\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":34,\"id\":\"end/<agent3>/61416\",\"ms\":<took>},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":35,\"event\":\"model\",\"id\":\"<notice5>\",\"text\":\"Ada switched from Codex · opencode/big-pickle to OpenCode\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":36,\"event\":\"info\",\"id\":\"mode/<agent4>/95\",\"text\":\"OpenCode did not switch to YOLO: it offers no such mode\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":37,\"id\":\"u/input-7\",\"text\":\"are we back\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":38,\"id\":\"end/<agent4>/61405\",\"ms\":<took>}],\"state\":{\"model\":{\"effort\":\"medium\",\"harness\":\"opencode\",\"model\":\"opencode/big-pickle\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
     "at": [
       99,
-      61567
+      61592
     ]
   },
   {
@@ -946,7 +946,7 @@
     "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:37:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"are we back\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:33:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"are we back\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:29:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"what did I miss\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:27:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"a short one\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:25:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"<60000 of b>\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:23:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"<60000 of a>\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:21:1\",\"kind\":\"attn\",\"role\":\"attn\",\"text\":\"somebody wrote to you\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:19:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"who are you\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:17:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and then the tests\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:14:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"on.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:10:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Going\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:9:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:7:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"It is short.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:6:2\",\"is_error\":true,\"kind\":\"tool_result\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"},{\"cursor\":\"c1:6:1\",\"kind\":\"tool_call\",\"text\":\"src/main.rs\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"},{\"cursor\":\"c1:5:2\",\"kind\":\"tool_result\",\"text\":\"0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:5:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"command\\\":\\\"cat notes\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:4:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"I look at it.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"thinking\",\"role\":\"assistant\",\"text\":\"I think.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:2:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"look at the code\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:38:0\"}",
     "at": [
       99,
-      61567
+      61592
     ]
   },
   {
@@ -954,14 +954,14 @@
     "gives": "\" on.\"",
     "at": [
       99,
-      61567
+      61592
     ]
   },
   {
     "did": "nothing more",
     "at": [
       99,
-      61567
+      61592
     ]
   }
 ]

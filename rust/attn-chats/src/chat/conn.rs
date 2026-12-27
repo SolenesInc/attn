@@ -71,14 +71,27 @@ pub trait Mapper: Send + Sync {
         Box::pin(async { Err(NotSupported.into()) })
     }
 
-    /// Gives what the chat opens next: the session with nothing after the mark. Cutting twice changes nothing.
+    /// Gives what the chat opens next: the session with nothing after the mark. Cutting twice changes nothing. `again` says
+    /// that a daemon before this one may have cut it already.
     fn cut<'a>(
         &'a mut self,
         _ctx: &'a CancelCtx,
         _session: &'a str,
         _at: &'a str,
+        _again: bool,
     ) -> BoxFuture<'a, Result<SessionRef, Error>> {
         Box::pin(async { Err(NotSupported.into()) })
+    }
+
+    /// Makes the turns that `keep` put elsewhere the session again, and gives what the chat opens next. `again` is as in
+    /// `cut`.
+    fn restore<'a>(
+        &'a mut self,
+        _ctx: &'a CancelCtx,
+        kept: SessionRef,
+        _again: bool,
+    ) -> BoxFuture<'a, Result<SessionRef, Error>> {
+        Box::pin(async { Ok(kept) })
     }
 }
 
@@ -350,9 +363,15 @@ impl Step {
             Change::Place { id, .. } => Some(id.clone()),
             _ => None,
         });
+        self.mark_entry(newest.unwrap_or_default(), at);
+    }
+
+    /// Names the place in the harness's session that the entry with that id ends at.
+    pub fn mark_entry(&mut self, entry: String, at: impl Into<String>) {
         self.batch.places.push(Place {
-            entry: newest.unwrap_or_default(),
+            entry,
             at: at.into(),
+            before_instructions: self.applied.instructions_sent,
         });
     }
 

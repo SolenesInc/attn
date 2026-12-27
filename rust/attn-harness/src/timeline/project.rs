@@ -474,7 +474,7 @@ fn withdrawn(notice: &Notice) -> Option<Vec<ChatWithdrawnInput>> {
 impl GoesBack {
     fn offer(&self, point: &Point) -> Option<ChatBack> {
         let reaches = match point {
-            Point::First => true,
+            Point::First => self.to_first,
             Point::Marked(harness) => *harness == self.harness,
             Point::Unmarked => false,
         };
@@ -490,12 +490,12 @@ fn went_back_row(
     went: &WentBack,
     options: &Options,
 ) -> ChatWentBackRow {
-    let runs = options.goes_back.as_ref().map(|of| &of.harness);
+    let keeps = options.goes_back.as_ref().filter(|of| of.keeps_turns);
     ChatWentBackRow {
         id: entry.id.clone(),
         entry: entry.seq,
         turns: went.turns,
-        brings_back: runs.is_some_and(|harness| *harness == went.kept_by),
+        brings_back: keeps.is_some_and(|of| of.harness == went.kept_by),
         at: nonzero(notice.at),
         requestId: optional(&notice.request_id),
         withdrawn: withdrawn(notice),

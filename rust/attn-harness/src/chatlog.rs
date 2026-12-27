@@ -391,10 +391,10 @@ pub enum InputChange {
     /// Takes back the prompt that this input began, with every input it carried.
     MarkUnsent(String),
     SettleRing(String),
-    /// Names where the harness kept the turns that the go-back of this input sets aside.
+    /// Notes that the go-back of this input begins, and where the harness keeps the turns that it sets aside, if it does.
     Keep {
         id: String,
-        kept: SessionRef,
+        kept: Option<SessionRef>,
     },
 }
 
@@ -1802,7 +1802,7 @@ impl Writer<'_> {
             }
             InputChange::Keep { id, kept } => {
                 let kept = self.execute(
-                    "UPDATE input SET go_back = json_set(go_back, '$.kept', json(?)) WHERE chat = ? AND id = ? AND state = 'stored' AND go_back != ''",
+                    "UPDATE input SET go_back = json_set(go_back, '$.begun', json('true'), '$.kept', json(?)) WHERE chat = ? AND id = ? AND state = 'stored' AND go_back != ''",
                     &[&json(&kept)?, &self.chat, &id],
                 )?;
                 Ok(kept > 0)

@@ -92,6 +92,7 @@ const RecordedPrompt = "recorded"
 //	background       starts a call that returns with a command left running, as Claude's backgrounded Bash does
 //	forget           answers, and from then on every scripted agent refuses to resume or load its session, as after
 //	                 a home move to a machine without the agent's own transcript
+//	lose             answers, having dropped all that came before from its session, so that no place there is known any more
 //	model            answers "on <model> at <effort>", the config options it runs the turn on
 //	context <used> <size>
 //	                 answers with a usage_update of used tokens of a size-token window
@@ -166,6 +167,8 @@ type ACPRead struct {
 	Servers      []ACPServer `json:"servers,omitempty"`
 	Instructions string      `json:"instructions,omitempty"`
 	Session      string      `json:"session,omitempty"`
+	// Remembers is what the session of a session/prompt holds from before it, each "user: " or "assistant: " and the words.
+	Remembers []string `json:"remembers,omitempty"`
 }
 
 const (
@@ -397,6 +400,10 @@ type scriptedACP struct {
 	efforts    sweep
 	// noted is the script for the prompts that are none.
 	noted string
+	// rewinds: attn declared that it takes cursors and cuts a session at them.
+	rewinds bool
+	// unplaced: the session was resumed without its history, so its next prompt gets no cursor.
+	unplaced bool
 }
 
 type acpLine struct {
@@ -415,6 +422,8 @@ func runScriptedACP(name string) int {
 	case name == OpenCodeACPAgentName && len(os.Args) > 1 && os.Args[1] == "auth":
 		fmt.Println("opencode auth " + strings.Join(os.Args[2:], " "))
 		return 0
+	case name == OpenCodeACPAgentName && len(os.Args) > 1 && os.Args[1] == "api":
+		return runOpenCodeAPI(os.Args[2:])
 	case name == OpenCodeACPAgentName && len(os.Args) > 1 && (os.Args[1] == "serve" || os.Args[1] == "--server"):
 		return runOpenCode(os.Args[1:])
 	}
@@ -612,7 +621,12 @@ func (a *scriptedACP) closeUsage(session string, meta map[string]any, used, size
 }
 
 func (a *scriptedACP) say(session, text string) {
-	a.update(session, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": text}})
+	said := a.hear(session, "assistant", text)
+	chunk := map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": text}}
+	if a.name == OpenCodeACPAgentName {
+		chunk["messageId"] = said.ID
+	}
+	a.update(session, chunk)
 }
 
 func (a *scriptedACP) handle(l acpLine) {
@@ -631,6 +645,14 @@ func (a *scriptedACP) handle(l acpLine) {
 			ClientCapabilities json.RawMessage `json:"clientCapabilities"`
 		}
 		_ = json.Unmarshal(l.Params, &p)
+		var can struct {
+			Session struct {
+				Cursors *struct{} `json:"cursors"`
+				Rewind  *struct{} `json:"rewind"`
+			} `json:"session"`
+		}
+		_ = json.Unmarshal(p.ClientCapabilities, &can)
+		a.rewinds = can.Session.Cursors != nil && can.Session.Rewind != nil
 		a.tell(ACPRead{Method: l.Method, Text: string(p.ClientCapabilities), Env: os.Environ()})
 		resumes := acpGatePath(acpNoResume) == ""
 		if ex, ok := a.recorded[l.Method]; ok && resumes {
@@ -645,6 +667,7 @@ func (a *scriptedACP) handle(l acpLine) {
 		a.reply(l.ID, result)
 	case l.Method == "session/new":
 		session := "fake-" + strconv.Itoa(os.Getpid())
+		keepSession(a.name, session)
 		a.session(l, session)
 		waitACPGate(acpSessionNewGate)
 		ex, recorded := a.recorded[l.Method]
@@ -669,7 +692,10 @@ func (a *scriptedACP) handle(l acpLine) {
 			a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32002, "message": "Resource not found: " + resumed}})
 			return
 		}
+		a.unplaced = l.Method == "session/resume"
 		a.reply(l.ID, map[string]any{"configOptions": a.configOptions()})
+	case l.Method == "session/rewind" && a.name == CodexACPAgentName && a.rewinds:
+		a.rewind(l)
 	case l.Method == "session/set_config_option":
 		a.setConfigOption(l)
 	case l.Method == "session/cancel":
@@ -682,8 +708,10 @@ func (a *scriptedACP) handle(l acpLine) {
 		a.steer(l)
 	case l.Method == "session/prompt":
 		read, session, last := l.prompt()
+		read.Remembers = a.remembers(session)
 		a.tell(read)
 		a.sendStartup()
+		a.begins(session, last)
 		a.mu.Lock()
 		a.working = string(l.ID)
 		if strings.HasPrefix(last, "waking ") {
@@ -888,6 +916,10 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 	case "refuse":
 		a.say(session, "i will not")
 		ended("refusal")
+	case "lose":
+		writeSession(acpSessionPath(a.name, session), nil)
+		a.say(session, "lost")
+		ended("end_turn")
 	case "forget":
 		forget(session)
 		a.say(session, "forgotten")

@@ -94,10 +94,10 @@ pub fn open_code() -> Download {
 
 pub fn codex_acp() -> Download {
     of_npm(
-        "2.13.0",
+        "2.17.0",
         &[
-            "@agentclientprotocol/codex-acp@2.13.0",
-            "@openai/codex@0.172.0",
+            "@agentclientprotocol/codex-acp@2.17.0",
+            "@openai/codex@0.179.0",
         ],
     )
 }

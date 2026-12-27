@@ -81,6 +81,8 @@ pub struct GoesBack {
     pub harness: String,
     /// It keeps the turns that leave, so that the chat can bring them back.
     pub keeps_turns: bool,
+    /// It can also go back to the chat's first message, which has no mark.
+    pub to_first: bool,
 }
 
 /// What a client calls the line of turns that a timeline shows. Going back starts another one, so that no client joins

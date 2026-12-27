@@ -434,6 +434,7 @@ fn shown(update: &Decoded) -> Vec<Value> {
         Decoded::CurrentMode(update) => vec![json!(update)],
         Decoded::AvailableCommands(update) => vec![json!(update)],
         Decoded::Compaction(update) => vec![json!(update)],
+        Decoded::Cursor(update) => vec![json!(update)],
     }
 }
 

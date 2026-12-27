@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use attn_adapters::chatdef::{self, Definition, GoesBack};
+use attn_adapters::chatdef::{self, Definition};
 use attn_foundation::setting::{
     self, CHAT_AGENTS_ENABLED, CHAT_GO_BACK_ENABLED, CODEX_CHAT_BACKGROUND_COMPACTION_ENABLED,
     Setting, YOUR_NAME,
@@ -186,10 +186,12 @@ impl Harness {
 
     /// How a chat goes back while that harness runs it.
     fn goes_back(&self, id: &str) -> Option<timeline::GoesBack> {
-        let how = chatdef::of(id)?.goes_back?;
+        let def = chatdef::of(id)?;
+        let how = def.way_back()?;
         self.0.go_back_on.lock().then(|| timeline::GoesBack {
             harness: id.into(),
-            keeps_turns: how == GoesBack::KeepsTurns,
+            keeps_turns: how.keeps_turns(),
+            to_first: def.goes_back.is_some(),
         })
     }
 
@@ -461,7 +463,9 @@ impl Harness {
         go_back: i64,
     ) -> Result<(), Error> {
         let chat = self.held_chat(session).await?;
-        self.require_go_back()?;
+        if self.def().goes_back.is_none() {
+            return Err(self.cannot_go_back());
+        }
         let asked = chatlog::GoBack {
             to: go_back,
             swap: true,
@@ -477,12 +481,9 @@ impl Harness {
         chat.keep_go_back(ctx, input).await
     }
 
-    fn require_go_back(&self) -> Result<(), Error> {
-        if self.def().goes_back.is_some() {
-            return Ok(());
-        }
+    fn cannot_go_back(&self) -> Error {
         let name = &self.def().harness.display_name;
-        Err(format!("a {name} chat cannot go back").into())
+        format!("a {name} chat cannot go back").into()
     }
 
     pub async fn approve(
@@ -665,8 +666,9 @@ impl ChatConversation {
 
     async fn go_back(&self, ctx: &CancelCtx, to: BackTo, input: Input) -> Result<Custody, Error> {
         let chat = self.h.held_chat(&self.session).await?;
-        if let Err(err) = self.h.require_go_back() {
-            return Ok(rejected(&err));
+        let is_marked = matches!(chat.log.mark_before(to.entry).await, Ok(Some(_)));
+        if self.h.def().goes_back.is_none() && !is_marked {
+            return Ok(rejected(&self.h.cannot_go_back()));
         }
         chat.clear_start_refusal();
         let asked = chatlog::GoBack {

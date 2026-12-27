@@ -16,6 +16,7 @@ pub const METHOD_SESSION_LOAD: &str = "session/load";
 pub const METHOD_SESSION_RESUME: &str = "session/resume";
 pub const METHOD_SESSION_PROMPT: &str = "session/prompt";
 pub const METHOD_SESSION_CANCEL: &str = "session/cancel";
+pub const METHOD_SESSION_REWIND: &str = "session/rewind";
 pub const METHOD_SESSION_STEERING: &str = "_session/steering";
 pub const METHOD_SET_CONFIG_OPTION: &str = "session/set_config_option";
 pub const METHOD_SESSION_UPDATE: &str = "session/update";
@@ -61,6 +62,7 @@ pub const UPDATE_CONFIG_OPTION: &str = "config_option_update";
 pub const UPDATE_SESSION_INFO: &str = "session_info_update";
 pub const UPDATE_USAGE: &str = "usage_update";
 pub const UPDATE_COMPACTION: &str = "compaction_update";
+pub const UPDATE_CURSOR: &str = "cursor_update";
 
 pub const TOOL_READ: &str = "read";
 pub const TOOL_EDIT: &str = "edit";
@@ -104,6 +106,8 @@ record! {
 
     ClientSessionCapabilities {
         compaction: Option<Empty> = "compaction" skip_serializing_if,
+        cursors: Option<Empty> = "cursors" skip_serializing_if,
+        rewind: Option<Empty> = "rewind" skip_serializing_if,
     }
 
     AuthCapabilities {
@@ -313,6 +317,11 @@ record! {
         session_id: String = "sessionId",
     }
 
+    RewindParams {
+        session_id: String = "sessionId",
+        cursor_id: String = "cursorId",
+    }
+
     ContentBlock {
         kind: String = "type",
         text: String = "text" skip_serializing_if,
@@ -384,6 +393,16 @@ record! {
         compaction_id: String = "compactionId",
         status: String = "status",
         error: String = "error" skip_serializing_if,
+    }
+
+    /// A place in the session, and what can be done there.
+    CursorUpdate {
+        cursor_id: String = "cursorId",
+        capabilities: Option<CursorCapabilities> = "capabilities" skip_serializing_if,
+    }
+
+    CursorCapabilities {
+        rewind: Option<Empty> = "rewind" skip_serializing_if,
     }
 
     SessionInfoUpdate {
@@ -564,6 +583,7 @@ pub enum Decoded {
     CurrentMode(CurrentModeUpdate),
     AvailableCommands(AvailableCommandsUpdate),
     Compaction(CompactionUpdate),
+    Cursor(CursorUpdate),
 }
 
 impl SessionUpdate {
@@ -584,6 +604,7 @@ impl SessionUpdate {
             UPDATE_CURRENT_MODE => raw.read_object().map(Decoded::CurrentMode),
             UPDATE_AVAILABLE_COMMANDS => raw.read_object().map(Decoded::AvailableCommands),
             UPDATE_COMPACTION => raw.read_object().map(Decoded::Compaction),
+            UPDATE_CURSOR => raw.read_object().map(Decoded::Cursor),
             _ => return Ok(None),
         };
         decoded

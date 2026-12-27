@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use super::entry::SENT_ALONE;
 use super::{
     Applied, Chat, Data, Head, Input, InputState, Kind, Log, Mark, Notice, NoticeEvent, Result,
-    WentBack, Withdrawn, Writer, applied_in_session, conflict, inputs_where, last_seq, of_chat,
-    optional_text, read_head, stored_args, text, text_or_empty,
+    WentBack, Withdrawn, Writer, applied_in_session, conflict, from_text, inputs_where, last_seq,
+    of_chat, optional_text, read_head, stored_args, text, text_or_empty,
 };
 use crate::harness;
 
@@ -38,7 +38,10 @@ pub struct GoBack {
     pub swap: bool,
     /// What the person's client calls the input.
     pub request_id: String,
-    /// Where the harness keeps the turns that leave, stored before it cuts its session.
+    /// Stored before the harness cuts its session, which may have been cut from then on.
+    #[serde(skip_serializing_if = "is_default")]
+    pub begun: bool,
+    /// Where the harness keeps the turns that leave.
     #[serde(skip_serializing_if = "is_default")]
     pub kept: Option<SessionRef>,
 }
@@ -49,6 +52,8 @@ pub struct Place {
     /// The entry's id, or empty for the newest.
     pub entry: String,
     pub at: String,
+    /// The instructions went with the prompt after the place, so the session does not have them there.
+    pub before_instructions: bool,
 }
 
 /// Where the chat's session was when an entry ended.
@@ -251,7 +256,9 @@ impl Writer<'_> {
         if head.agent_session.is_empty() {
             return Ok(false);
         }
-        let applied = text_or_empty(&applied_in_session(head))?;
+        let mut applied = applied_in_session(head);
+        applied.instructed &= !place.before_instructions;
+        let applied = text_or_empty(&applied)?;
         let marked = self.execute(
             "INSERT INTO session_mark (chat, entry, harness, session, at, applied)
             SELECT chat, seq, ?3, ?4, ?5, ?6 FROM entry WHERE chat = ?1 AND aside = 0 AND (id = ?2 OR ?2 = '') ORDER BY seq DESC LIMIT 1
@@ -316,6 +323,17 @@ impl Chat {
             Point::First => Ok(None),
             Point::Unmarked => Err(UNMARKED.into()),
             Point::Marked(_) => Ok(Some(mark_before(tx, chat, point)?)),
+        })
+        .await
+    }
+
+    /// Where the harness kept the turns that a go-back set aside, when they do not simply go on in its session.
+    pub async fn kept_turns(&self, go_back: i64, harness: &str) -> Result<Option<SessionRef>> {
+        let harness = harness.to_string();
+        self.read(move |tx, chat| {
+            let held = held_before(tx, chat, go_back, &harness)?;
+            let held = held.ok_or(NOT_KEPT)?;
+            from_text(&held.open_from, "where a harness kept the turns of a chat")
         })
         .await
     }
@@ -416,8 +434,11 @@ impl Turn<'_> {
         )?;
         let next = match asked.swap {
             true => None,
-            false => Some(self.next_after(open)?),
+            false => Some(self.next_after(open.clone())?),
         };
+        if !asked.swap && !self.keeps(asked) {
+            self.spend_mark()?;
+        }
         let returns = self.exchange_sessions(asked)?;
         self.exchange_entries()?;
         let shown = Notice {
@@ -442,7 +463,7 @@ impl Turn<'_> {
         self.show(input, asked, shown)?;
         let next = match (next, returns) {
             (Some(next), _) => next,
-            (None, Some(held)) => self.next_of(held)?,
+            (None, Some(held)) => self.next_of(held, open)?,
             (None, None) => return Err(NOT_KEPT.into()),
         };
         self.open(&next)?;
@@ -453,9 +474,19 @@ impl Turn<'_> {
         })
     }
 
-    /// A chat whose session has no id yet has lost nothing, so its side can always return.
+    /// A chat that has had no session yet has lost nothing, so its side can always return.
     fn keeps(&self, asked: &GoBack) -> bool {
-        asked.kept.is_some() || self.head.agent_session.is_empty()
+        let head = &self.head;
+        asked.kept.is_some() || (head.agent_session.is_empty() && head.open_from.is_none())
+    }
+
+    /// A session that was cut at a mark for good does not know the mark any more. The next prompt can give the place another.
+    fn spend_mark(&self) -> Result<()> {
+        self.tx.execute(
+            "DELETE FROM session_mark WHERE chat = ?1 AND entry = (SELECT MAX(entry) FROM session_mark JOIN entry ON entry.chat = session_mark.chat AND entry.seq = session_mark.entry AND entry.aside = 0 WHERE session_mark.chat = ?1 AND session_mark.entry < ?2)",
+            params![self.chat, self.go_back],
+        )?;
+        Ok(())
     }
 
     /// Takes back what the person has waiting from before the go-back. What attn has waiting stays.
@@ -491,15 +522,19 @@ impl Turn<'_> {
     }
 
     /// What comes back to the harness that held the chat goes on where it was. It is told only what the chat has said since.
-    fn next_of(&self, held: AsideSession) -> Result<Next> {
+    fn next_of(&self, held: AsideSession, open: Option<SessionRef>) -> Result<Next> {
         let missed: bool = self.tx.query_row(
             "SELECT EXISTS (SELECT 1 FROM entry WHERE chat = ? AND aside = 0 AND seq > ? AND kind IN ('user', 'attn', 'assistant', 'call'))",
             params![self.chat, held.seen],
             |row| row.get(0),
         )?;
+        let (session, open_from) = match open {
+            Some(open) => (String::new(), optional_text(Some(&open))?),
+            None => (held.session, held.open_from),
+        };
         Ok(Next {
-            session: held.session,
-            open_from: held.open_from,
+            session,
+            open_from,
             config: held.config,
             applied: held.applied,
             owed: missed.then_some(held.seen),
@@ -540,7 +575,8 @@ impl Turn<'_> {
         }
         if self.keeps(asked) {
             let head = &self.head;
-            let kept = asked.kept.clone().unwrap_or_default();
+            let kept = asked.kept.as_ref();
+            let elsewhere = kept.filter(|kept| !kept.at.is_empty());
             let seen = match head.owed {
                 Some(owed) => owed,
                 None => last_seq(tx, chat)?,
@@ -551,11 +587,11 @@ impl Turn<'_> {
                     chat,
                     go_back,
                     head.harness,
-                    kept.session,
+                    head.agent_session,
                     head.agent_config,
                     seen,
                     text_or_empty(&applied_in_session(head))?,
-                    optional_text(head.open_from.as_ref())?,
+                    optional_text(elsewhere.or(head.open_from.as_ref()))?,
                 ],
             )?;
         }

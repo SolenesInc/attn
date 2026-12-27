@@ -199,8 +199,8 @@ func TestACodexChatAttnDownloadsComesFromNPMAtItsVersionWithNoInstallScripts(t *
 	agent := string(fakeagent.Codex)
 
 	openai := testworld.ChatProvider(app, "", agent)
-	if openai.ID != "openai" || openai.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(openai.CanInstall) || protocol.Deref(openai.Version) != "2.13.0" {
-		t.Fatalf("a Codex chat with no codex-acp lists as %+v; want not_installed, which attn can download at 2.13.0", openai)
+	if openai.ID != "openai" || openai.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(openai.CanInstall) || protocol.Deref(openai.Version) != "2.17.0" {
+		t.Fatalf("a Codex chat with no codex-acp lists as %+v; want not_installed, which attn can download at 2.17.0", openai)
 	}
 	ended := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, false))
 	if !ended.Success || ended.Install.Phase != protocol.ChatInstallPhaseSucceeded || ended.Provider.Status == protocol.ChatProviderStatusNotInstalled {
@@ -210,7 +210,7 @@ func TestACodexChatAttnDownloadsComesFromNPMAtItsVersionWithNoInstallScripts(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"--ignore-scripts", "@agentclientprotocol/codex-acp@2.13.0"} {
+	for _, want := range []string{"--ignore-scripts", "@agentclientprotocol/codex-acp@2.17.0"} {
 		if !slices.Contains(strings.Split(string(args), "\n"), want) {
 			t.Fatalf("npm ran with %q, want %s among its arguments", args, want)
 		}

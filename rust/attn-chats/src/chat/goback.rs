@@ -42,12 +42,12 @@ impl Chat {
         asked: &GoBack,
         head: &Head,
     ) -> Result<(), Error> {
-        if asked.kept.is_none() && !head.agent_session.is_empty() {
-            self.keep(ctx, input, &head.agent_session).await?;
+        if !asked.begun {
+            self.begin(ctx, input, head).await?;
         }
         let open = match asked.swap {
-            true => None,
-            false => self.cut_before(ctx, asked.to).await?,
+            true => self.restore(ctx, asked).await?,
+            false => self.cut_before(ctx, asked).await?,
         };
         pausepoint::at(points::CHAT_GOING_BACK).await;
         crashpoint::at(points::CHAT_GOING_BACK).await;
@@ -66,14 +66,19 @@ impl Chat {
     }
 
     /// Stored before the cut, so that a daemon that dies between the two does not keep a session that was cut already.
-    async fn keep(
+    async fn begin(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         input: &Input,
-        session: &str,
+        head: &Head,
     ) -> Result<(), Error> {
-        let Some(kept) = self.mapper().keep(ctx, session).await? else {
-            return Ok(());
+        let session = match &head.open_from {
+            Some(from) if head.agent_session.is_empty() => &from.session,
+            _ => &head.agent_session,
+        };
+        let kept = match session.is_empty() {
+            true => None,
+            false => self.mapper().keep(ctx, session).await?,
         };
         let batch = Batch {
             inputs: vec![InputChange::Keep {
@@ -89,14 +94,26 @@ impl Chat {
     async fn cut_before(
         self: &Arc<Self>,
         ctx: &CancelCtx,
-        point: i64,
+        asked: &GoBack,
     ) -> Result<Option<SessionRef>, Error> {
-        let Some(mark) = self.log.mark_before(point).await? else {
+        let Some(mark) = self.log.mark_before(asked.to).await? else {
             return Ok(None);
         };
-        let place = &mark.place;
-        let cut = self.mapper().cut(ctx, &place.session, &place.at).await?;
-        Ok(Some(cut))
+        let (place, mut mapper) = (&mark.place, self.mapper());
+        let cut = mapper.cut(ctx, &place.session, &place.at, asked.begun);
+        Ok(Some(cut.await?))
+    }
+
+    async fn restore(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        asked: &GoBack,
+    ) -> Result<Option<SessionRef>, Error> {
+        let Some(kept) = self.log.kept_turns(asked.to, self.h.id()).await? else {
+            return Ok(None);
+        };
+        let restored = self.mapper().restore(ctx, kept, asked.begun).await?;
+        Ok(Some(restored))
     }
 
     async fn stay(&self, input: &Input, asked: &GoBack, why: &Error) -> Result<(), Error> {

@@ -370,6 +370,6 @@ var openCode = Download{Version: "2.4.5", Archives: map[string]Archive{
 	"linux-arm64":  {URL: "https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-arm64.tar.gz", Digest: "sha256:d9728b00903624972871c9c19d5c66a1851f8499d532c93666acf5a465454a5e"},
 }}
 
-var codexACP = Download{Version: "2.13.0", NPM: []string{"@agentclientprotocol/codex-acp@2.13.0", "@openai/codex@0.172.0"}}
+var codexACP = Download{Version: "2.17.0", NPM: []string{"@agentclientprotocol/codex-acp@2.17.0", "@openai/codex@0.179.0"}}
 
 var piACP = Download{Version: "0.0.36", NPM: []string{"pi-acp@0.0.36", "@earendil-works/pi-coding-agent@1.3.0"}}

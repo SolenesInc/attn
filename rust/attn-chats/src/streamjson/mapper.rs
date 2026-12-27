@@ -393,6 +393,7 @@ impl chat::Mapper for Mapper {
         _: &'a CancelCtx,
         session: &'a str,
         at: &'a str,
+        _: bool,
     ) -> BoxFuture<'a, Result<SessionRef, Error>> {
         let cut = SessionRef {
             session: session.into(),

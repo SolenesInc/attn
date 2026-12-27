@@ -74,11 +74,24 @@ pub mod permission_mode {
 }
 use permission_mode::{ACCEPT_EDITS, AUTO, YOLO};
 
-/// What a harness does with the turns that leave when its chat goes back.
+/// How a harness takes its chat back to an earlier message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GoesBack {
-    /// Keeps them, so that the chat can bring them back.
-    KeepsTurns,
+    /// It opens a copy of the session that ends there.
+    InCopy,
+    /// Its server makes that copy.
+    InServerCopy,
+    /// attn shortens the session's file, and keeps a copy of the whole one.
+    InFile,
+    /// The agent cuts its only session at a cursor that it gave, for good.
+    AtCursor,
+}
+
+impl GoesBack {
+    /// Whether the turns that leave stay with the harness, so that the chat can bring them back.
+    pub fn keeps_turns(self) -> bool {
+        self != GoesBack::AtCursor
+    }
 }
 
 #[derive(Clone)]
@@ -104,7 +117,7 @@ pub struct Definition {
     pub server_tool: fn(&ToolCall) -> Option<ServerTool>,
     pub skill_prefix: &'static str,
     pub marks_background: bool,
-    /// Whether its chats can go back to an earlier message, and how.
+    /// Whether its chats can go back to any earlier message, and how. Without it, see [Definition::way_back].
     pub goes_back: Option<GoesBack>,
     pub steers_by_prompt: bool,
     pub stop_drops_steers: bool,
@@ -208,7 +221,7 @@ fn claude_code() -> Definition {
         approved_prefix: "mcp__attn__",
         map_at_launch: true,
         marks_background: true,
-        goes_back: Some(GoesBack::KeepsTurns),
+        goes_back: Some(GoesBack::InCopy),
         efforts: EffortSource::InDiscovery,
         modes: BTreeMap::from([
             (ACCEPT_EDITS, PERMISSION_MODE_ACCEPT_EDITS),
@@ -290,6 +303,7 @@ fn codex_chat() -> Definition {
         download: Some(downloads::codex_acp()),
         attn_server_in_env: true,
         map_at_launch: true,
+        goes_back: Some(GoesBack::AtCursor),
         server_tool: codex_server_tool,
         efforts: EffortSource::BySwitching,
         login: beside_codex(&["login", "--device-auth"]),
@@ -468,6 +482,7 @@ fn open_code() -> Definition {
         logout: auth("logout"),
         sign_in_unconfirmed: true,
         attn_server_in_env: true,
+        goes_back: Some(GoesBack::InServerCopy),
         server_tool: open_code_server_tool,
         env: Some(open_code_env),
         modes: BTreeMap::from([(ACCEPT_EDITS, "accept-edits"), (YOLO, "build")]),
@@ -494,6 +509,7 @@ fn pi() -> Definition {
         attn_server_in_env: true,
         map_at_launch: true,
         pi_command: "pi",
+        goes_back: Some(GoesBack::InFile),
         skill_prefix: "skill:",
         efforts: EffortSource::BySwitching,
         startup_meta: vec!["piAcp", "startupInfo"],
@@ -542,6 +558,12 @@ pub fn of(id: &str) -> Option<&'static Definition> {
 }
 
 impl Definition {
+    /// How its chats go back to a message that a session was marked before. Every agent that speaks ACP can give cursors.
+    pub fn way_back(&self) -> Option<GoesBack> {
+        let speaks_acp = self.protocol == Protocol::Acp;
+        self.goes_back.or(speaks_acp.then_some(GoesBack::AtCursor))
+    }
+
     pub fn id(&self) -> &ID {
         &self.harness.id
     }

@@ -196,10 +196,10 @@
   },
   "codex": {
    "download": {
-    "version": "2.13.0",
+    "version": "2.17.0",
     "npm": [
-     "@agentclientprotocol/codex-acp@2.13.0",
-     "@openai/codex@0.172.0"
+     "@agentclientprotocol/codex-acp@2.17.0",
+     "@openai/codex@0.179.0"
     ]
    },
    "efforts": 1,

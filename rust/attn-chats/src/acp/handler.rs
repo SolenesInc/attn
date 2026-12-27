@@ -4,7 +4,8 @@ use std::sync::Arc;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     self, Add, Applied, Change, CompactTrigger, Data, End, Entry, Input, InputChange, InputState,
-    Kind as EntryKind, Move, NoticeEvent, Outcome, REASON_SIGNED_OUT, SlashCommand, Wait,
+    Kind as EntryKind, Move, NoticeEvent, Outcome, REASON_SIGNED_OUT, SessionRef, SlashCommand,
+    Wait,
 };
 use attn_harness::harness::BotTold;
 use attn_network::acp::{
@@ -47,7 +48,7 @@ const SETUP_METHODS: [&str; 4] = [
 ];
 
 const METHOD_NOT_FOUND: i64 = -32601;
-const INVALID_PARAMS: i64 = -32602;
+pub(super) const INVALID_PARAMS: i64 = -32602;
 
 pub(super) struct Handler {
     pub(super) chat: Arc<Chat>,
@@ -69,6 +70,8 @@ pub(super) struct Handler {
     /// The session that the agent made and that attn then opens again.
     created: String,
     pub(super) seen: Seen,
+    /// The message of the agent that the run had last.
+    pub(super) run_message: String,
 }
 
 /// What the entries say of the size of the agent's context.
@@ -201,10 +204,11 @@ impl Handler {
             startup: String::new(),
             created: String::new(),
             seen: Seen::default(),
+            run_message: String::new(),
         }
     }
 
-    fn agents(&self) -> Agents<'_> {
+    pub(super) fn agents(&self) -> Agents<'_> {
         Agents {
             chats: self.chat.harness(),
             program: &self.program,
@@ -308,6 +312,7 @@ impl Handler {
         for line in lines {
             fx.take(line).await?;
         }
+        fx.mark_end().await;
         if fx.exited {
             fx.waits.clear();
             approval::drop_all(&mut fx).await;
@@ -360,7 +365,7 @@ impl Handler {
             .await
     }
 
-    async fn cwd(&self) -> String {
+    pub(super) async fn cwd(&self) -> String {
         let session = self.chat.host().sessions().get(self.chat.id()).await;
         session.map(|session| session.directory).unwrap_or_default()
     }
@@ -489,6 +494,33 @@ impl chat::Mapper for Handler {
     fn resolve_model(&self, _: &str, id: &str) -> String {
         id.into()
     }
+
+    fn keep<'a>(
+        &'a mut self,
+        _: &'a CancelCtx,
+        session: &'a str,
+    ) -> BoxFuture<'a, Result<Option<SessionRef>, Error>> {
+        Box::pin(self.keep_turns(session))
+    }
+
+    fn cut<'a>(
+        &'a mut self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        at: &'a str,
+        again: bool,
+    ) -> BoxFuture<'a, Result<SessionRef, Error>> {
+        Box::pin(self.cut_turns(ctx, session, at, again))
+    }
+
+    fn restore<'a>(
+        &'a mut self,
+        _: &'a CancelCtx,
+        kept: SessionRef,
+        again: bool,
+    ) -> BoxFuture<'a, Result<SessionRef, Error>> {
+        Box::pin(self.restore_turns(kept, again))
+    }
 }
 
 /// A line of the agent, and the call of attn's that it answers.
@@ -505,9 +537,11 @@ pub(super) struct Fx<'a> {
     stored: Vec<Input>,
     /// The calls that the agent has not answered, by their numbers.
     waits: BTreeMap<i64, Wait>,
-    session: String,
+    pub(super) session: String,
     config: Config,
     exited: bool,
+    /// The end of the run that ended last in this step.
+    pub(super) ended: String,
     notes: usize,
     pub(super) failed: Option<Error>,
 }
@@ -541,6 +575,7 @@ impl<'a> Fx<'a> {
             session: st.head.agent_session.clone(),
             config: Config::of(&st.head.agent_config),
             exited: false,
+            ended: String::new(),
             notes: 0,
             failed: None,
             h,
@@ -768,9 +803,15 @@ impl<'a> Fx<'a> {
         message: &Message,
         wait: Wait,
     ) -> Result<(), Error> {
+        if let Some(from) = self.opens_from() {
+            self.session = from;
+        }
         let Some(refused) = &message.error else {
             return match message.decode_result::<LoadSessionResult>() {
                 Ok(loaded) => {
+                    if self.st.head.agent_session.is_empty() {
+                        self.st.set_agent_session(&self.session);
+                    }
                     self.started(loaded.config_options, &wait.input, false)
                         .await
                 }
@@ -851,7 +892,20 @@ impl<'a> Fx<'a> {
         }
     }
 
+    /// The session that the chat goes on in, while the agent has not opened it yet.
+    fn opens_from(&self) -> Option<String> {
+        let from = self.st.head.open_from.as_ref();
+        from.filter(|_| self.session.is_empty())
+            .map(|from| from.session.clone())
+    }
+
     async fn open_session(&mut self) -> Result<(), Error> {
+        if let Some(from) = self.opens_from() {
+            self.session = from;
+            if self.h.caps.load_session {
+                return self.load_session(METHOD_SESSION_LOAD).await;
+            }
+        }
         if self.session.is_empty() {
             return self.new_session().await;
         }
@@ -961,6 +1015,7 @@ impl<'a> Fx<'a> {
                 ..chatlog::Notice::default()
             }),
         }));
+        self.st.forget_agent_session();
         self.new_session().await
     }
 
@@ -1101,6 +1156,7 @@ impl<'a> Fx<'a> {
             Decoded::Chunk(chunk) => {
                 let kind = &told.update.kind;
                 let is_notice = self.h.is_startup_notice(kind, &chunk);
+                self.said_in(&told.session_id, &chunk);
                 if !is_notice && self.h.turn.open && self.h.turn.compact.is_empty() {
                     self.chunk(kind, &chunk, got);
                 }
@@ -1121,6 +1177,7 @@ impl<'a> Fx<'a> {
             Decoded::Compaction(update) => self.compaction_update(&update, got),
             Decoded::AvailableCommands(update) => self.available_commands(&update, got.at),
             Decoded::Usage(usage) => self.used(got, usage),
+            Decoded::Cursor(cursor) => return self.mark_cursor(cursor).await,
             _ => {}
         }
         Ok(())
@@ -1263,6 +1320,7 @@ impl<'a> Fx<'a> {
         let id = end_id(&self.h.agent, got);
         let harness = self.h.chat.harness().id();
         let turn = &mut self.h.turn;
+        self.ended.clone_from(&id);
         let ended = turn.finish(self.st, id, end, got.at, harness, quiet);
         self.h.tail.set_newest(ended);
         (self.h.steer_refused, self.h.run_spoke) = (false, false);

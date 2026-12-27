@@ -20,11 +20,13 @@ use attn_protocol::HarnessModel;
 use attn_rt::golang::text::os_error;
 use attn_rt::{CancelCtx, gojson, process};
 use serde::Serialize;
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{ChildStdin, ChildStdout};
 
 use super::Harness;
 use super::accounts::optional;
 use super::compaction::{client_capabilities, initialize};
+use super::install::Agents;
 use crate::chat::doing;
 
 /// What an agent offers to choose, as it said last.
@@ -101,9 +103,6 @@ const PROBE_DIR: &str = "attn-acp-probe-";
 const MAX_LINE: usize = 16 << 20;
 const UNEXPECTED_EOF: &str = "unexpected EOF";
 
-const INITIALIZE_ID: i64 = 1;
-const SESSION_ID: i64 = 2;
-
 impl Harness {
     pub(super) async fn offered_models(&self, ctx: &CancelCtx) -> Result<Models, Error> {
         let name = &self.chats.def().harness.display_name;
@@ -135,8 +134,31 @@ impl Harness {
         executable: &str,
         dir: &str,
     ) -> Result<Probed, Error> {
-        let env = self.agents().env(executable, Agent::default(), None).await;
-        let unstarted = |why: &dyn Display| Error::from(format!("start {executable}: {why}"));
+        let source = self.chats.def().efforts;
+        let probe = |agent| probe_session(agent, dir, source);
+        let agents = self.agents();
+        agents
+            .run_for(ctx, executable, dir, PROBE_TRIPWIRE, probe)
+            .await
+    }
+}
+
+impl Agents<'_> {
+    /// Runs the agent in no chat, only for what `ask` asks of it.
+    pub(super) async fn run_for<T, F>(
+        &self,
+        ctx: &CancelCtx,
+        executable: &str,
+        dir: &str,
+        tripwire: Duration,
+        ask: impl FnOnce(Asking) -> F + Send,
+    ) -> Result<T, Error>
+    where
+        F: Future<Output = Result<T, Error>> + Send,
+    {
+        let env = self.env(executable, Agent::default(), None).await;
+        let unstarted =
+            |why: &(dyn Display + Sync)| Error::from(format!("start {executable}: {why}"));
         if let Some(ended) = ctx.err() {
             return Err(doing(format!("start {executable}"), ended));
         }
@@ -161,34 +183,42 @@ impl Harness {
             return Err(unstarted(&"the program started without its pipes"));
         };
         let clock = self.chats.host().clock();
-        let mut tripwire = clock.new_timer(PROBE_TIMER, PROBE_TRIPWIRE);
-        let probed = tokio::select! {
+        let mut tripwire = clock.new_timer(PROBE_TIMER, tripwire);
+        let agent = Asking {
+            calls: stdin,
+            lines: BufReader::new(stdout),
+            asked: 0,
+            sign_in: SignIn::Unknown,
+        };
+        let answered = tokio::select! {
             biased;
             ended = ctx.done() => Err(ended.into()),
-            probed = probe_session(stdin, stdout, dir, def.efforts) => probed,
+            answered = ask(agent) => answered,
             _ = tripwire.fired() => Err(UNEXPECTED_EOF.into()),
         };
         tripwire.stop();
         let _ = child.start_kill();
         let _ = child.wait().await;
-        probed
+        answered
     }
 }
 
-/// The agent's side of a probe, and what it said without being asked.
-struct Asking<R, W> {
-    calls: W,
-    lines: BufReader<R>,
+/// An agent that runs for attn's own calls, and what it said without being asked.
+pub(super) struct Asking {
+    calls: ChildStdin,
+    lines: BufReader<ChildStdout>,
+    asked: i64,
     sign_in: SignIn,
 }
 
-impl<R: AsyncRead + Unpin, W: AsyncWrite + Unpin> Asking<R, W> {
-    async fn call(
+impl Asking {
+    pub(super) async fn call(
         &mut self,
-        id: i64,
         method: &str,
-        params: &impl Serialize,
+        params: &(impl Serialize + Sync),
     ) -> Result<Message, Error> {
+        self.asked += 1;
+        let id = self.asked;
         let line = acp::request(id, method, params)? + "\n";
         let sent = async {
             self.calls.write_all(line.as_bytes()).await?;
@@ -234,18 +264,16 @@ impl<R: AsyncRead + Unpin, W: AsyncWrite + Unpin> Asking<R, W> {
         };
         let starting = (config.current(CATEGORY_MODEL), config.levels());
         let mut efforts = BTreeMap::from([starting]);
-        let mut id = SESSION_ID;
         for model in &models.options {
             if efforts.contains_key(&model.value) {
                 continue;
             }
-            id += 1;
             let params = SetConfigOptionParams {
                 session_id: session.into(),
                 config_id: models.id.clone(),
                 value: model.value.clone(),
             };
-            let answer = self.call(id, METHOD_SET_CONFIG_OPTION, &params).await?;
+            let answer = self.call(METHOD_SET_CONFIG_OPTION, &params).await?;
             if let Ok(switched) = answer.decode_result::<SetConfigOptionResult>() {
                 let levels = Config(switched.config_options).levels();
                 efforts.insert(model.value.clone(), levels);
@@ -256,20 +284,14 @@ impl<R: AsyncRead + Unpin, W: AsyncWrite + Unpin> Asking<R, W> {
 }
 
 async fn probe_session(
-    stdin: impl AsyncWrite + Unpin,
-    stdout: impl AsyncRead + Unpin,
+    mut agent: Asking,
     dir: &str,
     source: EffortSource,
 ) -> Result<Probed, Error> {
-    let mut agent = Asking {
-        calls: stdin,
-        lines: BufReader::new(stdout),
-        sign_in: SignIn::Unknown,
-    };
     let mut capabilities = client_capabilities();
     capabilities.auth = Some(AuthCapabilities { terminal: true });
     let answer = agent
-        .call(INITIALIZE_ID, METHOD_INITIALIZE, &initialize(capabilities))
+        .call(METHOD_INITIALIZE, &initialize(capabilities))
         .await?;
     let said: InitializeResult = answer.decode_result()?;
     let logins = said.auth_methods.into_iter();
@@ -284,7 +306,7 @@ async fn probe_session(
         cwd: dir.into(),
         ..NewSessionParams::default()
     };
-    let answer = agent.call(SESSION_ID, METHOD_SESSION_NEW, &params).await?;
+    let answer = agent.call(METHOD_SESSION_NEW, &params).await?;
     let session: NewSessionResult = match answer.decode_result() {
         Err(NoResult::Refused(refused)) if refused.code == CODE_AUTH_REQUIRED => {
             probed.sign_in = SignIn::Out;
