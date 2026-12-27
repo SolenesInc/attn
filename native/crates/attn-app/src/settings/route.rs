@@ -1626,6 +1626,29 @@ pub(crate) fn field_chip(state: &State, t: &Tokens, target: Target, label: &str)
         .children(recommended)
 }
 
+/// Width of a model picker trigger inside a setting row: fits a harness, model and effort
+/// (such as "Claude › Haiku 5.5 · high") on one line, capped at 100% when the row wraps.
+const ROW_CHIP_W: f32 = 260.0;
+
+pub(crate) fn row_chip(state: &State, t: &Tokens, target: Target, label: &str) -> El {
+    let Some((chip, recommended)) = trigger(state, t, target, label, true) else {
+        return row();
+    };
+    let chip = El::from(chip)
+        .w(ROW_CHIP_W)
+        .max_w_frac(1.0)
+        .min_w(0.0)
+        .shrink();
+    match recommended {
+        Some(recommended) => Stack::tight()
+            .items_end()
+            .max_w_frac(1.0)
+            .child(chip)
+            .child(recommended),
+        None => chip,
+    }
+}
+
 pub(crate) struct ChipWords {
     mark: Option<rune::IconSource>,
     said: ChipSaid,

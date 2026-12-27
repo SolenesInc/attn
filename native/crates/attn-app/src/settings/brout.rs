@@ -5,23 +5,22 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{BroutApplyMessage, BroutResultMessage, BroutTestMessage};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Actions, Block, Facts, Field, List, Notice, Prose, Section};
+use attn_ui::blocks::{Block, Notice, SettingGroup, SettingItem};
 use attn_ui::system::{
-    Button, FieldState, IconSize, ListRow, Look, Reveal, Size, TextInput, Type, icon_button,
-    line_box, words,
+    Button, FieldState, IconSize, Look, Size, TextInput, Tone, Type, icon_button, words,
 };
 use rune::{El, FileDialogOptions, TextEdit, Tx};
 
 use self::document::{Document, Part, Place, place};
 use self::editor::Editor;
 use super::autosave::Cause;
+use super::controls;
 use crate::State;
 use crate::requests::Answer;
 
 const ADD_PROVIDER: &str = "settings.brout.add-provider";
 pub(crate) const STATE: &str = "brout.state";
 const SECRETS: &str = "brout.secrets";
-const DEFAULT_LISTEN: &str = "127.0.0.1:7979";
 const ROUTE_ADD: &str = "settings.brout.route-add";
 const REFUSAL: &str = "settings.brout.refusal";
 
@@ -409,23 +408,76 @@ fn import(_: &mut State, tx: &mut Tx) {
     });
 }
 
-fn listen(settings: &BTreeMap<String, String>) -> String {
-    settings
-        .get(STATE)
-        .and_then(|s| s.strip_prefix("serving "))
-        .map(|s| s.split(',').next().unwrap_or(s).to_owned())
-        .unwrap_or_else(|| DEFAULT_LISTEN.to_owned())
+fn machine_state(doc: &Document, raw: &str) -> Option<SettingItem> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Some(rest) = trimmed.strip_prefix("off:") {
+        let reason = rest.trim();
+        if doc.routing.is_empty() && reason.starts_with("no routing entry") {
+            return None;
+        }
+        let (text, tone) = if reason == "brout.listen is off" {
+            (
+                "Local API off (brout.listen is off)".to_owned(),
+                Tone::Neutral,
+            )
+        } else if reason.starts_with("no routing entry") {
+            ("Not serving yet".to_owned(), Tone::Neutral)
+        } else {
+            (format!("Not serving — {reason}"), Tone::Bad)
+        };
+        return Some(
+            SettingItem::fact("settings.brout.state", "This machine", text).tone(Some(tone)),
+        );
+    }
+    Some(SettingItem::code(
+        "settings.brout.state",
+        "This machine",
+        trimmed.to_owned(),
+    ))
 }
 
-fn decides_with(doc: &Document, t: &Tokens) -> Block {
-    let with = match doc.routing.first() {
-        Some(entry) => format!("the decision model {entry}"),
-        None => "each agent's Standard tier model (Settings → Models), until you add a model below"
-            .to_owned(),
-    };
-    Facts::new("settings.brout")
-        .fact("settings.brout.decides", "Decides with", with)
-        .build(t)
+fn status(
+    state: &State,
+    doc: &Document,
+    settings: &BTreeMap<String, String>,
+    t: &Tokens,
+) -> Option<Block> {
+    let mut rows = Vec::new();
+    if doc.routing.is_empty() {
+        rows.push(
+            SettingItem::fact(
+                "settings.brout.decides",
+                "Decides with",
+                "Agent's Standard tier (Settings → Models)",
+            )
+            .tone(Some(Tone::Neutral)),
+        );
+    }
+    let home = crate::machine::Machines::of(&state.facts).home_place();
+    if let Some(kept) = match settings.get(SECRETS).map(String::as_str) {
+        None | Some("") => None,
+        Some("set (keychain)") => Some(format!("In the keychain on {home}")),
+        Some("set (attn database)") => Some(format!("In attn's database on {home}")),
+        Some(_) => Some("Set".to_owned()),
+    } {
+        rows.push(SettingItem::fact("settings.brout.secrets", "Secrets", kept));
+    }
+    if let Some(serving) = settings.get(STATE)
+        && let Some(row) = machine_state(doc, serving)
+    {
+        rows.push(row);
+    }
+    if rows.is_empty() {
+        return None;
+    }
+    Some(
+        SettingGroup::new("settings.brout.facts", "Status")
+            .rows(rows)
+            .build(t),
+    )
 }
 
 fn said(test: &Test) -> (String, bool) {
@@ -458,91 +510,9 @@ fn routing(state: &State, doc: &Document, t: &Tokens) -> Block {
             .filter(|r| r.place == *spot)
             .map(|r| r.why.clone())
     };
-    let list = doc.routing.iter().enumerate().fold(
-        List::new("settings.brout.routes", "Routing"),
-        |list, (i, entry)| {
-            let key = format!("settings.brout.route.{i}");
-            let mut row = ListRow::new(key.clone(), entry.clone())
-                .still()
-                .wrap()
-                .lead(words(format!("{}", i + 1), Type::Small, t.text_tertiary))
-                .title(entry.clone());
-            if let Some(test) = page.tests.get(entry) {
-                let (text, good) = said(test);
-                let ink = match test {
-                    Test::Running => t.text_tertiary,
-                    _ if good => t.success,
-                    _ => t.error,
-                };
-                row = row.subtitle_el(
-                    words(text.clone(), Type::Small, ink)
-                        .role("status")
-                        .label(text)
-                        .wrap(),
-                );
-            }
-            let up = icon_button(
-                format!("{key}.up"),
-                format!("Move {entry} up"),
-                attn_ui::glyph::ARROW_UP,
-                IconSize::Small,
-            )
-            .disabled(busy || i == 0)
-            .on_press(move |state: &mut State, tx: &mut Tx| move_route(state, i, true, tx))
-            .build(t);
-            let down = icon_button(
-                format!("{key}.down"),
-                format!("Move {entry} down"),
-                attn_ui::glyph::ARROW_DOWN,
-                IconSize::Small,
-            )
-            .disabled(busy || i + 1 == n)
-            .on_press(move |state: &mut State, tx: &mut Tx| move_route(state, i, false, tx))
-            .build(t);
-            let remove = Button::new("Remove")
-                .look(Look::Danger)
-                .size(Size::Compact)
-                .disabled(busy)
-                .on_press(move |state: &mut State, tx: &mut Tx| remove_route(state, i, tx))
-                .build(t)
-                .key(format!("{key}.remove"));
-            row = row.controls([up.into(), down.into(), remove.into()], Reveal::Always);
-            let under = refused_at(&Spot::Route(entry.clone()))
-                .map(|why| Notice::error(format!("{key}.error"), why).build(t))
-                .into_iter()
-                .collect();
-            list.row_with(row, under)
-        },
-    );
-    let add_error = refused_at(&Spot::AddRoute);
-    let add = Field::new(ROUTE_ADD, "Add a model")
-        .control(line_box(
-            TextInput::new(&page.route)
-                .key(ROUTE_ADD)
-                .label("Add a model")
-                .placeholder("provider/model")
-                .on_edit(|state: &mut State| &mut page_state(state).route)
-                .on_submit(add_route),
-            if busy {
-                FieldState::Disabled
-            } else {
-                FieldState::failed_if(add_error.is_some())
-            },
-            t,
-        ))
-        .action(
-            Button::new("Add")
-                .disabled(busy)
-                .on_press(add_route)
-                .build(t)
-                .key(format!("{ROUTE_ADD}.button")),
-        )
-        .error(add_error)
-        .build(t);
-    let mut section = Section::new("settings.brout.routing", "Routing")
-        .description("The models attn tries, in this order.");
+    let mut group = SettingGroup::new("settings.brout.routing", "Routing").list("Routing");
     if n > 0 {
-        section = section.control(
+        group = group.control(
             Button::new("Test all")
                 .size(Size::Compact)
                 .disabled(busy)
@@ -550,9 +520,86 @@ fn routing(state: &State, doc: &Document, t: &Tokens) -> Block {
                 .build(t)
                 .key("settings.brout.test-all"),
         );
-        section = section.push(list.build(t));
     }
-    section.push(add).build(t)
+    for (i, entry) in doc.routing.iter().enumerate() {
+        let key = format!("settings.brout.route.{i}");
+        let mut row = SettingItem::item(key.clone(), entry.clone())
+            .lead(words(format!("{}", i + 1), Type::Mono, t.text_tertiary).a11y_hidden());
+        if let Some(test) = page.tests.get(entry) {
+            let (text, good) = said(test);
+            let ink = match test {
+                Test::Running => t.text_tertiary,
+                _ if good => t.success,
+                _ => t.error,
+            };
+            row = row.subtitle_el(
+                words(text.clone(), Type::Small, ink)
+                    .role("status")
+                    .label(text)
+                    .wrap(),
+            );
+        }
+        let up = icon_button(
+            format!("{key}.up"),
+            format!("Move {entry} up"),
+            attn_ui::glyph::ARROW_UP,
+            IconSize::Small,
+        )
+        .disabled(busy || i == 0)
+        .on_press(move |state: &mut State, tx: &mut Tx| move_route(state, i, true, tx))
+        .build(t);
+        let down = icon_button(
+            format!("{key}.down"),
+            format!("Move {entry} down"),
+            attn_ui::glyph::ARROW_DOWN,
+            IconSize::Small,
+        )
+        .disabled(busy || i + 1 == n)
+        .on_press(move |state: &mut State, tx: &mut Tx| move_route(state, i, false, tx))
+        .build(t);
+        let remove = Button::new("Remove")
+            .look(Look::Danger)
+            .size(Size::Compact)
+            .disabled(busy)
+            .on_press(move |state: &mut State, tx: &mut Tx| remove_route(state, i, tx))
+            .build(t)
+            .key(format!("{key}.remove"));
+        row = row.actions([up.into(), down.into(), remove.into()]);
+        if let Some(why) = refused_at(&Spot::Route(entry.clone())) {
+            row = row.under_blocks([Notice::error(format!("{key}.error"), why).build(t)]);
+        }
+        group = group.row(row);
+    }
+    let add_error = refused_at(&Spot::AddRoute);
+    let add_input = TextInput::new(&page.route)
+        .key(ROUTE_ADD)
+        .label("Add model")
+        .placeholder("provider/model")
+        .on_edit(|state: &mut State| &mut page_state(state).route)
+        .on_submit(add_route);
+    let add_state = if busy {
+        FieldState::Disabled
+    } else {
+        FieldState::failed_if(add_error.is_some())
+    };
+    let add_button = Button::new("Add")
+        .disabled(busy)
+        .on_press(add_route)
+        .build(t)
+        .key(format!("{ROUTE_ADD}.button"));
+    let add_control =
+        controls::text_control(add_input, add_state, Some(add_button.into()), None, t);
+    let add_err = add_error.map(|why| {
+        words(why.clone(), Type::Small, t.error)
+            .transition(rune::Transition::none())
+            .key(format!("{ROUTE_ADD}.error"))
+            .role("alert")
+            .label(why)
+            .wrap()
+    });
+    group
+        .row(SettingItem::new(format!("{ROUTE_ADD}.row"), "Add model", add_control).under(add_err))
+        .build(t)
 }
 
 fn secrets_set(provider: &document::Provider) -> String {
@@ -569,14 +616,22 @@ fn secrets_set(provider: &document::Provider) -> String {
     }
 }
 
-fn providers(state: &State, doc: &Document, listen: &str, t: &Tokens) -> Block {
+fn providers(state: &State, doc: &Document, t: &Tokens) -> Block {
     let page = &state.window.settings.brout;
     let busy = page.applying;
     let editing = page.editor.as_ref();
     let refused = page.refused.as_ref();
-    let mut section = Section::new("settings.brout.providers", "Providers").description(format!(
-        "Services (such as TypeSafe or OpenAI) that run models to decide whether a quiet agent needs you, instead of calling your coding agent's model. Once you add a model here, other programs on your machines can reach your models at {listen}, even while the supervisor is off."
-    ));
+    let mut group = SettingGroup::new("settings.brout.providers", "Providers").list("Providers");
+    if editing.is_none() && !doc.providers.is_empty() {
+        group = group.control(
+            Button::new("Add provider")
+                .size(Size::Compact)
+                .disabled(busy)
+                .on_press(add_provider)
+                .build(t)
+                .key(ADD_PROVIDER),
+        );
+    }
     let editor_blocks = |t: &Tokens| {
         let at = refused.and_then(|r| match &r.place {
             Spot::Provider { part, name } if editing.is_some_and(|e| e.is_for(name)) => {
@@ -586,7 +641,6 @@ fn providers(state: &State, doc: &Document, listen: &str, t: &Tokens) -> Block {
         });
         editor::blocks(state, doc, at, busy, t)
     };
-    let mut list = List::new("settings.brout.provider-list", "Providers");
     for (name, provider) in &doc.providers {
         let key = format!("settings.brout.provider.{name}");
         let open = editing.is_some_and(|e| e.was.as_deref() == Some(name.as_str()));
@@ -597,14 +651,13 @@ fn providers(state: &State, doc: &Document, listen: &str, t: &Tokens) -> Block {
             provider.base_url.clone()
         };
         let line = format!("{protocol}   {base}   {}", secrets_set(provider));
-        let mut row = ListRow::new(key.clone(), name.clone())
-            .still()
-            .wrap()
-            .title(name.clone())
-            .subtitle_keyed(format!("{key}.about"), line, t);
-        let mut under = Vec::new();
+        let mut row = SettingItem::item(key.clone(), name.clone()).subtitle_keyed(
+            format!("{key}.about"),
+            line,
+            t,
+        );
         if open {
-            under = editor_blocks(t);
+            row = row.under_panel(editor_blocks(t));
         } else {
             let routed = doc.routed_to(name);
             let confirming = page.removing.as_deref() == Some(name.as_str());
@@ -641,6 +694,7 @@ fn providers(state: &State, doc: &Document, listen: &str, t: &Tokens) -> Block {
                     .key(format!("{key}.remove"))
                     .into(),
             ];
+            let mut under = Vec::new();
             if confirming {
                 let focus = format!("{key}.remove");
                 controls.push(
@@ -665,50 +719,50 @@ fn providers(state: &State, doc: &Document, listen: &str, t: &Tokens) -> Block {
                     .build(t),
                 );
             }
-            row = row.controls(controls, Reveal::Always);
+            row = row.actions(controls);
             if let Some(r) = refused
                 && matches!(&r.place, Spot::Provider { name: n, .. } if n == name)
             {
                 under.push(Notice::error(format!("{key}.error"), r.why.clone()).build(t));
             }
+            if !under.is_empty() {
+                row = row.under_blocks(under);
+            }
         }
-        list = list.row_with(row, under);
+        group = group.row(row);
     }
     let adding = editing.is_some_and(|e| e.was.is_none());
     if adding {
-        list = list.row_with(
-            ListRow::new("settings.brout.provider-new", "New provider")
-                .still()
-                .title("New provider"),
-            editor_blocks(t),
+        group = group.row(
+            SettingItem::item("settings.brout.provider-new", "New provider")
+                .under_panel(editor_blocks(t)),
         );
     }
     if doc.providers.is_empty() && !adding {
-        section = section
-            .push(Prose::empty("settings.brout.providers.empty", "No providers yet.").build(t));
-    } else {
-        section = section.push(list.build(t));
-    }
-    if editing.is_none() {
-        let mut actions = Actions::new("settings.brout.provider-actions").push(
+        let mut actions: Vec<El> = vec![
             Button::new("Add provider")
                 .disabled(busy)
                 .on_press(add_provider)
                 .build(t)
-                .key(ADD_PROVIDER),
-        );
+                .key(ADD_PROVIDER)
+                .into(),
+        ];
         if doc.is_empty() {
-            actions = actions.push(
+            actions.push(
                 Button::new("Import config.toml…")
                     .disabled(busy)
                     .on_press(import)
                     .build(t)
-                    .key("settings.brout.import"),
+                    .key("settings.brout.import")
+                    .into(),
             );
         }
-        section = section.push(actions.build());
+        group = group.row(
+            SettingItem::empty("settings.brout.providers.empty", "No providers yet.")
+                .actions(actions),
+        );
     }
-    section.build(t)
+    group.build(t)
 }
 
 fn ignored(fields: &[String]) -> String {
@@ -753,23 +807,12 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     if !page.ignored.is_empty() {
         blocks.push(Notice::info("settings.brout.ignored", ignored(&page.ignored)).build(t));
     }
-    blocks.push(decides_with(&doc, t));
     if !doc.is_empty() {
         blocks.push(routing(state, &doc, t));
     }
-    blocks.push(providers(state, &doc, &listen(&settings), t));
-    let home = crate::machine::Machines::of(&state.facts).home_place();
-    let kept = match settings.get(SECRETS).map(String::as_str) {
-        None | Some("") => "None set".to_owned(),
-        Some("set (keychain)") => format!("In the keychain on {home}"),
-        Some("set (attn database)") => format!("In attn's database on {home}"),
-        Some(_) => "Set".to_owned(),
-    };
-    let mut facts =
-        Facts::new("settings.brout.facts").fact("settings.brout.secrets", "Secrets", kept);
-    if let Some(serving) = settings.get(STATE).filter(|s| !s.is_empty()) {
-        facts = facts.code("settings.brout.state", "This machine", serving.clone());
+    blocks.push(providers(state, &doc, t));
+    if let Some(facts) = status(state, &doc, &settings, t) {
+        blocks.push(facts);
     }
-    blocks.push(facts.build(t));
     blocks
 }

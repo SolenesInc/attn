@@ -12,6 +12,11 @@ pub(crate) const MEASURE: f32 = 800.0;
 /// The longest a field runs: text in it wraps at the reading measure, inside its insets.
 pub(crate) const FIELD: f32 = READING + 2.0 * Size::Regular.inset().pt();
 
+/// The narrowest a setting row's label column gets beside its control before the control wraps
+/// underneath it. At 800x600 with 1.5x text scale (~238 inside a card), 180 keeps switches
+/// (36) beside their label while wider controls (number inputs, pickers, text inputs) wrap cleanly.
+pub(crate) const ROW_LABEL_FLOOR: f32 = 180.0;
+
 /// The narrowest words get beside a control before the control moves under them, in a setting
 /// row and in a page's head: the longest setting name, "Settle a turn once you have steered the
 /// agent", measures 284.5 in `Name`, so no name breaks beside its control. Under it the words

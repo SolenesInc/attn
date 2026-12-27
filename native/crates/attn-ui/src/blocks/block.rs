@@ -11,6 +11,7 @@ pub(crate) enum Kind {
     Notice,
     Status,
     Section,
+    SettingGroup,
     SettingRow,
     Field,
     Actions,
@@ -129,7 +130,9 @@ impl Block {
 pub(crate) fn page_gap(above: Kind, below: Kind) -> Space {
     match (above, below) {
         (Kind::Section, Kind::Section) => Space::S32,
+        (Kind::SettingGroup, Kind::SettingGroup) => Space::S24,
         (_, Kind::Status) | (Kind::Notice, _) | (_, Kind::Notice) => Space::S12,
+        (Kind::SettingGroup, _) | (_, Kind::SettingGroup) => Space::S24,
         _ => Space::S16,
     }
 }
