@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: three daemon tests closed or waited over a growing seed",
+  "at": "2026-12-27T22:44:13.793Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52179537366",
+  "repairs": "1283c7c9a9"
+}
