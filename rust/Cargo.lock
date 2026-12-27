@@ -852,7 +852,6 @@ dependencies = [
 name = "attnd-base"
 version = "0.0.0"
 dependencies = [
- "attn",
  "attn-adapters",
  "attn-asks",
  "attn-documents",
