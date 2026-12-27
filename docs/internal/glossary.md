@@ -371,8 +371,14 @@ unsnooze                  ends a snooze early
 
 ```text
 garden                  a profile's issue tracker
+├─ bed (0..n)           a group of seeds that the user makes; like a project in
+│                       an issue tracker
+├─ lens (1)             which open seeds the garden list shows: Now, Triage or
+│                       All; like a preset filter
 └─ seed (0..n)          a ticket
    ├─ seed state (1)    planted, growing, parked, harvested or withered
+   ├─ pulse (at most 1)  one line that says where the seed stands; like a
+   │                    status line
    ├─ seed (0..n)       a subtask
    ├─ tender (at most 1)  the assignee: the session or crew member
    ├─ authorization (at most 1)  the user's instructions for the seed: the
