@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use attn_foundation::setting::MACHINES_ENABLED;
 use attn_machine::diag::cpu_time;
 use attn_machine::machine_processes::{arrange, attn_owner, is_attn};
 use attn_machine::machinevitals::{Processes, Sampler, Vitals};
@@ -74,10 +73,6 @@ impl Daemon {
 
     async fn record_machine_load(&self) {
         let load = &self.machines.load;
-        if !self.on(&MACHINES_ENABLED) {
-            *load.kept.lock() = Kept::default();
-            return;
-        }
         let ctx = self.life.ctx();
         let vitals = match load.vitals.read(ctx, &[], false).await {
             Ok(vitals) => vitals,
@@ -131,9 +126,6 @@ impl Daemon {
         m: MachineLoadMessage,
         profile: &str,
     ) -> Result<MachineLoad, PartError> {
-        if !self.on(&MACHINES_ENABLED) {
-            return Err(MACHINES_ENABLED.refusal().into());
-        }
         let load: MachineLoad = self.call_machine(self.life.ctx(), m).await?;
         let mut foreign = Vec::with_capacity(load.owners.len());
         for owned in &load.owners {

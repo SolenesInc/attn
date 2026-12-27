@@ -1791,9 +1791,6 @@ fn machines_world(
             ..session(a.id, "working")
         }));
     }
-    if let Some(settings) = state.settings.as_mut() {
-        settings.insert("machines_enabled".into(), "true".into());
-    }
     home(&mut state);
     let daemon = scripted().state(state);
     daemon.on("machines_read", move |_: &Request| {
@@ -1964,10 +1961,7 @@ fn machines_of(names: &[(&str, &str)]) -> Vec<MachineReading> {
 }
 
 fn machines_button(dark: bool, name: &str, machines: Vec<MachineReading>, card: bool) {
-    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
-    if let Some(settings) = state.settings.as_mut() {
-        settings.insert("machines_enabled".into(), "true".into());
-    }
+    let state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     let daemon = scripted().state(state);
     daemon.on("machines_read", move |_: &Request| {
         message(MachinesReadResultMessage {
@@ -2000,7 +1994,7 @@ fn settings_machines_health(dark: bool) {
         dark,
         "machines",
         "machines",
-        &[("machines_enabled", "true")],
+        &[],
         |state| {
             state.outposts = Some(vec![OutpostInfo {
                 id: "oma".into(),

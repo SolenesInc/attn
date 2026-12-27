@@ -33,16 +33,6 @@ func TestAMachineListsAShellsProcessUnderItsSessionAndSignalsAProcessOnlyByItsPi
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sleep.Process.Kill() })
-	if off := listProcesses(app, "", 100000); off.Success || !strings.Contains(protocol.Deref(off.Error), "machines_enabled") {
-		t.Fatalf("machine_processes with the feature off = %+v; want a refusal that names machines_enabled", off)
-	}
-	if off := signalProcess(app, sleep.Process.Pid, time.Now().UTC().Format(time.RFC3339Nano), protocol.MachineSignalTerm); off.Success || !strings.Contains(protocol.Deref(off.Error), "machines_enabled") {
-		t.Fatalf("machine_signal with the feature off = %+v; want a refusal that names machines_enabled", off)
-	}
-	if err := sleep.Process.Signal(syscall.Signal(0)); err != nil {
-		t.Fatalf("the sleep ended after a refused signal: %v", err)
-	}
-	setSetting(t, app, "machines_enabled", "true")
 
 	session := w.Spawn(app, shell, w.Path("shop"))
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
@@ -144,7 +134,6 @@ func TestAProcessWhoseParentCollectsItLateCountsItsCPUOnce(t *testing.T) {
 	w := newWorld(t, shell)
 	app := w.App()
 	endEachWindow(w, machinevitals.ProcessWindowTimer)
-	setSetting(t, app, "machines_enabled", "true")
 	session := w.Spawn(app, shell, w.Path("shop"))
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	listProcesses(app, "", 100000)
@@ -163,7 +152,7 @@ func TestAProcessWhoseParentCollectsItLateCountsItsCPUOnce(t *testing.T) {
 	}
 }
 
-func TestAMachineRecordsItsLoadPerSessionEveryTenSecondsWhileMachinesAreOn(t *testing.T) {
+func TestAMachineRecordsItsLoadPerSessionEveryTenSeconds(t *testing.T) {
 	shell := fakeagent.Harness(protocol.SessionAgentShell)
 	w := newWorld(t, shell)
 	app := w.App()
@@ -175,10 +164,10 @@ func TestAMachineRecordsItsLoadPerSessionEveryTenSecondsWhileMachinesAreOn(t *te
 	}
 
 	w.awaitArmed(daemon.MachineLoadTimer)
-	if off := readLoad(app, 0); off.Success || !strings.Contains(protocol.Deref(off.Error), "machines_enabled") {
-		t.Fatalf("machine_load with the feature off = %+v; want a refusal that names machines_enabled", off)
+	atStart := recordedLoad(t, app, 0)
+	if len(atStart.AtMs) != 1 {
+		t.Fatalf("machine_load after the daemon started answers readings at %v; want the one it took as it started", atStart.AtMs)
 	}
-	setSetting(t, app, "machines_enabled", "true")
 	session := w.Spawn(app, shell, w.Path("shop"))
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	record()
@@ -186,7 +175,7 @@ func TestAMachineRecordsItsLoadPerSessionEveryTenSecondsWhileMachinesAreOn(t *te
 	app.AwaitScreen(session, "burned-2")
 	record()
 
-	load := recordedLoad(t, app, 0)
+	load := recordedLoad(t, app, atStart.AtMs[0])
 	if len(load.AtMs) != 2 || load.AtMs[1]-load.AtMs[0] != 10_000 || load.NowMs != load.AtMs[1] {
 		t.Fatalf("after two readings 10 s apart machine_load answers readings at %v, now %d; want both, the last one now", load.AtMs, load.NowMs)
 	}
@@ -196,13 +185,6 @@ func TestAMachineRecordsItsLoadPerSessionEveryTenSecondsWhileMachinesAreOn(t *te
 	}
 	if later := recordedLoad(t, app, load.AtMs[0]); !slices.Equal(later.AtMs, load.AtMs[1:]) || len(sessionLoad(later, session).CpuCores) != 1 {
 		t.Errorf("machine_load since the first reading answers readings at %v; want only the second", later.AtMs)
-	}
-
-	setSetting(t, app, "machines_enabled", "false")
-	record()
-	setSetting(t, app, "machines_enabled", "true")
-	if load := recordedLoad(t, app, 0); len(load.AtMs) != 0 {
-		t.Errorf("after machines_enabled was off for a reading machine_load answers readings at %v; want none kept", load.AtMs)
 	}
 }
 

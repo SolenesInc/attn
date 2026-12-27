@@ -2,8 +2,8 @@ use attn_client::Facts;
 use attn_protocol::Session;
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    Block, Heading, Inline, List, Monitor, MonitorLay, Notice, Popover, Reader, River, Room, Stack,
-    TIMES_HIGH, Tint, times, tints,
+    Block, Heading, Inline, List, Monitor, MonitorLay, Notice, Popover, River, Stack, TIMES_HIGH,
+    Tint, times, tints,
 };
 use attn_ui::system::{
     Button, DotShape, DotSize, IconSize, ListRow, Look, Menu, Segment, Segmented, Size, TextInput,
@@ -52,10 +52,7 @@ pub(crate) fn health_tag(key: String, card: &Card, t: &Tokens) -> El {
 const BUTTON: &str = "titlebar.machines";
 const BUTTON_SLOT: &str = "titlebar.machines.slot";
 const CARD: &str = "titlebar.machines.card";
-pub(crate) fn button(state: &State, t: &Tokens) -> Option<El> {
-    if !super::enabled(&state.facts) {
-        return None;
-    }
+pub(crate) fn button(state: &State, t: &Tokens) -> El {
     let cards = &state.window.machines.cards;
     let mut bars: Vec<Option<Color>> = super::bars(cards)
         .into_iter()
@@ -90,7 +87,7 @@ pub(crate) fn button(state: &State, t: &Tokens) -> Option<El> {
             state.window.machines.focused = focused;
             sync_card_overlay(state);
         });
-    Some(crate::shell::title_bar_slot(BUTTON_SLOT, button))
+    crate::shell::title_bar_slot(BUTTON_SLOT, button)
 }
 
 fn said(cards: &[Card]) -> String {
@@ -163,7 +160,7 @@ fn sync_card_overlay(state: &mut State) {
 
 pub(crate) fn card_open(state: &State) -> bool {
     let machines = &state.window.machines;
-    (machines.hovered || machines.focused) && super::enabled(&state.facts)
+    machines.hovered || machines.focused
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -210,15 +207,6 @@ pub(crate) fn tile_body(
             machines.size = [w, h];
             machines.revision += 1;
         });
-    if !super::enabled(facts) {
-        let off = "Machine health is off. Turn it on in Settings → Experimental.";
-        let notice = Notice::info("machines.off", off).build(t);
-        return frame.child(
-            Reader::new()
-                .push(notice)
-                .build("machines.page", Room::Narrow, t),
-        );
-    }
     let lay = Monitor::lay(machines.size);
     frame.child(
         Monitor {

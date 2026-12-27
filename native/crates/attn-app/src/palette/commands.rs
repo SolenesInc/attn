@@ -577,7 +577,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         .describe("Every session this machine ran, live and closed, with reopen")
         .shortcut(Some(Action::SessionsOpen)),
     );
-    if crate::machines::enabled(facts) && facts.current_desktop().is_some() {
+    if facts.current_desktop().is_some() {
         commands.push(
             Command::new(
                 "machines",

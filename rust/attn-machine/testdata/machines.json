@@ -6586,11 +6586,6 @@
   ],
   [
    "set_setting",
-   "machines_enabled",
-   "machines_enabled is not a setting of this machine; set it at the home"
-  ],
-  [
-   "set_setting",
    "no_such",
    "no_such is not a setting of this machine; set it at the home"
   ],

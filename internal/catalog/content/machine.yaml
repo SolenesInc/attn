@@ -4,7 +4,7 @@ groups:
     usage: "ls|ps [--json]"
     summary: "each machine of this home: capacity, vitals, health and processes"
     doc: |
-      Each machine of this home, read when you ask: what it has, what it uses now, one health word the home derives from them, and its processes grouped by the session they descend from. Needs the experimental setting machines_enabled.
+      Each machine of this home, read when you ask: what it has, what it uses now, one health word the home derives from them, and its processes grouped by the session they descend from.
     map:
       rows:
         - {need: "See machines and processes", tools: [machine_ls, machine_ps]}

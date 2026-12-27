@@ -557,7 +557,6 @@ func TestAMachineThatListsItsClonesLateIsNamedThenItsRepositoriesArriveWithoutAS
 	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cloneAt(t, filepath.Join(resolverOn(t, app), "shop"), "git@forge.test:acme/shop.git")
-		setSetting(t, app, "machines_enabled", "true")
 		endEachWindow(w, machinevitals.WindowTimer)
 		o := startRoutedOutpost(t, w, app, true)
 		o.holds("/far/projects/shop")

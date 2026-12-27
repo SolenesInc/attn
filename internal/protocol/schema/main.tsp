@@ -1635,7 +1635,7 @@ model HarnessModelsChangedMessage {
   kind: SessionKind;
 }
 
-// Reads every machine of the home, while machines_enabled is on.
+// Reads every machine of the home.
 model MachinesReadMessage {
   cmd: "machines_read";
   request_id: string;
@@ -4865,7 +4865,7 @@ model MachineVitals {
   disks: MachineDisk[]; // The volumes of the projects folder and the data folder, each once
 }
 
-// Samples the machine host names, while machines_enabled is on.
+// Samples the machine host names.
 @extension("x-on", #{ machine: "host" })
 model MachineVitalsMessage {
   cmd: "machine_vitals";
@@ -4921,7 +4921,7 @@ enum MachineProcessSort {
   memory,
 }
 
-// Lists the processes of the machine host names, grouped by owner, while machines_enabled is on. The machine
+// Lists the processes of the machine host names, grouped by owner. The machine
 // keeps the processes whose name, command line or owner's name holds filter, ignoring case, and answers with the
 // limit of them that use the most of sort.
 @extension("x-on", #{ machine: "host" })
@@ -4979,7 +4979,7 @@ model MachineProcesses {
   cpu_window_ms: int32; // The span cpu_cores averages over
 }
 
-// Reads what the machine host names recorded of its own load while machines_enabled is on: a reading every 10 s,
+// Reads what the machine host names recorded of its own load: a reading every 10 s,
 // for the last hour or since its daemon started.
 @extension("x-on", #{ machine: "host" })
 model MachineLoadMessage {
@@ -5585,7 +5585,7 @@ enum MachineSignal {
   kill,
 }
 
-// Sends a signal to one process of the machine host names, while machines_enabled is on. The machine refuses when
+// Sends a signal to one process of the machine host names. The machine refuses when
 // pid now names a process with another start time.
 @extension("x-on", #{ machine: "host" })
 model MachineSignalMessage {

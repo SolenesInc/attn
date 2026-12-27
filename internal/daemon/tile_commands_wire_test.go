@@ -15,6 +15,7 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -47,6 +48,7 @@ func newTilesWorld(t *testing.T) (*mailWorld, protocol.Desktop) {
 
 func TestAnAgentReadsAndCallsATileByWhatItShows(t *testing.T) {
 	m, desktop := newTilesWorld(t)
+	endEachWindow(m.world, machinevitals.WindowTimer)
 	seed := plantForTools(t, m.world)
 	doc := filepath.Join(t.TempDir(), "plan.md")
 	writeMarkdownFile(t, doc)
@@ -76,7 +78,7 @@ func TestAnAgentReadsAndCallsATileByWhatItShows(t *testing.T) {
 		{"a seed's method", "attn_record", `return tile_call({tile: "tile-seed", method: "show"}).seed.title`, "Fix the flaky checkout test"},
 		{"a method by its command's words", "attn_record", `return tile_call({tile: "tile-seed", method: "check add", args: {statement: "It retries."}}).error`, "acts"},
 		{"a document's method", "attn_record", `return tile_call({tile: "tile-doc", method: "read"}).content.trim()`, "# plan.md"},
-		{"a machine method while machine health is off", "attn_record", `return tile_call({tile: "tile-machines", method: "ls"})`, "machines_enabled"},
+		{"a machine's method", "attn_record", `return tile_call({tile: "tile-machines", method: "ls"}).machines.length`, "1"},
 		{"a module's read", "attn_record", `return tile_call({tile: "tile-mail", method: "unread"})`, `{"id":"call-1","count":1}`},
 		{"a module's act through attn_record", "attn_record", `tile_call({tile: "tile-mail", method: "send", args: {text: "hi"}})`, "acts"},
 		{"a module's act", "attn_do", `return tile_call({tile: "tile-mail", method: "send", args: {text: "hi"}, run: "r-1"}).count`, "2"},

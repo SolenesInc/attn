@@ -16,9 +16,9 @@ use super::sidebar::{chord, desktop, pane, session, state};
 const HEIGHT: f32 = 900.0;
 const WIDE: usize = 1600;
 const NARROW: usize = 480;
-/// attn's tools at the two ends and the waiting pill's number take 556 points: narrower than
+/// attn's tools at the two ends and the waiting pill's number take 582 points: narrower than
 /// that, no step makes room, for attn's own bar either.
-const ENDS_FIT: usize = 560;
+const ENDS_FIT: usize = 584;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum At {
@@ -191,7 +191,7 @@ fn shown(parts: &Parts, whole_name: f32) -> BTreeSet<String> {
 fn no_part_of_the_sessions_bar_lies_over_another_at_any_width() {
     for at in [At::Home, At::OneTile, At::NineTiles] {
         let mut world = sessions(at);
-        for width in [1600, 1280, 1000, 900, 800, 720, 640, 560, 480] {
+        for width in [1600, 1280, 1000, 900, 800, 720, 640, 584, 560, 480] {
             resize(&mut world, width);
             let parts = parts(&world);
             assert!(

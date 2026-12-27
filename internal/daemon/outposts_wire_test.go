@@ -20,6 +20,7 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -460,6 +461,7 @@ func linesIn(t *testing.T, path string) int {
 
 func TestAnOutpostUpdateShowsAtOnceAndARepeatedRequestJoinsIt(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
+		endEachWindow(w, machinevitals.WindowTimer)
 		installs := filepath.Join(t.TempDir(), "installs")
 		machine := w.ssh.RouteScripted("outpost")
 		machine.Build(bridge.Build{Version: "earlier", SourceFingerprint: "git:earlier", ProtocolVersion: protocol.ProtocolVersion})

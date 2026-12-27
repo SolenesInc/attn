@@ -2370,13 +2370,7 @@ fn scanned(id: &str, name: &str, reach: &str, clones: MachineClones) -> MachineR
 fn each_machine_shows_its_clones_and_last_scan_and_a_scan_slower_than_the_launcher_waits_is_marked()
 {
     let mut state = initial(vec![studio()]);
-    state.settings = Some(
-        [
-            ("repository_resolver_enabled".to_owned(), "true".to_owned()),
-            ("machines_enabled".to_owned(), "true".to_owned()),
-        ]
-        .into(),
-    );
+    state.settings = Some([("repository_resolver_enabled".to_owned(), "true".to_owned())].into());
     let daemon = Daemon::scripted().state(state);
     daemon.on("machines_read", |_| {
         message(MachinesReadResultMessage {
