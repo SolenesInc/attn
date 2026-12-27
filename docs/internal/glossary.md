@@ -1,6 +1,9 @@
 # Glossary
 
 The glossary is attn's domain model, in the sense of domain-driven design.
+In a text or on a screen, the last word of a name may stand alone where its
+place makes the meaning clear, as in "Your turn" over the agents that wait
+for the user.
 
 ```text
 profile                 a separate world for the user's work; like a tenant
