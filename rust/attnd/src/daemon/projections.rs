@@ -95,9 +95,12 @@ impl Daemon {
             .send(event, move || {
                 let d = d.upgrade();
                 async move {
-                    if let Some(d) = d
-                        && let Err(err) = d.send_snapshot(event).await
-                    {
+                    let Some(d) = d else { return };
+                    let sent = match event {
+                        SESSIONS_UPDATED => d.bus.in_order(d.send_snapshot(event)).await,
+                        _ => d.send_snapshot(event).await,
+                    };
+                    if let Err(err) = sent {
                         d.logf(&format!("{event}: {err}"));
                     }
                 }
@@ -153,7 +156,7 @@ impl Daemon {
                 Err(err) => self.logf(&format!("{event}: {err}")),
             }
         };
-        send(SESSIONS_UPDATED).await;
+        self.bus.in_order(send(SESSIONS_UPDATED)).await;
         send(CREW_UPDATED_EVENT).await;
         let settings = SettingsUpdatedMessage {
             settings: Some(self.settings_snapshot(&profile_id).await),

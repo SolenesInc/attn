@@ -142,6 +142,7 @@ pub const NOTEBOOK_REPORT_SENT: &str = "notebook-report-sent";
 pub const MACHINE_VITALS_DISKS_READING: &str = "machine-vitals-disks-reading";
 pub const REPOSITORY_CLONE_STARTING: &str = "repository-clone-starting";
 pub const OUTPOSTS_LIST_BUILT: &str = "outposts-list-built";
+pub const SESSIONS_LIST_BUILT: &str = "sessions-list-built";
 pub const OUTPOST_BRIDGE_ACCEPT: &str = "outpost-bridge-accept";
 pub const OUTPOST_BRIDGE_LOST: &str = "outpost-bridge-lost";
 pub const OUTPOST_REMOVE_CLOSING_SESSION: &str = "outpost-remove-closing-session";

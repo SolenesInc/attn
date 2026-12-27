@@ -6,6 +6,7 @@ use attn_foundation::setting;
 use attn_protocol::Session;
 use attn_rt::bus::Event;
 use attn_rt::golang::parse_rfc3339;
+use attn_rt::pausepoint;
 use attn_session_monitor::View;
 use attn_store::SessionLaunch;
 use serde_json::{Map, Value, json};
@@ -14,6 +15,7 @@ use super::wire_launch;
 use crate::daemon::facts::*;
 use crate::daemon::{Daemon, Features, FirstPart, WHOLE_MACHINE};
 use crate::monitor::apply_committed_view;
+use crate::pausepoints::SESSIONS_LIST_BUILT;
 use crate::repositories::session_pull_requests::SESSION_PULL_REQUEST_CHANGED;
 use crate::terminals::TERMINAL_BINDINGS_UPDATED;
 
@@ -169,6 +171,7 @@ async fn sessions_of(d: Arc<Daemon>, profile: String) -> Result<Map<String, Valu
     let whole = profile == WHOLE_MACHINE || d.enrollment_status().is_outpost();
     let sessions = d.sessions_shown_in(&profile, whole).await;
     let sessions = d.sessions_for_broadcast(sessions).await;
+    pausepoint::at(SESSIONS_LIST_BUILT).await;
     let shown = (!sessions.is_empty()).then(|| ("sessions".into(), json!(sessions)));
     Ok(shown.into_iter().collect())
 }

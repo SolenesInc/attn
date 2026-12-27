@@ -1,12 +1,14 @@
 package daemon_test
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/victorarias/attn/internal/testworld"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 )
@@ -39,6 +41,67 @@ func TestAHookReportedStateReachesTheAppOnTheEdge(t *testing.T) {
 				t.Fatalf("report %s: %v", step.want, err)
 			}
 			testworld.AwaitSession(app, "s1", func(s protocol.Session) bool { return s.State == step.want })
+		}
+	})
+}
+
+func TestAnAgentThatStartsWaitingWhileTheSessionListIsSentStaysWaitingInTheApp(t *testing.T) {
+	inWorld(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		if err := w.InjectSession("s1", "s1", w.Path("s1"), "claude"); err != nil {
+			t.Fatalf("register: %v", err)
+		}
+		terminal := protocol.TerminalID(w.Terminal("s1"))
+		if err := cli.UpdateState(terminal, protocol.StateWorking); err != nil {
+			t.Fatalf("report working: %v", err)
+		}
+		w.settle()
+
+		built, publisherWaits := w.PauseAt(pausepoint.SessionsListBuilt), w.PauseAt(pausepoint.BusPublisherWaits)
+		registered, told := make(chan error, 1), make(chan struct{})
+		go func() { registered <- w.InjectSession("s2", "s2", w.Path("s2"), "claude") }()
+		built.Await()
+		waits := func(s protocol.Session) bool {
+			return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed)
+		}
+		go func() {
+			defer close(told)
+			if err := cli.UpdateState(terminal, protocol.StateWaitingInput); err != nil {
+				t.Errorf("report waiting: %v", err)
+				return
+			}
+			testworld.AwaitSession(app, "s1", waits)
+		}()
+		if publisherWaits.AwaitBefore(told) {
+			publisherWaits.Release()
+		}
+		built.Release()
+		<-told
+		if err := <-registered; err != nil {
+			t.Fatalf("register a second session: %v", err)
+		}
+		w.settle()
+
+		var last protocol.Session
+		for _, raw := range app.Log() {
+			var shown struct {
+				Session  *protocol.Session  `json:"session"`
+				Sessions []protocol.Session `json:"sessions"`
+			}
+			if json.Unmarshal(raw, &shown) != nil {
+				continue
+			}
+			if shown.Session != nil {
+				shown.Sessions = append(shown.Sessions, *shown.Session)
+			}
+			for _, session := range shown.Sessions {
+				if session.ID == "s1" {
+					last = session
+				}
+			}
+		}
+		if !waits(last) {
+			t.Fatalf("the app was last told that s1 is %s with turn owed %v, want waiting_input with its turn open for the user", last.State, protocol.Deref(last.TurnOwed))
 		}
 	})
 }

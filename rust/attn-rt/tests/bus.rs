@@ -5,8 +5,9 @@ mod world;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use attn_rt::Database;
 use attn_rt::bus::{self, Bus, DEFAULT_RETENTION, Event, EventLog, Filter, Options, Status};
+use attn_rt::snapshots::Snapshots;
+use attn_rt::{Database, Lifetime};
 use parking_lot::Mutex;
 use tokio::sync::mpsc;
 use tokio::sync::oneshot;
@@ -179,6 +180,44 @@ async fn an_event_is_told_once_to_everyone_when_its_publisher_leaves_midway() {
     assert_eq!(handed.next().await, "b");
     assert_eq!(told.recv().await.unwrap(), "a");
     assert_eq!(told.recv().await.unwrap(), "b");
+    life.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_state_sent_in_the_order_of_the_bus_goes_out_though_the_publisher_that_led_to_it_leaves()
+{
+    let world = World::new();
+    let life = Life::begin(&world).await;
+    let sending = Lifetime::new();
+    let snapshots = Arc::new(Snapshots::new(sending.clone()));
+    let (say, mut said) = mpsc::unbounded_channel();
+    let (slow, mut reached) = mpsc::unbounded_channel();
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    let (opens, states, bus) = (gate.clone(), snapshots.clone(), life.bus.clone());
+    let _listening = life.bus.subscribe(Filter::all(), move |event| {
+        slow.send(()).unwrap();
+        let (gate, states) = (gate.clone(), states.clone());
+        let (bus, say) = (bus.clone(), say.clone());
+        async move {
+            drop(gate.acquire().await);
+            let state = move || async move {
+                let send = async { say.send(event.subject.clone()).unwrap() };
+                bus.in_order(send).await;
+            };
+            let asks = states.send("list", state);
+            states.coalesce_unawaited(asks).await;
+        }
+    });
+    tokio::select! {
+        () = snapshots.coalesce(life.publish("note.added", "a")) => panic!("it did not wait for the slow listener"),
+        at = soon("the slow listener", reached.recv()) => at.unwrap(),
+    }
+    opens.add_permits(1);
+    assert_eq!(soon("the state", said.recv()).await.unwrap(), "a");
+    snapshots.coalesce(life.publish("note.added", "b")).await;
+    assert_eq!(soon("the next state", said.recv()).await.unwrap(), "b");
+    sending.end();
+    sending.wait(|_| {}).await;
     life.stop().await;
 }
 

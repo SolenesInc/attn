@@ -44,7 +44,8 @@ impl Daemon {
             let d = d.upgrade();
             async move {
                 if let Some(d) = d.filter(|d| d.hub.has_clients()) {
-                    d.features.projections.apply(&d, &event).await;
+                    let projecting = d.features.projections.apply(&d, &event);
+                    d.snapshots.coalesce_unawaited(projecting).await;
                 }
             }
         });
@@ -53,7 +54,8 @@ impl Daemon {
             let d = d.upgrade();
             async move {
                 if let Some(d) = d {
-                    d.features.reactions.apply(&d, &event).await;
+                    let reacting = d.features.reactions.apply(&d, &event);
+                    d.snapshots.coalesce_unawaited(reacting).await;
                 }
             }
         });

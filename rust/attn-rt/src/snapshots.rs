@@ -68,6 +68,14 @@ impl Snapshots {
         done
     }
 
+    /// Like `coalesce`, for work that the sending itself waits for, such as a listener of the bus: the sending begins after
+    /// the work, and nobody here waits for it.
+    pub async fn coalesce_unawaited<T>(&self, work: impl Future<Output = T>) -> T {
+        self.pending.lock().depth += 1;
+        let _begins_sending = Coalescing(Some(self));
+        work.await
+    }
+
     /// Sends at once, or at the end of the work that is being coalesced.
     pub async fn send<F: Future<Output = ()> + Send + 'static>(
         &self,

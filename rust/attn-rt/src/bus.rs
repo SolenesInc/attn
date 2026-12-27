@@ -22,6 +22,7 @@ pub use status::*;
 use crate::{BoxFuture, CancelCtx, CancelGuard, Clock, Hold, Lifetime, golang, panics, pausepoint};
 
 pub const ANNOUNCE: &str = "bus-announce";
+pub const PUBLISHER_WAITS: &str = "bus-publisher-waits";
 pub const EVENT_HANDLED: &str = "bus-event-handled";
 pub const CURSOR_ADVANCED: &str = "bus-cursor-advanced";
 
@@ -271,8 +272,23 @@ impl Bus {
             .await
     }
 
-    async fn publish_all(&self, mut events: Vec<Event>) -> Result<Vec<i64>> {
+    /// Runs the work between two announcements, so what it reads and sends has a place in their order. The work must not
+    /// publish, and a listener must not wait for it.
+    pub async fn in_order<T>(&self, work: impl Future<Output = T>) -> T {
         let _publishing = self.publishing.lock().await;
+        work.await
+    }
+
+    async fn turn_to_publish(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        if let Ok(turn) = self.publishing.try_lock() {
+            return turn;
+        }
+        pausepoint::at(PUBLISHER_WAITS).await;
+        self.publishing.lock().await
+    }
+
+    async fn publish_all(&self, mut events: Vec<Event>) -> Result<Vec<i64>> {
+        let _publishing = self.turn_to_publish().await;
         let now = self.now();
         for event in &mut events {
             event.created_at = Some(now);
@@ -306,7 +322,7 @@ impl Bus {
         let bus = self.clone();
         self.to_its_end(async move {
             pausepoint::at(ANNOUNCE).await;
-            let _publishing = bus.publishing.lock().await;
+            let _publishing = bus.turn_to_publish().await;
             let (names, wake_all) = bus.announce_locked(Vec::new()).await;
             bus.wake_consumers_of(&names, wake_all).await;
         })
