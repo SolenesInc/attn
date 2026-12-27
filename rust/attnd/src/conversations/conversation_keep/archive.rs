@@ -506,20 +506,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "writes the copy that TestGoReadsTheConversationsThatRustPacked reads"]
-    fn packs_the_copy_that_go_reads() {
-        let world = World::new();
-        let archive = world.archive();
-        let files = world.write_all();
-        here(|fs| archive.pack(fs, &files).map(|packed| packed.settle(fs))).unwrap();
-        let to = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/testdata/conversation_by_rust.tar.zst"
-        );
-        here(|fs| fs.write(to, fs.read(&archive.path)?, 0o644)).unwrap();
-    }
-
-    #[test]
     fn a_new_copy_keeps_what_only_the_last_one_has() {
         let world = World::new();
         let archive = world.archive();

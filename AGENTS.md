@@ -18,7 +18,7 @@ attn runs all day, every day: memory that creeps or CPU burned while idle is a d
 - Name the current requirement before adding a wrapper, interface, config option, fallback, cache, or coordination layer. Search existing code first, remove unused machinery, and judge simplification by fewer states and failure paths.
 - Before adding a lock, retry, or race guard, find why the two operations collide and remove the shared state or split ownership.
 - The daemon owns application state; the native app owns rendering.
-- The daemon is Rust, in `rust/`. No build carries the Go daemon (`cmd/attnd` and most of `internal/`), and `scripts/check-go-daemon-changes` refuses a landing that changes only it. The Go stays for the tests that judge the Rust daemon and for the generators that write Rust from it.
+- The daemon is Rust, in `rust/`. No build carries the Go daemon (`cmd/attnd` and most of `internal/`), and it is being deleted. The other Go stays for the tests that judge the Rust daemon and for the generators that write Rust from it.
 - Until the Go daemon is deleted, add no migration and change no stored form: the way back to it reads the same database.
 - Modules are a set of primitives that give attn functionality. When you extend or change them, build primitives that any module can use, built-in or not, with modules as a whole in view, and then use them in your work. Never add one that serves a single feature.
 - Never determine whether the terminal composer holds text. No behavior depends on it. Detecting typing activity is fine.

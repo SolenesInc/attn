@@ -1,4 +1,4 @@
-//! What holds for a folder whatever Go's migrations are; `scripts/schema-compare` holds every file against Go's.
+//! What holds for a folder whatever the migrations are.
 
 #![allow(clippy::disallowed_methods)]
 

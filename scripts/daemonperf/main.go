@@ -1,7 +1,7 @@
-// Command daemonperf runs a Go attnd and a Rust attnd in turn on the same made-up home and prints one table of
+// Command daemonperf runs the attnd of before a change and the one of after it in turn on the same made-up home and prints one table of
 // idle CPU and wake-ups, memory, latency, start time, size and threads. It builds neither daemon.
 //
-//	go run ./scripts/daemonperf -go attnd-go -rust attnd-rust -attn attn -pty-host attn-pty-host -out results
+//	go run ./scripts/daemonperf -before attnd-before -after attnd-after -attn attn -pty-host attn-pty-host -out results
 //	go run ./scripts/daemonperf -table results
 package main
 
@@ -63,8 +63,8 @@ var measureOrder = []string{"size", "start", "latency", "idle", "memory"}
 
 func main() {
 	var (
-		goDaemon   = flag.String("go", "", "the Go attnd")
-		rustDaemon = flag.String("rust", "", "the Rust attnd")
+		before     = flag.String("before", "", "the attnd from before the change")
+		after      = flag.String("after", "", "the attnd from after the change")
 		attn       = flag.String("attn", "", "the attn CLI that both daemons launch agents with")
 		ptyHost    = flag.String("pty-host", "", "the attn-pty-host that both daemons hold terminals in")
 		work       = flag.String("work", "", "scratch folder for the made-up homes (default: a new one in /tmp)")
@@ -72,7 +72,7 @@ func main() {
 		table      = flag.String("table", "", "print the table from this results folder and measure nothing")
 		homes      = flag.String("homes", emptyHome+","+largeHome, "made-up homes to measure")
 		measures   = flag.String("measures", strings.Join(measureOrder, ","), "what to measure")
-		only       = flag.String("engines", "go,rust", "which daemons to run")
+		only       = flag.String("engines", "before,after", "which daemons to run")
 		idle       = flag.Duration("idle-window", 10*time.Minute, "length of each idle window")
 		light      = flag.Duration("light-use", time.Hour, "length of the light use that the memory measure watches")
 		runs       = flag.Int("runs", 5, "rounds of the latency and start measures, each on a new daemon")
@@ -94,9 +94,9 @@ func main() {
 		size: homeSize{Seeds: *seeds, Documents: *documents, NotebookFiles: *files, ClosedSessions: *closed},
 	}
 	for _, name := range split(*only) {
-		path, ok := map[string]string{"go": *goDaemon, "rust": *rustDaemon}[name]
+		path, ok := map[string]string{"before": *before, "after": *after}[name]
 		if !ok {
-			exitOn(fmt.Errorf("-engines names %q; it takes go and rust", name))
+			exitOn(fmt.Errorf("-engines names %q; it takes before and after", name))
 		}
 		if path == "" {
 			exitOn(fmt.Errorf("-%s is required", name))

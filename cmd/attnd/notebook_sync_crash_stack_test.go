@@ -220,8 +220,6 @@ func (n *syncedNotebook) requireSynced(round int) {
 	n.requireTexts()
 }
 
-// TestANotebookSyncGoesOnAcrossRestartsWithEditsOnBothMachines also takes the folder from one daemon to another and back
-// where ATTN_E2E_DAEMON_BIN names a second one.
 func TestANotebookSyncGoesOnAcrossRestartsWithEditsOnBothMachines(t *testing.T) {
 	t.Parallel()
 	n := newSyncedNotebook(t)
@@ -229,16 +227,12 @@ func TestANotebookSyncGoesOnAcrossRestartsWithEditsOnBothMachines(t *testing.T) 
 		n.pair.Home.Stop()
 		n.pair.Outpost.Stop()
 		n.editApart(round)
-		n.pair.Home.SwitchDaemon()
-		n.pair.Outpost.SwitchDaemon()
 		n.start()
 		n.requireSynced(round)
 	}
 	t.Logf("two restarts kept %d files and %d conflict copies, one for each file that both machines changed", len(n.texts), len(n.conflicts)/2)
 }
 
-// TestDaemonsKilledInTheMiddleOfANotebookSyncStartAgainAndLoseNoText also has the daemon that ATTN_E2E_DAEMON_BIN names
-// take the lock and the index of the killed one, and the other way round.
 func TestDaemonsKilledInTheMiddleOfANotebookSyncStartAgainAndLoseNoText(t *testing.T) {
 	t.Parallel()
 	n := newSyncedNotebook(t)
@@ -250,8 +244,6 @@ func TestDaemonsKilledInTheMiddleOfANotebookSyncStartAgainAndLoseNoText(t *testi
 		if round == 0 {
 			n.editApart(round)
 		}
-		n.pair.Home.SwitchDaemon()
-		n.pair.Outpost.SwitchDaemon()
 		n.start()
 		n.requireSynced(round)
 	}

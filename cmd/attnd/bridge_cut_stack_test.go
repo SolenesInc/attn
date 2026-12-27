@@ -13,26 +13,9 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-// TestAnOutpostCarriesOnAfterItsBridgeIsCutAnywhere also runs the attn that ATTN_E2E_GO_BIN names on either side, so a
-// Rust home meets a Go outpost and a Go home a Rust one.
 func TestAnOutpostCarriesOnAfterItsBridgeIsCutAnywhere(t *testing.T) {
 	t.Parallel()
-	tested, other := testworld.AttnBinary(t), os.Getenv("ATTN_E2E_GO_BIN")
-	for _, pair := range []struct{ name, home, outpost string }{{"one build", tested, tested}, {"Go outpost", tested, other}, {"Go home", other, tested}} {
-		if pair.home == "" || pair.outpost == "" {
-			continue
-		}
-		t.Run(pair.name, func(t *testing.T) {
-			t.Parallel()
-			carryOnAfterCuts(t, pair.home, pair.outpost)
-		})
-	}
-}
-
-func carryOnAfterCuts(t *testing.T, homeBinary, outpostBinary string) {
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
-	home.RunFrom(homeBinary)
-	outpost.RunFrom(outpostBinary)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
 	app := pair.App

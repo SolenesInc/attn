@@ -1,11 +1,8 @@
 # The Go tests that the Rust attnd passes: the test list of the Rust base
 # (target-tests.md on seed s-wnycy8), and those of the features converted
 # since. Converting a feature adds its tests here. Those of
-# ./internal/ptybackend run on the Rust backend through its driver, and those
-# of ./internal/bridge have a Rust daemon's side on the other end of a Go one.
-# Those marked go-daemon judge the commands of the Rust attnd beside a Go
-# daemon, because the Rust one does not serve them yet. When it does, take the
-# mark off. scripts/rust-target-tests.sh runs them.
+# ./internal/ptybackend run on the Rust backend through its driver, and
+# those of ./internal/bridge through its own. scripts/rust-target-tests.sh runs them.
 ./cmd/attnd TestACLICommandFromASharedCodexThreadNoSessionHoldsOnAnOutpostRunsInTheThreadsProfile
 ./cmd/attnd TestACallWhoseSpareDoesNotTakeItsClaimRunsCold
 ./cmd/attnd TestACatalogCommandRefusedByADaemonOnAnotherProtocolNamesTheStaleProtocol
@@ -65,7 +62,6 @@
 ./cmd/attnd TestAMoveCrashedAfterInstallingMovesTheSourceAsItIsAtTheRetry
 ./cmd/attnd TestAMoveThatLeavesTwoClonesBehindHandsThemToAnAgentAsOneSeed
 ./cmd/attnd TestANotebookSyncGoesOnAcrossRestartsWithEditsOnBothMachines
-./cmd/attnd TestANotebookSyncGoesOnAcrossRestartsWithEditsOnBothMachines go-daemon
 ./cmd/attnd TestANotebookSyncProgramKilledInTheMiddleOfASyncStartsAgainAndLosesNoText
 ./cmd/attnd TestANotebooksFilesOpenOnlyInTheProfilesThatUseItAtTheHomeAndOnAnOutpost
 ./cmd/attnd TestAPairedOutpostWithoutTheHostRefusesNewTerminalsUntilUpdateInstallsIt
@@ -184,7 +180,6 @@
 ./cmd/attnd TestDaemonStopKeepsTerminalsRunningUntilAskedToEndThem
 ./cmd/attnd TestDaemonStopSignalsOnlyTheProcessThatHoldsTheDaemonLock
 ./cmd/attnd TestDaemonsKilledInTheMiddleOfANotebookSyncStartAgainAndLoseNoText
-./cmd/attnd TestDaemonsKilledInTheMiddleOfANotebookSyncStartAgainAndLoseNoText go-daemon
 ./cmd/attnd TestDamagedQuickCaptureDraftDoesNotBlockDaemonRestart
 ./cmd/attnd TestDatabaseRestorePreservesConversationArchivesFromAfterTheSnapshot
 ./cmd/attnd TestDelegationAndTerminalOpenDefaultToTheCallersMachineAndDelegatedSeedsHoldAcrossRestarts

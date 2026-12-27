@@ -14,19 +14,12 @@ on:
         description: crates, or daemon for the jobs that drive attnd, or all
         default: all
         type: string
-      beside_go:
-        default: false
-        type: boolean
   workflow_dispatch:
     inputs:
       os:
         required: true
         type: choice
         options: [macos-15, ubuntu-24.04]
-      beside_go:
-        description: Also compare the Rust daemon with the Go one (Linux)
-        default: true
-        type: boolean
 
 permissions:
   actions: read
@@ -142,38 +135,6 @@ jobs:
         uses: ./.github/actions/upload-test-receipts
         with:
           name: rust-daemons-${{ inputs.os }}-${{ matrix.part }}
-
-      - name: Keep this repository's crates out of the Rust cache
-        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
-        if: github.ref == 'refs/heads/main'
-        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
-
-  beside-go:
-    name: Beside the Go daemon
-    if: inputs.os == 'ubuntu-24.04' && inputs.part != 'crates' && inputs.beside_go
-    runs-on: ${{ inputs.os }}
-    # 2026-12-26: the comparison took 23 to 28 min (run 51930583183), 21 of them builds.
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: ./.github/actions/setup-rust-daemon
-
-      - uses: ./.github/actions/take-built-attnd
-
-      - name: The tests that run a Go daemon beside the Rust one
-        run: scripts/rust-target-tests.sh --part beside-go -v
-
-      - name: The Go and the Rust daemon answer alike on made-up data
-        run: |
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          scripts/enginecompare-made-up.sh
-
-      - name: Upload test receipts
-        if: always()
-        uses: ./.github/actions/upload-test-receipts
-        with:
-          name: rust-beside-go
 
       - name: Keep this repository's crates out of the Rust cache
         # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.

@@ -142,37 +142,37 @@ func printTable(dir string) error {
 		}
 		return strings.Compare(a.home, b.home)
 	})
-	out := []string{"| Measure | Home | What | Go | Rust | Rust / Go | Verdict |", "|---|---|---|---|---|---|---|"}
+	out := []string{"| Measure | Home | What | Before | After | After / before | Verdict |", "|---|---|---|---|---|---|---|"}
 	for _, key := range rows {
-		goSamples, rustSamples := cells[key]["go"], cells[key]["rust"]
+		beforeSamples, afterSamples := cells[key]["before"], cells[key]["after"]
 		typical := center(key.measure)
 		ratio, verdict := "", ""
-		if len(goSamples) > 0 && len(rustSamples) > 0 {
-			if typical(goSamples) > 0 {
-				ratio = strconv.FormatFloat(typical(rustSamples)/typical(goSamples), 'f', 2, 64)
+		if len(beforeSamples) > 0 && len(afterSamples) > 0 {
+			if typical(beforeSamples) > 0 {
+				ratio = strconv.FormatFloat(typical(afterSamples)/typical(beforeSamples), 'f', 2, 64)
 			}
-			verdict = judge(key.measure, goSamples, rustSamples)
+			verdict = judge(key.measure, beforeSamples, afterSamples)
 		}
-		out = append(out, fmt.Sprintf("| %s | %s | %s (%s) | %s | %s | %s | %s |", key.measure, key.home, key.metric, key.unit, shown(typical, goSamples), shown(typical, rustSamples), ratio, verdict))
+		out = append(out, fmt.Sprintf("| %s | %s | %s (%s) | %s | %s | %s | %s |", key.measure, key.home, key.metric, key.unit, shown(typical, beforeSamples), shown(typical, afterSamples), ratio, verdict))
 	}
 	table := strings.Join(out, "\n") + "\n"
 	fmt.Print(table)
 	return os.WriteFile(filepath.Join(dir, "table.md"), []byte(table), 0o644)
 }
 
-func judge(measure string, goSamples, rustSamples []float64) string {
+func judge(measure string, beforeSamples, afterSamples []float64) string {
 	typical := center(measure)
-	apart := typical(rustSamples) - typical(goSamples)
+	apart := typical(afterSamples) - typical(beforeSamples)
 	switch {
-	case math.Abs(apart) <= math.Abs(typical(goSamples))/100:
+	case math.Abs(apart) <= math.Abs(typical(beforeSamples))/100:
 		return "same"
-	case measure != "size" && min(len(goSamples), len(rustSamples)) < 2:
+	case measure != "size" && min(len(beforeSamples), len(afterSamples)) < 2:
 		return "one sample"
 	case measure == "idle":
-		if math.Abs(apart) <= 2*math.Hypot(standardError(goSamples), standardError(rustSamples)) {
+		if math.Abs(apart) <= 2*math.Hypot(standardError(beforeSamples), standardError(afterSamples)) {
 			return "within spread"
 		}
-	case slices.Min(rustSamples) <= slices.Max(goSamples) && slices.Max(rustSamples) >= slices.Min(goSamples):
+	case slices.Min(afterSamples) <= slices.Max(beforeSamples) && slices.Max(afterSamples) >= slices.Min(beforeSamples):
 		return "within spread"
 	}
 	if apart > 0 {

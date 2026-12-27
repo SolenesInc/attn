@@ -210,8 +210,6 @@ cp "$root/scripts/check-agent-docs" scripts/check-agent-docs
 cp "$root/scripts/check-rust-target-tests" scripts/check-rust-target-tests
 : >scripts/rust-target-tests
 cp "$root/scripts/check-go-daemon-changes" scripts/check-go-daemon-changes
-mkdir -p rust
-printf 'packages = []\n' >rust/converted.toml
 cp "$root/scripts/native-wire-as-linux" scripts/native-wire-as-linux
 cat >scripts/native-clippy-on-linux <<EOF
 #!/usr/bin/env bash

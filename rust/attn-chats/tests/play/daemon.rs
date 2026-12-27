@@ -1,6 +1,5 @@
 //! A daemon of which only the chats are real. Each other part answers what the play's world says, and prints what the chats
-//! ask of it. internal/harness/internal/rustvalues/chatdaemon is the same daemon with the chats in Go.
-
+//! ask of it.
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, Write};
 use std::os::unix::net::UnixStream;

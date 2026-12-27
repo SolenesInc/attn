@@ -1,8 +1,6 @@
-//! Chats with a stand-in for the agent program, compared with the values that the Go daemon printed for the same plays.
+//! Chats with a stand-in for the agent program, compared with the values recorded for the same plays.
 //!
-//! ATTN_PLAY_GO names the Go daemon, built from internal/harness/internal/rustvalues/chatdaemon. With it set, a test
-//! prints new values instead of comparing. With ATTN_PLAY_CONTROL naming it, Go is compared with its own values, which
-//! tells what differs from one run to the next.
+//! With ATTN_PLAY_RECORD set, a test records new values instead of comparing.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
@@ -30,26 +28,29 @@ fn program() {
     }
 }
 
+fn records() -> bool {
+    std::env::var_os("ATTN_PLAY_RECORD").is_some()
+}
+
 fn values(name: &str) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/plays");
     dir.join(format!("{name}.json"))
 }
 
 fn stage(harness: &str, values: &Path) -> Stage {
-    if let Ok(go) = std::env::var("ATTN_PLAY_GO") {
-        return Stage::new(harness, Some(go), None);
+    if records() {
+        return Stage::new(harness, None);
     }
     let wants = std::fs::read_to_string(values).unwrap();
-    let wants = Some(serde_json::from_str(&wants).unwrap());
-    Stage::new(harness, std::env::var("ATTN_PLAY_CONTROL").ok(), wants)
+    Stage::new(harness, Some(serde_json::from_str(&wants).unwrap()))
 }
 
-/// What Go did otherwise. When Go took the steps, they become the values.
+/// What differs from the values. When recording, the steps become the values.
 async fn differences(stage: Stage, values: &Path) -> Option<String> {
     compared(stage.end().await, values)
 }
 
-/// Plays until each id is as long as in nearly every play, and compares what happened with Go.
+/// Plays until each id is as long as in nearly every play, and compares what happened with the values.
 async fn agrees(harness: &str, name: &str, play: impl AsyncFn(&mut Stage)) {
     let values = values(name);
     loop {
@@ -82,7 +83,7 @@ fn is_same(got: &Step, want: &Step) -> bool {
 }
 
 fn compared(steps: Vec<Step>, values: &Path) -> Option<String> {
-    if std::env::var("ATTN_PLAY_GO").is_ok() {
+    if records() {
         let text = serde_json::to_string_pretty(&steps).unwrap() + "\n";
         play::write(values, &text, 0o644);
         return None;
@@ -452,14 +453,14 @@ async fn bot_chat_of_pi() {
 /// Go's test of it is TestAnAgentThatAnotherHarnessLeftRunningEndsWhenTheCallThatTakesItsChatHasRunOutOfTime.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_program_left_running_ends_when_the_launch_that_takes_its_chat_has_run_out_of_time() {
-    let mut stage = Stage::new("claude", None, None);
+    let mut stage = Stage::new("claude", None);
     left::play(&mut stage).await;
     stage.end().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_program_whose_start_the_chat_log_did_not_keep_leaves_no_folder() {
-    let mut stage = Stage::new("claude", None, None);
+    let mut stage = Stage::new("claude", None);
     unkept::play(&mut stage).await;
     stage.end().await;
 }

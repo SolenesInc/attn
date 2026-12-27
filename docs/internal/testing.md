@@ -128,9 +128,7 @@ the landing. No agent starts these lists by hand, as `AGENTS.md` says.
 
 Three more checks judge the Rust daemon: the Go tests that the Rust `attnd` passes,
 `scripts/rust-target-tests.sh`, which CI runs on macOS only, because its
-`Daemon` jobs run them on Linux; the comparer on made-up data,
-`scripts/enginecompare-made-up.sh`, which CI runs each night; the comparer of
-the commands of both `attnd`s, `scripts/attnd-compare/run.sh`.
+`Daemon` jobs run them on Linux.
 
 The landing gate runs on Linux only, and that is enough to land a change to
 `rust/`. Start no full macOS list for a single change: it takes over an hour of a

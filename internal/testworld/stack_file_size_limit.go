@@ -20,7 +20,7 @@ func (s *Stack) launchWritingFilesOfAtMost(bytes uint64) {
 }
 
 func (s *Stack) daemonCommand() (string, []string) {
-	binary := s.daemonBinary()
+	binary := s.binary
 	if s.fileSizeLimitBlocks == 0 {
 		return binary, []string{"daemon"}
 	}

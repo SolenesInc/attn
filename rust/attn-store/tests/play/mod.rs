@@ -1,4 +1,4 @@
-//! Replays on the crate's store the calls that internal/storeplay plays on Go's, and answers in the same shape.
+//! Replays recorded calls on the crate's store, and answers in the shape of the recorded answers.
 #![allow(clippy::disallowed_methods, dead_code)]
 
 mod activity;

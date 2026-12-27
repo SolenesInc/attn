@@ -1,16 +1,4 @@
 {
- "families": [
-  "",
-  "seed",
-  "agent",
-  "seed check",
-  "seed_check",
-  "session",
-  "pr",
-  "no_such_family",
-  "Seed",
-  "-seed-"
- ],
  "hand": [
   {
    "hits": [
@@ -1214,108 +1202,6 @@
    "summary": ""
   }
  ],
- "nearest_queries": [
-  "seed_nots",
-  "seedNotes",
-  "term_open",
-  "harvest_seed",
-  "seed_waits",
-  "seed_harv",
-  "seed_notes",
-  "zzzz_unrelated_xyz",
-  "",
-  "_",
-  "seed"
- ],
- "page_options": [
-  {},
-  {
-   "limit": -1,
-   "offset": -5
-  },
-  {
-   "limit": 100
-  },
-  {
-   "limit": 1,
-   "offset": 3
-  },
-  {
-   "family": "seed",
-   "limit": 7,
-   "offset": 7
-  },
-  {
-   "family": "seed",
-   "offset": 1000
-  },
-  {
-   "query": "seed",
-   "limit": 3,
-   "offset": 2
-  },
-  {
-   "query": "open terminal",
-   "family": "terminal"
-  },
-  {
-   "query": "zzzz"
-  },
-  {
-   "family": "no_such_family"
-  }
- ],
- "queries": [
-  "",
-  " ",
-  "seed",
-  "seeds",
-  "seed note",
-  "seed_note",
-  "seed-note",
-  "seedNote",
-  "SEED NOTE",
-  "note",
-  "notes",
-  "show",
-  "list",
-  "close",
-  "ask the user a question",
-  "open a terminal",
-  "send message to another agent",
-  "watch pull request",
-  "queries",
-  "statuses",
-  "watches",
-  "delegate work",
-  "term",
-  "ter",
-  "sess",
-  "session_list",
-  "mod",
-  "module guide",
-  "browser screenshot",
-  "review",
-  "check report",
-  "wait until deadline",
-  "guide",
-  "vent",
-  "tell",
-  "ask",
-  "skill",
-  "a",
-  "the",
-  "to the of",
-  "zzzzqqqqxxxx",
-  "İSTANBUL ÉCOLE ready",
-  "ＳＥＥＤ",
-  "PRStatus",
-  "getHTTPServer2Go",
-  "x2Y",
-  "harvest seed",
-  "settings get",
-  "addresses boxes pushes uses buses status analysis"
- ],
  "receipts": [
   {
    "cut": {
@@ -1881,19 +1767,6 @@
    "result": "{\"a\":1,\"b\":{\"c\":2,\"d\":3,\"e\":[{\"c\":4,\"f\":5},{\"g\":6},7,null]},\"h\":[[{\"a\":1,\"z\":2}]],\"i\":null,\"j\":\"text\"}",
    "whole": false
   }
- ],
- "refusals": [
-  "no session: {attn session list} names them",
-  "pass `{attn seed show <seed-id>}` first, then {attn seed note <seed> -m \"\"}",
-  "{attn seed show|note <seed>} and {attn daemon stop} and {attn nothing here}",
-  "a half mention `{attn seed show s-1} and {attn seed show s-1}`",
-  "attn seed note s-1 names it in plain words, as does attn review check",
-  "{attn seed} alone, {attn} alone, {attn seed show <unclosed} and {attn seed show 'unclosed}",
-  "{attn seed show s-1 --nope} or {attn seed show s-1 s-2 s-3}",
-  "an {argument_name} and {Another} stay as they read",
-  "{attn delegate --brief-file notes.md --name x}",
-  "{attn agent msg <session> \"hello <there>\"}",
-  "separators \u2028 and \u2029, <html> & such: {attn seed note s-1 -m \"a\u2028b\t<c>&\"}"
  ],
  "small_names": [
   "seed_show",

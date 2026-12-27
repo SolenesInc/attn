@@ -1,6 +1,6 @@
 //! Plays a chat with an agent program from outside: a daemon in a process of its own, a program that says what the play
 //! says, a clock that the play moves, and the chat log on disk. After each step a play notes what the program read, what
-//! the daemon was told, and which rows changed. The same play runs on the Go daemon, which prints the values to compare.
+//! the daemon was told, and which rows changed.
 
 pub mod accounts;
 pub mod attnx;
@@ -105,7 +105,6 @@ pub struct Stage {
     root: String,
     pub harness: String,
     world: Value,
-    go: Option<String>,
     host: String,
     daemon: Option<(Child, OwnedWriteHalf)>,
     clock: Option<OwnedWriteHalf>,
@@ -470,8 +469,8 @@ async fn whole(lines: &mut Lines<BufReader<OwnedReadHalf>>) -> Option<Value> {
 }
 
 impl Stage {
-    /// A chat of the harness that has not started. go names the program that runs the Go daemon.
-    pub fn new(harness: &str, go: Option<String>, wants: Option<Vec<Step>>) -> Stage {
+    /// A chat of the harness that has not started.
+    pub fn new(harness: &str, wants: Option<Vec<Step>>) -> Stage {
         // The journal holds the path of the root, and offsets in it are compared. macOS resolves /tmp to /private/tmp.
         let prefix = match std::fs::canonicalize("/tmp").unwrap() == Path::new("/tmp") {
             true => "play-of-attn",
@@ -547,7 +546,6 @@ impl Stage {
             root: name,
             harness: harness.into(),
             world,
-            go,
             host: pty_host().into(),
             daemon: None,
             clock: None,
@@ -633,14 +631,8 @@ impl Stage {
         });
         let path = format!("{}/daemon.json", self.root);
         std::fs::write(&path, config.to_string()).unwrap();
-        let mut command = match &self.go {
-            Some(go) => Command::new(go),
-            None => {
-                let mut command = Command::new(std::env::current_exe().unwrap());
-                command.args(["--exact", "daemon", "--nocapture"]);
-                command
-            }
-        };
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command.args(["--exact", "daemon", "--nocapture"]);
         let errors = std::fs::OpenOptions::new()
             .create(true)
             .append(true)

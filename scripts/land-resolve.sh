@@ -32,7 +32,6 @@ protocol_outputs=(
   rust/attn-foundation/src/setting/generated.rs
   rust/attn-foundation/src/command/generated.rs
   rust/attn-modules/src/modules/guide/generated.rs
-  rust/attn-modules/testdata/catalog_builtin.json
   rust/attn-links/src/homegateway/generated.rs
   cli/testdata/check_id.jsonl
   cli/testdata/instance.jsonl
@@ -41,7 +40,6 @@ protocol_outputs=(
 prompt_outputs=(
   internal/prompts/catalog.generated.json
   native/crates/attn-app/prompts/catalog.generated.json
-  rust/attn-transcript/testdata/prompts.json
 )
 
 generator_for() {

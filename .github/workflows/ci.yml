@@ -60,7 +60,7 @@ jobs:
           scripts/check-agent-docs
           scripts/check-cloud-relay-privacy
 
-      - name: Refuse a migration, and a change to the Go daemon, which no build carries
+      - name: Refuse a migration
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: scripts/check-go-daemon-changes "$BASE"
@@ -654,7 +654,6 @@ jobs:
     with:
       os: ubuntu-24.04
       part: daemon
-      beside_go: ${{ needs.changes.outputs.full == 'true' }}
 
   attn-cli:
     name: CLI
