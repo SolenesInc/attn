@@ -138,6 +138,7 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 		machinevitals.EnvVitals + "=" + calmMachine(),
 		attnxReleaseEnv + "=" + noAttnxRelease,
 		attnxProviderEnv + "http://127.0.0.1:1",
+		"ATTN_WORKTREE_SWEEP_NOTICE_DAYS=0",
 	}
 	if w.kit != nil {
 		w.Vars = append(w.Vars, w.kit.Env()...)

@@ -29,6 +29,7 @@ use attn_store::*;
 use tokio::sync::mpsc;
 
 use crate::prelude::*;
+use crate::worktree_sweep_start::{SweepStart, merged};
 use crate::worktree_work::{AttnWork, MachineWork, live_branch_of};
 use attnd_base::pausepoints::WORKTREE_CONTENTS_READ;
 use attnd_base::repositories::worktree_recovery::WorktreeAccess;
@@ -53,7 +54,10 @@ pub enum Decider<'a> {
         save_unfinished: bool,
     },
     /// The sweep, which trusts what it read in the last day and records what it reads now.
-    Sweep { on: bool, save_unfinished: bool },
+    Sweep {
+        start: &'a SweepStart,
+        save_unfinished: bool,
+    },
 }
 
 impl Decider<'_> {
@@ -455,20 +459,28 @@ impl Daemon {
         let reading = candidates.iter().enumerate();
         let reading = reading.filter(|(_, candidate)| may_go(candidate, &volumes.free, now, idle));
         let reading: Vec<usize> = reading.map(|(i, _)| i).collect();
+        if let Decider::Sweep { start, .. } = decider
+            && start.asks_what_is_merged()
+        {
+            let looked = reading.iter().map(|i| rows[*i].clone()).collect();
+            self.refresh_merge_facts(ctx, looked, &evidence.states, now)
+                .await?;
+            for i in &reading {
+                if let Some(seen) = self.store.worktree(&rows[*i].path).await {
+                    rows[*i] = seen;
+                }
+            }
+        }
         for (done, i) in reading.iter().enumerate() {
             ended(ctx)?;
             let (row, candidate) = (&rows[*i], &mut candidates[*i]);
             match decider {
-                Decider::Sweep { on, .. } => {
-                    let known = if *on {
-                        let save = decider.save_unfinished();
-                        kept_for_contents(row, candidate.last_use, now, save)
-                    } else {
-                        Some(hold(
-                            WORKTREE_SWEEP_SCHEDULED,
-                            "eligible now; the sweep is off (Settings › Files and locations › Worktree sweep)",
-                        ))
-                    };
+                Decider::Sweep { start, .. } => {
+                    let save = decider.save_unfinished();
+                    let known = start
+                        .hold(merged(row))
+                        .cloned()
+                        .or_else(|| kept_for_contents(row, candidate.last_use, now, save));
                     if let Some(known) = known {
                         candidate.holds.push(known);
                         continue;

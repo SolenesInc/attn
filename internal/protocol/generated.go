@@ -23598,6 +23598,19 @@ type WorktreeSweepLogResultEvent struct {
 	WorktreeSweepLogResult WorktreeSweepLogResult `json:"worktree_sweep_log_result"`
 }
 
+type WorktreeSweepStart struct {
+	// At corresponds to the JSON schema field "at".
+	At *string `json:"at,omitempty,omitzero"`
+}
+
+type WorktreeSweepStartMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Removable corresponds to the JSON schema field "removable".
+	Removable int `json:"removable"`
+}
+
 type WorktreeSweptEvent struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`

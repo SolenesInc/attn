@@ -143,6 +143,94 @@ func TestTurningIdleCleanupOffKeepsUnmergedWorkAndAWorktreeItSavedStillComesBack
 	}
 }
 
+func TestTheFirstCleanupOnAMachineTellsTheUserOnceAndLeavesTimeToKeepAWorktree(t *testing.T) {
+	w := &world{World: prepareWorld(t, fakeagent.Codex)}
+	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
+	t.Setenv("ATTN_WORKTREE_SWEEP_NOTICE_DAYS", "3")
+	w.start()
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "idle_worktree_cleanup_enabled", "true")
+	repo := reopenRepoWithOrigin(t)
+	refreshWorktrees(t, cli)
+	w.awaitJobsSettled()
+	if early := cleanupNotices(app); len(early) != 0 {
+		t.Fatalf("with no idle worktree the user was told %+v; want nothing", early)
+	}
+	goes := closedNestedSession(t, w.World, app, cli, repo, "feat/goes")
+	stays := closedNestedSession(t, w.World, app, cli, repo, "feat/stays")
+	landed := createWorktree(t, app, repo, "feat-landed")
+
+	for range 2 {
+		refreshWorktrees(t, cli)
+		w.awaitJobsSettled()
+		if _, err := os.Stat(landed); !os.IsNotExist(err) {
+			got := sweepListed(t, cli, repo, landed)
+			t.Errorf("the merged worktree waits too: %s (%s, %v)", protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepReason), err)
+		}
+		told := cleanupNotices(app)
+		if len(told) != 1 || !strings.Contains(told[0].Title, "2 idle, unmerged worktrees") {
+			t.Fatalf("before the first cleanup the user was told %+v; want one notification that counts the 2 unmerged ones", told)
+		}
+		for _, idle := range []savedWorktree{goes, stays} {
+			got := sweepListed(t, cli, repo, idle.worktree)
+			if protocol.Deref(got.SweepStatus) != "scheduled" || !strings.Contains(protocol.Deref(got.SweepReason), "starts on this machine") {
+				t.Errorf("%s reads %s (%s); want it scheduled for when cleanup starts", idle.branch, protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepReason))
+			}
+			if _, err := os.Stat(idle.worktree); err != nil {
+				t.Errorf("%s went before the time the user was given: %v", idle.branch, err)
+			}
+		}
+	}
+
+	sweepKeep(t, cli, stays.worktree, true)
+	w.advance(3 * 24 * time.Hour)
+	refreshWorktrees(t, cli)
+	if swept := sweepAwaitSwept(app, goes.worktree); swept.Action != "removed" {
+		t.Errorf("once the time was up the sweep recorded %s (%s); want the worktree removed", swept.Action, protocol.Deref(swept.Reason))
+	}
+	w.awaitJobsSettled()
+	if _, err := os.Stat(stays.worktree); err != nil {
+		t.Errorf("the worktree the user kept is gone: %v", err)
+	}
+	if told := cleanupNotices(app); len(told) != 1 {
+		t.Errorf("after the first cleanup the user holds %d notifications of it; want the one", len(told))
+	}
+}
+
+func TestAMachineThatAlreadyRemovedIdleUnmergedWorkDoesNotWaitAgain(t *testing.T) {
+	w := &world{World: prepareWorld(t, fakeagent.Codex)}
+	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
+	w.start()
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "idle_worktree_cleanup_enabled", "true")
+	repo := reopenRepoWithOrigin(t)
+	before := closedNestedSession(t, w.World, app, cli, repo, "feat/before")
+	sweepTracks(t, app, cli, repo)
+	refreshWorktrees(t, cli)
+	if swept := sweepAwaitSwept(app, before.worktree); swept.Action != "removed" {
+		t.Fatalf("the sweep recorded %s; want the idle worktree removed", swept.Action)
+	}
+
+	w.stop()
+	t.Setenv("ATTN_WORKTREE_SWEEP_NOTICE_DAYS", "3")
+	w.start()
+	app, cli = w.App(), w.Client()
+	after := closedNestedSession(t, w.World, app, cli, repo, "feat/after")
+	refreshWorktrees(t, cli)
+	w.awaitJobsSettled()
+	if _, err := os.Stat(after.worktree); !os.IsNotExist(err) {
+		got := sweepListed(t, cli, repo, after.worktree)
+		t.Errorf("the next idle worktree reads %s (%s); want it removed without a new wait", protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepReason))
+	}
+}
+
+func cleanupNotices(app *testworld.Peer) []protocol.Notification {
+	app.T.Helper()
+	return slices.DeleteFunc(listNotifications(app).Notifications, func(n protocol.Notification) bool {
+		return n.Kind != "worktree_sweep_start"
+	})
+}
+
 func TestTheSweepSavesUnfinishedChangesOnlyWhenTheMachineLetsIt(t *testing.T) {
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := worldOnVolumes(t, machinevitals.Disk{Path: "/", Free: 500_000_000_000})

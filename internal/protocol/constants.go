@@ -374,6 +374,7 @@ const (
 	CmdWorktreeRemoved        = "worktree_removed"
 	CmdWorktreeSeedOwners     = "worktree_seed_owners"
 	CmdWorktreeWork           = "worktree_work"
+	CmdWorktreeSweepStart     = "worktree_sweep_start"
 	CmdCheckoutInspect        = "checkout_inspect"
 	CmdRepositoryScan         = "repository_scan"
 	CmdRepositoryClone        = "repository_clone"

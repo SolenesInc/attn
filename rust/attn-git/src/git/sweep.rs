@@ -94,8 +94,11 @@ impl Client {
 
     pub async fn worktree_dirty_count(&self, ctx: &CancelCtx, path: &str) -> Result<usize> {
         let root = canonical(path).await;
-        let args = ["status", "--porcelain", "--untracked-files=all"];
-        let out = self.output(ctx, Operation::Status, &root, &args).await?;
+        let args = args_of(&["status", "--porcelain", "--untracked-files=all"]);
+        let quiet = [("GIT_OPTIONAL_LOCKS", "0")];
+        let out = self
+            .output_with_env(ctx, Operation::Status, &root, &quiet, None, args)
+            .await?;
         let out = out.trim();
         if out.is_empty() {
             return Ok(0);

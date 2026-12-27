@@ -2702,6 +2702,18 @@ model WorktreeWork {
   live_sessions: WorktreeLiveSession[];
   seed_executions: WorktreeSeedExecution[];
 }
+// A machine's sweep asks the home when it may first remove a worktree there.
+// The home tells the user in one notification for each machine, when the
+// machine first names worktrees that would go, and answers with the time from
+// which they may. `at` is absent while the machine has named none.
+@extension("x-on", #{ home: true })
+model WorktreeSweepStartMessage {
+  cmd: "worktree_sweep_start";
+  removable: int32;
+}
+model WorktreeSweepStart {
+  at?: string; // ISO timestamp
+}
 model WorktreeSessionUse {
   directory: string;
   profile_id: string;
