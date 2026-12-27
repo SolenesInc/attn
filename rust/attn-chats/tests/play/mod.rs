@@ -421,6 +421,10 @@ pub fn write(path: &Path, text: &str, mode: u32) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
 }
 
+/// Another process writes the program: a file that this one has open for writing is inherited by whatever another test
+/// starts meanwhile, and cannot be run until that lets go of it.
+const WRITE_PROGRAM: &str = r#"printf %s "$1" > "$2" && chmod 555 "$2""#;
+
 /// Links `path` to one file that holds the script for every play on the machine and stays between runs. macOS checks each
 /// new program before its first start, one at a time: up to 72 s while a landing starts its tests (2026-12-27). A script
 /// that names a folder of one run does not belong here.
@@ -439,11 +443,14 @@ pub fn link_kept(path: &Path, script: &str) {
     if !kept.exists() {
         let folder = kept.parent().unwrap();
         std::fs::create_dir_all(folder).unwrap();
-        let staged = tempfile::NamedTempFile::new_in(folder)
-            .unwrap()
-            .into_temp_path();
-        write(&staged, script, 0o555);
-        staged.persist(&kept).unwrap();
+        let staging = tempfile::tempdir_in(folder).unwrap();
+        let staged = staging.path().join("program");
+        let written = std::process::Command::new("sh")
+            .args(["-c", WRITE_PROGRAM, "sh", script])
+            .arg(&staged)
+            .status();
+        assert!(written.unwrap().success());
+        std::fs::rename(staged, &kept).unwrap();
     }
     symlink(kept, path).unwrap();
 }

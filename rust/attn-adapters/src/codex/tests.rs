@@ -40,7 +40,7 @@ use super::trust::{
 };
 use super::{hooks, oneshot, transcript};
 use crate::release;
-use crate::testhost::TestHost;
+use crate::testhost::{TestHost, write_program};
 
 /// Passed only when what a test waits for never comes.
 const HANG_GUARD: Duration = Duration::from_mins(1);
@@ -203,8 +203,7 @@ async fn a_model_catalog_reads_as_in_go() {
 
 fn script(dir: &Path, name: &str, body: &str) -> String {
     let path = dir.join(name);
-    fs::write(&path, body).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    write_program(&path, body);
     path.to_str().unwrap().into()
 }
 

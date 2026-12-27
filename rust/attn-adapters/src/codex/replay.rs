@@ -38,6 +38,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::harness::{CODEX_ID, CODEX_SERVER_TERMINAL_PREFIX, CodexHarness, codex_server_terminal};
 use super::hidden::CODEX_LINK_KIND;
+use crate::testhost::write_program;
 
 /// Passed only when what the test waits for never comes.
 const HANG_GUARD: Duration = Duration::from_secs(20);
@@ -208,10 +209,8 @@ impl World {
             refusal => format!("#!/bin/sh\necho '{refusal}' >&2\nexit 3\n"),
         };
         fs::create_dir_all(&bin).unwrap();
-        // A file that this process has open for writing cannot be run by a program that another test starts meanwhile.
         let copy = format!("{path}.new");
-        fs::write(&copy, script).unwrap();
-        fs::set_permissions(&copy, fs::Permissions::from_mode(0o755)).unwrap();
+        write_program(&copy, &script);
         fs::rename(&copy, &path).unwrap();
         fs::write(format!("{path}.version"), format!("codex-cli {version}")).unwrap();
         let _ = fs::remove_file(format!("{bin}/codex"));
