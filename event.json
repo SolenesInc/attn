@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A push lists a module program it is restarting as waiting, between its old process ending and its next start",
+  "at": "2026-12-27T15:10:27.805Z",
+  "fixesBug": "5852c07e858a344f149d00b13faa21c57829876d"
+}
