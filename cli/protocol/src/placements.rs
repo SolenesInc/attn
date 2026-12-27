@@ -55,6 +55,7 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("chat_install", &[(Locator::Machine, "host")]),
     ("chat_link_path", &[(Locator::Session, "session_id")]),
     ("chat_model", &[(Locator::Session, "session_id")]),
+    ("chat_note", &[(Locator::Session, "session_id")]),
     ("chat_permission_mode", &[(Locator::Session, "session_id")]),
     ("chat_place", &[(Locator::Session, "session_id")]),
     ("chat_providers", &[(Locator::Machine, "host")]),

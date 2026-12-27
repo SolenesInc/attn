@@ -77,6 +77,8 @@ pub struct BackTo {
     pub entry: i64,
     /// What the person's client calls the input.
     pub request_id: String,
+    /// What the agent is told about the turns that leave.
+    pub note: String,
 }
 
 #[derive(Clone, Debug, Default)]

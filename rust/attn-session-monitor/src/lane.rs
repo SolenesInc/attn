@@ -94,6 +94,8 @@ pub struct Delivery {
     /// The entry of the user's message that the text replaces, once the chat went back to before it.
     pub back_to: Option<i64>,
     pub send_anyway: bool,
+    /// What the agent is told about the turns that leave then.
+    pub note: String,
     pub ring: Option<InboxRingRecord>,
     /// Where attn's own input came from.
     pub from: Option<ChatFrom>,
@@ -208,6 +210,7 @@ impl Delivery {
             back_to: self.back_to.map(|entry| BackTo {
                 entry,
                 request_id: self.id.key().into(),
+                note: self.note.clone(),
             }),
             send_anyway: self.send_anyway,
             pending_approval,

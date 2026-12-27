@@ -3314,6 +3314,9 @@ type ChatAuthor struct {
 type ChatBack struct {
 	// BringsBack corresponds to the JSON schema field "brings_back".
 	BringsBack bool `json:"brings_back"`
+
+	// Note corresponds to the JSON schema field "note".
+	Note bool `json:"note"`
 }
 
 type ChatBackgroundKind string
@@ -3839,6 +3842,25 @@ type ChatModelSelection struct {
 	Model *string `json:"model,omitempty,omitzero"`
 }
 
+type ChatNoteMessage struct {
+	// BackTo corresponds to the JSON schema field "back_to".
+	BackTo int `json:"back_to"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
+type ChatNoteResult struct {
+	// Note corresponds to the JSON schema field "note".
+	Note string `json:"note"`
+}
+
 type ChatNoticeEvent string
 
 const ChatNoticeEventBackground ChatNoticeEvent = "background"
@@ -4129,6 +4151,9 @@ type ChatResultMessage struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
 
+	// Note corresponds to the JSON schema field "note".
+	Note *string `json:"note,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 
@@ -4203,6 +4228,9 @@ type ChatSendMessage struct {
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// Note corresponds to the JSON schema field "note".
+	Note *string `json:"note,omitempty,omitzero"`
 
 	// Pictures corresponds to the JSON schema field "pictures".
 	Pictures []string `json:"pictures,omitempty,omitzero"`
@@ -4560,6 +4588,9 @@ type ChatWentBackRow struct {
 
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
+
+	// Note corresponds to the JSON schema field "note".
+	Note *string `json:"note,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "requestId".
 	RequestID *string `json:"requestId,omitempty,omitzero"`
@@ -19683,6 +19714,9 @@ type SessionPlaceMessage struct {
 
 	// From corresponds to the JSON schema field "from".
 	From *ChatFrom `json:"from,omitempty,omitzero"`
+
+	// Note corresponds to the JSON schema field "note".
+	Note *string `json:"note,omitempty,omitzero"`
 
 	// Origin corresponds to the JSON schema field "origin".
 	Origin SessionPlaceOrigin `json:"origin"`

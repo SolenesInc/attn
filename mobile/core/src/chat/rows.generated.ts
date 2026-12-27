@@ -227,6 +227,7 @@ export type ChatUserRowTag = "user";
 
 export interface Back {
     readonly brings_back: boolean;
+    readonly note:        boolean;
     [property: string]: unknown;
 }
 
@@ -236,6 +237,7 @@ export interface ChatWentBackRow {
     readonly brings_back: boolean;
     readonly entry:       number;
     readonly id:          string;
+    readonly note?:       string;
     readonly requestId?:  string;
     readonly turns:       number;
     readonly withdrawn?:  ChatWithdrawnInput[];

@@ -566,6 +566,30 @@
    {}
   ]
  },
+ "chat_note": {
+  "Call": [
+   {
+    "back_to": 0,
+    "cmd": "",
+    "request_id": "",
+    "session_id": ""
+   },
+   {
+    "back_to": -7,
+    "cmd": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "note": ""
+   },
+   {
+    "note": "a <b> & é\u2028"
+   }
+  ]
+ },
  "chat_permission_mode": {
   "Call": [
    {
@@ -6508,6 +6532,7 @@
      "name": "a <b> & é\u2028",
      "session": "a <b> & é\u2028"
     },
+    "note": "a <b> & é\u2028",
     "origin": "a <b> & é\u2028",
     "phase": "a <b> & é\u2028",
     "pictures": [
