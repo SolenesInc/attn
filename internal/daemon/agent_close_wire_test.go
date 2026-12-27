@@ -139,6 +139,36 @@ func TestAChiefCannotCloseAnAgentOfAnotherProfile(t *testing.T) {
 	}
 }
 
+func TestAPrefixThatAnotherProfilesSessionSharesNamesTheCallersOwnSession(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	startConfiguredChief(t, w, cli)
+	chief := chiefSession(t, cli)
+	work := w.AppOn(createProfile(app, "Work").ID)
+	own := w.Spawn(app, fakeagent.Claude, w.Path("own"), withIDPrefix("shared-"))
+	foreign := w.Spawn(work, fakeagent.Claude, w.Path("foreign"), withIDPrefix("shared-"))
+	w.Launched(own)
+	w.Launched(foreign)
+
+	var peek protocol.AgentPeekResult
+	if err := cli.RunCommand("agent peek", chief, map[string]any{"target": "shared-"}, &peek); err != nil {
+		t.Fatalf("peek at the shared prefix: %v", err)
+	}
+	if string(peek.SessionID) != own {
+		t.Errorf("peek at the shared prefix read %s, want the caller's own %s", peek.SessionID, own)
+	}
+	closed, err := cli.AgentClose("shared-", chief, "its work landed")
+	if err != nil {
+		t.Fatalf("close by the shared prefix: %v", err)
+	}
+	if string(closed.TargetSessionID) != own {
+		t.Errorf("close by the shared prefix closed %s, want the caller's own %s", closed.TargetSessionID, own)
+	}
+	if live := queriedIDs(t, cli, ""); slices.Contains(live, own) || !slices.Contains(live, foreign) {
+		t.Errorf("live sessions = %v, want %s closed and the other profile's %s still there", live, own, foreign)
+	}
+}
+
 func TestGardenV2GuardsSelfCloseOnGrowingSeedsAndAutoParksOnDispatcherClose(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
