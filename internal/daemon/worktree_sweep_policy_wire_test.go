@@ -168,12 +168,12 @@ func TestTheFirstCleanupOnAMachineTellsTheUserOnceAndLeavesTimeToKeepAWorktree(t
 			t.Errorf("the merged worktree waits too: %s (%s, %v)", protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepReason), err)
 		}
 		told := cleanupNotices(app)
-		if len(told) != 1 || !strings.Contains(told[0].Title, "2 idle worktrees") {
+		if len(told) != 1 || !strings.Contains(told[0].Body, "2 worktrees qualify") {
 			t.Fatalf("before the first cleanup the user was told %+v; want one notification that counts the 2 unmerged ones", told)
 		}
 		for _, idle := range []savedWorktree{goes, stays} {
 			got := sweepListed(t, cli, repo, idle.worktree)
-			if protocol.Deref(got.SweepStatus) != "scheduled" || !strings.Contains(protocol.Deref(got.SweepReason), "attn removes it after ") {
+			if protocol.Deref(got.SweepStatus) != "scheduled" || !strings.Contains(protocol.Deref(got.SweepReason), "attn can remove it after ") {
 				t.Errorf("%s reads %s (%s); want it scheduled for when cleanup starts", idle.branch, protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepReason))
 			}
 			if _, err := os.Stat(idle.worktree); err != nil {
