@@ -5,7 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-attn-protocol = { path = "../../../cli/protocol" }
+attn-protocol = { path = "../../cli/protocol" }
 attn-ui = { path = "../attn-ui", default-features = false }
 rune.workspace = true
 rune-kit.workspace = true

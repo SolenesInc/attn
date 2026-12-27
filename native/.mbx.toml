@@ -1,0 +1,5 @@
+# See rust/.mbx.toml. This workspace names the crates of cli/ and rust/ through the links native/cli and native/rust.
+incremental = false
+share_out_dir = true
+share_workspace_root = true
+shared_incremental_any_path = true

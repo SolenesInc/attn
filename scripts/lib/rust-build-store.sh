@@ -69,6 +69,7 @@ load_recipe() {
   target_dir=""
   depinfo=""
   local vt="third_party/ghostty-vt/$(vt_platform)"
+  local app_workspace=(native/{Cargo.toml,Cargo.lock,clippy.toml,.cargo,crates} native/cli/protocol)
   case "$recipe" in
     attn)
       workspace=cli binary=attn profile=release
@@ -97,13 +98,13 @@ load_recipe() {
     attn-app)
       workspace=native binary=attn-app profile=debug
       cargo_args=(-p attn-app)
-      roots=(native cli/protocol rust/Cargo.toml rust/attn-livedoc/Cargo.toml rust/attn-livedoc/src rust/attn-markdown/Cargo.toml rust/attn-markdown/src rust/attn-stamp internal/modules/builtin internal/chromium/engine.lock
+      roots=("${app_workspace[@]}" native/rust/Cargo.toml native/rust/attn-{livedoc,markdown}/{Cargo.toml,src} native/rust/attn-stamp internal/modules/builtin internal/chromium/engine.lock
         internal/colors/schemes ghostty-vt-native.lock ghostty-vt-wasm.lock scripts/snapshot-format.sh "$vt/lib" "$vt/include")
       ;;
     attn-module-check)
       workspace=native binary=attn-module-check profile=debug
       cargo_args=(-p attn-tile --bin attn-module-check)
-      roots=(native cli/protocol internal/modules/builtin internal/colors/schemes)
+      roots=("${app_workspace[@]}" internal/modules/builtin internal/colors/schemes)
       ;;
     attnd-linked)
       workspace=rust/attnd-linked binary=libattnd_linked.a depinfo=libattnd_linked.d profile=release

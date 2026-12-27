@@ -27,10 +27,9 @@ fn main() {
         .include(native.join("include"))
         .warnings(true)
         .compile("attn_term_bridge");
-    println!(
-        "cargo:rustc-link-search=native={}",
-        native.join("lib").display()
-    );
+    let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
+    std::fs::copy(&archive, out.join("libghostty-vt.a")).expect("copy libghostty-vt");
+    println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=ghostty-vt");
     if target_os == "macos" {
         for framework in ["CoreFoundation", "CoreText", "CoreGraphics", "Foundation"] {
