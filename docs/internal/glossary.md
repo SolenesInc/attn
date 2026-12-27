@@ -343,9 +343,11 @@ agent stop                the agent leaves working for waiting, idle or
 agent run                 an agent's work from the moment they go working to
 │                         their agent stop or the close of their session; an
 │                         approval wait does not end it
-└─ agent turn (1..n)      the agent's work on one message or one ring, up to
-                          their answer. Queued input can start another agent
-                          turn inside the same agent run
+└─ agent turn (1..n)      the work that one input starts, such as a message
+                          or a ring, until the agent finishes with it; like
+                          a turn in a conversation. A message that steers
+                          joins it; a queued one starts the next, in the
+                          same agent run
 overtime                  the state of an agent run that has lasted past a
                           time limit; ends with the agent run; like a
                           long-running job
@@ -644,12 +646,6 @@ Temporary debt. Read the old name as the new term. Never write the old name.
 - has a link → server lifetime
 - address (a <machine>:<path>) → machine path
 - attn chat → chat
-- turn (attention owed) → attention turn
-- turn (work on a message) → agent turn
-- run (agent) → agent run
-- run (automation) → automation run
-- run (attn doc) → text run
-- run (module command) → module command run
 
 ### Changes to make
 
