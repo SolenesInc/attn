@@ -165,6 +165,7 @@ impl Attnx {
         let connections = self.connections(&account).await;
         let facts = self.standing.lock();
         let mut compact_at = HashMap::new();
+        let mut by_name = HashMap::new();
         let mut list = Vec::new();
         for offer in offers {
             let id = offer.model().to_string();
@@ -191,8 +192,13 @@ impl Attnx {
                 String::new()
             };
             if offer.compact_at > 0 {
-                compact_at.insert(offer.model().model, offer.compact_at);
                 compact_at.insert(id.clone(), offer.compact_at);
+                by_name
+                    .entry(offer.model().model)
+                    .and_modify(|at: &mut Option<i64>| {
+                        *at = at.filter(|at| *at == offer.compact_at)
+                    })
+                    .or_insert(Some(offer.compact_at));
             }
             list.push(HarnessModel {
                 harness: self.def.id().clone(),
@@ -221,6 +227,8 @@ impl Attnx {
                 ..HarnessModel::default()
             });
         }
+        let agreed = by_name.into_iter();
+        compact_at.extend(agreed.filter_map(|(model, at)| Some((model, at?))));
         self.connections.set(
             Snapshot {
                 connections,

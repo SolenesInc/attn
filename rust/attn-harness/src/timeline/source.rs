@@ -243,7 +243,17 @@ impl View {
         }
         let threshold = self.harnesses.compact_threshold.as_ref();
         self.size = size;
-        self.compacts_at = threshold.map_or(0, |at| at(&end.harness, &end.model, size));
+        self.compacts_at = threshold.map_or(0, |at| at(&end.harness, self.ran(end), size));
+    }
+
+    /// The model of the run by the id that the chat chose it by, which names its provider too where two offer one model.
+    fn ran<'a>(&'a self, end: &'a End) -> &'a str {
+        let chosen = &self.applied.model;
+        let provider = chosen.strip_suffix(&end.model);
+        let is_that = !end.model.is_empty()
+            && self.applied.harness == end.harness
+            && provider.is_some_and(|provider| provider.ends_with('/'));
+        if is_that { chosen } else { &end.model }
     }
 
     fn notice(&mut self, seq: i64, notice: &Notice) {

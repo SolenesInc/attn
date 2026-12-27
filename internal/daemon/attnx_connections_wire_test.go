@@ -401,6 +401,23 @@ func TestAnOpenCodeGoCallReportsTheListPriceAndTheChargeButTheSessionDoesNotGues
 	}
 }
 
+func TestAnAttnxChatCompactsWhereItsOwnProviderSaysWhenTwoOfferTheModel(t *testing.T) {
+	w, app := attnxWithNoKey(t)
+	setSetting(t, app, setting.AttnxOpenCodeKey.Key, "subscribed")
+	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr(goModel) })
+	compactsAt := func(turn string, want int) {
+		t.Helper()
+		turnEnded(app, session, sendToChat(t, app, session, turn, "hello"))
+		state := watchChat(t, app, session, "after-"+turn, nil).awaitState(func(s protocol.ChatState) bool { return s.ContextWindow != nil })
+		if got := protocol.Deref(state.CompactThreshold); got != want {
+			t.Fatalf("on %s the chat shows that it compacts at %d, want %d", protocol.Deref(state.Model.Model), got, want)
+		}
+	}
+	compactsAt("go", 110_000)
+	requireTalked(t, "pick balance", pickModel(t, app, session, "balance", balanceModel, ""))
+	compactsAt("balance", 100_000)
+}
+
 func TestAnAttnxLimitFollowsOnlyGoUntilTheResetUnlessTheUserSendsAnyway(t *testing.T) {
 	w, app := phoneWorld(t, fakeagent.Attnx)
 	turnChatsOn(t, app, fakeagent.Attnx)

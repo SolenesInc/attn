@@ -92,7 +92,7 @@ var (
 	attnxOfKeys  = []attnxModel{{"openai", "gpt-6.1-terra", 1_050_000, 272_000}, {"openai", "gpt-6-luna", 1_050_000, 272_000}}
 	attnxOfPlan  = []attnxModel{{"openai", "gpt-6.2-sol", 272_000, 244_800}}
 	attnxGo      = attnxModel{"opencode-go", "deepseek-v4.1-flash", 128_000, 110_000}
-	attnxBalance = attnxModel{"opencode", "deepseek-v4.1-flash", 128_000, 110_000}
+	attnxBalance = attnxModel{"opencode", "deepseek-v4.1-flash", 128_000, 100_000}
 	attnxClaude  = attnxModel{"anthropic", "claude-opus-5-6", 1_000_000, 872_000}
 )
 
