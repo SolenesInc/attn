@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "e07e67aaae25d3e44d930cfd8198d9955eb07dfb",
+  "head": "d51cd9aaccbe0323453410b2d220a1f4ca9b8abf",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 472.43,
+    "ranOn": "5b5d5f35ba653b2ffd56d3f2953f023d36c52cff"
+  },
+  "noMediaReason": "the note shows the changed rows and cards in a table",
+  "recordings": []
+}
