@@ -166,7 +166,15 @@ $(GOTESTSUM):
 DIFF_BASE ?= origin/main
 GO_SUITE_IGNORES := ^(docs/|[^/]*\.md$$)
 GO_SUITE_READS := ^docs/guide/(.*\.go$$|tutorials/|reference/|diagrams/.*\.txt$$)
-test: git-hooks $(NATIVE_VT_DEP)
+.PHONY: refuse-full-list
+refuse-full-list:
+	@scripts/refuse-full-list "make $(MAKECMDGOALS)" \
+		"./scripts/test-go.sh --packages -run '^TestName$$' ./internal/daemon" \
+		"(cd rust && cargo test --locked -p <crate> <test name>)" \
+		"(cd native && cargo test --locked -p <crate> <test name>)" \
+		"make test-scripts SCRIPT_TESTS=scripts/<name>_test.sh"
+
+test: refuse-full-list git-hooks $(NATIVE_VT_DEP)
 	@changed="$$(git diff --name-only "$$(git merge-base HEAD $(DIFF_BASE))" && git ls-files --others --exclude-standard)" || changed=unknown; \
 	if [ -z "$(FORCE)" ] && ! printf '%s' "$$changed" | grep -qE '$(GO_SUITE_READS)' && ! printf '%s' "$$changed" | grep -qvE '$(GO_SUITE_IGNORES)'; then \
 		echo "make test: skipped the Go suite, only docs changed since $(DIFF_BASE). FORCE=1 runs it."; \
@@ -179,7 +187,7 @@ ingest-clickhouse-stop:
 	@./scripts/ingest-clickhouse.sh stop
 
 SCRIPT_TESTS ?= $(sort $(wildcard scripts/*_test.sh))
-test-scripts:
+test-scripts: $(if $(filter file,$(origin SCRIPT_TESTS)),refuse-full-list)
 	@rustup --quiet toolchain install --no-self-update
 	@bash -euo pipefail -c ' \
 		[ "$$#" -eq 0 ] && exit 0; \
@@ -198,11 +206,11 @@ test-scripts:
 		exit "$$failed"' _ $(SCRIPT_TESTS)
 
 # Verbose test output (shows all test names as they run)
-test-v: $(NATIVE_VT_DEP)
+test-v: refuse-full-list $(NATIVE_VT_DEP)
 	./scripts/test-go.sh -v
 
 # Watch mode - re-runs tests on file changes
-test-watch: $(GOTESTSUM) $(NATIVE_VT_DEP) $(ATTND_LINKED_DEP)
+test-watch: refuse-full-list $(GOTESTSUM) $(NATIVE_VT_DEP) $(ATTND_LINKED_DEP)
 	$(GOTESTSUM) --watch --format testdox -- ./...
 
 # Stamped because pnpm leaves the directory's mtime behind the lockfile's,
@@ -344,10 +352,10 @@ test-rust-claude-sdk:
 	ATTN_CLAUDESDK_TRANSCRIPTS=$(CLAUDESDK_EXAMPLES)/transcript_call \
 		./scripts/test-go.sh --packages -count=1 -run 'ReplayThroughTheRustDriver|ReplayOnTheRustKernel|TheRustKernelDecidesAsGo|SweepCasesPrepareOnTheRustKernel|EveryTranscriptCaseReplays' ./internal/claudesdk ./internal/claudesdk/query ./internal/claudesdk/transcripts
 
-test-native: $(NATIVE_VT_DEP)
+test-native: refuse-full-list $(NATIVE_VT_DEP)
 	cd native && cargo test --workspace --locked
 
-test-native-wire: $(NATIVE_VT_DEP)
+test-native-wire: refuse-full-list $(NATIVE_VT_DEP)
 	cd native && cargo test --locked -p attn-app --test wire
 
 # Installing the PROD bundle while ATTN_INSTANCE is set is almost always

@@ -22,7 +22,9 @@ export GOGC="${GOGC:-400}"
 
 base="${LAND_BASE:-origin/main}"
 native_paths='^native/|^internal/protocol/schema/|^cli/protocol/|^rust/attn-(livedoc|markdown)/|^internal/chromium/engine\.lock$'
-rust_paths="$(awk '$1 == "group" && $2 == "rust" { print $3 }' scripts/landing-tests)"
+paths_of_group() { awk -v group="$1" '$1 == "group" && $2 == group { print $3 }' scripts/landing-tests; }
+rust_paths="$(paths_of_group rust)"
+app_paths="$(paths_of_group native)"
 
 script_test_words() {
   local files=("$1") seen=$'\n' i=0 file word path
@@ -62,10 +64,9 @@ script_test_covers() {
 }
 
 script_tests_for() {
-  local script_test file words covered_by covered=$'\n' uncovered="" all=() selected=()
+  local script_test file words covered_by covered=$'\n' uncovered="" selected=()
   compgen -G 'scripts/*_test.sh' >/dev/null || return 0
   for script_test in scripts/*_test.sh; do
-    all+=("$script_test")
     words="$(script_test_words "$script_test")"
     covered_by=""
     while IFS= read -r file; do
@@ -84,8 +85,7 @@ script_tests_for() {
     case "$covered" in *$'\n'"$file"$'\n'*) ;; *) uncovered+=" $file" ;; esac
   done <<<"$1"
   if [ -n "$uncovered" ]; then
-    echo "land: no script test names$uncovered; running every script test" >&2
-    selected=("${all[@]}")
+    echo "land: no script test names$uncovered; main runs every script test after the landing" >&2
   fi
   if [ "${#selected[@]}" -gt 0 ]; then echo "${selected[*]}"; fi
 }
@@ -113,17 +113,17 @@ native_clippy_scope() {
 }
 
 locked_packages() {
-  git show "$1:rust/Cargo.lock" 2>/dev/null | awk 'BEGIN { RS = ""; FS = "\n" } /\nsource = / { print $2, $3 }' | sort
+  git show "$1:$2/Cargo.lock" 2>/dev/null | awk 'BEGIN { RS = ""; FS = "\n" } /\nsource = / { print $2, $3, $4 }' | sort
 }
 
-rust_dependency_replaced() {
-  [ -n "$(comm -23 <(locked_packages "$(git merge-base "$base" HEAD)") <(locked_packages HEAD))" ]
+dependency_replaced() {
+  [ -n "$(comm -23 <(locked_packages "$(git merge-base "$base" HEAD)" "$1") <(locked_packages HEAD "$1"))" ]
 }
 
-rust_crates_naming() {
-  local tops
-  tops="$(sed -E 's#/.*#/#; s#\.#\\.#g' <<<"$1" | sort -u | paste -sd'|' -)"
-  { git grep -oE "($tops)[A-Za-z0-9_./-]*" -- 'rust/*.rs' ':!rust/attnd-linked' || true; } | files="$1" awk '
+crates_naming() {
+  local crates_dir="$1" tops
+  tops="$(sed -E 's#/.*#/#; s#\.#\\.#g' <<<"$2" | sort -u | paste -sd'|' -)"
+  { git grep -oE "($tops)[A-Za-z0-9_./-]*" -- "$crates_dir/*.rs" ':!rust/attnd-linked' || true; } | crates_dir="$crates_dir/" files="$2" awk '
     BEGIN {
       count = split(ENVIRON["files"], list, "\n")
       for (i = 1; i <= count; i++) {
@@ -132,7 +132,7 @@ rust_crates_naming() {
       }
     }
     {
-      crate = $0; sub(/^rust\//, "", crate); sub(/\/.*/, "", crate)
+      crate = substr($0, length(ENVIRON["crates_dir"]) + 1); sub(/\/.*/, "", crate)
       path = $0; sub(/^[^:]*:/, "", path); sub(/[.\/]+$/, "", path)
       if (path in named) print crate
     }
@@ -141,12 +141,19 @@ rust_crates_naming() {
 
 builds_the_pty_host=scripts/lib/rust-build-store.sh
 
-rust_crates_to_test() {
-  local files crate
-  files="$(grep -E "$rust_paths" <<<"$changed" | sed -E "s#^rust/##; s#^(pty-host/.*|ghostty-vt\\.pin)\$#$builds_the_pty_host#" | sort -u)"
-  { cut -d/ -f1 <<<"$files"; rust_crates_naming "$files"; } | sort -u | while IFS= read -r crate; do
-    if [ "$crate" != attnd-linked ] && [ -f "rust/$crate/Cargo.toml" ]; then echo "$crate"; fi
+crates_to_test() {
+  local crates_dir="$1" files="$2" crate
+  { cut -d/ -f1 <<<"$files"; crates_naming "$crates_dir" "$files"; } | LC_ALL=C sort -u | while IFS= read -r crate; do
+    if [ "$crate" != attnd-linked ] && [ -f "$crates_dir/$crate/Cargo.toml" ]; then echo "$crate"; fi
   done | paste -sd' ' -
+}
+
+rust_crates_to_test() {
+  crates_to_test rust "$(grep -E "$rust_paths" <<<"$changed" | sed -E "s#^rust/##; s#^(pty-host/.*|ghostty-vt\\.pin)\$#$builds_the_pty_host#" | sort -u)"
+}
+
+app_crates_to_test() {
+  crates_to_test native/crates "$(grep -E "$app_paths" <<<"$changed" | sed -E 's#^native/crates/##' | sort -u)"
 }
 
 landing_test_packages() {
@@ -169,9 +176,8 @@ choose_landing_tests() {
 landing_tests_beside_the_checks() {
   local options=()
   if [ "${#go_checks[@]}" -gt 0 ]; then options+=(--no-go-vet); fi
-  if touches "$rust_paths" && ! touches '^rust/(Cargo\.toml$|\.cargo/)' && ! rust_dependency_replaced; then
-    options+=(--rust-crates "$(rust_crates_to_test)")
-  fi
+  if touches "$rust_paths" && ! dependency_replaced rust; then options+=(--rust-crates "$(rust_crates_to_test)"); fi
+  if touches "$app_paths" && ! dependency_replaced native; then options+=(--app-crates "$(app_crates_to_test)"); fi
   scripts/landing-tests.sh ${options[@]+"${options[@]}"} "$@"
 }
 
@@ -257,8 +263,6 @@ run_checks() {
   script_tests="$(script_tests_for "$changed")"
   if [ -n "$script_tests" ]; then
     timed_make test-scripts "SCRIPT_TESTS=$script_tests"
-  elif touches '^scripts/'; then
-    echo "land: the checkout has no script tests"
   fi
   run_go_checks_beside_landing_tests
   timed_step native-wire-as-linux scripts/native-wire-as-linux "$base"

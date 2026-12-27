@@ -425,19 +425,16 @@ func TestACargoTestThatFailedOnMainRunsByNameUntilItClears(t *testing.T) {
 	if rust := choiceOf(t, selection, "cargo rust"); !rust.Baseline || rust.Status != testhistory.Selected || rust.Command != "(cd rust && cargo test --workspace)" {
 		t.Fatalf("a change under rust/attnd runs the whole rust/ workspace from rust/: %+v", rust)
 	}
-	failed := choiceOf(t, selection, "cargo good --lib")
-	if failed.Status != testhistory.Selected || failed.Standing == nil || failed.Standing.PassesSince != 1 {
-		t.Fatalf("a native test that failed on main and passed once since runs until it clears: %+v %+v", failed, failed.Standing)
+	daemon := choiceOf(t, selection, "cargo attnd --lib")
+	if daemon.Status != testhistory.Selected || daemon.Standing == nil || daemon.Standing.PassesSince != 1 {
+		t.Fatalf("a daemon test that failed on main and passed once since runs until it clears: %+v %+v", daemon, daemon.Standing)
 	}
-	if failed.Command != "(cd native && cargo test -p good --lib)" {
-		t.Fatalf("rerun command %q", failed.Command)
-	}
-	if daemon := choiceOf(t, selection, "cargo attnd --lib"); daemon.Status != testhistory.Selected || daemon.Command != "(cd rust && cargo test -p attnd --lib)" {
-		t.Fatalf("a daemon test that failed on main and passed once since runs until it clears, in rust/: %+v", daemon)
+	if daemon.Command != "(cd rust && cargo test -p attnd --lib)" {
+		t.Fatalf("rerun command %q", daemon.Command)
 	}
 	for _, choice := range selection.Choices {
-		if choice.Unit == "cargo good --test wire" {
-			t.Fatalf("a native test that never failed is not a candidate of its own: %+v", choice)
+		if strings.HasPrefix(choice.Unit, "cargo good ") {
+			t.Fatalf("a landing names the app crates it changes, so no app test is a candidate of its own: %+v", choice)
 		}
 	}
 }

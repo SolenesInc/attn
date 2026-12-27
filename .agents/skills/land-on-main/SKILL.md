@@ -22,10 +22,10 @@ Reviewers on `main` read that line.
 
 ## Check
 
-Run targeted tests for the behavior you changed (see `AGENTS.md`), then check
-the change on every surface it touches: the CLI, the daemon over `wsctl`, a
-non-production instance, or the app. The `drive-attn` skill's feature map lists
-every way into a feature.
+Run the named tests that prove the behavior you changed, never a full list (see
+`AGENTS.md`), then check the change on every surface it touches: the CLI, the
+daemon over `wsctl`, a non-production instance, or the app. The `drive-attn`
+skill's feature map lists every way into a feature.
 
 When the machine has the capacity, you may run the scenarios that cover an
 app-observable change on a non-production instance. When no scenario covers the
@@ -75,6 +75,7 @@ Give every reviewer:
 - what later slices will use from this slice
 - for any behavior-steering prompt change, the before/after eval receipt (or
   explicit user waiver)
+- that it runs named tests only, as `AGENTS.md` says
 
 ### Settle the findings
 
@@ -109,6 +110,10 @@ When `main` moved during the gate, `scripts/land-recheck.sh` runs
 `make check-rust` on the rebased commits, if both they and the commits that
 arrived touch the Rust workspace. When it fails, follow `land guide` on a failed
 recheck.
+
+The gate compiles all of the app or the daemon that a change touches, and runs
+only the tests that the change can break: `docs/internal/testing.md` names them.
+`main` runs every list after the landing.
 
 Each gate run, also one that fails or is stopped, leaves the seconds of its
 steps in a JSON file in `$(git rev-parse --git-common-dir)/attn-land-steps`,

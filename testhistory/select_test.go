@@ -261,13 +261,15 @@ func TestSelectionFollowsTheSpecification(t *testing.T) {
 		macTest   = "cargo mac-only --lib"
 		elsewhere = "go ./p TestElsewhere"
 		other     = "cargo x --lib"
+		appTest   = "cargo attn-ui --lib"
 	)
-	list := recipes(t, "group native ^native/\ncargo a --lib\ncargo b --lib\ngroup other ^other/\ncargo x --lib\n")
-	inventory := th.Inventory{a: true, b: true, recent: true, red: true, cleared: true, changed: true, other: true, elsewhere: true, macTest: true}
+	list := recipes(t, "group daemon ^daemon/\ncargo a --lib\ncargo b --lib\ngroup other ^other/\ncargo x --lib\ngroup app ^native/\ncargo .\n")
+	inventory := th.Inventory{a: true, b: true, recent: true, red: true, cleared: true, changed: true, other: true, elsewhere: true, macTest: true, appTest: true, th.CargoSuiteUnit: true}
+	rustCrates := map[string]bool{"a": true, "b": true, "recent": true, "red": true, "cleared": true, "changed": true, "gone": true, "mac-only": true}
 	history := []th.Receipt{
-		receipt(on(at(1), linux), result(cleared, th.Fail), result(scenario, th.Fail), result(gone, th.Fail)),
+		receipt(on(at(1), linux), result(cleared, th.Fail), result(scenario, th.Fail), result(gone, th.Fail), result(appTest, th.Fail)),
 		receipt(on(at(1), linux), result(elsewhere, th.Fail)),
-		receipt(on(at(2), linux), result(elsewhere, th.Pass)),
+		receipt(on(at(2), linux), result(elsewhere, th.Pass), result(appTest, th.Pass)),
 		receipt(on(at(2), linux), result(recent, th.Fail)),
 		receipt(on(at(2), linux), result(red, th.Pass)),
 		receipt(on(at(2), linux), result(scenario, th.Pass)),
@@ -282,7 +284,7 @@ func TestSelectionFollowsTheSpecification(t *testing.T) {
 	}
 	request := th.SelectRequest{
 		Groups: list.Groups[:1], ChangedTests: []string{changed}, Inventory: inventory,
-		Failures: th.BuildHealth(history, main).Failures(), HostOS: "linux",
+		Failures: th.BuildHealth(history, main).Failures(), HostOS: "linux", RustCrates: rustCrates,
 	}
 	selection := th.Select(request)
 	want := map[string]th.Status{
@@ -290,7 +292,7 @@ func TestSelectionFollowsTheSpecification(t *testing.T) {
 		cleared: th.Cleared, gone: th.Missing,
 	}
 	if got := statuses(selection); !reflect.DeepEqual(got, want) {
-		t.Fatalf("statuses = %v, want %v: the matched group's baseline, the changed test and a failure with %d of %d passes run; one still red since its last failure is listed, not run; one with %d passes has cleared; a scenario is no candidate, because main runs every scenario after a landing; a test that failed only on macOS is no candidate on a Linux host; a test gone from the checkout is missing; a Go failure that has passed since joins a native-only landing", got, want, n-1, n, n)
+		t.Fatalf("statuses = %v, want %v: the matched group's baseline, the changed test and a failure with %d of %d passes run; one still red since its last failure is listed, not run; one with %d passes has cleared; a scenario is no candidate, because main runs every scenario after a landing; a test that failed only on macOS is no candidate on a Linux host; a test gone from the checkout is missing; a Go failure that has passed since joins every landing that changes more than the app; an app test is no candidate, because a landing runs the tests of the app crates it changes and main runs every app test after it", got, want, n-1, n, n)
 	}
 	for _, choice := range selection.Choices {
 		if choice.Unit == recent && choice.PassesLeft() != 1 {
@@ -307,6 +309,15 @@ func TestSelectionFollowsTheSpecification(t *testing.T) {
 		got := statuses(th.Select(request))
 		if got[a] != th.Missing || got[b] != th.Unavailable {
 			t.Fatalf("baseline a absent is %s, b built elsewhere is %s", got[a], got[b])
+		}
+	})
+
+	t.Run("a landing that changes only the app runs no test of the daemon that failed on main", func(t *testing.T) {
+		request := request
+		request.Groups, request.ChangedTests = list.Groups[2:], nil
+		want := map[string]th.Status{th.CargoSuiteUnit: th.Selected}
+		if got := statuses(th.Select(request)); !reflect.DeepEqual(got, want) {
+			t.Fatalf("statuses = %v, want %v", got, want)
 		}
 	})
 

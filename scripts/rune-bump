@@ -198,7 +198,8 @@ OLD="$old" NEW="$new" perl -pi -e 's/\Q$ENV{OLD}\E/$ENV{NEW}/g' "$manifest"
 step "run the native suite"
 main_kept=""
 [ "$mode" = rev ] || main_kept="; the fork's main stays where it was"
-(cd "$attn" && run "${cargo_env[@]}" make test-native) || {
+every_app_test_may_notice_a_rune_move=(env -u ATTN_AGENT)
+(cd "$attn" && run "${cargo_env[@]}" "${every_app_test_may_notice_a_rune_move[@]}" make test-native) || {
   die "the native suite fails at $new$main_kept. The pin move stays in native/ for you to fix attn against; then drop it with git checkout -- native/Cargo.toml native/Cargo.lock and run $again"
 }
 grep -E '^test result' "$log" | sed 's/^/rune-bump:   /'

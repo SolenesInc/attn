@@ -64,6 +64,21 @@ func LeftToMain(unit string) bool {
 	return UnitRunner(unit) == RunnerNative
 }
 
+func TestsTheApp(unit string, rustCrates map[string]bool) bool {
+	return UnitRunner(unit) == RunnerCargo && cargoWorkspace(unit, rustCrates) == CargoSuiteWorkspaces[CargoSuiteUnit]
+}
+
+func onlyTheAppChanged(groups []Group) bool {
+	for _, group := range groups {
+		for _, unit := range group.Units {
+			if unit != CargoSuiteUnit {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func landingsRunItIn(unit, lane, hostOS string) bool {
 	laneOS, _, _ := strings.Cut(lane, "/")
 	return !LeftToMain(unit) && laneOS == hostOS
@@ -168,9 +183,11 @@ func Select(request SelectRequest) Selection {
 	for _, unit := range request.ChangedTests {
 		choose(unit).Changed = true
 	}
-	for _, unit := range request.Failures.Units() {
-		if _, ok := request.Failures.Standing(unit, request.HostOS); ok {
-			choose(unit)
+	if !onlyTheAppChanged(request.Groups) {
+		for _, unit := range request.Failures.Units() {
+			if _, ok := request.Failures.Standing(unit, request.HostOS); ok && !TestsTheApp(unit, request.RustCrates) {
+				choose(unit)
+			}
 		}
 	}
 	for _, unit := range order {

@@ -6,17 +6,22 @@ source scripts/lib/gate-steps.sh
 
 list=scripts/landing-tests
 groups="$(awk '$1 == "group" { print $2 }' "$list")"
-usage="usage: scripts/landing-tests.sh [--no-go-vet] [--rust-crates '<crate>...'] <group>... | --unit '<unit>'...; groups: $(paste -sd' ' - <<<"$groups")"
+usage="usage: scripts/landing-tests.sh [--no-go-vet] [--rust-crates '<crate>...'] [--app-crates '<crate>...'] <group>... | --unit '<unit>'...; groups: $(paste -sd' ' - <<<"$groups")"
 cargo_unit_shape="'cargo .', 'cargo rust/attnd-linked', 'cargo rust', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"
 go_vet_options=()
 rust_tests=--workspace
+app_tests=--workspace
+tests_of_crates() {
+  local crate args=""
+  for crate in $1; do args+=" -p $crate"; done
+  echo "$args"
+}
 while :; do
   case "${1:-}" in
     --no-go-vet) go_vet_options=(-vet=off); shift ;;
-    --rust-crates)
+    --rust-crates | --app-crates)
       [ "$#" -ge 2 ] || { echo "$usage" >&2; exit 2; }
-      rust_tests=""
-      for crate in $2; do rust_tests+=" -p $crate"; done
+      if [ "$1" = --rust-crates ]; then rust_tests="$(tests_of_crates "$2")"; else app_tests="$(tests_of_crates "$2")"; fi
       shift 2
       ;;
     *) break ;;
@@ -60,6 +65,7 @@ cargo_workspace() {
 }
 cargo_test_args() {
   case "$1" in
+    "$cargo_suite") echo "$app_tests" ;;
     'cargo rust') echo "$rust_tests" ;;
     *) if is_cargo_suite "$1"; then echo --workspace; else echo "-p ${1#cargo }"; fi ;;
   esac
@@ -73,11 +79,20 @@ runs_with_its_suite() {
 }
 entries="$(while IFS= read -r unit; do
   case "$unit" in
+    ("$cargo_suite") [ -n "$app_tests" ] || continue ;;
     ('cargo rust') [ -n "$rust_tests" ] || continue ;;
     ('cargo '*) is_cargo_suite "$unit" || ! runs_with_its_suite "$unit" || continue ;;
   esac
   echo "$unit"
 done <<<"$entries")"
+
+whole_workspaces="$(while IFS= read -r unit; do
+  case "$unit" in "$cargo_suite" | 'cargo rust') case "$(cargo_test_args "$unit")" in --workspace) echo "$unit" ;; esac ;; esac
+done <<<"$entries")"
+the_gate_runs_this="${ATTN_LAND_STEPS:-}"
+if [ -n "$whole_workspaces" ] && [ -z "$the_gate_runs_this" ]; then
+  scripts/refuse-full-list "scripts/landing-tests.sh for a whole workspace" "(cd rust && cargo test --locked -p <crate> <test name>)" "(cd native && cargo test --locked -p <crate> <test name>)"
+fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/attn-landing-tests.XXXXXX")"
 trap 'rm -rf "$work"' EXIT

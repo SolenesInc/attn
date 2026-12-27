@@ -11,6 +11,7 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+scripts/refuse-full-list "scripts/rust-target-tests.sh $*" "./scripts/test-go.sh --packages -run '^TestName$' ./internal/daemon"
 scripts/check-rust-target-tests
 part=all
 if [ "${1:-}" = --part ]; then

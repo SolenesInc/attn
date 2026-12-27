@@ -15,6 +15,9 @@ fallback behavior; retention constants (`Window`, `ClearedAfter`) live in
 - A failure under the race detector chooses no landing test, because landings run
   without it. Most come from agents that repeat a test with `-race` on a commit
   of `main`. `explain` still lists them.
+- A test that failed on `main` joins the next landings until it clears, except
+  that a landing that changes only the app gets none of the daemon's, and no
+  landing gets one of an app crate that it leaves alone.
 - `ATTN_LAND_BASELINE=1 land` skips upload and selection and runs only the
   baseline groups in `scripts/landing-tests`. Use only when test history or
   selection misbehaves, never to skip a failing test.

@@ -2,6 +2,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+unset ATTN_AGENT
 work="$(mktemp -d "${TMPDIR:-/tmp}/attn-land-test.XXXXXX")"
 release_held_checks() {
   local fifo
@@ -398,31 +399,39 @@ expect_checks 'check-harness' 'lint-js' sync
 mkdir -p native/browser-runtime/src
 printf 'export {};\n' >native/browser-runtime/src/example.ts
 gate 'Browser runtime change'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-browser-runtime' 'check-native NATIVE_CLIPPY=' "landing-tests $selected_units" sync
+expect_checks 'land --group native' 'lint-harness-apps' 'check-browser-runtime' 'check-native NATIVE_CLIPPY=' "landing-tests --app-crates  $selected_units" sync
 
+package_from() { printf '[[package]]\nname = "%s"\nversion = "%s"\n%s\n' "$1" "$2" "${3:-}"; }
 mkdir -p native/crates/demo/src
 printf '[workspace]\n' >native/Cargo.toml
 printf '[package]\n' >native/crates/demo/Cargo.toml
 printf '\n' >native/crates/demo/src/lib.rs
 gate 'Native workspace arrives'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-native NATIVE_CLIPPY=--workspace' "landing-tests $selected_units" sync
+expect_checks 'land --group native' 'lint-harness-apps' 'check-native NATIVE_CLIPPY=--workspace' "landing-tests --app-crates demo $selected_units" sync
 
 printf '\n' >>native/crates/demo/src/lib.rs
 gate 'Native crate change'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-native NATIVE_CLIPPY=-p demo' "landing-tests $selected_units" sync
+expect_checks 'land --group native' 'lint-harness-apps' 'check-native NATIVE_CLIPPY=-p demo' "landing-tests --app-crates demo $selected_units" sync
+
+{ package_from demo 0.0.0; package_from rune 0.1.0 'source = "git+https://example.invalid/rune?rev=1#1"
+'; } >native/Cargo.lock
+gate 'The app takes a dependency from git'
+{ package_from demo 0.0.0; package_from rune 0.1.0 'source = "git+https://example.invalid/rune?rev=2#2"
+'; } >native/Cargo.lock
+gate 'A dependency that every app crate may use moves to another revision'
+expect_checks 'land --group native' 'lint-harness-apps' 'check-native NATIVE_CLIPPY=--workspace' "landing-tests $selected_units" sync
 
 mkdir -p native/crates/attn-app/tests/wire/settings
 printf '\n' >native/crates/attn-app/tests/wire.rs
 printf '\n' >native/crates/attn-app/tests/wire/settings/example.rs
 gate 'Wire test change'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-native NATIVE_CLIPPY=' "landing-tests $selected_units" 'cargo in native: test -p attn-app --test wire -- wire::settings::example:: RUNE_PLATFORM=linux' sync
+expect_checks 'land --group native' 'lint-harness-apps' 'check-native NATIVE_CLIPPY=' "landing-tests --app-crates  $selected_units" 'cargo in native: test -p attn-app --test wire -- wire::settings::example:: RUNE_PLATFORM=linux' sync
 
 mkdir -p rust/attnd-linked/bridge-transport/src
 printf '\n' >rust/attnd-linked/bridge-transport/src/lib.rs
 gate 'Linked crate change'
 expect_checks 'land --group attnd-linked' "landing-tests $selected_units" sync
 
-package_from() { printf '[[package]]\nname = "%s"\nversion = "%s"\n%s\n' "$1" "$2" "${3:-}"; }
 registry='source = "registry+https://github.com/rust-lang/crates.io-index"
 '
 mkdir -p rust/{attnd,attn-chats,attn-modules}/src
@@ -432,7 +441,11 @@ printf 'const BUILTIN: &str = "../../internal/modules/builtin";\nconst ROOT: &st
 { package_from attnd 0.0.0; package_from serde 1.0.0 "$registry"; } >rust/Cargo.lock
 printf '[workspace]\n' >rust/Cargo.toml
 gate 'The Rust workspace arrives'
-expect_checks 'land --group rust' 'check-rust' "landing-tests $selected_units" sync
+expect_checks 'land --group rust' 'check-rust' "landing-tests --rust-crates attn-chats attn-modules attnd $selected_units" sync
+
+printf '# every crate reads this file, and none is named by the change\n' >>rust/Cargo.toml
+gate 'The Rust workspace manifest changes'
+expect_checks 'land --group rust' 'check-rust' "landing-tests --rust-crates  $selected_units" sync
 
 printf '\n' >rust/attnd/src/main.rs
 gate 'Rust crate change'
@@ -478,7 +491,7 @@ for embedded in rust/attnd-linked/approval/src/lib.rs cli/attn/src/example.rs in
   grep -qw 'check-rust' "$LAND_CHECK_LOG" || { echo "a landing that changes $embedded did not build the Rust" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
   crates=""
   case "$embedded" in internal/modules/builtin/*) crates=attn-modules ;; esac
-  grep -qF -- "--rust-crates $crates --unit" "$LAND_CHECK_LOG" || { echo "a landing that changes $embedded did not test the crates that name its folder: $crates" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+  grep -qF -- "--rust-crates $crates --" "$LAND_CHECK_LOG" || { echo "a landing that changes $embedded did not test the crates that name its folder: $crates" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 done
 
 git mv internal/modules/builtin/example internal/modules/moved
@@ -529,8 +542,7 @@ printf 'true\n' >scripts/example.sh
 printf 'schema\n' >internal/protocol/schema/example.tsp
 printf 'prompt\n' >internal/prompts/example.md
 gate 'Scripts and generated inputs'
-expect_checks 'land --group prompts --group native --group rust' 'check-types' 'check-prompts' 'check-native NATIVE_CLIPPY=' 'check-rust' "landing-tests --rust-crates  $selected_units" sync
-expect_output 'the checkout has no script tests'
+expect_checks 'land --group prompts --group native --group rust' 'check-types' 'check-prompts' 'check-native NATIVE_CLIPPY=' 'check-rust' "landing-tests --rust-crates  --app-crates  $selected_units" sync
 
 mkdir -p internal/setting
 printf 'setting\n' >internal/setting/example.txt
@@ -544,7 +556,7 @@ expect_checks 'land --group rust' 'check-types' 'check-prompts' 'check-rust' "la
 
 printf 'Home Gateway\n' >internal/protocol/schema/home_gateway.tsp
 gate 'HomeGateway API change'
-expect_checks 'land --group old-phones --group native --group rust' "check-types" "check-home-gateway-compat HOME_GATEWAY_COMPAT_BASE=$(git rev-parse HEAD~1)" "check-native NATIVE_CLIPPY=" "check-rust" "landing-tests --rust-crates  $selected_units" sync
+expect_checks 'land --group old-phones --group native --group rust' "check-types" "check-home-gateway-compat HOME_GATEWAY_COMPAT_BASE=$(git rev-parse HEAD~1)" "check-native NATIVE_CLIPPY=" "check-rust" "landing-tests --rust-crates  --app-crates  $selected_units" sync
 
 mkdir -p internal/store
 printf 'schema\n' >internal/store/example.txt
@@ -598,8 +610,8 @@ expect_output 'script test scripts/chain_test.sh, for scripts/lib/deep.sh'
 
 printf 'true\n' >scripts/lonely.sh
 gate 'Script no test names'
-expect_checks 'test-scripts SCRIPT_TESTS=scripts/chain_test.sh scripts/example_test.sh scripts/other_test.sh scripts/reads_test.sh scripts/unrelated_test.sh' sync
-expect_output 'no script test names scripts/lonely.sh; running every script test'
+expect_checks sync
+expect_output 'no script test names scripts/lonely.sh; main runs every script test after the landing'
 
 printf '\n' >>README.md
 gate 'Documentation change'
@@ -873,7 +885,7 @@ git config --unset attn.landRunner
 mkdir -p "$work/tests-repo/scripts/lib"
 cd "$work/tests-repo"
 git init -q
-cp "$root/scripts/landing-tests" "$root/scripts/landing-tests.sh" scripts/
+cp "$root/scripts/landing-tests" "$root/scripts/landing-tests.sh" "$root/scripts/refuse-full-list" scripts/
 cp "$root/scripts/lib/gate-steps.sh" scripts/lib/
 cat >scripts/test-go.sh <<'EOF'
 #!/usr/bin/env bash
@@ -928,6 +940,8 @@ expect_ran 'rust -p attn-chats --test play;rust -p attnd' --rust-crates 'attnd' 
 expect_ran 'native --workspace;rust -p attn-chats --test play' --unit 'cargo .' --unit 'cargo attn-chats --test play'
 expect_ran 'rust -p attn-chats --test play' --rust-crates '' --unit 'cargo rust' --unit 'cargo attn-chats --test play'
 expect_ran '' --rust-crates '' --unit 'cargo rust'
+expect_ran 'native -p attn-ui -p attn-tile' --app-crates 'attn-ui attn-tile' --unit 'cargo .' --unit 'cargo attn-ui --test wire'
+expect_ran '' --app-crates '' --unit 'cargo .'
 : >"$LAND_CHECK_LOG"
 ATTN_LAND_STEPS="$work/steps" scripts/landing-tests.sh --unit 'cargo example --test wire' >"$work/output"
 [ "$(sed 's/^[0-9]* //' "$work/steps")" = $'cargo example --test wire build\ncargo example --test wire run' ] || { echo 'the landing tests did not record how long a cargo unit took to build and to run' >&2; cat "$work/steps" >&2; exit 1; }

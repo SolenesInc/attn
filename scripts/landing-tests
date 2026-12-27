@@ -10,7 +10,7 @@
 # name the tests:
 #
 #   go <package> <TestName>   a top-level Go test and its subtests
-#   cargo .                   the whole native/ workspace, in one run
+#   cargo .                   the whole native/ workspace, in one run; the gate names the crates it needs
 #   cargo rust/attnd-linked   the whole rust/attnd-linked workspace, in one run
 #   cargo rust                the whole rust/ workspace, in one run; the gate names the crates it needs
 #   cargo <package> --lib     a native/ crate's unit tests; also --doc

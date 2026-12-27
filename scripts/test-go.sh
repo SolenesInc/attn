@@ -4,6 +4,22 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$root/scripts/lib/test-git.sh"
+
+starts_a_full_list() {
+  local arg
+  case "${1:-}" in --provide-test-binaries) return 1 ;; --packages) ;; *) return 0 ;; esac
+  for arg in "$@"; do
+    case "$arg" in -run | -run=*) return 1 ;; esac
+  done
+  for arg in "$@"; do
+    case "$arg" in ./... | ./internal/... | ./internal/daemon | ./cmd/attnd) return 0 ;; esac
+  done
+  return 1
+}
+if starts_a_full_list "$@"; then
+  "$root/scripts/refuse-full-list" "scripts/test-go.sh $*" "./scripts/test-go.sh --packages -run '^TestName$' ./internal/daemon"
+fi
+
 daemon_package="github.com/victorarias/attn/internal/daemon"
 cli_package="github.com/victorarias/attn/cmd/attnd"
 ptybackend_package="github.com/victorarias/attn/internal/ptybackend"

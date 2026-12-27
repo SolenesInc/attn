@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage="usage: scripts/refuse-full-list '<what would start>' '<what to run instead>'...
+
+Exits 1 in an agent's session on attn, and 0 in a person's shell and on CI."
+[ "$#" -ge 2 ] || { echo "$usage" >&2; exit 2; }
+
+case "${CI:-}:${ATTN_AGENT:-shell}" in
+  :shell) exit 0 ;;
+  :*) ;;
+  *) exit 0 ;;
+esac
+{
+  echo "$1 is a full list, and no agent starts one: main runs every list after each landing."
+  echo "Run the tests that prove your change, by name:"
+  printf '  %s\n' "${@:2}"
+  echo "AGENTS.md, under \"Commands and verification\", says why."
+} >&2
+exit 1

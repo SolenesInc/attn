@@ -276,6 +276,9 @@ func explainCommand(args []string) int {
 	case testhistory.LeftToMain(*unit):
 		fmt.Println("  main runs every scenario after a landing: a landing runs this one only when it changes it")
 		printLanes(history.Lanes)
+	case testhistory.TestsTheApp(*unit, rustCrates):
+		fmt.Println("  main runs every app test after a landing: a landing runs this one only when it changes its crate")
+		printLanes(history.Lanes)
 	case result.Standing == nil:
 		fmt.Println("  no failure on main in the lane a landing here runs it in: landings run it only from the baseline or when they change it")
 	default:

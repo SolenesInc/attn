@@ -83,7 +83,6 @@ store, sets `CGO_CFLAGS`, isolates the data dir, and records receipts per
 
 - Before running bare `go` commands in a fresh checkout, run
   `./scripts/build-libghostty-vt.sh` and `./scripts/build-attnd-linked.sh`.
-- Sharded runs: `./scripts/test-go.sh --job daemon-3 --job attn-1`.
 
 ## Cargo features
 
@@ -110,11 +109,19 @@ landing gate runs:
   code names a changed file or its folder. So write the path in the code of the
   crate that reads the file, such as `"../../internal/modules/builtin"`
 - each test of another crate that failed on `main` and has not cleared
-- the tests of every crate, when the change touches `rust/Cargo.toml` or
-  `rust/.cargo/`, or replaces or removes a dependency in `rust/Cargo.lock`
+- the tests of every crate, when the change replaces or removes a dependency in
+  `rust/Cargo.lock`
+
+For a change to `native/` the gate runs `make check-native`, which compiles the
+whole app and all of its tests. It chooses the tests of the app's crates by the
+same rules, also for a file outside `native/` that the app reads, but adds no
+test of another app crate that failed on `main`.
 
 CI's `Rust` jobs run every crate's tests: on Linux after the landing, and on macOS
-each night and for a release. By hand: `scripts/landing-tests.sh rust`; the Go tests that the Rust `attnd` passes,
+each night and for a release. Its `Native` jobs run every test of the app after
+the landing. No agent starts these lists by hand, as `AGENTS.md` says.
+
+Three more checks judge the Rust daemon: the Go tests that the Rust `attnd` passes,
 `scripts/rust-target-tests.sh`, which CI runs on macOS only, because its
 `Daemon` jobs run them on Linux; the comparer on made-up data,
 `scripts/enginecompare-made-up.sh`, which CI runs each night; the comparer of
