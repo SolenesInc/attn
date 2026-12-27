@@ -204,6 +204,47 @@ func TestADaemonThatEnsureStartsCarriesNothingOfItsCallersSession(t *testing.T) 
 	t.Logf("session environment: %s", strings.Join(slices.Sorted(maps.Keys(sessionEnv)), " "))
 }
 
+func TestADaemonStartedInASessionOfItsOwnHomeHasTheShellAndPathOfTheUsersLogin(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		home   func(*testworld.Stack) string
+		agents bool
+	}{
+		{"the session's own home", func(s *testworld.Stack) string { return s.Dir }, false},
+		{"an instance that an agent tests", func(s *testworld.Stack) string { return s.Path("the-agents-home") }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := testworld.NewStack(t)
+			s.Vars = append(s.Vars, "ATTN_INSTANCE=in-a-session")
+			agentsTools := s.Path("agents-tools")
+			s.PutOnPath(agentsTools)
+			if err := fakeagent.WriteExecutable(filepath.Join(s.Dir, "bin", "dscl"), []byte("#!/bin/sh\nprintf 'UserShell: /bin/bash\\n'\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			agent := []string{
+				"SHELL=" + filepath.Join(agentsTools, "zsh"),
+				"ATTN_SESSION_HOME=" + tc.home(s), "ATTN_SESSION_BINARY=" + canonicalPath(t, testworld.AttnBinary(t)),
+			}
+			t.Cleanup(func() { s.Attn("daemon", "stop") })
+			if got := s.Run(testworld.Invocation{Args: []string{"daemon", "ensure"}, Env: agent}); got.Code != 0 || !strings.Contains(got.Stdout, `"started"`) {
+				t.Fatalf("attn daemon ensure from an agent's shell: %+v; want started", got)
+			}
+			pid, err := os.ReadFile(filepath.Join(s.Dir, "attn.pid"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			env := processEnvironment(t, strings.TrimSpace(string(pid)))
+			for _, name := range []string{"SHELL", "PATH"} {
+				if value := env[name]; value == "" || strings.Contains(value, agentsTools) != tc.agents {
+					t.Errorf("the daemon has %s=%q; want the agent's own: %v", name, value, tc.agents)
+				}
+			}
+		})
+	}
+}
+
 func processEnvironment(t *testing.T, pid string) map[string]string {
 	t.Helper()
 	env := map[string]string{}

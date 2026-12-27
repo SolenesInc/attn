@@ -23,7 +23,8 @@ eval "$(attn instance-env --unset)"
 - **Daemon environment (`daemonctl.BirthEnv`):** a started daemon inherits only
   login basics (excluding login-session IDs like `XDG_SESSION_ID`), `DEBUG`, and
   non-session `ATTN_*` variables (plus systemd user-manager env when launched by
-  systemd). `ATTN_DATA_DIR` moves only paths without explicit overrides;
+  systemd). Started from inside a session of its own home, it takes `SHELL` from
+  the account and `PATH` from its login shell. `ATTN_DATA_DIR` moves only paths without explicit overrides;
   inherited `ATTN_SOCKET_PATH` and `ATTN_DB_PATH` take precedence, so select a
   named instance inside a session.
 - **Starting a daemon from inside a session:** `ATTN_SESSION_HOME` and

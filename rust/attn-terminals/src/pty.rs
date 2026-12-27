@@ -1,5 +1,4 @@
 mod launch;
-mod login_shell;
 mod shell_startup;
 
 use std::time::SystemTime;
@@ -8,7 +7,6 @@ use serde::{Deserialize, Serialize};
 
 pub use attn_ptyhost::ptyworker::{AttachBlock, KittyPlacement, SetThemeParams as TerminalTheme};
 pub use launch::{Machine, PreparedLaunch, SpawnOptions, prepare_launch, resolve_command_path};
-pub use login_shell::{SHELL_ENV_TIMEOUT, read_login_shell_env, user_login_shell};
 pub use shell_startup::shell_integration_expected;
 
 pub const SOURCE_WORKER_INFO: &str = "worker_info";

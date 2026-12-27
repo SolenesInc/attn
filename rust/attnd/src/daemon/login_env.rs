@@ -4,13 +4,14 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use attn_foundation::protocol::AGENT_SHELL;
+use attn_harness::harness::environ;
+use attn_machine::login_shell::{SHELL_ENV_TIMEOUT, read_login_shell_env, user_login_shell};
 use attn_machine::supervise;
 use attn_rt::bus::Logf;
 use attn_rt::golang::text::to_lower;
 use attn_rt::golang::{self, duration_string, quote};
 use attn_rt::{CancelCtx, Hold, Lifetime, clock, files, pausepoint};
 use attn_store::{NotificationRecord, NotificationSeverity};
-use attn_terminals::pty::{SHELL_ENV_TIMEOUT, read_login_shell_env, user_login_shell};
 use parking_lot::Mutex;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -122,7 +123,7 @@ impl LoginEnv {
         let shell = files::outside(move |fs| user_login_shell(fs)).await;
         let read = match shell.is_empty() {
             true => Ok(Vec::new()),
-            false => read_login_shell_env(self.life.ctx(), &shell).await,
+            false => read_login_shell_env(self.life.ctx(), &shell, &environ()).await,
         };
         match read {
             Ok(env) => {

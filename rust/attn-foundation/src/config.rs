@@ -465,6 +465,13 @@ pub fn session_marker_env(fs: &Fs, data_dir: &str) -> [String; 2] {
     ]
 }
 
+/// Whether this process is inside a session of the home that its own paths name. An instance that an agent tests is not.
+pub fn is_in_a_session_of_this_home(fs: &Fs) -> bool {
+    let home = trimmed_env(SESSION_HOME_ENV);
+    let canonical = |path: &str| canonical_runtime_path(fs, path).ok();
+    !home.is_empty() && canonical(&home).is_some_and(|home| canonical(&data_dir()) == Some(home))
+}
+
 pub fn validate_session_home(fs: &Fs) -> Result<(), String> {
     let home = trimmed_env(SESSION_HOME_ENV);
     if home.is_empty() || !derived_from(&instance()).is_empty() {

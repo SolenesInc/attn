@@ -4,12 +4,13 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use attn_foundation::config;
-use attn_machine::run::start_error;
-use attn_machine::supervise::exit_of;
 use attn_rt::files::Fs;
 use attn_rt::golang::{duration_string, tolerant_text};
 use attn_rt::{CancelCtx, CtxError, process};
 use tokio::io::AsyncReadExt;
+
+use crate::run::start_error;
+use crate::supervise::exit_of;
 
 // Go's receipt: fish, zsh and bash took at most 0.59 s over 10,330 captures at load up to 61 on a Mac and a 16-core Linux
 // box (2026-11-07). Full test suites have stalled a capture past 2 s.
@@ -17,19 +18,30 @@ pub const SHELL_ENV_TIMEOUT: Duration = Duration::from_secs(10);
 // Go's receipt: killing fish, zsh or bash closed its stdout within 3.6 ms over 50 kills each at load 22.
 const STDOUT_CLOSE_LIMIT: Duration = Duration::from_millis(500);
 
-/// The shell of the account. A Mac asks the account first, because an app from the Dock has the SHELL of launchd.
-pub fn user_login_shell(_: &Fs) -> String {
+/// The shell that the user works in. A Mac asks the account first, because an app from the Dock has the SHELL of launchd.
+pub fn user_login_shell(fs: &Fs) -> String {
     let named = config::env("SHELL").trim().to_string();
-    let account = account();
     let asked = if cfg!(target_os = "macos") {
-        [shell_that_dscl_names(&account.name), account.shell, named]
+        [account_shell(fs), named]
     } else {
-        [named, account.shell, String::new()]
+        [named, account_shell(fs)]
     };
     let mut asked = asked.into_iter();
     asked
         .find(|shell| !shell.is_empty())
         .unwrap_or_else(|| "/bin/bash".into())
+}
+
+/// The shell that the account names, whatever SHELL says. Empty when it names none.
+pub fn account_shell(_: &Fs) -> String {
+    let account = account();
+    if cfg!(target_os = "macos") {
+        let named = shell_that_dscl_names(&account.name);
+        if !named.is_empty() {
+            return named;
+        }
+    }
+    account.shell
 }
 
 /// Go asks this program and not the C library, and the tests put their own dscl on the PATH. It reads only the accounts of
@@ -106,8 +118,12 @@ pub fn preferred_shell_candidates(primary: &str) -> Vec<String> {
     candidates
 }
 
-/// What the login shell exports once its startup files have run.
-pub async fn read_login_shell_env(ctx: &CancelCtx, shell: &str) -> Result<Vec<String>, String> {
+/// What the login shell exports once its startup files have run, when it starts with `env`.
+pub async fn read_login_shell_env(
+    ctx: &CancelCtx,
+    shell: &str,
+    env: &[String],
+) -> Result<Vec<String>, String> {
     let (ctx, _done) = ctx.with_timeout(SHELL_ENV_TIMEOUT);
     let mut command = process::command(shell);
     command.arg("-l");
@@ -116,10 +132,18 @@ pub async fn read_login_shell_env(ctx: &CancelCtx, shell: &str) -> Result<Vec<St
     }
     command
         .args(["-c", "env -0"])
+        .env_clear()
+        .envs(env.iter().filter_map(|entry| entry.split_once('=')))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
+    // An interactive zsh takes the terminal of the session it is in, so it gets one without a terminal.
+    let own_session = || match unsafe { libc::setsid() } {
+        -1 => Err(Error::last_os_error()),
+        _ => Ok(()),
+    };
+    unsafe { command.pre_exec(own_session) };
     let ended = |why: CtxError| match why {
         CtxError::DeadlineExceeded => {
             format!("timeout after {}", duration_string(SHELL_ENV_TIMEOUT))

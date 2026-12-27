@@ -8,6 +8,7 @@ use attn_foundation::command::HandlerError;
 use attn_foundation::launchenv::look_path;
 use attn_foundation::protocol::RefusedError;
 use attn_garden::inbox::{Item, NOTICE, file_lines};
+use attn_machine::login_shell::user_login_shell;
 use attn_machine::run::combined_output;
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
 use attn_protocol::{
@@ -19,7 +20,6 @@ use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::PartError;
 use attn_rt::{BoxFuture, CancelCtx, files};
 use attn_store::Kind;
-use attn_terminals::pty::user_login_shell;
 use attn_transcript::prompts::render_text;
 use attn_transcript::transcript::redact_text;
 use serde_json::json;

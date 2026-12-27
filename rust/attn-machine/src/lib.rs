@@ -8,6 +8,7 @@ pub mod daemonctl;
 mod darwin;
 pub mod diag;
 pub mod jobs;
+pub mod login_shell;
 pub mod machinehealth;
 pub mod machinevitals;
 pub mod procreap;

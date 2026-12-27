@@ -3,12 +3,12 @@ use attn_foundation::launchenv::{
     self, active_attn_executable, first_executable_path, look_path, merge_environment, without,
 };
 use attn_harness::harness::environ;
+use attn_machine::login_shell::{preferred_shell_candidates, user_login_shell};
 use attn_rt::files::{self, Outside};
 use attn_rt::golang::filepath::{base, dir, join, split_list};
 use attn_rt::golang::text::to_lower;
 use attn_rt::pausepoint;
 
-use super::login_shell::{preferred_shell_candidates, user_login_shell};
 use super::shell_startup::{prepare_shell_pane_launch, shell_quote};
 
 #[derive(Clone, Debug, Default)]

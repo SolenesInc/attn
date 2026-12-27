@@ -6,6 +6,8 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
+use attn_harness::harness::environ;
+use attn_machine::login_shell::read_login_shell_env;
 use attn_rt::CancelCtx;
 use attn_rt::files::here;
 use attn_rt::golang::json;
@@ -165,8 +167,12 @@ async fn a_login_shells_environment_is_read_as_go_reads_it() {
         let shell = dir.path().join("shell");
         fs::write(&shell, format!("#!/bin/sh\n{body}\n")).unwrap();
         fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).unwrap();
-        let env =
-            pty::read_login_shell_env(&CancelCtx::background(), shell.to_str().unwrap()).await;
+        let env = read_login_shell_env(
+            &CancelCtx::background(),
+            shell.to_str().unwrap(),
+            &environ(),
+        )
+        .await;
         let answer = or_refusal(env.map(|env| json(&env).unwrap()));
         assert_eq!(&answer, want, "a login shell that runs {body:?}");
     }

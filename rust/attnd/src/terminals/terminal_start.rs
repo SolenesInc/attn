@@ -7,6 +7,7 @@ use attn_foundation::launchenv::merge_environment;
 use attn_git::checkout::{self, Ready};
 use attn_harness::Error;
 use attn_harness::harness::{Ending, Lifetime, environ};
+use attn_machine::login_shell::user_login_shell;
 use attn_protocol::{
     ChatStartMessage, CopyRow, Session, TerminalShellMessage, TerminalShellResult,
     TerminalStartMessage,
@@ -102,7 +103,7 @@ impl Daemon {
         }
         let env = merge_environment(&environ(), &login_env);
         Ok(files::run(move |fs| {
-            let shell = pty::user_login_shell(fs);
+            let shell = user_login_shell(fs);
             TerminalShellResult {
                 integration_expected: pty::shell_integration_expected(fs, &shell, &env),
                 shell,

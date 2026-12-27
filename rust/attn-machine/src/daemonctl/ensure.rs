@@ -25,6 +25,7 @@ use super::{
     HARNESS_LIFELINE_FD_ENV, HARNESS_WS_LISTENER_FD_ENV, Locked, READY_FD_ENV, birth_env, environ,
     flock, is_gone, is_own_process_tree, kill, open_lock, pid_lock_available,
 };
+use crate::login_shell::{account_shell, read_login_shell_env};
 use crate::run::start_error;
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -363,6 +364,33 @@ impl Handed {
     }
 }
 
+/// An agent's shell has a SHELL and a PATH of its own. They are not the user's, and a daemon gives its own to every terminal.
+async fn with_the_login_of_the_account(mut env: Vec<String>) -> Vec<String> {
+    let shell = files::outside(|fs| account_shell(fs)).await;
+    if shell.is_empty() {
+        return env;
+    }
+    env.retain(|entry| !entry.starts_with("SHELL=") && !entry.starts_with("PATH="));
+    env.push(format!("SHELL={shell}"));
+    let login = read_login_shell_env(&CancelCtx::background(), &shell, &env).await;
+    let path = match &login {
+        Ok(login) => launchenv::lookup(login, "PATH").to_string(),
+        Err(err) => {
+            eprintln!(
+                "attn daemon ensure: {shell} did not say its PATH, so the daemon takes the one of this shell: {err}"
+            );
+            String::new()
+        }
+    };
+    let path = if path.is_empty() {
+        config::env("PATH")
+    } else {
+        path
+    };
+    env.push(format!("PATH={path}"));
+    env
+}
+
 /// Starts a daemon in a session of its own. It says on the pipe how its start went.
 async fn spawn_daemon(binary_path: &str) -> Result<Receiver, String> {
     let piped = std::io::pipe().and_then(|(reader, writer)| {
@@ -377,6 +405,9 @@ async fn spawn_daemon(binary_path: &str) -> Result<Receiver, String> {
     let binary = binary_path.to_string();
     let wrapper = files::run(move |fs| launchenv::attn_beside(fs, &binary)).await;
     let mut env = birth_env(&environ());
+    if files::run(config::is_in_a_session_of_this_home).await {
+        env = with_the_login_of_the_account(env).await;
+    }
     env.push(format!("ATTN_WRAPPER_PATH={wrapper}"));
     env.push(format!("{READY_FD_ENV}={FIRST_HANDED_FD}"));
     for name in [HARNESS_WS_LISTENER_FD_ENV, HARNESS_LIFELINE_FD_ENV] {
