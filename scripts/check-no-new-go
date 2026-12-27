@@ -33,5 +33,35 @@ daemon_tests() {
   } >&2
 }
 
+go_programs_at() {
+  { git grep -lE '^package main($|[^A-Za-z0-9_])' "$1" -- '*.go' ':!*_test.go' ':(exclude,glob)**/testdata/**' || true; } |
+    sed 's#^[^:]*:##; s#/[^/]*$##' | sort -u
+}
+
+# A program whose folder moves is not new.
+moved_go_programs() {
+  local gone from to
+  gone="$(comm -23 <(go_programs_at "$since") <(go_programs_at HEAD))"
+  git diff -M --diff-filter=R --name-status "$since" HEAD -- '*.go' | while IFS=$'\t' read -r _ from to; do
+    ! grep -qxF -- "${from%/*}" <<<"$gone" || echo "${to%/*}"
+  done | sort -u
+}
+
+go_programs() {
+  local added
+  added="$(comm -13 <(go_programs_at "$since") <(go_programs_at HEAD) | comm -23 - <(moved_go_programs))"
+  [ -n "$added" ] || return 0
+  ! allowed_by Go-Program-Added || return 0
+  refused=1
+  {
+    echo "This landing adds Go programs:"
+    sed 's/^/  /' <<<"$added"
+    echo "Write a new tool, generator or check in Blood, in blood/<name>/ (AGENTS.md)."
+    echo "When Blood cannot do what the program needs, say what in a line of the commit message:"
+    echo "  Go-Program-Added: <what Blood lacks>"
+  } >&2
+}
+
 daemon_tests
+go_programs
 exit "$refused"

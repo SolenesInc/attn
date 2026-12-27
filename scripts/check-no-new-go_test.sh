@@ -35,4 +35,33 @@ git commit -q --amend -m 'Add a daemon test' -m 'Go-Test-Added:'
 if "$check" main >"$work/said" 2>&1; then fail 'accepted a Go-Test-Added line without a reason'; fi
 git commit -q --amend -m 'Add a daemon test' -m 'Go-Test-Added: two connected homes'
 "$check" main >"$work/said" 2>&1 || fail 'refused a test whose commit says what the Rust kit lacks'
+
+git checkout -qB change main
+mkdir -p cmd/tool internal/garden/testdata/example
+printf 'package main\n\nfunc main() { println("a tool that prints one line") }\n' >cmd/tool/main.go
+commit 'A tool'
+git branch -f main change
+git mv cmd/tool scripts-tool
+printf 'package main\n' >internal/garden/testdata/example/main.go
+printf 'package main\n\nfunc TestTool(t *testing.T) {}\n' >internal/garden/main_test.go
+commit 'Move a tool and add Go that is no program'
+"$check" main >"$work/said" 2>&1 || fail 'refused a moved program, a fixture or a test'
+
+printf 'package main\n\nfunc helper() {}\n' >scripts-tool/helper.go
+commit 'Add a file to a program'
+"$check" main >"$work/said" 2>&1 || fail 'refused a new file of an existing program'
+
+mkdir cmd/second
+printf 'package main\n\nimport "os"\n\nfunc main() { os.Exit(len(os.Args)) }\n' >cmd/second/main.go
+commit 'Add a second program'
+if "$check" main >"$work/said" 2>&1; then fail 'accepted a new Go program'; fi
+for said in '  cmd/second' 'blood/<name>/' 'Go-Program-Added: '; do
+  grep -qF -- "$said" "$work/said" || fail "does not say $said"
+done
+! grep -qF 'scripts-tool' "$work/said" || fail 'names the moved program'
+
+git commit -q --amend -m 'Add a second program' -m 'Go-Program-Added:'
+if "$check" main >"$work/said" 2>&1; then fail 'accepted a Go-Program-Added line without a reason'; fi
+git commit -q --amend -m 'Add a second program' -m 'Go-Program-Added: Blood has no cgo'
+"$check" main >"$work/said" 2>&1 || fail 'refused a program whose commit says what Blood lacks'
 echo "check-no-new-go: all cases passed"

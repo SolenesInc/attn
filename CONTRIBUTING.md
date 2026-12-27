@@ -16,7 +16,9 @@ Not all contributions will be accepted. Opening an issue first sets expectations
 
 1. Fork the repository
 2. Clone your fork
-3. Install dependencies: Go 1.27+, Rust, Node.js 26+, pnpm
+3. Install dependencies: Go 1.27+, Rust, Node.js 26+, pnpm. To use the tools
+   under `blood/` or regenerate types, also install Clang 16+ and
+   [Blood](https://github.com/anomalyco/blood), at the version in `workspace.blood`
 4. Build and open a dev instance: `make dev`
 
 ## Development Workflow
