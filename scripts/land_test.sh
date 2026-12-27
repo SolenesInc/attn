@@ -481,7 +481,7 @@ expect_steps() {
     if (!run.machine || !(Date.parse(run.startedAt) > 0)) throw new Error("no machine or start in " + JSON.stringify(run))
   ' "$(git rev-parse --git-common-dir)/attn-land-steps" "$@"
 }
-expect_steps "$(git rev-parse HEAD)" passed choose-tests check-rust landing-tests sync-history
+expect_steps "$(git rev-parse HEAD)" passed choose-tests choose-script-tests check-rust landing-tests sync-history
 if grep -qF 'over its limit' "$work/output"; then echo 'a quick gate was named as slow' >&2; cat "$work/output" >&2; exit 1; fi
 
 printf 'gate 0\n' >scripts/check-limits
@@ -726,7 +726,7 @@ if LAND_TESTS_EXIT=1 LAND_BASE="$(git rev-parse origin/main)" bash "$root/script
   echo 'a gate whose landing tests failed exited 0' >&2
   exit 1
 fi
-expect_steps "$failed_commit" failed choose-tests check-rust landing-tests
+expect_steps "$failed_commit" failed choose-tests choose-script-tests check-rust landing-tests
 git reset -q --hard origin/main
 
 printf '// the gate is stopped\n' >app/stopped.ts

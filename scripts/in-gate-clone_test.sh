@@ -63,6 +63,8 @@ $XDG_CACHE_HOME/attn/gate-clone-trial-mbx" ] || fail 'a machine with mbx did not
 rm -r "$HOME/.local"
 
 mkfifo "$work/started" "$work/finish-first" "$work/finish-second" "$work/says"
+# Held open, or a read that comes while the gate before closes its end finds the end of the file.
+exec 6<>"$work/started"
 export ATTN_LAND_STEPS="$work/steps"
 needing_free_memory_gb() {
   mkdir "$work/memory-$1"
@@ -73,7 +75,7 @@ needing_free_memory_gb() {
 start_a_gate_that_ends_with() {
   "$gate" trial sh -c "echo \"\$PWD\" >$work/started; cat $1" >/dev/null &
   started=$!
-  read -r started_in <"$work/started"
+  read -r started_in <&6
 }
 the_last_gate_waits_until() {
   local finish="$1" purpose="$2" waits="$3" step="$4" line last

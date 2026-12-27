@@ -46,39 +46,33 @@ script_test_words() {
   done
 }
 
-script_test_covers() {
-  local file="$1" words="$2" name path
-  case "$file" in
-    scripts/*)
-      name="${file#scripts/}"
-      name="${name#lib/}"
-      grep -qxF -- "${name%%/*}" <<<"$words"
-      ;;
-    *)
-      path="$file"
-      while :; do
-        grep -qxF -- "root/$path" <<<"$words" && return 0
-        case "$path" in */*) path="${path%/*}" ;; *) return 1 ;; esac
-      done
-      ;;
-  esac
+# One pass over all files: with a grep for each, a landing of 1,377 files spent 534 s here (2026-12-27).
+files_that_a_script_test_covers() {
+  script_test="$1" awk '
+    NR == FNR { words[$0]; next }
+    function covers(file, path) {
+      if (file == ENVIRON["script_test"]) return 1
+      if (file ~ /^scripts\//) {
+        sub(/^scripts\//, "", file); sub(/^lib\//, "", file); sub(/\/.*/, "", file)
+        return file in words
+      }
+      path = file
+      while (!(("root/" path) in words)) if (!sub(/\/[^\/]*$/, "", path)) return 0
+      return 1
+    }
+    covers($0)
+  ' <(script_test_words "$1") - <<<"$2"
 }
 
 script_tests_for() {
-  local script_test file words covered_by covered=$'\n' uncovered="" selected=()
+  local script_test file covered_by covered=$'\n' uncovered="" selected=()
   compgen -G 'scripts/*_test.sh' >/dev/null || return 0
   for script_test in scripts/*_test.sh; do
-    words="$(script_test_words "$script_test")"
-    covered_by=""
-    while IFS= read -r file; do
-      if [ "$file" = "$script_test" ] || script_test_covers "$file" "$words"; then
-        covered_by+=" $file"
-        covered+="$file"$'\n'
-      fi
-    done <<<"$1"
+    covered_by="$(files_that_a_script_test_covers "$script_test" "$1")"
     if [ -n "$covered_by" ]; then
+      covered+="$covered_by"$'\n'
       selected+=("$script_test")
-      echo "land: script test $script_test, for$covered_by" >&2
+      echo "land: script test $script_test, for ${covered_by//$'\n'/ }" >&2
     fi
   done
   while IFS= read -r file; do
@@ -259,7 +253,7 @@ run_checks() {
   touches '^app/|^sdk/|^cmd/prompt-editor/(web|test)/|^lint/|^\.oxlintrc\.json$' && timed_make lint-js
   touches '^native/browser-runtime/|^native/crates/attn-app/src/browser/runtime\.js$' && timed_make check-browser-runtime
   touches '^mobile/|^lint/|^internal/cloudlink/testdata/|^native/crates/attn-(app/src/desktop/role_icon|ui/src/icon)\.rs$' && timed_make check-mobile
-  script_tests="$(script_tests_for "$changed")"
+  script_tests="$(timed_step choose-script-tests script_tests_for "$changed")"
   if [ -n "$script_tests" ]; then
     timed_make test-scripts "SCRIPT_TESTS=$script_tests"
   fi
