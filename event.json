@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: secrets keychain test misses attnx.opencode_key",
+  "at": "2026-12-27T14:04:08.589Z",
+  "fixesBug": "544e413880f1bd9e6da1da19940630545f0171fe"
+}
