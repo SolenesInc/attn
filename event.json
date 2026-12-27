@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Stashing with a go-back point staged deletes pictures of live chat messages",
+  "at": "2026-12-27T13:16:08.054Z",
+  "detail": "- Commit: 4da92eb474c7d6043aefb2b20c423e9a17033a19\n- Location: native/crates/attn-app/src/chat/talk.rs:1767-1771\n- Severity: P0\n- Title: Stash with a go-back point staged deletes pictures of live chat messages and of the earlier draft\n- Trigger: chat_go_back_enabled on; a desktop user picks a go-back point whose message has a picture, or had one in the draft before, then stashes (Cmd+Shift+S).\n- Effect: stash_draft takes all of talk.pictures and discards each upload; chat pictures stay ATTACHMENT_READY, so the daemon marks them discarded and deletes the files. Permanent.\n- Fix: keep pictures held by staged.point and staged.before out of the discard, as say() and unstage() do; add a wire test.\n- Confirmed: reviewer and a fresh subagent. Still on origin/main e6f48d3b77.",
+  "severity": "p0",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/chat/talk.rs",
+    "line": 1767
+  },
+  "culprit": "4da92eb474c7d6043aefb2b20c423e9a17033a19"
+}
