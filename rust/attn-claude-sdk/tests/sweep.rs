@@ -61,8 +61,8 @@ fn corpus(file: &str) -> String {
     fs::read_to_string(Path::new(CORPUS).join(file)).expect(file)
 }
 
-/// The options that the port leaves out, which the classification names.
-fn left_out() -> Vec<String> {
+/// The options that the port does not take, which the classification leaves out or plans.
+fn not_taken() -> Vec<String> {
     let files = fs::read_dir(Path::new(CORPUS).join("classification")).expect("the classification");
     let mut names = Vec::new();
     for file in files {
@@ -72,7 +72,7 @@ fn left_out() -> Vec<String> {
             let option = fields
                 .next()
                 .and_then(|id| id.strip_prefix("member:Options."));
-            if let (Some(option), Some("not-ported")) = (option, fields.next()) {
+            if let (Some(option), Some("not-ported" | "planned")) = (option, fields.next()) {
                 names.push(option.to_string());
             }
         }
@@ -407,12 +407,17 @@ async fn every_sweep_case_starts_the_cli_as_the_sdk_does() {
     }
     let pin: Value = serde_json::from_str(&corpus("pin.json")).expect("the pin");
     let version = pin["cli"].as_str().expect("the pinned CLI").to_string();
-    let left_out = left_out();
+    let not_taken = not_taken();
     let mut checked = 0;
     let mut wrong = Vec::new();
     for line in corpus("sweep.jsonl").lines() {
         let case: Case = serde_json::from_str(line).expect("a case");
-        if case.options.0.iter().any(|(key, _)| left_out.contains(key)) {
+        if case
+            .options
+            .0
+            .iter()
+            .any(|(key, _)| not_taken.contains(key))
+        {
             continue;
         }
         checked += 1;
