@@ -714,13 +714,22 @@ func (a *scriptedACP) handle(l acpLine) {
 		a.begins(session, last)
 		a.mu.Lock()
 		a.working = string(l.ID)
-		if strings.HasPrefix(last, "waking ") {
-			a.deaf, a.refused = true, make(chan struct{}, 1)
-		}
+		a.steersAs(last)
 		a.mu.Unlock()
 		go a.turn(l.ID, session, last)
 	case l.ID != nil:
 		a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32601, "message": "no " + l.Method}})
+	}
+}
+
+// steersAs sets how the turn that words begin answers its steers, before the agent can read one.
+func (a *scriptedACP) steersAs(words string) {
+	command, _, _ := strings.Cut(words, " ")
+	a.chatty = command == "chatty"
+	a.deaf = command == "deaf" || command == "waking"
+	a.afterwards = map[string]string{"mute": "promptRequired", "belated": "injected"}[command]
+	if command == "waking" {
+		a.refused = make(chan struct{}, 1)
 	}
 }
 
@@ -873,10 +882,11 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 				return
 			}
 		}
-		a.mu.Lock()
-		a.chatty = command == "chatty"
-		a.deaf, a.afterwards = command == "deaf", map[string]string{"mute": "promptRequired", "belated": "injected"}[command]
-		a.mu.Unlock()
+		if command == "waking" {
+			a.mu.Lock()
+			a.deaf = false
+			a.mu.Unlock()
+		}
 		call := "gate-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 		a.say(session, "before the gate")
 		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": call, "title": "wait at the gate", "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": "wait " + arg}})
