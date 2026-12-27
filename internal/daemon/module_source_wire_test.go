@@ -1070,11 +1070,9 @@ func TestModulesIgnoreDotfilesExceptLuaurc(t *testing.T) {
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
+	mark := len(app.Log())
 	newFeedModule(t, w, cli)
 	folder := moduleFolder(t, cli, "feed")
-
-	mark := len(app.Log())
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
 	pid := awaitAdapterPID(app, mark)
 
 	writeModuleFiles(t, folder, map[string]string{

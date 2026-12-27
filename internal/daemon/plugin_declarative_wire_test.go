@@ -878,18 +878,7 @@ func TestDisablingAPluginWithNoAppConnectedReconcilesItsClaudeChat(t *testing.T)
 	turnEnded(app, session, mark)
 }
 
-func TestDeclarativePluginModuleStartsProgramsKeepsExecBitsAndStopsOnUpdateOrDisable(t *testing.T) {
-	inWorld(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
-		setSetting(t, app, "surfaces_enabled", "true")
-
-		ctl := w.Path("plugin-adapter-control")
-		if err := os.MkdirAll(ctl, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		moduleManifest := `name = "acme-feed"
+const feedPluginModule = `name = "acme-feed"
 title = "Acme Feed"
 
 [data.state]
@@ -902,20 +891,21 @@ place = "tile"
 run = ["./adapter"]
 when = "always"
 `
-		adapterV1 := fmt.Sprintf(`#!/bin/sh
-echo "v1:$$" >> %q/pids
-printf '{"put":["state","ver"],"value":"v1"}\n'
-while IFS= read -r line; do :; done
-exit 0
-`, ctl)
-		adapterV2 := fmt.Sprintf(`#!/bin/sh
-echo "v2:$$" >> %q/pids
-printf '{"put":["state","ver"],"value":"v2"}\n'
-while IFS= read -r line; do :; done
-exit 0
-`, ctl)
 
-		checkout := writeDeclarativePlugin(t, w.Path("checkouts", "acme-prog-kit"), `name = "acme-prog-kit"
+const feedPluginScreen = "return function() return {} end\n"
+
+func feedPluginAdapter(version string) string {
+	return fmt.Sprintf(`#!/bin/sh
+printf '{"put":["state","ver"],"value":"%s"}\n'
+while IFS= read -r line; do :; done
+exit 0
+`, version)
+}
+
+// linkFeedPlugin links a plugin whose module has a program and returns the plugin's checkout.
+func linkFeedPlugin(t *testing.T, w *world, app *testworld.Peer) (checkout string) {
+	t.Helper()
+	checkout = writeDeclarativePlugin(t, w.Path("checkouts", "acme-prog-kit"), `name = "acme-prog-kit"
 version = "0.1.0"
 attn_api_version = 7
 description = "Plugin with module program"
@@ -924,14 +914,36 @@ description = "Plugin with module program"
 name = "acme-feed"
 path = "modules/acme-feed"
 `, map[string]string{
-			"modules/acme-feed/module.toml": moduleManifest,
-			"modules/acme-feed/status.luau": "return function() return {} end\n",
-			"modules/acme-feed/adapter":     adapterV1,
-		}, "modules/acme-feed/adapter")
+		"modules/acme-feed/module.toml": feedPluginModule,
+		"modules/acme-feed/status.luau": feedPluginScreen,
+		"modules/acme-feed/adapter":     feedPluginAdapter("v1"),
+	}, "modules/acme-feed/adapter")
+	mark := len(app.Log())
+	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: checkout, Link: protocol.Ptr(true)}, "link", "acme-prog-kit")
+	awaitModuleSource(app, mark, "acme-feed", 0)
+	return checkout
+}
 
-		mark := len(app.Log())
-		pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: checkout, Link: protocol.Ptr(true)}, "link", "acme-prog-kit")
-		awaitModuleSource(app, mark, "acme-feed", 0)
+func awaitFeedPluginVersion(app *testworld.Peer, mark int, want string) {
+	app.T.Helper()
+	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		for _, ch := range m.Changes {
+			if m.Module == "acme-feed" && strings.Join(ch.Path, "/") == "state/ver" && ch.Value == want {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func TestDeclarativePluginModuleStartsProgramsKeepsExecBitsAndStopsOnUpdateOrDisable(t *testing.T) {
+	inWorld(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "modules_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
+
+		checkout := linkFeedPlugin(t, w, app)
 
 		editFolder := copyShippedModule(t, w, cli, "acme-feed")
 		info, err := os.Stat(filepath.Join(editFolder, "adapter"))
@@ -945,67 +957,14 @@ path = "modules/acme-feed"
 			t.Fatalf("after its plugin was installed and an unchanged copy pushed, the program is %+v, want it waiting for a start", listed[0])
 		}
 
-		own := w.Path("own-feed")
-		pushOwn := func(manifest, version string) protocol.ModulePushResult {
-			t.Helper()
-			writeModuleFiles(t, own, map[string]string{"module.toml": manifest, "status.luau": "return function() return {} end\n", "adapter": strings.ReplaceAll(adapterV1, "v1", version)})
-			if err := os.Chmod(filepath.Join(own, "adapter"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			return pushModule(t, cli, own)
-		}
-		restoreShipped := func() {
-			t.Helper()
-			mark := len(app.Log())
-			runModule[protocol.ModuleUndoResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "acme-feed"})
-			awaitModuleSource(app, mark, "acme-feed", 0)
-		}
-		adapterState := func() protocol.ModuleProgramState {
-			t.Helper()
-			return asPerson[protocol.ModuleProgramsResult](t, cli, "module programs", command.ModuleProgramsArgs{Module: "acme-feed"}).Programs[0].State
-		}
-		withoutProgram, _, _ := strings.Cut(moduleManifest, "[program.adapter]")
-		pushOwn(withoutProgram, "none")
-		restoreShipped()
-		if state := adapterState(); state != protocol.ModuleProgramStateStopped {
-			t.Fatalf("a restore of the plugin's version, whose program the own version did not have, left it %s, want it waiting for a start", state)
-		}
-
-		awaitStatusVer := func(mark int, want string) {
-			t.Helper()
-			testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-				for _, ch := range m.Changes {
-					if m.Module == "acme-feed" && strings.Join(ch.Path, "/") == "state/ver" && ch.Value == want {
-						return true
-					}
-				}
-				return false
-			})
-		}
-
-		mark = len(app.Log())
+		mark := len(app.Log())
 		var started protocol.ModuleProgramsResult
 		if err := cli.RunCommand("module start", "", command.ModuleStartArgs{Module: "acme-feed", Program: "adapter"}, &started); err != nil {
 			t.Fatalf("module start plugin program at version 0: %v", err)
 		}
-		awaitStatusVer(mark, "v1")
+		awaitFeedPluginVersion(app, mark, "v1")
 
-		mark = len(app.Log())
-		if pushed := pushOwn(moduleManifest, "own"); !slices.Equal(pushed.Started, []string{"adapter"}) {
-			t.Fatalf("a push of an own version that changes the started program = %+v, want it started", pushed)
-		}
-		awaitStatusVer(mark, "own")
-		restoreShipped()
-		if state := adapterState(); state != protocol.ModuleProgramStateChanged {
-			t.Fatalf("a restore of the plugin's version, which changes the started program, left it %s, want it changed and waiting for a start", state)
-		}
-		mark = len(app.Log())
-		if err := cli.RunCommand("module start", "", command.ModuleStartArgs{Module: "acme-feed", Program: "adapter"}, &started); err != nil {
-			t.Fatalf("module start plugin program after a restore: %v", err)
-		}
-		awaitStatusVer(mark, "v1")
-
-		if err := os.WriteFile(filepath.Join(checkout, "modules", "acme-feed", "adapter"), []byte(adapterV2), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(checkout, "modules", "acme-feed", "adapter"), []byte(feedPluginAdapter("v2")), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		ended := w.PauseEvery(pausepoint.ModuleProgramEnded)
@@ -1021,7 +980,7 @@ path = "modules/acme-feed"
 		if err := cli.RunCommand("module start", "", command.ModuleStartArgs{Module: "acme-feed", Program: "adapter"}, &started); err != nil {
 			t.Fatalf("restart updated plugin program: %v", err)
 		}
-		awaitStatusVer(mark, "v2")
+		awaitFeedPluginVersion(app, mark, "v2")
 
 		mark = len(app.Log())
 		setSetting(t, app, "surfaces_enabled", "false")
@@ -1046,5 +1005,59 @@ path = "modules/acme-feed"
 		pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "acme-prog-kit", Enabled: false}, "disable", "acme-prog-kit")
 		ended.Await()
 		ended.Release()
+	})
+}
+
+func TestModulesOfAPluginWaitForAStartWhenARestoreBringsTheirVersionBack(t *testing.T) {
+	requireModuleChecker(t)
+	inWorld(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "modules_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
+		linkFeedPlugin(t, w, app)
+
+		own := w.Path("own-feed")
+		pushOwn := func(manifest, version string) protocol.ModulePushResult {
+			t.Helper()
+			writeModuleFiles(t, own, map[string]string{"module.toml": manifest, "status.luau": feedPluginScreen, "adapter": feedPluginAdapter(version)})
+			if err := os.Chmod(filepath.Join(own, "adapter"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return pushModule(t, cli, own)
+		}
+		restoreShipped := func() {
+			t.Helper()
+			mark := len(app.Log())
+			runModule[protocol.ModuleUndoResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "acme-feed"})
+			awaitModuleSource(app, mark, "acme-feed", 0)
+		}
+		adapterState := func() protocol.ModuleProgramState {
+			t.Helper()
+			return asPerson[protocol.ModuleProgramsResult](t, cli, "module programs", command.ModuleProgramsArgs{Module: "acme-feed"}).Programs[0].State
+		}
+		withoutProgram, _, _ := strings.Cut(feedPluginModule, "[program.adapter]")
+		pushOwn(withoutProgram, "none")
+		restoreShipped()
+		if state := adapterState(); state != protocol.ModuleProgramStateStopped {
+			t.Fatalf("a restore of the plugin's version, whose program the own version did not have, left it %s, want it waiting for a start", state)
+		}
+
+		mark := len(app.Log())
+		runModule[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "acme-feed", Program: "adapter"})
+		awaitFeedPluginVersion(app, mark, "v1")
+
+		mark = len(app.Log())
+		if pushed := pushOwn(feedPluginModule, "own"); !slices.Equal(pushed.Started, []string{"adapter"}) {
+			t.Fatalf("a push of an own version that changes the started program = %+v, want it started", pushed)
+		}
+		awaitFeedPluginVersion(app, mark, "own")
+		restoreShipped()
+		if state := adapterState(); state != protocol.ModuleProgramStateChanged {
+			t.Fatalf("a restore of the plugin's version, which changes the started program, left it %s, want it changed and waiting for a start", state)
+		}
+		mark = len(app.Log())
+		runModule[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "acme-feed", Program: "adapter"})
+		awaitFeedPluginVersion(app, mark, "v1")
 	})
 }
