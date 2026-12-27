@@ -214,6 +214,9 @@ jobs:
         with:
           instance: ${{ env.ATTN_INSTANCE }}
 
+      - name: Ensure the Rust library that Go's bridge links
+        uses: ./.github/actions/cache-attnd-linked
+
       # Rust daemon skips them: it has no attn-module-check, which took it 13 min to compile (2026-12-26, run 51980815711).
       - name: Module script check tests
         run: |

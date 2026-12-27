@@ -1,0 +1,37 @@
+name: Ensure the Rust library that Go's bridge links
+description: >-
+  Put the library that scripts/build-attnd-linked.sh provides into the build store
+  from a cache keyed by its build inputs. Set up Go and Rust first: a miss compiles it.
+runs:
+  using: composite
+  steps:
+    - name: Resolve the library's key
+      id: resolve
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        entry="$(scripts/lib/rust-build-store.sh entry attnd-linked)"
+        {
+          echo "entry=$entry"
+          echo "key=attnd-linked-$RUNNER_OS-$RUNNER_ARCH-$(basename "$entry")"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Restore the library
+      id: library
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.resolve.outputs.entry }}
+        key: ${{ steps.resolve.outputs.key }}
+
+    # 2026-12-27: a miss compiles for 45 s on four cores (run 52046903400).
+    - name: Provide the library
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: ./scripts/build-attnd-linked.sh
+
+    - name: Save the library
+      if: steps.library.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.resolve.outputs.entry }}
+        key: ${{ steps.resolve.outputs.key }}

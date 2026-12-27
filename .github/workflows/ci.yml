@@ -408,6 +408,9 @@ jobs:
         with:
           out: ${{ runner.temp }}/attn-cli-out/attn
 
+      - name: Ensure the Rust library that Go's bridge links
+        uses: ./.github/actions/cache-attnd-linked
+
       - name: Test
         run: |
           job_args=()

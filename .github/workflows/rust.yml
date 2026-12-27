@@ -99,6 +99,8 @@ jobs:
 
       - uses: ./.github/actions/take-built-attnd
 
+      - uses: ./.github/actions/cache-attnd-linked
+
       - name: The Claude SDK corpus replayed on the Rust port
         run: make test-rust-claude-sdk
 
@@ -134,6 +136,8 @@ jobs:
       - uses: ./.github/actions/setup-rust-daemon
 
       - uses: ./.github/actions/take-built-attnd
+
+      - uses: ./.github/actions/cache-attnd-linked
 
       - name: Read bun pin
         id: bun
