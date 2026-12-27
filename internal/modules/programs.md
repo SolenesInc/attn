@@ -1,17 +1,24 @@
 # Module programs and data
 
-A module program is a home-machine process declared under `[program.<name>]` that writes module data and handles `[command.<name>]` calls.
+A module program is a process declared under `[program.<name>]` that writes module data and handles `[command.<name>]` calls. It runs at the home, and also on an outpost for calls from a tile whose file is there (see Outposts).
 
 ## Lifecycle and files
 
 - New programs start by themselves, except in a plugin's version. Stopped ones stay stopped across pushes and restarts. Start with `attn module start <module> [<program>]`, stop with `attn module stop`. Check state and stderr log paths with `attn module programs`.
-- Each program runs in a fresh copy of the running version's files. Store durable state (caches, sessions, pictures its screens draw) in the folder named by `ATTN_MODULE_FILES`; a user-run setup script can locate that folder with `attn module files <module>`.
+- Each program runs in a fresh copy of the running version's files. At the home, store durable state (caches, sessions, pictures its screens draw) in the folder named by `ATTN_MODULE_FILES`; a user-run setup script can locate that folder with `attn module files <module>`. On an outpost that folder starts empty and lasts only for that process.
 - A push, folder save, or undo starts new programs and restarts a started one if `[program.<name>]`, another file, or `effect` changes, `allow` gains a caller, or a new command is not `person` `act`. Luau or data edits restart no program unless `run` or a non-Luau file mentions `luau` (then `.luau` and `.luaurc` count).
-- `when`: `"always"` restarts on crash (stopping in `crashed` if it crashes repeatedly). `when`: `"on-call"` spawns only while a command run is open and closes stdin when idle (never running two instances at once). `every`: `"1m"` runs periodically and cannot handle `[command]` entries.
+- `when`: `"always"` restarts on crash at the home (stopping in `crashed` if it crashes repeatedly). `when`: `"on-call"` spawns only while a command run is open and closes stdin when idle (never running two instances at once on one machine). `every`: `"1m"` runs periodically, only at the home, and cannot handle `[command]` entries.
 - With `every` and `when = "shown"`, a run whose time comes while no tile or sidebar shows the module starts as soon as one does, and a run already going finishes.
 - On stop, attn closes stdin and terminates the process 3 seconds later; stdout lines written before exit still apply.
 - Screens read a program's state in `store.of("attn").read.value("programs", "<module>/<program>", "state")`: `stopped`, `changed`, `crashed`, or `started`. A plugin update or restore that changes a program stops it in `changed` until someone starts it again.
-- For a screen's pictures, write to a temp file in `ATTN_MODULE_FILES`, rename atomically, and only then reference the name in module data. Use a new filename when replacing an image, because attn caches a loaded picture while the screen stays shown.
+- For a screen's pictures, write to a temp file in `ATTN_MODULE_FILES`, rename atomically, and only then reference the name in module data. Use a new filename when replacing an image, because attn caches a loaded picture while the screen stays shown. A process on an outpost cannot supply pictures, because `ui.image` reads only the home's folder.
+
+## Outposts
+
+- Calls from a tile whose file is on an outpost go to a process there, so the program opens the subject's `path` itself. Other calls go to the home.
+- That process starts on the first call there when the program is started at the home. Its command (such as `python3`) must exist on the outpost.
+- On an outpost, `"always"` stays up until stopped, its files change, the connection drops, or attn restarts on either machine. `"on-call"` ends when idle. On exit, open runs end `unknown` and the next call starts the process again (no auto-restart).
+- One process per machine, with separate memory. Module data lives at the home, shared across machines.
 
 ## Stdout / stdin JSON protocol
 

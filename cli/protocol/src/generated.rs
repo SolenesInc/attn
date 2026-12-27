@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "380e71c6169d";
+pub const PROTOCOL_VERSION: &str = "74abba3caaf4";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -17226,6 +17226,8 @@ pub struct ModuleProgramListing {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_exit: Option<String>,
     pub log: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
     pub module: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_start_at: Option<String>,
@@ -17242,7 +17244,7 @@ pub struct ModuleProgramListing {
     pub when: Option<ModuleProgramWhen>,
 }
 
-read_object!(ModuleProgramListing requires [2, 3, 5, 7, 8, 9, 11] reads [0 "every" every plain, 1 "last_exit" last_exit plain, 2 "log" log required, 3 "module" module required, 4 "next_start_at" next_start_at plain, 5 "on_call" on_call required, 6 "pid" pid plain, 7 "program" program required, 8 "restarts" restarts required, 9 "run" run many, 10 "started_at" started_at plain, 11 "state" state required, 12 "when" when plain]);
+read_object!(ModuleProgramListing requires [2, 4, 6, 8, 9, 10, 12] reads [0 "every" every plain, 1 "last_exit" last_exit plain, 2 "log" log required, 3 "machine" machine plain, 4 "module" module required, 5 "next_start_at" next_start_at plain, 6 "on_call" on_call required, 7 "pid" pid plain, 8 "program" program required, 9 "restarts" restarts required, 10 "run" run many, 11 "started_at" started_at plain, 12 "state" state required, 13 "when" when plain]);
 #[derive(Debug, Clone, Serialize)]
 pub struct ModuleProgramSetMessage {
     pub cmd: String,

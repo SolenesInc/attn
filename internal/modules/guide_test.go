@@ -8,10 +8,12 @@ import (
 const (
 	// Measured 2026-12-26, with controls in a list's rows, the steps around pull, push and open and what a chat card does
 	// on a phone in the overview, and a screen's action, ui.ask, ui.form, ui.choice, ui.steps, ui.media, key hints, a spinner and
-	// the crew, bot and desktop parts in luau: Guide = 6,346 chars, LuauGuide = 17,405 chars, ProgramsGuide = 5,595 chars.
+	// the crew, bot and desktop parts in luau: Guide = 6,346 chars, LuauGuide = 17,405 chars.
+	// Measured 2026-12-27, with programs on outposts, which lose their files folder and are not restarted there:
+	// ProgramsGuide = 6,553 chars.
 	maxOverviewGuideChars = 6400
 	maxLuauGuideChars     = 17800
-	maxProgramsGuideChars = 5600
+	maxProgramsGuideChars = 6600
 )
 
 func TestModuleGuidesStayConcise(t *testing.T) {

@@ -379,9 +379,10 @@ declare attn: {
 	--                                              attn://seed/<id>, attn://session/<id> and attn://bot/<id>
 	--                                              in attn, whatever where says; ok once attn asked, and
 	--                                              attn says so when it cannot find the thing
-	--   file.open                { path }         opens the file at an absolute path as a document's link
-	--                                              does; ok once attn asked, and attn shows why when the
-	--                                              file cannot open; needs tile_calls_enabled
+	--   file.open                { path, machine? }  opens the file at an absolute path (on the home, or on
+	--                                              machine when set) as a document's link does; ok once
+	--                                              attn asked, and attn shows why when the file cannot
+	--                                              open; needs tile_calls_enabled
 	--   module.showScreen        { screen, module?, subject? }  shows the screen in a tile opened for
 	--                                              subject; module: the screen's own when absent
 	--   session.follow           { on? }          sets whether this window goes to the next agent that needs
@@ -467,11 +468,16 @@ declare attn: {
 	screenIdle: (seconds: number) -> boolean, -- true after that many seconds without a pointer move, drag, or key press in the screen. Read it in render, which re-runs only when the result changes
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing; for a ui.virtualList's row, key is what its rowKey returns
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list, ui.choice, ui.steps or ui.keys keyed key
-	-- What the screen's tile or chat card was opened for, kept for its life; nil without one. A file whose
-	-- type the screen's opens in module.toml names, as a lower-case extension, opens the screen for
-	-- { path }, the file's absolute path, unless the user chose another opener in Settings; needs
-	-- tile_calls_enabled. Pass the subject as-is to attn parts or file.open, because attn knows where
-	-- the file is.
+	-- Returns what the tile or chat card was opened for, or nil when opened for nothing. The
+	-- subject never changes for that tile or card. module.showScreen can pass any value.
+	-- For a file, the subject is { path } on the home or { path, machine } on an outpost. Both
+	-- shapes give an absolute path on the file's machine. The machine field is the outpost's
+	-- machine id, matching store.of("attn")'s machines key, not a display name.
+	-- A file opens here when opens in module.toml names its lower-case extension, such as "csv",
+	-- and the user chose no other opener in Settings. File openers need tile_calls_enabled.
+	-- When the tile runs a command of its module, the program runs on the file's machine and can
+	-- open path directly. To hand the file to ui.video or attn.run("file.open", ...), pass the
+	-- whole subject. If you pass only path without machine, attn looks for the file on the home.
 	subject: () -> any?,
 	drawing: () -> string, -- stable name for this drawing across versions, such as "sidebar"
 	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes
@@ -519,7 +525,7 @@ declare ui: {
 	slider: (props: Props) -> any, -- { key, label, value, onChange = fn({ value }), video, look, disabled }: label is read only by assistive technology. value is 0 to 1. Dragging moves the thumb directly, and onChange runs once on release or key press. With video set to a ui.video key instead of value and onChange, the slider follows and seeks that video and runs no script. look = "quiet" draws a thin line without a thumb
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
 	canvas: (props: Props) -> any, -- { key, onPointer }: shows the drawing of attn.canvas(key)
-	video: (props: { key: string, file: { path: string }, [string]: any }) -> any, -- plays MP4, MOV, or M4V. Keeps the video's aspect ratio and fills its space. Pass a file from attn as-is, such as file = attn.subject(), because attn knows where the file is. Otherwise pass { path = "/tmp/demo.mp4" }, a full path on the home's machine. Control playback with attn.video(key). attn draws loading and failure states with actions for the person. Playback continues across script restarts and tile moves, and stops when render omits the part. Not allowed in a list. At most 36 per screen
+	video: (props: { key: string, file: { path: string, machine: string? }, [string]: any }) -> any, -- plays MP4, MOV, or M4V. Keeps the video's aspect ratio and fills its space. Pass a file from attn as-is, such as file = attn.subject(), because attn knows where the file is. Otherwise pass { path = "/tmp/demo.mp4" }, a full path on the home's machine. Control playback with attn.video(key). attn draws loading and failure states with actions for the person. Playback continues across script restarts and tile moves, and stops when render omits the part. Not allowed in a list. At most 36 per screen
 	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, title, actions = { { key, label, look, disabled } }, returnFocus, onHover, onAction, onDismiss }: draws its children in attn's own panel beside the part keyed anchor, so its child takes no fill, border or shadow of its own. With title it is attn's small form: the title, the children one under another, and the actions, whose key onAction hears and whose look is "primary", "quiet", "danger" or absent; it sets its own width and takes no w, onHover or label. returnFocus = true gives the keyboard back to the anchor as it closes
 	menu: (props: Props) -> any, -- { key, anchor, open, align, width, label, title, items, note, onPick, onDismiss }: attn's row menu, with title as written over its items
 	snoozeMenu: (props: {

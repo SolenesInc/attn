@@ -312,20 +312,21 @@ return {
 /// The app with the Tables module's `grid` screen in a tile beside a terminal, CSV files opening
 /// in it, and its row dragging `file` out.
 fn start_on_grid(folder: &str, file: &str, settings: BTreeMap<String, String>) -> World {
-    start_on_grid_of(folder, file, settings, |daemon| daemon)
+    start_on_grid_of(folder, file, settings, None, |daemon| daemon)
 }
 
 fn start_on_grid_of(
     folder: &str,
     file: &str,
     settings: BTreeMap<String, String>,
+    subject: Option<Value>,
     placed: impl FnOnce(Daemon) -> Daemon,
 ) -> World {
     let mut state = super::terminal::showing(vec![super::terminal::pane("t1", "r1")], "daemon-1");
     state.settings = Some(settings);
     let desktop = (state.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let grid = json!({"type": "tile", "tile_id": "grid", "tile_kind": "module",
-        "tile_params": json!({"module": "tables", "screen": "grid"}).to_string()});
+        "tile_params": json!({"module": "tables", "screen": "grid", "subject": subject}).to_string()});
     desktop.tree_json = row([pane("t1"), grid]).to_string();
     let daemon = placed(Daemon::scripted().state(state));
     let mut world = World::start_sized(daemon, (1600.0, 1000.0));
@@ -429,6 +430,16 @@ fn a_row_drags_its_file_out_and_a_press_on_it_stays_a_press() {
 
     let mut missing = start_on_grid(&folder, "gone.csv", opening("csv", "tables/grid"));
     assert!(!drags_out(&mut missing));
+
+    for (machine, drags) in [(None, true), (Some("box"), false)] {
+        let mut subject = json!({"path": format!("{folder}/cities.csv")});
+        if let Some(machine) = machine {
+            subject["machine"] = json!(machine);
+        }
+        let csv = opening("csv", "tables/grid");
+        let mut shown = start_on_grid_of(&folder, "cities.csv", csv, Some(subject), |d| d);
+        assert_eq!(drags_out(&mut shown), drags, "the file of {machine:?}");
+    }
 }
 
 /// The app with a document on `host` that links `/far/cities.csv` there, beside `tiles`.
@@ -546,7 +557,13 @@ fn an_app_on_another_machine_than_the_home_opens_files_in_a_module_s_screen() {
     );
 
     let (_held, folder) = folder_with(&["cities.csv"]);
-    let mut world = start_on_grid_of(&folder, "cities.csv", opening("csv", "tables/grid"), away);
+    let mut world = start_on_grid_of(
+        &folder,
+        "cities.csv",
+        opening("csv", "tables/grid"),
+        None,
+        away,
+    );
     let at = middle(&world, "said");
     let file = std::path::PathBuf::from(format!("{folder}/cities.csv"));
     world.gesture(|app| app.runtime.drop_files(vec![file], Some(at)));

@@ -1,5 +1,3 @@
-use std::borrow::Cow;
-
 use attn_foundation::command::{HandlerError, refuse};
 use attn_modules::modules;
 use attn_modules::modules::{Error, Source, valid_name};

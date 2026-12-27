@@ -8,6 +8,12 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ## [2026-12-27]
 
+### Added
+- **Open outpost files in a module.** A link or `attn open` on an outpost now
+  opens a file in the module you chose for its type, as at home. Nothing is
+  copied: the module's program runs on the outpost, next to the file. Needs
+  **Modules** and **Tile calls and file openers** in Settings → Experimental.
+
 ### Fixed
 - **Letters such as å show right on a Mac with fish or bash.** Attn's terminals
   and agents had no `LANG` there, so `ls` showed `??` and `less` showed codes

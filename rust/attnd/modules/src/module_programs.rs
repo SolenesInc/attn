@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::fs::{File, OpenOptions};
 use std::io::Write as _;
 use std::process::Stdio;
@@ -57,8 +58,8 @@ use attnd_state::daemon::steps::Step;
 use attnd_state::modules::module_commands::CommandRun;
 use attnd_state::modules::module_data::{ModuleKey, Trees};
 use attnd_state::modules::module_programs::{
-    AT_HOME, EveryProgram, LocalProcess, OnCallProgram, ProgramKey, ProgramProcess, Programs,
-    ProgramsForHome, Stdin,
+    AT_HOME, EveryProgram, LocalProcess, OnCallProgram, Process, ProgramKey, ProgramProcess,
+    Programs, ProgramsForHome, Stdin,
 };
 
 // Go's own number and receipt: the grace that the plugin reaper gives a plugin; the test adapter exits within milliseconds
@@ -87,6 +88,11 @@ impl ProgramKey {
         }
     }
 
+    pub fn is_at_home(&self) -> bool {
+        self.machine == AT_HOME
+    }
+
+    /// The name that the program has on every machine.
     pub fn child(&self) -> String {
         format!("{}.{}.{}", self.profile, self.module, self.program)
     }
@@ -247,6 +253,44 @@ impl LocalProcess {
 }
 
 #[methods]
+impl Process {
+    fn pid(&self) -> i32 {
+        match self {
+            Process::Here(process) => process.pid,
+            Process::OnOutpost(process) => process.pid,
+        }
+    }
+
+    async fn write(&self, line: &[u8]) -> Result<(), String> {
+        match self {
+            Process::Here(process) => process.write(line).await,
+            Process::OnOutpost(process) => process.write(line),
+        }
+    }
+
+    fn end(&self, life: &Lifetime, clock: &Clock) {
+        match self {
+            Process::Here(process) => process.end(life, clock),
+            Process::OnOutpost(process) => process.end(),
+        }
+    }
+
+    async fn wait(&self) -> Exit {
+        match self {
+            Process::Here(process) => process.wait().await,
+            Process::OnOutpost(process) => process.wait().await,
+        }
+    }
+
+    async fn remove_record(&self) -> Result<(), String> {
+        match self {
+            Process::Here(process) => process.remove_record().await,
+            Process::OnOutpost(_) => Ok(()),
+        }
+    }
+}
+
+#[methods]
 impl ProgramProcess {
     pub fn source(&self) -> Arc<Source> {
         self.source.lock().clone()
@@ -266,7 +310,7 @@ impl ProgramProcess {
         self.process.write(line.as_bytes()).await
     }
 
-    async fn write_log(self: &Arc<Self>, line: String) {
+    pub(super) async fn write_log(self: &Arc<Self>, line: String) {
         if self.log.is_none() {
             return;
         }
@@ -281,7 +325,34 @@ impl ProgramProcess {
 }
 
 fn program_log_path(store: &modules::Store, key: &ProgramKey) -> String {
-    filepath::join(&[&store.program_logs(), &format!("{}.log", key.child())])
+    let name = match key.is_at_home() {
+        true => format!("{}.log", key.child()),
+        false => format!("{}.{}.log", key.child(), key.machine),
+    };
+    filepath::join(&[&store.program_logs(), &name])
+}
+
+/// Why a machine did not start a program.
+pub enum NoStart {
+    /// It has no command of that name.
+    Lacks {
+        command: String,
+        why: String,
+    },
+    Failed(String),
+}
+
+impl fmt::Display for NoStart {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (NoStart::Lacks { why, .. } | NoStart::Failed(why)) = self;
+        f.write_str(why)
+    }
+}
+
+impl std::convert::From<String> for NoStart {
+    fn from(why: String) -> NoStart {
+        NoStart::Failed(why)
+    }
 }
 
 /// A program that attn keeps running, as its supervisor sees it.
@@ -375,8 +446,47 @@ impl Daemon {
             None => Stdio::null(),
         };
         let started = self.start_program_process(key, &program.run, &dir, &kept, errors);
-        let (process, out) = started.await?;
+        let (process, out) = started.await.map_err(|why| why.to_string())?;
         pausepoint::at(pausepoints::MODULE_PROGRAM_LAUNCHED).await;
+        let p = self.keep_process(key, source, Process::Here(Box::new(process)), log);
+        let (d, reads) = (self.clone(), p.clone());
+        self.transports.go("readProgramLines", async move {
+            d.read_program_lines(&reads, out).await;
+            reads.read.cancel();
+        });
+        Ok(p)
+    }
+
+    async fn launch_on_outpost(
+        self: &Arc<Self>,
+        key: &ProgramKey,
+        source: &Arc<Source>,
+        program: &Program,
+        stopped: &CancellationToken,
+    ) -> Result<Arc<ProgramProcess>, String> {
+        let started = self.start_on_outpost(key, source, program, stopped);
+        let (process, hears, tell_end) = self.hold_outpost_process(started.await?);
+        let (d, of) = (self.clone(), key.clone());
+        let log = files::run(move |fs| d.open_program_log(fs, &of)).await;
+        let p = self.keep_process(key, source, Process::OnOutpost(process), log);
+        let (d, reads) = (self.clone(), p.clone());
+        self.transports.go("readProgramOnOutpost", async move {
+            if let Process::OnOutpost(process) = &reads.process {
+                let exit = d.read_outpost_program(&reads, process, hears).await;
+                let _ = tell_end.send(exit);
+            }
+            reads.read.cancel();
+        });
+        Ok(p)
+    }
+
+    fn keep_process(
+        &self,
+        key: &ProgramKey,
+        source: &Arc<Source>,
+        process: Process,
+        log: Option<File>,
+    ) -> Arc<ProgramProcess> {
         let p = Arc::new(ProgramProcess {
             key: key.clone(),
             source: Mutex::new(source.clone()),
@@ -390,13 +500,7 @@ impl Daemon {
         });
         let mut state = self.modules.programs.state.lock();
         state.processes.insert(key.clone(), p.clone());
-        drop(state);
-        let (d, reads) = (self.clone(), p.clone());
-        self.transports.go("readProgramLines", async move {
-            d.read_program_lines(&reads, out).await;
-            reads.read.cancel();
-        });
-        Ok(p)
+        p
     }
 
     /// Starts a program in the folder that holds its files, in a process group of its own and with a process record.
@@ -407,7 +511,7 @@ impl Daemon {
         dir: &str,
         kept: &str,
         errors: Stdio,
-    ) -> Result<(LocalProcess, ChildStdout), String> {
+    ) -> Result<(LocalProcess, ChildStdout), NoStart> {
         let extra = [
             format!("ATTN_MODULE={}", key.module),
             format!("ATTN_MODULE_PROGRAM={}", key.program),
@@ -418,7 +522,10 @@ impl Daemon {
         let named = name.clone();
         let found = files::outside(move |fs| match named.contains('/') {
             true => Ok(named),
-            false => look_path(fs, &named).ok_or_else(|| why_no_executable(fs, &named)),
+            false => look_path(fs, &named).ok_or_else(|| NoStart::Lacks {
+                why: why_no_executable(fs, &named),
+                command: named,
+            }),
         });
         let found = found.await?;
         let mut command = process::command(&found);
@@ -434,7 +541,7 @@ impl Daemon {
         let pid = child.id().and_then(|pid| i32::try_from(pid).ok());
         let (Some(pid), Some(stdin), Some(out)) = (pid, child.stdin.take(), child.stdout.take())
         else {
-            return Err(format!("{name} started without its pipes"));
+            return Err(format!("{name} started without its pipes").into());
         };
         let stdin = stdin.into_owned_fd().and_then(pipe::Sender::from_owned_fd);
         let stdin = match stdin {
@@ -442,7 +549,7 @@ impl Daemon {
             Err(err) => {
                 process::kill_group(&child);
                 let _ = process::reap_group(&mut child).await;
-                return Err(os_error(&err));
+                return Err(os_error(&err).into());
             }
         };
         let records = self.modules.store.process_records();
@@ -547,7 +654,7 @@ impl Daemon {
         }
     }
 
-    async fn program_said(self: &Arc<Self>, p: &Arc<ProgramProcess>, said: &str) {
+    pub(super) async fn program_said(self: &Arc<Self>, p: &Arc<ProgramProcess>, said: &str) {
         let not_an_object = |err| format!("a line that is not a JSON object: {err}");
         let line: ProgramLine = match gojson::parse_in_any_case(said.as_bytes()) {
             Ok(line) => line,
@@ -687,10 +794,15 @@ impl Daemon {
         let ending = {
             let mut state = programs.state.lock();
             state.keys.insert(key.child(), key.clone());
-            let running = state.processes.get(key);
-            if let Some(p) = running {
+            let of_program = |of: &ProgramKey| of.child() == key.child();
+            for (_, p) in state.processes.iter().filter(|(of, _)| of_program(of)) {
                 *p.source.lock() = source.clone();
             }
+            for (_, o) in state.on_call.iter().filter(|(of, _)| of_program(of)) {
+                let mut o = o.lock();
+                (o.source, o.program) = (source.clone(), program.clone());
+            }
+            let running = state.processes.get(key);
             running.filter(|p| p.is_stopped()).cloned()
         };
         if program.when == Some(When::OnCall) {
@@ -818,13 +930,44 @@ impl Daemon {
             Arc::new(Mutex::new(OnCallProgram {
                 source: source.clone(),
                 program: program.clone(),
-                stopped: false,
+                stopped: CancellationToken::new(),
                 process: None,
                 starting: None,
             }))
         });
         let mut o = o.lock();
         (o.source, o.program) = (source.clone(), program.clone());
+    }
+
+    /// The version whose program answers the next call on this outpost. None when the program is stopped or crashed at the
+    /// home, which holds for every machine.
+    pub(super) async fn started_for_outpost(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        key: &ProgramKey,
+    ) -> Result<Option<Arc<Source>>, CtxError> {
+        let programs = &self.modules.programs;
+        let snapshot = programs.sup.snapshot(&key.child()).await;
+        if snapshot.is_some_and(|snapshot| snapshot.phase == Phase::Parked) {
+            return Ok(None);
+        }
+        let called_before = {
+            let state = programs.state.lock();
+            state.on_call.get(key).map(|o| o.lock().source.clone())
+        };
+        if called_before.is_some() {
+            return Ok(called_before);
+        }
+        let of = ModuleKey::new(&key.profile, &key.module);
+        let _turn = ctx.wait(self.modules.folders.queue(&of).turn()).await?;
+        let Some((source, started)) = self.started_programs(&key.profile, &key.module).await else {
+            return Ok(None);
+        };
+        let program = started.iter().find(|program| program.name == key.program);
+        Ok(program.map(|program| {
+            self.run_on_call(key, &source, program);
+            source.clone()
+        }))
     }
 
     /// Gives the run the process that answers it, and starts one when none runs. A process that is about to end takes no
@@ -872,16 +1015,28 @@ impl Daemon {
                     continue;
                 }
             };
-            let launched = self.launch_program(key, &source, &program).await;
+            let launched = match key.is_at_home() {
+                true => {
+                    let launched = self.launch_program(key, &source, &program).await;
+                    launched.map_err(|err| format!("attn could not start the program: {err}"))
+                }
+                false => {
+                    let stopped = shared.lock().stopped.clone();
+                    self.launch_on_outpost(key, &source, &program, &stopped)
+                        .await
+                }
+            };
             let (p, is_wanted) = {
                 let _state = self.modules.programs.state.lock();
                 let mut o = shared.lock();
                 if let Some(starting) = o.starting.take() {
                     starting.cancel();
                 }
-                let p =
-                    launched.map_err(|err| format!("attn could not start the program: {err}"))?;
-                let is_wanted = !o.stopped;
+                let is_wanted = !o.stopped.is_cancelled();
+                let p = launched.map_err(|err| match is_wanted {
+                    true => err,
+                    false => stopped(),
+                })?;
                 if is_wanted {
                     o.process = Some(p.clone());
                     run.given_to(&p);
@@ -902,7 +1057,8 @@ impl Daemon {
             let o = state.on_call.get(&p.key).map(|o| o.lock());
             let is_its_own = o.is_some_and(|o| {
                 let process = o.process.as_ref();
-                process.is_some_and(|process| Arc::ptr_eq(process, p))
+                let is_its = process.is_some_and(|process| Arc::ptr_eq(process, p));
+                is_its && o.program.when == Some(When::OnCall)
             });
             let is_idle =
                 is_its_own && !p.is_stopped() && !state.runs.values().any(|run| run.is_given_to(p));
@@ -1003,6 +1159,7 @@ impl Daemon {
         e.timer = Some(timer);
     }
 
+    /// Stops the program at the home and on every outpost.
     pub(super) async fn stop_program(&self, key: &ProgramKey) {
         let programs = &self.modules.programs;
         programs.sup.stop(&key.child()).await;
@@ -1014,38 +1171,51 @@ impl Daemon {
                 e.timer = None;
                 e.process.clone()
             });
-            let on_call = state.on_call.remove(key).and_then(|o| {
-                let mut o = o.lock();
-                o.stopped = true;
-                o.process.clone()
-            });
-            [every, on_call]
+            let on_call = state
+                .on_call
+                .extract_if(|of, _| of.child() == key.child())
+                .filter_map(|(_, o)| {
+                    let o = o.lock();
+                    o.stopped.cancel();
+                    o.process.clone()
+                });
+            every.into_iter().chain(on_call).collect::<Vec<_>>()
         };
-        for p in running.into_iter().flatten() {
+        for p in running {
             self.end_program(&p);
         }
     }
 
+    /// The version of the module that runs, and its programs that are to run from it.
+    async fn started_programs(
+        &self,
+        profile: &str,
+        module: &str,
+    ) -> Option<(Arc<Source>, Vec<Program>)> {
+        let source = self.running_module(profile, module).await.ok()?;
+        let of = ModuleKey::new(profile, module);
+        let is_own = source.version > 0 || !source.plugin.is_empty();
+        let is_set_up = self.modules.folders.is_set_up(&of);
+        if !is_own || !is_set_up || !self.role.active() || !self.on(&MODULES_ENABLED) {
+            return None;
+        }
+        let starts = self.program_starts(profile, module).await;
+        let programs = source.manifest.programs.iter().filter(|program| {
+            let start = starts.get(&program.name);
+            start.is_some_and(|start| source.keeps(program, start))
+        });
+        let started = programs.cloned().collect();
+        Some((Arc::new(source), started))
+    }
+
     /// Runs each started program on what it runs from now, and stops the others of the module.
     pub async fn sync_module_programs(self: &Arc<Self>, profile: &str, module: &str) {
-        let of = ModuleKey::new(profile, module);
         let mut wanted = BTreeSet::new();
-        let source = self.running_module(profile, module).await;
-        if let Ok(source) = source
-            && self.role.active()
-            && self.on(&MODULES_ENABLED)
-            && self.modules.folders.is_set_up(&of)
-        {
-            let source = Arc::new(source);
-            let starts = self.program_starts(profile, module).await;
-            let is_own = source.version > 0 || !source.plugin.is_empty();
-            for program in &source.manifest.programs {
-                let start = starts.get(&program.name);
-                if is_own && start.is_some_and(|start| source.keeps(program, start)) {
-                    let key = ProgramKey::on(profile, module, &program.name, AT_HOME);
-                    self.run_program(&key, &source, program, false).await;
-                    wanted.insert(key);
-                }
+        if let Some((source, started)) = self.started_programs(profile, module).await {
+            for program in &started {
+                let key = ProgramKey::on(profile, module, &program.name, AT_HOME);
+                self.run_program(&key, &source, program, false).await;
+                wanted.insert(key);
             }
         }
         let others = self
@@ -1198,12 +1368,13 @@ impl Daemon {
         self.announce_committed().await;
     }
 
-    /// The process that leads each running program.
+    /// The process that leads each program that runs on this machine.
     pub fn module_program_processes(&self) -> Vec<(ProgramKey, i32)> {
         let state = self.modules.programs.state.lock();
         let running = state.processes.iter();
         running
-            .map(|(key, p)| (key.clone(), p.process.pid))
+            .filter(|(key, _)| key.is_at_home())
+            .map(|(key, p)| (key.clone(), p.process.pid()))
             .collect()
     }
 
@@ -1231,8 +1402,12 @@ impl Daemon {
         for (source, starts) in read.await? {
             for program in &source.manifest.programs {
                 let start = starts.get(&program.name);
-                let listing = self.program_listing(&profile, &source, program, start);
-                programs.push(listing.await);
+                let at_home = self
+                    .program_listing(&profile, &source, program, start)
+                    .await;
+                let on_outposts = self.listings_on_outposts(&profile, &at_home).await;
+                programs.push(at_home);
+                programs.extend(on_outposts);
             }
         }
         Then::answer(&ModuleProgramsResult { programs })
@@ -1252,6 +1427,45 @@ impl Daemon {
         found.await.map_err(refused_module)?;
         let path = self.modules.store.files_folder(&profile, &a.module);
         Then::answer(&ModuleFilesResult { path })
+    }
+
+    /// One listing for each outpost on which a process of the program runs.
+    async fn listings_on_outposts(
+        &self,
+        profile: &str,
+        at_home: &ModuleProgramListing,
+    ) -> Vec<ModuleProgramListing> {
+        let home = ProgramKey::on(profile, &at_home.module, &at_home.program, AT_HOME);
+        let running: Vec<Arc<ProgramProcess>> = {
+            let state = self.modules.programs.state.lock();
+            let processes = state.processes.values();
+            let of_program =
+                processes.filter(|p| !p.key.is_at_home() && p.key.child() == home.child());
+            of_program.cloned().collect()
+        };
+        let mut listed = Vec::new();
+        for p in running {
+            let now = match p.is_stopped() {
+                true => "stopped",
+                false => "running",
+            };
+            listed.push(ModuleProgramListing {
+                machine: Some(self.outpost_name(&p.key.machine).await),
+                state: now.into(),
+                pid: Some(p.process.pid().into()),
+                started_at: Some(golang::rfc3339(p.started)),
+                log: program_log_path(&self.modules.store, &p.key),
+                module: at_home.module.clone(),
+                program: at_home.program.clone(),
+                run: at_home.run.clone(),
+                every: at_home.every.clone(),
+                on_call: at_home.on_call,
+                when: at_home.when.clone(),
+                ..ModuleProgramListing::default()
+            });
+        }
+        listed.sort_by(|a, b| a.machine.cmp(&b.machine));
+        listed
     }
 
     async fn program_listing(
@@ -1279,7 +1493,7 @@ impl Daemon {
         let state = programs.state.lock();
         let running = state.processes.get(&key);
         if let Some(p) = running {
-            listing.pid = Some(p.process.pid.into());
+            listing.pid = Some(p.process.pid().into());
             listing.started_at = Some(golang::rfc3339(p.started));
         }
         let (mut last_exit, mut next) = (None, None);
