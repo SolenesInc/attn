@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Cmd/Ctrl+Enter submits the hidden ask while a module screen fills the window",
+  "at": "2026-12-27T01:33:30.787Z",
+  "detail": "- Commit: cdba1fc1850362ab7bf3740fbd062fccb81683ab\n- Location: native/crates/attn-app/src/module/fill.rs:70-76,135-160; keys.rs:291-294,780-782; keymap.rs:154-164\n- Severity: P1\n- Title: Cmd/Ctrl+Enter sends the ask the filled screen hides\n- Trigger: Asks open with a ready draft and a module screen tab in the panel; the screen fills the window; the person presses Cmd+Enter or Ctrl+Enter. The layer stays Asks, so AsksSend runs.\n- Effect: an ask the person cannot see is submitted or dismissed.\n- Fix: no AsksPanel commands and no panel_surface_key while window.filled is set.\n- Confirmed: reviewer and a fresh subagent with targeted wire tests at 20ea33575a. Still on origin/main 85b0f657fc.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/module/fill.rs",
+    "line": 70
+  },
+  "culprit": "cdba1fc1850362ab7bf3740fbd062fccb81683ab"
+}
