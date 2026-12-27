@@ -26,17 +26,13 @@ return {
 const OPENER: &str = r#"
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")
-local said, tried = "nothing", false
+local said = "nothing"
 local function open()
 	local got = attn.run("agent.open", { id = "a1" })
 	said = `{got.outcome} {got.reason or ""} {got.run or "no run"}`
 end
 return {
 	render = function()
-		if not tried then
-			tried = true
-			task.delay(0, open)
-		end
 		return ui.col({}, { ui.text(said, { key = "said" }), ui.button({ key = "open", label = "Open", onPress = open }) })
 	end,
 }
@@ -136,12 +132,10 @@ fn machine_data_a_screen_writes_outlasts_the_app_and_window_data_does_not() {
 }
 
 #[test]
-fn a_screen_opens_an_agent_from_a_press_and_not_from_a_timer() {
+fn a_screen_opens_an_agent_and_hears_how_it_ended() {
     let mut view = module("opener", OPENER);
     view.shown(true);
     frames(&mut view);
-    assert!(says(&view, "refused attn.run(\\\"agent.open\\\")"));
-    assert_eq!(view.take_asks(), None);
     tap(&mut view, "open");
     let ask = asked(&mut view);
     assert_eq!(
@@ -228,7 +222,6 @@ fn a_card_reads_and_writes_the_homes_data_and_runs_its_modules_commands() {
     let run = asked(&mut view);
     assert_eq!(run["command"], "count");
     assert_eq!(run["args"], json!({ "by": 2 }));
-    assert_eq!(run["unprompted"], true, "from a timer");
     assert_eq!(view.frame().height, 0.0, "a render that returns nil");
 
     let seed = json!([{ "path": ["attn", "seeds", "s-1"], "value": { "title": "Plan" } }]);
@@ -266,6 +259,41 @@ fn a_card_reads_and_writes_the_homes_data_and_runs_its_modules_commands() {
 
     feed(&mut view, "vote", true, &json!([]));
     assert!(says(&view, "Plan 0"), "attn's data stays");
+}
+
+const ACTS: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local attn = require("@attn/attn")
+local said = "nothing"
+task.delay(0, function()
+	local settled = attn.run("session.settle", { id = "s-1" })
+	local counted = attn.run("count")
+	local kept = store.put("votes", "a", 1)
+	said = `settled {settled.outcome}, counted {counted.outcome}, kept {kept.outcome}`
+end)
+return {
+	render = function()
+		return ui.text(said, { key = "said" })
+	end,
+}
+"#;
+
+#[test]
+fn a_card_runs_commands_and_writes_the_homes_data_from_a_timer() {
+    let mut view = card("acts", ACTS);
+    for want in [
+        json!({ "command": "session.settle", "args": { "id": "s-1" } }),
+        json!({ "command": "count" }),
+        json!({ "path": ["votes", "a"], "value": 1 }),
+    ] {
+        let ask = asked(&mut view);
+        for (name, value) in want.as_object().unwrap() {
+            assert_eq!(&ask[name], value, "{ask}");
+        }
+        answer(&mut view, &json!({ "id": ask["id"], "outcome": "ok" }));
+    }
+    assert!(says(&view, "settled ok, counted ok, kept ok"));
 }
 
 #[test]

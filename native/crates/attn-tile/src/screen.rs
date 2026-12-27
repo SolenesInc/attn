@@ -2223,7 +2223,7 @@ pub(crate) fn bind(
     host: &Host<'_>,
     screen: &Rc<Screen>,
     doors: SharedDoors,
-    at_press: Table,
+    typed_then: Table,
 ) -> mlua::Result<()> {
     let lua = host.lua();
     lua.load(WORDS_OF_A_NUMBER).exec()?;
@@ -2283,7 +2283,7 @@ pub(crate) fn bind(
         read.set_readonly(true);
         Ok(read)
     })?;
-    let writes = doors::bind_store_writes(host, screen, doors, at_press)?;
+    let writes = doors::bind_store_writes(host, screen, doors, typed_then)?;
     let s = screen.clone();
     let declare = lua.create_function(
         move |_, (owner, parts, headed, rowed): (String, Vec<String>, bool, bool)| {

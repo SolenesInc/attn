@@ -2,11 +2,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::rc::Rc;
 
-use rune::El;
+use rune::{El, input_tag};
 use rune_luau::mlua;
 use rune_luau::{Completer, Data, Host, Row};
 
-use crate::by::By;
 use crate::canvas::{Canvas, List, Shared};
 use crate::controls::{Controls, Entry, Overlay};
 use crate::fences;
@@ -31,9 +30,8 @@ pub(crate) struct Doors {
     pub(crate) rows: rune_luau::Rows,
     pub(crate) dark: bool,
     pub(crate) inks: Rc<Inks>,
-    /// The press, key or drop whose handler runs now, until its one command claims it.
-    pub(crate) press: Option<By>,
-    pub(crate) passive: bool,
+    /// Whether a handler of the script runs now, before it first waits.
+    pub(crate) handling: bool,
     /// Drawn for an agent alone: what the script asks for the keyboard goes unheard.
     pub(crate) unseen: bool,
     /// The id the script's `action` is being called with.
@@ -138,7 +136,7 @@ pub(crate) struct Call {
     pub(crate) command: String,
     pub(crate) args: Data,
     pub(crate) write: Option<Change>,
-    pub(crate) by: By,
+    pub(crate) agent: Option<Rc<str>>,
     pub(crate) done: Done,
 }
 
@@ -344,8 +342,7 @@ impl Doors {
         }
     }
 
-    pub(crate) fn ask_keyboard(&mut self, key: String, ring: bool, by: &By) {
-        let agents = by.agent().is_some();
+    pub(crate) fn ask_keyboard(&mut self, key: String, ring: bool, agents: bool) {
         self.focus = Some(KeyboardAsk { key, ring, agents });
     }
 
@@ -356,7 +353,7 @@ impl Doors {
             command: "link.open".to_owned(),
             args: Data::Map(BTreeMap::from([("url".to_owned(), Data::from(url))])),
             write: None,
-            by: By::now(true),
+            agent: input_tag::current(),
             done: Done::Surface(Box::new(|_, _| {})),
         });
     }
@@ -407,16 +404,15 @@ impl Doors {
     }
 }
 
-/// Binds `@attn/attn`: `attn.run(command, args)` runs one of attn's own commands from the person's
-/// press or key, and returns its outcome once attn carried it out, after which the same handler
-/// may only write its module's own data with `store.put` and `store.remove`; `attn.now()` is the
+/// Binds `@attn/attn`: `attn.run(command, args)` runs one of attn's own commands or the module's,
+/// and returns its outcome once it is carried out; `attn.now()` is the
 /// time as RFC 3339 to the second; `attn.size()` is the size of the screen's drawing, and a render
 /// that read it draws again when the size changes; `attn.focus(key)` hands the keyboard to the
 /// screen's part keyed `key`, and `attn.scrollIntoView(key)` scrolls that part into view inside the
 /// screen's own drawing, each once the handler's change is drawn; `attn.setText(key, text)` puts
 /// `text` in the screen's `ui.field` keyed `key`, all of it selected, so typing replaces it, and
 /// after the handler waited on `attn.run` or a store write only if the person has not typed in that
-/// field since the press; `attn.text(key)` is the text of that field; `attn.subject()` is what the
+/// field since the handler ran; `attn.text(key)` is the text of that field; `attn.subject()` is what the
 /// screen was opened for, or nil; `attn.drawing()` names the drawing, the same across versions;
 /// `attn.fillWindow(on)` asks the host to let the screen fill its window, which it does for a screen
 /// that the person sees, `attn.fillsWindow()` is whether it does, and `attn.screenIdle(seconds)` is whether
@@ -477,17 +473,17 @@ pub(crate) fn bind(
         host.lua().create_function(move |_, key: String| {
             let mut doors = d.borrow_mut();
             let part = doors.part(&key);
-            doors.ask_keyboard(part, false, &By::now(true));
+            doors.ask_keyboard(part, false, input_tag::current().is_some());
             Ok(())
         })?,
     )?;
-    let at_press = host.lua().create_table()?;
+    let typed_then = host.lua().create_table()?;
     let weak = host.lua().create_table()?;
     weak.raw_set("__mode", "k")?;
-    at_press.set_metatable(Some(weak))?;
+    typed_then.set_metatable(Some(weak))?;
     for (name, append) in [("setText", false), ("appendText", true)] {
         let d = doors.clone();
-        let waited = at_press.clone();
+        let waited = typed_then.clone();
         m.raw_set(
             name,
             host.lua()
@@ -612,7 +608,7 @@ pub(crate) fn bind(
             })
         })?,
     )?;
-    let waited = at_press.clone();
+    let waited = typed_then.clone();
     let run = host.async_function("attn.run", move |lua, args, done| {
         let mut args = args.into_iter();
         let command = match args.next() {
@@ -627,7 +623,7 @@ pub(crate) fn bind(
             Some(table @ mlua::Value::Table(_)) => mlua::FromLua::from_lua(table, lua)?,
             _ => Data::Nil,
         };
-        if screen.drawing() || doors.borrow().building_a_part {
+        if is_drawing(&screen, &doors) {
             return Err(mlua::Error::runtime(format!(
                 "attn.run(\"{command}\"): a screen runs a command from a handler, a timer or frame, not while it draws or orders a list"
             )));
@@ -638,13 +634,13 @@ pub(crate) fn bind(
                 "attn.run(\"{command}\"): a screen's action cannot run the id attn called it with"
             )));
         }
-        let by = By::now(claim_press(lua, &waited, &mut d, false)?);
+        keep_typed(lua, &waited, &d)?;
         d.calls.push(Call {
             owner: None,
             command,
             args,
             write: None,
-            by,
+            agent: input_tag::current(),
             done: Done::Script(done),
         });
         Ok(())
@@ -652,25 +648,24 @@ pub(crate) fn bind(
     m.raw_set("run", run)?;
     m.set_readonly(true);
     host.register_module("@attn/attn", m)?;
-    Ok(at_press)
+    Ok(typed_then)
 }
 
-fn claim_press(
-    lua: &mlua::Lua,
-    at_press: &mlua::Table,
-    d: &mut Doors,
-    allow_after_wait: bool,
-) -> mlua::Result<bool> {
-    if d.press.is_some() && d.press == Some(By::now(true)) {
-        d.press = None;
-        let typed = lua.create_table()?;
-        for (key, field) in &d.fields {
-            typed.raw_set(key.as_str(), field.typed)?;
-        }
-        at_press.raw_set(lua.current_thread(), typed)?;
-        return Ok(true);
+fn is_drawing(screen: &Screen, doors: &SharedDoors) -> bool {
+    screen.drawing() || doors.borrow().building_a_part
+}
+
+/// Keeps how much the person had typed in each field when the handler that runs now first waits,
+/// by which `attn.setText` leaves a field they typed in since.
+fn keep_typed(lua: &mlua::Lua, typed_then: &mlua::Table, d: &Doors) -> mlua::Result<()> {
+    if !d.handling {
+        return Ok(());
     }
-    Ok(allow_after_wait && at_press.contains_key(lua.current_thread())?)
+    let typed = lua.create_table()?;
+    for (key, field) in &d.fields {
+        typed.raw_set(key.as_str(), field.typed)?;
+    }
+    typed_then.raw_set(lua.current_thread(), typed)
 }
 
 pub(crate) fn parse_parts(fn_name: &str, values: &[mlua::Value]) -> mlua::Result<Path> {
@@ -717,7 +712,7 @@ pub(crate) fn bind_store_writes(
     host: &Host<'_>,
     screen: &Rc<Screen>,
     doors: SharedDoors,
-    at_press: mlua::Table,
+    typed_then: mlua::Table,
 ) -> mlua::Result<mlua::Table> {
     let here = |called: &'static str, read: ReadChange| {
         let screen = screen.clone();
@@ -730,21 +725,22 @@ pub(crate) fn bind_store_writes(
             })
     };
     let home = |called: &'static str, read: ReadChange| {
-        let (doors, at_press) = (doors.clone(), at_press.clone());
+        let (screen, doors, typed_then) = (screen.clone(), doors.clone(), typed_then.clone());
         host.async_function(called, move |lua, args, done| {
             let change = read(lua, args)?;
-            let mut d = doors.borrow_mut();
-            if !claim_press(lua, &at_press, &mut d, true)? {
+            if is_drawing(&screen, &doors) {
                 return Err(mlua::Error::runtime(format!(
-                    "{called}: a write to data at the home runs from the person's own press or key"
+                    "{called}: a screen changes its data from a handler, a timer, or a task, not while it draws or orders a list"
                 )));
             }
+            let mut d = doors.borrow_mut();
+            keep_typed(lua, &typed_then, &d)?;
             d.calls.push(Call {
                 owner: None,
                 command: String::new(),
                 args: Data::Nil,
                 write: Some(change),
-                by: By::now(true),
+                agent: input_tag::current(),
                 done: Done::Script(done),
             });
             Ok(())

@@ -20,7 +20,6 @@ const CardAsk = Schema.Union([
     id: Schema.String,
     command: Schema.String,
     args: Schema.Unknown,
-    unprompted: Schema.Boolean,
   }),
   Schema.Struct({
     id: Schema.String,

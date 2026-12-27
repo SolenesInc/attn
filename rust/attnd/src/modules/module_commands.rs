@@ -132,8 +132,6 @@ pub struct ModuleCall {
     pub args: Value,
     /// The tile that it was called from.
     pub tile: Option<ModuleRunTile>,
-    /// Whether a screen made it without a press or a key of the person.
-    pub unprompted: bool,
 }
 
 pub fn argument_object(text: &str) -> Result<Value, HandlerError> {
@@ -204,7 +202,6 @@ impl Daemon {
             command: a.command,
             run_id: a.run,
             tile: None,
-            unprompted: false,
         };
         let ran = self.run_module_command(&ctx, &caller, &profile, call);
         Then::answer(&ran.await?)
@@ -244,7 +241,6 @@ impl Daemon {
             run_id: msg.run_id,
             args,
             tile: msg.tile,
-            unprompted: msg.unprompted.unwrap_or_default(),
         };
         let ctx = self.life.ctx();
         self.run_module_command(ctx, person, &profile, call).await
@@ -284,12 +280,6 @@ impl Daemon {
             &catalog::Effect(effect.into()),
             &format!("command {name} of {module}"),
         )?;
-        if call.unprompted && declared.effect != Effect::Read {
-            let message = format!(
-                "command {name} of {module} has effect {effect}, and a screen runs it only from the person's press or key"
-            );
-            return Err(refuse(codes::NOT_ALLOWED, message).into());
-        }
         let run_id = match call.run_id.is_empty() {
             true => uuid::Uuid::new_v4().to_string(),
             false => call.run_id.clone(),

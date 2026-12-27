@@ -91,7 +91,7 @@ const drawn = (w: World) =>
   })
 const asks = (w: World, ...asked: ReadonlyArray<object>) =>
   w.fire(screen, 'ask', { asks: JSON.stringify(asked) })
-const run = (command: string, args: object = {}) => ({ id: 'r-1', command, args, unprompted: false })
+const run = (command: string, args: object = {}) => ({ id: 'r-1', command, args })
 
 describe('a module’s card in a chat', () => {
   it.effect('shows its text until its screen has drawn, and again once its module is gone', () =>
@@ -176,7 +176,6 @@ describe('a module’s card in a chat', () => {
           run_id: 'r-1',
           command: 'vote',
           args: { for: 'a' },
-          unprompted: false,
         })
         yield* w.replyTo(ran, { event: 'module_result', outcome: 'ok', result: 3 })
         const wrote = w.home(personal).request('module_write')

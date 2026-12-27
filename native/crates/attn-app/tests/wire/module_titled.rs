@@ -152,7 +152,6 @@ fn the_palette_runs_a_titled_command_for_the_active_tile_first_and_says_how_it_e
         assert_eq!(sent[0]["command"], "count");
         assert_eq!(sent[0]["profile_id"], "work");
         assert!(sent[0].get("args").is_none(), "{:?}", sent[0]);
-        assert!(sent[0].get("unprompted").is_none(), "{:?}", sent[0]);
         let acted = sent[0].get("tile").map(|tile| tile["tile_id"].clone());
         assert_eq!(acted, tile.map(Value::from), "{tiles:?} {active}");
         let said = match tile {

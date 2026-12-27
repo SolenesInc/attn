@@ -143,7 +143,7 @@ pub(crate) fn nodes<S: 'static>(
         keys::<S>(doors.clone()),
         key_hints(doors.clone()),
         spinner(doors.clone()),
-        drag::<S>(doors.clone()),
+        drag::<S>(),
         canvas::<S>(doors.clone()),
         button::<S>(doors.clone()),
         toggle::<S>(doors.clone()),
@@ -877,15 +877,12 @@ fn field<S: 'static>(
             }
         }
         let on_focus = args.press_later("onFocus");
-        let unprompted = doors.clone();
         input = each!(input, e => e.on_focus_change(move |s: &mut S, focused: bool, tx: &mut Tx| {
             if let Some(fields) = fields {
                 fields(s).edit(&focus_of.0, &focus_of.1).focused = focused;
             }
             if let Some(p) = &on_focus {
-                unprompted.borrow_mut().passive = true;
                 p.run(s, tx, vec![("focused", Data::Bool(focused))]);
-                unprompted.borrow_mut().passive = false;
             }
         }));
         if let (Some(p), Some(pastes)) = (args.press_later("onPaste"), pastes.clone()) {
@@ -1454,9 +1451,8 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
     .props(|n| matches!(n, "keys" | "onKey" | "onText" | "onPaste" | "autofocus"))
 }
 
-fn drag<S: 'static>(doors: SharedDoors) -> HostNode {
+fn drag<S: 'static>() -> HostNode {
     HostNode::new("drag", move |args| {
-        let moving = doors.clone();
         let press = args.press_later("onDrag");
         Ok(children(args)
             .data(Dragged)
@@ -1467,7 +1463,6 @@ fn drag<S: 'static>(doors: SharedDoors) -> HostNode {
                     Phase::Up => "up",
                 };
                 if let Some(p) = &press {
-                    moving.borrow_mut().passive = matches!(d.phase, Phase::Move);
                     p.run(
                         s,
                         tx,
@@ -1483,7 +1478,6 @@ fn drag<S: 'static>(doors: SharedDoors) -> HostNode {
                             ("startY", number(d.start_y)),
                         ],
                     );
-                    moving.borrow_mut().passive = false;
                 }
             }))
     })
@@ -1502,7 +1496,6 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
             .canvas(&name)
             .ok_or("ui.canvas: the tile has too many canvases")?;
         let (paint, moved, left) = (list.clone(), list.clone(), list);
-        let hover = doors.clone();
         let handler = args.press_later("onPointer");
         let redraw = paint.borrow().redraw.clone();
         let drawing = canvas_with_live(&redraw, move |size, _, shape| {
@@ -1519,7 +1512,6 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
                 moved.borrow_mut().pointer = (e.x, e.y, true, e.pressing);
                 match &handler {
                     Some(p) => {
-                        hover.borrow_mut().passive = !e.pressing;
                         p.run(
                             s,
                             tx,
@@ -1531,7 +1523,6 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
                                 ("down", Data::Bool(e.pressing)),
                             ],
                         );
-                        hover.borrow_mut().passive = false;
                     }
                     None => tx.live_only(),
                 }

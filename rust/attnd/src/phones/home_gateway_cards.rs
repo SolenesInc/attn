@@ -366,7 +366,6 @@ impl Daemon {
             run_id: asked.run_id,
             args: argument_object(&golang::json(&Decoded(&args))?)?,
             tile: None,
-            unprompted: asked.unprompted.unwrap_or_default(),
         };
         let ran = self.run_module_command(self.life.ctx(), &person, &profile, call);
         let ran = ran.await?;

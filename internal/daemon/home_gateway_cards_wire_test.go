@@ -362,7 +362,8 @@ func TestModulesCardOnAPhoneRunsAttnsCommandsAsTheDesktopDoesAndNoneOfItsWindows
 		return args
 	}
 
-	phone.ended(phone.runs("session.rename", s1(map[string]any{"name": "Shop"}), nil), homegateway.HomeGatewayActionOutcomeOk, "")
+	fromATimerOnAnOlderPhone := func(run *homegateway.HomeGatewayModuleRun) { run.Unprompted = protocol.Ptr(true) }
+	phone.ended(phone.runs("session.rename", s1(map[string]any{"name": "Shop"}), fromATimerOnAnOlderPhone), homegateway.HomeGatewayActionOutcomeOk, "")
 	phone.holds("Shop", "attn", "sessions", "s1", "label")
 	phone.ended(phone.runs("session.priority", s1(nil), nil), homegateway.HomeGatewayActionOutcomeOk, "")
 	phone.holds(true, "attn", "sessions", "s1", "priority")
@@ -385,23 +386,20 @@ func TestModulesCardOnAPhoneRunsAttnsCommandsAsTheDesktopDoesAndNoneOfItsWindows
 	}
 	prFlowAwait(c.app, checkout.ID, func(pr protocol.PR) bool { return protocol.Deref(pr.CIStatus) == "failure" })
 
-	unprompted := func(run *homegateway.HomeGatewayModuleRun) { run.Unprompted = protocol.Ptr(true) }
 	for _, refused := range []struct {
 		command string
 		args    map[string]any
-		change  func(*homegateway.HomeGatewayModuleRun)
 		reason  string
 	}{
-		{"desktop.select", map[string]any{}, nil, "desktop app's window"},
-		{"session.rename", s1(map[string]any{"name": "Quiet"}), unprompted, "needs a press"},
-		{"session.rename", s1(nil), nil, "pass name"},
-		{"session.settle", s1(nil), nil, "owes no turn"},
-		{"session.unsnooze", s1(nil), nil, "is not snoozed"},
-		{"session.priority", map[string]any{"id": "nobody"}, nil, "no agent nobody"},
-		{"crew.start", map[string]any{"member": "nobody"}, nil, "no crew member nobody"},
-		{"pr.approve", map[string]any{"id": "github.com:o/r#1"}, nil, "no pull request"},
+		{"desktop.select", map[string]any{}, "desktop app's window"},
+		{"session.rename", s1(nil), "pass name"},
+		{"session.settle", s1(nil), "owes no turn"},
+		{"session.unsnooze", s1(nil), "is not snoozed"},
+		{"session.priority", map[string]any{"id": "nobody"}, "no agent nobody"},
+		{"crew.start", map[string]any{"member": "nobody"}, "no crew member nobody"},
+		{"pr.approve", map[string]any{"id": "github.com:o/r#1"}, "no pull request"},
 	} {
-		phone.ended(phone.runs(refused.command, refused.args, refused.change), homegateway.HomeGatewayActionOutcomeRefused, refused.reason)
+		phone.ended(phone.runs(refused.command, refused.args, nil), homegateway.HomeGatewayActionOutcomeRefused, refused.reason)
 	}
 	stranger := c.phone("stranger", createProfile(c.app, "Side").ID)
 	stranger.ended(stranger.runs("session.priority", s1(nil), nil), homegateway.HomeGatewayActionOutcomeRefused, "desk")

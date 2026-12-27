@@ -1211,9 +1211,9 @@ model HomeGatewayModuleWrite {
 }
 
 // Runs a command for a card of module: one of attn's, whose name has a dot, or
-// one that the module declares. unprompted says that no press or key of the
-// person ran it. confirmed says that the person agreed to the confirm of an
-// earlier answer. The home answers with module_result.
+// one that the module declares. Older phones send unprompted, which the home
+// ignores. confirmed says that the person agreed to the confirm of an earlier
+// answer. The home answers with module_result.
 model HomeGatewayModuleRun {
   cmd: "module_run";
   request_id: string;

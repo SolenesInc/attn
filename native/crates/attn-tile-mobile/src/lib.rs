@@ -161,7 +161,6 @@ impl Phone {
             command,
             args,
             write,
-            by,
             mut outcome,
             ..
         } = called;
@@ -174,15 +173,11 @@ impl Phone {
             }
         } else {
             let attns = command.contains('.');
-            if attns && !by.pressed() {
-                return outcome.needs_press(&command);
-            }
             if !attns {
                 outcome.run(&id);
             }
             ask["command"] = json!(command);
             ask["args"] = args.to_json();
-            ask["unprompted"] = json!(!by.pressed());
         }
         self.asked.push(ask);
         self.waiting.insert(id, outcome);
@@ -346,7 +341,7 @@ fn ask_link(phone: &Phone, part: &AskPart<()>) -> Option<El> {
     let open: El = Button::new(label)
         .on_press(move |phone: &mut Phone, _: &mut Tx| {
             phone.asked.push(json!({
-                "id": ask_id(), "command": SHOW_ASK, "args": { "id": ask }, "unprompted": false,
+                "id": ask_id(), "command": SHOW_ASK, "args": { "id": ask },
             }));
         })
         .build(&t)
@@ -642,7 +637,7 @@ impl View {
     }
 
     /// What the script asked since the last call, or none: a JSON array of commands
-    /// `{"id", "command", "args", "unprompted"}` and of writes to the module's data at the home
+    /// `{"id", "command", "args"}` and of writes to the module's data at the home
     /// `{"id", "path", "value"?}`, with no value to remove what is there. Each waits for
     /// [`View::answer`].
     pub fn take_asks(&mut self) -> Option<String> {

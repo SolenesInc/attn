@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "a7acc1fcd7f8";
+pub const PROTOCOL_VERSION: &str = "7dd81a58e511";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -22135,8 +22135,6 @@ pub struct RunModuleCommandMessage {
     pub run_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tile: Option<ModuleRunTile>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub unprompted: Option<bool>,
 }
 
 impl Default for RunModuleCommandMessage {
@@ -22150,12 +22148,11 @@ impl Default for RunModuleCommandMessage {
             request_id: Default::default(),
             run_id: Default::default(),
             tile: Default::default(),
-            unprompted: Default::default(),
         }
     }
 }
 
-read_object!(RunModuleCommandMessage requires [1, 2, 3, 4, 6] reads [0 "args" args plain, 1 "cmd" cmd required, 2 "command" command required, 3 "module" module required, 4 "profile_id" profile_id required, 5 "request_id" request_id plain, 6 "run_id" run_id required, 7 "tile" tile plain, 8 "unprompted" unprompted plain]);
+read_object!(RunModuleCommandMessage requires [1, 2, 3, 4, 6] reads [0 "args" args plain, 1 "cmd" cmd required, 2 "command" command required, 3 "module" module required, 4 "profile_id" profile_id required, 5 "request_id" request_id plain, 6 "run_id" run_id required, 7 "tile" tile plain]);
 
 impl RunModuleCommandMessage {
     #[must_use]

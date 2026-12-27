@@ -10,18 +10,17 @@ use rune::{ClipboardImage, Tx};
 use crate::State;
 use crate::uploads::{Chunked, Uploaded, read_png, upload};
 
-/// Pictures pasted into module screens' fields on their way to the home, and the commands each
-/// screen ran meanwhile, by the screen.
+/// Pictures pasted into module screens' fields that are on their way to the home or did not reach
+/// it, by the id in their `src`, and the commands that wait for one.
 #[derive(Default)]
 pub(crate) struct Pastes {
-    screens: HashMap<TileKey, Sending>,
+    pictures: HashMap<String, Picture>,
+    waiting: Vec<Called<TileKey>>,
 }
 
-#[derive(Default)]
-struct Sending {
-    uploading: HashSet<String>,
-    failed: Vec<String>,
-    waiting: Vec<Called<TileKey>>,
+struct Picture {
+    screen: TileKey,
+    failed: Option<String>,
 }
 
 /// What a field's `onPaste` hears of `image`, pasted into the module screen at `key`: its size
@@ -67,10 +66,12 @@ fn send(
     let (width, height) = image.size();
     let side = f32::from(u16::try_from(width.max(height)).unwrap_or(u16::MAX));
     (state.pictures).hold_module(&profile, &module, &src, png.clone(), side);
-    let sending = state.module_pastes.screens.entry(key.clone()).or_default();
-    sending.failed.clear();
-    sending.uploading.insert(id.clone());
-    let (at, sent) = (key.clone(), id.clone());
+    let picture = Picture {
+        screen: key.clone(),
+        failed: None,
+    };
+    state.module_pastes.pictures.insert(id.clone(), picture);
+    let sent = id.clone();
     let file = Chunked {
         owner: AttachmentOwner {
             kind: "module".into(),
@@ -81,57 +82,85 @@ fn send(
         size: png.len() as u64,
         wanted: Box::new(|_| true),
         read: read_png(png),
-        ended: Box::new(move |state, how, tx| arrived(state, &at, &sent, how, tx)),
+        ended: Box::new(move |state, how, tx| arrived(state, &sent, how, tx)),
     };
     upload(state, Rc::new(file), 0, tx);
     Ok(src)
 }
 
-fn arrived(state: &mut State, key: &TileKey, id: &str, how: Uploaded, tx: &mut Tx) {
-    let Some(sending) = state.module_pastes.screens.get_mut(key) else {
-        return;
-    };
-    sending.uploading.remove(id);
-    if let Uploaded::Failed(why) = how {
-        let why = String::from(why);
-        sending
-            .failed
-            .push(format!("a pasted picture did not reach the home: {why}"));
-    }
-    if !sending.uploading.is_empty() {
-        return;
-    }
-    let waiting = std::mem::take(&mut sending.waiting);
-    let failed = sending.failed.join("; ");
-    if waiting.is_empty() && !failed.is_empty() {
-        return;
-    }
-    state.module_pastes.screens.remove(key);
-    for called in waiting {
-        match failed.is_empty() {
-            true => super::carry_out(state, called, tx),
-            false => called.outcome.refused(failed.clone()),
+fn arrived(state: &mut State, id: &str, how: Uploaded, tx: &mut Tx) {
+    let pastes = &mut state.module_pastes;
+    match how {
+        Uploaded::Failed(why) => {
+            if let Some(picture) = pastes.pictures.get_mut(id) {
+                let why = String::from(why);
+                picture.failed = Some(format!("a pasted picture did not reach the home: {why}"));
+            }
         }
+        _ => {
+            pastes.pictures.remove(id);
+        }
+    }
+    for called in std::mem::take(&mut pastes.waiting) {
+        super::carry_out(state, called, tx);
     }
 }
 
 impl Pastes {
-    /// `called` back when the screen that ran it has no pasted picture on its way to the home.
-    /// While one is, it waits; when one did not arrive, it is refused with the reason, once.
+    /// `called` back when it names no pasted picture that the home lacks. One that names a picture
+    /// on its way waits for it, and one that names a picture that did not arrive is refused with
+    /// the reason. A screen's writes keep their order: one waits behind an earlier one that waits.
     pub(super) fn hold(&mut self, called: Called<TileKey>) -> Option<Called<TileKey>> {
-        if !called.by.pressed() {
-            return Some(called);
-        }
-        let Some(sending) = self.screens.get_mut(&called.tile) else {
-            return Some(called);
-        };
-        if !sending.uploading.is_empty() {
-            sending.waiting.push(called);
+        let named: Vec<&Picture> = (self.pictures.iter())
+            .filter(|(id, _)| names(&called, id))
+            .map(|(_, picture)| picture)
+            .collect();
+        let behind = called.write.is_some()
+            && (self.waiting.iter()).any(|w| w.write.is_some() && w.tile == called.tile);
+        if behind || named.iter().any(|picture| picture.failed.is_none()) {
+            self.waiting.push(called);
             return None;
         }
-        let why = sending.failed.join("; ");
-        self.screens.remove(&called.tile);
-        called.outcome.refused(why);
+        let why: Vec<&str> = (named.iter())
+            .filter_map(|picture| picture.failed.as_deref())
+            .collect();
+        if why.is_empty() {
+            return Some(called);
+        }
+        called.outcome.refused(why.join("; "));
         None
+    }
+
+    pub(crate) fn moved(&mut self, moves: &[(TileKey, TileKey)]) {
+        let screens = (self.pictures.values_mut()).map(|picture| &mut picture.screen);
+        for screen in screens.chain(self.waiting.iter_mut().map(|called| &mut called.tile)) {
+            if let Some((_, to)) = moves.iter().find(|(from, _)| from == screen) {
+                *screen = to.clone();
+            }
+        }
+    }
+
+    /// Forgets the pictures that did not arrive of every screen not in `keep`.
+    pub(crate) fn keep_only(&mut self, keep: &HashSet<TileKey>) {
+        (self.pictures).retain(|_, p| p.failed.is_none() || keep.contains(&p.screen));
+    }
+}
+
+fn names(called: &Called<TileKey>, id: &str) -> bool {
+    let puts = called.write.as_ref().and_then(|change| {
+        let value = change.value.as_ref()?;
+        Some(says(value, id) || change.path.iter().any(|part| part.contains(id)))
+    });
+    says(&called.args, id) || puts.unwrap_or(false)
+}
+
+fn says(data: &Data, id: &str) -> bool {
+    match data {
+        Data::String(text) => text.contains(id),
+        Data::List(items) => items.iter().any(|item| says(item, id)),
+        Data::Map(fields) => {
+            (fields.iter()).any(|(key, value)| key.contains(id) || says(value, id))
+        }
+        Data::Nil | Data::Bool(_) | Data::Integer(_) | Data::Number(_) => false,
     }
 }

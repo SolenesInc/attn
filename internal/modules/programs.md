@@ -43,7 +43,7 @@ result = [{ id = "string" }]
 
 - attn refuses mismatched `args` with the field name before calling the program. Without `args`, a command takes any object.
 - A mismatched `result` on `ok` ends the run `unknown` with the field name and no result. attn drops any undeclared `result`.
-- A `read` may change only what the module's own screens show, such as the selected row: screens run it without a press, as on a scroll, and agents run it without asking the user. Any other change, such as to the user's file, makes it a `record` or an `act`.
+- A `read` may change only what the module's own screens show, such as the selected row, because agents run a `read` without asking the user. Any other change, such as to the user's files, makes the command a `record` or an `act`.
 
 ## Events
 

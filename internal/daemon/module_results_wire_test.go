@@ -300,14 +300,11 @@ func TestAProgramHearsTheTileARunCameFromOnlyWhenItShowsItsModule(t *testing.T) 
 	}
 }
 
-func TestAnAgentReadsThroughAttnRecordAndAScreenReadsWithoutAPress(t *testing.T) {
+func TestAnAgentThatOnlyRecordsRunsNoCommandThatActs(t *testing.T) {
 	m := newMailWorld(t, mailManifest)
 	for _, name := range []string{"send", "note"} {
 		if _, refused := m.fromAgent(t, "attn_record", command.ModuleRunArgs{Command: name, Args: `{"text": "hi"}`}); !strings.Contains(refused, "attn_do") {
 			t.Errorf("%s through attn_record = %q, want it refused naming attn_do", name, refused)
-		}
-		if ran := m.fromScreen(protocol.RunModuleCommandMessage{Command: name, Args: protocol.RecordUnknown{"text": "hi"}, Unprompted: protocol.Ptr(true)}); ran.Success || !strings.Contains(protocol.Deref(ran.Error), "press or key") {
-			t.Errorf("a screen's %s without a press = %+v, want it refused naming the press", name, ran)
 		}
 	}
 	if heard := m.heard(t); len(heard) != 0 {
@@ -315,9 +312,6 @@ func TestAnAgentReadsThroughAttnRecordAndAScreenReadsWithoutAPress(t *testing.T)
 	}
 	if text, failed := m.agent.script(t, "attn_record", `module_run({module: "mail", command: "unread"})`); failed || strings.Contains(text, "changed:") {
 		t.Errorf("a read through attn_record answered %q, want it to run and list no change", text)
-	}
-	if ran := m.fromScreen(protocol.RunModuleCommandMessage{Command: "unread", Unprompted: protocol.Ptr(true)}); !ran.Success {
-		t.Errorf("a screen's read without a press: %s", protocol.Deref(ran.Error))
 	}
 }
 
