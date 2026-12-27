@@ -33,7 +33,7 @@ desktop                 one arrangement of tiles; like a macOS Space or a
 │  │                    do, such as going to a page; like an RPC method
 │  └─ tile event (0..n)  something the tile reports when it happens, such as
 │                       a file being picked; like a pub/sub event
-├─ row (1)              the desktop's columns in order, left to right; like
+├─ desktop row (1)      the desktop's columns in order, left to right; like
 │  │                    the columns of a scrolling window manager
 │  └─ column (0..n)     one tile, or a stack of tiles one above the other
 └─ shelf (at most 1)    the strip in the title bar that names the row's columns,
@@ -161,7 +161,7 @@ harness host            the one process on a machine, beside the PTY host,
 agent                   a harness that runs in a terminal or a chat, which the
                         user talks to; like a coding agent
 ├─ session (1 at a time)
-└─ state (1)            what the agent is doing now; like a presence status
+└─ agent state (1)      what the agent is doing now; like a presence status
    ├─ launching         starting up
    ├─ working           busy
    ├─ waiting           done; waits for the user's input
@@ -219,8 +219,8 @@ chat                    a session that attn shows as a timeline instead of a
 │                       what attn still has to send them
 └─ timeline (1)         the rows that show a chat to the user, made from the
    │                    chat log; like a rendered transcript
-   └─ row (0..n)        one item in a timeline, such as a message, a tool call,
-      │                 a notice or a chat card
+   └─ timeline row (0..n)  one item in a timeline, such as a message, a tool
+      │                 call, a notice or a chat card
       ├─ work row       finished steps folded into 1 summary row that the user
       │                 can unfold. It holds tool calls, reasoning and text a
       │                 bot wrote that is not shown as a message
@@ -239,7 +239,7 @@ ledger (1 per profile)  every session, live and closed; like a history
                              harness would delete; like an archive
 resume                  brings a closed session back as itself, in a tile;
                         like /resume in the harness
-close (a session)       ends a live session: its terminal goes away and the
+session close           ends a live session: its terminal goes away and the
                         session is closed. A crew member's close is one kind
 forget                  deletes attn's copy of a conversation
 ```
@@ -332,8 +332,8 @@ attention queue           agents outside the automations queue, in order of
    ├─ facts (1 per checkpoint)  what attn knows of the agent at that moment:
    │                        state, what will start it again, delegates, seeds,
    │                        PR watches and its automation
-   ├─ verdict (1 per checkpoint)  open, quiet or finished, and the decider
-   │                        (a rule or a model) that gave it
+   ├─ supervisor verdict (1 per checkpoint)  open, quiet or finished, and
+   │                        the decider (a rule or a model) that gave it
    └─ finished mark (at most 1 per agent)  the supervisor's mark that an agent
                             has nothing left to do; like a "done" label. The
                             user's settle then closes the agent
@@ -370,7 +370,7 @@ unsnooze                  ends a snooze early
 ```text
 garden                  a profile's issue tracker
 └─ seed (0..n)          a ticket
-   ├─ state (1)         planted, growing, parked, harvested or withered
+   ├─ seed state (1)    planted, growing, parked, harvested or withered
    ├─ seed (0..n)       a subtask
    ├─ tender (at most 1)  the assignee: the session or crew member
    ├─ authorization (at most 1)  the user's instructions for the seed: the
@@ -392,7 +392,7 @@ garden                  a profile's issue tracker
    ├─ check (0..n)      something the seed must prove, numbered like C1; like
    │  │                 an acceptance criterion
    │  ├─ report (at most 1)   the proof someone recorded for it
-   │  └─ verdict (at most 1)  confirmed or rejected
+   │  └─ check verdict (at most 1)  confirmed or rejected
    ├─ seed file (0..n)  a file in the seed's folder; like an attachment on
    │                    a ticket
    └─ edge (0..n)       blocks or discovered-from
@@ -422,7 +422,7 @@ between sessions        the member has no session
 start                   attn starts a session for the member
 mail-started session    a session attn started because items arrived for the
                         member without the user
-close                   the member files a letter and its session ends
+member close            the member files a letter and its session ends
 apply                   puts a member's saved settings into their current
                         session
 ```
@@ -504,7 +504,7 @@ home                    the main daemon, which holds the user's state; like a
 │                      outposts stay paired to it when another daemon runs the home
 ├─ bridge (0..n)       a connection through the user's ssh to one outpost; the
 │                      home dials the outpost, or the outpost dials the home
-│  ├─ state (1)
+│  ├─ bridge state (1)
 │  │  ├─ connecting    the home is dialing the outpost
 │  │  ├─ connected     heartbeats arrive (every 0.5 s)
 │  │  ├─ stalled       no heartbeat for 3 s on an open connection; usually clears
