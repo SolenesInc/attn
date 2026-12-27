@@ -528,6 +528,7 @@ fn attnx() -> Definition {
         map_at_launch: true,
         approved_prefix: "mcp__attn__",
         marks_background: true,
+        goes_back: Some(GoesBack::InCopy),
         efforts: EffortSource::InDiscovery,
         modes: BTreeMap::from([(ACCEPT_EDITS, "files"), (YOLO, "*")]),
         ..definition(

@@ -1,8 +1,10 @@
+use std::future::ready;
 use std::sync::Arc;
 
 use attn_harness::Error;
 use attn_harness::chatlog::{
     Add, CallStatus, Change, Data, End, Entry, Input, InputChange, Notice, NoticeEvent, Outcome,
+    SessionRef,
 };
 use attn_harness::harness::{BotTold, Voice};
 use attn_rt::{CancelCtx, gojson, golang, pausepoint};
@@ -22,6 +24,9 @@ use crate::{approval, points};
 /// gives a model call up after 4 starts (RETRIES in attnx-agent/src/generation.rs) and never starts a command twice, so
 /// only an attnx that cannot work gets this far.
 const MAX_CUT: i64 = 10;
+
+const TOO_OLD: &str =
+    "this attnx is too old for a chat that went back to an earlier message, so it needs an update";
 
 const QUEUED: &str = "queued";
 const UNANSWERED: &str = "unanswered";
@@ -72,7 +77,7 @@ impl Mapper {
         self.sync(&saved.session, st.head.position).await?;
         self.turn.cancelled = self.turn.open && saved.stopping;
         let mut fx = Fx {
-            config: Config::of(&st.head.agent_config),
+            config: Config::at(&st.head),
             stored: st.stored.clone(),
             s: saved,
             got_at: 0,
@@ -168,6 +173,33 @@ impl chat::Mapper for Mapper {
         Box::pin(self.is_working())
     }
 
+    /// attnx keeps the turns that leave in the same file, as a conversation that the chat's config names.
+    fn keep<'a>(
+        &'a mut self,
+        _: &'a CancelCtx,
+        session: &'a str,
+    ) -> BoxFuture<'a, Result<Option<SessionRef>, Error>> {
+        let kept = SessionRef {
+            session: session.into(),
+            ..SessionRef::default()
+        };
+        Box::pin(ready(Ok(Some(kept))))
+    }
+
+    fn cut<'a>(
+        &'a mut self,
+        _: &'a CancelCtx,
+        session: &'a str,
+        at: &'a str,
+        _: bool,
+    ) -> BoxFuture<'a, Result<SessionRef, Error>> {
+        let cut = SessionRef {
+            session: session.into(),
+            at: at.into(),
+        };
+        Box::pin(ready(Ok(cut)))
+    }
+
     fn offered(&self, _: &str) -> chat::Offered {
         let models = self
             .attnx
@@ -244,6 +276,9 @@ impl Fx<'_> {
                 return self.m.chat.logf(&line);
             }
         };
+        if self.s.refused && !self.s.opened {
+            return;
+        }
         if self.config.stop_on_open {
             match &message.kind[..] {
                 "item" | "text" | "answer" => return,
@@ -257,7 +292,7 @@ impl Fx<'_> {
         match &message.kind[..] {
             "problem" => self.problem(message),
             "opened" => self.opened(message).await,
-            "lost" => self.lost().await,
+            "lost" => self.lost(message).await,
             "refused" if self.s.opened => {
                 let line = format!("attnx refused a command: {}", message.why);
                 self.m.chat.logf(&line);
@@ -312,8 +347,22 @@ impl Fx<'_> {
                 format!("this attnx speaks protocol {speaks}, and attn speaks {PROTOCOL_VERSION}");
             return self.refuse(reason).await;
         }
+        let needs_conversations = self.config.needs_conversations(&self.st.head);
+        if needs_conversations && message.conversation == 0 {
+            return self.refuse(TOO_OLD.into()).await;
+        }
         self.s.opened = true;
         self.st.set_agent_session(&self.s.session);
+        self.config.conversation = message.conversation;
+        if needs_conversations {
+            let again = self.m.sent_again(&self.s, &self.config).await;
+            for line in again.unwrap_or_else(|err| {
+                self.fail(err);
+                Vec::new()
+            }) {
+                self.st.send(line);
+            }
+        }
         let models = message.models.iter().map(|offer| Offered {
             id: offer.model().to_string(),
             window: offer.window,
@@ -531,10 +580,13 @@ impl Fx<'_> {
         self.stored.clear();
     }
 
-    async fn lost(&mut self) {
+    async fn lost(&mut self, message: Message) {
+        if self.config.needs_conversations(&self.st.head) && message.conversation == 0 {
+            return self.refuse(TOO_OLD.into()).await;
+        }
         pausepoint::at(points::ATTNX_SESSION_LOST).await;
         self.st.forget_agent_session();
-        (self.config.after, self.config.stop_on_open) = (0, false);
+        self.config = std::mem::take(&mut self.config).of_new_session();
         let at = self.at();
         self.st.change(Change::Add(Add {
             id: format!("reset/{}", self.st.agent.id),

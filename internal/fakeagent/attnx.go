@@ -46,12 +46,16 @@ const Attnx = Harness("attnx")
 //	record <script>
 //	               calls attn's attn_record tool with script and answers with its result
 //	model          answers "on <model> at <effort>"
+//	recall         answers "I know: " and the messages that came before it in its conversation
 //	say <words>    answers words, a quoted Go string
 //	noted <script> answers, and from then on runs script for each message that is no script, such as what attn writes
 //	anything else  answers "you said: <words>"
 //
 // A compaction fails while the model has said nothing, and otherwise leaves AttnxCompacted of AttnxFull tokens. It
 // waits at the gate of HoldACPCompact. Its messages come in the order that attnx e72328c sent them on 2026-12-22.
+//
+// It holds several conversations in one file, as attnx 95e4ce1 does. While the file attnx-older is beside the program it
+// is an attnx from before that: it opens the first conversation whatever attn names, and names none.
 //
 // Like attnx it runs OpenAI's models on a ChatGPT sign-in, and only without one on a key. With FakeAttnxRefusedKey as
 // the key of its model's provider, or with none, or once EndAttnxSignIn ended the sign-in, every run ends signed out.
@@ -225,6 +229,10 @@ type attnxSession struct {
 	Cuts     bool `json:"cuts"`
 
 	Background []string `json:"background"`
+
+	// Conversation is the one that is open. Others are the rest of the file, by their numbers.
+	Conversation int64                  `json:"conversation"`
+	Others       map[int64]attnxSession `json:"others"`
 }
 
 type attnxLeft struct{ call, script string }
@@ -251,6 +259,8 @@ type attnxMessage struct {
 type attnxCommand struct {
 	Type    string     `json:"type"`
 	After   int64      `json:"after"`
+	Talk    int64      `json:"conversation"`
+	Fork    bool       `json:"fork"`
 	Setup   attnxSetup `json:"setup"`
 	Request string     `json:"request"`
 	Mode    string     `json:"mode"`
@@ -336,6 +346,7 @@ func runAttnx() int {
 	if a.kept.Taken == nil {
 		a.kept.Taken = map[string]string{}
 	}
+	a.kept.Conversation = max(a.kept.Conversation, attnxFirst)
 	reader := bufio.NewReaderSize(os.Stdin, 1<<20)
 	for {
 		line, err := reader.ReadBytes('\n')
@@ -423,8 +434,17 @@ func (a *attnxAgent) handle(c attnxCommand) bool {
 
 func (a *attnxAgent) open(c attnxCommand) bool {
 	a.mu.Lock()
-	if c.After > a.kept.Last {
-		a.say("lost", map[string]any{"after": c.After})
+	lost, opened := map[string]any{"after": c.After}, map[string]any{"protocol": 1, "models": attnxOffers(attnxServed())}
+	holds := false
+	if _, err := os.Stat(filepath.Join(programDir(), "attnx-older")); err == nil {
+		holds = a.enter(attnxFirst) && c.After <= a.kept.Last && (c.Talk <= attnxFirst || a.ended(c.After))
+	} else {
+		lost["conversation"] = max(c.Talk, attnxFirst)
+		holds = a.enter(max(c.Talk, attnxFirst)) && c.After <= a.kept.Last && (!c.Fork || a.fork(c.After))
+		opened["conversation"] = a.kept.Conversation
+	}
+	if !holds {
+		a.say("lost", lost)
 		fifo, err := os.ReadFile(a.refusesOnce())
 		if err == nil {
 			<-attnxOpened(string(fifo))
@@ -437,7 +457,7 @@ func (a *attnxAgent) open(c attnxCommand) bool {
 		return false
 	}
 	a.setup = c.Setup
-	a.say("opened", map[string]any{"protocol": 1, "models": attnxOffers(attnxServed())})
+	a.say("opened", opened)
 	for _, it := range a.kept.Items {
 		if it.At > c.After {
 			a.say("item", map[string]any{"id": it.ID, "item": it.Item})
@@ -470,6 +490,81 @@ func (a *attnxAgent) open(c attnxCommand) bool {
 	}
 	a.tell(read)
 	return true
+}
+
+// attnxFirst is the conversation that every session starts with.
+const attnxFirst = 1
+
+// enter goes on in another conversation of the file, and says whether the file holds it. The work of the one before stops.
+func (a *attnxAgent) enter(conversation int64) bool {
+	if conversation == a.kept.Conversation {
+		return true
+	}
+	next, holds := a.kept.Others[conversation]
+	if holds {
+		a.leaveFor(conversation, next)
+	}
+	return holds
+}
+
+func (a *attnxAgent) leaveFor(conversation int64, next attnxSession) {
+	for _, call := range a.background() {
+		a.hearsStopped(call)
+	}
+	left := a.kept
+	others := left.Others
+	if others == nil {
+		others = map[int64]attnxSession{}
+	}
+	left.Others, left.Queue, left.Background, left.Working = nil, nil, nil, false
+	others[left.Conversation] = left
+	delete(others, conversation)
+	next.Conversation, next.Others, next.Last = conversation, others, left.Last
+	a.kept = next
+	a.save()
+}
+
+// ended says whether a run of the conversation ended at that position.
+func (a *attnxAgent) ended(at int64) bool {
+	return slices.ContainsFunc(a.kept.Items, func(it attnxItem) bool { return it.At == at && it.Item["kind"] == "end" })
+}
+
+// fork goes on in a new conversation that holds what this one held up to a position. It hears of each command that ran in
+// the background there.
+func (a *attnxAgent) fork(at int64) bool {
+	if !a.ended(at) {
+		return false
+	}
+	held := slices.DeleteFunc(slices.Clone(a.kept.Items), func(it attnxItem) bool { return it.At > at })
+	stopped := slices.DeleteFunc(a.background(), func(call string) bool {
+		return !slices.ContainsFunc(held, func(it attnxItem) bool { return it.ID == call })
+	})
+	a.kept.Last++
+	a.leaveFor(a.kept.Last, attnxSession{Items: held, Taken: map[string]string{}})
+	for _, call := range stopped {
+		a.hearsStopped(call)
+	}
+	a.save()
+	return true
+}
+
+func (a *attnxAgent) hearsStopped(call string) {
+	a.kept.Last++
+	told := attnxMessage{Ended: call, End: attnxAborted}.told(a.kept.Last)
+	told.At = a.kept.Last
+	a.kept.Items = append(a.kept.Items, told)
+}
+
+func (a *attnxAgent) recalls() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var said []string
+	for _, it := range a.kept.Items {
+		if it.Item["kind"] == "user" {
+			said = append(said, fmt.Sprint(it.Item["text"]))
+		}
+	}
+	return "I know: " + strings.Join(said[:len(said)-1], ", ")
 }
 
 // refusesOnce is the file that names the fifo of a lose.
@@ -992,6 +1087,8 @@ func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
 		a.speaks(result.Text)
 	case "model":
 		a.speaks(a.runsOn())
+	case "recall":
+		a.speaks(a.recalls())
 	case "long":
 		a.mu.Lock()
 		a.long = true

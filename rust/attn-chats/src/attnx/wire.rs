@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 
 pub(super) const PROTOCOL_VERSION: i64 = 1;
 
+/// The conversation that every session starts with, and the only one that an older attnx opens.
+pub(super) const FIRST_CONVERSATION: i64 = 1;
+
 pub(super) const ANSWERED: &str = "answered";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -84,7 +87,11 @@ pub(super) enum Command {
     Open {
         protocol: i64,
         #[serde(skip_serializing_if = "attn_rt::gojson::is_default")]
+        conversation: i64,
+        #[serde(skip_serializing_if = "attn_rt::gojson::is_default")]
         after: i64,
+        #[serde(skip_serializing_if = "attn_rt::gojson::is_default")]
+        fork: bool,
         setup: Setup,
     },
     Configure {
@@ -131,6 +138,8 @@ from_json! {
         pub(super) kind: String,
 
         pub(super) protocol: i64,
+        /// Zero from an attnx that does not know conversations.
+        pub(super) conversation: i64,
         pub(super) models: Vec<Offer>,
 
         pub(super) id: String,

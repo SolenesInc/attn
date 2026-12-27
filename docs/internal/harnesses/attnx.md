@@ -9,7 +9,8 @@ claims: [Harness behavior](../harnesses.md).
 Runs `attnx serve --stdio --session <file>`, one JSON object on each line of
 stdin and stdout, protocol 1. Live turn measured: no.
 The claims below were checked with the release build of the named commit
-against scripted services of OpenAI and Anthropic on 2026-12-22 and 23.
+against scripted services of OpenAI and Anthropic on 2026-12-22 and 23, and
+those of `[95e4ce1]` in attn against one of OpenAI on 2026-12-27.
 For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
 `refresh` describe what changed.
 
@@ -37,9 +38,25 @@ For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
   items of a run whose end it has. attn then
   empties the words of the broken answer and writes the new ones as a new
   entry.
-- **A lost session:** when the file does not hold the position, attnx sends
-  `lost` and `refused` and exits with code 1 `[4009147]`. attn says so in the
-  chat, and the next message starts a new session.
+- **A lost session:** when the file does not hold the conversation or the
+  position that attn opens, attnx sends `lost` and `refused` and exits with
+  code 1 `[95e4ce1]`. attn says so in the chat, and the next message starts a
+  new session.
+- **Going back:** one session file holds several conversations. `open` with
+  `fork` starts a new one that knows what came before the position `after`, and
+  `opened` gives its number, which attn stores with the chat's config. The other
+  conversation stays whole, so Bring back opens it again by its number. attn
+  marks the `end` item of each run as a place to go back to. Before the first
+  message there is no position, so going back to that one starts a new session.
+  Opening a conversation stops the work of the others, also their commands in
+  the background, and the model hears of those `[95e4ce1]`.
+- **An attnx that knows one conversation** `[0.1.7]` leaves `conversation` out
+  of `opened` and `lost`, and opens the first one whatever attn names. attn then
+  marks the end of none of its runs, so of its messages only the chat's first
+  offers going back. Marks from a newer attnx stay in the chat. When a chat goes
+  back, or goes on in another conversation than the first, attn ends that attnx
+  before it gives it any words, returns the words, and says that attnx needs an
+  update.
 - **The ChatGPT sign-in:** `attnx sign-in` and `attnx sign-out` run in a
   terminal, as attn's sign-in for a chat harness does, and `attnx account` says
   who is signed in. attnx keeps the sign-in in `~/.config/attnx/chatgpt.json`

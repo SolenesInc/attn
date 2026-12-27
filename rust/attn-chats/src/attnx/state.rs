@@ -1,13 +1,14 @@
 use std::collections::BTreeMap;
+use std::fmt;
 
 use attn_harness::Error;
-use attn_harness::chatlog::BackgroundTask;
+use attn_harness::chatlog::{BackgroundTask, Head};
 use attn_protocol::ChatPicture;
 use attn_rt::gojson::{self, is_default};
 use attn_rt::golang;
 use serde::{Deserialize, Serialize};
 
-use super::wire::Mode;
+use super::wire::{FIRST_CONVERSATION, Mode};
 use crate::chat::{Words, doing};
 
 /// What the chat's log keeps of its agent, so that the next one goes on where this one ended.
@@ -101,6 +102,28 @@ impl Saved {
     }
 }
 
+/// Where a run ended in a session's file, which the chat's log keeps as conversation/entry.
+pub(super) struct Place {
+    pub(super) conversation: i64,
+    pub(super) after: i64,
+}
+
+impl fmt::Display for Place {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(to, "{}/{}", self.conversation, self.after)
+    }
+}
+
+impl Place {
+    fn named(name: &str) -> Place {
+        let (conversation, after) = name.split_once('/').unwrap_or_default();
+        Place {
+            conversation: conversation.parse().unwrap_or_default(),
+            after: after.parse().unwrap_or_default(),
+        }
+    }
+}
+
 /// What the agents of a chat said of themselves, which outlives each of them.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -108,6 +131,9 @@ pub(super) struct Config {
     /// The chat left in the middle of a run, which attnx stops once it opens the session again.
     #[serde(skip_serializing_if = "is_default")]
     pub(super) stop_on_open: bool,
+    /// The conversation of the session's file that the chat goes on in. Zero while attnx named none.
+    #[serde(skip_serializing_if = "is_default")]
+    pub(super) conversation: i64,
     /// The place in attnx's own log up to which this chat has it.
     #[serde(skip_serializing_if = "is_default")]
     pub(super) after: i64,
@@ -128,6 +154,42 @@ pub(super) struct Offered {
 impl Config {
     pub(super) fn of(raw: &str) -> Config {
         gojson::read(raw.as_bytes()).unwrap_or_default()
+    }
+
+    /// What the agent of that chat goes on from. A chat that went back goes on from the place it went back to, and a new
+    /// session has none of what the one before it said.
+    pub(super) fn at(head: &Head) -> Config {
+        let config = Config::of(&head.agent_config);
+        match &head.open_from {
+            Some(from) => {
+                let Place {
+                    conversation,
+                    after,
+                } = Place::named(&from.at);
+                Config {
+                    stop_on_open: false,
+                    conversation,
+                    after,
+                    ..config
+                }
+            }
+            None if head.agent_session.is_empty() => config.of_new_session(),
+            None => config,
+        }
+    }
+
+    pub(super) fn of_new_session(self) -> Config {
+        Config {
+            stop_on_open: false,
+            conversation: 0,
+            after: 0,
+            ..self
+        }
+    }
+
+    /// Whether attnx has to open another conversation than the first. An older attnx opens the first one all the same.
+    pub(super) fn needs_conversations(&self, head: &Head) -> bool {
+        head.open_from.is_some() || self.conversation > FIRST_CONVERSATION
     }
 
     /// The context window of the model, and zero when attnx did not say.

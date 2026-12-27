@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::compaction::{COMPACTED, NOTHING_TO_COMPACT};
 use super::mapper::Fx;
-use super::state::Said;
+use super::state::{Place, Said};
 use super::wire::{ANSWERED, Command, Decided, Item, Mode};
 use crate::approval::{self, Decision, Port};
 use crate::chat::{Step, Words, bound, call_id, diff, passed_to, patch, subject};
@@ -455,6 +455,13 @@ impl Fx<'_> {
         }
         let ended = format!("end/{}/{id}", self.s.session);
         self.end_run(ended, end);
+        let place = Place {
+            conversation: self.config.conversation,
+            after: self.s.ended,
+        };
+        if place.conversation != 0 {
+            self.st.mark(place.to_string());
+        }
         let asks_the_person = item.end == MODEL_ERROR || item.end == SIGNED_OUT;
         if asks_the_person && self.s.background.is_empty() {
             self.st.stop().await;

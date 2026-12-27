@@ -87,13 +87,15 @@ impl Mapper {
         let (chat, attnx) = (&self.chat, &self.attnx);
         let head = chat.log().head().await?;
         let mut state = Saved::decode(&chat.log().state().await?)?;
-        if head.agent_session.is_empty() {
-            state = Saved {
-                session: spawning.agent.clone(),
-                ..Saved::default()
-            };
-        } else {
-            state.session.clone_from(&head.agent_session);
+        match (&head.open_from, &head.agent_session[..]) {
+            (Some(from), _) => state.session.clone_from(&from.session),
+            (None, "") => {
+                state = Saved {
+                    session: spawning.agent.clone(),
+                    ..Saved::default()
+                };
+            }
+            (None, session) => state.session = session.into(),
         }
         state.dir.clone_from(&spawning.dir);
         (state.opened, state.refused) = (false, false);
@@ -117,18 +119,17 @@ impl Mapper {
         let env = self.env(keys.env, tools).await?;
         let folder = chat.folder();
         files::run(move |fs| filepath::mkdir_all(fs, &folder, 0o700)).await?;
-        let config = Config::of(&head.agent_config);
+        let config = Config::at(&head);
         let open = Command::Open {
             protocol: PROTOCOL_VERSION,
+            conversation: config.conversation,
             after: config.after,
+            fork: head.open_from.is_some(),
             setup,
         };
         let mut out = vec![open.encode()];
-        for again in &state.sending {
-            out.push(self.submission(again).await?);
-        }
-        if state.stopping || config.stop_on_open {
-            out.push(Command::Stop.encode());
+        if !config.needs_conversations(&head) {
+            out.extend(self.sent_again(&state, &config).await?);
         }
         let database = format!("{}.db", state.session);
         let database = filepath::join(&[&chat.folder(), &database]);
@@ -141,6 +142,22 @@ impl Mapper {
             state: Some(state.encode()?),
             applied: Some(applied),
         })
+    }
+
+    /// What the agent before this one was given and may not have stored.
+    pub(super) async fn sent_again(
+        &self,
+        state: &Saved,
+        config: &Config,
+    ) -> Result<Vec<String>, Error> {
+        let mut out = Vec::new();
+        for again in &state.sending {
+            out.push(self.submission(again).await?);
+        }
+        if state.stopping || config.stop_on_open {
+            out.push(Command::Stop.encode());
+        }
+        Ok(out)
     }
 
     async fn env(&self, mut own: Vec<String>, tools: Tools) -> Result<Vec<String>, Error> {
