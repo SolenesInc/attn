@@ -73,6 +73,7 @@ const (
 	AttnxDecide    = "attnx decide"
 	AttnxWithdraw  = "attnx withdraw"
 	AttnxStop      = "attnx stop"
+	AttnxBeside    = "attnx askBeside"
 )
 
 // FakeAttnxRefusedKey is a key that the fake attnx's model service refuses.
@@ -272,6 +273,7 @@ type attnxCommand struct {
 	Call     string `json:"call"`
 	Decision string `json:"decision"`
 	Words    string `json:"words"`
+	Question string `json:"question"`
 }
 
 func attnxRefresh() error {
@@ -405,6 +407,8 @@ func (a *attnxAgent) handle(c attnxCommand) bool {
 		answer, _ := json.Marshal(map[string]string{"decision": c.Decision, "words": c.Words})
 		a.tell(ACPRead{Method: AttnxDecide, Text: string(answer)})
 		waits <- string(answer)
+	case "askBeside":
+		a.answersBeside(c.Request, c.Question)
 	case "withdraw":
 		a.mu.Lock()
 		if at := slices.IndexFunc(a.kept.Queue, func(m attnxMessage) bool { return m.Request == c.Request }); at >= 0 {
@@ -555,16 +559,35 @@ func (a *attnxAgent) hearsStopped(call string) {
 	a.kept.Items = append(a.kept.Items, told)
 }
 
-func (a *attnxAgent) recalls() string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+func (a *attnxAgent) users() []string {
 	var said []string
 	for _, it := range a.kept.Items {
 		if it.Item["kind"] == "user" {
 			said = append(said, fmt.Sprint(it.Item["text"]))
 		}
 	}
+	return said
+}
+
+func (a *attnxAgent) recalls() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	said := a.users()
 	return "I know: " + strings.Join(said[:len(said)-1], ", ")
+}
+
+// answersBeside says what the conversation holds and keeps nothing of it. After the words "silent" it fails as attnx
+// 95e4ce1 does when its model only calls tools.
+func (a *attnxAgent) answersBeside(request, question string) {
+	a.tell(ACPRead{Method: AttnxBeside, Text: question})
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	said := a.users()
+	if said[len(said)-1] == "silent" {
+		a.say("beside", map[string]any{"request": request, "status": "failed", "why": "The model gave no answer in words."})
+		return
+	}
+	a.say("beside", map[string]any{"request": request, "status": "answered", "text": "The user said " + strings.Join(said, ", ")})
 }
 
 // refusesOnce is the file that names the fifo of a lose.

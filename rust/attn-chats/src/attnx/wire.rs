@@ -113,6 +113,11 @@ pub(super) enum Command {
     Compact {
         request: String,
     },
+    #[serde(rename = "askBeside")]
+    AskBeside {
+        request: String,
+        question: String,
+    },
     Stop,
 }
 

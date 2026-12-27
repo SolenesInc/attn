@@ -101,6 +101,7 @@ impl Mapper {
             approval::answer(&mut fx).await;
             fx.configure().await?;
             fx.pump(&ctx).await?;
+            fx.ask_beside().await;
         }
         if let Some(err) = fx.failure.take() {
             return Err(err);
@@ -305,6 +306,7 @@ impl Fx<'_> {
             "status" => self.status(message).await,
             "background" => self.background(&message.calls).await,
             "submission" => self.submitted(&message),
+            "beside" => self.answered_beside(message),
             "event" if message.event.event == "modelCalled" => {
                 let at = self.at();
                 self.st.model_called(at, message.event.model_call());

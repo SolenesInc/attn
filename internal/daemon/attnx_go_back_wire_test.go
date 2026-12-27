@@ -163,6 +163,32 @@ func TestAnAttnxChatGoesBackIntoTheSessionFileThatTheMessageWasIn(t *testing.T) 
 	g.attnxKnows("after going back to a message of its first session", "first, another way", g.find("third").Entry)
 }
 
+func TestAnAttnxChatWritesASummaryBesideItsConversation(t *testing.T) {
+	w, g := attnxChatThatGoesBack(t)
+	g.attnxSays(protocol.ChatSendMessage{Text: "first"})
+	g.attnxSays(protocol.ChatSendMessage{Text: "second"})
+	before := backTexts(g.rows())
+	reloadChat(t, g.app, string(g.session))
+	g.presses("note-1", "second")
+	if question := w.AwaitACPRead(fakeagent.AttnxBeside).Text; !strings.Contains(question, "my last message") {
+		t.Fatalf("attnx was asked %q, want a summary of the last message", question)
+	}
+	summary := g.result("note-1")
+	if protocol.Deref(summary.Note) != "The user said first, second" {
+		t.Fatalf("the summary came as %+v, want what attnx's conversation holds", summary)
+	}
+	requireRows(t, "after the summary", g.rows(), before)
+
+	w.DropACPReads(fakeagent.AttnxPrompt)
+	g.attnxSays(protocol.ChatSendMessage{Text: "another way", BackTo: protocol.Ptr(int(g.find("second").Entry)), Note: summary.Note})
+	if read := w.AwaitACPRead(fakeagent.AttnxPrompt).Text; !strings.Contains(read, *summary.Note) || !strings.HasSuffix(read, "\n\nanother way") {
+		t.Fatalf("after going back attnx read %q, want the summary and then the words", read)
+	}
+	g.attnxSays(protocol.ChatSendMessage{Text: "silent"})
+	g.presses("note-2", "first")
+	g.requireNoSummary("note-2", "attnx wrote no summary: The model gave no answer in words.")
+}
+
 func TestAnAttnxTooOldToGoBackIsGivenNoWordsAndTheChatGoesOnOnceItIsUpdated(t *testing.T) {
 	w, g := attnxChatThatGoesBack(t)
 	update := installOlderAttnx(t, w)
@@ -172,6 +198,8 @@ func TestAnAttnxTooOldToGoBackIsGivenNoWordsAndTheChatGoesOnOnceItIsUpdated(t *t
 	if back := g.find("second").Back; back != nil {
 		t.Fatalf("with an older attnx a message offers %+v, want no going back to it", back)
 	}
+	g.presses("older", "first")
+	g.requireNoSummary("older", "this attnx is too old to write a summary, so it needs an update")
 	update()
 	reloadChat(t, g.app, string(g.session))
 	g.attnxSays(protocol.ChatSendMessage{Text: "third"})

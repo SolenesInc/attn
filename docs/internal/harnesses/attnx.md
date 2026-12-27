@@ -50,6 +50,12 @@ For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
   message there is no position, so going back to that one starts a new session.
   Opening a conversation stops the work of the others, also their commands in
   the background, and the model hears of those `[95e4ce1]`.
+- **The summary of the turns that leave:** `askBeside` asks the model a question
+  after all that the conversation holds, and `beside` brings the answer, or why
+  there is none. attnx stores nothing of either, and refuses the tools that the
+  model calls for it. `modelCalled` says what it cost `[95e4ce1]`, which
+  reaches attn's analytics and not the chat's usage. An attnx that names no
+  conversation cannot do it, so attn says that it needs an update.
 - **An attnx that knows one conversation** `[0.1.7]` leaves `conversation` out
   of `opened` and `lost`, and opens the first one whatever attn names. attn then
   marks the end of none of its runs, so of its messages only the chat's first
