@@ -945,7 +945,13 @@ cat >scripts/lib/rust-build-store.sh <<'EOF'
 [ "$*" != 'entry attn' ] || { echo "$LAND_ATTN_ENTRY"; exit 0; }
 [ "$*" != 'build-env rust-attnd' ] || { echo 'ATTN_STORE_VARIABLE=set'; exit 0; }
 printf 'store %s of %s in %s with tests of %s\n' "$*" "${ATTN_RUST_ATTND_PROFILE:-$ATTN_RUST_CLI_PROFILE}" "$PWD" "$ATTN_RUST_TESTS_TOO" >>"$LAND_CHECK_LOG"
-[ -z "${LAND_HELD_APP:-}" ] || { read -r _ <"$LAND_HELD_APP/started"; exit 1; }
+[ -n "${LAND_HELD_APP:-}" ] || exit 0
+exec 3<>"$LAND_HELD_APP/started"
+# The word comes at once. The second is only how often this looks whether the app's job, which leads a process group, still lives.
+until read -r -t 1 _ <&3; do
+  ps -A -o ppid=,pid=,pgid= | awk -v gate="$(cat "$LAND_HELD_APP/gate")" '$1 == gate && $2 == $3 { lives = 1 } END { exit !lives }' || { : >"$LAND_HELD_APP/died"; break; }
+done
+exit 1
 EOF
 cat >scripts/build-libghostty-vt.sh <<'EOF'
 #!/usr/bin/env bash
@@ -1029,7 +1035,8 @@ grep -qF "store provide attn of debug in $tests_clone " "$LAND_CHECK_LOG" || { e
 mkdir "$work/held-app"
 mkfifo "$work/held-app/alive" "$work/held-app/started" "$work/held-app/release"
 exec 5<>"$work/held-app/alive" 6<"$work/held-app/alive" 5>&-
-if LAND_HELD_APP="$work/held-app" ATTN_LAND_STEPS="$work/clone-steps" scripts/landing-tests.sh --unit 'cargo .' --unit 'go ./cmd/attnd TestOne' >/dev/null 2>&1; then echo 'the gate went on without attnd' >&2; exit 1; fi
+if LAND_HELD_APP="$work/held-app" ATTN_LAND_STEPS="$work/clone-steps" bash -c 'echo $$ >"$LAND_HELD_APP/gate"; exec scripts/landing-tests.sh "$@"' gate --unit 'cargo .' --unit 'go ./cmd/attnd TestOne' >/dev/null 2>&1; then echo 'the gate went on without attnd' >&2; exit 1; fi
+[ ! -e "$work/held-app/died" ] || { echo "the app's job ended before its build started" >&2; exit 1; }
 exec 4<>"$work/held-app/release"
 echo release >&4
 after_the_failure="$(cat <&6)"
