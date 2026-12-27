@@ -31,7 +31,7 @@ use attn_rt::gojson::{self, Raw};
 use attn_rt::golang::text::os_error;
 use attn_rt::golang::{self, duration_string, filepath, rfc3339_local};
 use attn_rt::receive::{Beside, From, Recovery, Rules, own_view};
-use attn_rt::{BoxFuture, CancelCtx, Clock, pausepoint, process};
+use attn_rt::{BoxFuture, CancelCtx, Clock, CtxError, pausepoint, process};
 use attn_store::{NotificationRecord, NotificationSeverity};
 use parking_lot::Mutex;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -718,6 +718,38 @@ impl Daemon {
             let _turn = d.modules.folders.queue(&of).turn().await;
             d.sync_module_programs(profile, module).await;
         });
+    }
+
+    /// Starts a program that is to run but whose process before is still ending or has just ended. One that crashed or that
+    /// somebody stopped does not start.
+    pub(super) async fn start_after_ending(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        key: &ProgramKey,
+        source: &Source,
+        program: &Program,
+    ) -> Result<(), CtxError> {
+        let ending = {
+            let state = self.modules.programs.state.lock();
+            let current = state.processes.get(key);
+            current.filter(|p| p.is_stopped()).cloned()
+        };
+        if let Some(ending) = ending {
+            pausepoint::at(pausepoints::MODULE_CALL_AWAITS_END).await;
+            ctx.wait(ending.exited.cancelled()).await?;
+        }
+        let programs = &self.modules.programs;
+        let snapshot = programs.sup.snapshot(&key.child()).await;
+        let is_down = snapshot.is_none_or(|snapshot| snapshot.phase == Phase::Stopped);
+        let starts = self.program_starts(&key.profile, &key.module).await;
+        let start = starts.get(&key.program);
+        if !is_down || !start.is_some_and(|start| source.keeps(program, start)) {
+            return Ok(());
+        }
+        let of = ModuleKey::new(&key.profile, &key.module);
+        let _turn = ctx.wait(self.modules.folders.queue(&of).turn()).await?;
+        self.sync_module_programs(&key.profile, &key.module).await;
+        Ok(())
     }
 
     async fn run_every(

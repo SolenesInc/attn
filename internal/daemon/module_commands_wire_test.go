@@ -5,11 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/supervise"
@@ -187,6 +190,62 @@ effect  = "record"
 allow   = ["person"]
 program = "adapter"
 `
+
+func TestACommandThatComesWhileAChangedProgramStartsAgainIsAnsweredByItsNewProcess(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	ctl, folder := w.Path("desk-control"), w.Path("desk")
+	if err := os.MkdirAll(ctl, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	adapter := fmt.Sprintf(callAdapter, ctl)
+	writeModuleFiles(t, folder, map[string]string{"module.toml": deskManifest, "adapter": adapter})
+	if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pushModule(t, cli, folder)
+	profile := awaitModuleSource(app, 0, "desk", 1).ProfileID
+	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "desk", Program: "adapter"})
+	ranAs(t, runReply(app, profile, "r-1", "hello"), protocol.ModuleCommandOutcomeOk, "")
+	if err := os.WriteFile(filepath.Join(ctl, "linger"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gate := filepath.Join(ctl, "gate")
+	if err := syscall.Mkfifo(gate, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	askWhileItEnds := func(runID string) protocol.RunModuleCommandResultEvent {
+		t.Helper()
+		mark, requestID := len(app.Log()), uuid.NewString()
+		awaits := w.PassesOf(pausepoint.ModuleCallAwaitsEnd)
+		app.Send(protocol.RunModuleCommandMessage{Cmd: protocol.CmdRunModuleCommand, ProfileID: profile, Module: "desk", Command: "reply",
+			Args: protocol.RecordUnknown{"text": "hello"}, RunID: runID, RequestID: protocol.Ptr(requestID)})
+		<-awaits
+		opened, err := os.OpenFile(gate, os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opened.Close()
+		return testworld.AwaitSince(app, mark, protocol.EventRunModuleCommandResult, func(m protocol.RunModuleCommandResultEvent) bool { return protocol.Deref(m.RequestID) == requestID })
+	}
+
+	writeModuleFiles(t, folder, map[string]string{"adapter": adapter + "# changed\n"})
+	pushModule(t, cli, folder)
+	ranAs(t, askWhileItEnds("r-2"), protocol.ModuleCommandOutcomeOk, "")
+	if pids := callPIDs(t, ctl); len(pids) != 2 || procreap.ProcessAlive(pids[0]) || !procreap.ProcessAlive(pids[1]) {
+		t.Fatalf("after a push that changed the adapter its processes were %v, want a new one that answered and the first one ended", pids)
+	}
+
+	asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "desk", Program: "adapter"})
+	if stopped := askWhileItEnds("r-3"); stopped.Success || !strings.Contains(protocol.Deref(stopped.Error), "is not running") {
+		t.Fatalf("a command that came while a stopped adapter ended = %+v, want it refused as not running", stopped)
+	}
+	if pids := callPIDs(t, ctl); len(pids) != 2 {
+		t.Fatalf("a command started the stopped adapter: its processes were %v", pids)
+	}
+}
 
 func newHeldModule(t *testing.T, w *world, app *testworld.Peer, cli *client.Client, name string) (calls, profile string) {
 	t.Helper()
