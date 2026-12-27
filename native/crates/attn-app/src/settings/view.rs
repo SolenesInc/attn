@@ -138,10 +138,9 @@ fn body(state: &State, scale: f32, t: &Tokens) -> El {
     state.window.settings.anchors.clear();
     let section = state.window.settings.section;
     let item = section.item();
-    let summary = match (section, item.feature) {
-        (Section::Decision, _) => brout::lead(state),
-        (_, Some(key)) => controls::feature(key).summary.to_owned(),
-        (_, None) => item.description.to_owned(),
+    let summary = match item.feature {
+        Some(key) => controls::feature(key).summary.to_owned(),
+        None => item.description.to_owned(),
     };
     let mut head = Head::new("settings.heading", item.label).lead(summary);
     if let Some(note) = item

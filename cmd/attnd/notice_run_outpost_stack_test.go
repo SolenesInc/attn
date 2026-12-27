@@ -39,7 +39,6 @@ func TestAnOutpostAgentsNoticeRunIsInTheHomesNoticeRunsOnceThoughItsReportArrive
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
 	app := pair.App
 	requireStdout(t, home.Attn("settings", "set", "queue_mode_enabled", "true"), "true")
-	requireStdout(t, home.Attn("settings", "set", "attention_supervisor", "true"), "true")
 
 	session := home.Spawn(app, fakeagent.Claude, outpost.Path("shop"), func(msg *protocol.SpawnSessionMessage) { msg.Host = &pair.Host })
 	run := outpost.LaunchedCarrying(app.Terminal(session))

@@ -4,7 +4,6 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use attn_foundation::setting;
 use attn_harness::attention::{Checkpoint, Facts, Kind, LogEntry, LogKind, Verdict, age_of};
 use attn_harness::harness::Signals;
 use attn_harness::{RawJson, attention};
@@ -317,6 +316,7 @@ impl Daemon {
             if !self.stopped_with_no_turn(&view) {
                 continue;
             }
+            self.monitors.attention.kept.lock().judged.remove(&session);
             let d = self.clone();
             self.spawn_held("attentionSupervisorEnabled", move |_| async move {
                 d.attention_checkpoint(&session, Checkpoint::Stop).await;
@@ -480,9 +480,7 @@ impl Daemon {
             let down_until = started_at.unwrap_or(now);
             facts.daemon_down_for = last_fact_at.map(|at| age_of(at, down_until));
         }
-        let on = self.on(&setting::ATTENTION_SUPERVISOR);
-        let judged = judged.filter(|judged| judged.suppresses(checkpoint, &view, &facts, &key, on));
-        if judged.is_some() {
+        if judged.is_some_and(|judged| judged.suppresses(checkpoint, &view, &facts, &key)) {
             self.arm_read_rest(&facts, now);
             self.clear_deferred(session, checkpoint);
             return false;

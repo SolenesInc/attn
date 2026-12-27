@@ -282,6 +282,7 @@ func TestAParkedAgentGetsRingsWithoutWaitingForItsWindowToExpire(t *testing.T) {
 func TestAnAgentThatLeavesACommandRunningIsParkedThoughClaudeSaysItWorks(t *testing.T) {
 	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
+		setSetting(t, app, "attention_supervisor", "false")
 		agent := w.labeledTerminalClaude(t, app)
 		registerSessions(t, w, cli, "sender")
 		settleAgentTurn(t, w, app, agent.id)

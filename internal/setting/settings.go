@@ -100,12 +100,13 @@ var (
 		Since:   "2026-12-15",
 		Search:  "opencode terminal harness agent server",
 	})
-	AttentionSupervisor = feature("attention_supervisor", "Let the attention supervisor look after agents that stopped quietly or wait on a background task: it opens the turn of one that still needs the user, and first asks the agent, or a delegate's dispatcher, in their inbox when they can settle it. When its rules cannot decide, it asks the models in brout.config's routing list, or a small model on your harness account while that list is empty. Off, only its rules decide and no model is asked: true or false. Experimental; off by default.", Info{
+	AttentionSupervisor = feature("attention_supervisor", "Watch agents that stop quietly or wait on a background task: true or false. On by default. The attention supervisor opens the agent's turn when the user is needed, and messages the agent or its dispatcher in their inbox first when they can still act. It closes a delegate on its own only when the delegate's seed is harvested or withered, nothing runs in it, and its dispatcher still watches the seed. When its rules cannot decide, it sends what attn knows about the agent and up to 4,000 characters from the end of its last message to a model. It tries the models in brout.config's routing list first, and falls back to the agent's standard-tier model (from Settings → Models) on your harness account when that list is empty or none answers. Both those model calls and the agent runs its notices start use your account. When false, only its rules run for the log: no model is asked, and nothing is opened, sent, or closed.", Info{
 		Name:    "Attention supervisor",
-		Summary: "Open the turn of an agent that stopped quietly but holds a result or waits on something that will never come, after asking the agent or its dispatcher first. When its rules cannot decide, it asks the decision models brout routes to, and otherwise a small model on your harness account.",
+		Summary: "The attention supervisor watches agents that stop quietly. It puts an agent in your queue when you are needed, messages the agent or its dispatcher first when they can still act, and closes delegates whose seed is harvested or withered. When its rules cannot decide, it sends what attn knows of the agent and the end of its last message to a model on your account. Those calls and any runs its messages start can cost money.",
 		Group:   Agents,
 		Applies: Now,
-		Stage:   Experimental,
+		Stage:   OnByDefault,
+		Where:   "Decision",
 		Since:   "2026-11-28",
 		Search:  "attention supervisor verdict queue quiet stop open turn judge brout decision model routing provider",
 	})
