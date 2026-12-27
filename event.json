@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Arrange mode while a module tile fills the window leaves the fill over the desktop, taking its keys",
+  "at": "2026-12-27T01:33:43.858Z",
+  "detail": "- Commit: cdba1fc1850362ab7bf3740fbd062fccb81683ab\n- Location: native/crates/attn-app/src/module/fill.rs:46-48; shell.rs:1014-1051; visibility.rs:215-222\n- Severity: P1\n- Title: ArrangeToggle leaves module.fill covering the tiles\n- Trigger: a desktop module tile fills the window, then ArrangeToggle. Layer::Arrange is not in tiles_obscured and the keyboard stays on the tile, so fill::stands stays true.\n- Effect: the fill covers every tile, intercepts Arrange keys, and Escape leaves fill and not Arrange.\n- Fix: drop the fill when Arrange opens.\n- Confirmed: reviewer and a fresh subagent with targeted wire tests at 20ea33575a. Still on origin/main 85b0f657fc.\n"
+}
