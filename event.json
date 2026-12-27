@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: lint-harness names opencode in attnx/keys.rs",
+  "at": "2026-12-27T14:03:56.572Z",
+  "fixesBug": "23f8dc28f12798c24601bb1faa08b76e13c82ae8"
+}
