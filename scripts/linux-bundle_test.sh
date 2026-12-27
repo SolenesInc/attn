@@ -36,7 +36,7 @@ preflight() {
   ATTN_RUST_ATTND_PROFILE="${5:-public}" GITHUB_RUN_ID=42 GITHUB_RUN_ATTEMPT="$4" "$bundle" describe amd64 "$dir" >/dev/null
 }
 # upload <id> <dir>: what upload-artifact and the artifact download make of the folder, which drops the file modes
-upload() { (cd "$work/$2" && chmod 644 -- * && zip -q "$FAKE_UPLOADS/$1.zip" -- *); }
+upload() { (cd "$work/$2" && chmod 644 ./* && zip -q "$FAKE_UPLOADS/$1.zip" -- *); }
 # offer <attempt>:<id>:<expired>...
 offer() {
   local entry list='[{"name": "release-linux-arm64-attempt-1", "id": 99, "expired": false}, {"name": "test-receipts", "id": 98, "expired": false}]'

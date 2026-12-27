@@ -32,8 +32,8 @@ in_clone sh -c '
   [ "$(cat rust/src/edited)" = two ] || { echo "another worktree got the files of the last one" >&2; exit 1; }
   [ "$(cat rust/target/state native/target/state)" = "built
 built" ] || { echo "what the last gate built is gone" >&2; exit 1; }
-  [ rust/src/edited -nt rust/target/state ] || { echo "a changed file is not newer than what the last gate built" >&2; exit 1; }
-  [ ! rust/src/kept -nt rust/target/state ] || { echo "a file that did not change was written again" >&2; exit 1; }
+  [ -n "$(find rust/src/edited -newer rust/target/state)" ] || { echo "a changed file is not newer than what the last gate built" >&2; exit 1; }
+  [ -z "$(find rust/src/kept -newer rust/target/state)" ] || { echo "a file that did not change was written again" >&2; exit 1; }
 '
 
 in_clone sh -c 'echo half >rust/src/edited; rm rust/src/kept; echo left >rust/src/left; echo half >.git/index.lock'
