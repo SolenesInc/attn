@@ -189,6 +189,7 @@ func TestTheDaemonLogTellsTheLocalTimeUpToItsLastLine(t *testing.T) {
 	began := time.Now().UTC().Truncate(time.Second)
 	s.StartWith("TZ=Asia/Tokyo")
 	s.App()
+	s.AwaitLogged("WebSocket client connected")
 	s.Stop()
 	raw, err := os.ReadFile(filepath.Join(s.Dir, "daemon.log"))
 	if err != nil {

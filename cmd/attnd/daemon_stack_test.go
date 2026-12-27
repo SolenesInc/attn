@@ -153,6 +153,7 @@ func TestTheDaemonKeepsItsLogBoundedAndWritingAcrossAStart(t *testing.T) {
 	}
 
 	s.Start()
+	s.AwaitLogged("WebSocket client connected")
 	s.Stop()
 
 	log, err := os.ReadFile(path)

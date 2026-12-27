@@ -2,6 +2,7 @@ package testworld
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -16,6 +17,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/fsnotify/fsnotify"
 
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -493,6 +496,38 @@ func (s *Stack) reapWorkers() []ptyworker.ReapResult {
 			return <-results
 		}
 		s.Advance(workerKillDeadline)
+	}
+}
+
+// AwaitLogged returns once daemon.log holds line. The daemon writes its log on a thread of its own, and a stop
+// drops the lines still waiting there, so await the line before Stop.
+func (s *Stack) AwaitLogged(line string) {
+	s.T.Helper()
+	watcher, err := fsnotify.NewWatcher()
+	if err != nil {
+		s.T.Fatal(err)
+	}
+	defer watcher.Close()
+	path := filepath.Join(s.Dir, "daemon.log")
+	if err := watcher.Add(path); err != nil {
+		s.T.Fatal(err)
+	}
+	hung := time.After(fakeagent.HangGuard)
+	for {
+		log, err := os.ReadFile(path)
+		if err != nil {
+			s.T.Fatal(err)
+		}
+		if bytes.Contains(log, []byte(line)) {
+			return
+		}
+		select {
+		case <-watcher.Events:
+		case err := <-watcher.Errors:
+			s.T.Fatalf("watch daemon.log: %v", err)
+		case <-hung:
+			s.T.Fatalf("daemon.log has no %q after %s", line, fakeagent.HangGuard)
+		}
 	}
 }
 
