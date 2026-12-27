@@ -149,6 +149,11 @@ func (p *Peer) recordEvent(data []byte) {
 			delete(p.watermark, id)
 			delete(p.screens, id)
 		}
+	case protocol.EventPtyDesync:
+		var event protocol.PtyDesyncMessage
+		if json.Unmarshal(data, &event) == nil {
+			delete(p.attached, string(event.ID))
+		}
 	case protocol.EventAttachResult:
 		p.recordSnapshot(data)
 	case protocol.EventGetScreenSnapshotResult:
