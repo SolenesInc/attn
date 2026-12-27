@@ -342,17 +342,14 @@ func TestAPhoneThatFallsBehindWhileItsScreenIsTakenGetsAScreenThatCoversWhatItMi
 	session := w.Spawn(desktop, shellHarness, w.Path("shop"))
 	terminal := desktop.Terminal(session)
 
-	keeping, _ := welcomedPhone(t, w, desktop.SelectedProfile())
-	watching := keeping.attach(terminal, 80, 24, phoneCredit)
-	watching.keepUp = true
-	watching.read()
-
 	capturing := w.PauseAt(pausepoint.HomeGatewayScreenCaptured)
+	fellBehind := w.PassesOf(pausepoint.HomeGatewayPhoneBehind)
 	behind, _ := welcomedPhone(t, w, desktop.SelectedProfile())
 	opened := behind.attach(terminal, 80, 24, phoneCredit)
 	capturing.Await()
-	watching.typeLine(`printf 'marker-%s' 2; head -c 1300000 /dev/zero | tr '\0' '\a'; echo; echo done-$((1+1))`)
-	watching.awaitShown("done-2\r\n")
+	desktop.TypeLine(session, `printf 'marker-%s' 2; head -c 1300000 /dev/zero | tr '\0' '\a'; echo; echo done-$((1+1))`)
+	desktop.AwaitScreen(session, "done-2")
+	<-fellBehind
 	capturing.Release()
 
 	opened.awaitShown("done-2")

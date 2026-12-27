@@ -129,15 +129,18 @@ impl Held {
         self.screens_asked += 1;
     }
 
-    fn output(&mut self, seq: u32, data: Vec<u8>) {
+    /// Whether the phone fell too far behind for this output, and gets a screen instead.
+    fn output(&mut self, seq: u32, data: Vec<u8>) -> bool {
         if self.detached || (!self.needs_screen() && seq <= self.floor) {
-            return;
+            return false;
         }
         if self.pending_bytes + data.len() > PENDING_TRIPWIRE {
-            return self.ask_screen();
+            self.ask_screen();
+            return true;
         }
         self.pending_bytes += data.len();
         self.pending.push_back(Chunk::Output { data, sent: 0, seq });
+        false
     }
 
     fn queue(&mut self, chunk: Chunk) {
@@ -626,7 +629,12 @@ impl Daemon {
         while let Some(event) = events.recv().await {
             let desynced = matches!(event, OutputEvent::Desync { .. });
             match event {
-                OutputEvent::Output { data, seq } => terminal.held.lock().output(seq, data),
+                OutputEvent::Output { data, seq } => {
+                    let fell_behind = terminal.held.lock().output(seq, data);
+                    if fell_behind {
+                        pausepoint::at(pausepoints::HOME_GATEWAY_PHONE_BEHIND).await;
+                    }
+                }
                 OutputEvent::Resize { cols, rows, .. } => {
                     let resized = TerminalResized {
                         terminal_id: terminal.id.clone(),
