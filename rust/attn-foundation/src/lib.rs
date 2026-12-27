@@ -1,5 +1,4 @@
-//! The small packages that the rest of attn's daemon imports, converted from Go one module for each package.
-//! LEFT_OUT.md lists what each module leaves out, and what happens in its place.
+//! The small modules that the rest of attn's daemon uses.
 
 pub mod automode;
 pub mod buildinfo;

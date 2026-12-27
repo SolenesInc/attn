@@ -1,4 +1,4 @@
-//! What the harnesses state of themselves, against what Go answered (internal/harness/builtinfacts).
+//! What the harnesses state of themselves, against the recorded facts.
 
 use std::collections::BTreeMap;
 

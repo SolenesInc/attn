@@ -1,5 +1,4 @@
-//! What attn knows about agent programs, their state and their chats, converted from Go one module for each package.
-//! LEFT_OUT.md lists what each module leaves out, and what happens in its place.
+//! What attn knows about agent programs, their state and their chats.
 
 pub mod attention;
 pub mod chatlog;

@@ -1,4 +1,4 @@
-//! Go's internal/catalog: the commands attn offers, read from the YAML that Go reads.
+//! The commands attn offers, read from the YAML of internal/catalog/content.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashSet};

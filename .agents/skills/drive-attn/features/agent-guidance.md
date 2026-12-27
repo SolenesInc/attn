@@ -43,7 +43,7 @@ while people and maintainers can inspect the exact output with `attn skill` and
 
 ### Triggers
 
-- Every launch composes launch instructions and delivers them via the harness's channel: appended system instructions for Claude Code (`internal/harness/internal/claude/cli.go`), developer instructions for Codex (`internal/harness/internal/codex/shared.go`), and the adapter for opting-in plugins (`rust/attn-adapters/src/plugin.rs`).
+- Every launch composes launch instructions and delivers them via the harness's channel: appended system instructions for Claude Code (`rust/attn-adapters/src/claude/cli.rs`), developer instructions for Codex (`rust/attn-adapters/src/codex/shared.rs`), and the adapter for opting-in plugins (`rust/attn-adapters/src/plugin.rs`).
 - At startup and when a harness executable setting is saved, the daemon replaces retired `attn` skills in `~/.claude/skills/attn` and `~/.agents/skills/attn` with the pointer (`internal/prompts/content/skills/attn/SKILL.md`) and syncs the enabled workflow skill (`rust/attn-transcript/src/attnskill.rs`). Named instances other than `dev` skip this unless `ATTN_AUTOMATION=1`, `ATTN_HARNESS_SKILL_SYNC=1`, and `ATTN_TOOL_HOME` are set.
 
 ## Driving it

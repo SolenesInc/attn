@@ -1,4 +1,4 @@
-//! What Go answers for the same manifests, values and store operations, as internal/rustvalues printed it.
+//! What manifests, values and store operations give, against recorded answers.
 #![allow(clippy::disallowed_methods)]
 
 use std::collections::BTreeMap;

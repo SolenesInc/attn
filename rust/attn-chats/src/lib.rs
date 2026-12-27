@@ -1,5 +1,4 @@
-//! How attn runs a chat with an agent program, converted from Go one module for each package.
-//! LEFT_OUT.md lists what each module leaves out, and what happens in its place.
+//! How attn runs a chat with an agent program.
 
 pub mod acp;
 pub mod approval;

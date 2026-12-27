@@ -1,5 +1,4 @@
-//! What a session's mod and attn say to each other, step by step against what Go did
-//! (internal/harness/internal/claude/rustvalues_mod_test.go).
+//! What a session's mod and attn say to each other, step by step against the recorded ones.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 mod world;

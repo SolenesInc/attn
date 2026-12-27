@@ -1,4 +1,4 @@
-//! What Go printed in internal/rustvalues/links_values_test.go.
+//! What this crate answers, against recorded values.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 

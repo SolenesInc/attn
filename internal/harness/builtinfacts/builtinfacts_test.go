@@ -35,7 +35,7 @@ func TestDriveAttnWriteEnvCoversEveryBuiltinHarnessAndCallerVar(t *testing.T) {
 	}
 
 	for _, id := range builtinfacts.IDs() {
-		for _, kind := range harness.Kinds {
+		for _, kind := range []harness.Kind{harness.Chat, harness.Terminal} {
 			facts, ok := builtinfacts.Adapter(id, kind)
 			if !ok || facts.Executable.Env == "" {
 				continue

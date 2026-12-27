@@ -1,4 +1,4 @@
-//! Go's internal/daemon/internal/checkout: whether a session can start in a folder.
+//! Whether a session can start in a folder.
 
 use std::sync::Arc;
 

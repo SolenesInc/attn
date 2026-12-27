@@ -25,7 +25,7 @@ export const TRIPWIRE_EXIT_CODE = 97;
 export const TRIPWIRE_MARKER_VAR = 'ATTN_AGENT_TRIPWIRE';
 export const TRIPWIRE_LEDGER_NAME = 'agent-tripwire.ledger';
 
-// internal/headless: `off` makes the daemon refuse every headless LLM task
+// `off` makes the daemon refuse every headless LLM task
 // (narration, classifier, title, reconcile) and log the refusal.
 export const HEADLESS_TASKS_VAR = 'ATTN_HEADLESS_TASKS';
 

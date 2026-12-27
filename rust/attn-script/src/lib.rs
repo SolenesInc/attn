@@ -1,4 +1,4 @@
-//! Go's internal/script: runs an agent's JavaScript in a child process, on QuickJS, with attn's commands as functions.
+//! Runs an agent's JavaScript in a child process, on QuickJS, with attn's commands as functions.
 //!
 //! Left out, with what happens instead:
 //! - The text of Go's JSON errors, when a child sends a broken message: serde_json's text follows the same words.

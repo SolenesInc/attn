@@ -1,5 +1,5 @@
-//! What the daemon does when it starts, recovers, and becomes the home or stops being it, in Go's order. Each step belongs to
-//! one feature, which registers it or lists it as not converted.
+//! What the daemon does when it starts, recovers, and becomes the home or stops being it, in order. Each step belongs to
+//! one feature, which registers it.
 
 use std::sync::Arc;
 

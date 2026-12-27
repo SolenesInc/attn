@@ -20,7 +20,7 @@ const lastEntry = (row: Row) => row.to ?? row.entry ?? 0
 const endsRun = (row: Row) => row._tag === 'turn' || row._tag === 'end'
 
 // A home's side of one chat: its courier deflates each load as internal/courier does, a raw DEFLATE stream that every
-// load ends in a sync flush, and its chat_rows answers from `log` as internal/timeline's ReadRows does, a whole run at
+// load ends in a sync flush, and its chat_rows answers from `log` as the daemon's timeline does, a whole run at
 // a time.
 export class FakeChat {
   log: ReadonlyArray<Row> = []

@@ -149,8 +149,7 @@ fn the_recorded_runs_replay_to_the_timeline_they_end_at() {
     }
 }
 
-/// Changes Go made (`go-changes.json`, kept current by internal/timeline's
-/// TestTheAppsCorpusIsWhatGoMakesNow): the recorded runs above diffed by attn's
+/// Recorded changes (`go-changes.json`): the recorded runs above diffed by attn's
 /// timeline for a screen that takes every change and for one that lags, and a
 /// chat attn's projector drew from a log. Each applies without the app
 /// watching again or reading the chat over.

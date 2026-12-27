@@ -219,7 +219,7 @@ func verifyPin() error {
 		run  func() error
 	}{
 		{"tests", func() error {
-			return goTests("./internal/claudesdk/...", "./internal/sdkparity/...", "./internal/fakeagent/...", "./internal/harness/internal/claude/...", "./internal/harness/internal/streamjson/...", "./scripts/sdk-parity/...")
+			return goTests("./internal/claudesdk/...", "./internal/sdkparity/...", "./internal/fakeagent/...", "./scripts/sdk-parity/...")
 		}},
 		{"vision check test", func() error {
 			return goTests("-run", "^TestVisionCheckAnswersAsTheHeadlessRecordingShows$", "./cmd/attnd")

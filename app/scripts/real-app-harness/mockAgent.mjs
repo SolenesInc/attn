@@ -766,7 +766,7 @@ async function runMockAgent() {
   if (launch.initialPrompt.trim()) take(launch.initialPrompt);
 }
 
-// `codex app-server` as internal/harness/internal/codex/models.go drives it: answer initialize and
+// `codex app-server` as rust/attn-adapters/src/codex/models.rs drives it: answer initialize and
 // model/list over JSON-RPC lines, then leave when the daemon closes stdin.
 export const MOCK_AGENT_MODEL_LIST = [{ id: MOCK_AGENT_MODEL, model: MOCK_AGENT_MODEL, displayName: 'Mock agent 1', description: 'The harness stand-in model.', isDefault: true, defaultReasoningEffort: 'medium', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }] }];
 export function answerAppServerLine(line) {

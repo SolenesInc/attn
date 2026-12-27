@@ -1,4 +1,4 @@
-//! The views that machines of both builds send each other, against what Go prints (`internal/rustvalues`).
+//! The views that machines of both builds send each other, against recorded ones.
 
 use std::collections::BTreeMap;
 

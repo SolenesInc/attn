@@ -20,11 +20,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// MaxBatchLines bounds one batch of journal lines, so a catch-up never holds the writer long enough to stall another
-// chat's stream. 512 lines committed in 3 to 13 ms on oma (NVMe, btrfs) beside 21k to 35k attn.db writes a second,
-// under the 21.7 ms between lines of the fastest stream measured (46 a second); 1024 took up to 45 ms (2026-12-08).
-const MaxBatchLines = 512
-
 type Log struct {
 	write *sql.DB
 	read  *sql.DB
@@ -108,37 +103,6 @@ func (l *Log) Holding(ctx context.Context, agentSession string) ([]string, error
 	return chats, rows.Err()
 }
 
-func (l *Log) Remove(ctx context.Context, chat string) error {
-	tx, err := l.write.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	for _, table := range []string{"entry", "input", "outbox", "waiting", "held", "harness_session"} {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE chat = ?", chat); err != nil {
-			return err
-		}
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM chat WHERE id = ?`, chat); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	l.mu.Lock()
-	removed := l.chats[chat]
-	delete(l.chats, chat)
-	l.mu.Unlock()
-	if removed != nil {
-		removed.mu.Lock()
-		removed.removed = true
-		close(removed.commit)
-		removed.commit = make(chan struct{})
-		removed.mu.Unlock()
-	}
-	return os.RemoveAll(PicturesDir(l.dir, chat))
-}
-
 type Chat struct {
 	log *Log
 	id  string
@@ -147,7 +111,6 @@ type Chat struct {
 	known    bool
 	position int64
 	commit   chan struct{}
-	removed  bool
 }
 
 type Desired struct {
@@ -185,12 +148,6 @@ type Applied struct {
 }
 
 type BackgroundKind string
-
-const (
-	BackgroundCommand BackgroundKind = "command"
-	BackgroundAgent   BackgroundKind = "agent"
-	BackgroundOther   BackgroundKind = "other"
-)
 
 // BackgroundTask is work the chat's agent runs beside its turns. Started is in ms since the epoch.
 type BackgroundTask struct {
@@ -363,12 +320,6 @@ type Answer struct {
 	Rule   *protocol.ApprovalRule
 }
 
-// Line is one line attn owes the agent.
-type Line struct {
-	Seq  int64
-	Text string
-}
-
 type Read struct {
 	Position         int64
 	Entries          []Entry
@@ -383,8 +334,6 @@ var ErrConflict = errors.New("chatlog: batch contradicts the log")
 var ErrNotRunning = errors.New("chatlog: what the batch is for no longer runs")
 
 var ErrPersonWrote = errors.New("chatlog: the person wrote in the open run")
-
-var ErrRemoved = errors.New("chatlog: the chat's log is removed")
 
 func (c *Chat) Commit(ctx context.Context, b Batch) (Head, error) {
 	tx, err := c.log.write.BeginTx(ctx, nil)
@@ -937,23 +886,11 @@ var turnNames = map[harness.TurnUse]string{harness.Queue: "queue", harness.Steer
 
 func ringText(ring *protocol.InboxRingRecord) (string, error) { return jsonText(ring) }
 
-func ringOf(text string) (*protocol.InboxRingRecord, error) {
-	return jsonOf[protocol.InboxRingRecord](text, "an input's ring")
-}
-
 func picturesText(pictures []protocol.ChatPicture) (string, error) {
 	if len(pictures) == 0 {
 		return "", nil
 	}
 	return jsonText(&pictures)
-}
-
-func picturesOf(text string) ([]protocol.ChatPicture, error) {
-	pictures, err := jsonOf[[]protocol.ChatPicture](text, "an input's pictures")
-	if err != nil || pictures == nil {
-		return nil, err
-	}
-	return *pictures, nil
 }
 
 func jsonText[T any](v *T) (string, error) {
@@ -981,15 +918,6 @@ func turnName(t harness.TurnUse) (string, error) {
 		return "", fmt.Errorf("chatlog: unknown turn use %d", t)
 	}
 	return name, nil
-}
-
-func turnUse(name string) (harness.TurnUse, error) {
-	for t, n := range turnNames {
-		if n == name {
-			return t, nil
-		}
-	}
-	return 0, fmt.Errorf("chatlog: unknown turn use %q", name)
 }
 
 type querier interface {
@@ -1071,175 +999,14 @@ func (c *Chat) Head(ctx context.Context) (Head, error) {
 	return readHead(ctx, c.log.read, c.id)
 }
 
-func (c *Chat) State(ctx context.Context) ([]byte, error) {
-	var state []byte
-	err := c.log.read.QueryRowContext(ctx, `SELECT journal_state FROM chat WHERE id = ?`, c.id).Scan(&state)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	return state, err
-}
-
-func (c *Chat) Hold(ctx context.Context, h harness.ID) (left Mark, held bool, err error) {
-	held = true
-	err = c.switching(ctx, func(tx *sql.Tx, head Head) (bool, error) {
-		if head.Harness == h {
-			return false, nil
-		}
-		if head.TakenFrom(h) {
-			held = false
-			return false, nil
-		}
-		if head.Harness != "" {
-			left = head.Journal
-			if err := c.park(ctx, tx, head); err != nil {
-				return false, err
-			}
-		}
-		var parked int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM harness_session WHERE chat = ?`, c.id).Scan(&parked); err != nil {
-			return false, err
-		}
-		var session, config, applied string
-		var owed sql.NullInt64
-		if parked > 0 {
-			owed.Valid = true
-			err := tx.QueryRowContext(ctx, `SELECT session, config, seen, applied FROM harness_session WHERE chat = ? AND harness = ?`, c.id, string(h)).Scan(&session, &config, &owed.Int64, &applied)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return false, err
-			}
-		} else {
-			session, config = head.AgentSession, head.AgentConfig
-			var err error
-			if applied, err = appliedText(head.Applied); err != nil {
-				return false, err
-			}
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM harness_session WHERE chat = ? AND harness = ?`, c.id, string(h)); err != nil {
-			return false, err
-		}
-		_, err := tx.ExecContext(ctx, `UPDATE chat SET harness = ?, agent_session = ?, agent_config = ?, leaving_for = '', owed = ?, applied = ? WHERE id = ?`,
-			string(h), session, config, owed, applied, c.id)
-		return true, err
-	})
-	return left, held, err
-}
-
 func (h Head) appliedAgentRuns() bool {
 	_, agent, _ := strings.Cut(h.Journal.Host, "/")
 	return agent != "" && agent == h.Applied.Agent && h.JournalEnded != h.Journal.Host
 }
 
-func (h Head) TakenFrom(id harness.ID) bool {
-	if h.LeavingFor != nil {
-		return h.Harness != id && h.LeavingFor.Harness != id
-	}
-	return h.Harness != "" && h.Harness != id
-}
-
-func (c *Chat) Park(ctx context.Context, h harness.ID) (left Mark, to *harness.Choice, err error) {
-	err = c.switching(ctx, func(tx *sql.Tx, head Head) (bool, error) {
-		if head.LeavingFor == nil || head.LeavingFor.Harness == h {
-			return false, nil
-		}
-		if head.Harness == "" {
-			var parkedByAnother bool
-			err := tx.QueryRowContext(ctx, `SELECT count(*) > 0 AND sum(harness = ?) = 0 FROM harness_session WHERE chat = ?`, string(h), c.id).Scan(&parkedByAnother)
-			if err == nil && !parkedByAnother {
-				to = head.LeavingFor
-			}
-			return false, err
-		}
-		if head.Harness != h {
-			return false, nil
-		}
-		left, to = head.Journal, head.LeavingFor
-		return true, c.park(ctx, tx, head)
-	})
-	return left, to, err
-}
-
-func (c *Chat) park(ctx context.Context, tx *sql.Tx, head Head) error {
-	seen := head.Owed
-	if seen == nil {
-		seen = new(int64)
-		if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(seq), 0) FROM entry WHERE chat = ?`, c.id).Scan(seen); err != nil {
-			return err
-		}
-	}
-	parkedApplied, err := appliedText(Applied{
-		Harness:               head.Harness,
-		InstructionsVersion:   head.Applied.InstructionsVersion,
-		Instructed:            head.Applied.Instructed,
-		InstructionsInSession: head.Applied.InstructionsInSession,
-	})
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO harness_session (chat, harness, session, config, seen, applied) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (chat, harness) DO UPDATE SET session = excluded.session, config = excluded.config, seen = excluded.seen, applied = excluded.applied`,
-		c.id, string(head.Harness), head.AgentSession, head.AgentConfig, *seen, parkedApplied); err != nil {
-		return err
-	}
-	for _, table := range []string{"outbox", "waiting"} {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE chat = ?", c.id); err != nil {
-			return err
-		}
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE chat SET harness = '', agent_session = '', agent_config = '', journal_host = '', journal_offset = 0, journal_ended = '', journal_state = X'', owed = NULL, applied = '', background = '' WHERE id = ?`, c.id)
-	return err
-}
-
-func (c *Chat) switching(ctx context.Context, change func(*sql.Tx, Head) (bool, error)) error {
-	tx, err := c.log.write.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	head, err := readHead(ctx, tx, c.id)
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO chat (id, position) VALUES (?, 0) ON CONFLICT DO NOTHING`, c.id); err != nil {
-		return err
-	}
-	changed, err := change(tx, head)
-	if err != nil || !changed {
-		return err
-	}
-	position := head.Position + 1
-	if _, err := tx.ExecContext(ctx, `UPDATE chat SET position = ? WHERE id = ?`, position, c.id); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	c.committed(position)
-	return nil
-}
-
-func (c *Chat) Count(ctx context.Context, after, before int64, kinds ...Kind) (int, error) {
-	var n int
-	err := c.log.read.QueryRowContext(ctx, `SELECT count(*) FROM entry WHERE chat = ? AND seq > ? AND seq < ? AND kind IN (SELECT value FROM json_each(?))`,
-		c.id, after, before, kindList(kinds)).Scan(&n)
-	return n, err
-}
-
-func (c *Chat) First(ctx context.Context, after int64, kind Kind) (Entry, bool, error) {
-	read, err := c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq > ? AND kind = ? ORDER BY seq LIMIT 1`, c.id, after, kind)
-	if err != nil || len(read.Entries) == 0 {
-		return Entry{}, false, err
-	}
-	return read.Entries[0], true, nil
-}
-
 func kindList(kinds []Kind) string {
 	b, _ := json.Marshal(kinds)
 	return string(b)
-}
-
-func (c *Chat) Changed(ctx context.Context, after int64) (Read, error) {
-	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND changed > ? ORDER BY seq`, c.id, after)
 }
 
 func (c *Chat) Page(ctx context.Context, before int64, limit int) (Read, error) {
@@ -1250,99 +1017,11 @@ func (c *Chat) Page(ctx context.Context, before int64, limit int) (Read, error) 
 		c.id, before, limit)
 }
 
-func (c *Chat) From(ctx context.Context, from int64, limit int) (Read, error) {
-	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq >= ? ORDER BY seq LIMIT ?`, c.id, from, limit)
-}
-
-func (c *Chat) Entry(ctx context.Context, id string) (Entry, bool, error) {
-	read, err := c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND id = ?`, c.id, id)
-	if err != nil || len(read.Entries) == 0 {
-		return Entry{}, false, err
-	}
-	return read.Entries[0], true, nil
-}
-
-func (c *Chat) EntriesWithPrefix(ctx context.Context, prefix string) (Read, error) {
-	if prefix == "" {
-		return Read{}, nil
-	}
-	if upper, ok := prefixUpperBound(prefix); ok {
-		return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND id >= ? AND id < ? ORDER BY seq`,
-			c.id, prefix, upper)
-	}
-	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND id >= ? ORDER BY seq`,
-		c.id, prefix)
-}
-
-func prefixUpperBound(prefix string) (string, bool) {
-	b := []byte(prefix)
-	for i := len(b) - 1; i >= 0; i-- {
-		if b[i] < 0xff {
-			b[i]++
-			return string(b[:i+1]), true
-		}
-	}
-	return "", false
-}
-
-// Speech is what the open run has said.
-func (c *Chat) Speech(ctx context.Context) (Speech, error) {
-	return c.SpeechBefore(ctx, math.MaxInt64)
-}
-
-func (c *Chat) SpeechBefore(ctx context.Context, before int64) (Speech, error) {
-	return speechBefore(ctx, c.log.read, c.id, before, nil)
-}
-
-func (c *Chat) Marks(ctx context.Context, before int64) (Read, error) {
-	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq < ? AND kind IN (?, ?) ORDER BY seq`,
-		c.id, before, KindEnd, KindNotice)
-}
-
-// BotTold is what the chat's agent had been told of its bot with the last prompt it read, nil where no prompt recorded it.
-// No prompt after the entry at until counts, such as Head.Owed: a harness that comes back to the chat read none after it.
-// One that is new to the chat is told of it from the start, so the chat's first prompt counts.
-func (c *Chat) BotTold(ctx context.Context, until *int64) (harness.BotTold, error) {
-	last := func(column string) string {
-		sent := `(SELECT i.` + column + ` FROM input i JOIN entry e ON e.chat = i.chat AND e.id = ?3 || i.id
-			WHERE i.chat = ?1 AND i.state = ?2 AND i.` + column + ` IS NOT NULL`
-		return `COALESCE(` + sent + ` AND (?4 IS NULL OR e.seq <= ?4) ORDER BY e.seq DESC LIMIT 1), ` + sent + ` ORDER BY e.seq LIMIT 1))`
-	}
-	var told harness.BotTold
-	err := c.log.read.QueryRowContext(ctx, `SELECT `+last("bot_instructions_version")+`, `+last("bot_routines_entry"),
-		c.id, string(InputSent), HandedEntry, until).Scan(&told.Instructions, &told.RoutineChanges)
-	return told, err
-}
-
-func (c *Chat) EndsAfter(ctx context.Context, after int64) (bool, error) {
-	var found int
-	err := c.log.read.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM entry WHERE chat = ? AND seq > ? AND kind = ? LIMIT 1)`, c.id, after, KindEnd).Scan(&found)
-	return found > 0, err
-}
-
-// LastEnd is the end of the newest run that ended, 0 when none has.
-func (c *Chat) LastEnd(ctx context.Context) (int64, error) {
-	var seq int64
-	err := c.log.read.QueryRowContext(ctx, `SELECT COALESCE((SELECT seq FROM entry WHERE chat = ? AND kind = ? ORDER BY seq DESC LIMIT 1), 0)`, c.id, KindEnd).Scan(&seq)
-	return seq, err
-}
-
-// ShownEndAfter tells whether a run that shows has ended after the entry at seq.
-func (c *Chat) ShownEndAfter(ctx context.Context, seq int64) (bool, error) {
-	var found int
-	err := c.log.read.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM entry WHERE chat = ? AND seq > ? AND kind = ? AND json_extract(data, '$.outcome') != ? LIMIT 1)`, c.id, seq, KindEnd, string(NoReply)).Scan(&found)
-	return found > 0, err
-}
-
 const runStart = `FROM entry WHERE chat = ? AND seq < ? AND kind IN (SELECT value FROM json_each(?))
 	AND seq > COALESCE((SELECT seq FROM entry WHERE chat = ? AND seq < ? AND kind = ? ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq LIMIT 1`
 
 func runStartArgs(chat string, before int64) []any {
 	return []any{chat, before, kindList(runKinds), chat, before, KindEnd}
-}
-
-func (c *Chat) RunBefore(ctx context.Context, before int64) (Read, error) {
-	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed `+runStart, runStartArgs(c.id, before)...)
 }
 
 func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read, error) {
@@ -1374,194 +1053,6 @@ func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read
 		read.Entries = append(read.Entries, e)
 	}
 	return read, rows.Err()
-}
-
-type StepState struct {
-	Head    Head
-	Stored  []Input
-	Waiting []Wait
-	Held    []Hold
-}
-
-func (c *Chat) ReadStep(ctx context.Context) (StepState, error) {
-	tx, err := c.log.read.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return StepState{}, err
-	}
-	defer tx.Rollback()
-	head, err := readHead(ctx, tx, c.id)
-	if err != nil {
-		return StepState{}, err
-	}
-	stored, err := readInputsWhere(ctx, tx, `chat = ? AND state = ?`, c.id, string(InputStored))
-	if err != nil {
-		return StepState{}, err
-	}
-	waiting, err := readWaitingFrom(ctx, tx, c.id)
-	if err != nil {
-		return StepState{}, err
-	}
-	held, err := readHeldFrom(ctx, tx, c.id)
-	if err != nil {
-		return StepState{}, err
-	}
-	return StepState{Head: head, Stored: stored, Waiting: waiting, Held: held}, nil
-}
-
-func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
-	return readInputsWhere(ctx, c.log.read, `chat = ? AND state = ?`, c.id, string(InputStored))
-}
-
-// CarriedBy names the inputs that went to the agent in the prompt that input ID began.
-func (c *Chat) CarriedBy(ctx context.Context, id string) ([]string, error) {
-	rows, err := c.log.read.QueryContext(ctx, `SELECT id FROM input WHERE chat = ? AND (id = ? OR prompt = ?) ORDER BY seq`, c.id, id, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
-}
-
-func (c *Chat) UnsettledRings(ctx context.Context) ([]Input, error) {
-	return readInputsWhere(ctx, c.log.read, `chat = ? AND ring != '' AND ring_settled = 0 AND state IN (?, ?)`, c.id, string(InputWithdrawn), string(InputUnsent))
-}
-
-type queryRunner interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-}
-
-func readInputsWhere(ctx context.Context, q queryRunner, where string, args ...any) ([]Input, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin, ask, shown, bot_instructions_version FROM input WHERE `+where+` ORDER BY seq`, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var inputs []Input
-	for rows.Next() {
-		var in Input
-		var pictures, turn, state, ring, compact, from string
-		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &pictures, &turn, &state, &ring, &compact, &from, &in.Ask, &in.Shown, &in.BotInstructions); err != nil {
-			return nil, err
-		}
-		if in.Turn, err = turnUse(turn); err != nil {
-			return nil, err
-		}
-		if in.Ring, err = ringOf(ring); err != nil {
-			return nil, err
-		}
-		if in.Pictures, err = picturesOf(pictures); err != nil {
-			return nil, err
-		}
-		if in.From, err = jsonOf[protocol.ChatFrom](from, "where an input came from"); err != nil {
-			return nil, err
-		}
-		in.State = InputState(state)
-		in.Compact = CompactTrigger(compact)
-		inputs = append(inputs, in)
-	}
-	return inputs, rows.Err()
-}
-
-func (c *Chat) Outbox(ctx context.Context) ([]Line, error) {
-	rows, err := c.log.read.QueryContext(ctx, `SELECT seq, line FROM outbox WHERE chat = ? ORDER BY seq`, c.id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var lines []Line
-	for rows.Next() {
-		var l Line
-		if err := rows.Scan(&l.Seq, &l.Text); err != nil {
-			return nil, err
-		}
-		lines = append(lines, l)
-	}
-	return lines, rows.Err()
-}
-
-func (c *Chat) Waiting(ctx context.Context) ([]Wait, error) {
-	return readWaitingFrom(ctx, c.log.read, c.id)
-}
-
-func readWaitingFrom(ctx context.Context, q queryRunner, chatID string) ([]Wait, error) {
-	rows, err := q.QueryContext(ctx, `SELECT rpc_id, method, input FROM waiting WHERE chat = ? ORDER BY rpc_id`, chatID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var waits []Wait
-	for rows.Next() {
-		var w Wait
-		if err := rows.Scan(&w.RPC, &w.Method, &w.Input); err != nil {
-			return nil, err
-		}
-		waits = append(waits, w)
-	}
-	return waits, rows.Err()
-}
-
-func (c *Chat) Held(ctx context.Context) ([]Hold, error) {
-	return readHeldFrom(ctx, c.log.read, c.id)
-}
-
-func readHeldFrom(ctx context.Context, q queryRunner, chatID string) ([]Hold, error) {
-	rows, err := q.QueryContext(ctx, `SELECT call, request, choice, words, rule FROM held WHERE chat = ? ORDER BY rowid`, chatID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var held []Hold
-	for rows.Next() {
-		var h Hold
-		var request []byte
-		var choice, rule string
-		if err := rows.Scan(&h.Call, &request, &choice, &h.Answer.Words, &rule); err != nil {
-			return nil, err
-		}
-		if h.Answer.Rule, err = jsonOf[protocol.ApprovalRule](rule, "a held call's rule"); err != nil {
-			return nil, err
-		}
-		h.Request, h.Answer.Call, h.Answer.Choice = request, h.Call, ApprovalChoice(choice)
-		held = append(held, h)
-	}
-	return held, rows.Err()
-}
-
-func (c *Chat) Wait(ctx context.Context, after int64) (int64, error) {
-	for {
-		c.mu.Lock()
-		if c.removed {
-			c.mu.Unlock()
-			return 0, ErrRemoved
-		}
-		if !c.known {
-			c.mu.Unlock()
-			head, err := c.Head(ctx)
-			if err != nil {
-				return 0, err
-			}
-			c.committed(head.Position)
-			c.mu.Lock()
-		}
-		position, commit := c.position, c.commit
-		c.mu.Unlock()
-		if position > after {
-			return position, nil
-		}
-		select {
-		case <-commit:
-		case <-ctx.Done():
-			return 0, ctx.Err()
-		}
-	}
 }
 
 func (c *Chat) committed(position int64) {

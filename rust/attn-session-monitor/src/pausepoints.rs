@@ -1,4 +1,4 @@
-//! The pause points of this crate, with the names that Go's internal/pausepoint gives them.
+//! The pause points of this crate, with the names that internal/pausepoint gives them in the Go tests.
 
 pub const SESSION_INPUT_PLACING: &str = "session-input-placing";
 pub const SESSION_INPUT_PASTE_GAP: &str = "session-input-paste-gap";

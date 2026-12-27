@@ -1,4 +1,4 @@
-//! Go's internal/surface/catalog. The table itself is generated from the Go one by make generate-types.
+//! The kinds of surface nodes. make generate-types writes the table from internal/surface/catalog.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Type {

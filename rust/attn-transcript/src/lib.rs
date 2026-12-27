@@ -1,5 +1,4 @@
-//! The packages that build prompts and read the agents' transcripts, converted from Go one module for each package.
-//! LEFT_OUT.md lists what each module leaves out, and what happens in its place.
+//! What builds prompts and reads the agents' transcripts.
 
 pub mod activity;
 pub mod attnskill;

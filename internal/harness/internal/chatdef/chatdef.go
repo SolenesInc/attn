@@ -1,7 +1,6 @@
 package chatdef
 
 import (
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -156,24 +155,8 @@ func attnxCompactAt(model string, window int64) int64 {
 	return window * attnxCompactGPTPercent / 100
 }
 
-func CompactThreshold(id, model string, window int64, settingOf func(*setting.Setting) string) int64 {
-	for _, def := range Definitions {
-		if string(def.ID()) == id && def.AutoCompact != nil && window > 0 {
-			return def.AutoCompact(model, window, settingOf)
-		}
-	}
-	return 0
-}
-
 func codexBackgroundCompaction(settingOf func(*setting.Setting) string) bool {
 	return settingOf != nil && setting.ParseBool(settingOf(setting.CodexChatBackgroundCompactionEnabled))
-}
-
-func (def Definition) ApprovedTools() []string {
-	if def.ApprovedPrefix == "" {
-		return nil
-	}
-	return approvedTools(def.ApprovedPrefix)
 }
 
 func approvedTools(prefix string) []string {
@@ -350,55 +333,13 @@ var Attnx = Definition{
 
 var Definitions = []Definition{ClaudeCode, Codex, Agy, OpenCode, Pi, Attnx}
 
-func Of(id harness.ID) (Definition, bool) {
-	for _, def := range Definitions {
-		if def.ID() == id {
-			return def, true
-		}
-	}
-	return Definition{}, false
-}
-
 func (def Definition) ID() harness.ID { return def.Harness.ID }
-
-func (def Definition) CommandKind(name string) protocol.ChatSlashCommandKind {
-	switch {
-	case def.SkillPrefix == "":
-		return ""
-	case strings.HasPrefix(name, def.SkillPrefix):
-		return protocol.ChatSlashCommandKindSkill
-	}
-	return protocol.ChatSlashCommandKindCommand
-}
-
-func (def Definition) ProviderID() string {
-	return cmp.Or(def.Harness.Provider.ID, string(def.ID()))
-}
 
 func (def Definition) PermissionModes() []protocol.ChatPermissionMode {
 	return slices.DeleteFunc(slices.Clone(permissionModes), func(m protocol.ChatPermissionMode) bool {
 		_, has := def.Modes[m]
 		return !has
 	})
-}
-
-// PermissionMode is the mode a chat uses under this harness: the picked one, YOLO when none is picked, or else the
-// harness's most careful one.
-func (def Definition) PermissionMode(picked protocol.ChatPermissionMode) protocol.ChatPermissionMode {
-	if picked == "" {
-		return protocol.ChatPermissionModeYolo
-	}
-	if _, has := def.Modes[picked]; has {
-		return picked
-	}
-	return def.PermissionModes()[0]
-}
-
-func (def Definition) ExtraEnv(settingOf func(*setting.Setting) string, attn *harness.AgentTools) []string {
-	if def.Env == nil {
-		return nil
-	}
-	return def.Env(settingOf, attn)
 }
 
 func (def Definition) Facts() harness.AdapterFacts {

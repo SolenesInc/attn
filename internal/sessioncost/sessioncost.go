@@ -24,10 +24,6 @@ type Usage struct {
 	ReportedCostUSD              float64 `json:"reported_cost_usd,omitempty"`
 }
 
-func (u Usage) HasUsage() bool {
-	return u.valid() && u.hasUsage()
-}
-
 func (u Usage) Add(other Usage) Usage {
 	if !u.valid() || !other.valid() {
 		return invalidUsage()
@@ -113,15 +109,6 @@ func (k *LedgerKey) UnmarshalText(text []byte) error {
 }
 
 type Ledger map[LedgerKey]Usage
-
-func (u Usage) hasUsage() bool {
-	return u.InputTokens > 0 ||
-		u.OutputTokens > 0 ||
-		u.CacheReadInputTokens > 0 ||
-		u.CacheWrite5mInputTokens > 0 ||
-		u.CacheWrite1hInputTokens > 0 ||
-		u.UnclassifiedCacheWriteTokens > 0
-}
 
 func (u Usage) valid() bool {
 	return u.InputTokens >= 0 &&

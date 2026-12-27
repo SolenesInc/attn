@@ -2,19 +2,14 @@ package harnesshost
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/victorarias/attn/internal/procreap"
@@ -29,30 +24,16 @@ const (
 	rpcMinor = 1
 
 	// The PTY host's defaultRPCTimeout, spawnReadyTimeout and sharedHostReadyPollInterval.
-	callTimeout       = 5 * time.Second
-	readyTimeout      = 45 * time.Second
-	readyPollInterval = 100 * time.Millisecond
+	callTimeout = 5 * time.Second
 )
 
 var (
-	ErrGone          = errors.New("harness host is gone")
-	ErrAgentNotFound = errors.New("harness host has no such agent")
-	ErrAgentStopping = errors.New("harness host agent is stopping")
-
-	errShuttingDown = errors.New("harness host is shutting down")
+	ErrGone = errors.New("harness host is gone")
 )
 
 func Root(dataRoot, daemonInstanceID string) string {
 	return filepath.Join(dataRoot, "harness-hosts", daemonInstanceID)
 }
-
-func AgentDir(dataRoot, daemonInstanceID, agent string) string {
-	return filepath.Join(Root(dataRoot, daemonInstanceID), "agents", agent)
-}
-
-func JournalPath(agentDir string) string { return filepath.Join(agentDir, "journal") }
-
-func ExitPath(agentDir string) string { return filepath.Join(agentDir, "exit") }
 
 func hostsDir(root string) string { return filepath.Join(root, "hosts") }
 
@@ -64,27 +45,6 @@ type Config struct {
 	Artifact         ptyhost.Artifact
 }
 
-type Agent struct {
-	ID   string
-	Argv []string
-	Env  []string
-	Cwd  string
-}
-
-type Exit struct {
-	Code   int    `json:"code"`
-	Stderr string `json:"stderr"`
-}
-
-func ReadExit(agentDir string) (Exit, error) {
-	var exit Exit
-	data, err := os.ReadFile(ExitPath(agentDir))
-	if err != nil {
-		return exit, err
-	}
-	return exit, json.Unmarshal(data, &exit)
-}
-
 type Hosts struct {
 	cfg Config
 
@@ -94,23 +54,6 @@ type Hosts struct {
 
 func New(cfg Config) *Hosts {
 	return &Hosts{cfg: cfg, open: map[string]*Host{}}
-}
-
-func (hs *Hosts) Start(ctx context.Context, agent Agent) (*Host, int, error) {
-	for attempt := 0; ; attempt++ {
-		host, err := hs.ensure(ctx)
-		if err != nil {
-			return nil, 0, err
-		}
-		pid, err := host.start(ctx, agent)
-		if err == nil {
-			return host, pid, nil
-		}
-		if attempt > 0 || !(errors.Is(err, errShuttingDown) || errors.Is(err, ErrGone)) {
-			return nil, 0, err
-		}
-		hs.drop(host)
-	}
 }
 
 func (hs *Hosts) Find(incarnation string) (*Host, error) {
@@ -144,42 +87,6 @@ func (hs *Hosts) Close() {
 
 func (hs *Hosts) root() string { return Root(hs.cfg.DataRoot, hs.cfg.DaemonInstanceID) }
 
-func (hs *Hosts) drop(host *Host) {
-	hs.mu.Lock()
-	if hs.open[host.incarnation] == host {
-		delete(hs.open, host.incarnation)
-	}
-	hs.mu.Unlock()
-	host.close()
-}
-
-func (hs *Hosts) ensure(ctx context.Context) (*Host, error) {
-	hs.mu.Lock()
-	defer hs.mu.Unlock()
-	paths, _ := filepath.Glob(filepath.Join(hostsDir(hs.root()), "*.json"))
-	for _, path := range paths {
-		entry, err := ptyhost.ReadHostRegistry(path)
-		if err != nil || entry.ArtifactID != hs.cfg.Artifact.ID {
-			continue
-		}
-		incarnation := strings.TrimSuffix(filepath.Base(path), ".json")
-		host, err := hs.adoptLocked(incarnation, entry)
-		if err != nil {
-			continue
-		}
-		if !procreap.ProcessAlive(entry.HostPID) {
-			delete(hs.open, incarnation)
-			_ = os.Remove(path)
-			_ = os.Remove(entry.SocketPath)
-			continue
-		}
-		if _, err := host.Info(ctx); err == nil {
-			return host, nil
-		}
-	}
-	return hs.startLocked(ctx)
-}
-
 func (hs *Hosts) adoptLocked(incarnation string, entry ptyhost.HostRegistry) (*Host, error) {
 	if host := hs.open[incarnation]; host != nil {
 		return host, nil
@@ -195,74 +102,6 @@ func (hs *Hosts) adoptLocked(incarnation string, entry ptyhost.HostRegistry) (*H
 	return host, nil
 }
 
-func (hs *Hosts) startLocked(ctx context.Context) (*Host, error) {
-	root := hs.root()
-	incarnation, err := randomToken(8)
-	if err != nil {
-		return nil, err
-	}
-	socketPath, err := ptyhost.SocketPathIn(socketDir(root), incarnation)
-	if err != nil {
-		return nil, err
-	}
-	registryPath := filepath.Join(hostsDir(root), incarnation+".json")
-	token, err := randomToken(32)
-	if err != nil {
-		return nil, err
-	}
-	args := []string{
-		Flag,
-		"--daemon-instance-id", hs.cfg.DaemonInstanceID,
-		"--generation", hs.cfg.Artifact.ID,
-		"--socket-path", socketPath,
-		"--host-registry-path", registryPath,
-		"--control-token", token,
-	}
-	logPath := filepath.Join(root, "log", "host.log")
-	if err := os.MkdirAll(filepath.Dir(logPath), 0o700); err != nil {
-		return nil, err
-	}
-	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("open harness host log: %w", err)
-	}
-	defer logFile.Close()
-	cmd := exec.Command(hs.cfg.Artifact.Path, args...)
-	cmd.Stdout, cmd.Stderr = logFile, logFile
-	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("start harness host: %w", err)
-	}
-	pid := cmd.Process.Pid
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
-
-	deadline := time.NewTimer(readyTimeout)
-	defer deadline.Stop()
-	tick := time.NewTicker(readyPollInterval)
-	defer tick.Stop()
-	for {
-		if entry, err := ptyhost.ReadHostRegistry(registryPath); err == nil && entry.HostPID == pid && entry.ControlToken == token {
-			host, err := hs.adoptLocked(incarnation, entry)
-			if err != nil {
-				_ = syscall.Kill(pid, syscall.SIGTERM)
-				return nil, err
-			}
-			return host, nil
-		}
-		select {
-		case <-ctx.Done():
-			_ = syscall.Kill(pid, syscall.SIGTERM)
-			return nil, ctx.Err()
-		case err := <-exited:
-			return nil, fmt.Errorf("harness host exited before it was ready (%v); see %s", err, logPath)
-		case <-deadline.C:
-			_ = syscall.Kill(pid, syscall.SIGTERM)
-			return nil, fmt.Errorf("harness host was not ready after %s; see %s", readyTimeout, logPath)
-		case <-tick.C:
-		}
-	}
-}
-
 type Host struct {
 	cfg         Config
 	incarnation string
@@ -270,14 +109,7 @@ type Host struct {
 
 	watchMu  sync.Mutex
 	stream   *rpcConn
-	lost     chan struct{}
 	watchers map[string]map[*Watch]struct{}
-}
-
-func (h *Host) Incarnation() string { return h.incarnation }
-
-func (h *Host) AgentDir(agent string) string {
-	return AgentDir(h.cfg.DataRoot, h.cfg.DaemonInstanceID, agent)
 }
 
 func (h *Host) Alive() bool { return procreap.ProcessAlive(h.entry.HostPID) }
@@ -295,46 +127,7 @@ func (h *Host) Info(ctx context.Context) (Info, error) {
 	return info, err
 }
 
-func (h *Host) start(ctx context.Context, agent Agent) (int, error) {
-	var result struct {
-		PID int `json:"pid"`
-	}
-	env := agent.Env
-	if env == nil {
-		env = []string{}
-	}
-	err := h.call(ctx, "start", map[string]any{
-		"agent": agent.ID,
-		"dir":   h.AgentDir(agent.ID),
-		"argv":  agent.Argv,
-		"env":   env,
-		"cwd":   agent.Cwd,
-	}, &result)
-	return result.PID, err
-}
-
-func (h *Host) Write(ctx context.Context, agent string, seq int64, line string) (passed bool, err error) {
-	var result struct {
-		Passed bool `json:"passed"`
-	}
-	err = h.call(ctx, "write", map[string]any{"agent": agent, "seq": seq, "line": line}, &result)
-	return result.Passed, err
-}
-
-func (h *Host) Stop(ctx context.Context, agent string) error {
-	return h.call(ctx, "stop", map[string]any{"agent": agent}, nil)
-}
-
-// Discard stops the agent and has the host remove the agent's folder once the agent ended.
-func (h *Host) Discard(ctx context.Context, agent string) error {
-	return h.call(ctx, "stop", map[string]any{"agent": agent, "discard": true}, nil)
-}
-
 type Finish struct{ Grace, Kill time.Duration }
-
-func (h *Host) Finish(ctx context.Context, agent string, f Finish) error {
-	return h.call(ctx, "finish", map[string]any{"agent": agent, "grace_ms": f.Grace.Milliseconds(), "kill_ms": f.Kill.Milliseconds()}, nil)
-}
 
 func (h *Host) Shutdown(ctx context.Context) error {
 	return h.call(ctx, "shutdown", struct{}{}, nil)
@@ -390,83 +183,6 @@ func (h *Host) close() {
 type Watch struct {
 	Wake <-chan struct{}
 	Lost <-chan struct{}
-
-	host  *Host
-	agent string
-	wake  chan struct{}
-}
-
-func (h *Host) Watch(ctx context.Context, agent string) (*Watch, error) {
-	h.watchMu.Lock()
-	defer h.watchMu.Unlock()
-	if h.stream == nil {
-		stream, err := h.dial(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if err := stream.call(ctx, "watch", struct{}{}, nil); err != nil {
-			stream.close()
-			return nil, err
-		}
-		h.stream, h.lost = stream, make(chan struct{})
-		go h.readEvents(stream, h.lost)
-	}
-	wake := make(chan struct{}, 1)
-	w := &Watch{Wake: wake, Lost: h.lost, host: h, agent: agent, wake: wake}
-	if h.watchers[agent] == nil {
-		h.watchers[agent] = map[*Watch]struct{}{}
-	}
-	h.watchers[agent][w] = struct{}{}
-	return w, nil
-}
-
-func (w *Watch) Close() {
-	h := w.host
-	h.watchMu.Lock()
-	delete(h.watchers[w.agent], w)
-	if len(h.watchers[w.agent]) == 0 {
-		delete(h.watchers, w.agent)
-	}
-	var idle *rpcConn
-	if len(h.watchers) == 0 && h.stream != nil {
-		idle = h.stream
-	}
-	h.watchMu.Unlock()
-	if idle != nil {
-		idle.close()
-	}
-}
-
-func (h *Host) readEvents(stream *rpcConn, lost chan struct{}) {
-	for {
-		var event struct {
-			Type  string `json:"type"`
-			Event string `json:"event"`
-			Agent string `json:"agent"`
-		}
-		if err := stream.dec.Decode(&event); err != nil {
-			break
-		}
-		if event.Type != "evt" {
-			continue
-		}
-		h.watchMu.Lock()
-		for w := range h.watchers[event.Agent] {
-			select {
-			case w.wake <- struct{}{}:
-			default:
-			}
-		}
-		h.watchMu.Unlock()
-	}
-	stream.close()
-	h.watchMu.Lock()
-	if h.stream == stream {
-		h.stream = nil
-		h.watchers = map[string]map[*Watch]struct{}{}
-	}
-	h.watchMu.Unlock()
-	close(lost)
 }
 
 type rpcConn struct {
@@ -521,11 +237,3 @@ func (c *rpcConn) call(ctx context.Context, method string, params, result any) e
 }
 
 func (c *rpcConn) close() { c.once.Do(func() { _ = c.conn.Close() }) }
-
-func randomToken(n int) (string, error) {
-	buf := make([]byte, n)
-	if _, err := rand.Read(buf); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(buf), nil
-}

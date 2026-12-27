@@ -3,8 +3,6 @@ package harness
 import (
 	"context"
 	"encoding/json"
-	"iter"
-	"path/filepath"
 	"time"
 
 	"github.com/victorarias/attn/internal/launchcontract"
@@ -26,9 +24,6 @@ const (
 	Chat     Kind = protocol.SessionKindChat
 )
 
-// Kinds are every session kind, in the order a walk over a harness's adapters takes them.
-var Kinds = []Kind{Terminal, Chat}
-
 // Harness is who an agent is, the same in every kind of session, and the adapters that run it.
 type Harness struct {
 	ID          ID
@@ -44,31 +39,6 @@ type Harness struct {
 	// Chat runs the harness in chats; nil when it runs in none.
 	Chat ChatAdapter
 }
-
-// Adapter is the harness's adapter for sessions of kind k, or nil when it runs in none.
-func (h Harness) Adapter(k Kind) Adapter {
-	switch {
-	case k == Terminal && h.Terminal != nil:
-		return h.Terminal
-	case k == Chat && h.Chat != nil:
-		return h.Chat
-	}
-	return nil
-}
-
-// Adapters are the harness's adapters by the kind each runs, in the order of Kinds.
-func (h Harness) Adapters() iter.Seq2[Kind, Adapter] {
-	return func(yield func(Kind, Adapter) bool) {
-		for _, k := range Kinds {
-			if a := h.Adapter(k); a != nil && !yield(k, a) {
-				return
-			}
-		}
-	}
-}
-
-// Adapter runs one harness in one kind of session: everything attn asks of it there.
-const PluginConfigChangedKey = "plugins.mcp"
 
 type Adapter interface {
 	Facts() AdapterFacts
@@ -121,23 +91,8 @@ type LaunchRequest struct {
 	KeepsFailedStart bool
 }
 
-func (r LaunchRequest) Normalize(facts AdapterFacts) LaunchRequest {
-	if !r.Unattended.IsZero() {
-		r.Options.AutoApprove = true
-		r.Options.Model, r.Options.Effort = r.Unattended.Model, r.Unattended.Effort
-	}
-	if !facts.Options.Resume {
-		r.Conversation, r.Picker = "", false
-	}
-	return r
-}
-
 // Reason is why a terminal launches the harness.
 type Reason string
-
-const (
-	Reload Reason = "reload"
-)
 
 // LaunchOptions are the options a launch asks of the harness.
 type LaunchOptions struct {
@@ -157,24 +112,6 @@ type Command struct {
 	TitleSignals TitleKind
 }
 
-// FixableError is a launch refusal the user can fix in the named folder, as an automation shows it.
-type FixableError struct {
-	Message string
-	Fix     Fix
-}
-
-type Fix struct {
-	Harness ID
-	Dir     string
-}
-
-func (e *FixableError) Error() string { return e.Message }
-
-// Trust is the optional part of a harness that can trust a folder ahead of a launch there.
-type Trust interface {
-	TrustFolder(dir string) error
-}
-
 // Planned is what Plan decided for a launch.
 type Planned struct {
 	Lifetime Lifetime
@@ -184,27 +121,10 @@ type Planned struct {
 
 // LaunchConversation is a launch's conversation as its plan knows it. The zero value leaves the session's stored conversation as it is.
 type LaunchConversation struct {
-	id      string
-	cleared bool
 }
-
-// ConversationIs names the conversation the launch runs.
-func ConversationIs(id string) LaunchConversation { return LaunchConversation{id: id} }
-
-// ConversationCleared is a launch whose conversation is not known yet and is not the stored one.
-var ConversationCleared = LaunchConversation{cleared: true}
 
 // RecoverPoint is a step of the daemon's start at which a harness brings back what it ran before.
 type RecoverPoint uint8
-
-const (
-	// RecoverProcesses: the terminals are back, and sessions are not reconciled yet.
-	RecoverProcesses RecoverPoint = iota
-	// RecoverViews: sessions are reconciled, and their monitors are not started yet.
-	RecoverViews
-	// RecoverMonitors: startup recovery is over.
-	RecoverMonitors
-)
 
 // ConversationStore is where a harness keeps its conversations.
 type ConversationStore interface {
@@ -295,11 +215,6 @@ type AdapterFacts struct {
 // Lifetime is where a session's conversation runs: in its terminal's process, or in a server that outlives the terminal.
 type Lifetime string
 
-const (
-	InTerminal Lifetime = "terminal"
-	InServer   Lifetime = "server"
-)
-
 // Recovery is who keeps a session whose terminal is lost: attn, from the terminal's last claim, or the harness's server.
 type Recovery uint8
 
@@ -376,16 +291,6 @@ type Executable struct {
 	Own     string
 }
 
-// OwnPrograms is the folder of what attn downloaded for harness id's adapter of kind, in the data folder dataDir.
-func OwnPrograms(dataDir string, id ID, kind Kind) string {
-	return filepath.Join(dataDir, "programs", string(id), string(kind))
-}
-
-// OwnProgram is where the program exe that attn downloaded for harness id's adapter of kind runs from.
-func OwnProgram(dataDir string, id ID, kind Kind, exe Executable) string {
-	return filepath.Join(OwnPrograms(dataDir, id, kind), exe.Own)
-}
-
 // Options are the launch options a harness takes.
 type Options struct {
 	Resume                bool
@@ -413,13 +318,6 @@ type Models struct {
 
 // Installation says whether the harness can run on this machine now.
 type Installation uint8
-
-const (
-	// Unknown: attn cannot tell yet, as while the login environment is captured.
-	Unknown Installation = iota
-	Installed
-	Missing
-)
 
 // Health is whether the harness can start a session now, and whether attn offers it for new ones.
 type Health struct {

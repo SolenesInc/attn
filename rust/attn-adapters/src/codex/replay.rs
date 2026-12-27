@@ -1,5 +1,4 @@
-//! Plays what Go played of the shared app-server (internal/harness/internal/codex/sharedscenarios_test.go), and compares
-//! what the adapter then does.
+//! Plays recorded scenarios of the shared app-server, and compares what the adapter then does.
 #![allow(
     clippy::disallowed_methods,
     clippy::disallowed_types,

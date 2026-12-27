@@ -1,4 +1,4 @@
-//! What Go's internal/bridge printed in rust_values_test.go.
+//! What the bridge answers, against recorded values.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 

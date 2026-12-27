@@ -1,8 +1,6 @@
-//! What a session is doing, what its turn owes, what it cost, and what attn may type into it, converted from Go's
-//! internal/sessionmonitor one module for each file. LEFT_OUT.md lists what is left out, and what happens in its place.
+//! What a session is doing, what its turn owes, what it cost, and what attn may type into it.
 //!
-//! Await each call to its end. Go runs a method to its end, and a future dropped here can stop between a change and the
-//! save of it.
+//! Await each call to its end. A dropped future can stop between a change and the save of it.
 
 pub mod agent_launch;
 mod autosettle;

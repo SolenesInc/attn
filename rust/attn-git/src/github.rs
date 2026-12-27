@@ -1,4 +1,4 @@
-//! Go's internal/github.
+//! Talks to GitHub.
 
 mod answer;
 mod client;

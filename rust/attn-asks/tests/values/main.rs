@@ -1,4 +1,4 @@
-//! Go printed what these compare with: internal/rustvalues writes testdata/values.json.
+//! What this crate answers, against the recorded answers of `testdata/values.json`.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 mod ask;

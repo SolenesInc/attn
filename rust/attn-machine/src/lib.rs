@@ -1,5 +1,4 @@
-//! The job queue, and the packages that watch and control processes and the machine, converted from Go one module for each
-//! package. LEFT_OUT.md lists what each module leaves out, and what happens in its place.
+//! The job queue, and what watches and controls processes and the machine.
 
 pub mod analytics;
 pub mod courier;

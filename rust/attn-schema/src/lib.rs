@@ -1,5 +1,4 @@
-//! Go's internal/store as far as it concerns the database files: how they are opened, created, migrated, split and backed
-//! up. It knows no store. LEFT_OUT.md names what is not here.
+//! The database files: how they are opened, created, migrated, split and backed up. It knows no store.
 
 pub mod backup;
 mod document_text;

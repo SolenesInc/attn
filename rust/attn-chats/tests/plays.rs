@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use play::storm::Storm;
 use play::{
-    Stage, Step, accounts, attnx, closing, daemon, failed_start, left, program, recorded, stops,
-    unkept,
+    Stage, Step, accounts, attnx, closing, daemon, failed_start, harness_table, left, program,
+    recorded, stops, unkept,
 };
 
 #[tokio::test(flavor = "multi_thread")]
@@ -510,4 +510,36 @@ random_sessions! {
     attnx_301: "attnx" "" 302;
     attnx_305: "attnx" "" 306;
     attnx_319: "attnx" "" 320;
+}
+
+/// With ATTN_HARNESS_TABLE_WRITE set, it writes the table instead of comparing.
+#[tokio::test]
+async fn the_guide_shows_what_each_harness_can_do() {
+    let page = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/guide/reference/harnesses.md"
+    );
+    let guide = std::fs::read_to_string(page).unwrap();
+    let (before, rest) = guide.split_once(harness_table::BEGIN).unwrap();
+    let (shown, after) = rest.split_once(harness_table::END).unwrap();
+    let table = harness_table::table().await;
+    if std::env::var_os("ATTN_HARNESS_TABLE_WRITE").is_some() {
+        std::fs::write(
+            page,
+            [
+                before,
+                harness_table::BEGIN,
+                &table,
+                harness_table::END,
+                after,
+            ]
+            .concat(),
+        )
+        .unwrap();
+        return;
+    }
+    assert_eq!(
+        shown, table,
+        "the guide's table is not the harnesses' own; `make harness-table` writes it"
+    );
 }

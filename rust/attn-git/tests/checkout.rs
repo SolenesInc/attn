@@ -1,4 +1,4 @@
-//! The answers that Go recorded in internal/daemon/internal/checkout/testdata.
+//! The answers recorded in internal/daemon/internal/checkout/testdata.
 #![allow(clippy::disallowed_methods)]
 
 use std::fmt::Display;

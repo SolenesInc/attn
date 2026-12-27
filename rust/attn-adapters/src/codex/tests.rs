@@ -1,4 +1,4 @@
-//! Codex's answers, against what Go answered (internal/harness/internal/codex/rustvalues_test.go).
+//! Codex's answers, against the recorded ones.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::cmp::Ordering;

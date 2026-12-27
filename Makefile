@@ -267,7 +267,7 @@ lint: lint-go lint-js
 
 GO_PACKAGES ?= ./...
 
-.PHONY: compile-go check-go check-js-tools lint-harness lint-harness-apps lint-js check-mobile check-harness check-browser-runtime check-cli check-native check-rust test-rust-claude-sdk test-native test-native-wire
+.PHONY: compile-go check-go check-js-tools lint-harness lint-js check-mobile check-harness check-browser-runtime check-cli check-native check-rust harness-table test-rust-claude-sdk test-native test-native-wire
 compile-go: $(NATIVE_VT_DEP)
 	go list -test -deps -export $(GO_PACKAGES) >/dev/null
 
@@ -280,7 +280,6 @@ check-go: lint-go
 lint-go: $(NATIVE_VT_DEP)
 	go tool staticcheck $(GO_PACKAGES)
 	go run ./scripts/testlint
-	go run ./scripts/harnesslint
 	@deps=$$(go list -deps ./cmd/...) || exit 1; \
 	if printf '%s\n' "$$deps" | grep -E '/internal/(testworld|fakeagent)$$'; then \
 		echo "the shipped binaries must not import the test worlds listed above" >&2; exit 1; \
@@ -294,11 +293,8 @@ lint-go: $(NATIVE_VT_DEP)
 		echo "internal/sessionmonitor must not import the home's packages listed above: it reads only its Policy, View and Host" >&2; exit 1; \
 	fi
 
-lint-harness: $(NATIVE_VT_DEP)
+lint-harness:
 	go run ./scripts/harnesslint
-
-lint-harness-apps:
-	go run ./scripts/harnesslint -apps
 
 lint-js: $(LINT_NODE_MODULES)
 	pnpm --dir lint test
@@ -339,6 +335,9 @@ check-rust:
 	cd rust && cargo clippy --locked --workspace --all-targets -- -D warnings
 
 CLAUDESDK_EXAMPLES := $(CURDIR)/rust/target/debug/examples
+
+harness-table:
+	cd rust && ATTN_HARNESS_TABLE_WRITE=1 cargo test --locked -p attn-chats --test plays the_guide_shows_what_each_harness_can_do
 
 test-rust-claude-sdk:
 	cd rust && cargo build --locked -p attn-claude-sdk --example port_driver --example parity_core --example transcript_call
@@ -567,7 +566,6 @@ generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES) $(ATTND_LINKED_DEP)
 	node scripts/generate-protocol-version.mjs
 	node scripts/generate-rust-protocol.mjs
 	go run ./cmd/cligen cli/protocol/src/go_values.rs cli/testdata cli/attn/src internal/prompts/content/skills/attn/references internal mobile/core/src/goValues.generated.ts app/scripts/real-app-harness/goValues.generated.mjs rust/attn-foundation/src rust/attn-transcript/src rust/attn-modules/src/modules/guide
-	go run ./scripts/harnessdoc docs/guide/reference/harnesses.md
 	rm -rf internal/protocol/schema/tsp-output-home-gateway
 	cd internal/protocol/schema && pnpm exec tsp compile home_gateway.tsp --output-dir tsp-output-home-gateway
 	$(GO_JSONSCHEMA) -p homegateway --only-models --tags json --resolve-extension json --capitalization ID --capitalization API \
@@ -604,7 +602,7 @@ generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES) $(ATTND_LINKED_DEP)
 # diff runs and this passes silently — commit the edit if you are trying to
 # reproduce a drift failure locally.
 check-types: generate-types
-	git diff --exit-code internal/surface/kinds_generated.go native/crates/attn-tile/src/kinds/catalog_generated.rs internal/surface/kinds.d.luau internal/surface/reference.md rust/attn-modules/src/surface/catalog_generated.rs mobile/core/src/surface/kinds.generated.ts internal/protocol/generated.go internal/protocol/placement_generated.go internal/protocol/protocol_version.go internal/protocol/homegateway rust/attn-links/src/homegateway/generated.rs mobile/core/src/homeGateway/generated.ts mobile/core/src/homeGateway/version.ts mobile/core/src/chat/rows.generated.ts mobile/core/src/goValues.generated.ts app/scripts/real-app-harness/goValues.generated.mjs cli/protocol/src/generated.rs cli/protocol/src/go_values.rs cli/protocol/src/placements.rs rust/attn-foundation/src/setting/generated.rs rust/attn-foundation/src/command/generated.rs rust/attn-transcript/src/prompts/hints/generated.rs rust/attn-modules/src/modules/guide/generated.rs cli/testdata 'cli/attn/src/commands/*/help_generated.rs' 'cli/attn/src/commands/*/table_generated.rs' cli/attn/src/commands/top_level_generated.rs internal/protocol/commands_generated.go internal/command/args_generated.go internal/daemon/agent_tools_generated.json internal/prompts/tool_families_generated.go internal/prompts/hints_generated.go internal/prompts/content/skills/attn/references/garden.md docs/guide/reference/harnesses.md || { \
+	git diff --exit-code internal/surface/kinds_generated.go native/crates/attn-tile/src/kinds/catalog_generated.rs internal/surface/kinds.d.luau internal/surface/reference.md rust/attn-modules/src/surface/catalog_generated.rs mobile/core/src/surface/kinds.generated.ts internal/protocol/generated.go internal/protocol/placement_generated.go internal/protocol/protocol_version.go internal/protocol/homegateway rust/attn-links/src/homegateway/generated.rs mobile/core/src/homeGateway/generated.ts mobile/core/src/homeGateway/version.ts mobile/core/src/chat/rows.generated.ts mobile/core/src/goValues.generated.ts app/scripts/real-app-harness/goValues.generated.mjs cli/protocol/src/generated.rs cli/protocol/src/go_values.rs cli/protocol/src/placements.rs rust/attn-foundation/src/setting/generated.rs rust/attn-foundation/src/command/generated.rs rust/attn-transcript/src/prompts/hints/generated.rs rust/attn-modules/src/modules/guide/generated.rs cli/testdata 'cli/attn/src/commands/*/help_generated.rs' 'cli/attn/src/commands/*/table_generated.rs' cli/attn/src/commands/top_level_generated.rs internal/protocol/commands_generated.go internal/command/args_generated.go internal/daemon/agent_tools_generated.json internal/prompts/tool_families_generated.go internal/prompts/hints_generated.go internal/prompts/content/skills/attn/references/garden.md || { \
 		echo "generated files are out of date; run \`make generate-types\` and commit the changes" >&2; \
 		exit 1; \
 	}

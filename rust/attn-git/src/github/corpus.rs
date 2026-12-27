@@ -1,4 +1,4 @@
-//! The answers that Go recorded in internal/github/testdata, with a stand-in for GitHub that says the same.
+//! The answers recorded in internal/github/testdata, with a stand-in for GitHub that says the same.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::cmp::Ordering;

@@ -406,7 +406,7 @@ expect_checks 'check-harness' 'lint-js' sync
 mkdir -p native/browser-runtime/src
 printf 'export {};\n' >native/browser-runtime/src/example.ts
 gate 'Browser runtime change'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-browser-runtime' 'check-native' "landing-tests --app-crates  $selected_units" sync
+expect_checks 'land --group native' 'lint-harness' 'check-browser-runtime' 'check-native' "landing-tests --app-crates  $selected_units" sync
 
 package_from() { printf '[[package]]\nname = "%s"\nversion = "%s"\n%s\n' "$1" "$2" "${3:-}"; }
 mkdir -p native/crates/demo/src
@@ -414,11 +414,11 @@ printf '[workspace]\n' >native/Cargo.toml
 printf '[package]\n' >native/crates/demo/Cargo.toml
 printf '\n' >native/crates/demo/src/lib.rs
 gate 'Native workspace arrives'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-native' "landing-tests --app-crates demo $selected_units" sync
+expect_checks 'land --group native' 'lint-harness' 'check-native' "landing-tests --app-crates demo $selected_units" sync
 
 printf '\n' >>native/crates/demo/src/lib.rs
 gate 'Native crate change'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-native' "landing-tests --app-crates demo $selected_units" sync
+expect_checks 'land --group native' 'lint-harness' 'check-native' "landing-tests --app-crates demo $selected_units" sync
 
 { package_from demo 0.0.0; package_from rune 0.1.0 'source = "git+https://example.invalid/rune?rev=1#1"
 '; } >native/Cargo.lock
@@ -426,13 +426,13 @@ gate 'The app takes a dependency from git'
 { package_from demo 0.0.0; package_from rune 0.1.0 'source = "git+https://example.invalid/rune?rev=2#2"
 '; } >native/Cargo.lock
 gate 'A dependency that every app crate may use moves to another revision'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-native' "landing-tests $selected_units" sync
+expect_checks 'land --group native' 'lint-harness' 'check-native' "landing-tests $selected_units" sync
 
 mkdir -p native/crates/attn-app/tests/wire/settings
 printf '\n' >native/crates/attn-app/tests/wire.rs
 printf '\n' >native/crates/attn-app/tests/wire/settings/example.rs
 gate 'Wire test change'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-native' "landing-tests --app-crates  --wire-as-linux-since $(git rev-parse HEAD~1) $selected_units" sync
+expect_checks 'land --group native' 'lint-harness' 'check-native' "landing-tests --app-crates  --wire-as-linux-since $(git rev-parse HEAD~1) $selected_units" sync
 
 mkdir -p rust/attnd-linked/bridge-transport/src
 printf '\n' >rust/attnd-linked/bridge-transport/src/lib.rs
@@ -540,12 +540,12 @@ git reset -q --hard HEAD~1
 mkdir -p mobile/core/src
 printf 'export {};\n' >mobile/core/src/example.ts
 gate 'Phone change'
-expect_checks 'lint-harness-apps' 'check-mobile' sync
+expect_checks 'lint-harness' 'check-mobile' sync
 
 mkdir -p pty-host/src
 printf '\n' >pty-host/src/example.rs
 gate 'PTY host change'
-expect_checks 'land --group pty-host --group rust' 'lint-harness-apps' "landing-tests --rust-crates attn-chats $selected_units" sync
+expect_checks 'land --group pty-host --group rust' 'lint-harness' "landing-tests --rust-crates attn-chats $selected_units" sync
 
 mkdir -p scripts/harnesslint
 printf '\n' >scripts/harnesslint/allow.txt

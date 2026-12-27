@@ -1,4 +1,4 @@
-//! What surfaces answer, against what Go answered (`internal/rustvalues`).
+//! What surfaces answer, against recorded answers.
 
 use attn_markdown::json::{Value, serde_json};
 use attn_modules::modules::Change;

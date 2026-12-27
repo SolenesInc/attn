@@ -13,7 +13,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/victorarias/attn/internal/pausepoint"
 	"nhooyr.io/websocket"
 )
 
@@ -99,8 +98,6 @@ func UserAgentVersion(userAgent string) string {
 	version, _, _ := strings.Cut(rest, " ")
 	return version
 }
-
-func (c *Client) ServerVersion() string { return c.serverVersion }
 
 func (c *Client) read(observe func(Message)) {
 	defer close(c.done)
@@ -201,113 +198,3 @@ func (c *Client) Connected() bool {
 		return true
 	}
 }
-
-func Proxy(ctx context.Context, down, up *websocket.Conn, prepare func(connection context.Context, m *Message) (func(*Message) func(), error), forward func(Message) bool) {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var mu sync.Mutex
-	pending := make(map[string]func(*Message) func())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		defer cancel()
-		for {
-			kind, data, err := up.Read(ctx)
-			if err != nil {
-				return
-			}
-			var m Message
-			var delivered func()
-			if json.Unmarshal(data, &m) == nil {
-				if m.Method == "" && len(m.ID) > 0 {
-					mu.Lock()
-					callback := pending[string(m.ID)]
-					delete(pending, string(m.ID))
-					mu.Unlock()
-					if callback != nil {
-						delivered = callback(&m)
-						data = rewriteReply(data, m)
-					}
-				}
-				if !forward(m) {
-					continue
-				}
-			}
-			if delivered != nil {
-				pausepoint.At(pausepoint.CodexReplyDelivering)
-			}
-			err = down.Write(ctx, kind, data)
-			if delivered != nil {
-				delivered()
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-	for {
-		kind, data, err := down.Read(ctx)
-		if err != nil {
-			break
-		}
-		var m Message
-		if json.Unmarshal(data, &m) == nil && m.Method != "" {
-			callback, err := prepare(ctx, &m)
-			if err != nil {
-				refusal, _ := json.Marshal(Message{ID: m.ID, Error: mustJSON(map[string]any{"code": -32603, "message": err.Error()})})
-				if down.Write(ctx, websocket.MessageText, refusal) != nil {
-					break
-				}
-				continue
-			}
-			if callback != nil && len(m.ID) > 0 {
-				mu.Lock()
-				pending[string(m.ID)] = callback
-				mu.Unlock()
-			}
-			if data, err = rewriteParams(data, m); err != nil {
-				break
-			}
-		}
-		if up.Write(ctx, kind, data) != nil {
-			break
-		}
-	}
-	cancel()
-	_ = up.CloseNow()
-	_ = down.CloseNow()
-	<-done
-}
-
-func rewriteParams(data []byte, m Message) ([]byte, error) {
-	var original map[string]json.RawMessage
-	if err := json.Unmarshal(data, &original); err != nil {
-		return nil, err
-	}
-	if len(m.Params) > 0 {
-		original["params"] = m.Params
-	}
-	return json.Marshal(original)
-}
-
-func rewriteReply(data []byte, m Message) []byte {
-	var envelope map[string]json.RawMessage
-	if json.Unmarshal(data, &envelope) != nil {
-		return data
-	}
-	delete(envelope, "result")
-	delete(envelope, "error")
-	if len(m.Result) > 0 {
-		envelope["result"] = m.Result
-	}
-	if len(m.Error) > 0 {
-		envelope["error"] = m.Error
-	}
-	rewritten, err := json.Marshal(envelope)
-	if err != nil {
-		return data
-	}
-	return rewritten
-}
-
-func mustJSON(v any) json.RawMessage { data, _ := json.Marshal(v); return data }

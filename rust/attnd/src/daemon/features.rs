@@ -1,6 +1,6 @@
 //! What each feature brings to the daemon. A feature says it once, in its own `register`; the core names each feature once.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -9,7 +9,7 @@ use attn_foundation::setting::Setting;
 use attn_links::bridge::{Conn, NewChannel};
 use attn_machine::jobs::{self, Failure, HandlerConfig, Job};
 use attn_rt::bus::{Event, Filter, Gap, Rules};
-use attn_rt::receive::{Commands, Route};
+use attn_rt::receive::Commands;
 use attn_rt::{BoxFuture, CancelCtx};
 use attn_store::NotificationRecord;
 use hyper::body::Incoming;
@@ -21,48 +21,6 @@ use super::Daemon;
 use super::steps::Step;
 use super::websocket::{HttpBody, WsClient};
 use crate::phones::{PhoneConn, Unread, read_address, read_command};
-
-/// What a client is told in place of a command that is not converted.
-pub const COMMANDS_INSTEAD: &str = "this daemon runs only the commands it has converted";
-
-const BOTH: &str = "both converted and left out";
-
-/// What the Go daemon does in one feature and this one does not yet. Converting it removes the line.
-#[derive(Clone, Copy)]
-pub struct Unconverted {
-    pub app: &'static [&'static str],
-    pub socket: &'static [&'static str],
-    /// The parts of commands that run on the machine they name.
-    pub machine: &'static [&'static str],
-    pub catalog: &'static [&'static str],
-    /// What a phone sends through the Home Gateway.
-    pub gateway: &'static [&'static str],
-    pub bridge_channels: &'static [&'static str],
-    pub http: &'static [&'static str],
-    pub steps: &'static [Step],
-    /// The kinds of jobs that stay queued.
-    pub jobs: &'static [&'static str],
-    /// Those whose check of a new value is missing.
-    pub settings: &'static [&'static Setting],
-    /// Smaller parts, and what this daemon does in their place.
-    pub parts: &'static [(&'static str, &'static str)],
-}
-
-impl Unconverted {
-    pub const NOTHING: Unconverted = Unconverted {
-        app: &[],
-        socket: &[],
-        machine: &[],
-        catalog: &[],
-        gateway: &[],
-        bridge_channels: &[],
-        http: &[],
-        steps: &[],
-        jobs: &[],
-        settings: &[],
-        parts: &[],
-    };
-}
 
 type RunStep = Box<dyn Fn(Arc<Daemon>, CancelCtx) -> BoxFuture<Result<(), String>> + Send + Sync>;
 type ReadFields =
@@ -178,11 +136,6 @@ pub struct Features {
     client_gone: Vec<OnClient>,
     left_profile: Vec<OnClient>,
     home_reset: Vec<OnReset>,
-    left_out_settings: HashSet<&'static str>,
-    left_out_steps: HashSet<Step>,
-    left_out_parts: Vec<(&'static str, &'static str)>,
-    leaves_out_jobs: bool,
-    left_out_catalog: Vec<&'static str>,
 }
 
 fn once<K: std::hash::Hash + Eq + std::fmt::Debug, V>(map: &mut HashMap<K, V>, key: K, value: V) {
@@ -489,71 +442,11 @@ impl Features {
         self.home_reset.push(Box::new(forget));
     }
 
-    /// Comes last in a feature's registration.
-    pub fn left_out(&mut self, missing: &Unconverted) {
-        for (route, names) in [
-            (Route::App, missing.app),
-            (Route::Socket, missing.socket),
-            (Route::Machine, missing.machine),
-        ] {
-            self.commands.left_out(route, names, COMMANDS_INSTEAD);
-        }
-        self.left_out_catalog.extend(missing.catalog);
-        self.left_out_steps.extend(missing.steps);
-        for setting in missing.settings {
-            let served = self.setting_checks.contains_key(&*setting.key);
-            assert!(!served, "{setting}: {BOTH}");
-            self.left_out_settings.insert(&setting.key);
-        }
-        for name in missing.gateway {
-            assert!(!self.gateway.contains_key(name), "{name}: {BOTH}");
-        }
-        for name in missing.bridge_channels {
-            let served = self.bridge_channels.keys().any(|(_, kind)| kind == name);
-            assert!(!served, "{name}: {BOTH}");
-        }
-        for name in missing.http {
-            assert!(
-                !self.http.iter().any(|(path, _)| path == name),
-                "{name}: {BOTH}"
-            );
-        }
-        for name in missing.jobs {
-            assert!(
-                !self.jobs.iter().any(|job| job.kind == *name),
-                "{name}: {BOTH}"
-            );
-        }
-        self.leaves_out_jobs |= !missing.jobs.is_empty();
-        self.left_out_parts.extend(missing.parts);
-    }
-
-    /// Whether a job in the queue can be of a kind that only the Go daemon runs. It stays queued until then, and once every
-    /// kind is converted, an unknown one fails as in Go.
-    pub fn leaves_out_jobs(&self) -> bool {
-        self.leaves_out_jobs
-    }
-
-    pub fn left_out_parts(&self) -> &[(&'static str, &'static str)] {
-        &self.left_out_parts
-    }
-
-    /// The commands of the catalog. One that is not converted refuses by name.
+    /// The commands of the catalog.
     pub fn layer(&mut self, d: &Weak<Daemon>) -> Result<Layer, String> {
         let mut handlers: HashMap<&'static str, Handler> = HashMap::new();
         for (name, handler) in std::mem::take(&mut self.catalog) {
             once(&mut handlers, name, handler(d.clone()));
-        }
-        for &name in &self.left_out_catalog {
-            let refuse: Handler = Arc::new(move |_, _, _| {
-                let refusal = command::Refusal {
-                    code: "not_converted".into(),
-                    message: format!("{name} is not converted: {COMMANDS_INSTEAD}"),
-                    ..command::Refusal::default()
-                };
-                Box::pin(async move { Err(refusal.into()) })
-            });
-            once(&mut handlers, name, refuse);
         }
         Layer::new(handlers)
     }
@@ -675,9 +568,7 @@ impl Features {
     ) -> Result<(), String> {
         match self.setting_checks.get(&*setting.key) {
             Some(check) => check(d.clone(), key.into(), value.into()).await,
-            None => Err(format!(
-                "{key} is not converted: this daemon does not change it"
-            )),
+            None => Err(format!("no feature checks {key}, so it is not changed")),
         }
     }
 
@@ -820,23 +711,14 @@ mod tests {
     }
 
     #[test]
-    fn every_command_and_step_is_converted_or_left_out_by_one_feature() {
+    fn every_command_step_and_checked_setting_has_a_feature() {
         let mut features = super::all();
         for step in steps::all() {
-            let converted = features.steps.contains_key(&step);
-            let left_out = features.left_out_steps.contains(&step);
-            assert!(
-                converted != left_out,
-                "{step:?}: converted {converted}, left out {left_out}"
-            );
+            assert!(features.steps.contains_key(&step), "{step:?}");
         }
         for setting in setting::all().filter(|setting| setting.kind == setting::Kind::Checked) {
-            let converted = features.setting_checks.contains_key(&*setting.key);
-            let left_out = features.left_out_settings.contains(&*setting.key);
-            assert!(
-                converted != left_out,
-                "{setting}: converted {converted}, left out {left_out}"
-            );
+            let checked = features.setting_checks.contains_key(&*setting.key);
+            assert!(checked, "{setting}");
         }
         if let Err(problems) = features.layer(&Weak::new()) {
             panic!("{problems}");

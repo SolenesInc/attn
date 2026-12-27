@@ -6,7 +6,7 @@ use std::{env, fs};
 
 const PROMPTS: &str = "../../internal/prompts";
 
-/// Writes a table of every file that Go embeds from internal/prompts, so both languages read the same prompt texts.
+/// Writes a table of every file that internal/prompts embeds, so both languages read the same prompt texts.
 fn main() {
     println!("cargo::rerun-if-changed={PROMPTS}/content");
     let mut files = Vec::new();

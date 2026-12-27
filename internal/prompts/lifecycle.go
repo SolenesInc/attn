@@ -21,7 +21,7 @@ func lifecycleRecipients() []Recipient {
 		{ID: "turn-classifier",
 			Description: "Separate model deciding whether a turn needs user input.",
 			Events: []Event{
-				On("classify", "headless_prompt", "internal/classifier.BuildPrompt",
+				On("classify", "headless_prompt", "rust/attn-transcript/src/classifier.rs",
 					template("turn-classifier.classify", "content/turn-classifier/classify.md",
 						TextField("message", "Message"))),
 			}},

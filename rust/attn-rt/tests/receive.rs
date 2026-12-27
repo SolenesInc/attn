@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use attn_protocol::DelegateStatusMessage;
 use attn_rt::receive::{
-    Arrival, Client, Commands, Denied, Host, PartError, Recovery, Route, SocketCaller, everyone,
+    Arrival, Client, Commands, Denied, Host, PartError, Recovery, SocketCaller, everyone,
     within_profile,
 };
 use attn_rt::socket::{self, Conn, Limits};
@@ -193,24 +193,12 @@ async fn a_socket_command_without_a_caller_is_checked_as_the_session_its_field_n
 }
 
 #[tokio::test]
-async fn a_command_a_package_leaves_out_is_refused_with_what_happens_in_its_place() {
-    let (_dir, path) = served(|r| {
-        r.left_out(
-            Route::Socket,
-            &["delegate"],
-            "start the agent with attn delegate on the Go daemon",
-        );
-    })
-    .await;
-    let refused = ask(&path, json!({"cmd": "delegate"})).await;
+async fn a_command_that_the_socket_does_not_serve_is_refused_by_name() {
+    let (_dir, path) = served(|_| {}).await;
+    let refused = ask(&path, json!({"cmd": "delegate_status"})).await;
     assert_eq!(
         refused,
-        json!({"ok": false, "error": "delegate is not converted: start the agent with attn delegate on the Go daemon"})
-    );
-    let forgotten = ask(&path, json!({"cmd": "delegate_status"})).await;
-    assert_eq!(
-        forgotten,
-        json!({"ok": false, "error": "delegate_status is not converted: this daemon runs only the commands it has converted"})
+        json!({"ok": false, "error": "delegate_status cannot be sent over this connection"})
     );
 }
 
@@ -275,19 +263,11 @@ async fn a_part_that_belongs_here_runs_with_its_message() {
 }
 
 #[test]
-#[should_panic(expected = "commands neither served nor left out: [\"delegate_status\"]")]
+#[should_panic(expected = "commands that nothing serves: [\"delegate\"]")]
 fn a_daemon_that_forgot_a_command_never_starts() {
     let mut r: Commands<Daemon> = Commands::default();
-    r.left_out(Route::Machine, &["delegate"], "nowhere");
-    r.account_for(&["delegate", "delegate_status"]);
-}
-
-#[test]
-#[should_panic(expected = "delegate_status is both served and left out on Socket")]
-fn a_command_cannot_be_served_and_left_out_on_one_route() {
-    let mut r: Commands<Daemon> = Commands::default();
     delegate_status(&mut r);
-    r.left_out(Route::Socket, &["delegate_status"], "nowhere");
+    r.account_for(&["delegate", "delegate_status"]);
 }
 
 #[test]

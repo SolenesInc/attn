@@ -1,4 +1,4 @@
-//! Go's internal/plugins: what a plugin's attn-plugin.toml declares, and how one is found, installed from a folder, an
+//! What a plugin's attn-plugin.toml declares, and how one is found, installed from a folder, an
 //! archive or a git repository, linked, replaced and removed.
 
 mod archive;

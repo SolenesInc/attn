@@ -1,5 +1,4 @@
-//! Runs the scenarios of internal/git/testdata/corpus.jsonl, which holds the answers of Go's package, on real
-//! repositories. Each runs in a process of its own, because a scenario changes the environment.
+//! Runs the scenarios of internal/git/testdata/corpus.jsonl on real repositories, against the answers recorded there. Each runs in a process of its own, because a scenario changes the environment.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::collections::HashMap;

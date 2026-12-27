@@ -28,7 +28,7 @@ fn svg_of(raw: &str) -> String {
     parse_icon_svg(raw).map_or_else(|err| err, |icon| icon.svg)
 }
 
-/// What Go's renderer draws otherwise than SVG says: LEFT_OUT.md tells how.
+/// What the renderer that drew the stored pictures did otherwise than SVG says.
 const OKSVG_STRAYS: [&str; 4] = [" stroke=", "fill-rule", "rgba(", "rgb(10%, 20"];
 
 /// How far apart two pictures are: the mean over all pixels and channels, and the worst pixel, of 255.

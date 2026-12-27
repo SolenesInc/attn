@@ -1,4 +1,4 @@
-//! What this adapter answers, against what Go answered (`TestRustAnswersAsGo`).
+//! What this adapter answers, against the recorded answers.
 
 use std::collections::BTreeMap;
 

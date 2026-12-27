@@ -1,5 +1,4 @@
-//! What attn asks of Claude Code and makes of its answers, against what Go did
-//! (internal/harness/internal/claude/rustvalues_test.go).
+//! What attn asks of Claude Code and makes of its answers, against the recorded values.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 mod world;

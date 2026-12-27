@@ -27,18 +27,6 @@ var runKinds = []Kind{KindUser, KindAttn, KindAssistant, KindReasoning, KindCall
 
 func InRun(d Data) bool { return slices.Contains(runKinds, d.Kind()) }
 
-// IsTakenBack holds for words that the agent took back, as when it starts an answer again after its model's service
-// failed. An entry cannot go, so it stays with no words.
-func IsTakenBack(d Data) bool {
-	switch d := d.(type) {
-	case Assistant:
-		return d.Text == ""
-	case Reasoning:
-		return d.Text == ""
-	}
-	return false
-}
-
 type Entry struct {
 	Seq     int64
 	ID      string
@@ -87,25 +75,7 @@ type Reasoning struct {
 
 type ToolKind string
 
-const (
-	ToolRead    ToolKind = "read"
-	ToolEdit    ToolKind = "edit"
-	ToolExecute ToolKind = "execute"
-	ToolSearch  ToolKind = "search"
-	ToolFetch   ToolKind = "fetch"
-	ToolAgent   ToolKind = "agent"
-	ToolPlan    ToolKind = "plan"
-	ToolOther   ToolKind = "other"
-)
-
 type CallStatus string
-
-const (
-	CallRunning     CallStatus = "running"
-	CallDone        CallStatus = "done"
-	CallFailed      CallStatus = "failed"
-	CallInterrupted CallStatus = "interrupted"
-)
 
 type Call struct {
 	Tool     ToolKind        `json:"tool"`
@@ -128,20 +98,9 @@ type Call struct {
 
 type ApprovalState string
 
-const (
-	ApprovalWaiting   ApprovalState = "waiting"
-	ApprovalAllowed   ApprovalState = "allowed"
-	ApprovalRefused   ApprovalState = "refused"
-	ApprovalCancelled ApprovalState = "cancelled"
-)
-
 type ApprovalChoice string
 
 const (
-	ChoiceNow       ApprovalChoice = "now"
-	ChoiceSession   ApprovalChoice = "session"
-	ChoiceAlways    ApprovalChoice = "always"
-	ChoiceRefuse    ApprovalChoice = "refuse"
 	ChoiceCancelled ApprovalChoice = "cancelled"
 )
 
@@ -173,30 +132,13 @@ type Output struct {
 type NoticeEvent string
 
 const (
-	NoticeInterrupted      NoticeEvent = "interrupted"
-	NoticeContinued        NoticeEvent = "continued"
-	NoticeModel            NoticeEvent = "model"
-	NoticeCompacted        NoticeEvent = "compacted"
-	NoticeReset            NoticeEvent = "reset"
-	NoticeBackground       NoticeEvent = "background"
-	NoticeInfo             NoticeEvent = "info"
-	NoticeCompacting       NoticeEvent = "compacting"
-	NoticeCompactionFailed NoticeEvent = "compaction_failed"
-	NoticeCommands         NoticeEvent = "commands"
+	NoticeContinued  NoticeEvent = "continued"
+	NoticeCompacting NoticeEvent = "compacting"
 	// NoticeHidden: the agent hid the words of its open run from the person.
 	NoticeHidden NoticeEvent = "hidden"
-	// NoticeReported: a routine's run reported Text to its bot.
-	NoticeReported NoticeEvent = "reported"
 )
 
 type CompactTrigger string
-
-const (
-	CompactIdle    CompactTrigger = "idle"
-	CompactFull    CompactTrigger = "full"
-	CompactRequest CompactTrigger = "request"
-	CompactReturn  CompactTrigger = "return"
-)
 
 type Compaction struct {
 	Trigger CompactTrigger `json:"trigger"`
@@ -241,10 +183,6 @@ type Model struct {
 	Effort  string `json:"effort,omitempty"`
 }
 
-func (n Notice) Quiet() bool {
-	return n.Event == NoticeHidden || n.Event == NoticeReported || (n.Model != nil || n.Instructions != nil || n.Event == NoticeCommands) && n.Author == nil && n.Text == ""
-}
-
 type Withdrawn struct {
 	Input    string                 `json:"input"`
 	Author   Author                 `json:"author"`
@@ -255,25 +193,11 @@ type Withdrawn struct {
 type Outcome string
 
 const (
-	Answered    Outcome = "answered"
-	Interrupted Outcome = "interrupted"
-	Failed      Outcome = "failed"
-	// CutShort: the agent's process was gone before the run ended. Calls names the calls that had started and not
-	// returned.
-	CutShort Outcome = "cut_short"
+	Answered Outcome = "answered"
 	// NoReply: the agent answered attn's input with nothing for the person to read. Only a commit gives it, in place of
 	// Answered.
 	NoReply Outcome = "no_reply"
 )
-
-// ReasonSignedOut is the Reason of a run that ended because its agent asks for a sign-in first.
-const ReasonSignedOut = "signed_out"
-
-// ReasonRateLimited is the Reason of a run that ended because its agent reached a usage limit, which RateLimit names.
-const ReasonRateLimited = "rate_limited"
-
-// Completed: the agent ended the run by itself, with or without something to show.
-func (o Outcome) Completed() bool { return o == Answered || o == NoReply }
 
 // End is how a run ended. When its agent did not start, NotStarted holds and Message is the error alone.
 type End struct {
@@ -293,14 +217,6 @@ type End struct {
 	// Shows is Applied.Shows of the agent that ran it. Empty reads as all.
 	Shows string `json:"shows,omitempty"`
 	At    int64  `json:"at"`
-}
-
-// Why is Message as a sentence that stands without the run it ended.
-func (e End) Why() string {
-	if e.NotStarted {
-		return "attn could not start the agent: " + e.Message
-	}
-	return e.Message
 }
 
 type RateLimit struct {

@@ -1,4 +1,4 @@
-//! What Go answers for the same manifests, plugin folders, archives and git sources, as internal/rustvalues printed it.
+//! What manifests, plugin folders, archives and git sources give, against recorded answers.
 
 use std::ffi::OsStr;
 use std::fs::OpenOptions;

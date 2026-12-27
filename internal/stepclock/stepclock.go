@@ -47,7 +47,6 @@ type Clock struct {
 	now     time.Time
 	steps   []step
 	pending pending[*timer]
-	holds   int
 	idled   chan struct{}
 	report  func(event string)
 }
@@ -87,44 +86,6 @@ func (c *Clock) AfterFunc(name Name, d time.Duration, f func()) Timer {
 	return c.newTimer(name, f, after(d))
 }
 
-// WithTimeout is context.WithTimeout with its limit on the clock. Without a step clock it is context.WithTimeout.
-func (c *Clock) WithTimeout(ctx context.Context, name Name, d time.Duration) (context.Context, context.CancelFunc) {
-	if c == nil {
-		return context.WithTimeout(ctx, d)
-	}
-	cancellable, cancel := context.WithCancelCause(ctx)
-	limited := &steppedTimeout{Context: cancellable, deadline: time.Now().Add(d), done: make(chan struct{})}
-	context.AfterFunc(cancellable, func() { close(limited.done) })
-	limit := c.AfterFunc(name, d, func() { cancel(context.DeadlineExceeded) })
-	return limited, func() {
-		limit.Stop()
-		cancel(context.Canceled)
-	}
-}
-
-// steppedTimeout has its own Done channel, so a context made from it asks it for Err and reads DeadlineExceeded, as from
-// a real deadline.
-type steppedTimeout struct {
-	context.Context
-	deadline time.Time
-	done     chan struct{}
-}
-
-func (c *steppedTimeout) Deadline() (time.Time, bool) { return c.deadline, true }
-func (c *steppedTimeout) Done() <-chan struct{}       { return c.done }
-
-func (c *steppedTimeout) Err() error {
-	select {
-	case <-c.done:
-		if context.Cause(c.Context) == context.DeadlineExceeded {
-			return context.DeadlineExceeded
-		}
-		return c.Context.Err()
-	default:
-		return nil
-	}
-}
-
 func (c *Clock) Now() time.Time {
 	if c == nil {
 		return time.Now()
@@ -143,25 +104,6 @@ func (c *Clock) Wall() time.Time {
 	return time.Now().Add(c.Advanced())
 }
 
-// WallAt is what Wall read at the real time at. It dates what a process off the step clock stamped, such as a PTY host.
-func (c *Clock) WallAt(at time.Time) time.Time {
-	if c == nil {
-		return at
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	wall := at
-	if c.stands {
-		wall = c.started
-	}
-	for _, s := range c.steps {
-		if !s.At.After(at) {
-			wall = wall.Add(s.By)
-		}
-	}
-	return wall
-}
-
 func (c *Clock) Advanced() time.Duration {
 	if c == nil {
 		return 0
@@ -171,58 +113,8 @@ func (c *Clock) Advanced() time.Duration {
 	return c.now.Sub(c.started)
 }
 
-// Receipt tells the test that the process has applied one thing the test sent it, tagged tag, so a test hold that waits
-// on it can end. Without a step clock it does nothing.
-func Receipt(tag string) { Process().Receipt(tag) }
-
 // AppDropped tags the receipt a daemon sends once it has dropped the app connection that came from address.
 func AppDropped(address string) string { return "app-dropped:" + address }
-
-func (c *Clock) Receipt(tag string) {
-	if c == nil || c.report == nil {
-		return
-	}
-	c.report("receipt " + tag)
-}
-
-func (c *Clock) Hold() (release func()) {
-	if c == nil {
-		return func() {}
-	}
-	c.mu.Lock()
-	c.holds++
-	if c.holds == 1 {
-		c.reportLocked("busy")
-	}
-	c.mu.Unlock()
-	return func() {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		c.holds--
-		if c.holds == 0 {
-			c.reportLocked("idle")
-			close(c.idled)
-			c.idled = make(chan struct{})
-		}
-	}
-}
-
-type contextHold struct {
-	clock   *Clock
-	release func()
-}
-
-type contextHoldKey struct{}
-
-// LetGo releases the hold that ctx carries until resume is called. Without one it does nothing.
-func LetGo(ctx context.Context) (resume func()) {
-	hold, held := ctx.Value(contextHoldKey{}).(*contextHold)
-	if !held {
-		return func() {}
-	}
-	hold.release()
-	return func() { hold.release = hold.clock.Hold() }
-}
 
 type timer struct {
 	clock    *Clock

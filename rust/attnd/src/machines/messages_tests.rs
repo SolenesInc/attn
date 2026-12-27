@@ -1,4 +1,4 @@
-//! What Go printed in internal/daemon/machine_commands_values_test.go.
+//! What machines say to each other, against recorded values.
 
 use std::collections::BTreeMap;
 

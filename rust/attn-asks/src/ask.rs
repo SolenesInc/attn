@@ -1,4 +1,4 @@
-//! What an ask says, asks and shows, and how an answer reads. Converted from internal/ask.
+//! What an ask says, asks and shows, and how an answer reads.
 //!
 //! Call what reads markdown through `files::run`: 64 KiB of nested quotes take 1 to 2 seconds, as they do in Go
 //! (2026-12-24, release build), and a message can be longer.

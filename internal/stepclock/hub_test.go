@@ -133,23 +133,6 @@ func TestAProcessThatJoinsAfterStepsIsToldEachOfThem(t *testing.T) {
 	}
 }
 
-func TestWhatAHostStampedIsMovedOnlyByTheStepsTakenBeforeIt(t *testing.T) {
-	clock := stepclock.New()
-	first := time.Now()
-	clock.Advance(20 * time.Minute)
-	second := time.Now()
-	clock.Advance(time.Hour)
-	third := time.Now()
-	for _, stamp := range []struct {
-		at    time.Time
-		steps time.Duration
-	}{{first, 0}, {second, 20 * time.Minute}, {third, 80 * time.Minute}} {
-		if got := clock.WallAt(stamp.at).Sub(stamp.at); got != stamp.steps {
-			t.Errorf("a stamp with %s of steps before it moved by %s", stamp.steps, got)
-		}
-	}
-}
-
 func TestAProcessOfAnOlderReleaseThatJoinsAfterStepsIsSentOnlyTheNextStep(t *testing.T) {
 	hub, socket := listenHub(t)
 	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)

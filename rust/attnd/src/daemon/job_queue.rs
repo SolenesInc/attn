@@ -155,7 +155,7 @@ impl Daemon {
         let names: Vec<String> = names
             .chain(harness_crons.iter().map(|cron| cron.kind.clone()))
             .collect();
-        if role != Role::Home || self.features.leaves_out_jobs() {
+        if role != Role::Home {
             store.only_kinds(&names);
         }
         let runner = Runner::new(Options {

@@ -1,4 +1,4 @@
-//! Go's internal/foldertrust.
+//! Which folder an agent program is asked to trust for a checkout.
 
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath::{is_local, rel};

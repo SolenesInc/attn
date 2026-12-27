@@ -164,6 +164,27 @@ struct Daemon {
 
 type Harnesses = HashMap<String, Arc<dyn ChatAdapter>>;
 
+/// The harnesses of a daemon with these settings, which runs no chat.
+pub fn harnesses(settings: BTreeMap<String, String>) -> Vec<Harness> {
+    let (conn, _) = UnixStream::pair().unwrap();
+    let daemon = Arc::new(Daemon {
+        cfg: Config::default(),
+        life: Life::new(),
+        clock: clock::process(),
+        conn: Mutex::new(conn),
+        world: Mutex::new(World {
+            settings,
+            ..World::default()
+        }),
+        crons: Mutex::default(),
+    });
+    let deps = Deps {
+        hosts: Arc::new(|| unreachable!()),
+        log: Arc::new(|| unreachable!()),
+    };
+    builtin::all(&move |_| daemon.clone() as Arc<dyn Host>, &deps)
+}
+
 pub async fn run(config: &str) {
     let cfg: Config = serde_json::from_slice(&std::fs::read(config).unwrap()).unwrap();
     let conn = UnixStream::connect(&cfg.socket).unwrap();

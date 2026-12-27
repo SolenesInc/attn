@@ -1,4 +1,4 @@
-//! The table of Go's internal/foldertrust, on real repositories.
+//! Which folder is trusted, on real repositories.
 #![allow(clippy::disallowed_methods)]
 
 use std::path::Path;

@@ -1,5 +1,5 @@
 //! A home that moves to another machine: the record of the move on each side, and the swap of databases and files at the
-//! next start, which goes on from wherever a crash left it. Converted from internal/homemove.
+//! next start, which goes on from wherever a crash left it.
 
 mod record;
 mod swap;

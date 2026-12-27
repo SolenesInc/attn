@@ -1,5 +1,4 @@
-//! The records, the protocol and the program files of the processes that hold terminals and agents, converted from Go one
-//! module for each package. LEFT_OUT.md lists what each module leaves out, and what happens in its place.
+//! The records, the protocol and the program files of the processes that hold terminals and agents.
 
 pub mod conn;
 pub mod harnesshost;

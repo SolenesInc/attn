@@ -19,7 +19,6 @@ mod home_update;
 mod move_check_terminals;
 mod notice_runs;
 mod notifications;
-mod unconverted;
 mod update_outposts;
 mod update_run;
 mod update_status;
@@ -66,5 +65,4 @@ pub fn register(f: &mut Features) {
     update_outposts::register(f);
     update_run::register(f);
     ws_tasks::register(f);
-    f.left_out(&unconverted::UNCONVERTED);
 }

@@ -1,5 +1,5 @@
 //! What the adapters' tests control outside the crate: a daemon that says what it was told, a stand-in for the claude
-//! program, and the environment. It answers as `rustHost` in internal/harness/internal/claude/rustvalues_test.go does.
+//! program, and the environment.
 #![allow(
     dead_code,
     clippy::disallowed_methods,

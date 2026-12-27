@@ -43,9 +43,9 @@ once no turn runs, and offers to reload tiles still on the older Codex.
 
 ### Triggers
 
-- Opening the first shared terminal starts the profile's app-server; it stops when no open session or shared terminal needs it (`internal/harness/internal/codex/shared.go`).
-- attn checks `codex doctor` daily for the latest version and reads the installed version on terminal open, app-server start, and update completion (`internal/harness/internal/codex/versions.go`, `update.go`).
-- When the installed Codex differs from the running app-server, attn restarts the app-server once no turn runs and no shared terminal is starting (`internal/harness/internal/codex/restart.go`). `--now` relaunches terminals still starting and re-sends their initial prompt if not yet taken.
+- Opening the first shared terminal starts the profile's app-server; it stops when no open session or shared terminal needs it (`rust/attn-adapters/src/codex/shared.rs`).
+- attn checks `codex doctor` daily for the latest version and reads the installed version on terminal open, app-server start, and update completion (`rust/attn-adapters/src/codex/versions.rs`, `update.rs`).
+- When the installed Codex differs from the running app-server, attn restarts the app-server once no turn runs and no shared terminal is starting (`rust/attn-adapters/src/codex/restart.rs`). `--now` relaunches terminals still starting and re-sends their initial prompt if not yet taken.
 - attn auto-answers Codex's folder trust question for folders it knows the user trusts (`docs/guide/reference/sessions.md`, "Does an agent ask me to trust its folder?") or whose repository Codex already trusts; an unanswered prompt reads `waiting_input` (`folder_trust_question`) after 10 seconds.
 
 ## Driving it

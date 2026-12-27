@@ -1,4 +1,4 @@
-//! The answers that Go recorded in internal/prreadiness/testdata.
+//! The answers recorded in internal/prreadiness/testdata.
 
 use std::time::SystemTime;
 

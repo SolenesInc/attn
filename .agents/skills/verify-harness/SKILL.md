@@ -1,15 +1,15 @@
 ---
 name: verify-harness
-description: Use before landing or opening a pull request whose changes touch internal/harness, harness or adapter facts or Options, the harness catalog, model catalogs or model ids, launch options, CLI hooks, or code in the daemon, session monitor, store, CLI, PTY host, native app, or phone app that reads data a harness supplies or branches on harness behavior.
+description: Use before landing or opening a pull request whose changes touch rust/attn-harness, rust/attn-adapters or rust/attn-chats, harness or adapter facts or Options, the harness catalog, model catalogs or model ids, launch options, CLI hooks, or code in the daemon, session monitor, store, CLI, PTY host, native app, or phone app that reads data a harness supplies or branches on harness behavior.
 ---
 
 # Verify the harness contract
 
-Generic code works with every harness through `internal/harness` and the
+Generic code works with every harness through `rust/attn-harness` and the
 pushed `harness_catalog`, and never knows which harness it has. Read
 [the harness contract](../../../docs/internal/harness-contract.md) first.
-`make lint-harness` enforces the mechanical boundaries that doc lists, but it
-cannot catch generic code that knows one harness's formats, lifecycle, or
+`make lint-harness` finds harness ids in the clients, but it cannot catch
+generic code, and any code in the daemon, that knows one harness's formats, lifecycle, or
 habits without naming the harness. This skill covers both. Report findings. Do
 not edit.
 
@@ -27,8 +27,8 @@ follow [the harness contract](../../../docs/internal/harness-contract.md).
    commits that already landed, use `git show --stat <rev>`, read changed
    functions at that revision with `git show <rev>:<path>`, and say that the
    lint ran on the checkout, not on those commits.
-2. Read each changed function outside `internal/harness/internal/` whole,
-   skipping generated files.
+2. Read each changed function outside `rust/attn-adapters/` and
+   `rust/attn-chats/` whole, skipping generated files.
    - For per-harness hook adapters in `cli/attn/src/hooks/` (`claude.rs`,
      `codex.rs`), check that they translate harness payloads into the existing
      neutral evidence messages. Shared files in `cli/attn/src/hooks/` are
@@ -60,7 +60,7 @@ follow [the harness contract](../../../docs/internal/harness-contract.md).
      `internal/fakeagent/`.
 4. For each field harnesses fill that the change adds, removes, or gives a new
    meaning, list the adapters that set it. Search
-   `internal/harness/internal/`. When only one adapter sets the field, generic code that depends on it is a
+   `rust/attn-adapters/` and `rust/attn-chats/`. When only one adapter sets the field, generic code that depends on it is a
    single-implementer part, which the contract allows only with the user's
    approval.
 5. For each new or changed contract member, check test and plugin-doc coverage:
@@ -81,8 +81,8 @@ For each lead in generic code, work out what the code does across every harness
 kind: Claude Code, Codex, OpenCode, a chat on stream-json, ACP or `attnx serve`, and a terminal plugin.
 Start with the `AdapterFacts` field or optional part that decides which
 harnesses reach the code at all. Then read each adapter's side in
-`internal/harness/internal/` (`claude`, `codex`, `opencode`, `chat` with
-`streamjson`, `acp` and `attnx`, `plugin`) instead of assuming it. For the plugin process itself, read
+`rust/attn-adapters/src/` (`claude`, `codex`, `opencode`, `plugin`) and
+`rust/attn-chats/src/` (`chat` with `streamjson`, `acp` and `attnx`) instead of assuming it. For the plugin process itself, read
 its checkout when you have one, and otherwise read the fake harnesses in
 `internal/fakeagent/`. Code whose rule holds for all of them without knowing
 which harness it has is not a leak. Display-only formatting that degrades
@@ -112,11 +112,10 @@ another reader and say so.
 
 Approved leaks and single-implementer exceptions in
 `docs/internal/harness-contract.md` (or already approved by the user on the
-seed) are not findings. A new use of a Leak 1 part outside the allowlisted
-files is a finding.
+seed) are not findings. A new caller of a Leak 1 part is a finding.
 
-`make lint-harness` enforces the mechanical checks from the contract doc, and
-where the last column names `harnesslint`, it guards only that narrow path.
+Where the last column names `harnesslint`, it guards only built-in ids in
+`pty-host/`, `native/`, `cli/` and `mobile/`.
 Apply every rule below to the changed code anyway.
 
 ### Values, files, and vocabulary
@@ -125,9 +124,9 @@ Apply every rule below to the changed code anyway.
 | --- | --- | --- |
 | Build or split a value a harness owns, or put a colliding sentinel in a slot a harness fills | The daemon added `provider + "/"` in front of the model at launch, so attn-snipe launched `gemini/gemini/gemini-4-carbon` and exited three times (seed `s-yj43kg`). Earlier code recognized server terminals by a `"-server"` suffix until `adapter_terminals` replaced it (d423713cf) | This review |
 | Parse a harness's value to classify it | Tier rules matched the part of a model id after its last `/`. The harness now reports `family` to classify (seed `s-6kdg2r`) | This review |
-| Read one harness's transcript or screen format in generic code | `agent_peek.go` matched Claude Code's composer-suggestion cells with a regular expression on the screen snapshot. `harness.ScreenReader` now answers `ShowsComposerSuggestion` (cfcb2614a) | This review |
+| Read one harness's transcript or screen format in generic code | `agent_peek` matched Claude Code's composer-suggestion cells with a regular expression on the screen snapshot. The adapter's `ScreenReader` now answers it (cfcb2614a) | This review |
 | Read one harness's vocabulary in the daemon | The daemon mapped Claude Code's `permission_prompt` and `idle_prompt` notification kinds, and read its `background_tasks` and `session_crons` stop fields. Each hook file in `cli/attn/src/hooks/` now sends neutral evidence (f3389d54b) | This review |
-| Know or name a harness's file layout, executables, environment variables, or model names in generic code | `conversation_files.go` kept only `.claude/projects/…/<id>.jsonl` and `.claude/file-history/<id>` in a kept conversation. `harness.Keeper.ClassifyFile` now says which files travel with it (fb0056a04) | `harnesslint` matches built-in ids only, not paths or model names |
+| Know or name a harness's file layout, executables, environment variables, or model names in generic code | The kept-conversation code kept only `.claude/projects/…/<id>.jsonl` and `.claude/file-history/<id>` in a kept conversation. The adapter's `Keeper` now says which files travel with it (fb0056a04) | `harnesslint` matches built-in ids only, not paths or model names |
 
 ### State, lifecycle, and delivery
 
@@ -135,7 +134,7 @@ Apply every rule below to the changed code anyway.
 | --- | --- | --- |
 | Fit state or recovery logic to hook-based or server-based harnesses only | After a restart, recovered state trusted the terminal's last waiting or approval claim unless an adapter overrode it. A harness that forgets that claim now states `Signals.ForgetsRecoveredClaim` (cfcb2614a) | This review |
 | Treat one harness's delivery outcomes as all of them | Code that counts only `Taken` as delivered treats a `Held` input as lost or retries a `Rejected` input. Handle every `Outcome` a `Custody` can carry, and `Custody.Uncertain` | This review |
-| Pick a default harness or give generic behavior a default only one harness needs | Empty agent fields defaulted to Claude Code or Codex (71ee65bea). Session activity set effort `low` for Codex and the garden advisor accepted only `claude` and `codex` (b92f5c7cf). Empty harnesses are now refused, `AdapterFacts.Tiers` holds each harness's Light choice, and any `harness.OneShot` qualifies | `harnesslint` for built-in ids, this review otherwise |
+| Pick a default harness or give generic behavior a default only one harness needs | Empty agent fields defaulted to Claude Code or Codex (71ee65bea). Session activity set effort `low` for Codex and the garden advisor accepted only `claude` and `codex` (b92f5c7cf). Empty harnesses are now refused, `AdapterFacts.Tiers` holds each harness's Light choice, and any harness with a `one_shot` part qualifies | `harnesslint` for built-in ids, this review otherwise |
 | Assume every harness is installed, offered, or owned by the same plugin on every machine | Cached model catalogs outlived a missing executable or unregistered plugin (93986a6af), and an outpost could launch an agent under another plugin until `Harness.Owner` traveled with the launch (d9e455f06) | This review |
 
 ### Boundaries, migrations, and the app
@@ -152,7 +151,7 @@ Apply every rule below to the changed code anyway.
 | Do not | Example | What else guards it |
 | --- | --- | --- |
 | Write a prompt, skill, or doc for every agent that assumes one harness | A product prompt that tells every agent to use a tool, file, or skill directory only one harness has | This review |
-| Test generic behavior with one harness's fake | A wire test for delivery that drives only the Claude Code fake proves nothing for the other chats. Drive a fake of each kind the behavior differs for (`chatFakes`, plugin fakes), or use the conformance test | This review |
+| Test generic behavior with one harness's fake | A wire test for delivery that drives only the Claude Code fake proves nothing for the other chats. Drive a fake of each kind the behavior differs for (`chatFakes`, plugin fakes) | This review |
 
 ## Report
 

@@ -97,7 +97,7 @@ the vision check and the model call spare. Rules for adding claims:
   dialog (`"Yes, I trust this folder"`, appears 0.8–2.2 s after start; no title
   or SessionStart fired while open; `"No, exit"` exits 1) writes
   `projects[<main repo>].hasTrustDialogAccepted` `[2.1.319]`. Mirror this in
-  `internal/harness/internal/claude/trust.go`. The dialog's heading is now
+  `rust/attn-adapters/src/claude/trust.rs`. The dialog's heading is now
   `"Trust this folder?"` over the folder's path, with the same choices, and
   while it is open attn's program status reads `blocked_permission` with
   detail `trust this folder`, so the session reads `pending_approval`.
@@ -451,10 +451,10 @@ the vision check and the model call spare. Rules for adding claims:
 ## Chat
 
 The chat adapter runs the `claude` installed on the chat's machine over
-stream-json. Its mapper, `internal/harness/internal/streamjson`, drives the
-CLI through attn's port of the Claude Agent SDK (`internal/claudesdk`), which
+stream-json. Its mapper, `rust/attn-chats/src/streamjson`, drives the
+CLI through attn's port of the Claude Agent SDK (`rust/attn-claude-sdk`), which
 mirrors one Agent SDK release and the Claude Code it pairs with, the pin
-(`claudesdk.Pinned`). [SDK parity](../sdk-parity.md) says how the port is checked
+(`PINNED` in its `version.rs`). [SDK parity](../sdk-parity.md) says how the port is checked
 against the SDK, and the [SDK contract](../sdk-contract/) pages say what the SDK at
 the pin does. [attn chat](../sdk-contract/attn-chat.md) covers the options attn
 passes, so this part links it instead of repeating it. Versions in this part

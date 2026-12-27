@@ -217,8 +217,8 @@ pub(super) fn asks(facts: &Facts) -> BTreeMap<String, Data> {
         .collect()
 }
 
-/// Who a growing seed's open wait wakes, as the home names them (waiterName in
-/// internal/daemon/data_set_shapes.go).
+/// Who a growing seed's open wait wakes, as the home names them (`waiter_name` in
+/// rust/attnd/src/phones/module_facts.rs).
 pub(super) fn waiter_name(facts: &Facts, seed: &Seed, wait: &SeedWaitView) -> String {
     if let Some(tender) = &wait.tender {
         return crate::desktop::agent_card::dormant_name(tender, &facts.harnesses);

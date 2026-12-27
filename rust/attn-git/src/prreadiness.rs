@@ -1,4 +1,4 @@
-//! Go's internal/prreadiness: whether a pull request is ready, and what changed since the last look.
+//! Whether a pull request is ready, and what changed since the last look.
 
 use std::collections::{BTreeMap, HashSet};
 use std::time::{Duration, SystemTime};

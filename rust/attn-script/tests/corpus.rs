@@ -1,4 +1,4 @@
-//! Runs each case that Go's engine recorded in internal/script/testdata/corpus.jsonl, and the promises that a corpus
+//! Runs each case recorded in internal/script/testdata/corpus.jsonl, and the promises that a corpus
 //! cannot hold. The script's child is this same program, so the tests have a main of their own.
 #![allow(clippy::disallowed_methods)]
 

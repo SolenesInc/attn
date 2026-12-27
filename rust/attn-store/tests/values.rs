@@ -1,4 +1,4 @@
-//! Plays the scenes that internal/rustvalues printed from Go's store.
+//! Plays recorded scenes on the store.
 #![allow(clippy::disallowed_methods)]
 
 mod play;

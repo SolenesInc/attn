@@ -1,5 +1,4 @@
-//! The commands of attnd's own program, which attn, the app, the installer and an outpost's home run beside the daemon. One
-//! module for each file of cmd/attnd.
+//! The commands of attnd's own program, which attn, the app, the installer and an outpost's home run beside the daemon.
 
 mod analytics;
 mod bridge;

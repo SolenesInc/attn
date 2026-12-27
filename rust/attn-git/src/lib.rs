@@ -1,4 +1,4 @@
-//! Runs git and talks to GitHub: Go's internal/git, prreadiness, github, foldertrust and daemon/internal/checkout.
+//! Runs git and talks to GitHub.
 //!
 //! Await each call to its end. Go runs a function to its end, and a dropped future here stops between two steps and kills
 //! the git that it started, as a crash of the daemon would. To stop a call, cancel its context.

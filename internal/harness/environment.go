@@ -3,8 +3,6 @@ package harness
 import (
 	"os"
 	"strings"
-
-	"github.com/victorarias/attn/internal/launchenv"
 )
 
 const ServerCallerPrefix = "server-env:"
@@ -50,11 +48,4 @@ func ResolveTerminalFromEnv(callers ...CallerEnv) (TerminalID, error) {
 		}
 	}
 	return TerminalID(os.Getenv("ATTN_SESSION_ID")), nil
-}
-
-func UserEnv(h Host) []string {
-	if h == nil {
-		return os.Environ()
-	}
-	return launchenv.MergeEnvironment(os.Environ(), h.LoginEnv())
 }

@@ -1,5 +1,4 @@
-//! What joins the machines of one home, and what replaces attn with its next version: Go's internal/bridge, outpostssh,
-//! outpostbuild, selfupdate, preflight and protocol/homegateway. LEFT_OUT.md says what is different.
+//! What joins the machines of one home, and what replaces attn with its next version.
 
 pub mod bridge;
 mod disk;

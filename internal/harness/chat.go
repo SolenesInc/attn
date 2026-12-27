@@ -3,8 +3,6 @@ package harness
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/protocol"
@@ -17,9 +15,6 @@ const ChatRetryTimer stepclock.Name = "chat-retry"
 
 // ChatIdleTimer names the wait after which a chat's agent that has nothing to do stops.
 const ChatIdleTimer stepclock.Name = "chat-idle"
-
-// ChatWakeTimer names the wait until the time a chat's mapper asked to step again with nothing new to read.
-const ChatWakeTimer stepclock.Name = "chat-wake"
 
 // ChatCompactTimer names the wait until an idle chat compacts before its prompt cache expires.
 const ChatCompactTimer stepclock.Name = "chat-compact"
@@ -54,13 +49,6 @@ type Card struct {
 
 type ApprovalChoice string
 
-const (
-	ApproveNow     ApprovalChoice = "now"
-	ApproveSession ApprovalChoice = "session"
-	ApproveAlways  ApprovalChoice = "always"
-	ApproveRefuse  ApprovalChoice = "refuse"
-)
-
 type Approval struct {
 	Choice   ApprovalChoice
 	Patterns []string
@@ -77,12 +65,4 @@ type RowsQuery struct {
 	From, To, Limit *int
 	Work            *string
 	Waiting         bool
-}
-
-var ErrStopTargetOver = errors.New("what this Stop was for already ended; nothing was stopped")
-
-var errNoTimeline = errors.New("its harness keeps no timeline attn can watch")
-
-func NoChat(s SessionID) error {
-	return fmt.Errorf("session %s has no chat: %w", s, errNoTimeline)
 }

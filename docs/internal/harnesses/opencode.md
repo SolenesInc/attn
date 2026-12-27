@@ -142,7 +142,7 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
 ## Chat
 
 Runs `opencode acp` over stdio (versions are OpenCode's; attn-side config
-lives in `internal/harness/internal/chatdef/chatdef.go`). Live turn measured:
+lives in `rust/attn-adapters/src/chatdef.rs`). Live turn measured:
 refusals only, on a free model (no test account sign-in).
 
 - **Tools, and instructions in the first prompt:** `initialize` states

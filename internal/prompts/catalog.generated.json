@@ -2881,7 +2881,7 @@
         {
           "id": "garden",
           "delivery": "message_fragment",
-          "description": "internal/crew.Priming.GardenSection: the seeds the member holds. The adapter reads the garden, applies the held-seed tripwire and bounds each handoff note.",
+          "description": "rust/attn-garden/src/crew/priming.rs: the seeds the member holds. The adapter reads the garden, applies the held-seed tripwire and bounds each handoff note.",
           "body": {
             "kind": "when",
             "condition": {
@@ -3135,7 +3135,7 @@
         {
           "id": "priming",
           "delivery": "launch_instructions",
-          "description": "internal/crew.Priming.Block: appended to launch instructions. The adapter prepares paths, display name and bounded handoff text.",
+          "description": "rust/attn-garden/src/crew/priming.rs: appended to launch instructions. The adapter prepares paths, display name and bounded handoff text.",
           "body": {
             "kind": "compose",
             "children": [
@@ -7066,7 +7066,7 @@
         {
           "id": "classify",
           "delivery": "headless_prompt",
-          "description": "internal/classifier.BuildPrompt",
+          "description": "rust/attn-transcript/src/classifier.rs",
           "body": {
             "kind": "text",
             "id": "turn-classifier.classify",
@@ -7652,7 +7652,7 @@
         {
           "id": "supervisor",
           "delivery": "headless_prompt",
-          "description": "internal/daemon.attentionHeadless",
+          "description": "rust/attnd/src/monitor/attention/decider.rs",
           "body": {
             "kind": "text",
             "id": "attention.supervisor",
@@ -7707,7 +7707,7 @@
         {
           "id": "typesafe-verdict",
           "delivery": "decision_question",
-          "description": "internal/daemon.attentionQuestions: the instructions of the verdict question TypeSafe answers, with the facts as its state.",
+          "description": "rust/attnd/src/monitor/attention/decider.rs: the instructions of the verdict question TypeSafe answers, with the facts as its state.",
           "body": {
             "kind": "text",
             "id": "attention.typesafe-verdict",
@@ -7717,7 +7717,7 @@
         {
           "id": "typesafe-label",
           "delivery": "decision_question",
-          "description": "internal/daemon.attentionQuestions: the instructions of the label question TypeSafe answers, read for an OPEN verdict.",
+          "description": "rust/attnd/src/monitor/attention/decider.rs: the instructions of the label question TypeSafe answers, read for an OPEN verdict.",
           "body": {
             "kind": "text",
             "id": "attention.typesafe-label",
@@ -7727,7 +7727,7 @@
         {
           "id": "option",
           "delivery": "decision_question",
-          "description": "internal/daemon.attentionQuestions: one verdict's or label's description, a criterion TypeSafe reads and the reason of the verdict it gives.",
+          "description": "rust/attnd/src/monitor/attention/decider.rs: one verdict's or label's description, a criterion TypeSafe reads and the reason of the verdict it gives.",
           "body": {
             "kind": "compose",
             "children": [
@@ -13218,5 +13218,5 @@
       ]
     }
   ],
-  "definitions_hash": "201c2f7754567b9aaa300701713df998364bd4351c61f7789e52c0d4d4a4af00"
+  "definitions_hash": "d06ff3e5fd488c539c761f4167526e67eeaa5a6e1286cced7dfa27be233dd5df"
 }

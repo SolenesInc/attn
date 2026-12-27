@@ -1,4 +1,4 @@
-//! Go's internal/git.
+//! Runs git.
 
 mod branch;
 mod changed_files;

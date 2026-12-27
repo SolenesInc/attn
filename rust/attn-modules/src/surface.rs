@@ -1,4 +1,4 @@
-//! Go's internal/surface: the nodes of a surface, what a frame changes in them, and their plain form.
+//! The nodes of a surface, what a frame changes in them, and their plain form.
 
 pub mod catalog;
 mod frame;

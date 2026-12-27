@@ -527,7 +527,6 @@ pub struct Commands<D: Host> {
     app: HashMap<&'static str, Box<dyn AppCommand<D>>>,
     socket: HashMap<&'static str, Box<dyn SocketCommand<D>>>,
     parts: HashMap<&'static str, Part<D>>,
-    left_out: HashMap<(Route, &'static str), &'static str>,
     /// Commands that a connection answers by itself, before the daemon's commands are open to it.
     by_connection: HashSet<&'static str>,
 }
@@ -538,19 +537,9 @@ impl<D: Host> Default for Commands<D> {
             app: HashMap::new(),
             socket: HashMap::new(),
             parts: HashMap::new(),
-            left_out: HashMap::new(),
             by_connection: HashSet::new(),
         }
     }
-}
-
-/// Where a command arrives.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Route {
-    App,
-    Socket,
-    /// A part of the work that one machine does, for its own daemon or over a bridge.
-    Machine,
 }
 
 #[derive(serde::Deserialize)]
@@ -569,13 +558,9 @@ pub fn peek_cmd(frame: &[u8]) -> Result<String, String> {
         .ok_or_else(|| "missing cmd field".into())
 }
 
-fn left_out(cmd: &str, instead: &str) -> String {
-    format!("{cmd} is not converted: {instead}")
-}
-
 fn unserved(cmd: &str) -> String {
     if attn_protocol::COMMANDS.contains(&cmd) {
-        format!("{cmd} is not converted: this daemon runs only the commands it has converted")
+        format!("{cmd} cannot be sent over this connection")
     } else {
         format!("unknown command: {cmd}")
     }
@@ -615,7 +600,6 @@ impl<D: Host> Commands<D> {
             "{} is registered twice for the app",
             M::CMD
         );
-        self.refuse_left_out_and_served(Route::App, M::CMD);
     }
 
     /// For a command whose handler returns its one answer.
@@ -664,7 +648,6 @@ impl<D: Host> Commands<D> {
             "{} is registered twice for the socket",
             M::CMD
         );
-        self.refuse_left_out_and_served(Route::Socket, M::CMD);
     }
 
     /// For the part of a command that runs on the machine it names. A read-only one may be asked again when its bridge ends.
@@ -697,7 +680,6 @@ impl<D: Host> Commands<D> {
         };
         let before = self.parts.insert(M::CMD, part);
         assert!(before.is_none(), "{} has two machine parts", M::CMD);
-        self.refuse_left_out_and_served(Route::Machine, M::CMD);
     }
 
     pub fn parts(&self) -> impl Iterator<Item = &'static str> {
@@ -756,31 +738,7 @@ impl<D: Host> Commands<D> {
     }
 
     fn no_part(&self, cmd: &str) -> PartError {
-        match self.left_out.get(&(Route::Machine, cmd)) {
-            Some(instead) => left_out(cmd, instead).into(),
-            None => format!("no machine part runs {cmd}").into(),
-        }
-    }
-
-    /// Commands that a package leaves out on a route, refused with what happens in their place.
-    pub fn left_out(&mut self, route: Route, commands: &[&'static str], instead: &'static str) {
-        for &cmd in commands {
-            let before = self.left_out.insert((route, cmd), instead);
-            assert!(before.is_none(), "{cmd} is left out twice on {route:?}");
-            self.refuse_left_out_and_served(route, cmd);
-        }
-    }
-
-    fn refuse_left_out_and_served(&self, route: Route, cmd: &str) {
-        let served = match route {
-            Route::App => self.app.contains_key(cmd),
-            Route::Socket => self.socket.contains_key(cmd),
-            Route::Machine => self.parts.contains_key(cmd),
-        };
-        assert!(
-            !(served && self.left_out.contains_key(&(route, cmd))),
-            "{cmd} is both served and left out on {route:?}"
-        );
+        format!("no machine part runs {cmd}").into()
     }
 
     /// A command that no route serves, because a connection answers it by itself.
@@ -790,10 +748,10 @@ impl<D: Host> Commands<D> {
 
     /// Whether an app may send the command.
     pub fn takes_from_app(&self, cmd: &str) -> bool {
-        self.app.contains_key(cmd) || self.left_out.contains_key(&(Route::App, cmd))
+        self.app.contains_key(cmd)
     }
 
-    /// Panics naming every command of `all` that no route serves or leaves out, so a daemon that forgot one never runs.
+    /// Panics naming every command of `all` that no route serves, so a daemon that forgot one never runs.
     pub fn account_for(&self, all: &[&str]) {
         let forgotten: Vec<&str> = all
             .iter()
@@ -803,12 +761,11 @@ impl<D: Host> Commands<D> {
                     && !self.socket.contains_key(cmd)
                     && !self.parts.contains_key(cmd)
                     && !self.by_connection.contains(cmd)
-                    && !self.left_out.keys().any(|(_, left)| left == cmd)
             })
             .collect();
         assert!(
             forgotten.is_empty(),
-            "commands neither served nor left out: {forgotten:?}"
+            "commands that nothing serves: {forgotten:?}"
         );
     }
 
@@ -828,10 +785,7 @@ impl<D: Host> Commands<D> {
             None if !client.announced() && attn_protocol::COMMANDS.contains(&cmd.as_str()) => {
                 refuses_unannounced(d, client, &cmd)
             }
-            None => match self.left_out.get(&(Route::App, cmd.as_str())) {
-                Some(instead) => logs_parse_error(d, client, &cmd, &left_out(&cmd, instead)),
-                None => logs_parse_error(d, client, &cmd, &unserved(&cmd)),
-            },
+            None => logs_parse_error(d, client, &cmd, &unserved(&cmd)),
         }
         cmd
     }
@@ -853,11 +807,7 @@ impl<D: Host> Commands<D> {
             return;
         }
         let Some(command) = self.socket.get(cmd.as_str()) else {
-            let refusal = match self.left_out.get(&(Route::Socket, cmd.as_str())) {
-                Some(instead) => left_out(&cmd, instead),
-                None => unserved(&cmd),
-            };
-            return refuse_frame(&mut conn, &refusal).await;
+            return refuse_frame(&mut conn, &unserved(&cmd)).await;
         };
         let caller = d.socket_caller(ctx, frame).await;
         command.receive(d, caller, frame, conn).await;

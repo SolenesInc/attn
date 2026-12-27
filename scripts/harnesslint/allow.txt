@@ -1,22 +1,10 @@
-# One line per allowance: <file, or a directory ending in /> <function, or * for every function> <reason>.
-# Only strings that look like a harness id and are not one, code that stands in for a harness in tests, and the caller
-# files of each approved leak's optional part belong here. A part's line names it as As[<part>] in place of the
-# function, and admits nothing else. A real violation goes on violations.txt, and only by shrinking.
-
-
-internal/fakeagent/ * fake harness binaries for tests: naming the harness each one fakes is its job
-internal/testworld/ * the test world, imported only by tests, launches the fakes by harness id
-native/crates/attn-testkit/ * the native test kit drives a daemon that runs the fakes by harness id
-native/crates/attn-app/examples/ * screenshot fixtures that stand in for sessions of each harness
-scripts/daemonperf/ * stands in for Claude Code with a shell script on a throwaway daemon and launches it by harness id
-scripts/fakeclaudeapi/ * a fake of the Claude API, not of the harness
-scripts/sdk-parity/ * records the Claude Agent SDK and its CLI against the fake Claude API, not a harness
-scripts/wsctl/ * a developer tool that spawns sessions on a test daemon by harness id
-tools/pty-resize-probe/ * a PTY probe that launches a harness by name
-internal/protocol/generated.go PullRequestWatchModeCodex the Codex review bot's watch mode, not a harness
-internal/prompts/tool_families_generated.go catalogFamilies generated from the catalog; the `attn codex` command it names is leak 2's, in cli/attn/src/commands/codex.rs
-cli/attn/src/commands/top_level_generated.rs * generated from the catalog; the `attn codex` command it names is leak 2's, in cli/attn/src/commands/codex.rs
-cli/attn/src/commands/codex.rs * leak 2: shared Codex's update and restart command, `attn codex`
-native/crates/attn-app/src/harness/codex/ * leak 2: shared Codex's update and restart UI
-cli/attn/src/commands/model.rs * an example reply in the command's help text
-pty-host/src/handover.rs * reads the agent a handoff from a host older than stage 5 names, because such a handoff carries no title_signals; goes once every supported upgrade starts from a release that includes stage 5d
+# One line per allowance: <file, or a directory ending in /> <reason>.
+# Only strings that look like a harness id and are not one, and code that stands in for a harness in tests, belong here.
+# A real violation goes on violations.txt, and only by shrinking.
+native/crates/attn-testkit/ the native test kit drives a daemon that runs the fakes by harness id
+native/crates/attn-app/examples/ screenshot fixtures that stand in for sessions of each harness
+cli/attn/src/commands/top_level_generated.rs generated from the catalog; the `attn codex` command it names is leak 2's, in cli/attn/src/commands/codex.rs
+cli/attn/src/commands/codex.rs leak 2: shared Codex's update and restart command, `attn codex`
+native/crates/attn-app/src/harness/codex/ leak 2: shared Codex's update and restart UI
+cli/attn/src/commands/model.rs an example reply in the command's help text
+pty-host/src/handover.rs reads the agent a handoff from a host older than stage 5 names, because such a handoff carries no title_signals; goes once every supported upgrade starts from a release that includes stage 5d

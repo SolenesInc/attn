@@ -260,7 +260,7 @@ service; measured with project skills in .agents/skills on gpt-6.2-sol]`
   model request when the turn ends `[0.179.0]`. attn uses it to add its intent
   map to a conversation whose history holds none of the map's rows, just before
   a `turn/start`, or before `/side` forks an idle conversation
-  (`internal/harness/internal/codex/thread_map.go`). After an automatic
+  (`rust/attn-adapters/src/codex/thread_map.rs`). After an automatic
   compaction inside a turn, a conversation still loaded with instructions from
   before the map lacks it until the next prompt.
 - **`--remote` TUI permission traps `[0.160.0–0.163.0]`:**
@@ -392,7 +392,7 @@ service; measured with project skills in .agents/skills on gpt-6.2-sol]`
   chars). In code mode, `outputSchema` TypeScript generation expands at most 32
   `$ref`s per schema (property-name order) and emits `unknown` for later ones
   `[0.167.0]`. MCP calls run in the app-server, outside the sandbox.
-- **Ephemeral model calls (`internal/harness/internal/codex/oneshot.go`):** run
+- **Ephemeral model calls (`rust/attn-adapters/src/codex/oneshot.rs`):** run
   as an ephemeral `thread/start` on the shared app-server with
   `features.hooks=false`, `mcp_servers.<name>.enabled=false` for user MCP
   servers, and the `codex exec` tool-stripping flags. Keeps user `config.toml`

@@ -1,4 +1,4 @@
-//! What this crate answers, against what Go answered (`internal/rustvalues`).
+//! What this crate answers, against recorded answers.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::collections::BTreeMap;

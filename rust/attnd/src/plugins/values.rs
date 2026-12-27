@@ -1,4 +1,4 @@
-//! What this directory answers, against what Go answered (`internal/daemon/plugin_values_test.go`).
+//! What this directory answers, against recorded values.
 
 use std::collections::BTreeMap;
 use std::fmt::{Debug, Display};

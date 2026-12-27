@@ -1,4 +1,4 @@
-//! What Go printed in internal/daemon/rust_machines_values_test.go.
+//! What the processes of a machine answer, against recorded values.
 
 use std::time::{Duration, UNIX_EPOCH};
 

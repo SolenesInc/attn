@@ -64,12 +64,12 @@ func crewRecipient() Recipient {
 	return Recipient{ID: "crew", Description: "Permanent crew member: launch identity and lifecycle messages.", Events: []Event{
 		On("truncated-handoff", "message_fragment", "The adapter cuts the letter at a UTF-8 boundary; the catalog adds its full-file location.", template("crew.truncated-handoff", "content/crew/truncated-handoff.md", TextField("text", "Bounded letter."), TextField("limit", "Filing limit in bytes."), TextField("total", "Original bytes."), TextField("path", "Full letter path."))),
 		On("trimmed-note", "message_fragment", "The adapter cuts a seed's handoff note at a UTF-8 boundary; the catalog adds the command for the whole note.", toolsOr(template("crew.trimmed-note-tools", "content/crew/trimmed-note-tools.md", noteText, noteLimit, noteTotal, noteSeed), template("crew.trimmed-note", "content/crew/trimmed-note.md", noteText, noteLimit, noteTotal, noteSeed))),
-		On("garden", "message_fragment", "internal/crew.Priming.GardenSection: the seeds the member holds. The adapter reads the garden, applies the held-seed tripwire and bounds each handoff note.",
+		On("garden", "message_fragment", "rust/attn-garden/src/crew/priming.rs: the seeds the member holds. The adapter reads the garden, applies the held-seed tripwire and bounds each handoff note.",
 			When(Enabled(gardenRead),
 				Choose(Present(heldSeeds),
 					Compose(heldList, When(Present(heldTotal), heldMore), When(Present(plotReady), plots)),
 					noHoldings))),
-		On("priming", "launch_instructions", "internal/crew.Priming.Block: appended to launch instructions. The adapter prepares paths, display name and bounded handoff text.",
+		On("priming", "launch_instructions", "rust/attn-garden/src/crew/priming.rs: appended to launch instructions. The adapter prepares paths, display name and bounded handoff text.",
 			Compose(
 				launchContext,
 				toolsOr(Use("crew.v2.operating-model-tools", "content/crew/v2/operating-model-tools.md"), Use("crew.v2.operating-model", "content/crew/v2/operating-model.md")),

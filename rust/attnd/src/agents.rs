@@ -28,7 +28,6 @@ mod inbox_start_cause;
 mod returned_input;
 mod say;
 mod tender_resume;
-mod unconverted;
 mod ws_session_message;
 
 pub use agent_msg::reads_inbox_doorbells;
@@ -91,5 +90,4 @@ pub fn register(f: &mut Features) {
     inbox_delivery::register(f);
     say::register(f);
     ws_session_message::register(f);
-    f.left_out(&unconverted::UNCONVERTED);
 }

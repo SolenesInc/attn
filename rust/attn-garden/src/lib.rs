@@ -1,5 +1,4 @@
-//! The garden, profiles and their desktops, crew and the inbox, converted from Go one module for each package.
-//! LEFT_OUT.md lists what each module leaves out, and what happens in its place.
+//! The garden, profiles and their desktops, crew and the inbox.
 
 pub mod crew;
 pub mod garden;

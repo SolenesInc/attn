@@ -47,7 +47,6 @@ mod stop_hook;
 mod stop_terminality;
 mod succession;
 mod turn;
-mod unconverted;
 mod wait_session;
 mod ws_session;
 
@@ -161,5 +160,4 @@ pub fn register(f: &mut Features) {
     sessions_filters::register(f);
     snooze::register(f);
     turn::register(f);
-    f.left_out(&unconverted::UNCONVERTED);
 }

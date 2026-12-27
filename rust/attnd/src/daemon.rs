@@ -42,7 +42,7 @@ mod ws_bus;
 mod ws_hello;
 mod ws_settings;
 
-pub use features::{End, Features, FirstPart, Runs, Unconverted, WHOLE_MACHINE};
+pub use features::{End, Features, FirstPart, Runs, WHOLE_MACHINE};
 pub use freed_memory::FreedMemory;
 pub use home_name::home_display_name;
 pub use machine_names::refuse_machine_name;
@@ -470,9 +470,6 @@ impl Daemon {
                     eprintln!("daemon readiness signal error: {err}");
                 }
                 d.logf(&format!("daemon started: {}", d.home_build()));
-                for (part, instead) in d.features.left_out_parts() {
-                    d.logf(&format!("not converted: {part}; {instead}"));
-                }
             }
             Err(err) => {
                 log.error(&format!("daemon start failed: {err}"));
