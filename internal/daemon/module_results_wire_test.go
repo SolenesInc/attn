@@ -333,6 +333,12 @@ func TestAModuleTileNamesTheMachineOfItsFileOnlyWhenThatIsNotTheHome(t *testing.
 		if !ran.Success {
 			t.Fatalf("a run from %s: %s", id, protocol.Deref(ran.Error))
 		}
+		if machine != home {
+			if ran.Result.Outcome != protocol.ModuleCommandOutcomeRefused || !strings.Contains(protocol.Deref(ran.Result.Reason), machine) {
+				t.Errorf("a run from %s ended %+v, want it refused naming %s, which is not connected", id, ran.Result, machine)
+			}
+			continue
+		}
 		calls := m.heard(t)
 		if got, want := jsonOf(t, calls[len(calls)-1]["tile"]), fmt.Sprintf(`{"id":"%s/%s","subject":%s}`, desktop.ID, id, shown[id]); got != want {
 			t.Errorf("the program heard %s, want %s", got, want)

@@ -10,7 +10,7 @@ use attn_rt::clock::FuncTimer;
 use parking_lot::Mutex;
 use tokio::net::unix::pipe;
 use tokio::process::Child;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use crate::modules::module_commands::{CommandRun, RunKey};
@@ -56,6 +56,7 @@ pub struct State {
     pub keys: BTreeMap<String, ProgramKey>,
     pub processes: HashMap<ProgramKey, Arc<ProgramProcess>>,
     pub every: HashMap<ProgramKey, Arc<Mutex<EveryProgram>>>,
+    /// The programs that a call starts: at the home those that say so, and on an outpost each one that was called there.
     pub on_call: HashMap<ProgramKey, Arc<Mutex<OnCallProgram>>>,
     pub runs: HashMap<RunKey, Arc<CommandRun>>,
 }
@@ -63,7 +64,7 @@ pub struct State {
 pub struct OnCallProgram {
     pub source: Arc<Source>,
     pub program: Program,
-    pub stopped: bool,
+    pub stopped: CancellationToken,
     pub process: Option<Arc<ProgramProcess>>,
     /// Ends when the start that is going on has.
     pub starting: Option<CancellationToken>,
@@ -96,11 +97,33 @@ pub struct LocalProcess {
     pub kill: Arc<Notify>,
 }
 
+/// A process that an outpost started for this home and holds at the other end of a channel.
+pub struct OutpostProcess {
+    pub pid: i32,
+    pub to: mpsc::UnboundedSender<ToOutpost>,
+    pub ends: CancellationToken,
+    /// How it ended, once the home has handled its last line.
+    pub ended: Mutex<Option<oneshot::Receiver<Exit>>>,
+}
+
+/// What the home tells the process of an outpost, in order. Nothing follows a stop.
+pub enum ToOutpost {
+    In(String),
+    /// The home has the program's stderr up to this place.
+    HasErrors(u64),
+    Stop,
+}
+
+pub enum Process {
+    Here(Box<LocalProcess>),
+    OnOutpost(OutpostProcess),
+}
+
 pub struct ProgramProcess {
     pub key: ProgramKey,
     /// The version whose module.toml the program's lines are read by.
     pub source: Mutex<Arc<Source>>,
-    pub process: LocalProcess,
+    pub process: Process,
     pub started: SystemTime,
     pub log: Option<File>,
     pub stopped: AtomicBool,

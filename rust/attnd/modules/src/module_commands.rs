@@ -12,7 +12,7 @@ use attn_rt::receive::{Beside, From, Recovery, Rules, within_profile};
 use attn_rt::{CancelCtx, gojson, golang};
 use attn_store::ModuleCommandRun;
 use parking_lot::Mutex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use tokio_util::sync::CancellationToken;
 
@@ -78,6 +78,23 @@ pub struct ProgramTile {
     id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     subject: Option<Box<RawValue>>,
+}
+
+/// The subject of a tile that shows a file of an outpost.
+#[derive(Deserialize)]
+struct FileOnOutpost {
+    #[serde(rename = "path")]
+    _path: String,
+    machine: String,
+}
+
+impl ProgramTile {
+    /// The machine that has the tile's file.
+    fn machine(&self) -> String {
+        let subject = self.subject.as_ref();
+        let file = subject.and_then(|subject| serde_json::from_str(subject.get()).ok());
+        file.map_or(AT_HOME.into(), |file: FileOnOutpost| file.machine)
+    }
 }
 
 fn refuse_the_id_of_another_command(
@@ -301,14 +318,22 @@ impl Daemon {
             of.check("args", &args).map_err(refused_module)?;
         }
         let of_program = &declared.program;
-        let program = ProgramKey::on(profile, module, of_program, AT_HOME);
+        let tile = self.run_tile(profile, module, call.tile.as_ref()).await;
+        let machine = tile.as_ref().map_or(AT_HOME.into(), ProgramTile::machine);
+        let program = ProgramKey::on(profile, module, of_program, &machine);
         let decl = source.manifest.program_named(of_program);
         let decl = decl.cloned().unwrap_or_default();
-        if self.takes_calls(&program, &decl).is_none() {
-            let next = self.start_after_ending(ctx, &program, source, &decl);
-            next.await.map_err(|err| err.to_string())?;
-        }
-        let Some(started) = self.takes_calls(&program, &decl) else {
+        let started = if program.is_at_home() {
+            if self.takes_calls(&program, &decl).is_none() {
+                let next = self.start_after_ending(ctx, &program, source, &decl);
+                next.await.map_err(|err| err.to_string())?;
+            }
+            self.takes_calls(&program, &decl)
+        } else {
+            let started = self.started_for_outpost(ctx, &program).await;
+            started.map_err(|err| err.to_string())?
+        };
+        let Some(started) = started else {
             let message = format!(
                 "program {of_program} of {module}, which runs command {name}, is not running"
             );
@@ -337,6 +362,7 @@ impl Daemon {
         }
         let handed = match decl.when {
             Some(When::OnCall) => self.call_process(ctx, &program, run).await,
+            _ if !program.is_at_home() => self.call_process(ctx, &program, run).await,
             _ => {
                 let state = self.modules.programs.state.lock();
                 let p = state.processes.get(&program).filter(|p| !p.is_stopped());
@@ -354,7 +380,7 @@ impl Daemon {
             run: run_id,
             command: name,
             args: raw(&args),
-            tile: self.run_tile(profile, module, call.tile.as_ref()).await,
+            tile,
         };
         let process = run.state.lock().process.clone();
         let Some(process) = process else {

@@ -9,30 +9,28 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use attn_documents::notebook::{Watcher, hash};
-use attn_links::bridge::{BulkStream, Conn, NewChannel};
+use attn_links::bridge::{Conn, NewChannel};
 use attn_machine::supervise::Exit;
 use attn_modules::modules::{Executables, Files, fill_run_folder};
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::os_error;
-use attn_rt::{CancelCtx, files, gojson, golang};
-use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, ReadHalf, WriteHalf};
+use attn_rt::{CancelCtx, files, golang};
 use tokio::process::ChildStdout;
-use tokio::sync::{Mutex, Notify, mpsc, watch};
+use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
-use crate::module_programs::ProgramLines;
+use crate::module_programs::{NoStart, ProgramLines};
 use crate::prelude::*;
+use crate::program_channel::{
+    FromHome, Hears, PROGRAM_CHANNEL, ProgramStart, Tells, ToHome, ends_of,
+};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::{End, Features};
 use attnd_state::modules::module_programs::{
     AT_HOME, LocalProcess, Place, ProgramKey, ProgramsForHome,
 };
-
-/// Carries one JSON object on each line, in both directions.
-const PROGRAM_CHANNEL: &str = "module-program";
 
 // A sixteenth of what a bulk stream may have on its way (BULK_CREDIT, 1 MiB), so the program's lines pass between two
 // pieces of a long stderr.
@@ -41,128 +39,6 @@ const ERRORS_PIECE: u64 = 64 << 10;
 const TAKEN_OVER: &str = "a later start of the program took its place";
 
 const GIVEN_UP: &str = "the home stopped the program before it started";
-
-/// The home sends one start, then the files that this machine needs. Until it hears of the process it may only stop.
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-enum FromHome {
-    Start(ProgramStart),
-    File {
-        hash: String,
-        content: String,
-    },
-    In {
-        n: u64,
-        line: String,
-    },
-    Got {
-        /// The place in the program's stderr up to which the home has it.
-        #[serde(default)]
-        err: u64,
-    },
-    Stop,
-}
-
-#[derive(Deserialize)]
-struct ProgramStart {
-    profile: String,
-    module: String,
-    program: String,
-    run: Vec<String>,
-    files: Vec<ProgramFile>,
-}
-
-#[derive(Deserialize)]
-struct ProgramFile {
-    path: String,
-    hash: String,
-    mode: u32,
-}
-
-#[derive(Serialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-enum ToHome {
-    Need {
-        hashes: BTreeSet<String>,
-    },
-    Started {
-        pid: i32,
-    },
-    Refused {
-        reason: String,
-    },
-    Out {
-        n: u64,
-        line: String,
-    },
-    /// The program's stderr between two places in its file. The text can be longer or shorter than that, because it
-    /// replaces what is no UTF-8.
-    Err {
-        from: u64,
-        to: u64,
-        text: String,
-    },
-    Got {
-        n: u64,
-    },
-    /// Takes the number after the last line's.
-    Ended {
-        n: u64,
-        exit: Ending,
-    },
-}
-
-#[derive(Serialize)]
-struct Ending {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    code: Option<i32>,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    signal: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    error: String,
-}
-
-impl From<Exit> for Ending {
-    fn from(exit: Exit) -> Ending {
-        Ending {
-            code: exit.exit_code,
-            signal: exit.signal,
-            error: exit.error,
-        }
-    }
-}
-
-struct Hears {
-    from: BufReader<ReadHalf<BulkStream>>,
-    line: Vec<u8>,
-}
-
-impl Hears {
-    /// None once the channel has closed, and for what this build cannot read. Dropped while it waits, it loses nothing.
-    async fn next(&mut self) -> Option<FromHome> {
-        self.from.read_until(b'\n', &mut self.line).await.ok()?;
-        let line = std::mem::take(&mut self.line);
-        gojson::parse(&line).ok()
-    }
-
-    /// Returns once the home wants no process any more.
-    async fn gives_up(&mut self) {
-        while !matches!(self.next().await, None | Some(FromHome::Stop)) {}
-    }
-}
-
-struct Tells(Mutex<WriteHalf<BulkStream>>);
-
-impl Tells {
-    /// False once the channel has closed. Await it to its end: dropped midway, it leaves a part of a line.
-    async fn tell(&self, message: ToHome) -> bool {
-        let Ok(mut line) = golang::json(&message) else {
-            return false;
-        };
-        line.push('\n');
-        self.0.lock().await.write_all(line.as_bytes()).await.is_ok()
-    }
-}
 
 /// The folder of one process, which goes with it.
 struct RunFolder(String);
@@ -262,20 +138,15 @@ impl Daemon {
         opened: u64,
     ) {
         let (channel, requests) = incoming.accept();
-        let (from, to) = tokio::io::split(conn.bulk(&ctx, channel, requests));
-        let mut home = Hears {
-            from: BufReader::new(from),
-            line: Vec::new(),
-        };
-        let to = Tells(Mutex::new(to));
+        let (mut home, to) = ends_of(conn.bulk(&ctx, channel, requests));
         let Some(FromHome::Start(start)) = home.next().await else {
             return;
         };
         let key = ProgramKey::on(&start.profile, &start.module, &start.program, AT_HOME);
         let places = &self.modules.programs.for_home;
         let Some((place, before)) = places.take(&key, opened) else {
-            let reason = TAKEN_OVER.into();
-            to.tell(ToHome::Refused { reason }).await;
+            to.tell(ToHome::from(NoStart::Failed(TAKEN_OVER.to_owned())))
+                .await;
             return;
         };
         let received = self.receive_files(&start, &place, &mut home, &to).await;
@@ -294,7 +165,7 @@ impl Daemon {
                     .await;
             }
             Err(reason) => {
-                to.tell(ToHome::Refused { reason }).await;
+                to.tell(ToHome::from(NoStart::Failed(reason))).await;
                 if let Some(before) = before {
                     before.gone.cancelled().await;
                 }
@@ -309,7 +180,7 @@ impl Daemon {
         &self,
         start: &ProgramStart,
         place: &Place,
-        home: &mut Hears,
+        home: &mut Hears<FromHome>,
         to: &Tells,
     ) -> Result<(Files, Executables), String> {
         let sent = filepath::join(&[&self.modules.store.outpost_folder(), "sent"]);
@@ -350,9 +221,7 @@ impl Daemon {
             if hash(&content) != named {
                 let of = start.files.iter().find(|file| file.hash == named);
                 let path = of.map_or(named.as_str(), |file| &file.path);
-                return Err(format!(
-                    "{path} arrived with other content than its hash names"
-                ));
+                return Err(format!("{path} did not match its hash"));
             }
             missing.remove(&named);
             let (dir, kept) = (sent.clone(), named.clone());
@@ -382,7 +251,7 @@ impl Daemon {
         start: &ProgramStart,
         files: (Files, Executables),
         place: &Place,
-        home: &mut Hears,
+        home: &mut Hears<FromHome>,
         to: &Tells,
     ) {
         let runs = self.modules.store.outpost_folder();
@@ -402,7 +271,7 @@ impl Daemon {
                     exit: exit.into(),
                 }
             }
-            Err(reason) => ToHome::Refused { reason },
+            Err(why) => why.into(),
         };
         if let Err(err) = folder.remove().await {
             self.log_of_program(key, &err);
@@ -416,7 +285,7 @@ impl Daemon {
         start: &ProgramStart,
         (files, executables): (Files, Executables),
         folder: &RunFolder,
-    ) -> Result<(LocalProcess, ChildStdout), String> {
+    ) -> Result<(LocalProcess, ChildStdout), NoStart> {
         let (module, kept, errors) = (folder.module(), folder.kept(), folder.errors());
         folder.remove().await?;
         let (dir, empty) = (module.clone(), kept.clone());
@@ -438,7 +307,7 @@ impl Daemon {
         out: ChildStdout,
         folder: &RunFolder,
         place: &Place,
-        home: &mut Hears,
+        home: &mut Hears<FromHome>,
         to: &Tells,
     ) -> (Exit, u64) {
         let over = CancellationToken::new();

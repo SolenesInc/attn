@@ -167,9 +167,10 @@ fn schedule(every: Option<&str>, when: Option<&str>) -> String {
     }
 }
 
-const PROGRAMS_HEADER: [&str; 8] = [
+const PROGRAMS_HEADER: [&str; 9] = [
     "MODULE",
     "PROGRAM",
+    "MACHINE",
     "RUNS",
     "STATE",
     "PID",
@@ -188,6 +189,7 @@ fn programs(listed: &[ModuleProgramListing]) -> String {
             [
                 program.module.clone(),
                 program.program.clone(),
+                program.machine.clone().unwrap_or("home".into()),
                 schedule(program.every.as_deref(), program.when.as_deref()),
                 program.state.clone(),
                 program.pid.map_or_default(|pid| pid.to_string()),

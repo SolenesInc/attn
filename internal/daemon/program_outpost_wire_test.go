@@ -444,7 +444,7 @@ func TestAnOutpostRefusesAProgramWhoseFileOrCommandIsNotWhatTheHomeNamed(t *test
 	h := newProgramHome(t, w)
 	changed := h.start("./bin/echo")
 	changed.sendFile(changed.next("need").Hashes[0], "something else")
-	if refused := changed.next("refused"); !strings.Contains(refused.Reason, "other content") {
+	if refused := changed.next("refused"); !strings.Contains(refused.Reason, "did not match its hash") {
 		t.Errorf("a file that does not match its hash was refused with %q", refused.Reason)
 	}
 	h.leavesNothing("a file that does not match")

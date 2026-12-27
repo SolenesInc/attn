@@ -25,6 +25,7 @@ pub(crate) use crate::module_screen_reports::{
 };
 pub(crate) use crate::module_source::DaemonMethods as _;
 pub(crate) use crate::module_surfaces::DaemonMethods as _;
+pub(crate) use crate::program_home::{DaemonMethods as _, OutpostProcessMethods as _};
 pub(crate) use crate::program_outpost::DaemonMethods as _;
 pub(crate) use crate::surface_commands::DaemonMethods as _;
 pub(crate) use crate::surface_session::{DaemonMethods as _, SessionSurfacesMethods as _};

@@ -12991,6 +12991,9 @@ type ModuleProgramListing struct {
 	// Log corresponds to the JSON schema field "log".
 	Log string `json:"log"`
 
+	// Machine corresponds to the JSON schema field "machine".
+	Machine *string `json:"machine,omitempty,omitzero"`
+
 	// Module corresponds to the JSON schema field "module".
 	Module string `json:"module"`
 

@@ -187,7 +187,7 @@ commands:
     effect: read
     anyone: true
     doc: |
-      Lists every program declared by the running versions of this profile's modules: its state, `when` and `every`, pid, restarts, next run time, last exit, and stderr log path. State is `stopped`, `running`, `waiting` (an on-call program with no open call, or a timed program between runs), `crashed` (stopped after repeated crashes), or `changed` (stopped after a plugin update changed the program's files, its entry in `module.toml`, or what its commands may do). `next_start_at` is absent when no run is scheduled, as for a `when = "shown"` program that is due while its module is not shown.
+      Lists every program declared by the running versions of this profile's modules, with a row for the home and one for each outpost where a process is running or ending: its machine, state, `when` and `every`, pid, restarts, next run time, last exit, and stderr log path. State is `stopped`, `running`, `waiting` (an on-call program with no open call, or a timed program between runs), `crashed` (stopped after repeated crashes), or `changed` (stopped after a plugin update changed the program's files, its entry in `module.toml`, or what its commands may do). `next_start_at` is absent when no run is scheduled, as for a `when = "shown"` program that is due while its module is not shown.
     args:
       - {name: module, type: name, cli: pos, placeholder: "<module>", doc: "only this module's programs"}
     result: ModuleProgramsResult
@@ -201,7 +201,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Starts one declared program of the running version, or all of them when `program` is omitted. `when = "always"` stays running and restarts on crash, `when = "on-call"` spawns per command call, and `every` runs periodically, with `when = "shown"` only while a tile or the sidebar shows the module. Programs run in a fresh copy of the running version and store durable files in `ATTN_MODULE_FILES`. Returns the started programs.
+      Starts one declared program of the running version, or all of them when `program` is omitted. `when = "always"` stays running at the home and restarts on crash, `when = "on-call"` spawns per command call, and `every` runs periodically at the home only (with `when = "shown"`, only while a tile or the sidebar shows the module). Once started, calls from a tile whose file lies on an outpost start a process on that outpost. Processes run in a fresh copy of the running version. At the home, durable files live in `ATTN_MODULE_FILES`. On an outpost, that folder starts empty and lasts only for the process. Returns the started programs.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: program, type: name, cli: pos, placeholder: "<program>", doc: "only this program; every program of the module by default"}
@@ -255,7 +255,7 @@ commands:
     effect: read
     anyone: true
     doc: |
-      Returns the folder a module's programs find in `ATTN_MODULE_FILES`, where they keep what must outlast a run, such as a session, a cache or a picture. A script the person runs by hand, such as a setup or a login, finds the folder this way. The path is on the home's machine, and the folder may not exist until a program of the module first runs.
+      Returns the home-machine folder that a module's programs at the home find in `ATTN_MODULE_FILES`, where they keep what must outlast a run, such as a session, a cache, or a picture. A script the person runs by hand, such as a setup or a login, finds the folder this way. The folder may not exist until a program of the module first runs at the home. Processes on an outpost get an empty temporary folder instead.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleFilesResult

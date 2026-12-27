@@ -5372,10 +5372,11 @@ model RunModuleCommandResultEvent {
 // a program that runs every so often or on a call, between its runs.
 enum ModuleProgramState { stopped, changed, starting, running, backoff, crashed, waiting }
 
-// A module's program as the home runs it.
+// A module program at the home, or one running process of that program on an outpost.
 model ModuleProgramListing {
   module: string;
   program: string;
+  machine?: string; // Outpost name for a process on an outpost. Absent for the program at the home.
   run: string[];
   every?: string; // Run this often, as a Go duration such as 1m0s; absent for a program kept running
   on_call: boolean; // Runs a process only while a call for one of its commands is open

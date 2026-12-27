@@ -12,6 +12,8 @@ mod module_screen_reports;
 mod module_source;
 mod module_surfaces;
 mod prelude;
+mod program_channel;
+mod program_home;
 mod program_outpost;
 mod surface_commands;
 mod surface_session;
