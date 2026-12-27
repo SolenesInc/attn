@@ -973,6 +973,10 @@
    "{\"error\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
    "{\"event\":\"\",\"request_id\":\"\"}"
   ],
+  "HomeGatewayChatBringBack": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"go_back\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"go_back\":0,\"request_id\":\"\",\"session_id\":\"\"}"
+  ],
   "HomeGatewayChatContinue": [
    "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
    "{\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
@@ -1018,7 +1022,7 @@
    "{\"event\":\"\",\"request_id\":\"\"}"
   ],
   "HomeGatewayChatRows": [
-   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"from\":-7,\"limit\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"to\":-7,\"waiting\":true,\"work\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"aside\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"from\":-7,\"limit\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"to\":-7,\"waiting\":true,\"work\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
    "{\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
   ],
   "HomeGatewayChatRowsResult": [
@@ -1350,7 +1354,7 @@
    "{\"api\":0,\"event\":\"\",\"home_name\":\"\",\"profile\":{\"id\":\"\",\"name\":\"\"}}"
   ],
   "SubmitPrompt": [
-   "{\"after_turn\":true,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"pictures\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"after_turn\":true,\"back_to\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"pictures\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
    "{\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\",\"text\":\"\"}"
   ],
   "SubmitResult": [

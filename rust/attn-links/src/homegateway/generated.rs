@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 41;
+pub const API_VERSION: i64 = 42;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -655,6 +655,14 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatBringBack {
+        pub cmd: String,
+        pub go_back: i64,
+        pub request_id: String,
+        pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayChatContinue {
         pub cmd: String,
         pub request_id: String,
@@ -749,6 +757,8 @@ gojson::from_json! {
 
     #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayChatRows {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub aside: Option<i64>,
         pub cmd: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub from: Option<i64>,
@@ -1545,6 +1555,8 @@ gojson::from_json! {
     pub struct SubmitPrompt {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub after_turn: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub back_to: Option<i64>,
         pub cmd: String,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub pictures: Vec<String>,
@@ -1688,6 +1700,7 @@ gojson::to_json!(HomeGatewayCardUnwatch);
 gojson::to_json!(HomeGatewayCardWatch);
 gojson::to_json!(HomeGatewayChatApprove);
 gojson::to_json!(HomeGatewayChatApproveResult);
+gojson::to_json!(HomeGatewayChatBringBack);
 gojson::to_json!(HomeGatewayChatContinue);
 gojson::to_json!(HomeGatewayChatDraft);
 gojson::to_json!(HomeGatewayChatDraftChanged);
@@ -2099,6 +2112,17 @@ impl HomeGatewayChatApproveResult {
         HomeGatewayChatApproveResult {
             event: HomeGatewayChatApproveResult::EVENT.into(),
             ..HomeGatewayChatApproveResult::default()
+        }
+    }
+}
+
+impl HomeGatewayChatBringBack {
+    pub const CMD: &'static str = "chat_bring_back";
+
+    pub fn new() -> HomeGatewayChatBringBack {
+        HomeGatewayChatBringBack {
+            cmd: HomeGatewayChatBringBack::CMD.into(),
+            ..HomeGatewayChatBringBack::default()
         }
     }
 }

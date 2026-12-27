@@ -109,6 +109,9 @@ var oldPhoneSteps = []oldPhoneStep{
 	{40, `{"cmd":"module_write","request_id":"module-write","module":"answers","path":["inbox","note"],"value":"from the phone"}`, []string{"module_result"}},
 	{40, `{"cmd":"module_run","request_id":"module-run","run_id":"run-2","module":"answers","command":"session.priority","args":{"id":"$session"}}`, []string{"module_result"}},
 	{40, `{"cmd":"card_unwatch","module":"answers"}`, nil},
+	{42, `{"cmd":"submit_prompt","session_id":"$session","text":"Another way.","back_to":1,"request_id":"submit-back"}`, []string{"submit_result"}},
+	{42, `{"cmd":"chat_rows","session_id":"$session","from":1,"aside":1,"request_id":"rows-aside"}`, []string{"chat_rows_result"}},
+	{42, `{"cmd":"chat_bring_back","session_id":"$session","go_back":1,"request_id":"bring-back"}`, []string{"chat_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 

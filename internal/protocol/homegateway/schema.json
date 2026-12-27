@@ -1398,6 +1398,30 @@
     ],
     "type": "object"
   },
+  "HomeGatewayChatBringBack": {
+    "properties": {
+      "cmd": {
+        "const": "chat_bring_back",
+        "type": "string"
+      },
+      "go_back": {
+        "type": "integer"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id",
+      "go_back"
+    ],
+    "type": "object"
+  },
   "HomeGatewayChatContinue": {
     "properties": {
       "cmd": {
@@ -1685,6 +1709,9 @@
   },
   "HomeGatewayChatRows": {
     "properties": {
+      "aside": {
+        "type": "integer"
+      },
       "cmd": {
         "const": "chat_rows",
         "type": "string"
@@ -3971,6 +3998,9 @@
     "properties": {
       "after_turn": {
         "type": "boolean"
+      },
+      "back_to": {
+        "type": "integer"
       },
       "cmd": {
         "const": "submit_prompt",

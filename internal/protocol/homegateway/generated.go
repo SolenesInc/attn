@@ -823,6 +823,20 @@ type HomeGatewayChatApproveResult struct {
 	RequestID string `json:"request_id"`
 }
 
+type HomeGatewayChatBringBack struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// GoBack corresponds to the JSON schema field "go_back".
+	GoBack int `json:"go_back"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
 type HomeGatewayChatContinue struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -978,6 +992,9 @@ type HomeGatewayChatResult struct {
 }
 
 type HomeGatewayChatRows struct {
+	// Aside corresponds to the JSON schema field "aside".
+	Aside *int `json:"aside,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
@@ -2356,6 +2373,9 @@ type RecordUnknown map[string]interface{}
 type SubmitPrompt struct {
 	// AfterTurn corresponds to the JSON schema field "after_turn".
 	AfterTurn *bool `json:"after_turn,omitempty,omitzero"`
+
+	// BackTo corresponds to the JSON schema field "back_to".
+	BackTo *int `json:"back_to,omitempty,omitzero"`
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`

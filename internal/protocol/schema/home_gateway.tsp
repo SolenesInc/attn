@@ -36,10 +36,12 @@ using TypeSpec.JsonSchema;
 // Since api 40, the phone draws a module's chat cards, with card_watch,
 // card_unwatch, module_write and module_run.
 // Since api 41, seed_lookup also takes seeds by their slugs.
+// Since api 42, a chat goes back: submit_prompt takes back_to, chat_rows takes
+// aside, and chat_bring_back returns the turns that left.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 41;
+const HOME_GATEWAY_API_VERSION = 42;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -375,6 +377,9 @@ model HomeGatewayChatRows {
   limit?: int32;
   work?: string;
   waiting?: boolean;
+  // Since api 42: the rows of the turns that this go-back set aside, by the
+  // entry of its ChatWentBackRow; from, to, limit and work then read within them.
+  aside?: safeint;
 }
 
 // A chat_rows read that failed, and why.
@@ -407,6 +412,15 @@ model HomeGatewayChatContinue {
   session_id: string;
 }
 
+// Since api 42: returns the turns that a go-back set aside, and sets aside
+// those since. go_back is the entry of its ChatWentBackRow.
+model HomeGatewayChatBringBack {
+  cmd: "chat_bring_back";
+  request_id: string;
+  session_id: string;
+  go_back: safeint;
+}
+
 // Since api 34: lists the approval rules of the pairing's profile.
 model HomeGatewayApprovalRules {
   cmd: "approval_rules";
@@ -437,8 +451,8 @@ enum HomeGatewayApprovalRuleScope {
   rule_scope_unknown: "unknown",
 }
 
-// Answers chat_stop, chat_continue, approval_rules and approval_rule_revoke;
-// error is absent on success.
+// Answers chat_stop, chat_continue, chat_bring_back, approval_rules and
+// approval_rule_revoke; error is absent on success.
 model HomeGatewayChatResult {
   event: "chat_result";
   request_id: string;
@@ -1365,6 +1379,9 @@ model SubmitPrompt {
   // Since api 35: the ids of pictures of this chat that go with the text, in
   // order. The text may be empty beside them.
   pictures?: string[];
+  // Since api 42: the entry of the ChatUserRow that the text replaces. It and
+  // everything after it leave the chat, and the run that works stops.
+  back_to?: safeint;
 }
 
 model SubmitResult {

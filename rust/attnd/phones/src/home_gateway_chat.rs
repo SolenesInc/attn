@@ -6,8 +6,8 @@ use attn_documents::livedoc::Time;
 use attn_foundation::command::HandlerError;
 use attn_links::homegateway::*;
 use attn_protocol::{
-    ApprovalRule, ChatApproveMessage, ChatContinueMessage, ChatRowsMessage, ChatStopMessage,
-    ChatStopTarget, ChatWatchMessage, Command,
+    ApprovalRule, ChatApproveMessage, ChatBringBackMessage, ChatContinueMessage, ChatRowsMessage,
+    ChatStopMessage, ChatStopTarget, ChatWatchMessage, Command,
 };
 use attn_rt::files;
 use attn_rt::golang::parse_rfc3339;
@@ -116,6 +116,26 @@ pub fn register(f: &mut Features) {
                 ..ChatContinueMessage::new()
             };
             d.home_gateway_answer_chat(conn, session_id, request_id, go_on)
+                .await
+        },
+    );
+    f.gateway(
+        "chat_bring_back",
+        chat_result_unread,
+        |d, conn, asked| async move {
+            let HomeGatewayChatBringBack {
+                request_id,
+                session_id,
+                go_back,
+                ..
+            } = asked;
+            let bring_back = ChatBringBackMessage {
+                request_id: request_id.clone(),
+                session_id: session_id.clone(),
+                go_back,
+                ..ChatBringBackMessage::new()
+            };
+            d.home_gateway_answer_chat(conn, session_id, request_id, bring_back)
                 .await
         },
     );
@@ -230,6 +250,7 @@ impl Daemon {
             limit: asked.limit,
             work: asked.work,
             waiting: asked.waiting,
+            aside: asked.aside,
             ..ChatRowsMessage::new()
         };
         let (d, conn) = (self.clone(), conn.clone());
