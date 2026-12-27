@@ -41,7 +41,8 @@ receipts into the scratch spool, and nothing uploads them.
 
 The acceptance baseline runs on Linux in this checkout, not a scratch clone,
 because it drives installed packaged apps: install instances acc1..accN from
-this checkout first (`make install INSTANCE=acc1` and so on). It runs
+this checkout first (`ATTN_RUST_ATTND_PROFILE=release make install
+INSTANCE=acc1` and so on). It runs
 app/scripts/real-app-harness/run-parallel-matrix.mjs, each worker on its own
 Xvfb display, inside a systemd user scope, and reads the scope's CPU time, so
 the apps, daemons and PTY workers the matrix starts count toward its CPU. One

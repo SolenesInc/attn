@@ -12,6 +12,12 @@ eval "$(attn instance-env --unset)"
 
 - `attn` (Rust CLI) and `attnd` (the daemon) install side by side; never copy one
   without the other (`make build` writes both).
+- Every `make` goal with `INSTANCE=<name>`, and `make build` alone or with
+  `build-pty-host`, compile a debug `attnd` in the worktree's `rust/target`,
+  unless the build store already holds it. Production installs, `CLI_TARGET`
+  builds and releases compile a release one. `ATTN_RUST_ATTND_PROFILE=release`
+  overrides this; set it for an instance that the user tries and for a speed
+  check.
 - Run full macOS `make install INSTANCE=<name>` outside the sandbox so signing
   uses `security find-identity` instead of ad-hoc signing (preserving macOS
   privacy grants). For staged update installs (`WITHOUT=<outpost>`), see

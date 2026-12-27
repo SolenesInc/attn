@@ -3,6 +3,10 @@
 Wall-clock timing cannot gate a landing on a loaded machine, so no performance
 check does. See `.agents/skills/verify-perf/SKILL.md`.
 
+Measure a release `attnd`. A named instance and `make build` compile a debug
+one, so set `ATTN_RUST_ATTND_PROFILE=release` on the command that builds what
+you measure ([Instances](instances.md)).
+
 ## Tool index
 
 Pass `--help` to any script for flags and output fields.
@@ -29,14 +33,15 @@ gates keep the parked launch so the app never takes focus.
 1. Open a shell in the Mac's attn clone with
    `attn terminal open --host <mac> --cwd <clone>` ([macOS VM](macos-vm.md)). If
    the Mac is asleep or unreachable, wait for it; do not wake it.
-2. Build and run the gates under `caffeinate -i`. A named instance gets the same
-   build as `make install`; a public release is compiled differently
+2. Build and run the gates under `caffeinate -i`. With
+   `ATTN_RUST_ATTND_PROFILE=release`, a named instance gets the same build as
+   `make install`; a public release is compiled differently
    (`native/Cargo.toml`):
 
    ```sh
    git fetch origin main && git worktree add --detach ../attn--perf-gates <commit>
    cd ../attn--perf-gates && pnpm --dir app install --frozen-lockfile
-   caffeinate -i make install INSTANCE=perfgate
+   caffeinate -i env ATTN_RUST_ATTND_PROFILE=release make install INSTANCE=perfgate
    caffeinate -i env ATTN_HARNESS_INSTANCE=perfgate node app/scripts/real-app-harness/scenario-perf-gates.mjs \
      --workloads idle1,quiet4,rest,stream,launch
    ```

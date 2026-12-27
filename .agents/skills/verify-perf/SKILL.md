@@ -34,8 +34,9 @@ edit.
 A guard in the last column covers one path, not the rule. Apply the rule to
 the changed code anyway.
 
-When the cost is unclear, measure it. `docs/internal/perf-testing.md` lists the
-tools. Compare CPU, not wall time, when other agents load the machine.
+When the cost is unclear, measure it on a release build.
+`docs/internal/perf-testing.md` lists the tools and says how to build one.
+Compare CPU, not wall time, when other agents load the machine.
 
 ## Report
 

@@ -56,6 +56,17 @@ SNAPSHOT_FORMAT ?= $(shell bash ./scripts/snapshot-format.sh)
 OUTPUT ?= $(BINARY_NAME)
 DAEMON_OUTPUT ?= $(dir $(OUTPUT))$(DAEMON_BINARY_NAME)
 CLI_TARGET ?=
+ifneq (,$(CLI_TARGET))
+ATTND_PROFILE := release
+else ifneq (,$(filter-out default,$(shell echo '$(INSTANCE)' | tr A-Z a-z)))
+ATTND_PROFILE := debug
+else ifeq (build,$(filter-out build-pty-host,$(MAKECMDGOALS)))
+ATTND_PROFILE := debug
+else
+ATTND_PROFILE := release
+endif
+ATTND_PROFILE := $(or $(ATTN_RUST_ATTND_PROFILE),$(ATTND_PROFILE))
+ATTND_PROVIDE := $(if $(ATTN_RUST_ATTND_PROFILE)$(filter-out debug,$(ATTND_PROFILE)),provide,provide-in-worktree)
 # Guards the macOS-only branches below (code signing, the lsof port check). It
 # was used by three recipes and defined by none, so `$(UNAME_S)` expanded to
 # empty and `install-daemon` skipped signing entirely: the copied binary kept its
@@ -128,7 +139,7 @@ git-hooks:
 	git config core.hooksPath .githooks || [ "$$(git config --get core.hooksPath)" = .githooks ]
 
 build: git-hooks generate-prompts $(NATIVE_VT_DEP)
-	built="$$(bash scripts/lib/rust-build-store.sh provide rust-attnd$(if $(CLI_TARGET), --target $(CLI_TARGET)))" && \
+	built="$$(ATTN_RUST_ATTND_PROFILE='$(ATTND_PROFILE)' bash scripts/lib/rust-build-store.sh $(ATTND_PROVIDE) rust-attnd$(if $(CLI_TARGET), --target $(CLI_TARGET)))" && \
 	bash ./scripts/check-attnd-carries-sync.sh "$$built" && \
 	$(STAMP_ATTND) "$$built" "$(DAEMON_OUTPUT)"
 	bash ./scripts/rust-cli.sh build --out "$(OUTPUT)"$(if $(CLI_TARGET), --target $(CLI_TARGET))

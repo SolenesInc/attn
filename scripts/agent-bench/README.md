@@ -13,6 +13,8 @@ make build build-pty-host
 bun scripts/agent-bench/instance/bench.ts --instance bench --tasks wait --harness claude,codex
 ```
 
+That `make` compiles a debug `attnd`. To compare the table's `turn s`, which is a time, build with `ATTN_RUST_ATTND_PROFILE=release`.
+
 The driver starts the instance's daemon with headless model tasks off, runs every cell, prints the table, and ends with `attn instance clean <name>`. Ctrl-C and SIGTERM clean the instance the same way and write no table or `results.json`. Pass `--keep` to leave the instance running for inspection.
 
 `--instance` must name a new instance, because the run changes the instance's settings and cleans it. The driver asks attn for the canonical name, so `Bench` and ` bench ` both mean `bench`. Before it runs anything, it refuses the default and `dev` instances and any instance that `attn instance list` already shows. To run again on a name you kept, clean it first with `attn instance clean <name>`.

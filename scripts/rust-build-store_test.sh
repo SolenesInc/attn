@@ -193,6 +193,13 @@ printf 'fn main() { println!("{} in place", attn_low::low()); }\n' > "$work/thir
 rm -rf "$work/third/rust/target"
 attnd="$(ATTN_RUST_ATTND_IN_PLACE=1 ATTN_RUST_ATTND_PROFILE=debug env -u GITHUB_ACTIONS bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 [[ "$("$attnd")" == 'low in place' && -d "$work/third/rust/target/debug" ]] || { echo 'a build of attnd in place used the folder that gates wait for' >&2; exit 1; }
+stored="$(ls "$store/rust-attnd")"
+printf 'fn main() { println!("{} in its worktree", attn_low::low()); }\n' > "$work/third/rust/attnd/src/main.rs"
+in_worktree() { env -u GITHUB_ACTIONS ATTN_RUST_ATTND_PROFILE=debug bash "$work/$1/scripts/lib/rust-build-store.sh" provide-in-worktree rust-attnd 2> "$work/attnd.log"; }
+attnd="$(in_worktree third)" || { cat "$work/attnd.log"; exit 1; }
+[[ "$("$attnd")" == 'low in its worktree' && "$attnd" == "$work/third/rust/target/debug/attnd" && "$(ls "$store/rust-attnd")" == "$stored" ]] || { echo 'a build of attnd for its worktree left the worktree or went into the store' >&2; exit 1; }
+attnd="$(in_worktree repo)" || { cat "$work/attnd.log"; exit 1; }
+[[ "$attnd" == "$store/rust-attnd/"* && ! -s "$work/attnd.log" ]] || { echo 'a worktree built an attnd that the store held' >&2; exit 1; }
 cat > "$work/third/rust/attnd/build.rs" <<'EOF'
 fn main() {
     println!("cargo::rerun-if-env-changed=ATTN_NOTEBOOK_SYNC_PROGRAM");

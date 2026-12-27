@@ -58,8 +58,9 @@ async function main() {
     console.log('  --record-baseline         Overwrite this machine\'s leak-floor baseline with this run\'s');
     console.log('                            first post-warmup retained RSS instead of comparing against it');
     console.log('');
-    console.log('Requires a dedicated non-prod instance: run `make install INSTANCE=perf` once, then');
-    console.log('drive this scenario with ATTN_HARNESS_INSTANCE=perf.');
+    console.log('Requires a dedicated non-prod instance: run');
+    console.log('`ATTN_RUST_ATTND_PROFILE=release make install INSTANCE=perf` once, then drive this');
+    console.log('scenario with ATTN_HARNESS_INSTANCE=perf.');
     return;
   }
 
@@ -71,7 +72,8 @@ async function main() {
       'scenario-perf-leak-soak needs a DEDICATED non-prod instance, distinct from the shared dev '
       + 'sibling -- it runs many cycles inside one long-lived app instance, so it must never be prod '
       + '(~/.attn) or the dev world (~/.attn-dev) that attn-on-attn iteration depends on. Set '
-      + 'ATTN_HARNESS_INSTANCE=perf and run `make install INSTANCE=perf` once if you haven\'t already.',
+      + 'ATTN_HARNESS_INSTANCE=perf and run `ATTN_RUST_ATTND_PROFILE=release make install INSTANCE=perf` '
+      + 'once if you haven\'t already.',
     );
   }
 

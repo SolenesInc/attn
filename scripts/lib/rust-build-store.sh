@@ -7,6 +7,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/machine-cargo.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/rust-build-turn.sh"
 
 readonly usage="usage: rust-build-store.sh provide <recipe> [--target TRIPLE]
+       rust-build-store.sh provide-in-worktree <recipe> [--target TRIPLE]
        rust-build-store.sh provide-variants <list-file>
        rust-build-store.sh key <recipe> [--target TRIPLE]
        rust-build-store.sh entry <recipe> [--target TRIPLE]
@@ -194,7 +195,7 @@ set_link_vars() {
 }
 
 build_notebook_sync() {
-  local program="$target_dir/notebook-sync/$triple/attn-notebook-sync"
+  local program="$1/$triple/attn-notebook-sync"
   bash "$repo/scripts/build-notebook-sync.sh" "$program" ${link_target:+--target "$triple"} >&2
   link_vars+=("ATTN_NOTEBOOK_SYNC_PROGRAM=$program")
 }
@@ -450,7 +451,7 @@ provide() {
     [[ ! -f "$provided" ]] || return 0
   fi
   set_link_vars
-  [[ "$recipe" != rust-attnd ]] || build_notebook_sync 7>&- 8>&- 9>&-
+  [[ "$recipe" != rust-attnd ]] || build_notebook_sync "$target_dir/notebook-sync" 7>&- 8>&- 9>&-
   build_the_tests_too
   messages="$(mktemp "$store/.cargo-messages.XXXXXX")"
   trap 'rm -f "$messages"' EXIT
@@ -466,6 +467,26 @@ provide() {
   place_by_rename "$built_dir/$binary" "$entry/$binary"
   evict_idle_entries
   [[ "$recipe" != rust-attnd ]] || evict_longest_unused_attnds
+}
+
+provide_in_worktree() {
+  local entry
+  if ci_caches_this_target_folder; then
+    provide
+    return
+  fi
+  entry="$(entry_for "$(recipe_key)")"
+  provided="$entry/$binary"
+  if [[ -f "$provided" ]]; then
+    touch "$entry"
+    return
+  fi
+  use_the_machines_cargo
+  unset MBX_INCREMENTAL MBX_SHARE_OUT_DIR MBX_SHARE_WORKSPACE_ROOT MBX_TARGET_VIEWS
+  set_link_vars
+  [[ "$recipe" != rust-attnd ]] || build_notebook_sync "$repo/$workspace/notebook-sync"
+  cargo_build /dev/null
+  provided="$(output_dir)/$binary"
 }
 
 provide_variants() {
@@ -524,18 +545,19 @@ case "$command" in
   build-env)
     load_recipe "$name"
     set_link_vars
-    [[ "$name" != rust-attnd ]] || build_notebook_sync
+    [[ "$name" != rust-attnd ]] || build_notebook_sync "$target_dir/notebook-sync"
     printf '%s\n' ${link_vars[@]+"${link_vars[@]}"} ${declared[@]+"${declared[@]}"}
     ;;
   provide-variants)
     [[ -z "$target" ]] || die "provide-variants builds for the host only"
     provide_variants "$name"
     ;;
-  provide | key | entry | ensure-toolchain)
+  provide | provide-in-worktree | key | entry | ensure-toolchain)
     [[ "$name" != attn-pty-host-variant ]] || die "variants come from a list: provide-variants <list-file>"
     load_recipe "$name"
     case "$command" in
       provide) provide; printf '%s\n' "$provided" ;;
+      provide-in-worktree) provide_in_worktree; printf '%s\n' "$provided" ;;
       key) recipe_key ;;
       entry) entry_for "$(recipe_key)"; echo ;;
       ensure-toolchain) ensure_toolchain ;;
