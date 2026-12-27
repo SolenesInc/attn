@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -16,7 +17,6 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
-	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -437,10 +437,7 @@ func TestAnUpgradeThatTurnsTheSupervisorOnAsksAModelOnlyAboutAgentsThatStopSince
 		}
 		stopsQuietlyAfterMail(recent, "Landed the till fix.")
 
-		w.stop()
-		leaveTheSupervisorUnchosenAsAnOlderBuildCould(t, w)
-		w.start()
-		w.settle()
+		upgradeFromABuildWhereTheSupervisorWasAnExperiment(t, w)
 		old.cli, recent.cli, app = w.Client(), w.Client(), w.TrustedApp()
 		w.advance(attentionStopWait)
 
@@ -471,25 +468,35 @@ func TestAnUpgradeThatTurnsTheSupervisorOnAsksNoModelAboutAnAgentAlreadyWaitingO
 			t.Fatalf("while off state explain prints %q, want supervisor_off verdict", got)
 		}
 
-		w.stop()
-		leaveTheSupervisorUnchosenAsAnOlderBuildCould(t, w)
-		w.start()
-		w.settle()
+		upgradeFromABuildWhereTheSupervisorWasAnExperiment(t, w)
 		if asked := judgedSoFar(judged); len(asked) != 0 {
 			t.Errorf("the first start with the supervisor on asked a model %d times about an agent that stopped 30 minutes before: %q", len(asked), asked)
 		}
 	})
 }
 
-func leaveTheSupervisorUnchosenAsAnOlderBuildCould(t *testing.T, w *world) {
+func upgradeFromABuildWhereTheSupervisorWasAnExperiment(t *testing.T, w *world) {
 	t.Helper()
-	db, err := store.OpenDB(filepath.Join(w.Dir, "home.db"))
+	w.stop()
+	db, err := sql.Open("sqlite3", filepath.Join(w.Dir, "home.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(`DELETE FROM settings WHERE key = ?`, setting.AttentionSupervisor.Key); err != nil {
+	var stored string
+	if err := db.QueryRow(`SELECT value FROM settings WHERE key = ?`, setting.AttentionSupervisor.Key).Scan(&stored); err != nil || stored != "false" {
+		t.Fatalf("before the upgrade the home stores %q for the supervisor (%v), want false", stored, err)
+	}
+	if _, err := db.Exec(`DELETE FROM schema_migrations WHERE version = 1798413296485295`); err != nil {
 		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	w.start()
+	w.settle()
+	if got := w.App().Initial.Settings[setting.AttentionSupervisor.Key]; got != "true" {
+		t.Fatalf("after the upgrade the supervisor is %v, want it on", got)
 	}
 }
 
