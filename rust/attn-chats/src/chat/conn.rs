@@ -547,6 +547,10 @@ impl Conn {
                 std::future::pending::<()>().await;
             }
         };
+        let rests = async {
+            pausepoint::at(points::CHAT_RESTS).await;
+            std::future::pending::<()>().await;
+        };
         tokio::select! {
             biased;
             err = ctx.done() => return Err(err.into()),
@@ -558,6 +562,7 @@ impl Conn {
                 drop(watch);
                 return self.watch(ctx).await;
             }
+            () = rests => {}
         }
         Ok(Some(watch))
     }
