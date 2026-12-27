@@ -837,14 +837,28 @@ fn settings_sounds_wait_for_their_switch_then_edit_controls_and_preview_channels
 
     world.gesture(|app| app.key(chord(Action::UiOpenSettings)));
     press_key(&mut world, "settings.nav.hygiene");
-    for governed in [
-        "settings.desktop-audio.volume.up",
-        "settings.desktop-audio.channel.approval.focused",
-        "settings.desktop-audio.test.approval",
+    for (governed, press) in [
+        (
+            Target::role("radio-button").name("Crisp"),
+            json!({"role": "radio-button", "name": "Crisp"}),
+        ),
+        (
+            Target::key("settings.desktop-audio.volume.up"),
+            json!({"key": "settings.desktop-audio.volume.up"}),
+        ),
+        (
+            Target::key("settings.desktop-audio.channel.approval.focused"),
+            json!({"key": "settings.desktop-audio.channel.approval.focused"}),
+        ),
+        (
+            Target::key("settings.desktop-audio.test.approval"),
+            json!({"key": "settings.desktop-audio.test.approval"}),
+        ),
     ] {
-        let _ = world.automate("press", json!({"target": {"key": governed}}));
-        assert_eq!(*current.lock().unwrap(), initial, "{governed} saved");
-        assert!(world.take_played_sounds().is_empty(), "{governed} played");
+        world.screen().get(governed);
+        let _ = world.automate("press", json!({"target": press}));
+        assert_eq!(*current.lock().unwrap(), initial, "{press} saved");
+        assert!(world.take_played_sounds().is_empty(), "{press} played");
     }
 
     press_key(&mut world, "settings.feature.desktop_audio_enabled");
