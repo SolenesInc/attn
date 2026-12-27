@@ -9,9 +9,10 @@ use attn_ui::blocks::{
 };
 use attn_ui::system::{IconSize, icon_button};
 use attn_ui::{glyph, icon};
-use rune::{El, TextEdit, Tx, col};
+use rune::{El, TextEdit, Tx};
 use serde_json::Value;
 
+use super::summary::{self, Summary};
 use super::talk::{self, Message, Talk, composer_key, give_back, talk_of};
 use super::{Item, Tile, Tiles};
 use crate::State;
@@ -26,6 +27,7 @@ pub(super) struct Point {
     entry: i64,
     conversation: String,
     pictures: Vec<String>,
+    summary: bool,
 }
 
 impl Point {
@@ -38,7 +40,12 @@ impl Point {
             pictures: (super::pictures::of(row.value()).into_iter())
                 .map(|picture| picture.id)
                 .collect(),
+            summary: summary::offered(row),
         })
+    }
+
+    pub(super) fn offers_summary(&self) -> bool {
+        self.summary
     }
 
     pub(super) fn entry(&self) -> i64 {
@@ -63,6 +70,19 @@ pub(super) struct Staged {
     untouched: Option<String>,
     /// The draft that was there, which comes back.
     before: TextEdit,
+    pub(super) summary: Option<Summary>,
+}
+
+impl Staged {
+    pub(super) fn point(&self) -> &Point {
+        &self.point
+    }
+}
+
+/// A point on its way to the daemon, with the summary that went with it.
+pub(super) struct Sent {
+    pub(super) point: Point,
+    pub(super) summary: Option<String>,
 }
 
 /// The turns from a point on, out of the chat until the point is sent or canceled.
@@ -102,7 +122,7 @@ pub(super) fn brings_back(row: &Row) -> Option<bool> {
 impl Talk {
     pub(super) fn fold(&self) -> Option<Fold> {
         let staged = self.staged.as_ref().map(|staged| (&staged.point, false));
-        let (point, sent) = staged.or(self.sent_back.as_ref().map(|point| (point, true)))?;
+        let (point, sent) = staged.or(self.sent_back.as_ref().map(|sent| (&sent.point, true)))?;
         Some(Fold {
             point: point.clone(),
             sent,
@@ -128,8 +148,9 @@ impl Talk {
     }
 
     /// Fills the composer with `message`, to replace the one at `point`.
-    pub(super) fn stage(&mut self, point: Point, message: Message) {
+    pub(super) fn stage(&mut self, point: Point, mut message: Message) {
         let before = self.draft.clone();
+        let summary = message.summary.take().map(Summary::written);
         self.draft.clear();
         self.compose([message]);
         self.forget_typing();
@@ -138,6 +159,7 @@ impl Talk {
             point,
             untouched: None,
             before,
+            summary,
         });
     }
 
@@ -180,7 +202,7 @@ impl Talk {
     }
 
     pub(super) fn follow_point(&mut self, chat: &Chat) {
-        self.sent_back.take_if(|point| !point.stands(chat));
+        self.sent_back.take_if(|sent| !sent.point.stands(chat));
         if (self.staged_point()).is_some_and(|point| !point.stands(chat)) {
             self.lose_point();
         }
@@ -291,6 +313,10 @@ impl Tile {
             if !swapped && self.decks.contains_key(id) {
                 continue;
             }
+            if made == Some(id) && swapped {
+                self.open
+                    .insert(summary::open_key(&format!("chat.{session}.{id}")));
+            }
             if let Some(out) = self.decks.remove(id) {
                 self.flights.extend(came.iter().cloned().zip(out));
                 self.open.remove(&format!("chat.{session}.{id}"));
@@ -388,14 +414,17 @@ pub(super) fn choose_last(state: &mut State, at: (&str, &str), tx: &mut Tx) -> b
     last.is_some_and(|row| choose(state, at, &row, tx))
 }
 
-/// Moves the chosen point `by` messages while its message is as the chat has it. Answers whether
-/// the key was for that.
+/// Moves the chosen point `by` messages while its message is as the chat has it and no summary is
+/// kept. Answers whether the key was for that.
 pub(super) fn step(state: &mut State, at: (&str, &str), by: isize, tx: &mut Tx) -> bool {
     let chats = &state.window.desk.chats;
     let (Some(talk), Some(tile)) = (chats.talks.get(at.1), chats.tiles.get(at.1)) else {
         return false;
     };
-    let Some(point) = talk.staged_point().filter(|_| talk.untouched()) else {
+    let kept = (talk.staged.as_ref())
+        .and_then(|staged| staged.summary.as_ref())
+        .is_some_and(Summary::is_kept);
+    let Some(point) = talk.staged_point().filter(|_| !kept && talk.untouched()) else {
         return false;
     };
     let points = &tile.points;
@@ -471,13 +500,18 @@ pub(super) fn control(
     El::from(button).group_opacity(0.0, 1.0)
 }
 
-pub(super) fn deck((pane, session): (&str, &str), folded: &Folded, t: &Tokens) -> El {
+pub(super) fn deck(
+    state: &State,
+    (pane, session): (&str, &str),
+    folded: &Folded,
+    t: &Tokens,
+) -> El {
     let cards = (folded.cards.iter().cloned())
         .map(|(flight, said)| DeckCard { flight, said })
         .collect();
     let deck = chat_turn_deck(&format!("tile.{pane}.chat.deck"), cards, folded.turns, t);
     if folded.sent {
-        return chat_deck_row(deck.label("Going back"), None);
+        return chat_deck_row(deck.label("Going back"), Vec::new(), None);
     }
     let unfold = {
         let at = (pane.to_owned(), session.to_owned());
@@ -498,17 +532,24 @@ pub(super) fn deck((pane, session): (&str, &str), folded: &Folded, t: &Tokens) -
         .role("button")
         .label("Unfold and cancel")
         .help("Unfold (Esc)")
+        .help_above()
         .focusable(true)
         .on_press(unfold);
-    chat_deck_row(deck, Some(close.into()))
+    let controls = summary::button(state, (pane, session), t)
+        .into_iter()
+        .chain([close.into()])
+        .collect();
+    chat_deck_row(deck, controls, summary::staged(state, (pane, session), t))
 }
 
-/// The line of a go-back: its deck, and the control that brings the turns back.
+/// The line of a go-back: its deck, the control that brings the turns back, and `summary`, what the
+/// agent got of them as drawn while it is open.
 pub(super) fn line(
     (pane, session, key): (&str, &str, &str),
     row: &Row,
     flights: &[String],
     (open, unread): (bool, bool),
+    summary: Option<El>,
     t: &Tokens,
 ) -> El {
     let value = row.value();
@@ -549,12 +590,11 @@ pub(super) fn line(
         .build(t)
         .into()
     });
-    let line = chat_went_back(deck, swap, t);
-    match open && unread {
-        true => col()
-            .w_full()
-            .child(line)
-            .child(chat_notice("Couldn't read what was set aside", t.warning)),
-        false => line,
-    }
+    let told =
+        summary::sent(row).map(|_| summary::toggle((pane, session, key), id, summary.is_some(), t));
+    let line = chat_went_back(deck, told.into_iter().chain(swap).collect(), t);
+    let unread =
+        (open && unread).then(|| chat_notice("Couldn't read what was set aside", t.warning));
+    let summary = summary.map(|said| summary::under_the_line(pane, id, said, t));
+    chat_deck_row(line, Vec::new(), summary).children(unread)
 }

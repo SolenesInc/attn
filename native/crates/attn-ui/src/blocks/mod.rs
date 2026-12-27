@@ -183,8 +183,8 @@ pub use toolbar::Toolbar;
 pub use trail::Trail;
 pub use tray::Tray;
 pub use turn_deck::{
-    DECK_CARDS, DeckCard, TURN_ROOM, chat_deck_row, chat_mini_deck, chat_set_aside, chat_turn_deck,
-    chat_went_back,
+    DECK_CARDS, DeckCard, SummaryTitle, TURN_ROOM, chat_deck_row, chat_mini_deck, chat_no_summary,
+    chat_set_aside, chat_summary_field, chat_turn_deck, chat_turn_summary, chat_went_back,
 };
 pub use window::{Foot, WindowBar, at_foot, pointing_ring};
 

@@ -29,6 +29,7 @@ mod pictures;
 mod rows;
 pub(crate) mod rules;
 mod state_line;
+mod summary;
 mod talk;
 
 pub(crate) use cards::{

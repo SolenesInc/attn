@@ -14,7 +14,7 @@ const COMPOSER: &str = "tile.c.chat.composer";
 const DECK: &str = "tile.c.chat.deck";
 
 fn said(id: &str, entry: i64, text: &str) -> Value {
-    json!({"_tag": "user", "id": id, "entry": entry, "text": text, "back": {"brings_back": true}})
+    json!({"_tag": "user", "id": id, "entry": entry, "text": text, "back": {"brings_back": true, "note": false}})
 }
 
 fn answer(id: &str, entry: i64, text: &str) -> Value {
@@ -177,10 +177,11 @@ fn a_refused_go_back_keeps_the_words_the_pictures_and_the_draft_that_was_there()
 fn a_go_back_that_fails_after_it_was_taken_keeps_the_words_and_says_why() {
     let daemon = Daemon::scripted();
     daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
-    let mut world = opened(daemon);
+    let mut world = summarizes(daemon, vec![Answer::Reply(wrote(TRIED))]);
     let all = shown(&world);
     types(&mut world, "Half a thought");
     go_back_to(&mut world, "u3");
+    click(&mut world, ASK);
     types(&mut world, " and a benchmark");
     press(&mut world, Key::Enter);
     let sent = world.daemon.sent_of("chat_send").remove(0);
@@ -193,10 +194,11 @@ fn a_go_back_that_fails_after_it_was_taken_keeps_the_words_and_says_why() {
         "withdrawn": [{"author": {"id": "ada", "name": "ada"}, "text": sent["text"],
                        "pictures": three_turns()[2]["pictures"]}],
     }));
-    holds(&mut world, 2, "c1", rows);
+    holds(&mut world, 3, "c1", rows);
     assert!(says_anywhere(&world, why));
     assert_eq!(composed(&world), "Add a test for Picture 1 and a benchmark");
     assert_eq!(attached(&world), ["p1"]);
+    assert_eq!(summary_said(&world).as_deref(), Some(TRIED));
 
     press(&mut world, Key::Escape);
     assert_eq!(composed(&world), "Half a thought");
@@ -240,6 +242,184 @@ fn words_that_waited_when_the_chat_went_back_come_back_to_the_composer_once() {
     assert_eq!(composed(&world), "And update the docs");
     holds(&mut world, 3, "c2", rows);
     assert_eq!(composed(&world), "And update the docs");
+}
+
+const SUMMARY: &str = "tile.c.chat.summary";
+const ASK: &str = "tile.c.chat.summary.ask";
+const WORDS: &str = "tile.c.chat.summary.words";
+const TRIED: &str = "The test ran in 40 ms.";
+
+/// A chat whose agent can summarize, with these answers to each request for a summary in turn.
+fn summarizes(daemon: Daemon, answers: Vec<Answer>) -> World {
+    daemon.answer_in_turn("chat_note", answers);
+    let mut world = opened(daemon);
+    let mut rows = three_turns();
+    for row in rows.iter_mut().filter(|row| row["_tag"] == "user") {
+        row["back"]["note"] = json!(true);
+    }
+    holds(&mut world, 2, "c1", rows);
+    world
+}
+
+fn wrote(note: &str) -> Value {
+    json!({"event": "chat_result", "success": true, "note": note})
+}
+
+fn could_not_write(why: &str) -> Value {
+    json!({"event": "chat_result", "success": false, "error": why})
+}
+
+fn summary_said(world: &World) -> Option<String> {
+    (world.screen().find(Target::key(WORDS))).map(|node| node.value.clone().unwrap_or_default())
+}
+
+#[test]
+fn a_summary_that_is_asked_for_can_be_edited_and_goes_with_the_message_that_goes_back() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let mut world = summarizes(daemon, vec![Answer::Hold]);
+    go_back_to(&mut world, "u3");
+    assert!(world.daemon.sent_of("chat_note").is_empty());
+
+    click(&mut world, ASK);
+    let asked = world.daemon.sent_of("chat_note").remove(0);
+    assert_eq!(
+        (&asked["session_id"], &asked["back_to"]),
+        (&json!(SESSION), &json!(3))
+    );
+    assert!(has(&world, SUMMARY) && !has(&world, ASK));
+    types(&mut world, " and a benchmark");
+    press(&mut world, Key::Enter);
+    assert!(
+        world.daemon.sent_of("chat_send").is_empty(),
+        "nothing is sent before the summary is there"
+    );
+
+    world.daemon.reply_to(&asked, wrote(TRIED));
+    world.settle();
+    assert_eq!(summary_said(&world).as_deref(), Some(TRIED));
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+    click(&mut world, WORDS);
+    press(&mut world, Key::End);
+    types(&mut world, " It passed.");
+    click(&mut world, "tile.c.chat.send");
+    let sent = world.daemon.sent_of("chat_send").remove(0);
+    assert_eq!(sent["note"], "The test ran in 40 ms. It passed.");
+    assert_eq!(sent["back_to"], 3);
+
+    let mut rows = after_going_back(true);
+    rows[2]["note"] = sent["note"].clone();
+    holds(&mut world, 3, "c2", rows);
+    assert!(says(&world, "It passed."));
+    draft_saves(&mut world);
+    assert!(world.comes_to_rest());
+    click(&mut world, "tile.c.chat.summary.g7");
+    assert!(!says(&world, "It passed."));
+}
+
+/// Records `change` and holds that the number of the small deck paints above its cards in each frame
+/// that shows them.
+fn number_stays_above_its_cards(
+    world: &mut World,
+    what: &str,
+    change: impl FnOnce(&Daemon, &mut Driver),
+) {
+    let rec = world.record(60.0, 0.6, change);
+    let of_deck = |part: &str| {
+        let part = format!("/tile.c.chat.aside.g7{part}");
+        rec.tracks.iter().filter(move |t| t.path.contains(&part))
+    };
+    let mut seen = 0;
+    for number in of_deck("/").filter(|track| track.text.as_deref() == Some("2")) {
+        for (frame, at) in &number.frames {
+            for card in of_deck("/tile.c.chat.aside.g7.").filter_map(|card| card.at(*frame)) {
+                seen += 1;
+                assert!(
+                    at.draw_order > card.draw_order,
+                    "{what}: a card covers the number in frame {frame}"
+                );
+            }
+        }
+    }
+    assert!(seen > 0, "{what}: the deck shows its number and its cards");
+}
+
+#[test]
+fn the_number_of_the_small_deck_stays_above_its_cards_on_sending_and_as_the_summary_opens() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let mut world = opened(daemon);
+    go_back_to(&mut world, "u3");
+    press(&mut world, Key::Enter);
+    let mut rows = after_going_back(true);
+    rows[2]["note"] = json!(TRIED);
+    let went_back = json!([{"_tag": "timeline", "timeline": {
+        "conversation": "c2", "rows": rows, "state": idle(),
+    }}]);
+    number_stays_above_its_cards(&mut world, "sending", |daemon, _| {
+        daemon.deliver(COURIER, 2, true, &went_back);
+    });
+    for what in ["closing the summary", "opening the summary"] {
+        number_stays_above_its_cards(&mut world, what, |_, app| {
+            app.click(Target::key("tile.c.chat.summary.g7"));
+        });
+    }
+}
+
+#[test]
+fn a_summary_that_fails_is_removed_or_is_not_offered_leaves_going_back_as_it_was() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let answers = vec![
+        Answer::Reply(could_not_write("Claude Code did not answer")),
+        Answer::Hold,
+    ];
+    let mut world = summarizes(daemon, answers);
+    go_back_to(&mut world, "u3");
+    click(&mut world, ASK);
+    assert!(says_anywhere(&world, "Claude Code did not answer"));
+    types(&mut world, "[");
+    assert_eq!(shown(&world), ["fold"]);
+    types(&mut world, "]");
+    assert_eq!(shown(&world), ["u1", "a2", "fold"]);
+
+    click(&mut world, ASK);
+    let asked = world.daemon.sent_of("chat_note").remove(1);
+    click(&mut world, "tile.c.chat.summary.remove");
+    world.daemon.reply_to(&asked, wrote(TRIED));
+    world.settle();
+    assert!(
+        summary_said(&world).is_none(),
+        "a removed summary stays away"
+    );
+
+    press(&mut world, Key::Enter);
+    let sent = world.daemon.sent_of("chat_send").remove(0);
+    assert_eq!(sent["back_to"], 3);
+    assert!(sent.get("note").is_none());
+
+    let mut world = opened(Daemon::scripted());
+    go_back_to(&mut world, "u3");
+    assert!(has(&world, DECK) && !has(&world, ASK));
+}
+
+#[test]
+fn a_refused_go_back_keeps_its_summary_and_escape_in_the_summary_cancels() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(refused("Not now"))]);
+    let mut world = summarizes(daemon, vec![Answer::Reply(wrote(TRIED))]);
+    types(&mut world, "Half a thought");
+    go_back_to(&mut world, "u3");
+    click(&mut world, ASK);
+    press(&mut world, Key::Enter);
+    assert!(says_anywhere(&world, "Not now"));
+    assert_eq!(summary_said(&world).as_deref(), Some(TRIED));
+
+    click(&mut world, WORDS);
+    press(&mut world, Key::Escape);
+    assert!(!has(&world, DECK) && !has(&world, SUMMARY));
+    assert_eq!(composed(&world), "Half a thought");
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
 }
 
 #[test]

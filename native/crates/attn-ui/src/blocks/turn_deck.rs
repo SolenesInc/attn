@@ -1,9 +1,11 @@
 use rune::{Color, El, Spring, col, row};
 
-use super::chat::{CHAT_MEASURE, RowGap, spaced_row};
+use super::chat::{CHAT_MEASURE, RowGap, chat_notice, spaced_row};
 use crate::Tokens;
 use crate::colors::mix_srgb;
-use crate::system::{IconSize, Radius, Space, Type, count_badge, door, focus, glyph, words};
+use crate::system::{
+    IconSize, Radius, Space, Type, count_badge, door, focus, glyph, shimmer_words, words,
+};
 
 const DECK_WIDTH: f32 = 430.0;
 const DECK_CARD: f32 = 50.0;
@@ -80,11 +82,76 @@ pub fn chat_turn_deck(key: &str, cards: Vec<DeckCard>, turns: usize, t: &Tokens)
     focus::ring(door::corner(deck, Radius::Panel), t)
 }
 
-/// The staged deck above the control that puts its turns back.
-pub fn chat_deck_row(deck: El, cancel: Option<El>) -> El {
+/// The staged deck above its controls, and under them the summary of its turns.
+pub fn chat_deck_row(deck: El, controls: Vec<El>, summary: Option<El>) -> El {
+    let controls = (!controls.is_empty())
+        .then(|| door::gap(row().items_center(), Space::S8).children(controls));
     door::gap(col().w_full().items_center(), Space::S8)
         .child(deck)
-        .children(cancel)
+        .children(controls)
+        .children(summary)
+}
+
+/// What a summary's card says of it: words that rest, or words with light running through them
+/// while the summary is written.
+pub enum SummaryTitle {
+    Rests(String),
+    Runs(String),
+}
+
+/// The summary of the turns that leave, as wide as their deck: its title beside the control that
+/// removes it, over its words. Its edge lights while the person `writes` in it.
+pub fn chat_turn_summary(
+    key: &str,
+    title: SummaryTitle,
+    remove: Option<El>,
+    said: Option<El>,
+    writes: bool,
+    t: &Tokens,
+) -> El {
+    let title = match title {
+        SummaryTitle::Rests(title) => words(title, Type::Name, t.focus)
+            .single_line()
+            .truncate()
+            .min_w(0.0),
+        SummaryTitle::Runs(title) => shimmer_words(
+            format!("{key}.title"),
+            title,
+            Type::Name,
+            t.focus,
+            t.bg_elevated,
+        ),
+    };
+    let head = door::gap(row().w_full().items_center(), Space::S8)
+        .child(title.grow(1.0))
+        .children(remove);
+    let card = door::gap(door::inset(col(), Space::S12, Space::S8), Space::S4)
+        .key(key.to_owned())
+        .w_full()
+        .max_w(DECK_WIDTH)
+        .self_center()
+        .fill(t.bg_elevated)
+        .border(1.0, if writes { t.focus } else { edge(t) })
+        .child(head)
+        .children(said);
+    door::corner(card, Radius::Panel)
+}
+
+/// Why there is no summary of the turns that leave, as wide as their deck.
+pub fn chat_no_summary(why: String, t: &Tokens) -> El {
+    col()
+        .w_full()
+        .max_w(DECK_WIDTH)
+        .self_center()
+        .child(chat_notice(why, t.warning))
+}
+
+/// The words of a summary, which the person edits in its card.
+pub fn chat_summary_field(edit: &rune::TextEdit, t: &Tokens) -> El {
+    crate::system::text_input(edit, Type::Body)
+        .w_full()
+        .color(t.text_primary)
+        .caret(t.text_primary, crate::kit(t).selection())
 }
 
 /// The small deck of the turns a go-back set aside, or the mark that closes it while they show.
@@ -114,7 +181,7 @@ pub fn chat_mini_deck(key: &str, flights: Vec<String>, turns: usize, open: bool,
                         .fill(t.bg_elevated)
                         .border(1.0, edge(t))
                         .group_scale(FANNED);
-                    folds(door::corner(face, Radius::Tag), flight)
+                    folds(door::corner(face, Radius::Tag), flight).matched_in_place()
                 }),
             )
             .child(count(turns, t).pin(None, None, Some(MINI_COUNT_INSET), Some(MINI_COUNT_INSET))),
@@ -122,9 +189,9 @@ pub fn chat_mini_deck(key: &str, flights: Vec<String>, turns: usize, open: bool,
     focus::ring(door::corner(deck, Radius::Control), t)
 }
 
-/// The line that stays in the chat where it went back: the deck of the turns set aside and, when
-/// they can come back, the control that swaps them in.
-pub fn chat_went_back(deck: El, swap: Option<El>, t: &Tokens) -> El {
+/// The line that stays in the chat where it went back: the deck of the turns set aside and its
+/// controls, such as the one that swaps them in when they can come back.
+pub fn chat_went_back(deck: El, controls: Vec<El>, t: &Tokens) -> El {
     let rule = || {
         rune::el()
             .h(1.0)
@@ -135,7 +202,7 @@ pub fn chat_went_back(deck: El, swap: Option<El>, t: &Tokens) -> El {
     door::gap(row().w_full().items_center(), Space::S8)
         .child(rule())
         .child(deck)
-        .children(swap)
+        .children(controls)
         .child(rule())
 }
 
