@@ -457,7 +457,7 @@ fn replaced(value: Value, old: &str, new: &str) -> Value {
 }
 
 /// Go's Same: "nowT.Z" for each moment from 2026 on, with the marks of its format, "now" for one in a file's name with
-/// its number, and "id" for each random id.
+/// its number, "id" for each random id, and "newest" for the schema of this build, which each migration moves.
 pub fn same(value: Value) -> Value {
     match value {
         Value::String(text) => Value::String(same_text(&text)),
@@ -497,6 +497,8 @@ fn same_text(text: &str) -> String {
         let zone = if moment[0].ends_with('Z') { "Z" } else { "" };
         format!("now{}{fraction}{zone}", &moment[0][10..11])
     };
+    static BUILD_SCHEMA: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"this machine's build at \d+").unwrap());
     let text = MOMENT.replace_all(text, shape);
     let text = STAMP.replace_all(&text, "now");
     let named = |id: &regex::Captures| match &id[0] {
@@ -504,7 +506,10 @@ fn same_text(text: &str) -> String {
         _ => "id".to_string(),
     };
     let text = ID.replace_all(&text, named);
-    RULE_ID.replace_all(&text, "rule-id").into_owned()
+    let text = RULE_ID.replace_all(&text, "rule-id");
+    BUILD_SCHEMA
+        .replace_all(&text, "this machine's build at newest")
+        .into_owned()
 }
 
 pub fn read_rows(dir: &Path) -> Rows {
