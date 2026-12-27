@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: The gate never stores the attnd it builds with the tests, so it is built twice",
+  "at": "2026-12-27T05:13:32.567Z",
+  "detail": "- Commit: 216b29209b3af727c75e890588839470813c6209\n- Location: scripts/lib/rust-build-store.sh:374,455\n- Severity: P1\n- Title: build_the_tests_too changes cargo_args after the recipe key, so attnd is not stored\n- Trigger: a land gate on a machine with at least 24 GB free that runs Go tests and cargo tests covering attnd or the workspace. provide() computes the key, build_the_tests_too appends to cargo_args, and the later recipe_key check always differs.\n- Effect: \"inputs changed during the build, so this binary is not stored\"; test-go.sh then misses the store and builds attnd again, on every such landing.\n- Fix: pass the test-build arguments to cargo_build in a separate array, and assert in rust-build-store_test.sh that the provided path is inside the store.\n- Confirmed: reviewer and a fresh subagent by reading; nothing run. Still on origin/main 3ceae706dc.\n"
+}
