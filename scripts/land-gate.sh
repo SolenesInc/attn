@@ -253,9 +253,9 @@ run_checks() {
     fi
     go_checks=(check-go "GO_PACKAGES=$packages")
   fi
-  touches '^internal/protocol/(schema/|constants\.go|binaryframe\.go)|^internal/(setting|garden|prompts|ask|automation|config|crew|inbox|harness|livedoc|sessioncost|statemarker)/|^cmd/(settingsgen|cligen|surfacegen)/|^internal/catalog/|^internal/surface/|^cli/|^scripts/generate-rust-protocol\.mjs|^mobile/core/src/goValues\.generated\.ts$|^app/scripts/real-app-harness/goValues\.generated\.mjs$|^go\.mod$' && timed_make check-types
+  touches '^internal/protocol/(schema/|constants\.go|binaryframe\.go)|^internal/(setting|garden|prompts|ask|automation|config|crew|inbox|harness|livedoc|sessioncost|statemarker)/|^cmd/(cligen|surfacegen)/|^internal/catalog/|^internal/surface/|^cli/|^scripts/generate-rust-protocol\.mjs|^mobile/core/src/goValues\.generated\.ts$|^app/scripts/real-app-harness/goValues\.generated\.mjs$|^go\.mod$' && timed_make check-types
   touches '^internal/protocol/(schema/home_gateway\.tsp|homegateway/)' && timed_make check-home-gateway-compat "HOME_GATEWAY_COMPAT_BASE=$base"
-  touches '^internal/store/|^internal/db/|^cmd/db-migrations/' && { timed_make check-migrations "MIGRATION_BASE=$base"; timed_make check-schema; }
+  touches '^internal/store/|^cmd/db-migrations/' && { timed_make check-migrations "MIGRATION_BASE=$base"; timed_make check-schema; }
   touches '^internal/prompts/|^cmd/promptgen/|^internal/catalog/content/|^internal/modules/(guide|luau|programs)\.md$|^internal/modules/attn\.d\.luau$|^internal/surface/(guide\.md|catalog/)' && timed_make check-prompts
   touches '^(pty-host|native|cli|mobile|rust|scripts/harnesslint)/' && timed_make lint-harness
   touches '^cli/' && timed_make check-cli

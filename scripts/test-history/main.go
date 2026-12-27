@@ -33,8 +33,6 @@ const usage = `usage: go tool test-history <command>
       receipts it uploaded and how many wait to upload, and each warning the
       service sends, such as storage past its daily tripwire. Exits 1 when the
       upload fails or a receipt is refused.
-  spool
-      Print the spool directory.
 
   land --units-out <file> --group <group>... [--main <ref>]
       Run sync, then choose the landing tests for HEAD's change against <ref>
@@ -62,17 +60,12 @@ const usage = `usage: go tool test-history <command>
       passes all sit out the same 15s or more. Reads every receipt under
       --receipts; scripts/ci-flake-report.sh fills it with CI's artifacts.
       --source describes where the receipts came from in the header.
-  replay --from <rev> --receipts <dir> [--main <ref>] [--machine <class>]
-      For each main commit after <rev>, print as a JSON line what the baseline
-      and the landing rule would have selected from the receipts under <dir>
-      that existed when it was committed, and which failures observed on that
-      commit each included.
 
 land, select and explain ask the history service, which holds every
 machine's receipts and follows GitHub's main: a test failed on main when a
 clean receipt of a main commit, started within 14 days before main's head,
-records it failing. report and replay apply the same rule to the receipts
-under --receipts and the head of --main.
+records it failing. report applies the same rule to the receipts under
+--receipts and the head of --main.
 
 The service is $ATTN_TEST_HISTORY_URL, or the default history service; its
 token is in ${XDG_CONFIG_HOME:-~/.config}/attn-test-history/token.
@@ -101,17 +94,8 @@ func main() {
 		os.Exit(explainCommand(os.Args[2:]))
 	case "report":
 		os.Exit(reportCommand(os.Args[2:]))
-	case "replay":
-		os.Exit(replayCommand(os.Args[2:]))
 	case "sync":
 		os.Exit(syncHistory(os.Args[2:]))
-	case "spool":
-		dir, err := spoolDir()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "test-history:", err)
-			os.Exit(1)
-		}
-		fmt.Println(dir)
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)

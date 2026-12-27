@@ -44,7 +44,6 @@ cli:
   - 'pty-host/**'
   - 'sdk/**'
   - 'test/**'
-  - 'tools/**'
   - 'docs/**'
   - 'lint/**'
   - '.oxlintrc.json'
@@ -101,7 +100,6 @@ mobile:
   - 'pty-host/**'
   - 'sdk/**'
   - 'test/**'
-  - 'tools/**'
   - 'docs/**'
   - '.oxlintrc.json'
 script_tests:
@@ -115,7 +113,6 @@ script_tests:
   - '!internal/protocol/homegateway/schema.json'
   - 'sdk/**'
   - 'test/**'
-  - 'tools/**'
   - 'lint/**'
   - '.oxlintrc.json'
 native:
@@ -136,7 +133,6 @@ native:
   - 'mobile/**'
   - 'sdk/**'
   - 'test/**'
-  - 'tools/**'
   - 'lint/**'
   - '.oxlintrc.json'
 app_acceptance:
@@ -155,7 +151,6 @@ release_preflight:
   - 'docs/**'
   - 'examples/**'
   - 'testhistory/**'
-  - 'tools/**'
   - 'cmd/**'
   - 'internal/**'
   - 'cli/**'
@@ -197,7 +192,6 @@ native_macos:
   - '!scripts/lib/libghostty-vt.sh'
   - 'sdk/**'
   - 'test/**'
-  - 'tools/**'
   - 'native/**'
   - '!native/Cargo.toml'
   - '!native/Cargo.lock'
@@ -245,7 +239,6 @@ pty_upgrade_macos:
   - '!scripts/test-pty-upgrade.sh'
   - 'sdk/**'
   - 'test/**'
-  - 'tools/**'
   - 'lint/**'
   - '.oxlintrc.json'
 native_release:

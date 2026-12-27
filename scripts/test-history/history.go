@@ -124,16 +124,6 @@ func readReceipt(path string) (receiptRead, error) {
 	return read, nil
 }
 
-func (h history) availableAt(at time.Time) []testhistory.Receipt {
-	var available []testhistory.Receipt
-	for _, receipt := range h.receipts {
-		if finished := receipt.Command.FinishedAt; finished != nil && !finished.After(at) && !receipt.Command.StartedAt.Before(at.Add(-testhistory.Window)) {
-			available = append(available, receipt)
-		}
-	}
-	return available
-}
-
 func mainline(ref string) (testhistory.Mainline, error) {
 	out, err := git("rev-list", "--first-parent", "--reverse", ref)
 	if err != nil {
