@@ -1,0 +1,31 @@
+//! A world in which a test runs the real daemon and reaches it only from outside: the app's WebSocket, the CLI's socket,
+//! the stepped clock, the stand-in agents and the fake PTY host.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::print_stderr,
+    reason = "a test's end of the sockets blocks threads of its own"
+)]
+
+use attn_features as _;
+
+mod agents;
+mod app;
+mod client;
+mod clock;
+mod daemon;
+mod door;
+mod faults;
+mod pauses;
+mod steps;
+mod terminals;
+mod watched;
+mod world;
+
+pub use agents::{CLAUDE, Run, Transcript};
+pub use app::App;
+pub use client::Client;
+pub use faults::Fault;
+pub use pauses::{Held, Pause};
+pub use steps::{await_successor, queried_session, register_sessions, snooze_until};
+pub use world::World;

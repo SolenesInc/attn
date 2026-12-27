@@ -33,7 +33,7 @@ attn runs all day, every day: memory that creeps or CPU burned while idle is a d
 ## Commands and verification
 
 - **Targeted Go tests:** `./scripts/test-go.sh --packages -run TestName ./pkg` (sets `CGO_CFLAGS`, provisions `libghostty-vt` and Rust binaries from the build store). Never filter `go test` output with `grep` or `tail`.
-- **Targeted Rust tests:** `cd rust && cargo test --locked -p <crate> <test name>`, and the same in `native/` (`-p attn-app --test wire <test name>`).
+- **Targeted Rust tests:** `cd rust && cargo test --locked -p <crate> <test name>`, and the same in `native/` (`-p attn-app --test wire <test name>`). For `attn-testworld`, `scripts/testworld.sh <test name>`, which builds the programs its tests start.
 - **Targeted checks:** `make lint-go`, `make check-types`, `make check-native`, `make check-mobile`, each for what you changed.
 - **Never start a full list, nor let a subagent or reviewer start one:** no tests of a whole package, crate or workspace, no wide `-run` pattern, no run of every app scenario, no CI run on a branch, no `scripts/land-gate.sh` beside `land`. Run the named tests that prove your change. `land` runs its gate once, and when it fails, run only the test that failed. The user ordered this on 27 December 2026: full lists had taken 226 hours of two machines in a week, every other landing waited for them, and `main`, the night run and a release run them all anyway. `make test` and the other full lists refuse to start in an agent's session. To measure a step's speed, run that step, not the gate.
 - Verify your change on every surface it touches and show the output. When changing rendering, confirm nothing repaints continuously.

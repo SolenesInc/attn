@@ -1,0 +1,60 @@
+use std::io::BufReader;
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+
+use attn_protocol::{
+    InjectTestSessionMessage, QueryMessage, Response, Session, SetSessionResumeIDMessage,
+    StateMessage,
+};
+use serde::Serialize;
+use serde_json::Deserializer;
+
+use crate::agents::Transcript;
+use crate::door::send_line;
+
+/// The CLI's end of the daemon's socket. Each request has a connection of its own: the daemon reads one JSON value from it
+/// and may answer and close before it has read a newline sent apart from the value.
+pub struct Client {
+    pub(crate) socket: PathBuf,
+}
+
+impl Client {
+    fn send(&self, message: &impl Serialize) -> Response {
+        let conn = UnixStream::connect(&self.socket).unwrap();
+        let request = serde_json::to_string(message).unwrap();
+        send_line(&conn, &request).unwrap();
+        let mut answers = Deserializer::from_reader(BufReader::new(conn)).into_iter::<Response>();
+        let answer = answers.next().expect("an answer").unwrap();
+        assert!(answer.ok, "{request} was refused: {:?}", answer.error);
+        answer
+    }
+
+    pub fn update_state(&self, terminal: &str, state: &str) {
+        self.send(&StateMessage {
+            id: terminal.into(),
+            state: state.into(),
+            ..StateMessage::new()
+        });
+    }
+
+    pub fn observe_agent_conversation(&self, terminal: &str, transcript: &Transcript) {
+        self.send(&SetSessionResumeIDMessage {
+            id: terminal.into(),
+            resume_session_id: transcript.conversation.clone(),
+            transcript_path: Some(transcript.path.clone()),
+            ..SetSessionResumeIDMessage::new()
+        });
+    }
+
+    pub fn query(&self) -> Vec<Session> {
+        self.send(&QueryMessage::new()).sessions.unwrap_or_default()
+    }
+
+    /// Registers a session that has no agent, with the command `inject_test_session`.
+    pub fn inject_session(&self, session: Session) {
+        self.send(&InjectTestSessionMessage {
+            session,
+            ..InjectTestSessionMessage::new()
+        });
+    }
+}

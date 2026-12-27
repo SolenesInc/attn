@@ -336,9 +336,13 @@ func TestACratesTestThatFailedOnMainRunsOnlyWithItsCrate(t *testing.T) {
 	repo.write("native/crates/good/Cargo.toml", "[package]\nname = \"good\"\nversion = \"0.0.0\"\nedition = \"2024\"\n")
 	repo.write("native/crates/good/src/lib.rs", fmt.Sprintf(cargoTestSource, "false"))
 	repo.write("native/crates/good/tests/wire.rs", "#[test]\nfn passes() {}\n")
-	repo.write("rust/Cargo.toml", "[workspace]\nresolver = \"3\"\nmembers = [\"attnd\"]\n")
+	repo.write("rust/Cargo.toml", "[workspace]\nresolver = \"3\"\nmembers = [\"attnd\", \"attn-testworld\"]\n")
 	repo.write("rust/attnd/Cargo.toml", "[package]\nname = \"attnd\"\nversion = \"0.0.0\"\nedition = \"2024\"\n")
 	repo.write("rust/attnd/src/lib.rs", fmt.Sprintf(cargoTestSource, "false"))
+	repo.write("rust/attn-testworld/Cargo.toml", "[package]\nname = \"attn-testworld\"\nversion = \"0.0.0\"\nedition = \"2024\"\n")
+	repo.write("rust/attn-testworld/src/lib.rs", "")
+	repo.write("rust/attn-testworld/tests/wire/main.rs", "mod snooze;\n")
+	repo.write("rust/attn-testworld/tests/wire/snooze.rs", "#[test]\nfn wakes() {\n    assert!(false);\n}\n")
 	repo.commit("a failing native test and a failing daemon test", start)
 	captureCargo := func() string {
 		repo.followMain()
@@ -355,6 +359,7 @@ func TestACratesTestThatFailedOnMainRunsOnlyWithItsCrate(t *testing.T) {
 	}
 	repo.write("native/crates/good/src/lib.rs", fmt.Sprintf(cargoTestSource, "true"))
 	repo.write("rust/attnd/src/lib.rs", fmt.Sprintf(cargoTestSource, "true"))
+	repo.write("rust/attn-testworld/tests/wire/snooze.rs", "#[test]\nfn wakes() {\n    assert!(true);\n}\n")
 	repo.commit("fix them", start.Add(time.Minute))
 	captureCargo()
 
@@ -373,11 +378,15 @@ func TestACratesTestThatFailedOnMainRunsOnlyWithItsCrate(t *testing.T) {
 	if linked := choiceOf(t, selection, "cargo rust/attnd-linked"); !linked.Baseline || linked.Status != testhistory.Selected || linked.Command != "(cd rust/attnd-linked && cargo test --workspace)" {
 		t.Fatalf("a change under rust/attnd-linked runs that workspace's whole suite from its own directory: %+v", linked)
 	}
-	if rust := choiceOf(t, selection, "cargo rust"); !rust.Baseline || rust.Status != testhistory.Selected || rust.Command != "(cd rust && cargo test --workspace)" {
+	if rust := choiceOf(t, selection, "cargo rust"); !rust.Baseline || rust.Status != testhistory.Selected || rust.Command != "(cd rust && cargo test --workspace --exclude attn-testworld)" {
 		t.Fatalf("a change under rust/attnd runs the whole rust/ workspace from rust/: %+v", rust)
 	}
+	const worldTest = "cargo attn-testworld --test wire snooze::wakes"
+	if world := choiceOf(t, selection, worldTest); world.Baseline || world.Status != testhistory.Selected || world.Command != "scripts/testworld.sh --exact snooze::wakes" {
+		t.Fatalf("a test of the testworld that failed on main runs by its own name: %+v", world)
+	}
 	for _, choice := range selection.Choices {
-		if !choice.Baseline {
+		if !choice.Baseline && choice.Unit != worldTest {
 			t.Fatalf("the gate names the crates a landing changes, so no crate's test is a candidate of its own: %+v", choice)
 		}
 	}

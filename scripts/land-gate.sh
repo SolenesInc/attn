@@ -353,6 +353,7 @@ trap finish_gate EXIT
 trap 'exit 130' INT TERM HUP
 
 scripts/check-cloud-relay-privacy
+scripts/check-no-new-go "$base"
 changed="$(git diff --no-renames --name-only "$base...HEAD")"
 choose_landing_groups
 

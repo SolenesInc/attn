@@ -4,18 +4,21 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 source scripts/lib/gate-steps.sh
 source scripts/lib/gate-clone.sh
+source scripts/lib/testworld-programs.sh
 
 list=scripts/landing-tests
 groups="$(awk '$1 == "group" { print $2 }' "$list")"
 usage="usage: scripts/landing-tests.sh [--no-go-vet] [--rust-crates '<crate>...'] [--app-crates '<crate>...'] [--wire-as-linux-since <commit>] <group>... | --unit '<unit>'...; groups: $(paste -sd' ' - <<<"$groups")"
-cargo_unit_shape="'cargo .', 'cargo rust/attnd-linked', 'cargo rust', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"
+world_target='cargo attn-testworld --test wire'
+cargo_unit_shape="'cargo .', 'cargo rust/attnd-linked', 'cargo rust', 'cargo <package> --lib', 'cargo <package> --doc', 'cargo <package> --test|--bin <name>' or '$world_target <test>'"
 go_vet_options=()
-rust_tests=--workspace
+# The tests of attn-testworld start programs that only their own units provide.
+rust_tests='--workspace --exclude attn-testworld'
 app_tests=--workspace
 wire_as_linux_since=""
 tests_of_crates() {
   local crate args=""
-  for crate in $1; do args+=" -p $crate"; done
+  for crate in $1; do [ "$crate" = attn-testworld ] || args+=" -p $crate"; done
   echo "$args"
 }
 while :; do
@@ -43,7 +46,7 @@ if [ "$1" = --unit ]; then
     [ "$1" = --unit ] && [ "$#" -ge 2 ] || { echo "$usage" >&2; exit 2; }
     read -r -a fields <<<"$2"
     case "${fields[0]}:${#fields[@]}:${fields[2]-${fields[1]-}}" in
-      go:3:* | cargo:2:. | cargo:2:rust/attnd-linked | cargo:2:rust | cargo:3:--lib | cargo:3:--doc | cargo:4:--test | cargo:4:--bin) entries+="${fields[*]}"$'\n' ;;
+      go:3:* | cargo:2:. | cargo:2:rust/attnd-linked | cargo:2:rust | cargo:3:--lib | cargo:3:--doc | cargo:4:--test | cargo:4:--bin | cargo:5:--test) entries+="${fields[*]}"$'\n' ;;
       *) echo "landing tests: $2 is not a unit; units are 'go <package> <TestName>', $cargo_unit_shape" >&2; exit 2 ;;
     esac
     shift 2
@@ -82,8 +85,10 @@ cargo_test_args() {
     *) if is_cargo_suite "$1"; then echo --workspace; else echo "-p ${1#cargo }"; fi ;;
   esac
 }
+is_world_test() { [[ "$1" == "$world_target "* ]]; }
 runs_with_its_suite() {
   local suite="$cargo_suite" crate
+  ! is_world_test "$1" || return 1
   if [ "$(cargo_workspace "$1")" = rust ]; then suite='cargo rust'; fi
   grep -qxF -- "$suite" <<<"$entries" || return 1
   read -r _ crate _ <<<"$1"
@@ -99,7 +104,7 @@ entries="$(while IFS= read -r unit; do
 done <<<"$entries")"
 
 whole_workspaces="$(while IFS= read -r unit; do
-  case "$unit" in ("$cargo_suite" | 'cargo rust') case "$(cargo_test_args "$unit")" in (--workspace) echo "$unit" ;; esac ;; esac
+  case "$unit" in ("$cargo_suite" | 'cargo rust') case "$(cargo_test_args "$unit")" in (--workspace*) echo "$unit" ;; esac ;; esac
 done <<<"$entries")"
 the_gate_runs_this="${ATTN_LAND_STEPS:-}"
 if [ -n "$whole_workspaces" ] && [ -z "$the_gate_runs_this" ]; then
@@ -228,7 +233,20 @@ settle_all_go_units() {
 }
 
 cargo_entries="$(awk '$1 == "cargo"' <<<"$entries")"
-awk '$1 == "cargo" { print NR, $0 }' <<<"$entries" >"$work/cargo-units"
+# One run of the target takes all of its tests.
+awk -v world="$world_target" '
+  index($0, world " ") == 1 { if (!met++) print NR, world; next }
+  $1 == "cargo" { print NR, $0 }
+' <<<"$entries" >"$work/cargo-units"
+world_units=()
+world_tests=()
+while IFS= read -r unit; do
+  if is_world_test "$unit"; then
+    world_units+=("$unit")
+    world_tests+=("${unit#"$world_target "}")
+  fi
+done <<<"$entries"
+the_tests_start_attnd() { [ -n "$go_entries" ] || [ "${#world_units[@]}" -gt 0 ]; }
 # The gate builds and runs the tests of rust/ and of native/ in the machine's clones for them. By hand they run in this
 # worktree. The app has a clone of its own, so that a daemon landing does not wait while the app's tests run.
 workspace_in_the_clone=""
@@ -330,17 +348,23 @@ wait_for_the_native_programs() {
 }
 
 run_cargo_units_of() {
-  local workspace="$1" run unit args capture_options targets status
+  local workspace="$1" run unit args capture_options targets chosen test status
   while read -r run unit; do
     [ "$(cargo_workspace "$unit")" = "$workspace" ] || continue
     read -r -a args <<<"$(cargo_test_args "$unit")"
     capture_options=()
     targets=()
+    chosen=()
     if [ "$unit" = "$cargo_suite" ] || [ "$unit" = 'cargo rust' ]; then
       capture_options=(--side-by-side)
       targets=(--tests)
     fi
-    if ! is_cargo_suite "$unit"; then capture_options=(--unit "$unit"); fi
+    if [ "$unit" = "$world_target" ]; then
+      for test in "${world_units[@]}"; do capture_options+=(--unit "$test"); done
+      chosen=(-- --exact "${world_tests[@]}")
+    elif ! is_cargo_suite "$unit"; then
+      capture_options=(--unit "$unit")
+    fi
     echo "landing tests: cargo test ${args[*]} (in $workspace/)"
     status=0
     if [[ "$unit" != *' --doc' ]]; then
@@ -348,7 +372,10 @@ run_cargo_units_of() {
       timed_step "$unit build" in_workspace "$workspace" cargo test --no-run ${targets[@]+"${targets[@]}"} "${args[@]}" >"$work/cargo-$run.log" 2>&1 || status=$?
       if builds_in_the_clone "$workspace"; then end_the_rust_build_turn; fi
     fi
-    timed_step "$unit run" in_workspace "$workspace" go tool test-history capture cargo ${capture_options[@]+"${capture_options[@]}"} --receipt-out "$work/cargo-$run.json" -- --no-fail-fast "${args[@]}" >>"$work/cargo-$run.log" 2>&1 || status=$?
+    if [ "$unit" = "$world_target" ]; then
+      timed_step "programs of the testworld" provide_testworld_programs >>"$work/cargo-$run.log" 2>&1 9>&- || status=$?
+    fi
+    timed_step "$unit run" in_workspace "$workspace" go tool test-history capture cargo ${capture_options[@]+"${capture_options[@]}"} --receipt-out "$work/cargo-$run.json" -- --no-fail-fast "${args[@]}" ${chosen[@]+"${chosen[@]}"} >>"$work/cargo-$run.log" 2>&1 || status=$?
     echo "$status" >"$work/cargo-$run.status"
   done <"$work/cargo-units"
 }
@@ -368,14 +395,19 @@ settle_changed_wire_tests_as_linux() {
   fi
 }
 settle_cargo_units() {
-  local run unit workspace
+  local run unit workspace units
   while read -r run unit; do
     workspace="$(cargo_workspace "$unit")"
-    if ! summarize "$work/cargo-$run.json" "$(cat "$work/cargo-$run.status")" "$unit"; then
+    units=("$unit")
+    if [ "$unit" = "$world_target" ]; then units=("${world_units[@]}"); fi
+    if ! summarize "$work/cargo-$run.json" "$(cat "$work/cargo-$run.status")" "${units[@]}"; then
       failed=1
       cat "$work/cargo-$run.log" >&2 || true
-      awk -v suite="$unit" -v workspace="$workspace" -v suite_args="$(cargo_test_args "$unit")" '$1 != "PASS" && $1 != "SKIP" {
-        if ($2 " " $3 == suite) {
+      awk -v suite="$unit" -v workspace="$workspace" -v suite_args="$(cargo_test_args "$unit")" -v world="$world_target" '$1 != "PASS" && $1 != "SKIP" {
+        if (suite == world) {
+          print "repro: scripts/testworld.sh --exact " $6
+          print "history: go tool test-history explain --test '\''" world " " $6 "'\''"
+        } else if ($2 " " $3 == suite) {
           print "repro: (cd " workspace " && cargo test " suite_args ")"
           print "history: go tool test-history explain --test '\''" suite "'\''"
         } else {
@@ -418,7 +450,7 @@ if [ -n "$the_gate_runs_this" ] && [ -n "$go_entries" ]; then native_programs="$
 if [ -n "$native_programs" ]; then exec 7>"$native_programs_lock" && lock_fd 7; fi
 if [ -n "$native_programs" ] || runs_tests_of native; then start_job app run_the_job_of_the_app; fi
 exec 7>&-
-if [ -n "$the_gate_runs_this" ] && [ -n "$go_entries" ]; then
+if [ -n "$the_gate_runs_this" ] && the_tests_start_attnd; then
   store_the_debug_attnd
   build_the_programs_of_go_tests
 fi
@@ -432,8 +464,8 @@ if [ -n "$go_entries" ]; then
   if [ -n "$native_programs" ]; then timed_step "wait for the app's programs" wait_for_the_native_programs; fi
   timed_step "go test binaries" ./scripts/test-go.sh --provide-test-binaries "$work/test-binaries" "${go_packages[@]}" -- \
     -run "^($(awk '!seen[$3]++ { print $3 }' <<<"$go_entries" | paste -sd'|' -))\$" "${go_packages[@]}"
-  { read -r ATTN_E2E_BIN; read -r ATTN_FAKEAGENT_BIN; read -r ATTN_TEST_PTY_HOST; read -r ATTN_NATIVE_APP_BIN; read -r ATTN_TEST_PTY_HOST_VARIANTS; read -r ATTN_MODULE_CHECK_BIN; read -r ATTN_TERMINALS_DRIVER; read -r ATTN_LINKS_DRIVER; } <"$work/test-binaries"
-  export ATTN_E2E_BIN ATTN_FAKEAGENT_BIN ATTN_TEST_PTY_HOST ATTN_NATIVE_APP_BIN
+  { read -r ATTN_E2E_BIN; read -r ATTN_FAKEAGENT_BIN; read -r ATTN_TEST_PTY_HOST; read -r ATTN_NATIVE_APP_BIN; read -r ATTN_TEST_PTY_HOST_VARIANTS; read -r ATTN_MODULE_CHECK_BIN; read -r ATTN_TERMINALS_DRIVER; read -r ATTN_LINKS_DRIVER; read -r ATTN_FAKE_PTY_HOST_BIN; } <"$work/test-binaries"
+  export ATTN_E2E_BIN ATTN_FAKEAGENT_BIN ATTN_TEST_PTY_HOST ATTN_NATIVE_APP_BIN ATTN_FAKE_PTY_HOST_BIN
   [ -z "$ATTN_TEST_PTY_HOST_VARIANTS" ] || export ATTN_TEST_PTY_HOST_VARIANTS
   [ -z "$ATTN_MODULE_CHECK_BIN" ] || export ATTN_MODULE_CHECK_BIN
   [ -z "$ATTN_TERMINALS_DRIVER" ] || export ATTN_TERMINALS_DRIVER ATTN_LINKS_DRIVER

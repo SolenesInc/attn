@@ -3,6 +3,7 @@
 # code, and what an older version stored belong here.
 # A real violation goes on violations.txt, and only by shrinking.
 native/crates/attn-testkit/ the native test kit drives a daemon that runs the fakes by harness id
+rust/attn-testworld/src/ the test kit of the daemon links the stand-in agent under each harness's program name
 native/crates/attn-app/examples/ screenshot fixtures that stand in for sessions of each harness
 cli/attn/src/commands/top_level_generated.rs generated from the catalog; the `attn codex` command it names is leak 2's, in cli/attn/src/commands/codex.rs
 cli/attn/src/commands/codex.rs leak 2: shared Codex's update and restart command, `attn codex`

@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -229,6 +230,19 @@ func (t tree) inventory() (testhistory.Inventory, error) {
 	for unit := range testhistory.CargoSuiteWorkspaces {
 		inventory[unit] = true
 	}
+	files, err := t.files(testhistory.TestWorldTests)
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range files {
+		source, err := t.read(file)
+		if err != nil {
+			return nil, err
+		}
+		for _, test := range testhistory.TestWorldTestsIn(file, string(source)) {
+			inventory[test.Unit] = true
+		}
+	}
 	return inventory, nil
 }
 
@@ -334,7 +348,7 @@ func changesBetween(base string, head tree) (change, error) {
 			added[path] = []lineRange{{1, 1 << 30}}
 		}
 	}
-	hunks, err := gitOutput(append(append([]string{"diff", "-U0", "--no-renames", "--dst-prefix=b/", "--diff-filter=d"}, diffArgs...), "--", "*_test.go")...)
+	hunks, err := gitOutput(append(append([]string{"diff", "-U0", "--no-renames", "--dst-prefix=b/", "--diff-filter=d"}, diffArgs...), "--", "*_test.go", testhistory.TestWorldTests)...)
 	if err != nil {
 		return change{}, err
 	}
@@ -343,12 +357,21 @@ func changesBetween(base string, head tree) (change, error) {
 	}
 	tests := map[string]bool{}
 	for path, ranges := range added {
-		if !goTestFile(path) {
+		inTestWorld := strings.HasPrefix(path, testhistory.TestWorldTests)
+		if !inTestWorld && !goTestFile(path) {
 			continue
 		}
 		source, err := head.read(path)
 		if err != nil {
 			return change{}, err
+		}
+		if inTestWorld {
+			for _, test := range testhistory.TestWorldTestsIn(path, string(source)) {
+				if touches(ranges, test.First, test.Last) {
+					tests[test.Unit] = true
+				}
+			}
+			continue
 		}
 		for _, name := range testsTouching(path, source, ranges) {
 			tests[goUnit(path, name)] = true
@@ -409,14 +432,15 @@ func testsTouching(path string, source []byte, ranges []lineRange) []string {
 			continue
 		}
 		start, end := files.Position(function.Pos()).Line, files.Position(function.End()).Line
-		for _, changed := range ranges {
-			if changed.first <= end && changed.last >= start {
-				tests = append(tests, function.Name.Name)
-				break
-			}
+		if touches(ranges, start, end) {
+			tests = append(tests, function.Name.Name)
 		}
 	}
 	return tests
+}
+
+func touches(ranges []lineRange, first, last int) bool {
+	return slices.ContainsFunc(ranges, func(changed lineRange) bool { return changed.first <= last && changed.last >= first })
 }
 
 func selectionKey() testhistory.CostKey {

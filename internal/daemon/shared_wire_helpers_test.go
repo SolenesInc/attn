@@ -949,6 +949,16 @@ func terminalDo[R any](t *testing.T, cli *client.Client, name string, caller pro
 	return result
 }
 
+func openedAt(s protocol.Session) time.Time {
+	opened, _ := time.Parse(time.RFC3339Nano, protocol.Deref(s.TurnOpenedAt))
+	return opened
+}
+
+func snoozedUntil(s protocol.Session) time.Time {
+	until, _ := time.Parse(time.RFC3339Nano, protocol.Deref(s.TurnSnoozedUntil))
+	return until
+}
+
 func snoozeUntil(app *testworld.Peer, sessionID string, until time.Time) {
 	app.Send(protocol.SnoozeTurnMessage{Cmd: protocol.CmdSnoozeTurn, SessionID: protocol.SessionID(sessionID), Until: until.Format(time.RFC3339Nano)})
 }

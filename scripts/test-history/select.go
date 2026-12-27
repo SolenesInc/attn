@@ -131,7 +131,7 @@ func selectCommand(args []string) int {
 }
 
 func printSelection(out io.Writer, report selectReport) {
-	fmt.Fprintf(out, "test-history select: groups %s; a Go test that failed on main runs once it passes there again, until it has passed on %d main revisions\n", joinOrNone(report.Groups), report.ClearedAfter)
+	fmt.Fprintf(out, "test-history select: groups %s; a Go or testworld test that failed on main runs once it passes there again, until it has passed on %d main revisions\n", joinOrNone(report.Groups), report.ClearedAfter)
 	printHistory(out, report.Freshness)
 	for _, choice := range report.Choices {
 		fmt.Fprintf(out, "%-11s %s\n", strings.ToUpper(string(choice.Status)), choice.Unit)

@@ -56,7 +56,8 @@ jobs:
         timeout-minutes: ${{ inputs.os == 'macos-15' && 150 || 40 }}
         working-directory: rust
         env:
-          PACKAGES: ${{ fromJSON('{"all":"--workspace","attnd":"-p attnd","others":"--workspace --exclude attnd"}')[matrix.do] }}
+          # attn-testworld starts attnd, attn, the PTY host and the fake programs, so the jobs Drivers and Daemons run it.
+          PACKAGES: ${{ fromJSON('{"all":"--workspace --exclude attn-testworld","attnd":"-p attnd","others":"--workspace --exclude attnd --exclude attn-testworld"}')[matrix.do] }}
           # The plays of attn-chats mostly wait. On four cores of Linux they take 203 s with 4 threads, 111 with 8 and 79
           # with 16 (2026-12-27).
           RUST_TEST_THREADS: 16
@@ -123,6 +124,10 @@ jobs:
       - name: The Go tests that reach the Rust code through its drivers
         run: scripts/rust-target-tests.sh --part drivers -v
 
+      - name: The tests of the daemon in rust/attn-testworld
+        if: '!cancelled()'
+        run: scripts/testworld.sh
+
       - name: Upload test receipts
         if: always()
         uses: ./.github/actions/upload-test-receipts
@@ -173,6 +178,10 @@ jobs:
 
       - name: The Go tests that the Rust attnd passes
         run: scripts/rust-target-tests.sh --part ${{ matrix.part }}/2 -v
+
+      - name: The tests of the daemon in rust/attn-testworld
+        if: "!cancelled() && matrix.part == 1"
+        run: scripts/testworld.sh
 
       - name: Upload test receipts
         if: always()

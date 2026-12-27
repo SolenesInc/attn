@@ -69,7 +69,7 @@ func checkLandingUnit(unit string) error {
 		return fmt.Errorf("%q: want \"go <package> <TestName>\"", unit)
 	case runner == RunnerCargo:
 		if _, ok := cargoTestArgs(unit); !ok {
-			return fmt.Errorf("%q: want \"cargo .\", \"cargo rust/attnd-linked\", \"cargo rust\", \"cargo <package> --lib\", \"cargo <package> --doc\" or \"cargo <package> --test|--bin <name>\"", unit)
+			return fmt.Errorf("%q: want \"cargo .\", \"cargo rust/attnd-linked\", \"cargo rust\", \"cargo <package> --lib\", \"cargo <package> --doc\", \"cargo <package> --test|--bin <name>\" or \"%s <test>\"", unit, TestWorldTarget)
 		}
 	}
 	return nil
@@ -100,6 +100,9 @@ func RecipeCommand(unit string, rustCrates map[string]bool) string {
 	fields := strings.Fields(unit)
 	if UnitRunner(unit) == RunnerGo {
 		return fmt.Sprintf("./scripts/test-go.sh --packages -count=1 -run '^%s$' %s", fields[2], fields[1])
+	}
+	if isTestWorldTest(unit) {
+		return "scripts/testworld.sh --exact " + fields[4]
 	}
 	args, _ := cargoTestArgs(unit)
 	return "(cd " + cargoWorkspace(unit, rustCrates) + " && cargo test " + strings.Join(args, " ") + ")"
@@ -136,9 +139,14 @@ func cargoTestArgs(unit string) ([]string, bool) {
 	fields := strings.Fields(unit)
 	switch {
 	case CargoSuiteWorkspaces[unit] != "":
+		if unit == CargoRustSuiteUnit {
+			return []string{"--workspace", "--exclude", testWorldCrate}, true
+		}
 		return []string{"--workspace"}, true
 	case len(fields) == 3 && (fields[2] == "--lib" || fields[2] == "--doc"):
 		return []string{"-p", fields[1], fields[2]}, true
+	case len(fields) == 5 && isTestWorldTest(unit):
+		return []string{"-p", fields[1], fields[2], fields[3], "--", "--exact", fields[4]}, true
 	case len(fields) == 4 && (fields[2] == "--test" || fields[2] == "--bin"):
 		return []string{"-p", fields[1], fields[2], fields[3]}, true
 	}

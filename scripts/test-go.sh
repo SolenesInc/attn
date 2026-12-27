@@ -335,7 +335,7 @@ if [ "${1:-}" = "--provide-test-binaries" ]; then
   unset GOMAXPROCS
   want_binaries_of_packages "$@"
   provide_test_binaries "$@"
-  printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "$ATTN_E2E_BIN" "$ATTN_FAKEAGENT_BIN" "$ATTN_TEST_PTY_HOST" "${ATTN_NATIVE_APP_BIN:-}" "${ATTN_TEST_PTY_HOST_VARIANTS:-}" "${ATTN_MODULE_CHECK_BIN:-}" "${ATTN_TERMINALS_DRIVER:-}" "${ATTN_LINKS_DRIVER:-}" >"$test_binaries_out"
+  printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "$ATTN_E2E_BIN" "$ATTN_FAKEAGENT_BIN" "$ATTN_TEST_PTY_HOST" "${ATTN_NATIVE_APP_BIN:-}" "${ATTN_TEST_PTY_HOST_VARIANTS:-}" "${ATTN_MODULE_CHECK_BIN:-}" "${ATTN_TERMINALS_DRIVER:-}" "${ATTN_LINKS_DRIVER:-}" "$ATTN_FAKE_PTY_HOST_BIN" >"$test_binaries_out"
   exit 0
 fi
 

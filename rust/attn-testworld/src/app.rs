@@ -1,0 +1,342 @@
+use std::collections::{HashMap, HashSet};
+use std::net::TcpStream;
+use std::sync::Arc;
+use std::thread;
+
+use attn_protocol::{
+    AttachResultMessage, AttachSessionMessage, BusStatusGetMessage, ClientHelloMessage, Desktop,
+    InitialStateMessage, Profile, PtyInputMessage, Session,
+};
+use jiff::Timestamp;
+use parking_lot::Mutex;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use tungstenite::protocol::{Role, WebSocketConfig};
+use tungstenite::{Message, WebSocket};
+use uuid::Uuid;
+
+use crate::watched::Watched;
+
+/// An app connected to the daemon. Each wait takes the event that satisfied it, so that no later wait sees it again.
+#[derive(Clone)]
+pub struct App {
+    pub initial: Arc<InitialStateMessage>,
+    pub(crate) address: String,
+    out: Arc<Mutex<WebSocket<TcpStream>>>,
+    received: Arc<Watched<Received>>,
+}
+
+#[derive(Default)]
+struct Received {
+    frames: Vec<Frame>,
+    desktops: HashMap<String, Desktop>,
+    attached: HashSet<String>,
+    syncs: HashSet<String>,
+    closed: Option<String>,
+}
+
+struct Frame {
+    event: String,
+    text: String,
+    taken: bool,
+    taken_for: HashSet<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Envelope {
+    event: String,
+    request_id: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Sessions {
+    session: Option<Session>,
+    sessions: Option<Vec<Session>>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Arrangement {
+    desktops: Option<Vec<Desktop>>,
+    profile: Option<Profile>,
+}
+
+impl App {
+    pub(crate) fn connect(address: &str, hello: &ClientHelloMessage) -> App {
+        let stream = TcpStream::connect(address).unwrap();
+        let local = stream.local_addr().unwrap().to_string();
+        let limits = WebSocketConfig::default()
+            .max_message_size(None)
+            .max_frame_size(None);
+        let writing = stream.try_clone().unwrap();
+        let url = format!("ws://{address}/ws");
+        let (reading, _) =
+            tungstenite::client::client_with_config(url, stream, Some(limits)).unwrap();
+        let received = Arc::new(Watched::<Received>::default());
+        let told = received.clone();
+        thread::spawn(move || read(reading, &told));
+        let mut app = App {
+            initial: Arc::default(),
+            address: local,
+            out: Arc::new(Mutex::new(WebSocket::from_raw_socket(
+                writing,
+                Role::Client,
+                None,
+            ))),
+            received,
+        };
+        app.send(hello);
+        app.initial = Arc::new(app.await_event("initial_state", |_| true));
+        app
+    }
+
+    pub fn send(&self, command: &impl Serialize) {
+        let text = serde_json::to_string(command).unwrap();
+        self.out.lock().send(Message::text(text)).unwrap();
+    }
+
+    pub(crate) fn close(&self) {
+        let _ = self.out.lock().close(None);
+        let _ = self.out.lock().flush();
+    }
+
+    pub fn request<T: DeserializeOwned>(
+        &self,
+        command: &impl Serialize,
+        event: &str,
+        matches: impl Fn(&T) -> bool,
+    ) -> T {
+        self.send(command);
+        self.await_event(event, matches)
+    }
+
+    pub fn await_event<T: DeserializeOwned>(&self, event: &str, matches: impl Fn(&T) -> bool) -> T {
+        let mut scanned = 0;
+        self.wait(
+            |_| event.to_string(),
+            |received| {
+                while let Some(frame) = received.frames.get_mut(scanned) {
+                    scanned += 1;
+                    if frame.taken {
+                        continue;
+                    }
+                    if frame.event == event {
+                        let candidate: T = serde_json::from_str(&frame.text)
+                            .unwrap_or_else(|err| panic!("decode {event}: {err}: {}", frame.text));
+                        if matches(&candidate) {
+                            frame.taken = true;
+                            return Some(candidate);
+                        }
+                    }
+                    frame.assert_no_refusal();
+                }
+                None
+            },
+        )
+    }
+
+    pub fn await_session(&self, id: &str, matches: impl Fn(&Session) -> bool) -> Session {
+        let mut scanned = 0;
+        self.wait(
+            |received| {
+                let shown: Vec<_> = received
+                    .frames
+                    .iter()
+                    .flat_map(|f| f.states_of(id))
+                    .collect();
+                format!("an update of session {id}; shown so far: {shown:?}")
+            },
+            |received| {
+                while let Some(frame) = received.frames.get_mut(scanned) {
+                    scanned += 1;
+                    if let Some(found) = frame.take_session(id, &matches) {
+                        return Some(found);
+                    }
+                    if !frame.taken {
+                        frame.assert_no_refusal();
+                    }
+                }
+                None
+            },
+        )
+    }
+
+    pub fn await_state_after(
+        &self,
+        previous: &Session,
+        matches: impl Fn(&Session) -> bool,
+    ) -> Session {
+        let since = |session: &Session| session.state_since.parse::<Timestamp>().unwrap();
+        let after = since(previous);
+        self.await_session(&previous.id, |session| {
+            since(session) > after && matches(session)
+        })
+    }
+
+    /// The terminal in the pane that shows the session.
+    pub fn terminal(&self, session: &str) -> String {
+        self.wait(
+            |_| format!("a pane that shows session {session}"),
+            |received| {
+                let mut panes = received.desktops.values().flat_map(|desk| &desk.panes);
+                let shows = panes.find(|p| p.session_id == session && !p.runtime_id.is_empty());
+                shows.map(|pane| pane.runtime_id.clone())
+            },
+        )
+    }
+
+    pub fn type_line(&self, session: &str, text: &str) {
+        let terminal = self.terminal(session);
+        self.attach(&terminal);
+        self.send(&PtyInputMessage {
+            id: terminal,
+            data: format!("{text}\r"),
+            ..PtyInputMessage::new()
+        });
+    }
+
+    fn attach(&self, terminal: &str) {
+        if (self.received).change(|received| !received.attached.insert(terminal.into())) {
+            return;
+        }
+        let attach = AttachSessionMessage {
+            id: terminal.into(),
+            ..AttachSessionMessage::new()
+        };
+        let attached: AttachResultMessage =
+            self.request(&attach, "attach_result", |result: &AttachResultMessage| {
+                result.id == terminal
+            });
+        assert!(attached.success, "attach {terminal}: {:?}", attached.error);
+    }
+
+    pub fn selected_profile(&self) -> String {
+        let selected = self.initial.selected_profile_id.clone().unwrap_or_default();
+        let mut profiles = self.initial.profiles.iter().flatten();
+        match profiles.next() {
+            Some(first) if selected.is_empty() => first.id.clone(),
+            _ => selected,
+        }
+    }
+
+    /// Returns once every event that the daemon queued for this app before the call has arrived.
+    pub(crate) fn sync(&self) {
+        let id = format!("sync-{}", Uuid::new_v4());
+        self.received
+            .change(|received| received.syncs.insert(id.clone()));
+        self.send(&BusStatusGetMessage {
+            request_id: id.clone(),
+            ..BusStatusGetMessage::new()
+        });
+        self.wait(
+            |_| "the answer to a bus status request".into(),
+            |received| (!received.syncs.contains(&id)).then_some(()),
+        );
+    }
+
+    fn wait<R>(
+        &self,
+        what: impl Fn(&Received) -> String,
+        mut check: impl FnMut(&mut Received) -> Option<R>,
+    ) -> R {
+        self.received.wait(&what, |received| {
+            let found = check(received);
+            if let (None, Some(closed)) = (&found, &received.closed) {
+                panic!(
+                    "the connection closed ({closed}) while awaiting {}",
+                    what(received)
+                );
+            }
+            found
+        })
+    }
+}
+
+impl Frame {
+    fn assert_no_refusal(&self) {
+        assert!(
+            self.event != "command_error",
+            "the daemon refused a command: {}",
+            self.text
+        );
+    }
+
+    fn sessions(&self) -> (bool, Vec<Session>) {
+        let shown: Sessions = serde_json::from_str(&self.text).unwrap_or_default();
+        let mut sessions = shown.sessions.unwrap_or_default();
+        let listed = sessions.len() > 1;
+        sessions.extend(shown.session);
+        (listed, sessions)
+    }
+
+    fn states_of(&self, id: &str) -> Vec<String> {
+        let (_, sessions) = self.sessions();
+        let shown = sessions.iter().filter(|session| session.id == id);
+        shown
+            .map(|session| {
+                let (owed, snoozed) = (session.turn_owed, &session.turn_snoozed_until);
+                format!("{} owed={owed:?} snoozed={snoozed:?}", session.state)
+            })
+            .collect()
+    }
+
+    /// An event that lists several sessions can still be taken for each of the others.
+    fn take_session(&mut self, id: &str, matches: impl Fn(&Session) -> bool) -> Option<Session> {
+        let (listed, sessions) = self.sessions();
+        let wholly = self.taken && (!listed || self.taken_for.is_empty());
+        if wholly || self.taken_for.contains(id) {
+            return None;
+        }
+        let mut sessions = sessions.into_iter();
+        let found = sessions.find(|session| session.id == id && matches(session))?;
+        self.taken = true;
+        if listed {
+            self.taken_for.insert(id.into());
+        }
+        Some(found)
+    }
+}
+
+impl Received {
+    fn hear(&mut self, text: &str) {
+        let envelope: Envelope = serde_json::from_str(text).unwrap();
+        if envelope.event == "bus_status_result"
+            && (envelope.request_id).is_some_and(|id| self.syncs.remove(&id))
+        {
+            return;
+        }
+        if ["initial_state", "profile_arrangement_changed"].contains(&envelope.event.as_str()) {
+            self.arrange(serde_json::from_str(text).unwrap());
+        }
+        self.frames.push(Frame {
+            event: envelope.event,
+            text: text.into(),
+            taken: false,
+            taken_for: HashSet::new(),
+        });
+    }
+
+    /// An arrangement names every desktop of its profile.
+    fn arrange(&mut self, arrangement: Arrangement) {
+        if let Some(profile) = arrangement.profile {
+            (self.desktops).retain(|_, desktop| desktop.profile_id != profile.id);
+        }
+        for desktop in arrangement.desktops.into_iter().flatten() {
+            self.desktops.insert(desktop.id.clone(), desktop);
+        }
+    }
+}
+
+fn read(mut socket: WebSocket<TcpStream>, received: &Watched<Received>) {
+    loop {
+        match socket.read() {
+            Ok(Message::Text(text)) => received.change(|received| received.hear(&text)),
+            Ok(_) => {}
+            Err(err) => {
+                return received.change(|received| received.closed = Some(err.to_string()));
+            }
+        }
+    }
+}

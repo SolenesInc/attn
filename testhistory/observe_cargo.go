@@ -134,6 +134,9 @@ func ObserveCargo(raw []byte) Observed {
 		}
 		if match := cargoTestLine.FindStringSubmatch(line); match != nil {
 			result := Result{Unit: running, Case: match[1], Attempt: 1}
+			if running == TestWorldTarget {
+				result.Unit, result.Case = running+" "+match[1], ""
+			}
 			switch match[2] {
 			case "ok":
 				result.Outcome = Pass

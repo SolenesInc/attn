@@ -128,7 +128,7 @@ load_recipe() {
         internal/modules/{attn.d.luau,builtin,guide.md,luau.md,programs.md,surface.md} internal/surface/{guide.md,reference.md}
         internal/daemon/agent_tools_generated.json internal/daemon/artifact_page internal/claudemod/mod internal/harness/internal/acp/pi internal/harness/internal/marks internal/harness/internal/opencode/observer internal/script/prelude.js
         cmd/attn-notebook-sync go.mod go.sum scripts/build-notebook-sync.sh)
-      while IFS= read -r crate; do roots+=("$crate"); done < <(cd "$repo" && compgen -G 'rust/attn*')
+      while IFS= read -r crate; do roots+=("$crate"); done < <(cd "$repo" && compgen -G 'rust/attn*' | grep -vx rust/attn-testworld)
       declared=("ATTN_PTY_HOST_SNAPSHOT_FORMAT=$(bash "$repo/scripts/snapshot-format.sh")")
       ;;
     *) die "unknown recipe '$recipe'"$'\n'"$usage" ;;
@@ -417,7 +417,8 @@ move_to_the_shared_folder() {
   local inputs wanted held path shared_attnd
   shared_attnd="$(dirname "$store")/attnd-build-$machine_cargo"
   [[ "$profile" == release ]] || shared_attnd+="-$profile"
-  inputs=("${roots[@]}" rust-toolchain.toml .tool-versions scripts/lib/{libghostty-vt,sha256}.sh scripts/rust-zig-{linker,ar}.sh)
+  # Cargo loads every member of the workspace, also the one that the key leaves out.
+  inputs=("${roots[@]}" rust/attn-testworld rust-toolchain.toml .tool-versions scripts/lib/{libghostty-vt,sha256}.sh scripts/rust-zig-{linker,ar}.sh)
   mkdir -p "$shared_attnd"
   if ! cmp -s "$repo/rust-toolchain.toml" "$shared_attnd/rust-toolchain.toml" || is_over_the_limit "$shared_attnd/rust/target"; then
     rm -rf "$shared_attnd/rust/target"

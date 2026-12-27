@@ -137,7 +137,7 @@ grep -q 'this variant does not compile' "$work/variants.log" || { cat "$work/var
   { echo 'the store kept an entry for the variant whose build failed' >&2; exit 1; }
 [[ ! -e "$store/variant-sets" ]] || { echo 'provide-variants published a variant set although a build failed' >&2; exit 1; }
 
-mkdir -p "$work/repo/rust/attnd/src" "$work/repo/rust/attn-low/src"
+mkdir -p "$work/repo/rust/attnd/src" "$work/repo/rust/attn-low/src" "$work/repo/rust/attn-testworld/src"
 for input in internal/{store,colors/schemes,chatlog/migrations,prompts,catalog/content,modules/builtin,surface,daemon/artifact_page,attnskill,claudemod/mod,harness/internal/{acp/pi,marks,opencode/observer},script} cli/protocol docs/guide cmd/attn-notebook-sync; do
   mkdir -p "$work/repo/$input" && printf 'fixture\n' > "$work/repo/$input/input"
 done
@@ -149,11 +149,13 @@ ln -s ../cli "$work/repo/rust/cli"
 mkdir -p "$work/repo/rust/.cargo" && : > "$work/repo/rust/.cargo/config.toml"
 printf '#!/usr/bin/env bash\necho format\n' > "$work/repo/scripts/snapshot-format.sh"
 printf '#!/usr/bin/env bash\nmkdir -p "$(dirname "$1")"\n[[ -e "$1" ]] || echo sync > "$1"\n' > "$work/repo/scripts/build-notebook-sync.sh"
-printf '[workspace]\nmembers = ["attnd", "attn-low"]\nresolver = "2"\n\n[profile.public]\ninherits = "release"\n' > "$work/repo/rust/Cargo.toml"
+printf '[workspace]\nmembers = ["attnd", "attn-low", "attn-testworld"]\nresolver = "2"\n\n[profile.public]\ninherits = "release"\n' > "$work/repo/rust/Cargo.toml"
 printf '[package]\nname = "attnd"\nversion = "0.0.0"\nedition = "2021"\n\n[dependencies]\nattn-low = { path = "../attn-low" }\n' > "$work/repo/rust/attnd/Cargo.toml"
 printf '[package]\nname = "attn-low"\nversion = "0.0.0"\nedition = "2021"\n' > "$work/repo/rust/attn-low/Cargo.toml"
 printf 'mod gone;\nfn main() { println!("{} {}", attn_low::low(), gone::WORD); }\n' > "$work/repo/rust/attnd/src/main.rs"
 printf 'pub const WORD: &str = "first";\n' > "$work/repo/rust/attnd/src/gone.rs"
+printf '[package]\nname = "attn-testworld"\nversion = "0.0.0"\nedition = "2021"\n' > "$work/repo/rust/attn-testworld/Cargo.toml"
+printf 'pub fn world() {}\n' > "$work/repo/rust/attn-testworld/src/lib.rs"
 printf 'pub fn low() -> &'"'"'static str { "low" }\n' > "$work/repo/rust/attn-low/src/lib.rs"
 printf 'fn main() { println!("cargo::rerun-if-env-changed=HOST_CC"); }\n' > "$work/repo/rust/attn-low/build.rs"
 (cd "$work/repo/rust" && cargo generate-lockfile --offline -q)
@@ -226,6 +228,14 @@ if grep -q Compiling "$work/tests.log"; then echo 'the tests that a gate builds 
 attnd_as() { env -u GITHUB_ACTIONS ATTN_RUST_ATTND_PROFILE="$1" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd; }
 public="$(attnd_as public 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 [[ "$public" != "$(attnd_as release 2>/dev/null)" && "$public" != "$(attnd_as debug 2>/dev/null)" ]] || { echo 'a public attnd shares its store entry with one of another profile' >&2; exit 1; }
+entry_of_attnd() { ATTN_RUST_ATTND_PROFILE=debug bash "$work/repo/scripts/lib/rust-build-store.sh" entry rust-attnd; }
+stored="$(entry_of_attnd)"
+printf 'pub fn test() {}\n' >> "$work/repo/rust/attn-testworld/src/lib.rs"
+[[ "$(entry_of_attnd)" == "$stored" ]] || { echo 'an edit of the tests in attn-testworld asked for another attnd' >&2; exit 1; }
+cp "$work/repo/rust/attn-low/src/lib.rs" "$work/low.rs"
+printf '// edited\n' >> "$work/repo/rust/attn-low/src/lib.rs"
+[[ "$(entry_of_attnd)" != "$stored" ]] || { echo 'an edit of a crate of attnd kept the stored attnd' >&2; exit 1; }
+cp "$work/low.rs" "$work/repo/rust/attn-low/src/lib.rs"
 if attnd_as publik > "$work/profile.out" 2> "$work/profile.log"; then
   echo "the store took an unknown profile of attnd: $(cat "$work/profile.out")" >&2
   exit 1

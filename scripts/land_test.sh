@@ -224,6 +224,7 @@ printf 'baseline\n' >README.md
 cp "$root/scripts/landing-tests" scripts/landing-tests
 cp "$root/scripts/check-cloud-relay-privacy" scripts/check-cloud-relay-privacy
 cp "$root/scripts/check-agent-docs" scripts/check-agent-docs
+cp "$root/scripts/check-no-new-go" scripts/check-no-new-go
 cp "$root/scripts/check-rust-target-tests" scripts/check-rust-target-tests
 : >scripts/rust-target-tests
 cat >scripts/native-clippy-on-linux <<EOF
@@ -726,6 +727,11 @@ refuses() {
   git reset -q --hard origin/main
 }
 
+: >"$LAND_CHECK_LOG"
+mkdir -p internal/daemon
+printf 'package daemon\n\nfunc TestNew(t *testing.T) {}\n' >internal/daemon/new_test.go
+refuses 'a new Go test of the daemon' LAND_CHECK_EXIT=0 internal/daemon/new_test.go
+grep -qF './internal/daemon TestNew' "$work/failure" && [ ! -s "$LAND_CHECK_LOG" ] || { echo 'the gate did not refuse a new Go test of the daemon before its other checks' >&2; cat "$work/failure" "$LAND_CHECK_LOG" >&2; exit 1; }
 refuses 'a failed Go check' LAND_CHECK_EXIT=1 internal/example/example.go
 grep -qF 'make ran: check-go' "$work/failure" || { echo 'the failed Go check left no output' >&2; cat "$work/failure" >&2; exit 1; }
 mkdir -p native/crates/demo/src rust/attnd/src
@@ -966,7 +972,7 @@ mkdir -p "$work/tests-repo/scripts/lib"
 cd "$work/tests-repo"
 git init -q
 cp "$root/scripts/landing-tests" "$root/scripts/landing-tests.sh" "$root/scripts/native-wire-as-linux" "$root/scripts/refuse-full-list" scripts/
-cp "$root/scripts/lib/"{gate-clone,gate-steps,libghostty-vt,lock-fd,machine-cargo,machine-clone,rust-build-turn,sha256}.sh scripts/lib/
+cp "$root/scripts/lib/"{gate-clone,gate-steps,libghostty-vt,lock-fd,machine-cargo,machine-clone,rust-build-turn,sha256,testworld-programs}.sh scripts/lib/
 # The memory of the machine must not decide here whether builds take turns: attnd's stand-in waits for the app's build below.
 sed -i.bak 's/^memory_for_two_rust_builds_gb=.*/memory_for_two_rust_builds_gb=0/' scripts/lib/rust-build-turn.sh
 cat >scripts/lib/rust-build-store.sh <<'EOF'
@@ -996,7 +1002,7 @@ cat >scripts/test-go.sh <<'EOF'
 #!/usr/bin/env bash
 if [ "$1" = --provide-test-binaries ]; then
   echo "programs of the Go tests with $(ls "$LAND_NATIVE_ENTRY" | paste -sd' ' -)" >>"$LAND_CHECK_LOG"
-  printf 'fake-attn\nfake-agent\nfake-host\n\n\n\n\n\n' >"$2"
+  printf 'fake-attn\nfake-agent\nfake-host\n\n\n\n\n\nfake-pty-host\n' >"$2"
   exit 0
 fi
 printf '%s\n' "$*" >>"$LAND_CHECK_LOG"
@@ -1034,13 +1040,13 @@ mkdir -p rust/attnd-linked
 : >"$LAND_CHECK_LOG"
 scripts/landing-tests.sh --unit 'cargo .' --unit 'cargo rust/attnd-linked' --unit 'cargo rust' >"$work/output"
 grep -qE '^capture in native: cargo --side-by-side --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" && grep -qE '^capture in attnd-linked: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo rust/attnd-linked did not run its whole workspace from rust/attnd-linked/ beside the native one' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-grep -qE '^capture in rust: cargo --side-by-side --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo rust did not run the whole rust/ workspace from rust/ beside the native one' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qE '^capture in rust: cargo --side-by-side --receipt-out [^ ]+ -- --no-fail-fast --workspace --exclude attn-testworld$' "$LAND_CHECK_LOG" || { echo 'cargo rust did not run the whole rust/ workspace from rust/ beside the native one' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 mkdir -p rust/attn-chats
 printf '[package]\n' >rust/attn-chats/Cargo.toml
 ran() {
   : >"$LAND_CHECK_LOG"
   scripts/landing-tests.sh "$@" >"$work/output"
-  sed -nE 's/^capture in ([^:]+): cargo .*-- --no-fail-fast /\1 /p' "$LAND_CHECK_LOG" | sort | paste -sd';' -
+  sed -nE 's/^capture in ([^:]+): cargo .*-- --no-fail-fast /\1 /p' "$LAND_CHECK_LOG" | LC_ALL=C sort | paste -sd';' -
 }
 expect_ran() {
   local want="$1" got
@@ -1054,6 +1060,13 @@ expect_ran 'rust -p attn-chats --test play;rust -p attnd' --rust-crates 'attnd' 
 expect_ran 'native --workspace;rust -p attn-chats --test play' --unit 'cargo .' --unit 'cargo attn-chats --test play'
 expect_ran 'rust -p attn-chats --test play' --rust-crates '' --unit 'cargo rust' --unit 'cargo attn-chats --test play'
 expect_ran '' --rust-crates '' --unit 'cargo rust'
+mkdir -p rust/attn-testworld
+printf '[package]\n' >rust/attn-testworld/Cargo.toml
+testworld_units=(--unit 'cargo attn-testworld --test wire snooze::wakes' --unit 'cargo attn-testworld --test wire snooze::sleeps')
+testworld_run='rust -p attn-testworld --test wire -- --exact snooze::wakes snooze::sleeps'
+expect_ran "rust --workspace --exclude attn-testworld;$testworld_run" --unit 'cargo rust' "${testworld_units[@]}"
+expect_ran "$testworld_run;rust -p attnd" --rust-crates 'attnd attn-testworld' --unit 'cargo rust' "${testworld_units[@]}"
+expect_ran "$testworld_run" --rust-crates 'attn-testworld' --unit 'cargo rust' "${testworld_units[@]}"
 expect_ran 'native -p attn-ui -p attn-tile' --app-crates 'attn-ui attn-tile' --unit 'cargo .' --unit 'cargo attn-ui --test wire'
 expect_ran '' --app-crates '' --unit 'cargo .'
 
@@ -1065,6 +1078,10 @@ printf '[workspace]\n' >native/Cargo.toml
 git add -A
 git -c user.name=test -c user.email=test@example.invalid commit -qm fixture
 in_the_gate() { ATTN_LAND_STEPS="$work/clone-steps" ran "$@"; }
+[ "$(in_the_gate "${testworld_units[@]}")" = "$testworld_run" ]
+for program in rust-attnd attn; do
+  grep -qF "store provide $program of debug in $tests_clone " "$LAND_CHECK_LOG" || { echo "the gate did not build $program for the tests of the testworld" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+done
 [ "$(in_the_gate --rust-crates attn-chats --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne')" = 'rust -p attn-chats' ]
 grep -qxF "store provide rust-attnd of debug in $tests_clone with tests of " "$LAND_CHECK_LOG" || { echo 'the gate did not build the debug attnd in its clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 grep -qxF "library in $tests_clone" "$LAND_CHECK_LOG" || { echo 'the clone has no libghostty-vt, which the PTY host needs' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
@@ -1139,7 +1156,7 @@ ATTN_LAND_STEPS="$work/steps" scripts/landing-tests.sh --unit 'cargo example --d
 [ "$(sed 's/^[0-9]* [0-9]* //' "$work/steps")" = 'cargo example --doc run' ] || { echo 'the landing tests built doc tests, which cargo refuses to build ahead' >&2; cat "$work/steps" >&2; exit 1; }
 grep -qF -- "--unit cargo example --test wire --receipt-out" "$LAND_CHECK_LOG" && grep -qF -- '-- --no-fail-fast -p example --test wire' "$LAND_CHECK_LOG" || { echo 'a cargo unit did not run its own target' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 if scripts/landing-tests.sh --unit 'cargo example' >"$work/output" 2>&1; then echo 'a cargo unit without a target ran' >&2; exit 1; fi
-expect_output "'cargo .', 'cargo rust/attnd-linked', 'cargo rust', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"
+expect_output "'cargo .', 'cargo rust/attnd-linked', 'cargo rust', 'cargo <package> --lib', 'cargo <package> --doc', 'cargo <package> --test|--bin <name>' or 'cargo attn-testworld --test wire <test>'"
 
 # Failing Go and cargo units print diagnostic repro and history commands rather than a single-run rerun.
 cat >"$work/bin/go" <<'EOF'

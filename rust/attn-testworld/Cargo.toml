@@ -1,0 +1,22 @@
+[package]
+name = "attn-testworld"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-features = { path = "../attn-features" }
+attn-protocol = { path = "../cli/protocol", features = ["missing_as_zero"] }
+attn-test-programs = { path = "../attn-test-programs" }
+base64 = "0.23.1"
+jiff = "=1.1.1"
+libc = "=0.2.191"
+parking_lot = "=0.12.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "=1.0.154"
+tempfile = "3"
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+uuid = { version = "1.29.3", features = ["v4"] }

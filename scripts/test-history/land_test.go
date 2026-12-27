@@ -26,6 +26,7 @@ func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
 	repo.write("p/p_test.go", "package p\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
 	repo.write("q/q_test.go", "package q\n\nimport \"testing\"\n\nfunc TestRecent(t *testing.T) {}\n\nfunc TestCleared(t *testing.T) {}\n\nfunc TestStillRed(t *testing.T) {}\n\nfunc TestOtherPlatform(t *testing.T) {}\n")
 	repo.write("q/elsewhere_plan9_test.go", "package q\n\nimport \"testing\"\n\nfunc TestElsewhere(t *testing.T) {}\n")
+	repo.write("rust/attn-testworld/tests/wire/snooze.rs", "#[test]\nfn wakes() {\n    let wait = || {\n    };\n    wait();\n}\n\n#[test]\n#[ignore = \"slow\"]\nfn sleeps() {\n    let nights = 1;\n}\n")
 	failedAt := repo.commit("tests", start)
 	shareIn := func(lane testhistory.Lane, id, commit, unit string, outcome testhistory.Outcome) {
 		run := ciRun(id, commit, unit, outcome, start.Add(time.Minute))
@@ -37,6 +38,7 @@ func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
 	}
 	linux := testhistory.Lane{OS: "linux", Arch: "amd64"}
 	share("recent-fails", failedAt, "go ./q TestRecent", testhistory.Fail)
+	share("testworld-fails", failedAt, "cargo attn-testworld --test wire snooze::wakes", testhistory.Fail)
 	share("cleared-fails", failedAt, "go ./q TestCleared", testhistory.Fail)
 	share("still-red-fails", failedAt, "go ./q TestStillRed", testhistory.Fail)
 	share("elsewhere-fails", failedAt, "go ./q TestElsewhere", testhistory.Fail)
@@ -48,6 +50,7 @@ func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
 		share(fmt.Sprintf("cleared-passes-%d", i), commit, "go ./q TestCleared", testhistory.Pass)
 		if i == 0 {
 			share("recent-passes", commit, "go ./q TestRecent", testhistory.Pass)
+			share("testworld-passes", commit, "cargo attn-testworld --test wire snooze::wakes", testhistory.Pass)
 			share("elsewhere-passes", commit, "go ./q TestElsewhere", testhistory.Pass)
 			shareIn(linux, "scenario-passes", commit, "native native-chief-slot", testhistory.Pass)
 		}
@@ -55,7 +58,8 @@ func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
 	repo.git("checkout", "-q", "-b", "change")
 	repo.write("README.md", "docs\n")
 	repo.write("p/p_test.go", "package p\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n\nfunc TestNew(t *testing.T) {}\n")
-	head := repo.commit("change the docs and add a test", start.Add(time.Hour))
+	repo.write("rust/attn-testworld/tests/wire/snooze.rs", "#[test]\nfn wakes() {\n    let wait = || {\n    };\n    wait();\n}\n\n#[test]\n#[ignore = \"slow\"]\nfn sleeps() {\n    let nights = 2;\n}\n")
+	head := repo.commit("change the docs, add a test and edit another", start.Add(time.Hour))
 
 	var landErr string
 	land := func(groups ...string) (string, string, int) {
@@ -81,7 +85,7 @@ func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
 	repo.service.down = true
 	repo.service.mu.Unlock()
 	out, units, code := land("go")
-	if code != 0 || units != "go ./p TestA, go ./p TestNew, go ./p TestRenamed" || !strings.Contains(out, "the baseline and the tests it changes; no shared history") || !strings.Contains(out, "ADDED       go ./p TestNew") {
+	if code != 0 || units != "cargo attn-testworld --test wire snooze::sleeps, go ./p TestA, go ./p TestNew, go ./p TestRenamed" || !strings.Contains(out, "the baseline and the tests it changes; no shared history") || !strings.Contains(out, "ADDED       go ./p TestNew") {
 		t.Fatalf("with the service down, land exited %d and chose %s:\n%s\nstderr: %s", code, units, out, landErr)
 	}
 
@@ -89,7 +93,7 @@ func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
 	repo.service.down = false
 	repo.service.mu.Unlock()
 	out, units, code = land("go")
-	if code != 0 || units != "go ./p TestA, go ./p TestNew, go ./p TestRenamed, go ./q TestRecent" {
+	if code != 0 || units != "cargo attn-testworld --test wire snooze::sleeps, cargo attn-testworld --test wire snooze::wakes, go ./p TestA, go ./p TestNew, go ./p TestRenamed, go ./q TestRecent" {
 		t.Fatalf("land --group go exited %d and chose %s, want the go group's baseline, the test the change adds, and the uncleared failures on this host's platform:\n%s", code, units, out)
 	}
 	for _, want := range []string{

@@ -67,7 +67,7 @@ func landingUnits(selection testhistory.Selection) []string {
 }
 
 func printLanding(out io.Writer, report selectReport, head, fallback string) {
-	rule := fmt.Sprintf("the baseline, the tests it changes, and each Go test that failed on main until it passes on %d main revisions", report.ClearedAfter)
+	rule := fmt.Sprintf("the baseline, the tests it changes, and each Go or testworld test that failed on main until it passes on %d main revisions", report.ClearedAfter)
 	if fallback != "" {
 		rule = "the baseline and the tests it changes; " + fallback
 	}

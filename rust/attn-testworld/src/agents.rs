@@ -1,0 +1,309 @@
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::fs;
+use std::io::{BufRead, BufReader};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::thread;
+
+use parking_lot::Mutex;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::clock::{CLAUDE_MOD_POLL_HOLD, Clock, TRANSCRIPT_POLL};
+use crate::door::{Door, send_line};
+use crate::watched::Watched;
+
+pub const CLAUDE: &str = "claude";
+
+/// The names that a world's bin folder links to the stand-in agent. It plays the program that it was run as.
+pub const PROGRAMS: [&str; 11] = [
+    CLAUDE,
+    "codex",
+    "plug",
+    "claude-agent-acp",
+    "codex-acp",
+    "opencode",
+    "pi-acp",
+    "attnx",
+    "pi",
+    "agy",
+    "antigravity",
+];
+
+/// The test's end of the control socket that every stand-in agent of the world dials.
+pub struct Agents {
+    state: Arc<Watched<State>>,
+    clock: Clock,
+    _door: Door,
+}
+
+#[derive(Default)]
+struct State {
+    met: u64,
+    launches: HashMap<String, VecDeque<Run>>,
+    launching: HashSet<u64>,
+    running: BTreeMap<u64, Launch>,
+    finished: bool,
+    failures: Vec<String>,
+}
+
+/// One start of a stand-in agent.
+pub struct Run {
+    launch: Launch,
+    armings: u64,
+    wire: Arc<Wire>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct Launch {
+    role: String,
+    harness: String,
+    pid: u32,
+    argv: Vec<String>,
+    attn_session_id: String,
+    polls_as_mod: bool,
+    error: String,
+}
+
+/// JSON-RPC in both directions, a message a line.
+struct Wire {
+    out: Mutex<UnixStream>,
+    calls: Watched<Calls>,
+}
+
+#[derive(Default)]
+struct Calls {
+    made: u64,
+    answers: HashMap<u64, Value>,
+    gone: bool,
+}
+
+/// Where a Claude in the folder writes the conversation.
+pub struct Transcript {
+    pub path: String,
+    pub conversation: String,
+}
+
+impl Transcript {
+    pub(crate) fn of(tool_home: &Path, cwd: &Path, conversation: &str) -> Transcript {
+        let unsafe_in_name = |c: char| !c.is_ascii_alphanumeric();
+        let project = cwd.to_str().unwrap().replace(unsafe_in_name, "-");
+        let folder = tool_home.join(".claude/projects").join(project);
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(format!("{conversation}.jsonl"));
+        Transcript {
+            path: path.to_str().unwrap().into(),
+            conversation: conversation.into(),
+        }
+    }
+}
+
+impl Agents {
+    pub fn listen(socket: &Path, clock: &Clock) -> Agents {
+        let state = Arc::new(Watched::<State>::default());
+        let (serving, stepped) = (state.clone(), clock.clone());
+        Agents {
+            state,
+            clock: clock.clone(),
+            _door: Door::open(socket, move |conn| serve(&serving, &stepped, conn)),
+        }
+    }
+
+    /// The next start in the terminal. A Claude that runs attn's mod takes input once the daemon holds the mod's poll.
+    pub fn launched(&self, terminal: &str) -> Run {
+        let run = self.state.wait(
+            |state| format!("an agent in terminal {terminal}; {:?}", state.failures),
+            |state| state.launches.get_mut(terminal)?.pop_front(),
+        );
+        assert!(run.launch.error.is_empty(), "{:?}", run.launch);
+        if run.launch.polls_as_mod {
+            (self.clock).await_armed_since(CLAUDE_MOD_POLL_HOLD, run.armings);
+        }
+        run
+    }
+
+    /// Waits until each agent that boots has reported its launch. No other boots after the call.
+    pub fn finish_launches(&self) {
+        self.state.change(|state| state.finished = true);
+        self.state.wait(
+            |state| format!("{} agents to end their launch", state.launching.len()),
+            |state| state.launching.is_empty().then_some(()),
+        );
+    }
+
+    pub fn await_gone(&self) {
+        let failures = self.state.wait(
+            |state| format!("the end of {:?}", state.running),
+            |state| state.running.is_empty().then(|| state.failures.clone()),
+        );
+        assert!(failures.is_empty(), "stand-in agents: {failures:?}");
+    }
+}
+
+impl Run {
+    /// The next prompt that the agent took.
+    pub fn prompted(&self) -> String {
+        let prompted = self.wire.call("prompted", &json!({}));
+        prompted["text"].as_str().unwrap().into()
+    }
+
+    pub fn reply(&self, text: &str) {
+        self.wire.call("reply", &json!({"text": text}));
+    }
+}
+
+impl Wire {
+    fn send(&self, message: &Value) {
+        let _ = send_line(&self.out.lock(), message);
+    }
+
+    fn call(&self, method: &str, params: &Value) -> Value {
+        let id = self.calls.change(|calls| {
+            calls.made += 1;
+            calls.made
+        });
+        self.send(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
+        let mut answer = self.calls.wait(
+            |_| format!("the agent's answer to {method}"),
+            |calls| {
+                let answer = calls.answers.remove(&id);
+                assert!(
+                    answer.is_some() || !calls.gone,
+                    "the agent left before {method}"
+                );
+                answer
+            },
+        );
+        assert!(answer["error"].is_null(), "{method}: {}", answer["error"]);
+        answer["result"].take()
+    }
+
+    fn await_gone(&self) {
+        self.calls.wait(
+            |_| "the agent's end".into(),
+            |calls| calls.gone.then_some(()),
+        );
+    }
+}
+
+fn serve(state: &Arc<Watched<State>>, clock: &Clock, conn: UnixStream) {
+    let lines = BufReader::new(conn.try_clone().unwrap()).lines();
+    let wire = Arc::new(Wire {
+        out: Mutex::new(conn),
+        calls: Watched::default(),
+    });
+    let id = state.change(|state| {
+        state.met += 1;
+        state.met
+    });
+    for line in lines.map_while(Result::ok) {
+        let mut message: Value = serde_json::from_str(&line).unwrap();
+        if let Some(method) = message["method"].as_str().map(String::from) {
+            let (state, clock, wire) = (state.clone(), clock.clone(), wire.clone());
+            thread::spawn(move || {
+                let params = message["params"].take();
+                let answer = match answer(&state, &clock, &wire, id, &method, params) {
+                    Ok(result) => json!({"jsonrpc": "2.0", "id": message["id"], "result": result}),
+                    Err(err) => {
+                        let error = json!({"code": -32603, "message": err});
+                        json!({"jsonrpc": "2.0", "id": message["id"], "error": error})
+                    }
+                };
+                if !message["id"].is_null() {
+                    wire.send(&answer);
+                }
+            });
+        } else if let Some(answered) = message["id"].as_u64() {
+            wire.calls
+                .change(|calls| calls.answers.insert(answered, message));
+        }
+    }
+    wire.calls.change(|calls| calls.gone = true);
+    state.change(|state| {
+        state.launching.remove(&id);
+        state.running.remove(&id);
+    });
+}
+
+fn answer(
+    state: &Watched<State>,
+    clock: &Clock,
+    wire: &Arc<Wire>,
+    id: u64,
+    method: &str,
+    params: Value,
+) -> Result<Value, String> {
+    match method {
+        "booting" | "resumed" => {
+            let boots = state.change(|state| !state.finished && state.launching.insert(id));
+            if !boots {
+                wire.await_gone();
+                return Err("the test has ended".into());
+            }
+        }
+        "launched" => {
+            let launch: Launch = serde_json::from_value(params).map_err(|err| err.to_string())?;
+            let armings = clock.armings();
+            state.change(|state| {
+                state.running.insert(id, launch.clone());
+                state.launching.remove(&id);
+                if !launch.error.is_empty() {
+                    state.failures.push(format!("{launch:?}"));
+                }
+                if launch.role == "agent" {
+                    let terminal = launch.attn_session_id.clone();
+                    let run = Run {
+                        launch,
+                        armings,
+                        wire: wire.clone(),
+                    };
+                    state.launches.entry(terminal).or_default().push_back(run);
+                }
+            });
+        }
+        "parked" => state.change(|state| {
+            state.launching.remove(&id);
+        }),
+        "transcript_written" => clock.fire(TRANSCRIPT_POLL),
+        "world_time" => return Ok(clock.wall().to_string().into()),
+        "exiting" | "compacted" | "acp_read" | "model_discovery" => {}
+        _ => {
+            let failure = format!("{method} {params}");
+            state.change(|state| state.failures.push(failure.clone()));
+            return Err(failure);
+        }
+    }
+    Ok(json!({}))
+}
+
+/// Links the stand-in agent under each of its names. A start of one that is not among the harnesses fails the test.
+pub fn install(bin: &Path, program: &Path, attn: Option<&Path>, harnesses: &[&str], dirs: &Dirs) {
+    let config = json!({
+        "control": dirs.control,
+        "bin": bin,
+        "tool_home": dirs.tool_home,
+        "codex_home": dirs.tool_home.join(".codex"),
+        "harnesses": harnesses,
+    });
+    fs::write(bin.join("fakeagent.json"), config.to_string()).unwrap();
+    let link = |to: &Path, name: &str| std::os::unix::fs::symlink(to, bin.join(name)).unwrap();
+    link(attn.unwrap_or(program), "attn");
+    for name in PROGRAMS {
+        link(program, name);
+    }
+    let trusted = |folder: &PathBuf| {
+        let folder = folder.to_str().unwrap().to_string();
+        (folder, json!({"hasTrustDialogAccepted": true}))
+    };
+    let projects: serde_json::Map<_, _> = dirs.trusted.iter().map(trusted).collect();
+    let claude = json!({"projects": projects}).to_string();
+    fs::write(dirs.tool_home.join(".claude.json"), claude).unwrap();
+}
+
+pub struct Dirs {
+    pub control: PathBuf,
+    pub tool_home: PathBuf,
+    pub trusted: Vec<PathBuf>,
+}

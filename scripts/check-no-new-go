@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Fails when the commits since <base> add Go that attn now writes in another language. Each rule is a function, and names
+# the commit line that lets a landing pass it.
+set -euo pipefail
+
+base="${1:?usage: scripts/check-no-new-go <base>}"
+cd "$(git rev-parse --show-toplevel)"
+since="$(git merge-base "$base" HEAD)"
+refused=0
+
+allowed_by() { grep -qE "^$1: *[^ ]" <<<"$(git log --format=%B "$since..HEAD")"; }
+
+# A test that moves to another file of its package is not new.
+daemon_tests_at() {
+  local package
+  for package in internal/daemon cmd/attnd internal/ptybackend internal/bridge; do
+    { git grep -hoE '^func Test[A-Za-z0-9_]*' "$1" -- ":(glob)$package/*_test.go" || true; } | sed "s#^func #./$package #"
+  done | sort -u
+}
+
+daemon_tests() {
+  local added
+  added="$(comm -13 <(daemon_tests_at "$since") <(daemon_tests_at HEAD))"
+  [ -n "$added" ] || return 0
+  ! allowed_by Go-Test-Added || return 0
+  refused=1
+  {
+    echo "This landing adds Go tests of the Rust daemon:"
+    sed 's/^/  /' <<<"$added"
+    echo "Write a new test of the daemon in rust/attn-testworld (docs/internal/testing.md)."
+    echo "When its kit lacks something that the test needs, say what in a line of the commit message:"
+    echo "  Go-Test-Added: <what the Rust kit lacks>"
+  } >&2
+}
+
+daemon_tests
+exit "$refused"

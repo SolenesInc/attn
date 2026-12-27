@@ -17,16 +17,18 @@ A committed test depends only on promises, never internals. If rewriting the
 code with the same behavior would break the test, delete or replace the test
 rather than repairing it.
 
-When a promise cannot be reached from outside, extend the harness (`testworld`,
-`fakeagent`, `attn-testkit`, the real-app harness) with something that models
-the outside world (agent, user, clock, network), never something that sets
-attn's internal state.
+When a promise cannot be reached from outside, extend the harness
+(`rust/attn-testworld` and the stand-in agents of `internal/fakeagent` that it
+runs, `attn-testkit`, the real-app harness) with something that models the outside
+world (agent, user, clock, network), never something that sets attn's internal
+state.
 
 There are two exceptions. `internal/pausepoint` (`pausepoint.At(name)` for a
 moment, `pausepoint.Done(name, err)` for a completed step) and `ATTN_CRASH_AT`
 reach a point between two steps of one operation. `internal/faultpoint`
 (`Stack.Refuse(name)`) switches a named storage failure on and off while the
-daemon runs.
+daemon runs. A test in `rust/attn-testworld` reaches the same points through
+`World`: `pause_at`, `restart_crashing_at` and `refuse`.
 
 For pause points:
 
@@ -51,6 +53,38 @@ For a bug fix that guards a silent or lasting failure class, extend an existing
 flow test at the first kind that reproduces what the user saw, or add a
 structural lint (`testlint`, `check-migrations`). Do not commit a
 standalone test for a one-off copy, cosmetic, or type-checked defect.
+
+### Tests of the daemon are written in Rust
+
+Write a new Wire or Stack test of the daemon in `rust/attn-testworld`: the kit is
+in `src/`, and each file of `tests/wire/` is a module of the one test target.
+The tests in `internal/daemon`, `cmd/attnd`, `internal/ptybackend` and
+`internal/bridge` are the Go ones that are not ported yet.
+
+A test of the daemon models what the app does, in the order the app does it:
+spawn the session into its profile with a placement on a desktop, then close it
+through the session close. When the app's flow changes, the tests change in the
+same landing. A test that passes while a user can reproduce the error in the app
+is a test bug. Assert the protocol state the app sees, and do not keep a daemon
+compatibility path alive to spare an old test flow.
+
+- When the kit lacks something that your test needs, add it to the kit. The
+  landing gate refuses a new `func Test` in those four packages, unless a commit
+  message has the line `Go-Test-Added: <what the Rust kit lacks>`.
+- When a change would edit the steps or the assertions of a Go test, port that
+  test function to Rust and delete the Go one in the same landing. Delete its
+  line in `scripts/rust-target-tests`, and rename it in `scripts/landing-tests`
+  and in any workflow that names it. Keep the Go helpers that other files call.
+- Before you delete the Go test, show that the port fails where it fails: plant
+  one bug by hand in the daemon in your worktree, run both tests, and revert the
+  bug. Put both failures in the seed note of the landing.
+
+Run them by name, or by a part of the name. The script builds the programs that
+they start:
+
+```sh
+scripts/testworld.sh a_pending_snooze_outlives_a_restart
+```
 
 ### Scenario
 
@@ -111,20 +145,25 @@ landing gate runs:
 - the tests of every crate, when the change replaces or removes a dependency in
   `rust/Cargo.lock`
 
+`rust/attn-testworld` is the exception, because its tests need built programs. The
+gate picks them by name, as it does Go tests: those that the landing changes, those
+that `scripts/landing-tests` names, and those that failed on `main`.
+
 For a change to `native/` the gate runs `make check-native`, which compiles the
 whole app and all of its tests. It chooses the tests of the app's crates by the
 same rules, also for a file outside `native/` that the app reads.
 
-The Go tests need the debug `attnd` of the landed commit. On Linux a gate that
-passed starts `scripts/build-main-attnd`, which waits for the push, builds the one
-of the new `main` once in the background and ends. So the next landing without a
-change to the daemon finds it ready. A new worktree starts it too when `main` has
+The Go tests and the tests of `rust/attn-testworld` need the debug `attnd` of the
+landed commit. On Linux a gate that passed starts `scripts/build-main-attnd`,
+which waits for the push, builds the one of the new `main` once in the background
+and ends. So the next landing without a change to the daemon finds it ready. A new worktree starts it too when `main` has
 moved, because it also puts the crates of `main`, the app's included, where
 `cargo` in a new worktree finds them (`rust/.mbx.toml`, `native/.mbx.toml`). Its log is `~/.cache/attn/main-clone.log`.
 
 CI's `Rust` jobs run every crate's tests: on Linux after the landing, and on macOS
-each night and for a release. Its `Native` jobs run every test of the app after
-the landing. No agent starts these lists by hand, as `AGENTS.md` says.
+each night and for a release. Those of `rust/attn-testworld` run in the jobs
+`Drivers` on Linux and `Daemons` on macOS, which have the built programs. CI's
+`Native` jobs run every test of the app after the landing. No agent starts these lists by hand, as `AGENTS.md` says.
 
 The Go tests also judge the Rust daemon. CI's `Daemon` jobs run them on Linux, and
 `scripts/rust-target-tests.sh` runs its list of them on macOS. A CI run compiles the
@@ -138,5 +177,6 @@ part there, by name, and name them in the landing note:
 
 ```sh
 (cd rust && cargo test --locked -p <crate> <test>)
+scripts/testworld.sh <test>
 ./scripts/test-go.sh --packages -run '^TestName$' ./internal/daemon
 ```

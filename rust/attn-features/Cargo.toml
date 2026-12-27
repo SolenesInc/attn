@@ -16,19 +16,23 @@ crypto-common = { version = "0.2", default-features = false, features = ["getran
 digest = { version = "0.11", default-features = false, features = ["mac"] }
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 form_urlencoded = "1"
+futures-util = "0.3"
 hashbrown = "0.17"
 hybrid-array = { version = "0.4", default-features = false, features = ["ctutils", "extra-sizes"] }
 hyper = { version = "1", default-features = false, features = ["server"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 num-traits = "0.2"
-regex-automata = { version = "0.4", default-features = false, features = ["dfa-search"] }
+regex-automata = { version = "0.4", default-features = false, features = ["dfa-onepass", "dfa-search", "hybrid", "meta", "nfa", "perf", "std", "syntax", "unicode"] }
+regex-syntax = "0.8"
 reqwest = { version = "0.13", default-features = false, features = ["gzip", "http2", "rustls", "socks", "stream"] }
-rusqlite = { version = "0.44", default-features = false, features = ["backup", "serialize"] }
+rusqlite = { version = "0.44", features = ["backup", "bundled", "functions", "hooks", "serialize"] }
 serde_core = { version = "1", default-features = false, features = ["alloc"] }
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value", "unbounded_depth"] }
 simd-adler32 = "0.3"
 subtle = { version = "2", default-features = false, features = ["const-generics", "std"] }
-tokio = { version = "1", default-features = false, features = ["io-std", "test-util"] }
+tokio = { version = "1", default-features = false, features = ["io-std", "macros", "process", "rt-multi-thread", "signal", "test-util"] }
 tokio-tungstenite = "0.30"
+tokio-util = { version = "0.7", features = ["rt"] }
 uuid = { version = "1", features = ["v4", "v5"] }
 zeroize = { version = "1", default-features = false, features = ["derive"] }
 
@@ -40,8 +44,10 @@ tracing = "0.1"
 uuid = { version = "1", features = ["serde"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+errno = "0.3"
 libc = { version = "0.2", default-features = false, features = ["extra_traits"] }
 
 [build-dependencies]
 syn = { version = "2", default-features = false, features = ["visit-mut"] }
+syn_3 = { package = "syn", version = "3", features = ["full"] }
 serde_core = { version = "1", default-features = false, features = ["alloc", "result", "std"] }

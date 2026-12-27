@@ -65,7 +65,7 @@ func LeftToMain(unit string) bool {
 }
 
 func TestsACrate(unit string) bool {
-	return UnitRunner(unit) == RunnerCargo
+	return UnitRunner(unit) == RunnerCargo && !isTestWorldTest(unit)
 }
 
 func onlyTheAppChanged(groups []Group) bool {

@@ -1,16 +1,8 @@
 # Daemon
 
 The daemon is `rust/attnd`. The Go tests here judge it, over its sockets and
-through the `attn` command.
-
-## Protocol tests
-
-A daemon or WebSocket test models what the app does, in the order the app does
-it: spawn the session into its profile with a placement on a desktop, then close
-it through the session close. When the app's flow changes, the tests change in
-the same PR. A test that passes while a user can reproduce the error in the app
-is a test bug. Assert the protocol state the app sees, and do not keep a daemon
-compatibility path alive to spare an old test flow.
+through the `attn` command. New ones are written in Rust. The rules in "Tests of
+the daemon are written in Rust" in `docs/internal/testing.md` hold for both.
 
 ## Correction record
 

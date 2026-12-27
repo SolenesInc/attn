@@ -193,7 +193,7 @@ EOF
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/queue.rs`, `native/crates/attn-app/tests/wire/audio.rs`, `internal/daemon/auto_settle_wire_test.go`, `internal/daemon/snooze_wire_test.go`, `internal/daemon/snooze_cli_wire_test.go`, `internal/daemon/quiet_notifications_wire_test.go`, `internal/daemon/attention_supervisor_wire_test.go`, `internal/daemon/attention_actions_wire_test.go`, `internal/daemon/attention_notices_wire_test.go`, `internal/daemon/brout_wire_test.go`, `internal/daemon/brout_endpoint_wire_test.go`, `native/crates/attn-app/tests/wire/settings/brout.rs`.
+- Wire: `native/crates/attn-app/tests/wire/queue.rs`, `native/crates/attn-app/tests/wire/audio.rs`, `internal/daemon/auto_settle_wire_test.go`, `rust/attn-testworld/tests/wire/snooze.rs`, `internal/daemon/snooze_cli_wire_test.go`, `internal/daemon/quiet_notifications_wire_test.go`, `internal/daemon/attention_supervisor_wire_test.go`, `internal/daemon/attention_actions_wire_test.go`, `internal/daemon/attention_notices_wire_test.go`, `internal/daemon/brout_wire_test.go`, `internal/daemon/brout_endpoint_wire_test.go`, `native/crates/attn-app/tests/wire/settings/brout.rs`.
 - Stack: `cmd/attnd/brout_endpoint_stack_test.go`, `cmd/attnd/home_move_stack_test.go`, `cmd/attnd/attention_supervisor_outpost_stack_test.go`, `cmd/attnd/snooze_stack_test.go`.
 - Scenario: `native-agent-queue`.
 

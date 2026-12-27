@@ -31,6 +31,9 @@ allowing for `-race` overhead. Repeat a test with `-count=10` only when the
 test exercises concurrency or timing outside `synctest`, or when you reproduce
 a flake.
 
+Run each new or changed test of `rust/attn-testworld` with
+`scripts/testworld.sh <test name>`, and compare its time with the same budgets.
+
 Run each new or changed native wire test from `native/` with
 `cargo test -p <crate> --test wire <test name>`, and compare its time with the
 same budgets. When a pattern matches more than one test, print each test's time

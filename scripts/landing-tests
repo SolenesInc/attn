@@ -122,6 +122,13 @@ go ./internal/daemon TestAPhoneOfEveryHomeGatewayAPIKeepsWorkingAgainstThisHome
 group native ^native/|^internal/protocol/schema/|^cli/protocol/|^rust/attn-(livedoc|markdown|stamp)/|^internal/attndoc/testdata/|^internal/colors/schemes/|^internal/livedoc/testdata/|^internal/modules/testdata/
 cargo .
 
+group testworld ^rust/attn-testworld/(Cargo\.toml$|src/)
+cargo attn-testworld --test wire snooze::a_cleared_conversations_snooze_still_wakes
+cargo attn-testworld --test wire snooze::a_pending_snooze_outlives_a_restart
+cargo attn-testworld --test wire snooze::a_replaced_snooze_wakes_only_at_its_own_deadline
+cargo attn-testworld --test wire snooze::a_snooze_before_the_first_conversation_report_still_wakes
+cargo attn-testworld --test wire snooze::snoozing_a_busy_session_keeps_the_deadline
+
 group attnd-linked ^rust/attnd-linked/
 cargo rust/attnd-linked
 

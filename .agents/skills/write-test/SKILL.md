@@ -28,7 +28,8 @@ lists the habits that most often break the strategy.
   when a rule can be checked statically.
 - Search the suite for a test of the same promise through the same entry:
   the same command, event, CLI verb or world helper. Extend that test
-  instead of adding another.
+  instead of adding another. When that is a Go test of the daemon, port it to
+  Rust, as `docs/internal/testing.md` says.
 - When the harness cannot reach or observe the promise, extend the harness with
   something outside attn: an agent, the user, the clock, the network. For a
   promise about a moment between two steps of one action, use a pause or
@@ -41,14 +42,17 @@ Read `docs/internal/testing.md`, and inspect the harness package for your kind
 
 | Kind | Harness |
 |---|---|
-| Daemon wire | `internal/daemon/world_test.go`, `internal/testworld/`, `internal/fakeagent/`, `internal/daemon/AGENTS.md` |
+| Daemon wire and stack, for each new test | `rust/attn-testworld/src/`, `rust/attn-testworld/tests/wire/`, `internal/fakeagent/` for what an agent does, and "Tests of the daemon are written in Rust" in `docs/internal/testing.md` |
+| Daemon wire, the Go tests not ported yet | `internal/daemon/world_test.go`, `internal/testworld/`, `internal/fakeagent/`, `internal/daemon/AGENTS.md` |
 | App wire | `native/crates/attn-testkit/` |
-| CLI stack | `internal/testworld/` (`Stack`), `cmd/attnd/` |
+| CLI stack, the Go tests not ported yet | `internal/testworld/` (`Stack`), `cmd/attnd/` |
 | Scenario | `app/scripts/real-app-harness/AGENTS.md` |
 
 ## Gotchas
 
-Each is a habit that works elsewhere and breaks a promise-only test here.
+Each is a habit that works elsewhere and breaks a promise-only test here. One
+that names Go code, such as `w`, `s`, `testworld` or `newWorld`, is about the Go
+harness. The doc comments of the Rust kit say what holds there.
 
 ### Harness traps
 
