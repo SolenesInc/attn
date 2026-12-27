@@ -47,4 +47,4 @@ empty_a_target_over_the_limit() {
 wait_for_the_turn
 switch_to_the_commit
 empty_a_target_over_the_limit
-(cd "$clone" && "$@" 9>&-) 2>&1 | sed "s|$clone/|$worktree/|g"
+(cd "$clone" && MBX_DISABLE=1 RUSTC_WRAPPER= "$@" 9>&-) 2>&1 | sed "s|$clone/|$worktree/|g"
