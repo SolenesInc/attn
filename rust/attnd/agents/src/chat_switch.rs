@@ -70,6 +70,7 @@ impl Daemon {
             self.apply_session_copy(ctx, copy).await?;
         }
         self.relearn_monitor_adapter(session).await;
+        pausepoint::at(pausepoints::CHAT_SWITCH_SAVED).await;
         let still = self.chat_leaves_for(session, to).await?;
         if !still || self.agent_of(session).await != to.harness {
             return Ok(());

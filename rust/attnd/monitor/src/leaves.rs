@@ -173,6 +173,13 @@ impl Daemon {
         m: SessionPlaceMessage,
     ) -> Result<SessionPlaceResult, Error> {
         let (session, rings) = (m.session_id.clone(), m.ring.is_some());
+        let _switching = match m.back_to {
+            Some(_) => Some(
+                ctx.wait(self.chats.switching.lock(session.to_string()))
+                    .await?,
+            ),
+            None => None,
+        };
         let terminal = self.primary_terminal(&session).await;
         let monitor = self.monitor_in_terminal(&terminal, &session).await;
         let monitor = monitor.ok_or_else(|| format!("session {session}: no monitor runs it"))?;

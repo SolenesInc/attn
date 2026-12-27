@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -335,6 +336,37 @@ func TestTurnsComeBackWithTheirCodexSessionAfterTheChatPassedThroughCodexUnused(
 	if read := g.codexReads(w, "codex again"); read != "codex again" {
 		t.Fatalf("after its turns came back Codex read %q, want only the new words: its session knows the rest", read)
 	}
+}
+
+func TestAChatShownOnItsPickedHarnessGoesBackAndBringsBackBeforeThatHarnessHasTakenIt(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app := w.App()
+	g := newGoingBack(t, w, app, claudeChatFake().idle(t, w, app))
+	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
+	g.backTo(g.find("second").Entry, "another way", "three")
+	saved := w.PauseEvery(pausepoint.ChatSwitchSaved)
+	asksAsClaudeTakesOver := func(request string, message any) protocol.ChatResultMessage {
+		t.Helper()
+		g.pick(fakeagent.Codex, "gpt-6.2-astra")
+		saved.Await()
+		saved.Release()
+		g.pick(fakeagent.Claude, "claude-sonnet-fake")
+		saved.Await()
+		app.Send(message)
+		g.rows()
+		saved.Release()
+		return testworld.Await(app, protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == request })
+	}
+
+	bring := protocol.ChatBringBackMessage{Cmd: protocol.CmdChatBringBack, RequestID: "bring-1", SessionID: g.session, GoBack: int(wentBack(t, g.rows()).Entry)}
+	screen := watchChat(t, app, string(g.session), "screen-1", nil)
+	requireTalked(t, "bringing turns back as Claude takes over", asksAsClaudeTakesOver("bring-1", bring))
+	screen.awaitRow(func(r chatRow) bool { return r.RequestID == "bring-1" })
+
+	back := protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "back-1", SessionID: g.session, Text: "a third way", BackTo: protocol.Ptr(int(g.find("second").Entry))}
+	requireTalked(t, "going back as Claude takes over", asksAsClaudeTakesOver("back-1", back))
+	requireRemembers(t, "after going back as Claude took over", w.HeadlessTask(), "user: first", "assistant: one")
 }
 
 func TestAChatRefusesToGoBackToAMessageThatJoinedARun(t *testing.T) {

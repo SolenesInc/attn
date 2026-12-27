@@ -34,6 +34,8 @@ impl Daemon {
         m: ChatBringBackMessage,
     ) -> Result<Nothing, PartError> {
         self.require_go_back()?;
+        let switching = self.chats.switching.lock(m.session_id.to_string());
+        let _switching = ctx.wait(switching).await?;
         let chat = self.chat_of(&m.session_id).await?;
         chat.bring_back(&ctx, &m.session_id, &m.request_id, m.go_back)
             .await?;
