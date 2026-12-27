@@ -63,8 +63,8 @@ first. When you are done, remove the worktree with
   real agent shows? The stand-in claude answered a `tokenSource` that real
   claude.ai sign-ins never send, so attn showed every such user signed out
   while its tests passed (seed `s-ktnv0c`).
-- For a deleted test, does another test or structural lint keep its coverage,
-  or did the test fall below the materiality bar or rolling migration floor?
+- For a deleted test, does another test, a structural lint or a type keep its
+  coverage, or did the test fall below the materiality bar or rolling migration floor?
 
 ## Report
 

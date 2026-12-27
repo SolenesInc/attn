@@ -15,6 +15,14 @@ lists the habits that most often break the strategy.
 - Name the promise, who relies on it, and why a failure would be silent or
   lasting (`docs/internal/testing.md`). When the change risks neither, check it
   by running it and commit no test.
+- When the compiler can prove the promise, give it a type and no test: a
+  `match` that names every variant when each must be handled, a
+  `const _: () = assert!(…)` for a rule about a fixed table, or a type that
+  cannot hold the wrong id, state or value inside the daemon. A type proves
+  nothing about what arrives over the protocol or CLI, what is already stored,
+  or what a crash or restart leaves, so those keep their tests. When you change
+  code whose test the compiler can replace this way, replace the test, and name
+  in the commit message what proves the promise now.
 - Pick the kind: the first in "Kinds of test" (`docs/internal/testing.md`) that
   can observe the behavior. Prefer a structural lint over per-instance tests
   when a rule can be checked statically.
