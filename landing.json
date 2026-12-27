@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "266207f298b0cd3b135adaee6bd2ed17d08ab03f",
+  "head": "73ad1fb5df6a7d14d57722733dc25b2195df49d8",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 16.656,
+    "ranOn": "73ad1fb5df6a7d14d57722733dc25b2195df49d8"
+  },
+  "noMediaReason": "Read no failure of main from a CI run that someone cancelled",
+  "recordings": []
+}
