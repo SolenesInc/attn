@@ -33,14 +33,15 @@ use attn_rt::gojson::Raw;
 use attn_rt::golang::text::os_error;
 use attn_rt::golang::{duration_string, filepath, rfc3339_local};
 use attn_rt::receive::{Beside, From, Recovery, Rules, own_view};
-use attn_rt::{BoxFuture, CancelCtx, Clock, CtxError, files, gojson, golang, pausepoint, process};
+use attn_rt::{
+    BoxFuture, CancelCtx, Clock, CtxError, Lifetime, files, gojson, golang, pausepoint, process,
+};
 use attn_store::{NotificationRecord, NotificationSeverity};
 use parking_lot::Mutex;
 use serde::{Deserialize, Deserializer, Serialize};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::unix::pipe;
 use tokio::process::ChildStdout;
-use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 use crate::module_data::refuse_surface_write;
@@ -56,7 +57,7 @@ use attnd_state::daemon::steps::Step;
 use attnd_state::modules::module_commands::CommandRun;
 use attnd_state::modules::module_data::{ModuleKey, Trees};
 use attnd_state::modules::module_programs::{
-    EveryProgram, OnCallProgram, ProgramKey, ProgramProcess, Programs, Stdin,
+    AT_HOME, EveryProgram, LocalProcess, OnCallProgram, ProgramKey, ProgramProcess, Programs, Stdin,
 };
 
 // Go's own number and receipt: the grace that the plugin reaper gives a plugin; the test adapter exits within milliseconds
@@ -76,11 +77,12 @@ const NOTIFICATION_PROGRAM_PARKED: &str = "module_program_parked";
 
 #[methods]
 impl ProgramKey {
-    pub fn new(profile: &str, module: &str, program: &str) -> ProgramKey {
+    pub fn on(profile: &str, module: &str, program: &str, machine: &str) -> ProgramKey {
         ProgramKey {
             profile: profile.into(),
             module: module.into(),
             program: program.into(),
+            machine: machine.into(),
         }
     }
 
@@ -161,6 +163,43 @@ impl Stdin {
 }
 
 #[methods]
+impl LocalProcess {
+    async fn write(&self, line: &[u8]) -> Result<(), String> {
+        self.stdin.write(line).await
+    }
+
+    /// Asks the process to end by closing its stdin, and kills its group when it has not ended after a grace.
+    fn end(&self, life: &Lifetime, clock: &Clock) {
+        self.stdin.close();
+        let kill = self.kill.clone();
+        let late = life.after_func(clock, STOP_TIMER, STOP_GRACE, move || {
+            Box::pin(async move { kill.notify_one() })
+        });
+        late.detach();
+    }
+
+    /// Waits for the process and ends what it left in its group. Called once.
+    async fn wait(&self) -> Exit {
+        let child = self.child.lock().take();
+        let mut child = child.expect("a program is waited for once");
+        let ended = loop {
+            tokio::select! {
+                ended = process::reap_group(&mut child) => break ended,
+                () = self.kill.notified() => process::kill_group(&child),
+            }
+        };
+        self.stdin.close();
+        exit_of(&ended)
+    }
+
+    async fn remove_record(&self) -> Result<(), String> {
+        let record = self.record.clone();
+        let removed = files::run(move |fs| procreap::remove_entry(fs, &record));
+        removed.await.map_err(|err| err.to_string())
+    }
+}
+
+#[methods]
 impl ProgramProcess {
     pub fn source(&self) -> Arc<Source> {
         self.source.lock().clone()
@@ -177,7 +216,7 @@ impl ProgramProcess {
     pub async fn say(&self, line: &impl Serialize) -> Result<(), String> {
         let mut line = golang::json(line).map_err(|err| err.to_string())?;
         line.push('\n');
-        self.stdin.write(line.as_bytes()).await
+        self.process.write(line.as_bytes()).await
     }
 
     async fn write_log(self: &Arc<Self>, line: String) {
@@ -340,18 +379,20 @@ impl Daemon {
         let p = Arc::new(ProgramProcess {
             key: key.clone(),
             source: Mutex::new(source.clone()),
-            child: Mutex::new(Some(child)),
-            pid,
+            process: LocalProcess {
+                child: Mutex::new(Some(child)),
+                pid,
+                record,
+                stdin: Stdin {
+                    turn: tokio::sync::Mutex::default(),
+                    pipe: Mutex::new(Some(Arc::new(stdin))),
+                    closed: CancellationToken::new(),
+                },
+                kill: Arc::default(),
+            },
             started: self.clock.now(),
             log,
-            record,
             stopped: AtomicBool::new(false),
-            stdin: Stdin {
-                turn: tokio::sync::Mutex::default(),
-                pipe: Mutex::new(Some(Arc::new(stdin))),
-                closed: CancellationToken::new(),
-            },
-            kill: Notify::new(),
             read: CancellationToken::new(),
             exited: CancellationToken::new(),
             logged_undeclared: Mutex::default(),
@@ -393,23 +434,11 @@ impl Daemon {
         }
     }
 
-    /// Waits for the process, ends what it left in its group, and settles what it was still to answer. Called once for each
-    /// process.
+    /// Waits for the process and settles what it was still to answer. Called once for each process.
     async fn await_program_end(self: &Arc<Self>, p: &Arc<ProgramProcess>) -> Exit {
-        let child = p.child.lock().take();
-        let mut child = child.expect("a program is waited for once");
-        let ended = loop {
-            tokio::select! {
-                ended = process::reap_group(&mut child) => break ended,
-                () = p.kill.notified() => process::kill_group(&child),
-            }
-        };
-        p.stdin.close();
-        let exit = exit_of(&ended);
+        let exit = p.process.wait().await;
         p.read.cancelled().await;
-        let record = p.record.clone();
-        let removed = files::run(move |fs| procreap::remove_entry(fs, &record));
-        if let Err(err) = removed.await {
+        if let Err(err) = p.process.remove_record().await {
             self.logf(&format!(
                 "module {} program {}: removing its process record: {err}",
                 p.key.module, p.key.program
@@ -430,17 +459,9 @@ impl Daemon {
         exit
     }
 
-    /// Asks the program to end by closing its stdin, and kills its group when it has not ended after a grace.
     pub(super) fn end_program(&self, p: &Arc<ProgramProcess>) {
         p.stops();
-        p.stdin.close();
-        let p = p.clone();
-        let late = self
-            .transports
-            .after_func(&self.clock, STOP_TIMER, STOP_GRACE, move || {
-                Box::pin(async move { p.kill.notify_one() })
-            });
-        late.detach();
+        p.process.end(&self.transports, &self.clock);
     }
 
     pub(super) fn wait_for_program(self: &Arc<Self>, p: Arc<ProgramProcess>) {
@@ -974,7 +995,7 @@ impl Daemon {
             for program in &source.manifest.programs {
                 let start = starts.get(&program.name);
                 if is_own && start.is_some_and(|start| source.keeps(program, start)) {
-                    let key = ProgramKey::new(profile, module, &program.name);
+                    let key = ProgramKey::on(profile, module, &program.name, AT_HOME);
                     self.run_program(&key, &source, program, false).await;
                     wanted.insert(key);
                 }
@@ -1094,6 +1115,7 @@ impl Daemon {
             profile,
             module,
             program,
+            ..
         }) = key
         else {
             return;
@@ -1133,7 +1155,9 @@ impl Daemon {
     pub fn module_program_processes(&self) -> Vec<(ProgramKey, i32)> {
         let state = self.modules.programs.state.lock();
         let running = state.processes.iter();
-        running.map(|(key, p)| (key.clone(), p.pid)).collect()
+        running
+            .map(|(key, p)| (key.clone(), p.process.pid))
+            .collect()
     }
 
     async fn run_module_programs(
@@ -1190,7 +1214,7 @@ impl Daemon {
         program: &Program,
         started: Option<&Start>,
     ) -> ModuleProgramListing {
-        let key = ProgramKey::new(profile, &source.name, &program.name);
+        let key = ProgramKey::on(profile, &source.name, &program.name, AT_HOME);
         let programs = &self.modules.programs;
         let snapshot = programs.sup.snapshot(&key.child()).await;
         let is_on_call = program.when == Some(When::OnCall);
@@ -1208,7 +1232,7 @@ impl Daemon {
         let state = programs.state.lock();
         let running = state.processes.get(&key);
         if let Some(p) = running {
-            listing.pid = Some(p.pid.into());
+            listing.pid = Some(p.process.pid.into());
             listing.started_at = Some(golang::rfc3339(p.started));
         }
         let (mut last_exit, mut next) = (None, None);
@@ -1315,7 +1339,7 @@ impl Daemon {
             let start = source.start_of(program);
             self.set_program_start(&key, &program.name, Some(start.clone()))
                 .await?;
-            let of = ProgramKey::new(profile, module, &program.name);
+            let of = ProgramKey::on(profile, module, &program.name, AT_HOME);
             self.run_program(&of, source, program, true).await;
             let listing = self.program_listing(profile, source, program, Some(&start));
             result.programs.push(listing.await);
@@ -1336,7 +1360,7 @@ impl Daemon {
         let mut result = ModuleProgramsResult::default();
         for program in &named.programs {
             self.set_program_start(&key, &program.name, None).await?;
-            let of = ProgramKey::new(&named.profile, module, &program.name);
+            let of = ProgramKey::on(&named.profile, module, &program.name, AT_HOME);
             self.stop_program(&of).await;
             let listing = self.program_listing(&named.profile, &named.source, program, None);
             result.programs.push(listing.await);
