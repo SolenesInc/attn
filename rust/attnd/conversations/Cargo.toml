@@ -1,0 +1,38 @@
+[package]
+name = "attnd-conversations"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+test = false
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-adapters = { path = "../../attn-adapters" }
+attn-asks = { path = "../../attn-asks" }
+attn-foundation = { path = "../../attn-foundation" }
+attn-garden = { path = "../../attn-garden" }
+attn-git = { path = "../../attn-git" }
+attn-harness = { path = "../../attn-harness" }
+attn-links = { path = "../../attn-links" }
+attn-machine = { path = "../../attn-machine" }
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-rt = { path = "../../attn-rt" }
+attn-session-monitor = { path = "../../attn-session-monitor" }
+attn-store = { path = "../../attn-store" }
+attn-transcript = { path = "../../attn-transcript" }
+attnd-api = { path = "../api" }
+attnd-base = { path = "../base" }
+attnd-macros = { path = "../macros" }
+attnd-state = { path = "../state" }
+bytes = "1.12.2"
+futures-util = "0.3.34"
+libc = "0.2.191"
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "io-std", "io-util", "time", "sync", "process", "signal"] }
+uuid = { version = "1.29.3", features = ["v4", "v5"] }

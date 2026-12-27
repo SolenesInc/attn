@@ -38,16 +38,16 @@ requests from GitHub, with approve, merge, and mute.
 
 ### Agents
 
-- `attn pr` (`cli/attn/src/commands/pr/`, `internal/catalog/content/pr.yaml`, `rust/attnd/src/commands/pr.rs` for `wait-ready`): `record`, `forget`, `ls`, `watch` (`--mode green|codex|formal-review`, `--reviewer`), `unwatch`, `status`, and `wait-ready` (`--repo`, `--mode`, `--timeout`, `--interval`, `--since`, `--reset`, `--ignore-author`, `--json`; exits 0 ready, 1 checks failed, 2 usage, 3 changes requested, 4 new feedback, 5 merged/closed/error, 124 timeout). Uses the calling session (or `--session <id>` outside a session); `ls`, `watch`, `unwatch`, and `status` also take `--seed <id>` to address the seed's tender (working with `attn seed harvest --when-merged` and seed waits in [garden.md](garden.md)).
+- `attn pr` (`cli/attn/src/commands/pr/`, `internal/catalog/content/pr.yaml`, `rust/attnd/commands/src/pr.rs` for `wait-ready`): `record`, `forget`, `ls`, `watch` (`--mode green|codex|formal-review`, `--reviewer`), `unwatch`, `status`, and `wait-ready` (`--repo`, `--mode`, `--timeout`, `--interval`, `--since`, `--reset`, `--ignore-author`, `--json`; exits 0 ready, 1 checks failed, 2 usage, 3 changes requested, 4 new feedback, 5 merged/closed/error, 124 timeout). Uses the calling session (or `--session <id>` outside a session); `ls`, `watch`, `unwatch`, and `status` also take `--seed <id>` to address the seed's tender (working with `attn seed harvest --when-merged` and seed waits in [garden.md](garden.md)).
 - Agent script functions (`attn_record`, `attn_do`): `pr_record`, `pr_forget`, `pr_ls`, `pr_watch`, `pr_unwatch`, and `pr_status` (act as the calling session; `pr_watch` replaces `wait-ready`).
 - Profile setting: `attn settings get|set pull_requests.own_comments` (`quiet` or `ring`, [settings.md](settings.md)).
-- Prompts: attn map row (`internal/catalog/content/pr.yaml`), delivery reference (`internal/prompts/content/skills/attn/references/delivery.md`), self-report guidance (`internal/prompts/content/session/pull-request-guidance.md`), and inbox watch notices (`Pull request monitor: <what happened> for <pull request>.`, `rust/attnd/src/repositories/session_pull_request_refresh.rs`, [inbox.md](inbox.md)).
+- Prompts: attn map row (`internal/catalog/content/pr.yaml`), delivery reference (`internal/prompts/content/skills/attn/references/delivery.md`), self-report guidance (`internal/prompts/content/session/pull-request-guidance.md`), and inbox watch notices (`Pull request monitor: <what happened> for <pull request>.`, `rust/attnd/repositories/src/session_pull_request_refresh.rs`, [inbox.md](inbox.md)).
 
 ### Triggers
 
 - `gh pr create` output in Claude Code or Codex automatically records the PR URL on the session (`cli/attn/src/hooks/detect.rs`).
-- Recorded pull requests refresh on a cooling cadence (30 s while watched or active, then 2 m and 10 m), sending inbox notices on readiness/feedback changes (respecting `pull_requests.own_comments`) and ending watches if GitHub reports the PR missing for 10 minutes (`rust/attnd/src/repositories/session_pull_request_refresh.rs`).
-- The daemon polls GitHub for the user's pull requests every 90 seconds (on a named instance only with mock GitHub or `ATTN_GITHUB_POLLING=on`, `rust/attnd/src/repositories/github_polling.rs`).
+- Recorded pull requests refresh on a cooling cadence (30 s while watched or active, then 2 m and 10 m), sending inbox notices on readiness/feedback changes (respecting `pull_requests.own_comments`) and ending watches if GitHub reports the PR missing for 10 minutes (`rust/attnd/repositories/src/session_pull_request_refresh.rs`).
+- The daemon polls GitHub for the user's pull requests every 90 seconds (on a named instance only with mock GitHub or `ATTN_GITHUB_POLLING=on`, `rust/attnd/base/src/repositories/github_polling.rs`).
 
 ## Driving it
 

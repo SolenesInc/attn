@@ -13,8 +13,8 @@ rust/attn-adapters/ each harness's own code
 rust/attn-chats/src/attnx/keys.rs OpenCode as a provider of models, which Attnx pays with a key, not the harness
 rust/attn-claude-sdk/ Claude's own code: the port of its Agent SDK
 rust/attn-schema/src/migrations/ what older versions stored
-rust/attnd/src/sessions/reload.rs reads the launch of a Claude session from a version that stored only Claude's executable
-rust/attnd/src/commands/vision_check.rs `attn vision-check` asks Claude about a picture
+rust/attnd/sessions/src/reload.rs reads the launch of a Claude session from a version that stored only Claude's executable
+rust/attnd/commands/src/vision_check.rs `attn vision-check` asks Claude about a picture
 rust/attn-git/src/prreadiness.rs the Codex review bot's watch mode, not a harness
 rust/attn-network/src/probetui.rs a terminal program for tests that draws as Codex and Claude do
 rust/attn-markdown/src/goldmark/tables.rs the HTML entity of the letter pi

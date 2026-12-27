@@ -1,0 +1,45 @@
+[package]
+name = "attnd-agents"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+test = false
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-asks = { path = "../../attn-asks" }
+attn-foundation = { path = "../../attn-foundation" }
+attn-garden = { path = "../../attn-garden" }
+attn-git = { path = "../../attn-git" }
+attn-harness = { path = "../../attn-harness" }
+attn-links = { path = "../../attn-links" }
+attn-machine = { path = "../../attn-machine" }
+attn-modules = { path = "../../attn-modules" }
+attn-network = { path = "../../attn-network" }
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-ptyhost = { path = "../../attn-ptyhost" }
+attn-rt = { path = "../../attn-rt" }
+attn-script = { path = "../../attn-script" }
+attn-session-monitor = { path = "../../attn-session-monitor" }
+attn-store = { path = "../../attn-store" }
+attn-transcript = { path = "../../attn-transcript" }
+attnd-api = { path = "../api" }
+attnd-base = { path = "../base" }
+attnd-macros = { path = "../macros" }
+attnd-state = { path = "../state" }
+futures-util = "0.3.34"
+getrandom = "0.4.4"
+hmac = "0.13.0"
+hyper = { version = "1.13.0", features = ["client", "http1", "server"] }
+parking_lot = "0.12.5"
+regex = "1.13.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "io-std", "io-util", "time", "sync", "process", "signal"] }
+uuid = { version = "1.29.3", features = ["v4", "v5"] }

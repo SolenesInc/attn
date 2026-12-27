@@ -35,21 +35,21 @@ Use `attn debug input --tail 0` or **Create diagnostic report** when typing stop
 
 ### Agents
 
-- `attn preflight [--agent <name>] [--model <name>] [--effort <level>] [--app-path <path>] [--json]` (`rust/attnd/src/commands/preflight.rs`).
-- `attn debug ls|incidents|diagnostics|input|daemon-log|attention` with `--tail`, `--grep` and, for the daemon log, `--since` (`rust/attnd/src/commands/debug.rs`). `attn debug attention [--tail N] [--since DUR] [--session ID] [--json]` prints the attention supervisor's decision log, and says `no such file: <data dir>/attention-decisions.jsonl` until the supervisor has decided something.
-- `attn bus status [--json]`, `trim`, `disable <consumer>` and `enable <consumer>` (`rust/attnd/src/commands/bus.rs`).
-- `attn db restore [path|latest]` (`rust/attnd/src/commands/db.rs`).
+- `attn preflight [--agent <name>] [--model <name>] [--effort <level>] [--app-path <path>] [--json]` (`rust/attnd/commands/src/preflight.rs`).
+- `attn debug ls|incidents|diagnostics|input|daemon-log|attention` with `--tail`, `--grep` and, for the daemon log, `--since` (`rust/attnd/commands/src/debug.rs`). `attn debug attention [--tail N] [--since DUR] [--session ID] [--json]` prints the attention supervisor's decision log, and says `no such file: <data dir>/attention-decisions.jsonl` until the supervisor has decided something.
+- `attn bus status [--json]`, `trim`, `disable <consumer>` and `enable <consumer>` (`rust/attnd/commands/src/bus.rs`).
+- `attn db restore [path|latest]` (`rust/attnd/commands/src/db.rs`).
 - No prompt attn sends names these verbs; `attn --help` lists them.
 
 ### Triggers
 
-- The daemon writes a backup when it starts and every 6 hours (`rust/attnd/src/daemon/backup.rs`).
+- The daemon writes a backup when it starts and every 6 hours (`rust/attnd/daemon/src/backup.rs`).
 - The daemon raises a warning notification when an enabled consumer pins the log past `ATTN_BUS_PIN_ALARM_AGE`.
 - The daemon raises a notification when a background task exhausts its retries.
 - The app samples a terminal's input decisions to `terminal-diagnostics.jsonl`, which `attn debug input` reads: at once when the terminal refuses a key, has stopped or is gone, or the write finds no connection, once per terminal and reason every 30 s, and otherwise at most once per terminal every 30 s while the user types (`native/crates/attn-app/src/terminal/input_trace.rs`).
 - The app logs a terminal input incident to `terminal-incidents.jsonl`, which `attn debug incidents` reads, when a key waits 250 ms or more between its native event and its handler, when a typed write's probed round trip to the daemon takes 250 ms or more, fails, or goes unanswered for 5 s; once per terminal and reason every 30 s (`native/crates/attn-app/src/terminal/latency.rs`).
 - When the app panics, on any thread, it writes `crash-<time>-<pid>-<n>.txt` beside its other logs, readable only by the user (`native/crates/attn-app/src/crash_log.rs`). The file holds the time, version, commit, thread, message, code location, last action's id, Chromium on or off, and a backtrace. When the app's main loop still runs 10 to 20 s later, or the app quits in order, the file becomes `survived-…`. A start keeps the newest 10 crashes and 5 survived panics.
-- When a data migration fails at startup, the daemon leaves `migration-failure.json` in the data folder (`rust/attnd/src/daemon/migration_failure.rs`) and the app opens on the migration failure screen (`native/crates/attn-app/src/migration_failure.rs`).
+- When a data migration fails at startup, the daemon leaves `migration-failure.json` in the data folder (`rust/attnd/daemon/src/migration_failure.rs`) and the app opens on the migration failure screen (`native/crates/attn-app/src/migration_failure.rs`).
 
 ## Driving it
 

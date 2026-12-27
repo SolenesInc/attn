@@ -49,7 +49,7 @@ func lifecycleRecipients() []Recipient {
 
 		{ID: "session-title",
 			Description: "Session title",
-			Events: []Event{On("instructions", "system_prompt", "Title generation instructions.", Use("session-title.instructions", "content/session-title/instructions.md")), On("generate", "user_message", "rust/attnd/src/monitor/title.rs: ask_session_title",
+			Events: []Event{On("instructions", "system_prompt", "Title generation instructions.", Use("session-title.instructions", "content/session-title/instructions.md")), On("generate", "user_message", "rust/attnd/monitor/src/title.rs: ask_session_title",
 				template("session-title.generate", "content/session-title/generate.md",
 					TextField("conversation", "Conversation")))}},
 
@@ -57,7 +57,7 @@ func lifecycleRecipients() []Recipient {
 			Description: "Separate model refining a passage the user selected in a Notebook note into suggestion cards.",
 			Events: []Event{
 				On("instructions", "system_prompt", "How to answer a refinement.", Use("editor-refine.instructions", "content/editor-refine/instructions.md")),
-				On("request", "user_message", "rust/attnd/src/documents/refine.rs: refine",
+				On("request", "user_message", "rust/attnd/documents/src/refine.rs: refine",
 					template("editor-refine.request", "content/editor-refine/request.md",
 						TextField("instruction", "What the user asked for: one of the action events below."),
 						TextField("before", "The paragraph before the passage's paragraphs."),

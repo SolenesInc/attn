@@ -13,63 +13,41 @@ test = false
 workspace = true
 
 [dependencies]
-attn = { path = "../cli/attn" }
-attn-adapters = { path = "../attn-adapters" }
-attn-asks = { path = "../attn-asks" }
-attn-claude-sdk = { path = "../attn-claude-sdk" }
-attn-chats = { path = "../attn-chats" }
-attn-documents = { path = "../attn-documents" }
 attn-foundation = { path = "../attn-foundation" }
-attn-garden = { path = "../attn-garden" }
-attn-git = { path = "../attn-git" }
-attn-harness = { path = "../attn-harness" }
-attn-links = { path = "../attn-links" }
-attn-livedoc = { path = "../attn-livedoc" }
 attn-machine = { path = "../attn-machine" }
-attn-modules = { path = "../attn-modules" }
-attn-markdown = { path = "../attn-markdown" }
-attn-network = { path = "../attn-network" }
 attn-protocol = { path = "../cli/protocol", features = ["missing_as_zero"] }
-attn-ptyhost = { path = "../attn-ptyhost" }
 attn-rt = { path = "../attn-rt" }
-attn-schema = { path = "../attn-schema" }
 attn-script = { path = "../attn-script" }
-attn-session-monitor = { path = "../attn-session-monitor" }
 attn-store = { path = "../attn-store" }
 attn-terminals = { path = "../attn-terminals" }
-attn-transcript = { path = "../attn-transcript" }
-base64 = "0.23.1"
-bstr = "1.14.0"
-brout = { git = "https://github.com/victorarias/brout", rev = "c6acbb7c3b7f7370206697c23ec8cc7d38eed4da" }
-bytes = "1.12.2"
-futures-util = "0.3.34"
-getrandom = "0.4.4"
-hmac = "0.13.0"
-http-body-util = "0.1.5"
-hyper = { version = "1.13.0", features = ["client", "http1", "server"] }
-hyper-util = { version = "0.1.21", features = ["tokio"] }
-image = { version = "0.25.10", default-features = false, features = ["png"] }
-jpeg-encoder = "0.7.1"
+attnd-agents = { path = "agents" }
+attnd-api = { path = "api" }
+attnd-asks = { path = "asks" }
+attnd-base = { path = "base" }
+attnd-commands = { path = "commands" }
+attnd-conversations = { path = "conversations" }
+attnd-crew = { path = "crew" }
+attnd-daemon = { path = "daemon" }
+attnd-delegation = { path = "delegation" }
+attnd-desktops-files = { path = "desktops_files" }
+attnd-documents = { path = "documents" }
+attnd-garden = { path = "garden" }
+attnd-home = { path = "home" }
+attnd-machines = { path = "machines" }
+attnd-macros = { path = "macros" }
+attnd-modules = { path = "modules" }
+attnd-monitor = { path = "monitor" }
+attnd-phones = { path = "phones" }
+attnd-plugins = { path = "plugins" }
+attnd-repositories = { path = "repositories" }
+attnd-sessions = { path = "sessions" }
+attnd-state = { path = "state" }
+attnd-terminals = { path = "terminals" }
 libc = "0.2.191"
 parking_lot = "0.12.5"
-regex = "1.13.2"
-reqwest = { version = "0.13.5", default-features = false }
-rusqlite = "0.44.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.154"
-serde_path_to_error = "0.1.20"
-sha2 = "0.11.1"
-tar = { version = "0.4.47", default-features = false }
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "io-std", "io-util", "time", "sync", "process", "signal"] }
-tokio-tungstenite = "0.30.0"
-tokio-util = "0.7.20"
-unicode-normalization = "0.1.26"
-uuid = { version = "1.29.3", features = ["v4", "v5"] }
-zstd = { version = "0.14.6", default-features = false }
-
-[build-dependencies]
-sha2 = "0.11.1"
-zstd = { version = "0.14.6", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"

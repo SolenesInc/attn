@@ -1,0 +1,30 @@
+pub mod routine_runs;
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use attn_asks::automation::DeliveryResult;
+use attn_protocol::SessionID;
+use attn_rt::keyed::KeyedLocks;
+use parking_lot::Mutex;
+
+/// What the crew keeps in memory.
+#[derive(Default)]
+pub struct Crew {
+    /// Held while a member starts, ends, moves or changes between a session and none, so that it is never in two.
+    pub starts: tokio::sync::Mutex<()>,
+    /// Held while automations are written, and what they need is read.
+    pub automations: tokio::sync::Mutex<()>,
+    /// What each run started, from its agent's first turn until the run is saved as delivered.
+    pub launched: Mutex<HashMap<String, DeliveryResult>>,
+    /// The runs whose agents have still to take their first turn.
+    pub confirming: Mutex<HashSet<String>>,
+    /// Held while attn's own clone of a repository is made or fetched into, by the repository's identity.
+    pub repository_stores: KeyedLocks<String>,
+    /// Held from the read of a charter's member to the end of its write.
+    pub charters: Arc<tokio::sync::Mutex<()>>,
+    /// Held while the results of routines are handed to their bots, so that none is handed twice.
+    pub handoffs: tokio::sync::Mutex<routine_runs::RoutineHandoffs>,
+    /// The session of each member that ended by itself, until its next start names it.
+    pub exited: Mutex<HashMap<String, SessionID>>,
+}

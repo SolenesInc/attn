@@ -1,0 +1,41 @@
+[package]
+name = "attnd-machines"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+test = false
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-foundation = { path = "../../attn-foundation" }
+attn-git = { path = "../../attn-git" }
+attn-harness = { path = "../../attn-harness" }
+attn-links = { path = "../../attn-links" }
+attn-machine = { path = "../../attn-machine" }
+attn-network = { path = "../../attn-network" }
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-rt = { path = "../../attn-rt" }
+attn-schema = { path = "../../attn-schema" }
+attn-session-monitor = { path = "../../attn-session-monitor" }
+attn-store = { path = "../../attn-store" }
+attnd-api = { path = "../api" }
+attnd-base = { path = "../base" }
+attnd-macros = { path = "../macros" }
+attnd-state = { path = "../state" }
+futures-util = "0.3.34"
+http-body-util = "0.1.5"
+hyper = { version = "1.13.0", features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+libc = "0.2.191"
+parking_lot = "0.12.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "io-std", "io-util", "time", "sync", "process", "signal"] }
+tokio-tungstenite = "0.30.0"
+tokio-util = "0.7.20"
+uuid = { version = "1.29.3", features = ["v4", "v5"] }

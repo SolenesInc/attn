@@ -58,7 +58,7 @@ tile's cookies and storage outlive restarts.
 
 ### Agents
 
-- `attn browser` (`internal/catalog/content/browser.yaml`, `cli/attn/src/commands/browser/mod.rs`, `rust/attnd/src/desktops_files/commands_browser.rs`; each verb takes `--session <id>`):
+- `attn browser` (`internal/catalog/content/browser.yaml`, `cli/attn/src/commands/browser/mod.rs`, `rust/attnd/desktops_files/src/commands_browser.rs`; each verb takes `--session <id>`):
   - `open <url>`, `snapshot`, `find --using <strategy> --value <value> [--name <name>] [--all]`, `wait --using <strategy> --value <value> [--state attached|visible|hidden|detached] [--timeout <ms>]`
   - `click --selector <css>|--element <id>`, `type --selector <css>|--element <id> --text <text>`, `press --text <key>`, `scroll [--x <px>] [--y <px>]`
   - With `tile_calls_enabled` on, every verb takes `--tile <tile>` to act on another browser tile of the profile than the one on the session's desktop ([desktops.md](desktops.md) `tile-commands`).

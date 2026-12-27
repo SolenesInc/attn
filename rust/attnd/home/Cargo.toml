@@ -1,0 +1,51 @@
+[package]
+name = "attnd-home"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+test = false
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-adapters = { path = "../../attn-adapters" }
+attn-asks = { path = "../../attn-asks" }
+attn-foundation = { path = "../../attn-foundation" }
+attn-garden = { path = "../../attn-garden" }
+attn-git = { path = "../../attn-git" }
+attn-harness = { path = "../../attn-harness" }
+attn-links = { path = "../../attn-links" }
+attn-machine = { path = "../../attn-machine" }
+attn-network = { path = "../../attn-network" }
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-rt = { path = "../../attn-rt" }
+attn-schema = { path = "../../attn-schema" }
+attn-session-monitor = { path = "../../attn-session-monitor" }
+attn-store = { path = "../../attn-store" }
+attn-transcript = { path = "../../attn-transcript" }
+attnd-api = { path = "../api" }
+attnd-base = { path = "../base" }
+attnd-macros = { path = "../macros" }
+attnd-state = { path = "../state" }
+brout = { git = "https://github.com/victorarias/brout", rev = "c6acbb7c3b7f7370206697c23ec8cc7d38eed4da" }
+bytes = "1.12.2"
+futures-util = "0.3.34"
+http-body-util = "0.1.5"
+hyper = { version = "1.13.0", features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+libc = "0.2.191"
+parking_lot = "0.12.5"
+reqwest = { version = "0.13.5", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+tar = { version = "0.4.47", default-features = false }
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "io-std", "io-util", "time", "sync", "process", "signal"] }
+tokio-tungstenite = "0.30.0"
+tokio-util = "0.7.20"
+uuid = { version = "1.29.3", features = ["v4", "v5"] }
+zstd = { version = "0.14.6", default-features = false }

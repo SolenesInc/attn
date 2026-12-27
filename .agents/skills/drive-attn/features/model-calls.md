@@ -34,11 +34,11 @@ too, with task and cost.
 
 ### Programs
 
-- `attn model call --token-stdin` (`cli/attn/src/commands/model.rs`, `rust/attnd/src/monitor/model_calls.rs`): reads a paired sender token and one JSON request (`purpose`, `system`, `input`, `limit_ms`, optional `harness`, `tier` or `model`) and prints one JSON answer line.
+- `attn model call --token-stdin` (`cli/attn/src/commands/model.rs`, `rust/attnd/monitor/src/model_calls.rs`): reads a paired sender token and one JSON request (`purpose`, `system`, `input`, `limit_ms`, optional `harness`, `tier` or `model`) and prints one JSON answer line.
 
 ### Agents
 
-- `attn model` (`cli/attn/src/commands/model.rs`, `rust/attnd/src/home/analytics.rs`):
+- `attn model` (`cli/attn/src/commands/model.rs`, `rust/attnd/home/src/analytics.rs`):
   - `log [--since <duration>] [--task <task>] [--sender <name>] [--profile <name|id>] [--json]`
   - `costs [--days <n>] [--profile <name|id>] [--json]`
 - Agents in sessions use `attn vision-check` for their own model questions.

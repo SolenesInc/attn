@@ -54,7 +54,7 @@ a crew member that every profile has.
 
 - `attn crew` (`cli/attn/src/commands/crew/`, `internal/catalog/content/crew.yaml`) and MCP tools `crew_<verb>` (with `-` as `_`, e.g., `crew_move_home`): `list [--all]`, `start <member> [--agent <name>] [--chat]`, `close <member>`, `apply <member>`, `set <member> [--cwd] [--agent] [--chat] [--model] [--effort] [--launch-desktop] [--desktop-name] [--awareness-dir] [--home] [--icon] [--icon-svg]`, `rename <member> <name>`, `create <name> --agent <harness> [--chat]`, `retire <member>`, `restore <member>`, `move-home <member>`, and `prime` (from the member's terminal). Each takes `--json` and `--profile`; `<member>` is a profile name or `member:<key>` (also accepted by `attn agent peek`, `msg`, and `reload`).
 - `attn handoff -m "<letter>"` (or `-m -` from stdin, `--retry`, `--session`, `--json`) and MCP tool `handoff` (`internal/catalog/content/handoff.yaml`, `cli/attn/src/commands/handoff`): files the letter and closes the session, or starts a successor on the new harness after a harness-change `attn crew apply`.
-- `attn crew apply <member>` (`rust/attnd/src/crew/crew_apply.rs`): reloads in place on the same harness (keeping the conversation) or requests a letter on another harness; allowed for the member, its delegation ancestors, the chief, and the app.
+- `attn crew apply <member>` (`rust/attnd/crew/src/crew_apply.rs`): reloads in place on the same harness (keeping the conversation) or requests a letter on another harness; allowed for the member, its delegation ancestors, the chief, and the app.
 - `attn seed send-to-chief <id> [-m "<guidance>"]` and `attn seed tend <id> --for <name>` (`cli/attn/src/commands/seed/`).
 - `attn agent msg <member> "text"` addresses the member's mailbox ([inbox.md](inbox.md)).
 - `attn agent reload <member>` reloads a live member in place under [agent-launch.md](agent-launch.md) rules, refusing when between sessions.
@@ -63,7 +63,7 @@ a crew member that every profile has.
 
 ### Triggers
 
-- When an item arrives for a member between sessions (a message, seed update, or automation run targeting the member), attn starts a session for the member before ringing it, with an opening prompt naming the triggering items (`rust/attnd/src/crew/crew_start.rs`, prompts `crew/started-for-items.md` and `v2/started-for-items-charter.md`).
+- When an item arrives for a member between sessions (a message, seed update, or automation run targeting the member), attn starts a session for the member before ringing it, with an opening prompt naming the triggering items (`rust/attnd/crew/src/crew_start.rs`, prompts `crew/started-for-items.md` and `v2/started-for-items-charter.md`).
 
 ## Driving it
 

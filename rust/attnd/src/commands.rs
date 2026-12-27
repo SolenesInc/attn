@@ -1,65 +1,17 @@
 //! The commands of attnd's own program, which attn, the app, the installer and an outpost's home run beside the daemon.
 
-mod analytics;
-mod bridge;
-mod bus;
-mod daemon;
-mod db;
-mod debug;
-mod debug_attention;
-mod debug_read;
-mod deeplink;
-mod doc;
-mod identity;
-mod instance;
-mod outpost_install;
-mod output;
-mod plugin;
-mod pr;
-mod pr_cursor;
-mod preflight;
-mod probe_tui;
-mod prompts;
-mod run_command;
-mod run_daemon;
-mod run_script;
-mod surface_plain;
-mod update;
-mod update_apply;
-mod version;
-mod vision_check;
+pub(crate) mod daemon;
+pub(crate) mod run_daemon;
 
-use std::process::Stdio;
+use attn_rt::golang;
 
-use attn_foundation::config;
-use attn_machine::run::{Ran, combined_output, start_error};
-use attn_machine::supervise::exit_of;
-use attn_rt::files::{self, Outside};
-use attn_rt::golang::text::os_error;
-use attn_rt::process::std_command;
-use attn_rt::{CancelCtx, golang};
-use serde::Serialize;
-
-use analytics::{exit, leave_invocation_unrecorded, set_command_path};
-use output::{errprint, errprintln, outprint, outprintln, try_write_stdout};
-#[cfg(debug_assertions)]
-pub use run_daemon::print_registered_features;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum InstanceChecks {
-    InstanceAndRouting,
-    InstanceOnly,
-    Nothing,
-}
-
-struct Command {
-    names: &'static [&'static str],
-    run: fn(&[String]),
-    help: Option<fn()>,
-    banner: bool,
-    checks: InstanceChecks,
-    unrecorded: bool,
-}
+use attnd_base::{errprintln, outprint, outprintln};
+use attnd_commands::analytics::{exit, leave_invocation_unrecorded, set_command_path};
+use attnd_commands::{
+    Command, InstanceChecks, bridge, bus, check_instance, db, debug, doc, instance, is_help_arg,
+    open_app, outpost_install, plugin, pr, preflight, print_instance_banner, probe_tui, prompts,
+    run_command, run_script, surface_plain, update, update_apply, version, vision_check,
+};
 
 const fn command(names: &'static [&'static str], run: fn(&[String])) -> Command {
     Command {
@@ -69,28 +21,6 @@ const fn command(names: &'static [&'static str], run: fn(&[String])) -> Command 
         banner: false,
         checks: InstanceChecks::InstanceAndRouting,
         unrecorded: false,
-    }
-}
-
-impl Command {
-    const fn help(mut self, help: fn()) -> Command {
-        self.help = Some(help);
-        self
-    }
-
-    const fn banner(mut self) -> Command {
-        self.banner = true;
-        self
-    }
-
-    const fn checks(mut self, checks: InstanceChecks) -> Command {
-        self.checks = checks;
-        self
-    }
-
-    const fn unrecorded(mut self) -> Command {
-        self.unrecorded = true;
-        self
     }
 }
 
@@ -191,30 +121,6 @@ fn dispatch(args: &[String]) {
     (command.run)(rest);
 }
 
-fn open_app(args: &[String]) {
-    print_instance_banner();
-    deeplink::open_app(args);
-}
-
-fn print_instance_banner() {
-    #[expect(clippy::disallowed_methods, reason = "a command prints its banner")]
-    disk(|fs| config::print_instance_banner(fs, std::io::stderr()));
-}
-
-fn check_instance(checks: InstanceChecks) {
-    if checks == InstanceChecks::Nothing {
-        return;
-    }
-    let routing = |()| match checks {
-        InstanceChecks::InstanceAndRouting => disk(|fs| config::validate_instance_routing(fs)),
-        _ => Ok(()),
-    };
-    if let Err(err) = config::validate_instance().and_then(routing) {
-        errprintln!("{err}");
-        exit(1);
-    }
-}
-
 fn renamed_profile_command(args: &[String]) -> String {
     let command = args[0].replacen("profile", "instance", 1);
     let words = args[1..].iter().map(|arg| match arg.as_str() {
@@ -227,79 +133,4 @@ fn renamed_profile_command(args: &[String]) -> String {
         args[0],
         replacement.join(" ")
     )
-}
-
-fn is_help_arg(arg: &str) -> bool {
-    arg == "-h" || arg == "--help"
-}
-
-fn short_sha(sha: &str) -> &str {
-    sha.get(..8).unwrap_or(sha)
-}
-
-fn instance_suffix(instance: &str) -> String {
-    match instance {
-        "" => String::new(),
-        _ => format!(" INSTANCE={instance}"),
-    }
-}
-
-/// Go's json.Encoder with two spaces.
-fn print_json(value: &impl Serialize) {
-    if let Err(err) = try_print_json(value) {
-        errprintln!("error encoding json: {err}");
-        exit(1);
-    }
-}
-
-/// `print_json` for a command that has its own words for what goes wrong.
-fn try_print_json(value: &impl Serialize) -> Result<(), String> {
-    let json = golang::json_indent(value).map_err(|err| err.to_string())?;
-    try_write_stdout((json + "\n").as_bytes()).map_err(|err| stdout_error(&err))
-}
-
-fn stdout_error(err: &std::io::Error) -> String {
-    format!("write /dev/stdout: {}", os_error(err))
-}
-
-fn stdin_error(err: &std::io::Error) -> String {
-    match err.raw_os_error() {
-        Some(_) => format!("read /dev/stdin: {}", os_error(err)),
-        None => os_error(err),
-    }
-}
-
-/// Files on the calling thread, which is this program's first and may wait for a disk. Work inside a runtime that also has
-/// something else to do calls attn_rt::files::run.
-#[allow(clippy::disallowed_methods)]
-pub fn disk<T>(work: impl FnOnce(&Outside) -> T) -> T {
-    files::here(work)
-}
-
-/// Starts a runtime of one thread for a command that calls something async. Most commands need none.
-fn block_on<T>(work: impl Future<Output = T>) -> T {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap_or_else(|err| panic!("start the runtime: {err}"))
-        .block_on(work)
-}
-
-/// Go's exec.Command(...).Run(), with nothing connected.
-fn run_tool(name: &str, args: &[&str]) -> Result<(), String> {
-    let mut tool = std_command(name);
-    tool.args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    let mut child = tool.spawn().map_err(|err| start_error(name, &err))?;
-    match exit_of(&child.wait()).error {
-        ended if ended.is_empty() => Ok(()),
-        ended => Err(ended),
-    }
-}
-
-/// Go's exec.Command(...).CombinedOutput().
-fn tool_output(name: &str, args: &[&str]) -> Ran {
-    block_on(combined_output(&CancelCtx::background(), name, args))
 }

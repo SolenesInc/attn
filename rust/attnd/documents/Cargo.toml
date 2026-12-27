@@ -1,0 +1,41 @@
+[package]
+name = "attnd-documents"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+test = false
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-documents = { path = "../../attn-documents" }
+attn-foundation = { path = "../../attn-foundation" }
+attn-harness = { path = "../../attn-harness" }
+attn-links = { path = "../../attn-links" }
+attn-network = { path = "../../attn-network" }
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-rt = { path = "../../attn-rt" }
+attn-session-monitor = { path = "../../attn-session-monitor" }
+attn-store = { path = "../../attn-store" }
+attn-transcript = { path = "../../attn-transcript" }
+attnd-api = { path = "../api" }
+attnd-base = { path = "../base" }
+attnd-macros = { path = "../macros" }
+attnd-state = { path = "../state" }
+libc = "0.2.191"
+parking_lot = "0.12.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "io-std", "io-util", "time", "sync", "process", "signal"] }
+tokio-util = "0.7.20"
+unicode-normalization = "0.1.26"
+zstd = { version = "0.14.6", default-features = false }
+
+[build-dependencies]
+sha2 = "0.11.1"
+zstd = { version = "0.14.6", default-features = false }

@@ -34,8 +34,8 @@ the session compacts at a token budget they choose.
 
 ### Triggers
 
-- As a harness writes its transcript, attn adds each new turn's usage to the session, native subagents included; the first change after a quiet spell reaches the badge at once and ongoing updates catch up at most every 30 s, while price changes reprice and update the badge immediately (`rust/attnd/src/sessions/session_cost.rs`).
-- When a session's cap is set or cleared, the daemon relaunches the session's agent with the new compaction window (`rust/attnd/src/sessions/session_context_cap.rs`).
+- As a harness writes its transcript, attn adds each new turn's usage to the session, native subagents included; the first change after a quiet spell reaches the badge at once and ongoing updates catch up at most every 30 s, while price changes reprice and update the badge immediately (`rust/attnd/sessions/src/session_cost.rs`).
+- When a session's cap is set or cleared, the daemon relaunches the session's agent with the new compaction window (`rust/attnd/sessions/src/session_context_cap.rs`).
 
 ## Driving it
 

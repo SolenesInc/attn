@@ -1,0 +1,55 @@
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+use attn_modules::catalog::{Effect, Receipt, SearchIndex};
+use attn_network::json::Raw;
+use attn_network::mcpserver::{Schema, Server};
+use parking_lot::Mutex;
+use serde::Deserialize;
+use serde_json::Value;
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ToolDefinition {
+    pub command: String,
+    pub name: String,
+    pub title: String,
+    pub description: String,
+    /// Whether it is a tool of its own, and not only a function of a script.
+    pub tool: bool,
+    pub signature: String,
+    pub effect: Effect,
+    pub input_schema: Raw,
+    /// The type of each argument by its name, which ends with a question mark when it is optional.
+    pub args: BTreeMap<String, Value>,
+    /// The type of what it answers.
+    pub result: Option<Value>,
+    pub setting: String,
+    pub receipt: Vec<String>,
+    pub picture: String,
+    /// What the tools URL of a launch must say for its agent to be offered it.
+    pub only_with: BTreeMap<String, String>,
+}
+
+/// A command as the agents' tools and scripts run it.
+#[derive(Clone)]
+pub struct AgentTool {
+    pub def: Arc<ToolDefinition>,
+    pub effect: Effect,
+    pub input: Arc<Schema>,
+    pub receipt: Arc<Receipt>,
+}
+
+/// The commands that the settings now offer.
+pub struct OfferedTools {
+    pub tools: HashMap<String, AgentTool>,
+    pub names: Vec<String>,
+    pub search: SearchIndex,
+}
+
+#[derive(Default)]
+pub struct AgentToolServers {
+    /// By the names of the launch tools that a server offers beside the tools of every agent.
+    pub servers: Mutex<HashMap<String, Arc<Server>>>,
+    pub offered: Mutex<HashMap<String, Arc<OfferedTools>>>,
+}

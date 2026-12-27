@@ -1,0 +1,50 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use attn_foundation::command::{HandlerError, Then};
+use attn_foundation::who::Actor;
+use attn_protocol::{
+    DelegateMessage, DelegationOperation, Harness, Session, SessionDelegationRole,
+};
+use attn_rt::CancelCtx;
+use attn_store::{DelegationChanges, SessionClose};
+
+use attnd_base::delegation::delegation_routing::MachineGroup;
+use attnd_macros::interface;
+use attnd_state::daemon::Daemon;
+
+#[interface(delegation)]
+pub trait DelegationInterface {
+    async fn install_workflow_skill(
+        &self,
+        message: &str,
+        render: bool,
+    ) -> Result<Then, HandlerError>;
+    async fn in_delegation_chain(&self, caller: &str, profile: &str, target: &str) -> bool;
+    fn delegation_changes(&self) -> &DelegationChanges;
+    async fn start_delegation(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        msg: DelegateMessage,
+        by: Option<Actor>,
+    ) -> Result<DelegationOperation, HandlerError>;
+    async fn fail_delegation_of_closed(&self, session: &str, closed: &SessionClose);
+    async fn delegation_operation(
+        &self,
+        profile: &str,
+        id: &str,
+    ) -> Result<DelegationOperation, HandlerError>;
+    async fn delegation_harnesses(&self) -> Vec<Harness>;
+    async fn session_delegation_role(&self, session: &str) -> Option<SessionDelegationRole>;
+    async fn ensure_delegation_workflow_skill(
+        &self,
+        harness: &str,
+        required: bool,
+        attn_stack: bool,
+    ) -> Result<(), HandlerError>;
+    async fn show_routings(&self, sessions: &mut [Session]);
+    async fn set_session_routing(&self, session: &str, text: &str) -> Result<String, HandlerError>;
+    async fn machine_groups(&self) -> Result<BTreeMap<String, MachineGroup>, HandlerError>;
+    async fn launcher_pool(&self) -> Option<Vec<String>>;
+    async fn delegations_in_flight(&self) -> BTreeMap<String, i64>;
+}

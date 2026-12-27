@@ -31,7 +31,7 @@ hidden under shared Codex).
   - **Sessions** (`native/crates/attn-app/src/ledger/view.rs`): Live/Closed/All scopes, query field (`profile:`, `repo:`, `dir:`, words, ids), per-row Focus (live), "Reopen" (closed), Show worktree (local worktree sessions), tended seed, and Keep conversation/Unkeep (local Claude sessions). Outpost rows name the outpost and omit Show worktree and Keep conversation.
   - **Conversations** (`native/crates/attn-app/src/ledger/conversations/`): Enter keeps or unkeeps a copy; `2` opens Forget… / "Forget now" (unavailable while an open seed holds the copy; confirms and unlinks `Crew letter: <Member> · <date>` references while leaving letter files untouched).
 - Renaming: palette `rename-active-session` ("Rename this session…") opens `session.rename` (`native/crates/attn-app/src/sidebar/rename.rs`); sidebar actions menu offers "Rename session", `session.menu.rename` (`native/crates/attn-app/src/sidebar/session_menu.rs`).
-- Supervisor close resume: `notice.offer` shows `attn closed <name>` with "Resume" for 10 s (`native/crates/attn-app/src/ledger/supervisor_closes.rs`), and an info notification titled `attn closed <name>` carries `resume_session` ("Resume", `rust/attnd/src/conversations/supervisor_close_notification.rs`).
+- Supervisor close resume: `notice.offer` shows `attn closed <name>` with "Resume" for 10 s (`native/crates/attn-app/src/ledger/supervisor_closes.rs`), and an info notification titled `attn closed <name>` carries `resume_session` ("Resume", `rust/attnd/conversations/src/supervisor_close_notification.rs`).
 - Fork offer (`native/crates/attn-app/src/desktop/fork_offer.rs`): on a forked tile whose original has no tile, `session.<fork>.fork-offer` shows "Open original beside this" (`session.<fork>.fork-offer.open`) and dismiss (`session.<fork>.fork-offer.dismiss`), also in the palette as `open-fork-original` and `dismiss-fork-offer`.
 - Stopped tile resume: [agent-launch.md](agent-launch.md).
 - Also: `R` on a closed agent's id card ([terminals.md](terminals.md)), Enter on a closed row of a pinned chain card ([delegation.md](delegation.md)), and resume from an automation run's row ([automations.md](automations.md)).
@@ -48,8 +48,8 @@ hidden under shared Codex).
 
 ### Triggers
 
-- Harness conversation moves (`/clear`, `/new`, `/resume`, Claude `/branch`, Codex `/agents`, shared Codex `/fork`) rebind the terminal to the target session (closing the previous Claude session or hiding the previous shared Codex session) and attach a fork offer on `/branch` and `/fork` (`rust/attnd/src/monitor/conversation.rs`, `rust/attnd/src/sessions/fork_offer.rs`).
-- A periodic keep pass copies eligible Claude conversations and deletes expired unpinned copies (`rust/attnd/src/conversations/conversation_keep.rs`).
+- Harness conversation moves (`/clear`, `/new`, `/resume`, Claude `/branch`, Codex `/agents`, shared Codex `/fork`) rebind the terminal to the target session (closing the previous Claude session or hiding the previous shared Codex session) and attach a fork offer on `/branch` and `/fork` (`rust/attnd/monitor/src/conversation.rs`, `rust/attnd/sessions/src/fork_offer.rs`).
+- A periodic keep pass copies eligible Claude conversations and deletes expired unpinned copies (`rust/attnd/conversations/src/conversation_keep.rs`).
 
 ## Driving it
 

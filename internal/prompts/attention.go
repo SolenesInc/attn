@@ -24,16 +24,16 @@ func supervisorEvent() Event {
 	for _, o := range attentionLabels {
 		bindings = append(bindings, Bind(o.flag, o.text()))
 	}
-	return On("supervisor", "headless_prompt", "rust/attnd/src/monitor/attention/decider.rs", Use("attention.supervisor", "content/attention/supervisor.md", bindings...))
+	return On("supervisor", "headless_prompt", "rust/attnd/monitor/src/attention/decider.rs", Use("attention.supervisor", "content/attention/supervisor.md", bindings...))
 }
 
 func typeSafeVerdictEvent() Event {
-	return On("typesafe-verdict", "decision_question", "rust/attnd/src/monitor/attention/decider.rs: the instructions of the verdict question TypeSafe answers, with the facts as its state.",
+	return On("typesafe-verdict", "decision_question", "rust/attnd/monitor/src/attention/decider.rs: the instructions of the verdict question TypeSafe answers, with the facts as its state.",
 		Use("attention.typesafe-verdict", "content/attention/typesafe-verdict.md"))
 }
 
 func typeSafeLabelEvent() Event {
-	return On("typesafe-label", "decision_question", "rust/attnd/src/monitor/attention/decider.rs: the instructions of the label question TypeSafe answers, read for an OPEN verdict.",
+	return On("typesafe-label", "decision_question", "rust/attnd/monitor/src/attention/decider.rs: the instructions of the label question TypeSafe answers, read for an OPEN verdict.",
 		Use("attention.typesafe-label", "content/attention/typesafe-label.md"))
 }
 
@@ -42,7 +42,7 @@ func attentionOptionEvent() Event {
 	for _, o := range append(append([]attentionOption{}, attentionVerdicts...), attentionLabels...) {
 		options = append(options, When(Enabled(FlagField(o.flag, "Render the "+o.flag+" option.")), o.text()))
 	}
-	return On("option", "decision_question", "rust/attnd/src/monitor/attention/decider.rs: one verdict's or label's description, a criterion TypeSafe reads and the reason of the verdict it gives.",
+	return On("option", "decision_question", "rust/attnd/monitor/src/attention/decider.rs: one verdict's or label's description, a criterion TypeSafe reads and the reason of the verdict it gives.",
 		Compose(options...))
 }
 

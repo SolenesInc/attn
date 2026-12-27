@@ -12,7 +12,7 @@ setting (off by default): while off, the app hides all machine health UI and
 
 - `machine-ls`: read every machine's capacity, vitals, health, reason, agents, and reach on demand.
 - `machine-ps`: list one machine's processes grouped by owner (session, terminal, attn, or outside) with filtering, sorting, limits, and group totals that include the CPU of processes that ended since the last reading.
-- `machine-load`: while the setting is on, each machine records its load per owner every 10 s and keeps the last hour in memory (`rust/attnd/src/machines/machine_load.rs`); the app command `machine_load` reads it, and the tile draws it.
+- `machine-load`: while the setting is on, each machine records its load per owner every 10 s and keeps the last hour in memory (`rust/attnd/machines/src/machine_load.rs`); the app command `machine_load` reads it, and the tile draws it.
 - `machines-tile`: a pop-out-capable tile with one river per machine (each agent's CPU or memory over time, colored by the work it belongs to), which the reader points at, drags back in time and narrows to one machine or one work.
 - `process-table`: one CPU/Memory-sortable, filterable list of what runs on every machine, grouped by owner with three processes each, with expandable process/agent details, jump-to-agent, and TERM/KILL stop actions.
 - `machines-button`: fixed-width title bar button showing per-machine health bars with a hover/focus card of unhealthy machines that opens the Machines tile on click.
@@ -37,8 +37,8 @@ setting (off by default): while off, the app hides all machine health UI and
 ### Agents
 
 - `attn delegate --host <machine|home>` picks where a delegation runs, and `attn session routing <session> [<here|auto|machine|group>] [--clear]` routes a whole delegation chain (while `delegation_routing_enabled` is on).
-- `attn machine ls [--json]` (`internal/catalog/content/machine.yaml`, `cli/attn/src/commands/machine/`, `rust/attnd/src/machines.rs`; MCP tool `machine_ls`).
-- `attn machine ps <machine> [--filter <text>] [--sort cpu|memory] [--limit <n>] [--json]` (`rust/attnd/src/machines/machine_processes.rs`; MCP tool `machine_ps`). Stopping a process has no CLI verb; use the Machines tile.
+- `attn machine ls [--json]` (`internal/catalog/content/machine.yaml`, `cli/attn/src/commands/machine/`, `rust/attnd/machines/src/lib.rs`; MCP tool `machine_ls`).
+- `attn machine ps <machine> [--filter <text>] [--sort cpu|memory] [--limit <n>] [--json]` (`rust/attnd/machines/src/machine_processes.rs`; MCP tool `machine_ps`). Stopping a process has no CLI verb; use the Machines tile.
 
 ### Triggers
 

@@ -1,0 +1,286 @@
+//! The processes of a machine, under what they run for.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use attn_foundation::command::{Caller, HandlerError, MachinePsArgs, Then, refuse};
+use attn_foundation::sessionref;
+use attn_foundation::setting::MACHINES_ENABLED;
+use attn_machine::machine_processes::{
+    OWNER_ATTN, OWNER_PROGRAM, OWNER_SESSION, OWNER_TERMINAL, Owner, SORT_CPU, arrange, attn_owner,
+    filter_of, redact,
+};
+use attn_machine::machinevitals::signal;
+use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
+use attn_protocol::{
+    MachineProcessOwner, MachineProcesses, MachineProcessesMessage, MachineProcessesResultMessage,
+    MachineSignalMessage, MachineSignalResultMessage, Session,
+};
+use attn_rt::golang::quote;
+use attn_rt::receive::{Beside, From, PartError, Recovery, Rules, everyone};
+use attn_rt::{CancelCtx, golang};
+use serde::{Deserialize, Serialize};
+
+use crate::prelude::*;
+use attnd_macros::methods;
+use attnd_state::daemon::Daemon;
+use attnd_state::daemon::features::Features;
+
+const SIGNAL_KILL: &str = "kill";
+
+pub const DEFAULT_LIMIT: i64 = 20;
+
+/// The answer of a part that has nothing to say.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Nothing {}
+
+pub fn register(f: &mut Features) {
+    f.commands.app(
+        Daemon::machine_processes,
+        Beside,
+        everyone("the handler hides what belongs to other profiles"),
+        Recovery::Served,
+        Rules {
+            unlogged: true,
+            ..Rules::default()
+        },
+    );
+    f.commands.app(
+        Daemon::machine_signal,
+        Beside,
+        everyone("OS process signal is machine-wide"),
+        Recovery::Served,
+        Rules::default(),
+    );
+    f.commands.machine(true, Daemon::processes_here);
+    f.commands.machine(false, Daemon::signal_here);
+    f.catalog("machine ps", Daemon::run_machine_ps);
+}
+
+#[methods]
+impl Daemon {
+    async fn processes_here(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: MachineProcessesMessage,
+    ) -> Result<MachineProcesses, PartError> {
+        self.processes_here_for_profile(&ctx, &m, "").await
+    }
+
+    async fn processes_here_for_profile(
+        &self,
+        ctx: &CancelCtx,
+        m: &MachineProcessesMessage,
+        profile: &str,
+    ) -> Result<MachineProcesses, PartError> {
+        let table = self.machines.processes.read(ctx).await?;
+        Ok(arrange(&table, &self.process_roots(ctx, profile).await, m))
+    }
+
+    async fn signal_here(
+        self: Arc<Self>,
+        _: CancelCtx,
+        m: MachineSignalMessage,
+    ) -> Result<Nothing, PartError> {
+        let (pid, at) = (m.pid, &m.started_at);
+        let Some(started) = golang::parse_rfc3339(at) else {
+            let message = format!("started_at {} is not an RFC3339 time", quote(at));
+            return Err(refuse(REFUSAL_INVALID_INPUT, message).into());
+        };
+        let number = match &m.signal[..] {
+            SIGNAL_KILL => libc::SIGKILL,
+            _ => libc::SIGTERM,
+        };
+        self.logf(&format!(
+            "machine_signal: {} to pid {pid} started at {at}",
+            m.signal
+        ));
+        let pid = i32::try_from(pid).map_err(|_| format!("no process {pid}"))?;
+        signal(pid, started, number).await?;
+        Ok(Nothing {})
+    }
+
+    pub async fn process_roots(&self, ctx: &CancelCtx, profile: &str) -> HashMap<i32, Owner> {
+        let attn = attn_owner();
+        let mut roots = HashMap::from([(std::process::id() as i32, attn.clone())]);
+        for (key, pid) in self.module_program_processes() {
+            let owner = match profile.is_empty() || key.profile == profile {
+                true => Arc::new(MachineProcessOwner {
+                    kind: OWNER_PROGRAM.into(),
+                    id: Some(format!("{}/{}", key.module, key.program)),
+                    name: format!("{} of {}", key.program, key.module),
+                }),
+                false => attn.clone(),
+            };
+            roots.insert(pid, owner);
+        }
+        let hosts = self.backend.worker_pids().into_values();
+        roots.extend(hosts.map(|pid| (pid, attn.clone())));
+        let mut sessions = HashMap::new();
+        for (terminal, pid) in self.backend.shell_pids() {
+            let owner = self.terminal_owner(ctx, &terminal, &mut sessions, profile, &attn);
+            roots.insert(pid, owner.await);
+        }
+        roots
+    }
+
+    /// With a profile, what belongs to another one shows as attn's.
+    async fn terminal_owner(
+        &self,
+        ctx: &CancelCtx,
+        terminal: &str,
+        sessions: &mut HashMap<String, Owner>,
+        profile: &str,
+        attn: &Owner,
+    ) -> Owner {
+        let Some(id) = self.terminals.owner(terminal) else {
+            if !profile.is_empty() {
+                return attn.clone();
+            }
+            let info = self.backend.session_info(ctx, terminal).await;
+            let title = info.map(|info| info.title).unwrap_or_default();
+            return Arc::new(MachineProcessOwner {
+                kind: OWNER_TERMINAL.into(),
+                id: Some(terminal.into()),
+                name: match title.is_empty() {
+                    true => terminal.into(),
+                    false => title,
+                },
+            });
+        };
+        if let Some(owner) = sessions.get(&id) {
+            return owner.clone();
+        }
+        let session = match profile {
+            "" => self.store.session(&id).await,
+            profile => self.store.for_profile(profile).session(&id).await,
+        };
+        let owner = match session {
+            None if !profile.is_empty() => attn.clone(),
+            session => Arc::new(MachineProcessOwner {
+                kind: OWNER_SESSION.into(),
+                name: session.map_or_else(
+                    || sessionref::short(&id).into(),
+                    |found| display_name(&found),
+                ),
+                id: Some(id.clone()),
+            }),
+        };
+        sessions.insert(id, owner.clone());
+        owner
+    }
+
+    async fn machine_processes(self: Arc<Self>, from: From<Self>, m: MachineProcessesMessage) {
+        let mut answer = MachineProcessesResultMessage {
+            request_id: m.request_id.clone().unwrap_or_default(),
+            ..MachineProcessesResultMessage::new()
+        };
+        let profile = from.client.selected_profile();
+        match self.read_processes(self.life.ctx(), m, &profile).await {
+            Ok(processes) => (answer.success, answer.processes) = (true, Some(processes)),
+            Err(err) => answer.error = Some(err.to_string()),
+        }
+        self.send_to_client(&from.client, &answer);
+    }
+
+    async fn machine_signal(self: Arc<Self>, from: From<Self>, m: MachineSignalMessage) {
+        let mut answer = MachineSignalResultMessage {
+            request_id: m.request_id.clone().unwrap_or_default(),
+            ..MachineSignalResultMessage::new()
+        };
+        let sent = match self.on(&MACHINES_ENABLED) {
+            true => self.call_machine::<_, Nothing>(self.life.ctx(), m).await,
+            false => Err(MACHINES_ENABLED.refusal().into()),
+        };
+        match sent {
+            Ok(_) => answer.success = true,
+            Err(err) => answer.error = Some(err.to_string()),
+        }
+        self.send_to_client(&from.client, &answer);
+    }
+
+    async fn read_processes(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        m: MachineProcessesMessage,
+        profile: &str,
+    ) -> Result<MachineProcesses, PartError> {
+        if !self.on(&MACHINES_ENABLED) {
+            return Err(MACHINES_ENABLED.refusal().into());
+        }
+        if m.limit < 1 {
+            let message = format!("limit is {}; list at least 1 process", m.limit);
+            return Err(refuse(REFUSAL_INVALID_INPUT, message).into());
+        }
+        if let Some(each) = m.each.filter(|each| *each < 1) {
+            let message = format!("each is {each}; list at least 1 process of each group");
+            return Err(refuse(REFUSAL_INVALID_INPUT, message).into());
+        }
+        if self.machine_for(&m.host).is_here() {
+            return self.processes_here_for_profile(ctx, &m, profile).await;
+        }
+        let mut asked = m.clone();
+        if !profile.is_empty() && !filter_of(&m).is_empty() {
+            asked = MachineProcessesMessage {
+                filter: None,
+                limit: i32::MAX.into(),
+                each: None,
+                expand: None,
+                ..asked
+            };
+        }
+        let processes: MachineProcesses = self.call_machine(ctx, asked).await?;
+        if profile.is_empty() {
+            return Ok(processes);
+        }
+        let mut foreign = Vec::with_capacity(processes.groups.len());
+        for group in &processes.groups {
+            foreign.push(self.is_foreign(group.owner.as_ref(), profile).await);
+        }
+        Ok(redact(processes, &foreign, &m))
+    }
+
+    pub async fn is_foreign(&self, owner: Option<&MachineProcessOwner>, profile: &str) -> bool {
+        let Some(owner) = owner else { return false };
+        let id = owner.id.as_deref().unwrap_or_default();
+        let session = match &owner.kind[..] {
+            OWNER_ATTN => return false,
+            OWNER_SESSION => id.to_string(),
+            OWNER_TERMINAL => self.terminals.owner(id).unwrap_or_default(),
+            _ => return true,
+        };
+        session.is_empty() || self.session_profile_owner(&session).await != profile
+    }
+
+    async fn run_machine_ps(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        caller: Caller,
+        args: MachinePsArgs,
+    ) -> Result<Then, HandlerError> {
+        if !self.on(&MACHINES_ENABLED) {
+            return Err(MACHINES_ENABLED.refusal().into());
+        }
+        let asked = MachineProcessesMessage {
+            host: self.read_machine(&args.machine).await?.id().into(),
+            sort: match args.sort.is_empty() {
+                true => SORT_CPU.into(),
+                false => args.sort,
+            },
+            limit: args.limit.unwrap_or(DEFAULT_LIMIT),
+            filter: Some(args.filter).filter(|filter| !filter.is_empty()),
+            ..MachineProcessesMessage::new()
+        };
+        let processes = self.read_processes(&ctx, asked, &caller.profile).await?;
+        Then::answer(&processes)
+    }
+}
+
+fn display_name(session: &Session) -> String {
+    let title = session.title.as_deref().unwrap_or_default();
+    match (session.label.trim(), title) {
+        ("", "") => sessionref::short(&session.id).into(),
+        ("", title) => title.into(),
+        (label, _) => label.into(),
+    }
+}

@@ -1,0 +1,197 @@
+use std::sync::{Arc, Weak};
+use std::time::SystemTime;
+
+use attn_harness::Error;
+use attn_harness::harness::{
+    Adoption, Choice, Compaction, Events, ModelCall, Move, Prompt, Reach, Receipt, Reporter,
+    ToolUse, TurnEvent, TurnUse,
+};
+use attn_protocol::{
+    ClaudeModReachReportMessage, InboxRingRecord, InboxRingSettleMessage, PeerTurn,
+};
+use attn_rt::bus::Event;
+use attn_transcript::sessioncost::Observation;
+use futures_util::future::BoxFuture;
+
+use crate::prelude::*;
+use attnd_base::agents::inbox_delivery::PLACED;
+use attnd_base::daemon::facts::SESSION_ASSISTANT_WINDOW_CHANGED;
+use attnd_base::sessions::harness_events::{CHANGED, RETURNED, refused};
+use attnd_base::sessions::hooks::FIRST_POLL_MISSED;
+use attnd_state::daemon::Daemon;
+
+pub struct HarnessEvents {
+    pub daemon: Weak<Daemon>,
+}
+
+impl HarnessEvents {
+    fn d(&self) -> Arc<Daemon> {
+        let daemon = self.daemon.upgrade();
+        daemon.expect("a harness reports while its daemon runs")
+    }
+}
+
+impl Events for HarnessEvents {
+    fn turn<'a>(
+        &'a self,
+        from: &'a Reporter,
+        at: SystemTime,
+        event: TurnEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.d().turn_reported(from, at, event).await })
+    }
+
+    fn compacting<'a>(
+        &'a self,
+        from: &'a Reporter,
+        active: bool,
+        trigger: &'a str,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.d().compacting_reported(from, active, trigger).await })
+    }
+
+    fn prompt<'a>(
+        &'a self,
+        from: &'a Reporter,
+        at: SystemTime,
+        prompt: Prompt,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.d().prompt_reported(from, at, prompt).await })
+    }
+
+    fn tool<'a>(&'a self, session: &'a str, used: ToolUse) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async move { self.d().tool_reported(session, used).await })
+    }
+
+    fn usage<'a>(
+        &'a self,
+        session: &'a str,
+        source: &'a str,
+        root: bool,
+        observations: Vec<Observation>,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if let Some(monitor) = self.d().session_monitor(session) {
+                monitor
+                    .report_server_usage(source, root, observations)
+                    .await;
+            }
+        })
+    }
+
+    fn said<'a>(&'a self, session: &'a str, text: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.d().report_linked_files(session, text).await })
+    }
+
+    fn replied<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let d = self.d();
+            d.harness_reported(session).await;
+            let replied = Event::new(SESSION_ASSISTANT_WINDOW_CHANGED, session);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "it tells of a reply, not of a store write"
+            )]
+            d.publish_facts(vec![replied]).await;
+        })
+    }
+
+    fn named<'a>(&'a self, session: &'a str, title: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if let Some(monitor) = self.d().session_monitor(session) {
+                monitor.report_harness_title(title).await;
+            }
+        })
+    }
+
+    fn moved<'a>(&'a self, from: &'a Reporter, to: Move) -> BoxFuture<'a, Option<Receipt>> {
+        Box::pin(async move {
+            let d = self.d();
+            let moved = match from {
+                Reporter::Terminal(terminal) => d.conversation_moved(terminal, to).await,
+                Reporter::Session(session) => d.resume_id_reported(session, &to.conversation).await,
+            };
+            moved.unwrap_or_else(|err| Some(refused(err)))
+        })
+    }
+
+    fn adopted(&self, adoption: Adoption) -> BoxFuture<'_, Option<Receipt>> {
+        Box::pin(async move { self.d().adopt_server_conversation(adoption).await })
+    }
+
+    fn compaction<'a>(&'a self, session: &'a str, compaction: Compaction) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.d().compaction_reported(session, compaction) })
+    }
+
+    fn model_called<'a>(
+        &'a self,
+        session: &'a str,
+        at: SystemTime,
+        call: ModelCall,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.d().model_called(session, at, call).await })
+    }
+
+    fn returned<'a>(
+        &'a self,
+        session: &'a str,
+        id: &'a str,
+        text: &'a str,
+        turn: TurnUse,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.d().return_input(session, id, text, turn) })
+    }
+
+    fn settled<'a>(
+        &'a self,
+        delivery: &'a str,
+        ring: InboxRingRecord,
+        placed: bool,
+        taken_as: Option<PeerTurn>,
+        done: Box<dyn FnOnce() + Send>,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let d = self.d();
+            let settled = InboxRingSettleMessage {
+                delivery_id: delivery.into(),
+                outcome: if placed { PLACED } else { RETURNED }.into(),
+                ring,
+                taken_as,
+                ..InboxRingSettleMessage::default()
+            };
+            d.enqueue_home_report(settled, Some(done));
+        })
+    }
+
+    fn reach<'a>(&'a self, session: &'a str, reach: Reach) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let d = self.d();
+            let missed_poll = !reach.up && !reach.reason.is_empty();
+            let mut report = ClaudeModReachReportMessage {
+                session_id: session.into(),
+                change: CHANGED.into(),
+                ..ClaudeModReachReportMessage::default()
+            };
+            if missed_poll {
+                report.change = FIRST_POLL_MISSED.into();
+                report.reason = Some(reach.reason);
+            }
+            d.enqueue_home_report(report, None);
+            if missed_poll {
+                return;
+            }
+            d.place_returned(session);
+            if !reach.up {
+                d.kick_compacting_close(session);
+            }
+        })
+    }
+
+    fn reloaded<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.d().place_returned(session) })
+    }
+
+    fn left<'a>(&'a self, session: &'a str, to: Choice) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.d().chat_left(session, to) })
+    }
+}

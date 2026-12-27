@@ -59,20 +59,20 @@ removes outposts in Settings. Agents open shells and delegate onto them with
 
 - `attn terminal open --host <outpost|home>` opens a shell on that machine (`cli/attn/src/commands/terminal/mod.rs`; [terminals.md](terminals.md)); an outpost agent defaults to its own machine and uses `--host home` to reach the home.
 - `attn delegate --host <outpost|home>` starts a delegate on that machine ([delegation.md](delegation.md)).
-- `attn session reopen <id>` resumes a closed outpost session on its outpost, refusing while unreachable or removed (`rust/attnd/src/conversations/commands_session.rs`; [ledger.md](ledger.md)).
+- `attn session reopen <id>` resumes a closed outpost session on its outpost, refusing while unreachable or removed (`rust/attnd/conversations/src/commands_session.rs`; [ledger.md](ledger.md)).
 - `attn enrollment status`, `attn enrollment join [--name <name>] [--json] <ssh-destination>`, and `attn enrollment leave [--home <home-id>]` (`cli/attn/src/commands/enrollment.rs`).
 - `attn home move [--check] [--via <ssh-destination>] [--json] <machine>`, `attn home status`, and `attn home rollback` (`cli/attn/src/commands/home/mod.rs`). While a move wraps up, `attn crew start` and `attn automation run` refuse.
 - `attn home paths [--json] [--profile <name|id>]` and tool `home_paths` (`internal/catalog/content/home.yaml`) list missing paths on the home with fix commands such as `attn automation set <id> --path location.path=<folder>` (`internal/catalog/content/automation.yaml`).
-- `attn home fix [--crew <member>] [--json] [--profile <name|id>]` and tool `home_fix` (`rust/attnd/src/home/home_fix.rs`) plant and assign a fix seed (`internal/prompts/content/home/fix-seed.md`, `internal/prompts/content/home/fix-assigned.md`; seed pulse requires `garden_v2_enabled`).
+- `attn home fix [--crew <member>] [--json] [--profile <name|id>]` and tool `home_fix` (`rust/attnd/home/src/home_fix.rs`) plant and assign a fix seed (`internal/prompts/content/home/fix-seed.md`, `internal/prompts/content/home/fix-assigned.md`; seed pulse requires `garden_v2_enabled`).
 - All other `attn` verbs on an outpost route through the outpost daemon to the home, failing immediately naming the home when unreachable.
 
 ### Triggers
 
-- The home dials each outpost, maintains heartbeats, marks bridges stalled or lost on silence, and redials (`rust/attnd/src/machines/outposts.rs`).
-- Update runs (`make install`, **Update attn**, `attn update start --staged`) stage reachable outposts before restarting the home and switch them afterwards, offering **Update without it** or `make install WITHOUT=<outpost>` on staging failure (`rust/attnd/src/home/update_outposts.rs`).
-- On a dialing machine, `make install` stages the home and its outposts first and restarts the home on the next dial; **Update attn** on a source-built dialing machine builds and updates from origin's `main` (`rust/attnd/src/home/home_update.rs`).
-- After a new home build, the banner offers to update outposts on older builds, sharing one build across simultaneous same-platform updates (`rust/attnd/src/machines/outpost_update.rs`).
-- During home-move wrap-up, scheduled and review triggers pause without advancing cursors, and when the move ends the new home mails each affected profile's Chief the stopped runs (`rust/attnd/src/home/home_move_wrap_up.rs`).
+- The home dials each outpost, maintains heartbeats, marks bridges stalled or lost on silence, and redials (`rust/attnd/machines/src/outposts.rs`).
+- Update runs (`make install`, **Update attn**, `attn update start --staged`) stage reachable outposts before restarting the home and switch them afterwards, offering **Update without it** or `make install WITHOUT=<outpost>` on staging failure (`rust/attnd/home/src/update_outposts.rs`).
+- On a dialing machine, `make install` stages the home and its outposts first and restarts the home on the next dial; **Update attn** on a source-built dialing machine builds and updates from origin's `main` (`rust/attnd/home/src/home_update.rs`).
+- After a new home build, the banner offers to update outposts on older builds, sharing one build across simultaneous same-platform updates (`rust/attnd/machines/src/outpost_update.rs`).
+- During home-move wrap-up, scheduled and review triggers pause without advancing cursors, and when the move ends the new home mails each affected profile's Chief the stopped runs (`rust/attnd/home/src/home_move_wrap_up.rs`).
 - At startup, a daemon applies or rolls back any recorded pending home move (`internal/homemove`).
 - Messages or rings to an agent on an unreachable outpost wait at the home until reconnect ([inbox.md](inbox.md)).
 

@@ -1,0 +1,50 @@
+[package]
+name = "attnd-api"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+test = false
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-adapters = { path = "../../attn-adapters" }
+attn-asks = { path = "../../attn-asks" }
+attn-chats = { path = "../../attn-chats" }
+attn-documents = { path = "../../attn-documents" }
+attn-foundation = { path = "../../attn-foundation" }
+attn-garden = { path = "../../attn-garden" }
+attn-git = { path = "../../attn-git" }
+attn-harness = { path = "../../attn-harness" }
+attn-links = { path = "../../attn-links" }
+attn-machine = { path = "../../attn-machine" }
+attn-markdown = { path = "../../attn-markdown" }
+attn-modules = { path = "../../attn-modules" }
+attn-network = { path = "../../attn-network" }
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-ptyhost = { path = "../../attn-ptyhost" }
+attn-rt = { path = "../../attn-rt" }
+attn-script = { path = "../../attn-script" }
+attn-session-monitor = { path = "../../attn-session-monitor" }
+attn-store = { path = "../../attn-store" }
+attn-terminals = { path = "../../attn-terminals" }
+attn-transcript = { path = "../../attn-transcript" }
+attnd-base = { path = "../base" }
+attnd-macros = { path = "../macros" }
+attnd-state = { path = "../state" }
+brout = { git = "https://github.com/victorarias/brout", rev = "c6acbb7c3b7f7370206697c23ec8cc7d38eed4da" }
+bytes = "1.12.2"
+futures-util = "0.3.34"
+hyper = { version = "1.13.0", features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+parking_lot = "0.12.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "io-std", "io-util", "time", "sync", "process", "signal"] }
+tokio-tungstenite = "0.30.0"
+tokio-util = "0.7.20"
+uuid = { version = "1.29.3", features = ["v4", "v5"] }

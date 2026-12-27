@@ -40,7 +40,7 @@ Terminals keep running when the app or daemon restarts.
 - Agent and seed ids (`native/crates/attn-app/src/terminal/ids.rs`): hovering a marked agent id shows `terminal.<terminal>.agent-card` (`native/crates/attn-app/src/desktop/header_pop.rs`; ⌘I / Ctrl+Shift+I focuses it) with Enter to open a live agent, or Resume (`Enter`/`R`), Ledger (`L`), and seed (`S`) for a closed agent; ⌘-click opens a live agent, focuses a closed agent's card, or opens a seed tile ([garden.md](garden.md), [markdown.md](markdown.md)).
 - Id labels (`native/crates/attn-app/src/hints.rs`): holding ⌘L (`terminal.labelIds`, Ctrl+Shift+L on Linux) overlays `terminal.<terminal>.hints` / `terminal.<terminal>.label.<n>` (and `words.<n>.hints` / `words.<n>.label.<n>` in markdown, plus clickable links and `asks.command.<n>.open` in Asks) with a target list `terminal.<terminal>.labels` (or `words.0.labels`); pressing a letter opens its card or activates the link/command. `id_labels` in Settings → Appearance chooses `lantern` or `name`.
 - Tile header: "Rename session <name>", `tile.<pane>.rename`, on every session and shell tile (`native/crates/attn-app/src/desktop/view.rs`).
-- Size ownership (`rust/attnd/src/terminals/pty_size_owner.rs`): typing, moving the pointer over, or focusing a terminal in the app, on a phone, or via `wsctl attach` claims size ownership for that client.
+- Size ownership (`rust/attnd/terminals/src/pty_size_owner.rs`): typing, moving the pointer over, or focusing a terminal in the app, on a phone, or via `wsctl attach` claims size ownership for that client.
 - Where people see what agents do: agent-opened shells appear at the row's end with a pulse without stealing focus ([desktops.md](desktops.md)) and show what the agent types and runs.
 - Their own shell: none (`attn terminal` requires a calling agent). Splitting, zooming, moving, and closing terminal tiles belong to [desktops.md](desktops.md).
 
@@ -60,7 +60,7 @@ Terminals keep running when the app or daemon restarts.
 
 ### Triggers
 
-- New terminals start in the shared PTY host (failing with reinstall guidance when unavailable, `rust/attnd/src/daemon/pty_settings.rs`), and the app attaches each terminal only while its tile is drawn (`native/crates/attn-app/src/terminal/mod.rs`).
+- New terminals start in the shared PTY host (failing with reinstall guidance when unavailable, `rust/attnd/daemon/src/pty_settings.rs`), and the app attaches each terminal only while its tile is drawn (`native/crates/attn-app/src/terminal/mod.rs`).
 
 ## Driving it
 

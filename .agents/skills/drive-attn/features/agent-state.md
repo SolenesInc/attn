@@ -39,9 +39,9 @@ Agents read the state of their profile's sessions with `attn agent list` and
 ### Triggers
 
 - Harnesses report state through hidden hook verbs `attn _hook-session-start`, `_hook-state`, `_hook-notification`, `_hook-stop-failure`, `_hook-compact`, `_hook-tool-use`, and `_hook-stop` (`cli/attn/src/hooks/mod.rs`); Claude Code reports turn end from attn's mod once no Stop hook keeps the turn going, and Codex also reports through its app-server.
-- Each session's monitor watches the agent on the machine where the agent runs and keeps its state (`rust/attnd/src/monitor.rs`).
-- When a turn ends, a background model judges from the last message whether the agent waits for the user (`rust/attnd/src/sessions/turn.rs`, prompt `internal/prompts/content/turn-classifier/classify.md`).
-- With activity lines on, a background model writes each agent's line while someone is at a computer that runs the app (`rust/attnd/src/monitor/activity.rs`, prompts in `internal/prompts/content/activity/`).
+- Each session's monitor watches the agent on the machine where the agent runs and keeps its state (`rust/attnd/monitor/src/lib.rs`).
+- When a turn ends, a background model judges from the last message whether the agent waits for the user (`rust/attnd/sessions/src/turn.rs`, prompt `internal/prompts/content/turn-classifier/classify.md`).
+- With activity lines on, a background model writes each agent's line while someone is at a computer that runs the app (`rust/attnd/monitor/src/activity.rs`, prompts in `internal/prompts/content/activity/`).
 
 ## Driving it
 

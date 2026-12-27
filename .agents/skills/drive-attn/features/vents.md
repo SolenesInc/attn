@@ -36,7 +36,7 @@ plant a seed from it. The user can also send attn vents to attn's maintainers.
 
 ### Triggers
 
-- An hourly job deletes dismissed and withdrawn vents after 30 days (`rust/attnd/src/home/vents.rs`).
+- An hourly job deletes dismissed and withdrawn vents after 30 days (`rust/attnd/home/src/vents.rs`).
 - With sharing and `analytics.share_vents` on, attn queues each new attn vent for the next upload.
 
 ## Driving it

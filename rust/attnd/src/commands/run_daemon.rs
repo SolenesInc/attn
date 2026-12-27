@@ -1,29 +1,19 @@
 //! The daemon's process: what comes before the daemon starts, and what it exits with.
 
-use std::time::Duration;
+#[cfg(debug_assertions)]
+use attnd_base::outprintln;
 
 use attn_foundation::{config, faultpoint};
 use attn_machine::daemonctl;
-use attn_rt::files::Fs;
-use tokio::signal::unix::{SignalKind, signal};
 
-use super::errprintln;
-#[cfg(debug_assertions)]
-use super::outprintln;
-use crate::daemon::{Daemon, StartError};
-
-// The rule's numbers, not measured yet: the results file records what they cost.
-const MAX_WORKER_THREADS: usize = 4;
-const MAX_BLOCKING_THREADS: usize = 16;
-// The deepest that a debug build used was 2.2 MB, to close the last tile of a shared Codex session. Memory is taken when used.
-const WORKER_STACK: usize = 16 << 20;
-const THREAD_KEEP_ALIVE: Duration = Duration::from_secs(15);
-
-/// Makes a write past the file size limit fail like one on a full disk, where the signal would end the daemon. The programs
-/// it starts keep the system's default.
-fn outlive_file_size_limit() -> std::io::Result<()> {
-    signal(SignalKind::from_raw(libc::SIGXFSZ)).map(drop)
-}
+use crate::prelude::*;
+use attnd_base::errprintln;
+use attnd_commands::run_daemon::{
+    MAX_BLOCKING_THREADS, MAX_WORKER_THREADS, THREAD_KEEP_ALIVE, WORKER_STACK,
+    outlive_file_size_limit, preflight,
+};
+use attnd_daemon::StartError;
+use attnd_state::daemon::Daemon;
 
 /// What the process exits with.
 #[allow(clippy::disallowed_methods)]
@@ -86,13 +76,6 @@ pub fn run_daemon() -> i32 {
     });
     runtime.shutdown_background();
     code
-}
-
-fn preflight(fs: &Fs) -> Result<(), String> {
-    config::validate_instance()?;
-    attn_foundation::pathutil::ensure_gui_path(fs);
-    config::validate_instance_routing(fs)?;
-    config::validate_daemon_isolation(fs, &config::socket_path())
 }
 
 #[cfg(debug_assertions)]

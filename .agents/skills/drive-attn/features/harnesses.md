@@ -63,7 +63,7 @@ harness's logo.
 
 ### Agents
 
-- `attn plugin install <source>`, `link <dir>` (both also take `--path`), `reload <name> [--no-install]`, `update <name>`, `list`, `enable <name>`, `disable <name>`, `uninstall <name>`, and `remove <name>` (`rust/attnd/src/commands/plugin.rs`; a plugin may be declarative only, shipping modules, skills or MCP servers with no process), each printing JSON; `attn plugin --help` lists them.
+- `attn plugin install <source>`, `link <dir>` (both also take `--path`), `reload <name> [--no-install]`, `update <name>`, `list`, `enable <name>`, `disable <name>`, `uninstall <name>`, and `remove <name>` (`rust/attnd/commands/src/plugin.rs`; a plugin may be declarative only, shipping modules, skills or MCP servers with no process), each printing JSON; `attn plugin --help` lists them.
 - `attn delegate --agent <harness> --chat [--model <model>] [--effort <effort>]` starts a delegated chat session ([delegation.md](delegation.md)).
 - `attn settings get|set` for `new_session_agent`, `claude_terminal_executable`, `codex_terminal_executable`, `opencode_terminal_enabled`, `opencode_terminal_executable`, `chat_agents_enabled`, `launcher_lists`, `new_chat_harness`, `new_chat_model`, `new_chat_effort`, `chat_go_back_enabled`, `your_name`, `<harness>_chat_executable` (`claude`, `codex`, `agy`, `opencode`, `pi`, `attnx`), `attnx_chat_enabled`, `attnx.openai_key`, `attnx.anthropic_key`, `attnx.opencode_key`, `auto_approve_enabled`, `sidebar_harness_logos_enabled`, and `model_tier_overrides` ([settings.md](settings.md)).
 - `attn connections [--json]` lists the agent, provider, machine, connection state and payer, without keys or account names.
@@ -71,9 +71,9 @@ harness's logo.
 
 ### Triggers
 
-- The plugin supervisor starts each installed plugin, restarts it when it fails, and stops it on uninstall (`rust/attnd/src/plugins/runtime.rs`).
-- The plugin adapter launches its harness's agents (`rust/attn-adapters/src/plugin.rs`) and handles plugin registration and reports (`rust/attnd/src/plugins/driver.rs`).
-- attn queries each harness for the models it offers (`rust/attnd/src/plugins/harness_models.rs`).
+- The plugin supervisor starts each installed plugin, restarts it when it fails, and stops it on uninstall (`rust/attnd/plugins/src/runtime.rs`).
+- The plugin adapter launches its harness's agents (`rust/attn-adapters/src/plugin.rs`) and handles plugin registration and reports (`rust/attnd/plugins/src/driver.rs`).
+- attn queries each harness for the models it offers (`rust/attnd/plugins/src/harness_models.rs`).
 
 ## Driving it
 

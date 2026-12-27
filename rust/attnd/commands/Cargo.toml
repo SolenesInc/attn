@@ -1,0 +1,44 @@
+[package]
+name = "attnd-commands"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+test = false
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn = { path = "../../cli/attn" }
+attn-adapters = { path = "../../attn-adapters" }
+attn-asks = { path = "../../attn-asks" }
+attn-claude-sdk = { path = "../../attn-claude-sdk" }
+attn-foundation = { path = "../../attn-foundation" }
+attn-git = { path = "../../attn-git" }
+attn-harness = { path = "../../attn-harness" }
+attn-links = { path = "../../attn-links" }
+attn-machine = { path = "../../attn-machine" }
+attn-modules = { path = "../../attn-modules" }
+attn-network = { path = "../../attn-network" }
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-ptyhost = { path = "../../attn-ptyhost" }
+attn-rt = { path = "../../attn-rt" }
+attn-schema = { path = "../../attn-schema" }
+attn-script = { path = "../../attn-script" }
+attn-store = { path = "../../attn-store" }
+attn-transcript = { path = "../../attn-transcript" }
+attnd-base = { path = "../base" }
+attnd-macros = { path = "../macros" }
+base64 = "0.23.1"
+bytes = "1.12.2"
+futures-util = "0.3.34"
+libc = "0.2.191"
+parking_lot = "0.12.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "io-std", "io-util", "time", "sync", "process", "signal"] }
+tokio-tungstenite = "0.30.0"

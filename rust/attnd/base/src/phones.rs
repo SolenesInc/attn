@@ -1,0 +1,13 @@
+pub mod awaited;
+pub mod home_gateway;
+pub mod home_gateway_card_commands;
+pub mod home_gateway_cards;
+pub mod home_gateway_chat;
+pub mod home_gateway_commands;
+pub mod home_gateway_terminal;
+pub mod module_facts;
+pub mod pairing;
+pub mod phone_picture;
+pub mod phone_push_fit;
+pub mod phone_push_rules;
+pub mod senders;

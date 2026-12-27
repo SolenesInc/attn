@@ -50,9 +50,9 @@ delegate to, in the automations queue, which the user visits with ⌘⇧J.
 
 ### Triggers
 
-- A schedule comes due: the scheduler checks every minute, running `trigger.guard` first when set and launching only on nonempty, changed output (`rust/attnd/src/crew/automations_schedule.rs`).
-- A GitHub pull request review request arrives on refresh, starting a run; a changed head or withdrawn request settles it (`rust/attnd/src/crew/automations_github.rs`).
-- Hourly retention prunes settled runs past `ATTN_AUTOMATION_RETENTION_KEEP` and `ATTN_AUTOMATION_RETENTION_MIN_AGE` along with clean worktrees and occurrence files, keeping dirty worktrees and live or continuing sessions, and deletes a removed automation with its runs and versions once its removal and its newest run are older than the minimum age (`rust/attnd/src/crew/automation_retention.rs`; `ATTN_AUTOMATION_RETENTION_SWEEP_INTERVAL` shortens the interval).
+- A schedule comes due: the scheduler checks every minute, running `trigger.guard` first when set and launching only on nonempty, changed output (`rust/attnd/crew/src/automations_schedule.rs`).
+- A GitHub pull request review request arrives on refresh, starting a run; a changed head or withdrawn request settles it (`rust/attnd/crew/src/automations_github.rs`).
+- Hourly retention prunes settled runs past `ATTN_AUTOMATION_RETENTION_KEEP` and `ATTN_AUTOMATION_RETENTION_MIN_AGE` along with clean worktrees and occurrence files, keeping dirty worktrees and live or continuing sessions, and deletes a removed automation with its runs and versions once its removal and its newest run are older than the minimum age (`rust/attnd/crew/src/automation_retention.rs`; `ATTN_AUTOMATION_RETENTION_SWEEP_INTERVAL` shortens the interval).
 - Run outcomes and ready work emit seed updates for watchers of the run's seed ([garden.md](garden.md), [inbox.md](inbox.md)).
 
 ## Driving it

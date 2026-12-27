@@ -76,15 +76,15 @@ harvest and any wither withdraw them. Asks are on by default, and an agent keeps
 
 ### Agents
 
-- `attn ask [--file <path>] [--subject <text>] [--seed <id>] [--re <id>] [--session <id>] [--json]`, subcommands `list`, `show <id>`, `amend <id>`, `close <id> [-m <why>]`, and MCP tools `ask`, `ask_list`, `ask_show`, `ask_amend`, `ask_close`. `attn ask` refuses markdown without a question block, and `attn tell`, with the same flags and the MCP tool `tell`, refuses one with a question block (`internal/catalog/content/ask.yaml`, `cli/attn/src/commands/ask`, `cli/attn/src/commands/tell`, `rust/attnd/src/asks/commands_ask.rs`). Shell command blocks accept `<machine>:<dir> [shell=bash|zsh|fish] [report=tail] [file=<path>]`.
+- `attn ask [--file <path>] [--subject <text>] [--seed <id>] [--re <id>] [--session <id>] [--json]`, subcommands `list`, `show <id>`, `amend <id>`, `close <id> [-m <why>]`, and MCP tools `ask`, `ask_list`, `ask_show`, `ask_amend`, `ask_close`. `attn ask` refuses markdown without a question block, and `attn tell`, with the same flags and the MCP tool `tell`, refuses one with a question block (`internal/catalog/content/ask.yaml`, `cli/attn/src/commands/ask`, `cli/attn/src/commands/tell`, `rust/attnd/asks/src/commands_ask.rs`). Shell command blocks accept `<machine>:<dir> [shell=bash|zsh|fish] [report=tail] [file=<path>]`.
 - `attn seed show <seed>` lists open asks above notes (`cli/attn/src/commands/seed/render.rs`).
-- `attn agent attachment <attachment-id> --out <path>` downloads an answer's or command run's file (`internal/catalog/content/agent.yaml`, `rust/attnd/src/agents/commands_agent.rs`).
+- `attn agent attachment <attachment-id> --out <path>` downloads an answer's or command run's file (`internal/catalog/content/agent.yaml`, `rust/attnd/agents/src/commands_agent.rs`).
 - Prompts and references: launch rules `internal/prompts/content/ask/rules.md` and `visuals.md` (with `cli.md`, `example.md` without tools); tool/help templates `tool-rules.md`, `permission.md`, `tool-details.md`, `example-question.md`, `help-rules.md`, `help-details.md`; `attn skill --reference ask` and [delegation reference](../../../../internal/prompts/content/skills/attn/references/delegation.md); answer and default-due templates `internal/prompts/content/ask/answer.md`, `entry.md`, `entry-picked.md`, `entry-recommended.md`, `entry-other.md`, `entry-condition.md`, `entry-unanswered.md`, `note.md`, `files.md`, `dismissed.md`, `default-due.md`, and `internal/prompts/content/session/quick-capture-file.md`.
 
 ### Triggers
 
-- A `Default:` deadline falling due queues a notice in the addressee's inbox and ends any wait on the ask's seed (`rust/attnd/src/asks/ask_defaults.rs`).
-- The user's answer is queued as user input in the addressee's inbox and typed into the conversation without waiting for the agent's current turn to end (`rust/attnd/src/asks.rs`, `rust/attnd/src/agents/inbox_delivery.rs`).
+- A `Default:` deadline falling due queues a notice in the addressee's inbox and ends any wait on the ask's seed (`rust/attnd/asks/src/ask_defaults.rs`).
+- The user's answer is queued as user input in the addressee's inbox and typed into the conversation without waiting for the agent's current turn to end (`rust/attnd/asks/src/lib.rs`, `rust/attnd/agents/src/inbox_delivery.rs`).
 
 ## Driving it
 

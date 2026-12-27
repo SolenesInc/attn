@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["attn-adapters", "attn-asks", "attn-chats", "attn-claude-sdk", "attn-documents", "attn-features", "attn-foundation", "attn-garden", "attn-git", "attn-harness", "attn-links", "attn-livedoc", "attn-machine", "attn-markdown", "attn-modules", "attn-network", "attn-ptyhost", "attn-rt", "attn-schema", "attn-script", "attn-session-monitor", "attn-stamp", "attn-store", "attn-terminals", "attn-transcript", "attnd"]
+members = ["attn-adapters", "attn-asks", "attn-chats", "attn-claude-sdk", "attn-documents", "attn-features", "attn-foundation", "attn-garden", "attn-git", "attn-harness", "attn-links", "attn-livedoc", "attn-machine", "attn-markdown", "attn-modules", "attn-network", "attn-ptyhost", "attn-rt", "attn-schema", "attn-script", "attn-session-monitor", "attn-stamp", "attn-store", "attn-terminals", "attn-transcript", "attnd", "attnd/macros", "attnd/state", "attnd/base", "attnd/api", "attnd/agents", "attnd/asks", "attnd/commands", "attnd/conversations", "attnd/crew", "attnd/daemon", "attnd/delegation", "attnd/desktops_files", "attnd/documents", "attnd/garden", "attnd/home", "attnd/machines", "attnd/modules", "attnd/monitor", "attnd/phones", "attnd/plugins", "attnd/repositories", "attnd/sessions", "attnd/terminals"]
 exclude = ["attnd-linked", "cli"]
 
 [workspace.lints.clippy]
@@ -27,15 +27,149 @@ lto = "thin"
 incremental = false
 strip = "symbols"
 
+# 2026-12-27, amd64: 163 MB and 67 compressed, against 116 and 46 while attnd was one crate. Each crate compiles the generic code
+# of others for itself.
 [profile.public.package.attnd]
 codegen-units = 1
 strip = "symbols"
+
+[profile.public.package.attnd-state]
+codegen-units = 1
+
+[profile.public.package.attnd-base]
+codegen-units = 1
+
+[profile.public.package.attnd-api]
+codegen-units = 1
+
+[profile.public.package.attnd-agents]
+codegen-units = 1
+
+[profile.public.package.attnd-asks]
+codegen-units = 1
+
+[profile.public.package.attnd-commands]
+codegen-units = 1
+
+[profile.public.package.attnd-conversations]
+codegen-units = 1
+
+[profile.public.package.attnd-crew]
+codegen-units = 1
+
+[profile.public.package.attnd-daemon]
+codegen-units = 1
+
+[profile.public.package.attnd-delegation]
+codegen-units = 1
+
+[profile.public.package.attnd-desktops-files]
+codegen-units = 1
+
+[profile.public.package.attnd-documents]
+codegen-units = 1
+
+[profile.public.package.attnd-garden]
+codegen-units = 1
+
+[profile.public.package.attnd-home]
+codegen-units = 1
+
+[profile.public.package.attnd-machines]
+codegen-units = 1
+
+[profile.public.package.attnd-modules]
+codegen-units = 1
+
+[profile.public.package.attnd-monitor]
+codegen-units = 1
+
+[profile.public.package.attnd-phones]
+codegen-units = 1
+
+[profile.public.package.attnd-plugins]
+codegen-units = 1
+
+[profile.public.package.attnd-repositories]
+codegen-units = 1
+
+[profile.public.package.attnd-sessions]
+codegen-units = 1
+
+[profile.public.package.attnd-terminals]
+codegen-units = 1
 
 [profile.dev]
 panic = "unwind"
 debug = "line-tables-only"
 
 [profile.release.package.attnd]
+codegen-units = 256
+
+[profile.release.package.attnd-state]
+codegen-units = 256
+
+[profile.release.package.attnd-base]
+codegen-units = 256
+
+[profile.release.package.attnd-api]
+codegen-units = 256
+
+[profile.release.package.attnd-agents]
+codegen-units = 256
+
+[profile.release.package.attnd-asks]
+codegen-units = 256
+
+[profile.release.package.attnd-commands]
+codegen-units = 256
+
+[profile.release.package.attnd-conversations]
+codegen-units = 256
+
+[profile.release.package.attnd-crew]
+codegen-units = 256
+
+[profile.release.package.attnd-daemon]
+codegen-units = 256
+
+[profile.release.package.attnd-delegation]
+codegen-units = 256
+
+[profile.release.package.attnd-desktops-files]
+codegen-units = 256
+
+[profile.release.package.attnd-documents]
+codegen-units = 256
+
+[profile.release.package.attnd-garden]
+codegen-units = 256
+
+[profile.release.package.attnd-home]
+codegen-units = 256
+
+[profile.release.package.attnd-machines]
+codegen-units = 256
+
+[profile.release.package.attnd-modules]
+codegen-units = 256
+
+[profile.release.package.attnd-monitor]
+codegen-units = 256
+
+[profile.release.package.attnd-phones]
+codegen-units = 256
+
+[profile.release.package.attnd-plugins]
+codegen-units = 256
+
+[profile.release.package.attnd-repositories]
+codegen-units = 256
+
+[profile.release.package.attnd-sessions]
+codegen-units = 256
+
+[profile.release.package.attnd-terminals]
 codegen-units = 256
 
 # As [profile.dev]. Left out, Cargo drops it from a crate that only build scripts and macros use in

@@ -19,7 +19,7 @@ Claude Code, whatever harness the agent runs in, and never touches the daemon.
 
 ### Agents
 
-- `attn vision-check <image> <question> [--model sonnet] [--timeout 120s] [--json]` (`rust/attnd/src/commands/vision_check.rs`).
+- `attn vision-check <image> <question> [--model sonnet] [--timeout 120s] [--json]` (`rust/attnd/commands/src/vision_check.rs`).
 - Prompts: none. Agents find the verb in `attn --help`.
 
 ## Driving it

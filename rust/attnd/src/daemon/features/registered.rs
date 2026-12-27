@@ -4,29 +4,10 @@ use std::collections::BTreeMap;
 use std::sync::Weak;
 
 use attn_foundation::setting;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-use super::super::steps;
-
-/// What other builds of a machine wrote for a command: calls, and the answers to them.
-#[derive(Deserialize)]
-struct Written {
-    call: Vec<Value>,
-    answer: Vec<Value>,
-}
-
-#[derive(Serialize)]
-struct Registered {
-    machine_commands: Vec<&'static str>,
-    /// Each call and its answer, as this build writes them again.
-    reread: BTreeMap<String, Vec<Result<(Value, Value), String>>>,
-    /// Whether each step has a feature that runs it.
-    steps: BTreeMap<String, bool>,
-    /// Whether each setting that is checked has a feature that checks it.
-    checked_settings: BTreeMap<String, bool>,
-    catalog_problems: Option<String>,
-}
+use attnd_daemon::features::FeaturesMethods as _;
+use attnd_daemon::features::registered::{Registered, Written};
+use attnd_daemon::steps;
 
 pub fn answer(question: &str) -> Result<String, serde_json::Error> {
     let written: BTreeMap<String, Written> = serde_json::from_str(question)?;

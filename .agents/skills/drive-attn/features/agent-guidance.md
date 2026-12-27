@@ -30,8 +30,8 @@ while people and maintainers can inspect the exact output with `attn skill` and
 ### Agents
 
 - `attn skill` (`internal/catalog/content/skill.yaml`, `rust/attn-asks/src/reading.rs`; MCP tool `skill`, works without a daemon or session): bare prints the attn map, `--list` names all references, `--reference <name>` prints that reference (including `wrap-up` and `converse-and-observe`, which notes `attn agent close --self -m "reason"`).
-- `attn prompts` (`rust/attnd/src/commands/prompts.rs`): `list`, `show <recipient>`, `render <recipient> <event>`, and `explain <recipient> <event>` (`--set name=value`, `--json`).
-- `attn presence` (`cli/attn/src/commands/presence/mod.rs`; MCP tool `presence`, `internal/catalog/content/presence.yaml`, `rust/attnd/src/conversations/commands_session.rs`).
+- `attn prompts` (`rust/attnd/commands/src/prompts.rs`): `list`, `show <recipient>`, `render <recipient> <event>`, and `explain <recipient> <event>` (`--set name=value`, `--json`).
+- `attn presence` (`cli/attn/src/commands/presence/mod.rs`; MCP tool `presence`, `internal/catalog/content/presence.yaml`, `rust/attnd/conversations/src/commands_session.rs`).
 - `attn --help` and per-verb `--help`: authoritative CLI syntax.
 - Launch prompt files (`internal/prompts/session.go`, `internal/prompts/content/`):
   - Crew priming and `session/quick-capture.md`.

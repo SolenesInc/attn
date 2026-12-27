@@ -7105,7 +7105,7 @@
         {
           "id": "generate",
           "delivery": "user_message",
-          "description": "rust/attnd/src/monitor/title.rs: ask_session_title",
+          "description": "rust/attnd/monitor/src/title.rs: ask_session_title",
           "body": {
             "kind": "text",
             "id": "session-title.generate",
@@ -7144,7 +7144,7 @@
         {
           "id": "request",
           "delivery": "user_message",
-          "description": "rust/attnd/src/documents/refine.rs: refine",
+          "description": "rust/attnd/documents/src/refine.rs: refine",
           "body": {
             "kind": "text",
             "id": "editor-refine.request",
@@ -7652,7 +7652,7 @@
         {
           "id": "supervisor",
           "delivery": "headless_prompt",
-          "description": "rust/attnd/src/monitor/attention/decider.rs",
+          "description": "rust/attnd/monitor/src/attention/decider.rs",
           "body": {
             "kind": "text",
             "id": "attention.supervisor",
@@ -7707,7 +7707,7 @@
         {
           "id": "typesafe-verdict",
           "delivery": "decision_question",
-          "description": "rust/attnd/src/monitor/attention/decider.rs: the instructions of the verdict question TypeSafe answers, with the facts as its state.",
+          "description": "rust/attnd/monitor/src/attention/decider.rs: the instructions of the verdict question TypeSafe answers, with the facts as its state.",
           "body": {
             "kind": "text",
             "id": "attention.typesafe-verdict",
@@ -7717,7 +7717,7 @@
         {
           "id": "typesafe-label",
           "delivery": "decision_question",
-          "description": "rust/attnd/src/monitor/attention/decider.rs: the instructions of the label question TypeSafe answers, read for an OPEN verdict.",
+          "description": "rust/attnd/monitor/src/attention/decider.rs: the instructions of the label question TypeSafe answers, read for an OPEN verdict.",
           "body": {
             "kind": "text",
             "id": "attention.typesafe-label",
@@ -7727,7 +7727,7 @@
         {
           "id": "option",
           "delivery": "decision_question",
-          "description": "rust/attnd/src/monitor/attention/decider.rs: one verdict's or label's description, a criterion TypeSafe reads and the reason of the verdict it gives.",
+          "description": "rust/attnd/monitor/src/attention/decider.rs: one verdict's or label's description, a criterion TypeSafe reads and the reason of the verdict it gives.",
           "body": {
             "kind": "compose",
             "children": [
@@ -13218,5 +13218,5 @@
       ]
     }
   ],
-  "definitions_hash": "c62e2af48654beac4cfd905e8ccf75914fa58c7536fbe1c6e95c5651525e2861"
+  "definitions_hash": "138514c9f2e634b1b167f3adb4c77a05541cafc21ca5c5f18ae910da02ff6ffa"
 }

@@ -54,7 +54,7 @@ Needs `bots_enabled`, `chat_agents_enabled` and `modules_enabled`.
 
 ### Triggers
 
-- The scheduler's tick starts a due run (`rust/attnd/src/crew/routine_runs.rs`). A run due while the routine chat works is cancelled.
+- The scheduler's tick starts a due run (`rust/attnd/crew/src/routine_runs.rs`). A run due while the routine chat works is cancelled.
 - Hourly retention closes a removed routine's chat with it, 14 days after its removal or its newest run.
 
 ## Driving it
