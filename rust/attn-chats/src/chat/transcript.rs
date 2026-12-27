@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use attn_foundation::statemarker;
 use attn_harness::chatlog::{
-    Call, CallStatus, Chat as Log, Data, End, Entry, Kind, NoticeEvent, Outcome,
+    Call, CallStatus, Chat as Log, Data, End, Entry, Kind, NoticeEvent, Outcome, WentBack,
     without_silent_runs,
 };
 use attn_harness::harness::{AssistantWindow, ConversationRef, TranscriptUnavailable};
@@ -297,7 +297,7 @@ fn entry_events(log: &Log, entry: &Entry, newest: bool, over: bool) -> (Vec<Even
                     events.push(event(EventKind::Compaction, notice.at, line));
                 }
             } else if let Some(went) = &notice.went_back {
-                let text = went_back(went.turns);
+                let text = went_back(went);
                 events.push(of_role("attn", event(EventKind::Attn, notice.at, text)));
             } else if notice.event == NoticeEvent::COMPACTED && !notice.text.is_empty() {
                 let text = notice.text.clone();
@@ -322,12 +322,20 @@ fn entry_events(log: &Log, entry: &Entry, newest: bool, over: bool) -> (Vec<Even
     (events, open)
 }
 
-fn went_back(turns: i64) -> String {
-    let messages = match turns {
+fn went_back(went: &WentBack) -> String {
+    let messages = match went.turns {
         1 => "1 message of theirs".into(),
         turns => format!("{turns} messages of theirs"),
     };
-    format!("The user went back here. {messages}, and what followed, are set aside.")
+    let set_aside =
+        format!("The user went back here. {messages}, and what followed, are set aside.");
+    match went.note.is_empty() {
+        true => set_aside,
+        false => format!(
+            "{set_aside} The agent was told this about them:\n{}",
+            went.note
+        ),
+    }
 }
 
 fn call_input(call: &Call) -> String {

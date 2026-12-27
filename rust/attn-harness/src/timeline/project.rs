@@ -480,7 +480,7 @@ impl GoesBack {
         };
         reaches.then_some(ChatBack {
             brings_back: self.keeps_turns,
-            note: false,
+            note: self.writes_notes,
         })
     }
 }
@@ -496,6 +496,7 @@ fn went_back_row(
         id: entry.id.clone(),
         entry: entry.seq,
         turns: went.turns,
+        note: optional(&went.note),
         brings_back: keeps.is_some_and(|of| of.harness == went.kept_by),
         at: nonzero(notice.at),
         requestId: optional(&notice.request_id),

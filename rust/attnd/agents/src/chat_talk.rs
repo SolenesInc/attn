@@ -212,6 +212,10 @@ impl Daemon {
         if m.back_to.is_some() {
             self.require_go_back()?;
         }
+        let note = m.note.clone().filter(|note| !note.trim().is_empty());
+        if note.is_some() && m.back_to.is_none() {
+            return Err("a summary goes only with a message that takes the chat back".into());
+        }
         let ids = m.pictures.as_deref().unwrap_or_default();
         let compacts = m.text.trim() == COMPACT;
         if compacts && !ids.is_empty() {
@@ -227,6 +231,7 @@ impl Daemon {
         delivery.send_anyway = m.send_anyway.unwrap_or_default();
         delivery.after_turn = !compacts && m.after_turn.unwrap_or_default();
         delivery.back_to = m.back_to;
+        delivery.note = note.unwrap_or_default();
         delivery.pictures = self.chat_pictures(profile, &m.session_id, ids).await?;
         let placed = self.place_delivery(ctx, &m.session_id, &delivery).await;
         match placed.err {

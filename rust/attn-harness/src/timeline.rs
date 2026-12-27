@@ -83,6 +83,8 @@ pub struct GoesBack {
     pub keeps_turns: bool,
     /// It can also go back to the chat's first message, which has no mark.
     pub to_first: bool,
+    /// Its agent can write about the turns that would leave.
+    pub writes_notes: bool,
 }
 
 /// What a client calls the line of turns that a timeline shows. Going back starts another one, so that no client joins

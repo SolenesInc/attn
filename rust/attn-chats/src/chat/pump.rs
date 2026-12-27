@@ -3,6 +3,7 @@ use attn_harness::chatlog::{Entry, Input, InputChange, InputState, Move};
 use attn_harness::harness::{BotTold, Prompt, Reporter, TurnUse};
 use attn_rt::CancelCtx;
 
+use super::catchup::told_note;
 use super::reconcile::reconcile;
 use super::turn::cancel;
 use super::{
@@ -152,6 +153,10 @@ pub async fn pump(
             preface.push(told);
         }
         st.set_caught_up();
+    }
+    if owed.is_none() && !is_compact {
+        let notes = chat.log().untold_notes().await?;
+        preface.extend(notes.iter().map(|note| told_note(note)));
     }
     let mut told = chat.log().bot_told(owed).await?;
     let instructed = plan.action == Convergence::InjectPrompt

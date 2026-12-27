@@ -204,6 +204,15 @@ impl ChatPart for Chats {
         })
     }
 
+    fn note<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        back_to: i64,
+    ) -> BoxFuture<'a, Result<String, Error>> {
+        Box::pin(self.0.chats().note(ctx, session, back_to))
+    }
+
     fn model<'a>(
         &'a self,
         ctx: &'a CancelCtx,

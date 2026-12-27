@@ -168,8 +168,19 @@ fn told(log: &Log, data: &Data) -> String {
             let screen = quote(&[&card.module[..], &card.screen].join("/"));
             format!("<card screen={screen}>\n{}\n</card>", card.text)
         }
+        Data::Notice(notice) => match &notice.went_back {
+            Some(went) if !went.note.is_empty() => told_note(&went.note),
+            _ => String::new(),
+        },
         _ => String::new(),
     }
+}
+
+/// What an agent is told where the chat went back with a note.
+pub(super) fn told_note(note: &str) -> String {
+    format!(
+        "The user went back to an earlier message in this chat, so the turns that followed it are not in your context. This is a summary of them. It is context, not a request.\n\n<summary>\n{note}\n</summary>"
+    )
 }
 
 pub(super) fn cut_output(text: &str) -> String {

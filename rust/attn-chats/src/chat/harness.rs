@@ -22,6 +22,7 @@ use futures_util::future::BoxFuture;
 use parking_lot::Mutex as ShortMutex;
 use tokio::sync::{Mutex, oneshot};
 
+use super::beside::{Beside, GOT_MESSAGE};
 use super::connections::Gate;
 use super::{Chat, Connections, Mapper, Reported, attn_author, from_attn};
 
@@ -179,6 +180,7 @@ impl Harness {
             harness: id.into(),
             keeps_turns: how.keeps_turns(),
             to_first: def.goes_back.is_some(),
+            writes_notes: def.answers_beside,
         })
     }
 
@@ -284,6 +286,7 @@ impl Harness {
             }),
             draining: ShortMutex::default(),
             start_refused: ShortMutex::default(),
+            beside: Beside::default(),
         });
         chats.insert(session.into(), chat.clone());
         Ok(chat)
@@ -628,6 +631,7 @@ impl ChatConversation {
                 ..chatlog::Input::default()
             })));
         if ring {
+            chat.beside.drop_question(GOT_MESSAGE);
             chat.start_batch(ctx, None, batch).await?;
             chat.disarm_compact_timer().await;
         } else {
@@ -646,6 +650,7 @@ impl ChatConversation {
         let asked = chatlog::GoBack {
             to: to.entry,
             request_id: to.request_id,
+            note: to.note,
             ..chatlog::GoBack::default()
         };
         let input = chatlog::Input {
@@ -698,6 +703,7 @@ impl Chat {
         batch: Batch,
         send_anyway: bool,
     ) -> Result<(), Error> {
+        self.beside.drop_question(GOT_MESSAGE);
         let _ = self.sync_desired().await;
         let allowed: Vec<_> = batch
             .inputs

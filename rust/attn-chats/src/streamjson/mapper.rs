@@ -183,6 +183,7 @@ impl Mapper {
         }
         if fx.exit.is_none() {
             fx.pump(&ctx).await?;
+            fx.ask_beside().await;
             let idle = fx.s.core.ready()
                 && !fx.refused
                 && !fx.m.turn.open
@@ -249,11 +250,13 @@ impl Mapper {
     }
 
     async fn user_line(&self, line: UserLine<'_>) -> Result<UserMessage, Error> {
-        let content = match line.pictures {
-            [] => Content::Text(line.text),
-            pictures => {
+        let content = match (line.before, line.pictures) {
+            ("", []) => Content::Text(line.text),
+            (before, pictures) => {
+                let before = (!before.is_empty()).then(|| Block::Text(before.into()));
                 let blocks = chat::blocks(self.chat.log(), line.text, pictures).await?;
-                Content::Blocks(blocks.into_iter().map(ContentBlock::from).collect())
+                let blocks = before.into_iter().chain(blocks);
+                Content::Blocks(blocks.map(ContentBlock::from).collect())
             }
         };
         let message = UserMessageJson {
@@ -275,6 +278,9 @@ impl Mapper {
 
 #[derive(Default)]
 struct UserLine<'a> {
+    /// What the agent reads ahead of a command, which Claude Code runs only when a text block starts with it. Receipt
+    /// (2.1.358, 2026-12-27): with a block ahead, it ran the skill and its answer used the block.
+    before: &'a str,
     text: &'a str,
     pictures: &'a [ChatPicture],
     /// The words are not only the person's own.
@@ -487,6 +493,7 @@ impl Pumping for Fx<'_> {
     ) -> Result<(), Error> {
         let uuid = steer_uuid(&prompt.id, self.st.head.position);
         let line = UserLine {
+            before: "",
             text: &prompt.text,
             pictures: &prompt.pictures,
             composed: prompt.author.id == chat::ATTN_AUTHOR,
@@ -561,6 +568,8 @@ impl Pumping for Fx<'_> {
         let told = [preface, &prompt.text].join("\n\n");
         if !prompt.compact.is_empty() {
             (line.text, line.composed) = (COMPACT_COMMAND, false);
+        } else if !line.composed && prompt.text.starts_with('/') {
+            line.before = preface;
         } else if !preface.is_empty() {
             (line.text, line.composed) = (&told, true);
         }

@@ -13,6 +13,7 @@ use attn_ptyhost::harnesshost::{self, Host, Watch, journal_path, read_exit};
 use attn_rt::{CancelCtx, clock, files, pausepoint};
 use futures_util::future::{BoxFuture, OptionFuture};
 
+use super::beside::Question;
 use super::journal::{JournalEvent, JournalLine, exited_at, read_journal};
 use super::{Chat, at_millis, millis_of, remove_folder};
 use crate::points;
@@ -196,6 +197,8 @@ pub struct Step {
     compacted: Vec<harness::Compaction>,
     model_calls: Vec<(i64, ModelCall)>,
     start_refusal: String,
+    asked: Option<String>,
+    answered_beside: Vec<(String, Result<String, String>)>,
 }
 
 impl Step {
@@ -209,6 +212,19 @@ impl Step {
 
     pub fn refuse_start(&mut self, reason: impl Into<String>) {
         self.start_refusal = reason.into();
+    }
+
+    /// What someone asks the agent beside the conversation, until the mapper says that it asked.
+    pub fn question(&self) -> Option<Question> {
+        self.chat.beside.unsent()
+    }
+
+    pub fn asked(&mut self, question: Question) {
+        self.asked = Some(question.id);
+    }
+
+    pub fn answered_beside(&mut self, question: &str, answer: Result<String, String>) {
+        self.answered_beside.push((question.into(), answer));
     }
 
     pub fn set_state(&mut self, state: Vec<u8>) {
@@ -462,7 +478,8 @@ impl Conn {
                 });
             }
             let read = lines.len();
-            if read > 0 || head.position != seen || self.due() {
+            let asks = self.chat.beside.unsent().is_some();
+            if read > 0 || head.position != seen || self.due() || asks {
                 seen = head.position;
                 if let Stepped::Ended = self.step(ctx, lines, host_gone).await? {
                     return Ok(());
@@ -521,6 +538,7 @@ impl Conn {
             err = ctx.done() => return Err(err.into()),
             () = watch.woken() => {}
             () = committed => {}
+            () = self.chat.beside.changed.notified() => {}
             Some(_) = due => {}
             () = watch.lost() => {
                 drop(watch);
@@ -565,6 +583,8 @@ impl Conn {
             compacted: Vec::new(),
             model_calls: Vec::new(),
             start_refusal: String::new(),
+            asked: None,
+            answered_beside: Vec::new(),
         };
         let journaled = lines.last().map(|line| line.end);
         let (mut passed, mut ended) = (0, false);
@@ -641,7 +661,14 @@ impl Conn {
         for (at, call) in step.model_calls {
             events.model_called(&chat.id, at_millis(at), call).await;
         }
+        if let Some(question) = &step.asked {
+            chat.beside.sent(question, &self.agent.id);
+        }
+        for (question, answer) in step.answered_beside {
+            chat.beside.answer(&question, answer);
+        }
         if !step.start_refusal.is_empty() {
+            chat.beside.drop_question(&step.start_refusal);
             chat.set_start_refusal(step.start_refusal);
         } else if answers {
             chat.clear_start_refusal();

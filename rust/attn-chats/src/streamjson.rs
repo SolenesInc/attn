@@ -1,6 +1,7 @@
 //! The chats of Claude Code, which attn drives through claudesdk's contract core.
 
 mod accounts;
+mod beside;
 mod calls;
 mod compaction;
 mod effects;
