@@ -51,22 +51,24 @@ and recorded.
 
 ### 1. Establish the verdict on `main`
 
-**Outcome**: an exact verdict on `origin/main` across all five CI tracks (Linux
-push and full, macOS push and full, and the Rune fork's tests on the fork's
-`main`), with current failures and recovered runs ready for triage.
+**Outcome**: an exact verdict on `origin/main` across all four CI tracks (Linux
+push, Linux full, macOS, and the Rune fork's tests on the fork's `main`), with
+current failures and recovered runs ready for triage. macOS runs every night, on
+dispatch and for a release commit, never for another push, so its verdict is
+usually about an older commit than `origin/main`.
 
 ```bash
 scripts/ci-main-red.sh
 gh run list --workflow ci.yml --branch main --event push --limit 5 \
   --json databaseId,headSha,status,conclusion
-gh run list --workflow ci-macos.yml --branch main --event push --limit 5 \
-  --json databaseId,headSha,status,conclusion
+gh run list --workflow ci-macos.yml --branch main --limit 5 \
+  --json databaseId,event,headSha,status,conclusion
 gh run list -R SolenesInc/rune --workflow fork-tests.yml --branch main --event push --limit 5 \
   --json databaseId,headSha,status,conclusion
 git rev-parse origin/main
 ```
 
-- Inspect queued or running push runs for already failed or timed-out jobs
+- Inspect queued or running runs for already failed or timed-out jobs
   right away:
   `gh run view <id> --json jobs --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | {databaseId, name}'`.
 - Read every run from `scripts/ci-main-red.sh`. A `<run-id> <attempt>` line
@@ -87,13 +89,13 @@ git rev-parse origin/main
   failed attempt from either output. If a captured run is absent from the
   fresh scan, check its track before treating it as current or recovered.
 - Call `main` green when there are no current failures, no in-progress run has
-  a failed job, the newest completed push run of both `ci.yml` and
-  `ci-macos.yml` passed at `origin/main`, and the newest completed push run of
-  the fork's `fork-tests.yml` passed. When nothing is red, note the green
-  SHA on your seed if `origin/main` passed, or the last green SHA if it is
-  still in CI. Continue to Step 2 for recovered runs, even when `main` is
-  green. Wrap up in [Step 6](#6-wrap-up-when-the-pass-is-settled) when there
-  are no current or recovered failures to triage.
+  a failed job, the newest completed push run of `ci.yml` passed at
+  `origin/main`, and the newest completed runs of `ci-macos.yml` and of the
+  fork's `fork-tests.yml` passed, each on its own commit. When nothing is red,
+  note the green SHA on your seed if `origin/main` passed, or the last green
+  SHA if it is still in CI. Continue to Step 2 for recovered runs, even when
+  `main` is green. Wrap up in [Step 6](#6-wrap-up-when-the-pass-is-settled)
+  when there are no current or recovered failures to triage.
 - Pass records and carried groups live in `.github/ci-inputs.yml` and
   `.github/workflows/ci*.yml` (nightly, dispatch, and release commits run every
   job).
@@ -108,8 +110,7 @@ ignored, and repeated failed repairs stop patching and question the premise.
 |---|---|---|
 | `CI` (`ci.yml`) | push | `Branch health: main acceptance` |
 | `CI` (`ci.yml`) | full (nightly, dispatch, release) | `Branch health: main CI full run` |
-| `CI macOS` (`ci-macos.yml`) | push | `Branch health: main macOS` |
-| `CI macOS` (`ci-macos.yml`) | full (nightly, dispatch, release) | `Branch health: main full run` |
+| `CI macOS` (`ci-macos.yml`) | every run (nightly, dispatch, release) | `Branch health: main full run` |
 | `fork tests` (`fork-tests.yml` in `SolenesInc/rune`) | push | none |
 
 Find the matching issue, including closed issues, and read its recent
@@ -333,14 +334,15 @@ Write every question for a reader with **no context on the run, test, or seed**:
 
 ## Gotchas
 
-- An unacquired macOS job on a push run passes `macOS acceptance` with a
-  `macOS coverage missing` warning (not a failure). On a full run, an
-  unacquired macOS job turns `Full macOS run` red: escalate it as a runner
-  outage. On the Rune fork, an unacquired macOS job (`cancelled`, `runner_id`
-  0, no steps) fails its `fork tests` run without running a test:
+- An unacquired macOS job (`cancelled`, `runner_id` 0, no steps) turns
+  `Full macOS run` red: escalate it as a runner outage. On the Rune fork, it
+  fails the `fork tests` run without running a test:
   `scripts/ci-main-red.sh` does not report it, and the fork's track is green
   when its newest run whose jobs all ran passed. The next push to the fork's
   `main` runs macOS again.
+- `Acceptance` and `macOS acceptance` also fail in a run that someone cancelled
+  by hand. That is no failure of `main`: `scripts/ci-main-red.sh` reads only
+  the jobs that started before the cancel.
 - Waiting push runs replaced by a newer push conclude `cancelled` with no jobs,
   so a red run covers every commit since the last green run. Release commits
   run in their own concurrency group and are never dropped.

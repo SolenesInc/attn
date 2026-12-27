@@ -82,6 +82,21 @@ fixture cancelled-with-failed-job \
 expect cancelled-with-failed-job 0 "2 1
 window 2026-11-23T22:00Z"
 
+job() { # job <name> <conclusion> <minute it starts> <minute it ends>
+  printf '{"name":"%s","conclusion":"%s","started_at":"2026-11-23T21:%s:00Z","completed_at":"2026-11-23T21:%s:00Z"}' "$@"
+}
+fixture verdict-of-a-cancelled-run \
+  ci-macos.yml-push '[
+    {"databaseId":14,"attempt":1,"conclusion":"cancelled"},
+    {"databaseId":13,"attempt":1,"conclusion":"success"}
+  ]' \
+  14 "{\"jobs\":[$(job Changes success 01 02),$(job Native cancelled 02 06),$(job 'macOS acceptance' failure 07 08)]}"
+expect verdict-of-a-cancelled-run 0 ""
+fixture verdict-of-a-cancelled-run \
+  14 "{\"jobs\":[$(job CLI failure 02 04),$(job Native cancelled 02 06),$(job 'macOS acceptance' failure 07 08)]}"
+expect verdict-of-a-cancelled-run 0 "14 1
+window 2026-11-23T22:00Z"
+
 fixture failed-rerun ci.yml-push '[{"databaseId":7,"attempt":2,"conclusion":"failure"}]' \
   7 '{"attempt":2,"conclusion":"failure","jobs":[{"conclusion":"timed_out"}]}'
 expect failed-rerun 0 "7 2

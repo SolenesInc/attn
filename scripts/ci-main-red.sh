@@ -41,7 +41,7 @@ report_failures() {
     [ -n "$batch" ] || break
     scanned=$((scanned + batch_size))
     while IFS=$'\t' read -r run attempt conclusion; do
-      [ "$conclusion" = success ] || fetch_job_conclusions "$run" "$attempt" "$repo" &
+      [ "$conclusion" = success ] || fetch_job_conclusions "$run" "$attempt" "$conclusion" "$repo" &
     done <<<"$batch"
     wait
     while IFS=$'\t' read -r run attempt conclusion; do
@@ -83,12 +83,20 @@ report_failures() {
 }
 
 fetch_job_conclusions() {
-  local run="$1" attempt="$2" repo="$3" conclusions
-  if conclusions="$(GH_REPO="$repo" gh api --paginate \
+  local run="$1" attempt="$2" run_conclusion="$3" repo="$4" jobs
+  if jobs="$(GH_REPO="$repo" gh api --paginate \
     "repos/{owner}/{repo}/actions/runs/$run/attempts/$attempt/jobs?per_page=100" \
-    --jq '.jobs[].conclusion')"; then
-    printf '%s' "$conclusions" >"$job_conclusions_dir/$run"
+    --jq '.jobs[]')"; then
+    if [ "$run_conclusion" = cancelled ]; then
+      jobs="$(jobs_started_before_the_cancel <<<"$jobs")"
+    fi
+    jq -r '.conclusion' <<<"$jobs" >"$job_conclusions_dir/$run"
   fi
+}
+
+jobs_started_before_the_cancel() {
+  jq -s '(map(select(.conclusion == "cancelled") | .completed_at) | min) as $cancelled_at
+    | .[] | select($cancelled_at == null or .started_at < $cancelled_at)'
 }
 
 report_over_limit() {
