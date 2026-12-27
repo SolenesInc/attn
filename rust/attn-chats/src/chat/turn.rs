@@ -56,6 +56,7 @@ pub(crate) fn entry_of(add: &Add) -> Entry {
         changed: 0,
         data: Arc::new(add.data.clone()),
         point: Point::default(),
+        replaced: String::new(),
     }
 }
 

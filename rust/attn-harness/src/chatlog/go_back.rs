@@ -128,6 +128,22 @@ pub(super) fn point() -> String {
     )
 }
 
+/// The words of a user's message, as a person sees them.
+const WORDS: &str = "CASE COALESCE(data ->> 'shown', '') WHEN '' THEN COALESCE(data ->> 'text', '') ELSE data ->> 'shown' END";
+
+/// How much a go-back tells of the message that it replaced: more than one line of the desktop's column of 700 points.
+const REPLACED_CHARS: usize = 200;
+
+/// For the entry of a go-back, how the first of the user's messages that stand aside begins. '' for every other entry.
+pub(super) fn replaced() -> String {
+    let words = WORDS.replace("data", "gone.data");
+    format!(
+        "CASE WHEN entry.kind = 'notice' AND entry.id GLOB '{WENT_BACK_ENTRY}*' THEN COALESCE((
+    SELECT substr({words}, 1, {REPLACED_CHARS}) FROM entry AS gone
+    WHERE gone.chat = entry.chat AND gone.aside = entry.seq AND gone.kind = 'user' ORDER BY gone.seq LIMIT 1), '') ELSE '' END"
+    )
+}
+
 pub(super) fn point_named(harness: String) -> Point {
     match &harness[..] {
         "" => Point::Unmarked,
@@ -331,7 +347,7 @@ impl Chat {
             };
             may_go_back(tx, chat, &read_head(tx, chat)?, &to)?;
             let first: String = tx.query_row(
-                "SELECT CASE COALESCE(data ->> 'shown', '') WHEN '' THEN COALESCE(data ->> 'text', '') ELSE data ->> 'shown' END FROM entry WHERE chat = ? AND seq = ?",
+                &format!("SELECT {WORDS} FROM entry WHERE chat = ? AND seq = ?"),
                 params![chat, point],
                 |row| row.get(0),
             )?;

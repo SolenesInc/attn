@@ -124,6 +124,8 @@ pub struct Entry {
     pub changed: i64,
     pub data: Arc<Data>,
     pub point: Point,
+    /// How the message began that a go-back replaced, for the entry of the go-back.
+    pub replaced: String,
 }
 
 /// Starts the ids of a message that the bot sent while no run was open, and of the end that makes it a run of its own.

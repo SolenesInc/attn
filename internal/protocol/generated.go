@@ -4526,6 +4526,9 @@ type ChatWentBackRow struct {
 	// RequestID corresponds to the JSON schema field "requestId".
 	RequestID *string `json:"requestId,omitempty,omitzero"`
 
+	// Said corresponds to the JSON schema field "said".
+	Said *string `json:"said,omitempty,omitzero"`
+
 	// Turns corresponds to the JSON schema field "turns".
 	Turns int `json:"turns"`
 

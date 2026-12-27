@@ -40,7 +40,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{oneshot, watch};
 
-use go_back::{LIVE, going_back, input_known, may_go_back, on_side, point, point_named};
+use go_back::{LIVE, going_back, input_known, may_go_back, on_side, point, point_named, replaced};
 
 use crate::error::errors;
 use crate::harness::{self, BotTold, Choice, TurnUse};
@@ -864,8 +864,9 @@ impl Chat {
         let read = move |tx: &Transaction, chat: &str| {
             let head = read_head(tx, chat)?;
             let query = format!(
-                "SELECT seq, id, kind, data, changed, {} FROM {from}",
-                point()
+                "SELECT seq, id, kind, data, changed, {}, {} FROM {from}",
+                point(),
+                replaced()
             );
             let mut query = tx.prepare_cached(&query)?;
             let mut rows = query.query(rusqlite::params_from_iter(of_chat(chat, args)))?;
@@ -880,6 +881,7 @@ impl Chat {
                     changed: row.get(4)?,
                     data: Arc::new(data),
                     point: point_named(text(row, 5)?),
+                    replaced: text(row, 6)?,
                 });
             }
             Ok(Read {

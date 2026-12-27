@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "737ac7f922c7";
+pub const PROTOCOL_VERSION: &str = "469a0d1591fa";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -5685,6 +5685,8 @@ pub struct ChatWentBackRow {
     pub note: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requestId: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
     pub turns: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub withdrawn: Option<Vec<ChatWithdrawnInput>>,
@@ -5700,13 +5702,14 @@ impl Default for ChatWentBackRow {
             id: Default::default(),
             note: Default::default(),
             requestId: Default::default(),
+            said: Default::default(),
             turns: Default::default(),
             withdrawn: Default::default(),
         }
     }
 }
 
-read_object!(ChatWentBackRow requires [0, 2, 3, 4, 7] reads [0 "_tag" _tag required, 1 "at" at plain, 2 "brings_back" brings_back required, 3 "entry" entry required, 4 "id" id required, 5 "note" note plain, 6 "requestId" requestId plain, 7 "turns" turns required, 8 "withdrawn" withdrawn many_or_none]);
+read_object!(ChatWentBackRow requires [0, 2, 3, 4, 8] reads [0 "_tag" _tag required, 1 "at" at plain, 2 "brings_back" brings_back required, 3 "entry" entry required, 4 "id" id required, 5 "note" note plain, 6 "requestId" requestId plain, 7 "said" said plain, 8 "turns" turns required, 9 "withdrawn" withdrawn many_or_none]);
 
 impl ChatWentBackRow {
     #[must_use]
