@@ -186,10 +186,9 @@ pub struct Stage {
     dies_at: Option<&'static str>,
     /// The daemon gets past that point in this step.
     pub is_spared: bool,
-    /// The position of the log at which the chat's loop began its newest pass, and whether the loop has nothing left to do
-    /// since.
+    /// The position of the log at which the chat's loop began its newest pass, and whether that pass still goes on.
     passed_at: i64,
-    is_resting: bool,
+    is_passing: bool,
     /// At that point the daemon stops in order instead, and what waits there goes on once it has begun to.
     is_orderly: bool,
     /// The play stops this daemon or kills it.
@@ -653,7 +652,7 @@ impl Stage {
             dies_at: None,
             is_spared: false,
             passed_at: -1,
-            is_resting: false,
+            is_passing: false,
             is_orderly: false,
             is_dying: false,
             paused: None,
@@ -763,7 +762,7 @@ impl Stage {
         self.ends = 0;
         self.is_dying = false;
         self.paused = None;
-        (self.passed_at, self.is_resting) = (-1, false);
+        (self.passed_at, self.is_passing) = (-1, false);
         self.clock = Some(clock);
         self.nth_clock = nth_clock;
         self.armed.clear();
@@ -975,11 +974,14 @@ impl Stage {
                     return false;
                 }
                 match &point[..] {
-                    CHAT_AGENT_ENDED => self.ends += 1,
+                    CHAT_AGENT_ENDED => {
+                        self.ends += 1;
+                        self.is_passing = false;
+                    }
                     CHAT_AGENT_END_HANDLED => self.ends = self.ends.saturating_sub(1),
-                    CHAT_RESTS => self.is_resting = true,
+                    CHAT_RESTS => self.is_passing = false,
                     pass if COMMITTING.contains(&pass) => {
-                        (self.passed_at, self.is_resting) = (self.position(), false);
+                        (self.passed_at, self.is_passing) = (self.position(), true);
                     }
                     _ => {}
                 }
@@ -1141,10 +1143,10 @@ impl Stage {
     }
 
     /// Waits until the chat's loop has nothing left to do. After each batch it makes one more pass, which gets to the points
-    /// at which a play kills the daemon as well. False when the daemon died.
+    /// at which a play kills the daemon as well. The pass that keeps the end of the agent gets to such a point after its rows
+    /// show. False when the daemon died.
     async fn rests(&mut self, position: i64) -> bool {
-        while self.has_agent()
-            && !(self.is_resting && self.passed_at >= position)
+        while (self.is_passing || self.has_agent() && self.passed_at < position)
             && !self.awaits_retry()
         {
             match tokio::time::timeout(self.patience, self.events.recv()).await {
