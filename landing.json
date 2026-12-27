@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "01f2a73f006d31e0be286a4178768d946ec2c288",
+  "head": "50d1392ba9627bc5ebe3f7d7e7aa52e44b2714f9",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 314.041,
+    "ranOn": "33766f3a225fe9d94ff44d03c1c41e15de40dbd2"
+  },
+  "acknowledgedFlake": {
+    "test": "lint-harness",
+    "owner": "98696e9c3a"
+  },
+  "noMediaReason": "No screenshot: the change removes one line from a chat, which the note draws; it was tried with the real agent programs outside the app",
+  "recordings": []
+}
