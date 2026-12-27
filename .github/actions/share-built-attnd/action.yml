@@ -8,29 +8,36 @@ runs:
   steps:
     - uses: ./.github/actions/setup-rust-daemon
 
-    # A state takes 567 MB of the 10 GB that GitHub keeps for all caches, so one an hour is saved.
-    - name: Read the hour
-      id: hour
+    # rustc keeps the state of the crate attnd under a name that changes with every manifest below it, and then starts
+    # from nothing. A state takes 567 MB of the 10 GB that GitHub keeps for all caches, so one an hour is saved.
+    - name: Name the compiler's state
+      id: name
+      if: runner.os == 'Linux'
       shell: bash
-      run: echo "utc=$(date -u +%Y-%m-%dT%H)" >> "$GITHUB_OUTPUT"
+      run: |
+        manifests="$(git ls-files -s rust-toolchain.toml rust/.cargo rust/Cargo.lock 'rust/*Cargo.toml' 'cli/*Cargo.toml' \
+          | sha256sum | cut -c1-16)"
+        echo "prefix=attnd-state-$RUNNER_OS-$RUNNER_ARCH-$manifests-" >> "$GITHUB_OUTPUT"
+        echo "hour=$(date -u +%Y-%m-%dT%H)" >> "$GITHUB_OUTPUT"
 
-    # 2026-12-27, four cores of landing-runner, every crate of attn compiled: 48 and 55 s with the compiler's state of
-    # the crate attnd, 176 s without. The night's full run compiles attnd from nothing.
+    # 2026-12-27, four cores of landing-runner, every crate of attn compiled: 123 s with the state of the full run
+    # before (7de37ebacb to a4c2baa60d), 48 with that of two edits ago, 175 without. Writing a first state costs 30.
+    # The night's full run compiles attnd from nothing.
     - name: Restore the compiler's state of an earlier Daemon build
       id: state
       if: runner.os == 'Linux' && github.event_name != 'schedule'
       uses: actions/cache/restore@v4
       with:
         path: rust/target/debug/incremental
-        key: attnd-state-${{ runner.os }}-${{ runner.arch }}-${{ steps.hour.outputs.utc }}
-        restore-keys: attnd-state-${{ runner.os }}-${{ runner.arch }}-
+        key: ${{ steps.name.outputs.prefix }}${{ steps.name.outputs.hour }}
+        restore-keys: ${{ steps.name.outputs.prefix }}
 
     - name: Build attnd
       id: attnd
       shell: bash
       env:
         ATTN_RUST_ATTND_PROFILE: debug
-        CARGO_INCREMENTAL: ${{ runner.os == 'Linux' && '1' || '0' }}
+        CARGO_INCREMENTAL: ${{ runner.os == 'Linux' && (github.event_name == 'push' || steps.state.outputs.cache-matched-key != '') && '1' || '0' }}
       run: |
         attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd)"
         # On Linux ci.yml builds it without debug info. Its symbols go here, once for every job that takes it. On macOS
@@ -68,7 +75,7 @@ runs:
       uses: actions/cache/save@v4
       with:
         path: rust/target/debug/incremental
-        key: attnd-state-${{ runner.os }}-${{ runner.arch }}-${{ steps.hour.outputs.utc }}
+        key: ${{ steps.name.outputs.prefix }}${{ steps.name.outputs.hour }}
 
     - name: Keep this repository's crates out of the Rust cache
       # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
