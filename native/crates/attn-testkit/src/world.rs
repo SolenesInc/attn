@@ -752,6 +752,18 @@ impl World {
         self.main_frame(0.0);
     }
 
+    /// Hears what the daemon sent as a covered window does: it polls, and the view waits for the
+    /// frame that uncovers it.
+    pub fn wake_covered(&mut self) {
+        self.await_heard();
+        self.await_delivery();
+        let updates = std::mem::take(&mut *self.inbox.lock().unwrap());
+        for update in updates {
+            self.runtime.update_if(update);
+        }
+        self.runtime.covered_wake();
+    }
+
     /// Has an agent ask for `request` while nobody is at the windows, and returns the app's answer
     /// once they rest, or none when they rest without one. The answer to a press at a point waits
     /// on a read that a read asked for: a window draws a frame for that, but a windowless

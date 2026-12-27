@@ -186,9 +186,7 @@ fn field((pane, session): (&str, &str), edit: &TextEdit, t: &Tokens) -> El {
         .key(format!("tile.{pane}.chat.summary.words"))
         .label("Summary, you can edit it")
         .return_inserts_newline(true)
-        .on_edit(move |state: &mut State| {
-            written(state, &edited).expect("the summary is there to edit")
-        })
+        .on_edit(move |state: &mut State| edited_words(state, &edited))
         .on_input_change(|state: &mut State, _: &mut Tx| talk::changed(state))
         .on_focus_change(move |state: &mut State, gained, _: &mut Tx| {
             if let Some(edit) = written(state, &focused) {
@@ -214,6 +212,15 @@ fn written<'a>(state: &'a mut State, session: &str) -> Option<&'a mut TextEdit> 
     match talk_of(state, session).staged.as_mut()?.summary.as_mut()? {
         Summary::Written(edit) => Some(edit),
         Summary::Coming(_) | Summary::Failed(_) => None,
+    }
+}
+
+/// The words the summary's field edits. A covered window keeps the field after the chat dropped the
+/// go-back, until it draws again: the composer, which gets the keyboard then, stands in.
+fn edited_words<'a>(state: &'a mut State, session: &str) -> &'a mut TextEdit {
+    match written(state, session).is_some() {
+        true => written(state, session).expect("checked above"),
+        false => &mut talk_of(state, session).draft,
     }
 }
 

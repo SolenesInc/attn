@@ -347,6 +347,29 @@ fn a_refused_go_back_keeps_its_summary_and_escape_in_the_summary_cancels() {
 }
 
 #[test]
+fn a_chat_that_changes_behind_a_covered_window_ends_the_summary_without_a_crash() {
+    let mut world = summarizes(Daemon::scripted(), vec![Answer::Reply(wrote(TRIED))]);
+    world.focus_window(true);
+    go_back_to(&mut world, "u3");
+    click(&mut world, ASK);
+    click(&mut world, WORDS);
+    assert_eq!(focused(&world).as_deref(), Some(WORDS));
+
+    world.cover(true);
+    let load = json!([{"_tag": "timeline", "timeline": {
+        "conversation": "c2", "rows": after_going_back(true), "state": idle(),
+    }}]);
+    world.daemon.deliver(COURIER, 3, true, &load);
+    world.wake_covered();
+    world.focus_window(false);
+    world.cover(false);
+    world.focus_window(true);
+    assert!(!has(&world, DECK) && !has(&world, SUMMARY));
+    types(&mut world, "Go on");
+    assert_eq!(composed(&world), "Go on");
+}
+
+#[test]
 fn a_final_go_back_has_no_way_back_and_its_deck_opens_the_turns_to_read() {
     let daemon = Daemon::scripted();
     let aside = three_turns().split_off(2);
