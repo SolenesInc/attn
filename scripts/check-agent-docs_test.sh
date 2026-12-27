@@ -45,6 +45,19 @@ if run; then fail "markdown table in glossary was accepted"; fi
 grep -qF 'markdown table' "$work/out" || fail "missing glossary table message"
 printf '# Glossary\n\n```text\nitem  a thing\n```\n\n## Notes\n' >"$work/docs/internal/glossary.md"
 
+printf '# Root\n\n- Never start a full list. The user\n  ordered this on 27 December 2026.\n' >"$work/AGENTS.md"
+if run; then fail "decision history in AGENTS.md was accepted"; fi
+grep -qF "AGENTS.md:3: 'The user ordered this' is history" "$work/out" || fail "missing decision history message"
+grep -qF "AGENTS.md:4: '27 December' is history" "$work/out" || fail "missing date message"
+printf '# Root\nThe protocol is `2026-07-28`. Of 8 may be 3. The user may decide this.\n' >"$work/AGENTS.md"
+run || fail "a quoted protocol date failed"
+
+mkdir -p "$work/scripts/bench"
+printf '# Bench\nA probe on 2026-12-08 took 14 ms.\n' >"$work/scripts/bench/README.md"
+if run; then fail "dated probe in a script README was accepted"; fi
+grep -qF "scripts/bench/README.md:2: '2026-12-08' is history" "$work/out" || fail "missing script README date message"
+rm -r "$work/scripts"
+
 mkdir -p "$work/docs/internal/harnesses"
 printf '# Harnesses\n' >"$work/docs/internal/harnesses.md"
 printf '# Foo\n' >"$work/docs/internal/harnesses/foo.md"

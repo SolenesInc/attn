@@ -6,6 +6,7 @@
 # - .agents/skills/drive-attn/features/README.md indexes every features/*.md file
 #   and each feature's ## Sub-features bullets stay concise (one user-facing line)
 # - docs/internal/glossary.md starts with text trees and has no markdown tables
+# - no calendar dates and no "the user decided this" history in prose
 set -euo pipefail
 
 root="${CHECK_AGENT_DOCS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -77,12 +78,23 @@ for cur, dirs, files in os.walk(root):
         full = os.path.join(cur, f)
         if os.path.islink(full):
             continue
-        if rel.startswith('.agents/skills/') or rel.startswith('docs/internal/'):
+        if rel.startswith(('.agents/skills/', 'docs/internal/')) or (rel.startswith('scripts/') and f == 'README.md'):
             md_files.append(rel)
 
 fenced_re = re.compile(r'```.*?```', re.S)
 inline_re = re.compile(r'`[^`\n]*`')
 link_re = re.compile(r'!?\[[^\]]*\]\(([^)\s]+)\)')
+
+MONTH = '(?:January|February|March|April|May|June|July|August|September|October|November|December)'
+history_re = re.compile(
+    rf'\b20\d\d-\d\d-\d\d\b|\b\d{{1,2}}\s+{MONTH}\b|\b{MONTH}\s+\d{{1,2}}\b'
+    r'|\b[Tt]he\s+user\s+(?:chose|decided|ordered)\s+(?:it|this|that)\b')
+DATED_LOGS = {'docs/internal/rune-syncs.md'}
+
+
+def blank(match):
+    return re.sub(r'[^\n]', ' ', match.group(0))
+
 
 for rel in sorted(set(md_files)):
     full = os.path.join(root, rel)
@@ -99,6 +111,16 @@ for rel in sorted(set(md_files)):
         resolved = os.path.normpath(os.path.join(base_dir, target))
         if not os.path.exists(resolved):
             problems.append(f"{rel}: broken relative link {raw!r}")
+    if rel in DATED_LOGS:
+        continue
+    prose = inline_re.sub(blank, fenced_re.sub(blank, text))
+    for m in history_re.finditer(prose):
+        lineno = prose.count('\n', 0, m.start()) + 1
+        found = ' '.join(m.group(0).split())
+        problems.append(
+            f"{rel}:{lineno}: {found!r} is history; state the rule or fact as it is now, tag it with a version "
+            "if it can go stale, and put who decided it, when, and the raw measurement in the commit or on the seed"
+        )
 
 features_dir = os.path.join(root, '.agents', 'skills', 'drive-attn', 'features')
 features_readme = os.path.join(features_dir, 'README.md')
