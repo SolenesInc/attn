@@ -1259,11 +1259,13 @@ impl Daemon {
                 if is_running { "running" } else { "waiting" }
             }
             Some(_) if running.is_some_and(|p| p.is_stopped()) => "starting",
-            Some(_) => snapshot.map_or("stopped", |snapshot| {
-                listing.restarts = snapshot.restart_attempt as i64;
-                (last_exit, next) = (snapshot.last_exit, snapshot.next_restart_at);
-                state_of_phase(snapshot.phase)
-            }),
+            Some(_) => snapshot
+                .filter(|snapshot| snapshot.phase != Phase::Stopped)
+                .map_or("starting", |snapshot| {
+                    listing.restarts = snapshot.restart_attempt as i64;
+                    (last_exit, next) = (snapshot.last_exit, snapshot.next_restart_at);
+                    state_of_phase(snapshot.phase)
+                }),
         };
         listing.state = now.into();
         listing.last_exit = last_exit.map(|exit| exit.to_string());

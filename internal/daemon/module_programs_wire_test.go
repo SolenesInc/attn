@@ -287,6 +287,7 @@ func TestAStartedProgramRunsTheNewFilesAfterAPushASaveAndAnUndo(t *testing.T) {
 	}
 
 	w.closeWatchWindows()
+	ended := w.PauseEvery(pausepoint.ModuleProgramEnded)
 	for _, change := range []struct {
 		what, note string
 		make       func()
@@ -313,6 +314,14 @@ func TestAStartedProgramRunsTheNewFilesAfterAPushASaveAndAnUndo(t *testing.T) {
 			t.Fatal(err)
 		}
 		opened.Close()
+		ended.Await()
+		if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateStarting || got.Pid != nil {
+			t.Errorf("after %s, once process %d ended and before the next one, module programs shows %+v, want it starting", change.what, pid, got)
+		}
+		if again := pushModule(t, cli, pullModule(t, cli, "feed", w.Path("again", change.what))); len(again.Waiting) != 0 {
+			t.Errorf("after %s, once process %d ended and before the next one, a push = %s, want no program waiting for a start", change.what, pid, jsonOf(t, again))
+		}
+		ended.Release()
 		next := awaitAdapterPID(app, mark)
 		requireLastPut(t, app, cli, pid)
 		note, err := os.ReadFile(filepath.Join(ctl, "note"))
@@ -330,6 +339,7 @@ func TestAStartedProgramRunsTheNewFilesAfterAPushASaveAndAnUndo(t *testing.T) {
 	if err := os.Remove(gate); err != nil {
 		t.Fatal(err)
 	}
+	w.PassesOf(pausepoint.ModuleProgramEnded)
 
 	w.restart()
 	app, cli = w.App(), w.Client()
