@@ -123,6 +123,7 @@ pub const SOCKET_COMMAND_READ: &str = "socket-command-read";
 pub const PTY_EXIT_HANDLED: &str = "pty-exit-handled";
 pub const DELEGATION_LAUNCH_RECOVERING: &str = "delegation-launch-recovering";
 pub const DELEGATION_SPAWNING: &str = "delegation-spawning";
+pub const DELEGATION_FAILING: &str = "delegation-failing";
 pub const CODEX_SERVER_EXIT_HANDLED: &str = "codex-server-exit-handled";
 pub const CODEX_INITIAL_RESTART_READ: &str = "codex-initial-restart-read";
 pub const CODEX_TURN_STARTING: &str = "codex-turn-starting";

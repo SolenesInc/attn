@@ -38,6 +38,7 @@ fn given_succession(of: Fields) -> Succession {
             reason: close.text("reason"),
             fallback_label: close.text("fallback_label"),
             bot_removed: close.text("bot_removed"),
+            ..SessionClose::default()
         },
         keep_from: of.flag("keep_from"),
         keep_to: of.flag("keep_to"),

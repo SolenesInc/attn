@@ -16,9 +16,10 @@ use attn_protocol::{
 };
 use attn_rt::golang::{self, filepath, quote};
 use attn_rt::receive::{Denied, From};
-use attn_rt::{BoxFuture, CancelCtx, clock, gojson};
+use attn_rt::{BoxFuture, CancelCtx, clock, gojson, pausepoint};
 use attn_store::{
-    DelegationChanges, DelegationHandoverSnapshot, DelegationOperationRecord, Kind, StoreError,
+    DelegationChanges, DelegationHandoverSnapshot, DelegationOperationRecord, Kind, SessionClose,
+    StoreError,
 };
 use attn_transcript::prompts::render_text;
 use parking_lot::Mutex;
@@ -32,6 +33,7 @@ use super::delegate_request::{
 };
 use crate::daemon::Daemon;
 use crate::garden::NewNote;
+use crate::pausepoints;
 use crate::repositories::checkout_machine::checkout_commit;
 use attn_git::repository_places::FoundRepository;
 
@@ -442,6 +444,22 @@ impl Daemon {
         self.write_delegation(id, &progress).await
     }
 
+    /// Lets the seed of a closed agent go before its launch has ended.
+    pub async fn fail_delegation_of_closed(&self, session: &str, closed: &SessionClose) {
+        if closed.delegation_knows_why {
+            return;
+        }
+        let failed = self.store.fail_pending_delegation_of(
+            session,
+            "the agent was closed before its first turn",
+            self.clock.wall(),
+            self.delegation_changes(),
+        );
+        if let Err(err) = failed.await {
+            self.logf(&format!("fail the delegation of closed {session}: {err}"));
+        }
+    }
+
     async fn write_delegation(&self, id: &str, to: &Ending<'_>) -> Result<(), StoreError> {
         self.store
             .update_delegation_operation(
@@ -639,6 +657,7 @@ impl Daemon {
                 "delegate operation {id} stays pending across daemon stop: {why}"
             ));
         }
+        pausepoint::at(pausepoints::DELEGATION_FAILING).await;
         self.report_delegation_failure(id, failure, &why).await;
         let failed = Ending {
             state: FAILED,

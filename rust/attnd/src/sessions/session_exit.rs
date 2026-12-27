@@ -74,6 +74,7 @@ impl Daemon {
         let closed = SessionClose {
             by: Some(Party::session(session).actor()),
             reason: "exited normally".into(),
+            delegation_knows_why: true,
             ..SessionClose::default()
         };
         match self.begin_session_close(session, closed, None).await {

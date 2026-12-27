@@ -465,7 +465,8 @@ impl Store {
 		directory = CASE WHEN ? = '' THEN directory ELSE ? END,
 		branch = CASE WHEN ? = '' THEN branch ELSE ? END,
 		worktree_path = CASE WHEN ? = '' THEN worktree_path ELSE ? END,
-		result_json = ?, error = ?, failure_code = ?, updated_at = ? WHERE request_id = ? OR operation_id = ?",
+		result_json = ?, error = ?, failure_code = ?, updated_at = ? WHERE (request_id = ? OR operation_id = ?)
+		AND (state IN ('accepted', 'preparing') OR ? NOT IN ('accepted', 'preparing'))",
                     params![
                         state,
                         progress,
@@ -484,7 +485,38 @@ impl Store {
                         failure_code,
                         golang::sortable(now),
                         id,
-                        id
+                        id,
+                        state
+                    ],
+                )?;
+                changes.notify();
+                Ok(())
+            })
+            .await
+    }
+
+    /// Fails the delegation that still reserves the session, if there is one.
+    pub async fn fail_pending_delegation_of(
+        &self,
+        session: &str,
+        error: &'static str,
+        now: SystemTime,
+        changes: &DelegationChanges,
+    ) -> Result<()> {
+        let (session, changes) = (session.to_string(), changes.clone());
+        self.0
+            .locked(move |files| {
+                files.home().exec(
+                    "UPDATE delegation_operations SET state = ?, progress = 'delegation failed', error = ?, failure_code = ?, updated_at = ?
+		WHERE session_id = ? AND state IN (?, ?)",
+                    params![
+                        FAILED,
+                        error,
+                        delegation_failure_code(error),
+                        golang::sortable(now),
+                        session,
+                        ACCEPTED,
+                        PREPARING
                     ],
                 )?;
                 changes.notify();

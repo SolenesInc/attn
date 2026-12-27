@@ -197,6 +197,7 @@ impl Daemon {
             let closed = SessionClose {
                 by: Some(Actor::ATTN),
                 reason: "outpost removed".into(),
+                delegation_knows_why: true,
                 ..SessionClose::default()
             };
             let teardown = self

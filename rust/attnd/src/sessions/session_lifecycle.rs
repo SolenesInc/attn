@@ -5,6 +5,7 @@ use attn_protocol::Session;
 use attn_session_monitor::session_lifecycle::SessionPhase::*;
 use attn_session_monitor::session_lifecycle::*;
 use attn_session_monitor::{Cause, Change};
+use attn_store::SessionClose;
 
 use crate::daemon::{Daemon, Features, Step};
 
@@ -117,7 +118,11 @@ impl Daemon {
     }
 
     /// None when the session was one that had not started: then it is gone.
-    pub async fn acquire_session_close_lock(self: &Arc<Self>, id: &str) -> Option<SessionLease> {
+    pub async fn acquire_session_close_lock(
+        self: &Arc<Self>,
+        id: &str,
+        closed: &SessionClose,
+    ) -> Option<SessionLease> {
         let lifecycles = self.sessions.lifecycles();
         let _waiting = lifecycles.wait_to_close(id);
         loop {
@@ -127,6 +132,7 @@ impl Daemon {
                 continue;
             }
             if self.is_session_launching(id).await && self.has_stored_launch(id).await {
+                self.fail_delegation_of_closed(id, closed).await;
                 Box::pin(self.drop_launch_session(id)).await;
                 return None;
             }

@@ -68,6 +68,8 @@ pub struct SessionClose {
     pub fallback_label: String,
     /// The event for a bot that goes with its session, or empty for none.
     pub bot_removed: String,
+    /// The delegation that started the session ends by itself, with a better reason than that the agent was closed.
+    pub delegation_knows_why: bool,
 }
 
 /// What went with a session that closed.

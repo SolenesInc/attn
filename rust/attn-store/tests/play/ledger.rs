@@ -27,6 +27,7 @@ fn given_close(given: &Value) -> SessionClose {
         reason: part(given, "Reason"),
         fallback_label: part(given, "FallbackLabel"),
         bot_removed: part(given, "BotRemoved"),
+        ..SessionClose::default()
     }
 }
 

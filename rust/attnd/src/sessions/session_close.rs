@@ -181,7 +181,7 @@ impl Daemon {
             ..SessionClose::default()
         };
         let begun = async {
-            let Some(lease) = self.acquire_session_close_lock(&m.id).await else {
+            let Some(lease) = self.acquire_session_close_lock(&m.id, &closed).await else {
                 return Ok(None);
             };
             let prepared = self.prepare_session_teardown_locked(&m.id, lease).await;
@@ -234,7 +234,7 @@ impl Daemon {
         closed: SessionClose,
         client: Option<&Arc<WsClient>>,
     ) -> Result<Option<SessionTeardown>, PartError> {
-        let Some(lease) = self.acquire_session_close_lock(id).await else {
+        let Some(lease) = self.acquire_session_close_lock(id, &closed).await else {
             return Ok(None);
         };
         let teardown = Box::pin(self.prepare_session_teardown_locked(id, lease)).await?;
@@ -436,9 +436,15 @@ impl Daemon {
             closed.fallback_label =
                 titled.unwrap_or_else(|| default_session_label(&session.directory, id));
         }
-        let commit = self
-            .store
-            .close_session(id, closed, self.clock.wall(), ASK_CLOSED);
+        let commit = async {
+            let now = self.clock.wall();
+            let closing = self
+                .store
+                .close_session(id, closed.clone(), now, ASK_CLOSED);
+            let closure = closing.await?;
+            self.fail_delegation_of_closed(id, &closed).await;
+            Ok(closure)
+        };
         self.record_session_close(id, session.as_ref(), commit)
             .await
     }
