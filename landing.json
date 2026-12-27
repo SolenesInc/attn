@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "00142a84c9d8eeef1692bf2a408afd21023bab8f",
+  "head": "b10223d51b9787512081e2c89d9f326af0bc63b4",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 141.127,
+    "ranOn": "b10223d51b9787512081e2c89d9f326af0bc63b4"
+  },
+  "noMediaReason": "The nightly Claude SDK check tested the retired Go port for 132 min; it now tests the shipped Rust port and overlaps the waits",
+  "recordings": []
+}
