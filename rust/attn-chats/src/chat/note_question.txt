@@ -1,0 +1,9 @@
+Another agent will go on from right before that point. It knows everything that came before and nothing that came after, so your note is all it gets of these turns.
+
+Write only what changes what that agent does next:
+- what was tried, and what each attempt showed, with its numbers, names and errors
+- facts learned about the code or the system
+- what I said I want or do not want, in my own words
+- what these turns left behind outside the chat, such as edits, commits, sent messages or running commands
+
+Say what happened. Do not advise, plan, or say what to do next. Do not go on with the work, and use no tools. Leave out what the turns do not show. Use plain sentences or short bullets, at most 200 words, and no heading. Answer with the note alone.

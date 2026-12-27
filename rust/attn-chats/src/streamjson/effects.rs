@@ -19,6 +19,7 @@ use attn_rt::{golang, pausepoint};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use super::beside::{BESIDE_REF, side_answer};
 use super::ends::Tokens;
 use super::limits::give_reason;
 use super::mapper::{Config, MODE_REF, Mapper, SWITCH_REF, config_of};
@@ -513,6 +514,10 @@ impl<'a> Fx<'a> {
         match resolve.result {
             result if reference == SWITCH_REF => self.switched(result.err()).await,
             Err(err) if err.unanswered() => {}
+            result if let Some(question) = reference.strip_prefix(BESIDE_REF) => {
+                let answer = result.map_err(|err| err.to_string()).and_then(side_answer);
+                self.st.answered_beside(question, answer);
+            }
             Err(err) if reference == INITIALIZE_REF => self.refuse(&err.to_string()).await,
             Ok(answer) if reference == INITIALIZE_REF => self.initialized(answer).await,
             Err(err) if reference.starts_with(&format!("{MODE_REF}/")) => {

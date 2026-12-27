@@ -25,6 +25,7 @@ use futures_util::future::BoxFuture;
 use parking_lot::Mutex as ShortMutex;
 use tokio::sync::{Mutex, oneshot};
 
+use super::beside::{Beside, GOT_MESSAGE};
 use super::{Chat, Mapper, Reported, attn_author, from_attn};
 
 /// The entry that shows that a chat's first agent did not start.
@@ -162,10 +163,12 @@ impl Harness {
 
     /// How a chat goes back while that harness runs it.
     fn goes_back(&self, id: &str) -> Option<timeline::GoesBack> {
-        let how = chatdef::of(id)?.goes_back?;
+        let def = chatdef::of(id)?;
+        let how = def.goes_back?;
         self.0.go_back_on.lock().then(|| timeline::GoesBack {
             harness: id.into(),
             keeps_turns: how == GoesBack::KeepsTurns,
+            writes_notes: def.answers_beside,
         })
     }
 
@@ -260,6 +263,7 @@ impl Harness {
             }),
             draining: ShortMutex::default(),
             start_refused: ShortMutex::default(),
+            beside: Beside::default(),
         });
         chats.insert(session.into(), chat.clone());
         Ok(chat)
@@ -587,6 +591,7 @@ impl ChatConversation {
                 ..chatlog::Input::default()
             })));
         if ring {
+            chat.beside.drop_question(GOT_MESSAGE);
             chat.start_batch(ctx, None, batch).await?;
             chat.disarm_compact_timer().await;
         } else {
@@ -604,6 +609,7 @@ impl ChatConversation {
         let asked = chatlog::GoBack {
             to: to.entry,
             request_id: to.request_id,
+            note: to.note,
             ..chatlog::GoBack::default()
         };
         let input = chatlog::Input {
@@ -651,6 +657,7 @@ impl ChatConversation {
 impl Chat {
     /// Once the chat has the input, an agent that does not start shows in the chat and refuses nothing.
     async fn keep_and_serve(self: &Arc<Self>, ctx: &CancelCtx, batch: Batch) -> Result<(), Error> {
+        self.beside.drop_question(GOT_MESSAGE);
         let _ = self.sync_desired().await;
         self.commit(ctx, batch).await?;
         self.disarm_compact_timer().await;

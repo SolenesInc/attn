@@ -33,6 +33,7 @@ type headlessTask struct {
 	MCPServers   json.RawMessage `json:"mcp_servers,omitempty"`
 	Session      string          `json:"session,omitempty"`
 	Remembers    []string        `json:"remembers,omitempty"`
+	Beside       bool            `json:"beside,omitempty"`
 	launchedAs
 }
 
@@ -113,14 +114,17 @@ type HeadlessTask struct {
 	// Remembers is what a stand-in claude chat's session holds from before the prompt, each "user: " or "assistant: "
 	// and its words, oldest first.
 	Remembers []string
-	Model     string
-	Effort    string
-	Argv      []string
-	Env       []string
-	Dir       string
-	answer    chan headlessAnswer
-	exited    <-chan struct{}
-	t         testing.TB
+	// Beside says that the prompt is a side_question, which opens no turn. An empty answer is what the CLI writes itself
+	// when the model gives none.
+	Beside bool
+	Model  string
+	Effort string
+	Argv   []string
+	Env    []string
+	Dir    string
+	answer chan headlessAnswer
+	exited <-chan struct{}
+	t      testing.TB
 }
 
 // JudgesATurn reports whether the task asks the turn classifier how an agent's turn ended.
@@ -238,7 +242,7 @@ func (k *Kit) receiveHeadlessTask(f *fake, params json.RawMessage) (headlessAnsw
 	if asked.Chat && lastLine(asked.Prompt) == ModelPrompt {
 		return headlessAnswer{Text: "on " + cmp.Or(asked.Model, "default") + " at " + cmp.Or(asked.Effort, "default")}, nil
 	}
-	task := &HeadlessTask{Harness: asked.Harness, Prompt: asked.Prompt, Images: asked.Images, Composed: asked.Composed, Priority: asked.Priority, Steered: asked.Steered, Instructions: asked.Instructions, Snapshot: asked.Snapshot, MCPServers: asked.MCPServers, Session: asked.Session, Remembers: asked.Remembers, Model: asked.Model, Effort: asked.Effort,
+	task := &HeadlessTask{Harness: asked.Harness, Prompt: asked.Prompt, Images: asked.Images, Composed: asked.Composed, Priority: asked.Priority, Steered: asked.Steered, Instructions: asked.Instructions, Snapshot: asked.Snapshot, MCPServers: asked.MCPServers, Session: asked.Session, Remembers: asked.Remembers, Beside: asked.Beside, Model: asked.Model, Effort: asked.Effort,
 		Argv: asked.Argv, Env: asked.Env, Dir: asked.Dir, answer: make(chan headlessAnswer, 1), exited: f.peer.done, t: k.t}
 	if answerer := k.headlessAnswerer(); answerer != nil {
 		answerer(task)

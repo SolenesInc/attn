@@ -67,6 +67,7 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 				Snapshot     *bool           `json:"systemPromptSnapshot"`
 				McpServers   json.RawMessage `json:"mcpServers"`
 				CancelQueued bool            `json:"cancel_queued"`
+				Question     string          `json:"question"`
 				Settings     struct {
 					Effort string `json:"effortLevel"`
 				} `json:"settings"`
@@ -84,6 +85,10 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 		}
 		switch message.Type {
 		case "control_request":
+			if message.Request.Subtype == "side_question" {
+				go c.answerBeside(message.RequestID, message.Request.Question)
+				break
+			}
 			answer := map[string]any{}
 			switch message.Request.Subtype {
 			case "initialize":
@@ -122,6 +127,28 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 		}
 		line = nil
 	}
+}
+
+// answerBeside answers a side_question as Claude Code 2.1.358 did in probes on 2026-12-27 (seed s-qf5c4n): from what the
+// session holds, with no frame of a turn, and with nothing of it kept. synthetic marks words of the CLI's own.
+func (c *chatClaude) answerBeside(request, question string) {
+	c.mu.Lock()
+	model := c.model
+	c.mu.Unlock()
+	dir, _ := os.Getwd()
+	answer, err := c.headless(headlessTask{Harness: Claude, Chat: true, Beside: true, Prompt: question, Session: c.session, Remembers: c.memory.remembers(), Model: model, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake claude:", err)
+		return
+	}
+	if answer.Dies {
+		os.Exit(1)
+	}
+	said := map[string]any{"response": answer.Text, "synthetic": false}
+	if answer.Text == "" {
+		said = map[string]any{"response": "(No answer available for this side question. Try again, or ask in the main conversation.)", "synthetic": true}
+	}
+	c.write(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": request, "response": said}})
 }
 
 type chatClaude struct {

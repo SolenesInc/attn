@@ -432,6 +432,12 @@ pub struct Notice {
 pub struct WentBack {
     /// How many of the user's messages left.
     pub turns: i64,
+    /// What the agent that goes on from here is told about the turns that left.
+    #[serde(skip_serializing_if = "is_default")]
+    pub note: String,
+    /// The same for the side that is away, which a swap puts back.
+    #[serde(skip_serializing_if = "is_default")]
+    pub note_aside: String,
     /// The harness that can bring them back, empty when none can.
     #[serde(skip_serializing_if = "is_default")]
     pub kept_by: harness::ID,

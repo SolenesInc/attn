@@ -37,11 +37,12 @@ impl Daemon {
 
     async fn note_chat_turns(
         self: Arc<Self>,
-        _: CancelCtx,
+        ctx: CancelCtx,
         m: ChatNoteMessage,
     ) -> Result<ChatNoteResult, PartError> {
         self.require_go_back()?;
-        self.chat_of(&m.session_id).await?;
-        Err("attn cannot write a summary yet".into())
+        let chat = self.chat_of(&m.session_id).await?;
+        let note = chat.note(&ctx, &m.session_id, m.back_to).await?;
+        Ok(ChatNoteResult { note })
     }
 }

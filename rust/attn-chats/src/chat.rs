@@ -2,6 +2,7 @@
 //! agent's host keeps what the agent wrote until the log has it, so a daemon that stops at any point goes on from there.
 
 mod adapter;
+mod beside;
 mod calls;
 mod catchup;
 mod compaction;
@@ -30,6 +31,7 @@ mod turn;
 mod words;
 
 pub use adapter::*;
+pub use beside::Question;
 pub use calls::*;
 pub use catchup::*;
 pub use compaction::*;
@@ -75,6 +77,7 @@ use parking_lot::Mutex as ShortMutex;
 use tokio::sync::{Mutex, oneshot};
 
 use crate::points;
+use beside::{Beside, GOT_MESSAGE, STOPPED};
 use idle::CompactTimer;
 use resume::{last_run, open_compaction, run_open};
 use turn::handed;
@@ -106,6 +109,7 @@ pub struct Chat {
     reported: Mutex<Reported>,
     draining: ShortMutex<HashSet<String>>,
     start_refused: ShortMutex<Option<String>>,
+    beside: Beside,
 }
 
 #[derive(Default)]
@@ -487,7 +491,8 @@ impl Chat {
             }
             let ending = std::mem::take(&mut state.ending);
             let serve_stored = std::mem::take(&mut state.serve_stored);
-            let again = std::mem::take(&mut state.again);
+            let waits = self.beside.outlives(&agent.id, ending);
+            let again = std::mem::take(&mut state.again) || waits;
             (again, ending || serve_stored, state.closing)
         };
         crashpoint::at(points::CHAT_AGENT_ENDED).await;
@@ -495,7 +500,7 @@ impl Chat {
         if closing {
             self.remove(ctx).await;
         } else if again {
-            let _ = self.serve(ctx).await;
+            self.serve_question(ctx).await;
         } else {
             self.come_to_rest(ctx, serves).await;
         }
@@ -1011,6 +1016,7 @@ impl Chat {
         request: &str,
         target: Option<&ChatStopTarget>,
     ) -> Result<(), Error> {
+        self.beside.drop_question(STOPPED);
         let stop = format!("stop/{request}");
         loop {
             if self.log.entry(&stop).await?.is_some() {
@@ -1309,6 +1315,7 @@ impl Chat {
     }
 
     async fn continued(&self, ctx: &CancelCtx, batch: Batch) -> Result<Head, Error> {
+        self.beside.drop_question(GOT_MESSAGE);
         self.commit(ctx, batch).await.map_err(|err| {
             if cause::<Conflict>(&*err).is_some() {
                 return "the chat's last run was continued already".into();

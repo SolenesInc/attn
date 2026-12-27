@@ -102,6 +102,8 @@ pub struct Definition {
     pub marks_background: bool,
     /// Whether its chats can go back to an earlier message, and how.
     pub goes_back: Option<GoesBack>,
+    /// Whether its agent answers a question beside the conversation, such as for a note about turns that leave.
+    pub answers_beside: bool,
     pub steers_by_prompt: bool,
     pub stop_drops_steers: bool,
     pub instructions_meta: Vec<&'static str>,
@@ -182,6 +184,7 @@ fn definition(protocol: Protocol, harness: Harness, executable: Executable) -> D
         skill_prefix: "",
         marks_background: false,
         goes_back: None,
+        answers_beside: false,
         steers_by_prompt: false,
         stop_drops_steers: false,
         instructions_meta: Vec::new(),
@@ -205,6 +208,7 @@ fn claude_code() -> Definition {
         map_at_launch: true,
         marks_background: true,
         goes_back: Some(GoesBack::KeepsTurns),
+        answers_beside: true,
         efforts: EffortSource::InDiscovery,
         modes: BTreeMap::from([
             (ACCEPT_EDITS, PERMISSION_MODE_ACCEPT_EDITS),

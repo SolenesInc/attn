@@ -71,6 +71,15 @@ pub trait ChatPart: Send + Sync {
         go_back: i64,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
+    /// Has the chat's agent write about the turns that would leave if the chat went back to that entry, beside the chat,
+    /// which shows and keeps nothing of it.
+    fn note<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        back_to: i64,
+    ) -> BoxFuture<'a, Result<String, Error>>;
+
     /// Gives the model that was chosen.
     fn model<'a>(
         &'a self,

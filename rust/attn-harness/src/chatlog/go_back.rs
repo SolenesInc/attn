@@ -38,6 +38,9 @@ pub struct GoBack {
     pub swap: bool,
     /// What the person's client calls the input.
     pub request_id: String,
+    /// What the agent is told about the turns that leave.
+    #[serde(skip_serializing_if = "is_default")]
+    pub note: String,
     /// Where the harness keeps the turns that leave, stored before it cuts its session.
     #[serde(skip_serializing_if = "is_default")]
     pub kept: Option<SessionRef>,
@@ -67,6 +70,15 @@ pub enum Point {
     First,
     /// A session of this harness was marked right before it.
     Marked(harness::ID),
+}
+
+/// The turns that would leave if the chat went back.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Leaving {
+    /// How many of the user's messages are among them.
+    pub messages: i64,
+    /// What the user wrote in the first of them.
+    pub first: String,
 }
 
 /// What a go-back did, for what its caller does after it.
@@ -310,6 +322,48 @@ impl Chat {
         self.read(read).await
     }
 
+    /// What would leave if the chat went back to that message now, refused as going back is.
+    pub async fn leaving(&self, point: i64) -> Result<Leaving> {
+        self.read(move |tx, chat| {
+            let to = GoBack {
+                to: point,
+                ..GoBack::default()
+            };
+            may_go_back(tx, chat, &read_head(tx, chat)?, &to)?;
+            let first: String = tx.query_row(
+                "SELECT CASE COALESCE(data ->> 'shown', '') WHEN '' THEN COALESCE(data ->> 'text', '') ELSE data ->> 'shown' END FROM entry WHERE chat = ? AND seq = ?",
+                params![chat, point],
+                |row| row.get(0),
+            )?;
+            let messages = user_messages_after(tx, chat, point - 1)?;
+            Ok(Leaving { messages, first })
+        })
+        .await
+    }
+
+    /// The note of the newest go-back, until the agent that goes on from there has said something.
+    pub async fn untold_note(&self) -> Result<String> {
+        self.read(|tx, chat| {
+            let newest: Option<(i64, String)> = tx
+                .query_row(
+                    "SELECT seq, COALESCE(data ->> '$.went_back.note', '') FROM entry WHERE chat = ? AND aside = 0 AND substr(id, 1, length(?2)) = ?2 ORDER BY seq DESC LIMIT 1",
+                    params![chat, WENT_BACK_ENTRY],
+                    |row| Ok((row.get(0)?, text(row, 1)?)),
+                )
+                .optional()?;
+            let Some((seq, note)) = newest.filter(|(_, note)| !note.is_empty()) else {
+                return Ok(String::new());
+            };
+            let answered: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM entry WHERE chat = ? AND aside = 0 AND seq > ? AND kind IN ('assistant', 'reasoning', 'call'))",
+                params![chat, seq],
+                |row| row.get(0),
+            )?;
+            Ok(if answered { String::new() } else { note })
+        })
+        .await
+    }
+
     /// The mark right before a user's message. None for the chat's first.
     pub async fn mark_before(&self, point: i64) -> Result<Option<SessionMark>> {
         self.read(move |tx, chat| match point_at(tx, chat, point)? {
@@ -385,6 +439,14 @@ fn mark_before(tx: &Transaction, chat: &str, point: i64) -> Result<SessionMark> 
     )?)
 }
 
+fn user_messages_after(tx: &Transaction, chat: &str, entry: i64) -> Result<i64> {
+    Ok(tx.query_row(
+        "SELECT count(*) FROM entry WHERE chat = ? AND aside = 0 AND seq > ? AND kind = 'user'",
+        params![chat, entry],
+        |row| row.get(0),
+    )?)
+}
+
 /// One go-back, in its transaction.
 struct Turn<'a> {
     tx: &'a Transaction<'a>,
@@ -409,11 +471,8 @@ impl Turn<'_> {
     fn run(&self, input: &Input, asked: &GoBack, open: Option<SessionRef>) -> Result<Turned> {
         let (tx, chat) = (self.tx, self.chat);
         let withdrawn = self.withdraw_before(input)?;
-        let turns: i64 = tx.query_row(
-            "SELECT count(*) FROM entry WHERE chat = ? AND aside = 0 AND seq > ? AND kind = 'user'",
-            params![chat, self.go_back],
-            |row| row.get(0),
-        )?;
+        let turns = user_messages_after(tx, chat, self.go_back)?;
+        let (note, note_aside) = self.notes(asked)?;
         let next = match asked.swap {
             true => None,
             false => Some(self.next_after(open)?),
@@ -431,6 +490,8 @@ impl Turn<'_> {
                 .collect(),
             went_back: Some(WentBack {
                 turns,
+                note,
+                note_aside,
                 kept_by: match self.keeps(asked) {
                     true => self.head.harness.clone(),
                     false => harness::ID::default(),
@@ -451,6 +512,18 @@ impl Turn<'_> {
             left: self.head.journal.clone(),
             withdrawn,
         })
+    }
+
+    /// What the agent of the side that is live from now on is told, and what that of the other side was.
+    fn notes(&self, asked: &GoBack) -> Result<(String, String)> {
+        if !asked.swap {
+            return Ok((asked.note.clone(), String::new()));
+        }
+        Ok(self.tx.query_row(
+            "SELECT COALESCE(data ->> '$.went_back.note_aside', ''), COALESCE(data ->> '$.went_back.note', '') FROM entry WHERE chat = ? AND seq = ?",
+            params![self.chat, self.go_back],
+            |row| Ok((text(row, 0)?, text(row, 1)?)),
+        )?)
     }
 
     /// A chat whose session has no id yet has lost nothing, so its side can always return.

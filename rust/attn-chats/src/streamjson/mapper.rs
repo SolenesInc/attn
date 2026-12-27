@@ -183,6 +183,7 @@ impl Mapper {
         }
         if fx.exit.is_none() {
             fx.pump(&ctx).await?;
+            fx.ask_beside().await;
             let idle = fx.s.core.ready()
                 && !fx.refused
                 && !fx.m.turn.open
