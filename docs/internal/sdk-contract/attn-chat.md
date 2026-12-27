@@ -50,4 +50,4 @@ Each scenario was recorded again with the SDK's default entrypoint, `sdk-ts`. Ar
 - the built-in agents: `claude-code-guide` is listed only with `attn`;
 - the CLI-written context in the first user message, about 1 KB longer with `attn`.
 
-Receipt: `record --entrypoint sdk-ts` on every `attn-chat` scenario, ten identical runs each, compared with the committed recordings on ai-sandbox (Linux), 2026-12-19. The per-channel differences are on seed s-9mh681.
+Compare the two with `record --entrypoint sdk-ts` on the `attn-chat` scenarios. The per-channel differences are on seed s-9mh681.

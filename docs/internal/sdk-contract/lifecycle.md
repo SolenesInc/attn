@@ -20,8 +20,7 @@ How the SDK at the pin starts, refuses and ends a CLI process, and how it reads 
 - Breaking out of the loop right after a callback answers still writes that answer before stdin ends. The real CLI finishes its turn and exits 0, and nothing it writes after stdin ends is yielded. (`lifecycle/return-mid-turn`)
 - A `close()` after the SDK already ended stdin, as it does at a string prompt's `result`, still waits the grace: SIGTERM comes 2,000 ms after stdin ended, and SIGKILL 5,000 ms after that. (`lifecycle/close-after-stdin-ended`)
 - After `close()` or a broken message loop ended the query, `setModel()` rejects with `transportError` `query_closed` and writes nothing to stdin, while `initializationResult()` still resolves with the CLI's `initialize` answer. (`lifecycle/call-after-end`)
-- A call that needs the CLI's answer, made after `close()` and before the CLI is gone, rejects at once with the same `query_closed`: `initializationResult()` too when `initialize` was never answered. (`lifecycle/call-after-close`) Receipt: `calls.jsonl` written 7,010 to 7,024 ms before the end of a CLI that ignores stdin's end and SIGTERM, 12 reference runs, SDK 0.3.356, ai-sandbox, 2026-12-23.
-
+- A call that needs the CLI's answer, made after `close()` and before the CLI is gone, rejects at once with the same `query_closed`: `initializationResult()` too when `initialize` was never answered. (`lifecycle/call-after-close`)
 | Delay | Scenario | Runs | Measured | Spread | Window |
 | --- | --- | --- | --- | --- | --- |
 | stdin end to SIGTERM | `lifecycle/close-stubborn-cli` | 60 in 3 batches | 2,001.3 to 2,013.4 ms | 12.2 ms | 1,995.2 to 2,019.5 ms |
@@ -47,7 +46,7 @@ How the SDK at the pin starts, refuses and ends a CLI process, and how it reads 
 | stdin end to the first SIGTERM | `lifecycle/mcp-servers-unconfirmed-stubborn-cli` | 60 in 3 batches | 0.49 to 0.83 ms | 0.34 ms | 0.32 to 1.01 ms |
 | the first SIGTERM to death | `lifecycle/mcp-servers-unconfirmed-stubborn-cli` | 60 in 3 batches | 5,002.1 to 5,007.3 ms | 5.16 ms | 4,999.5 to 5,009.8 ms |
 
-Receipt: `go run ./scripts/sdk-parity timings --runs 20 <scenario>` on ai-sandbox (Linux, 22 cores), 2026-12-19, batches of 20 taken from 02:02 to 05:03 at load averages between 6 and 26: each scenario alone, all seven in parallel twice, and four of them one after another. The first `close-stubborn-cli` and `abort-stubborn-cli` batches are on seed s-7amjzt; the others are on seed s-wsxfg8. The `close-after-stdin-ended` batches were taken from 08:06 to 08:14 at load averages between 15 and 28, two alone and one beside other recordings, and are on seed s-5b7xc8. The `mcp-servers-unconfirmed-stubborn-cli` batches were taken on 2026-12-19, from 09:20 to 09:25 at load averages between 1.3 and 2, and are on seed s-5b7xc8.
+Measure with `go run ./scripts/sdk-parity timings --runs 20 <scenario>`. The samples are on seeds s-7amjzt, s-wsxfg8 and s-5b7xc8.
 
 ## Start fails on an exit, a timeout or a refusal
 
@@ -65,7 +64,7 @@ Receipt: `go run ./scripts/sdk-parity timings --runs 20 <scenario>` on ai-sandbo
 - Only `SessionStart` and `Setup` hooks count in `startupHooksOpen`, each `hook_id` once. The other hook events the SDK declares do not. (`lifecycle/startup-hooks-open-by-event`)
 - Without `initializeTimeoutMs`, the 60,000 ms default does not count the time the CLI reports one of those hooks running. A project `SessionStart` hook that sleeps 65 s holds the real CLI's `initialize` answer for 65 s, between `system/hook_started` and `system/hook_response`, and `startup()` still resolves; the prompt follows the answer and the turn runs. (`lifecycle/startup-hook-time-uncounted`)
 
-Receipt for `pin.json` `floor` 2.1.349, the oldest CLI attn drives: `sdk-parity floor --probe` with SDK 0.3.353 on 202b02a1e9's corpus, fake API behind each CLI and egress refused, 2026-12-20. On each CLI from 2.1.352 down to 2.1.349 the port matches the reference in the 188 scenarios then in force that use the real CLI, and the reference shows no error answer or silence its recording lacks in any of the 211 recordings of the real CLI. On eaf7cf92d5, `live` matches all 407 scenarios in force on CLIs 2.1.350 and 2.1.349. On CLI 2.1.348 the reference does not end `interrupt/during-tool` or `attn-chat/interrupt-during-tool` within its tripwire, in five probes over 15 hours. The probe tables are on seed s-71wbt5.
+`pin.json` `floor` is 2.1.349, the oldest CLI attn drives. On CLI 2.1.348 the reference does not end `interrupt/during-tool` or `attn-chat/interrupt-during-tool` within its tripwire. Find the floor with `sdk-parity floor --probe`. The probe tables are on seed s-71wbt5.
 
 ## A prewarmed spare parks until one claim binds it
 
@@ -85,13 +84,13 @@ Receipt for `pin.json` `floor` 2.1.349, the oldest CLI attn drives: `sdk-parity 
 - A spare whose CLI dies before a claim, killed by SIGKILL or exiting 143 on SIGTERM, rejects `claimed` with `spare_exited` and settles `exited`. A later `claim()` throws and writes nothing. (`lifecycle/spare-killed-before-claim`, `spare-terminated-before-claim`)
 - A claim the CLI has not answered when it exits rejects `claimed` with the query's own error, and after a clean exit with `transportError` `query_closed`. An abort does the same with its `AbortError`, once the CLI is gone. `close()` rejects it at once with `query_closed`, and a late answer to the claim reaches no one. An overlay refused before the end does not change that. Once the CLI accepted `claim_session`, an option it has not answered when the query ends counts as refused. (`lifecycle/spare-claim-open-at-exit`, `spare-claim-open-at-clean-exit`, `spare-claim-open-at-abort`, `spare-claim-open-at-close`, `spare-claim-settings-refused-at-exit`, `spare-claim-model-open-at-exit`)
 - A second `claim()` throws and writes nothing, and the first claim's session runs on. (`lifecycle/spare-second-claim`)
-- After each of these runs, the spare's folder is gone, a killed spare's too. Receipt: 0 entries left in `spares` in each of 560 run roots, 2026-12-20, on seed s-5b7xc8.
+- After each of these runs, the spare's folder is gone, a killed spare's too. (seed s-5b7xc8)
 
 ## Stdout is read line by line as JSON.parse reads it
 
 - A line that is not JSON, an empty line, a line of spaces and a cut-off object are skipped. A JSON array and an object with no `type` are yielded as they are. (`lifecycle/malformed-lines`)
 - A line holding a JSON number fails the query with a `TypeError`, and the SDK stops the CLI as `close()` does. (`lifecycle/scalar-line`, `lifecycle/scalar-line-stubborn-cli`) At that line each call still waiting rejects with the same `TypeError`, even when the CLI answers it right after, and an open callback's signal aborts. A call made once the query failed rejects with `transportError` `query_closed`. (`lifecycle/scalar-line-open-call-and-ask`) A prewarmed spare whose CLI writes it rejects `claimed` with that `TypeError` once a claim began, and with `spare_exited` before one. (`lifecycle/spare-scalar-line-during-claim`, `lifecycle/spare-scalar-line-before-claim`)
-- The SDK holds the error that ends such a query, or one it refused, until the CLI exits or 2 s passed, whichever is first. The port gives it at once. No channel compares when an error comes. Receipt: `errors.jsonl` written 2,007 to 2,045 ms after the CLI started with a CLI that ignores the end of stdin, and 1,036 to 1,047 ms with one that exits 1,000 ms after it, SDK 0.3.356, ai-sandbox, 2026-12-23.
+- The SDK holds the error that ends such a query, or one it refused, until the CLI exits or 2 s passed, whichever is first. The port gives it at once. No channel compares when an error comes.
 - A final line with no newline after it is never yielded. (`lifecycle/unterminated-final-line`)
 - A 262,505-byte line, a text block of 262,144 characters, is yielded whole, the same text as its stdout line. (`lifecycle/long-line`)
 - An integer above 2^53 is read as the nearest double: `9007199254740993` is yielded as `9007199254740992`. (`lifecycle/integer-above-2-53`)

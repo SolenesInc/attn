@@ -439,7 +439,7 @@ on spike seed `s-0f85xz`, and
   (`AttnServerInEnv`). Those five then run with no card in Accept edits and no
   Guardian review in Auto. `attn_do` gets the card or the review. Plugins' servers
   still go in `session/new`: codex-acp runs both sets, and the plugin's tools
-  keep asking. Live turns on 2026-12-22, which called all of them but `tell`
+  keep asking. Live turns called all of them but `tell`
   and `say` `[2.13.0]`.
 - **The credential stays out of `CODEX_CONFIG`:** codex-acp logs its config when
   it starts, so the config names the variable (`bearer_token_env_var`) and the
@@ -463,8 +463,8 @@ on spike seed `s-0f85xz`, and
   `models.availableModels` also lists an id per model and effort, such as
   `gpt-6-luna[max]`, in ACP's older model selector, which attn does not
   read. attn's probe sets its session to each model in turn and reads
-  `reasoning_effort` from each answer (`EffortsBySwitching`): 9 switches
-  took 14 ms on 2026-12-15 and left `~/.codex/config.toml` unchanged. After
+  `reasoning_effort` from each answer (`EffortsBySwitching`), which leaves
+  `~/.codex/config.toml` unchanged. After
   a switch, codex-acp keeps the session's effort `[2.13.0]`.
 - **Resume:** attn sends `session/resume`, because Codex states it.
   `session/load` replays the user's messages, and after its answer sends an `agent_message_chunk` that warns the session was
@@ -485,13 +485,13 @@ on spike seed `s-0f85xz`, and
   is how attn knows, after a daemon restart, that the cut was made. The next
   turn read all the turns that stayed from the cache, and a cut before a
   `/compact` worked. 2.18.0 offers `session/rewind` only in ACP v2, so attn pins
-  2.17.0. Live turns on 2026-12-27 `[2.17.0, codex 0.179.0]`.
+  2.17.0 `[2.17.0, codex 0.179.0]`.
 - **A summary of the turns that leave:** ACP has no question beside a session, and
   a copy of the session would read nothing from the cache, so attn asks with a
-  `session/prompt` that the chat does not show. One took 8.1 s and read 98.6%
+  `session/prompt` that the chat does not show. One read 98.6%
   of its input from the cache. codex-acp states tokens and no cost, so attn
   counts the question's tokens itself. Given a rule to run a command
-  before each handover note, Codex ran none in any mode. Live turns on 2026-12-27
+  before each handover note, Codex ran none in any mode
   `[2.13.0]`, and going back with a summary `[2.17.0, codex 0.179.0]`.
 - **Tools that arrive late:** the first prompt after Codex finds more MCP tools
   or skills carries them, about 6,200 tokens in one chat. When that prompt is
@@ -515,7 +515,7 @@ on spike seed `s-0f85xz`, and
   the turn `cancelled`, runs nothing more, and the next prompt works, with
   the steer's words still in the conversation (2 of 2). `reject_once` ends
   the turn `cancelled` too, so the words of a refusal go as the next prompt
-  (3 of 3). Live turns on 2026-12-22 `[2.13.0]`. Steered while an approval waited, 8 of 9
+  (3 of 3) `[2.13.0]`. Steered while an approval waited, 8 of 9
   turns went on after the answer; one hung until the probe's 150 s tripwire,
   with no cause found, and did not recur in 8 further runs. 8 of 8 turns
   without a steer went on.
@@ -529,11 +529,11 @@ on spike seed `s-0f85xz`, and
 - **No login of its own:** `initialize` lists `api-key` and `chat-gpt`,
   neither of type `terminal`, even when the client states `auth.terminal`;
   with no Codex sign-in, `session/new` answers -32000 `Authentication
-  required` `[2.13.0]` (probe on 2026-12-08 with an empty `HOME`). attn
+  required` `[2.13.0]` (with an empty `HOME`). attn
   signs a Codex chat in with Codex's own `codex login --device-auth` in a
   terminal, found as Codex's terminal adapter finds its program, because the
   sign-in lands in the `CODEX_HOME` both share. It signs out the same way,
-  with `codex logout` `[codex 0.172.0]` (probe on 2026-12-10).
+  with `codex logout` `[codex 0.172.0]`.
 - **Download:** codex-acp ships on npm only, with no archive in the ACP
   registry, and runs the `codex` it finds through `CODEX_PATH` or `PATH`;
   its package depends on `@openai/codex` `^0.179.0` `[2.17.0]`. attn installs

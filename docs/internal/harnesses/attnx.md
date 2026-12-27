@@ -9,8 +9,8 @@ claims: [Harness behavior](../harnesses.md).
 Runs `attnx serve --stdio --session <file>`, one JSON object on each line of
 stdin and stdout, protocol 1. Live turn measured: no.
 The claims below were checked with the release build of the named commit
-against scripted services of OpenAI and Anthropic on 2026-12-22 and 23, and
-those of `[95e4ce1]` in attn against one of OpenAI on 2026-12-27.
+against scripted services of OpenAI and Anthropic, and
+those of `[95e4ce1]` in attn against one of OpenAI.
 For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
 `refresh` describe what changed.
 

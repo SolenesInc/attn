@@ -165,7 +165,7 @@ refusals only, on a free model (no test account sign-in).
 - **Steering:** `_session/steering` behaves as
   [codex-acp's](codex.md#turns-and-sign-in) does: `injected` into the running
   turn, and a cancel after it runs nothing more and keeps the steer's words in
-  the conversation. Live turns on 2026-12-22 `[2.4.5]`. A steer that comes
+  the conversation `[2.4.5]`. A steer that comes
   before the turn's first output can get `promptRequired`, `noRunningTurn`,
   and one sent at that output is `injected`, so attn sends a refused steer
   once more at the run's first output. Codex, Pi and agy took a steer 2 ms
@@ -187,19 +187,18 @@ refusals only, on a free model (no test account sign-in).
   start only `accept-edits-helper`, which asks too. That subagent works on after
   the turn ends, and its requests come on the parent's session. The rules attn adds come
   after the user's, so in Accept edits a call the user's config denies asks
-  instead; `build` keeps their denials, which is why YOLO runs in it. Probes on
-  2026-12-21 `[2.4.5]`.
+  instead; `build` keeps their denials, which is why YOLO runs in it
+  `[2.4.5]`.
 - **attn's tools in Accept edits:** the model calls attn's tools beside
   OpenCode's own, and a call and its request are both titled
   `<server>_<tool>`, as `attn_say`. Both agents attn adds allow
   `attn_attn_record`, `attn_skill`, `attn_ask`, `attn_tell` and `attn_say`,
-  and `attn_attn_do` asks. Run on 2026-12-27 with a scripted model that called
+  and `attn_attn_do` asks, checked with a scripted model that called
   `attn_say` and `attn_attn_do` `[2.4.5]`.
 - **A plugin's tools:** the model calls them inside OpenCode's `execute` tool,
   and OpenCode checks the rule of the inner tool. A request names only
   `execute`, and so does the call until it ends. attn never allows `execute`
-  itself, which would allow every MCP tool. Run on 2026-12-22 with a scripted
-  model `[2.4.5]`.
+  itself, which would allow every MCP tool `[2.4.5]`.
 - **Going back:** OpenCode's ACP has no cut at a message, so attn asks its HTTP
   API through `opencode api --standalone`, which starts a server for one
   request. Without `--standalone` it needs the user's service on its fixed port,
@@ -212,19 +211,18 @@ refusals only, on a free model (no test account sign-in).
   which is false here, so attn runs that request with a config that turns the
   plugin off. Only OpenCode's own service resumes the turns in progress when it
   starts, not a standalone server (`packages/server/src/process.ts`). The next
-  turn read 98% of its input from the cache, and 99% after Bring back. Live
-  turns on 2026-12-27 `[2.4.5]`.
-- **A summary of the turns that leave:** asked as [Codex](codex.md) is. One took
-  8.7 s and read 96% of its input from the cache. Given a rule to run a
+  turn read 98% of its input from the cache, and 99% after Bring back
+  `[2.4.5]`.
+- **A summary of the turns that leave:** asked as [Codex](codex.md) is. One read 96% of its input from the cache. Given a rule to run a
   command before each handover note, OpenCode ran it on YOLO without asking, so
   attn cancels the summary once such a call completes. On Accept edits it asked,
-  attn refused, and it wrote no summary. It says that a call runs before it asks. Live
-  turns on 2026-12-27 `[2.4.5]`.
+  attn refused, and it wrote no summary. It says that a call runs before it asks
+  `[2.4.5]`.
 - **Compaction:** attn declares `clientCapabilities.session.compaction`.
   OpenCode then sends `compaction_update` `in_progress`, a stream of
   `compaction_summary_chunk`, and `completed` with the summary. No
   `usage_update` follows it, so the line reads "from {before} tokens"
-  `[2.4.5]` (probe on 2026-12-20, `probe2-oma-output.txt` on `s-zswk8h`).
+  `[2.4.5]` (`probe2-oma-output.txt` on `s-zswk8h`).
   attn puts its instructions in front of the next prompt again.
 - **No sign-in needed to open:** `initialize` and `session/new` answer
   with no account, and `session/new` offers a config option of category
@@ -237,12 +235,10 @@ refusals only, on a free model (no test account sign-in).
   as `unconfirmed`, offering its sign-in beside its models
   (`SignInUnconfirmed`).
 - **Its own logout:** `opencode auth logout` logs out of a saved account,
-  with an account picker when it names none `[2.4.5]` (probe on
-  2026-12-10).
+  with an account picker when it names none `[2.4.5]`.
 - **Skills:** `~/.agents/skills`, `~/.claude/skills` and
   `~/.config/opencode/skill(s)` are all listed after `session/new`
-  `[2.4.5]` (probe on 2026-12-08).
+  `[2.4.5]`.
 - **Download:** each GitHub release names a sha256 `digest` for its
   archives, which hold one program, `opencode` `[2.4.5]`. 2.4.6 also lists
-  `opencode-login` as type `terminal` with args `--login` `[2.4.6]` (probe
-  on 2026-12-09).
+  `opencode-login` as type `terminal` with args `--login` `[2.4.6]`.

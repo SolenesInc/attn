@@ -59,9 +59,9 @@ A case below is under `copySubagentsForFork/`. A session's subagents are in `<se
 - When `createFile` fails, it warns `Couldn't copy agent-<id>.jsonl: <code>`, does not copy what that subagent launched, and goes on with the next. (cases `create-fails`, `copy-is-a-loop`)
 - Each copy gets its source's modification time, rounded to a millisecond. When that fails, it warns as above and still copies what the subagent launched. Where the copy is a symbolic link, the link gets the time and not the file it points to. (cases `copy-is-a-link`, `copy-is-a-link-to-nothing`, `named-launched-and-nested`, `bytes-kept`, `copy-not-there`)
 
-A transcript over 536,870,888 bytes is refused like an unreadable one. No case holds it: a probe copied one of that size and had one a byte longer refused (SDK 0.3.356, 2026-12-23).
+A transcript over 536,870,888 bytes is refused like an unreadable one. No case holds it: a probe copied one of that size and had one a byte longer refused (SDK 0.3.356).
 
-The port differs from the reference on input that neither Claude Code nor a caller of the port makes, and no case holds it (SDK 0.3.356, 2026-12-24):
+The port differs from the reference on input that neither Claude Code nor a caller of the port makes, and no case holds it (SDK 0.3.356):
 
 - A launch whose `agentId` is a number, a boolean, null or a list of one id launches nothing, as does one whose key is written with an escape (`agent\u0049d`). The reference takes each as an id.
 - Without `agentIds`, which the SDK's type requires, it treats each `.meta.json` as for an empty list. The reference copies them unchanged.
@@ -82,7 +82,7 @@ A subagent is kept when all of these hold. `subagents` holds no other file or fo
 | any other | true | `finished`, `requireCanUseTool: true`, `stoppedByUser: true`, and `stoppedForCopy: true`, which is left out when the user had stopped it: `stoppedByUser: true` without `stoppedForCopy: true` | `every-meta` |
 | any other | not true | `requireCanUseTool: true`, `stoppedByUser: true` | `every-meta` |
 
-The last four also keep `toolUseId` and `parentAgentId`. The field names and the three types are what 2,319 names and 14,794 types from `sdk.d.ts`, the recordings and the transcripts showed (probes, SDK 0.3.356, 2026-12-23).
+The last four also keep `toolUseId` and `parentAgentId`. The field names and the three types are what 2,319 names and 14,794 types from `sdk.d.ts`, the recordings and the transcripts showed (SDK 0.3.356).
 
 ## readUsageStats counts what Claude Code wrote, by local day
 
@@ -117,7 +117,7 @@ It skips a file or folder that it cannot read, and a symbolic link in place of a
 - `excludeInternal` ignores the totals only when a file changed since they stopped holds an internal line. (cases `internal-since-totals`, `internal-before-totals`)
 - `recent` reads the transcripts of its 30 days again when the totals cover part of them, and a session found there can become `longestSession`. (case `recent-longer-than-totals`)
 
-The port differs from the reference on data that no Claude Code writes, and no case holds it (SDK 0.3.356, 2026-12-23):
+The port differs from the reference on data that no Claude Code writes, and no case holds it (SDK 0.3.356):
 
 - It takes only the date forms of ECMAScript, where V8 also reads `Dec 23 2026 05:00` or `2026-12-23 07:00`, and it reads a time without a zone in an hour that a clock change skips as an hour earlier.
 - It drops fields it does not know from the saved `modelUsage`, and counts a model named `constructor` or `__proto__`.

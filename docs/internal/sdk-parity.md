@@ -328,7 +328,7 @@ The `SDK parity matrix` job in `.github/workflows/ci.yml` runs `go run ./scripts
 | Player fidelity | `replay-ts` over every recording | the reference does not reproduce a recording |
 | Drift | the reference on the newest CLI and on the floor against every recording of the real CLI | on the newest CLI, a recording shows a break its recording lacks, or the reference fails |
 
-Two lanes run beside each other, and each runs one scenario at a time: the pinned CLI and then player fidelity in one, the other CLIs in the other. A lane uses 1.0 to 1.2 cores (CPU seconds over wall seconds of 10 to 22 scenarios per step, ai-sandbox, 2026-12-27), and the runner has 4 vCPUs. The scenarios tagged `slow` only wait, so they all start first, on every CLI and in player fidelity, the reference and the port at once, and run beside the lanes. `matrix.txt` holds each lane's steps in turn, then the slow scenarios of each step, then the drift step, which reuses the reference runs of the live steps. On SIGINT or SIGTERM the matrix starts no other scenario, ends the runs under way and reports only the scenarios that finished before the signal.
+Two lanes run beside each other, and each runs one scenario at a time: the pinned CLI and then player fidelity in one, the other CLIs in the other. A lane uses 1.0 to 1.2 cores (CPU seconds over wall seconds), and the runner has 4 vCPUs. The scenarios tagged `slow` only wait, so they all start first, on every CLI and in player fidelity, the reference and the port at once, and run beside the lanes. `matrix.txt` holds each lane's steps in turn, then the slow scenarios of each step, then the drift step, which reuses the reference runs of the live steps. On SIGINT or SIGTERM the matrix starts no other scenario, ends the runs under way and reports only the scenarios that finished before the signal.
 
 A break is a control request answered with an error either way, a control request neither answered nor cancelled, a result the CLI marks `is_error`, or an entry in `errors.jsonl` (`sdkparity.NewBreaks`). On a CLI newer than the pin the port and the reference can fail alike, so parity cannot see a break there. A break on the floor never fails the job: the floor has risen, and the next bump's floor check moves it up to the oldest paired release that passes.
 
@@ -346,9 +346,9 @@ The tier compares argv, env, stdin and what each method call returned exactly, s
 
 `accounts.txt` prints each run's tokens and the total. The recordings keep every frame, `system/init` included, so each shows the tool list and the model.
 
-Receipt: SDK 0.3.353 on CLI 2.1.353, ai-sandbox, 2026-12-19, signed in to a subscription, as the tier then was. The first run, with feature flags off, spent 145,242 tokens over 17 runs, at most 18,243 in one run. The second, with them on and cold caches, spent 318,236 over 20 runs, at most 55,859. The answers `control/sign-in-and-models` records were the same in the reference and the port runs of all three runs that day. The first run's per-scenario totals are on seed s-adx3mz. With a short-lived token, SDK 0.3.356 on CLI 2.1.356 in the GitHub job, 2026-12-23: 158,143 tokens, about $0.05 by the CLI's own `total_cost_usd`.
+A run of the tier in the GitHub job spends about 158,000 tokens, about $0.05 by the CLI's own `total_cost_usd`.
 
-`turns/thinking-one-number` allows one turn, so it asks a question that takes reasoning and gives the model only the `Read` tool. Every one of 240 runs thought, and none called a tool. Asked for 17 times 3, Haiku thought in 266 of 960 runs with the default tools and in 9 of 960 with `Read` alone, and ended at the turn limit on a tool call in 46 and 8 of them (CLI 2.1.356, 2026-12-23).
+`turns/thinking-one-number` allows one turn, so it asks a question that takes reasoning and gives the model only the `Read` tool. With an easier question the model often does not think, and with the default tools it can end at the turn limit on a tool call.
 
 ## The attn-chat environment and production
 
@@ -361,4 +361,4 @@ Receipt: SDK 0.3.353 on CLI 2.1.353, ai-sandbox, 2026-12-19, signed in to a subs
 | The daemon's environment, the user's `HOME`, `PATH` and settings | the fixed base, a scratch `HOME`, `USER=sdk-parity` | settings, memory, skills and plugins the user has. |
 | The real `ATTN_TERMINAL_ID`, `ATTN_WRAPPER_PATH` and credential, and attn's MCP server | fixed values, no wrapper path, and a fake `attn` server with one tool | the tool list the model sees. |
 
-Receipt: a draft of `attn-chat/text` with and without the two variables, three reference runs each, SDK 0.3.353 on CLI 2.1.353, ai-sandbox (Linux), 2026-12-19. The refused hosts and the diffs are on seed s-9mh681.
+The refused hosts and the diffs behind the first row are on seed s-9mh681.

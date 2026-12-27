@@ -8,7 +8,7 @@ claims: [Harness behavior](../harnesses.md).
 Runs `pi-acp` over stdio (versions are `pi-acp`'s; `pi-acp` runs `pi` over
 pi's own RPC; attn-side config lives in
 `rust/attn-adapters/src/chatdef.rs`). Live turn measured: yes,
-two turns signed in to OpenAI with a ChatGPT account, on 2026-12-16
+two turns signed in to OpenAI with a ChatGPT account
 `[0.0.36, pi 1.3.0]`.
 
 - **attn's extension:** pi-acp states `mcpCapabilities.http` false and drops a
@@ -55,7 +55,7 @@ two turns signed in to OpenAI with a ChatGPT account, on 2026-12-16
   steps, and a cancel drops what it has not read. pi-acp does not say when pi
   read one, so after a stop attn puts every steer of the stopped run in front
   of the next prompt (`StopDropsSteers`), and pi can get one twice. Measured
-  on 2026-12-22 against a scripted OpenAI server `[0.0.36, pi 1.3.0]`.
+  against a scripted OpenAI server `[0.0.36, pi 1.3.0]`.
 - **Going back:** pi-acp has no cut and no copy, so attn shortens pi's session
   file while no agent runs. `~/.pi/pi-acp/session-map.json`, in the home folder
   even when `PI_CODING_AGENT_DIR` moves the sessions, names the file. Each line
@@ -64,11 +64,10 @@ two turns signed in to OpenAI with a ChatGPT account, on 2026-12-16
   `<file>.attn-kept-<random>`, which pi does not list because it reads only
   `.jsonl`, and Bring back swaps the two, so both keep one session id. pi-acp
   has `session/load` and no `session/resume`. The next turn read 98.6% of its
-  input from the cache, and 99.7% after Bring back. Live turns on 2026-12-27
+  input from the cache, and 99.7% after Bring back
   `[0.0.36, pi 1.3.0]`.
-- **A summary of the turns that leave:** asked as [Codex](codex.md) is. One took
-  4.8 s and read 95.6% of its input from the cache. Given a rule to run a
-  command before each handover note, Pi ran none. Live turns on 2026-12-27
+- **A summary of the turns that leave:** asked as [Codex](codex.md) is. One read 95.6% of its input from the cache. Given a rule to run a
+  command before each handover note, Pi ran none
   `[0.0.36, pi 1.3.0]`.
 - **Compaction:** pi-acp sends no `compaction_update`. Its automatic
   compaction is only two `agent_message_chunk` texts, and a manual one
@@ -93,8 +92,8 @@ two turns signed in to OpenAI with a ChatGPT account, on 2026-12-16
   switch, pi-acp asks pi `get_available_thinking_levels`, and pi clamps the
   previous level to the new model's. attn's probe sets its session to each
   model in turn and reads `thought_level` from each answer
-  (`EffortsBySwitching`): 188 models offered 24 sets, the switches took
-  684 ms on 2026-12-16 `[0.0.36, pi 1.3.0]`, and `~/.pi/agent/settings.json`
+  (`EffortsBySwitching`): 188 models offered 24 sets
+  `[0.0.36, pi 1.3.0]`, and `~/.pi/agent/settings.json`
   stayed unchanged.
 - **Models the account cannot run:** the list is pi's catalog, not the
   account's. With a ChatGPT sign-in, OpenAI refuses pi's own default
@@ -116,7 +115,7 @@ two turns signed in to OpenAI with a ChatGPT account, on 2026-12-16
   `pi-acp --terminal-login` in a terminal `[0.0.36]`.
 - **No sign-out:** pi-acp has no logout flag, and pi signs out only with
   `/logout` inside its own TUI `[0.0.36, pi 1.3.0]` (pi-acp's `dist/index.js`
-  and a probe on 2026-12-10),
+  and a probe),
   so attn hides Sign out for it.
 - **Download:** pi-acp ships on npm only and runs `pi` from `PATH`, so attn
   installs `pi-acp` 0.0.36 with `@earendil-works/pi-coding-agent` 1.3.0

@@ -180,13 +180,13 @@ the vision check and the model call spare. Rules for adding claims:
   text up to 170 ms before its `UserPromptSubmit`.
   The `idle_prompt` notification came 60 s after 35 of the 52 stops that no
   turn followed within 66 s, and never after the other 17
-  `[2.1.358, 77 such stops in daemon logs, 2026-12-26]`.
+  `[2.1.358]`.
 - Interactive menus (`/model`, `/resume`, `/config`, `/permissions`, Esc-Esc
   rewind) emit neither OSC 7501 nor hooks `[2.1.303]`.
 
 ### Idle auto-compaction
 
-`[2.1.353, measured on 2026-12-20 against attn's fake API, seed s-0yca5z]`
+`[2.1.353, against attn's fake API, seed s-0yca5z]`
 
 - **Does not fire against the fake API in a terminal or in stream-json:**
   with an API key, `ENABLE_PROMPT_CACHING_1H=1`,
@@ -489,21 +489,21 @@ recording or contract page it names.
   night beside the pin and the newest CLI.
 - **Resume:** a chat's claude started again gets `--resume` with the
   `session_id` of its last `system/init`, and the next request carries the
-  whole conversation (probe on 2026-12-20: 8 messages after a switch to
+  whole conversation (also after a switch to
   Codex and back) `[2.1.353]`. A resume the CLI refuses ends the run with a
   reset notice, and the next prompt starts a new conversation
   ([Resume](../sdk-contract/attn-chat.md#resume)).
 - **Daemon restart:** the CLI runs in the harness host, so `attn daemon
   stop` and `ensure` leave it running, and the next words went to the same
-  process (probe on 2026-12-20) `[2.1.353]`.
+  process `[2.1.353]`.
 - **Close:** attn ends stdin, waits `CLOSE_GRACE` (2 s), sends
   SIGTERM, and SIGKILL after `KILL_AFTER` (5 s), as the SDK does.
   On a closed chat the CLI exited 0, 113 ms after its stdin ended, with no
-  signal (probe on 2026-12-20) `[2.1.353]`.
+  signal `[2.1.353]`.
 - **Title:** attn passes `title: "attn chat"` on a new session and titles
   the chat itself from its first prompt. Without the title the CLI asked a
   small model for one on some turns: three turns made 1, 3 and 1 model
-  requests, and 1, 1 and 1 with it (probe on 2026-12-20, fake API)
+  requests, and 1, 1 and 1 with it (fake API)
   `[2.1.353]`.
 
 ### attn's tools and instructions
@@ -540,7 +540,7 @@ recording or contract page it names.
   same run (`attn-chat/steer`, `turns/priority-next-during-text`)
   `[2.1.353]`. A `/compact` or an idle compaction has no run to join, so
   words sent then wait for its end. Claude Code drops a `uuid` it has read
-  before and says nothing of it (probes on 2026-12-22 `[2.1.354]`), so attn
+  before and says nothing of it `[2.1.354]`, so attn
   gives each send its own.
 - **Input that waits:** attn holds a queued prompt until the run's `result`.
   When background work then keeps the run open, attn sends the prompt at
@@ -553,8 +553,8 @@ recording or contract page it names.
   `text` block when there are words, then one base64 `image` block for each
   picture, after a `text` block with its name when the words name it, such as
   `[Picture 1]`. The CLI took PNGs of 3.9, 7.7 and 22.2 MB (5,120 by 2,880) in one
-  line of stdin each, and the model named what they showed (probe on
-  2026-12-22) `[2.1.354]`.
+  line of stdin each, and the model named what they showed
+  `[2.1.354]`.
 - **Subagents:** an `Agent` call runs its subagent in the background, and
   the subagent's messages carry `parent_tool_use_id`
   ([Background work](../sdk-contract/attn-chat.md#background-work))
@@ -631,7 +631,7 @@ recording or contract page it names.
   `attn_record`, `skill`, `ask`, `tell` and `say` of its server, so in `acceptEdits` and in
   `auto` they run by rule, with no `can_use_tool` and no classifier.
   `attn_do` sends a `can_use_tool` in `acceptEdits` and goes to the classifier
-  in `auto`. Live turns on 2026-12-22, which called all of them but `tell`
+  in `auto`. Live turns called all of them but `tell`
   and `say` `[2.1.354]`.
 - **Modes:** a chat runs in `acceptEdits` for Accept edits, `auto` for Auto
   and `bypassPermissions` for YOLO. A switch goes out as
@@ -640,7 +640,7 @@ recording or contract page it names.
   `disableAutoMode`: a switch keeps the mode it has, and a start falls back to
   `default`. A chat that leaves YOLO for Auto therefore asks for
   `acceptEdits` first, so that a refusal leaves Claude in a mode that asks
-  (probe on 2026-12-23) `[2.1.356]`. The settings files' `defaultMode` does
+  `[2.1.356]`. The settings files' `defaultMode` does
   not apply to a chat.
 - **Bypass:** in `acceptEdits` a call that needs permission runs the user's
   `PermissionRequest` hooks before attn sees its `can_use_tool`. In
@@ -648,7 +648,7 @@ recording or contract page it names.
   Claude Code refuses a switch to `bypassPermissions` in a session started
   without `--allow-dangerously-skip-permissions`, so attn starts every chat
   with that flag. It refuses the flag as root, so a chat does not start there
-  (probes on 2026-12-22 and 2026-12-23) `[2.1.356]`.
+  `[2.1.356]`.
 
 ### Model and sign-in
 
@@ -685,7 +685,7 @@ says what the SDK at the pin does with their options. None of them passes
   persistence and `disableAllHooks`, and closes the CLI after the
   `initialize` answer and one `get_settings` (`Query.Settings`, an
   [attn addition](../sdk-parity.md#attn-additions)). It takes about 0.11 s
-  (probe on 2026-12-20, with an API key).
+  (with an API key).
 - **What it reads:** `claude_code_version`, which Health shows, so no
   `claude --version` runs beside it. The `models` (`default`, `opus`,
   `fable`, `sonnet` and `haiku`), each with `supportsEffort` and
