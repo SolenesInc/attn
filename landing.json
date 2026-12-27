@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "0c90119ceed7aee0860ce20eb81e6b878eb6cbef",
+  "head": "44737d596813e87d620533ed544940219db34ca6",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1071.087,
+    "ranOn": "ed76b053fe94fe8de20f043650061ffaf7e202f0"
+  },
+  "noMediaReason": "Nothing a person sees in the app changes; the note shows the flow in a diagram",
+  "recordings": []
+}
