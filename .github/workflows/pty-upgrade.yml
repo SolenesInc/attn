@@ -43,7 +43,16 @@ jobs:
           key: go-build-github-hosted-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'go-cgo-cflags') }}
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: stable
+          toolchain: '1.100.0'
+      # The shared host tests run on the Rust drivers. 2026-12-27: 270 s of a job of 437, most of it compiling what the
+      # drivers depend on (run 52057507009).
+      - name: Restore the Rust cache of the job Drivers
+        if: runner.os == 'Linux'
+        uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # 2.9.3 and #395
+        with:
+          workspaces: rust -> target
+          shared-key: drivers
+          save-if: 'false'
       - name: Take the attnd that this run built
         uses: ./.github/actions/take-built-attnd
       - name: Ensure ghostty-vt artifacts
