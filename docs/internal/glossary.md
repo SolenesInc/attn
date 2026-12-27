@@ -222,8 +222,8 @@ chat                    a session that attn shows as a timeline instead of a
    └─ timeline row (0..n)  one item in a timeline, such as a message, a tool
       │                 call, a notice or a chat card
       ├─ work row       finished steps folded into 1 summary row that the user
-      │                 can unfold. It holds tool calls, reasoning and text a
-      │                 bot wrote that is not shown as a message
+      │                 can unfold. It holds tool calls and reasoning. A
+      │                 bot's own chat has none
       └─ chat card      a module screen placed in the chat by an agent or by
                         attn
 ```
