@@ -40,7 +40,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{oneshot, watch};
 
-use go_back::{LIVE, POINT, going_back, input_known, may_go_back, on_side, point_named};
+use go_back::{LIVE, going_back, input_known, may_go_back, on_side, point, point_named};
 
 use crate::error::errors;
 use crate::harness::{self, BotTold, Choice, TurnUse};
@@ -863,7 +863,10 @@ impl Chat {
     async fn read_from(&self, from: String, args: Vec<Value>) -> Result<Read> {
         let read = move |tx: &Transaction, chat: &str| {
             let head = read_head(tx, chat)?;
-            let query = format!("SELECT seq, id, kind, data, changed, {POINT} FROM {from}");
+            let query = format!(
+                "SELECT seq, id, kind, data, changed, {} FROM {from}",
+                point()
+            );
             let mut query = tx.prepare_cached(&query)?;
             let mut rows = query.query(rusqlite::params_from_iter(of_chat(chat, args)))?;
             let mut entries = Vec::new();

@@ -221,6 +221,24 @@ func TestAClaudeChatGoesBackToAMessageAndKeepsTheTurnsThatLeftToReadAndToBringBa
 	requireRemembers(t, "after swapping again", task, "user: first", "assistant: one", "user: another way", "assistant: four")
 }
 
+func TestAChatGoesBackToTheMessageAfterOneThatItsBotSentWithNoRunOpen(t *testing.T) {
+	b := newSayingBot(t, claudeChatFake())
+	g := newGoingBack(t, b.world, b.app, string(b.bot.SessionID))
+	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	launchedWith(t, b.world, b.bot.SessionID, "?shows=sent").says(t, "The build is done.")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
+
+	second := g.find("second")
+	if second.Back == nil || !second.Back.BringsBack {
+		t.Fatalf("the message after the bot's own offers %+v, want going back, with turns that can return", second.Back)
+	}
+	task := g.backTo(second.Entry, "another way", "four")
+	requireRemembers(t, "after going back", task, "user: first", "assistant: one")
+	rows := g.rows()
+	requireRows(t, "after going back", rows, "user: first | assistant: one | assistant: The build is done. | went_back: 1 | user: another way | assistant: four")
+	requireRows(t, "among the turns that left", g.aside(wentBack(t, rows).Entry), "user: second | assistant: two")
+}
+
 func TestAChatThatWorksStopsAsItGoesBackAndReturnsTheWordsThatWaited(t *testing.T) {
 	w, g := claudeChatThatGoesBack(t)
 	setPermissionMode(t, g.app, string(g.session), protocol.ChatPermissionModeAcceptEdits)

@@ -4,6 +4,7 @@ use attn_rt::gojson::is_default;
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 use serde::{Deserialize, Serialize};
 
+use super::entry::SENT_ALONE;
 use super::{
     Applied, Chat, Data, Head, Input, InputState, Kind, Log, Mark, Notice, NoticeEvent, Result,
     WentBack, Withdrawn, Writer, applied_in_session, conflict, inputs_where, last_seq, of_chat,
@@ -103,12 +104,17 @@ pub(super) fn on_side(side: i64, query: &str) -> String {
 }
 
 /// What comes right before a live message of the user: '*' for nothing, the harness of a mark, or '' for a place that no
-/// harness marked. A message inside a run has no mark, because the run would stay open.
-pub(super) const POINT: &str = "CASE WHEN entry.kind = 'user' AND entry.aside = 0 THEN COALESCE((
+/// harness marked. A message inside a run has no mark, because the run would stay open. What the bot sent with no run open
+/// has none either, and stands between two runs, so it is passed over.
+pub(super) fn point() -> String {
+    format!(
+        "CASE WHEN entry.kind = 'user' AND entry.aside = 0 THEN COALESCE((
     SELECT CASE WHEN before.kind = 'end' THEN COALESCE((SELECT harness FROM session_mark WHERE chat = before.chat AND session_mark.entry = before.seq), '') ELSE '' END
     FROM entry AS before
-    WHERE before.chat = entry.chat AND before.seq < entry.seq AND before.aside = 0 AND before.kind IN ('user', 'attn', 'assistant', 'reasoning', 'call', 'end')
-    ORDER BY before.seq DESC LIMIT 1), '*') ELSE '' END";
+    WHERE before.chat = entry.chat AND before.seq < entry.seq AND before.aside = 0 AND before.kind IN ('user', 'attn', 'assistant', 'reasoning', 'call', 'end') AND before.id NOT GLOB '{SENT_ALONE}*'
+    ORDER BY before.seq DESC LIMIT 1), '*') ELSE '' END"
+    )
+}
 
 pub(super) fn point_named(harness: String) -> Point {
     match &harness[..] {
@@ -154,7 +160,8 @@ pub(super) fn may_go_back(tx: &Transaction, chat: &str, head: &Head, to: &GoBack
 
 fn point_at(tx: &Transaction, chat: &str, entry: i64) -> Result<Point> {
     let query = format!(
-        "SELECT {POINT} FROM entry WHERE chat = ? AND seq = ? AND aside = 0 AND kind = 'user'"
+        "SELECT {} FROM entry WHERE chat = ? AND seq = ? AND aside = 0 AND kind = 'user'",
+        point()
     );
     let point = tx
         .query_row(&query, params![chat, entry], |row| text(row, 0))
