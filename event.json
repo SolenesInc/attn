@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "module command refused while its program restarts",
+  "at": "2026-12-27T14:04:16.565Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52110787629",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "83c2e9e780c814dbe184d647a93e37be36170d53"
+}
