@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: a closed agent keeps its seed until its delegation settles",
+  "at": "2026-12-27T05:41:19.317Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52008747873"
+}
