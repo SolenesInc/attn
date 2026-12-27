@@ -271,8 +271,11 @@ GO_PACKAGES ?= ./...
 compile-go: $(NATIVE_VT_DEP)
 	go list -test -deps -export $(GO_PACKAGES) >/dev/null
 
+# cgocall alone reads the cgo files that a package was compiled from. Under -trimpath the shared build cache names them
+# in the worktree that compiled them first, and vet fails once that worktree is gone.
 check-go: lint-go
-	go vet ./...
+	go vet -cgocall=false ./...
+	GOFLAGS='$(GOFLAGS) -trimpath=false' go vet -cgocall $$(go list -f '{{if .CgoFiles}}{{.ImportPath}}{{end}}' ./...)
 
 lint-go: $(NATIVE_VT_DEP)
 	go tool staticcheck $(GO_PACKAGES)
