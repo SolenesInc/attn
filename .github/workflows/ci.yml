@@ -742,7 +742,7 @@ jobs:
   release-preflight:
     name: Release preflight
     needs: changes
-    if: needs.changes.outputs.release_preflight != 'carried'
+    if: needs.changes.outputs.release_preflight != 'carried' && (needs.changes.outputs.full == 'true' || github.event_name == 'pull_request')
     permissions:
       contents: read
     uses: ./.github/workflows/release-preflight.yml
@@ -888,7 +888,7 @@ jobs:
       - name: Aggregate exact-SHA acceptance
         env:
           CARRIED_JSON: ${{ needs.changes.outputs.carried }}
-        run: ./scripts/ci-acceptance.sh sdk-parity
+        run: ./scripts/ci-acceptance.sh sdk-parity release-preflight
 
       - name: Choose the pass records to write
         id: passed
