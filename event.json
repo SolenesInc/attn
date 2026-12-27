@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: guidance and CLI JSON tests still described attn before external MCP",
+  "at": "2026-12-27T15:35:09.836Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52126041840",
+  "repairs": "9ff0c090ed"
+}
