@@ -940,12 +940,12 @@ grep -qF -- '-vet=off' "$LAND_CHECK_LOG" || { echo '--no-go-vet kept the vet of 
 mkdir -p native
 : >"$LAND_CHECK_LOG"
 scripts/landing-tests.sh --unit 'cargo example --lib' --unit 'cargo .' --unit 'cargo example --test wire' >"$work/output"
-[ "$(grep -c '^capture ' "$LAND_CHECK_LOG")" = 1 ] && grep -qE '^capture in native: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo . did not run the whole workspace once, from native/, in place of the narrower cargo units' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+[ "$(grep -c '^capture ' "$LAND_CHECK_LOG")" = 1 ] && grep -qE '^capture in native: cargo --side-by-side --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo . did not run the whole workspace once, from native/, in place of the narrower cargo units' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 : >"$LAND_CHECK_LOG"
 mkdir -p rust/attnd-linked
 : >"$LAND_CHECK_LOG"
 scripts/landing-tests.sh --unit 'cargo .' --unit 'cargo rust/attnd-linked' --unit 'cargo rust' >"$work/output"
-grep -qE '^capture in native: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" && grep -qE '^capture in attnd-linked: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo rust/attnd-linked did not run its whole workspace from rust/attnd-linked/ beside the native one' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qE '^capture in native: cargo --side-by-side --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" && grep -qE '^capture in attnd-linked: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo rust/attnd-linked did not run its whole workspace from rust/attnd-linked/ beside the native one' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 grep -qE '^capture in rust: cargo --side-by-side --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo rust did not run the whole rust/ workspace from rust/ beside the native one' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 mkdir -p rust/attn-chats
 printf '[package]\n' >rust/attn-chats/Cargo.toml

@@ -75,7 +75,7 @@ func parseCapture(args []string) (captureRequest, error) {
 		request.cargoArguments = request.command
 		request.command = append([]string{"cargo", "test", "--message-format=json", "--color=never"}, request.command...)
 		if request.sideBySide {
-			request.command = append(request.command, "--no-run")
+			request.command = append(request.command, "--tests", "--no-run")
 		}
 	}
 	if len(request.command) == 0 {

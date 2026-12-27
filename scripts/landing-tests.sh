@@ -247,18 +247,22 @@ store_the_debug_attnd() {
 }
 
 run_cargo_units_of() {
-  local workspace="$1" run unit args capture_options status
+  local workspace="$1" run unit args capture_options targets status
   while read -r run unit; do
     [ "$(cargo_workspace "$unit")" = "$workspace" ] || continue
     read -r -a args <<<"$(cargo_test_args "$unit")"
     capture_options=()
-    if [ "$unit" = 'cargo rust' ]; then capture_options=(--side-by-side); fi
+    targets=()
+    if [ "$unit" = "$cargo_suite" ] || [ "$unit" = 'cargo rust' ]; then
+      capture_options=(--side-by-side)
+      targets=(--tests)
+    fi
     if ! is_cargo_suite "$unit"; then capture_options=(--unit "$unit"); fi
     echo "landing tests: cargo test ${args[*]} (in $workspace/)"
     status=0
     if [[ "$unit" != *' --doc' ]]; then
       if builds_in_the_clone "$workspace"; then take_the_rust_build_turn; fi
-      timed_step "$unit build" in_workspace "$workspace" cargo test --no-run "${args[@]}" >"$work/cargo-$run.log" 2>&1 || status=$?
+      timed_step "$unit build" in_workspace "$workspace" cargo test --no-run ${targets[@]+"${targets[@]}"} "${args[@]}" >"$work/cargo-$run.log" 2>&1 || status=$?
       if builds_in_the_clone "$workspace"; then end_the_rust_build_turn; fi
     fi
     timed_step "$unit run" in_workspace "$workspace" go tool test-history capture cargo ${capture_options[@]+"${capture_options[@]}"} --receipt-out "$work/cargo-$run.json" -- --no-fail-fast "${args[@]}" >>"$work/cargo-$run.log" 2>&1 || status=$?

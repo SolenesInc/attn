@@ -96,10 +96,13 @@ func ObserveCargo(raw []byte) Observed {
 		if strings.HasPrefix(line, "{") && json.Unmarshal([]byte(line), &message) == nil && message.Reason != "" {
 			pkg := cargoPackageName(message.PackageID)
 			switch {
-			case message.Reason == "compiler-artifact" && message.Executable != "":
-				executables[path.Base(message.Executable)] = cargoUnit(pkg, message.Target)
-			case message.Reason == "compiler-artifact" && hasKind(message.Target, "lib"):
-				libraries[message.Target.Name] = pkg
+			case message.Reason == "compiler-artifact":
+				if message.Executable != "" {
+					executables[path.Base(message.Executable)] = cargoUnit(pkg, message.Target)
+				}
+				if hasKind(message.Target, "lib") {
+					libraries[message.Target.Name] = pkg
+				}
 			case message.Reason == "compiler-message" && message.Message.Level == "error":
 				if unit := cargoUnit(pkg, message.Target); !buildFailures[unit] {
 					buildFailures[unit] = true

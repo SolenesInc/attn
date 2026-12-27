@@ -17,10 +17,10 @@ const usage = `usage: go tool test-history <command>
       --unit names a requested unit; one that reports nothing is MISSING.
       --shard labels the receipt; it defaults to the command's --shard.
       --receipt-out also writes the sealed receipt to a file.
-      --side-by-side, for cargo, builds the tests and then runs their programs
-      beside each other, as many as free memory and cores allow. A failed
-      program does not stop the others. Each program's output is printed when
-      it ends.
+      --side-by-side, for cargo, builds the tests, without the examples, and
+      then runs their programs beside each other, as many as free memory and
+      cores allow. A failed program does not stop the others. Each program's
+      output is printed when it ends.
   recover
       Seal the working files of invocations that ended without sealing.
   summary <receipt.json>
