@@ -409,8 +409,10 @@ pub(super) fn step(state: &mut State, at: (&str, &str), by: isize, tx: &mut Tx) 
     let (Some(talk), Some(tile)) = (chats.talks.get(at.1), chats.tiles.get(at.1)) else {
         return false;
     };
-    let bare = (talk.staged.as_ref()).is_some_and(|staged| staged.summary.is_none());
-    let Some(point) = talk.staged_point().filter(|_| bare && talk.untouched()) else {
+    let kept = (talk.staged.as_ref())
+        .and_then(|staged| staged.summary.as_ref())
+        .is_some_and(Summary::is_kept);
+    let Some(point) = talk.staged_point().filter(|_| !kept && talk.untouched()) else {
         return false;
     };
     let points = &tile.points;
@@ -518,6 +520,7 @@ pub(super) fn deck(
         .role("button")
         .label("Unfold and cancel")
         .help("Unfold (Esc)")
+        .help_above()
         .focusable(true)
         .on_press(unfold);
     let controls = summary::button(state, (pane, session), t)

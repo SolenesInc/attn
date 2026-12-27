@@ -29,6 +29,11 @@ impl Summary {
         matches!(self, Summary::Coming(_))
     }
 
+    /// Whether choosing another message would lose it.
+    pub(super) fn is_kept(&self) -> bool {
+        matches!(self, Summary::Coming(_) | Summary::Written(_))
+    }
+
     /// What the agent gets of it.
     pub(super) fn said(&self) -> Option<String> {
         match self {
@@ -115,10 +120,7 @@ pub(super) fn button(state: &State, (pane, session): (&str, &str), t: &Tokens) -
         .get(session)?
         .staged
         .as_ref()?;
-    let there = matches!(
-        staged.summary,
-        Some(Summary::Coming(_) | Summary::Written(_))
-    );
+    let there = staged.summary.as_ref().is_some_and(Summary::is_kept);
     if there || !staged.point().offers_summary() {
         return None;
     }
@@ -139,7 +141,8 @@ pub(super) fn button(state: &State, (pane, session): (&str, &str), t: &Tokens) -
                 .on_press(move |state: &mut State, tx: &mut Tx| ask(state, (&at.0, &at.1), tx))
         }
     };
-    Some(El::from(button.build(t)).key(format!("tile.{pane}.chat.summary.ask")))
+    let button = El::from(button.build(t)).help_above();
+    Some(button.key(format!("tile.{pane}.chat.summary.ask")))
 }
 
 /// The summary of the staged turns: on its way, to edit, or why there is none.

@@ -306,6 +306,10 @@ fn a_summary_that_fails_is_removed_or_is_not_offered_leaves_going_back_as_it_was
     go_back_to(&mut world, "u3");
     click(&mut world, ASK);
     assert!(says_anywhere(&world, "Claude Code did not answer"));
+    types(&mut world, "[");
+    assert_eq!(shown(&world), ["fold"]);
+    types(&mut world, "]");
+    assert_eq!(shown(&world), ["u1", "a2", "fold"]);
 
     click(&mut world, ASK);
     let asked = world.daemon.sent_of("chat_note").remove(1);
