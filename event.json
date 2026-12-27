@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: attnx_session_1::dies_after_a_batch_is_kept",
+  "at": "2026-12-27T19:33:40.197Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52156182549",
+  "repairs": "c7a6b1cdc6b7f9c1f80de6554abfb5e6cc447062"
+}
