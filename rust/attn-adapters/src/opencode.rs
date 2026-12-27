@@ -10,6 +10,7 @@ mod tests;
 mod transcript;
 mod view;
 
+pub(crate) use caller::attn_server;
 pub use harness::{facts, new};
 
 use attn_harness::{Error, cause};

@@ -56,8 +56,19 @@ func TestAChatsHarnessStartsWithAttnsApprovedToolsAllowedAndNoOther(t *testing.T
 	t.Run("opencode", func(t *testing.T) {
 		w := newWorld(t, fakeagent.OpenCode)
 		app := w.App()
+		installMCPKit(t, w, app)
 		acpChat(t, w, app, fakeagent.OpenCode, "")
 		raw, _ := envEntry(w.AwaitACPRead("initialize").Env, "OPENCODE_CONFIG_CONTENT")
+		direct := map[string]bool{}
+		for _, server := range w.AwaitACPRead(acpNew).Servers {
+			direct[server.Name] = server.Direct
+			if server.Name == "attn" && (bearerOf(server) == "" || strings.Contains(raw, bearerOf(server))) {
+				t.Errorf("OpenCode runs attn's server with a credential of %d characters and OPENCODE_CONFIG_CONTENT=%s, want one, named there by its variable alone", len(bearerOf(server)), raw)
+			}
+		}
+		if want := map[string]bool{"attn": true, "acme-api": false, "acme-local": false}; !maps.Equal(direct, want) {
+			t.Errorf("OpenCode's session has the tools of its servers beside its own as %v, want %v", direct, want)
+		}
 		var config struct {
 			Agent map[string]struct {
 				Permission map[string]any `json:"permission"`

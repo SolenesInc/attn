@@ -8,8 +8,7 @@ type Named = Option<(&'static str, &'static str)>;
 
 const SAY: Named = Some(("attn", "say"));
 
-/// What the agent reports of a call to a server's tool, in each form that attn meets. None where the agent makes the call
-/// within a program of its own, and reports the program.
+/// What the agent reports of a call to a server's tool, in each form that attn meets, and of a call that is of none.
 fn reports(agent: &str) -> Vec<(Value, Named)> {
     let said = json!({"markdown": "hello"});
     match agent {
@@ -43,16 +42,36 @@ fn reports(agent: &str) -> Vec<(Value, Named)> {
                 None,
             ),
         ],
-        // tools.rs of the acp crate of OpenCode 2.4.5.
-        "opencode" => vec![(
-            json!({"name": "execute", "title": "execute", "kind": "other", "rawInput": {"code": "tools.attn.say({})"}}),
-            None,
-        )],
-        // pi-acp 0.0.36 gives a call the name of pi's tool as its title.
-        "pi" => vec![(
-            json!({"title": "codemode", "kind": "other", "rawInput": {"code": "mcp__attn__say({})"}}),
-            None,
-        )],
+        // opencode acp 2.4.5 with attn's server in its config. Only the first report of a call has a name.
+        "opencode" => vec![
+            (
+                json!({"name": "attn_say", "title": "attn_say", "kind": "other", "rawInput": {}}),
+                SAY,
+            ),
+            (
+                json!({"title": "attn_say", "kind": "other", "rawInput": said}),
+                SAY,
+            ),
+            (
+                json!({"title": "attn_say", "kind": "execute", "rawInput": {"command": "attn_say"}}),
+                None,
+            ),
+            (
+                json!({"name": "execute", "title": "execute", "kind": "other", "rawInput": {"code": "tools.other.say({})"}}),
+                None,
+            ),
+        ],
+        // pi-acp 0.0.36 of pi 1.3.0. A script's report comes before the reports of the calls it makes.
+        "pi" => vec![
+            (
+                json!({"title": "mcp__attn__say", "kind": "other", "rawInput": said}),
+                SAY,
+            ),
+            (
+                json!({"title": "codemode", "kind": "other", "rawInput": {"code": "tools.mcp__attn__skill({})"}}),
+                None,
+            ),
+        ],
         new => panic!("write down what {new} reports of a call to attn's say"),
     }
 }

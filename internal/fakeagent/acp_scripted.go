@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -193,7 +194,8 @@ func acpCompactGatePath() string { return acpGatePath(acpCompactGate) }
 func waitACPCompactGate() { waitACPGate(acpCompactGate) }
 
 // ACPServer is an MCP server an agent's session runs: one its session call named, one attn's Pi extension registers, or
-// one its CODEX_CONFIG named, which alone can carry Approved, the tools Codex runs without asking.
+// one of the agent's own config, CODEX_CONFIG or OPENCODE_CONFIG_CONTENT. Only CODEX_CONFIG can carry Approved, the tools
+// Codex runs without asking, and only OPENCODE_CONFIG_CONTENT Direct, a server whose tools stay out of Code Mode.
 type ACPServer struct {
 	Type          string `json:"type,omitempty"`
 	Name          string `json:"name"`
@@ -202,6 +204,34 @@ type ACPServer struct {
 	Command       string `json:"command,omitempty"`
 
 	Approved []string `json:"approved,omitempty"`
+	Direct   bool     `json:"direct,omitempty"`
+}
+
+var openCodeEnvReference = regexp.MustCompile(`\{env:([^}]+)\}`)
+
+func openCodeConfigServers() []ACPServer {
+	var config struct {
+		MCP struct {
+			Servers map[string]struct {
+				URL      string            `json:"url"`
+				Headers  map[string]string `json:"headers"`
+				CodeMode *bool             `json:"codemode"`
+			} `json:"servers"`
+		} `json:"mcp"`
+	}
+	raw := openCodeEnvReference.ReplaceAllStringFunc(os.Getenv("OPENCODE_CONFIG_CONTENT"), func(reference string) string {
+		return os.Getenv(openCodeEnvReference.FindStringSubmatch(reference)[1])
+	})
+	if json.Unmarshal([]byte(raw), &config) != nil {
+		return nil
+	}
+	var servers []ACPServer
+	for _, name := range slices.Sorted(maps.Keys(config.MCP.Servers)) {
+		s := config.MCP.Servers[name]
+		direct := s.CodeMode != nil && !*s.CodeMode
+		servers = append(servers, ACPServer{Type: "http", Name: name, URL: s.URL, Authorization: s.Headers["Authorization"], Direct: direct})
+	}
+	return servers
 }
 
 func codexConfigServers() []ACPServer {
@@ -726,6 +756,9 @@ func (a *scriptedACP) session(l acpLine, made string) string {
 	read.Session = cmp.Or(made, p.SessionID)
 	if a.name == CodexACPAgentName {
 		read.Servers = append(codexConfigServers(), read.Servers...)
+	}
+	if a.name == OpenCodeACPAgentName {
+		read.Servers = append(openCodeConfigServers(), read.Servers...)
 	}
 	if a.name == PiACPAgentName {
 		read.Servers, read.Instructions = piSession()

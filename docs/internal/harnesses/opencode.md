@@ -147,10 +147,13 @@ refusals only, on a free model (no test account sign-in).
 
 - **Tools, and instructions in the first prompt:** `initialize` states
   `mcpCapabilities.http`, no `systemPrompt`, and `_meta.steering`
-  `[2.4.5]`. attn gives it its HTTP server, and it lists attn's tools after
-  `session/new` with no turn. It has no way to take launch instructions in
-  a session call, so attn puts them in front of the first prompt each of its
-  sessions takes: a new chat's, and the first after a start-over. A resumed
+  `[2.4.5]`. `session/new` cannot keep a server's tools out of Code Mode, so
+  attn puts its HTTP server in `OPENCODE_CONFIG_CONTENT`, which names the
+  credential by its variable. OpenCode's shell commands inherit that variable,
+  as Codex's do. Plugins' servers go in `session/new`. OpenCode lists attn's
+  tools after `session/new` with no turn. It has no way to take launch
+  instructions in a session call, so attn puts them in front of the first
+  prompt each of its sessions takes: a new chat's, and the first after a start-over. A resumed
   session took them already. Whether OpenCode follows them was not measured.
 - **The intent map and subagents:** a subagent does not get its parent's
   first prompt, and does get the server's instructions, in the system prompt:
@@ -186,13 +189,17 @@ refusals only, on a free model (no test account sign-in).
   after the user's, so in Accept edits a call the user's config denies asks
   instead; `build` keeps their denials, which is why YOLO runs in it. Probes on
   2026-12-21 `[2.4.5]`.
-- **attn's tools in Accept edits:** the model calls an MCP tool inside OpenCode's
-  `execute` tool, and OpenCode checks the rule of the inner tool, named
-  `<server>_<tool>`. Both agents attn adds allow `attn_attn_record`,
-  `attn_skill`, `attn_ask`, `attn_tell` and `attn_say`. `attn_do` asks, on a request that names only
-  `execute`. attn never allows `execute` itself, which would allow every MCP
-  tool. Run on 2026-12-22 with a scripted model that called all of them but
-  `attn_tell` and `attn_say` `[2.4.5]`.
+- **attn's tools in Accept edits:** the model calls attn's tools beside
+  OpenCode's own, and a call and its request are both titled
+  `<server>_<tool>`, as `attn_say`. Both agents attn adds allow
+  `attn_attn_record`, `attn_skill`, `attn_ask`, `attn_tell` and `attn_say`,
+  and `attn_attn_do` asks. Run on 2026-12-27 with a scripted model that called
+  `attn_say` and `attn_attn_do` `[2.4.5]`.
+- **A plugin's tools:** the model calls them inside OpenCode's `execute` tool,
+  and OpenCode checks the rule of the inner tool. A request names only
+  `execute`, and so does the call until it ends. attn never allows `execute`
+  itself, which would allow every MCP tool. Run on 2026-12-22 with a scripted
+  model `[2.4.5]`.
 - **Compaction:** attn declares `clientCapabilities.session.compaction`.
   OpenCode then sends `compaction_update` `in_progress`, a stream of
   `compaction_summary_chunk`, and `completed` with the summary. No

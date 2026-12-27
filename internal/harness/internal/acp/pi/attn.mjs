@@ -34,6 +34,7 @@ export default function (pi) {
     url: launch.url,
     headers: { Authorization: `Bearer ${launch.credential}` },
     exposure: "codemode",
+    toolExposure: { say: "direct" },
     description: launch.description,
   })
 

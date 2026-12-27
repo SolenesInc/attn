@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use attn_harness::harness::{
-    Authenticated, CallerResolver, Identified, Refusal, ResolvedCaller, SessionID, TerminalID,
-    expand_env_template, parse_server_caller,
+    ATTN_SERVER, Authenticated, CallerResolver, Identified, Refusal, ResolvedCaller, SessionID,
+    TerminalID, expand_env_template, parse_server_caller,
 };
 use attn_harness::{Error, RawJson};
 use attn_rt::CancelCtx;
@@ -215,18 +215,23 @@ impl Runtime {
             servers.insert(server.name, entry);
         }
         if let Some(tools) = self.host.server_tools(&tool_subject(profile)).await {
-            let attn = json!({
-                "codemode": false,
-                "headers": { "Authorization": format!("Bearer {}", tools.credential) },
-                "oauth": false,
-                "timeout": { "execution": TOOL_CALL_LIMIT },
-                "type": "remote",
-                "url": tools.url,
-            });
-            servers.insert("attn".into(), attn);
+            let attn = attn_server(&tools.url, &tools.credential);
+            servers.insert(ATTN_SERVER.into(), attn);
         }
         servers
     }
+}
+
+/// attn's server as OpenCode's config has it, with its tools beside OpenCode's own and not within Code Mode.
+pub(crate) fn attn_server(url: &str, credential: &str) -> Value {
+    json!({
+        "codemode": false,
+        "headers": { "Authorization": format!("Bearer {credential}") },
+        "oauth": false,
+        "timeout": { "execution": TOOL_CALL_LIMIT },
+        "type": "remote",
+        "url": url,
+    })
 }
 
 /// The values, with what they take from the environment as OpenCode writes it.

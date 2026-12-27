@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 pub use downloads::Download;
 
 use crate::codex::CodexSetting;
+use crate::opencode::attn_server;
 use crate::{claude, codex, marks};
 
 /// Reads one of the user's settings.
@@ -54,10 +55,13 @@ impl ServerTool {
     }
 }
 
-fn named_in_title(call: &ToolCall) -> Option<ServerTool> {
+fn title_of_other(call: &ToolCall) -> Option<&str> {
     let kind = call.kind.as_deref().unwrap_or(TOOL_OTHER);
-    let title = call.title.as_deref().filter(|_| kind == TOOL_OTHER)?;
-    ServerTool::named(title)
+    call.title.as_deref().filter(|_| kind == TOOL_OTHER)
+}
+
+fn named_in_title(call: &ToolCall) -> Option<ServerTool> {
+    ServerTool::named(title_of_other(call)?)
 }
 
 pub mod permission_mode {
@@ -406,7 +410,7 @@ fn agy() -> Definition {
 /// Lets an OpenCode agent edit files alone and makes it ask before its other calls. The .env patterns are OpenCode's
 /// defaults, which an agent's own rules replace. OpenCode takes the last rule that matches a call.
 fn open_code_asks() -> String {
-    let allowed = approved_tools("attn_").into_iter();
+    let allowed = approved_tools(OPEN_CODE_ATTN_PREFIX).into_iter();
     let allowed: String = allowed
         .map(|tool| format!(",{}:\"allow\"", quote(&tool)))
         .collect();
@@ -419,13 +423,32 @@ fn open_code_asks() -> String {
 fn open_code_agents() -> String {
     let asks = open_code_asks();
     [
-        r#"{"agent":{"accept-edits":{"mode":"primary","description":"Edits files alone and asks before its other calls.","permission":{"#,
+        r#"{"accept-edits":{"mode":"primary","description":"Edits files alone and asks before its other calls.","permission":{"#,
         &asks,
         r#","subagent":{"*":"deny","accept-edits-helper":"allow"}}},"accept-edits-helper":{"mode":"subagent","description":"General-purpose agent for research and tasks of several steps.","permission":{"#,
         &asks,
-        r#","subagent":"deny"}}}}"#,
+        r#","subagent":"deny"}}}"#,
     ]
     .concat()
+}
+
+fn open_code_env(_: Option<SettingOf>, attn: Option<&AgentTools>) -> Vec<String> {
+    let server = attn.map(|attn| {
+        let credential = format!("{{env:{AGENT_CREDENTIAL_ENV}}}");
+        let servers = json!({"servers": {ATTN_SERVER: attn_server(&attn.url, &credential)}});
+        format!(r#","mcp":{servers}"#)
+    });
+    let (agents, server) = (open_code_agents(), server.unwrap_or_default());
+    let config = format!(r#"{{"agent":{agents}{server}}}"#);
+    vec![format!("OPENCODE_CONFIG_CONTENT={config}")]
+}
+
+const OPEN_CODE_ATTN_PREFIX: &str = "attn_";
+
+/// In OpenCode's names, <server>_<tool>, only a server that attn knows can be told from its tool.
+fn open_code_server_tool(call: &ToolCall) -> Option<ServerTool> {
+    let tool = title_of_other(call)?.strip_prefix(OPEN_CODE_ATTN_PREFIX)?;
+    ServerTool::of(ATTN_SERVER, tool)
 }
 
 pub const OPEN_CODE_ID: &str = "opencode";
@@ -444,7 +467,9 @@ fn open_code() -> Definition {
         login: auth("login"),
         logout: auth("logout"),
         sign_in_unconfirmed: true,
-        env: Some(|_, _| vec![format!("OPENCODE_CONFIG_CONTENT={}", open_code_agents())]),
+        attn_server_in_env: true,
+        server_tool: open_code_server_tool,
+        env: Some(open_code_env),
         modes: BTreeMap::from([(ACCEPT_EDITS, "accept-edits"), (YOLO, "build")]),
         auto_compact: Some(|_, window, _| {
             let share = window.wrapping_mul(OPEN_CODE_RESERVE_PERCENT) / 100;
