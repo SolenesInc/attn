@@ -22,12 +22,29 @@ export const Summary = Schema.Union([
 ])
 export type Summary = typeof Summary.Type
 
+/** What taking the files back with the turns would do. */
+export const PointFiles = Schema.Union([
+  Schema.TaggedStruct('Coming', {}),
+  Schema.TaggedStruct('Change', {
+    changes: Schema.Finite,
+    added: Schema.Finite,
+    removed: Schema.Finite,
+    leftOut: Schema.Finite,
+  }),
+  Schema.TaggedStruct('Stay', { why: Schema.String }),
+])
+export type PointFiles = typeof PointFiles.Type
+
 /** A point that is chosen and not sent, with the words that replace its message. */
 export const Chosen = Schema.Struct({
   point: Point,
   words: Words,
   edited: Schema.Boolean,
   summary: Schema.NullOr(Summary),
+  /** Null until the home is asked. */
+  files: Schema.NullOr(PointFiles),
+  /** The person chose that the files go back too. */
+  takesFiles: Schema.Boolean,
 })
 export type Chosen = typeof Chosen.Type
 
@@ -50,11 +67,17 @@ export const chosenAt = (point: Point, { text, pictures = [] }: ChatUserRow): Ch
   words: { text, pictures: pictures.map(({ id, width, height }) => ({ id, width, height })) },
   edited: false,
   summary: null,
+  files: null,
+  takesFiles: false,
 })
 
 /** What the agent gets of the summary with the next send. */
 export const summaryFor = ({ summary }: Chosen): string | null =>
   summary?._tag === 'Written' && summary.text.trim() !== '' ? summary.text.trim() : null
+
+/** Whether the files go back with the next send. A choice made counts while the answer is on its way. */
+export const returnsFiles = ({ files, takesFiles }: Chosen): boolean =>
+  takesFiles && files?._tag !== 'Stay' && !(files?._tag === 'Change' && files.changes === 0)
 
 export const stands = (
   point: Point,

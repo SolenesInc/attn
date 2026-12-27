@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 43;
+pub const API_VERSION: i64 = 44;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -754,10 +754,20 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatPointFiles {
+        pub back_to: i64,
+        pub cmd: String,
+        pub request_id: String,
+        pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayChatResult {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub error: Option<String>,
         pub event: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub files: Option<HomeGatewayPointFiles>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub note: Option<String>,
         pub request_id: String,
@@ -1083,6 +1093,14 @@ gojson::from_json! {
         pub ready: i64,
         pub total: i64,
         pub withered: i64,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayPointFiles {
+        pub added: i64,
+        pub changes: i64,
+        pub left_out: i64,
+        pub removed: i64,
     }
 
     #[derive(Clone, PartialEq, Serialize)]
@@ -1573,6 +1591,8 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub pictures: Vec<String>,
         pub request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub restore_files: Option<bool>,
         pub session_id: String,
         pub text: String,
     }
@@ -1724,6 +1744,7 @@ gojson::to_json!(HomeGatewayChatNote);
 gojson::to_json!(HomeGatewayChatPicture);
 gojson::to_json!(HomeGatewayChatPictureChunk);
 gojson::to_json!(HomeGatewayChatPictureError);
+gojson::to_json!(HomeGatewayChatPointFiles);
 gojson::to_json!(HomeGatewayChatResult);
 gojson::to_json!(HomeGatewayChatRows);
 gojson::to_json!(HomeGatewayChatRowsResult);
@@ -1761,6 +1782,7 @@ gojson::to_json!(HomeGatewayPairingRevoke);
 gojson::to_json!(HomeGatewayPairingRevokeResult);
 gojson::to_json!(HomeGatewayPing);
 gojson::to_json!(HomeGatewayPlotProgress);
+gojson::to_json!(HomeGatewayPointFiles);
 gojson::to_json!(HomeGatewayPong);
 gojson::to_json!(HomeGatewayProfile);
 gojson::to_json!(HomeGatewayPushBell);
@@ -2235,6 +2257,17 @@ impl HomeGatewayChatPictureError {
         HomeGatewayChatPictureError {
             event: HomeGatewayChatPictureError::EVENT.into(),
             ..HomeGatewayChatPictureError::default()
+        }
+    }
+}
+
+impl HomeGatewayChatPointFiles {
+    pub const CMD: &'static str = "chat_point_files";
+
+    pub fn new() -> HomeGatewayChatPointFiles {
+        HomeGatewayChatPointFiles {
+            cmd: HomeGatewayChatPointFiles::CMD.into(),
+            ..HomeGatewayChatPointFiles::default()
         }
     }
 }

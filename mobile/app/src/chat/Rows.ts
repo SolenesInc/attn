@@ -37,6 +37,7 @@ import {
   WentBackRow,
   goBackCardHeight,
   type Summarizing,
+  type TakingFiles,
 } from './GoBack'
 import { Fade, Icon, Spinner, StateMark, turning, type ChatIcon } from './Marks'
 import { SaidWithChips, SentPictures, sentSize, type PictureStates } from './Pictures'
@@ -62,6 +63,7 @@ export type Shown = {
   readonly chooses: boolean
   readonly bringsBack: boolean
   readonly summarizing: Summarizing
+  readonly takingFiles: TakingFiles
   readonly readsAside: boolean
 }
 
@@ -800,7 +802,15 @@ const ItemInner = (
               },
       })
     case 'leaving':
-      return LeavingCard(h, palette, shown.open, shown.agent.name, item.leaving, shown.summarizing)
+      return LeavingCard(
+        h,
+        palette,
+        shown.open,
+        shown.agent.name,
+        item.leaving,
+        shown.summarizing,
+        shown.takingFiles,
+      )
   }
 }
 

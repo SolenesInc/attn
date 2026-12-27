@@ -1706,6 +1706,30 @@
     ],
     "type": "object"
   },
+  "HomeGatewayChatPointFiles": {
+    "properties": {
+      "back_to": {
+        "type": "integer"
+      },
+      "cmd": {
+        "const": "chat_point_files",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id",
+      "back_to"
+    ],
+    "type": "object"
+  },
   "HomeGatewayChatResult": {
     "properties": {
       "error": {
@@ -1714,6 +1738,9 @@
       "event": {
         "const": "chat_result",
         "type": "string"
+      },
+      "files": {
+        "$ref": "HomeGatewayPointFiles.json"
       },
       "note": {
         "type": "string"
@@ -2628,6 +2655,37 @@
       "parked",
       "ready",
       "blocked"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPointFiles": {
+    "properties": {
+      "added": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "changes": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "left_out": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "removed": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "changes",
+      "added",
+      "removed",
+      "left_out"
     ],
     "type": "object"
   },
@@ -4044,6 +4102,9 @@
       },
       "request_id": {
         "type": "string"
+      },
+      "restore_files": {
+        "type": "boolean"
       },
       "session_id": {
         "type": "string"

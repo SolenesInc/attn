@@ -40,10 +40,12 @@ using TypeSpec.JsonSchema;
 // aside, and chat_bring_back returns the turns that left.
 // Since api 43, going back can keep a summary: chat_note asks the agent for it,
 // and submit_prompt takes it as note.
+// Since api 44, the files can go back too: chat_point_files says what that would
+// do, and submit_prompt takes restore_files.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 43;
+const HOME_GATEWAY_API_VERSION = 44;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -432,6 +434,24 @@ model HomeGatewayChatNote {
   back_to: safeint;
 }
 
+// Since api 44: asks what going back to back_to with restore_files would do to
+// the files now. chat_result answers with files, or with why they cannot go back.
+model HomeGatewayChatPointFiles {
+  cmd: "chat_point_files";
+  request_id: string;
+  session_id: string;
+  back_to: safeint;
+}
+model HomeGatewayPointFiles {
+  // How many files would change, be made or be removed.
+  changes: int32;
+  // The lines that going back would add to them and remove from them.
+  added: int32;
+  removed: int32;
+  // How many files and folders stay as they are because attn kept no copy.
+  left_out: int32;
+}
+
 // Since api 34: lists the approval rules of the pairing's profile.
 model HomeGatewayApprovalRules {
   cmd: "approval_rules";
@@ -462,8 +482,8 @@ enum HomeGatewayApprovalRuleScope {
   rule_scope_unknown: "unknown",
 }
 
-// Answers chat_stop, chat_continue, chat_bring_back, chat_note, approval_rules and
-// approval_rule_revoke; error is absent on success.
+// Answers chat_stop, chat_continue, chat_bring_back, chat_note, chat_point_files,
+// approval_rules and approval_rule_revoke; error is absent on success.
 model HomeGatewayChatResult {
   event: "chat_result";
   request_id: string;
@@ -472,6 +492,8 @@ model HomeGatewayChatResult {
   rules?: HomeGatewayApprovalRule[];
   // chat_note's answer.
   note?: string;
+  // chat_point_files'.
+  files?: HomeGatewayPointFiles;
 }
 
 // Since api 16: updates this phone pairing's default push level and/or pause state.
@@ -1397,6 +1419,8 @@ model SubmitPrompt {
   back_to?: safeint;
   // Since api 43: with back_to, what the agent gets of the turns that leave.
   note?: string;
+  // Since api 44: with back_to, the files go back too.
+  restore_files?: boolean;
 }
 
 model SubmitResult {

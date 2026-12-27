@@ -3,7 +3,7 @@ import * as Native from '@effect/ui-native/Native'
 import * as Subscription from '@effect/ui/Subscription'
 import * as UiSchema from '@effect/ui/UiSchema'
 import type { ChatItem } from 'attn-phone-core/chat/items'
-import { lineOf, type Leaving, type Summary } from 'attn-phone-core/chat/goBack'
+import { lineOf, type Leaving, type PointFiles, type Summary } from 'attn-phone-core/chat/goBack'
 import type { ChatWentBackRow } from 'attn-phone-core/chat/rows.generated'
 import { counted } from 'attn-phone-core/chat/words'
 import { Schema, Stream } from 'effect'
@@ -19,6 +19,7 @@ const cardGap = 20
 const target = 44
 const rowHeight = 52
 const choiceHeight = 36
+const lineSquares = 5
 const summaryFold = 3 * 21
 // A row of a card reaches under the next one, or the page shows through where their edges round apart.
 const rowOverlap = 1
@@ -106,22 +107,29 @@ const FoldingDeck = Native.component({
   },
 })
 
-const Said = (h: H, palette: ChatPalette, count: string, words: string | undefined) =>
+/** The count, which is never cut, and the first words. The files that went along begin a second line. */
+const Said = (
+  h: H,
+  palette: ChatPalette,
+  count: string,
+  words: string | undefined,
+  moved?: string | undefined,
+) =>
   h.view
     .key('said')
-    .style({ flex: 1, flexDirection: 'row', minWidth: 0 })
+    .style({ flex: 1, flexDirection: moved === undefined ? 'row' : 'column', minWidth: 0 })
     .children(
       h.text
         .key('count')
         .style({ flexShrink: 0, fontSize: 15, lineHeight: 21, fontWeight: '500', color: palette.text })
         .children(count),
-      words === undefined
+      words === undefined && moved === undefined
         ? null
         : h.text
             .key('words')
             .prop('numberOfLines', 1)
             .style({ flexShrink: 1, fontSize: 15, lineHeight: 21, color: palette.muted })
-            .children(` · ${words}`),
+            .children(`${moved ?? ''}${words === undefined ? '' : ` · ${words}`}`),
     )
 
 const RowButton = (
@@ -185,68 +193,143 @@ export type Summarizing = {
   readonly works: boolean
 }
 
-/** A control under the head of the card, framed as the desktop's is where a chat is narrow. */
+/** A control on a line of its own under the head of the card, framed as the desktop's is where a chat is narrow. */
 const Choice = (
   h: H,
   palette: ChatPalette,
-  icon: ChatIcon,
-  label: string,
-  onPress: () => AppMessage,
-  disabled: boolean,
-) =>
-  Pressable(h, { onPress, props: { disabled, pressedStyle, hitSlop: (target - choiceHeight) / 2 } })
-    .key(label)
-    .prop('accessible', true)
-    .prop('accessibilityRole', 'button')
-    .prop('accessibilityLabel', label)
-    .prop('accessibilityState', { disabled })
-    .style({
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      height: choiceHeight,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderRadius: 10,
-      borderColor: palette.line,
-      backgroundColor: palette.sunken,
-      opacity: disabled ? 0.5 : 1,
-    })
-    .children(
-      Icon(h, icon, 16, palette.muted),
-      h.text
-        .key('label')
-        .style({ fontSize: 14, lineHeight: 19, fontWeight: '500', color: palette.text })
-        .children(label),
-    )
-
-const AskSummary = (h: H, palette: ChatPalette, open: OpenSession, works: boolean) =>
-  h.view
-    .key('ask')
+  key: string,
+  look: {
+    readonly icon: ChatIcon
+    readonly label: string
+    readonly onPress: AppMessage | (() => AppMessage)
+    readonly hint?: string
+    readonly mark?: unknown
+    readonly chosen?: boolean
+    readonly disabled?: boolean
+    readonly note?: string
+  },
+) => {
+  const { chosen = false, disabled = false } = look
+  return h.view
+    .key(key)
     .style({
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
       paddingHorizontal: 12,
-      paddingBottom: 12,
+      paddingBottom: target - choiceHeight,
     })
     .children(
-      Choice(
-        h,
-        palette,
-        'edit',
-        'Keep a summary',
-        () => AppMessage.PressedKeepSummary({ ...open, requestId: crypto.randomUUID() }),
-        works,
-      ),
-      works
-        ? h.text
-            .key('why')
-            .prop('numberOfLines', 1)
-            .style({ flex: 1, fontSize: 13, lineHeight: 18, color: palette.muted })
-            .children('once the agent stops working')
-        : null,
+      Pressable(h, {
+        onPress: look.onPress,
+        props: { disabled, pressedStyle, hitSlop: (target - choiceHeight) / 2 },
+      })
+        .key('choice')
+        .prop('accessible', true)
+        .prop('accessibilityRole', 'button')
+        .prop('accessibilityLabel', look.label)
+        .prop('accessibilityHint', look.hint)
+        .prop('accessibilityState', { disabled, ...(look.chosen === undefined ? {} : { selected: chosen }) })
+        .style({
+          flexDirection: 'row',
+          alignItems: 'center',
+          flexShrink: 0,
+          gap: 8,
+          height: choiceHeight,
+          paddingHorizontal: 12,
+          borderWidth: 1,
+          borderRadius: 10,
+          borderColor: chosen ? palette.muted : palette.line,
+          backgroundColor: chosen ? palette.line : palette.sunken,
+          opacity: disabled ? 0.5 : 1,
+        })
+        .children(
+          Icon(h, look.icon, 16, palette.muted),
+          (look.mark ?? null) as any,
+          h.text
+            .key('label')
+            .style({ fontSize: 14, lineHeight: 19, fontWeight: '500', color: palette.text })
+            .children(look.label),
+        ),
+      look.note === undefined
+        ? null
+        : h.text
+            .key('note')
+            .prop('numberOfLines', 2)
+            .style({ flex: 1, fontSize: 13, lineHeight: 17, color: palette.muted })
+            .children(look.note),
     )
+}
+
+const AskSummary = (h: H, palette: ChatPalette, open: OpenSession, works: boolean) =>
+  Choice(h, palette, 'ask', {
+    icon: 'edit',
+    label: 'Keep a summary',
+    onPress: () => AppMessage.PressedKeepSummary({ ...open, requestId: crypto.randomUUID() }),
+    disabled: works,
+    ...(works ? { note: 'once the agent stops working' } : {}),
+  })
+
+const files = (count: number) => counted(count, 'file', 'files')
+
+/** How the lines that changed since the message divide into written and taken out: gray once they leave too. */
+const LineSquares = (h: H, palette: ChatPalette, written: number, takenOut: number, leaves: boolean) => {
+  const share = Math.floor((lineSquares * takenOut) / (written + takenOut))
+  const red = takenOut === 0 ? 0 : written === 0 ? lineSquares : Math.min(Math.max(share, 1), lineSquares - 1)
+  return h.view
+    .key('lines')
+    .style({ flexDirection: 'row', gap: 2 })
+    .children(
+      ...Array.from({ length: lineSquares }, (_, square) =>
+        h.view.key(String(square)).style({
+          width: 8,
+          height: 8,
+          borderRadius: 2,
+          backgroundColor: leaves
+            ? palette.muted
+            : square < lineSquares - red
+              ? palette.added
+              : palette.removed,
+        }),
+      ),
+    )
+}
+
+/** What a chat that goes back knows about its files, and whether they go back too. */
+export type TakingFiles = { readonly files: PointFiles | null; readonly takes: boolean }
+
+/** Says whether the files go back too, when some changed since the message or something keeps them. */
+const FilesChoice = (h: H, palette: ChatPalette, open: OpenSession, { files: known, takes }: TakingFiles) => {
+  const toggle = {
+    icon: takes ? 'goBack' : 'file',
+    onPress: AppMessage.PressedPointFiles(open),
+    chosen: takes,
+  } as const
+  const leave = 'Leaves the files as they are'
+  if (known?._tag === 'Stay')
+    return Choice(h, palette, 'files', {
+      ...toggle,
+      icon: 'file',
+      chosen: false,
+      label: 'Files stay',
+      disabled: true,
+      note: known.why,
+    })
+  if (known?._tag !== 'Change')
+    return takes ? Choice(h, palette, 'files', { ...toggle, label: 'Files go back', hint: leave }) : null
+  const { changes, added, removed, leftOut } = known
+  if (changes === 0) return null
+  const one = changes === 1
+  const lines = added + removed > 0
+  const since = lines ? ` (+${removed} −${added} lines since)` : ''
+  return Choice(h, palette, 'files', {
+    ...toggle,
+    label: `${files(changes)} ${takes ? (one ? 'goes back' : 'go back') : one ? 'stays' : 'stay'}`,
+    hint: takes ? leave : `Takes the files back to how they were before this message${since}`,
+    ...(lines ? { mark: LineSquares(h, palette, removed, added, takes) } : {}),
+    ...(takes && leftOut > 0 ? { note: `${leftOut} more stay: attn kept no copy` } : {}),
+  })
+}
 
 const KeptSummary = (
   h: H,
@@ -296,6 +379,7 @@ export const LeavingCard = (
   agent: string,
   leaving: Leaving,
   { summary, offered, works }: Summarizing,
+  takingFiles: TakingFiles,
 ) => {
   const { said, turns, sent, point } = leaving
   const count = `${messages(turns)} will leave${point.bringsBack ? '' : ' for good'}`
@@ -323,6 +407,7 @@ export const LeavingCard = (
             : Said(h, palette, count, said),
           sent ? null : RowButton(h, 'close', palette.text, 'Cancel', AppMessage.PressedCancelGoBack(open)),
         ),
+      sent ? null : FilesChoice(h, palette, open, takingFiles),
       kept === null ? null : KeptSummary(h, palette, open, agent, kept),
       offered && kept === null ? AskSummary(h, palette, open, works) : null,
       summary?._tag === 'Failed'
@@ -425,6 +510,7 @@ export const WentBackRow = (
 ) => {
   const what = messages(row.turns)
   const said = lineOf(row.said ?? '')
+  const moved = row.files === undefined || row.files === 0 ? undefined : `and ${files(row.files)}`
   return h.view
     .prop('testID', 'chat-went-back')
     .style({
@@ -438,7 +524,7 @@ export const WentBackRow = (
         .style(rowLook)
         .children(
           Deck(h, palette, row.turns),
-          Said(h, palette, `${what} set aside`, said === '' ? undefined : said),
+          Said(h, palette, `${what} set aside`, said === '' ? undefined : said, moved),
           look.reads
             ? RowButton(
                 h,
@@ -449,8 +535,12 @@ export const WentBackRow = (
               ).prop('accessibilityState', { expanded: look.open })
             : null,
           look.swaps
-            ? RowButton(h, 'swap', palette.text, `Bring back ${what}`, () =>
-                AppMessage.PressedBringBack({ goBack: row.entry, requestId: crypto.randomUUID() }),
+            ? RowButton(
+                h,
+                'swap',
+                palette.text,
+                `Bring back ${moved === undefined ? what : `${what} ${moved}`}`,
+                () => AppMessage.PressedBringBack({ goBack: row.entry, requestId: crypto.randomUUID() }),
               )
             : null,
         ),

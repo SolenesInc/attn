@@ -1379,6 +1379,7 @@ export const ChatScreen = Native.component({
         offered: goesBack && home.api >= homeSummaryApi && draft.chosen?.point.summarizes === true,
         works: view?.state !== undefined && view.state.status !== 'idle',
       },
+      takingFiles: { files: draft.chosen?.files ?? null, takes: draft.chosen?.takesFiles ?? false },
       readsAside,
     }
     return KeyboardAvoidingView(h, {

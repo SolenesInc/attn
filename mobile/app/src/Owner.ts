@@ -23,7 +23,14 @@ import {
 } from 'attn-phone-core/asks/ask'
 import { keepParsed, linkedSurfaces, visualsOf } from 'attn-phone-core/asks/markdown'
 import { noWords, sameWords, withoutPicture, type Words } from 'attn-phone-core/chat/draft'
-import { summaryFor, writtenFor, type Chosen, type Summary } from 'attn-phone-core/chat/goBack'
+import {
+  returnsFiles,
+  summaryFor,
+  writtenFor,
+  type Chosen,
+  type PointFiles,
+  type Summary,
+} from 'attn-phone-core/chat/goBack'
 import { fromBase64, toBase64 } from 'attn-phone-core/bytes'
 import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/seed'
 import { stillOf } from 'attn-phone-core/gif'
@@ -34,6 +41,7 @@ import {
   homeForgetApi,
   homeMentionsApi,
   homeSlugsApi,
+  homePointFilesApi,
   homePushReconcileApi,
   type LinkEvent,
   type Reply,
@@ -749,13 +757,24 @@ export class SendWords extends Command.Service<SendWords>()('attn/SendWords', {
     afterTurn: Schema.Boolean,
     backTo: Schema.NullOr(Schema.Finite),
     summary: Schema.NullOr(Schema.String),
+    returnsFiles: Schema.Boolean,
   },
   success: OwnerMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
-      return ({ pairingId, sessionId, requestId, text, pictures, afterTurn, backTo, summary }) => {
+      return ({
+        pairingId,
+        sessionId,
+        requestId,
+        text,
+        pictures,
+        afterTurn,
+        backTo,
+        summary,
+        returnsFiles,
+      }) => {
         const sent = { pairingId, sessionId, requestId }
         const refused = (message: string) => OwnerMessage.RefusedWords({ ...sent, message })
         const command = {
@@ -766,6 +785,7 @@ export class SendWords extends Command.Service<SendWords>()('attn/SendWords', {
           ...(afterTurn ? { after_turn: true } : {}),
           ...(backTo === null ? {} : { back_to: backTo }),
           ...(summary === null ? {} : { note: summary }),
+          ...(returnsFiles ? { restore_files: true } : {}),
         }
         return phone.request(pairingId, command, requestId).pipe(
           Effect.match({
@@ -817,6 +837,34 @@ export class WriteSummary extends Command.Service<WriteSummary>()('attn/WriteSum
   )
 }
 
+export class AskPointFiles extends Command.Service<AskPointFiles>()('attn/AskPointFiles', {
+  args: { pairingId: Schema.String, sessionId: Schema.String, backTo: Schema.Finite },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, sessionId, backTo }) => {
+        const answered = (files: PointFiles | null) =>
+          OwnerMessage.AnsweredPointFiles({ pairingId, sessionId, backTo, files })
+        const stay = (why: string) => answered({ _tag: 'Stay', why })
+        const command = { cmd: 'chat_point_files', session_id: sessionId, back_to: backTo }
+        return phone.request(pairingId, command).pipe(
+          Effect.match({
+            onSuccess: (reply) => {
+              if (reply.event !== 'chat_result') return stay(replyFailure(reply.event))
+              if (reply.files === undefined) return stay(reply.error ?? 'the answer was empty')
+              const { changes, added, removed, left_out: leftOut } = reply.files
+              return answered({ _tag: 'Change', changes, added, removed, leftOut })
+            },
+            onFailure: () => answered(null),
+          }),
+        )
+      }
+    }),
+  )
+}
+
 const sendWords = (open: OpenSession, sending: NonNullable<ChatDraft['sending']>) =>
   SendWords.make({
     ...open,
@@ -826,6 +874,7 @@ const sendWords = (open: OpenSession, sending: NonNullable<ChatDraft['sending']>
     afterTurn: sending.afterTurn,
     backTo: sending.backTo?.entry ?? null,
     summary: sending.summary,
+    returnsFiles: sending.returnsFiles,
   })
 
 export const hideKeyboard = Keyboard.Dismiss.make().pipe(Command.asNoop)
@@ -847,10 +896,11 @@ export const saysSomething = ({ text, pictures }: Pick<ChatDraft, 'text' | 'pict
 const writtenIn = (chosen: Chosen, words: Words): Chosen =>
   sameWords(chosen.words, words) ? chosen : { ...chosen, words, edited: true }
 
+const withChosen = (draft: ChatDraft, change: (chosen: Chosen) => Chosen): ChatDraft =>
+  draft.chosen === null ? draft : { ...draft, chosen: change(draft.chosen) }
+
 const withSummary = (draft: ChatDraft, change: (summary: Summary | null) => Summary | null): ChatDraft =>
-  draft.chosen === null
-    ? draft
-    : { ...draft, chosen: { ...draft.chosen, summary: change(draft.chosen.summary) } }
+  withChosen(draft, (chosen) => ({ ...chosen, summary: change(chosen.summary) }))
 
 /** Gives messages back that did not go. The first one of a go-back stands in the field with its point again. */
 const stayedAt = (draft: ChatDraft, requestId: string, messages: ReadonlyArray<Words>): ChatDraft => {
@@ -858,12 +908,14 @@ const stayedAt = (draft: ChatDraft, requestId: string, messages: ReadonlyArray<W
   if (first === undefined || draft.goingBack?.requestId !== requestId)
     return withMessagesAhead(draft, messages)
   const { text, pictures } = first
-  const { point, summary } = draft.goingBack
+  const { point, summary, returnsFiles: takesFiles } = draft.goingBack
   const chosen: Chosen = {
     point,
     words: { text, pictures },
     edited: true,
     summary: summary === null ? null : { _tag: 'Written', text: summary },
+    files: null,
+    takesFiles,
   }
   return { ...withMessagesAhead(draft, rest), chosen, goingBack: null }
 }
@@ -877,6 +929,32 @@ const givenBack = (draft: ChatDraft, { requestId, messages, stayed }: Returned):
       : { ...stayedAt(draft, requestId, messages), note: stayed, goingBack: null }
   const inDraft = messages.length - (back.chosen === draft.chosen ? 0 : 1)
   return { ...back, returned: draft.returned + inDraft }
+}
+
+/** Asks what would happen to the files at a chosen message, unless that is known. */
+const askingFiles = (homes: OwnerModel['homes'], chatDrafts: OwnerModel['chatDrafts'], pairingId: string) => {
+  const home = homes.find(({ pairing }) => pairing.id === pairingId)
+  const prefix = composerKey({ pairingId, sessionId: '' })
+  const unknown = Object.entries(chatDrafts).flatMap(([key, { chosen }]) =>
+    home?.status === 'online' &&
+    home.api >= homePointFilesApi &&
+    key.startsWith(prefix) &&
+    chosen?.files === null
+      ? [{ key, sessionId: key.slice(prefix.length), backTo: chosen.point.entry }]
+      : [],
+  )
+  return {
+    chatDrafts: unknown.reduce(
+      (drafts, { key }) =>
+        withKey(
+          drafts,
+          key,
+          withChosen(drafts[key]!, (chosen) => ({ ...chosen, files: { _tag: 'Coming' } })),
+        ),
+      chatDrafts,
+    ),
+    asks: unknown.map(({ sessionId, backTo }) => AskPointFiles.make({ pairingId, sessionId, backTo })),
+  }
 }
 
 const unconfirmedIn = (drafts: OwnerModel['chatDrafts'], pairingId: string) => {
@@ -1530,16 +1608,17 @@ export const Owner = Native.component({
       }))
       const home = homes.find((candidate) => candidate.pairing.id === pairingId)
       const unconfirmed = unconfirmedIn($.model.chatDrafts, pairingId)
+      const files = askingFiles(homes, $.model.chatDrafts, pairingId)
       return $.evolve({
         homes,
-        chatDrafts: (drafts) =>
+        chatDrafts: () =>
           unconfirmed.reduce(
             (sent, { open, sending }) =>
               withKey(sent, composerKey(open), {
                 ...(sent[composerKey(open)] ?? emptyChatDraft),
                 sending: { ...sending, unconfirmed: false },
               }),
-            drafts,
+            files.chatDrafts,
           ),
         forgets: (forgets) => withKey(forgets, pairingId, null),
         lookedUp: (lookedUp) =>
@@ -1550,6 +1629,7 @@ export const Owner = Native.component({
         ...(renamed ? [save(homes)] : []),
         ...(home && $.model.pushToken ? registerWith([home.pairing], $.model.pushToken) : []),
         ...unconfirmed.map(({ open, sending }) => sendWords(open, sending)),
+        ...files.asks,
       )
     },
     ReceivedPushPrefs: ($, { pairingId, pushPrefs }) =>
@@ -2068,12 +2148,14 @@ export const Owner = Native.component({
         return $.model
       const point = draft.chosen?.point ?? null
       const summary = draft.chosen && summaryFor(draft.chosen)
+      const takesFiles = draft.chosen !== null && returnsFiles(draft.chosen)
       const sending = {
         ...words,
         requestId,
         afterTurn: afterTurn && point === null,
         backTo: point,
         summary,
+        returnsFiles: takesFiles,
         unconfirmed: false,
       }
       const { chatDrafts, commands } = changedDraft($.model, open, () => ({
@@ -2082,7 +2164,7 @@ export const Owner = Native.component({
           ? { ...noWords, returned: 0, putAhead: null }
           : {
               chosen: null,
-              goingBack: { requestId, point, summary },
+              goingBack: { requestId, point, summary, returnsFiles: takesFiles },
               goBacks: [...draft.goBacks, requestId],
             }),
         note: '',
@@ -2094,11 +2176,26 @@ export const Owner = Native.component({
       const { chatDrafts, commands } = changedDraft($.model, open, (draft) =>
         draft.sending === null && draft.goingBack === null ? { ...draft, chosen, note: '' } : draft,
       )
-      return $.evolve({ chatDrafts }).run(...commands)
+      const files = askingFiles($.model.homes, chatDrafts, open.pairingId)
+      return $.evolve({ chatDrafts: files.chatDrafts }).run(...commands, ...files.asks)
     },
     PressedCancelGoBack: ($, open) => {
       const { chatDrafts, commands } = changedDraft($.model, open, (draft) => ({ ...draft, chosen: null }))
       return $.evolve({ chatDrafts }).run(...commands)
+    },
+    AnsweredPointFiles: ($, { backTo, files, ...open }) => {
+      const { chatDrafts } = changedDraft($.model, open, (draft) =>
+        withChosen(draft, (chosen) =>
+          chosen.point.entry === backTo && chosen.files?._tag === 'Coming' ? { ...chosen, files } : chosen,
+        ),
+      )
+      return $.evolve({ chatDrafts })
+    },
+    PressedPointFiles: ($, open) => {
+      const { chatDrafts } = changedDraft($.model, open, (draft) =>
+        withChosen(draft, (chosen) => ({ ...chosen, takesFiles: !chosen.takesFiles })),
+      )
+      return $.evolve({ chatDrafts })
     },
     PressedKeepSummary: ($, { requestId, ...open }) => {
       const chosen = $.model.chatDrafts[composerKey(open)]?.chosen ?? null
@@ -2167,7 +2264,8 @@ export const Owner = Native.component({
             }
           : draft,
       )
-      return $.evolve({ chatDrafts }).run(...commands)
+      const files = askingFiles($.model.homes, chatDrafts, open.pairingId)
+      return $.evolve({ chatDrafts: files.chatDrafts }).run(...commands, ...files.asks)
     },
     LostWords: ($, { requestId, ...open }) => {
       const { chatDrafts, commands } = changedDraft($.model, open, (draft) =>
@@ -2199,7 +2297,8 @@ export const Owner = Native.component({
         const back = mine.reduce(givenBack, draft)
         return { ...back, stops: draft.stops.filter(open), goBacks: draft.goBacks.filter(open) }
       })
-      return $.evolve({ chatDrafts }).run(...commands)
+      const files = askingFiles($.model.homes, chatDrafts, open.pairingId)
+      return $.evolve({ chatDrafts: files.chatDrafts }).run(...commands, ...files.asks)
     },
     PressedSetPushBell: ($, { pairingId, sessionId, level, scope, durationMs }) => {
       const key = composerKey({ pairingId, sessionId })

@@ -1937,6 +1937,83 @@ describe('going back in a chat', () => {
     }),
   )
 
+  const homeTakesFiles = 44
+  const filesAsked = (w: World) => w.home(personal).request('chat_point_files')
+  const moved = { changes: 3, added: 2, removed: 10, left_out: 1 }
+  const choosesFiles = <E>(body: (w: World) => Effect.Effect<void, E, any>) =>
+    chatWith((w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).welcome(homeTakesFiles)
+        yield* chooses(w, 1)
+        yield* body(w)
+      }),
+    )
+
+  it.effect('takes the files back only when chosen, and keeps the choice when the send did not go', () =>
+    choosesFiles((w) =>
+      Effect.gen(function* () {
+        const asks = filesAsked(w)
+        assert.deepInclude(asks.command, { back_to: 3 })
+        yield* w.replyTo(asks, { event: 'chat_result', files: moved })
+        yield* w.press(button('3 files stay'))
+        yield* sees(w, '1 more stay: attn kept no copy')
+        yield* w.expect(button('3 files go back')).toExist()
+        yield* w.press(sends)
+        const sent = submitted(w)
+        assert.deepInclude(sent.command, { back_to: 3, restore_files: true })
+        yield* w.replyTo(sent, { event: 'submit_result', delivered: false, message: 'not now' })
+        yield* w.expect(button('Files go back')).toExist()
+        yield* w.replyTo(filesAsked(w), { event: 'chat_result', files: { ...moved, changes: 1 } })
+        yield* w.press(button('1 file goes back'))
+        yield* w.press(sends)
+        assert.notProperty(submitted(w).command, 'restore_files')
+      }),
+    ),
+  )
+
+  it.effect('says why the files stay, and does not take them back then', () =>
+    choosesFiles((w) =>
+      Effect.gen(function* () {
+        yield* w.refuse(filesAsked(w), 'the connection closed')
+        yield* w.expect(button('Files stay')).toBeAbsent()
+        yield* w.home(personal).welcome(homeTakesFiles)
+        yield* w.replyTo(filesAsked(w), { event: 'chat_result', files: moved })
+        yield* w.press(button('3 files stay'))
+        yield* w.press(sends)
+        yield* w.replyTo(submitted(w), { event: 'submit_result', delivered: false, message: 'not now' })
+        const why = 'another agent works in this folder'
+        yield* w.replyTo(filesAsked(w), { event: 'chat_result', error: why })
+        yield* sees(w, why)
+        assert.isTrue(yield* disabled(w, 'Files stay'))
+        yield* w.press(sends)
+        assert.notProperty(submitted(w).command, 'restore_files')
+      }),
+    ),
+  )
+
+  it.effect('offers no files where none changed, or where the home cannot take them back', () =>
+    Effect.gen(function* () {
+      yield* choosesFiles((w) =>
+        Effect.gen(function* () {
+          yield* w.replyTo(filesAsked(w), { event: 'chat_result', files: { ...moved, changes: 0 } })
+          yield* w.expect(Locator.text('0 files stay')).toBeAbsent()
+        }),
+      )
+      yield* choosesIn(chat, (w) => Effect.sync(() => assert.lengthOf(w.sent('chat_point_files'), 0)))
+    }),
+  )
+
+  it.effect('says how many files went back with the turns', () =>
+    chatWith(
+      (w) =>
+        Effect.gen(function* () {
+          yield* sees(w, 'and 3 files · Teach it quotes')
+          yield* w.expect(button('Bring back 2 messages and 3 files')).toExist()
+        }),
+      chatOf([...first, line('x', { said: 'Teach it quotes', files: 3 })], one),
+    ),
+  )
+
   it.effect('shows the first words of what was set aside, and the summary the agent got', () =>
     chatWith(
       (w) =>

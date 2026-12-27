@@ -2,7 +2,7 @@ import * as UiSchema from '@effect/ui/UiSchema'
 import { Draft, PhoneAsk, Proposal } from 'attn-phone-core/asks/ask'
 import { GardenSeed, SeedDetail, SeedStatus, Verb } from 'attn-phone-core/garden/seed'
 import { DraftCopy, Kept, Words } from 'attn-phone-core/chat/draft'
-import { Chosen, Point, Summary } from 'attn-phone-core/chat/goBack'
+import { Chosen, Point, PointFiles, Summary } from 'attn-phone-core/chat/goBack'
 import { WaitRequest } from 'attn-phone-core/garden/wait'
 import { Pairing } from 'attn-phone-core/pairing'
 import {
@@ -134,6 +134,7 @@ export const ChatDraft = Schema.Struct({
       afterTurn: Schema.Boolean,
       backTo: Schema.NullOr(Point),
       summary: Schema.NullOr(Schema.String),
+      returnsFiles: Schema.Boolean,
       unconfirmed: Schema.Boolean,
     }),
   ),
@@ -141,7 +142,12 @@ export const ChatDraft = Schema.Struct({
   chosen: Schema.NullOr(Chosen),
   /** The go-back that was sent, until its turns have left the chat. */
   goingBack: Schema.NullOr(
-    Schema.Struct({ requestId: Schema.String, point: Point, summary: Schema.NullOr(Schema.String) }),
+    Schema.Struct({
+      requestId: Schema.String,
+      point: Point,
+      summary: Schema.NullOr(Schema.String),
+      returnsFiles: Schema.Boolean,
+    }),
   ),
   stops: Schema.Array(Schema.String),
   /** The go-backs, and the turns brought back, whose rows may still return messages. */
@@ -435,6 +441,8 @@ const ownerCases = {
   AnsweredSummary: { ...Sessioned, requestId: Schema.String, summary: Summary },
   ChangedSummary: { ...Sessioned, value: Schema.String },
   PressedRemoveSummary: Sessioned,
+  AnsweredPointFiles: { ...Sessioned, backTo: Schema.Finite, files: Schema.NullOr(PointFiles) },
+  PressedPointFiles: Sessioned,
   LostGoBackPoint: Sessioned,
   AskedBringBack: { ...Sessioned, requestId: Schema.String },
   RefusedBringBack: { ...Sessioned, requestId: Schema.String },
