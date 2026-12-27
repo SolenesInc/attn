@@ -11,4 +11,4 @@ if ! touches_rust "$LAND_CHECKED_BASE" "$LAND_BASE" || ! touches_rust "$LAND_BAS
   echo "land: this landing and what arrived on main do not both touch the Rust workspace, so it was checked as it is now"
   exit 0
 fi
-make check-rust
+scripts/in-gate-clone make check-rust

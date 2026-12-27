@@ -184,6 +184,7 @@ EOF
 chmod +x "$work/bin/pnpm"
 export PATH="$work/bin:$PATH"
 unset ATTN_LAND_STEPS
+export XDG_CACHE_HOME="$work/cache"
 export LAND_CHECK_LOG="$work/checks" LAND_OTHER="$work/other"
 export LAND_REMOTE="$work/remote" LAND_SOAK_REFS="$work/soak-refs"
 export selected=$'go ./internal/example TestExample\ncargo example --lib'
@@ -228,6 +229,8 @@ EOF
 chmod +x scripts/landing-tests.sh
 cp "$root/scripts/land-linux.sh" scripts/land-linux.sh
 cp "$root/scripts/lib/github-run.sh" "$root/scripts/lib/gate-steps.sh" scripts/lib/
+cp "$root/scripts/in-gate-clone" scripts/in-gate-clone
+cp "$root/scripts/lib/"{libghostty-vt,lock-fd,sha256}.sh scripts/lib/
 cp "$root/scripts/check-limits" scripts/check-limits
 cp "$root/scripts/land-resolve.sh" scripts/land-resolve.sh
 cp "$root/scripts/land-record.sh" scripts/land-record.sh
@@ -696,9 +699,9 @@ fi
 expect_steps "$failed_commit" failed choose-tests check-rust landing-tests
 git reset -q --hard origin/main
 
-printf '// the gate is stopped\n' >>rust/attnd/src/main.rs
+printf '// the gate is stopped\n' >app/stopped.ts
 git add -A
-git commit -qm 'Rust change whose gate is stopped during its first check'
+git commit -qm 'App change whose gate is stopped during its first check'
 stopped_commit="$(git rev-parse HEAD)"
 if LAND_CHECK_STOPS_GATE=1 LAND_BASE="$(git rev-parse origin/main)" bash "$root/scripts/land-gate.sh" >"$work/failure" 2>&1; then
   echo 'a stopped gate exited 0' >&2

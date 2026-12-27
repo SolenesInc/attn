@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# usage: scripts/in-gate-clone <command>...
+# Runs a command on HEAD in the one clone that all gates of this machine share. Git writes only the files that differ
+# from the last gate's commit, so Cargo compiles only those and what depends on them. In a new worktree it starts from
+# nothing. 2026-12-27, landing-runner, make check-rust's clippy: 138 s from nothing, 64 s six landings on, 8 s after one
+# edit in attnd.
+set -euo pipefail
+
+[ "$#" -gt 0 ] || { sed -n 's/^# \(usage: .*\)/\1/p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$scripts/lib/libghostty-vt.sh"
+source "$scripts/lib/lock-fd.sh"
+source "$scripts/lib/gate-steps.sh"
+
+worktree="$(git rev-parse --show-toplevel)"
+clone="$(dirname "$(vt_cache_root)")/gate-clone"
+
+# Cargo never deletes what it compiled for old versions. Clippy of one version takes 5.5 GB (2026-12-27).
+target_limit_gb=16
+
+wait_for_the_turn() {
+  mkdir -p "$(dirname "$clone")"
+  exec 9>"$clone.lock"
+  lock_fd 9 -n && return 0
+  echo "land: another gate uses this machine's clone for gates ($clone), so this one waits for it"
+  timed_step "wait for the gate clone" lock_fd 9
+}
+
+switch_to_the_commit() {
+  if [ ! -d "$clone" ]; then
+    rm -rf "$clone.new"
+    git clone -q --shared --no-checkout "$worktree" "$clone.new"
+    mv "$clone.new" "$clone"
+  fi
+  rm -f "$clone/.git/index.lock"
+  git -C "$clone" fetch -q --no-tags "$worktree" HEAD
+  git -C "$clone" checkout -q --force --detach FETCH_HEAD
+  git -C "$clone" clean -fdq -e /rust/target
+}
+
+empty_a_target_over_the_limit() {
+  local target="$clone/rust/target"
+  [ -d "$target" ] && [ ! -L "$target" ] || return 0
+  [ "$(du -sk "$target" | cut -f1)" -le $((target_limit_gb * 1048576)) ] || rm -rf "$target"
+}
+
+wait_for_the_turn
+switch_to_the_commit
+empty_a_target_over_the_limit
+(cd "$clone" && "$@" 9>&-) 2>&1 | sed "s|$clone/|$worktree/|g"
