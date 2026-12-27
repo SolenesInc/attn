@@ -2,10 +2,11 @@ use std::rc::Rc;
 
 use attn_client::{Row, RowKind};
 use attn_ui::blocks::{
-    CHAT_MEASURE, CallLine, CallMark, CallWhat, DiffSign, Kept, RowGap, call_detail,
-    call_diff_card, call_read_card, call_shell_card, call_tool_card, chat_compaction,
-    chat_from_line, chat_given, chat_measure, chat_notice, chat_row, chat_set_aside, folded_body,
-    person_said, spaced_row, thought_row, thought_said, within_work, work_line, work_rail,
+    ASIDE_INSET, CHAT_MEASURE, CallLine, CallMark, CallWhat, DiffSign, Kept, RowGap,
+    USER_FOLD_HEIGHT, call_detail, call_diff_card, call_read_card, call_shell_card, call_tool_card,
+    chat_card_part, chat_compaction, chat_from_line, chat_given, chat_measure, chat_notice,
+    chat_row, chat_set_aside, chat_summary_goes_on, folded_body, person_said, spaced_row,
+    thought_row, thought_said, within_work, work_line, work_rail,
 };
 use attn_ui::system::{Button, Look, Part, Said, Size, Type, words};
 use attn_ui::{GlyphButton, Tokens, glyph};
@@ -20,6 +21,8 @@ use crate::markdown::{images, links};
 
 const MSG_COPY_INDEX: usize = usize::MAX;
 const CALL_COPY_INDEX: usize = usize::MAX - 1;
+/// The width under which the controls of a go-back show without their words, from D17 on s-t0xqm1.
+const NARROW: u32 = 560;
 
 #[derive(Hash)]
 pub(super) struct DocContext {
@@ -64,9 +67,10 @@ pub(super) fn build(
     let Some(item) = tile.items.get(i) else {
         return rune::el();
     };
+    let narrow = tile.viewport.is_some_and(|(width, _)| width < NARROW);
     if let Turn::Deck(folded) = &item.turn {
-        let deck = super::go_back::deck(state, (pane, session), folded, t);
-        return spaced_row(chat_measure(chat_row(deck, false, t)), item.gap);
+        let deck = super::go_back::deck(state, (pane, session), folded, narrow, t);
+        return spaced_row(chat_measure(deck), item.gap);
     }
     if item.row.kind() == Some(RowKind::Card) {
         let selected = tile.row() == Some(item.key.as_str());
@@ -94,9 +98,17 @@ pub(super) fn build(
                     })
             }
         };
-    let user_tall = item.row.kind() == Some(RowKind::User) && tile.user_tall.contains(&item.key);
-    let user_expanded =
-        item.row.kind() == Some(RowKind::User) && tile.user_expanded.contains(&item.key);
+    let set_aside = item.row.kind() == Some(RowKind::WentBack);
+    let fold_key = match item.row.kind() {
+        Some(RowKind::User) => Some(item.key.clone()),
+        Some(RowKind::WentBack) => Some(super::summary::fold_key(&item.key)),
+        _ => None,
+    };
+    let tall = (fold_key.as_ref()).is_some_and(|key| tile.tall.contains(key));
+    let shown_whole = (fold_key.as_ref()).is_some_and(|key| tile.shown_whole.contains(key));
+    let told = (tile.chat.as_ref())
+        .filter(|_| super::summary::sent(&item.row).is_some())
+        .map(|chat| super::summary::told(state, session, chat, &item.row));
     let card_selected = super::approval::shows_selection(tile, &item.key);
     let pick = super::approval::pick_of(tile, &item.key);
     let can_go_yolo = item.row.waits()
@@ -111,10 +123,9 @@ pub(super) fn build(
         .viewport
         .map_or(CHAT_MEASURE, |(w, _)| (w as f32 - 64.0).max(200.0));
     let viewport_w = match item.aside {
-        true => viewport_w.min(CHAT_MEASURE),
+        true => viewport_w.min(CHAT_MEASURE) - ASIDE_INSET,
         false => viewport_w,
     };
-    let summary_open = tile.open.contains(&super::summary::open_key(&item.key));
     let goes_back = (tile.fold.is_none() && item.starts_turn())
         .then(|| super::go_back::brings_back(&item.row))
         .flatten();
@@ -150,8 +161,8 @@ pub(super) fn build(
     let version = (
         (item.revision, sent_shown),
         (open, selected, reading, streaming_thought),
-        (user_tall, user_expanded, item.within.is_some()),
-        (goes_back, summary_open),
+        (tall, shown_whole, item.within.is_some()),
+        (goes_back, narrow && set_aside, told.clone()),
         (card_selected, pick, can_go_yolo),
         (made.clone(), failed.clone()),
         (width_key, copied),
@@ -164,9 +175,9 @@ pub(super) fn build(
         let session_owned = session.to_owned();
         let key = item.key.clone();
         let within = item.within.clone();
-        let gap = match item.aside {
-            true => RowGap::None,
-            false => item.gap,
+        let gap = match item.card {
+            Some(_) => RowGap::None,
+            None => item.gap,
         };
         let view_id = format!("chat/{session}/{}", item.row.id());
         let row_suffix = key
@@ -189,8 +200,8 @@ pub(super) fn build(
                 open,
                 reading,
                 streaming_thought,
-                user_tall,
-                user_expanded,
+                tall,
+                shown_whole,
                 user_run: item.user_run,
                 repeat: item.repeat,
                 combined_ms: item.combined_ms,
@@ -202,7 +213,8 @@ pub(super) fn build(
                 made: made.as_ref(),
                 failed: failed.as_ref(),
                 goes_back,
-                summary_open,
+                narrow,
+                told: told.as_deref(),
                 turn: &item.turn,
                 left_behind: item.left_behind,
                 reason: reason.as_ref(),
@@ -211,7 +223,10 @@ pub(super) fn build(
             },
             t,
         );
-        let drawn = chat_row(drawn, selected, t);
+        let drawn = match set_aside {
+            true => drawn,
+            false => chat_row(drawn, selected, t),
+        };
         let expandable = opens(&item.row) && item.row.kind() != Some(RowKind::WentBack);
         let laid = match within {
             Some(work_key) => {
@@ -265,10 +280,22 @@ pub(super) fn build(
                 }
             }
         };
-        match item.aside {
-            true => chat_set_aside(laid, item.gap, item.ends_turn, t),
-            false => laid,
+        let Some(part) = item.card else {
+            return laid;
+        };
+        if !item.aside {
+            return spaced_row(chat_card_part(laid, part, (true, selected), t), item.gap);
         }
+        let laid = match item.inner_card {
+            Some(part) => chat_card_part(laid, part, (true, selected), t),
+            None => laid,
+        };
+        let shown = chat_set_aside(laid, item.gap, item.ends_turn, t);
+        let after = match part.ends {
+            true => RowGap::Large,
+            false => RowGap::None,
+        };
+        spaced_row(chat_card_part(shown, part, (false, false), t), after)
     };
     match reason.is_some() {
         true => draw(),
@@ -318,8 +345,8 @@ struct RowCtx<'a> {
     open: bool,
     reading: Unfolding,
     streaming_thought: bool,
-    user_tall: bool,
-    user_expanded: bool,
+    tall: bool,
+    shown_whole: bool,
     user_run: attn_ui::blocks::UserRun,
     repeat: usize,
     combined_ms: Option<f64>,
@@ -331,7 +358,8 @@ struct RowCtx<'a> {
     made: Option<&'a super::approval::Made>,
     failed: Option<&'a super::failed_run::FailedRun>,
     goes_back: Option<bool>,
-    summary_open: bool,
+    narrow: bool,
+    told: Option<&'a str>,
     turn: &'a Turn,
     left_behind: bool,
     reason: Option<&'a rune::TextEdit>,
@@ -381,11 +409,12 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             let named = super::pictures::linked(&super::files::linked_by_name(said), &ctx.sent);
             let body = said_markdown(ctx, &named, t).on_layout_tx(
                 move |s: &mut State, [_, _, _, h], tx: &mut Tx| {
-                    super::record_user_height(s, &session_measure, &key_measure, h, tx)
+                    let tall = h >= USER_FOLD_HEIGHT * 2.0;
+                    super::record_tall(s, &session_measure, &key_measure, tall, tx)
                 },
             );
-            let folded = ctx.user_tall && !ctx.user_expanded;
-            let toggle = ctx.user_tall.then(|| {
+            let folded = ctx.tall && !ctx.shown_whole;
+            let toggle = ctx.tall.then(|| {
                 let session_btn = ctx.session.to_owned();
                 let key_btn = ctx.key.to_owned();
                 let label = if folded { "Show more" } else { "Show less" };
@@ -394,7 +423,7 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
                         .look(Look::Quiet)
                         .size(Size::Compact)
                         .on_press(move |s: &mut State| {
-                            super::toggle_user_fold(s, &session_btn, &key_btn)
+                            super::toggle_fold(s, &session_btn, &key_btn)
                         })
                         .build(t),
                 )
@@ -479,10 +508,18 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             };
             let failed = ctx.reading == Unfolding::Failed;
             let at = (ctx.pane, ctx.session, ctx.key);
-            let summary = super::summary::sent(ctx.row)
-                .filter(|_| ctx.summary_open)
-                .map(|note| assistant_markdown(ctx, note, false, t));
-            super::go_back::line(at, ctx.row, flights, (ctx.open, failed), summary, t)
+            let summary = (super::summary::sent(ctx.row).zip(ctx.told)).map(|(note, title)| {
+                let (session, key) = (ctx.session.to_owned(), super::summary::fold_key(ctx.key));
+                let said = note_markdown(ctx, note, false, t.text_secondary, t).on_layout_tx(
+                    move |s: &mut State, [_, _, _, h], tx: &mut Tx| {
+                        super::record_tall(s, &session, &key, chat_summary_goes_on(h), tx)
+                    },
+                );
+                let fold = (ctx.tall, ctx.shown_whole);
+                super::summary::got(at, ctx.row.id(), title.to_owned(), said, fold, t)
+            });
+            let shown = (ctx.open, failed, ctx.narrow);
+            super::go_back::set_aside(at, ctx.row, flights, shown, summary, t)
         }
         Some(RowKind::Card) | None => rune::el(),
     }

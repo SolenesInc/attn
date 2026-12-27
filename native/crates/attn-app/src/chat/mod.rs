@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use attn_client::{Chat, Live, Row, RowKind};
 use attn_ui::Tokens;
-use attn_ui::blocks::{RowGap, UserRun, chat_scroll_to_end};
+use attn_ui::blocks::{CardPart, RowGap, UserRun, chat_scroll_to_end};
 use attn_ui::system::{Type, words};
 use rune::{El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, row};
 use rune_kit::ScrollBar;
@@ -47,7 +47,7 @@ const TYPICAL_LINE: f32 = 15.0;
 struct Remembered {
     open: HashSet<String>,
     selected: Option<String>,
-    user_expanded: HashSet<String>,
+    shown_whole: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -143,8 +143,8 @@ struct Tile {
     generation: u64,
     open: HashSet<String>,
     on: Option<String>,
-    user_tall: HashSet<String>,
-    user_expanded: HashSet<String>,
+    tall: HashSet<String>,
+    shown_whole: HashSet<String>,
     viewport: Option<(u32, u32)>,
     viewport_h: f32,
     viewport_top_y: f32,
@@ -255,6 +255,10 @@ struct Item {
     aside: bool,
     /// The next row starts a turn, or lies outside the deck.
     ends_turn: bool,
+    /// The row's part of the card that neighbouring go-backs and the turns they opened share.
+    card: Option<CardPart>,
+    /// The same for a go-back among the turns set aside, whose card lies in that one.
+    inner_card: Option<CardPart>,
 }
 
 impl Item {
@@ -272,6 +276,8 @@ impl Item {
             turn: go_back::Turn::None,
             aside: false,
             ends_turn: false,
+            card: None,
+            inner_card: None,
         }
     }
 
@@ -281,6 +287,10 @@ impl Item {
             go_back::Turn::Deck(_) => None,
             _ => self.row.kind(),
         }
+    }
+
+    fn is_go_back(&self) -> bool {
+        self.drawn_kind() == Some(RowKind::WentBack)
     }
 
     fn opens(&self) -> bool {
@@ -369,7 +379,7 @@ impl Tile {
         Tile {
             open: kept.open,
             on: kept.selected,
-            user_expanded: kept.user_expanded,
+            shown_whole: kept.shown_whole,
             ..Tile::default()
         }
     }
@@ -378,7 +388,7 @@ impl Tile {
         Remembered {
             open: self.open.clone(),
             selected: self.row().map(str::to_owned),
-            user_expanded: self.user_expanded.clone(),
+            shown_whole: self.shown_whole.clone(),
         }
     }
 
@@ -482,8 +492,23 @@ impl Tile {
                 let below = i + 1 < len && joins(&raw[i + 1]);
                 raw[i].user_run = UserRun { above, below };
             }
+            let part = |shares: &dyn Fn(&Item) -> bool| {
+                shares(&raw[i]).then(|| CardPart {
+                    starts: i == 0 || !shares(&raw[i - 1]),
+                    ends: raw.get(i + 1).is_none_or(|next| !shares(next)),
+                })
+            };
+            let card = part(&|item| item.aside || item.is_go_back());
+            let inner_card = part(&|item| item.aside && item.is_go_back());
+            let go_on = match raw[i].aside {
+                true => inner_card.is_some_and(|part| !part.ends),
+                false => card.is_some_and(|part| !part.ends),
+            };
+            (raw[i].card, raw[i].inner_card) = (card, inner_card);
             raw[i].gap = match raw.get(i + 1) {
-                Some(next) if next.aside != raw[i].aside => RowGap::Large,
+                _ if go_on => RowGap::None,
+                None if raw[i].aside => RowGap::Large,
+                Some(next) if next.aside != raw[i].aside || raw[i].is_go_back() => RowGap::Large,
                 Some(next) => gap_between(kind, next.drawn_kind()),
                 None => RowGap::None,
             };
@@ -502,6 +527,8 @@ impl Tile {
                         && old.left_behind == item.left_behind
                         && old.turn == item.turn
                         && old.ends_turn == item.ends_turn
+                        && old.card == item.card
+                        && old.inner_card == item.inner_card
                         && old.within == item.within =>
                 {
                     old.revision
@@ -596,8 +623,8 @@ fn estimate(items: &[Item]) -> f32 {
 fn typical(item: &Item) -> f32 {
     match item.row.kind() {
         _ if item.left_behind => 24.0,
-        _ if matches!(item.turn, go_back::Turn::Deck(_)) => 96.0,
-        Some(RowKind::WentBack) => 32.0,
+        _ if matches!(item.turn, go_back::Turn::Deck(_)) => 52.0,
+        Some(RowKind::WentBack) => 52.0,
         Some(RowKind::User) => 36.0,
         Some(RowKind::Assistant) => 45.0,
         Some(RowKind::End) if failed_run::ends_on_card(&item.row) => failed_run::TYPICAL_CARD,
@@ -1100,23 +1127,17 @@ fn record_viewport(state: &mut State, session: &str, y: f32, w: f32, h: f32, tx:
     chats.revision += 1;
 }
 
-pub(super) fn record_user_height(
-    state: &mut State,
-    session: &str,
-    key: &str,
-    height: f32,
-    tx: &mut Tx,
-) {
-    let tall = height >= attn_ui::blocks::USER_FOLD_HEIGHT * 2.0;
+/// Notes whether what `key` names is too `tall` to show whole at first.
+pub(super) fn record_tall(state: &mut State, session: &str, key: &str, tall: bool, tx: &mut Tx) {
     let chats = &mut state.window.desk.chats;
     let Some(tile) = chats.tiles.get_mut(session) else {
         tx.live_only();
         return;
     };
     let changed = if tall {
-        tile.user_tall.insert(key.to_owned())
+        tile.tall.insert(key.to_owned())
     } else {
-        tile.user_tall.remove(key)
+        tile.tall.remove(key)
     };
     if !changed {
         tx.live_only();
@@ -1125,13 +1146,13 @@ pub(super) fn record_user_height(
     chats.revision += 1;
 }
 
-pub(super) fn toggle_user_fold(state: &mut State, session: &str, key: &str) {
+pub(super) fn toggle_fold(state: &mut State, session: &str, key: &str) {
     let chats = &mut state.window.desk.chats;
     let Some(tile) = chats.tiles.get_mut(session) else {
         return;
     };
-    if !tile.user_expanded.remove(key) {
-        tile.user_expanded.insert(key.to_owned());
+    if !tile.shown_whole.remove(key) {
+        tile.shown_whole.insert(key.to_owned());
     }
     chats.revision += 1;
 }

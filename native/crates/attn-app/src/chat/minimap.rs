@@ -72,6 +72,15 @@ pub(super) fn said_in_short(message: &Value) -> String {
     }
 }
 
+/// `text`, the start of a person's message, on one line.
+pub(super) fn words_in_short(text: &str) -> String {
+    let pictures = text.matches("[Picture ").count();
+    compact_markdown(
+        &super::composer_md::by_label(text, pictures),
+        PROMPT_MAX_CHARS,
+    )
+}
+
 fn turn_reply(items: &[Item], start: usize, end: usize) -> Option<String> {
     items[start..end].iter().rev().find_map(|item| {
         if item.within.is_some() || item.aside || item.row.kind() != Some(RowKind::Assistant) {

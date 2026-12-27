@@ -10379,7 +10379,7 @@ fn chat_turns(turns: std::ops::Range<usize>) -> Vec<Value> {
             let entry = (i * 3 + 1) as i64;
             [
                 json!({"_tag": "user", "id": format!("u{i}"), "entry": entry, "text": said,
-                       "back": {"brings_back": true}}),
+                       "back": {"brings_back": true, "note": true}}),
                 json!({"_tag": "work", "id": format!("w{i}"), "from": entry + 1, "to": entry + 1,
                        "summary": did, "calls": {"edit": i, "execute": i + 1}, "files": i, "ms": 16000}),
                 json!({"_tag": "assistant", "id": format!("a{i}"), "entry": entry + 2, "text": answer}),
@@ -10388,21 +10388,43 @@ fn chat_turns(turns: std::ops::Range<usize>) -> Vec<Value> {
         .collect()
 }
 
-fn chat_went_back(dark: bool, brings_back: bool, turns: usize, rows: &[Value]) -> World {
+const CHAT_SUMMARY: &str = "- You asked why the importer drops rows. `split_rows` cuts at every newline before anything looks at quotes.
+- I taught `split_rows` about quotes. The import benchmark got 40% slower, and a faster version needs an `unsafe` block.
+- Two of the old fixtures fail: both have a Windows line ending inside quotes.";
+
+/// A chat that went back once for each of `went_back`: how many messages left, whether they can
+/// come back, the first words of them, and what the agent got of them.
+fn chat_went_back(
+    dark: bool,
+    went_back: &[(usize, bool, &str, Option<&str>)],
+    rows: &[Value],
+) -> World {
     let mut shown = chat_turns(0..1);
-    shown.push(
-        json!({"_tag": "went_back", "id": "g1", "entry": 20, "turns": turns,
-                      "brings_back": brings_back}),
-    );
+    for (i, (turns, brings_back, said, note)) in went_back.iter().enumerate() {
+        let mut row = json!({"_tag": "went_back", "id": format!("g{}", i + 1), "entry": 20 + i,
+                             "turns": turns, "brings_back": brings_back, "said": said});
+        if let Some(note) = note {
+            row["note"] = json!(note);
+        }
+        shown.push(row);
+    }
     shown.extend_from_slice(rows);
-    let aside = json!(chat_turns(1..4));
+    let aside = json!(chat_turns(1..3));
     chat_beside(dark, chat_timeline(json!(shown), chat_state("idle")), aside)
 }
 
 fn chat_go_back(dark: bool) {
     let whole = |status: &str| {
         let rows = json!(chat_turns(0..4));
-        chat_beside(dark, chat_timeline(rows, chat_state(status)), json!([]))
+        let load = chat_timeline(rows, chat_state(status));
+        chat_beside_answering(dark, load, json!([]), |daemon| {
+            daemon.answer_in_turn(
+                "chat_note",
+                [attn_testkit::Answer::Reply(
+                    json!({"event": "chat_result", "success": true, "note": CHAT_SUMMARY}),
+                )],
+            );
+        })
     };
     let mut world = whole("idle");
     let [x, y, w, h] = world.rect("tile.c.chat.back.u1");
@@ -10412,22 +10434,40 @@ fn chat_go_back(dark: bool) {
     let mut world = whole("idle");
     click(&mut world, Target::key("tile.c.chat.back.u1"));
     snap(&mut world, "chat-go-back-choosing", dark);
+    click(&mut world, Target::key("tile.c.chat.summary.ask"));
+    snap(&mut world, "chat-go-back-choosing-summary", dark);
 
     let mut world = whole("working");
     click(&mut world, Target::key("tile.c.chat.back.u1"));
     snap(&mut world, "chat-go-back-choosing-working", dark);
 
     let new = chat_turns(4..5);
-    let mut world = chat_went_back(dark, true, 3, &new);
+    let first = CHAT_TURNS[1].0;
+    let second = CHAT_TURNS[2].0;
+    let once = [(2, true, first, None)];
+    let mut world = chat_went_back(dark, &once, &new);
     snap(&mut world, "chat-go-back-sent", dark);
-    let mut world = chat_went_back(dark, true, 3, &new);
     click(&mut world, Target::key("tile.c.chat.aside.g1"));
     snap(&mut world, "chat-go-back-open", dark);
 
-    let mut world = chat_went_back(dark, true, 1, &chat_turns(1..4));
-    snap(&mut world, "chat-go-back-brought-back", dark);
+    let twice = [(1, true, first, None), (2, true, second, None)];
+    let mut world = chat_went_back(dark, &twice, &new);
+    snap(&mut world, "chat-go-back-twice", dark);
+    click(&mut world, Target::key("tile.c.chat.aside.g1"));
+    snap(&mut world, "chat-go-back-twice-open", dark);
 
-    let mut world = chat_went_back(dark, false, 3, &new);
+    let short = "You asked for quotes in split_rows. It works, but the benchmark is 40% slower.";
+    let told = [
+        (1, true, first, Some(short)),
+        (2, true, second, Some(CHAT_SUMMARY)),
+    ];
+    let mut world = chat_went_back(dark, &told, &new);
+    snap(&mut world, "chat-go-back-summaries", dark);
+    click(&mut world, Target::key("tile.c.chat.summary.g2.all"));
+    snap(&mut world, "chat-go-back-summary-whole", dark);
+
+    let last = [(3, false, first, None)];
+    let mut world = chat_went_back(dark, &last, &new);
     snap(&mut world, "chat-go-back-final", dark);
 }
 
