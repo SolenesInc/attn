@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Three daemon tests closed or waited over a growing seed after the Garden v2 landing (likely ec5de7cb3c)",
+  "at": "2026-12-27T22:44:22.138Z",
+  "fixesBug": "b5e471f28fa5ffe71c966e8e294b00cedf104816"
+}
