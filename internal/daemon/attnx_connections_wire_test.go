@@ -447,14 +447,17 @@ func TestAnAttnxLimitFollowsOnlyGoUntilTheResetUnlessTheUserSendsAnyway(t *testi
 	}
 	requireAttnxRefusal(t, app, session, "four", "OpenCode Go is at its limit.")
 	requireTalked(t, "choose balance", pickModel(t, app, session, "balance", balanceModel, ""))
-	if got := answerTo(t, app, session, "five", "model"); got != "on "+balanceModel+" at default" {
-		t.Fatal(got)
+	runsOn := func(request, model string) {
+		t.Helper()
+		rows := turnRows(t, app, session, sendToChat(t, app, session, request, "model"))
+		if got, want := rows[len(rows)-1].Text, "on "+model+" at default"; got != want {
+			t.Fatalf("%s: the turn ended with %q, want %q", request, got, want)
+		}
 	}
+	runsOn("five", balanceModel)
 	requireTalked(t, "choose Go", pickModel(t, app, session, "back", goModel, ""))
 	w.clock.Advance(time.Hour)
-	if got := answerTo(t, app, session, "six", "model"); got != "on "+goModel+" at default" {
-		t.Fatal(got)
-	}
+	runsOn("six", goModel)
 	rows = turnRows(t, app, session, sendToChat(t, app, session, "seven", "notOffered"))
 	if end := rows[len(rows)-1]; end.Reason != "not_offered" {
 		t.Fatalf("end: %+v", end)
@@ -463,9 +466,7 @@ func TestAnAttnxLimitFollowsOnlyGoUntilTheResetUnlessTheUserSendsAnyway(t *testi
 	if result := harnessCatalog(app, "attnx", protocol.SessionKindChat, true); !result.Success {
 		t.Fatal(protocol.Deref(result.Error))
 	}
-	if got := answerTo(t, app, session, "nine", "model"); got != "on "+goModel+" at default" {
-		t.Fatalf("after a successful refresh with no changes: %q", got)
-	}
+	runsOn("nine", goModel)
 }
 
 func TestAnOpenCodeGoLimitOnAnotherDayNamesTheDateAndOnlyTheSenderHearsTheMessageWasNotSent(t *testing.T) {

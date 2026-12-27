@@ -678,7 +678,7 @@ func TestWordsSentToACompactingChatJoinTheRunThatCompactsAndWaitOutACompactionOn
 	})
 	t.Run("attnx compacts when full", func(t *testing.T) {
 		w, app, session := attnxChat(t)
-		answerTo(t, app, session, "words-1", "hello")
+		turnEnded(app, session, sendToChat(t, app, session, "words-1", "hello"))
 		screen := watchChat(t, app, session, "screen-1", nil)
 		screen.next()
 		release := w.HoldACPCompact()
