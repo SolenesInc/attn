@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "f7d930c287ce8d6988cfceff2244387a75493796",
+  "head": "230ecb98b195f72334f127fc79c7ce1c74cbd40d",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 61.016,
+    "ranOn": "230ecb98b195f72334f127fc79c7ce1c74cbd40d"
+  },
+  "fixesBugs": [
+    "9be38e0"
+  ],
+  "noMediaReason": "The change is which lines a chat leaves out, proven by the chat log's tests; no app was started",
+  "recordings": []
+}
