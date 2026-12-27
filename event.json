@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: stale bot-chat and recorded-launch tests",
+  "at": "2026-12-27T20:03:42.679Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52160989102",
+  "repairs": "d7c45171b7"
+}
