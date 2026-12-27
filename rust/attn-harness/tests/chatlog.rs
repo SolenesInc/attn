@@ -4,13 +4,17 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use attn_harness::RawJson;
 use attn_harness::chatlog::{
-    self, Applied, Batch, Data, Desired, FILE_NAME, Log, Removed, migrations, snapshot,
+    self, Add, Applied, Approval, ApprovalState, Assistant, Batch, Call, Change, Chat, Data,
+    Desired, End, FILE_NAME, Log, Outcome, Removed, ToolKind, User, migrations, snapshot,
 };
+use attn_harness::timeline::{Harnesses, Query, read_rows, source};
 use attn_protocol::{ChatFromKind, SessionPlacePicture};
 use attn_rt::CancelCtx;
 use attn_rt::files::here;
 use rusqlite::Connection;
+use serde_json::Value;
 use tempfile::TempDir;
 
 fn open(path: &Path) -> Result<Log, attn_harness::Error> {
@@ -315,4 +319,245 @@ async fn a_chat_keeps_its_pictures_until_it_is_removed() {
     log.remove("c").await.unwrap();
     assert!(!kept.exists());
     assert_eq!(chatlog::pictures_dir("/d", "c"), "/d/chat-pictures/c");
+}
+
+fn call(name: &str, server: &str, title: &str, status: &str, input: &str) -> Call {
+    Call {
+        tool: ToolKind::OTHER,
+        name: name.into(),
+        server: server.into(),
+        title: title.into(),
+        status: status.to_string().into(),
+        input: RawJson::new(input),
+        started: 1,
+        ..Call::default()
+    }
+}
+
+fn read_file() -> Data {
+    Data::Call(Box::new(Call {
+        tool: ToolKind::READ,
+        ..call("Read", "", "", "done", "{}")
+    }))
+}
+
+fn say_call(status: &str) -> Call {
+    call(
+        "mcp__attn__say",
+        "attn",
+        "say",
+        status,
+        r#"{"markdown":"hello"}"#,
+    )
+}
+
+fn text(text: &str, sent: bool) -> Data {
+    let text = text.into();
+    Data::Assistant(Assistant { text, sent, at: 1 })
+}
+
+/// A chat under sent whose agent did these things in answer to a message.
+async fn run_of(log: &Log, id: &str, did: Vec<Data>, ended: bool) -> Chat {
+    let chat = log.chat(id);
+    let asked = Data::User(User {
+        text: "hi".into(),
+        at: 1,
+        ..User::default()
+    });
+    let end = Data::End(End {
+        outcome: Outcome::ANSWERED,
+        shows: "sent".into(),
+        at: 2,
+        ..End::default()
+    });
+    let run = std::iter::once(asked)
+        .chain(did)
+        .chain(ended.then_some(end));
+    let entries = run.enumerate().map(|(i, data)| {
+        let id = format!("e/{i}");
+        Change::Add(Add { id, data })
+    });
+    let batch = Batch {
+        entries: entries.collect(),
+        applied: Some(Applied {
+            shows: "sent".into(),
+            ..Applied::default()
+        }),
+        ..Batch::default()
+    };
+    chat.commit(batch).await.unwrap();
+    chat
+}
+
+fn drawn(rows: impl IntoIterator<Item = Value>) -> String {
+    let told = rows
+        .into_iter()
+        .map(|row| match row["_tag"].as_str().unwrap() {
+            "assistant" => row["text"].as_str().unwrap().to_string(),
+            "call" => {
+                format!("{} {} {}", row["name"], row["status"], row["calls"]).replace('"', "")
+            }
+            "work" => format!("work {}", row["calls"]).replace('"', ""),
+            tag => tag.into(),
+        });
+    told.collect::<Vec<_>>().join(", ")
+}
+
+async fn rows_of(chat: &Chat, query: Query) -> Vec<Value> {
+    let page = read_rows(chat, query).await.unwrap();
+    let rows = page.rows.iter();
+    rows.map(|row| serde_json::from_str(row.json.get()).unwrap())
+        .collect()
+}
+
+/// The rows of the whole chat, and then those of each of its work rows opened.
+async fn seen(chat: &Chat) -> String {
+    let rows = rows_of(chat, Query::default()).await;
+    let mut seen = vec![drawn(rows.clone())];
+    for work in rows.iter().filter(|row| row["_tag"] == "work") {
+        let query = Query {
+            from: work["from"].as_i64().unwrap(),
+            to: work["to"].as_i64().unwrap(),
+            work: work["id"].as_str().unwrap().into(),
+            ..Query::default()
+        };
+        seen.push(drawn(rows_of(chat, query).await));
+    }
+    seen.join(" | ")
+}
+
+#[tokio::test]
+async fn a_say_call_that_sent_draws_nothing_and_counts_nowhere() {
+    let (_folder, _, log) = new_log();
+    let call_data = |call: Call| Data::Call(Box::new(call));
+    let say = |status: &str| call_data(say_call(status));
+    let sent = || text("sent", true);
+    let decided = |state: ApprovalState, status: &str| {
+        let approval = Some(Approval {
+            state,
+            ..Approval::default()
+        });
+        call_data(Call {
+            approval,
+            ..say_call(status)
+        })
+    };
+    let under = |parent: &str, call: Call| {
+        let parent = parent.into();
+        call_data(Call { parent, ..call })
+    };
+    let through = |input: &str| call_data(call("execute", "", "a title", "done", input));
+    let task = || call_data(call("Task", "", "", "done", "{}"));
+    let runs = [
+        (
+            "only say",
+            vec![say("done"), sent()],
+            true,
+            "user, sent, turn",
+        ),
+        (
+            "say and one other call",
+            vec![read_file(), say("done"), sent()],
+            true,
+            "user, Read done null, sent, turn",
+        ),
+        (
+            "say among several calls and a folded text",
+            vec![
+                read_file(),
+                text("aside", false),
+                say("done"),
+                read_file(),
+                sent(),
+            ],
+            true,
+            "user, work {read:2}, sent, turn | Read done null, aside, Read done null",
+        ),
+        (
+            "Codex's own form",
+            vec![
+                through(r#"{"server":"attn","tool":"say","arguments":{"markdown":"hello"}}"#),
+                sent(),
+            ],
+            true,
+            "user, sent, turn",
+        ),
+        (
+            "agy's own form",
+            vec![
+                through(
+                    r#"{"Arguments":{"markdown":"hello"},"ServerName":"attn","ToolName":"say"}"#,
+                ),
+                sent(),
+            ],
+            true,
+            "user, sent, turn",
+        ),
+        (
+            "a subagent's say",
+            vec![
+                task(),
+                under("e/1", say_call("done")),
+                under("e/1", call("Grep", "", "", "done", "{}")),
+                sent(),
+            ],
+            true,
+            "user, Task done {other:1}, sent, turn",
+        ),
+        ("a running say", vec![say("running")], false, "user"),
+        (
+            "a say that failed",
+            vec![read_file(), say("failed"), text("done", false)],
+            true,
+            "user, work {other:1,read:1}, done, turn | Read done null, mcp__attn__say failed null",
+        ),
+        (
+            "a say that the run's end cut off",
+            vec![say("running"), text("done", false)],
+            true,
+            "user, mcp__attn__say interrupted null, done, turn",
+        ),
+        (
+            "a say that waits for the person",
+            vec![decided(ApprovalState::WAITING, "running")],
+            false,
+            "user, mcp__attn__say running null",
+        ),
+        (
+            "a say that the person refused",
+            vec![decided(ApprovalState::REFUSED, "done"), text("done", false)],
+            true,
+            "user, mcp__attn__say done null, done, turn",
+        ),
+        (
+            "say of another server",
+            vec![
+                read_file(),
+                call_data(call("mcp__other__say", "other", "say", "done", "{}")),
+                through(
+                    r#"{"server":"other","tool":"say","arguments":{"tool":"say","server":"attn"}}"#,
+                ),
+                sent(),
+            ],
+            true,
+            "user, work {other:2,read:1}, sent, turn | Read done null, mcp__other__say done null, execute done null",
+        ),
+    ];
+    for (name, did, ended, want) in runs {
+        let chat = run_of(&log, name, did, ended).await;
+        assert_eq!(seen(&chat).await, want, "{name}");
+    }
+
+    let steps = (0..80).flat_map(|_| [read_file(), say("done")]);
+    let did = steps.chain([sent()]).collect();
+    let chat = run_of(&log, "longer than the window", did, false).await;
+    let mut watching = source(chat, "c", Harnesses::default());
+    let load = watching(CancelCtx::background()).await.unwrap();
+    let load: Value = serde_json::from_slice(&load.bytes).unwrap();
+    let rows = load[0]["timeline"]["rows"].as_array().unwrap().clone();
+    assert_eq!(
+        drawn(rows),
+        "work {read:24}, sent",
+        "the window of a long run"
+    );
 }

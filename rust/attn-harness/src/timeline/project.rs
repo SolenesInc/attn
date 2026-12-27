@@ -246,6 +246,9 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                 placed.began = thought.at;
             }
             Data::Call(call) => {
+                if draws_nothing(call, run_over) {
+                    continue;
+                }
                 let row = call_row(entry, call, run_over);
                 placed.folds = row.status != CallStatus::RUNNING.as_str();
                 placed.row = Some(Drawn::Call(Box::new(row)));
@@ -330,6 +333,12 @@ fn messages(entries: &[Entry], options: &Options) -> Vec<bool> {
     texts.join(&options.tail);
     run_to(&mut shows, entries.len(), &texts);
     shows
+}
+
+/// Holds for a call that sends the person a message, which the message itself shows. One that did not send it shows.
+fn draws_nothing(call: &Call, run_over: bool) -> bool {
+    let sent = call.status == CallStatus::DONE || call.status == CallStatus::RUNNING && !run_over;
+    sent && !call.is_held_back() && call.is_say()
 }
 
 fn some_of<T: Clone>(list: &[T]) -> Option<Vec<T>> {

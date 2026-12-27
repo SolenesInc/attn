@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use attn_protocol::{ApprovalRule, ChatFrom, ChatPicture, ChatSlashCommandKind};
-use attn_rt::gojson::{self, is_default, write_float};
+use attn_rt::gojson::{self, from_json, is_default, write_float};
 use attn_rt::golang::quote;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -285,7 +285,45 @@ pub struct Call {
     pub parent: String,
 }
 
+from_json! {
+    /// How Codex and agy name a server's tool, which they call by way of a tool of their own.
+    struct Through {
+        server: String,
+        tool: String,
+        #[serde(rename = "ServerName")]
+        server_name: String,
+        #[serde(rename = "ToolName")]
+        tool_name: String,
+    }
+}
+
 impl Call {
+    /// Whether the call is of the tool with which a bot sends the person a message.
+    pub fn is_say(&self) -> bool {
+        const SERVER: &str = "attn";
+        const TOOL: &str = "say";
+        if !self.server.is_empty() {
+            return self.server == SERVER && self.title == TOOL;
+        }
+        let input = self.input.text();
+        input.contains("\"say\"")
+            && gojson::read::<Through>(input.as_bytes()).is_some_and(|through| {
+                let names = [
+                    (through.server, through.tool),
+                    (through.server_name, through.tool_name),
+                ];
+                names
+                    .iter()
+                    .any(|(server, tool)| server == SERVER && tool == TOOL)
+            })
+    }
+
+    /// Whether the person decided against the call, or is still to decide.
+    pub fn is_held_back(&self) -> bool {
+        let approval = self.approval.as_ref();
+        approval.is_some_and(|approval| approval.state != ApprovalState::ALLOWED)
+    }
+
     /// Whether the call waits on the person's answer.
     pub fn waits(&self) -> bool {
         let approval = self.approval.as_ref();
