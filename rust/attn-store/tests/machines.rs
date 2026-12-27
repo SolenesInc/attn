@@ -23,6 +23,7 @@ const SCENE: &str = "KEYCHAIN_SCENE";
 const BROUT: &str = "brout.secrets";
 const OPENAI: &str = "attnx.openai_key";
 const ANTHROPIC: &str = "attnx.anthropic_key";
+const OPEN_CODE: &str = "attnx.opencode_key";
 
 fn a_folder() -> (tempfile::TempDir, World) {
     let dir = tempfile::tempdir().unwrap();
@@ -226,7 +227,7 @@ fn secrets_go_to_the_keychain_of_a_machine_that_has_one() {
     forgotten.sort();
     assert_eq!(
         forgotten,
-        [ANTHROPIC, OPENAI, BROUT].map(|key| format!("DELETE {key}"))
+        [ANTHROPIC, OPENAI, OPEN_CODE, BROUT].map(|key| format!("DELETE {key}"))
     );
     assert!(kept.is_empty(), "{kept:?}");
 }
