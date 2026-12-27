@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "1b73416f45344193a13a76398a31675fd97e3be2",
+  "head": "dcc375ce5cfc485db88be963dd878fc7d444c5d6",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 322.747,
+    "ranOn": "dcc375ce5cfc485db88be963dd878fc7d444c5d6"
+  },
+  "noMediaReason": "daemon behaviour with no visual change; the note shows it in a table and a diagram",
+  "recordings": []
+}
