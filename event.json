@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A push lists a module program it is restarting as waiting, between its old process ending and its next start",
+  "at": "2026-12-27T15:10:25.382Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "rust/attnd/modules/src/module_programs.rs",
+    "line": 1261
+  },
+  "culprit": "83c2e9e780c814dbe184d647a93e37be36170d53"
+}
