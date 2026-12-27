@@ -15,20 +15,26 @@ source "$gate_clone_lib/gate-steps.sh"
 # for the folder that it puts behind a link.
 gate_clone_limit_gb=32
 
-wait_for_the_gate_clone() {
-  mkdir -p "$(dirname "$gate_clone")"
+# A gate keeps its clone while its tests run. 2026-12-27, one clone for each purpose: the second of two gates on a machine
+# waited 208 and 526 s, longer than its own builds took.
+take_a_gate_clone() {
+  local first="$1"
+  mkdir -p "$(dirname "$first")"
+  for gate_clone in "$first" "$first-2"; do
+    exec 9>"$gate_clone.lock"
+    lock_fd 9 -n && return 0
+  done
+  gate_clone="$first"
   exec 9>"$gate_clone.lock"
-  lock_fd 9 -n && return 0
-  echo "land: another gate uses this machine's clone for gates ($gate_clone), so this one waits for it"
+  echo "land: other gates use both of this machine's clones ($gate_clone and $gate_clone-2), so this one waits for the first"
   timed_step "wait for $(basename "$gate_clone")" lock_fd 9
 }
 
-# Takes the machine's clone for <purpose>, on the HEAD of this worktree. It stays taken until file descriptor 9 is closed.
+# Takes one of the machine's two clones for <purpose>, on the HEAD of this worktree. It stays taken until file descriptor 9 is closed.
 enter_gate_clone() {
   local origin
   gate_worktree="$(git rev-parse --show-toplevel)"
-  gate_clone="$(dirname "$(vt_cache_root)")/gate-clone-$1-$(use_the_machines_cargo && echo "$machine_cargo")"
-  wait_for_the_gate_clone
+  take_a_gate_clone "$(dirname "$(vt_cache_root)")/gate-clone-$1-$(use_the_machines_cargo && echo "$machine_cargo")"
   switch_clone "$gate_clone" "$gate_worktree" HEAD
   # Receipts of tests name the repository by its origin.
   ! origin="$(git remote get-url origin 2>/dev/null)" || git -C "$gate_clone" remote set-url origin "$origin"

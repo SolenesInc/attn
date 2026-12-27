@@ -57,46 +57,47 @@ chmod +x "$HOME/.local/share/mise/command-wrappers/bin/cargo"
 $XDG_CACHE_HOME/attn/gate-clone-trial-mbx" ] || fail 'a machine with mbx did not build with it, in a clone of its own'
 rm -r "$HOME/.local"
 
-mkfifo "$work/started" "$work/finish" "$work/says"
+mkfifo "$work/started" "$work/finish-first" "$work/finish-second" "$work/says"
 export ATTN_LAND_STEPS="$work/steps"
-gate="$root/scripts/in-gate-clone"
-one_waits_for_the_other() {
-  local purpose="$1" waits="$2" step="$3" line first second
-  : >"$ATTN_LAND_STEPS"
-  "$gate" trial sh -c "echo started >$work/started; cat $work/finish" >/dev/null &
-  first=$!
-  read -r line <"$work/started"
-  "$gate" "$purpose" sh -c 'echo ran' >"$work/says" &
-  second=$!
-  exec 7<"$work/says"
-  read -r line <&7
-  [[ "$line" == *"$waits"* ]] || fail "the second gate did not say that it waits: $line"
-  echo >"$work/finish"
-  wait "$first"
-  read -r line <&7
-  [ "$line" = ran ] || fail "the second gate did not run after the first: $line"
-  wait "$second"
-  grep -qE "^[0-9]+ $step$" "$ATTN_LAND_STEPS" || fail "the steps of the gate have no '$step'"
-}
-one_waits_for_the_other trial 'another gate uses' 'wait for gate-clone-trial-cargo'
 needing_free_memory_gb() {
-  rm -rf "$work/memory-$1"
   mkdir "$work/memory-$1"
   cp -R "$root/scripts/in-gate-clone" "$root/scripts/lib" "$work/memory-$1/"
   sed -i.bak "s/^memory_for_two_rust_builds_gb=.*/memory_for_two_rust_builds_gb=$1/" "$work/memory-$1/lib/rust-build-turn.sh"
   gate="$work/memory-$1/in-gate-clone"
 }
+start_a_gate_that_ends_with() {
+  "$gate" trial sh -c "echo \"\$PWD\" >$work/started; cat $1" >/dev/null &
+  started=$!
+  read -r started_in <"$work/started"
+}
+the_last_gate_waits_until() {
+  local finish="$1" purpose="$2" waits="$3" step="$4" line last
+  : >"$ATTN_LAND_STEPS"
+  "$gate" "$purpose" sh -c 'echo ran' >"$work/says" &
+  last=$!
+  exec 7<"$work/says"
+  read -r line <&7
+  [[ "$line" == *"$waits"* ]] || fail "the last gate did not say that it waits: $line"
+  echo >"$finish"
+  read -r line <&7
+  [ "$line" = ran ] || fail "the last gate did not run after the one before: $line"
+  wait "$last"
+  grep -qE "^[0-9]+ $step$" "$ATTN_LAND_STEPS" || fail "the steps of the gate have no '$step'"
+}
+
 needing_free_memory_gb 1000000
-one_waits_for_the_other other 'another build of Rust runs' 'wait for the Rust build turn'
+start_a_gate_that_ends_with "$work/finish-first"
+the_last_gate_waits_until "$work/finish-first" other 'another build of Rust runs' 'wait for the Rust build turn'
+wait "$started"
+
 needing_free_memory_gb 0
-"$gate" trial sh -c "echo started >$work/started; cat $work/finish" >/dev/null &
-first=$!
-read -r line <"$work/started"
-"$gate" other sh -c 'echo ran' >"$work/says" &
-second=$!
-read -r line <"$work/says"
-[ "$line" = ran ] || fail "a gate waited for another although there is memory for both: $line"
-wait "$second"
-echo >"$work/finish"
-wait "$first"
+start_a_gate_that_ends_with "$work/finish-first"
+first=$started
+[ "$started_in" = "$clone" ] || fail "the first gate runs in $started_in"
+start_a_gate_that_ends_with "$work/finish-second"
+second=$started
+[ "$started_in" = "$clone-2" ] || fail "the second gate did not take the second clone but $started_in"
+the_last_gate_waits_until "$work/finish-first" trial 'use both of' 'wait for gate-clone-trial-cargo'
+echo >"$work/finish-second"
+wait "$first" "$second"
 echo 'in-gate-clone: OK'
