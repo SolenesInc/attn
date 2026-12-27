@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A seed reopen can overtake its close, folding the next edit into the old version",
+  "at": "2026-12-27T13:01:33.246Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52099944925",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "32ec7a3a4e71173f54f6ceec7f444a6b1d54e98b"
+}
