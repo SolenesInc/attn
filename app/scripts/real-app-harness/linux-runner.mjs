@@ -189,9 +189,10 @@ Examples:
 }
 
 // A release attnd took up to 15.7 GB in one rustc, and the kernel stopped it on the 16 GB landing runner (2026-12-26).
+// With CI set, Cargo keeps no compiler state. A small edit in attnd, 2026-12-27: 152 to 176 s with CI, 15 s without.
 function buildApp(execute, instance) {
   const profile = process.env.ATTN_RUST_ATTND_PROFILE || 'debug';
-  execute(['env', `ATTN_RUST_ATTND_PROFILE=${profile}`, 'make', 'build-app', `INSTANCE=${instance}`]);
+  execute(['env', '-u', 'CI', `ATTN_RUST_ATTND_PROFILE=${profile}`, 'make', 'build-app', `INSTANCE=${instance}`]);
 }
 
 function installApp(execute, instance) {
