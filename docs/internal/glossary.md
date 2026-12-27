@@ -206,20 +206,19 @@ session                 attn's record of one conversation in one profile; like
 └─ monitor (1 while live)  watches the session's agent on the machine it
                            runs on, and keeps its live state: state, turn,
                            cost, PR links
-chat                    a session of kind chat, which a chat tile draws as a
-                        timeline, in place of a terminal
-timeline                the rows that a chat draws for 1 conversation; a
-│                       courier carries it; like a rendered transcript
-└─ row (0..n)           one item the user sees in a chat: a message, a tool
-   │                    call or a notice
-   ├─ work row          the finished work of a stretch, folded into 1 row
-   │                    that the user can unfold
-   └─ chat card         draws a module screen
-attn chat               a conversation that attn records in its chat log and
-│                       draws in a chat tile
-└─ chat log (1)         attn's record of one attn chat, in commit order, in
-                        SQLite: its entries, its inputs, and what it owes the
-                        agent
+chat                    a session of kind chat: attn records it in a chat log
+│                       and draws it as a timeline instead of a terminal
+├─ chat log (1)         attn's SQLite record of the chat, in commit order: its
+│                       entries, its inputs and what attn owes the agent
+└─ timeline (1)         the rows drawn from the chat log for the user; a
+   │                    courier carries it; like a rendered transcript
+   └─ row (0..n)        one item in a timeline, such as a message, a tool call,
+      │                 a notice or a chat card
+      ├─ work row       finished steps folded into 1 summary row that the user
+      │                 can unfold. It holds tool calls, reasoning and text a
+      │                 bot wrote that is not shown as a message
+      └─ chat card      a module screen placed in the chat by an agent or by
+                        attn
 ```
 
 ```text
@@ -414,32 +413,37 @@ apply                   puts a member's saved settings into their current
 
 ```text
 bot                     a permanent agent the user can message at any time;
-│                       like a personal assistant. A bot is not a crew member
+│                       like a personal assistant. Unlike a crew member, they
+│                       have no sessions to start or close
 ├─ bot profile (1)      their name and description; like a bio
-├─ instructions (1)     the text attn gives the bot; like a system prompt
-├─ bot version (0..n)   one saved state of their description or their
-│                       instructions; like a revision. Each text counts its own
-│                       versions, and each change or revert makes a new one
+├─ instructions (1)     the standing rules attn gives the bot; like a system
+│                       prompt
+├─ bot version (0..n)   one saved copy of their description or instructions;
+│                       like a revision. Each is numbered on its own, and a
+│                       revert saves a new version
 ├─ bot chat (1)         their one chat with the user; like a direct message.
-│                       It lasts as long as the bot and cannot be closed
-├─ bot page (1)         the page with their bot profile and instructions, shown
-│                       beside the bot chat; like a contact card
-├─ routine (0..n)       an automation that runs as the bot, on a schedule or
-│  │                    once at a set time; like a scheduled task
-│  └─ routine chat (at most 1)  the chat where they run that routine, apart
-│                       from the bot chat; like a background job's log
-└─ bot folder (1)       the folder in the profile where they work; like a
-                        working directory. It stays when they are removed
+│                       It closes only when the bot is removed
+├─ routine (0..n)       an automation the bot runs on a schedule or once at a
+│  │                    set time; like a scheduled task
+│  └─ routine chat (at most 1)  the chat where the bot runs the routine, apart
+│                       from the bot chat and started on the first run; like a
+│                       background job's log
+├─ bot page (1)         the tile with their bot profile, instructions and
+│                       routines, opened beside the bot chat; like a contact
+│                       card
+└─ bot folder (1)       the folder in the profile where the bot works; like a
+                        working directory. It stays when the bot is removed
 ```
 
 ```text
-automation              a prompt that attn starts on its own, sends to a crew
-                        member, or runs as a bot
+automation              a saved prompt that attn starts a session for, sends
+                        to a crew member, or runs as a bot's routine
 ├─ trigger (1)          a schedule or an event, like a PR review request
 │  └─ guard (at most 1) a shell command that decides whether a due tick starts a run
 ├─ launch desktop (at most 1) the desktop where its sessions start
 ├─ member (at most 1)   the crew member whose mailbox gets each run's message
-├─ bot (at most 1)      the bot that runs each run in a routine chat
+├─ bot (at most 1)      the bot this routine belongs to; each run goes to the
+│                       routine chat
 ├─ continuity (1)       which session takes the next occurrence:
 │                       a new one each time, one per subject, or one only
 └─ occurrence (0..n)    one time the trigger fires
