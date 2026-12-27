@@ -22,4 +22,6 @@ case "${3:-}" in
   *) echo "$usage" >&2; exit 2 ;;
 esac
 cd "$repo"
-env -u CGO_CFLAGS -u CGO_LDFLAGS "${build[@]}" go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$output" ./cmd/attn-notebook-sync
+env -u CGO_CFLAGS -u CGO_LDFLAGS "${build[@]}" go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$output.unfinished" ./cmd/attn-notebook-sync
+# Cargo builds attnd again when this file's time changes, and go build renews the time of a program that it leaves as it is.
+if cmp -s "$output.unfinished" "$output"; then rm "$output.unfinished"; else mv -f "$output.unfinished" "$output"; fi

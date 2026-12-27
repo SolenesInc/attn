@@ -175,6 +175,24 @@ printf 'fn main() { println!("{} in place", attn_low::low()); }\n' > "$work/thir
 rm -rf "$work/third/rust/target"
 attnd="$(ATTN_RUST_ATTND_IN_PLACE=1 ATTN_RUST_ATTND_PROFILE=debug env -u GITHUB_ACTIONS bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 [[ "$("$attnd")" == 'low in place' && -d "$work/third/rust/target/debug" ]] || { echo 'a build of attnd in place used the folder that gates wait for' >&2; exit 1; }
+cat > "$work/third/rust/attnd/build.rs" <<'EOF'
+fn main() {
+    println!("cargo::rerun-if-env-changed=ATTN_NOTEBOOK_SYNC_PROGRAM");
+    println!("cargo::rerun-if-changed={}", std::env::var("ATTN_NOTEBOOK_SYNC_PROGRAM").unwrap());
+}
+EOF
+printf 'fn main() { println!("{} {}", attn_low::low(), env!("ATTN_PTY_HOST_SNAPSHOT_FORMAT")); }\n#[test]\nfn runs() {}\n' > "$work/third/rust/attnd/src/main.rs"
+sed -i.bak 's/^memory_for_two_rust_builds_gb=.*/memory_for_two_rust_builds_gb=0/' "$work/third/scripts/lib/rust-build-turn.sh"
+in_place() { env -u GITHUB_ACTIONS ATTN_RUST_ATTND_IN_PLACE=1 ATTN_RUST_ATTND_PROFILE=debug "$@"; }
+attnd="$(in_place ATTN_RUST_TESTS_TOO='-p attn-low -p attnd' bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
+[[ "$("$attnd")" == 'low format' ]]
+variables="$(in_place bash "$work/third/scripts/lib/rust-build-store.sh" build-env rust-attnd)"
+(
+  while IFS= read -r variable; do export "${variable?}"; done <<< "$variables"
+  export PATH="$HOME/.local/share/mbx/bin:$PATH" RUSTC_WRAPPER=
+  cd "$work/third/rust" && cargo test --no-run -p attn-low -p attnd
+) > "$work/tests.log" 2>&1 || { cat "$work/tests.log"; exit 1; }
+if grep -q Compiling "$work/tests.log"; then echo 'the tests that a gate builds after attnd compiled again what the store had just built' >&2; cat "$work/tests.log" >&2; exit 1; fi
 attnd_as() { env -u GITHUB_ACTIONS ATTN_RUST_ATTND_PROFILE="$1" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd; }
 public="$(attnd_as public 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 [[ "$public" != "$(attnd_as release 2>/dev/null)" && "$public" != "$(attnd_as debug 2>/dev/null)" ]] || { echo 'a public attnd shares its store entry with one of another profile' >&2; exit 1; }

@@ -364,6 +364,16 @@ ci_caches_this_target_folder() { [[ -n "${GITHUB_ACTIONS:-}" && "$profile" == de
 
 builds_in_the_shared_folder() { [[ "$recipe" == rust-attnd && -z "${ATTN_RUST_ATTND_IN_PLACE:-}" ]] && ! ci_caches_this_target_folder; }
 
+# ATTN_RUST_TESTS_TOO names crates whose tests the gate builds next, as "-p attnd -p attn-git". One call of cargo compiles
+# attnd and attnd's tests beside each other. 2026-12-27, oma, all of attnd new: 222 and 223 s one after the other.
+build_the_tests_too() {
+  local crates
+  [[ "$recipe $profile" == 'rust-attnd debug' && -n "${ATTN_RUST_TESTS_TOO:-}" ]] || return 0
+  ! rust_builds_take_turns || return 0
+  read -r -a crates <<<"$ATTN_RUST_TESTS_TOO"
+  cargo_args+=("${crates[@]}" --bin attnd --tests)
+}
+
 wait_for_the_turn() {
   exec 9>"$store/$profile-attnd.lock"
   if ! lock_fd 9 -n; then
@@ -435,6 +445,7 @@ provide() {
   fi
   set_link_vars
   [[ "$recipe" != rust-attnd ]] || build_notebook_sync 7>&- 8>&- 9>&-
+  build_the_tests_too
   messages="$(mktemp "$store/.cargo-messages.XXXXXX")"
   trap 'rm -f "$messages"' EXIT
   cargo_build "$messages" 7>&- 8>&- 9>&-
@@ -508,7 +519,7 @@ case "$command" in
     load_recipe "$name"
     set_link_vars
     [[ "$name" != rust-attnd ]] || build_notebook_sync
-    printf '%s\n' ${link_vars[@]+"${link_vars[@]}"}
+    printf '%s\n' ${link_vars[@]+"${link_vars[@]}"} ${declared[@]+"${declared[@]}"}
     ;;
   provide-variants)
     [[ -z "$target" ]] || die "provide-variants builds for the host only"

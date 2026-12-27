@@ -198,7 +198,9 @@ awk '$1 == "cargo" { print NR, $0 }' <<<"$entries" >"$work/cargo-units"
 # The gate builds and runs the tests of rust/ and of native/ in the machine's clones for them. By hand they run in this
 # worktree. The app has a clone of its own, so that a daemon landing does not wait while the app's tests run.
 workspace_in_the_clone=""
+clone_variables=()
 enter_the_clone_for_tests_of() {
+  local variables="" variable
   [ "$workspace_in_the_clone" != "$1" ] || return 0
   case "$1" in
     rust) enter_gate_clone tests ;;
@@ -208,6 +210,10 @@ enter_the_clone_for_tests_of() {
   # Git ignores this library, and the app and the PTY host that some Rust tests start need it.
   in_gate_clone . scripts/build-libghostty-vt.sh
   workspace_in_the_clone="$1"
+  # With other variables than attnd's own build has, Cargo would build attnd again for its tests, and again for the next gate.
+  clone_variables=()
+  [ "$1" != rust ] || variables="$(cd "$gate_clone" && bash scripts/lib/rust-build-store.sh build-env rust-attnd 8>&- 9>&-)"
+  while IFS= read -r variable; do [ -z "$variable" ] || clone_variables+=("$variable"); done <<<"$variables"
   # The clone is no place for receipts: they stay with this repository, from where they upload.
   export ATTN_TEST_HISTORY_DIR="${ATTN_TEST_HISTORY_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/attn-test-history}"
 }
@@ -222,18 +228,21 @@ in_workspace() {
   local workspace="$1"
   shift
   if builds_in_the_clone "$workspace"; then
-    in_gate_clone "$workspace" "$@"
+    in_gate_clone "$workspace" env ${clone_variables[@]+"${clone_variables[@]}"} "$@"
   else
     (cd "$workspace" && "$@" 9>&-)
   fi
 }
 
 store_the_debug_attnd() {
-  local profile="${ATTN_RUST_ATTND_PROFILE:-debug}"
+  local profile="${ATTN_RUST_ATTND_PROFILE:-debug}" tests_too=""
+  if grep -qxF 'cargo rust' <<<"$entries"; then
+    case " $rust_tests " in *' -p attnd '* | *' --workspace '*) tests_too="$rust_tests" ;; esac
+  fi
   [ ! -f "$(ATTN_RUST_ATTND_PROFILE="$profile" bash scripts/lib/rust-build-store.sh entry rust-attnd)/attnd" ] || return 0
   enter_the_clone_for_tests_of rust
   take_the_rust_build_turn
-  timed_step "attnd for the Go tests" in_gate_clone . env ATTN_RUST_ATTND_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide rust-attnd
+  timed_step "attnd for the Go tests" in_gate_clone . env ATTN_RUST_ATTND_PROFILE="$profile" ATTN_RUST_TESTS_TOO="$tests_too" bash scripts/lib/rust-build-store.sh provide rust-attnd
   end_the_rust_build_turn
 }
 

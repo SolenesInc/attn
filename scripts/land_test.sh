@@ -907,7 +907,8 @@ cp "$root/scripts/landing-tests" "$root/scripts/landing-tests.sh" "$root/scripts
 cp "$root/scripts/lib/"{gate-clone,gate-steps,libghostty-vt,lock-fd,machine-cargo,machine-clone,rust-build-turn,sha256}.sh scripts/lib/
 cat >scripts/lib/rust-build-store.sh <<'EOF'
 [ "$*" != 'entry rust-attnd' ] || { echo "$LAND_ATTND_ENTRY"; exit 0; }
-printf 'store %s of %s in %s\n' "$*" "$ATTN_RUST_ATTND_PROFILE" "$PWD" >>"$LAND_CHECK_LOG"
+[ "$*" != 'build-env rust-attnd' ] || { echo 'ATTN_STORE_VARIABLE=set'; exit 0; }
+printf 'store %s of %s in %s with tests of %s\n' "$*" "$ATTN_RUST_ATTND_PROFILE" "$PWD" "$ATTN_RUST_TESTS_TOO" >>"$LAND_CHECK_LOG"
 EOF
 printf 'echo "library in $PWD" >>"$LAND_CHECK_LOG"\n' >scripts/build-libghostty-vt.sh
 chmod +x scripts/build-libghostty-vt.sh
@@ -977,9 +978,11 @@ git add -A
 git -c user.name=test -c user.email=test@example.invalid commit -qm fixture
 in_the_gate() { ATTN_LAND_STEPS="$work/clone-steps" ran "$@"; }
 [ "$(in_the_gate --rust-crates attn-chats --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne')" = 'rust -p attn-chats' ]
-grep -qxF "store provide rust-attnd of debug in $tests_clone" "$LAND_CHECK_LOG" || { echo 'the gate did not build the debug attnd in its clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qxF "store provide rust-attnd of debug in $tests_clone with tests of " "$LAND_CHECK_LOG" || { echo 'the gate did not build the debug attnd in its clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 grep -qxF "library in $tests_clone" "$LAND_CHECK_LOG" || { echo 'the clone has no libghostty-vt, which the PTY host needs' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 [ "$(git -C "$tests_clone" rev-parse HEAD)" = "$(git rev-parse HEAD)" ] || { echo 'the clone is not on the commit of the landing' >&2; exit 1; }
+[ "$(in_the_gate --rust-crates 'attnd attn-chats' --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne')" = 'rust -p attnd -p attn-chats' ]
+grep -qxF "store provide rust-attnd of debug in $tests_clone with tests of  -p attnd -p attn-chats" "$LAND_CHECK_LOG" || { echo "the gate did not build attnd's tests beside attnd" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 mkdir "$LAND_ATTND_ENTRY"
 : >"$LAND_ATTND_ENTRY/attnd"
 exec 9>"$tests_clone.lock"
