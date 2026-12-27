@@ -19,13 +19,19 @@ procwatch = { git = "https://github.com/SolenesInc/rune", rev = "a652c053b171259
 [patch.crates-io]
 luau0-src = { git = "https://github.com/SolenesInc/rune", rev = "a652c053b1712595fc68237656de8ab07f117884" }
 
-# Named instances' app: release, with the app's own crate unoptimized, so an
-# edit to it rebuilds fast. What ships is always release.
-[profile.fast]
+# Source installs' app: release, compiled so that an edit rebuilds only the
+# pieces of attn-app it touched, which takes incremental, no LTO and 4096 units
+# together. One unit for every other crate keeps their code inlined without
+# LTO: with the default, painting took 12% more instructions than release, and
+# with one unit 2% (MacBook Air, 2026-12-27). Public releases are release.
+[profile.source]
 inherits = "release"
+incremental = true
+lto = "off"
+codegen-units = 1
 
-[profile.fast.package.attn-app]
-opt-level = 0
+[profile.source.package.attn-app]
+codegen-units = 4096
 
 # The phone app's tile library (mobile/app/modules/attn-tile-view). Fat LTO
 # shrinks the Android arm64 library from 31.0 MB to 24.5 MB stripped (12.9 MB

@@ -30,13 +30,14 @@ gates keep the parked launch so the app never takes focus.
 1. Open a shell in the Mac's attn clone with
    `attn terminal open --host <mac> --cwd <clone>` ([macOS VM](macos-vm.md)). If
    the Mac is asleep or unreachable, wait for it; do not wake it.
-2. Build with `ATTN_APP_CARGO_PROFILE=release` (the default `fast` profile uses
-   `opt-level = 0`) and run the gates under `caffeinate -i`:
+2. Build and run the gates under `caffeinate -i`. A named instance gets the same
+   build as `make install`; a public release is compiled differently
+   (`native/Cargo.toml`):
 
    ```sh
    git fetch origin main && git worktree add --detach ../attn--perf-gates <commit>
    cd ../attn--perf-gates && pnpm --dir app install --frozen-lockfile
-   caffeinate -i env ATTN_APP_CARGO_PROFILE=release make install INSTANCE=perfgate
+   caffeinate -i make install INSTANCE=perfgate
    caffeinate -i env ATTN_HARNESS_INSTANCE=perfgate node app/scripts/real-app-harness/scenario-perf-gates.mjs \
      --workloads idle1,quiet4,rest,stream,launch
    ```
@@ -55,8 +56,7 @@ gates keep the parked launch so the app never takes focus.
    cd <clone> && git worktree remove --force ../attn--perf-gates
    ```
 
-Reference runtime on Mac17,3 (2026-12-04): 141 s cold build, 976 s for 5 runs
-of each workload.
+Reference runtime on Mac17,3 (2026-12-04): 976 s for 5 runs of each workload.
 
 ## Measuring on a copy of production
 

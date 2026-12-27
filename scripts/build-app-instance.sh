@@ -15,8 +15,8 @@
 #   ATTN_PTY_HOST_BIN        path to the freshly built attn-pty-host binary (sidecar)
 #   VERSION GIT_COMMIT BUILD_TIME   build-identity stamp
 #   MACOS_CODESIGN_IDENTITY  optional; else discovered, else ad-hoc ("-")
-#   ATTN_APP_CARGO_PROFILE   cargo profile for a named instance (default: fast);
-#                            the default/prod bundle always builds with release
+#   CHANNEL                  "release" builds the app with cargo profile release,
+#                            anything else with profile source
 #
 # Output lands at native/target/staged/<appName>.app (macOS) or
 # native/target/staged/linux-tree/<appName>, whatever cargo profile built it.
@@ -60,10 +60,10 @@ codesign_identity() {
   printf '%s' "$identity"
 }
 
-if [ -n "$instance" ]; then
-  cargo_profile="${ATTN_APP_CARGO_PROFILE:-fast}"
+if [ "${CHANNEL:-source}" = release ]; then
+  cargo_profile=release
 else
-  cargo_profile="release"
+  cargo_profile=source
 fi
 echo ">>> Cargo profile: $cargo_profile"
 packages=(-p attn-app -p attn-tile)
@@ -80,10 +80,8 @@ packages=(-p attn-app -p attn-tile)
   ATTN_BUILD_TIME="$BUILD_TIME" \
     cargo build --locked --profile "$cargo_profile" "${packages[@]}"
 )
-cargo_profile_dir="$cargo_profile"
-[ "$cargo_profile" = dev ] && cargo_profile_dir=debug
-app_bin="${CARGO_TARGET_DIR:-native/target}/${cargo_profile_dir}/attn-app"
-module_check="${CARGO_TARGET_DIR:-native/target}/${cargo_profile_dir}/attn-module-check"
+app_bin="${CARGO_TARGET_DIR:-native/target}/${cargo_profile}/attn-app"
+module_check="${CARGO_TARGET_DIR:-native/target}/${cargo_profile}/attn-module-check"
 staged_dir="native/target/staged"
 
 if [ "$(uname -s)" != "Darwin" ]; then
@@ -144,7 +142,7 @@ if [ "$identity" != - ] && security find-identity -v -p codesigning | grep -F "$
   developer_id=true
   sign_args+=(--timestamp)
 fi
-helper_bin="${CARGO_TARGET_DIR:-native/target}/${cargo_profile_dir}/attn-cef-helper"
+helper_bin="${CARGO_TARGET_DIR:-native/target}/${cargo_profile}/attn-cef-helper"
 entitlements="$(mktemp -d)"
 trap 'rm -rf "$entitlements"' EXIT
 for source in native/crates/attn-app/macos/Entitlements.plist native/crates/attn-cef-helper/macos/*.entitlements; do
