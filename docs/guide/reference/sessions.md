@@ -321,15 +321,16 @@ keeps one task's calls, `--sender <name>` one program's calls, `--profile`
 chooses the profile outside a session, and `--json` prints the calls as JSON.
 Deleting a profile deletes its calls.
 
-`attn model costs` sums the log over the last 7 days, or the last
-`--days <n>` up to 30: one row for each task, and for a paired program's
-calls one row for each purpose, each with its calls, tokens and cost,
-costliest first. A `*` after a cost says some of its calls have no price.
-While the attention supervisor is on, the **Costs** page in Settings shows the
-same rows over the last day, 7 days or 30 days. Both the page and the command
-then also count the runs the supervisor's notices started in your agents: how
-many, in how many agents, their tokens and their cost. An agent may have
-needed those runs anyway, so they stay apart from the supervisor's own calls.
+`attn model costs` sums the model call log over the last 7 days, or over
+`--days <n>` up to 30. It prints one row for each task, and one row for each
+purpose of a paired program's calls, with calls, tokens, and cost, costliest
+first. A `*` after a cost means some calls in that row have no price.
+**Settings → Costs** shows the same table over the last day, 7 days, or 30
+days. While the attention supervisor is on, both **Settings → Costs** and `attn
+model costs` also show a separate section for the agent runs its notices
+started: how many runs, how many agents, their tokens, and their cost. Because
+an agent may have needed those runs anyway, they stay separate from the
+supervisor's own model calls.
 
 ## Details
 

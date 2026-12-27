@@ -139,14 +139,11 @@ pub(crate) const GROUPS: &[Group] = &[
                 "Tiers describe how much intelligence a task needs. Your changes apply across profiles on this daemon; Reset restores attn’s mapping.",
                 "harness model tier light standard deep overrides defaults",
             ),
-            part_of(
+            feature_item(
+                Section::Decision,
+                "Decision",
                 "attention_supervisor",
-                item(
-                    Section::Decision,
-                    "Decision",
-                    "Models that answer decision questions, and where programs on your machines reach them.",
-                    "decision brout routing providers models typesafe openai systemone api key headers base url test config.toml import secrets keychain listen",
-                ),
+                "decision brout routing providers models typesafe openai systemone api key headers base url test config.toml import secrets keychain listen",
             ),
             item(
                 Section::BackgroundAgents,
@@ -166,14 +163,11 @@ pub(crate) const GROUPS: &[Group] = &[
                 "What attn writes into your harnesses' skill folders (~/.claude/skills, ~/.agents/skills). Everything that depends on something else sits under it.",
                 "skills attn-workflow attn stack slash commands install a- discuss align plan prototype debug correct reframe sharpen reflect catchup ketchup video",
             ),
-            part_of(
-                "attention_supervisor",
-                item(
-                    Section::Costs,
-                    "Costs",
-                    "What attn's own model calls cost, outside any agent session, and apart from them the runs the attention supervisor's notices started.",
-                    "costs cost spend spending money dollars usd price tokens model calls classifier session titles activity instructions attention supervisor paired senders notice runs",
-                ),
+            item(
+                Section::Costs,
+                "Costs",
+                "What attn's own model calls cost, outside any agent session, and apart from them the runs the attention supervisor's notices started.",
+                "costs cost spend spending money dollars usd price tokens model calls classifier session titles activity instructions attention supervisor paired senders notice runs",
             ),
         ],
     },

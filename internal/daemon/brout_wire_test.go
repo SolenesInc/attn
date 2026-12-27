@@ -142,7 +142,6 @@ func TestTypeSafeDecidesAnUnsurePointBeforeTheHeadlessCall(t *testing.T) {
 			})
 			app := w.App()
 			setSetting(t, app, "queue_mode_enabled", "true")
-			setSetting(t, app, "attention_supervisor", "true")
 			setAnalyticsEnabled(app, "true")
 			registerSessions(t, w, w.Client(), "reviewer")
 			typesafe := typeSafeAt(t, w, app)

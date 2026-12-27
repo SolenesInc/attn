@@ -120,11 +120,7 @@ impl Judged {
         view: &View,
         facts: &Facts,
         key: &str,
-        supervisor_on: bool,
     ) -> bool {
-        if supervisor_on && self.undecided_while_off() {
-            return false;
-        }
         let same = self.key == key;
         if attention::has_open_ask(facts)
             && (!same || self.verdict.verdict != Kind::Open.to_string())
@@ -139,7 +135,12 @@ impl Judged {
         let judged_stop = checkpoint == Checkpoint::DaemonStart
             && self.stop.is_some()
             && self.stop == view.last_model_request_at;
-        same || judged_stop
+        let rested_since_verdict = checkpoint == Checkpoint::DaemonStart
+            && self.undecided_while_off()
+            && view.state.since.is_some_and(|since| {
+                attn_rt::golang::parse_rfc3339(&self.verdict.at).is_some_and(|at| since <= at)
+            });
+        same || judged_stop || rested_since_verdict
     }
 }
 
