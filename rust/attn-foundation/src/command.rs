@@ -26,6 +26,7 @@ pub(crate) struct Spec {
     session_flag: bool,
     runs_without_daemon: bool,
     runs_here: bool,
+    external: bool,
     caller: &'static str,
     session_target: bool,
     fixes: &'static [(&'static str, &'static str)],
@@ -34,6 +35,13 @@ pub(crate) struct Spec {
 fn spec(name: &str) -> Option<&'static Spec> {
     let at = SPECS.binary_search_by_key(&name, |spec| spec.name).ok()?;
     Some(&SPECS[at])
+}
+
+/// A paired program outside attn.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Client {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -46,6 +54,8 @@ pub struct Caller {
     pub through_tools: bool,
     pub only_reads: bool,
     pub launch_tools: Vec<LaunchTool>,
+    /// The client that calls, or None when a session or the user does.
+    pub client: Option<Client>,
 }
 
 /// A tool that not every launch is offered and the caller's is.
@@ -58,7 +68,10 @@ pub struct LaunchTool {
 
 impl Caller {
     pub fn sees(&self, profile: &str) -> bool {
-        self.profile.is_empty() || self.profile == profile
+        match self.client {
+            Some(_) => !self.profile.is_empty() && self.profile == profile,
+            None => self.profile.is_empty() || self.profile == profile,
+        }
     }
 
     pub fn launch_tool(&self, name: &str) -> Option<&LaunchTool> {
@@ -265,6 +278,17 @@ impl Layer {
         let (Some(handler), Some(spec)) = (self.handlers.get(name), spec(name)) else {
             return Err(no_command(name));
         };
+        if caller.client.is_some() {
+            if caller.profile.is_empty() {
+                let unbound = "external client caller has no bound profile";
+                return Err(refuse(CODE_NOT_ALLOWED, unbound));
+            }
+            if !spec.external {
+                let name = quote(name);
+                let not_served = format!("{name} is not available to external clients");
+                return Err(refuse(CODE_NOT_ALLOWED, not_served));
+            }
+        }
         if !caller.terminal.is_empty()
             && !spec.anyone
             && (spec.needs_session || caller.profile.is_empty())

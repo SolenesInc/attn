@@ -83,7 +83,10 @@ impl Parties {
 impl Daemon {
     /// What was read until the error is there beside it, because Go shows names from it.
     async fn gather_parties(&self) -> (Parties, Result<(), StoreError>) {
-        let mut out = Parties::default();
+        let mut out = Parties {
+            clients: self.store.client_names().await.unwrap_or_default(),
+            ..Parties::default()
+        };
         let claims = match self.store.session_claims().await {
             Ok(claims) => claims,
             Err(err) => return (out, Err(err)),

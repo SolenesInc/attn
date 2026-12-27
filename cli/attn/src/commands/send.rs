@@ -22,6 +22,8 @@ use std::fs::File;
 use std::io::{self, BufRead, Read};
 
 const CHUNK_BYTES: usize = 524_288;
+pub(super) const CLIENT_KIND_SENDER: &str = "sender";
+pub(super) const CLIENT_KIND_MCP: &str = "mcp";
 const CAPTURE_FIELD: &str = "quick_capture_result";
 const ATTACHMENT_FIELD: &str = "attachment_result";
 const CAPTURE_RECEIPT: (&str, &str) = (CAPTURE_FIELD, "daemon returned no quick capture receipt");
@@ -379,28 +381,44 @@ fn pair(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     if parsed.is_err() || !flags.args().is_empty() || name.trim().is_empty() {
         return Err(usage(USAGE));
     }
-    let json = flags.bool("json");
+    pair_client(
+        run,
+        "send pair",
+        &name,
+        CLIENT_KIND_SENDER,
+        flags.bool("json"),
+    )
+}
+
+pub(super) fn pair_client(
+    run: &mut Run<'_>,
+    label: &str,
+    name: &str,
+    kind: &str,
+    json: bool,
+) -> Result<(), Stop> {
     let mut message = SenderPairMessage::new();
-    message.name = name;
+    message.name = name.to_string();
+    message.kind = Some(kind.to_string());
     let mut stream = client(run)
         .open_stream(&message)
-        .map_err(|error| failed(run, "send pair", &error))?;
+        .map_err(|error| failed(run, label, &error))?;
     let first = stream
         .next_reply()
-        .map_err(|error| failed(run, "send pair", &error))?;
+        .map_err(|error| failed(run, label, &error))?;
     if !first.present("sender_pairing") {
-        eprintln!("send pair: daemon returned no pairing request");
+        eprintln!("{label}: daemon returned no pairing request");
         return Err(Stop(1));
     }
     if json {
         let raw = first
             .raw_field(&["sender_pairing"])
-            .map_err(|error| failed(run, "send pair", &error))?;
+            .map_err(|error| failed(run, label, &error))?;
         print_compact_line(raw);
     } else {
         let request: SenderPairingRequest = first
             .value("sender_pairing")
-            .map_err(|error| failed(run, "send pair", &error))?;
+            .map_err(|error| failed(run, label, &error))?;
         print_stdout(&format!(
             "Waiting for you to allow {} in the attn app. Check that it shows code {}.\n",
             quote(request.name.as_bytes()),
@@ -409,21 +427,21 @@ fn pair(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     }
     let second = stream
         .next_reply()
-        .map_err(|error| failed(run, "send pair", &error))?;
+        .map_err(|error| failed(run, label, &error))?;
     if !second.present("paired_sender_token") {
-        eprintln!("send pair: daemon returned no sender token");
+        eprintln!("{label}: daemon returned no client token");
         return Err(Stop(1));
     }
     if json {
         let raw = second
             .raw_field(&["paired_sender_token"])
-            .map_err(|error| failed(run, "send pair", &error))?;
+            .map_err(|error| failed(run, label, &error))?;
         print_compact_line(raw);
         return Ok(());
     }
     let paired: PairedSenderToken = second
         .value("paired_sender_token")
-        .map_err(|error| failed(run, "send pair", &error))?;
+        .map_err(|error| failed(run, label, &error))?;
     print_stdout(&format!(
         "Paired {}. Its token, shown only now:\n{}\n",
         quote(paired.sender.name.as_bytes()),
@@ -432,7 +450,7 @@ fn pair(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     Ok(())
 }
 
-fn print_compact_list(raw: &str) {
+pub(super) fn print_compact_list(raw: &str) {
     print_compact_line(if raw == "null" { "[]" } else { raw });
 }
 
@@ -446,6 +464,7 @@ fn senders(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     }
     let mut message = SenderListMessage::new();
     message.profile_id = Some(flags.string("profile").trim().to_string());
+    message.kind = Some(CLIENT_KIND_SENDER.to_string());
     let reply = client(run)
         .call(&message)
         .map_err(|error| failed(run, "send senders", &error))?;
@@ -489,6 +508,7 @@ fn unpair(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let mut message = SenderUnpairMessage::new();
     message.sender.clone_from(&positionals[0]);
     message.profile_id = Some(flags.string("profile").trim().to_string());
+    message.kind = Some(CLIENT_KIND_SENDER.to_string());
     client(run)
         .send(&message)
         .map_err(|error| failed(run, "send unpair", &error))?;

@@ -13,6 +13,7 @@ const ALLOW: &str = "sender-pairing.allow";
 #[derive(Default)]
 pub(crate) struct SenderPairing {
     shown: Option<String>,
+    expected_profile_id: Option<String>,
     deciding: bool,
     refused: Option<String>,
 }
@@ -36,8 +37,13 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         return;
     }
     let was_shown = state.window.sender_pairing.shown.is_some();
+    let expected_profile_id = request
+        .is_some()
+        .then(|| state.facts.profiles.selected.clone())
+        .filter(|id| !id.is_empty());
     state.window.sender_pairing = SenderPairing {
         shown: request.clone(),
+        expected_profile_id,
         ..SenderPairing::default()
     };
     match (was_shown, request.is_some()) {
@@ -69,6 +75,7 @@ fn decide(state: &mut State, allow: bool, tx: &mut Tx) {
     let Some(pairing) = state.window.sender_pairing.shown.clone() else {
         return;
     };
+    let expected_profile_id = state.window.sender_pairing.expected_profile_id.clone();
     let prompt = &mut state.window.sender_pairing;
     if prompt.deciding {
         return;
@@ -81,6 +88,7 @@ fn decide(state: &mut State, allow: bool, tx: &mut Tx) {
             request_id,
             pairing_id: pairing,
             allow,
+            expected_profile_id,
             ..SenderPairDecideMessage::new()
         },
         move |state, answer, tx| {
@@ -91,7 +99,18 @@ fn decide(state: &mut State, allow: bool, tx: &mut Tx) {
             prompt.deciding = false;
             prompt.refused = answer.outcome().err();
             if prompt.refused.is_some() {
-                let at = tx.focused().map(str::to_owned);
+                let current = (!state.facts.profiles.selected.is_empty())
+                    .then(|| state.facts.profiles.selected.clone());
+                let profile_changed = allow && current != prompt.expected_profile_id;
+                if profile_changed {
+                    prompt.expected_profile_id = current;
+                    tx.focus(DENY, true);
+                }
+                let at = if profile_changed {
+                    Some(DENY.to_owned())
+                } else {
+                    tx.focused().map(str::to_owned)
+                };
                 attn_ui::blocks::show_refusal(
                     tx,
                     &format!("{KEY}.body"),
@@ -121,10 +140,16 @@ fn press_focused(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 fn profile_name(state: &State) -> Option<&str> {
     let profiles = &state.facts.profiles;
+    let id = state
+        .window
+        .sender_pairing
+        .expected_profile_id
+        .as_deref()
+        .unwrap_or(&profiles.selected);
     profiles
         .all
         .iter()
-        .find(|p| p.id == profiles.selected)
+        .find(|p| p.id == id)
         .map(|p| p.name.as_str())
 }
 
@@ -134,27 +159,40 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     };
     let prompt = &state.window.sender_pairing;
     let deciding = prompt.deciding;
-    let to_profile = profile_name(state).map_or_else(String::new, |name| {
-        format!(", to the sessions of profile “{name}”")
-    });
-    let mut dialog = Dialog::new(
-        KEY,
-        format!("Allow “{}” to send messages as you?", request.name),
-    )
-    .lead(format!(
-        "This program will be able to send files and messages that agents receive as your own{to_profile}."
-    ))
-    .click_outside(false)
-    .on_key(press_focused)
-    .on_close_tx(|_: &mut State, _: &mut Tx| {})
-    .push(
-        MatchCode::new(
-            format!("{KEY}.match"),
-            request.code.clone(),
-            "Check that the program shows the same code.",
-        )
-        .build(t),
-    );
+    let profile = profile_name(state);
+    let (title, lead, hint) = match request.kind.as_deref() {
+        Some("mcp") => {
+            let target = profile.map_or_else(
+                || "the selected profile".to_owned(),
+                |name| format!("profile “{name}”"),
+            );
+            (
+                format!("Allow MCP client “{}”?", request.name),
+                format!(
+                    "This MCP client will have full access to the sessions and garden of {target}."
+                ),
+                "Check that the MCP client shows the same code.",
+            )
+        }
+        _ => {
+            let to_profile = profile.map_or_else(String::new, |name| {
+                format!(", to the sessions of profile “{name}”")
+            });
+            (
+                format!("Allow “{}” to send messages as you?", request.name),
+                format!(
+                    "This program will be able to send files and messages that agents receive as your own{to_profile}."
+                ),
+                "Check that the program shows the same code.",
+            )
+        }
+    };
+    let mut dialog = Dialog::new(KEY, title)
+        .lead(lead)
+        .click_outside(false)
+        .on_key(press_focused)
+        .on_close_tx(|_: &mut State, _: &mut Tx| {})
+        .push(MatchCode::new(format!("{KEY}.match"), request.code.clone(), hint).build(t));
     if let Some(refused) = &prompt.refused {
         dialog = dialog.push(Notice::error(format!("{KEY}.error"), refused.clone()).build(t));
     }

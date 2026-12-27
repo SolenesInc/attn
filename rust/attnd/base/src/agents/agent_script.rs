@@ -1,5 +1,5 @@
 use std::fmt::Write;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use attn_foundation::command::{CODE_RUN_UNKNOWN, Caller, Refusal, Then};
@@ -12,6 +12,7 @@ use serde::de::{Deserializer, MapAccess, Visitor};
 use serde_json::value::RawValue;
 
 use crate::agents::agent_tools::{tool_catalog, tool_json};
+use attnd_state::agents::agent_tools::OfferedTools;
 
 pub const SCRIPT_COMMAND_LIMIT: usize = 1000; // Reading and noting each child of a plot with 96 children is 192 commands.
 
@@ -35,6 +36,8 @@ pub const CODE_CHANGE_LIMIT: &str = "change_limit";
 
 pub const CODE_CALL_LIMIT: &str = "call_limit";
 
+pub const CODE_CLIENT_GONE: &str = "client_gone";
+
 const CODE_HOME_LOST: &str = "home_lost";
 
 pub const NO_COMMAND_RAN: &str = "no command after the limit ran";
@@ -55,6 +58,23 @@ pub fn refusal(code: &str, message: impl Into<String>, fix: impl Into<String>) -
         fix: fix.into(),
         arguments: false,
     }
+}
+
+/// The tool that a script came through, and what the script may run.
+pub struct ScriptTool {
+    pub name: String,
+    /// The most that a command of the script may do.
+    pub most: Effect,
+    /// Whether it is served to clients outside attn.
+    pub external: bool,
+    pub offered: Arc<OfferedTools>,
+}
+
+pub fn effect_rank(effect: &Effect) -> u8 {
+    [Effect::READ, Effect::RECORD, Effect::ACT]
+        .iter()
+        .position(|known| known == effect)
+        .map_or(3, |rank| rank as u8)
 }
 
 /// What the script has done.
@@ -119,7 +139,13 @@ pub fn script_answer(then: &Then) -> script::Answer {
 }
 
 pub fn may_have_taken_effect(refusal: &Refusal) -> bool {
-    [CODE_CALL_LIMIT, CODE_HOME_LOST, CODE_RUN_UNKNOWN].contains(&&refusal.code[..])
+    [
+        CODE_CALL_LIMIT,
+        CODE_CLIENT_GONE,
+        CODE_HOME_LOST,
+        CODE_RUN_UNKNOWN,
+    ]
+    .contains(&&refusal.code[..])
 }
 
 pub fn chars(text: &str) -> usize {

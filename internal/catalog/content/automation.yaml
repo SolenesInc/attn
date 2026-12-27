@@ -52,6 +52,7 @@ commands:
     runs: home
     grant: full
     effect: read
+    external: true
     doc: |
       Lists your profile's automations with their trigger, next run, last run and guard check.
     result: AutomationListResult
@@ -61,6 +62,7 @@ commands:
     runs: home
     grant: full
     effect: read
+    external: true
     doc: |
       Prints the automation's saved definition as YAML, under comment lines for its profile, launch desktop, last run and guard check.
     args:
@@ -128,6 +130,7 @@ commands:
     runs: home
     grant: full
     effect: read
+    external: true
     doc: |
       Lists the automation's runs, newest first; `truncated` says older runs were left out.
     args:

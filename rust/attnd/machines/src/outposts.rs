@@ -15,13 +15,12 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::prelude::*;
-use attnd_base::machines::outposts::{REACH_CONNECTING, REACHABLE, UNREACHABLE};
 use attnd_macros::methods;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::steps::Step;
 use attnd_state::machines::bridge_session::BridgeSession;
 use attnd_state::machines::outposts::{
-    Arrival, Arrivals, Cancels, Dial, DialView, Known, Outposts, Push, PushView,
+    Arrival, Arrivals, Cancels, Dial, Known, Outposts, Push, PushView,
 };
 
 pub const PHASE_CONNECTING: &str = "connecting";
@@ -143,21 +142,6 @@ impl Drop for Running {
     fn drop(&mut self) {
         self.0.cancel();
         self.0.done.cancel();
-    }
-}
-
-/// The bridge that is in use, and what a client is told about the outpost.
-pub fn reach(home: bool, dial: Option<&DialView>) -> (Option<Arc<BridgeSession>>, &'static str) {
-    let Some(view) = dial.filter(|_| home) else {
-        return (None, UNREACHABLE);
-    };
-    if matches!(view.state, State::Lost | State::Refused) {
-        return (None, UNREACHABLE);
-    }
-    match &view.session {
-        Some(session) if session.active() => (Some(session.clone()), REACHABLE),
-        None if view.state == State::Connecting => (None, REACH_CONNECTING),
-        _ => (None, UNREACHABLE),
     }
 }
 

@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "684c91769d36";
+pub const PROTOCOL_VERSION: &str = "4dcdb8c91257";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -257,7 +257,7 @@ pub struct AgentInboxItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub sender: Option<PartyView>,
+    pub sender: Option<ActorView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_id: Option<String>,
 }
@@ -418,15 +418,16 @@ pub struct AgentPeerMessage {
     pub notified_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_at: Option<String>,
-    pub reply_to: String,
-    pub sender: PartyView,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<String>,
+    pub sender: ActorView,
     pub state: AgentMessageState,
     pub target_session_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn: Option<PeerTurn>,
 }
 
-read_object!(AgentPeerMessage requires [1, 2, 4, 7, 8, 9, 10] reads [0 "as_user" as_user plain, 1 "content" content required, 2 "created_at" created_at required, 3 "delivered_as" delivered_as plain, 4 "message_id" message_id required, 5 "notified_at" notified_at plain, 6 "read_at" read_at plain, 7 "reply_to" reply_to required, 8 "sender" sender required, 9 "state" state required, 10 "target_session_id" target_session_id required, 11 "turn" turn plain]);
+read_object!(AgentPeerMessage requires [1, 2, 4, 8, 9, 10] reads [0 "as_user" as_user plain, 1 "content" content required, 2 "created_at" created_at required, 3 "delivered_as" delivered_as plain, 4 "message_id" message_id required, 5 "notified_at" notified_at plain, 6 "read_at" read_at plain, 7 "reply_to" reply_to plain, 8 "sender" sender required, 9 "state" state required, 10 "target_session_id" target_session_id required, 11 "turn" turn plain]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AgentReloadOutcome {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -958,6 +959,12 @@ pub struct AskAnswerArtifact {
 }
 
 read_object!(AskAnswerArtifact requires [0, 1] reads [0 "artifact_id" artifact_id required, 1 "version" version required]);
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AskAnswerCommandResult {
+    pub id: String,
+}
+
+read_object!(AskAnswerCommandResult requires [0] reads [0 "id" id required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct AskAnswerMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6033,6 +6040,7 @@ impl ClientHelloMessage {
 impl Command for ClientHelloMessage {
     const CMD: &'static str = "client_hello";
 }
+pub type ClientKind = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ClosedDispatcher {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -18641,11 +18649,13 @@ pub struct PairedSender {
     pub created_at: String,
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ClientKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub last_used_at: Option<String>,
     pub name: String,
 }
 
-read_object!(PairedSender requires [0, 1, 3] reads [0 "created_at" created_at required, 1 "id" id required, 2 "last_used_at" last_used_at plain, 3 "name" name required]);
+read_object!(PairedSender requires [0, 1, 4] reads [0 "created_at" created_at required, 1 "id" id required, 2 "kind" kind plain, 3 "last_used_at" last_used_at plain, 4 "name" name required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct PairedSenderToken {
     pub sender: PairedSender,
@@ -24117,6 +24127,8 @@ read_object!(SeedWatchedPullRequest requires [0, 1, 2, 3] reads [0 "pr_id" pr_id
 pub struct SenderListMessage {
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ClientKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
 }
 
@@ -24124,12 +24136,13 @@ impl Default for SenderListMessage {
     fn default() -> Self {
         Self {
             cmd: "sender_list".to_string(),
+            kind: Default::default(),
             profile_id: Default::default(),
         }
     }
 }
 
-read_object!(SenderListMessage requires [0] reads [0 "cmd" cmd required, 1 "profile_id" profile_id plain]);
+read_object!(SenderListMessage requires [0] reads [0 "cmd" cmd required, 1 "kind" kind plain, 2 "profile_id" profile_id plain]);
 
 impl SenderListMessage {
     #[must_use]
@@ -24204,6 +24217,8 @@ read_object!(SenderModelCallResult requires [1, 3] reads [0 "error" error plain,
 pub struct SenderPairDecideMessage {
     pub allow: bool,
     pub cmd: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_profile_id: Option<String>,
     pub pairing_id: String,
     pub request_id: String,
 }
@@ -24213,13 +24228,14 @@ impl Default for SenderPairDecideMessage {
         Self {
             allow: Default::default(),
             cmd: "sender_pair_decide".to_string(),
+            expected_profile_id: Default::default(),
             pairing_id: Default::default(),
             request_id: Default::default(),
         }
     }
 }
 
-read_object!(SenderPairDecideMessage requires [0, 1, 2, 3] reads [0 "allow" allow required, 1 "cmd" cmd required, 2 "pairing_id" pairing_id required, 3 "request_id" request_id required]);
+read_object!(SenderPairDecideMessage requires [0, 1, 3, 4] reads [0 "allow" allow required, 1 "cmd" cmd required, 2 "expected_profile_id" expected_profile_id plain, 3 "pairing_id" pairing_id required, 4 "request_id" request_id required]);
 
 impl SenderPairDecideMessage {
     #[must_use]
@@ -24262,6 +24278,8 @@ impl SenderPairDecideResultMessage {
 #[derive(Debug, Clone, Serialize)]
 pub struct SenderPairMessage {
     pub cmd: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ClientKind>,
     pub name: String,
 }
 
@@ -24269,12 +24287,13 @@ impl Default for SenderPairMessage {
     fn default() -> Self {
         Self {
             cmd: "sender_pair".to_string(),
+            kind: Default::default(),
             name: Default::default(),
         }
     }
 }
 
-read_object!(SenderPairMessage requires [0, 1] reads [0 "cmd" cmd required, 1 "name" name required]);
+read_object!(SenderPairMessage requires [0, 2] reads [0 "cmd" cmd required, 1 "kind" kind plain, 2 "name" name required]);
 
 impl SenderPairMessage {
     #[must_use]
@@ -24290,11 +24309,13 @@ impl Command for SenderPairMessage {
 pub struct SenderPairingRequest {
     pub code: String,
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ClientKind>,
     pub name: String,
     pub requested_at: String,
 }
 
-read_object!(SenderPairingRequest requires [0, 1, 2, 3] reads [0 "code" code required, 1 "id" id required, 2 "name" name required, 3 "requested_at" requested_at required]);
+read_object!(SenderPairingRequest requires [0, 1, 3, 4] reads [0 "code" code required, 1 "id" id required, 2 "kind" kind plain, 3 "name" name required, 4 "requested_at" requested_at required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SenderSession {
     pub agent: String,
@@ -24339,7 +24360,11 @@ impl Command for SenderSessionsMessage {
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct SenderUnpairMessage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub all: Option<bool>,
     pub cmd: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ClientKind>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -24350,7 +24375,9 @@ pub struct SenderUnpairMessage {
 impl Default for SenderUnpairMessage {
     fn default() -> Self {
         Self {
+            all: Default::default(),
             cmd: "sender_unpair".to_string(),
+            kind: Default::default(),
             profile_id: Default::default(),
             request_id: Default::default(),
             sender: Default::default(),
@@ -24358,7 +24385,7 @@ impl Default for SenderUnpairMessage {
     }
 }
 
-read_object!(SenderUnpairMessage requires [0, 3] reads [0 "cmd" cmd required, 1 "profile_id" profile_id plain, 2 "request_id" request_id plain, 3 "sender" sender required]);
+read_object!(SenderUnpairMessage requires [1, 5] reads [0 "all" all plain, 1 "cmd" cmd required, 2 "kind" kind plain, 3 "profile_id" profile_id plain, 4 "request_id" request_id plain, 5 "sender" sender required]);
 
 impl SenderUnpairMessage {
     #[must_use]
@@ -24427,6 +24454,8 @@ impl Command for SendersGetMessage {
 pub struct SendersUpdatedMessage {
     pub event: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub mcp_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub request: Option<SenderPairingRequest>,
     pub senders: Vec<PairedSender>,
 }
@@ -24435,13 +24464,14 @@ impl Default for SendersUpdatedMessage {
     fn default() -> Self {
         Self {
             event: "senders_updated".to_string(),
+            mcp_url: Default::default(),
             request: Default::default(),
             senders: Default::default(),
         }
     }
 }
 
-read_object!(SendersUpdatedMessage requires [0, 2] reads [0 "event" event required, 1 "request" request plain, 2 "senders" senders many]);
+read_object!(SendersUpdatedMessage requires [0, 3] reads [0 "event" event required, 1 "mcp_url" mcp_url plain, 2 "request" request plain, 3 "senders" senders many]);
 
 impl SendersUpdatedMessage {
     #[must_use]
@@ -25830,6 +25860,25 @@ pub struct SessionUsageModel {
 }
 
 read_object!(SessionUsageModel requires [0, 1, 2, 3, 5, 6, 7, 8, 9, 10] reads [0 "cache_read_tokens" cache_read_tokens required, 1 "cache_write_1h_tokens" cache_write_1h_tokens required, 2 "cache_write_5m_tokens" cache_write_5m_tokens required, 3 "cache_write_unclassified_tokens" cache_write_unclassified_tokens required, 4 "cost_usd" cost_usd plain, 5 "has_unpriced_usage" has_unpriced_usage required, 6 "input_tokens" input_tokens required, 7 "model" model required, 8 "output_tokens" output_tokens required, 9 "purpose" purpose required, 10 "total_tokens" total_tokens required, 11 "unpriced_reason" unpriced_reason plain]);
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct SessionWaitEntry {
+    pub changed: bool,
+    pub closed: bool,
+    pub id: SessionID,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    pub open_ask: bool,
+    pub state: String,
+}
+
+read_object!(SessionWaitEntry requires [0, 1, 2, 4, 5] reads [0 "changed" changed required, 1 "closed" closed required, 2 "id" id required, 3 "label" label plain, 4 "open_ask" open_ask required, 5 "state" state required]);
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct SessionWaitResult {
+    pub entries: Vec<SessionWaitEntry>,
+    pub timed_out: bool,
+}
+
+read_object!(SessionWaitResult requires [0, 1] reads [0 "entries" entries many, 1 "timed_out" timed_out required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct SessionsUpdatedMessage {
     pub event: String,

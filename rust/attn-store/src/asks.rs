@@ -467,6 +467,18 @@ impl Store {
         self.query_asks(query, vec![session.to_string()]).await
     }
 
+    pub async fn has_open_ask_from(&self, session: &SessionID) -> Result<bool> {
+        let session = session.to_string();
+        self.0
+            .read(move |files| {
+                let query = format!(
+                    "SELECT EXISTS(SELECT 1 FROM asks WHERE session_id = ? AND {OPEN_ASK})"
+                );
+                Ok(files.home().value(&query, [session])?)
+            })
+            .await
+    }
+
     async fn query_asks(&self, query: String, args: Vec<String>) -> Result<Vec<Ask>> {
         self.0
             .read(move |files| asks_of(files.home(), &query, &args))

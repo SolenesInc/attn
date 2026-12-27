@@ -200,6 +200,9 @@ pub struct Facts {
     /// The program waiting for the user to allow or deny it as a sender; the daemon asks about
     /// one at a time.
     pub sender_pairing: Arc<Option<SenderPairingRequest>>,
+    /// The home daemon's loopback MCP URL; `None` when external MCP is off or this client is
+    /// relayed to a remote home.
+    pub mcp_url: Arc<Option<String>>,
     /// Every crew member of every profile, in session or not.
     pub crew: Arc<Vec<CrewMember>>,
     /// The selected profile's bots, as the daemon last sent them.
@@ -988,10 +991,16 @@ impl Store {
     pub(crate) fn home_closed(&self, next: Option<Connection>) {
         self.change(|facts| {
             facts.home_closes += 1;
+            let cleared_mcp_url = facts.mcp_url.is_some();
+            facts.mcp_url = Arc::default();
             if let Some(connection) = next {
                 facts.connection = connection;
             }
-            Slices::CONNECTION
+            if cleared_mcp_url {
+                Slices::CONNECTION | Slices::SENDERS
+            } else {
+                Slices::CONNECTION
+            }
         });
     }
 
@@ -1161,6 +1170,7 @@ impl Store {
             });
             facts.git_running = Arc::default();
             facts.home_paths = Arc::default();
+            facts.mcp_url = Arc::default();
             Slices::ALL
         });
     }
@@ -1470,6 +1480,7 @@ impl Store {
         self.change(|facts| {
             facts.senders = Arc::new(Some(message.senders));
             facts.sender_pairing = Arc::new(message.request);
+            facts.mcp_url = Arc::new(message.mcp_url);
             Slices::SENDERS
         });
     }

@@ -9,7 +9,9 @@ use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::documents::notebook_sync::progress::Shown;
+use crate::prelude::*;
 use attnd_macros::methods;
+use attnd_state::machines::bridge_session::BridgeSession;
 use attnd_state::machines::outposts::{Dial, DialView, Known, Outposts};
 
 pub const REACHABLE: &str = "reachable";
@@ -22,6 +24,21 @@ pub const UNREACHABLE: &str = "unreachable";
 impl Dial {
     pub fn view(&self) -> DialView {
         self.view.lock().clone()
+    }
+}
+
+/// The bridge that is in use, and what a client is told about the outpost.
+pub fn reach(home: bool, dial: Option<&DialView>) -> (Option<Arc<BridgeSession>>, &'static str) {
+    let Some(view) = dial.filter(|_| home) else {
+        return (None, UNREACHABLE);
+    };
+    if matches!(view.state, State::Lost | State::Refused) {
+        return (None, UNREACHABLE);
+    }
+    match &view.session {
+        Some(session) if session.active() => (Some(session.clone()), REACHABLE),
+        None if view.state == State::Connecting => (None, REACH_CONNECTING),
+        _ => (None, UNREACHABLE),
     }
 }
 

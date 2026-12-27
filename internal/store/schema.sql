@@ -1,6 +1,8 @@
 CREATE INDEX approval_rules_by_session ON approval_rules(made_in) WHERE scope = 'session';
 CREATE UNIQUE INDEX approval_rules_once ON approval_rules(profile_id, scope, CASE scope WHEN 'session' THEN made_in ELSE '' END, tool, pattern);
 CREATE INDEX attachments_by_owner ON attachments(profile_id, owner_kind, owner_id);
+CREATE UNIQUE INDEX clients_live_name ON clients(profile_id, name) WHERE revoked_at = '';
+CREATE INDEX clients_profile_live ON clients(profile_id) WHERE revoked_at = '';
 CREATE UNIQUE INDEX desktops_one_home ON desktops(profile_id) WHERE kind = 'home';
 CREATE INDEX drafts_by_profile ON drafts (profile_id);
 CREATE INDEX idx_analytics_outbox_at ON analytics_outbox(at);
@@ -89,6 +91,7 @@ CREATE TABLE bot_versions ( bot_id TEXT NOT NULL, what TEXT NOT NULL, version IN
 CREATE TABLE bots ( id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, name TEXT NOT NULL, instructions_version INTEGER NOT NULL DEFAULT 0, folder TEXT NOT NULL, session_id TEXT NOT NULL, last_line TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL , description_version INTEGER NOT NULL DEFAULT 0, last_line_mentions TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE bus_consumers ( name TEXT PRIMARY KEY, cursor INTEGER NOT NULL DEFAULT 0, filter TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT '' );
 CREATE TABLE bus_events ( seq INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '', payload TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL );
+CREATE TABLE clients ( id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, kind TEXT NOT NULL CHECK (kind IN ('sender', 'mcp')), token_hash TEXT UNIQUE, created_at TEXT NOT NULL, last_used_at TEXT NOT NULL DEFAULT '', revoked_at TEXT NOT NULL DEFAULT '' );
 CREATE TABLE code_nav_setups ( host TEXT NOT NULL, repository TEXT NOT NULL, language TEXT NOT NULL, session_id TEXT NOT NULL, PRIMARY KEY (host, repository, language) );
 CREATE TABLE command_usage ( profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, command_id TEXT NOT NULL, score REAL NOT NULL, last_used_at TEXT NOT NULL, PRIMARY KEY(profile_id, command_id) );
 CREATE TABLE "crew_members" ( member_key TEXT PRIMARY KEY, profile_id TEXT NOT NULL , name TEXT NOT NULL DEFAULT '', latest_session TEXT NOT NULL DEFAULT '', retired_at TEXT NOT NULL DEFAULT '');
@@ -122,7 +125,6 @@ CREATE TABLE notebook_folders ( id TEXT PRIMARY KEY, folder_key TEXT NOT NULL, r
 CREATE TABLE notice_runs ( id INTEGER PRIMARY KEY, profile_id TEXT NOT NULL, ended_at TEXT NOT NULL, session_id TEXT NOT NULL, tokens_in INTEGER, tokens_out INTEGER, usd REAL, report_id TEXT NOT NULL DEFAULT '' );
 CREATE TABLE notifications ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', source_kind TEXT NOT NULL DEFAULT '', source_id TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, read_at TEXT NOT NULL DEFAULT '' , severity TEXT NOT NULL DEFAULT 'info', trigger TEXT NOT NULL DEFAULT '', impact TEXT NOT NULL DEFAULT '', cause TEXT NOT NULL DEFAULT '', diagnostic TEXT NOT NULL DEFAULT '', actions_json TEXT NOT NULL DEFAULT '', profile_id TEXT NOT NULL DEFAULT '');
 CREATE TABLE "outpost_outbox" ( id INTEGER PRIMARY KEY AUTOINCREMENT, host TEXT NOT NULL, tbl TEXT NOT NULL, key TEXT NOT NULL, UNIQUE (host, tbl, key) );
-CREATE TABLE "paired_senders" ( id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, token_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, last_used_at TEXT NOT NULL DEFAULT '', UNIQUE (profile_id, name) );
 CREATE TABLE peer_messages ( id TEXT PRIMARY KEY, sender TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL , turn TEXT NOT NULL DEFAULT '', as_user INTEGER NOT NULL DEFAULT 0, delivered_as TEXT NOT NULL DEFAULT '', turn_lapse TEXT NOT NULL DEFAULT '');
 CREATE TABLE phone_pairings ( device_id TEXT NOT NULL, profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, device_sign_pub BLOB NOT NULL, device_noise_pub BLOB NOT NULL, name TEXT NOT NULL, created_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, push_key_id BLOB, push_key BLOB, push_default TEXT NOT NULL DEFAULT 'all', push_paused INTEGER NOT NULL DEFAULT 0, push_paused_until TEXT NOT NULL DEFAULT '', api INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (device_id, profile_id) );
 CREATE TABLE phone_push_bells ( profile_id TEXT NOT NULL, device_id TEXT NOT NULL, session_id TEXT NOT NULL, level TEXT NOT NULL, until TEXT NOT NULL DEFAULT '', PRIMARY KEY (profile_id, device_id, session_id) );

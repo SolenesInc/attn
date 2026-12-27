@@ -27,6 +27,7 @@ pub(crate) use crate::chat_switch::DaemonMethods as _;
 pub(crate) use crate::chat_talk::DaemonMethods as _;
 pub(crate) use crate::chat_watch::DaemonMethods as _;
 pub(crate) use crate::courier::DaemonMethods as _;
+pub(crate) use crate::external_mcp::DaemonMethods as _;
 pub(crate) use crate::inbox::DaemonMethods as _;
 pub(crate) use crate::inbox_delivery::{DaemonMethods as _, DoorbellMethods as _};
 pub(crate) use crate::inbox_from::DaemonMethods as _;

@@ -30,7 +30,7 @@ use attnd_base::agents::inbox_delivery::{Recipient, Result as InboxDeliveryResul
 use attnd_base::daemon::route::Nothing;
 use attnd_macros::interface;
 use attnd_state::agents::agent_credential::AgentKey;
-use attnd_state::agents::agent_tools::OfferedTools;
+use attnd_state::agents::agent_tools::{Audience, OfferedTools};
 use attnd_state::daemon::Daemon;
 
 #[interface(agents)]
@@ -56,7 +56,7 @@ pub trait AgentsInterface {
     async fn ensure_plugin_skills(&self);
     async fn available_delegation_harnesses(&self) -> Vec<String>;
     async fn ensure_enabled_workflow_skills(&self);
-    fn offered_tools(&self) -> Arc<OfferedTools>;
+    fn offered_tools(&self, to: Audience) -> Arc<OfferedTools>;
     fn log_agent_command(&self, call: &AgentCall, what: &str, refusal: Option<&Refusal>);
     fn log_agent_refusal(&self, call: &AgentCall, what: &str, refusal: &Refusal);
     async fn run_agent_command(
@@ -119,6 +119,7 @@ pub trait AgentsInterface {
     ) -> Result<Option<Vec<u8>>, PartError>;
     async fn chat_profile_for(&self, profile: &str, session: &str) -> Result<(), NoChat>;
     async fn chat_of(&self, id: &str) -> Result<Arc<dyn ChatAdapter>, NoChat>;
+    async fn call_is_live(&self, call: &AgentCall) -> bool;
     async fn send_to_inbox(&self, item: Item) -> Result<Receipt, HandlerError>;
     async fn deliver_saved_inbox(
         &self,

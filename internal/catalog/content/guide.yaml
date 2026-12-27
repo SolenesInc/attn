@@ -11,6 +11,7 @@ commands:
     effect: read
     anyone: true
     runs_without_daemon: true
+    external: true
     doc: |
       Prints the user guide's index: each page's topic, title and outline. `topic` prints one page instead, with its diagrams drawn as text. Use it to answer the user's questions about attn. `attn --help` lists commands.
     args:

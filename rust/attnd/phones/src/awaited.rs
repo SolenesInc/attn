@@ -1,16 +1,11 @@
 use attn_foundation::command::HandlerError;
 use attn_rt::golang::quote;
 use attn_store::PairedSender;
-use sha2::{Digest, Sha256};
 
 use crate::prelude::*;
+use attnd_base::phones::awaited::token_hash;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
-
-pub(super) fn sender_token_hash(token: &str) -> String {
-    let digest = Sha256::digest(token.as_bytes());
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
-}
 
 #[methods]
 impl Daemon {
@@ -44,7 +39,7 @@ impl Daemon {
         if token.is_empty() {
             return Err("sending as the user needs a paired sender's token; pair this program once with attn send pair --name <name>, which the user allows in the attn app".into());
         }
-        let hash = sender_token_hash(token);
+        let hash = token_hash(token);
         let sender = self.store.use_paired_sender(&hash, self.clock.wall());
         sender.await?.ok_or_else(|| {
             "the sender token matches no paired sender; it was unpaired or never allowed. Pair again with attn send pair --name <name>".into()

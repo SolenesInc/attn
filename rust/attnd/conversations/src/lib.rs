@@ -13,6 +13,7 @@ mod session_reopen;
 mod session_reopen_machine;
 mod session_reopen_resolver;
 mod session_transcript;
+mod session_wait;
 mod supervisor_close_notification;
 
 use crate::prelude::*;
@@ -30,6 +31,7 @@ pub fn register(f: &mut Features) {
     runtime::register(f);
     session_reopen_machine::register(f);
     session_transcript::register(f);
+    session_wait::register(f);
 }
 
 /// What this feature offers to the others.

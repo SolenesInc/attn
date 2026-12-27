@@ -11,7 +11,7 @@ use attn_harness::harness::{AgentTools, launch_carries_map, launch_says};
 use attn_modules::catalog::{Effect, SearchDoc, SearchIndex, receipt_of};
 use attn_network::answers::{HttpBody, answer, runs_after};
 use attn_network::json::Raw;
-use attn_network::mcpserver::{Annotations, Answer, Schema, Server, Tool};
+use attn_network::mcpserver::{Annotations, Answer, Schema, Served, Server, Tool};
 use attn_rt::golang::duration_string;
 use attn_rt::{BoxFuture, CancelCtx, golang};
 use attn_script::RESULT_TEXT;
@@ -25,12 +25,12 @@ use tokio::sync::oneshot;
 
 use crate::agent_credential::{CalledFrom, ToolCaller};
 use crate::prelude::*;
-use attnd_base::agents::agent_script::{cut_end, script_answer};
+use attnd_base::agents::agent_script::{ScriptTool, cut_end, script_answer};
 use attnd_base::agents::agent_tools::{
     AgentCall, SHOWS_OF_LAUNCH, check_arguments, schema, text, tool_catalog, tool_json,
 };
 use attnd_macros::methods;
-use attnd_state::agents::agent_tools::{AgentTool, OfferedTools, ToolDefinition};
+use attnd_state::agents::agent_tools::{AgentTool, Audience, OfferedTools, ToolDefinition};
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
@@ -51,30 +51,41 @@ pub fn register(f: &mut Features) {
 }
 
 #[derive(Default, Deserialize)]
-struct ScriptToolDefinition {
-    title: String,
-    description: String,
-    script: String,
+pub struct ScriptToolDefinition {
+    pub title: String,
+    pub description: String,
+    pub script: String,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
-struct ToolCatalog {
-    name: String,
+pub struct ToolCatalog {
+    pub name: String,
     description: String,
     /// By the settings that are on, of those in `instruction_settings`.
     instructions: HashMap<String, String>,
     instruction_settings: Vec<String>,
     #[serde(rename = "do")]
     act: ScriptToolDefinition,
+    pub read: ScriptToolDefinition,
     record: ScriptToolDefinition,
     tools: Vec<ToolDefinition>,
 }
 
-static DEFINITIONS: LazyLock<ToolCatalog> = LazyLock::new(|| {
+pub static DEFINITIONS: LazyLock<ToolCatalog> = LazyLock::new(|| {
     let generated = include_str!("../../../../internal/daemon/agent_tools_generated.json");
     serde_json::from_str(generated).expect("the generated definitions of the tools are valid")
 });
+
+#[methods]
+impl Audience {
+    fn is_served(self, def: &ToolDefinition) -> bool {
+        match self {
+            Audience::Agents => !def.clients_only,
+            Audience::Clients => def.external,
+        }
+    }
+}
 
 static LAUNCH_TOOLS: LazyLock<Vec<AgentTool>> = LazyLock::new(|| {
     let tools = DEFINITIONS.tools.iter();
@@ -140,14 +151,10 @@ impl ToolDefinition {
             args: self.search_args(),
         }
     }
-
-    fn full_rules(&self) -> String {
-        format!("{}\n\n{}", self.rules(), self.description)
-    }
 }
 
 impl ScriptToolDefinition {
-    fn offered(&self, name: &str) -> Tool {
+    pub fn offered(&self, name: &str) -> Tool {
         let input = json!({
             "type": "object",
             "properties": {"script": {"type": "string", "description": self.script}},
@@ -168,7 +175,7 @@ impl ScriptToolDefinition {
     }
 }
 
-fn claude_code_meta() -> std::collections::BTreeMap<String, Value> {
+pub fn claude_code_meta() -> std::collections::BTreeMap<String, Value> {
     [
         ("anthropic/alwaysLoad".into(), json!(true)),
         ("anthropic/maxResultSizeChars".into(), json!(RESULT_TEXT)),
@@ -178,11 +185,11 @@ fn claude_code_meta() -> std::collections::BTreeMap<String, Value> {
 
 #[methods]
 impl OfferedTools {
-    fn new(on: impl Fn(&str) -> bool) -> OfferedTools {
+    fn new(to: Audience, on: impl Fn(&str) -> bool) -> OfferedTools {
         let mut tools = HashMap::new();
         let mut names = Vec::new();
         let mut docs = Vec::new();
-        let offered = DEFINITIONS.tools.iter();
+        let offered = DEFINITIONS.tools.iter().filter(|def| to.is_served(def));
         let offered = offered.filter(|def| def.only_with.is_empty());
         for def in offered.filter(|def| def.setting.is_empty() || on(&def.setting)) {
             let def = def.with(&on);
@@ -230,7 +237,7 @@ pub fn refusal_text(refusal: &Refusal) -> String {
     text
 }
 
-fn refused(refusal: &Refusal) -> Answer {
+pub fn refused(refusal: &Refusal) -> Answer {
     Answer {
         content: text(refusal_text(refusal)),
         is_error: true,
@@ -238,7 +245,7 @@ fn refused(refusal: &Refusal) -> Answer {
 }
 
 /// The token of a request that carries one.
-fn bearer(headers: &HeaderMap) -> Option<String> {
+pub fn bearer(headers: &HeaderMap) -> Option<String> {
     let sent = headers.get(AUTHORIZATION)?;
     let sent = String::from_utf8_lossy(sent.as_bytes());
     let (scheme, token) = sent.trim().split_once(' ')?;
@@ -259,12 +266,26 @@ fn unauthorized(why: &str) -> Response<HttpBody> {
 impl Daemon {
     /// The call goes on to its end when the agent hangs up, with its context cancelled, so what a command changed is still logged and followed up.
     async fn serve_agent_tools(self: Arc<Self>, request: Request<Incoming>) -> Response<HttpBody> {
+        let d = self.clone();
+        self.serve_to_end("agent tools", |ctx| async move {
+            d.answer_agent_tools(ctx, request).await
+        })
+        .await
+    }
+
+    pub async fn serve_to_end<F>(
+        &self,
+        name: &str,
+        answering: impl FnOnce(CancelCtx) -> F,
+    ) -> Response<HttpBody>
+    where
+        F: Future<Output = Response<HttpBody>> + Send + 'static,
+    {
         let (ctx, _connected) = self.life.ctx().with_cancel();
         let (served, waiting) = oneshot::channel();
-        let d = self.clone();
-        let running = self.life.go("agent tools", async move {
-            let answered = d.answer_agent_tools(ctx, request).await;
-            let _ = served.send(answered);
+        let answering = answering(ctx);
+        let running = self.life.go(name, async move {
+            let _ = served.send(answering.await);
         });
         match waiting.await {
             Ok(response) => response,
@@ -329,6 +350,11 @@ impl Daemon {
                 duration_string(took)
             ));
         }
+        self.answered_call(served, after)
+    }
+
+    /// The answer of a tool server, with what follows once it is on the wire.
+    pub fn answered_call(&self, served: Served, after: Vec<BoxFuture<()>>) -> Response<HttpBody> {
         let response = served
             .response
             .map(|body| answer(StatusCode::OK, body).into_body());
@@ -345,14 +371,14 @@ impl Daemon {
         runs_after(&self.life, response, Box::pin(follow))
     }
 
-    pub fn offered_tools(&self) -> Arc<OfferedTools> {
+    pub fn offered_tools(&self, to: Audience) -> Arc<OfferedTools> {
         static SETTINGS: LazyLock<Vec<String>> = LazyLock::new(|| tool_catalog().tool_settings());
         let on = self.settings_on(&SETTINGS);
-        let key = on.join(",");
+        let key = (to, on.join(","));
         if let Some(held) = self.agents.tools.offered.lock().get(&key) {
             return held.clone();
         }
-        let built = Arc::new(OfferedTools::new(|key| on.iter().any(|on| on == key)));
+        let built = Arc::new(OfferedTools::new(to, |key| on.iter().any(|on| on == key)));
         let mut offered = self.agents.tools.offered.lock();
         offered.entry(key).or_insert(built).clone()
     }
@@ -422,7 +448,8 @@ impl Daemon {
     }
 
     fn not_served(&self, tool: &str, added: &[String]) -> String {
-        let Some(command) = self.offered_tools().tools.get(tool).cloned() else {
+        let offered = self.offered_tools(Audience::Agents);
+        let Some(command) = offered.tools.get(tool).cloned() else {
             let served = [RECORD_TOOL, DO_TOOL, "ask", "tell"].into_iter();
             let served: Vec<_> = served.chain(added.iter().map(|name| &name[..])).collect();
             return format!(
@@ -517,11 +544,12 @@ impl Daemon {
             who,
             launch,
             after: Mutex::default(),
+            client_token: None,
         };
         (call, refusal)
     }
 
-    fn refused_call(&self, call: &AgentCall, name: &str, refusal: &Refusal) -> Answer {
+    pub fn refused_call(&self, call: &AgentCall, name: &str, refusal: &Refusal) -> Answer {
         self.log_agent_refusal(call, name, refusal);
         refused(refusal)
     }
@@ -544,7 +572,13 @@ impl Daemon {
             Ok(arguments) => arguments["script"].as_str().unwrap_or_default().into(),
             Err(refusal) => return self.refused_call(call, name, &refusal),
         };
-        self.run_agent_script(ctx, call, name, most, script).await
+        let tool = ScriptTool {
+            name: name.into(),
+            most,
+            external: false,
+            offered: self.offered_tools(Audience::Agents),
+        };
+        self.run_agent_script(ctx, call, tool, script).await
     }
 
     async fn call_command(
@@ -555,8 +589,8 @@ impl Daemon {
         arguments: Raw,
     ) -> Answer {
         let launched = call.launch.iter().find(|tool| tool.def.name == name);
-        let everyones = || self.offered_tools().tools.get(name).cloned();
-        let Some(tool) = launched.cloned().or_else(everyones) else {
+        let offered = self.offered_tools(Audience::Agents);
+        let Some(tool) = launched.or_else(|| offered.tools.get(name)).cloned() else {
             let refusal = Refusal {
                 code: command::CODE_NO_SUCH_COMMAND.into(),
                 message: format!("{name} is turned off"),
@@ -628,25 +662,7 @@ impl Daemon {
         self.catalog.run(ctx, caller, name, args).await
     }
 
-    /// The rules of a command, or a line for each command of a family.
     fn command_rules(&self, name: &str) -> Option<String> {
-        let name = name.replace([' ', '-'], "_");
-        let name = name.strip_prefix("attn_").unwrap_or(&name);
-        let family = format!("{name}_");
-        let offered = self.offered_tools();
-        let (mut parts, mut lines) = (Vec::new(), Vec::new());
-        for offered_name in &offered.names {
-            let def = &offered.tools[offered_name].def;
-            if def.name == name {
-                parts.push(def.full_rules());
-            }
-            if def.name.starts_with(&family) {
-                lines.push(format!("{}: {}", def.signature, def.title));
-            }
-        }
-        if !lines.is_empty() {
-            parts.push(lines.join("\n"));
-        }
-        (!parts.is_empty()).then(|| parts.join("\n\n"))
+        self.offered_tools(Audience::Agents).rules(name)
     }
 }

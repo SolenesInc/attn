@@ -19,7 +19,6 @@ mod prelude;
 mod reverse_bridge;
 mod ws_outposts;
 
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,11 +28,10 @@ use attn_links::bridge::STALL_AFTER;
 use attn_machine::machinehealth;
 use attn_machine::machinevitals::{Processes, Sampler};
 use attn_protocol::{
-    Command, MachineAgents, MachineReading, MachineVitals, MachineVitalsMessage,
-    MachinesReadMessage, MachinesReadResultMessage, MachinesResult,
+    Command, MachineReading, MachineVitals, MachineVitalsMessage, MachinesReadMessage,
+    MachinesReadResultMessage, MachinesResult,
 };
 use attn_rt::golang::duration_string;
-use attn_rt::golang::text::to_lower;
 use attn_rt::receive::{Beside, From, PartError, Recovery, Rules, everyone};
 use attn_rt::{CancelCtx, Clock, CtxError, pausepoint};
 use serde::Serialize;
@@ -46,10 +44,6 @@ use attnd_macros::methods;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::{Daemon, STOPPING};
 use attnd_state::machines::Machines;
-
-const RECOVERABLE: &str = "recoverable";
-
-const WORKING: &str = "working";
 
 const ANSWER_WITHIN: Duration = STALL_AFTER;
 
@@ -103,10 +97,12 @@ impl Daemon {
     async fn run_machine_ls(
         self: Arc<Self>,
         ctx: CancelCtx,
-        _: Caller,
+        caller: Caller,
         _: MachineLsArgs,
     ) -> Result<Then, HandlerError> {
-        let machines = self.read_machines(&ctx).await?;
+        let machines = self
+            .read_machines(&ctx, |profile| caller.sees(profile))
+            .await?;
         Then::answer(&MachinesResult { machines })
     }
 
@@ -115,7 +111,7 @@ impl Daemon {
             request_id: m.request_id,
             ..MachinesReadResultMessage::new()
         };
-        match self.read_machines(self.life.ctx()).await {
+        match self.read_machines(self.life.ctx(), |_| true).await {
             Ok(machines) => (answer.success, answer.machines) = (true, machines),
             Err(err) => answer.error = Some(err.to_string()),
         }
@@ -125,11 +121,12 @@ impl Daemon {
     async fn read_machines(
         self: &Arc<Self>,
         ctx: &CancelCtx,
+        sees: impl Fn(&str) -> bool,
     ) -> Result<Vec<MachineReading>, HandlerError> {
         if !self.on(&MACHINES_ENABLED) {
             return Err(MACHINES_ENABLED.refusal().into());
         }
-        let mut readings = self.machine_readings().await?;
+        let mut readings = self.machine_readings(sees).await?;
         let answering = self.answering_within(ctx, ANSWER_TIMER, ANSWER_WITHIN);
         self.answer_vitals(&answering.ctx, &mut readings, false)
             .await;
@@ -215,39 +212,6 @@ impl Daemon {
             Some(ended) => ended.into(),
             None => err,
         })
-    }
-
-    pub async fn machine_readings(&self) -> Result<Vec<MachineReading>, PartError> {
-        let own = self.store.self_machine().await?;
-        let mut rows = self.store.list_outposts().await?;
-        rows.sort_by_key(|row| to_lower(&row.name));
-        let mut agents: HashMap<String, MachineAgents> = HashMap::new();
-        for session in self.store.sessions("").await {
-            if session.state == RECOVERABLE {
-                continue;
-            }
-            let on = self.machine_for(session.host.as_deref().unwrap_or_default());
-            let count = agents.entry(on.id().into()).or_default();
-            count.live += 1;
-            count.working += i64::from(session.state == WORKING);
-        }
-        let home = self.enrollment_status().is_home();
-        let here = std::iter::once((own, HERE));
-        let reached = rows.into_iter().map(|row| {
-            let dial = self.machines.outposts.dial(&row.id).map(|dial| dial.view());
-            let (_, reach) = outposts::reach(home, dial.as_ref());
-            (row, reach)
-        });
-        let read = here.chain(reached).map(|(row, reach)| MachineReading {
-            reach: reach.into(),
-            agents: agents.get(&row.id).cloned().unwrap_or_default(),
-            clones: self.last_scan(&row.id),
-            id: row.id,
-            name: row.name,
-            groups: row.groups,
-            ..MachineReading::default()
-        });
-        Ok(read.collect())
     }
 }
 

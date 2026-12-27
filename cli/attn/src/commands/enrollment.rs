@@ -285,6 +285,24 @@ fn load(root: &str) -> Result<Status, (String, LoadError)> {
     }
 }
 
+pub(super) fn require_home(root: &str, command: &str) -> Result<(), Stop> {
+    match load(root) {
+        Ok(status) if status.is_home() => Ok(()),
+        Ok(status) => {
+            eprintln!(
+                "{command}: this machine is an outpost enrolled to {}; external MCP is served by the home machine",
+                status.home_label()
+            );
+            Err(Stop(1))
+        }
+        Err((_, LoadError::NoRecord)) => Ok(()),
+        Err((_, error)) => {
+            eprintln!("{command}: {}", error.text());
+            Err(Stop(1))
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct StatusError<'a> {
     daemon_id: &'a str,
@@ -643,4 +661,43 @@ fn leave(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     }
     print_stdout(&format!("{}\n", result.message));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(label: &str) -> String {
+        let dir = std::env::temp_dir().join(format!(
+            "attn-enrollment-test-{label}-{}-{}",
+            std::process::id(),
+            Time::now_utc().unix_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn require_home_allows_home_and_missing_record_and_refuses_outpost() {
+        let root = temp_dir("require-home");
+        assert!(require_home(&root, "client url").is_ok());
+
+        let daemon_id = "d-0123456789abcdef0123456789abcdef";
+        let home_id = "h-fedcba9876543210fedcba9876543210";
+        fs::write(join(&root, DAEMON_ID_FILE), daemon_id).unwrap();
+        write_record(&join(&root, RECORD_FILE), home_id, daemon_id, "").unwrap();
+        assert!(require_home(&root, "client url").is_ok());
+
+        let outpost = Record {
+            role: ROLE_OUTPOST.to_string(),
+            home_id: home_id.to_string(),
+            home_name: "desktop".to_string(),
+            ..Record::default()
+        };
+        let encoded = json::encode(&outpost).unwrap();
+        fs::write(join(&root, RECORD_FILE), encoded).unwrap();
+        assert!(matches!(require_home(&root, "client url"), Err(Stop(1))));
+
+        let _ = fs::remove_dir_all(&root);
+    }
 }

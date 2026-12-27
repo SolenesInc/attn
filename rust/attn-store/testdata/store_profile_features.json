@@ -7491,14 +7491,15 @@
      "answer": null
     },
     {
-     "op": "ForProfile.AddPairedSender",
+     "op": "ForProfile.AddClient",
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       {
-       "ProfileID": "profile-work",
-       "created_at": "2025-01-01T00:00:00.000000000Z",
-       "id": "one",
-       "name": "One"
+       "CreatedAt": "2025-01-01T00:00:00.000000000Z",
+       "ID": "one",
+       "Kind": "sender",
+       "Name": "One",
+       "ProfileID": "profile-work"
       },
       "h-1",
       {
@@ -7509,14 +7510,15 @@
      "answer": null
     },
     {
-     "op": "ForProfile.AddPairedSender",
+     "op": "ForProfile.AddClient",
      "args": [
       "profile-work",
       {
-       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
-       "created_at": "2025-01-01T00:00:00.000000000Z",
-       "id": "two",
-       "name": "Two"
+       "CreatedAt": "2025-01-01T00:00:00.000000000Z",
+       "ID": "two",
+       "Kind": "sender",
+       "Name": "Two",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
       },
       "h-2",
       {
@@ -7527,14 +7529,15 @@
      "answer": null
     },
     {
-     "op": "ForProfile.AddPairedSender",
+     "op": "ForProfile.AddClient",
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       {
-       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
-       "created_at": "2025-01-01T00:00:00.000000000Z",
-       "id": "two",
-       "name": "Three"
+       "CreatedAt": "2025-01-01T00:00:00.000000000Z",
+       "ID": "two",
+       "Kind": "sender",
+       "Name": "Three",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
       },
       "h-3",
       {
@@ -7543,7 +7546,7 @@
       }
      ],
      "answer": {
-      "error": "UNIQUE constraint failed: paired_senders.id"
+      "error": "UNIQUE constraint failed: clients.id"
      }
     },
     {
@@ -7865,46 +7868,61 @@
      ]
     },
     {
-     "op": "ForProfile.PairedSenders",
+     "op": "ForProfile.Clients",
      "args": [
-      "profile-00000000-0000-0000-0000-000000000000"
+      "profile-00000000-0000-0000-0000-000000000000",
+      "sender"
      ],
      "answer": [
       {
        "created_at": "2025-01-01T00:00:00.000000000Z",
        "id": "one",
-       "name": "One"
+       "kind": "sender",
+       "last_used_at": "",
+       "name": "One",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "revoked_at": ""
       }
      ]
     },
     {
-     "op": "ForProfile.PairedSenders",
+     "op": "ForProfile.Clients",
      "args": [
-      "profile-work"
+      "profile-work",
+      "sender"
      ],
      "answer": [
       {
        "created_at": "2025-01-01T00:00:00.000000000Z",
        "id": "two",
-       "name": "Two"
+       "kind": "sender",
+       "last_used_at": "",
+       "name": "Two",
+       "profile_id": "profile-work",
+       "revoked_at": ""
       }
      ]
     },
     {
-     "op": "ForProfile.PairedSenders",
+     "op": "ForProfile.Clients",
      "args": [
-      " profile-work "
+      " profile-work ",
+      "sender"
      ],
      "answer": [
       {
        "created_at": "2025-01-01T00:00:00.000000000Z",
        "id": "two",
-       "name": "Two"
+       "kind": "sender",
+       "last_used_at": "",
+       "name": "Two",
+       "profile_id": "profile-work",
+       "revoked_at": ""
       }
      ]
     },
     {
-     "op": "ForProfile.PairedSenderNameTaken",
+     "op": "ForProfile.ClientNameTaken",
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "one"
@@ -7912,7 +7930,7 @@
      "answer": true
     },
     {
-     "op": "ForProfile.PairedSenderNameTaken",
+     "op": "ForProfile.ClientNameTaken",
      "args": [
       "profile-work",
       "one"
@@ -7920,7 +7938,7 @@
      "answer": false
     },
     {
-     "op": "ForProfile.PairedSenderNameTaken",
+     "op": "ForProfile.ClientNameTaken",
      "args": [
       " profile-work ",
       "one"
@@ -7928,7 +7946,7 @@
      "answer": false
     },
     {
-     "op": "ForProfile.PairedSenderNameTaken",
+     "op": "ForProfile.ClientNameTaken",
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "TWO"
@@ -7936,7 +7954,7 @@
      "answer": false
     },
     {
-     "op": "ForProfile.PairedSenderNameTaken",
+     "op": "ForProfile.ClientNameTaken",
      "args": [
       "profile-work",
       "TWO"
@@ -7944,7 +7962,7 @@
      "answer": true
     },
     {
-     "op": "ForProfile.PairedSenderNameTaken",
+     "op": "ForProfile.ClientNameTaken",
      "args": [
       " profile-work ",
       "TWO"
@@ -8027,10 +8045,11 @@
      "answer": true
     },
     {
-     "op": "ForProfile.RemovePairedSender",
+     "op": "ForProfile.RevokeClient",
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "two",
+      "sender",
       {
        "name": "phones.changed",
        "subject": ""
@@ -8039,10 +8058,11 @@
      "answer": false
     },
     {
-     "op": "ForProfile.RemovePairedSender",
+     "op": "ForProfile.RevokeClient",
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "Two",
+      "sender",
       {
        "name": "phones.changed",
        "subject": ""
@@ -8051,10 +8071,11 @@
      "answer": false
     },
     {
-     "op": "ForProfile.RemovePairedSender",
+     "op": "ForProfile.RevokeClient",
      "args": [
       "profile-work",
       "Two",
+      "sender",
       {
        "name": "phones.changed",
        "subject": ""
@@ -8063,10 +8084,11 @@
      "answer": true
     },
     {
-     "op": "ForProfile.RemovePairedSender",
+     "op": "ForProfile.RevokeClient",
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "one",
+      "sender",
       {
        "name": "phones.changed",
        "subject": ""
@@ -8263,28 +8285,31 @@
      ]
     },
     {
-     "op": "ForProfile.PairedSenders",
+     "op": "ForProfile.Clients",
      "args": [
-      "profile-00000000-0000-0000-0000-000000000000"
+      "profile-00000000-0000-0000-0000-000000000000",
+      "sender"
      ],
      "answer": []
     },
     {
-     "op": "ForProfile.PairedSenders",
+     "op": "ForProfile.Clients",
      "args": [
-      "profile-work"
+      "profile-work",
+      "sender"
      ],
      "answer": []
     },
     {
-     "op": "ForProfile.PairedSenders",
+     "op": "ForProfile.Clients",
      "args": [
-      " profile-work "
+      " profile-work ",
+      "sender"
      ],
      "answer": []
     },
     {
-     "op": "ForProfile.PairedSenderNameTaken",
+     "op": "ForProfile.ClientNameTaken",
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "one"
@@ -8292,7 +8317,7 @@
      "answer": false
     },
     {
-     "op": "ForProfile.PairedSenderNameTaken",
+     "op": "ForProfile.ClientNameTaken",
      "args": [
       "profile-work",
       "one"
@@ -8300,7 +8325,7 @@
      "answer": false
     },
     {
-     "op": "ForProfile.PairedSenderNameTaken",
+     "op": "ForProfile.ClientNameTaken",
      "args": [
       " profile-work ",
       "one"
@@ -8308,7 +8333,7 @@
      "answer": false
     },
     {
-     "op": "ForProfile.PairedSenderNameTaken",
+     "op": "ForProfile.ClientNameTaken",
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "TWO"
@@ -8316,7 +8341,7 @@
      "answer": false
     },
     {
-     "op": "ForProfile.PairedSenderNameTaken",
+     "op": "ForProfile.ClientNameTaken",
      "args": [
       "profile-work",
       "TWO"
@@ -8324,7 +8349,7 @@
      "answer": false
     },
     {
-     "op": "ForProfile.PairedSenderNameTaken",
+     "op": "ForProfile.ClientNameTaken",
      "args": [
       " profile-work ",
       "TWO"
@@ -8334,9 +8359,30 @@
     {
      "op": "Rows",
      "args": [
-      "home.paired_senders"
+      "home.clients"
      ],
-     "answer": []
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "id": "one",
+       "kind": "sender",
+       "last_used_at": "",
+       "name": "One",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "revoked_at": "nowTZ",
+       "token_hash": null
+      },
+      {
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "id": "two",
+       "kind": "sender",
+       "last_used_at": "",
+       "name": "Two",
+       "profile_id": "profile-work",
+       "revoked_at": "nowTZ",
+       "token_hash": null
+      }
+     ]
     },
     {
      "op": "Rows",
@@ -8476,6 +8522,28 @@
       "seq": 8,
       "source": "",
       "subject": ""
+     }
+    ],
+    "home.clients": [
+     {
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "id": "one",
+      "kind": "sender",
+      "last_used_at": "",
+      "name": "One",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "revoked_at": "nowTZ",
+      "token_hash": null
+     },
+     {
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "id": "two",
+      "kind": "sender",
+      "last_used_at": "",
+      "name": "Two",
+      "profile_id": "profile-work",
+      "revoked_at": "nowTZ",
+      "token_hash": null
      }
     ],
     "home.phone_pairings": [
@@ -15544,23 +15612,25 @@
      }
     },
     {
-     "op": "ForProfile.PairedSenders",
+     "op": "ForProfile.Clients",
      "args": [
-      "  "
+      "  ",
+      ""
      ],
      "answer": {
       "error": "profile_id is required"
      }
     },
     {
-     "op": "ForProfile.AddPairedSender",
+     "op": "ForProfile.AddClient",
      "args": [
       "  ",
       {
-       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
-       "created_at": "2025-01-01T00:00:00Z",
-       "id": "i",
-       "name": "n"
+       "CreatedAt": "2025-01-01T00:00:00Z",
+       "ID": "i",
+       "Kind": "sender",
+       "Name": "n",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
       },
       "h"
      ],
@@ -15569,7 +15639,7 @@
      }
     },
     {
-     "op": "ForProfile.PairedSenderNameTaken",
+     "op": "ForProfile.ClientNameTaken",
      "args": [
       "  ",
       "n"
@@ -15579,10 +15649,31 @@
      }
     },
     {
-     "op": "ForProfile.RemovePairedSender",
+     "op": "ForProfile.RevokeClient",
      "args": [
       "  ",
-      "n"
+      "n",
+      ""
+     ],
+     "answer": {
+      "error": "profile_id is required"
+     }
+    },
+    {
+     "op": "ForProfile.RevokeAllClients",
+     "args": [
+      "  ",
+      ""
+     ],
+     "answer": {
+      "error": "profile_id is required"
+     }
+    },
+    {
+     "op": "ForProfile.DeleteClient",
+     "args": [
+      "  ",
+      "i"
      ],
      "answer": {
       "error": "profile_id is required"

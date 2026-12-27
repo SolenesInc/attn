@@ -4,13 +4,12 @@ use std::sync::Arc;
 
 use attn_garden::garden;
 use attn_garden::garden::{Bed, COLLECTION_BEDS, COLLECTION_SEEDS, NAMESPACE, PlotTree, Seed};
-use attn_protocol::go_values::REFUSAL_NOT_FOUND;
 use attn_rt::docstore::{Collection, DocError, Document};
 use attn_rt::golang::text::to_lower;
 use attn_rt::{docstore, pausepoint};
 
 use crate::prelude::*;
-use attnd_base::garden::error::{Result, refuse};
+use attnd_base::garden::error::{Result, no_such_seed};
 use attnd_base::pausepoints;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -217,10 +216,7 @@ impl Daemon {
         garden::validate_id(id)?;
         let of = self.garden_collection(COLLECTION_SEEDS).await?;
         let Some(doc) = self.documents.get(&of, id).await? else {
-            return refuse(
-                REFUSAL_NOT_FOUND,
-                format!("no seed {id} is planted here; `{{attn seed ls}}` lists the garden"),
-            );
+            return Err(no_such_seed(id));
         };
         Ok((Seed::decode(doc.body.as_bytes())?, (&doc).into()))
     }

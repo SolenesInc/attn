@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
-use attn_foundation::command::{Caller, Refusal, Then};
+use attn_foundation::command::{CODE_NOT_ALLOWED, Caller, Refusal, Then, refuse};
 use attn_modules::catalog::Effect;
 use attn_network::json::Raw;
 use attn_network::mcpserver::Content;
+use attn_rt::golang::quote;
 use attn_rt::{CancelCtx, golang};
 use attn_script as script;
 use parking_lot::Mutex;
@@ -13,22 +14,19 @@ use tokio::sync::oneshot;
 
 use crate::prelude::*;
 use attnd_base::agents::agent_script::{
-    CODE_ACTS, CODE_CALL_LIMIT, CODE_CHANGE_LIMIT, CODE_COMMAND_LIMIT, EFFECT_KNOWN_ONLY_AT_HOME,
-    LEDGER_RECEIPT_CHARS, NO_COMMAND_RAN, RUN_THE_REST, ReadOnce, SCRIPT_COMMAND_LIMIT,
-    SCRIPT_LEDGER_CHARS, SCRIPT_PICTURE_LIMIT, SoFar, call_limit, ledger_call, ledger_value,
-    may_have_taken_effect, refusal, refused, script_answer,
+    CODE_ACTS, CODE_CALL_LIMIT, CODE_CHANGE_LIMIT, CODE_CLIENT_GONE, CODE_COMMAND_LIMIT,
+    EFFECT_KNOWN_ONLY_AT_HOME, LEDGER_RECEIPT_CHARS, NO_COMMAND_RAN, RUN_THE_REST, ReadOnce,
+    SCRIPT_COMMAND_LIMIT, SCRIPT_LEDGER_CHARS, SCRIPT_PICTURE_LIMIT, ScriptTool, SoFar, call_limit,
+    effect_rank, ledger_call, ledger_value, may_have_taken_effect, refusal, refused, script_answer,
 };
 use attnd_base::agents::agent_tools::{AgentCall, tool_json};
-use attnd_state::agents::agent_tools::{AgentTool, OfferedTools};
+use attnd_state::agents::agent_tools::AgentTool;
 use attnd_state::daemon::Daemon;
 
 pub struct ScriptRun {
     pub d: Arc<Daemon>,
     pub call: Arc<AgentCall>,
-    pub name: String,
-    /// The most that a command of this script may do.
-    pub most: Effect,
-    pub offered: Arc<OfferedTools>,
+    pub tool: ScriptTool,
     /// Ends when the script is killed.
     pub whole: CancelCtx,
     /// Ends when no further command runs.
@@ -38,11 +36,11 @@ pub struct ScriptRun {
 
 impl ScriptRun {
     pub fn home_runs_only_reads(&self, tool: &AgentTool) -> bool {
-        EFFECT_KNOWN_ONLY_AT_HOME.contains(&&tool.def.command[..]) && self.most != Effect::ACT
+        EFFECT_KNOWN_ONLY_AT_HOME.contains(&&tool.def.command[..]) && self.tool.most != Effect::ACT
     }
 
     pub async fn command(self: &Arc<Self>, name: &str, args: &str) -> script::Answer {
-        let Some(tool) = self.offered.tools.get(name) else {
+        let Some(tool) = self.tool.offered.tools.get(name) else {
             return script::Answer::default();
         };
         let mut tool = tool.clone();
@@ -59,8 +57,11 @@ impl ScriptRun {
         }
         let ran = match self.check(&tool, &args) {
             Err(refusal) => Err(refusal),
+            Ok(()) if self.tool.external && name == "skill" => {
+                self.tool.offered.external_skill(&args)
+            }
             Ok(()) => self
-                .run_in_time(caller, &tool, &args)
+                .run_while_live(caller, &tool, &args)
                 .await
                 .inspect_err(|refusal| {
                     if tool.changes() && may_have_taken_effect(refusal) {
@@ -135,17 +136,40 @@ impl ScriptRun {
     }
 
     pub fn check(&self, tool: &AgentTool, args: &Raw) -> Result<(), Refusal> {
-        if tool.effect == Effect::ACT && self.most != Effect::ACT {
-            return Err(refusal(
-                CODE_ACTS,
-                format!(
-                    "{} runs commands that read or record, and {} acts",
-                    self.name, tool.def.name
-                ),
-                "Call it in a script for attn_do.",
-            ));
+        let (runner, name) = (&self.tool.name, &tool.def.name);
+        let for_clients = self.tool.external || self.call.caller.client.is_some();
+        if for_clients && !tool.def.external {
+            let message = format!("{} is not available to external clients", quote(name));
+            return Err(refuse(CODE_NOT_ALLOWED, message));
+        }
+        if effect_rank(&tool.effect) > effect_rank(&self.tool.most) {
+            let message = match self.tool.most == Effect::READ {
+                true => format!("{runner} runs commands that only read, and {name} changes state"),
+                false => format!("{runner} runs commands that read or record, and {name} acts"),
+            };
+            let fix = "Call it in a script for attn_do.";
+            return Err(refusal(CODE_ACTS, message, fix));
         }
         tool.check(args)
+    }
+
+    /// Runs a command of a client only while its token stands, and keeps the answer from one whose token fell meanwhile.
+    async fn run_while_live(
+        &self,
+        caller: Caller,
+        tool: &AgentTool,
+        args: &Raw,
+    ) -> Result<Then, Refusal> {
+        const GONE: &str = "the user revoked this client or turned external MCP off";
+        if !self.d.call_is_live(&self.call).await {
+            return Err(refuse(CODE_NOT_ALLOWED, GONE));
+        }
+        let ran = self.run_in_time(caller, tool, args).await;
+        if !self.d.call_is_live(&self.call).await {
+            let message = format!("{GONE} while {} ran", tool.def.name);
+            return Err(refuse(CODE_CLIENT_GONE, message));
+        }
+        ran
     }
 
     /// Runs a command that outlives the call when the call is killed: it may already have changed something.
@@ -210,7 +234,7 @@ impl ScriptRun {
     /// The picture that a result names, for an agent whose harness shows it one.
     async fn picture(&self, tool: &AgentTool, result: &RawValue) -> Option<Content> {
         let session = &self.call.caller.session;
-        if !self.d.session_shows_tool_images(session).await {
+        if session.is_empty() || !self.d.session_shows_tool_images(session).await {
             return None;
         }
         {

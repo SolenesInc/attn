@@ -16,6 +16,10 @@ use crate::pausepoints::MACHINE_ANSWERED;
 
 pub const HERE: &str = "here";
 
+pub const RECOVERABLE: &str = "recoverable";
+
+pub const WORKING: &str = "working";
+
 /// Why a machine that is not within reach does not answer.
 pub fn unanswered_reason(reach: &str) -> Option<&'static str> {
     match reach {

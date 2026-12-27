@@ -29,6 +29,10 @@ pub fn reworded(say: impl Fn(&str) -> String) -> impl Fn(Error) -> Error {
     move |err| match err {
         Error::Refused(err) => Error::Refused(refused(&say, err)),
         Error::RevisionMoved(err) => Error::RevisionMoved(refused(&say, err)),
+        Error::Elsewhere { seed, refused: err } => Error::Elsewhere {
+            seed,
+            refused: refused(&say, err),
+        },
         Error::BodyMoved(err) => Error::BodyMoved(say(&err)),
         Error::Command { refusal, text } => Error::Command {
             refusal,

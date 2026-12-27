@@ -64,6 +64,7 @@ pub trait GardenInterface {
     ) -> Result<()>;
     async fn seed_check_ids(&self, profile: &str, seed: &str) -> Result<String>;
     async fn session_or_owner(&self, session: &str) -> Option<Actor>;
+    async fn caller_actor(&self, caller: &Caller) -> Option<Actor>;
     async fn show_for(
         self: &Arc<Self>,
         ctx: &CancelCtx,
@@ -255,4 +256,5 @@ pub trait GardenInterface {
     async fn session_of_actor(&self, actor: &Actor) -> Option<SessionID>;
     async fn party_of_session(&self, id: &str) -> Party;
     async fn party_name(&self, party: &Party) -> String;
+    async fn actor_name(&self, actor: Option<&Actor>) -> String;
 }

@@ -6,6 +6,7 @@ pub mod attn_stack;
 pub mod chat_agents;
 pub mod chat_watch;
 pub mod courier;
+pub mod external_mcp;
 pub mod inbox_delivery;
 pub mod inbox_from;
 pub mod returned_input;

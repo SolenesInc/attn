@@ -270,7 +270,7 @@ impl Daemon {
             let base = caller.map(|caller| caller.directory);
             request.cwd_base = base.filter(|base| !base.is_empty());
         }
-        let by = self.session_or_owner(&c.session).await;
+        let by = self.caller_actor(&c).await;
         let operation = self.start_delegation(&ctx, request, by).await?;
         if a.follow {
             return Then::answer(&operation);

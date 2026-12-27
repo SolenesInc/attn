@@ -2,6 +2,7 @@ pub mod agent_credential;
 pub mod agent_tools;
 pub mod chat_agents;
 pub mod chat_watch;
+pub mod external_mcp;
 pub mod go_time;
 pub mod inbox_delivery;
 pub mod inbox_gate;
@@ -18,6 +19,7 @@ pub struct Agents {
     pub daemon: Weak<Daemon>,
     pub key: agent_credential::LoadedKey,
     pub tools: agent_tools::AgentToolServers,
+    pub external: external_mcp::ExternalServer,
     pub inbox: inbox_delivery::Inbox,
     pub returned: returned_input::ReturnedInputs,
     pub tender_resumes: tender_resume::TenderResumes,

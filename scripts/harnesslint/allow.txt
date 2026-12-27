@@ -7,6 +7,7 @@ native/crates/attn-app/examples/ screenshot fixtures that stand in for sessions 
 cli/attn/src/commands/top_level_generated.rs generated from the catalog; the `attn codex` command it names is leak 2's, in cli/attn/src/commands/codex.rs
 cli/attn/src/commands/codex.rs leak 2: shared Codex's update and restart command, `attn codex`
 native/crates/attn-app/src/harness/codex/ leak 2: shared Codex's update and restart UI
+cli/attn/src/commands/mcp.rs the setup lines that `attn mcp connect` prints for programs outside attn, not an attn harness
 cli/attn/src/commands/model.rs an example reply in the command's help text
 pty-host/src/handover.rs reads the agent a handoff from a host older than stage 5 names, because such a handoff carries no title_signals; goes once every supported upgrade starts from a release that includes stage 5d
 rust/attn-adapters/ each harness's own code

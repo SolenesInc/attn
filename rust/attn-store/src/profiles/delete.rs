@@ -35,6 +35,7 @@ const PROFILE_OWNED_TABLES: [&str; 26] = [
     "automation_continuity_bindings",
     "automation_runs",
     "bots",
+    "clients",
     "command_usage",
     "drafts",
     "file_activity",
@@ -42,7 +43,6 @@ const PROFILE_OWNED_TABLES: [&str; 26] = [
     "module_command_runs",
     "notice_runs",
     "notifications",
-    "paired_senders",
     "phone_pairings",
     "phone_push_bells",
     "profile_settings",
@@ -136,6 +136,7 @@ fn owned(tx: &Connection, id: &str) -> Result<Owned> {
         "SELECT member_key FROM crew_members WHERE profile_id = ?",
         [id],
     )?;
+    let clients = ids(tx, "SELECT id FROM clients WHERE profile_id = ?", [id])?;
     let seeds = profile_seed_ids(tx, id)?;
     let runs = ids(
         tx,
@@ -145,6 +146,7 @@ fn owned(tx: &Connection, id: &str) -> Result<Owned> {
     let mut addresses = vec![format!("profile:{id}")];
     addresses.extend(sessions.iter().map(|id| format!("session:{id}")));
     addresses.extend(members.iter().map(|key| format!("member:{key}")));
+    addresses.extend(clients.iter().map(|id| format!("client:{id}")));
     addresses.extend(seeds.iter().map(|id| format!("seed:{id}")));
     Ok(Owned {
         addresses: golang::json(&addresses)?,

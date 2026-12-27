@@ -41,6 +41,16 @@ var (
 		Since:   "2026-11-02",
 		Search:  "mobile iphone pair",
 	})
+	ExternalMCPEnabled = feature("external_mcp_enabled", "Serve attn's external MCP endpoint on loopback for paired MCP clients: true or false. Experimental; off by default.", Info{
+		Name:    "External MCP",
+		Summary: "Let paired MCP clients drive one profile over loopback /v1/mcp.",
+		Note:    "Turning it off refuses external MCP requests immediately.",
+		Group:   Connections,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-21",
+		Search:  "mcp client external token pair",
+	})
 	AnalyticsEnabled = feature("analytics.enabled", "Record usage analytics on this home and its outposts: true or false. Off by default.", Info{
 		Name:    "Usage analytics",
 		Summary: "Keep a redacted record of how attn is used, here and on outposts.",

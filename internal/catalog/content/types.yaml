@@ -286,3 +286,27 @@ types:
       minItems: 1
     doc: "The data's name, then a key at each level, as a JSON list of text such as [\"todo\",\"milk\"]."
     placeholder: "<path>"
+  ask_answers:
+    json:
+      type: array
+      items:
+        type: object
+        properties:
+          key: {type: string, minLength: 1}
+          picked: {type: array, items: {type: string}}
+          other: {type: string}
+          text: {type: string}
+          condition: {type: string}
+          artifact: {$ref: "#/$defs/ask_answer_artifact"}
+        required: [key]
+        additionalProperties: false
+      $defs:
+        ask_answer_artifact:
+          type: object
+          properties:
+            artifact_id: {type: string, minLength: 1}
+            version: {type: integer, minimum: 1}
+          required: [artifact_id, version]
+          additionalProperties: false
+    doc: "Answers to the ask's questions, each with its key."
+    placeholder: "<json>"

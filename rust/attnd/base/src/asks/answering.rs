@@ -1,0 +1,31 @@
+use std::fmt;
+
+use attn_foundation::command::HandlerError;
+
+use crate::asks::ASK_GONE;
+
+/// Why an answer was not taken.
+#[derive(Debug)]
+pub enum AnswerError {
+    /// The ask is answered or withdrawn, or no ask of the profile.
+    Gone,
+    /// The answer does not fit the ask's questions.
+    Invalid(String),
+    Failed(HandlerError),
+}
+
+impl fmt::Display for AnswerError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AnswerError::Gone => f.write_str(ASK_GONE),
+            AnswerError::Invalid(why) => f.write_str(why),
+            AnswerError::Failed(err) => err.fmt(f),
+        }
+    }
+}
+
+impl<E: Into<HandlerError>> std::convert::From<E> for AnswerError {
+    fn from(err: E) -> AnswerError {
+        AnswerError::Failed(err.into())
+    }
+}

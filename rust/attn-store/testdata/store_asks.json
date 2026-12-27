@@ -717,6 +717,20 @@
      "answer": []
     },
     {
+     "op": "HasOpenAskFrom",
+     "args": [
+      "here"
+     ],
+     "answer": true
+    },
+    {
+     "op": "HasOpenAskFrom",
+     "args": [
+      "nobody"
+     ],
+     "answer": false
+    },
+    {
      "op": "GetAsk",
      "args": [
       "a-2"
@@ -5795,6 +5809,42 @@
      }
     },
     {
+     "op": "PutPeerMessage",
+     "args": [
+      {
+       "Body": "from outside",
+       "CreatedAt": "2025-01-01T00:00:06Z",
+       "ID": "p-6",
+       "Sender": "client:c-1"
+      },
+      "session:here"
+     ],
+     "answer": null
+    },
+    {
+     "op": "PeerMessageRecord",
+     "args": [
+      "p-6"
+     ],
+     "answer": {
+      "delivered_as": "",
+      "held": false,
+      "message": {
+       "as_user": false,
+       "body": "from outside",
+       "created_at": "2025-01-01T00:00:06.000000000Z",
+       "id": "p-6",
+       "sender": "client:c-1",
+       "turn": ""
+      },
+      "notified_at": "",
+      "read_at": "",
+      "read_by": "",
+      "to": "session:here",
+      "turn_lapse": ""
+     }
+    },
+    {
      "op": "PeerMessageGuardCounts",
      "args": [
       "session:there",
@@ -5806,7 +5856,7 @@
      "answer": {
       "duplicate_from_sender": true,
       "from_sender_in_window": 2,
-      "unread_for_recipient": 3
+      "unread_for_recipient": 4
      }
     },
     {
@@ -5821,7 +5871,7 @@
      "answer": {
       "duplicate_from_sender": false,
       "from_sender_in_window": 1,
-      "unread_for_recipient": 3
+      "unread_for_recipient": 4
      }
     },
     {
@@ -5836,7 +5886,7 @@
      "answer": {
       "duplicate_from_sender": false,
       "from_sender_in_window": 0,
-      "unread_for_recipient": 3
+      "unread_for_recipient": 4
      }
     },
     {
@@ -6006,6 +6056,34 @@
         "sender": "session:there",
         "turn": ""
        }
+      },
+      {
+       "item": {
+        "after_seq": 0,
+        "attempted_at": "",
+        "attempts": 0,
+        "bell_name": "",
+        "created_at": "2025-01-01T00:00:06.000000000Z",
+        "hint": "",
+        "id": "p-6",
+        "key": "",
+        "kind": "peer_message",
+        "notice": null,
+        "notified_at": "",
+        "read_at": "",
+        "read_by": "",
+        "source": "p-6",
+        "text": "",
+        "to": "session:here"
+       },
+       "peer": {
+        "as_user": false,
+        "body": "from outside",
+        "created_at": "2025-01-01T00:00:06.000000000Z",
+        "id": "p-6",
+        "sender": "client:c-1",
+        "turn": ""
+       }
       }
      ]
     },
@@ -6019,9 +6097,9 @@
      ],
      "answer": {
       "last": null,
-      "live": 3,
+      "live": 4,
       "typed": 2,
-      "unread": 3
+      "unread": 4
      }
     },
     {
@@ -6091,6 +6169,34 @@
          "sender": "session:there",
          "turn": ""
         }
+       },
+       {
+        "item": {
+         "after_seq": 0,
+         "attempted_at": "",
+         "attempts": 0,
+         "bell_name": "",
+         "created_at": "2025-01-01T00:00:06.000000000Z",
+         "hint": "",
+         "id": "p-6",
+         "key": "",
+         "kind": "peer_message",
+         "notice": null,
+         "notified_at": "2025-01-01T00:00:06.000000000Z",
+         "read_at": "2025-01-01T00:00:06.000000000Z",
+         "read_by": "here",
+         "source": "p-6",
+         "text": "",
+         "to": "session:here"
+        },
+        "peer": {
+         "as_user": false,
+         "body": "from outside",
+         "created_at": "2025-01-01T00:00:06.000000000Z",
+         "id": "p-6",
+         "sender": "client:c-1",
+         "turn": ""
+        }
        }
       ],
       "read": [
@@ -6147,6 +6253,34 @@
          "created_at": "2025-01-01T00:00:03.000000000Z",
          "id": "p-3",
          "sender": "session:there",
+         "turn": ""
+        }
+       },
+       {
+        "item": {
+         "after_seq": 0,
+         "attempted_at": "",
+         "attempts": 0,
+         "bell_name": "",
+         "created_at": "2025-01-01T00:00:06.000000000Z",
+         "hint": "",
+         "id": "p-6",
+         "key": "",
+         "kind": "peer_message",
+         "notice": null,
+         "notified_at": "2025-01-01T00:00:06.000000000Z",
+         "read_at": "2025-01-01T00:00:06.000000000Z",
+         "read_by": "here",
+         "source": "p-6",
+         "text": "",
+         "to": "session:here"
+        },
+        "peer": {
+         "as_user": false,
+         "body": "from outside",
+         "created_at": "2025-01-01T00:00:06.000000000Z",
+         "id": "p-6",
+         "sender": "client:c-1",
          "turn": ""
         }
        }
@@ -6614,6 +6748,25 @@
       "read_by": "here",
       "source_id": "p-3",
       "text": ""
+     },
+     {
+      "address": "session:here",
+      "after_seq": 0,
+      "attempted_at": "",
+      "attempts": 0,
+      "bell_name": "",
+      "coalesce_key": "",
+      "created_at": "2025-01-01T00:00:06.000000000Z",
+      "held": 0,
+      "hint": "",
+      "id": "p-6",
+      "kind": "peer_message",
+      "notice": "",
+      "notified_at": "2025-01-01T00:00:06.000000000Z",
+      "read_at": "2025-01-01T00:00:06.000000000Z",
+      "read_by": "here",
+      "source_id": "p-6",
+      "text": ""
      }
     ],
     "home.peer_messages": [
@@ -6624,6 +6777,16 @@
       "delivered_as": "",
       "id": "p-3",
       "sender": "session:there",
+      "turn": "",
+      "turn_lapse": ""
+     },
+     {
+      "as_user": 0,
+      "body": "from outside",
+      "created_at": "2025-01-01T00:00:06.000000000Z",
+      "delivered_as": "",
+      "id": "p-6",
+      "sender": "client:c-1",
       "turn": "",
       "turn_lapse": ""
      },

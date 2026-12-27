@@ -97,6 +97,7 @@ impl Features {
         let snapshot = Snapshot {
             also_without_profile,
             of_machine: false,
+            of_relayed: false,
             fields: Box::new(move |d, profile| Box::pin(fields(d, profile))),
         };
         once(&mut self.snapshots, event, snapshot);
@@ -113,6 +114,20 @@ impl Features {
         self.add_snapshot(event, false, fields);
         if let Some(snapshot) = self.snapshots.get_mut(event) {
             snapshot.of_machine = true;
+        }
+    }
+
+    /// As `snapshot`, and a client that an outpost relays gets the fields that are read for its profile behind `RELAYED`.
+    pub fn snapshot_also_relayed<F>(
+        &mut self,
+        event: &'static str,
+        fields: impl Fn(Arc<Daemon>, String) -> F + Send + Sync + 'static,
+    ) where
+        F: Future<Output = Result<Map<String, Value>, String>> + Send + 'static,
+    {
+        self.add_snapshot(event, false, fields);
+        if let Some(snapshot) = self.snapshots.get_mut(event) {
+            snapshot.of_relayed = true;
         }
     }
 

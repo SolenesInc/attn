@@ -11,7 +11,7 @@ use attn_protocol::session_id::short;
 use attn_protocol::{
     SessionInstructionsResult, SessionLedgerEntry, SessionListResult, SessionReopen,
     SessionReopenResult, SessionShowResult, SessionSnoozeResult, SessionTranscriptResult,
-    SessionTreeProfile, SessionUsage,
+    SessionTreeProfile, SessionUsage, SessionWaitResult,
 };
 use serde_json::Value as Json;
 use std::borrow::Cow;
@@ -97,6 +97,7 @@ impl Family for Session {
         let out = match cmd.name {
             "list" => list(parsed, &command::decode(run, self, cmd, &result)?),
             "show" => show(&command::decode(run, self, cmd, &result)?),
+            "wait" => waited(&command::decode(run, self, cmd, &result)?),
             "reopen" => reopened(&command::decode(run, self, cmd, &result)?),
             "snooze" | "unsnooze" => {
                 return snoozed(cmd, &command::decode(run, self, cmd, &result)?);
@@ -634,6 +635,23 @@ fn verdict(out: &mut String, session: &str, reopen: &SessionReopen) {
         out,
         "           attn session reopen {session} --action {first}"
     );
+}
+
+fn waited(result: &SessionWaitResult) -> String {
+    let mut out = String::new();
+    for entry in &result.entries {
+        let label = entry.label.as_deref().unwrap_or_default();
+        let ask = if entry.open_ask {
+            ", with an open ask"
+        } else {
+            ""
+        };
+        let _ = writeln!(out, "{}  {label}  {}{ask}", short(&entry.id), entry.state);
+    }
+    if result.timed_out {
+        out.push_str("nothing changed before the timeout\n");
+    }
+    out
 }
 
 fn reopened(result: &SessionReopenResult) -> String {

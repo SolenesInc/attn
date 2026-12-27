@@ -24,7 +24,7 @@ use crate::home_gateway::{ATTN_DOC_API, Sent, WAIT_API};
 use crate::home_gateway_asks::{IMAGE_CHUNK_BYTES, gateway_time};
 use crate::prelude::*;
 use attnd_base::documents::doc_backing::seed_backing_hash;
-use attnd_base::garden::error::{Error, Result, refuse};
+use attnd_base::garden::error::{Error, Result, no_such_seed, refuse};
 use attnd_base::garden::notes::NewNote;
 use attnd_base::garden::read::GardenRead;
 use attnd_base::garden::transitions::MoveAsked;
@@ -379,10 +379,7 @@ impl Daemon {
     pub async fn home_gateway_profile_seed(&self, conn: &PhoneConn, id: &str) -> Result<Seed> {
         let (seed, _) = self.read_seed(id).await?;
         if seed.profile_id != conn.phone.profile_id {
-            return refuse(
-                REFUSAL_NOT_FOUND,
-                format!("no seed {id} is planted here; `{{attn seed ls}}` lists the garden"),
-            );
+            return Err(no_such_seed(id));
         }
         Ok(seed)
     }

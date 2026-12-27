@@ -37,7 +37,6 @@ pub trait MachinesInterface {
         readings: &mut [MachineReading],
         at_once: bool,
     );
-    async fn machine_readings(&self) -> Result<Vec<MachineReading>, PartError>;
     fn relayed_from(&self, client: &WsClient) -> String;
     async fn relay_app_to_home(self: &Arc<Self>, request: Request<Incoming>) -> Response<HttpBody>;
     async fn outpost_of_session(&self, session: &str) -> Option<String>;

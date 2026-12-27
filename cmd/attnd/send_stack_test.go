@@ -43,7 +43,7 @@ func pairSender(t *testing.T, s *testworld.Stack, name string, profileID ...stri
 	}
 	app := s.TrustedApp(profileID...)
 	shown := testworld.Request(app, protocol.SendersGetMessage{Cmd: protocol.CmdSendersGet}, protocol.EventSendersUpdated, func(m protocol.SendersUpdatedMessage) bool { return m.Request != nil })
-	if *shown.Request != printed || len(printed.Code) != 4 || printed.Name != name {
+	if !reflect.DeepEqual(*shown.Request, printed) || len(printed.Code) != 4 || printed.Name != name {
 		t.Fatalf("the app shows %+v; the program printed %+v", shown.Request, printed)
 	}
 	decided := testworld.Request(app, protocol.SenderPairDecideMessage{Cmd: protocol.CmdSenderPairDecide, RequestID: "decide", PairingID: printed.ID, Allow: true}, protocol.EventSenderPairDecideResult, func(r protocol.SenderPairDecideResultMessage) bool { return r.RequestID == "decide" })

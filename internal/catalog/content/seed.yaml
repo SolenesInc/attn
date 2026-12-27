@@ -136,6 +136,7 @@ commands:
     runs: home
     grant: own
     effect: read
+    external: true
     upfront: true
     doc: |
       Finds seeds by words across your profile's garden, harvested and withered included: titles, bodies and log entries. Words match as stemmed prefixes; identifier parts match too. Seeds carrying some words also appear. Ranks by title coverage, word coverage, relevance and recency, with a boost for open seeds. Prints status, last active and an original matching line. Search before you plant, so a duplicate is found instead of created.
@@ -152,6 +153,7 @@ commands:
     runs: home
     grant: own
     effect: record
+    external: true
     upfront: true
     doc: |
       Plants a seed and prints its id, slug and title. `body` takes markdown; if the seed gains children, that body is the plot's plan. `part_of` plants it under a plot. `bed` assigns a root seed to an existing curated bed when `garden_v2_enabled` is on (otherwise a root seed auto-routes by repository if a bed matches). `checks` defines what the seed must prove; attn numbers each check unless C#= names the id, and prints each id. Lists up to 3 similar open seeds in your profile, leaving out that plot. Planting always proceeds. If one is the same work, wither the new seed.
@@ -173,6 +175,7 @@ commands:
     runs: home
     grant: full
     effect: record
+    external: true
     upfront: true
     doc: |
       Plants a whole plot in one move from a JSON payload, read from the `plot` file, or from stdin when the file is - or omitted: {"title": …, "body": …, "bed": "<bed>", "checks": [{"id": "C5", "text": …, "shared": true}], "part_of": "<plot>", "discovered_from": "<seed>", "children": [{"title": …, "body": …, "checks": […], "after": ["<sibling step slug>"]}]}.
@@ -190,6 +193,7 @@ commands:
     runs: home
     grant: full
     effect: act
+    external: true
     doc: |
       Relates two seeds. "a blocks b" keeps b out of ready until a closes. "a part-of b" puts a under b; b is then a plot. "a discovered-from b" records where work came from without ordering it. A structural cycle is refused, naming both seeds and the edge to remove.
     args:
@@ -206,6 +210,7 @@ commands:
     runs: home
     grant: full
     effect: act
+    external: true
     doc: |
       Removes the edge "a relation b". Every link has an unlink.
     args:
@@ -232,6 +237,7 @@ commands:
     runs: home
     grant: own
     effect: read
+    external: true
     upfront: true
     doc: |
       Lists the garden, newest first, with children nested under their plot, without bodies or checks; `seed_show` reads one seed whole. `plot` lists every child of one plot, oldest first, harvested and withered included. `stale` narrows to open seeds whose log has not moved for `window` (default {stale_window}): a query for your judgment, never a reaper. `waiting` narrows to seeds with an open wait, each with its note, deadline and conditions, the pull requests it watches and their readiness, and why a resume is blocked when one is. `bed` narrows to seeds whose effective bed matches that curated bed (or `unassigned`) when `garden_v2_enabled` is on.
@@ -256,6 +262,7 @@ commands:
     runs: home
     grant: own
     effect: read
+    external: true
     upfront: true
     doc: |
       Reads one seed, news first: its state, who tends it and a bookmark; the newest entries on its log, and where the freshest handoff is when it is older than those; every edge that touches it, with seeds discovered from it folded to a count and the open ones; the outline of the plot it is part of; a plot's open children as a board, each with what it waits for, its checks and its newest entry, closed children folded into one line; checks, seed files and linked documents; the body last.
@@ -280,6 +287,7 @@ commands:
     runs: home
     grant: own
     effect: read
+    external: true
     upfront: true
     doc: |
       Lists the whole log, newest first; `seed_show` renders the newest few and says how many more are here. The last line is a bookmark. `since` lists every entry saved after a bookmark, on this seed and every seed below it, labeled by seed. `kind` keeps one kind of entry, such as handoff or answer.
@@ -335,6 +343,7 @@ commands:
     runs: home
     grant: own
     effect: record
+    external: true
     upfront: true
     doc: |
       Appends to the seed's log: what happened and what you learned, for whoever tends it next. `handoff` addresses it to your successor on this seed: `seed_tend` prints the freshest one on the claim, so it is read before any work, and `seed_show` points at it once newer entries bury it. `ring` tells current and covering plot tenders and watchers to look; ordinary notes stay quiet.
@@ -353,6 +362,7 @@ commands:
     runs: home
     grant: own
     effect: act
+    external: true
     doc: |
       Pauses the seed deliberately: it is parked and lets go of its tender. An optional `reason` lands on the log in the same move. Tending it again picks it back up. Parking it again keeps the state and adds only the reason. The tender's park refuses while the seed has an ask the user has not answered, and names the ask: read it with `ask_show`, then either end your turn and park after you act on the answer, or withdraw an ask that no longer matters with `ask_close`. Moves print who they rang.
     args:
@@ -367,6 +377,7 @@ commands:
     runs: home
     grant: full
     effect: act
+    external: true
     doc: |
       Puts the seed back in the pool: planted, unclaimed, ready for whoever is free. Reopens a closed seed, takes a parked one off hold, and hands back one being grown. Replanting an already planted seed changes nothing and rings nobody. The tender's replant refuses while the seed has an ask the user has not answered, as park does. Moves print who they rang.
     args:
@@ -381,6 +392,7 @@ commands:
     runs: home
     grant: full
     effect: act
+    external: true
     doc: |
       Closes the seed as abandoned: nobody is picking this up. Repeating it keeps the earlier reason and adds a different reason to the log. A harvested seed must be replanted first. A plot refuses while any direct child is open. Closing a plot's last child leaves a ringing note on the plot and names the plot in the output. Withering withdraws the seed's open asks from the user, names them in the output, and tells each asking session that is still open. Moves print who they rang.
     args:
@@ -408,6 +420,7 @@ commands:
     runs: home
     grant: own
     effect: act
+    external: true
     upfront: true
     doc: |
       Closes the seed as done, with a required `reason` unless `when_merged` is set. Repeating a harvest succeeds with the earlier reason; a different reason goes on its log. A withered seed must be replanted first. A plot refuses while any direct child is open. A seed with an ask the user has not answered refuses and names the ask: read it with `ask_show`, then either end your turn and harvest after you act on the answer, or withdraw an ask that no longer matters with `ask_close`. Closing a plot's last child leaves a ringing note on the plot and names the plot in the output. Moves print who they rang.
@@ -663,6 +676,7 @@ commands:
     runs: home
     grant: full
     effect: act
+    external: true
     upfront: true
     doc: |
       Replaces one exact passage (`old` and `new`) in the seed body without disturbing untouched blocks, or saves a whole exported body (`body`) with its first stamp line. With `old`, verifies `stamp` when passed (from `seed_export` or a prior edit/patch receipt); with `body`, verifies the stamp line at the top of `body`. Previews without saving when `dry_run` is set, refuses deleting rich blocks unless `allow_delete` is set, and refuses empty bodies. Each edit saves a numbered version and a log entry; `note` adds what changed to that entry.
@@ -806,6 +820,7 @@ commands:
     runs: home
     grant: own
     effect: read
+    external: true
     doc: |
       Lists every curated bed in this profile, alphabetically by name, with its slug, optional note, bound auto-routing repositories, and count of open seeds. Requires `garden_v2_enabled`.
     result: SeedBedListResult
@@ -861,6 +876,7 @@ commands:
     runs: home
     grant: own
     effect: act
+    external: true
     doc: |
       Assigns a root seed or plot to an existing curated bed in this profile, or clears its bed with `clear`. Child seeds inherit their root plot's bed and cannot be assigned separately. Refuses unknown beds and lists the profile's beds. Requires `garden_v2_enabled`.
     args:
@@ -881,6 +897,7 @@ commands:
     runs: home
     grant: own
     effect: record
+    external: true
     upfront: true
     doc: |
       Sets or clears a seed's current one-line status pulse (single line, at most 160 characters) shown in the Garden without writing a log note. Update it when starting a phase, hitting a milestone, or blocking on something. Who may change it follows seed moves: the tender, sessions above it in the delegation chain, the profile's chief, or anyone while unclaimed. Refused on closed seeds. Requires `garden_v2_enabled`.

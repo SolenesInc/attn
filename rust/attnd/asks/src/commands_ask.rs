@@ -2,12 +2,16 @@ use std::sync::Arc;
 
 use attn_asks::ask;
 use attn_foundation::command::{
-    AskAmendArgs, AskArgs, AskCloseArgs, AskListArgs, AskShowArgs, Caller, HandlerError, Refusal,
-    TellArgs, Then, usage,
+    AskAmendArgs, AskAnswerArgs, AskArgs, AskCloseArgs, AskListArgs, AskShowArgs, CODE_NOT_ALLOWED,
+    Caller, HandlerError, Refusal, TellArgs, Then, refuse, usage,
 };
 use attn_foundation::protocol::RefusedError;
+use attn_foundation::who::Actor;
 use attn_protocol::go_values::{ASK_MAX_IMAGE_BYTES, REFUSAL_WRONG_STATE};
-use attn_protocol::{AskAmendMessage, AskImage, AskOpenMessage, AskPart, Response};
+use attn_protocol::{
+    AskAmendMessage, AskAnswer, AskAnswerCommandResult, AskAnswerMessage, AskImage, AskOpenMessage,
+    AskPart, Response,
+};
 use attn_rt::files::Fs;
 use attn_rt::golang::text::os_error;
 use attn_rt::{CancelCtx, files};
@@ -15,6 +19,8 @@ use base64::prelude::{BASE64_STANDARD, Engine};
 use serde::Serialize;
 
 use crate::prelude::*;
+use attnd_base::asks::ASK_GONE;
+use attnd_base::asks::answering::AnswerError;
 use attnd_base::asks::reading::some_text;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -44,13 +50,19 @@ pub fn register(f: &mut Features) {
     f.catalog(
         "ask list",
         |d: Arc<Daemon>, _, caller: Caller, _: AskListArgs| async move {
-            Then::answer(&d.ask_list(&caller.session).await?)
+            Then::answer(&match caller.client {
+                Some(_) => d.ask_list_in(&caller.profile).await?,
+                None => d.ask_list(&caller.session).await?,
+            })
         },
     );
     f.catalog(
         "ask show",
         |d: Arc<Daemon>, _, caller: Caller, args: AskShowArgs| async move {
-            Then::answer(&d.ask_show(&caller.session, &args.ask).await?)
+            Then::answer(&match caller.client {
+                Some(_) => d.ask_show_in(&caller.profile, &args.ask).await?,
+                None => d.ask_show(&caller.session, &args.ask).await?,
+            })
         },
     );
     f.catalog(
@@ -59,13 +71,19 @@ pub fn register(f: &mut Features) {
             d.run_ask_amend(&ctx, &caller, args).await
         },
     );
+    f.catalog("ask answer", Daemon::run_ask_answer);
     f.catalog(
         "ask close",
         |d: Arc<Daemon>, _, caller: Caller, args: AskCloseArgs| async move {
-            Then::answer(
-                &d.ask_close(&caller.session, &args.ask, &args.reason)
-                    .await?,
-            )
+            let (ask, reason) = (&args.ask[..], &args.reason[..]);
+            let closed = match &caller.client {
+                Some(client) => {
+                    let by = Actor::client(&client.id[..]);
+                    d.ask_close_in(&caller.profile, ask, reason, by).await?
+                }
+                None => d.ask_close(&caller.session, ask, reason).await?,
+            };
+            Then::answer(&closed)
         },
     );
 }
@@ -166,6 +184,43 @@ impl Daemon {
                 .ask_open_result
                 .ok_or(answer.error.unwrap_or_default())?,
         )
+    }
+
+    async fn run_ask_answer(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AskAnswerArgs,
+    ) -> Result<Then, HandlerError> {
+        let Some(client) = &caller.client else {
+            let refusal =
+                "only external clients answer asks with a command; the user answers in the app";
+            return Err(refuse(CODE_NOT_ALLOWED, refusal).into());
+        };
+        let id = args.ask.trim();
+        if id.is_empty() {
+            return Err(usage("{ask} is required").into());
+        }
+        let answers: Option<Vec<AskAnswer>> = match &args.answers {
+            Some(answers) => serde_json::from_str(answers.get())
+                .map_err(|err| usage(format!("{{answers}}: {err}")))?,
+            None => None,
+        };
+        let message = AskAnswerMessage {
+            ask_id: id.into(),
+            answers: answers.unwrap_or_default(),
+            note: Some(args.note).filter(|note| !note.trim().is_empty()),
+            to_chief: args.to_chief.then_some(true),
+            ..AskAnswerMessage::new()
+        };
+        let by = Actor::client(&client.id[..]);
+        let answered = self.answer_ask(&message, &caller.profile, Some(&by)).await;
+        match answered {
+            Ok(()) => Then::answer(&AskAnswerCommandResult { id: id.into() }),
+            Err(AnswerError::Gone) => Err(refuse("ask_not_open", ASK_GONE).into()),
+            Err(AnswerError::Invalid(why)) => Err(usage(why).into()),
+            Err(AnswerError::Failed(err)) => Err(err),
+        }
     }
 
     async fn run_ask_amend(

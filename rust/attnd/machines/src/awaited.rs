@@ -14,11 +14,11 @@ use attn_store::Machine;
 use futures_util::future::join_all;
 
 use crate::outpost_update::held_binaries;
-use crate::outposts;
 use crate::prelude::*;
 use attnd_base::machines::awaited::{
     OutpostUnreachable, home_name, outpost_lost, refused_by_machine,
 };
+use attnd_base::machines::outposts;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::machines::bridge_session::BridgeSession;
@@ -172,7 +172,7 @@ impl Daemon {
         let home = self.enrollment_status().is_home();
         let dial = self.machines.outposts.dial(&row.id).map(|dial| dial.view());
         match outposts::reach(home, dial.as_ref()) {
-            (Some(session), attnd_base::machines::outposts::REACHABLE) => Ok(session),
+            (Some(session), outposts::REACHABLE) => Ok(session),
             _ => Err(outpost_lost(format!(
                 "{} is unreachable; this needs it now",
                 row.name

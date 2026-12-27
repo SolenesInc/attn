@@ -1,7 +1,8 @@
 //! The methods that this crate and those below it give to types of other crates.
 
-pub use crate::agents::agent_tools::AgentToolMethods as _;
+pub use crate::agents::agent_tools::{AgentToolMethods as _, ToolDefinitionMethods as _};
 pub use crate::agents::chat_watch::ChatWatchesMethods as _;
+pub use crate::agents::external_mcp::OfferedToolsMethods as _;
 pub use crate::agents::returned_input::ReturnedInputsMethods as _;
 pub use crate::agents::tender_resume::{LedgerMethods as _, TenderResumesMethods as _};
 pub use crate::conversations::agent_close_compact::{CompactionsMethods as _, PendingMethods as _};

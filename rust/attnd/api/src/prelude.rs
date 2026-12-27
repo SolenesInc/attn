@@ -12,9 +12,12 @@ pub(crate) use crate::interfaces::{
 pub use attnd_base::prelude::*;
 
 pub use crate::agents::agent_skills::DaemonMethods as _;
-pub use crate::agents::agent_tools::{AgentToolMethods as _, ToolDefinitionMethods as _};
+pub use crate::agents::agent_tools::{
+    AgentToolMethods as _, OfferedToolsMethods as _, ToolDefinitionMethods as _,
+};
 pub use crate::agents::attn_stack::DaemonMethods as _;
 pub use crate::agents::chat_watch::DaemonMethods as _;
+pub use crate::agents::external_mcp::OfferedToolsMethods as _;
 pub use crate::agents::inbox_delivery::DaemonMethods as _;
 pub use crate::conversations::conversation_keep::DaemonMethods as _;
 pub use crate::conversations::home_reports::DaemonMethods as _;
@@ -44,6 +47,7 @@ pub use crate::garden::roles::DaemonMethods as _;
 pub use crate::garden::wait_moves::DaemonMethods as _;
 pub use crate::home::analytics_records::DaemonMethods as _;
 pub use crate::home::home_move::DaemonMethods as _;
+pub use crate::machines::DaemonMethods as _;
 pub use crate::machines::bridge_socket::DaemonMethods as _;
 pub use crate::machines::forward::DaemonMethods as _;
 pub use crate::modules::module_copies::DaemonMethods as _;

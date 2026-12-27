@@ -309,7 +309,7 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
             "GitHub hosts",
             "Machines",
             "Phones",
-            "Paired senders",
+            "Clients",
             "Plugins",
             "Updates",
             "Experimental",

@@ -36,7 +36,7 @@ use attnd_base::desktops_files::tile_requests::tile_press_request;
 use attnd_base::modules::module_commands::ModuleCall;
 use attnd_base::modules::module_source::module_tile_of;
 use attnd_macros::methods;
-use attnd_state::agents::agent_tools::AgentTool;
+use attnd_state::agents::agent_tools::{AgentTool, Audience};
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
@@ -336,7 +336,7 @@ impl Daemon {
     }
 
     fn built_in_methods(&self, from: MethodFamily) -> Vec<BuiltInMethod> {
-        let offered = self.offered_tools();
+        let offered = self.offered_tools(Audience::Agents);
         let tools = offered.names.iter().map(|name| &offered.tools[name]);
         let methods = tools.filter(|tool| {
             let family = tool.def.command.split_once(' ').map(|(family, _)| family);

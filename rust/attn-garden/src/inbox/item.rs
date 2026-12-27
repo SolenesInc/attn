@@ -1,4 +1,4 @@
-use attn_foundation::who::{Address, Party};
+use attn_foundation::who::{Actor, Address};
 use attn_protocol::{PeerTurn, SessionID, SupervisorNotice};
 
 pub const SEED_UPDATE: &str = "garden_seed";
@@ -44,7 +44,7 @@ pub struct Item {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Message {
     pub id: String,
-    pub sender: Option<Party>,
+    pub sender: Option<Actor>,
     pub body: String,
     pub created_at: String,
     pub turn: PeerTurn,

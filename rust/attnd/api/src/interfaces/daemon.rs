@@ -157,6 +157,7 @@ pub trait DaemonInterface {
         cmd: &str,
         message: &Value,
     ) -> Result<Value, PartError>;
+    async fn known_session_profile(&self, id: &str) -> Option<String>;
     async fn sessions_for_caller(&self, caller: &Caller) -> Vec<Session>;
     async fn setting_value(
         &self,

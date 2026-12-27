@@ -100,6 +100,8 @@ pub struct Snapshot {
     pub also_without_profile: bool,
     /// A client that shows this whole machine gets the fields that are read for WHOLE_MACHINE.
     pub of_machine: bool,
+    /// A client that an outpost relays gets the fields that are read for its profile behind RELAYED.
+    pub of_relayed: bool,
     pub fields: ReadFields,
 }
 

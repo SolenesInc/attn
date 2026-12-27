@@ -200,9 +200,9 @@ pub(crate) const GROUPS: &[Group] = &[
             ),
             item(
                 Section::Senders,
-                "Paired senders",
-                "Programs outside attn that send files and messages as you.",
-                "senders paired sender pair pairing send program script remove unpair attn send",
+                "Clients",
+                "External MCP clients and programs outside attn that act in the active profile.",
+                "clients senders paired sender mcp external pair pairing send program script remove revoke unpair attn send attn client",
             ),
         ],
     },

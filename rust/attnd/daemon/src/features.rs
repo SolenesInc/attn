@@ -16,7 +16,7 @@ use hyper::{Request, Response};
 use serde_json::{Map, Value};
 
 use crate::prelude::*;
-use attnd_base::daemon::features::{WHOLE_MACHINE, once};
+use attnd_base::daemon::features::{RELAYED, WHOLE_MACHINE, once};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::{Features, JobKind, Sent, SettingChange};
@@ -97,15 +97,17 @@ impl Features {
         Ok(())
     }
 
-    /// What the snapshot is read for when this client gets it: its profile, or `WHOLE_MACHINE`.
+    /// What the snapshot is read for when this client gets it: its profile, also behind `RELAYED`, or `WHOLE_MACHINE`.
     pub fn snapshot_scope(&self, event: &str, client: &WsClient) -> String {
-        let of_machine = self
-            .snapshots
-            .get(event)
-            .is_some_and(|told| told.of_machine);
-        match client.machine_link && of_machine {
-            true => WHOLE_MACHINE.into(),
-            false => client.selected_profile(),
+        let told = self.snapshots.get(event);
+        if client.machine_link && told.is_some_and(|told| told.of_machine) {
+            return WHOLE_MACHINE.into();
+        }
+        let profile = client.selected_profile();
+        let relayed = client.relay.is_some() && told.is_some_and(|told| told.of_relayed);
+        match relayed && !profile.is_empty() {
+            true => format!("{RELAYED}{profile}"),
+            false => profile,
         }
     }
 

@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::agents::agent_script::ledger_value;
 use attnd_macros::methods;
-use attnd_state::agents::agent_tools::AgentTool;
+use attnd_state::agents::agent_tools::{AgentTool, ToolDefinition};
 
 /// Where the tools URL of a bot's own chat carries the bot_chat_shows that its agent starts with.
 pub const SHOWS_OF_LAUNCH: &str = "shows";
@@ -32,10 +32,19 @@ pub struct AgentCall {
     /// The tools that not every launch is offered and the caller's is.
     pub launch: Vec<AgentTool>,
     pub after: Mutex<Vec<BoxFuture<()>>>,
+    /// The hash of the token that a client called with. Its commands run only while the token stands.
+    pub client_token: Option<String>,
 }
 
 pub fn schema(tool: &str, input: &Raw) -> Schema {
     Schema::parse(input).unwrap_or_else(|err| panic!("{tool}: input schema: {err}"))
+}
+
+#[methods]
+impl ToolDefinition {
+    pub fn effect(&self) -> &Effect {
+        &self.effect
+    }
 }
 
 #[methods]

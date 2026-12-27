@@ -19,6 +19,7 @@ mod chat_talk;
 mod chat_watch;
 mod commands_agent;
 mod courier;
+mod external_mcp;
 mod inbox;
 mod inbox_delivery;
 mod inbox_from;
@@ -45,6 +46,7 @@ impl Agents {
             daemon,
             key: Default::default(),
             tools: Default::default(),
+            external: Default::default(),
             inbox: Default::default(),
             returned: Default::default(),
             tender_resumes: Default::default(),
@@ -72,6 +74,7 @@ pub fn register(f: &mut Features) {
     chat_watch::register(f);
     commands_agent::register(f);
     courier::register(f);
+    external_mcp::register(f);
     inbox_delivery::register(f);
     say::register(f);
     ws_session_message::register(f);

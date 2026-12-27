@@ -60,6 +60,17 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "wait",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "targets", cli: Cli::Rest("targets"), value: Value::Text, source: Source::Given, required: true, list: true },
+            Arg { name: "timeout", cli: Cli::Flag("timeout"), value: Value::Int, source: Source::Given, required: false, list: false },
+            Arg { name: "wait_past", cli: Cli::Flag("wait-past"), value: Value::Text, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
         name: "priority",
         result: false,
         runs_without_daemon: false,

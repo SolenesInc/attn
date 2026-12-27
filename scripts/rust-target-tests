@@ -2625,3 +2625,12 @@
 ./cmd/attnd TestEveryCatalogCommandThatOffersJSONPrintsItsResultAsJSON
 ./cmd/attnd TestPresenceOutsideAttnPrintsItsAnswerAsJSON
 ./cmd/attnd TestADaemonWhoseSocketLeavesItsDataDirNeedsItsOwnDatabase
+./internal/daemon TestExternalMCPHTTPAndTokenBoundaries
+./internal/daemon TestExternalMCPTwoProfileIsolationAndCatalogSweep
+./internal/daemon TestClientPairingGuardsAndRevokeAll
+./internal/daemon TestRevokingAClientEndsItsRunningScript
+./internal/daemon TestADelegationNamesNoSessionOfAnotherProfileInItsCheckout
+./cmd/attnd TestSessionWaitPrintsWhereEachSessionStands
+./internal/daemon TestAttnsRecordsNameTheExternalClientThatActed
+./internal/daemon TestSessionWaitAndAskAnswer
+./internal/daemon TestAnExternalClientSpeaksAsTheUser

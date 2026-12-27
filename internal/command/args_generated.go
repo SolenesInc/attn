@@ -15,6 +15,7 @@ const (
 	CodeAppUnavailable              = "app_unavailable"
 	CodeAsUserToShellPane           = "as_user_to_shell_pane"
 	CodeAsUserWithSteer             = "as_user_with_steer"
+	CodeAskNotOpen                  = "ask_not_open"
 	CodeBadBookmark                 = "bad_bookmark"
 	CodeBadCapture                  = "bad_capture"
 	CodeBadFolder                   = "bad_folder"
@@ -174,6 +175,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"ask list":                {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"ask show":                {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"ask amend":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
+		"ask answer":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"ask_not_open": "The ask was already answered or closed; list open asks with ask_list."}},
 		"ask close":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"automation apply":        {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"desktop_name_needs_desktop": "Pass {launch_desktop} own or an empty slot with {desktop_name}.", "validation": "Fix the definition; {attn automation validate --file <file>} checks it without saving.", "revision_conflict": "Read the automation again with {attn automation show <id>} and apply your change to it.", "deleted_elsewhere": "Remove the id from the definition to create it again.", "id_mismatch": "Remove the id from the definition to create a new automation."}},
 		"automation validate":     {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -348,6 +350,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"session transcript":      {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_session": "Pass {id}, or run it inside an attn session.", "session_not_found": "Pass a live session's name, or the short id, full id or unique prefix of a session in the ledger.", "ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids.", "transcript_unavailable": "Read again once the session has written its conversation.", "invalid_cursor": "Pass a cursor an earlier read ended on, or leave out {before} and {after}.", "cursor_mismatch": "Pass a cursor from a read of this session, or leave out {before} and {after}.", "cursor_past_end": "Pass the cursor the last read ended on."}},
 		"session list":            {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"ambiguous_session": "Give more of the full id; agent_list and session_list carry full ids.", "unknown_session": "Pass to {before} the id a previous page's notice named."}},
 		"session show":            {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"session_not_found": "Pass a live session's name, or the short id, full id or unique prefix of a session in the ledger.", "ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."}},
+		"session wait":            {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"session_not_found": "Pass a live session's name, or the short id, full id or unique prefix of a session in the ledger.", "ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."}},
 		"session priority":        {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids.", "no_session": "Pass {target}, or run it inside an attn session."}},
 		"session snooze":          {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"bad_until": "Pass {until} as an RFC3339 instant, a positive duration like 1h, or tomorrow, saturday or monday, optionally with HH:MM."}},
 		"session unsnooze":        {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
@@ -486,6 +489,13 @@ type AskAmendArgs struct {
 	Ask      string `json:"ask,omitempty"`
 	Markdown string `json:"markdown,omitempty"`
 	BaseDir  string `json:"base_dir,omitempty"`
+}
+
+type AskAnswerArgs struct {
+	Ask     string          `json:"ask,omitempty"`
+	Answers json.RawMessage `json:"answers,omitempty"`
+	Note    string          `json:"note,omitempty"`
+	ToChief bool            `json:"to_chief,omitempty"`
 }
 
 type AskCloseArgs struct {
@@ -1508,6 +1518,12 @@ type SessionListArgs struct {
 
 type SessionShowArgs struct {
 	ID string `json:"id,omitempty"`
+}
+
+type SessionWaitArgs struct {
+	Targets  []string `json:"targets,omitempty"`
+	Timeout  *int64   `json:"timeout,omitempty"`
+	WaitPast string   `json:"wait_past,omitempty"`
 }
 
 type SessionPriorityArgs struct {

@@ -2,8 +2,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use attn_protocol::{
-    InitialStateMessage, Profile, SenderPairDecideResultMessage, SenderPairingRequest,
-    SendersUpdatedMessage,
+    InitialStateMessage, Profile, ProfileArrangementChangedMessage, SenderPairDecideResultMessage,
+    SenderPairingRequest, SendersUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
@@ -15,6 +15,7 @@ fn request(id: &str, name: &str, code: &str) -> SenderPairingRequest {
     SenderPairingRequest {
         id: id.into(),
         name: name.into(),
+        kind: None,
         code: code.into(),
         requested_at: "2026-11-02T10:00:00Z".into(),
     }
@@ -212,5 +213,152 @@ fn deny_sends_a_refusal_and_a_failed_decision_keeps_the_request_with_its_reason(
         decisions(&world),
         [("pair-1".to_owned(), false), ("pair-1".to_owned(), true)]
     );
+    rest(&mut world);
+}
+
+#[test]
+fn mcp_client_pairing_shows_mcp_copy_and_sends_captured_expected_profile_id() {
+    let (daemon, _) = home(None);
+    daemon.on("sender_pair_decide", |_| {
+        vec![
+            message(SenderPairDecideResultMessage {
+                success: true,
+                ..SenderPairDecideResultMessage::new()
+            }),
+            senders(None),
+        ]
+    });
+    let mut world = World::start(daemon);
+    world.daemon.emit(SendersUpdatedMessage {
+        request: Some(SenderPairingRequest {
+            id: "pair-mcp-1".into(),
+            name: "claude-code".into(),
+            kind: Some("mcp".into()),
+            code: "7319".into(),
+            requested_at: "2026-11-02T10:00:00Z".into(),
+        }),
+        ..SendersUpdatedMessage::new()
+    });
+    world.settle();
+
+    assert_eq!(
+        dialog(&world).as_deref(),
+        Some("Allow MCP client “claude-code”?")
+    );
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key(DIALOG))
+            .description
+            .as_deref(),
+        Some("This MCP client will have full access to the sessions and garden of profile “Work”.")
+    );
+    assert_eq!(
+        said(&world, "sender-pairing.match.code").as_deref(),
+        Some("7319")
+    );
+    assert_eq!(
+        said(&world, "sender-pairing.match.hint").as_deref(),
+        Some("Check that the MCP client shows the same code.")
+    );
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "personal".into(),
+            name: "Personal".into(),
+            ..Profile::default()
+        },
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key(DIALOG))
+            .description
+            .as_deref(),
+        Some("This MCP client will have full access to the sessions and garden of profile “Work”.")
+    );
+
+    world.gesture(|app| app.click(Target::key("sender-pairing.allow")));
+    let sent = world.daemon.sent_of("sender_pair_decide");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["pairing_id"], "pair-mcp-1");
+    assert_eq!(sent[0]["allow"], true);
+    assert_eq!(sent[0]["expected_profile_id"], "work");
+    assert_eq!(dialog(&world), None);
+    rest(&mut world);
+}
+
+#[test]
+fn profile_change_refusal_refreshes_expected_profile_id_and_allows_retry() {
+    let (daemon, _) = home(None);
+    daemon.on("sender_pair_decide", |req| {
+        if req["expected_profile_id"] == "work" {
+            vec![message(SenderPairDecideResultMessage {
+                success: false,
+                error: Some("active profile changed from work to personal".into()),
+                ..SenderPairDecideResultMessage::new()
+            })]
+        } else {
+            vec![
+                message(SenderPairDecideResultMessage {
+                    success: true,
+                    ..SenderPairDecideResultMessage::new()
+                }),
+                senders(None),
+            ]
+        }
+    });
+    let mut world = World::start(daemon);
+    world.daemon.emit(SendersUpdatedMessage {
+        request: Some(SenderPairingRequest {
+            id: "pair-mcp-retry".into(),
+            name: "claude-code".into(),
+            kind: Some("mcp".into()),
+            code: "8842".into(),
+            requested_at: "2026-11-02T10:00:00Z".into(),
+        }),
+        ..SendersUpdatedMessage::new()
+    });
+    world.settle();
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "personal".into(),
+            name: "Personal".into(),
+            ..Profile::default()
+        },
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+
+    world.gesture(|app| app.click(Target::key("sender-pairing.allow")));
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key(DIALOG))
+            .description
+            .as_deref(),
+        Some(
+            "This MCP client will have full access to the sessions and garden of profile “Personal”."
+        )
+    );
+    assert_eq!(focused(&world).as_deref(), Some("sender-pairing.deny"));
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("sender-pairing.error"))
+            .name
+            .as_deref(),
+        Some("active profile changed from work to personal")
+    );
+
+    world.gesture(|app| app.click(Target::key("sender-pairing.allow")));
+    let sent = world.daemon.sent_of("sender_pair_decide");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0]["expected_profile_id"], "work");
+    assert_eq!(sent[1]["expected_profile_id"], "personal");
+    assert_eq!(dialog(&world), None);
     rest(&mut world);
 }

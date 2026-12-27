@@ -3,7 +3,7 @@ use std::time::SystemTime;
 
 use attn_rt::golang;
 use attn_store::{
-    HeldPhonePush, PairedSender, PhonePairing, PhonePushBell, PhonePushKey, Result, Secrets, Store,
+    Client, HeldPhonePush, PhonePairing, PhonePushBell, PhonePushKey, Result, Secrets, Store,
     UpdateRequest, UpdateRun, UpdateRunOutpost,
 };
 use parking_lot::Mutex;
@@ -52,10 +52,14 @@ fn pairing(p: PhonePairing) -> Value {
     })
 }
 
-pub(super) fn sender(value: Value) -> PairedSender {
-    PairedSender {
-        sender: serde_json::from_value(value.clone()).expect("a sender"),
+pub(super) fn client(value: Value) -> Client {
+    Client {
+        id: text(&value, "ID"),
         profile_id: text(&value, "ProfileID"),
+        name: text(&value, "Name"),
+        kind: text(&value, "Kind"),
+        created_at: text(&value, "CreatedAt"),
+        ..Client::default()
     }
 }
 
@@ -170,28 +174,55 @@ pub async fn answer(
             deleted.and_then(told)
         }
 
-        "PairedSenders" => store.paired_senders(&given.text()).await.and_then(told),
-        "AddPairedSender" => {
-            let sender = sender(given.take());
+        "Clients" => {
+            let listed = store.clients(&given.text(), &given.text()).await;
+            listed.and_then(told)
+        }
+        "AddClient" => {
+            let client = client(given.take());
             let token = given.text();
-            let added = store.add_paired_sender(sender, &token, given.facts()).await;
+            let added = store.add_client(client, &token, given.facts()).await;
             added.and_then(told)
         }
-        "PairedSenderNameTaken" => store
-            .paired_sender_name_taken(&given.text(), &given.text())
+        "ClientNameTaken" => store
+            .client_name_taken(&given.text(), &given.text())
             .await
             .and_then(told),
         "UsePairedSender" => {
             let (token, used) = (given.text(), moment(given));
             store.use_paired_sender(&token, used).await.and_then(told)
         }
-        "RemovePairedSender" => {
-            let (profile, sender) = (given.text(), given.text());
-            let removed = store
-                .remove_paired_sender(&profile, &sender, given.facts())
-                .await;
-            removed.and_then(told)
+        "UseClient" => {
+            let (token, kind, used) = (given.text(), given.text(), moment(given));
+            store.use_client(&token, &kind, used).await.and_then(told)
         }
+        "RevokeClient" => {
+            let (profile, client, kind) = (given.text(), given.text(), given.text());
+            let revoked = store
+                .revoke_client(&profile, &client, &kind, given.facts())
+                .await;
+            revoked.and_then(told)
+        }
+        "RevokeAllClients" => {
+            let (profile, kind) = (given.text(), given.text());
+            let revoked = store
+                .revoke_all_clients(&profile, &kind, given.facts())
+                .await;
+            revoked.and_then(told)
+        }
+        "DeleteClient" => {
+            let (profile, client) = (given.text(), given.text());
+            let deleted = store.delete_client(&profile, &client, given.facts()).await;
+            deleted.and_then(told)
+        }
+        "ClientName" => store
+            .client_name(&given.text())
+            .await
+            .and_then(|name| told((name.clone().unwrap_or_default(), name.is_some()))),
+        "ClientTokenLive" => store
+            .client_token_live(&given.text(), &given.text())
+            .await
+            .and_then(told),
         "HasPairedSenders" => store.has_paired_senders().await.and_then(told),
 
         "PhonePairings" => store.phone_pairings().await.map(pairings),

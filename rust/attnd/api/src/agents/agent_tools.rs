@@ -8,7 +8,7 @@ use serde_json::value::RawValue;
 
 use attnd_base::agents::agent_tools::{check_arguments, tool_catalog};
 use attnd_macros::methods;
-use attnd_state::agents::agent_tools::{AgentTool, ToolDefinition};
+use attnd_state::agents::agent_tools::{AgentTool, OfferedTools, ToolDefinition};
 
 #[methods]
 impl ToolDefinition {
@@ -52,6 +52,10 @@ impl ToolDefinition {
         .collect()
     }
 
+    fn full_rules(&self) -> String {
+        format!("{}\n\n{}", self.rules(), self.description)
+    }
+
     /// How the command is called, with a line for each argument.
     pub fn rules(&self) -> String {
         let mut rules = self.signature.clone();
@@ -65,6 +69,30 @@ impl ToolDefinition {
             }
         }
         rules
+    }
+}
+
+#[methods]
+impl OfferedTools {
+    /// The rules of a command, or a line for each command of a family.
+    pub fn rules(&self, name: &str) -> Option<String> {
+        let name = name.replace([' ', '-'], "_");
+        let name = name.strip_prefix("attn_").unwrap_or(&name);
+        let family = format!("{name}_");
+        let (mut parts, mut lines) = (Vec::new(), Vec::new());
+        for offered_name in &self.names {
+            let def = &self.tools[offered_name].def;
+            if def.name == name {
+                parts.push(def.full_rules());
+            }
+            if def.name.starts_with(&family) {
+                lines.push(format!("{}: {}", def.signature, def.title));
+            }
+        }
+        if !lines.is_empty() {
+            parts.push(lines.join("\n"));
+        }
+        (!parts.is_empty()).then(|| parts.join("\n\n"))
     }
 }
 

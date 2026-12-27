@@ -18,8 +18,8 @@ use serde::Deserialize;
 use crate::prelude::*;
 use attnd_api::agents::agent_script::ScriptRun;
 use attnd_base::agents::agent_script::{
-    NO_COMMAND_RAN, SCRIPT_CALL_LIMIT, SCRIPT_PICTURE_LIMIT, SoFar, call_limit, chars, cut_end,
-    ledger_value, refused,
+    NO_COMMAND_RAN, SCRIPT_CALL_LIMIT, SCRIPT_PICTURE_LIMIT, ScriptTool, SoFar, call_limit, chars,
+    cut_end, effect_rank, ledger_value, refused,
 };
 use attnd_base::agents::agent_tools::{AgentCall, logged_read, tool_json};
 use attnd_macros::methods;
@@ -43,8 +43,7 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         call: &Arc<AgentCall>,
-        name: &str,
-        most: Effect,
+        tool: ScriptTool,
         source: String,
     ) -> Answer {
         let (whole, kill) = ctx.with_cancel();
@@ -67,9 +66,7 @@ impl Daemon {
         let run = Arc::new(ScriptRun {
             d: self.clone(),
             call: call.clone(),
-            name: name.into(),
-            most,
-            offered: self.offered_tools(),
+            tool,
             whole,
             working,
             so_far: Mutex::default(),
@@ -77,7 +74,7 @@ impl Daemon {
         let searching = run.clone();
         let job = Job {
             source,
-            functions: run.offered.names.clone(),
+            functions: run.tool.offered.names.clone(),
             limits: Limits::default(),
             search: Some(Box::new(move |options| searching.search(options))),
         };
@@ -101,7 +98,8 @@ impl Daemon {
         let text = so_far.text(&out);
         let took = golang::round(started.elapsed(), Duration::from_millis(1));
         self.logf(&format!(
-            "agent tools: {name} by {} (session {}) ran {ran} commands, {changed} changed something, answered {} characters, in {}: {ending}",
+            "agent tools: {} by {} (session {}) ran {ran} commands, {changed} changed something, answered {} characters, in {}: {ending}",
+            run.tool.name,
             call.who,
             call.caller.session,
             text.chars().count(),
@@ -132,16 +130,20 @@ impl ScriptRun {
             Ok(options) => options,
             Err(refusal) => return refused("search", &refusal),
         };
-        let mut result = self.offered.search.search(&options);
-        if self.most != Effect::ACT {
+        let mut result = self.tool.offered.search.search(&options);
+        if self.tool.most != Effect::ACT {
+            let most = effect_rank(&self.tool.most);
             for item in result
                 .items
                 .iter_mut()
-                .filter(|item| item.effect == Effect::ACT)
+                .filter(|item| effect_rank(&item.effect) > most)
             {
-                item.note = match self.home_runs_only_reads(&self.offered.tools[&item.name]) {
-                    true => "what it runs decides: one that reads runs here, any other in attn_do",
-                    false => "acts; call this command in attn_do",
+                item.note = if self.home_runs_only_reads(&self.tool.offered.tools[&item.name]) {
+                    "what it runs decides: one that reads runs here, any other in attn_do"
+                } else if item.effect == Effect::RECORD {
+                    "changes state; call this command in attn_do"
+                } else {
+                    "acts; call this command in attn_do"
                 }
                 .into();
             }

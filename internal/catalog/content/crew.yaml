@@ -23,6 +23,7 @@ commands:
     runs: home
     grant: full
     effect: read
+    external: true
     doc: |
       Shows your profile's members and their active sessions, if any. `all` includes retired members.
     args:
@@ -50,6 +51,7 @@ commands:
     runs: home
     grant: full
     effect: act
+    external: true
     doc: |
       Starts a session using the member's saved launch settings, on its chosen desktop in the member's profile, without moving your focus. Asked from an agent of another profile, it refuses. The session's opening includes its charter location, latest letter, home instructions, claimed seeds with handoff notes, and ready counts for their plots. `agent` overrides the harness for this session. If the member is in session, it returns that session.
     args:
@@ -63,6 +65,7 @@ commands:
     runs: home
     grant: full
     effect: act
+    external: true
     doc: |
       Asks the member to file a letter and close with `handoff`. The member closes its own session. Does nothing if it is between sessions.
     args:

@@ -16,6 +16,8 @@ commands:
 
   - {name: send, usage: "<command>", summary: "send files and a message to a session as the user; pair, senders, unpair", offered: false, reason: &paired "Acts as the user from a paired device."}
   - {name: model, usage: "<command>", summary: "call a model through attn as a paired sender; list the model calls attn made and what they cost", offered: false, reason: *paired}
+  - {name: client, usage: "<command>", summary: "pair, list, revoke, or show the MCP URL for external clients", offered: false, reason: *paired}
+  - {name: mcp, usage: "<command>", summary: "print client setup snippets for connecting to attn's external MCP", offered: false, reason: *paired}
 
   - {name: debug, usage: "<command>", summary: "probe debug artifacts (incidents, logs)", offered: false, reason: &diagnostics "A maintainer's diagnostic."}
   - {name: bus, usage: "<command>", summary: "event bus: consumer cursors, lag, kill switch", offered: false, reason: *diagnostics}

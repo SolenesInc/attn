@@ -43,7 +43,7 @@ func TestAttnRecordRunsEveryRecordAndRefusesEveryAct(t *testing.T) {
 	var record, act []string
 	for _, cmd := range builtinCatalog(t).Commands {
 		switch {
-		case !cmd.IsTool():
+		case !cmd.IsTool() || cmd.ClientsOnly:
 		case cmd.Effect == catalog.EffectRecord:
 			record = append(record, cmd.ToolName())
 		case cmd.Effect == catalog.EffectAct:

@@ -39,6 +39,7 @@ commands:
     grant: full
     effect: read
     anyone: true
+    external: true
     doc: |
       Reads one session's messages, tool calls and tool results, newest first.{transcript_cli}
     args:
@@ -63,6 +64,7 @@ commands:
     grant: full
     effect: read
     anyone: true
+    external: true
     doc: |
       Reads the session ledger, newest first: live sessions by default, `closed` for the ones that ended, `all` for both. A shell leaves the ledger when it closes, since it has no conversation to resume; session_show still reads it by id. When rows are omitted the notice names the id to pass to `before` for the next page. Filters combine and are applied before paging. `last` takes today, yesterday, 7d or 30d; `since` and `until` take a date or an RFC3339 instant and are half-open, so `until` excludes its own instant. `reopen` adds what would bring each closed row back, judging the whole page in one call; session_show explains any one of those verdicts.
 
@@ -90,11 +92,30 @@ commands:
     grant: full
     effect: read
     anyone: true
+    external: true
     doc: |
       Reads one ledger row, live or closed, including who closed it and why. A closed row also carries the reopen verdict: whether it comes back, why not when it does not, and the actions offered instead.
     args:
       - {name: id, type: text, required: true, cli: pos, placeholder: "<id>", doc: "the name of a live session, or the short id, full id or unique prefix of the session to read"}
     result: SessionShowResult
+    errors:
+      - {code: session_not_found, fix: "Pass a live session's name, or the short id, full id or unique prefix of a session in the ledger."}
+      - {code: ambiguous_session, fix: "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."}
+
+  - name: session wait
+    summary: wait briefly for sessions to change state, open an ask, or close
+    runs: home
+    grant: full
+    effect: read
+    anyone: true
+    external: true
+    doc: |
+      Waits up to `timeout` seconds (1 to 20, default 20) for any of `targets` in your profile to change state, open an ask, or close. Returns immediately for any target that is already closed. Pass `wait_past` to wait until a target leaves that state or changes.
+    args:
+      - {name: targets, type: text, list: true, required: true, cli: rest, placeholder: "<id>", doc: "the names, short ids, full ids or unique prefixes of the sessions to wait on"}
+      - {name: timeout, type: count, cli: "--timeout", placeholder: "<seconds>", doc: "seconds to wait (1 to 20, default 20)"}
+      - {name: wait_past, type: text, cli: "--wait-past", placeholder: "<state>", doc: "wait until a target leaves this state or changes"}
+    result: SessionWaitResult
     errors:
       - {code: session_not_found, fix: "Pass a live session's name, or the short id, full id or unique prefix of a session in the ledger."}
       - {code: ambiguous_session, fix: "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."}
@@ -105,6 +126,7 @@ commands:
     grant: full
     effect: act
     anyone: true
+    external: true
     doc: |
       Marks a session so its owed turns go first, or clears that mark. `target` defaults to the session running this command. Any agent may mark any session.
     args:
@@ -120,6 +142,7 @@ commands:
     grant: full
     effect: act
     anyone: true
+    external: true
     doc: |
       Defers sessions until an RFC3339 instant, a positive duration (30m, 1h, 2h, 4h, 8h), or tomorrow, saturday or monday. Day choices use local 09:00; quote a custom time, e.g. "tomorrow 09:00". A session may snooze itself and agents below it in its delegation chain, including delegates of delegates; the chief any session of its profile. Each id reports success or why it failed. session_unsnooze ends a snooze early.
     args:
@@ -135,6 +158,7 @@ commands:
     grant: full
     effect: act
     anyone: true
+    external: true
     doc: |
       Ends snoozes early, with the same permissions as session_snooze. Already unsnoozed is a successful no-op. session_list and session_show include the snoozed-until instant.
     args:
@@ -147,6 +171,7 @@ commands:
     grant: own
     effect: act
     anyone: true
+    external: true
     doc: |
       Gives a session the name a person reads in the sidebar and the ledger: a few plain words about the work, up to 48 characters. `target` defaults to the session running this command. Rename when the main work drifts from the name it started with.
     args:

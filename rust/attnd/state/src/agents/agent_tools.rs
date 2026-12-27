@@ -19,6 +19,9 @@ pub struct ToolDefinition {
     pub tool: bool,
     pub signature: String,
     pub effect: Effect,
+    /// Whether clients outside attn may run it.
+    pub external: bool,
+    pub clients_only: bool,
     pub input_schema: Raw,
     /// The type of each argument by its name, which ends with a question mark when it is optional.
     pub args: BTreeMap<String, Value>,
@@ -40,6 +43,13 @@ pub struct AgentTool {
     pub receipt: Arc<Receipt>,
 }
 
+/// Whom a set of commands is offered to.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Audience {
+    Agents,
+    Clients,
+}
+
 /// The commands that the settings now offer.
 pub struct OfferedTools {
     pub tools: HashMap<String, AgentTool>,
@@ -51,5 +61,5 @@ pub struct OfferedTools {
 pub struct AgentToolServers {
     /// By the names of the launch tools that a server offers beside the tools of every agent.
     pub servers: Mutex<HashMap<String, Arc<Server>>>,
-    pub offered: Mutex<HashMap<String, Arc<OfferedTools>>>,
+    pub offered: Mutex<HashMap<(Audience, String), Arc<OfferedTools>>>,
 }

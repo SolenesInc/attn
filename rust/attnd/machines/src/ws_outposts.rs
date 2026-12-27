@@ -11,11 +11,11 @@ use attn_rt::pausepoint;
 use attn_store::{Machine, SessionClose};
 use serde_json::{Map, Value};
 
-use crate::outposts;
 use crate::prelude::*;
 use crate::reverse_bridge::refuse_reverse;
 use attnd_base::daemon::facts::OUTPOST_CHANGED;
 use attnd_base::daemon::fields_of;
+use attnd_base::machines::outposts;
 use attnd_base::machines::outposts::check_destination;
 use attnd_base::machines::ws_outposts::EVENT;
 use attnd_base::pausepoints::{OUTPOST_REMOVE_CLOSING_SESSION, OUTPOSTS_LIST_BUILT};
@@ -87,7 +87,7 @@ fn show(info: &mut OutpostInfo, view: DialView) {
     info.build = some(&view.build);
     info.host_missing = view.host_missing.then_some(true);
     if let Some(err) = view.last_error {
-        let ssh = outposts::ssh_failure(&err).filter(|_| err.refusal().is_none());
+        let ssh = crate::outposts::ssh_failure(&err).filter(|_| err.refusal().is_none());
         info.last_error = Some(ssh.map_or_else(|| err.to_string(), |ssh| ssh.stderr.clone()));
         info.last_error_at = Some(view.last_error_at);
     }

@@ -17,6 +17,7 @@ commands:
     grant: full
     effect: read
     anyone: true
+    external: true
     doc: |
       Shows whether activity lines are generated and why not when they are not: the presence tier (nothing is generated while nobody is at a computer that runs the app), the setting, and whether an agent is chosen to write them. Then each session that generates a line, with its line, its age and why its last run failed.
     result: ActivityStatusResult
@@ -27,6 +28,7 @@ commands:
     grant: full
     effect: act
     anyone: true
+    external: true
     doc: |
       Forgets one session's activity line and its read position, so the next line is written from what happens next.
     args:

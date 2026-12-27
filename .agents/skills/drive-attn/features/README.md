@@ -353,6 +353,7 @@ HEAD.
 
 - [Agent guidance](agent-guidance.md) (agents): What attn tells the agents it runs: session instructions, the attn map, references and prompts.
 - [Agent tools](agent-tools.md) (agents): Agents call attn through MCP tools instead of the attn CLI.
+- [External MCP](external-mcp.md) (both): A program outside attn pairs with one profile and drives its sessions and garden over MCP, behind an experimental setting.
 - [Document store](doc-store.md) (agents): Collections of documents with live queries, for agents and plugins.
 - [Artifacts](artifacts.md) (agents): An agent publishes a self-contained web page to the home, and an ask links to it.
 - [Vents](vents.md) (agents): Agents report what got in their way, for the user to review later, like a bug report.

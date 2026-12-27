@@ -38,6 +38,7 @@ enum Ref {
     Session(String),
     Member(MemberKey),
     TenderOf(String),
+    Client(String),
     User,
     Attn,
     Supervisor,
@@ -73,6 +74,7 @@ fn parse(text: &str) -> Result<Ref, String> {
         "session" => Ok(Ref::Session(id.to_string())),
         "member" => Ok(Ref::Member(MemberKey::parse(id)?)),
         "seed" => Ok(Ref::TenderOf(id.to_string())),
+        "client" => Ok(Ref::Client(id.to_string())),
         _ => Err(invalid()),
     }
 }
@@ -83,6 +85,7 @@ impl std::fmt::Display for Ref {
             Ref::Session(id) => write!(to, "session:{id}"),
             Ref::Member(key) => write!(to, "member:{key}"),
             Ref::TenderOf(id) => write!(to, "seed:{id}"),
+            Ref::Client(id) => write!(to, "client:{id}"),
             Ref::User => to.write_str("user"),
             Ref::Attn => to.write_str("attn"),
             Ref::Supervisor => to.write_str("supervisor"),
@@ -92,7 +95,7 @@ impl std::fmt::Display for Ref {
 
 /// A reference made from an id that no reference can be read from is refused where it would be stored.
 fn encode(r: &Ref) -> Result<String, String> {
-    if matches!(r, Ref::Session(id) | Ref::TenderOf(id) if id.is_empty()) {
+    if matches!(r, Ref::Session(id) | Ref::TenderOf(id) | Ref::Client(id) if id.is_empty()) {
         return Err(NOBODY.into());
     }
     let text = r.to_string();
@@ -145,6 +148,22 @@ impl Actor {
         }
     }
 
+    pub fn client(id: impl Into<String>) -> Actor {
+        Actor(Ref::Client(id.into()))
+    }
+
+    pub fn as_client(&self) -> Option<&str> {
+        match &self.0 {
+            Ref::Client(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Whether it is an agent or a client, which have names of their own.
+    pub fn has_own_name(&self) -> bool {
+        !matches!(self.0, Ref::User | Ref::Attn | Ref::Supervisor)
+    }
+
     pub fn party(&self) -> Option<Party> {
         let party = matches!(self.0, Ref::Session(_) | Ref::Member(_));
         party.then(|| Party(self.0.clone()))
@@ -154,7 +173,7 @@ impl Actor {
 impl Address {
     pub fn parse(text: &str) -> Result<Address, String> {
         match parse(text)? {
-            Ref::User | Ref::Attn | Ref::Supervisor => {
+            Ref::User | Ref::Attn | Ref::Supervisor | Ref::Client(_) => {
                 Err(format!("{} is not an address", quote(text)))
             }
             address => Ok(Address(address)),
