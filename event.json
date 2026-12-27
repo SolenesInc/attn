@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: lint-harness names opencode in attnx/keys.rs",
+  "at": "2026-12-27T14:03:48.380Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52113939034",
+  "repairs": "ec23964fbb"
+}
