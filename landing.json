@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "d51cd9aaccbe0323453410b2d220a1f4ca9b8abf",
+  "head": "98f7c1f6908d7ee433fdaaaec36cc126bd419c51",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 413.578,
+    "ranOn": "cae84bedb95d0c6b1696e4689c817f3426c59b06"
+  },
+  "noMediaReason": "one control appears where it was missing; the note shows the case in a table",
+  "recordings": []
+}
