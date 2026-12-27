@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use attn_foundation::command::{CODE_USAGE, Caller, HandlerError, Refusal, as_refusal};
 use attn_git::git::Operation;
+use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::{CallerPath, CallerPaths, InspectCallerPathsMessage};
 use attn_rt::CancelCtx;
 use attn_rt::files::{self, Fs};
@@ -14,7 +15,6 @@ use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::PartError;
 
 use crate::daemon::{Daemon, Features};
-use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
 /// What a command asks of the machine that its caller is on.
 #[derive(Default)]

@@ -3,6 +3,8 @@
 use std::sync::Arc;
 
 use attn_git::git::{DELEGATION_OWNER_FILE, Operation, generate_worktree_path};
+use attn_git::git_executor::{GitTask, GitTaskKind};
+use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_git::{Error, Result, disk};
 use attn_protocol::{
     CreateWorktreeFromBranchMessage, CreateWorktreeMessage, DelegationWorktreeOwner,
@@ -13,9 +15,7 @@ use attn_rt::golang::quote;
 use attn_rt::{CancelCtx, files};
 
 use super::checkout_coordinator::{CheckoutKey, LeaseKind, canonical};
-use super::git_executor::{GitTask, GitTaskKind};
 use super::worktree::WorktreeRequest;
-use super::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use crate::daemon::{Daemon, Features};
 use crate::plugins::worktree::{AFTER_CREATE, AfterCreate, BEFORE_CREATE};
 

@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use attn_foundation::config;
 use attn_git::git::Operation;
+use attn_git::git_executor::{GitTask, GitTaskKind, QUEUE_SATURATED};
 use attn_protocol::{FsIndexMessage, FsIndexResultMessage};
 use attn_rt::CancelCtx;
 use attn_rt::files::{self, Fs};
@@ -19,7 +20,6 @@ use attn_rt::receive::{Beside, From, Recovery, Rules};
 use super::fs::of_shown_profile;
 use super::notebooks_of_others::{FolderOnDisk, NotebooksOfOthers, file_id};
 use crate::daemon::{Daemon, Features, canonicalize_for_comparison, in_data_folder};
-use crate::repositories::git_executor::{GitTask, GitTaskKind, QUEUE_SATURATED};
 
 /// Go's own number.
 const MAX_FS_INDEX_ENTRIES: usize = 25_000;

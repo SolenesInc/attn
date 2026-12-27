@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
 use attn_git::checkout::Admission;
+use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_protocol::{
     ReopenWorktreeMessage, ReopenWorktreeResult, Response, SessionReopenMessage,
     SessionReopenResult, SessionReopenResultMessage,
@@ -20,7 +21,6 @@ use super::{
 use crate::crew::failed;
 use crate::daemon::{Daemon, Features};
 use crate::repositories::error_of;
-use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use crate::sessions::{LaunchPlacement, Placed, SessionPhase, SpawnPolicy, stored_intent_spawn};
 
 const COLS: i64 = 80;

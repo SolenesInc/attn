@@ -1,12 +1,12 @@
 use attn_foundation::setting::PROJECTS_DIRECTORY;
 use attn_git::git::{Client, canonicalize_path, expand_path, repository_cache_key};
+use attn_git::git_executor::{GitLane, GitTask, GitTaskKind};
 use attn_git::{Error, disk};
 use attn_rt::golang::filepath;
 use attn_rt::keyed::KeyedGuard;
 use attn_rt::{CancelCtx, files};
 
 use crate::daemon::Daemon;
-use crate::repositories::git_executor::{GitLane, GitTask, GitTaskKind};
 
 pub(super) const AUTOMATION_GIT: GitTask = GitTask {
     kind: GitTaskKind::Automation,

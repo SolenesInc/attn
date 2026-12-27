@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use attn_git::{Error, Result};
+use crate::{Error, Result};
 use attn_rt::{CancelCtx, CancelGuard, CtxError};
 use parking_lot::Mutex;
 use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};

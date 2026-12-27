@@ -9,6 +9,7 @@ use attn_foundation::command::{
     Then, refuse, usage,
 };
 use attn_git::git::Client;
+use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::{
     ReviewAnswerResult, ReviewBundle, ReviewCheckResult, ReviewEditMessage,
     ReviewEditResultMessage, ReviewFileMessage, ReviewFileResultMessage, ReviewProblem,
@@ -25,7 +26,6 @@ use super::caller_paths::{caller_destination, caller_file, explain};
 use super::fs::of_shown_profile;
 use super::tile_documents::read_markdown_file;
 use crate::daemon::{Daemon, Features};
-use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
 pub(super) const REVIEW: GitTask = GitTask::interactive(GitTaskKind::Review);
 

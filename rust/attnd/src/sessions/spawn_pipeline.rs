@@ -10,6 +10,7 @@ use attn_foundation::launchcontract::{ApprovalRoute, UnattendedLaunchSpec};
 use attn_foundation::setting;
 use attn_garden::profiles::Profile;
 use attn_git::checkout::Admission;
+use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_harness::Error;
 use attn_harness::harness::{
     AdapterFacts, ConversationRef, Kind, LaunchConversation, LaunchRequest, Lifetime, Planned,
@@ -48,7 +49,6 @@ use crate::pausepoints;
 use crate::repositories::checkout_coordinator::CheckoutLease;
 use crate::repositories::launch_worktree::LaunchedWorktree;
 use crate::repositories::repository_resolve::FoundRepository;
-use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use crate::terminals::{ClientId, MachineLaunch, PtySize, with_lifecycle_id};
 
 const AGENT_SHELL: &str = "shell";

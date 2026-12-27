@@ -10,6 +10,7 @@ use attn_foundation::who::Party;
 use attn_garden::garden::Execution;
 use attn_garden::profiles::{Code, Profile};
 use attn_git::checkout::{Admission, Target};
+use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_harness::harness::{Kind, Request};
 use attn_protocol::{
     AgentCatalogMessage, AgentCatalogResult, CreateWorktreeFromBranchMessage,
@@ -29,7 +30,6 @@ use super::delegate_seed::Delegate;
 use super::seed_handover::Handover;
 use crate::daemon::Daemon;
 use crate::pausepoints;
-use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use crate::sessions::session_profile::LaunchPlacement;
 use crate::sessions::spawn_pipeline::SpawnPolicy;
 

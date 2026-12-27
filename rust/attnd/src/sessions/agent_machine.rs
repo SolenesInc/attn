@@ -7,6 +7,7 @@ use attn_foundation::launchcontract::ApprovalRoute;
 use attn_foundation::setting;
 use attn_git::checkout::Ready;
 use attn_git::foldertrust::{self, Worked};
+use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_harness::Error;
 use attn_harness::harness::{
     self, ConversationRef, Kind, LaunchOptions, LaunchRequest, Lifetime, Reason, Recovery, RunEnd,
@@ -31,7 +32,6 @@ use crate::daemon::{Daemon, Features, Nothing};
 use crate::monitor::with_seed;
 use crate::pausepoints;
 use crate::plugins::harness_models::ModelScope;
-use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
 pub fn register(f: &mut Features) {
     f.commands.app(

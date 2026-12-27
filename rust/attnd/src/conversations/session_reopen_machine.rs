@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use attn_garden::garden::Execution;
 use attn_git::checkout::Verdict;
+use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_git::{Error, Result};
 use attn_protocol::{
     CheckoutInspectMessage, CheckoutInspection, ReopenInspectMessage, ReopenInspection,
@@ -21,7 +22,6 @@ use crate::pausepoints::{
     WORKTREE_RETURN_CLAIMING, WORKTREE_RETURN_FINISHED, WORKTREE_RETURN_STARTING,
 };
 use crate::repositories::checkout_coordinator::{CheckoutKey, LeaseKind, UNFINISHED_CHECKOUT};
-use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use crate::repositories::worktree_saved::SavedReturn;
 
 pub fn register(f: &mut Features) {

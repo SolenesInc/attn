@@ -3,6 +3,7 @@
 use attn_foundation::who::MemberKey;
 use attn_garden::garden::{COLLECTION_DISPATCHES, Execution, Seed, closed};
 use attn_git::checkout::Verdict;
+use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_harness::harness::{Availability, ConversationRef, Kind};
 use attn_protocol::{KeptConversation, SeedContinuation, SessionLedgerEntry};
 use attn_rt::CancelCtx;
@@ -19,7 +20,6 @@ use crate::daemon::Daemon;
 use crate::machines::awaited::bridge_answered;
 use crate::pausepoints;
 use crate::repositories::checkout_coordinator::UNFINISHED_CHECKOUT;
-use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
 const SOURCE_EXECUTION: &str = "execution";
 

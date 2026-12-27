@@ -6,6 +6,7 @@ use attn_garden::garden::{
     Ask, NOTE_KIND_MOVE, Note, Outcome, Seed, Verb, closed, open_children, parent_of, transition,
     unblocks, validate_note,
 };
+use attn_git::worktree_maintenance::ForegroundProtection;
 use attn_protocol::go_values::{NOTE_KIND_NOTE, REFUSAL_CONFLICT, REFUSAL_INVALID_INPUT};
 use attn_protocol::{
     SeedClosedAsk, SeedNote, SeedTransitionMessage, SeedTransitionResult, SessionID,
@@ -24,7 +25,6 @@ use super::read::GardenRead;
 use super::roles::GardenRoles;
 use super::seeds::Stamp;
 use crate::daemon::Daemon;
-use crate::repositories::worktree_maintenance::ForegroundProtection;
 
 const MOVE_ATTEMPTS: usize = 3;
 

@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
 use attn_git::checkout::Verdict;
+use attn_git::failure::DeleteFailure;
 use attn_git::git::{ChangedWork, Client, WorktreeEntry, generate_worktree_path};
+use attn_git::git_executor::{GitLane, GitTask, GitTaskKind};
+use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_git::{Error, Result, disk};
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions};
 use attn_protocol::{
@@ -22,10 +25,8 @@ use serde_json::{Value, json};
 use super::checkout_coordinator::{
     CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
 };
-use super::git_executor::{GitLane, GitTask, GitTaskKind};
 use super::git_operation::DELETE_WORKTREE;
 use super::native_build_cache::PRUNE_KIND;
-use super::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use super::worktree_recovery::{WorktreeAccess, of_client_profile, unsaved_preview};
 use super::worktree_registry::{WORKTREE_CREATED, WORKTREE_DELETED};
 use super::worktree_saved::{Removal, RemovalFailure, SavedReturn, kept};
@@ -38,30 +39,6 @@ use crate::daemon::{Daemon, Features};
 use crate::plugins::worktree::BeforeCreate;
 use crate::sessions::projections::SESSIONS_UPDATED;
 use crate::terminals::TERMINAL_BINDINGS_UPDATED;
-
-/// Why a worktree was not deleted, as the app tells them apart.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DeleteFailure {
-    DirtyWorktree,
-    Kept,
-    ProviderError,
-    NotFound,
-    GitError,
-    InUse,
-}
-
-impl DeleteFailure {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            DeleteFailure::DirtyWorktree => "dirty_worktree",
-            DeleteFailure::Kept => "kept",
-            DeleteFailure::ProviderError => "provider_error",
-            DeleteFailure::NotFound => "not_found",
-            DeleteFailure::GitError => "git_error",
-            DeleteFailure::InUse => "in_use",
-        }
-    }
-}
 
 #[derive(Debug, Clone)]
 pub struct DeleteError {

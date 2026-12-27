@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use crate::repositories::worktree_maintenance::CleanupProtection;
 use attn_foundation::launchcontract::ApprovalRoute;
+use attn_git::worktree_maintenance::CleanupProtection;
 use attn_harness::Error;
 use attn_harness::harness::{Kind, LaunchRequest, Lifetime, Reason};
 use attn_protocol::{

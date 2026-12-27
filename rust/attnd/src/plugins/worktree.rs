@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use attn_git::Error;
 use attn_git::git::{self, canonicalize_path};
+use attn_git::git_executor::GitLane;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::text::PathError;
 use attn_rt::golang::{filepath, quote};
@@ -16,7 +17,6 @@ use serde_json::value::RawValue;
 
 use super::registry::SurfaceHandler;
 use crate::daemon::Daemon;
-use crate::repositories::git_executor::GitLane;
 use crate::repositories::worktree_saved::{Removal, kept};
 use crate::repositories::worktree_unrecoverable::observing;
 

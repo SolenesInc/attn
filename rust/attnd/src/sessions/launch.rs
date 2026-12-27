@@ -6,6 +6,7 @@ use attn_foundation::config;
 use attn_foundation::crashpoint;
 use attn_foundation::protocol::SESSION_KIND_CHAT;
 use attn_git::checkout::Admission;
+use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_harness::Error;
 use attn_harness::harness::{Kind, Lifetime};
 use attn_protocol::{
@@ -33,7 +34,6 @@ use crate::repositories::checkout_coordinator::LeaseKind;
 use crate::repositories::launch_worktree::{
     LaunchRecord, LaunchedWorktree, WorktreeLaunch, WorktreeStep,
 };
-use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 
 const CRASH_LAUNCH_STEP_RUNNING: &str = "launch-step-running-crash";
 

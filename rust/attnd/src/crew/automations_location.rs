@@ -3,6 +3,7 @@ use attn_asks::automation::{
 };
 use attn_foundation::command::HandlerError;
 use attn_git::git::canonicalize_path;
+use attn_git::worktree_maintenance::CleanupProtection;
 use attn_git::{Cause, Error, disk};
 use attn_rt::golang::{self, filepath};
 use attn_rt::{CancelCtx, files};
@@ -15,7 +16,6 @@ use super::repos::{AUTOMATION_GIT, pre_store_automation_cache};
 use crate::daemon::Daemon;
 use crate::garden::active_crown;
 use crate::repositories::checkout_coordinator::{CheckoutKey, LeaseKind, checkout_mutation};
-use crate::repositories::worktree_maintenance::CleanupProtection;
 
 fn repository_error(host: &str, err: Error) -> HandlerError {
     let err = match err.cause() {

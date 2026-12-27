@@ -11,6 +11,7 @@ use attn_garden::garden::{
     Seed, Verb, WAIT_END_SEED_CLOSED, Wait, WaitEnd, closed, new_note_id, validate_note,
 };
 use attn_garden::inbox::Item;
+use attn_git::worktree_maintenance::ForegroundProtection;
 use attn_protocol::go_values::STATUS_GROWING;
 use attn_protocol::{SeedLinkedDocument, SeedNote, SessionID};
 use attn_rt::bus::Event;
@@ -23,7 +24,6 @@ use super::parties::Parties;
 use super::seeds::Stamp;
 use crate::daemon::Daemon;
 use crate::pausepoints;
-use crate::repositories::worktree_maintenance::ForegroundProtection;
 
 pub const MINT_ATTEMPTS: usize = 3;
 

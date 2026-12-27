@@ -3,6 +3,8 @@ use std::time::{Duration, SystemTime};
 
 use attn_git::Result;
 use attn_git::git::WorktreeState;
+use attn_git::git_executor::GitLane;
+use attn_git::worktree_maintenance::{CleanupProtection, SweepLease};
 use attn_rt::CancelCtx;
 use attn_rt::golang::parse_rfc3339;
 use attn_store::{
@@ -11,9 +13,7 @@ use attn_store::{
 };
 
 use super::checkout_coordinator::{CheckoutKey, CheckoutLease, LeaseKind};
-use super::git_executor::GitLane;
 use super::worktree::DeleteOptions;
-use super::worktree_maintenance::{CleanupProtection, SweepLease};
 use super::worktree_removal_policy::{RemovalAction, RemovalDecision, WorktreeHold, may_go};
 use super::worktree_removal_preview::{Decider, Volumes};
 use super::worktree_saved::{Removal, RemovalFailure};

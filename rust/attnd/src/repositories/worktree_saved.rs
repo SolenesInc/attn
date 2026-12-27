@@ -3,7 +3,10 @@
 use std::sync::Arc;
 
 use attn_foundation::crashpoint;
+use attn_git::failure::DeleteFailure;
 use attn_git::git::{ChangedWork, SavedCheckout as InGit, Vouched};
+use attn_git::git_executor::{GitLane, GitTask, GitTaskKind};
+use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_git::{Error, Result, disk};
 use attn_rt::{CancelCtx, files, pausepoint};
 use attn_store::{
@@ -16,9 +19,7 @@ use uuid::Uuid;
 use super::checkout_coordinator::{
     CheckoutKey, CheckoutLease, canonical, checkout_mutation, path_at_or_below, unfinished,
 };
-use super::git_executor::{GitLane, GitTask, GitTaskKind};
-use super::worktree::{DeleteFailure, DeleteOptions};
-use super::worktree_maintenance::{CleanupProtection, ForegroundProtection};
+use super::worktree::DeleteOptions;
 use super::worktree_recovery::WorktreeAccess;
 use super::worktree_removal_preview::{Volumes, local_processes, unfinished_changes_overflow};
 use super::worktree_surface::normalized;

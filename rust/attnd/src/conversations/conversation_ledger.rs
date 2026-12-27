@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use attn_foundation::command::Caller;
 use attn_garden::crew::HANDOFFS_DIR_NAME;
+use attn_git::worktree_maintenance::CLEANUP_PREEMPTED;
 use attn_harness::harness::ConversationRef;
 use attn_protocol::{
     KeptConversationCrewLetter, KeptConversationForgetMessage, KeptConversationForgetResult,
@@ -24,7 +25,6 @@ use super::conversation_keep::{
 };
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
-use crate::repositories::worktree_maintenance::CLEANUP_PREEMPTED;
 use crate::sessions::NotOneSession;
 
 const SESSION: &str = "session:";

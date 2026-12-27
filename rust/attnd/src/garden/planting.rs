@@ -7,6 +7,7 @@ use attn_garden::garden::{
     Verb, encode_seed_body, new_id, similar, step_slug, validate_check_definitions, validate_plant,
     validate_plot_spec,
 };
+use attn_git::worktree_maintenance::ForegroundProtection;
 use attn_protocol::go_values::{
     EDGE_BLOCKS, EDGE_DISCOVERED_FROM, EDGE_PART_OF, REFUSAL_CONFLICT, STATUS_GROWING,
     STATUS_PLANTED,
@@ -23,7 +24,6 @@ use super::log::{SeedCause, SeedChange, actor_text, lifecycle_occurrence, put};
 use super::read::GardenRead;
 use super::seeds::Stamp;
 use crate::daemon::Daemon;
-use crate::repositories::worktree_maintenance::ForegroundProtection;
 
 const MINT_ATTEMPTS: usize = 3;
 

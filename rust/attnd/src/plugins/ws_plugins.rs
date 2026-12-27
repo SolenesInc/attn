@@ -4,6 +4,7 @@ use std::io::ErrorKind;
 use std::sync::Arc;
 
 use attn_foundation::setting;
+use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_machine::supervise::Phase;
 use attn_modules::plugins::{self, Cloned, InstallOptions, Manifest, ReloadOptions, SwapHandle};
 use attn_protocol::{
@@ -22,7 +23,6 @@ use crate::daemon::facts::{
     PLUGIN_PRIORITY_CHANGED, PLUGIN_UNINSTALLED,
 };
 use crate::daemon::{Daemon, Features, fields_of};
-use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
 const PLUGINS_UPDATED: &str = "plugins_updated";
 const PRIORITIES: std::ops::RangeInclusive<i64> = -1_000_000..=1_000_000;

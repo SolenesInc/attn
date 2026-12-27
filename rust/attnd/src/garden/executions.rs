@@ -1,4 +1,5 @@
 use attn_garden::garden::{COLLECTION_DISPATCHES, Execution, closed};
+use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::go_values::{REFUSAL_NOT_TENDER, REFUSAL_WRONG_STATE};
 use attn_protocol::{Session, SessionID};
 use attn_rt::CancelCtx;
@@ -12,7 +13,6 @@ use super::error::{Error, Result, refuse};
 use super::log::put;
 use super::seeds::Stamp;
 use crate::daemon::Daemon;
-use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
 const UPDATE_ATTEMPTS: usize = 3;
 

@@ -9,6 +9,7 @@ use attn_foundation::who::{Actor, Address};
 use attn_garden::garden::{COLLECTION_SEEDS, closed};
 use attn_garden::inbox::{Item, NOTICE};
 use attn_git::git::parse_identity;
+use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_protocol::{
     DelegateCheckout, DelegateMessage, DelegateResult, DelegateStatusMessage, DelegationOperation,
     DelegationOperationMessage, DelegationRoute, RepositoryPlacement, SessionID,
@@ -33,7 +34,6 @@ use crate::daemon::Daemon;
 use crate::garden::NewNote;
 use crate::repositories::checkout_machine::checkout_commit;
 use crate::repositories::repository_resolve::FoundRepository;
-use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 
 const ACCEPTED: &str = "accepted";
 const PREPARING: &str = "preparing";

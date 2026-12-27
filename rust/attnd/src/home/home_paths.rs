@@ -8,6 +8,7 @@ use attn_asks::number::atoi;
 use attn_foundation::command::{HandlerError, HomePathsArgs, Then};
 use attn_foundation::who::MemberKey;
 use attn_git::git::expand_path;
+use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::go_values::CREW_KEY_REF_PREFIX;
 use attn_protocol::{
     CrewSetMessage, HomePath, HomePathSetMessage, HomePathSetResultMessage, HomePathsMessage,
@@ -27,7 +28,6 @@ use crate::crew::CrewAsker;
 use crate::daemon::facts::{AUTOMATION_CHANGED, CREW_REGISTERED, CREW_UPDATED};
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
-use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
 const FOLLOWS: &str = "follows";
 const SAME: &str = "same";

@@ -341,6 +341,7 @@ dependencies = [
  "attn-rt",
  "base64 0.23.1",
  "bstr",
+ "futures-util",
  "libc",
  "parking_lot",
  "reqwest",

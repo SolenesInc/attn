@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use attn_foundation::config;
 use attn_git::git::{Client, canonicalize_path};
+use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::{
     BrowseDirectoryMessage, BrowseDirectoryResultMessage, DirectoryEntry, InspectPathMessage,
     InspectPathResultMessage, PathInspection,
@@ -19,7 +20,6 @@ use super::fs::of_shown_profile;
 use super::fs_index::{matches_extension, normalize_extensions, skipped_dir_name};
 use super::notebooks_of_others::{NotebooksOfOthers, file_id};
 use crate::daemon::{Daemon, Features, canonicalize_for_comparison};
-use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
 /// A path as somebody types it, and the home folder that `~` stands for.
 struct Typed {

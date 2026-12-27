@@ -6,7 +6,6 @@ pub mod checkout_coordinator;
 pub mod checkout_machine;
 pub mod commands_pr;
 pub mod git_domain_helpers;
-pub mod git_executor;
 pub mod git_operation;
 pub mod github_hosts;
 pub mod github_polling;
@@ -22,7 +21,6 @@ pub mod session_pull_request_refresh;
 pub mod session_pull_requests;
 pub mod worktree;
 pub mod worktree_machine;
-pub mod worktree_maintenance;
 pub mod worktree_recovery;
 pub mod worktree_registry;
 pub mod worktree_removal_policy;
@@ -91,13 +89,13 @@ pub fn error_of(err: PartError) -> Error {
 
 /// What this feature keeps while the daemon runs.
 pub struct Repositories {
-    pub git: git_executor::GitExecutor,
+    pub git: attn_git::git_executor::GitExecutor,
     /// The checkouts of this machine, as the last scan found them.
     pub clones: CloneIndex,
     pub scans: repository_resolve::RepositoryScans,
     pub session_directories: worktree_surface::SessionDirectories,
     pub worktree_creators: worktree_surface::WorktreeCreators,
-    pub maintenance: Arc<worktree_maintenance::WorktreeMaintenance>,
+    pub maintenance: Arc<attn_git::worktree_maintenance::WorktreeMaintenance>,
     pub checkouts: Arc<checkout_coordinator::CheckoutCoordinator>,
     /// What the last daemon left halfway, from its claim at the start until recovery settles it.
     leftover_saves: parking_lot::Mutex<Vec<attn_store::SavedCheckout>>,
@@ -109,7 +107,7 @@ pub struct Repositories {
 impl Default for Repositories {
     fn default() -> Repositories {
         Repositories {
-            git: git_executor::GitExecutor::new(git_executor::PRODUCTION),
+            git: attn_git::git_executor::GitExecutor::new(attn_git::git_executor::PRODUCTION),
             clones: CloneIndex::default(),
             scans: Default::default(),
             session_directories: Default::default(),

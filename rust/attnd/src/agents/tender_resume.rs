@@ -11,6 +11,7 @@ use attn_garden::garden::Seed;
 use attn_garden::inbox::{
     ATTEMPT_DELAY, MAX_ATTEMPTS, NOTICE, PEER_MESSAGE, Receipt, SEED_UPDATE, due,
 };
+use attn_git::worktree_maintenance::CleanupProtection;
 use attn_protocol::SessionID;
 use attn_rt::golang::{duration_string, quote, rfc3339};
 use attn_rt::{CancelCtx, pausepoint};
@@ -30,7 +31,6 @@ use crate::garden::{
     DEADLINE_SOURCE, NewNote, Purpose, ResumeCause, ResumeError, SeedResumed, WAKE_NOW_SOURCE,
 };
 use crate::pausepoints;
-use crate::repositories::worktree_maintenance::CleanupProtection;
 
 /// Go's own number: how often attn resumes the tender of one seed in `WINDOW`, which no healthy seed reaches.
 const LIMIT: usize = 48;

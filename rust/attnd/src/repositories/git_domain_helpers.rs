@@ -1,8 +1,8 @@
 use attn_git::Result;
 use attn_git::git::{BranchInfo, Operation};
+use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_rt::CancelCtx;
 
-use super::git_executor::{GitTask, GitTaskKind};
 use crate::daemon::Daemon;
 
 impl Daemon {

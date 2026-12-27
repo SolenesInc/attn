@@ -12,6 +12,7 @@ use attn_foundation::{config, toolhome};
 use attn_garden::crew::{Member, handoff_session};
 use attn_garden::garden::{Seed, closed};
 use attn_git::Error;
+use attn_git::worktree_maintenance::CLEANUP_PREEMPTED;
 use attn_harness::harness::{Adapter, Availability, ConversationRef, KeptFile, Kind};
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions, HandlerConfig, Runner};
 use attn_protocol::{
@@ -30,7 +31,6 @@ pub use archive::path_of;
 use crate::crew::{crew_handoff_time, validate_crew_handoffs_dir, validate_crew_letter_path};
 use crate::daemon::facts::NOTIFICATION_CREATED;
 use crate::daemon::{Daemon, Features, Runs, Step};
-use crate::repositories::worktree_maintenance::CLEANUP_PREEMPTED;
 
 pub const CONVERSATION_KEEP_KIND: &str = "conversation_keep";
 const TICK_KIND: &str = "conversation_keep_tick";

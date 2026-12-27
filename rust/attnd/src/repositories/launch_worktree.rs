@@ -3,6 +3,8 @@
 use std::sync::Arc;
 
 use attn_foundation::crashpoint;
+use attn_git::git_executor::{GitLane, GitTask, GitTaskKind};
+use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_git::{Error, Result, disk};
 use attn_protocol::{
     CreateWorktreeFromBranchMessage, CreateWorktreeMessage, DelegationWorktreeOwner,
@@ -18,10 +20,8 @@ use super::branch::default_starting_point;
 use super::checkout_coordinator::{
     CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
 };
-use super::git_executor::{GitLane, GitTask, GitTaskKind};
 use super::worktree::{DeleteOptions, WorktreeRequest};
 use super::worktree_machine::NotAdopted;
-use super::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use super::worktree_surface::normalized;
 use super::worktree_unrecoverable::observing;
 use crate::daemon::Daemon;

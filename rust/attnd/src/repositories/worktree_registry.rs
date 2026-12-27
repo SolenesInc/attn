@@ -1,7 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
+use attn_git::failure::{INTEGRATION_REF_UNRESOLVED, STASHES_UNREADABLE, named};
 use attn_git::git::{Client, Operation, WorktreeState, newest_tree_mod_time};
+use attn_git::git_executor::GitLane;
 use attn_git::{Cause, Error, Result, disk};
 use attn_protocol::Worktree as WireWorktree;
 use attn_rt::bus::Event;
@@ -10,10 +12,7 @@ use attn_rt::{CancelCtx, files};
 use attn_store::*;
 
 use super::checkout_coordinator::path_at_or_below;
-use super::git_executor::GitLane;
-use super::git_operation::{
-    INTEGRATION_REF_UNRESOLVED, REFRESH_REPOSITORY, STASHES_UNREADABLE, named,
-};
+use super::git_operation::REFRESH_REPOSITORY;
 use super::worktree_surface::normalized;
 use super::worktree_unrecoverable::observing;
 use super::{github_polling, worktree_sweep};

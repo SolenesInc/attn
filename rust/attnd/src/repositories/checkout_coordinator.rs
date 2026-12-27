@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_git::git::{Client, canonicalize_path};
+use attn_git::git_executor::{GitExecutor, GitTask};
 use attn_git::{Cause, Error, Result, disk};
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
@@ -10,7 +11,6 @@ use attn_store::{SAVED_CHECKOUT_RESTORING, SavedCheckout};
 use parking_lot::Mutex;
 use tokio_util::sync::CancellationToken;
 
-use super::git_executor::{GitExecutor, GitTask};
 use crate::daemon::Daemon;
 use crate::pausepoints::{WORKTREE_CLAIM_AWAITED, WORKTREE_RETURN_AWAITED};
 
@@ -750,8 +750,8 @@ mod tests {
     #[tokio::test]
     async fn only_an_exclusive_lease_that_covers_the_checkout_lets_git_change_it() {
         let of = coordinator();
-        let git = GitExecutor::new(super::super::git_executor::PRODUCTION);
-        let task = GitTask::interactive(super::super::git_executor::GitTaskKind::WorktreeMutation);
+        let git = GitExecutor::new(attn_git::git_executor::PRODUCTION);
+        let task = GitTask::interactive(attn_git::git_executor::GitTaskKind::WorktreeMutation);
         let ctx = CancelCtx::background();
         let target = CheckoutKey::of("/w/a", "/r/repo", "feat");
         let run = async |lease: Option<&CheckoutLease>| {

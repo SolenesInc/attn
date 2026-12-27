@@ -6,6 +6,7 @@ use attn_foundation::sessionref;
 use attn_foundation::who::{Actor, MemberKey, Party};
 use attn_garden::garden::{Ask, Seed, Verb, closed};
 use attn_git::checkout::Admission;
+use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
 use attn_protocol::{SeedResumeMessage, SeedResumeResultMessage, Session, SessionID};
 use attn_rt::CancelCtx;
@@ -19,7 +20,6 @@ use super::transitions::MoveAsked;
 use super::waits::Scrutiny;
 use crate::conversations::{NoReturn, ReopenPlan, WorktreeReturn};
 use crate::daemon::Daemon;
-use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use crate::sessions::LaunchPlacement;
 
 const RESULT: &str = "seed_resume_result";

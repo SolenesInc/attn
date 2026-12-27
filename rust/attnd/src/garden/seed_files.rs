@@ -20,6 +20,7 @@ use attn_garden::garden::{
     LinkedDocument, Seed, current_linked_documents, validate_id, validate_linked_document,
 };
 use attn_git::git::Operation;
+use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::go_values::{NOTE_KIND_ATTACH, NOTE_KIND_DETACH};
 use attn_protocol::{
     SeedFile, SeedFileTransferHereMessage, SeedFileTransferMessage, SeedFileTransferResult,
@@ -40,7 +41,6 @@ use super::notes::{NewNote, linked_document};
 use super::scope::Scope;
 use crate::daemon::Daemon;
 use crate::desktops_files::caller_paths::{caller_destination, caller_file, explain};
-use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
 /// What the machine that has a file did with it, in the words that machines exchange.
 #[derive(Debug, Default, Serialize, Deserialize)]

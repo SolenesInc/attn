@@ -7,6 +7,7 @@ use std::time::SystemTime;
 use attn_asks::automation::{self, DefinitionSpec, ScheduleSpec};
 use attn_foundation::command::HandlerError;
 use attn_garden::profiles::Code;
+use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::{LaunchDesktopSetting, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::{CancelCtx, files};
@@ -20,7 +21,6 @@ use super::launch_desktops::store_launch_setting;
 use super::routines::home_time_zone;
 use crate::daemon::Daemon;
 use crate::daemon::facts::AUTOMATION_CHANGED;
-use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
 pub(super) const REVISION_CONFLICT: &str = "revision_conflict";
 const DELETED_ELSEWHERE: &str = "deleted_elsewhere";

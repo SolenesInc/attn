@@ -3,6 +3,7 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use attn_git::git::BranchInfo;
+use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_harness::Error;
 use attn_harness::harness::{
     Adapter, Conversation, ConversationRef, Custody, Input, Lifetime as SessionLifetime, Outcome,
@@ -18,7 +19,6 @@ use futures_util::future::BoxFuture;
 use super::home::MonitorHome;
 use crate::conversations::PluginCompactTarget;
 use crate::daemon::Daemon;
-use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
 const GONE: &str = "the daemon has stopped";
 

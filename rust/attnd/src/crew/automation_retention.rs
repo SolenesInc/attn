@@ -4,6 +4,8 @@ use std::time::{Duration, SystemTime};
 
 use attn_asks::automation::{ResolvedLocation, Snapshot};
 use attn_foundation::command::HandlerError;
+use attn_git::git_executor::{GitLane, GitTask};
+use attn_git::worktree_maintenance::{CLEANUP_PREEMPTED, CleanupProtection};
 use attn_git::{Error, disk};
 use attn_machine::jobs::HandlerConfig;
 use attn_rt::golang::parse_duration;
@@ -15,8 +17,6 @@ use super::automations_schedule::interval_from_env;
 use super::repos::AUTOMATION_GIT;
 use crate::daemon::{Daemon, Features, Runs};
 use crate::repositories::checkout_coordinator::{LeaseKind, canonical, checkout_mutation};
-use crate::repositories::git_executor::{GitLane, GitTask};
-use crate::repositories::worktree_maintenance::{CLEANUP_PREEMPTED, CleanupProtection};
 
 const KIND: &str = "automation_retention_sweep";
 const KEEP: i64 = 200;

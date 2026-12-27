@@ -4,6 +4,7 @@ use attn_garden::garden::{
     Ask, COLLECTION_DISPATCHES, COLLECTION_SEEDS, Edge, Execution, Outcome, PriorClaim, Seed, Verb,
     closed, step_slug, transition, validate_plant,
 };
+use attn_git::worktree_maintenance::ForegroundProtection;
 use attn_protocol::SessionID;
 use attn_protocol::go_values::{EDGE_PART_OF, STATUS_PLANTED};
 use attn_rt::bus::Event;
@@ -15,7 +16,6 @@ use super::delegate_request::DelegationLaunch;
 use crate::daemon::Daemon;
 use crate::garden::active_crown;
 use crate::garden::log::{SeedCause, SeedChange, SeedEvent, lifecycle_occurrence, put};
-use crate::repositories::worktree_maintenance::ForegroundProtection;
 
 /// The session that a delegation starts, and how it is written down.
 pub struct Delegate<'a> {

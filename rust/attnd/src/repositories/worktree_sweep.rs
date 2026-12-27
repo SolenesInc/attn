@@ -7,6 +7,8 @@ use attn_foundation::setting::{
     WORKTREE_SWEEP_ENABLED, parse_bool,
 };
 use attn_git::git::WorktreeState;
+use attn_git::git_executor::GitLane;
+use attn_git::worktree_maintenance::{CLEANUP_PREEMPTED, CleanupProtection, SweepLease};
 use attn_git::{Error, Result, disk};
 use attn_machine::jobs::{self, HandlerConfig, Job};
 use attn_protocol::{
@@ -21,9 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use super::checkout_coordinator::{CheckoutKey, LeaseKind};
 use super::error_of;
-use super::git_executor::GitLane;
 use super::worktree::DeleteOptions;
-use super::worktree_maintenance::{CLEANUP_PREEMPTED, CleanupProtection, SweepLease};
 use super::worktree_registry::{RepositoryFacts, WORKTREE_DELETED, observe_worktree};
 use super::worktree_saved::{Removal, RemovalFailure};
 use super::worktree_unrecoverable::observing;

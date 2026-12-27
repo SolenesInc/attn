@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime};
 
 use attn_git::disk::{self, Walk};
 use attn_git::git::{ChangedWork, Unsaved, WorktreeState, canonicalize_path};
+use attn_git::git_executor::GitLane;
 use attn_git::{Error, Result};
 use attn_machine::machinehealth::DISK_FREE;
 use attn_machine::machinevitals::{Disk, read_process_command, read_process_paths};
@@ -22,7 +23,6 @@ use attn_store::*;
 use tokio::sync::mpsc;
 
 use super::checkout_coordinator::{CheckoutKey, CheckoutLease, path_at_or_below};
-use super::git_executor::GitLane;
 use super::worktree_recovery::WorktreeAccess;
 use super::worktree_removal_policy::{
     LOW_SPACE, RECENT_USE_FLOOR, RemovalCandidate, RemovalDecision, WorktreeHold, idle_days,
