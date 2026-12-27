@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: phone credit test hang",
+  "at": "2026-12-27T23:55:24.483Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52174975555",
+  "repairs": "2b3c8276a0"
+}
