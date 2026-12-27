@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "0eb4a8143e126a55775b766adfce40ec85562715",
+  "head": "c6e1216ea142f3af79d5930b9a1bfdf48175cbb6",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 63.202,
+    "ranOn": "c6e1216ea142f3af79d5930b9a1bfdf48175cbb6"
+  },
+  "noMediaReason": "the app sends its messages sooner; no pixel changes",
+  "recordings": []
+}
