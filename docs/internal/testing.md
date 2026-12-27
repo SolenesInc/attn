@@ -126,9 +126,10 @@ CI's `Rust` jobs run every crate's tests: on Linux after the landing, and on mac
 each night and for a release. Its `Native` jobs run every test of the app after
 the landing. No agent starts these lists by hand, as `AGENTS.md` says.
 
-Three more checks judge the Rust daemon: the Go tests that the Rust `attnd` passes,
-`scripts/rust-target-tests.sh`, which CI runs on macOS only, because its
-`Daemon` jobs run them on Linux.
+The Go tests also judge the Rust daemon. CI's `Daemon` jobs run them on Linux, and
+`scripts/rust-target-tests.sh` runs its list of them on macOS. A CI run compiles the
+debug `attnd` once for each system, in the job `Daemon build`, and every other job
+that drives it takes that one.
 
 The landing gate runs on Linux only, and that is enough to land a change to
 `rust/`. Start no full macOS list for a single change: it takes over an hour of a

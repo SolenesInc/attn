@@ -3,8 +3,8 @@ name: PTY upgrade
 env:
   GH_TOKEN: ${{ github.token }}
   ATTN_TEST_HISTORY_DIR: /tmp/attn-test-history
-  # 2026-12-26: a release attnd takes 14 min here, 11 of them attnd itself, which no cache keeps (run 51965058987). The
-  # debug one is built in rust/target, whose dependencies the Rust cache keeps, and serves every step.
+  # The debug attnd of the run's Daemon build job serves every step. 2026-12-26: a release one took 14 min here (run
+  # 51965058987).
   ATTN_RUST_ATTND_PROFILE: debug
 
 on:
@@ -46,12 +46,6 @@ jobs:
           toolchain: stable
       - name: Take the attnd that this run built
         uses: ./.github/actions/take-built-attnd
-      - name: Cache attnd builds
-        if: runner.os == 'macOS'
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust -> target
-          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Ensure ghostty-vt artifacts
         uses: ./.github/actions/cache-ghostty-vt
       - name: Ensure the attn CLI

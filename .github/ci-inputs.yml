@@ -172,6 +172,7 @@ release_preflight:
   - 'scripts/**'
   - '!scripts/build-*'
   - '!scripts/lib/**'
+  - '!scripts/linux-bundle.sh'
   - '!scripts/rust-cli.sh'
   - '!scripts/rust-zig-*'
   - '!scripts/snapshot-format.sh'

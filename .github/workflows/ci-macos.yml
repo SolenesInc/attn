@@ -116,9 +116,24 @@ jobs:
         id: select
         run: scripts/ci-pass-records carried "$RUNNER_TEMP/ci-pass-records" >> "$GITHUB_OUTPUT"
 
+  # The one debug attnd of the run, for every macOS job that drives attnd. Native release preflight builds the release one.
+  daemon-build:
+    name: Daemon build
+    needs: changes
+    if: needs.changes.outputs.rust_macos != 'carried' || needs.changes.outputs.pty_upgrade_macos != 'carried' || needs.changes.outputs.app_acceptance != 'carried'
+    permissions:
+      contents: read
+    runs-on: macos-15
+    # 2026-12-26: attnd took 15 min in the job Daemons (2), which built it for itself (run 51980815711).
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/share-built-attnd
+
   pty-compatibility:
     name: PTY upgrade
-    needs: changes
+    needs: [changes, daemon-build]
     if: needs.changes.outputs.pty_upgrade_macos != 'carried'
     uses: ./.github/workflows/pty-upgrade.yml
     with:
@@ -144,6 +159,19 @@ jobs:
     uses: ./.github/workflows/rust.yml
     with:
       os: macos-15
+      part: crates
+
+  rust-daemon:
+    name: Rust daemon
+    needs: [changes, daemon-build]
+    if: needs.changes.outputs.rust_macos != 'carried'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/rust.yml
+    with:
+      os: macos-15
+      part: daemon
 
   attn-cli:
     name: CLI
@@ -157,7 +185,7 @@ jobs:
 
   app-acceptance-macos:
     name: App acceptance macOS (native)
-    needs: changes
+    needs: [changes, daemon-build]
     if: needs.changes.outputs.app_acceptance != 'carried'
     permissions:
       contents: read
@@ -185,6 +213,15 @@ jobs:
         uses: ./.github/actions/build-app-acceptance
         with:
           instance: ${{ env.ATTN_INSTANCE }}
+
+      # Rust daemon skips them: it has no attn-module-check, which took it 13 min to compile (2026-12-26, run 51980815711).
+      - name: Module script check tests
+        run: |
+          app_name="$(./attn instance resolve --instance "$ATTN_INSTANCE" --field appName)"
+          bin_dir="$PWD/native/target/staged/$app_name.app/Contents/MacOS"
+          ATTN_MODULE_CHECK_BIN="$bin_dir/attn-module-check" \
+          ATTN_E2E_BIN="$bin_dir/attn" \
+            ./scripts/test-go.sh --packages -run '^TestModules' -v ./internal/daemon
 
       - name: Install the App acceptance tree
         uses: ./.github/actions/install-app-acceptance
@@ -298,7 +335,7 @@ jobs:
 
   full-macos:
     name: Full macOS run
-    needs: [changes, pty-compatibility, native, rust, attn-cli, app-acceptance-macos, native-release-preflight]
+    needs: [changes, daemon-build, pty-compatibility, native, rust, rust-daemon, attn-cli, app-acceptance-macos, native-release-preflight]
     if: always() && needs.changes.outputs.full == 'true'
     permissions: {}
     runs-on: ubuntu-24.04
@@ -311,7 +348,7 @@ jobs:
   pr-gate:
     name: macOS PR gate
     if: always() && github.event_name == 'pull_request'
-    needs: [changes, pty-compatibility, native, rust, attn-cli, app-acceptance-macos, native-release-preflight, full-macos]
+    needs: [changes, daemon-build, pty-compatibility, native, rust, rust-daemon, attn-cli, app-acceptance-macos, native-release-preflight, full-macos]
     permissions: {}
     runs-on: ubuntu-24.04
     steps:
@@ -323,7 +360,7 @@ jobs:
   acceptance:
     name: macOS acceptance
     if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [changes, pty-compatibility, native, rust, attn-cli, app-acceptance-macos, native-release-preflight, full-macos]
+    needs: [changes, daemon-build, pty-compatibility, native, rust, rust-daemon, attn-cli, app-acceptance-macos, native-release-preflight, full-macos]
     permissions:
       actions: read
       contents: read
@@ -333,7 +370,8 @@ jobs:
       JOB_GROUPS: >-
         {"attn-cli": ["cli"],
         "native": ["native_macos"],
-        "rust": ["rust_macos"],
+        "daemon-build": ["rust_macos", "pty_upgrade_macos", "app_acceptance"],
+        "rust": ["rust_macos"], "rust-daemon": ["rust_macos"],
         "pty-compatibility": ["pty_upgrade_macos"],
         "app-acceptance-macos": ["app_acceptance"],
         "native-release-preflight": ["native_release"]}

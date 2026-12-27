@@ -35,19 +35,29 @@ bash scripts/build-attnd-linked.sh
 # With its debug info attnd is 645 MB, and the update tests held 7.1 GB of its copies in memory (2026-12-25).
 [ "$(uname)" = Darwin ] || strip "$work/bin/attnd"
 export ATTN_E2E_BIN="$work/bin/attn" ATTN_TERMINALS_DRIVER="$PWD/rust/target/debug/examples/backend_driver" ATTN_LINKS_DRIVER="$PWD/rust/target/debug/examples/bridge_driver" ATTN_TEST_HISTORY_DIR="$work/history"
-# test-go.sh provides it only for a batch that names a TestModules test, and never on CI.
-# A build script of Rune reads CI, and the store keeps no build that depends on an undeclared variable.
-if grep -q '^./internal/daemon ' "$work/tests"; then
-  ATTN_MODULE_CHECK_BIN="${ATTN_MODULE_CHECK_BIN:-$(env -u CI bash scripts/lib/rust-build-store.sh provide attn-module-check)}"
-  export ATTN_MODULE_CHECK_BIN
-fi
+
+# Two lanes that link the same new set of variants at once can fail, so both get this one.
+ATTN_TEST_PTY_HOST_VARIANTS="$(bash scripts/lib/rust-build-store.sh provide-variants "$PWD/pty-host/test-variants")"
+export ATTN_TEST_PTY_HOST_VARIANTS
 
 packages=()
 while IFS= read -r package; do packages+=("$package"); done < <(awk '!seen[$1]++ { print $1 }' "$work/tests")
+# A package runs its tests one after another on about one core. On macos-15, which has three, 500 names at a time in one
+# lane took up to 711 s of test-go.sh's 1,200 s (2026-12-26, run 51980815711).
+lanes=2
+names_at_a_time=350
+run_lane() {
+  local names failed=0
+  while IFS= read -r names; do
+    ./scripts/test-go.sh --packages -count 1 "${@:2}" -run "^(${names// /|})\$" "${packages[@]}" </dev/null || failed=1
+  done < <(awk -v lanes="$lanes" -v lane="$1" 'NR % lanes == lane { print $2 }' "$work/tests" | xargs -r -n "$names_at_a_time")
+  return "$failed"
+}
+pids=()
+for ((lane = 0; lane < lanes; lane++)); do
+  run_lane "$lane" "$@" 2>&1 | awk -v lane="$lane" '{ print "lane " lane ": " $0; fflush() }' &
+  pids+=("$!")
+done
 failed=0
-# Linux caps one argument at 131,072 bytes; all 2,300 names fill 145,000. 800 at a time ran for 1,097 s of
-# test-go.sh's 1,200 s on CI (2026-12-25).
-while IFS= read -r names; do
-  ./scripts/test-go.sh --packages -count 1 "$@" -run "^(${names// /|})\$" "${packages[@]}" </dev/null || failed=1
-done < <(awk '{ print $2 }' "$work/tests" | xargs -r -n 500)
+for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 exit "$failed"

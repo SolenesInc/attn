@@ -104,18 +104,21 @@ jobs:
   # On Linux the jobs Daemon (1) to (4) of ci.yml run these tests against the same attnd.
   daemons:
     name: Daemons (${{ matrix.part }}) / ${{ inputs.os }}
-    if: inputs.os == 'macos-15'
+    if: inputs.os == 'macos-15' && inputs.part != 'crates'
     runs-on: ${{ inputs.os }}
     strategy:
       fail-fast: false
       matrix:
         part: [1, 2]
-    # 2026-12-26: the whole list in one job took 80 to 100 min, 20 of them builds (runs 51930569863, 51900998720).
-    timeout-minutes: 150
+    # 2026-12-26: 68 min for part 2, 15 of them attnd, 13 attn-module-check and 34 the tests, one batch after another
+    # (run 51980815711). A job that finds no attnd compiles its own.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
       - uses: ./.github/actions/setup-rust-daemon
+
+      - uses: ./.github/actions/take-built-attnd
 
       - name: Read bun pin
         id: bun

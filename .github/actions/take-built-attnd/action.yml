@@ -1,10 +1,10 @@
 name: Take the debug attnd that this run built
 description: >-
-  Put the debug attnd of ci.yml's Daemon build job into the build store, where every
+  Put the debug attnd of the run's Daemon build job into the build store, where every
   `rust-build-store.sh provide rust-attnd` of the job finds it. The artifact's name
   holds the store's key, so a job never takes an attnd of other sources. When the run
-  has none with that key, the job compiles attnd itself. That is so on macOS, in a
-  workflow started by hand, and in App acceptance of a pull request that is behind main.
+  has none with that key, the job compiles attnd itself. That is so in a workflow
+  started by hand, and in App acceptance of a pull request that is behind main.
 runs:
   using: composite
   steps:
