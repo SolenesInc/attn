@@ -25,6 +25,7 @@ use super::worktree_removal_preview::own_view;
 use super::worktree_sweep::{SWEEP_KIND, wire_sweep_entry};
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
+use crate::repositories::worktree_registry::worktree_state_changed;
 
 const DEFAULT_LIST_LIMIT: i64 = 20;
 const MAX_LIST_LIMIT: i64 = 5000;
@@ -558,11 +559,11 @@ impl Daemon {
             true => (WORKTREE_SWEEP_PINNED, "kept forever by you"),
             false => (WORKTREE_SWEEP_UNKNOWN, "unpinned; the next sweep decides"),
         };
-        self.store
-            .set_worktree_sweep(path, status, reason, None)
-            .await;
-        let wt = self.store.worktree(path).await.ok_or_else(not_found)?;
-        self.publish_worktree_state(&wt).await;
+        let set = self
+            .store
+            .set_worktree_sweep(path, status, reason, None, worktree_state_changed);
+        let wt = set.await.ok_or_else(not_found)?;
+        self.announce_committed().await;
         Ok(wire_worktree(&wt))
     }
 

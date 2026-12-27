@@ -251,6 +251,10 @@ impl Daemon {
         let placing = async {
             let (placed, arranged) = self.store_launch_placement(session, placement).await?;
             if let Some(fact) = announced {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the app is told of the session once it is placed"
+                )]
                 self.publish_fact(fact, &session.id).await;
             }
             if let Some(profile) = arranged {

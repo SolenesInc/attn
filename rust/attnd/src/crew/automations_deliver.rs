@@ -16,6 +16,7 @@ use futures_util::future::BoxFuture;
 use serde_json::value::RawValue;
 
 use super::{failed, joined};
+use crate::crew::automations_broadcast::automation_changed;
 use crate::daemon::Daemon;
 use crate::garden::log::SeedChange;
 use crate::pausepoints::{AUTOMATION_AGENT_STARTED, AUTOMATION_RUN_FINALIZING};
@@ -96,14 +97,14 @@ impl Daemon {
             return err;
         }
         let mut failures = Vec::new();
+        let facts = automation_changed(run.definition_id);
         if !disk_full && cause::<TriedAgain>(&*err).is_some() {
             let now = self.clock.wall();
             let recorded = self
                 .store
-                .record_automation_run_retryable_failure(&run.id, &message, now);
+                .record_automation_run_retryable_failure(&run.id, &message, now, facts);
             failures.extend(recorded.await.err().map(HandlerError::from));
-            self.broadcast_automations_changed(&[run.definition_id])
-                .await;
+            self.announce_committed().await;
             return with(err, failures);
         }
         let told = self.routine_run_failed_to_start(run, &message).await;
@@ -117,12 +118,11 @@ impl Daemon {
         let now = self.clock.wall();
         let marked = self
             .store
-            .mark_automation_run_failed(&run.id, &message, fix, disk_full, now);
+            .mark_automation_run_failed(&run.id, &message, fix, disk_full, now, facts);
         if let Err(err) = marked.await {
             failures.push(failed("mark run failed", err.into()));
         }
-        self.broadcast_automations_changed(&[run.definition_id])
-            .await;
+        self.announce_committed().await;
         with(err, failures)
     }
 
@@ -162,14 +162,14 @@ impl Daemon {
         let mut failures = Vec::new();
         let comment = failure_comment(run, message);
         failures.extend(self.record_automation_outcome(run, &comment).await.err());
+        let facts = automation_changed(run.definition_id);
         let cancelled = self
             .store
-            .mark_automation_run_cancelled(&run.id, reason, now);
+            .mark_automation_run_cancelled(&run.id, reason, now, facts);
         if let Err(err) = cancelled.await {
             failures.push(failed("mark run cancelled", err.into()));
         }
-        self.broadcast_automations_changed(&[run.definition_id])
-            .await;
+        self.announce_committed().await;
         joined(failures)
     }
 
@@ -320,14 +320,14 @@ impl Daemon {
             resolved.unwrap_or_default(),
             event,
             now,
+            automation_changed(run.definition_id),
         );
         let (_, inserted) = saved.await?;
         if inserted {
             self.announce_garden_commit().await;
         }
         self.crew.launched.lock().remove(&run.id);
-        self.broadcast_automations_changed(&[run.definition_id])
-            .await;
+        self.announce_committed().await;
         Ok(())
     }
 

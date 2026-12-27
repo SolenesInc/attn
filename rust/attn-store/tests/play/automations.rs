@@ -342,6 +342,7 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
                         observed,
                         ids,
                         check,
+                        Vec::new(),
                     )
                     .await,
             )
@@ -390,7 +391,15 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             claimed(
                 store
                     .claim_github_review_automation_run(
-                        id, &subject, cycle, revision, &payload, &snapshot, observed, ids,
+                        id,
+                        &subject,
+                        cycle,
+                        revision,
+                        &payload,
+                        &snapshot,
+                        observed,
+                        ids,
+                        Vec::new(),
                     )
                     .await,
             )
@@ -437,20 +446,22 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
         }
         "MarkAutomationRunDelivered" => {
             let (id, now) = (given.text(), at(given));
-            let done = store.mark_automation_run_delivered(&id, now).await;
+            let done = store
+                .mark_automation_run_delivered(&id, now, Vec::new())
+                .await;
             done.and_then(told)
         }
         "MarkAutomationRunDeliveredWithEvent" => {
             let (id, resolved, event, now) = (given.text(), given.text(), given.event(), at(given));
             let done = store
-                .mark_automation_run_delivered_with_event(&id, &resolved, event, now)
+                .mark_automation_run_delivered_with_event(&id, &resolved, event, now, Vec::new())
                 .await;
             done.and_then(told)
         }
         "RecordAutomationRunRetryableFailure" => {
             let (id, message, now) = (given.text(), given.text(), at(given));
             let done = store
-                .record_automation_run_retryable_failure(&id, &message, now)
+                .record_automation_run_retryable_failure(&id, &message, now, Vec::new())
                 .await;
             done.and_then(told)
         }
@@ -463,13 +474,15 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             });
             let (release, now) = (given.take(), at(given));
             let done = store
-                .mark_automation_run_failed(&id, &message, fix, release, now)
+                .mark_automation_run_failed(&id, &message, fix, release, now, Vec::new())
                 .await;
             done.and_then(told)
         }
         "MarkAutomationRunCancelled" => {
             let (id, reason, now) = (given.text(), given.text(), at(given));
-            let done = store.mark_automation_run_cancelled(&id, &reason, now).await;
+            let done = store
+                .mark_automation_run_cancelled(&id, &reason, now, Vec::new())
+                .await;
             done.and_then(told)
         }
         "ListPrunableAutomationRuns" => {
@@ -492,7 +505,7 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             let (id, guard, outcome) = (given.take(), given.text(), given.text());
             let (detail, moment) = (given.text(), at(given));
             let done = store
-                .record_automation_guard_skip(id, &guard, &outcome, &detail, moment)
+                .record_automation_guard_skip(id, &guard, &outcome, &detail, moment, Vec::new())
                 .await;
             done.and_then(told)
         }

@@ -22,6 +22,7 @@ use attn_protocol::{
     StartUpdateResultMessage, UpdateChangedMessage, UpdateFromSourceMessage, UpdateOutpostProgress,
     UpdateRequestMessage, UpdateRequestResult, UpdateRun as ShownRun, UpdateStatusMessage,
 };
+use attn_rt::bus::Event;
 use attn_rt::files;
 use attn_rt::golang::text::{PathError, os_error};
 use attn_rt::golang::{self, duration_string, filepath};
@@ -383,11 +384,15 @@ impl Daemon {
         let id = request.id.clone();
         let failed = |err: StoreError| err.to_string();
         if let Some(run) = self.latest_update_run().await.filter(UpdateRun::open) {
-            let joined =
-                self.store
-                    .add_update_request(request, UPDATE_REQUEST_STARTED, &run.id, now);
+            let joined = self.store.add_update_request(
+                request,
+                UPDATE_REQUEST_STARTED,
+                &run.id,
+                now,
+                update_changed(&run.id),
+            );
             joined.await.map_err(failed)?;
-            self.publish_fact(UPDATE_CHANGED, &run.id).await;
+            self.announce_committed().await;
             return Ok(UpdateRequestResult {
                 request_id: id,
                 joined_run: self.latest_update_run().await.map(shown_run),
@@ -424,9 +429,9 @@ impl Daemon {
             .ensure_notification(note, now, NOTIFICATION_CREATED);
         let (note, created) = kept.await.map_err(failed)?;
         request.notification_id = note.id;
-        let kept = self
-            .store
-            .add_update_request(request, UPDATE_REQUEST_PENDING, "", now);
+        let kept =
+            self.store
+                .add_update_request(request, UPDATE_REQUEST_PENDING, "", now, Vec::new());
         kept.await.map_err(failed)?;
         if created {
             self.announce_committed().await;
@@ -535,13 +540,14 @@ impl Daemon {
     ) -> Result<Option<UpdateRun>, String> {
         let _starting = self.home.updates.runs.lock().await;
         if let Some(run) = self.latest_update_run().await.filter(UpdateRun::open) {
-            self.attach_pending_requests(&run.id).await?;
+            self.attach_pending_requests(&run.id, Vec::new()).await?;
             return Ok(self.latest_update_run().await);
         }
         let plan = plan.await?;
         let run = self.create_update_run(plan.kind.as_str()).await?;
-        self.attach_pending_requests(&run.id).await?;
-        self.publish_fact(UPDATE_CHANGED, &run.id).await;
+        self.attach_pending_requests(&run.id, update_changed(&run.id))
+            .await?;
+        self.announce_committed().await;
         let updating = self.clone();
         self.life.go("runUpdate", async move {
             updating.run_update(run, plan, without).await;
@@ -576,11 +582,15 @@ impl Daemon {
         Ok(plan)
     }
 
-    pub(super) async fn attach_pending_requests(&self, run: &str) -> Result<(), String> {
+    pub(super) async fn attach_pending_requests(
+        &self,
+        run: &str,
+        facts: Vec<Event>,
+    ) -> Result<(), String> {
         let failed = |err: StoreError| err.to_string();
         let pending = self.store.pending_update_requests().await.map_err(failed)?;
         self.resolve_request_notifications(&pending).await?;
-        let attached = self.store.attach_pending_update_requests(run).await;
+        let attached = self.store.attach_pending_update_requests(run, facts).await;
         attached.map_err(failed)
     }
 
@@ -661,10 +671,14 @@ impl Daemon {
 
     pub(super) async fn set_update_phase(&self, run: &UpdateRun, phase: &str) {
         self.logf(&format!("update run {}: {phase}", run.id));
-        if let Err(err) = self.store.set_update_run_phase(&run.id, phase).await {
+        if let Err(err) = self
+            .store
+            .set_update_run_phase(&run.id, phase, update_changed(&run.id))
+            .await
+        {
             self.logf(&format!("update run {}: set phase {phase}: {err}", run.id));
         }
-        self.publish_fact(UPDATE_CHANGED, &run.id).await;
+        self.announce_committed().await;
     }
 
     /// For a caller that holds the lock of the runs, which then calls `tell_update_finished` without it.
@@ -676,7 +690,10 @@ impl Daemon {
     ) -> Finished {
         self.logf(&format!("update run {} {phase}: {outcome}", run.id));
         let now = self.clock.wall();
-        let kept = self.store.finish_update_run(&run.id, phase, outcome, now);
+        let facts = update_changed(&run.id);
+        let kept = self
+            .store
+            .finish_update_run(&run.id, phase, outcome, now, facts);
         let kept = kept.await;
         let latest = self.latest_update_run().await;
         let latest = latest.filter(|latest| latest.id == run.id);
@@ -693,7 +710,7 @@ impl Daemon {
         if let Err(err) = kept {
             self.logf(&format!("update run {}: finish: {err}", run.id));
         }
-        self.publish_fact(UPDATE_CHANGED, &run.id).await;
+        self.announce_committed().await;
         for requester in requesters {
             self.tell_requester(
                 &requester,
@@ -1025,4 +1042,8 @@ impl Daemon {
         }
         summary
     }
+}
+
+pub(super) fn update_changed(run: &str) -> Vec<Event> {
+    vec![Event::new(UPDATE_CHANGED, run)]
 }

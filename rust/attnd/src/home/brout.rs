@@ -428,6 +428,10 @@ impl Daemon {
         let before = std::mem::replace(&mut *endpoint.state.lock(), state.clone());
         if before != state {
             self.logf(&format!("brout endpoint: {state}"));
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the state of the endpoint is kept in memory"
+            )]
             self.publish_fact(SETTING_CHANGED, &setting::BROUT_STATE.key)
                 .await;
         }

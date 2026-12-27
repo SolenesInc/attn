@@ -229,12 +229,12 @@ impl Daemon {
 
     /// As in Go, the app learns of it with its next list.
     async fn mute_pr_unannounced(self: Arc<Self>, _: SocketCaller, m: MutePRMessage) -> Value {
-        self.store.toggle_mute_pr(&m.id).await;
+        self.store.toggle_mute_pr(&m.id, Vec::new()).await;
         outcome(Ok(()))
     }
 
     async fn mute_repo_unannounced(self: Arc<Self>, _: SocketCaller, m: MuteRepoMessage) -> Value {
-        self.store.toggle_mute_repo(&m.repo).await;
+        self.store.toggle_mute_repo(&m.repo, Vec::new()).await;
         outcome(Ok(()))
     }
 
@@ -262,11 +262,12 @@ impl Daemon {
             return;
         }
         let known = self.store.pr(&m.pr.id).await.is_some();
-        self.store.add_pr(&mut m.pr).await;
+        let fact = if known { PR_UPDATED } else { PR_APPEARED };
+        let facts = vec![Event::new(fact, &m.pr.id)];
+        self.store.add_pr(&mut m.pr, facts).await;
         let _ = conn.send(&outcome(Ok(()))).await;
         drop(conn);
-        let fact = if known { PR_UPDATED } else { PR_APPEARED };
-        self.publish_fact(fact, &m.pr.id).await;
+        self.announce_committed().await;
     }
 
     async fn answer_pr_action(
@@ -355,7 +356,8 @@ impl Daemon {
     }
 
     async fn heat_pr(self: &Arc<Self>, id: &str) {
-        self.store.set_pr_hot(id).await;
+        let facts = vec![Event::new(PR_HEAT_CHANGED, id)];
+        self.store.set_pr_hot(id, facts).await;
         let (d, id) = (self.clone(), id.to_string());
         self.life.go("fetchPRDetailsImmediate", async move {
             d.fetch_pr_details_immediate(&id).await;
@@ -365,33 +367,31 @@ impl Daemon {
     async fn mute_pr(self: Arc<Self>, _: From<Self>, m: MutePRMessage) {
         let id = &m.id;
         let was_muted = self.store.pr(id).await.is_some_and(|pr| pr.muted);
-        self.store.toggle_mute_pr(id).await;
-        let mut facts = vec![Event::new(PR_MUTE_CHANGED, id)];
+        let facts = vec![Event::new(PR_MUTE_CHANGED, id)];
+        self.store.toggle_mute_pr(id, facts).await;
         if was_muted {
             self.heat_pr(id).await;
-            facts.push(Event::new(PR_HEAT_CHANGED, id));
         }
-        self.publish_facts(facts).await;
+        self.announce_committed().await;
     }
 
     async fn mute_repo(self: Arc<Self>, _: From<Self>, m: MuteRepoMessage) {
         let repo = &m.repo;
         let was_muted = self.repo_muted(repo).await;
-        self.store.toggle_mute_repo(repo).await;
-        let mut facts = Vec::new();
+        let facts = vec![Event::new(REPO_MUTE_CHANGED, repo)];
+        self.store.toggle_mute_repo(repo, facts).await;
         if was_muted {
             for pr in self.store.prs_of_repo(repo).await {
                 self.heat_pr(&pr.id).await;
-                facts.push(Event::new(PR_HEAT_CHANGED, &pr.id));
             }
         }
-        facts.push(Event::new(REPO_MUTE_CHANGED, repo));
-        self.publish_facts(facts).await;
+        self.announce_committed().await;
     }
 
     async fn mute_author(self: Arc<Self>, _: From<Self>, m: MuteAuthorMessage) {
-        self.store.toggle_mute_author(&m.author).await;
-        self.publish_fact(AUTHOR_MUTE_CHANGED, &m.author).await;
+        let facts = vec![Event::new(AUTHOR_MUTE_CHANGED, &m.author)];
+        self.store.toggle_mute_author(&m.author, facts).await;
+        self.announce_committed().await;
     }
 
     async fn repo_muted(&self, repo: &str) -> bool {
@@ -405,7 +405,8 @@ impl Daemon {
     async fn pr_visited(self: Arc<Self>, _: From<Self>, m: PRVisitedMessage) {
         let id = &m.id[..];
         self.logf(&format!("Marking PR {id} as visited"));
-        self.store.mark_pr_visited(id).await;
+        let facts = vec![Event::new(PR_VISITED, id)];
+        self.store.mark_pr_visited(id, facts).await;
         let heated = match PrId::parse(id) {
             Ok(visited) => {
                 let prs = self.store.prs("").await.into_iter();
@@ -414,28 +415,17 @@ impl Daemon {
             }
             Err(_) => vec![id.to_string()],
         };
-        let mut facts = vec![Event::new(PR_VISITED, id)];
         for id in heated {
             self.heat_pr(&id).await;
-            facts.push(Event::new(PR_HEAT_CHANGED, &id));
         }
-        self.publish_facts(facts).await;
-    }
-
-    async fn publish_pr_changes(&self, changes: PRChanges) {
-        let named = |name: &'static str, ids: Vec<String>| {
-            ids.into_iter().map(move |id| Event::new(name, &id))
-        };
-        let facts = named(PR_APPEARED, changes.appeared)
-            .chain(named(PR_UPDATED, changes.updated))
-            .chain(named(PR_DISAPPEARED, changes.disappeared));
-        self.publish_facts(facts.collect()).await;
+        self.announce_committed().await;
     }
 
     pub async fn publish_rate_limited(&self, resource: &str, reset_at: SystemTime) {
         let window = RateLimitWindow {
             reset_at: timestamp(reset_at),
         };
+        #[expect(clippy::disallowed_methods, reason = "it follows no store write")]
         self.publish_fact_with(RATE_LIMITED, resource, &window)
             .await;
     }
@@ -515,9 +505,11 @@ impl Daemon {
 
     async fn save_observed_prs(&self, observed: &mut Observed) -> Result<Vec<PR>, String> {
         pausepoint::at(pausepoints::PR_POLL_SAVING).await;
-        let changes = self.store.replace_prs_of_hosts(&mut observed.prs).await;
-        self.publish_pr_changes(changes.map_err(|err| err.to_string())?)
-            .await;
+        let replaced = self
+            .store
+            .replace_prs_of_hosts(&mut observed.prs, pr_changes);
+        replaced.await.map_err(|err| err.to_string())?;
+        self.announce_committed().await;
         Ok(self.store.prs("").await)
     }
 
@@ -686,8 +678,7 @@ impl Daemon {
                 "{origin}: details changed on {} PRs",
                 changed.len()
             ));
-            let fact = |id: &String| Event::new(PR_DETAILS_CHANGED, id);
-            self.publish_facts(changed.iter().map(fact).collect()).await;
+            self.announce_committed().await;
         }
         limited.is_empty() && home.err().is_none()
     }
@@ -712,7 +703,7 @@ impl Daemon {
         let (client, pr) = github.client_of_pr(id)?;
         let fetched = self.fetch_details(&client, id, &pr.repo, pr.number).await;
         if fetched.map_err(|err| format!("fetch details for {id}: {err}"))? {
-            self.publish_fact(PR_DETAILS_CHANGED, id).await;
+            self.announce_committed().await;
         }
         Ok(self.store.prs_of_repo_on(&pr.repo, &pr.host).await)
     }
@@ -740,11 +731,11 @@ impl Daemon {
                 "Immediate fetch skipped for {id}: rate limited until {until}"
             ));
         }
-        self.store.set_pr_hot(id).await;
+        self.store.set_pr_hot(id, Vec::new()).await;
         match self.fetch_details(&client, id, &pr.repo, pr.number).await {
             Ok(changed) => {
                 if changed {
-                    self.publish_fact(PR_DETAILS_CHANGED, id).await;
+                    self.announce_committed().await;
                 }
                 self.logf(&format!("Immediate fetch complete for {id} (heat=hot)"));
             }
@@ -757,4 +748,16 @@ impl Daemon {
             Err(err) => self.logf(&format!("Immediate fetch failed for {id}: {err}")),
         }
     }
+}
+
+fn pr_changes(changes: &PRChanges) -> Vec<Event> {
+    let named = |name: &'static str, ids: &[String]| -> Vec<Event> {
+        ids.iter().map(|id| Event::new(name, id)).collect()
+    };
+    [
+        named(PR_APPEARED, &changes.appeared),
+        named(PR_UPDATED, &changes.updated),
+        named(PR_DISAPPEARED, &changes.disappeared),
+    ]
+    .concat()
 }

@@ -5,8 +5,11 @@ use std::time::SystemTime;
 use attn_foundation::protocol::HEAT_HOT_INTERVAL;
 use attn_git::github::Client;
 use attn_git::{Error, Result};
+use attn_rt::bus::Event;
 use attn_store::{PRDetails, Store};
 use parking_lot::Mutex;
+
+use crate::repositories::ws_pr::PR_DETAILS_CHANGED;
 
 /// The reads of pull request details that are under way. An older read that ends after a newer one was stored is dropped.
 #[derive(Default)]
@@ -96,7 +99,9 @@ pub async fn fetch_pr_details(
         head_branch: details.head_branch,
     };
     let apply = async {
-        let stored = store.update_pr_details(id, found).await;
+        let stored = store
+            .update_pr_details(id, found, vec![Event::new(PR_DETAILS_CHANGED, id)])
+            .await;
         stored.map_err(|err| Error::new(err.to_string()))
     };
     fetch.accept_unless_superseded(apply).await

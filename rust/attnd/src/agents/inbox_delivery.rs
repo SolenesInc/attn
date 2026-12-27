@@ -1011,6 +1011,22 @@ impl Daemon {
         let record = ring.record();
         let typed = record.typed.unwrap_or_default();
         let at = ring.at.unwrap_or_else(attn_rt::golang::zero_time);
+        let profile_id = rung.holder.profile_id.clone();
+        let captures = record.captures.unwrap_or_default();
+        let seeds = record.authorized_seeds.unwrap_or_default();
+        let facts = move |read_at: &str| {
+            let payload = ReadPayload {
+                profile_id: &profile_id,
+                read_at,
+            };
+            let captures = captures
+                .iter()
+                .map(|id| Event::with_payload(QUICK_CAPTURE_READ, id, &payload));
+            let seeds = seeds
+                .iter()
+                .map(|id| Event::with_payload(SEED_AUTHORIZATION_TYPED, id, &payload));
+            captures.chain(seeds).collect()
+        };
         let read_at = self
             .store
             .ring_session(
@@ -1021,11 +1037,12 @@ impl Daemon {
                 attempt.held,
                 record.notified,
                 at,
+                facts,
             )
             .await;
         let failed = read_at.as_ref().err().map(ToString::to_string);
         pausepoint::done(pausepoints::INBOX_RING_RECORDED, failed.as_deref()).await;
-        let read_at = read_at?;
+        read_at?;
         bell.pending = None;
         if let Some(opening) = &mut bell.opening {
             opening.tender_resume = None;
@@ -1036,19 +1053,7 @@ impl Daemon {
         if let Some(opened) = opened.filter(|opened| opened.as_tender_of().is_some()) {
             self.store.end_inbox_wake(&opened).await?;
         }
-        let payload = ReadPayload {
-            profile_id: &rung.holder.profile_id,
-            read_at: &read_at,
-        };
-        let captures = record.captures.unwrap_or_default();
-        let seeds = record.authorized_seeds.unwrap_or_default();
-        let captures = captures
-            .iter()
-            .map(|id| Event::with_payload(QUICK_CAPTURE_READ, id, &payload));
-        let seeds = seeds
-            .iter()
-            .map(|id| Event::with_payload(SEED_AUTHORIZATION_TYPED, id, &payload));
-        self.publish_facts(captures.chain(seeds).collect()).await;
+        self.announce_committed().await;
         if !attempt.held && !typed.is_empty() {
             self.end_waits_on_read_items(typed.clone()).await;
         }
@@ -1212,20 +1217,25 @@ impl Daemon {
         if pending.is_some_and(|pending| pending.message.delivery_id == *id) {
             self.clear_pending_doorbell(session, bell).await?;
         }
-        let returned =
-            self.store
-                .return_inbox_ring(session, addresses, typed, ring.notified, &ring.stamp);
-        returned
-            .await
-            .map_err(|err| format!("return ring to {session}: {err}"))?;
         let subject = Address::session(&session[..]).to_string();
         let fact = InboxRingReturned {
             profile_id: ring.profile_id,
             captures: ring.captures.unwrap_or_default(),
             authorized_seeds: ring.authorized_seeds.unwrap_or_default(),
         };
-        self.publish_fact_with(INBOX_RING_RETURNED, &subject, &fact)
-            .await;
+        let facts = vec![Event::with_payload(INBOX_RING_RETURNED, &subject, &fact)];
+        let returned = self.store.return_inbox_ring(
+            session,
+            addresses,
+            typed,
+            ring.notified,
+            &ring.stamp,
+            facts,
+        );
+        returned
+            .await
+            .map_err(|err| format!("return ring to {session}: {err}"))?;
+        self.announce_committed().await;
         self.kick_doorbell(session);
         Ok(())
     }

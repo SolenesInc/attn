@@ -20,6 +20,7 @@ use super::github_polling::{env, mock_url, off_reason};
 use super::pr_details::{LaunchFetch, PrDetailFetches};
 use crate::daemon::{Daemon, Features, Step, fields_of};
 use crate::pausepoints;
+use crate::repositories::ws_pr::PR_DISAPPEARED;
 
 pub const NOT_AVAILABLE: &str = "GitHub client not available";
 const GH_VERSION: &str = "2.81.0";
@@ -241,12 +242,11 @@ impl Daemon {
         }
         let forget = async {
             let hosts = hosts.into_iter().collect();
-            match self.store.forget_prs_of_hosts_other_than(hosts).await {
-                Ok(forgotten) => {
-                    let gone = |id: &String| Event::new("pr.disappeared", id);
-                    self.publish_facts(forgotten.iter().map(gone).collect())
-                        .await;
-                }
+            let forgetting = self
+                .store
+                .forget_prs_of_hosts_other_than(hosts, PR_DISAPPEARED);
+            match forgetting.await {
+                Ok(_) => self.announce_committed().await,
                 Err(err) => self.logf(&format!(
                     "Forgetting pull requests of signed-out GitHub hosts: {err}"
                 )),
@@ -302,6 +302,10 @@ impl Daemon {
         let facts = added
             .map(|host| Event::new(HOST_ADDED, host))
             .chain(removed.map(|host| Event::new(HOST_REMOVED, host)));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the known hosts are kept in memory"
+        )]
         self.publish_facts(facts.collect()).await;
     }
 }

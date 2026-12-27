@@ -374,6 +374,10 @@ impl Daemon {
         }
         match committed {
             true => self.announce_committed().await,
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "this setting is not kept in the store"
+            )]
             false => self.publish_fact(SETTING_CHANGED, key).await,
         }
         self.tell_adapters_setting_changed(key).await;

@@ -117,6 +117,10 @@ impl Daemon {
                 self.publish_session_cost_changed(session).await;
             }
             if !told.is_empty() {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "these facts follow no write; what was saved committed its own"
+                )]
                 self.publish_facts(told).await;
             }
         };

@@ -1,5 +1,6 @@
 use std::time::SystemTime;
 
+use attn_rt::bus::Event;
 use attn_rt::golang;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -141,14 +142,19 @@ impl Store {
         self.0.unlocked_write(create).await
     }
 
-    pub async fn set_update_run_phase(&self, id: &str, phase: &str) -> Result<()> {
+    pub async fn set_update_run_phase(
+        &self,
+        id: &str,
+        phase: &str,
+        facts: Vec<Event>,
+    ) -> Result<()> {
         let args = [phase, id].map(str::to_string);
         let set = move |files: &Files| {
             let query = "UPDATE update_runs SET phase = ? WHERE id = ?";
-            files.home().exec(query, args)?;
+            files.exec_with_facts(query, args, &facts)?;
             Ok(())
         };
-        self.0.unlocked_write(set).await
+        self.0.locked(move |files| set(files)).await
     }
 
     pub async fn set_update_run_target(&self, id: &str, target: &str) -> Result<()> {
@@ -167,16 +173,18 @@ impl Store {
         phase: &str,
         outcome: &str,
         now: SystemTime,
+        facts: Vec<Event>,
     ) -> Result<()> {
         let (id, phase, outcome) = (id.to_string(), phase.to_string(), outcome.to_string());
         let finish = move |files: &Files| {
-            files.home().exec(
+            files.exec_with_facts(
                 "UPDATE update_runs SET phase = ?, outcome = ?, finished_at = ? WHERE id = ?",
                 [&phase, &outcome, &golang::sortable(now), &id],
+                &facts,
             )?;
             Ok(())
         };
-        self.0.unlocked_write(finish).await
+        self.0.locked(move |files| finish(files)).await
     }
 
     /// The newest run with its outposts and who asked for it.
@@ -199,6 +207,7 @@ impl Store {
         &self,
         run_id: &str,
         outpost: UpdateRunOutpost,
+        facts: Vec<Event>,
     ) -> Result<()> {
         let run_id = run_id.to_string();
         let set = move |files: &Files| {
@@ -207,8 +216,7 @@ impl Store {
                 role => role,
             };
             files
-                .home()
-                .exec(
+                .exec_with_facts(
                     "INSERT INTO update_run_outposts (run_id, outpost_id, name, role, state, detail, build, reason, action) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (run_id, outpost_id) DO UPDATE SET name = excluded.name, role = excluded.role, state = excluded.state, detail = excluded.detail, build = excluded.build, reason = excluded.reason, action = excluded.action",
                     params![
@@ -222,11 +230,12 @@ impl Store {
                         outpost.reason,
                         outpost.action
                     ],
+                    &facts,
                 )
                 .doing(|| "store: set update run outpost")?;
             Ok(())
         };
-        self.0.unlocked_write(set).await
+        self.0.locked(move |files| set(files)).await
     }
 
     pub async fn add_update_request(
@@ -235,12 +244,12 @@ impl Store {
         state: &str,
         run_id: &str,
         now: SystemTime,
+        facts: Vec<Event>,
     ) -> Result<()> {
         let (state, run_id) = (state.to_string(), run_id.to_string());
         let add = move |files: &Files| {
             files
-                .home()
-                .exec(
+                .exec_with_facts(
                     "INSERT INTO update_requests (id, profile_id, requester, reason, state, run_id, notification_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     [
                         &request.id,
@@ -252,11 +261,12 @@ impl Store {
                         &request.notification_id,
                         &golang::sortable(now),
                     ],
+                    &facts,
                 )
                 .doing(|| "store: add update request")?;
             Ok(())
         };
-        self.0.unlocked_write(add).await
+        self.0.locked(move |files| add(files)).await
     }
 
     /// Those of all profiles.
@@ -279,16 +289,21 @@ impl Store {
     }
 
     /// Puts the pending requests of all profiles on the run.
-    pub async fn attach_pending_update_requests(&self, run_id: &str) -> Result<()> {
+    pub async fn attach_pending_update_requests(
+        &self,
+        run_id: &str,
+        facts: Vec<Event>,
+    ) -> Result<()> {
         let run_id = run_id.to_string();
         let attach = move |files: &Files| {
-            files.home().exec(
+            files.exec_with_facts(
                 "UPDATE update_requests SET state = ?, run_id = ? WHERE state = ?",
                 [UPDATE_REQUEST_STARTED, &run_id, UPDATE_REQUEST_PENDING],
+                &facts,
             )?;
             Ok(())
         };
-        self.0.unlocked_write(attach).await
+        self.0.locked(move |files| attach(files)).await
     }
 
     pub async fn decline_pending_update_requests(&self, profile_id: &str) -> Result<()> {

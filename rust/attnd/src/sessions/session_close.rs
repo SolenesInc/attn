@@ -276,6 +276,10 @@ impl Daemon {
             }
         }
         if let Some(session) = &teardown.session {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the app is told once the terminals have ended"
+            )]
             self.publish_fact(SESSION_TERMINATED, &session.id).await;
         }
         Ok(teardown)
@@ -499,10 +503,18 @@ impl Daemon {
             self.invalidate_garden_seed_parties("session close").await;
             if let Some(mut entry) = self.store.session_ledger_entry(id).await {
                 self.decorate_ledger_entry_with_usage(&mut entry).await;
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the payload is read after the close"
+                )]
                 self.publish_fact_with(SESSION_CLOSED, id, &entry).await;
             }
         }
         if let Some(session) = unregistered {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the app is told once the terminals are forgotten"
+            )]
             self.publish_fact_with(SESSION_UNREGISTERED, id, &session)
                 .await;
         }
@@ -530,6 +542,10 @@ impl Daemon {
     async fn announce_unplacement(&self, id: &str, profile: Option<String>) {
         let Some(profile) = profile else { return };
         if let Ok(None) = self.store.session_placement(id).await {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "whether the session left its place is read after the close"
+            )]
             self.publish_fact(PROFILE_ARRANGEMENT_CHANGED, &profile)
                 .await;
         }
@@ -567,6 +583,10 @@ impl Daemon {
             Box::pin(self.remove_dropped_launch_worktree(id, worktree, host)).await;
         }
         if let Some(session) = unregistered {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the app is told once the dropped worktree is gone"
+            )]
             self.publish_fact_with(SESSION_UNREGISTERED, id, &session)
                 .await;
         }

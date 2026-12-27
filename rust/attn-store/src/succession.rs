@@ -57,6 +57,7 @@ pub struct SuccessionFacts {
     pub member_bound: String,
     pub registered: String,
     pub ask_closed: String,
+    pub arranged: Option<Event>,
 }
 
 impl Store {
@@ -129,6 +130,10 @@ fn succeed(
         let registered = Event::new(&facts.registered, to);
         bus::append(tx, &[registered], clock.wall())
             .doing(|| format!("announce successor {to}"))?;
+    }
+    if let Some(arranged) = &facts.arranged {
+        bus::append(tx, std::slice::from_ref(arranged), clock.wall())
+            .doing(|| format!("announce the place of successor {to}"))?;
     }
     if succession.keep_from {
         return Ok(outcome);

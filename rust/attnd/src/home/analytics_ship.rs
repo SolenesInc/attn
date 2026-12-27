@@ -8,13 +8,12 @@ use attn_foundation::{config, setting};
 use attn_machine::analytics::{Batch, Build, Record, Registration, current_build, hash_subject};
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions, Failure, HandlerConfig, Job, encode};
 use attn_protocol::ForwardAnalyticsMessage;
-use attn_rt::bus::Event;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::text::{PathError, os_error};
 use attn_rt::golang::{self, filepath};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, CancelGuard, pausepoint};
-use attn_store::{AnalyticsRow, Vent};
+use attn_store::AnalyticsRow;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 
@@ -221,11 +220,11 @@ impl Daemon {
         let sent = batch.records.len();
         let marked = self
             .store
-            .mark_analytics_sent(batch.records, self.clock.wall());
-        let vents = marked.await.map_err(|err| {
+            .mark_analytics_sent(batch.records, self.clock.wall(), VENT_CHANGED);
+        marked.await.map_err(|err| {
             format!("attn-ingest accepted {sent} records, but marking them sent failed, so they will be sent again and counted as duplicates: {err}")
         })?;
-        self.announce_vent_sends(vents).await;
+        self.announce_committed().await;
         Ok(sent)
     }
 
@@ -304,7 +303,9 @@ impl Daemon {
         let told = self.call::<_, Value>(ctx, message).await;
         told.map_err(|err| err.to_string())?;
         let sent = records.len();
-        let marked = self.store.mark_analytics_sent(records, self.clock.wall());
+        let marked = self
+            .store
+            .mark_analytics_sent(records, self.clock.wall(), "");
         marked.await.map_err(|err| {
             format!("the home took {sent} records, but marking them sent failed, so they will be forwarded again and stored once: {err}")
         })?;
@@ -378,16 +379,6 @@ impl Daemon {
         self.analytics_secret().await?;
         let dropped = self.store.delete_unsent_analytics_records().await;
         dropped.map_err(|err| err.to_string())
-    }
-
-    async fn announce_vent_sends(&self, vents: Vec<Vent>) {
-        if vents.is_empty() {
-            return;
-        }
-        let facts = vents
-            .into_iter()
-            .map(|vent| Event::new(VENT_CHANGED, &vent.id));
-        self.publish_facts(facts.collect()).await;
     }
 }
 

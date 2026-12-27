@@ -267,9 +267,14 @@ impl Daemon {
         validate_config(mode, reviewer)?;
         let address = self.pull_request_watch_address(rec, seed).await?;
         let (mode, now, pr_id) = (mode.clone(), self.clock.now(), &rec.pr_id);
-        let watching =
-            self.store
-                .watch_pull_request(rec.clone(), address.clone(), mode, reviewer, now);
+        let watching = self.store.watch_pull_request(
+            rec.clone(),
+            address.clone(),
+            mode,
+            reviewer,
+            now,
+            vec![changed_fact(&rec.session_id, pr_id)],
+        );
         let watching = watching.await;
         let (recorded, changed) =
             watching.map_err(failed(format!("watch pull request {pr_id}")))?;
@@ -280,8 +285,7 @@ impl Daemon {
             self.publish_wait_view_changed(&address).await;
             self.schedule_pull_request_look(pr_id, None).await;
         } else if recorded {
-            self.publish_facts(vec![changed_fact(&rec.session_id, pr_id)])
-                .await;
+            self.announce_committed().await;
         }
         Ok(())
     }
@@ -405,6 +409,10 @@ impl Daemon {
         let mut seen = HashSet::new();
         sessions.retain(|id| !id.is_empty() && seen.insert(id.clone()));
         let facts = sessions.iter().map(|id| changed_fact(id, pr_id));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the sessions are read back after the write"
+        )]
         self.publish_facts(facts.collect()).await;
     }
 

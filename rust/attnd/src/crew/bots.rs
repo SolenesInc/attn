@@ -174,6 +174,10 @@ impl Daemon {
         let started = Box::pin(self.run_spawn_pipeline(message, policy, None)).await;
         if let Err(rejected) = started {
             let _ = files::outside(move |fs| fs.remove_dir(&folder)).await;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the bot was not started, so nothing of it was stored"
+            )]
             self.publish_fact(BOT_CHANGED, &made.id).await;
             return Err(name_refusal(rejected));
         }

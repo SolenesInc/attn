@@ -25,6 +25,7 @@ use serde_json::{Map, Value};
 
 use super::delegation_preferences::{cli_note, wire_revision};
 use crate::daemon::{Daemon, Features};
+use crate::delegation::delegation_preferences::delegation_preferences_changed;
 
 const DEFAULT_ROLES_HISTORY: i64 = 10;
 
@@ -188,10 +189,10 @@ impl Daemon {
         let note = cli_note(&args.message);
         let restored = self
             .store
-            .rollback_delegation_preferences(args.revision, note)
+            .rollback_delegation_preferences(args.revision, note, delegation_preferences_changed())
             .await?;
         self.ensure_enabled_workflow_skills().await;
-        self.publish_delegation_preferences_changed().await;
+        self.announce_committed().await;
         Then::answer(&change_result(restored, Vec::new(), args.render))
     }
 

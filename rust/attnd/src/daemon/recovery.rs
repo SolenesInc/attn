@@ -516,6 +516,10 @@ impl Daemon {
             .map(|session| Event::new(SESSION_RECONCILED, &session))
             .collect();
         if !facts.is_empty() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "one fact for each session, after all the writes that reconciled it"
+            )]
             self.publish_facts(facts).await;
         }
     }

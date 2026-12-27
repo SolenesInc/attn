@@ -12,6 +12,7 @@ use attn_protocol::{
     QuickCaptureSendMessage,
 };
 use attn_rt::CancelCtx;
+use attn_rt::bus::Event;
 use attn_rt::golang::quote;
 use attn_rt::receive::{
     Beside, Denied, From, PartError, Recovery, Reply, Rules, SocketCaller, everyone, within_profile,
@@ -502,13 +503,6 @@ impl Daemon {
         })
     }
 
-    /// Tells the app that whoever a capture was sent to has read it.
-    pub async fn publish_quick_capture_read(&self, profile: &str, capture: &str, read_at: &str) {
-        let read = json!({"profile_id": profile, "read_at": read_at});
-        self.publish_fact_with(QUICK_CAPTURE_READ, capture, &read)
-            .await;
-    }
-
     async fn read_attachment(
         self: Arc<Self>,
         _: CancelCtx,
@@ -523,4 +517,10 @@ impl Daemon {
             ..AttachmentResult::default()
         })
     }
+}
+
+/// Tells the app that whoever a capture was sent to has read it.
+pub fn quick_capture_read(profile: &str, capture: &str, read_at: &str) -> Event {
+    let read = json!({"profile_id": profile, "read_at": read_at});
+    Event::with_payload(QUICK_CAPTURE_READ, capture, &read)
 }

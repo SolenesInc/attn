@@ -231,7 +231,15 @@ impl Daemon {
                 let job = jobs.get(&id).await.ok().flatten();
                 let owners = d.owners_of_changed(&known, &id, job.as_ref()).await;
                 match owners.profiles.is_empty() && !owners.profile_owned {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "the job queue writes in its own database"
+                    )]
                     true => d.publish_fact(TASK_CHANGED, &id).await,
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "the job queue writes in its own database"
+                    )]
                     false => d.publish_fact_with(TASK_CHANGED, &id, &owners).await,
                 }
             })

@@ -1065,7 +1065,7 @@ impl Daemon {
         }
         let kept = self
             .store
-            .transition_session_resume_id(session, conversation);
+            .transition_session_resume_id(session, conversation, Vec::new());
         if let Err(err) = kept.await {
             self.logf(&format!(
                 "{what}: persist launched conversation for session {session}: {err}"
@@ -1250,6 +1250,10 @@ impl Daemon {
         };
         if req.adds_terminal {
             self.place_spawned(req, plan, &session, None).await?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the app is told once the session is placed"
+            )]
             self.publish_fact(SESSION_REREGISTERED, &id).await;
             return Ok(());
         }
@@ -1257,6 +1261,10 @@ impl Daemon {
         if req.recorded {
             self.announce_committed().await;
         } else if req.existing.is_some() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the app is told once the session is live"
+            )]
             self.publish_fact(SESSION_REREGISTERED, &id).await;
         } else {
             self.place_spawned(req, plan, &session, Some(SESSION_REGISTERED))
@@ -1264,6 +1272,10 @@ impl Daemon {
         }
         if req.existing.is_some() && !plan.options.id.is_empty() {
             let respawned = json!({"terminal": plan.options.id});
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "it tells of a new terminal host, not of a store write"
+            )]
             self.publish_fact_with(SESSION_RESPAWNED, &id, &respawned)
                 .await;
             pausepoint::at(pausepoints::SESSION_RESPAWNED).await;
@@ -1637,6 +1649,10 @@ impl Daemon {
                 monitor.record_process_exit().await;
             }
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the app is told once the monitor knows of the exit"
+        )]
         self.publish_fact(SESSION_REREGISTERED, id).await;
     }
 

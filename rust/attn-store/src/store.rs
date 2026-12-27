@@ -378,11 +378,11 @@ impl Store {
         self.0.locked(set).await
     }
 
-    pub async fn delete_setting(&self, key: &str) -> Result<()> {
+    pub async fn delete_setting(&self, key: &str, facts: Vec<Event>) -> Result<()> {
         let key = key.to_string();
         let delete = move |files: &mut Files| {
             if files.store.mirror.read().has_setting(&key) {
-                return Ok(());
+                return files.append_home_facts(&facts);
             }
             let deleted = match setting::class_of(&key) {
                 Class::Machine => files.under_machine_lock(|| files.delete_machine_setting(&key)),
@@ -392,7 +392,7 @@ impl Store {
                 let key = attn_rt::golang::quote(&key);
                 files.store.log(format!("DeleteSetting {key}: {err}"));
             });
-            Ok(())
+            files.append_home_facts(&facts)
         };
         self.0.locked(delete).await
     }

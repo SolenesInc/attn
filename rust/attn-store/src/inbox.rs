@@ -8,6 +8,7 @@ use attn_garden::inbox::{
     SEED_UPDATE,
 };
 use attn_protocol::{SessionID, SupervisorNotice};
+use attn_rt::bus::Event;
 use attn_rt::docstore::Written;
 use attn_rt::golang;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -637,6 +638,7 @@ impl Store {
         held: bool,
         notified: bool,
         at: SystemTime,
+        facts: impl FnOnce(&str) -> Vec<Event> + Send + 'static,
     ) -> Result<String> {
         let session = session.to_string();
         self.0
@@ -668,6 +670,7 @@ impl Store {
                         ring_doorbell(&tx, &session, &stamp)?;
                     }
                 }
+                files.append_home_facts(&facts(&stamp))?;
                 tx.commit()?;
                 Ok(stamp)
             })
@@ -682,6 +685,7 @@ impl Store {
         typed: Vec<String>,
         notified: bool,
         stamp: &str,
+        facts: Vec<Event>,
     ) -> Result<()> {
         let (session, stamp) = (session.to_string(), stamp.to_string());
         self.0
@@ -709,6 +713,7 @@ impl Store {
                         [&session],
                     )?;
                 }
+                files.append_home_facts(&facts)?;
                 Ok(tx.commit()?)
             })
             .await
@@ -741,6 +746,7 @@ impl Store {
         read_by: &str,
         addresses: Vec<Address>,
         at: SystemTime,
+        facts: impl FnOnce(&InboxItem) -> Vec<Event> + Send + 'static,
     ) -> Result<(InboxItem, bool)> {
         let (id, read_by) = (id.to_string(), read_by.to_string());
         self.0
@@ -765,6 +771,7 @@ impl Store {
                     item.read_at = stamp;
                     item.read_by.clone_from(&read_by);
                     acknowledge_read(&tx, &read_by, std::slice::from_ref(&item.item.to))?;
+                    files.append_home_facts(&facts(&item))?;
                 }
                 tx.commit()?;
                 Ok((item, read_now))

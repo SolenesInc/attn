@@ -285,7 +285,11 @@ async fn sessions(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resu
         "SessionRoutings" => store.session_routings().await.and_then(told),
         "SetSessionContextWindowCap" => {
             let (id, cap) = (given.text(), given.take());
-            told(store.set_session_context_window_cap(&id, cap).await)
+            told(
+                store
+                    .set_session_context_window_cap(&id, cap, Vec::new())
+                    .await,
+            )
         }
         "RecordSessionFocus" => {
             let (id, at) = (given.text(), now(given));
@@ -366,17 +370,17 @@ async fn conversations(store: &Store, op: &str, given: &mut Given<'_>) -> Option
         "GetSessionTranscriptPath" => told(store.session_transcript_path(&given.text()).await),
         "TransitionSessionConversation" => {
             let (id, native, path) = (given.text(), given.text(), given.text());
-            let moved = store.transition_session_conversation(&id, &native, &path);
+            let moved = store.transition_session_conversation(&id, &native, &path, Vec::new());
             moved.await.and_then(told)
         }
         "ClaimSessionConversation" => {
             let (id, native, path) = (given.text(), given.text(), given.text());
-            let claimed = store.claim_session_conversation(&id, &native, &path);
+            let claimed = store.claim_session_conversation(&id, &native, &path, Vec::new());
             claimed.await.and_then(told)
         }
         "TransitionSessionResumeID" => {
             let (id, native) = (given.text(), given.text());
-            let moved = store.transition_session_resume_id(&id, &native);
+            let moved = store.transition_session_resume_id(&id, &native, Vec::new());
             moved.await.and_then(told)
         }
         "GetSessionConversation" => Ok(conversation(
@@ -399,14 +403,20 @@ async fn conversations(store: &Store, op: &str, given: &mut Given<'_>) -> Option
         "UpdateSessionActivity" => {
             let (id, line) = (given.text(), given.text());
             let (at, cursor) = (given.time(), given.text());
-            let updated = store.update_session_activity(&id, &line, at, &cursor);
+            let updated = store.update_session_activity(&id, &line, at, &cursor, Vec::new());
             told(updated.await)
         }
         "UpdateSessionActivityForConversation" => {
             let (id, resume, line) = (given.text(), given.text(), given.text());
             let (at, cursor) = (given.time(), given.text());
-            let updated =
-                store.update_session_activity_for_conversation(&id, &resume, &line, at, &cursor);
+            let updated = store.update_session_activity_for_conversation(
+                &id,
+                &resume,
+                &line,
+                at,
+                &cursor,
+                Vec::new(),
+            );
             told(updated.await)
         }
         "SetSessionActivityCursor" => {
@@ -460,16 +470,19 @@ async fn kept_conversations(
         }
         "PinConversation" => {
             let ((agent, id), session) = (key(given), given.text());
-            let pinned = store.pin_conversation(&agent, &id, &session, now(given));
+            let pinned = store.pin_conversation(&agent, &id, &session, now(given), Vec::new());
             pinned.await.and_then(told)
         }
         "UnpinConversation" => {
             let (agent, id) = key(given);
-            store.unpin_conversation(&agent, &id).await.and_then(told)
+            store
+                .unpin_conversation(&agent, &id, Vec::new())
+                .await
+                .and_then(told)
         }
         "ForgetKeptConversation" => {
             let (agent, id) = key(given);
-            let forgotten = store.forget_kept_conversation(&agent, &id, now(given));
+            let forgotten = store.forget_kept_conversation(&agent, &id, now(given), Vec::new());
             forgotten.await.and_then(told)
         }
         "ConversationPins" => store.conversation_pins().await.map(|pins| {

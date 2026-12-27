@@ -57,6 +57,10 @@ impl Daemon {
             exit_code: exit.code,
             signal: &exit.signal,
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it tells of a program that exited, not of a store write"
+        )]
         self.publish_fact_with(SESSION_PTY_EXITED, session, &exited)
             .await;
         if let Some(monitor) = self.session_monitor(session) {

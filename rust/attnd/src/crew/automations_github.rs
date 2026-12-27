@@ -21,6 +21,7 @@ use attn_store::{
 use super::automations::{RunAsked, no_such_automation};
 use super::automations_deliver::failure_comment;
 use super::{failed, joined};
+use crate::crew::automations_broadcast::automation_changed;
 use crate::daemon::Daemon;
 use crate::pausepoints::AUTOMATION_REVIEW_BATCH_SETTLED;
 
@@ -244,7 +245,7 @@ impl Daemon {
                     continue;
                 }
             };
-            self.broadcast_automations_changed(&[id]).await;
+            self.announce_committed().await;
             if let Err(err) = self.deliver_unattended_run(&run.id).await {
                 self.logf(&format!(
                     "automation GitHub observation deliver {subject}: {err}"
@@ -311,6 +312,7 @@ impl Daemon {
             &snapshot,
             batch.observed_at,
             reservation,
+            automation_changed(id),
         );
         let (run, _) = claimed
             .await

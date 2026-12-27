@@ -273,6 +273,10 @@ impl Home for PhoneHome {
         if let Some(d) = self.0.upgrade() {
             let told = d.clone();
             d.life.go("phonesChanged", async move {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the state of the phone link is kept in memory"
+                )]
                 told.publish_fact(PHONES_CHANGED, "").await;
             });
         }
@@ -344,6 +348,10 @@ impl Daemon {
             self.start_cloud_link().await;
         }
         drop(configuring);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the state of the phone link is kept in memory"
+        )]
         self.publish_fact(PHONES_CHANGED, "").await;
     }
 
@@ -462,6 +470,10 @@ impl Daemon {
                 self.logf(&format!(
                     "phones: recording when phone {id} was last seen: {err}"
                 ));
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the write failed, and the phone was seen all the same"
+                )]
                 self.publish_fact(PHONES_CHANGED, profile_id).await;
             }
         }

@@ -188,8 +188,17 @@ impl ProfileStore {
         self.owns_session(id).await && self.store.set_session_priority(id, priority).await
     }
 
-    pub async fn set_session_context_window_cap(&self, id: &str, cap: i64) -> bool {
-        self.owns_session(id).await && self.store.set_session_context_window_cap(id, cap).await
+    pub async fn set_session_context_window_cap(
+        &self,
+        id: &str,
+        cap: i64,
+        facts: Vec<Event>,
+    ) -> bool {
+        self.owns_session(id).await
+            && self
+                .store
+                .set_session_context_window_cap(id, cap, facts)
+                .await
     }
 
     pub async fn set_session_routing(&self, id: &str, routing: &str) -> Result<()> {

@@ -81,9 +81,7 @@ impl Daemon {
             Ok(removed) => removed,
             Err(err) => return self.logf(&format!("removing empty desktops: {err}")),
         };
-        for profile in profiles {
-            self.publish_arrangement_changed(&profile).await;
-        }
+        self.publish_arrangements_changed(&profiles).await;
         if let Some(next) = next {
             self.schedule_empty_desktop_removal(next);
         }

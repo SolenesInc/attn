@@ -290,7 +290,9 @@ async fn pin_kept_conversations(fs: &Fs, store: &Store, archives: &str) -> Resul
             .any(|pin| pin.agent == agent && pin.resume_id == resume_id)
         {
             let now = clock::process().wall();
-            let pinned = store.pin_conversation(&agent, &resume_id, "", now).await;
+            let pinned = store
+                .pin_conversation(&agent, &resume_id, "", now, Vec::new())
+                .await;
             pinned.map_err(|err| err.to_string())?;
         }
     }

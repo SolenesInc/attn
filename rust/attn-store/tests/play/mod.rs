@@ -307,7 +307,7 @@ impl World {
                 let (key, value) = (given.text(), given.text());
                 told(store.set_setting(&key, &value, given.facts()).await?)
             }
-            "DeleteSetting" => told(store.delete_setting(&given.text()).await?),
+            "DeleteSetting" => told(store.delete_setting(&given.text(), Vec::new()).await?),
             "CopiedSetting" => told(store.copied_setting(&given.text(), &given.text())),
             "CopiedSettings" => told(store.copied_settings(&given.text())),
             "OutboxBatch" => {

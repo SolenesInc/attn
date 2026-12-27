@@ -243,6 +243,10 @@ impl Daemon {
 
     pub async fn broadcast_session_state_changed(&self, session: &str) {
         let changed = self.session_state_changed_event(session).await;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the payload is read from the session after the write"
+        )]
         self.publish_facts(vec![changed]).await;
     }
 

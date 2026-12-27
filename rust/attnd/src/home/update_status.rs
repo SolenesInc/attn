@@ -69,6 +69,10 @@ impl Daemon {
         }
         self.offer_release(&available).await;
         let key = &setting::UPDATE_AVAILABLE_VERSION.key;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the known release is kept in memory"
+        )]
         self.publish_fact(SETTING_CHANGED, key).await;
     }
 

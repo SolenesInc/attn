@@ -29,6 +29,7 @@ use super::worktree_registry::{RepositoryFacts, WORKTREE_DELETED, observe_worktr
 use super::worktree_saved::{Removal, RemovalFailure};
 use super::worktree_unrecoverable::observing;
 use crate::daemon::{Daemon, Features, Runs};
+use crate::repositories::worktree_registry::worktree_state_changed;
 
 pub const SWEEP_KIND: &str = "worktree_sweep";
 pub const WORKTREE_SWEPT: &str = "worktree.swept";
@@ -498,11 +499,15 @@ impl Daemon {
         {
             return;
         }
-        self.store
-            .set_worktree_sweep(&wt.path, verdict.status, &verdict.reason, verdict.at)
-            .await;
-        if let Some(fresh) = self.store.worktree(&wt.path).await {
-            self.publish_worktree_state(&fresh).await;
+        let set = self.store.set_worktree_sweep(
+            &wt.path,
+            verdict.status,
+            &verdict.reason,
+            verdict.at,
+            worktree_state_changed,
+        );
+        if set.await.is_some() {
+            self.announce_committed().await;
         }
     }
 
@@ -516,31 +521,29 @@ impl Daemon {
         }
     }
 
-    /// The fact of what the sweep log now says.
-    async fn swept(
+    async fn log_swept(
         &self,
         mut entry: WorktreeSweepLogEntry,
         profiles: Vec<String>,
         now: SystemTime,
-    ) -> Event {
-        entry.id = self
-            .store
-            .append_worktree_sweep_log(entry.clone(), now)
-            .await;
-        let path = entry.path.clone();
+    ) {
+        entry.id = uuid::Uuid::new_v4().to_string();
         let payload = WorktreeSweptPayload {
-            entry: Some(wire_sweep_entry(entry)),
+            entry: Some(wire_sweep_entry(entry.clone())),
             profiles,
         };
-        Event::with_payload(WORKTREE_SWEPT, &path, &payload)
+        let facts = vec![Event::with_payload(WORKTREE_SWEPT, &entry.path, &payload)];
+        self.store
+            .append_worktree_sweep_log(entry, now, facts)
+            .await;
     }
 
     async fn record_swept_worktree_failure(&self, wt: &Worktree, err: &Error, now: SystemTime) {
         self.logf(&format!("worktree sweep: removing {}: {err}", wt.path));
         let owners = self.worktree_owner_profiles(&wt.path, "").await;
         let entry = log_entry(wt, "failed", &err.to_string());
-        let swept = self.swept(entry, owners, now).await;
-        self.publish_facts(vec![swept]).await;
+        self.log_swept(entry, owners, now).await;
+        self.announce_committed().await;
     }
 
     pub async fn record_worktree_removal(
@@ -553,8 +556,9 @@ impl Daemon {
         let owners = self
             .worktree_owner_profiles(&wt.path, &opts.requester)
             .await;
-        let swept = self.swept(log_entry(wt, action, reason), owners, now).await;
-        self.publish_facts(vec![swept]).await;
+        self.log_swept(log_entry(wt, action, reason), owners, now)
+            .await;
+        self.announce_committed().await;
     }
 
     async fn forget_missing_repository(&self, repo: &str, now: SystemTime) {
@@ -567,16 +571,19 @@ impl Daemon {
             let owners = self.worktree_owner_profiles(&wt.path, "").await;
             rows.push((wt, owners));
         }
-        self.store.forget_worktree_repository(repo).await;
-        let mut facts = Vec::with_capacity(2 * rows.len() + 1);
+        let deleted = rows
+            .iter()
+            .map(|(wt, _)| Event::new(WORKTREE_DELETED, &wt.path));
+        self.store
+            .forget_worktree_repository(repo, deleted.collect())
+            .await;
         for (wt, owners) in rows {
-            facts.push(Event::new(WORKTREE_DELETED, &wt.path));
             let wt = Worktree {
                 main_repo: repo.into(),
                 ..wt
             };
             let entry = log_entry(&wt, "forgotten", REPOSITORY_GONE_REASON);
-            facts.push(self.swept(entry, owners, now).await);
+            self.log_swept(entry, owners, now).await;
         }
         let whole = Worktree {
             path: repo.into(),
@@ -584,7 +591,7 @@ impl Daemon {
             ..Worktree::default()
         };
         let entry = log_entry(&whole, "forgotten", REPOSITORY_GONE_REASON);
-        facts.push(self.swept(entry, repo_owners, now).await);
-        self.publish_facts(facts).await;
+        self.log_swept(entry, repo_owners, now).await;
+        self.announce_committed().await;
     }
 }

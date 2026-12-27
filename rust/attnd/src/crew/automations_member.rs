@@ -11,6 +11,7 @@ use attn_transcript::prompts::render_text;
 
 use super::automations_definitions::CheckedSpec;
 use super::failed;
+use crate::crew::automations_broadcast::automation_changed;
 use crate::daemon::Daemon;
 
 pub(super) fn automation_member_key(reference: &str) -> Result<MemberKey, String> {
@@ -73,10 +74,9 @@ impl Daemon {
         })?;
         let now = self.clock.wall();
         self.store
-            .mark_automation_run_delivered(&run.id, now)
+            .mark_automation_run_delivered(&run.id, now, automation_changed(run.definition_id))
             .await?;
-        self.broadcast_automations_changed(&[run.definition_id])
-            .await;
+        self.announce_committed().await;
         self.kick_inbox(&to);
         Ok(())
     }

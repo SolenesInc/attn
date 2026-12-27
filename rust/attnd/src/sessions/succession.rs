@@ -6,6 +6,7 @@ use attn_foundation::crashpoint;
 use attn_harness::harness::{Kind, Lifetime, TerminalEvent};
 use attn_protocol::Session;
 use attn_protocol::go_values::CREW_KEY_REF_PREFIX;
+use attn_rt::bus::Event;
 use attn_rt::pausepoint;
 use attn_session_monitor::ConversationObservation;
 use attn_store::{
@@ -112,6 +113,7 @@ impl Daemon {
             member_bound: CREW_BOUND.into(),
             registered: SESSION_REGISTERED.into(),
             ask_closed: ASK_CLOSED.into(),
+            arranged: Some(Event::new(PROFILE_ARRANGEMENT_CHANGED, &from.profile_id)),
         };
         let outcome = {
             let _roles = match member.is_empty() {
@@ -137,8 +139,6 @@ impl Daemon {
             });
         }
         self.announce_committed().await;
-        self.publish_fact(PROFILE_ARRANGEMENT_CHANGED, &from.profile_id)
-            .await;
         let handed = TerminalEvent::Handed {
             profile: from.profile_id.clone(),
         };
@@ -151,6 +151,10 @@ impl Daemon {
                 self.forget_program_status(&from.id).await;
                 self.mark_session_hidden(&from.id).await;
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the app is told once the session that takes over is live"
+            )]
             self.publish_fact(SESSION_REREGISTERED, &from.id).await;
         } else {
             let closed = SessionClosure {

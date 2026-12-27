@@ -3,6 +3,7 @@ use std::sync::Arc;
 use attn_foundation::command::HandlerError;
 use attn_harness::harness::{Kind, Request};
 use attn_protocol::{SessionContextWindowCapResultMessage, SetSessionContextWindowCapMessage};
+use attn_rt::bus::Event;
 use attn_rt::receive::{From, Holds, Recovery, Refusal, Rules, SocketCaller, within_profile};
 use serde_json::Value;
 
@@ -112,10 +113,11 @@ impl Daemon {
             return Ok(());
         }
         let store = self.store.for_profile(&session.profile_id);
-        if !store.set_session_context_window_cap(id, cap).await {
+        let facts = vec![Event::new(SESSION_CAP_CHANGED, id)];
+        if !store.set_session_context_window_cap(id, cap, facts).await {
             return Err("persist context-window cap failed".into());
         }
-        self.publish_fact(SESSION_CAP_CHANGED, id).await;
+        self.announce_committed().await;
         if self.session_live(id).await {
             let (d, id) = (self.clone(), id.to_string());
             self.life.go("reloadSessionAgent", async move {

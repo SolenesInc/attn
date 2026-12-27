@@ -1,6 +1,7 @@
 use std::time::SystemTime;
 
 use attn_protocol::Session;
+use attn_rt::bus::Event;
 use rusqlite::{OptionalExtension, params};
 
 use crate::files::Files;
@@ -49,8 +50,10 @@ impl Store {
         line: &str,
         at: Option<SystemTime>,
         cursor: &str,
+        facts: Vec<Event>,
     ) -> bool {
-        self.update_activity(id, None, line, at, cursor).await
+        self.update_activity(id, None, line, at, cursor, facts)
+            .await
     }
 
     /// The same, unless the session is in another conversation by now.
@@ -61,8 +64,9 @@ impl Store {
         line: &str,
         at: Option<SystemTime>,
         cursor: &str,
+        facts: Vec<Event>,
     ) -> bool {
-        self.update_activity(id, Some(resume_id), line, at, cursor)
+        self.update_activity(id, Some(resume_id), line, at, cursor, facts)
             .await
     }
 
@@ -73,6 +77,7 @@ impl Store {
         line: &str,
         at: Option<SystemTime>,
         cursor: &str,
+        facts: Vec<Event>,
     ) -> bool {
         let failed = format!("UpdateSessionActivity: failed for session {id}");
         let (stamp, cursor) = match line {
@@ -84,10 +89,15 @@ impl Store {
         let update = move |files: &mut Files| {
             let query = "UPDATE sessions SET activity = ?, activity_at = ?, activity_cursor = ? WHERE id = ? AND closed_at = ''";
             let updated = match resume {
-                None => files.home().exec(query, params![line, stamp, cursor, id]),
-                Some(resume) => files.home().exec(
+                None => files.exec_with_facts_if_changed(
+                    query,
+                    params![line, stamp, cursor, id],
+                    &facts,
+                ),
+                Some(resume) => files.exec_with_facts_if_changed(
                     &format!("{query} AND resume_session_id = ?"),
                     params![line, stamp, cursor, id, resume],
+                    &facts,
                 ),
             };
             Ok(updated? == 1)

@@ -27,6 +27,7 @@ use super::bots::{BOT_CHANGE_SCREEN, BOTS_MODULE};
 use super::routine_cards::{RunFailure, could_not_finish};
 use super::routines::home_zone;
 use super::{filled, joined};
+use crate::crew::automations_broadcast::automation_changed;
 use crate::daemon::facts::{AUTOMATION_CHANGED, SESSION_STATE_CHANGED};
 use crate::daemon::{Daemon, Features, Step};
 use crate::pausepoints;
@@ -398,10 +399,9 @@ impl Daemon {
     async fn routine_run_delivered(&self, run: &AutomationRun) -> Result<(), HandlerError> {
         let now = self.clock.now();
         self.store
-            .mark_automation_run_delivered(&run.id, now)
+            .mark_automation_run_delivered(&run.id, now, automation_changed(run.definition_id))
             .await?;
-        self.broadcast_automations_changed(&[run.definition_id])
-            .await;
+        self.announce_committed().await;
         Ok(())
     }
 

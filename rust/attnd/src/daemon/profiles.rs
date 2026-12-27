@@ -62,9 +62,7 @@ impl Daemon {
                     d.notebook_folders_changed().await;
                     d.set_up_modules_of(std::slice::from_ref(&id)).await;
                     d.announce_committed().await;
-                    for profile in chief_profiles {
-                        d.publish_arrangement_changed(&profile).await;
-                    }
+                    d.publish_arrangements_changed(&chief_profiles).await;
                 })),
                 ..ProfileActionOutcome::default()
             })

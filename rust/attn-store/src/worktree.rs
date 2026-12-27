@@ -220,6 +220,12 @@ impl Files<'_> {
         Ok(tx.commit()?)
     }
 
+    fn worktrees(&self, only: &str, of: impl rusqlite::Params) -> Result<Vec<Worktree>> {
+        let query = format!("SELECT {COLUMNS} FROM worktrees {only}");
+        let rows = self.machine().all(&query, of, worktree)?;
+        Ok(rows.into_iter().flatten().collect())
+    }
+
     fn forget_worktree_repository(&self, main_repo: &str) -> Result<()> {
         let tx = begin(self.machine())?;
         for statement in [
@@ -305,12 +311,7 @@ impl Store {
     }
 
     async fn query_worktrees(&self, only: &'static str, of: Vec<String>) -> Vec<Worktree> {
-        let read = move |files: &Files| {
-            let query = format!("SELECT {COLUMNS} FROM worktrees {only}");
-            let of = rusqlite::params_from_iter(of);
-            let rows = files.machine().all(&query, of, worktree)?;
-            Ok(rows.into_iter().flatten().collect())
-        };
+        let read = move |files: &Files| files.worktrees(only, rusqlite::params_from_iter(of));
         self.0.machine_read(read).await.unwrap_or_default()
     }
 
@@ -335,11 +336,11 @@ impl Store {
     }
 
     /// The pins of its worktrees are kept for when git lists them again.
-    pub async fn forget_worktree_repository(&self, main_repo: &str) {
-        let failed = format!("forget worktree repository {main_repo}");
+    pub async fn forget_worktree_repository(&self, main_repo: &str, facts: Vec<Event>) {
+        let doing = format!("forget worktree repository {main_repo}");
         let main_repo = main_repo.to_string();
         let forget = move |files: &Files| files.forget_worktree_repository(&main_repo);
-        self.0.or_log(failed, self.0.machine_locked(forget).await);
+        self.change_worktree(doing, facts, forget).await;
     }
 
     pub async fn discard_forgotten_worktree_pins(&self, main_repo: &str) {
@@ -417,13 +418,30 @@ impl Store {
         status: &str,
         reason: &str,
         at: Option<SystemTime>,
-    ) {
+        facts: impl FnOnce(&Worktree) -> Vec<Event> + Send + 'static,
+    ) -> Option<Worktree> {
         let [path, status, reason] = [path, status, reason].map(str::to_string);
         let at = at.map(rfc3339_local).unwrap_or_default();
-        self.0.machine_run(
-            "UPDATE worktrees SET sweep_status = ?, sweep_reason = ?, sweep_at = ? WHERE path = ?",
-            [status, reason, at, path],
-        ).await;
+        let set = move |files: &mut Files| {
+            let found = files.under_machine_lock(|| {
+                files.machine_exec_log(
+                    "UPDATE worktrees SET sweep_status = ?, sweep_reason = ?, sweep_at = ? WHERE path = ?",
+                    [&status, &reason, &at, &path],
+                );
+                files.worktrees("WHERE path = ?", [&path])
+            });
+            let found = found?.pop();
+            if let Some(found) = &found
+                && let Err(err) = files.append_home_facts(&facts(found))
+            {
+                files
+                    .store
+                    .log(format!("set worktree sweep {path} facts: {err}"));
+            }
+            Ok(found)
+        };
+        self.0
+            .or_log("set worktree sweep", self.0.locked(set).await)
     }
 
     /// False for a worktree that nobody knows.
@@ -445,6 +463,7 @@ impl Store {
         &self,
         entry: WorktreeSweepLogEntry,
         now: SystemTime,
+        facts: Vec<Event>,
     ) -> String {
         let id = match entry.id.is_empty() {
             true => uuid::Uuid::new_v4().to_string(),
@@ -454,20 +473,24 @@ impl Store {
             true => golang::rfc3339_nano_local(now),
             false => entry.at,
         };
-        self.0
-            .machine_run(
+        let row = [
+            id.clone(),
+            entry.path,
+            entry.main_repo,
+            entry.branch,
+            entry.action,
+            entry.reason,
+            at,
+        ];
+        let append = move |files: &Files| {
+            files.machine_exec_log(
                 "INSERT OR REPLACE INTO worktree_sweep_log (id, path, main_repo, branch, action, reason, at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)",
-                [
-                    id.clone(),
-                    entry.path,
-                    entry.main_repo,
-                    entry.branch,
-                    entry.action,
-                    entry.reason,
-                    at,
-                ],
-            )
+                row,
+            );
+            Ok(())
+        };
+        self.change_worktree("append worktree sweep log".into(), facts, append)
             .await;
         id
     }

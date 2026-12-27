@@ -2,6 +2,7 @@ use std::time::SystemTime;
 
 use attn_foundation::delegationprefs;
 use attn_protocol::DelegationPreferences;
+use attn_rt::bus::Event;
 use attn_rt::{gojson, golang};
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -154,6 +155,7 @@ impl Store {
         &self,
         config: DelegationPreferences,
         note: DelegationPreferencesNote,
+        facts: Vec<Event>,
     ) -> Result<DelegationPreferencesRevision> {
         delegationprefs::validate(&config)?;
         let next = move |_: &Connection, live: &PreferencesRow| {
@@ -163,7 +165,7 @@ impl Store {
             }
             Ok((config, Some(current), None))
         };
-        self.append_delegation_preferences(next, note).await
+        self.append_delegation_preferences(next, note, facts).await
     }
 
     /// Without a target, the revision that the live one followed comes back.
@@ -171,15 +173,17 @@ impl Store {
         &self,
         target: Option<i64>,
         note: DelegationPreferencesNote,
+        facts: Vec<Event>,
     ) -> Result<DelegationPreferencesRevision> {
         let next = move |conn: &Connection, live: &PreferencesRow| rolled_back(conn, live, target);
-        self.append_delegation_preferences(next, note).await
+        self.append_delegation_preferences(next, note, facts).await
     }
 
     async fn append_delegation_preferences(
         &self,
         next: impl FnOnce(&Connection, &PreferencesRow) -> Result<Next> + Send + 'static,
         note: DelegationPreferencesNote,
+        facts: Vec<Event>,
     ) -> Result<DelegationPreferencesRevision> {
         self.0
             .locked(move |files| {
@@ -194,6 +198,7 @@ impl Store {
                     &format!("INSERT INTO delegation_preference_revisions ({DELEGATION_PREFERENCES_ROW_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)"),
                     params![config.revision, parent, restores, raw, note.origin, note.message, golang::sortable(now)],
                 )?;
+                files.append_home_facts(&facts)?;
                 tx.commit()?;
                 Ok(DelegationPreferencesRevision {
                     config,

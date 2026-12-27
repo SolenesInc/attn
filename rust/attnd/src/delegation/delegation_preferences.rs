@@ -9,6 +9,7 @@ use attn_protocol::{
     DelegationPreferencesResultMessage, DelegationPreferencesRevision as WireRevision,
     DelegationPreferencesSaveMessage, DelegationRole, Harness, HarnessModel, SessionDelegationRole,
 };
+use attn_rt::bus::Event;
 use attn_rt::golang::{quote, rfc3339};
 use attn_rt::receive::{From, Holds, Recovery, Rules, everyone};
 use attn_rt::{CancelCtx, files};
@@ -214,20 +215,20 @@ impl Daemon {
         if let Err(err) = done {
             return (installed, Err(err));
         }
-        let saved = match self.store.save_delegation_preferences(next, note).await {
+        let facts = delegation_preferences_changed();
+        let saved = match self
+            .store
+            .save_delegation_preferences(next, note, facts)
+            .await
+        {
             Ok(saved) => saved,
             Err(err) => return (installed, Err(err)),
         };
         if !install {
             self.ensure_enabled_workflow_skills().await;
         }
-        self.publish_delegation_preferences_changed().await;
+        self.announce_committed().await;
         (installed, Ok(saved))
-    }
-
-    pub async fn publish_delegation_preferences_changed(&self) {
-        self.publish_fact(DELEGATION_PREFERENCES_CHANGED, "preferences")
-            .await;
     }
 
     async fn install_attn_roles(
@@ -386,4 +387,8 @@ impl Daemon {
         let history = self.store.delegation_preferences_history(1).await?;
         Ok(history.into_iter().next().unwrap_or_default())
     }
+}
+
+pub fn delegation_preferences_changed() -> Vec<Event> {
+    vec![Event::new(DELEGATION_PREFERENCES_CHANGED, "preferences")]
 }

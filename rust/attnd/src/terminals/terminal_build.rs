@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use attn_foundation::buildinfo;
 use attn_rt::CancelCtx;
+use attn_rt::bus::Event;
 use futures_util::future::join_all;
 
 use crate::daemon::facts::SESSION_TERMINAL_BUILD_CHANGED;
@@ -30,15 +31,14 @@ impl Daemon {
     /// Moves the terminals of the run before to a host of this build. The programs in them run on.
     async fn upgrade_stale_terminals(self: &Arc<Self>) {
         let in_place = std::env::var(IN_PLACE_UPGRADE).as_deref() != Ok("0");
-        let mut upgrades = Vec::new();
+        let (mut upgrades, mut outdated) = (Vec::new(), Vec::new());
         for session in self.store.sessions("").await {
             for terminal in self.terminals.of(&session.id) {
                 if !self.runs_on_another_build(&terminal) {
                     continue;
                 }
                 if !in_place {
-                    self.publish_fact(SESSION_TERMINAL_BUILD_CHANGED, &session.id)
-                        .await;
+                    outdated.push(Event::new(SESSION_TERMINAL_BUILD_CHANGED, &session.id));
                     continue;
                 }
                 let ours = &buildinfo::get().snapshot_format;
@@ -50,6 +50,11 @@ impl Daemon {
                 upgrades.push(async move { d.upgrade_terminal(&session, &terminal).await });
             }
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the build of a terminal host is not in the store"
+        )]
+        self.publish_facts(outdated).await;
         join_all(upgrades).await;
     }
 
@@ -61,6 +66,10 @@ impl Daemon {
             )),
             Err(err) => {
                 self.logf(&format!("terminal upgrade: session={session} failed within {}s ({err}); offering a reload instead", UPGRADE_TIMEOUT.as_secs()));
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the build of a terminal host is not in the store"
+                )]
                 self.publish_fact(SESSION_TERMINAL_BUILD_CHANGED, session)
                     .await;
             }

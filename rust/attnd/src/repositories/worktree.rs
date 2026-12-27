@@ -438,6 +438,10 @@ impl Daemon {
             )),
         }
         self.send_to_client(&from.client, &result);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it is told after the answer, also when the deletion failed"
+        )]
         self.publish_fact(WORKTREE_SESSIONS_REMOVED, &path).await;
     }
 
@@ -786,6 +790,10 @@ impl Daemon {
             self.logf(&format!(
                 "Worktree {path} doesn't exist and not in registry, treating as already deleted"
             ));
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the worktree was not in the store"
+            )]
             self.publish_fact(WORKTREE_DELETED, path).await;
             drop(lease);
             let told = self.tell_worktree_removed(ctx, path, None, None).await;

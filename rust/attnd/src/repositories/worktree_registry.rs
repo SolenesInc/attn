@@ -183,6 +183,14 @@ async fn last_activity(
     Ok(known.into_iter().flatten().filter(|at| *at <= now).max())
 }
 
+pub fn worktree_state_changed(wt: &Worktree) -> Vec<Event> {
+    vec![Event::with_payload(
+        WORKTREE_STATE_CHANGED,
+        &wt.path,
+        &wire_worktree(wt),
+    )]
+}
+
 pub fn wire_worktree(wt: &Worktree) -> WireWorktree {
     let text = |text: &str| (!text.is_empty()).then(|| text.to_string());
     let count = |count: i64| (count > 0).then_some(count);
@@ -558,10 +566,5 @@ impl Daemon {
             }
         }
         by_path
-    }
-
-    pub async fn publish_worktree_state(&self, wt: &Worktree) {
-        self.publish_fact_with(WORKTREE_STATE_CHANGED, &wt.path, &wire_worktree(wt))
-            .await;
     }
 }

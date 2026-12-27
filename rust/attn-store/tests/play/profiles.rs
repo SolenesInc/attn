@@ -417,7 +417,7 @@ async fn of_tiles(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resu
             "SessionProfileID" => told(store.session_profile_id(&given.text()).await?)?,
             "SessionPlacement" => placement(store.session_placement(&given.text()).await?),
             "RemoveTerminalTile" => {
-                let left = store.remove_terminal_tile(&given.text()).await?;
+                let left = store.remove_terminal_tile(&given.text(), "").await?;
                 let removed = left.is_some();
                 json!([desktop(left.unwrap_or_default()), removed])
             }

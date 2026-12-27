@@ -6,6 +6,7 @@ use attn_protocol::AnalyticsBuild;
 use attn_rt::golang;
 use rusqlite::{Connection, OptionalExtension, ToSql, params};
 
+use crate::bus::append_facts_for_ids;
 use crate::error::{Doing, Kind, Result, StoreError};
 use crate::files::Files;
 use crate::mirror_store::clear_analytics_outbox;
@@ -189,6 +190,7 @@ impl Store {
         &self,
         records: Vec<Record>,
         at: SystemTime,
+        vent_fact: &'static str,
     ) -> Result<Vec<Vent>> {
         self.0
             .locked(move |files| {
@@ -209,6 +211,8 @@ impl Store {
 		SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?))",
                     [&sent_at, &keys],
                 )?;
+                let ids: Vec<String> = sent.iter().map(|vent| vent.id.clone()).collect();
+                append_facts_for_ids(&tx, vent_fact, &ids, files.store.clock.wall())?;
                 tx.commit()?;
                 Ok(sent)
             })

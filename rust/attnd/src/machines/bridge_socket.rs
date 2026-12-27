@@ -545,10 +545,18 @@ impl Daemon {
         let tells = async {
             if reported.state {
                 let key = &setting::OUTPOST_STATE.key;
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the state of the bridge is kept in memory"
+                )]
                 self.publish_fact(SETTING_CHANGED, key).await;
             }
             if reported.error {
                 let key = &setting::OUTPOST_LAST_ERROR.key;
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the state of the bridge is kept in memory"
+                )]
                 self.publish_fact(SETTING_CHANGED, key).await;
             }
         };

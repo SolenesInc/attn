@@ -54,9 +54,9 @@ impl Daemon {
     async fn home_desktops_listing_changed(&self) {
         self.store.list_home_desktop(self.home_desktop_listed());
         self.settle_hidden_home_desktops().await;
-        for profile in self.profiles_with_home().await {
-            self.publish_arrangement_changed(&profile.id).await;
-        }
+        let profiles = self.profiles_with_home().await.into_iter();
+        let profiles: Vec<String> = profiles.map(|profile| profile.id).collect();
+        self.publish_arrangements_changed(&profiles).await;
     }
 
     async fn profiles_with_home(&self) -> Vec<Profile> {

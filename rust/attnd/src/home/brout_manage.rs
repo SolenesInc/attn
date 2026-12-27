@@ -185,13 +185,13 @@ impl Daemon {
         if let Err(err) = self.secrets.set_secret(key, "").await {
             return (saved, Err(err.to_string()));
         }
-        if let Err(err) = self.store.delete_setting(key).await {
+        let changed = [key, &setting::BROUT_SECRETS.key, config];
+        let changed = changed.map(|key| Event::new(SETTING_CHANGED, key));
+        if let Err(err) = self.store.delete_setting(key, changed.into()).await {
             self.logf(&format!("brout: delete {key}: {err}"));
         }
         self.logf(&format!("brout: converted {key} into {config}"));
-        let changed = [key, &setting::BROUT_SECRETS.key, config];
-        let changed = changed.map(|key| Event::new(SETTING_CHANGED, key));
-        self.publish_facts(changed.into()).await;
+        self.announce_committed().await;
         (saved, Ok(()))
     }
 

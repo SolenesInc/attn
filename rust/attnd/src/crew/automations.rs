@@ -14,6 +14,7 @@ use attn_store::{
 use serde::de::IgnoredAny;
 use uuid::Uuid;
 
+use crate::crew::automations_broadcast::automation_changed;
 use crate::daemon::{Daemon, STOPPING};
 use crate::pausepoints::AUTOMATION_RUN_RESERVED;
 
@@ -129,7 +130,11 @@ impl Daemon {
         let store = self.store.for_profile(profile);
         let run = store.automation_run(&claimed.id).await?;
         let run = run.ok_or("automation run missing")?;
-        self.broadcast_automations_changed(&[run.definition_id])
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the run was claimed by the caller, and a repeated request tells of it again"
+        )]
+        self.publish_facts(automation_changed(run.definition_id))
             .await;
         if created && run.state == AUTOMATION_RUN_STATE_FAILED {
             return Err(run.last_error.into());

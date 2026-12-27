@@ -235,6 +235,10 @@ impl Daemon {
                 self.mark_session_hidden(&session).await;
             }
             self.start_session_monitor(&session).await;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the app is told once the session is live"
+            )]
             self.publish_fact(SESSION_REGISTERED, &session).await;
         } else if !hidden {
             return Ok(session);

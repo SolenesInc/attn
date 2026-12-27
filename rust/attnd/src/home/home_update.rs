@@ -28,8 +28,8 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use super::update_run::{APPLYING, DONE, FAILED, STAGING, shown_run};
 use super::update_status::status_response;
-use crate::daemon::facts::UPDATE_CHANGED;
 use crate::daemon::{Daemon, Features};
+use crate::home::update_run::update_changed;
 use crate::pausepoints;
 
 /// A run in which this machine pushes its build to its home.
@@ -233,10 +233,14 @@ impl Daemon {
             "update run {}: {role} {name} {} {}",
             run.id, row.state, row.detail
         ));
-        if let Err(err) = self.store.set_update_run_outpost(&run.id, row).await {
+        if let Err(err) = self
+            .store
+            .set_update_run_outpost(&run.id, row, update_changed(&run.id))
+            .await
+        {
             self.logf(&format!("update run {}: record {name}: {err}", run.id));
         }
-        self.publish_fact(UPDATE_CHANGED, &run.id).await;
+        self.announce_committed().await;
     }
 
     /// The home took this machine's bridge, so both run one build.
@@ -951,7 +955,7 @@ impl Daemon {
         run.target_build = target.to_string();
         let kept = self.store.set_update_run_target(&run.id, &run.target_build);
         kept.await.map_err(|err| err.to_string())?;
-        self.attach_pending_requests(&run.id).await?;
+        self.attach_pending_requests(&run.id, Vec::new()).await?;
         Ok(run)
     }
 

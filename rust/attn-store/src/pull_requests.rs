@@ -8,9 +8,11 @@ use attn_foundation::protocol::{
     HEAT_WARM_INTERVAL, PrId, format_pr_id, timestamp_time,
 };
 use attn_protocol::{AuthorState, PR, RepoState};
+use attn_rt::bus::Event;
 use attn_rt::golang::{self, rfc3339_local};
 use rusqlite::{Connection, params};
 
+use crate::bus::append_facts_for_ids;
 use crate::error::{Doing, Result};
 use crate::files::Files;
 use crate::sql::{Row, Sql};
@@ -293,7 +295,11 @@ impl Files<'_> {
         rfc3339_local(self.store.clock.wall())
     }
 
-    fn replace_prs(&self, given: &mut BTreeMap<String, Vec<PR>>) -> Result<PRChanges> {
+    fn replace_prs(
+        &self,
+        given: &mut BTreeMap<String, Vec<PR>>,
+        facts: impl FnOnce(&PRChanges) -> Vec<Event>,
+    ) -> Result<PRChanges> {
         let tx = self.begin()?;
         let before = every(&tx)?;
         let mut left: HashMap<&str, &PR> = before.iter().map(|pr| (&*pr.id, pr)).collect();
@@ -310,18 +316,20 @@ impl Files<'_> {
                 tx.exec("DELETE FROM prs WHERE id = ?", [id])?;
             }
         }
-        let after = every(&tx)?;
+        let changes = compare(&before, &every(&tx)?)?;
+        self.append_home_facts(&facts(&changes))?;
         tx.commit()?;
-        compare(&before, &after)
+        Ok(changes)
     }
 
-    fn add_pr(&self, pr: &mut PR) -> Result<()> {
+    fn add_pr(&self, pr: &mut PR, facts: &[Event]) -> Result<()> {
         let tx = self.begin()?;
         save(&tx, pr)?;
+        self.append_home_facts(facts)?;
         Ok(tx.commit()?)
     }
 
-    fn forget_prs(&self, kept: &HashSet<String>) -> Result<Vec<String>> {
+    fn forget_prs(&self, kept: &HashSet<String>, fact: &str) -> Result<Vec<String>> {
         let tx = self.begin()?;
         let pair = |row: &Row| Ok((row.get(0)?, row.get(1)?));
         let known: Vec<(String, String)> = tx.all("SELECT id, host FROM prs", [], pair)?;
@@ -330,6 +338,7 @@ impl Files<'_> {
         for id in &forgotten {
             tx.exec("DELETE FROM prs WHERE id = ?", [id])?;
         }
+        append_facts_for_ids(&tx, fact, &forgotten, self.store.clock.wall())?;
         tx.commit()?;
         Ok(forgotten)
     }
@@ -364,7 +373,7 @@ impl Files<'_> {
         Ok(prs)
     }
 
-    fn update_pr_details(&self, id: &str, found: &PRDetails) -> Result<bool> {
+    fn update_pr_details(&self, id: &str, found: &PRDetails, facts: &[Event]) -> Result<bool> {
         let now = self.now();
         let updating = || format!("update details for {id}");
         let tx = self.begin().doing(updating)?;
@@ -388,6 +397,9 @@ impl Files<'_> {
                 id
             ],
         ).doing(updating)?;
+        if updated == 1 {
+            self.append_home_facts(facts)?;
+        }
         tx.commit().doing(updating)?;
         Ok(updated == 1)
     }
@@ -465,10 +477,12 @@ impl Files<'_> {
 
 impl Store {
     /// For a write that answers nothing and logs what fails.
-    async fn write_home(&self, write: impl FnOnce(&Files) + Send + 'static) {
+    async fn write_home(&self, facts: Vec<Event>, write: impl FnOnce(&Files) + Send + 'static) {
         let write = move |files: &mut Files| {
+            let tx = files.begin()?;
             write(files);
-            Ok(())
+            files.append_home_facts(&facts)?;
+            Ok(tx.commit()?)
         };
         self.0.or_log("exec error", self.0.locked(write).await);
     }
@@ -478,10 +492,11 @@ impl Store {
     pub async fn replace_prs_of_hosts(
         &self,
         prs: &mut BTreeMap<String, Vec<PR>>,
+        facts: impl FnOnce(&PRChanges) -> Vec<Event> + Send + 'static,
     ) -> Result<PRChanges> {
         let mut given = prs.clone();
         let replace = move |files: &mut Files| {
-            let changes = files.replace_prs(&mut given);
+            let changes = files.replace_prs(&mut given, facts);
             Ok((given, changes))
         };
         let (given, changes) = self.0.locked(replace).await?;
@@ -493,15 +508,18 @@ impl Store {
     pub async fn forget_prs_of_hosts_other_than(
         &self,
         hosts: HashSet<String>,
+        fact: &'static str,
     ) -> Result<Vec<String>> {
-        self.0.locked(move |files| files.forget_prs(&hosts)).await
+        self.0
+            .locked(move |files| files.forget_prs(&hosts, fact))
+            .await
     }
 
     /// The given one gets the id and the host that it lacked.
-    pub async fn add_pr(&self, pr: &mut PR) {
+    pub async fn add_pr(&self, pr: &mut PR, facts: Vec<Event>) {
         let mut given = pr.clone();
         let add = move |files: &mut Files| {
-            let added = files.add_pr(&mut given);
+            let added = files.add_pr(&mut given, &facts);
             Ok((given, added))
         };
         let added = self.0.locked(add).await.and_then(|(given, added)| {
@@ -518,12 +536,12 @@ impl Store {
         read.await.unwrap_or_default()
     }
 
-    pub async fn toggle_mute_pr(&self, id: &str) {
+    pub async fn toggle_mute_pr(&self, id: &str, facts: Vec<Event>) {
         let failed = format!("ToggleMutePR: failed for PR {id}");
         let id = id.to_string();
         let toggle = move |files: &mut Files| {
             let query = "UPDATE prs SET muted = NOT muted WHERE id = ?";
-            files.home().exec(query, [id])?;
+            files.exec_with_facts(query, [id], &facts)?;
             Ok(())
         };
         self.0.or_log(failed, self.0.locked(toggle).await);
@@ -539,10 +557,15 @@ impl Store {
     }
 
     /// Whether anything of them is new. A new head makes the pull request hot.
-    pub async fn update_pr_details(&self, id: &str, found: PRDetails) -> Result<bool> {
+    pub async fn update_pr_details(
+        &self,
+        id: &str,
+        found: PRDetails,
+        facts: Vec<Event>,
+    ) -> Result<bool> {
         let id = id.to_string();
         self.0
-            .locked(move |files| files.update_pr_details(&id, &found))
+            .locked(move |files| files.update_pr_details(&id, &found, &facts))
             .await
     }
 
@@ -585,9 +608,9 @@ impl Store {
         self.query_repo_states("", Vec::new()).await
     }
 
-    pub async fn toggle_mute_repo(&self, repo: &str) {
+    pub async fn toggle_mute_repo(&self, repo: &str, facts: Vec<Event>) {
         let repo = repo.to_string();
-        self.write_home(move |files| {
+        self.write_home(facts, move |files| {
             let query = "INSERT OR IGNORE INTO repos (repo, muted, collapsed) VALUES (?, 0, 0)";
             files.exec_log(files.home(), query, [&repo]);
             let query = "UPDATE repos SET muted = NOT muted WHERE repo = ?";
@@ -598,7 +621,7 @@ impl Store {
 
     pub async fn set_repo_collapsed(&self, repo: &str, collapsed: bool) {
         let repo = repo.to_string();
-        self.write_home(move |files| {
+        self.write_home(Vec::new(), move |files| {
             let query = "INSERT OR IGNORE INTO repos (repo, muted, collapsed) VALUES (?, 0, 0)";
             files.exec_log(files.home(), query, [&repo]);
             let query = "UPDATE repos SET collapsed = ? WHERE repo = ?";
@@ -607,9 +630,9 @@ impl Store {
         .await;
     }
 
-    pub async fn toggle_mute_author(&self, author: &str) {
+    pub async fn toggle_mute_author(&self, author: &str, facts: Vec<Event>) {
         let author = author.to_string();
-        self.write_home(move |files| {
+        self.write_home(facts, move |files| {
             let query = "INSERT OR IGNORE INTO authors (author, muted) VALUES (?, 0)";
             files.exec_log(files.home(), query, [&author]);
             let query = "UPDATE authors SET muted = NOT muted WHERE author = ?";
@@ -632,22 +655,22 @@ impl Store {
     }
 
     /// The user looked at it: nothing of it is new any more.
-    pub async fn mark_pr_visited(&self, id: &str) {
+    pub async fn mark_pr_visited(&self, id: &str, facts: Vec<Event>) {
         let id = id.to_string();
-        self.write_home(move |files| files.mark_pr_visited(&id))
+        self.write_home(facts, move |files| files.mark_pr_visited(&id))
             .await;
     }
 
     pub async fn mark_pr_approved(&self, id: &str) {
         let id = id.to_string();
-        self.write_home(move |files| files.mark_pr_approved(&id))
+        self.write_home(Vec::new(), move |files| files.mark_pr_approved(&id))
             .await;
     }
 
     /// A hot pull request is looked at more often.
-    pub async fn set_pr_hot(&self, id: &str) {
+    pub async fn set_pr_hot(&self, id: &str, facts: Vec<Event>) {
         let id = id.to_string();
-        self.write_home(move |files| {
+        self.write_home(facts, move |files| {
             let query = "UPDATE prs SET heat_state = ?, last_heat_activity_at = ? WHERE id = ?";
             files.exec_log(files.home(), query, [HOT, &files.now(), &id]);
         })
@@ -655,7 +678,7 @@ impl Store {
     }
 
     pub async fn decay_heat_states(&self) {
-        self.write_home(|files| {
+        self.write_home(Vec::new(), |files| {
             let now = files.store.clock.wall();
             for (from, to, after) in [
                 (HOT, WARM, HEAT_HOT_DURATION),

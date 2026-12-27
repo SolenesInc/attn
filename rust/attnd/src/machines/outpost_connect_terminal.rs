@@ -210,6 +210,10 @@ impl Daemon {
         let placed = self.run_spawn_pipeline(message, policy, None).await;
         self.start_outpost_dial(row).await;
         let placed = placed?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it tells of a dial that started, not of a store write"
+        )]
         self.publish_fact(OUTPOST_CHANGED, &row.id).await;
         Ok(placed)
     }

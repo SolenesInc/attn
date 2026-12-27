@@ -64,6 +64,10 @@ impl Hooks for TerminalHooks {
                 if let Some(session) = d.terminals.showing(&id)
                     && d.terminals_ready()
                 {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "it tells of a terminal host, not of a store write"
+                    )]
                     d.publish_fact(SESSION_TERMINAL_BUILD_CHANGED, &session)
                         .await;
                 }

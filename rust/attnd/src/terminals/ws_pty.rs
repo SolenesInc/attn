@@ -839,6 +839,10 @@ impl Daemon {
             if xpixel > 0 {
                 (geometry["xpixel"], geometry["ypixel"]) = (json!(xpixel), json!(ypixel));
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the size of a terminal is not in the store"
+            )]
             self.publish_fact_with(facts::SESSION_PTY_RESIZED, terminal, &geometry)
                 .await;
         }

@@ -866,6 +866,10 @@ impl Daemon {
 
     pub async fn publish_wait_view_changed(&self, of: &Address) {
         if let Some(seed) = of.as_tender_of() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the view is derived, and what it is derived from told its own facts"
+            )]
             self.publish_fact(SEED_WAIT_VIEW_CHANGED, seed).await;
         }
     }

@@ -78,6 +78,7 @@ impl Daemon {
             requested_by: requested_by.into(),
             session_id: session.clone(),
         };
+        #[expect(clippy::disallowed_methods, reason = "it follows no store write")]
         self.publish_fact_with(SESSION_BACKGROUND_LAUNCH, session, &launch)
             .await;
     }

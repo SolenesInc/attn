@@ -10,7 +10,7 @@ mod attachments;
 mod commands_ask;
 mod drafts;
 mod projections;
-mod quick_captures;
+pub mod quick_captures;
 mod reach;
 mod reading;
 pub mod seed_asks;

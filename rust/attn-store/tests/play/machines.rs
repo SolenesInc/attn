@@ -356,7 +356,7 @@ pub async fn answer(
             created.map(run)
         }
         "SetUpdateRunPhase" => store
-            .set_update_run_phase(&given.text(), &given.text())
+            .set_update_run_phase(&given.text(), &given.text(), Vec::new())
             .await
             .and_then(told),
         "SetUpdateRunTarget" => store
@@ -366,7 +366,9 @@ pub async fn answer(
         "FinishUpdateRun" => {
             let (id, phase, outcome) = (given.text(), given.text(), given.text());
             let now = moment(given);
-            let finished = store.finish_update_run(&id, &phase, &outcome, now).await;
+            let finished = store
+                .finish_update_run(&id, &phase, &outcome, now, Vec::new())
+                .await;
             finished.and_then(told)
         }
         "LatestUpdateRun" => store
@@ -386,7 +388,7 @@ pub async fn answer(
                 reason: text(&value, "Reason"),
                 action: text(&value, "Action"),
             };
-            let set = store.set_update_run_outpost(&id, outpost);
+            let set = store.set_update_run_outpost(&id, outpost, Vec::new());
             set.await.and_then(told)
         }
         "AddUpdateRequest" => {
@@ -400,12 +402,12 @@ pub async fn answer(
             };
             let (state, run_id) = (given.text(), given.text());
             let now = moment(given);
-            let added = store.add_update_request(request, &state, &run_id, now);
+            let added = store.add_update_request(request, &state, &run_id, now, Vec::new());
             added.await.and_then(told)
         }
         "PendingUpdateRequests" => store.pending_update_requests().await.and_then(told),
         "AttachPendingUpdateRequests" => store
-            .attach_pending_update_requests(&given.text())
+            .attach_pending_update_requests(&given.text(), Vec::new())
             .await
             .and_then(told),
         "DeclinePendingUpdateRequests" => store

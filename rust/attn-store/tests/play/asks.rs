@@ -441,7 +441,9 @@ async fn inbox(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<
             let (typed, held, notified) = (strings(given), given.take(), given.take());
             let when = at(given);
             let rung = store
-                .ring_session(&session, to, opened, typed, held, notified, when)
+                .ring_session(&session, to, opened, typed, held, notified, when, |_| {
+                    Vec::new()
+                })
                 .await;
             rung.and_then(told)
         }
@@ -449,7 +451,7 @@ async fn inbox(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<
             let (session, to, typed) = (given.text(), addresses(given), strings(given));
             let (notified, stamp) = (given.take(), given.text());
             let returned = store
-                .return_inbox_ring(&session, to, typed, notified, &stamp)
+                .return_inbox_ring(&session, to, typed, notified, &stamp, Vec::new())
                 .await;
             returned.and_then(told)
         }
@@ -458,7 +460,9 @@ async fn inbox(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<
         "ReadInboxItem" => {
             let (id, read_by, to) = (given.text(), given.text(), addresses(given));
             let when = at(given);
-            let read = store.read_inbox_item(&id, &read_by, to, when).await;
+            let read = store
+                .read_inbox_item(&id, &read_by, to, when, |_| Vec::new())
+                .await;
             read.map(|(found, now)| json!([told_item(found), now]))
         }
         _ => return None,

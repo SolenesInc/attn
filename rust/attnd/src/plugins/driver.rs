@@ -325,6 +325,10 @@ impl Daemon {
         ));
         self.resolve_plugin_driver_routes(name, &agent).await;
         self.clone().push_monitor_policies().await;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a driver registration is kept in memory"
+        )]
         self.publish_fact(PLUGIN_DRIVER_REGISTERED, name).await;
         if let Some(home) = self.role.context() {
             let d = self.clone();

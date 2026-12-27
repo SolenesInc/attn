@@ -315,6 +315,10 @@ impl Daemon {
         for session in &sessions {
             facts.push(self.session_state_changed_event(session).await);
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the payload is read from each session after the write"
+        )]
         self.publish_facts(facts).await;
     }
 

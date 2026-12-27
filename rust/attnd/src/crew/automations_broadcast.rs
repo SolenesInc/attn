@@ -14,13 +14,14 @@ pub fn register(f: &mut Features) {
         });
 }
 
-impl Daemon {
-    pub(super) async fn broadcast_automations_changed(&self, ids: &[i64]) {
-        let ids = ids.iter().filter(|id| **id != 0);
-        let facts = ids.map(|id| Event::new(AUTOMATION_CHANGED, &id.to_string()));
-        self.publish_facts(facts.collect()).await;
+pub(super) fn automation_changed(id: i64) -> Vec<Event> {
+    match id {
+        0 => Vec::new(),
+        id => vec![Event::new(AUTOMATION_CHANGED, &id.to_string())],
     }
+}
 
+impl Daemon {
     async fn project_automation_changed(&self, id: i64) {
         let changed = self.store.automation_definition_including_deleted(id).await;
         let Ok(Some(definition)) = changed else {

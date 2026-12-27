@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use attn_garden::profiles::{Code, Desktop, Profile};
 use attn_protocol::{LeafMoved, ProfileActionResultMessage};
+use attn_rt::bus::Event;
 use attn_rt::receive::Refusal;
 use attn_rt::{BoxFuture, pausepoint};
 use attn_store::{Kind, StoreError};
@@ -183,11 +184,34 @@ impl Daemon {
         self.publish_arrangement(profile_id, &[]).await;
     }
 
+    pub async fn publish_arrangements_changed(&self, profiles: &[String]) {
+        if profiles.is_empty() {
+            return;
+        }
+        let facts = profiles
+            .iter()
+            .map(|profile| Event::new(PROFILE_ARRANGEMENT_CHANGED, profile));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the app is told of an arrangement after the answer to whoever changed it"
+        )]
+        self.publish_facts(facts.collect()).await;
+        self.nudge_desktop_tile_content();
+    }
+
     pub async fn publish_arrangement(&self, profile_id: &str, moved: &[LeafMoved]) {
         if moved.is_empty() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the app is told of an arrangement after the answer to whoever changed it"
+            )]
             self.publish_fact(PROFILE_ARRANGEMENT_CHANGED, profile_id)
                 .await;
         } else {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the app is told of an arrangement after the answer to whoever changed it"
+            )]
             self.publish_fact_with(PROFILE_ARRANGEMENT_CHANGED, profile_id, &moved)
                 .await;
         }

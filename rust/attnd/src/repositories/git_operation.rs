@@ -91,6 +91,10 @@ impl RunningGitOperation {
             operation: Some(self.operation.clone()),
             profiles: self.profiles.clone(),
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a running git operation is kept in memory"
+        )]
         d.publish_fact_with(fact, &self.operation.id, &payload)
             .await;
     }

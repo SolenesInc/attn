@@ -5,6 +5,7 @@ use attn_foundation::who::Address;
 use attn_garden::inbox;
 use attn_git::prreadiness::{Cursor, Evaluation, Mode, preserve_feedback_cursor, validate_config};
 use attn_protocol::SessionID;
+use attn_rt::bus::Event;
 use attn_rt::golang::{self, text::equal_fold};
 use rusqlite::{Connection, OptionalExtension, ToSql, params};
 
@@ -206,6 +207,7 @@ impl Store {
         mode: Mode,
         reviewer: &str,
         at: SystemTime,
+        recorded_facts: Vec<Event>,
     ) -> Result<(bool, bool)> {
         validate_config(&mode, reviewer).map_err(|err| StoreError::new(err.to_string()))?;
         let reviewer = reviewer.to_string();
@@ -226,6 +228,9 @@ impl Store {
                 let mut cursor = Cursor::default();
                 if let Some((current_mode, current_reviewer, cursor_json)) = current {
                     if current_mode == mode.as_str() && equal_fold(&current_reviewer, &reviewer) {
+                        if recorded {
+                            files.append_home_facts(&recorded_facts)?;
+                        }
                         tx.commit()?;
                         return Ok((recorded, false));
                     }

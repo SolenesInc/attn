@@ -77,15 +77,18 @@ impl Daemon {
         self.snapshots.coalesce(self.bus.announce()).await;
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it is the disallowed method")]
     pub async fn publish_fact(&self, name: &str, subject: &str) {
         self.publish_facts(vec![Event::new(name, subject)]).await;
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it is the disallowed method")]
     pub async fn publish_fact_with(&self, name: &str, subject: &str, payload: &impl Serialize) {
         self.publish_facts(vec![Event::with_payload(name, subject, payload)])
             .await;
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it is the disallowed method")]
     pub async fn publish_facts(&self, facts: Vec<Event>) {
         let count = facts.len();
         let published = self.snapshots.coalesce(self.bus.publish(facts)).await;

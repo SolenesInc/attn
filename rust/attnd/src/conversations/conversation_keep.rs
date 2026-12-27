@@ -465,6 +465,10 @@ impl Daemon {
         self.retire_conversations(&all, &mut changed, now).await;
         let facts = changed.into_iter();
         let facts = facts.map(|key| Event::new(CONVERSATION_KEPT_CHANGED, &key.resume_id));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "one fact for each conversation, after all the writes that changed it"
+        )]
         self.publish_facts(facts.collect()).await;
     }
 

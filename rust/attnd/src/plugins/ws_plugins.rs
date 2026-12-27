@@ -212,6 +212,10 @@ impl Daemon {
             }
         }
         self.reconcile_declarative_plugins().await;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the app is told once the plugin runs as it was changed"
+        )]
         self.publish_fact(PLUGIN_INSTALLED, name).await;
         restarted
     }
@@ -266,6 +270,10 @@ impl Daemon {
     ) {
         let done = self.replace_running_plugin(&manifest, swap).await;
         self.send_plugin_action_result(from, action, (manifest.name.clone(), done));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the app is told once the plugin runs as it was changed"
+        )]
         self.publish_fact(PLUGIN_INSTALLED, &manifest.name).await;
     }
 
@@ -390,6 +398,10 @@ impl Daemon {
         self.stop_and_disconnect_plugin(name, &why).await;
         let _ = self.set_plugin_disabled(name, false).await;
         self.reconcile_declarative_plugins().await;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the app is told once the plugin is gone from the registry"
+        )]
         self.publish_fact(PLUGIN_UNINSTALLED, name).await;
         Ok(())
     }
@@ -435,6 +447,10 @@ impl Daemon {
             .registry()
             .set_priorities(HashMap::from_iter(priorities));
         self.reconcile_declarative_plugins().await;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the app is told once the registry has the priority"
+        )]
         self.publish_fact(PLUGIN_PRIORITY_CHANGED, name).await;
         Ok(())
     }
@@ -492,6 +508,10 @@ impl Daemon {
             self.stop_and_disconnect_plugin(name, &format!("plugin {quoted} was disabled"))
                 .await;
             self.reconcile_declarative_plugins().await;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the app is told once the plugin runs as it was changed"
+            )]
             self.publish_fact(PLUGIN_HEALTH_CHANGED, name).await;
             return Ok(());
         }
@@ -501,6 +521,10 @@ impl Daemon {
         if let Err(err) = self.start_installed_plugin(&manifest).await {
             self.logf(&format!("plugin {name} enabled but failed to start: {err}"));
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the app is told once the plugin runs as it was changed"
+        )]
         self.publish_fact(PLUGIN_HEALTH_CHANGED, name).await;
         Ok(())
     }

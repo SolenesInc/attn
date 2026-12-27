@@ -214,7 +214,11 @@ async fn worktrees(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Res
         "ListWorktreesByRepo" => listed(Ok(store.worktrees_of_repo(&given.text()).await), worktree),
         "ListWorktrees" => listed(Ok(store.worktrees().await), worktree),
         "MonitorWorktreeRepository" => told(store.monitor_worktree_repository(&given.text()).await),
-        "ForgetWorktreeRepository" => told(store.forget_worktree_repository(&given.text()).await),
+        "ForgetWorktreeRepository" => told(
+            store
+                .forget_worktree_repository(&given.text(), Vec::new())
+                .await,
+        ),
         "DiscardForgottenWorktreePins" => {
             told(store.discard_forgotten_worktree_pins(&given.text()).await)
         }
@@ -240,8 +244,15 @@ async fn worktrees(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Res
         ),
         "SetWorktreeSweep" => told(
             store
-                .set_worktree_sweep(&given.text(), &given.text(), &given.text(), given.time())
-                .await,
+                .set_worktree_sweep(
+                    &given.text(),
+                    &given.text(),
+                    &given.text(),
+                    given.time(),
+                    |_| Vec::new(),
+                )
+                .await
+                .map(drop),
         ),
         "SetWorktreePin" => told(
             store
@@ -250,7 +261,7 @@ async fn worktrees(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Res
         ),
         "AppendWorktreeSweepLog" => told(
             store
-                .append_worktree_sweep_log(given.take(), given.time().unwrap())
+                .append_worktree_sweep_log(given.take(), given.time().unwrap(), Vec::new())
                 .await,
         ),
         "WorktreeSweepLog" => told(store.worktree_sweep_log(&given.text(), given.take()).await),
@@ -281,30 +292,33 @@ async fn pull_requests(store: &Store, op: &str, given: &mut Given<'_>) -> Option
     Some(match op {
         "ReplacePRsOfHosts" => {
             let mut prs: BTreeMap<String, Vec<PR>> = given.take();
-            store.replace_prs_of_hosts(&mut prs).await.map(|changes| {
-                json!({
-                    "appeared": changes.appeared, "updated": changes.updated,
-                    "disappeared": changes.disappeared,
+            store
+                .replace_prs_of_hosts(&mut prs, |_| Vec::new())
+                .await
+                .map(|changes| {
+                    json!({
+                        "appeared": changes.appeared, "updated": changes.updated,
+                        "disappeared": changes.disappeared,
+                    })
                 })
-            })
         }
         "ForgetPRsOfHostsOtherThan" => {
             let hosts: HashMap<String, bool> = given.take();
             let kept = hosts.into_iter().filter(|(_, kept)| *kept);
             let kept = kept.map(|(host, _)| host).collect();
             listed(
-                store.forget_prs_of_hosts_other_than(kept).await,
+                store.forget_prs_of_hosts_other_than(kept, "").await,
                 Value::from,
             )
         }
-        "AddPR" => told(store.add_pr(&mut given.take()).await),
+        "AddPR" => told(store.add_pr(&mut given.take(), Vec::new()).await),
         "Given.AddPR" => {
             let mut pr = given.take();
-            store.add_pr(&mut pr).await;
+            store.add_pr(&mut pr, Vec::new()).await;
             told(pr)
         }
         "ListPRs" => told(store.prs(&given.text()).await),
-        "ToggleMutePR" => told(store.toggle_mute_pr(&given.text()).await),
+        "ToggleMutePR" => told(store.toggle_mute_pr(&given.text(), Vec::new()).await),
         "GetPR" => told(store.pr(&given.text()).await),
         "UpdatePRDetails" => {
             let id = given.text();
@@ -316,19 +330,22 @@ async fn pull_requests(store: &Store, op: &str, given: &mut Given<'_>) -> Option
                 head_sha: given.text(),
                 head_branch: given.text(),
             };
-            store.update_pr_details(&id, found).await.map(Value::from)
+            store
+                .update_pr_details(&id, found, Vec::new())
+                .await
+                .map(Value::from)
         }
         "ListPRsByRepo" => told(store.prs_of_repo(&given.text()).await),
         "ListPRsByRepoHost" => told(store.prs_of_repo_on(&given.text(), &given.text()).await),
         "GetRepoState" => told(store.repo_state(&given.text()).await),
-        "ToggleMuteRepo" => told(store.toggle_mute_repo(&given.text()).await),
+        "ToggleMuteRepo" => told(store.toggle_mute_repo(&given.text(), Vec::new()).await),
         "SetRepoCollapsed" => told(store.set_repo_collapsed(&given.text(), given.take()).await),
         "ListRepoStates" => told(store.repo_states().await),
-        "ToggleMuteAuthor" => told(store.toggle_mute_author(&given.text()).await),
+        "ToggleMuteAuthor" => told(store.toggle_mute_author(&given.text(), Vec::new()).await),
         "ListAuthorStates" => told(store.author_states().await),
-        "MarkPRVisited" => told(store.mark_pr_visited(&given.text()).await),
+        "MarkPRVisited" => told(store.mark_pr_visited(&given.text(), Vec::new()).await),
         "MarkPRApproved" => told(store.mark_pr_approved(&given.text()).await),
-        "SetPRHot" => told(store.set_pr_hot(&given.text()).await),
+        "SetPRHot" => told(store.set_pr_hot(&given.text(), Vec::new()).await),
         "DecayHeatStates" => told(store.decay_heat_states().await),
         "GetPRsNeedingDetailRefresh" => told(store.prs_needing_detail_refresh().await),
         _ => return None,

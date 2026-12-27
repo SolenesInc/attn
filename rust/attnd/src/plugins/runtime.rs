@@ -41,6 +41,10 @@ pub fn supervisor(d: &Weak<Daemon>, clock: Clock) -> Supervisor {
             let d = changed.upgrade();
             Box::pin(async move {
                 if let Some(d) = d {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "the health of a plugin is kept in memory"
+                    )]
                     d.publish_fact(PLUGIN_HEALTH_CHANGED, &plugin).await;
                 }
             })

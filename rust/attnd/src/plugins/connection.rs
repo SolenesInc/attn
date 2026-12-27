@@ -127,6 +127,10 @@ impl Daemon {
     }
 
     async fn plugin_connected(self: &Arc<Self>, plugin: &Arc<Connection>) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it tells of a connection, not of a store write"
+        )]
         self.publish_fact(PLUGIN_CONNECTED, &plugin.name).await;
         let (d, plugin) = (self.clone(), plugin.clone());
         self.life.go("monitorPluginHealth", async move {
@@ -151,6 +155,10 @@ impl Daemon {
             }
             self.arm_plugin_driver_silence_watch(name).await;
             plugin.peer.close_pending(LEFT);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "it tells of a connection, not of a store write"
+            )]
             self.publish_fact(PLUGIN_DISCONNECTED, name).await;
         };
         if self
@@ -243,6 +251,10 @@ impl Daemon {
         self.logf(&format!(
             "plugin health plugin={name} status={status}{error}"
         ));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the health of a plugin is kept in memory"
+        )]
         self.publish_fact(PLUGIN_HEALTH_CHANGED, name).await;
     }
 }

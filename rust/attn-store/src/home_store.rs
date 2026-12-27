@@ -52,6 +52,34 @@ impl Files<'_> {
         Ok(())
     }
 
+    pub(crate) fn exec_with_facts(
+        &self,
+        query: &str,
+        params: impl rusqlite::Params,
+        facts: &[Event],
+    ) -> Result<usize> {
+        let tx = self.begin()?;
+        let changed = tx.exec(query, params)?;
+        self.append_home_facts(facts)?;
+        tx.commit()?;
+        Ok(changed)
+    }
+
+    pub(crate) fn exec_with_facts_if_changed(
+        &self,
+        query: &str,
+        params: impl rusqlite::Params,
+        facts: &[Event],
+    ) -> Result<usize> {
+        let tx = self.begin()?;
+        let changed = tx.exec(query, params)?;
+        if changed > 0 {
+            self.append_home_facts(facts)?;
+        }
+        tx.commit()?;
+        Ok(changed)
+    }
+
     pub(crate) fn set_home_setting(&self, key: &str, value: &str, facts: &[Event]) -> Result<()> {
         let set = || -> Result<()> {
             let tx = self.begin()?;

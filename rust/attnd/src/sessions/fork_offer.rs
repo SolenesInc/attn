@@ -60,6 +60,7 @@ impl Daemon {
 
     pub async fn end_fork_offer(&self, fork: &str) {
         if self.sessions.fork_offers.end(fork) {
+            #[expect(clippy::disallowed_methods, reason = "a fork offer is kept in memory")]
             self.publish_fact(SESSION_REREGISTERED, fork).await;
         }
     }

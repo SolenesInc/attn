@@ -7,6 +7,7 @@ use attn_harness::Error;
 use attn_harness::harness::{ConversationRef, Kind, Lifetime, Move, Receipt};
 use attn_protocol::Session;
 use attn_rt::CancelCtx;
+use attn_rt::bus::Event;
 use attn_rt::golang::quote;
 use attn_rt::pausepoint;
 use attn_session_monitor::{
@@ -257,20 +258,31 @@ impl Daemon {
         transition: ConversationTransition,
     ) -> bool {
         let (native, path) = (&*observed.native_id, &*observed.transcript_path);
+        let mut payload = Map::new();
+        if !path.is_empty() {
+            payload.insert("transcript_path".into(), path.into());
+        }
+        let facts = vec![Event::with_payload(
+            SESSION_CONVERSATION_CHANGED,
+            session,
+            &payload,
+        )];
         let store = &self.store;
         let changed = match transition {
             ConversationTransition::Move => {
                 store
-                    .transition_session_conversation(session, native, path)
+                    .transition_session_conversation(session, native, path, facts)
                     .await
             }
             ConversationTransition::Claim => {
                 store
-                    .claim_session_conversation(session, native, path)
+                    .claim_session_conversation(session, native, path, facts)
                     .await
             }
             ConversationTransition::ResumeID => {
-                store.transition_session_resume_id(session, native).await
+                store
+                    .transition_session_resume_id(session, native, facts)
+                    .await
             }
         };
         match changed {
@@ -290,12 +302,7 @@ impl Daemon {
             }
         }
         self.reset_session_activity(session);
-        let mut payload = Map::new();
-        if !path.is_empty() {
-            payload.insert("transcript_path".into(), path.into());
-        }
-        self.publish_fact_with(SESSION_CONVERSATION_CHANGED, session, &payload)
-            .await;
+        self.announce_committed().await;
         self.mirror_label(session).await;
         true
     }

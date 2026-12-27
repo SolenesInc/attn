@@ -11,6 +11,7 @@ use attn_protocol::{
     KeptConversationKeepMessage, KeptConversationListMessage, KeptConversationListResult,
     KeptConversationRow, Response, WebSocketEvent,
 };
+use attn_rt::bus::Event;
 use attn_rt::golang::text::PathError;
 use attn_rt::golang::{self, filepath, quote};
 use attn_rt::receive::{
@@ -367,6 +368,7 @@ impl Daemon {
         let _keeping = self.conversations.keeping.lock().await;
         let (key, session) = self.resolve_kept_conversation(named).await?;
         let ConversationKey { agent, resume_id } = &key;
+        let facts = vec![Event::new(CONVERSATION_KEPT_CHANGED, resume_id)];
         let changed = if keep {
             let place = self.session_place(&session).await;
             if !place.outpost().is_empty() {
@@ -389,14 +391,15 @@ impl Daemon {
                 ));
             }
             let now = self.clock.wall();
-            let pinned = self.store.pin_conversation(agent, resume_id, &session, now);
+            let pinned = self
+                .store
+                .pin_conversation(agent, resume_id, &session, now, facts);
             pinned.await
         } else {
-            self.store.unpin_conversation(agent, resume_id).await
+            self.store.unpin_conversation(agent, resume_id, facts).await
         };
         changed.map_err(|err| err.to_string())?;
-        self.publish_fact(CONVERSATION_KEPT_CHANGED, resume_id)
-            .await;
+        self.announce_committed().await;
         let profile = self.session_profile_owner(&session).await;
         self.queue_conversation_keep_for(&profile).await;
         Ok(())
@@ -417,8 +420,16 @@ impl Daemon {
         };
         let outcome = self.forget_kept_copy(&mut done, unlink_letters).await;
         if done.forgotten || !done.unlinked.is_empty() {
-            self.publish_fact(CONVERSATION_KEPT_CHANGED, &done.key.resume_id)
-                .await;
+            if done.forgotten {
+                self.announce_committed().await;
+            } else {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "letters were unlinked, but the write that forgets the conversation failed"
+                )]
+                self.publish_fact(CONVERSATION_KEPT_CHANGED, &done.key.resume_id)
+                    .await;
+            }
             self.queue_conversation_keep_for(&profile).await;
         }
         let outcome = match outcome {
@@ -496,7 +507,10 @@ impl Daemon {
             done.unlinked.push(letter);
         }
         let now = self.clock.wall();
-        let forgotten = self.store.forget_kept_conversation(&agent, &resume_id, now);
+        let facts = vec![Event::new(CONVERSATION_KEPT_CHANGED, &resume_id)];
+        let forgotten = self
+            .store
+            .forget_kept_conversation(&agent, &resume_id, now, facts);
         forgotten.await.map_err(|err| err.to_string())?;
         done.forgotten = true;
         let removed = remove_archive(path_of(&agent, &resume_id)).await;

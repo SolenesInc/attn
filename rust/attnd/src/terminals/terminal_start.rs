@@ -199,7 +199,7 @@ impl Daemon {
             self.terminals.unexpect(terminal);
             if copied
                 && !bound_before
-                && let Err(err) = self.store.remove_terminal_tile(terminal).await
+                && let Err(err) = self.store.remove_terminal_tile(terminal, "").await
             {
                 self.logf(&format!(
                     "unbind terminal {terminal} after its launch failed: {err}"

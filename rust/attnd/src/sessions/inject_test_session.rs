@@ -79,6 +79,10 @@ impl Daemon {
         }
         self.start_session_monitor_seeded(&session, Evidence::default())
             .await;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the app is told once the session is live and placed"
+        )]
         self.publish_fact(SESSION_REGISTERED, &session.id).await;
         Ok(())
     }

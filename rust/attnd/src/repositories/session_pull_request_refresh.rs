@@ -440,12 +440,17 @@ impl Daemon {
             let reset_at = timestamp(*reset_at);
             Event::with_payload(RATE_LIMITED, resource, &RateLimitWindow { reset_at })
         });
+        #[expect(clippy::disallowed_methods, reason = "it follows no store write")]
         self.publish_facts(limited.collect()).await;
         let mut published = HashSet::new();
         told.retain(|session| published.insert(session.clone()));
         let facts = told
             .iter()
             .map(|session| Event::new(SESSION_PULL_REQUEST_CHANGED, session));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "one fact for each session, after all the writes that changed it"
+        )]
         self.publish_facts(facts.collect()).await;
         if changed > 0 {
             self.settle_harvest_conditions().await;

@@ -18,6 +18,7 @@ use attn_rt::{BoxFuture, CancelCtx};
 use attn_store::{InboxDelivery, Kind, StoreError, quick_capture_inbox_id};
 use attn_transcript::prompts::render_text;
 
+use crate::asks::quick_captures::quick_capture_read;
 use crate::daemon::{Daemon, Features};
 
 const CODE_NOT_FOUND: &str = "message_not_found";
@@ -118,20 +119,26 @@ impl Daemon {
             .is_some_and(|stored| stored.item.kind == QUICK_CAPTURE)
         {
             let now = self.clock.wall();
-            let read = self
-                .store
-                .read_inbox_item(message, &recipient.id, addresses, now);
+            let profile = recipient.profile_id.clone();
+            let read_fact = move |read: &attn_store::InboxItem| {
+                vec![quick_capture_read(
+                    &profile,
+                    &read.item.source,
+                    &read.read_at,
+                )]
+            };
+            let read =
+                self.store
+                    .read_inbox_item(message, &recipient.id, addresses, now, read_fact);
             let (item, read_now) = read.await.map_err(|_| not_found(asked))?;
             let source = item.item.source;
             let capture = self.store.quick_capture(&recipient.profile_id, &source);
             let capture = capture.await;
             let capture = capture.map_err(|err| self.message_refusal(asked, err.into()))?;
             let after: Option<BoxFuture<()>> = read_now.then(|| {
-                let (d, profile) = (self.clone(), recipient.profile_id.clone());
-                let (id, read_at) = (capture.id.clone(), item.read_at.clone());
-                let to = item.item.to.clone();
+                let (d, to) = (self.clone(), item.item.to.clone());
                 Box::pin(async move {
-                    d.publish_quick_capture_read(&profile, &id, &read_at).await;
+                    d.announce_committed().await;
                     d.kick_inbox(&to);
                 }) as BoxFuture<()>
             });

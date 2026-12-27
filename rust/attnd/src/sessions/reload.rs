@@ -371,6 +371,10 @@ impl Daemon {
         let respawned = Respawned {
             terminal: &options.id,
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it tells of a new terminal host, not of a store write"
+        )]
         self.publish_fact_with(SESSION_RESPAWNED, id, &respawned)
             .await;
         self.logf(&format!(

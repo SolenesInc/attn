@@ -356,7 +356,7 @@ impl Daemon {
         let Some(monitor) = self.session_monitor(session) else {
             let moved = self
                 .store
-                .transition_session_resume_id(session, conversation);
+                .transition_session_resume_id(session, conversation, Vec::new());
             moved.await?;
             return Ok(None);
         };
@@ -431,6 +431,10 @@ impl Events for HarnessEvents {
             let d = self.d();
             d.harness_reported(session).await;
             let replied = Event::new(SESSION_ASSISTANT_WINDOW_CHANGED, session);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "it tells of a reply, not of a store write"
+            )]
             d.publish_facts(vec![replied]).await;
         })
     }

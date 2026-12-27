@@ -200,6 +200,10 @@ impl Daemon {
         }
         if let Some(joined) = outposts.join_push(&row.id) {
             if joined {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the state of an update is kept in memory"
+                )]
                 self.publish_fact(OUTPOST_CHANGED, &row.id).await;
             }
             return Ok(());
@@ -247,6 +251,10 @@ impl Daemon {
         let reached = outcome.map_or_else(|| phase.into(), |outcome| format!("{phase}: {outcome}"));
         let took = duration_string(Duration::from_millis(push.took().as_millis() as u64));
         self.logf(&format!("outpost {id} update: {reached} after {took}"));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the state of an update is kept in memory"
+        )]
         self.publish_fact(OUTPOST_CHANGED, &id).await;
     }
 
@@ -299,6 +307,10 @@ impl Daemon {
 
     async fn note_outpost_host_missing(&self, id: &str, missing: bool) {
         if self.machines.outposts.set_host_missing(id, missing) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "whether the host is missing is kept in memory"
+            )]
             self.publish_fact(OUTPOST_CHANGED, id).await;
         }
     }

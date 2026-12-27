@@ -90,6 +90,10 @@ impl Daemon {
             }
         }
         let facts = rows.iter().map(|row| outpost_changed(&row.id));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it tells of dials that started, not of a store write"
+        )]
         self.publish_facts(facts.collect()).await;
     }
 
@@ -158,6 +162,10 @@ impl Daemon {
                 .go("homeReturned", async move { d.home_returned(&id).await });
         }
         if now.changed {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the state of a dial is kept in memory"
+            )]
             self.publish_fact(OUTPOST_CHANGED, id).await;
         }
         if now.connected {
@@ -484,10 +492,13 @@ impl Daemon {
         if rekey.garden_dispatches {
             self.project_garden_seeds().await;
         }
-        for profile in &rekey.desktop_profiles {
-            self.publish_fact(PROFILE_ARRANGEMENT_CHANGED, profile)
-                .await;
-        }
+        let arranged = rekey.desktop_profiles.iter();
+        let arranged = arranged.map(|profile| Event::new(PROFILE_ARRANGEMENT_CHANGED, profile));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the app is told once the garden shows the new outpost id"
+        )]
+        self.publish_facts(arranged.collect()).await;
     }
 
     async fn bridge_outpost(

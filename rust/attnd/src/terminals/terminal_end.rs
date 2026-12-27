@@ -124,12 +124,11 @@ impl Daemon {
     }
 
     async fn remove_terminal_tile(self: &Arc<Self>, terminal: &str) {
-        match self.store.remove_terminal_tile(terminal).await {
-            Ok(Some(desktop)) => {
-                self.publish_fact(PROFILE_ARRANGEMENT_CHANGED, &desktop.profile_id)
-                    .await;
-            }
-            Ok(None) => {}
+        let removing = self
+            .store
+            .remove_terminal_tile(terminal, PROFILE_ARRANGEMENT_CHANGED);
+        match removing.await {
+            Ok(_) => self.announce_committed().await,
             Err(err) => self.logf(&format!("removing the tile of terminal {terminal}: {err}")),
         }
     }

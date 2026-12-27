@@ -261,7 +261,7 @@ async fn analytics(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Res
         "MarkAnalyticsSent" => {
             let records: Vec<Value> = given.take();
             let records: Vec<Record> = records.iter().map(reread).collect();
-            let sent = store.mark_analytics_sent(records, at(given)).await;
+            let sent = store.mark_analytics_sent(records, at(given), "").await;
             sent.and_then(|sent| told(sent.into_iter().map(super::crew::vent).collect::<Vec<_>>()))
         }
         "DeleteUnsentAnalyticsRecords" => {
@@ -312,7 +312,7 @@ async fn pull_requests(store: &Store, op: &str, given: &mut Given<'_>) -> Option
             let to = address(given);
             let mode = Mode::stored(&given.text());
             let reviewer = given.text();
-            let watched = store.watch_pull_request(rec, to, mode, &reviewer, at(given));
+            let watched = store.watch_pull_request(rec, to, mode, &reviewer, at(given), Vec::new());
             watched.await.and_then(told)
         }
         "StopPullRequestWatch" => store

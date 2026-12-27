@@ -62,9 +62,7 @@ impl Daemon {
             return;
         }
         self.announce_committed().await;
-        for profile in created {
-            self.publish_arrangement_changed(&profile).await;
-        }
+        self.publish_arrangements_changed(&created).await;
     }
 
     /// Gives each profile without a Chief one, and answers with those profiles. The caller announces.

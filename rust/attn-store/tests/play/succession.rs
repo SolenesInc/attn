@@ -55,6 +55,7 @@ fn given_facts(given: &mut Given<'_>) -> SuccessionFacts {
         member_bound: of.text("member_bound"),
         registered: of.text("registered"),
         ask_closed: of.text("ask_closed"),
+        arranged: None,
     }
 }
 
@@ -241,7 +242,10 @@ async fn of_sessions(of: &ProfileStore, op: &str, given: &mut Given<'_>) -> Resu
         }
         "SetSessionContextWindowCap" => {
             let id = given.text();
-            told(of.set_session_context_window_cap(&id, given.take()).await)?
+            told(
+                of.set_session_context_window_cap(&id, given.take(), Vec::new())
+                    .await,
+            )?
         }
         "SetSessionRouting" => {
             let (id, routing) = (given.text(), given.text());

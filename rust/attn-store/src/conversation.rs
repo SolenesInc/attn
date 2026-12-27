@@ -1,6 +1,7 @@
 use std::time::SystemTime;
 
 use attn_protocol::SessionID;
+use attn_rt::bus::Event;
 use attn_rt::golang;
 use rusqlite::{Connection, OptionalExtension};
 
@@ -34,8 +35,9 @@ impl Store {
         id: &str,
         native_id: &str,
         transcript_path: &str,
+        facts: Vec<Event>,
     ) -> Result<bool> {
-        self.transition(id, native_id, Some(transcript_path), false)
+        self.transition(id, native_id, Some(transcript_path), false, facts)
             .await
     }
 
@@ -45,14 +47,20 @@ impl Store {
         id: &str,
         native_id: &str,
         transcript_path: &str,
+        facts: Vec<Event>,
     ) -> Result<bool> {
-        self.transition(id, native_id, Some(transcript_path), true)
+        self.transition(id, native_id, Some(transcript_path), true, facts)
             .await
     }
 
     /// For a conversation whose transcript is not known.
-    pub async fn transition_session_resume_id(&self, id: &str, native_id: &str) -> Result<bool> {
-        self.transition(id, native_id, None, false).await
+    pub async fn transition_session_resume_id(
+        &self,
+        id: &str,
+        native_id: &str,
+        facts: Vec<Event>,
+    ) -> Result<bool> {
+        self.transition(id, native_id, None, false, facts).await
     }
 
     async fn transition(
@@ -61,6 +69,7 @@ impl Store {
         native_id: &str,
         transcript_path: Option<&str>,
         exclusive_in_profile: bool,
+        facts: Vec<Event>,
     ) -> Result<bool> {
         let [id, native] = [id, native_id].map(|text| text.trim().to_string());
         let path = transcript_path.map(|path| path.trim().to_string());
@@ -109,6 +118,7 @@ impl Store {
             };
             tx.exec(query, [&native, path.as_deref().unwrap_or_default(), &id])
                 .doing(|| format!("update conversation binding for session {id}"))?;
+            files.append_home_facts(&facts)?;
             tx.commit()
                 .doing(|| format!("commit conversation transition for session {id}"))?;
             Ok(true)

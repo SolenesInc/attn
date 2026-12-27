@@ -1,6 +1,7 @@
 use std::time::SystemTime;
 
 use attn_protocol::SessionID;
+use attn_rt::bus::Event;
 use attn_rt::golang;
 use rusqlite::{OptionalExtension, params, params_from_iter};
 
@@ -175,6 +176,7 @@ impl Store {
         self.change(
             "UPDATE kept_conversations SET deleted_at=?, deleted_by=? WHERE agent=? AND resume_id=? AND deleted_at=''",
             given,
+            Vec::new(),
         )
         .await
     }
@@ -185,27 +187,40 @@ impl Store {
         resume_id: &str,
         session_id: &str,
         at: SystemTime,
+        facts: Vec<Event>,
     ) -> Result<()> {
         let given = [agent, resume_id, session_id, &golang::rfc3339_nano(at)].map(str::to_string);
         self.change(
             "INSERT INTO kept_conversation_pins (agent, resume_id, session_id, pinned_at) VALUES (?, ?, ?, ?)
  ON CONFLICT(agent, resume_id) DO UPDATE SET session_id=excluded.session_id",
             given,
+            facts,
         )
         .await
     }
 
-    pub async fn unpin_conversation(&self, agent: &str, resume_id: &str) -> Result<()> {
+    pub async fn unpin_conversation(
+        &self,
+        agent: &str,
+        resume_id: &str,
+        facts: Vec<Event>,
+    ) -> Result<()> {
         self.change(
             "DELETE FROM kept_conversation_pins WHERE agent=? AND resume_id=?",
             [agent, resume_id].map(str::to_string),
+            facts,
         )
         .await
     }
 
-    async fn change<const N: usize>(&self, query: &'static str, given: [String; N]) -> Result<()> {
+    async fn change<const N: usize>(
+        &self,
+        query: &'static str,
+        given: [String; N],
+        facts: Vec<Event>,
+    ) -> Result<()> {
         let change = move |files: &mut Files| {
-            files.home().exec(query, params_from_iter(&given))?;
+            files.exec_with_facts(query, params_from_iter(&given), &facts)?;
             Ok(())
         };
         self.0.locked(change).await
@@ -217,6 +232,7 @@ impl Store {
         agent: &str,
         resume_id: &str,
         at: SystemTime,
+        facts: Vec<Event>,
     ) -> Result<()> {
         let [agent, resume] = [agent, resume_id].map(str::to_string);
         let forget = move |files: &mut Files| {
@@ -229,6 +245,7 @@ impl Store {
                 "UPDATE kept_conversations SET deleted_at=?, deleted_by='user' WHERE agent=? AND resume_id=? AND deleted_at=''",
                 [&golang::rfc3339_nano(at), &agent, &resume],
             )?;
+            files.append_home_facts(&facts)?;
             Ok(tx.commit()?)
         };
         self.0.locked(forget).await

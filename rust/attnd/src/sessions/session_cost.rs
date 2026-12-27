@@ -32,6 +32,10 @@ impl Daemon {
     }
 
     async fn publish_cost_and_open_window(self: &Arc<Self>, session: &str) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it is told at most once in a window, whatever was written in it"
+        )]
         self.publish_fact(SESSION_COST_CHANGED, session).await;
         self.open_cost_window(session);
     }
@@ -113,6 +117,10 @@ impl Daemon {
                 facts.push(Event::new(SESSION_COST_CHANGED, &session.id));
             }
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the prices changed, not the store"
+        )]
         self.publish_facts(facts).await;
     }
 }

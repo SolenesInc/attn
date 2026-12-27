@@ -1115,6 +1115,7 @@ impl Store {
         observed_at: SystemTime,
         reservation: AutomationRunReservation,
         guard_check: Option<AutomationGuardCheck>,
+        facts: Vec<Event>,
     ) -> Result<(Option<AutomationRun>, bool)> {
         let [occurrence_key, continuity_key, payload_json, snapshot_json] =
             [occurrence_key, continuity_key, payload_json, snapshot_json].map(str::to_string);
@@ -1123,7 +1124,8 @@ impl Store {
                 let tx = files.begin()?;
                 let existing = run_of_occurrence(&tx, definition_id, "schedule", &occurrence_key)?;
                 if let Some(existing) = existing {
-                    drop(tx);
+                    files.append_home_facts(&facts)?;
+                    tx.commit()?;
                     return Ok((run_of(files.home(), &existing)?, false));
                 }
                 let claimed =
@@ -1162,6 +1164,7 @@ impl Store {
                     &ids.run_id,
                     observed_at,
                 )?;
+                files.append_home_facts(&facts)?;
                 tx.commit()?;
                 Ok((run_of(files.home(), &ids.run_id)?, true))
             })
@@ -1352,6 +1355,7 @@ impl Store {
         snapshot_json: &str,
         observed_at: SystemTime,
         reserved: AutomationRunReservation,
+        facts: Vec<Event>,
     ) -> Result<(Option<AutomationRun>, bool)> {
         let [subject_key, payload_json, snapshot_json] =
             [subject_key, payload_json, snapshot_json].map(str::to_string);
@@ -1399,7 +1403,8 @@ impl Store {
                     None => run_of_occurrence(&tx, definition_id, "github", &occurrence_key)?,
                 };
                 if let Some(existing) = existing {
-                    drop(tx);
+                    files.append_home_facts(&facts)?;
+                    tx.commit()?;
                     return Ok((run_of(files.home(), &existing)?, false));
                 }
                 let claimed =
@@ -1429,6 +1434,7 @@ impl Store {
                     claimed: &claimed,
                 }
                 .insert(&tx, &ids)?;
+                files.append_home_facts(&facts)?;
                 tx.commit()?;
                 Ok((run_of(files.home(), &ids.run_id)?, true))
             })
@@ -1604,12 +1610,18 @@ impl Store {
     }
 
     /// A run that is delivered already stays as it is. One in another state is an error.
-    pub async fn mark_automation_run_delivered(&self, id: &str, now: SystemTime) -> Result<()> {
+    pub async fn mark_automation_run_delivered(
+        &self,
+        id: &str,
+        now: SystemTime,
+        facts: Vec<Event>,
+    ) -> Result<()> {
         let id = id.to_string();
         self.0
             .locked(move |files| {
+                let tx = files.begin()?;
                 let stamp = golang::rfc3339(now);
-                let changed = files.home().exec(
+                let changed = tx.exec(
                     "
 		UPDATE automation_runs
 		SET state=?, last_error='', attempts=0, updated_at=?, delivered_at=?
@@ -1623,10 +1635,11 @@ impl Store {
                         AUTOMATION_RUN_STATE_PENDING
                     ],
                 )?;
-                if changed > 0 {
-                    return Ok(());
+                if changed == 0 {
+                    delivered_already(&tx, &id)?;
                 }
-                delivered_already(files.home(), &id)
+                files.append_home_facts(&facts)?;
+                Ok(tx.commit()?)
             })
             .await
     }
@@ -1639,6 +1652,7 @@ impl Store {
         resolved: &str,
         event: Event,
         now: SystemTime,
+        facts: Vec<Event>,
     ) -> Result<(i64, bool)> {
         let (id, resolved) = (id.to_string(), resolved.to_string());
         self.0
@@ -1677,6 +1691,7 @@ impl Store {
                             event.name
                         ))
                     })?;
+                    files.append_home_facts(&facts)?;
                     tx.commit()?;
                     return Ok((seq, false));
                 }
@@ -1692,6 +1707,7 @@ impl Store {
 	",
                     params![id, event.name, seq],
                 )?;
+                files.append_home_facts(&facts)?;
                 tx.commit()?;
                 Ok((seq, true))
             })
@@ -1703,13 +1719,15 @@ impl Store {
         id: &str,
         message: &str,
         now: SystemTime,
+        facts: Vec<Event>,
     ) -> Result<()> {
         let (id, message) = (id.to_string(), message.to_string());
         self.0
             .locked(move |files| {
-                files.home().exec(
+                files.exec_with_facts(
                     "UPDATE automation_runs SET attempts=attempts+1,last_error=?,updated_at=? WHERE id=? AND state=?",
                     params![message, golang::rfc3339(now), id, AUTOMATION_RUN_STATE_PENDING],
+                    &facts,
                 )?;
                 Ok(())
             })
@@ -1723,6 +1741,7 @@ impl Store {
         fix: Option<AutomationRunFix>,
         release_unstarted_binding: bool,
         now: SystemTime,
+        facts: Vec<Event>,
     ) -> Result<()> {
         let id = id.to_string();
         let message = message.to_string();
@@ -1751,6 +1770,7 @@ impl Store {
                         params![AUTOMATION_BINDING_STATUS_RELEASED, AUTOMATION_BINDING_RELEASED_LAUNCH_FAILED, stamp, stamp, AUTOMATION_BINDING_STATUS_ACTIVE, id],
                     )?;
                 }
+                files.append_home_facts(&facts)?;
                 tx.commit()?;
                 Ok(())
             })
@@ -1762,11 +1782,12 @@ impl Store {
         id: &str,
         reason: &str,
         now: SystemTime,
+        facts: Vec<Event>,
     ) -> Result<()> {
         let (id, reason) = (id.to_string(), reason.to_string());
         self.0
             .locked(move |files| {
-                files.home().exec(
+                files.exec_with_facts(
                     "UPDATE automation_runs SET state=?,cancel_reason=?,updated_at=? WHERE id=?",
                     params![
                         AUTOMATION_RUN_STATE_CANCELLED,
@@ -1774,6 +1795,7 @@ impl Store {
                         golang::rfc3339(now),
                         id
                     ],
+                    &facts,
                 )?;
                 Ok(())
             })

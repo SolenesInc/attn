@@ -353,12 +353,20 @@ async fn preferences(store: &Store, op: &str, given: &mut Given<'_>) -> Result<V
         "SaveDelegationPreferences" => {
             let config: DelegationPreferences = given.take();
             let note = note(&given.take());
-            revision(store.save_delegation_preferences(config, note).await?)
+            revision(
+                store
+                    .save_delegation_preferences(config, note, Vec::new())
+                    .await?,
+            )
         }
         "RollbackDelegationPreferences" => {
             let target = given.take();
             let note = note(&given.take());
-            revision(store.rollback_delegation_preferences(target, note).await?)
+            revision(
+                store
+                    .rollback_delegation_preferences(target, note, Vec::new())
+                    .await?,
+            )
         }
         _ => {
             let history = store.delegation_preferences_history(given.take()).await?;

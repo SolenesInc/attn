@@ -18,6 +18,7 @@ use attn_store::{
 use futures_util::future::join_all;
 
 use super::routines::home_time_zone;
+use crate::crew::automations_broadcast::automation_changed;
 use crate::daemon::{Daemon, Features, Runs};
 use crate::pausepoints::AUTOMATION_RUN_RESERVED;
 
@@ -269,9 +270,9 @@ impl Daemon {
         };
         let detail = &result.failure;
         self.store
-            .record_automation_guard_skip(id, guard, outcome, detail, now)
+            .record_automation_guard_skip(id, guard, outcome, detail, now, automation_changed(id))
             .await?;
-        self.broadcast_automations_changed(&[id]).await;
+        self.announce_committed().await;
         Ok(false)
     }
 
@@ -389,9 +390,10 @@ impl Daemon {
             now,
             reservation,
             check,
+            automation_changed(id),
         );
         let run = claimed.await?.0.ok_or("automation run missing")?;
-        self.broadcast_automations_changed(&[id]).await;
+        self.announce_committed().await;
         pausepoint::at(AUTOMATION_RUN_RESERVED).await;
         if let Err(err) = self.deliver_unattended_run(&run.id).await {
             self.logf(&format!(

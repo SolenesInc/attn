@@ -1,5 +1,6 @@
 use std::time::SystemTime;
 
+use attn_rt::bus::Event;
 use attn_rt::golang;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -82,17 +83,19 @@ impl Store {
         outcome: &str,
         detail: &str,
         at: SystemTime,
+        facts: Vec<Event>,
     ) -> Result<()> {
         let [guard, outcome, detail] = [guard, outcome, detail].map(str::to_string);
         self.0
             .locked(move |files| {
-                files.home().exec(
+                files.exec_with_facts(
                     "INSERT INTO automation_guard_checks(definition_id,guard,checked_at,outcome,detail,checks_since_run) VALUES(?,?,?,?,?,1)
  ON CONFLICT(definition_id) DO UPDATE SET
  handled_output=CASE WHEN excluded.outcome='empty' OR guard!=excluded.guard THEN '' ELSE handled_output END,
  handled_run_id=CASE WHEN excluded.outcome='empty' OR guard!=excluded.guard THEN '' ELSE handled_run_id END,
  guard=excluded.guard,checked_at=excluded.checked_at,outcome=excluded.outcome,detail=excluded.detail,checks_since_run=checks_since_run+1",
                     params![definition_id, guard, golang::rfc3339(at), outcome, detail],
+                    &facts,
                 )?;
                 Ok(())
             })

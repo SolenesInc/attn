@@ -13,6 +13,7 @@ use super::{
     Arranging, load_desktop, load_live_profile, new_profile_entity_id, new_split_id, refused,
     write_arrangement,
 };
+use crate::bus::append_facts_for_ids;
 use crate::error::{Doing, Kind, Result, StoreError};
 use crate::files::Files;
 use crate::launch_desktops::load_or_create_numbered_desktop;
@@ -417,7 +418,11 @@ impl Store {
     }
 
     /// Lets the terminal go too. None when it had no tile.
-    pub async fn remove_terminal_tile(&self, terminal: &str) -> Result<Option<Desktop>> {
+    pub async fn remove_terminal_tile(
+        &self,
+        terminal: &str,
+        arranged: &'static str,
+    ) -> Result<Option<Desktop>> {
         require_terminal(terminal)?;
         let terminal = terminal.to_string();
         let remove = move |at: &Arranging| {
@@ -425,9 +430,13 @@ impl Store {
                 "DELETE FROM terminal_bindings WHERE terminal_id = ?",
                 [&terminal],
             )?;
-            let tile = terminal_tile(at.tx, &terminal)?;
-            tile.map(|(desktop, tile)| remove_tile(at.tx, at.now, &desktop, &tile))
-                .transpose()
+            let Some((desktop, tile)) = terminal_tile(at.tx, &terminal)? else {
+                return Ok(None);
+            };
+            let desktop = remove_tile(at.tx, at.now, &desktop, &tile)?;
+            let profile = [desktop.profile_id.clone()];
+            append_facts_for_ids(at.tx, arranged, &profile, at.store.clock.wall())?;
+            Ok(Some(desktop))
         };
         self.0.profiles_tx(remove).await
     }

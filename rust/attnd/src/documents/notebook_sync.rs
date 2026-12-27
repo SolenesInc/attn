@@ -628,6 +628,10 @@ impl Daemon {
             ));
         }
         if !facts.is_empty() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the state of the sync is kept in memory"
+            )]
             self.publish_facts(facts).await;
         }
     }
@@ -715,6 +719,10 @@ impl Daemon {
     pub(super) async fn tell_of_outposts(&self, changed: Vec<String>) {
         if !changed.is_empty() {
             let facts = changed.iter().map(|id| Event::new(OUTPOST_CHANGED, id));
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the progress of a sync is kept in memory"
+            )]
             self.publish_facts(facts.collect()).await;
         }
     }

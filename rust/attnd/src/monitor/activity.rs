@@ -14,6 +14,7 @@ use attn_protocol::{
     ActivityStatusResult, ActivityStatusSession, Session, SessionID, TranscriptActivityMessage,
     TranscriptActivityResult,
 };
+use attn_rt::bus::Event;
 use attn_rt::{CancelCtx, golang};
 use attn_store::{NotificationAction, NotificationRecord, SessionActivity};
 use attn_transcript::activity::{self, Window};
@@ -173,13 +174,12 @@ impl Daemon {
         let session = self.live_session_of_caller(&args.id, &caller).await?;
         let cleared = self
             .store
-            .update_session_activity(&session.id, "", None, "")
+            .update_session_activity(&session.id, "", None, "", activity_changed(&session.id))
             .await;
         if !cleared {
             return Err(no_session(&args.id));
         }
-        self.publish_fact(SESSION_ACTIVITY_CHANGED, &session.id)
-            .await;
+        self.announce_committed().await;
         Then::answer(&format!("cleared the activity line for {}", session.id))
     }
 
@@ -443,10 +443,17 @@ impl Daemon {
         let (at, next) = (Some(self.clock.wall()), &window.next_cursor);
         let store = &self.store;
         if store
-            .update_session_activity_for_conversation(id, resume_id, &line, at, next)
+            .update_session_activity_for_conversation(
+                id,
+                resume_id,
+                &line,
+                at,
+                next,
+                activity_changed(id),
+            )
             .await
         {
-            self.publish_fact(SESSION_ACTIVITY_CHANGED, id).await;
+            self.announce_committed().await;
             let line = golang::quote(&line);
             self.logf(&format!(
                 "session_activity: session={id} agent={agent} model={model} line={line}"
@@ -506,23 +513,20 @@ impl Daemon {
     }
 
     pub(crate) async fn clear_all_session_activity(self: &Arc<Self>) {
-        let mut facts = Vec::new();
         for session in self.store.sessions("").await {
             let stored = self.store.session_activity(&session.id).await;
             if stored.line.is_empty() && stored.cursor.is_empty() {
                 continue;
             }
+            let facts = match stored.line.is_empty() {
+                true => Vec::new(),
+                false => activity_changed(&session.id),
+            };
             self.store
-                .update_session_activity(&session.id, "", None, "")
+                .update_session_activity(&session.id, "", None, "", facts)
                 .await;
-            if !stored.line.is_empty() {
-                facts.push(attn_rt::bus::Event::new(
-                    SESSION_ACTIVITY_CHANGED,
-                    &session.id,
-                ));
-            }
         }
-        self.publish_facts(facts).await;
+        self.announce_committed().await;
     }
 
     pub(super) async fn activity_configured(&self) -> Result<ActivityConfig, String> {
@@ -582,4 +586,8 @@ impl Daemon {
         });
         intervals.at(tier)
     }
+}
+
+fn activity_changed(session: &str) -> Vec<Event> {
+    vec![Event::new(SESSION_ACTIVITY_CHANGED, session)]
 }
