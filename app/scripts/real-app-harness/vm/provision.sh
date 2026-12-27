@@ -87,7 +87,8 @@ if [[ "$(uname -m)" == x86_64 ]]; then
   fi
   mkdir -p "$HOME/.config/mbx"
   # Two landings' builds of the daemon and the app store 3.1 GB (2026-12-27).
-  printf 'share_out_dir = false\n\n[gc]\nmax_total_size = "60GiB"\n' >"$HOME/.config/mbx/config.toml"
+  # Synced checkouts have no .git, and mbx then reuses a build script's files that name another checkout.
+  printf 'share_out_dir = false\nbuild_script_execution = false\n\n[gc]\nmax_total_size = "60GiB"\n' >"$HOME/.config/mbx/config.toml"
   ln -sfn "$tools/mbx-$mbx_version/mbx" "$HOME/.local/bin/mbx"
   "$tools/mbx-$mbx_version/mbx" setup --yes
 fi
