@@ -104,14 +104,8 @@ func newMailWorld(t *testing.T, manifest string) *mailWorld {
 	mark := len(m.app.Log())
 	runFolder(t, m.cli, "mail")
 	m.profile = awaitModuleSource(m.app, mark, "mail", 1).ProfileID
-	m.start(t)
 	m.agent = agentToolsCaller{w: w, bearer: terminalCredential(t, w, m.app.Terminal(w.Spawn(m.app, fakeagent.Claude, w.Path("shop"))))}
 	return m
-}
-
-func (m *mailWorld) start(t *testing.T) {
-	t.Helper()
-	asPerson[protocol.ModuleProgramsResult](t, m.cli, "module start", command.ModuleStartArgs{Module: "mail"})
 }
 
 func (m *mailWorld) fromScreen(run protocol.RunModuleCommandMessage) protocol.RunModuleCommandResultEvent {

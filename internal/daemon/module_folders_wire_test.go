@@ -421,6 +421,7 @@ func TestAModuleEditedWhileTheHomeWasStoppedIsTakenBeforeItsProgramsStart(t *tes
 	if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	mark := len(app.Log())
 	runFolder(t, cli, "feed")
 	up := func(app *testworld.Peer, mark int) {
 		t.Helper()
@@ -445,8 +446,6 @@ func TestAModuleEditedWhileTheHomeWasStoppedIsTakenBeforeItsProgramsStart(t *tes
 		}
 		return strings.Join(strings.Fields(strings.ReplaceAll(string(content), "title = ", "")), " ")
 	}
-	mark := len(app.Log())
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
 	up(app, mark)
 
 	w.stop()

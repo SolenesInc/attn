@@ -380,7 +380,16 @@ func TestAProgramsChangesToSeveralSavedNamesAreAllKeptOrNone(t *testing.T) {
 	if err := os.Chmod(filepath.Join(folder, "writer"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	mark := len(app.Log())
 	pushModule(t, cli, folder)
+	awaitRan := func(mark int) {
+		t.Helper()
+		testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+			return m.Module == "ledger" && m.Changes[0].Path[0] == "ran"
+		})
+	}
+	awaitRan(mark)
+	asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "ledger", Program: "writer"})
 	for _, name := range []string{"a", "b", "c"} {
 		putModuleValue(t, cli, "ledger", name, 1)
 	}
@@ -388,9 +397,7 @@ func TestAProgramsChangesToSeveralSavedNamesAreAllKeptOrNone(t *testing.T) {
 		t.Helper()
 		mark := len(app.Log())
 		asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "ledger", Program: "writer"})
-		testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-			return m.Module == "ledger" && m.Changes[0].Path[0] == "ran"
-		})
+		awaitRan(mark)
 		for _, raw := range app.Log()[mark:] {
 			var event protocol.ModuleDataChangedEvent
 			if json.Unmarshal(raw, &event) == nil && event.Event == protocol.EventModuleDataChanged && event.Module == "ledger" && event.Changes[0].Path[0] != "ran" {

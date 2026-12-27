@@ -103,8 +103,12 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 		return programs[0]
 	}
 
-	if unstarted := runReply(app, profile, "r-unstarted", "hello"); unstarted.Success || !strings.Contains(protocol.Deref(unstarted.Error), "is not running") {
-		t.Fatalf("a call before the person started the adapter = %+v, want it refused as not running", unstarted)
+	if pushed := listed(); pushed.State != protocol.ModuleProgramStateWaiting || pushed.Pid != nil {
+		t.Fatalf("after the first push module programs lists %+v, want it waiting for a call with no process", pushed)
+	}
+	asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "desk", Program: "adapter"})
+	if stopped := runReply(app, profile, "r-stopped", "hello"); stopped.Success || !strings.Contains(protocol.Deref(stopped.Error), "is not running") {
+		t.Fatalf("a call while the adapter is stopped = %+v, want it refused as not running", stopped)
 	}
 	started := asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "desk", Program: "adapter"}).Programs
 	if len(started) != 1 || started[0].State != protocol.ModuleProgramStateWaiting || started[0].Pid != nil || !started[0].OnCall {

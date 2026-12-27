@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -24,9 +25,8 @@ func TestTheAppsStartNamingNoProgramStartsAStoppedProgramAndLeavesARunningOneAsI
 	if err := os.Chmod(filepath.Join(folder, "poll"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	runFolder(t, cli, "feed")
 	mark := len(app.Log())
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed"})
+	runFolder(t, cli, "feed")
 	pid := awaitAdapterPID(app, mark)
 	awaitPolled(app, mark)
 
@@ -53,7 +53,10 @@ func TestModuleFilesNamesTheFolderAProgramFindsAlsoBeforeItExistsAndRefusesAnUnk
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
-	newFeedModule(t, w, cli)
+	folder, _ := newFeedFolder(t, w, cli)
+	withoutProgram, _, _ := strings.Cut(feedManifest, "[program.adapter]")
+	writeModuleFiles(t, folder, map[string]string{"module.toml": withoutProgram})
+	runFolder(t, cli, "feed")
 
 	files := runModule[protocol.ModuleFilesResult](t, cli, "module files", command.ModuleFilesArgs{Module: "feed"}).Path
 	if _, err := os.Stat(files); !errors.Is(err, os.ErrNotExist) {
@@ -61,7 +64,8 @@ func TestModuleFilesNamesTheFolderAProgramFindsAlsoBeforeItExistsAndRefusesAnUnk
 	}
 
 	mark := len(app.Log())
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
+	writeModuleFiles(t, folder, map[string]string{"module.toml": feedManifest})
+	runFolder(t, cli, "feed")
 	awaitAdapterPID(app, mark)
 	if found := programFiles(t, cli); found != files {
 		t.Fatalf("the program found ATTN_MODULE_FILES = %q, want what module files printed, %q", found, files)

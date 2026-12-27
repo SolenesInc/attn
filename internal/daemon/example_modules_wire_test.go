@@ -40,7 +40,6 @@ func TestModulesInExamplesBrowseFilesAndShowATableThroughTheirTiles(t *testing.T
 	}
 	for _, name := range []string{"files", "table"} {
 		asPerson[protocol.ModulePushResult](t, person, "module push", command.ModulePushArgs{Folder: filepath.Join(examples, name)})
-		asPerson[protocol.ModuleProgramsResult](t, person, "module start", command.ModuleStartArgs{Module: name})
 	}
 	folder, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

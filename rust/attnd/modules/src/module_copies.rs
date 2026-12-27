@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::path::{Component, Path};
 use std::sync::Arc;
@@ -128,6 +128,12 @@ fn caller_folder_path(path: &str) -> String {
     }
 }
 
+#[derive(Default)]
+pub struct ProgramsBefore {
+    declared: BTreeSet<String>,
+    started: BTreeMap<String, Start>,
+}
+
 #[methods]
 impl Daemon {
     async fn run_module_pull(
@@ -212,15 +218,15 @@ impl Daemon {
             Ok(_) => false,
         });
         let had_no_folder = looked.await;
-        let started = self.started_programs(&key).await;
+        let before = self.programs_before(&key).await;
         let (of, by, now) = (key.clone(), maker_of(caller), self.clock.wall());
         let check = self.module_check().await;
         let push = self.modules.checking(move |store, fs| {
             store.push(fs, &of.profile, &of.module, &copy, by, &*check, now)
         });
         let (pushed, result) = push.await;
-        let restarted = match pushed.ran {
-            true => self.module_version_changed(&key, &started).await,
+        let started = match pushed.ran {
+            true => self.module_version_changed(&key, &before).await,
             false => Vec::new(),
         };
         result.map_err(refused_module)?;
@@ -234,41 +240,49 @@ impl Daemon {
             version: pushed.module.running,
             made: pushed.made,
             ran: pushed.ran,
-            started: restarted,
+            started,
             waiting,
             kept: Some(pushed.kept).filter(|kept| *kept > 0),
         })
     }
 
-    /// The start of each program that the running version keeps.
-    pub(super) async fn started_programs(&self, key: &ModuleKey) -> BTreeMap<String, Start> {
+    /// The programs of the version that runs before a change, none when none runs.
+    pub(super) async fn programs_before(&self, key: &ModuleKey) -> ProgramsBefore {
         let Ok(source) = self.running_module(&key.profile, &key.module).await else {
-            return BTreeMap::new();
+            return ProgramsBefore::default();
         };
-        let mut starts = self.program_starts(&key.profile, &key.module).await;
-        starts.retain(|name, start| {
+        let mut started = self.program_starts(&key.profile, &key.module).await;
+        started.retain(|name, start| {
             let program = source.manifest.program_named(name);
             program.is_some_and(|program| source.keeps(program, start))
         });
-        starts
+        let programs = source.manifest.programs.into_iter();
+        ProgramsBefore {
+            declared: programs.map(|program| program.name).collect(),
+            started,
+        }
     }
 
-    /// Moves the start of each program that the running version changed to that version, and ends its process, so
-    /// the next sync starts it on the files that run now.
+    /// Records a start on the running version for each program that is new in it, and for each started one that it
+    /// changed, whose process it ends. The next sync starts them. Those of a version that a plugin ships wait for a start.
     pub(super) async fn carry_starts(
         &self,
         key: &ModuleKey,
-        started: &BTreeMap<String, Start>,
+        before: &ProgramsBefore,
     ) -> Vec<String> {
         let mut carried = Vec::new();
         let Ok(source) = self.running_module(&key.profile, &key.module).await else {
             return carried;
         };
-        for (name, start) in started {
-            let Some(program) = source.manifest.program_named(name) else {
-                continue;
-            };
-            if source.keeps(program, start) {
+        if source.version == 0 {
+            return carried;
+        }
+        for program in &source.manifest.programs {
+            let name = &program.name;
+            let is_new = !before.declared.contains(name);
+            let started = before.started.get(name);
+            let is_changed = started.is_some_and(|start| !source.keeps(program, start));
+            if !is_new && !is_changed {
                 continue;
             }
             let of = ProgramKey::new(&key.profile, &key.module, name);

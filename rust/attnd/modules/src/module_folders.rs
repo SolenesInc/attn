@@ -234,7 +234,7 @@ impl Daemon {
             }
         }
         self.watch_module(key).await;
-        let started = self.started_programs(key).await;
+        let before = self.programs_before(key).await;
         let check = self.module_check().await;
         let (of, now) = (key.clone(), self.clock.wall());
         let take = self
@@ -251,7 +251,7 @@ impl Daemon {
             }
         }
         if taken.ran {
-            self.module_version_changed(key, &started).await;
+            self.module_version_changed(key, &before).await;
         } else if is_first {
             self.start_module_programs(key).await;
         }

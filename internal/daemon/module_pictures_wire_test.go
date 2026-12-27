@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/victorarias/attn/internal/command"
-	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -20,10 +18,9 @@ func TestAScreenReadsAPictureItsModulesProgramWroteAndNothingOutsideItsFilesFold
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
+	mark := len(app.Log())
 	newFeedModule(t, w, cli)
 	awaitModuleSource(app, 0, "feed", 1)
-	mark := len(app.Log())
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
 	awaitAdapterPID(app, mark)
 	files := programFiles(t, cli)
 	png, err := base64.StdEncoding.DecodeString(redPNG)

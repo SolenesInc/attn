@@ -5073,8 +5073,8 @@ model ModulePushResult {
   made: boolean; // The pushed files are a new version; false when a version held them already
   ran: boolean; // False when the version with the pushed files ran already
   kept?: int32; // The version that now holds the files the folder held, when no version held them before
-  started: string[]; // The started programs that the push changed and started again
-  waiting: string[]; // The programs that wait for a start
+  started: string[]; // Programs the push started: new or restarted
+  waiting: string[]; // Stopped, crashed, or changed by a plugin
 }
 
 // A file of a module on its way between the home and a folder on a caller's machine.

@@ -57,12 +57,6 @@ func (m *watchedModule) apply(manifest string) {
 	m.settle()
 }
 
-func (m *watchedModule) start() {
-	m.t.Helper()
-	asPerson[protocol.ModuleProgramsResult](m.t, m.cli, "module start", command.ModuleStartArgs{Module: "feed"})
-	m.settle()
-}
-
 func (m *watchedModule) advance(d time.Duration) {
 	m.t.Helper()
 	m.w.advance(d)
@@ -128,7 +122,6 @@ func TestModulesRunAShownProgramAtItsIntervalWhileATileShowsThemAndOnceMoreWhenT
 		m := newWatchedModule(t, w, cli)
 		show := func(runs bool) { t.Helper(); m.report(app, "desktop-1", "tile-1", runs) }
 
-		m.start()
 		m.advance(time.Minute)
 		m.ran("watch", 0, "started a minute ago with no screen shown")
 		show(true)
@@ -170,7 +163,6 @@ func TestModulesRunAShownProgramForTheSidebarAndForAnyAppButNotForATitleBarOrIts
 		setSetting(t, first, "modules_enabled", "true")
 		m := newWatchedModule(t, w, cli)
 		m.apply(watchManifest + "\n[program.steady]\nrun   = [\"./watch\"]\nevery = \"10s\"\n")
-		m.start()
 		m.ran("steady", 1, "started with nothing shown")
 
 		m.report(first, "module.title-bar", "feed/feed", true)
@@ -204,7 +196,6 @@ func TestModulesRunNoShownProgramAfterTheHomeRestartsUntilAnAppShowsThem(t *test
 		setSetting(t, app, "modules_enabled", "true")
 		m := newWatchedModule(t, w, cli)
 		m.report(app, "desktop-1", "tile-1", true)
-		m.start()
 		m.ran("watch", 1, "started while its module is shown")
 
 		w.restart()
@@ -222,9 +213,8 @@ func TestModulesListAShownProgramAsWaitingWhileItIsDueAndFollowAChangeOfItsLine(
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
-		m := newWatchedModule(t, w, cli)
 		mark := len(app.Log())
-		m.start()
+		m := newWatchedModule(t, w, cli)
 		awaitScreenPrograms(app, mark, screenPrograms{"watch": protocol.ModuleProgramStatusStarted})
 		due := m.listed("watch")
 		if due.State != protocol.ModuleProgramStateWaiting || due.NextStartAt != nil || protocol.Deref(due.When) != protocol.ModuleProgramWhenShown {

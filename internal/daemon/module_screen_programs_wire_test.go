@@ -89,20 +89,15 @@ func TestAScreenHearsAProgramStartStopAndCrashButNothingAsATimedOneRuns(t *testi
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
-	ctl := newFeedModule(t, w, cli)
-	folder := moduleFolder(t, cli, "feed")
+	folder, ctl := newFeedFolder(t, w, cli)
 	writeModuleFiles(t, folder, map[string]string{"module.toml": feedManifest + pollProgram, "poll": pollScript})
 	if err := os.Chmod(filepath.Join(folder, "poll"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	armings := w.clock.Armings()
 	mark := len(app.Log())
 	runFolder(t, cli, "feed")
-	awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusStopped, "poll": protocol.ModuleProgramStatusStopped})
-
-	armings := w.clock.Armings()
-	mark = len(app.Log())
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "poll"})
-	awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusStopped, "poll": protocol.ModuleProgramStatusStarted})
+	awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusStarted, "poll": protocol.ModuleProgramStatusStarted})
 	awaitPolled(app, mark)
 	w.awaitArmedSince("module-program-every", armings)
 	quiet := len(app.Log())
@@ -116,13 +111,17 @@ func TestAScreenHearsAProgramStartStopAndCrashButNothingAsATimedOneRuns(t *testi
 		t.Fatalf("the home sent %d program states across two runs of poll, want none: its state stayed started", n)
 	}
 
+	stop := func() {
+		t.Helper()
+		mark := len(app.Log())
+		asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "adapter"})
+		awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusStopped, "poll": protocol.ModuleProgramStatusStarted})
+	}
+	stop()
 	mark = len(app.Log())
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
 	awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusStarted, "poll": protocol.ModuleProgramStatusStarted})
-
-	mark = len(app.Log())
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "adapter"})
-	awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusStopped, "poll": protocol.ModuleProgramStatusStarted})
+	stop()
 
 	if err := os.WriteFile(filepath.Join(ctl, "crash"), nil, 0o644); err != nil {
 		t.Fatal(err)
