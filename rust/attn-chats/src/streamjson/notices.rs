@@ -105,7 +105,13 @@ impl Fx<'_> {
                 let info = message.informational().ok();
                 let shown =
                     info.filter(|info| info.level != TRANSCRIPT_ONLY && info.tool_use_id.is_none());
-                self.note(shown.map(|info| info.content), None);
+                if let Some(info) = shown {
+                    self.note(Notice {
+                        text: info.content,
+                        own_work: info.prevent_continuation != Some(true),
+                        ..Notice::default()
+                    });
+                }
             }
             "system/model_refusal_fallback" => {
                 if let Some(fallback) = message.model_refusal_fallback() {
@@ -114,7 +120,11 @@ impl Fx<'_> {
                         id: fallback.fallback_model,
                         ..chatlog::Model::default()
                     };
-                    self.note(Some(fallback.content), Some(model));
+                    self.note(Notice {
+                        text: fallback.content,
+                        model: Some(model),
+                        ..Notice::default()
+                    });
                 }
             }
             _ => return false,
@@ -122,18 +132,16 @@ impl Fx<'_> {
         true
     }
 
-    fn note(&mut self, text: Option<String>, model: Option<chatlog::Model>) {
-        let Some(text) = text.filter(|text| !text.is_empty()) else {
+    fn note(&mut self, said: Notice) {
+        if said.text.is_empty() {
             return;
-        };
+        }
         self.st.change(Change::Add(Add {
             id: self.line_id("n"),
             data: Data::Notice(Notice {
                 event: NoticeEvent::INFO,
-                text,
-                model,
                 at: self.at(),
-                ..Notice::default()
+                ..said
             }),
         }));
     }

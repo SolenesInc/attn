@@ -296,7 +296,7 @@
     ],
     "rows": [
       "chat chat: position=31 | journal_offset=4543 | journal_state.retried=true",
-      "new table=entry | chat=chat | seq=9 | id=retry/<agent1>/4543 | kind=notice | data.at=<time> | data.event=info | data.text=Asking the model again: Too many requests | changed=31"
+      "new table=entry | chat=chat | seq=9 | id=retry/<agent1>/4543 | kind=notice | data.at=<time> | data.event=info | data.own_work=true | data.text=Asking the model again: Too many requests | changed=31"
     ],
     "at": [
       31,

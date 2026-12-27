@@ -213,7 +213,7 @@
     ],
     "rows": [
       "chat chat: position=23 | journal_offset=30565",
-      "new table=entry | chat=chat | seq=4 | id=n/<agent1>/30565 | kind=notice | data.at=<time> | data.event=info | data.text=Opus 5.6's safeguards stopped the response above · continuing once with that noted | changed=23"
+      "new table=entry | chat=chat | seq=4 | id=n/<agent1>/30565 | kind=notice | data.at=<time> | data.event=info | data.own_work=true | data.text=Opus 5.6's safeguards stopped the response above · continuing once with that noted | changed=23"
     ],
     "at": [
       23,

@@ -416,7 +416,7 @@
     ],
     "rows": [
       "chat chat: position=48 | journal_offset=32102",
-      "new table=entry | chat=chat | seq=11 | id=n/<agent1>/32102 | kind=notice | data.at=<time> | data.event=info | data.text=Something to know | changed=48"
+      "new table=entry | chat=chat | seq=11 | id=n/<agent1>/32102 | kind=notice | data.at=<time> | data.event=info | data.own_work=true | data.text=Something to know | changed=48"
     ],
     "at": [
       48,
