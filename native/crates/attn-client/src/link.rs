@@ -710,6 +710,7 @@ impl Task {
         let Ok(stream) = TcpStream::connect(&self.config.daemon).await else {
             return Ended::Lost { greeted: false };
         };
+        let _ = stream.set_nodelay(true);
         let stream = Heard::new(stream, self.config.clock.clone());
         let heard = stream.last();
         let Ok((socket, _)) =

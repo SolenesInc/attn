@@ -803,6 +803,7 @@ async fn serve(
         tokio::select! {
             accepted = listener.accept() => {
                 let Ok((stream, _)) = accepted else { continue };
+                let _ = stream.set_nodelay(true);
                 tokio::spawn(connection(shared.clone(), stream));
             }
             _ = stopped.wait_for(|stop| *stop) => return,
@@ -838,6 +839,7 @@ async fn connection(shared: Arc<Shared>, mut stream: TcpStream) {
                 .await;
             return;
         };
+        let _ = there.set_nodelay(true);
         if there.write_all(&head).await.is_ok() {
             let _ = tokio::io::copy_bidirectional(&mut stream, &mut there).await;
         }
