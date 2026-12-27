@@ -1,0 +1,38 @@
+name: Set up a runner to build the native workspace
+description: Install what the native workspace needs to compile, and restore its Rust cache. Check out the repository first.
+inputs:
+  cache:
+    description: Names the job's own Rust cache, for jobs that share a job id
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Install Linux window and Vulkan libraries
+      if: runner.os == 'Linux'
+      uses: ./.github/actions/setup-linux-app-deps
+      with:
+        on-miss: build
+
+    - name: Set up Go
+      uses: ./.github/actions/setup-toolchains
+      with:
+        go: 'true'
+
+    - name: Set up Rust
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: '1.100.0'
+        components: clippy, rustfmt
+
+    - name: Ensure ghostty-vt artifacts
+      uses: ./.github/actions/cache-ghostty-vt
+
+    - name: Cache Rust build
+      uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # 2.9.3 and #395
+      with:
+        workspaces: |
+          native
+          rust/attnd-linked
+        key: ${{ inputs.cache }}
+        save-if: ${{ github.ref == 'refs/heads/main' }}
