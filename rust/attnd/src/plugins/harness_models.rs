@@ -48,6 +48,14 @@ impl ModelScope {
         }
     }
 
+    fn shares_catalog(&self, other: &Self) -> bool {
+        self.harness == other.harness
+            && self.kind == other.kind
+            && (self.profile.is_empty()
+                || other.profile.is_empty()
+                || self.profile == other.profile)
+    }
+
     fn selection(&self, model: &str) -> DelegationSelection {
         DelegationSelection {
             harness: self.harness.clone(),
@@ -160,15 +168,15 @@ impl Daemon {
             executable: self.setting(&executable_setting(&scope.harness, &scope.kind)),
         };
         let catalogs = self.plugins.models();
-        if refresh {
-            let kind = Some(scope.kind.as_str()).filter(|kind| !kind.is_empty());
-            catalogs.forget(&scope.harness, kind, &scope.profile);
-        }
         let health = a.health(self.life.ctx()).await;
         let binary = stamp(health.executable.clone()).await;
         let mut answered = {
             let mut known = catalogs.0.lock();
-            if let Some(entry) = known.stored(&key, &binary) {
+            if refresh {
+                known
+                    .asked
+                    .retain(|other, _| !scope.shares_catalog(&other.scope));
+            } else if let Some(entry) = known.stored(&key, &binary) {
                 return entry.catalog.clone().map(|catalog| (catalog, true));
             }
             match known.asked.get(&key) {
@@ -189,7 +197,16 @@ impl Daemon {
                             if current {
                                 known.asked.remove(&key);
                             }
-                            if current && offered {
+                            if current
+                                && offered
+                                && (entry.catalog.is_ok() || !known.stored.contains_key(&key))
+                            {
+                                if refresh {
+                                    let scope = &key.scope;
+                                    known
+                                        .stored
+                                        .retain(|other, _| !scope.shares_catalog(&other.scope));
+                                }
                                 known.stored.insert(key, entry.clone());
                             }
                         }
@@ -273,28 +290,32 @@ impl Daemon {
         let mut changed = self.plugins.models().forget(harness, kind, profile);
         changed.extend(kind.map(String::from));
         for kind in changed {
-            let message = HarnessModelsChangedMessage {
-                harness: harness.into(),
-                kind: kind.clone(),
-                ..HarnessModelsChangedMessage::new()
-            };
-            let key = format!("{}:{harness}:{kind}", message.event);
-            let d = Arc::downgrade(self);
-            let tell = move || async move {
-                let Some(d) = d.upgrade() else { return };
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "a machine's models belong to no profile, so every client gets them"
-                )]
-                let clients = d.hub.clients();
-                for client in clients {
-                    if !client.machine_link && !client.selected_profile().is_empty() {
-                        d.send_to_client(&client, &message);
-                    }
-                }
-            };
-            self.snapshots.send(&key, tell).await;
+            self.tell_models_changed(harness, &kind).await;
         }
+    }
+
+    pub(crate) async fn tell_models_changed(self: &Arc<Self>, harness: &str, kind: &str) {
+        let message = HarnessModelsChangedMessage {
+            harness: harness.into(),
+            kind: kind.into(),
+            ..HarnessModelsChangedMessage::new()
+        };
+        let key = format!("{}:{harness}:{kind}", message.event);
+        let d = Arc::downgrade(self);
+        let tell = move || async move {
+            let Some(d) = d.upgrade() else { return };
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a machine's models belong to no profile, so every client gets them"
+            )]
+            let clients = d.hub.clients();
+            for client in clients {
+                if !client.machine_link && !client.selected_profile().is_empty() {
+                    d.send_to_client(&client, &message);
+                }
+            }
+        };
+        self.snapshots.send(&key, tell).await;
     }
 
     /// The harness's models with the tier of each.
@@ -413,7 +434,8 @@ impl Daemon {
                 _ => from.client.selected_profile(),
             },
         };
-        let refresh = m.refresh.unwrap_or_default();
+        let renew = m.renew.unwrap_or_default();
+        let refresh = !renew && m.refresh.unwrap_or_default();
         let ctx = CancelCtx::background();
         match self.models_of_harness(&ctx, &scope, refresh).await {
             Ok(catalog) => {
@@ -427,6 +449,15 @@ impl Daemon {
             }
         }
         self.send_to_client(&from.client, &result);
+        if renew {
+            let d = self.clone();
+            self.life.go("renew harness models", async move {
+                match d.load_harness_models(d.life.ctx(), &scope, true).await {
+                    Ok(_) => d.tell_models_changed(&scope.harness, &scope.kind).await,
+                    Err(why) => d.logf(&format!("renew {} models: {why}", scope.harness)),
+                }
+            });
+        }
     }
 }
 

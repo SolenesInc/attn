@@ -192,6 +192,7 @@ impl Daemon {
             true => Delivery::chat_compact(&m.request_id),
             false => Delivery::composed(&m.request_id, &m.text),
         };
+        delivery.send_anyway = m.send_anyway.unwrap_or_default();
         delivery.after_turn = !compacts && m.after_turn.unwrap_or_default();
         delivery.back_to = m.back_to;
         delivery.pictures = self.chat_pictures(profile, &m.session_id, ids).await?;

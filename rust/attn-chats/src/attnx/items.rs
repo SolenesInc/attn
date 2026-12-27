@@ -405,6 +405,35 @@ impl Fx<'_> {
             SIGNED_OUT => end.reason = REASON_SIGNED_OUT.into(),
             _ => {}
         }
+        if end.outcome == Outcome::FAILED {
+            let failure = item.failure.as_ref();
+            let kind = failure.map_or(item.end.as_str(), |failure| &failure.kind);
+            let resets_at = failure
+                .and_then(|failure| failure.resets_at)
+                .map(|ms| ms / 1000);
+            self.m
+                .attnx
+                .failed(
+                    &self.st.applied.model,
+                    self.st.agent.credentials,
+                    kind,
+                    resets_at,
+                )
+                .await;
+            match kind {
+                "keyRefused" => end.reason = "key_refused".into(),
+                "limit" => {
+                    end.reason = chatlog::REASON_RATE_LIMITED.into();
+                    end.rate_limit = Some(chatlog::RateLimit {
+                        name: "Usage limit".into(),
+                        resets_at: resets_at.unwrap_or_default(),
+                    });
+                }
+                "noCredit" => end.reason = "no_credit".into(),
+                "notOffered" => end.reason = "not_offered".into(),
+                _ => {}
+            }
+        }
         if end.outcome == Outcome::FAILED && end.message.is_empty() {
             end.message = format!("attnx ended the run: {}", item.end);
         }

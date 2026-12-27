@@ -311,10 +311,21 @@ impl Daemon {
         let of = (agent, Kind::Chat);
         let models = self.delegation_models(launch.host(), profile, of, None);
         let models = models.await?;
-        if models.iter().any(|offered| offered.id == model) {
+        if let Some(offered) = models.iter().find(|offered| offered.id == model) {
+            if offered.access == "unsupported" {
+                let reason = match offered.detail.is_empty() {
+                    false => offered.detail.clone(),
+                    true => format!("{} cannot answer on this machine.", offered.name),
+                };
+                return Err(format!("Not started. {reason}").into());
+            }
             return Ok(());
         }
-        let offered: Vec<&str> = models.iter().map(|offered| &*offered.id).collect();
+        let offered: Vec<&str> = models
+            .iter()
+            .filter(|model| model.access != "unsupported")
+            .map(|offered| &*offered.id)
+            .collect();
         let name = self.harnesses().find(agent)?.display_name;
         Err(format!(
             "{name} offers no model {} in a chat; pick one of {}",

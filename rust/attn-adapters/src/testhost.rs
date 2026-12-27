@@ -318,6 +318,7 @@ impl Host for TestHost {
         ctx: &'a CancelCtx,
         binary: &'a str,
         args: &'a [&'a str],
+        _: &'a [String],
     ) -> BoxFuture<'a, BinaryRun> {
         unimplemented!()
     }

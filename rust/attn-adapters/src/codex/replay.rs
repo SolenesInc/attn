@@ -598,6 +598,7 @@ impl Host for SharedHost {
         ctx: &'a CancelCtx,
         binary: &'a str,
         args: &'a [&'a str],
+        _: &'a [String],
     ) -> BoxFuture<'a, BinaryRun> {
         Box::pin(async move {
             let told = [&[binary][..], args].concat().join(" ");

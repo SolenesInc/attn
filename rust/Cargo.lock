@@ -207,6 +207,7 @@ dependencies = [
  "libc",
  "parking_lot",
  "regex",
+ "reqwest",
  "rusqlite",
  "serde",
  "serde_json",

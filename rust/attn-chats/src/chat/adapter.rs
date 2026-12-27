@@ -39,9 +39,17 @@ pub trait Protocol: Accounts + 'static {
 }
 
 /// The harness of a protocol, as the daemon uses it.
-pub struct Chats<P>(pub P);
+pub struct Chats(Arc<dyn Protocol>);
 
-impl<P: Protocol> Adapter for Chats<P> {
+impl Chats {
+    pub(crate) fn new(protocol: impl Protocol) -> Chats {
+        let protocol: Arc<dyn Protocol> = Arc::new(protocol);
+        protocol.chats().deps().gate.lock().register(&protocol);
+        Chats(protocol)
+    }
+}
+
+impl Adapter for Chats {
     fn facts(&self) -> AdapterFacts {
         self.0.chats().facts()
     }
@@ -119,11 +127,11 @@ impl<P: Protocol> Adapter for Chats<P> {
     }
 
     fn accounts(&self) -> Option<&dyn Accounts> {
-        Some(&self.0)
+        Some(&*self.0)
     }
 }
 
-impl<P: Protocol> ChatPart for Chats<P> {
+impl ChatPart for Chats {
     fn timeline<'a>(
         &'a self,
         _: &'a CancelCtx,
@@ -169,7 +177,7 @@ impl<P: Protocol> ChatPart for Chats<P> {
         let (ctx, session) = (ctx.clone(), session.to_string());
         self.0
             .chats()
-            .to_the_end(|chats| async move { chats.continue_run(&ctx, &session).await })
+            .to_the_end(|chats| async move { chats.held_chat(&session).await?.resume(&ctx).await })
     }
 
     fn user_acted<'a>(

@@ -39,7 +39,7 @@ pub fn new(
     host: Arc<dyn Host>,
     deps: Deps,
 ) -> Arc<dyn ChatAdapter> {
-    Arc::new(Chats(Harness::new(def, terminal, host, deps)))
+    Arc::new(Chats::new(Harness::new(def, terminal, host, deps)))
 }
 
 impl Harness {
@@ -54,7 +54,7 @@ impl Harness {
         let mappers: chat::Mappers =
             Arc::new(move |chat| Box::new(Handler::new(chat.clone(), runs.clone())));
         Harness {
-            chats: chat::Harness::new(def, host, deps, mappers),
+            chats: chat::Harness::new(def, host, deps, mappers, None),
             terminal,
             program,
             probed: Mutex::default(),

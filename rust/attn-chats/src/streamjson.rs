@@ -34,7 +34,7 @@ pub struct Harness {
 }
 
 pub fn new(def: Definition, host: Arc<dyn Host>, deps: Deps) -> Arc<dyn ChatAdapter> {
-    Arc::new(Chats(Harness::new(def, host, deps)))
+    Arc::new(Chats::new(Harness::new(def, host, deps)))
 }
 
 impl Harness {
@@ -46,7 +46,7 @@ impl Harness {
         let cli = Cli::new(host.clone());
         let mappers: chat::Mappers = Arc::new(|chat| Box::new(Mapper::new(chat.clone())));
         Harness {
-            chats: chat::Harness::new(def, host, deps, mappers),
+            chats: chat::Harness::new(def, host, deps, mappers, None),
             cli,
         }
     }

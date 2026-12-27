@@ -6,6 +6,7 @@ use attn_rt::golang::tolerant_text;
 use attn_rt::{CancelCtx, gojson};
 use futures_util::future::BoxFuture;
 
+use super::keys::OPEN_AI;
 use super::{Attnx, Harness};
 use crate::chat::{self, doing, status};
 
@@ -15,15 +16,15 @@ const SIGN_IN: &str = "sign-in";
 const SIGN_OUT: &str = "sign-out";
 
 from_json! {
-    #[derive(Clone)]
+    #[derive(Clone, PartialEq)]
     pub(super) struct Account {
         pub(super) chatgpt: Option<ChatGpt>,
     }
 
-    #[derive(Clone)]
+    #[derive(Clone, PartialEq)]
     pub(super) struct ChatGpt {
-        email: String,
-        ended: bool,
+        pub(super) email: String,
+        pub(super) ended: bool,
     }
 }
 
@@ -37,16 +38,37 @@ impl Account {
     }
 }
 
+pub(super) enum ReadAccount {
+    Cached,
+    Probe,
+    AfterSignIn,
+    RefreshingModels,
+}
+
 impl Attnx {
-    pub(super) async fn account(&self, ctx: &CancelCtx, refresh: bool) -> Result<Account, Error> {
+    pub(super) async fn account(
+        &self,
+        ctx: &CancelCtx,
+        read: ReadAccount,
+    ) -> Result<Account, Error> {
         let mut known = self.known.lock().await;
-        if !refresh && let Some(known) = &*known {
+        if matches!(read, ReadAccount::Cached)
+            && let Some(known) = &*known
+        {
             return Ok(known.clone());
         }
         let (executable, said) = self.run(ctx, "account").await?;
         let account: Account = gojson::parse(&said)
             .map_err(|err| doing(format!("read the account of {executable}"), err))?;
-        *known = Some(account.clone());
+        let before = known.replace(account.clone());
+        if matches!(read, ReadAccount::AfterSignIn) || before.is_some_and(|was| was != account) {
+            self.connections.changed(OPEN_AI);
+            drop(known);
+            self.forget_models().await;
+            if !matches!(read, ReadAccount::RefreshingModels) {
+                self.enqueue_refresh().await;
+            }
+        }
         Ok(account)
     }
 
@@ -83,8 +105,7 @@ impl Attnx {
     }
 
     async fn after_sign_in(&self, ctx: &CancelCtx) -> Result<chat::Account, Error> {
-        let account = self.account(ctx, true).await?;
-        self.forget_models().await;
+        let account = self.account(ctx, ReadAccount::AfterSignIn).await?;
         if account.is_signed_in() {
             return Ok(self.standing(&account).await);
         }
@@ -120,7 +141,12 @@ impl Harness {
             let newer = Some(program.newer(ctx).await);
             provider.update = newer.filter(|newer| !newer.is_empty());
         }
-        let account = match self.attnx.account(ctx, refresh).await {
+        let read = if refresh {
+            ReadAccount::Probe
+        } else {
+            ReadAccount::Cached
+        };
+        let account = match self.attnx.account(ctx, read).await {
             Ok(account) => account,
             Err(err) => {
                 provider.status = status::UNAVAILABLE.into();
@@ -128,6 +154,7 @@ impl Harness {
                 return Ok(provider);
             }
         };
+        provider.connections = Some(self.attnx.connections(&account).await);
         let now = self.attnx.standing(&account).await;
         provider.sign_in = vec!["terminal".into()];
         provider.status = now.status;
@@ -144,6 +171,23 @@ impl Harness {
 }
 
 impl Accounts for Harness {
+    fn check_key<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        setting: &'a str,
+        value: &'a str,
+        machine: &'a str,
+    ) -> Option<BoxFuture<'a, Result<Option<String>, Error>>> {
+        let provider = super::keys::Provider::for_key(setting)?;
+        Some(Box::pin(async move {
+            let (notice, checked) = provider.check(ctx, value, machine).await?;
+            if checked.is_some() {
+                *self.attnx.checked.lock() = checked;
+            }
+            Ok(notice)
+        }))
+    }
+
     fn provider<'a>(
         &'a self,
         ctx: &'a CancelCtx,
@@ -184,7 +228,12 @@ impl Accounts for Harness {
     ) -> BoxFuture<'a, Result<ChatInstallResult, Error>> {
         Box::pin(async move {
             self.chats.off().await?;
-            let provider = || self.read_provider(ctx, true);
+            let provider = || async {
+                if !cancel && self.chats.health().await.installation == Installation::Installed {
+                    self.attnx.refresh_after_change().await;
+                }
+                self.read_provider(ctx, true).await
+            };
             self.attnx.program.install(ctx, cancel, provider).await
         })
     }
@@ -192,7 +241,9 @@ impl Accounts for Harness {
     fn remove<'a>(&'a self, _: &'a CancelCtx) -> BoxFuture<'a, Result<(), Error>> {
         Box::pin(async move {
             self.chats.off().await?;
-            self.attnx.program.remove().await
+            self.attnx.program.remove().await?;
+            self.attnx.forget_models().await;
+            Ok(())
         })
     }
 }

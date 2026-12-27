@@ -34,8 +34,9 @@ it.
   `scripts/harnesslint/allow.txt`, a new single-implementer optional part,
   or a new single-implementer field on shared contract structs without explicit user approval. Never add lines to
   `scripts/harnesslint/violations.txt` (shrinking debt only).
-- **Approved single-implementer struct fields** (checked by
+- **Approved single-implementer parts** (checked by
   `.agents/skills/verify-harness`):
+  - `Accounts::check_key` (attn checks an Attnx key before saving it, ask `a-z2btz7`)
   - `TurnEvent.Stop.{Left,Yielded}` (Claude's stops)
   - `Outcome.Held`, `Events.{Returned,Reach}` (Claude mod)
   - `Events::model_called` (attnx, the one harness that reports its model calls)

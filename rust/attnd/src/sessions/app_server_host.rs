@@ -355,6 +355,7 @@ impl Host for AdapterHost {
         ctx: &'a CancelCtx,
         binary: &'a str,
         args: &'a [&'a str],
+        environment: &'a [String],
     ) -> BoxFuture<'a, BinaryRun> {
         Box::pin(async move {
             let login = self.d().login_env.latest(ctx).await;
@@ -364,7 +365,8 @@ impl Host for AdapterHost {
                     ended: Err(err.into()),
                 };
             }
-            run_binary(ctx, binary, args, merge_environment(&environ(), &login)).await
+            let base = merge_environment(&environ(), &login);
+            run_binary(ctx, binary, args, merge_environment(&base, environment)).await
         })
     }
 

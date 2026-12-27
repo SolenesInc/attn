@@ -376,7 +376,19 @@ impl Daemon {
             };
             let ctx = CancelCtx::background();
             let sent = self.send_to_chat(&ctx, &conn.phone.profile_id, &sent).await;
-            return sent.map_err(|err| err.to_string());
+            return sent.map_err(|err| {
+                let why = err.to_string();
+                if why == attn_chats::chat::CHOOSE_MODEL {
+                    return "Choose a model for this chat on your computer. Your words stay here."
+                        .into();
+                }
+                if why.ends_with(attn_chats::chat::NOT_SENT) {
+                    return format!(
+                        "{why} To answer with another model, open this chat on your computer."
+                    );
+                }
+                why
+            });
         }
         let delivery = Delivery::composed(&asked.request_id, &asked.text);
         let ctx = CancelCtx::background();

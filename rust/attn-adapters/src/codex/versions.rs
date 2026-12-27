@@ -105,7 +105,10 @@ impl CodexShared {
 
     async fn version_of(&self, ctx: &CancelCtx, binary: &str) -> Result<String, Error> {
         let (ctx, _limit) = ctx.with_timeout(VERSION_LIMIT);
-        let ran = self.host.run_binary(&ctx, binary, &["--version"]).await;
+        let ran = self
+            .host
+            .run_binary(&ctx, binary, &["--version"], &[])
+            .await;
         ran.ended?;
         let printed = tolerant_text(&ran.output);
         let printed = printed.trim();
@@ -221,7 +224,7 @@ impl CodexShared {
             }
         };
         let args = ["doctor", "--json"];
-        let ran = self.host.run_binary(ctx, &binary, &args).await;
+        let ran = self.host.run_binary(ctx, &binary, &args, &[]).await;
         let report: Doctor = match (gojson::parse(&ran.output), ran.ended) {
             (Ok(report), _) => report,
             (Err(_), Err(err)) => return Err(format!("codex doctor --json: {err}").into()),

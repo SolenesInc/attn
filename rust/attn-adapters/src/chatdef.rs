@@ -235,27 +235,6 @@ const OPEN_CODE_RESERVE_FLOOR: i64 = 16_000;
 /// pi 1.3.0 compacts 16,384 tokens short of the window (core/settings-defaults.js).
 const PI_COMPACT_RESERVE: i64 = 16_384;
 
-/// attnx dbaeb7b sums up the older part of a chat before a request of more tokens than these (compactAt in attnx models).
-/// GPT has a window of 1,050,000 on an API key. On a ChatGPT account it has the window that OpenAI lists for that account,
-/// and attnx compacts at 90% of it.
-const ATTNX_WINDOW_GPT_ON_KEY: i64 = 1_050_000;
-const ATTNX_COMPACT_GPT_ON_KEY: i64 = 272_000;
-const ATTNX_COMPACT_GPT_PERCENT: i64 = 90;
-const ATTNX_COMPACT_CLAUDE: i64 = 872_000;
-const ATTNX_COMPACT_HAIKU: i64 = 100_000;
-
-fn attnx_compact_at(model: &str, window: i64) -> i64 {
-    if model.starts_with("claude-haiku") {
-        ATTNX_COMPACT_HAIKU
-    } else if model.starts_with("claude-") {
-        ATTNX_COMPACT_CLAUDE
-    } else if window == ATTNX_WINDOW_GPT_ON_KEY {
-        ATTNX_COMPACT_GPT_ON_KEY
-    } else {
-        window.wrapping_mul(ATTNX_COMPACT_GPT_PERCENT) / 100
-    }
-}
-
 /// Zero for an agent whose point of compaction attn does not know.
 pub fn compact_threshold(id: &str, model: &str, window: i64, settings: Option<SettingOf>) -> i64 {
     let compacts = of(id).and_then(|def| def.auto_compact);
@@ -510,7 +489,6 @@ fn attnx() -> Definition {
         marks_background: true,
         efforts: EffortSource::InDiscovery,
         modes: BTreeMap::from([(ACCEPT_EDITS, "files"), (YOLO, "*")]),
-        auto_compact: Some(|model, window, _| window.min(attnx_compact_at(model, window))),
         ..definition(
             Protocol::AttnxServe,
             agents_harness("attnx", "attnx"),

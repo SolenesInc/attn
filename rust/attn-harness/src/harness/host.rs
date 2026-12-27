@@ -135,6 +135,7 @@ pub trait Host: Send + Sync {
         ctx: &'a CancelCtx,
         binary: &'a str,
         args: &'a [&'a str],
+        environment: &'a [String],
     ) -> BoxFuture<'a, BinaryRun>;
 
     fn headless<'a>(

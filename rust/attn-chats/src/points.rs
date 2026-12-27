@@ -8,7 +8,6 @@ pub const STREAM_JSON_BATCH_COMMITTING: &str = "stream-json-batch-committing";
 pub const STREAM_JSON_BATCH_COMMITTED: &str = "stream-json-batch-committed";
 pub const STREAM_JSON_MODEL_NOTED: &str = "stream-json-model-noted";
 pub const ACP_PROMPT_OWED: &str = "acp-prompt-owed";
-pub const ATTNX_MODEL_NOTED: &str = "attnx-model-noted";
 pub const ATTNX_SESSION_LOST: &str = "attnx-session-lost";
 pub const CHAT_RUN_END_REPORTED: &str = "chat-run-end-reported";
 pub const CHAT_AGENT_ENDED: &str = "chat-agent-ended";

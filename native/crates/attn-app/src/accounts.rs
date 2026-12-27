@@ -476,7 +476,7 @@ fn follow_changed_models(state: &mut State, tx: &mut Tx) {
                 harness.agent.clone(),
                 crate::harness::catalog::CHAT_KIND.to_owned(),
             );
-            harness.host.is_empty() && seen.get(&chat) != now.get(&chat)
+            seen.get(&chat) != now.get(&chat)
         })
         .cloned()
         .collect();

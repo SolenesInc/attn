@@ -130,10 +130,6 @@ impl Config {
         gojson::read(raw.as_bytes()).unwrap_or_default()
     }
 
-    pub(super) fn ids(&self) -> Vec<String> {
-        self.models.iter().map(|model| model.id.clone()).collect()
-    }
-
     /// The context window of the model, and zero when attnx did not say.
     pub(super) fn window(&self, model: &str) -> i64 {
         let offered = self.models.iter().find(|offered| offered.id == model);

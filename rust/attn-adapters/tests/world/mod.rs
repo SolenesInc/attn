@@ -342,6 +342,7 @@ impl Host for World {
         _: &'a CancelCtx,
         _: &'a str,
         _: &'a [&'a str],
+        _: &'a [String],
     ) -> BoxFuture<'a, BinaryRun> {
         unimplemented!()
     }

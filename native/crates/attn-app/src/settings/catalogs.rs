@@ -127,8 +127,8 @@ pub(super) fn follow(state: &mut State) {
                 != Some(count)
             {
                 let before = catalogs.entries.len();
-                catalogs.entries.retain(|(host, h, k, _), entry| {
-                    !(host.is_empty() && h == harness && *k == kind.as_str() && !entry.loading)
+                catalogs.entries.retain(|(_, h, k, _), entry| {
+                    !(h == harness && *k == kind.as_str() && !entry.loading)
                 });
                 if catalogs.entries.len() != before {
                     removed = true;

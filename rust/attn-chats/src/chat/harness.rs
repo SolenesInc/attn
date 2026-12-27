@@ -25,7 +25,8 @@ use futures_util::future::BoxFuture;
 use parking_lot::Mutex as ShortMutex;
 use tokio::sync::{Mutex, oneshot};
 
-use super::{Chat, Mapper, Reported, attn_author, from_attn};
+use super::connections::Gate;
+use super::{Chat, Connections, Mapper, Reported, attn_author, from_attn};
 
 /// The entry that shows that a chat's first agent did not start.
 const FIRST_START: &str = "end/start";
@@ -40,6 +41,17 @@ pub type Mappers = Arc<dyn Fn(&Arc<Chat>) -> Box<dyn Mapper> + Send + Sync>;
 pub struct Deps {
     pub hosts: Opening<Hosts>,
     pub log: Opening<chatlog::Log>,
+    pub(super) gate: Arc<ShortMutex<Gate>>,
+}
+
+impl Deps {
+    pub fn new(hosts: Opening<Hosts>, log: Opening<chatlog::Log>) -> Deps {
+        Deps {
+            hosts,
+            log,
+            gate: Arc::default(),
+        }
+    }
 }
 
 /// The chats of one harness.
@@ -51,6 +63,7 @@ struct Parts {
     host: Arc<dyn Host>,
     deps: Deps,
     mappers: Mappers,
+    connections: Option<Connections>,
     /// Held while a chat's log is first read, so that a chat is loaded once.
     chats: Mutex<HashMap<SessionID, Arc<Chat>>>,
     /// The one setting that a definition asks for, as a timeline reads it while it cannot wait.
@@ -60,16 +73,27 @@ struct Parts {
 }
 
 impl Harness {
-    pub fn new(def: Definition, host: Arc<dyn Host>, deps: Deps, mappers: Mappers) -> Harness {
+    pub(crate) fn new(
+        def: Definition,
+        host: Arc<dyn Host>,
+        deps: Deps,
+        mappers: Mappers,
+        connections: Option<Connections>,
+    ) -> Harness {
         Harness(Arc::new(Parts {
             def,
             host,
             deps,
             mappers,
+            connections,
             chats: Mutex::default(),
             background_compaction: ShortMutex::default(),
             go_back_on: ShortMutex::default(),
         }))
+    }
+
+    pub(crate) fn connections(&self) -> Option<&Connections> {
+        self.0.connections.as_ref()
     }
 
     pub fn def(&self) -> &Definition {
@@ -203,7 +227,7 @@ impl Harness {
         }
     }
 
-    pub async fn launch(&self, ctx: &CancelCtx, req: LaunchRequest) -> Result<(), Error> {
+    pub(super) async fn launch(&self, ctx: &CancelCtx, req: LaunchRequest) -> Result<(), Error> {
         let off = self.off().await;
         if off.is_err() && !req.keeps_failed_start {
             return off;
@@ -214,6 +238,22 @@ impl Harness {
             .begin_launch(&req.session, "", chat.epoch(), "")
             .await;
         chat.init_desired(&req).await?;
+        if off.is_ok() && self.connections().is_some() {
+            let head = chat.log.head().await?;
+            if let Err(why) = self
+                .check_model(ctx, &head.desired, false, Voice::Attn)
+                .await
+            {
+                if !req.initial_prompt.trim().is_empty() {
+                    return Err(format!("Not started. {why}").into());
+                }
+                if !chat.has_agent().await {
+                    chat.show_not_started(&why.to_string()).await?;
+                }
+                chat.report_started(&head).await;
+                return Ok(());
+            }
+        }
         let mut first = Batch::default();
         if !req.initial_prompt.trim().is_empty() {
             first
@@ -283,7 +323,7 @@ impl Harness {
         self.chat(session).await
     }
 
-    pub fn conversation(&self, session: &str) -> Box<dyn Conversation> {
+    pub(super) fn conversation(&self, session: &str) -> Box<dyn Conversation> {
         Box::new(ChatConversation {
             h: self.clone(),
             session: session.into(),
@@ -343,6 +383,11 @@ impl Harness {
         self.read_go_back().await;
         let h = self.clone();
         let compact_threshold = move |id: &str, model: &str, window: i64| {
+            if id == h.id()
+                && let Some(at) = h.connections().and_then(|c| c.compact_at(model))
+            {
+                return window.min(at);
+            }
             let value = h.0.background_compaction.lock().clone();
             let settings = |asked: &Setting| background_compaction(asked, &value);
             chatdef::compact_threshold(id, model, window, Some(&settings))
@@ -463,10 +508,6 @@ impl Harness {
         self.held_chat(session).await?.place(ctx, card).await
     }
 
-    pub async fn continue_run(&self, ctx: &CancelCtx, session: &str) -> Result<(), Error> {
-        self.held_chat(session).await?.resume(ctx).await
-    }
-
     pub async fn user_acted(&self, session: &str) -> Result<(), Error> {
         let chat = self.held_chat(session).await?;
         let batch = Batch {
@@ -515,6 +556,33 @@ fn came_from(input: &Input) -> Option<ChatFrom> {
 }
 
 impl ChatConversation {
+    async fn refused(
+        &self,
+        ctx: &CancelCtx,
+        chat: &Chat,
+        input: &Input,
+    ) -> Result<Option<Custody>, Error> {
+        let head = chat.log.head().await?;
+        let result = self
+            .h
+            .check_model(ctx, &head.desired, input.send_anyway, input.voice)
+            .await;
+        let the_persons = input.voice == Voice::User && input.ring.is_none();
+        if result.is_ok()
+            && let Some(at) = chat.holding(&head, the_persons)
+        {
+            return Ok(Some(stopped(at)));
+        }
+        Ok(result.err().map(|reason| Custody {
+            outcome: Outcome::Rejected,
+            reason: match input.voice {
+                Voice::User => reason.to_string(),
+                Voice::Attn => format!("Not started. {reason}"),
+            },
+            ..Custody::default()
+        }))
+    }
+
     fn taken(&self, took_as: TurnUse) -> Custody {
         Custody {
             outcome: Outcome::Taken,
@@ -529,11 +597,11 @@ impl ChatConversation {
             return self.go_back(ctx, to, input).await;
         }
         let chat = self.h.held_chat(&self.session).await?;
+        if let Some(refused) = self.refused(ctx, &chat, &input).await? {
+            return Ok(refused);
+        }
         let users = input.voice == Voice::User;
         let the_persons = users && input.ring.is_none();
-        if let Some(at) = chat.holding(the_persons).await? {
-            return Ok(stopped(at));
-        }
         if the_persons {
             chat.clear_start_refusal();
         } else if let Some(refusal) = chat.start_refusal() {
@@ -590,7 +658,7 @@ impl ChatConversation {
             chat.start_batch(ctx, None, batch).await?;
             chat.disarm_compact_timer().await;
         } else {
-            chat.keep_and_serve(ctx, batch).await?;
+            chat.keep_and_serve(ctx, batch, input.send_anyway).await?;
         }
         Ok(self.taken(took))
     }
@@ -625,10 +693,10 @@ impl ChatConversation {
 
     async fn try_compact(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
         let chat = self.h.held_chat(&self.session).await?;
-        let the_persons = input.voice == Voice::User && input.ring.is_none();
-        if let Some(at) = chat.holding(the_persons).await? {
-            return Ok(stopped(at));
+        if let Some(refused) = self.refused(ctx, &chat, &input).await? {
+            return Ok(refused);
         }
+        let the_persons = input.voice == Voice::User && input.ring.is_none();
         if the_persons {
             chat.clear_start_refusal();
         }
@@ -643,16 +711,33 @@ impl ChatConversation {
             stopped_at: the_persons.then_some(0),
             ..Batch::default()
         };
-        chat.keep_and_serve(ctx, batch).await?;
+        chat.keep_and_serve(ctx, batch, input.send_anyway).await?;
         Ok(self.taken(TurnUse::Queue))
     }
 }
 
 impl Chat {
     /// Once the chat has the input, an agent that does not start shows in the chat and refuses nothing.
-    async fn keep_and_serve(self: &Arc<Self>, ctx: &CancelCtx, batch: Batch) -> Result<(), Error> {
+    async fn keep_and_serve(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        batch: Batch,
+        send_anyway: bool,
+    ) -> Result<(), Error> {
         let _ = self.sync_desired().await;
-        self.commit(ctx, batch).await?;
+        let allowed: Vec<_> = batch
+            .inputs
+            .iter()
+            .filter_map(|change| match change {
+                InputChange::Take(input) if send_anyway => Some(input.id.clone()),
+                _ => None,
+            })
+            .collect();
+        self.allow(&allowed);
+        if let Err(why) = self.commit(ctx, batch).await {
+            self.forget_allowed(&allowed);
+            return Err(why);
+        }
         self.disarm_compact_timer().await;
         let _ = self.serve(ctx).await;
         Ok(())
@@ -670,7 +755,7 @@ impl Chat {
             stopped_at: Some(0),
             ..Batch::default()
         };
-        self.keep_and_serve(ctx, batch).await
+        self.keep_and_serve(ctx, batch, false).await
     }
 }
 

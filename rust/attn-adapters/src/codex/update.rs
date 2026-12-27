@@ -135,7 +135,7 @@ impl CodexShared {
         let mut data = None;
         let done = match &message.action[..] {
             "update" => {
-                let ran = self.host.run_binary(ctx, &binary, &["update"]).await;
+                let ran = self.host.run_binary(ctx, &binary, &["update"], &[]).await;
                 data = Some(tolerant_text(&ran.output).into_owned());
                 self.refresh_installed().await;
                 ran.ended

@@ -97,6 +97,7 @@ pub struct Input {
     /// The person asked for these words to wait for the running turn's end.
     pub after_turn: bool,
     pub back_to: Option<BackTo>,
+    pub send_anyway: bool,
     pub pending_approval: bool,
     pub asked_in_turn: bool,
 }

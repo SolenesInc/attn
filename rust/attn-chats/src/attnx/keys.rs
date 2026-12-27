@@ -1,27 +1,51 @@
-use attn_foundation::setting::{ATTNX_ANTHROPIC_KEY, ATTNX_OPEN_AI_KEY, Setting};
+use super::check::Plan;
+use crate::chat::{at_millis, millis_of};
+use attn_foundation::setting::{
+    ATTNX_ANTHROPIC_KEY, ATTNX_OPEN_AI_KEY, ATTNX_OPEN_CODE_KEY, Setting,
+};
 use attn_harness::Error;
-use attn_rt::CancelCtx;
+use attn_protocol::{ChatConnection, ChatLimit};
+use attn_rt::{CancelCtx, golang};
+use std::collections::HashSet;
 
 use super::Attnx;
-use super::accounts::{Account, SIGN_IN_ENDED};
+use super::accounts::{Account, ReadAccount, SIGN_IN_ENDED};
 use super::spawn::MCP_SERVERS_ENV;
 use super::wire::ModelRef;
 
-const OPEN_AI: &str = "openai";
+pub(super) const OPEN_AI: &str = "openai";
+pub(super) const OPEN_CODE: &str = "opencode";
+pub(super) const GO: &str = "opencode-go";
+
+#[derive(Default, Clone)]
+pub(super) struct Standing {
+    pub refused: HashSet<String>,
+    pub unavailable: HashSet<String>,
+    pub plan: Plan,
+    pub last_failure: u64,
+}
 
 /// Who answers for a model.
 pub(super) struct Provider {
     pub(super) id: &'static str,
     pub(super) name: &'static str,
-    env: &'static str,
+    pub(super) env: &'static str,
+    pub(super) root: &'static str,
+    pub(super) list: &'static str,
+    page: &'static str,
+    serves: &'static [&'static str],
     address: &'static str,
     pub(super) key: &'static Setting,
 }
 
-pub(super) static PROVIDERS: [Provider; 2] = [
+pub(super) static PROVIDERS: [Provider; 3] = [
     Provider {
         id: OPEN_AI,
         name: "OpenAI",
+        root: "https://api.openai.com",
+        list: "/v1/models",
+        page: "https://platform.openai.com/api-keys",
+        serves: &[OPEN_AI],
         env: "OPENAI_API_KEY",
         address: "OPENAI_BASE_URL",
         key: &ATTNX_OPEN_AI_KEY,
@@ -29,18 +53,40 @@ pub(super) static PROVIDERS: [Provider; 2] = [
     Provider {
         id: "anthropic",
         name: "Anthropic",
+        root: "https://api.anthropic.com",
+        list: "/v1/models",
+        page: "https://console.anthropic.com/settings/keys",
+        serves: &["anthropic"],
         env: "ANTHROPIC_API_KEY",
         address: "ANTHROPIC_BASE_URL",
         key: &ATTNX_ANTHROPIC_KEY,
     },
+    Provider {
+        id: OPEN_CODE,
+        name: "OpenCode",
+        root: "https://opencode.ai",
+        list: "/inference/v1/models",
+        page: "https://opencode.ai/console",
+        serves: &[OPEN_CODE, GO],
+        env: "OPENCODE_API_KEY",
+        address: "ATTNX_OPENCODE_URL",
+        key: &ATTNX_OPEN_CODE_KEY,
+    },
 ];
 
 impl Provider {
-    pub(super) fn of(model: &str) -> Option<&'static Provider> {
-        let model = ModelRef::of(model)?;
+    pub(super) fn serving(prefix: &str) -> Option<&'static Provider> {
         PROVIDERS
             .iter()
-            .find(|provider| provider.id == model.provider)
+            .find(|provider| provider.serves.contains(&prefix))
+    }
+
+    pub(super) fn of(model: &str) -> Option<&'static Provider> {
+        Self::serving(&ModelRef::of(model)?.provider)
+    }
+
+    pub(super) fn for_key(key: &str) -> Option<&'static Provider> {
+        PROVIDERS.iter().find(|p| p.key.key == key)
     }
 
     fn needs(&self, account: &Account) -> String {
@@ -84,19 +130,102 @@ pub(super) struct Keys {
 }
 
 impl Attnx {
+    pub(super) async fn key_changed(&self, p: &Provider) {
+        let mut plan = None;
+        if p.id == OPEN_CODE {
+            let checked = self.checked.lock().take();
+            if let Some(checked) = checked {
+                match self.host.secret(self.host.life().ctx(), p.key).await {
+                    Ok(key) => plan = checked.for_key(&key),
+                    Err(_) => self.host.logf("could not read the saved OpenCode key"),
+                }
+            }
+        }
+        let mut facts = self.standing.lock();
+        self.connections.changed(p.id);
+        facts.refused.remove(p.id);
+        if p.id == OPEN_CODE {
+            facts.plan = plan.unwrap_or_default();
+        }
+    }
+
     async fn has_key(&self, provider: &Provider) -> bool {
         !self.host.setting(provider.key).await.is_empty()
     }
 
-    pub(super) async fn starts_on(&self, provider: &Provider, account: &Account) -> bool {
-        self.has_key(provider).await || (provider.id == OPEN_AI && account.chatgpt.is_some())
+    pub(super) async fn connections(&self, account: &Account) -> Vec<ChatConnection> {
+        let facts = self.standing.lock().clone();
+        let now = millis_of(self.host.clock().wall()) / 1000;
+        let mut connections = Vec::new();
+        for p in &PROVIDERS {
+            let set = self.has_key(p).await;
+            let mut connection = ChatConnection {
+                id: p.id.into(),
+                name: p.name.into(),
+                serves: p.serves.iter().copied().map(String::from).collect(),
+                key_set: Some(set),
+                key_setting: Some(p.key.key.to_string()),
+                key_page: Some(p.page.into()),
+                state: "none".into(),
+                ..ChatConnection::default()
+            };
+            let signed = p.id == OPEN_AI && account.chatgpt.is_some();
+            if p.id == OPEN_AI {
+                connection.sign_in = vec!["terminal".into()];
+                connection.can_sign_out = signed.then_some(true);
+                connection.account = account
+                    .chatgpt
+                    .as_ref()
+                    .map(|plan| plan.email.clone())
+                    .filter(|email| !email.is_empty());
+            }
+            if !p.answers_with(account, set) {
+                if signed {
+                    connection.state = "ended".into();
+                }
+                connection.message = Some(p.needs(account));
+            } else if !signed && facts.refused.contains(p.id) {
+                connection.state = "refused".into();
+                connection.message = Some(format!(
+                    "{} refused the key. Replace it in Settings → Chat.",
+                    p.name
+                ));
+            } else {
+                connection.state = "connected".into();
+                connection.payer = Some(match p.id {
+                    OPEN_AI if signed => "ChatGPT plan".into(),
+                    OPEN_CODE => {
+                        let limits: Vec<_> = facts
+                            .plan
+                            .limits
+                            .iter()
+                            .filter(|l| l.resets_at > now)
+                            .cloned()
+                            .collect();
+                        connection.message = limit_message(&limits, now);
+                        connection.limits = Some(limits).filter(|limits| !limits.is_empty());
+                        match facts.plan.has_go {
+                            Some(true) => "OpenCode Go".into(),
+                            Some(false) => "OpenCode balance".into(),
+                            None => "OpenCode key".into(),
+                        }
+                    }
+                    _ => format!("{} key", p.name),
+                });
+            }
+            connections.push(connection);
+        }
+        connections
     }
 
     /// The providers whose models answer now.
     pub(super) async fn answering(&self, account: &Account) -> Vec<&'static Provider> {
         let mut answering = Vec::new();
         for provider in &PROVIDERS {
-            if provider.answers_with(account, self.has_key(provider).await) {
+            let signed = provider.id == OPEN_AI && account.is_signed_in();
+            if provider.answers_with(account, self.has_key(provider).await)
+                && (signed || !self.standing.lock().refused.contains(provider.id))
+            {
                 answering.push(provider);
             }
         }
@@ -104,11 +233,11 @@ impl Attnx {
     }
 
     pub(super) async fn keys(&self, ctx: &CancelCtx, model: &str) -> Result<Keys, Error> {
-        let account = self.account(ctx, true).await?;
+        let account = self.account(ctx, ReadAccount::Probe).await?;
         let (mut env, mut of) = (Vec::new(), Vec::new());
         for provider in &PROVIDERS {
             let key = self.host.secret(ctx, provider.key).await?;
-            if !key.is_empty() {
+            if !key.is_empty() && !(provider.id == OPEN_AI && account.chatgpt.is_some()) {
                 env.push(format!("{}={key}", provider.env));
             }
             if provider.answers_with(&account, !key.is_empty()) {
@@ -130,5 +259,31 @@ impl Attnx {
 pub(super) fn only_from_attn() -> Vec<&'static str> {
     let own = PROVIDERS.iter();
     let own = own.flat_map(|provider| [provider.env, provider.address]);
-    [MCP_SERVERS_ENV].into_iter().chain(own).collect()
+    [MCP_SERVERS_ENV, "ATTNX_CHATGPT_URL", "ATTNX_MODELS_URL"]
+        .into_iter()
+        .chain(own)
+        .collect()
+}
+
+fn limit_message(limits: &[ChatLimit], now: i64) -> Option<String> {
+    let limit = limits
+        .iter()
+        .filter(|l| l.percent >= 100)
+        .max_by_key(|l| l.resets_at)?;
+    let reset = golang::rfc3339_local(at_millis(limit.resets_at.saturating_mul(1000)));
+    let name = if limit.name.is_empty() {
+        String::new()
+    } else {
+        format!("{} ", limit.name)
+    };
+    let today = golang::rfc3339_local(at_millis(now.saturating_mul(1000)));
+    let time = &reset[11..16];
+    let when = if today[..10] == reset[..10] {
+        time.to_string()
+    } else {
+        format!("{time} on {}", &reset[..10])
+    };
+    Some(format!(
+        "OpenCode Go is at its {name}limit. It resets at {when}. If Use balance is on in OpenCode Console, OpenCode takes it from your balance."
+    ))
 }

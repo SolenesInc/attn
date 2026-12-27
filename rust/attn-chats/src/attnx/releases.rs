@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use attn_adapters::chatdef::Download;
 use attn_foundation::http::Proxies;
 use attn_harness::Error;
+use attn_harness::harness::Installation;
 use attn_network::download::Archive;
 use attn_network::http::{client, innermost, status_line, unanswered};
 use attn_network::json;
@@ -90,21 +92,26 @@ async fn look_up(ctx: &CancelCtx, address: &str) -> Result<Release, Error> {
 impl Harness {
     pub(super) fn check_releases(&self) {
         let harness = self.clone();
+        let first = AtomicBool::new(true);
         let check = Arc::new(move |ctx| -> attn_rt::BoxFuture<Result<(), Error>> {
             let harness = harness.clone();
-            Box::pin(async move { harness.keep_newest(&ctx).await })
+            let startup = first.swap(false, Ordering::Relaxed);
+            Box::pin(async move { harness.keep_newest(&ctx, startup).await })
         });
         let host = self.chats.host();
         host.register_cron(RELEASE_CHECK_KIND, RELEASE_CHECK_EVERY, true, check);
     }
 
-    async fn keep_newest(&self, ctx: &CancelCtx) -> Result<(), Error> {
+    async fn keep_newest(&self, ctx: &CancelCtx, startup: bool) -> Result<(), Error> {
         if !self.chats.enabled().await {
             return Ok(());
         }
-        if self.attnx.program.update(ctx).await? {
-            self.attnx.forget_models().await;
+        let updated = self.attnx.program.update(ctx).await;
+        if matches!(updated, Ok(true)) {
+            self.attnx.refresh_after_change().await;
+        } else if startup && self.chats.health().await.installation == Installation::Installed {
+            self.attnx.enqueue_refresh().await;
         }
-        Ok(())
+        updated.map(|_| ())
     }
 }

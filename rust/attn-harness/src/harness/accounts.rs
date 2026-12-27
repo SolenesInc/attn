@@ -5,6 +5,16 @@ use futures_util::future::BoxFuture;
 use crate::Error;
 
 pub trait Accounts: Send + Sync {
+    fn check_key<'a>(
+        &'a self,
+        _ctx: &'a CancelCtx,
+        _setting: &'a str,
+        _value: &'a str,
+        _machine: &'a str,
+    ) -> Option<BoxFuture<'a, Result<Option<String>, Error>>> {
+        None
+    }
+
     fn provider<'a>(
         &'a self,
         ctx: &'a CancelCtx,

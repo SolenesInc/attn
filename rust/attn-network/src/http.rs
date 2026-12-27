@@ -10,7 +10,7 @@ use hyper::ext::ReasonPhrase;
 use reqwest::{Client, ClientBuilder, Response};
 
 /// The sum of what Go's client allows: 30 s to connect and 10 s for the TLS handshake.
-const CONNECT_WITHIN: Duration = Duration::from_secs(40);
+pub const CONNECT_WITHIN: Duration = Duration::from_secs(40);
 
 /// A client that opens a connection for each request.
 pub async fn client(proxies: Proxies) -> Result<Client, String> {

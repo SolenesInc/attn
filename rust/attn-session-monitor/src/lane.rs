@@ -93,6 +93,7 @@ pub struct Delivery {
     pub after_turn: bool,
     /// The entry of the user's message that the text replaces, once the chat went back to before it.
     pub back_to: Option<i64>,
+    pub send_anyway: bool,
     pub ring: Option<InboxRingRecord>,
     /// Where attn's own input came from.
     pub from: Option<ChatFrom>,
@@ -208,6 +209,7 @@ impl Delivery {
                 entry,
                 request_id: self.id.key().into(),
             }),
+            send_anyway: self.send_anyway,
             pending_approval,
             asked_in_turn,
         }

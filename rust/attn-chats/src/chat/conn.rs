@@ -20,6 +20,7 @@ use crate::points;
 /// An agent, and the host that runs it.
 #[derive(Clone)]
 pub struct Agent {
+    pub(crate) credentials: Option<u64>,
     pub host: Arc<Host>,
     pub id: String,
 }

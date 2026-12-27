@@ -4,7 +4,7 @@ use attn_harness::Error;
 use attn_harness::chatlog::{
     Add, CallStatus, Change, Data, End, Entry, Input, InputChange, Notice, NoticeEvent, Outcome,
 };
-use attn_harness::harness::BotTold;
+use attn_harness::harness::{BotTold, Voice};
 use attn_rt::{CancelCtx, gojson, golang, pausepoint};
 use futures_util::future::BoxFuture;
 
@@ -94,7 +94,6 @@ impl Mapper {
         let is_ready = fx.exit.is_none() && fx.s.opened && !fx.s.refused;
         if is_ready && !fx.s.session.is_empty() && !fx.config.stop_on_open {
             approval::answer(&mut fx).await;
-            fx.settle_model().await;
             fx.configure().await?;
             fx.pump(&ctx).await?;
         }
@@ -169,11 +168,15 @@ impl chat::Mapper for Mapper {
         Box::pin(self.is_working())
     }
 
-    fn offered(&self, agent_config: &str) -> chat::Offered {
-        let models = Config::of(agent_config).ids();
+    fn offered(&self, _: &str) -> chat::Offered {
+        let models = self
+            .attnx
+            .connections
+            .read()
+            .map(|catalog| catalog.models.iter().map(|m| m.id.clone()).collect());
         chat::Offered {
             current: String::new(),
-            models: Some(models).filter(|models| !models.is_empty()),
+            models,
         }
     }
 
@@ -316,24 +319,6 @@ impl Fx<'_> {
             window: offer.window,
         });
         self.config.models = models.collect();
-        if let Some(first) = self.config.models.first()
-            && self.st.applied.model.is_empty()
-        {
-            let mut applied = self.st.applied.clone();
-            applied.model.clone_from(&first.id);
-            self.st.set_applied(applied);
-        }
-    }
-
-    /// Makes the model that attnx took the chat's, when the person chose none.
-    async fn settle_model(&mut self) {
-        let took = self.st.applied.model.clone();
-        if !self.st.desired.model.is_empty() || took.is_empty() || self.st.switching() {
-            return;
-        }
-        let (harness, effort) = (self.m.attnx.def.id(), self.st.desired.effort.clone());
-        self.st.settle_model(harness, &took, &effort, None);
-        pausepoint::at(points::ATTNX_MODEL_NOTED).await;
     }
 
     async fn configure(&mut self) -> Result<(), Error> {
@@ -367,9 +352,15 @@ impl Fx<'_> {
     }
 
     fn starts_again_for_a_key(&self) -> bool {
-        let provider = Provider::of(&self.st.desired.model);
-        let lacks_key = provider.is_some_and(|of| !self.s.keys.iter().any(|key| key == of.id));
-        lacks_key && self.s.background.is_empty()
+        self.s.background.is_empty()
+            && Provider::of(&self.st.desired.model).is_some_and(|of| {
+                !self.s.keys.iter().any(|key| key == of.id)
+                    || !self
+                        .m
+                        .attnx
+                        .connections
+                        .current_for(of.id, self.st.agent.credentials)
+            })
     }
 
     async fn starts_again_for_a_release(&self) -> bool {
@@ -524,15 +515,20 @@ impl Fx<'_> {
         self.s.sending.clear();
         self.s.steering.clear();
         self.s.cut = 0;
-        let (inputs, entries) = unsent(&self.stored, &refused, self.at());
-        inputs.into_iter().for_each(|input| self.st.input(input));
-        entries.into_iter().for_each(|entry| self.st.change(entry));
-        self.refuse_compactions(&message);
-        self.stored.clear();
+        self.give_back(&refused);
         self.st.refuse_start(message);
         if self.exit.is_none() && !self.st.ending().await {
             self.st.stop().await;
         }
+    }
+
+    fn give_back(&mut self, refused: &End) {
+        let (inputs, entries) = unsent(&self.stored, refused, self.at());
+        inputs.into_iter().for_each(|input| self.st.input(input));
+        entries.into_iter().for_each(|entry| self.st.change(entry));
+        self.refuse_compactions(&refused.why());
+        self.m.turn.turned |= chat::has_work(&self.stored);
+        self.stored.clear();
     }
 
     async fn lost(&mut self) {
@@ -566,6 +562,36 @@ impl Fx<'_> {
     }
 
     async fn pump(&mut self, ctx: &CancelCtx) -> Result<(), Error> {
+        if !self.m.turn.open
+            && !self.st.switching()
+            && self.s.steering.is_empty()
+            && let Some(input) = chat::next_input(&self.stored)
+        {
+            let attnx = &self.m.attnx;
+            let voice = if input.from.is_some() {
+                Voice::Attn
+            } else {
+                Voice::User
+            };
+            let reason = match attnx
+                .connections
+                .snapshot(attnx.offered_models(ctx, false))
+                .await
+            {
+                Err(why) => Some(why.to_string()),
+                Ok(snapshot) => snapshot.refusal(
+                    &self.st.desired.model,
+                    chat::millis_of(attnx.host.clock().wall()) / 1000,
+                    self.m.chat.sends_anyway(&input.id),
+                    voice,
+                ),
+            };
+            if let Some(why) = reason {
+                let end = not_started(attnx.def.id(), &why);
+                self.give_back(&end);
+                return Ok(());
+            }
+        }
         let opts = PumpOptions {
             ready: true,
             active_turn: self.m.turn.open,

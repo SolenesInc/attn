@@ -6,6 +6,7 @@ mod calls;
 mod catchup;
 mod compaction;
 mod conn;
+mod connections;
 mod goback;
 mod harness;
 mod idle;
@@ -34,6 +35,8 @@ pub use calls::*;
 pub use catchup::*;
 pub use compaction::*;
 pub use conn::*;
+pub use connections::{CHOOSE_MODEL, NOT_SENT};
+pub(crate) use connections::{Connections, Snapshot};
 pub use harness::*;
 pub use journal::*;
 pub use pictures::*;
@@ -422,6 +425,7 @@ impl Chat {
             desired_gen: head.desired_gen,
             applied: head.applied,
         };
+        let credentials = self.h.connections().map(Connections::credentials);
         let spawn = self.mapper().spawn(ctx, spawning).await?;
         let program = spawn.argv.first().cloned().unwrap_or_default();
         let started = harnesshost::Agent {
@@ -434,7 +438,11 @@ impl Chat {
             .start(ctx, &started)
             .await
             .map_err(|err| doing(format!("start {program}"), err))?;
-        let agent = Agent { host, id };
+        let agent = Agent {
+            host,
+            id,
+            credentials,
+        };
         let batch = Batch {
             journal: Some(Mark {
                 host: agent.journal(),
@@ -622,7 +630,11 @@ impl Chat {
         let id = id.to_string();
         let mut state = self.state.lock().await;
         if state.agent.is_none() {
-            let agent = Agent { host, id };
+            let agent = Agent {
+                host,
+                id,
+                credentials: None,
+            };
             state.agent = Some(agent.clone());
             self.host().life().go("chat", self.clone().run(agent));
         }
@@ -678,6 +690,7 @@ impl Chat {
     async fn remove(self: &Arc<Self>, _ctx: &CancelCtx) {
         self.disarm_compact_timer().await;
         self.settle_rings_on_remove().await;
+        self.forget_all_allowed();
         if let Ok(head) = self.log.head().await {
             self.remove_journal(&head.journal.host).await;
         }
@@ -855,14 +868,13 @@ impl Chat {
     }
 
     /// When the person stopped the chat, while that still holds back what is not theirs.
-    async fn holding(&self, the_persons: bool) -> Result<Option<SystemTime>, Error> {
-        let head = self.log.head().await?;
+    fn holding(&self, head: &Head, the_persons: bool) -> Option<SystemTime> {
         if head.stopped_at == 0 || the_persons {
-            return Ok(None);
+            return None;
         }
         let at = at_millis(head.stopped_at);
         let since = self.host().clock().now().duration_since(at);
-        Ok(since.map_or(true, |since| since < STOP_HOLD).then_some(at))
+        since.map_or(true, |since| since < STOP_HOLD).then_some(at)
     }
 
     fn start_refusal(&self) -> Option<String> {
@@ -1063,7 +1075,7 @@ impl Chat {
                 running: target.map(|target| target.entry),
                 ..Batch::default()
             };
-            match self.log.commit(batch).await {
+            match self.commit(self.host().life().ctx(), batch).await {
                 Err(err) if cause::<NotRunning>(&*err).is_some() => {
                     return Err(StopTargetOver.into());
                 }
@@ -1176,10 +1188,22 @@ impl Chat {
     /// Commits the batch unless who asked for it has stopped waiting, or the daemon stops. What the batch says can come
     /// from work that was given up with it.
     async fn commit(&self, ctx: &CancelCtx, batch: Batch) -> Result<Head, Error> {
-        match ctx.err() {
-            Some(ended) => Err(ended.into()),
-            None => self.log.commit(batch).await,
+        if let Some(ended) = ctx.err() {
+            return Err(ended.into());
         }
+        let mut done = Vec::new();
+        for change in &batch.inputs {
+            if let InputChange::Move(moved) = change
+                && self.sends_anyway(&moved.id)
+            {
+                done.push(moved.id.clone());
+            }
+        }
+        let head = self.log.commit(batch).await?;
+        if !done.is_empty() {
+            self.forget_allowed(&done);
+        }
+        Ok(head)
     }
 
     /// Starts an agent for what the chat holds, or shows in the chat why none could start. What the chat holds waits for
@@ -1239,7 +1263,7 @@ impl Chat {
             entries,
             ..Batch::default()
         };
-        let head = self.log.commit(batch).await?;
+        let head = self.commit(self.host().life().ctx(), batch).await?;
         if stored.iter().any(|input| input.ring.is_some()) {
             self.set_start_refusal(message.clone());
             self.drain_rings().await;
@@ -1329,6 +1353,10 @@ impl Chat {
         else {
             return Err("the chat's last run did not end short of an answer".into());
         };
+        let head = self.log.head().await?;
+        self.h
+            .check_model(ctx, &head.desired, false, api::Voice::User)
+            .await?;
         let speech = self.log.speech_before(ended.seq).await?;
         let id = format!("continue/{}", ended.id);
         let notice = Notice {

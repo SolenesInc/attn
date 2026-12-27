@@ -485,7 +485,11 @@ impl Daemon {
             host: m.host.clone(),
             ..AgentCatalogResultMessage::new()
         };
-        match self.call(&CancelCtx::background(), m).await {
+        let renew = m.renew_models.take() == Some(true) && m.models_for.is_some();
+        if renew {
+            m.refresh_models = None;
+        }
+        match self.call(&CancelCtx::background(), m.clone()).await {
             Ok(catalog) => {
                 result.catalog = Some(catalog);
                 result.success = true;
@@ -493,6 +497,22 @@ impl Daemon {
             Err(err) => result.error = Some(err.to_string()),
         }
         self.send_to_client(&from.client, &result);
+        if renew {
+            let d = self.clone();
+            self.life.go("renew machine models", async move {
+                let harness = m.models_for.clone().unwrap_or_default();
+                let kind = m
+                    .models_kind
+                    .clone()
+                    .unwrap_or_else(|| Kind::Terminal.as_str().into());
+                m.refresh_models = Some(true);
+                let renewed: Result<AgentCatalogResult, _> = d.call(d.life.ctx(), m).await;
+                match renewed {
+                    Ok(_) => d.tell_models_changed(&harness, &kind).await,
+                    Err(why) => d.logf(&format!("renew {harness} models: {why}")),
+                }
+            });
+        }
     }
 
     /// Asks the session's machine whether it can start the agent. One that it does not list may still go on with a

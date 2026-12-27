@@ -10,6 +10,8 @@ Runs `attnx serve --stdio --session <file>`, one JSON object on each line of
 stdin and stdout, protocol 1. Live turn measured: no.
 The claims below were checked with the release build of the named commit
 against scripted services of OpenAI and Anthropic on 2026-12-22 and 23.
+For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
+`refresh` describe what changed.
 
 - **The program:** `attnx_chat_executable` or `ATTN_ATTNX_CHAT_EXECUTABLE`, else
   `attnx` on the `PATH`, else the one that attn downloaded. attn downloads the
@@ -46,27 +48,30 @@ against scripted services of OpenAI and Anthropic on 2026-12-22 and 23.
   own. While someone is signed in, OpenAI's models run on the ChatGPT plan alone.
   `attnx.openai_key` stays unused, also once OpenAI has ended the sign-in or the
   plan has reached its limit `[dbaeb7b]`.
-- **A run that ends as `signedOut`:** the provider does not know who asks,
-  because the sign-in ended, or the key was refused or is missing `[dbaeb7b]`.
-  The chat offers the sign-in only while no key is set and nobody is signed in,
-  because attn does not remember that a key was refused.
-- **The keys:** `OPENAI_API_KEY` from `attnx.openai_key` and
-  `ANTHROPIC_API_KEY` from `attnx.anthropic_key`. A sign-in or one key is
-  enough `[dbaeb7b]`, and
-  attn never passes on one that only the person's shell has, nor the shell's
-  `OPENAI_BASE_URL` and `ANTHROPIC_BASE_URL`, which would send the key to
-  another host. attnx removes the keys and `ATTNX_MCP_SERVERS` from the
-  environment of its commands and of the MCP servers that it starts
-  `[5c1a765]`. A command can still read a key from attnx's own process, as any
-  program of the same user can. An outpost reads the keys from the home each
-  time it starts attnx, and stores them nowhere.
-  attn stops attnx after a run that ended as `signedOut` or because the model
-  failed, so the next run starts with the keys that are set then. When a chat
-  moves to a model whose provider could not answer when its attnx started, attn
-  starts attnx again with the next message.
-  It does neither while a command runs in the background. Then a model without a
-  key fails with what is missing, and a key that was refused stays in use, also
-  after the command has ended, until attn stops that attnx for another reason.
+- **The keys:** `attnx.openai_key`, `attnx.anthropic_key` and
+  `attnx.opencode_key` live at the home. Even without Attnx installed, the
+  home checks a new key with the provider's list of models before saving it.
+  A 401 refuses the key, unless OpenAI says `Missing scopes`: attn saves
+  that key and says it may not list models. OpenCode lists models without a
+  key, so attn also asks for Go usage. A 403 with `EntitlementError` there
+  means the key works without Go. Only a model call can say whether the
+  balance covers an answer. Removing a key needs no check.
+- **What runs with a key:** attn passes `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`
+  and `OPENCODE_API_KEY` from its settings, never from the shell. It also
+  strips the shell's provider addresses. An outpost asks the home for the
+  keys at each start and never stores them. Attnx strips the keys and
+  `ATTNX_MCP_SERVERS` from the environment of commands and MCP servers it
+  starts `[c7e4c39]`. Another process of the same user can still read them
+  from Attnx itself.
+- **Connections:** `attn connections` lists the payer and state on each
+  machine, without the account name. An open chat takes changed credentials
+  on a new process after the run and its background commands end. A
+  `signedOut` end distinguishes a refused key (`failure.kind: keyRefused`)
+  from an ended ChatGPT sign-in `[c7e4c39]`. attn remembers a refusal in
+  memory until the key changes or a refresh succeeds for that provider.
+  For OpenCode the usage answer decides, not the list. A refusal from an
+  older process cannot block a new key. attn never falls back from the
+  plan to a key.
 - **Tools:** `read`, `write`, `edit` and `bash`, `stop`, which ends a command
   in the background `[73f237f]`, `codemode`, which runs a program that calls the
   others `[283cc66]`, and those of the MCP servers in
@@ -100,21 +105,27 @@ against scripted services of OpenAI and Anthropic on 2026-12-22 and 23.
   withdraws them `[4009147]`. attn sends each again, unless the person's Stop
   took it back. Each time it goes under a new `request`, because attnx never
   takes one `request` twice `[4009147]`.
-- **Models and efforts:** `attnx models` prints both without a key, from the
-  documentation of OpenAI and Anthropic, because OpenAI's API lists only ids
-  `[5c1a765]`. While someone is signed in with ChatGPT, OpenAI's are those that
-  the account may use, as OpenAI listed them at the last renewal `[dbaeb7b]`. A
-  chat that names no model runs the first one of a provider that has a key or a
-  sign-in, also one that has ended, OpenAI before Anthropic `[dbaeb7b]`. A refusal by one of Anthropic's
-  safety classifiers fails the run, and attnx asks no other model instead
-  `[5c1a765]`.
-- **Compaction:** before a request of more than `compactAt` tokens, which
-  `attnx models` gives for each model (272,000 for GPT on a key, nine tenths of
-  the window for a model of a ChatGPT account, 100,000 for Claude Haiku and
-  872,000 for the other Claude models `[dbaeb7b]`), or when the provider
-  says that a request is too long, a summary takes the place of the older part
-  of the chat and about 20,000 tokens stay. `chatdef` repeats these
-  numbers for the chat's context meter. The `compact` command does this in a run of its
+- **Models and efforts:** `attnx models --all` reads the local catalog
+  without a key or network request. Plain `models` omits OpenCode. Attnx
+  lists the ChatGPT account's models while signed in. OpenCode uses one key:
+  `opencode-go/` names the Go plan and `opencode/` the balance `[c7e4c39]`.
+  attn marks models without a connection as unsupported. It never fills in a
+  missing model or sends the words to a different one. A known Go limit
+  blocks only Go, until reset or a choice to send that message anyway.
+  Only a limit in force reads as 100%: if OpenCode rounds usage up to 100%
+  but still says `ok`, attn shows 99%.
+- **Refresh:** `attnx refresh` replaces each provider's list independently.
+  A failure keeps that provider's last list. Another version of Attnx ignores
+  the old catalog `[c7e4c39]`, so attn refreshes with the keys after an
+  update. It also refreshes at daemon startup, after a connection changes
+  and every twelve hours. These run in the background. A change during a
+  refresh brings another refresh when the first ends.
+  `renew` on `harness_models` and `renew_models` on `agent_catalog` answer
+  first and then refresh. `harness_models_changed` tells the app to read again.
+- **Compaction:** `compactAt` in the same list gives the threshold for
+  the context meter. Attnx replaces the older part of the chat with a
+  summary before a request above that threshold or when the provider says
+  a request is too long `[c7e4c39]`. The `compact` command does this in a run of its
   own, which ends as `compacted`, as `nothingToCompact`, or as any run that fails
   or is stopped `[e72328c]`. A steer that comes while a run compacts joins it
   after the next round of tools, or else gets a run of its own. attn holds one

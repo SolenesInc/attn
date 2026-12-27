@@ -10,9 +10,7 @@ use attn_protocol::{
     SettingsListResult, SettingsReadResultMessage, SettingsUpdatedMessage,
 };
 use attn_rt::bus::Event;
-use attn_rt::receive::{
-    Denied, From, Holds, PartError, Recovery, Refusal, Rules, Way, within_profile,
-};
+use attn_rt::receive::{Denied, From, PartError, Recovery, Refusal, Rules, Way, within_profile};
 use attn_rt::{CancelCtx, golang, pausepoint};
 
 use super::facts::{BACKUP_WRITTEN, OUTPOST_CHANGED, SETTING_CHANGED};
@@ -55,7 +53,13 @@ pub fn register(f: &mut Features) {
     );
     f.commands.app(
         Daemon::set_setting_from_app,
-        Holds,
+        |_: &Daemon, asked: &SetSettingMessage| {
+            if lookup_setting(&asked.key).is_some_and(|spec| spec.kind == Kind::Secret) {
+                Way::InOrderBeside(asked.key.clone())
+            } else {
+                Way::Holds
+            }
+        },
         within_profile(|d: &Daemon, selected, asked: &SetSettingMessage| {
             let (profile, session) = (&asked.profile_id, &asked.source_session_id);
             Box::pin(d.require_settings_caller(selected, profile, session))
@@ -262,7 +266,7 @@ impl Daemon {
 
     async fn apply_setting(
         self: Arc<Self>,
-        _: CancelCtx,
+        ctx: CancelCtx,
         mut asked: SetSettingMessage,
     ) -> Result<SettingEntry, PartError> {
         let spec = writable_setting(&asked.key)?;
@@ -285,7 +289,20 @@ impl Daemon {
             self.start_analytics().await?;
         }
         if spec.kind == Kind::Secret {
-            return self.apply_secret(spec, &asked.value).await;
+            if !asked.value.is_empty() {
+                let machine = self.name_of_this_machine().await;
+                for (_, _, adapter) in self.harnesses().adapters() {
+                    if let Some(accounts) = adapter.accounts()
+                        && let Some(check) =
+                            accounts.check_key(&ctx, &asked.key, &asked.value, &machine)
+                    {
+                        notice = check.await?;
+                        break;
+                    }
+                }
+            }
+            let entry = self.apply_secret(spec, &asked.value).await?;
+            return Ok(SettingEntry { notice, ..entry });
         }
         let fact = vec![Event::new(SETTING_CHANGED, &asked.key)];
         let stored = self.stored_setting_key(&asked.key);
@@ -400,6 +417,10 @@ impl Daemon {
         for (key, value) in &after {
             if before.get(key).map_or("", String::as_str) != value {
                 self.apply_setting_change(key, value, false).await;
+            } else if restated.contains(&key.as_str())
+                && setting::lookup(key).is_some_and(|s| s.kind == Kind::Secret)
+            {
+                self.tell_adapters_setting_changed(key).await;
             }
         }
     }
