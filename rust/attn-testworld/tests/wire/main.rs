@@ -23,6 +23,7 @@ mod plugin_modules;
 mod removed_worktrees;
 mod seed_document;
 mod setting_values;
+mod settings;
 mod snooze;
 mod stopped_documents;
 mod uninstalled_plugins;

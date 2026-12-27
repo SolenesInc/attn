@@ -1,5 +1,8 @@
 package setting
 
+// Decided by the user on 2026-12-27; it was 14.
+const worktreeCleanupIdleDaysDefault = "7"
+
 var (
 	AsksEnabled = feature("asks_enabled", "Enable agent asks: true or false. On by default; applies to new agents.", Info{
 		Name:    "Asks",
@@ -100,15 +103,6 @@ var (
 		Stage:   Experimental,
 		Since:   "2026-12-06",
 		Search:  "delegation routing machines outposts groups auto balance pool here",
-	})
-	IdleWorktreeCleanupEnabled = feature("idle_worktree_cleanup_enabled", "Let the hourly worktree sweep on every machine remove any tracked worktree idle for worktree_cleanup_idle_days, or idle at least 3 days while free disk space is low: true or false. attn saves each worktree to local Git first so resuming a session puts the worktree back, and notifies you 3 days before a machine first removes a worktree whose branch is not merged. When off, the sweep removes only merged, pushed and clean worktrees. Experimental; off by default.", Info{
-		Name:    "Idle worktree cleanup",
-		Summary: "Let the hourly sweep remove idle worktrees whether or not their branch is merged, after saving each one to local Git. Resuming a session or seed puts the worktree back. attn worktree preview shows what the sweep would do.",
-		Group:   Data,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-12-16",
-		Search:  "worktree sweep cleanup idle disk space remove restore saved checkout",
 	})
 	AttnDocsEnabled = feature("attn_docs_enabled", "Enable attn docs, the structured block-tree document format (.attndoc) and editor for Seeds, Launcher notes, and converted Notebook docs: true or false. Experimental; off by default.", Info{
 		Name:    "attn docs",
@@ -256,7 +250,7 @@ var (
 	OpenSentFilesEnabled         = add(&Setting{Key: "open_sent_files_enabled", Class: Home, Kind: Bool, Default: On, Description: "Open files sent by agents: true or false."})
 	HeadlessTasksEnabled         = add(&Setting{Key: "headless_tasks.enabled", Class: Home, Kind: Bool, Default: On, Description: "Run background tasks on your harness's models: true or false. An environment override takes precedence."})
 	WorktreeSweepEnabled         = add(&Setting{Key: "worktree_sweep_enabled", Class: Machine, Kind: Bool, Default: On, Description: "Remove unused worktrees automatically: true or false."})
-	WorktreeCleanupIdleDays      = add(&Setting{Key: "worktree_cleanup_idle_days", Class: Home, Kind: Checked, Default: "14", Description: "Days a worktree stays idle before the hourly sweep may remove it, from 1 to 365. 14 by default."})
+	WorktreeCleanupIdleDays      = add(&Setting{Key: "worktree_cleanup_idle_days", Class: Home, Kind: Checked, Default: worktreeCleanupIdleDaysDefault, Description: "Days a worktree stays idle before the hourly sweep may remove it, from 1 to 365. " + worktreeCleanupIdleDaysDefault + " by default."})
 	WorktreeSweepDirtyEnabled    = add(&Setting{Key: "worktree_sweep_dirty_enabled", Class: Machine, Kind: Bool, Description: "Let the sweep save a worktree's unfinished changes to local Git before it removes the worktree: true or false."})
 	AutoSettleArmSeconds         = add(&Setting{Key: "auto_settle_arm_seconds", Class: Home, Kind: Checked, Description: "Delay before arming automatic settlement, in seconds. Empty uses the default delay."})
 	AutoSettleCountdownSeconds   = add(&Setting{Key: "auto_settle_countdown_seconds", Class: Home, Kind: Checked, Description: "Automatic settlement countdown, in seconds. Empty uses the default countdown."})

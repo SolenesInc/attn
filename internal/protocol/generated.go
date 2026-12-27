@@ -23552,14 +23552,6 @@ type Worktree struct {
 	Unpushed *int `json:"unpushed,omitempty,omitzero"`
 }
 
-type WorktreeCheckout struct {
-	// Branch corresponds to the JSON schema field "branch".
-	Branch string `json:"branch"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path string `json:"path"`
-}
-
 type WorktreeCreation struct {
 	// Branch corresponds to the JSON schema field "branch".
 	Branch string `json:"branch"`
@@ -23997,22 +23989,6 @@ type WorktreeSeedExecution struct {
 
 	// RepositoryRoot corresponds to the JSON schema field "repository_root".
 	RepositoryRoot string `json:"repository_root"`
-}
-
-type WorktreeSeedOwners struct {
-	// OwnedPaths corresponds to the JSON schema field "owned_paths".
-	OwnedPaths []string `json:"owned_paths"`
-}
-
-type WorktreeSeedOwnersMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// MainRepo corresponds to the JSON schema field "main_repo".
-	MainRepo string `json:"main_repo"`
-
-	// Worktrees corresponds to the JSON schema field "worktrees".
-	Worktrees []WorktreeCheckout `json:"worktrees"`
 }
 
 type WorktreeSessionUse struct {

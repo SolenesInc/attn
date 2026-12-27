@@ -23,11 +23,10 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestWithIdleCleanupTheSweepSavesIdleWorkWhateverItsBranchAndKeepsWhatHoldsIt(t *testing.T) {
+func TestTheSweepSavesIdleWorkWhateverItsBranchAndKeepsWhatHoldsIt(t *testing.T) {
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "idle_worktree_cleanup_enabled", "true")
 	repo := reopenRepoWithOrigin(t)
 	idle := closedNestedSession(t, w.World, app, cli, repo, "feat/unmerged")
 	caller := w.Spawn(app, fakeagent.Codex, repo)
@@ -103,7 +102,7 @@ func TestWithIdleCleanupTheSweepSavesIdleWorkWhateverItsBranchAndKeepsWhatHoldsI
 	}
 }
 
-func TestTurningIdleCleanupOffKeepsUnmergedWorkAndAWorktreeItSavedStillComesBack(t *testing.T) {
+func TestTurningTheSweepOffKeepsIdleWorkAndAWorktreeItSavedStillComesBack(t *testing.T) {
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
@@ -111,13 +110,6 @@ func TestTurningIdleCleanupOffKeepsUnmergedWorkAndAWorktreeItSavedStillComesBack
 	idle := closedNestedSession(t, w.World, app, cli, repo, "feat/unmerged")
 	sweepTracks(t, app, cli, repo)
 
-	refreshWorktrees(t, cli)
-	w.awaitJobsSettled()
-	if got := sweepListed(t, cli, repo, idle.worktree); protocol.Deref(got.SweepStatus) != "kept_unmerged" {
-		t.Errorf("with idle cleanup off the unmerged worktree reads %s (%s); want kept_unmerged", protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepReason))
-	}
-
-	setSetting(t, app, "idle_worktree_cleanup_enabled", "true")
 	setSetting(t, app, "worktree_sweep_enabled", "false")
 	refreshWorktrees(t, cli)
 	w.awaitJobsSettled()
@@ -131,13 +123,12 @@ func TestTurningIdleCleanupOffKeepsUnmergedWorkAndAWorktreeItSavedStillComesBack
 		t.Fatalf("the sweep recorded %s; want the idle worktree removed", swept.Action)
 	}
 
-	setSetting(t, app, "idle_worktree_cleanup_enabled", "false")
 	setSetting(t, app, "worktree_sweep_enabled", "false")
 	if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(idle.session)}); err != nil {
-		t.Fatalf("reopen with cleanup off: %v", err)
+		t.Fatalf("reopen with the sweep off: %v", err)
 	}
 	if body, err := os.ReadFile(filepath.Join(idle.cwd, "app.txt")); err != nil || string(body) != "first\n" {
-		t.Errorf("with cleanup off web/app.txt came back as %q, %v", body, err)
+		t.Errorf("with the sweep off web/app.txt came back as %q, %v", body, err)
 	}
 	if refs := savedCheckoutRefs(t, repo); len(refs) != 0 {
 		t.Errorf("saved checkout refs after the return = %v, want none", refs)
@@ -150,7 +141,6 @@ func TestTheFirstCleanupOnAMachineTellsTheUserOnceAndLeavesTimeToKeepAWorktree(t
 	t.Setenv("ATTN_WORKTREE_SWEEP_NOTICE_DAYS", "3")
 	w.start()
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "idle_worktree_cleanup_enabled", "true")
 	repo := reopenRepoWithOrigin(t)
 	refreshWorktrees(t, cli)
 	w.awaitJobsSettled()
@@ -176,6 +166,9 @@ func TestTheFirstCleanupOnAMachineTellsTheUserOnceAndLeavesTimeToKeepAWorktree(t
 			got := sweepListed(t, cli, repo, idle.worktree)
 			if protocol.Deref(got.SweepStatus) != "scheduled" || !cleanupStarts.MatchString(protocol.Deref(got.SweepReason)) {
 				t.Errorf("%s reads %s (%s); want it scheduled for when cleanup starts", idle.branch, protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepReason))
+			}
+			if at, err := time.Parse(time.RFC3339, protocol.Deref(got.NextCheckAt)); err != nil || at.After(w.clock.Now().Add(time.Hour)) {
+				t.Errorf("%s says the next check is at %s; want the next hourly pass, which may be the one that removes it", idle.branch, protocol.Deref(got.NextCheckAt))
 			}
 			if _, err := os.Stat(idle.worktree); err != nil {
 				t.Errorf("%s went before the time the user was given: %v", idle.branch, err)
@@ -203,7 +196,6 @@ func TestAMachineThatAlreadyRemovedIdleUnmergedWorkDoesNotWaitAgain(t *testing.T
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w.start()
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "idle_worktree_cleanup_enabled", "true")
 	repo := reopenRepoWithOrigin(t)
 	before := closedNestedSession(t, w.World, app, cli, repo, "feat/before")
 	sweepTracks(t, app, cli, repo)
@@ -238,7 +230,6 @@ func TestTheSweepSavesUnfinishedChangesOnlyWhenTheMachineLetsIt(t *testing.T) {
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := worldOnVolumes(t, machinevitals.Disk{Path: "/", Free: 500_000_000_000})
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "idle_worktree_cleanup_enabled", "true")
 	repo := reopenRepoWithOrigin(t)
 	idle := closedNestedSession(t, w.World, app, cli, repo, "feat/draft")
 	sweepTracks(t, app, cli, repo)
@@ -277,7 +268,6 @@ func TestOnALowVolumeTheSweepRemovesOlderIdleWorkAndKeepsRecentWork(t *testing.T
 	starved := previewVolume(t)
 	w := worldOnVolumes(t, machinevitals.Disk{Path: starved, Free: 5_000_000_000})
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "idle_worktree_cleanup_enabled", "true")
 	repo := previewRepo(t, starved, "deep")
 	aged := func(branch string, age time.Duration) string {
 		path := createWorktree(t, app, repo, branch)
@@ -305,7 +295,6 @@ func TestAReturnWhoseStartIsDelayedIsNotRemovedAgainBeforeItStarts(t *testing.T)
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "idle_worktree_cleanup_enabled", "true")
 	repo := reopenRepoWithOrigin(t)
 	idle := closedNestedSession(t, w.World, app, cli, repo, "feat/returning")
 	sweepTracks(t, app, cli, repo)
@@ -349,14 +338,13 @@ func TestAReturnWhoseStartIsDelayedIsNotRemovedAgainBeforeItStarts(t *testing.T)
 
 // worldOnVolumes starts a world whose machine reports the given volumes, with the calm load the
 // default world reports.
-func TestWithIdleCleanupAProcessWorkingInsideKeepsAWorktreeButOneWhosePathsCannotBeReadDoesNot(t *testing.T) {
+func TestAProcessWorkingInsideKeepsAWorktreeButOneWhosePathsCannotBeReadDoesNot(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("a process of the same user hides its working directory only on Linux, as sshd and systemd --user do")
 	}
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "idle_worktree_cleanup_enabled", "true")
 	repo := reopenRepoWithOrigin(t)
 	seen := closedNestedSession(t, w.World, app, cli, repo, "feat/seen")
 	hidden := closedNestedSession(t, w.World, app, cli, repo, "feat/hidden")
@@ -390,7 +378,6 @@ func TestASweepCutOffWhileReadingContentsKeepsWhatItReadAndTheNextPassReadsOnlyT
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "idle_worktree_cleanup_enabled", "true")
 	repo := newRepo(t, "shop")
 	dirty := []string{createWorktree(t, app, repo, "feat-one"), createWorktree(t, app, repo, "feat-two")}
 	for _, path := range dirty {

@@ -6,6 +6,19 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-29]
+
+### Changed
+- **Automatic worktree cleanup now removes idle worktrees on every machine,
+  merged or not.** Attn removes a worktree after 7 idle days by default (change
+  the days in Settings → Files and locations), or after 3 idle days when free
+  disk space is under 12 GB. Before removing a worktree, Attn records its path,
+  branch, and commit in the repository's local Git. The branch stays, and
+  resuming a session recreates the worktree at the same path. Worktrees with
+  unfinished changes stay by default. On each machine, Attn sends a one-time
+  3-day warning before removing worktrees whose branch is not merged, so you can
+  keep them or turn cleanup off on that machine.
+
 ## [2026-12-28]
 
 ### Added
@@ -99,8 +112,6 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   repository's places footer no longer shows **pin machine**. Searching with
   `<machine>:<name>` no longer probes folders on that machine. Repository folders
   now show the same icon in every launcher list.
-
-### Fixed
 - **A document stays where you left it.** Notes, plans, seeds and asks open
   again at the paragraph you were reading after you change desktops or profiles,
   go Home, show another tile alone, pop a tile out, or restart attn. When

@@ -21,48 +21,63 @@ import (
 
 func TestAMergedPullRequestKeepsItsWorktreeMergedAfterGitHubStopsListingIt(t *testing.T) {
 	pulls := newMergedPullRequests(t)
+	pulls.answerEveryAsk(t)
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
+	setSetting(t, app, "worktree_sweep_enabled", "false")
 	shop := newRepo(t, "shop")
 	runGit(t, shop, "remote", "add", "origin", "https://github.test/acme/shop.git")
 	runGit(t, shop, "update-ref", "refs/remotes/origin/main", "HEAD")
 	path := createWorktree(t, app, shop, "feat-login")
 	head := commitFile(t, path, "login.go", "package login\n")
-	scratch := filepath.Join(path, "scratch.txt")
-	if err := os.WriteFile(scratch, []byte("wip\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	pulls.list(mergedPullRequest{Number: 7, MergedAt: "2026-08-06T10:00:00Z", Head: ref{Ref: "feat-login", SHA: head}, Base: ref{Ref: "main"}})
 
-	refreshWorktrees(t, cli)
-	firstPass := pulls.awaitSweepAsking(t)
-	refreshWorktrees(t, cli)
-	close(firstPass)
-	testworld.Await(app, protocol.EventWorktreeStateChanged, func(e protocol.WebSocketEvent) bool {
-		return len(e.Worktrees) == 1 && e.Worktrees[0].Path == path && protocol.Deref(e.Worktrees[0].MergedSignal) == "pull_request"
-	})
-
-	secondPass := pulls.awaitSweepAsking(t)
-	pulls.list()
-	if err := os.Remove(scratch); err != nil {
-		t.Fatal(err)
+	if seen := lookedAt(t, w, cli, shop, path); protocol.Deref(seen.MergedSignal) != "pull_request" {
+		t.Fatalf("the worktree whose pull request merged reads %+v; want it merged by its pull request", seen)
 	}
-	close(secondPass)
-	swept := testworld.Await(app, protocol.EventWorktreeSwept, func(e protocol.WebSocketEvent) bool {
-		return e.SweepEntry != nil && e.SweepEntry.Path == path
-	}).SweepEntry
-	if swept.Action != "removed" || !strings.Contains(protocol.Deref(swept.Reason), "pull_request") {
-		t.Errorf("the sweep recorded %s (%s), want it removed as merged by its pull request", swept.Action, protocol.Deref(swept.Reason))
+	pulls.list()
+	if seen := lookedAt(t, w, cli, shop, path); protocol.Deref(seen.MergedSignal) != "pull_request" {
+		t.Errorf("once GitHub stopped listing the pull request the worktree reads %+v; want it still merged", seen)
 	}
 }
 
-func TestAPullRequestMergedInAnotherOriginURLDoesNotSweepTheWorktree(t *testing.T) {
+func TestTheListLearnsWhatChangedInAWorktreeThatIsUsedAgain(t *testing.T) {
+	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "14")
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "worktree_sweep_enabled", "false")
+	shop := newRepo(t, "shop")
+	path := createWorktree(t, app, shop, "feat-again")
+	w.advance(15 * 24 * time.Hour)
+	if seen := lookedAt(t, w, cli, shop, path); protocol.Deref(seen.MergedSignal) != "ancestor" {
+		t.Fatalf("the idle worktree reads %+v; want it merged", seen)
+	}
+
+	t.Setenv("GIT_COMMITTER_DATE", w.clock.Now().Format(time.RFC3339))
+	commitFile(t, path, "more.go", "package more\n")
+	seen := lookedAt(t, w, cli, shop, path)
+	if seen.MergedSignal != nil || protocol.Deref(seen.Unpushed) != 1 || !strings.Contains(protocol.Deref(seen.SweepReason), "the idle window is 14 days") {
+		t.Errorf("used again, with one new commit, the worktree reads %+v; want one unmerged commit and a new idle window", seen)
+	}
+}
+
+// lookedAt gives what the worktree list shows once the sweep looks at the worktree again, which it does once a day.
+func lookedAt(t *testing.T, w *world, cli *client.Client, repo, path string) protocol.Worktree {
+	t.Helper()
+	w.advance(24 * time.Hour)
+	refreshWorktrees(t, cli)
+	w.awaitJobsSettled()
+	return sweepListed(t, cli, repo, path)
+}
+
+func TestAPullRequestMergedInAnotherOriginURLDoesNotMarkTheWorktreeMerged(t *testing.T) {
 	pulls := newMergedPullRequests(t)
 	pulls.answerEveryAsk(t)
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
+	setSetting(t, app, "worktree_sweep_enabled", "false")
 	repo := newRepo(t, "ledger")
 	runGit(t, repo, "remote", "add", "origin", "https://github.test/acme/ledger.git")
 	runGit(t, repo, "config", "--add", "remote.origin.url", "https://github.test/acme/shop.git")
@@ -71,13 +86,8 @@ func TestAPullRequestMergedInAnotherOriginURLDoesNotSweepTheWorktree(t *testing.
 	head := commitFile(t, path, "login.go", "package login\n")
 	pulls.list(mergedPullRequest{Number: 7, MergedAt: "2026-08-06T10:00:00Z", Head: ref{Ref: "feat-login", SHA: head}, Base: ref{Ref: "main"}})
 
-	refreshWorktrees(t, cli)
-	testworld.Await(app, protocol.EventWorktreeStateChanged, func(e protocol.WebSocketEvent) bool {
-		return len(e.Worktrees) == 1 && e.Worktrees[0].Path == path &&
-			protocol.Deref(e.Worktrees[0].HeadSHA) == head && protocol.Deref(e.Worktrees[0].SweepStatus) == "kept_unmerged"
-	})
-	if !worktreeDeleteBranchExists(repo, "feat-login") {
-		t.Error("the sweep deleted feat-login, which only the second origin URL's repository reports as merged")
+	if seen := lookedAt(t, w, cli, repo, path); protocol.Deref(seen.HeadSHA) != head || seen.MergedSignal != nil || protocol.Deref(seen.Unpushed) != 1 {
+		t.Errorf("the worktree reads %+v; want its one commit unmerged, because only the second origin URL's repository reports feat-login as merged", seen)
 	}
 }
 
@@ -98,32 +108,20 @@ func TestAWorktreeOnlyOriginHEADHoldsWaitsForGitHubToLearnTheIntegrationBranch(t
 	runGit(t, shop, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 
 	setSetting(t, app, "worktree_sweep_enabled", "false")
-	refreshWorktrees(t, cli)
-	offline := sweepAwaitState(app, path, func(wt protocol.Worktree) bool {
-		return protocol.Deref(wt.HeadSHA) == head && protocol.Deref(wt.SweepReason) != ""
-	})
-	if reason := protocol.Deref(offline.SweepReason); !strings.Contains(reason, "merged pull requests unavailable") {
-		t.Fatalf("while GitHub was down the sweep decided %q, want it undecided until GitHub says where pull requests merge", reason)
+	if offline := lookedAt(t, w, cli, shop, path); offline.MergedSignal != nil || !strings.Contains(protocol.Deref(offline.RefreshError), "merged pull requests unavailable") {
+		t.Fatalf("while GitHub was down the worktree read %+v, want it undecided until GitHub says where pull requests merge", offline)
 	}
 
-	pulls.list(mergedPullRequest{Number: 3, MergedAt: "2026-08-06T10:00:00Z", Head: ref{Ref: "feat-billing", SHA: develop}, Base: ref{Ref: "develop"}})
+	billing := mergedPullRequest{Number: 3, MergedAt: "2026-08-06T10:00:00Z", Head: ref{Ref: "feat-billing", SHA: develop}, Base: ref{Ref: "develop"}}
+	pulls.list(billing)
 	pulls.down.Store(false)
-	setSetting(t, app, "worktree_sweep_enabled", "true")
-	refreshWorktrees(t, cli)
-	kept := sweepAwaitState(app, path, func(wt protocol.Worktree) bool {
-		return protocol.Deref(wt.SweepStatus) == "kept_unmerged"
-	})
-	if reason := protocol.Deref(kept.SweepReason); !strings.Contains(reason, "develop") {
-		t.Errorf("kept feat-login because %q, want it judged against develop, where pull requests merge", reason)
+	if seen := lookedAt(t, w, cli, shop, path); seen.RefreshError != nil || seen.MergedSignal != nil {
+		t.Errorf("feat-login reads %+v, want it unmerged against develop, where pull requests merge", seen)
 	}
 
-	pulls.list(
-		mergedPullRequest{Number: 3, MergedAt: "2026-08-06T10:00:00Z", Head: ref{Ref: "feat-billing", SHA: develop}, Base: ref{Ref: "develop"}},
-		mergedPullRequest{Number: 4, MergedAt: "2026-08-07T10:00:00Z", Head: ref{Ref: "feat-login", SHA: head}, Base: ref{Ref: "develop"}},
-	)
-	refreshWorktrees(t, cli)
-	if swept := sweepAwaitSwept(app, path); swept.Action != "removed" {
-		t.Errorf("the sweep recorded %s (%s), want feat-login removed once its pull request merged", swept.Action, protocol.Deref(swept.Reason))
+	pulls.list(billing, mergedPullRequest{Number: 4, MergedAt: "2026-08-07T10:00:00Z", Head: ref{Ref: "feat-login", SHA: head}, Base: ref{Ref: "develop"}})
+	if seen := lookedAt(t, w, cli, shop, path); protocol.Deref(seen.MergedSignal) != "pull_request" {
+		t.Errorf("feat-login reads %+v, want it merged once its pull request merged", seen)
 	}
 }
 
@@ -142,12 +140,8 @@ func TestAGitHubWorktreeWaitsForASignedInClientToLearnWhereItsPullRequestsMerge(
 	runGit(t, shop, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 
 	setSetting(t, app, "worktree_sweep_enabled", "false")
-	refreshWorktrees(t, cli)
-	signedOut := sweepAwaitState(app, path, func(wt protocol.Worktree) bool {
-		return protocol.Deref(wt.HeadSHA) == head && protocol.Deref(wt.SweepReason) != ""
-	})
-	if reason := protocol.Deref(signedOut.SweepReason); !strings.Contains(reason, "no GitHub client for github.com") {
-		t.Fatalf("signed out of GitHub, the sweep decided %q, want feat-login undecided until GitHub says where pull requests merge", reason)
+	if signedOut := lookedAt(t, w, cli, shop, path); signedOut.MergedSignal != nil || !strings.Contains(protocol.Deref(signedOut.RefreshError), "no GitHub client for github.com") {
+		t.Fatalf("signed out of GitHub the worktree read %+v, want it undecided until GitHub says where pull requests merge", signedOut)
 	}
 
 	pulls := newMergedPullRequests(t)
@@ -155,26 +149,20 @@ func TestAGitHubWorktreeWaitsForASignedInClientToLearnWhereItsPullRequestsMerge(
 	t.Setenv("ATTN_MOCK_GH_HOST", "github.com")
 	pulls.list(mergedPullRequest{Number: 3, MergedAt: "2026-08-06T10:00:00Z", Head: ref{Ref: "feat-billing", SHA: develop}, Base: ref{Ref: "develop"}})
 	w.restart()
-	app, cli = w.App(), w.Client()
-	setSetting(t, app, "worktree_sweep_enabled", "true")
-	refreshWorktrees(t, cli)
-	signedIn := sweepAwaitState(app, path, func(wt protocol.Worktree) bool {
-		return protocol.Deref(wt.SweepStatus) == "kept_unmerged"
-	})
-	if reason := protocol.Deref(signedIn.SweepReason); !strings.Contains(reason, "develop") {
-		t.Fatalf("signed in, the sweep kept feat-login because %q, want it judged against develop, where pull requests merge", reason)
+	cli = w.Client()
+	if signedIn := lookedAt(t, w, cli, shop, path); signedIn.RefreshError != nil || signedIn.MergedSignal != nil {
+		t.Fatalf("signed in, feat-login reads %+v, want it unmerged against develop, where pull requests merge", signedIn)
 	}
 
 	signOutOfGitHub(t)
 	w.restart()
-	app, cli = w.App(), w.Client()
+	cli = w.Client()
 	base := strings.TrimSpace(runGit(t, shop, "rev-parse", "main"))
 	merge := strings.TrimSpace(runGit(t, shop, "commit-tree", head+"^{tree}", "-p", develop, "-p", head, "-m", "Merge feat-login into develop"))
 	runGit(t, shop, "update-ref", "refs/remotes/origin/develop", merge)
 	runGit(t, shop, "update-ref", "refs/remotes/origin/main", base)
-	refreshWorktrees(t, cli)
-	if swept := sweepAwaitSwept(app, path); swept.Action != "removed" {
-		t.Errorf("signed out after feat-login merged into develop, the sweep recorded %s (%s), want it removed against develop, the branch GitHub named", swept.Action, protocol.Deref(swept.Reason))
+	if seen := lookedAt(t, w, cli, shop, path); protocol.Deref(seen.MergedSignal) != "ancestor" {
+		t.Errorf("signed out after feat-login merged into develop it reads %+v, want it merged into develop, the branch GitHub named", seen)
 	}
 }
 
@@ -194,6 +182,7 @@ func TestAGitHubEnterpriseHostStaysGitHubAfterSigningOutWhileOtherHostsKeepOrigi
 	signOutOfGitHub(t)
 	w.restart()
 	app, cli := w.App(), w.Client()
+	setSetting(t, app, "worktree_sweep_enabled", "false")
 	enterprise := newRepo(t, "enterprise")
 	runGit(t, enterprise, "remote", "add", "origin", "https://ghe.test/acme/enterprise.git")
 	forge := newRepo(t, "forge")
@@ -207,18 +196,12 @@ func TestAGitHubEnterpriseHostStaysGitHubAfterSigningOutWhileOtherHostsKeepOrigi
 		merged[repo] = path
 	}
 
-	refreshWorktrees(t, cli)
-	if swept := sweepAwaitSwept(app, merged[forge]); swept.Action != "removed" {
-		t.Errorf("the sweep recorded %s (%s) on a host attn never had a GitHub client for, want feat-login removed against origin/HEAD", swept.Action, protocol.Deref(swept.Reason))
+	if seen := lookedAt(t, w, cli, forge, merged[forge]); protocol.Deref(seen.MergedSignal) != "ancestor" {
+		t.Errorf("on a host attn never had a GitHub client for feat-login reads %+v, want it merged against origin/HEAD", seen)
 	}
-	undecided := sweepAwaitState(app, merged[enterprise], func(wt protocol.Worktree) bool {
-		return protocol.Deref(wt.SweepReason) != ""
-	})
-	if reason := protocol.Deref(undecided.SweepReason); !strings.Contains(reason, "no GitHub client for ghe.test") || !strings.Contains(reason, "--hostname ghe.test") {
-		t.Errorf("signed out of ghe.test, the sweep decided %q, want feat-login undecided with the sign-in that fixes it", reason)
-	}
-	if !worktreeDeleteBranchExists(enterprise, "feat-login") {
-		t.Error("the sweep deleted feat-login on a GitHub host while signed out of it")
+	undecided := lookedAt(t, w, cli, enterprise, merged[enterprise])
+	if reason := protocol.Deref(undecided.RefreshError); undecided.MergedSignal != nil || !strings.Contains(reason, "no GitHub client for ghe.test") || !strings.Contains(reason, "--hostname ghe.test") {
+		t.Errorf("signed out of ghe.test feat-login reads %+v, want it undecided with the sign-in that fixes it", undecided)
 	}
 }
 

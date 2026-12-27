@@ -8,7 +8,7 @@ use attn_git::git_executor::GitLane;
 use attn_git::worktree_maintenance::{CleanupProtection, SweepLease};
 use attn_rt::CancelCtx;
 use attn_store::worktree_removal_policy::{RemovalAction, RemovalDecision, WorktreeHold, may_go};
-use attn_store::worktree_verdict::{CONTENTS_RECHECK, SweepVerdict, held_for_contents};
+use attn_store::worktree_verdict::{SweepVerdict, held_for_contents};
 use attn_store::{WORKTREE_SWEEP_SCHEDULED, WORKTREE_SWEEP_UNKNOWN, Worktree};
 
 use crate::prelude::*;
@@ -103,8 +103,7 @@ impl Daemon {
                 Ok(SecondLook::Removed) => Ok(()),
                 Err(failed) => Err(failed),
             };
-            let again = Some(CONTENTS_RECHECK);
-            self.settle_swept(removed, &wt, &removal, again, now, counts)
+            self.settle_swept(removed, &wt, &removal, now, counts)
                 .await?;
         }
         Ok(())

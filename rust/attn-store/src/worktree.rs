@@ -23,16 +23,12 @@ pub const WORKTREE_SWEEP_UNKNOWN: &str = "";
 pub const WORKTREE_SWEEP_SCHEDULED: &str = "scheduled";
 pub const WORKTREE_SWEEP_PINNED: &str = "pinned";
 pub const WORKTREE_SWEEP_KEPT_DIRTY: &str = "kept_dirty";
-pub const WORKTREE_SWEEP_KEPT_UNMERGED: &str = "kept_unmerged";
-pub const WORKTREE_SWEEP_KEPT_UNPUSHED: &str = "kept_unpushed";
 pub const WORKTREE_SWEEP_KEPT_DETACHED: &str = "kept_detached";
 pub const WORKTREE_SWEEP_KEPT_LIVE_SESSION: &str = "kept_live_session";
-pub const WORKTREE_SWEEP_KEPT_OPEN_SEED: &str = "kept_open_seed";
 pub const WORKTREE_SWEEP_KEPT_STALE: &str = "kept_stale";
 pub const WORKTREE_SWEEP_KEPT_UNSAVEABLE: &str = "kept_unsaveable";
 pub const WORKTREE_SWEEP_KEPT_IN_USE: &str = "kept_in_use";
 pub const WORKTREE_SWEEP_KEPT_OUTSIDE_ATTN: &str = "kept_outside_attn";
-pub const WORKTREE_SWEEP_REMOVED: &str = "removed";
 
 pub const MERGED_SIGNAL_PULL_REQUEST: &str = "pull_request";
 pub const MERGED_SIGNAL_ANCESTOR: &str = "ancestor";

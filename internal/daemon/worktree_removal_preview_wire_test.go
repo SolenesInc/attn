@@ -101,17 +101,17 @@ func TestAPreviewOfWorktreeRemovalAppliesOneRuleToTrackedWorktreesAndChangesNoth
 		action protocol.WorktreeRemovalAction
 		reason string
 	}{
-		{idle, "idle", "past the 14 days idle window"},
+		{idle, "idle", "past the 7 days idle window"},
 		{busy, "keep", fmt.Sprintf("sleep (pid %d) works inside it", worker.Process.Pid)},
 		{dirty, "keep", "1 unfinished change"},
 		{private, "keep", "ignored .env may hold files"},
-		{discovered, "keep", "used 0 days ago; the idle window is 14 days"},
-		{switched, "keep", "used 0 days ago; the idle window is 14 days"},
+		{discovered, "keep", "used 0 days ago; the idle window is 7 days"},
+		{switched, "keep", "used 0 days ago; the idle window is 7 days"},
 		{stale, "keep", "a stale git lock, index.lock, left 20 days ago with no process inside"},
 		{otherLock, "keep", "a stale git lock, ORIG_HEAD.lock, left 20 days ago"},
-		{reset, "keep", "used 0 days ago; the idle window is 14 days"},
+		{reset, "keep", "used 0 days ago; the idle window is 7 days"},
 		{ownRef, "keep", "worktree-local refs/worktree/bench"},
-		{landed, "idle", "past the 14 days idle window"},
+		{landed, "idle", "past the 7 days idle window"},
 		{manual, "keep", "no attn session or seed ever worked in it"},
 	} {
 		got := decided[want.path]
@@ -173,12 +173,12 @@ func TestWhenAVolumeRunsLowAPreviewRemovesTheLongestIdleUntilSpaceRecoversAndKee
 		return path
 	}
 	shop, deep, elsewhere := previewRepo(t, nearlyEnough, "shop"), previewRepo(t, starved, "deep"), newRepo(t, "elsewhere")
-	shopEight := agedWorktree(shop, "feat-eight", 8*24*time.Hour)
+	shopSix := agedWorktree(shop, "feat-six", 6*24*time.Hour)
 	shopFive := agedWorktree(shop, "feat-five", 5*24*time.Hour)
-	deepEight := agedWorktree(deep, "feat-eight", 8*24*time.Hour)
+	deepSix := agedWorktree(deep, "feat-six", 6*24*time.Hour)
 	deepFive := agedWorktree(deep, "feat-five", 5*24*time.Hour)
 	deepOne := agedWorktree(deep, "feat-one", 24*time.Hour)
-	unknown := agedWorktree(elsewhere, "feat-unknown", 8*24*time.Hour)
+	unknown := agedWorktree(elsewhere, "feat-unknown", 6*24*time.Hour)
 
 	preview, err := cli.WorktreeRemovalPreview()
 	if err != nil {
@@ -190,9 +190,9 @@ func TestWhenAVolumeRunsLowAPreviewRemovesTheLongestIdleUntilSpaceRecoversAndKee
 		action protocol.WorktreeRemovalAction
 		reason string
 	}{
-		{shopEight, "low_space", "idle 8 days while its volume has 12.0 GB free, under 12.0 GB"},
-		{shopFive, "keep", "used 5 days ago; the idle window is 14 days"},
-		{deepEight, "low_space", "idle 8 days while its volume has 5.0 GB free"},
+		{shopSix, "low_space", "idle 6 days while its volume has 12.0 GB free, under 12.0 GB"},
+		{shopFive, "keep", "used 5 days ago; the idle window is 7 days"},
+		{deepSix, "low_space", "idle 6 days while its volume has 5.0 GB free"},
 		{deepFive, "low_space", "idle 5 days while its volume has 5.0 GB free"},
 		{deepOne, "keep", "used within 3 days, so it stays even while space is low"},
 		{unknown, "keep", "free space on its volume is unknown, so only the idle window applies"},
@@ -408,7 +408,7 @@ func TestAPreviewCountsWhatASetupPluginRecreatesAndKeepsWhatItCannotSave(t *test
 		action  protocol.WorktreeRemovalAction
 		reason  string
 	}{
-		{"the plugin copies .env back", pluginCaptured{Status: "handled", Rebuildable: []pluginRebuildable{{Path: "node_modules"}, {Path: ".env", From: env}}}, "idle", "past the 14 days idle window"},
+		{"the plugin copies .env back", pluginCaptured{Status: "handled", Rebuildable: []pluginRebuildable{{Path: "node_modules"}, {Path: ".env", From: env}}}, "idle", "past the 7 days idle window"},
 		{"the plugin recreates only node_modules", pluginCaptured{Status: "handled", Rebuildable: []pluginRebuildable{{Path: "node_modules"}}}, "keep", "ignored .env may hold files no build or plugin recreates"},
 		{"the plugin declines", pluginCaptured{Status: "decline"}, "keep", "plugin deps set it up and declined to save its setup"},
 	} {

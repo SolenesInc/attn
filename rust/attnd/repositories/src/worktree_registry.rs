@@ -8,13 +8,12 @@ use attn_git::git_executor::GitLane;
 use attn_git::{Cause, Error, Result, disk};
 use attn_protocol::Worktree as WireWorktree;
 use attn_rt::bus::Event;
-use attn_rt::golang::{parse_rfc3339, rfc3339, rfc3339_local};
+use attn_rt::golang::{parse_rfc3339, rfc3339_local};
 use attn_rt::{CancelCtx, files};
 use attn_store::*;
 
 use crate::git_operation::REFRESH_REPOSITORY;
 use crate::prelude::*;
-use crate::worktree_sweep;
 use attnd_base::repositories::github_polling;
 use attnd_base::repositories::worktree_surface::normalized;
 use attnd_base::repositories::worktree_unrecoverable::observing;
@@ -222,33 +221,8 @@ pub fn wire_worktree(wt: &Worktree) -> WireWorktree {
         sweep_status: text(&wt.sweep_status),
         sweep_reason: text(&wt.sweep_reason),
         sweep_at: text(&wt.sweep_at),
-        next_check_at: next_check(wt).map(rfc3339),
+        next_check_at: None,
         refresh_error: text(&wt.refresh_error),
-    }
-}
-
-fn next_check(wt: &Worktree) -> Option<SystemTime> {
-    if wt.pinned() {
-        return None;
-    }
-    let observed = parse_rfc3339(&wt.observed_at).map(|at| at + worktree_sweep::interval());
-    observed.max(parse_rfc3339(&wt.sweep_at))
-}
-
-/// Why the facts of a repository are not known.
-#[derive(Debug)]
-pub struct FactsError {
-    pub err: Error,
-    /// Git did not tell the stashes, whatever the cause.
-    pub stashes: bool,
-}
-
-impl From<Error> for FactsError {
-    fn from(err: Error) -> FactsError {
-        FactsError {
-            err,
-            stashes: false,
-        }
     }
 }
 
@@ -263,7 +237,7 @@ async fn observe_repository(
     client: &Client,
     repo: &str,
     branch: &str,
-) -> Result<Observed, FactsError> {
+) -> Result<Observed> {
     let commit = format!("{branch}^{{commit}}");
     let args = ["rev-parse", &commit];
     let sha = client.output(ctx, Operation::Metadata, repo, &args).await;
@@ -279,12 +253,9 @@ async fn observe_repository(
         .await;
     unless_ended(ctx)?;
     let stashes = client.stash_counts_by_branch(ctx, repo).await;
-    let stashes = stashes.map_err(|err| FactsError {
-        err: named(
-            err.within(&format!("{STASHES_UNREADABLE} for {repo}")),
-            STASHES_UNREADABLE,
-        ),
-        stashes: true,
+    let stashes = stashes.map_err(|err| {
+        let err = err.within(&format!("{STASHES_UNREADABLE} for {repo}"));
+        named(err, STASHES_UNREADABLE)
     })?;
     Ok(Observed {
         integration_sha,
@@ -363,10 +334,10 @@ impl Daemon {
         ctx: &CancelCtx,
         repo: &str,
         now: SystemTime,
-    ) -> Result<RepositoryFacts, FactsError> {
+    ) -> Result<RepositoryFacts> {
         if let Err(err) = self.refresh_merged_pull_requests(ctx, repo, now).await {
             if !err.is_named(MERGED_UNAVAILABLE) {
-                return Err(err.into());
+                return Err(err);
             }
             if !self
                 .integration_branch_learned_from_pull_requests(repo)
@@ -374,7 +345,7 @@ impl Daemon {
             {
                 let message =
                     format!("{err}; no integration branch has been learned from them yet");
-                return Err(err.reworded(message).into());
+                return Err(err.reworded(message));
             }
             self.logf(&format!(
                 "worktree refresh: {repo}: {err}; keeping the recorded integration branch and merged branches"
@@ -393,9 +364,9 @@ impl Daemon {
             observing(GitLane::Deferred),
             |ctx, client| async move { Ok(observe_repository(&ctx, &client, repo, branch).await) },
         );
-        let observed = observed.await.map_err(FactsError::from).flatten();
-        let observed = unless_ended(ctx).map_err(FactsError::from).and(observed);
-        let failed = observed.as_ref().err().map(|failed| &failed.err);
+        let observed = observed.await.flatten();
+        let observed = unless_ended(ctx).and(observed);
+        let failed = observed.as_ref().err();
         operation.finish(self, failed).await;
         let observed = observed?;
         let tree_hashes = observed.tree_hashes.unwrap_or_else(|err| {
@@ -440,7 +411,7 @@ impl Daemon {
             unless_ended(ctx)?;
             for state in states {
                 let seen = match &facts {
-                    Err(failed) => Err(failed.err.to_string()),
+                    Err(err) => Err(err.to_string()),
                     Ok(facts) => {
                         let git = &self.repositories.git;
                         let seen = git.run(

@@ -290,7 +290,6 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"worktree_removal_preview":       {Placement{LocatorHere, ""}},
 		"worktree_removed":               {Placement{LocatorHome, ""}},
 		"worktree_restore":               {Placement{LocatorHere, ""}},
-		"worktree_seed_owners":           {Placement{LocatorHome, ""}},
 		"worktree_sweep_log":             {Placement{LocatorHere, ""}},
 		"worktree_sweep_start":           {Placement{LocatorHome, ""}},
 		"worktree_work":                  {Placement{LocatorHome, ""}},
@@ -3555,18 +3554,6 @@ func (m WorktreeRestoreMessage) Placement() Placement {
 }
 
 func (m WorktreeRestoreMessage) Locate() string {
-	return ""
-}
-
-func (WorktreeSeedOwnersMessage) CommandName() string {
-	return "worktree_seed_owners"
-}
-
-func (m WorktreeSeedOwnersMessage) Placement() Placement {
-	return Placement{LocatorHome, ""}
-}
-
-func (m WorktreeSeedOwnersMessage) Locate() string {
 	return ""
 }
 
