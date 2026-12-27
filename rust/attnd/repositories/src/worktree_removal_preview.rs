@@ -7,7 +7,7 @@ use attn_git::checkout_coordinator::{CheckoutKey, CheckoutLease, path_at_or_belo
 use attn_git::disk::Walk;
 use attn_git::git::{ChangedWork, Unsaved, WorktreeState};
 use attn_git::git_executor::GitLane;
-use attn_git::{Error, Result, disk};
+use attn_git::{Cause, Error, Result, disk};
 use attn_machine::machinehealth::DISK_FREE;
 use attn_machine::machinevitals::{Disk, read_process_command, read_process_paths};
 use attn_protocol::{
@@ -455,7 +455,11 @@ impl Daemon {
         if let Decider::Sweep { start, .. } = decider
             && start.asks_what_is_merged()
         {
-            let looked = reading.iter().map(|i| rows[*i].clone()).collect();
+            let save = decider.save_unfinished();
+            let undecided = reading.iter().filter(|i| {
+                kept_for_contents(&rows[**i], candidates[**i].last_use, now, save).is_none()
+            });
+            let looked = undecided.map(|i| rows[*i].clone()).collect();
             self.refresh_merge_facts(ctx, looked, &evidence.states, now)
                 .await?;
             for i in &reading {
@@ -470,10 +474,8 @@ impl Daemon {
             match decider {
                 Decider::Sweep { start, .. } => {
                     let save = decider.save_unfinished();
-                    let known = start
-                        .hold(merged(row))
-                        .cloned()
-                        .or_else(|| kept_for_contents(row, candidate.last_use, now, save));
+                    let known = kept_for_contents(row, candidate.last_use, now, save)
+                        .or_else(|| start.hold(merged(row)).cloned());
                     if let Some(known) = known {
                         candidate.holds.push(known);
                         continue;
@@ -640,6 +642,15 @@ impl Daemon {
             if let Some(why) = why {
                 return Some(hold(WORKTREE_SWEEP_KEPT_DIRTY, why));
             }
+        }
+        let private = git.run(ctx, observing(lane), |ctx, client| async move {
+            client.check_private_state(&ctx, path).await
+        });
+        if let Err(err) = private.await {
+            return match err.cause() {
+                Cause::Refused(_) => Some(hold(WORKTREE_SWEEP_KEPT_UNSAVEABLE, err.to_string())),
+                _ => unknown(format!("what it holds could not be read: {err}")),
+            };
         }
         let plugins = self.setup_plugins_of(row);
         let setup = match self.capture_worktree_setup(ctx, row, &plugins, &tip).await {
