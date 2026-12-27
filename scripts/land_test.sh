@@ -937,7 +937,7 @@ cat >scripts/lib/rust-build-store.sh <<'EOF'
 [ "$*" != 'build-env rust-attnd' ] || { echo 'ATTN_STORE_VARIABLE=set'; exit 0; }
 printf 'store %s of %s in %s with tests of %s\n' "$*" "$ATTN_RUST_ATTND_PROFILE" "$PWD" "$ATTN_RUST_TESTS_TOO" >>"$LAND_CHECK_LOG"
 EOF
-printf 'echo "library in $PWD" >>"$LAND_CHECK_LOG"\n' >scripts/build-libghostty-vt.sh
+printf '#!/usr/bin/env bash\necho "library in $PWD" >>"$LAND_CHECK_LOG"\n' >scripts/build-libghostty-vt.sh
 chmod +x scripts/build-libghostty-vt.sh
 export LAND_ATTND_ENTRY="$work/attnd-entry" LAND_ATTN_ENTRY="$work/attn-entry"
 cat >scripts/test-go.sh <<'EOF'
