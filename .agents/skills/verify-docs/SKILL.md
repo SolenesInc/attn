@@ -62,3 +62,12 @@ For each finding, give:
   the patch
 
 If no change has a finding, say so in one line.
+
+## Corrected classes
+
+If a class below recurs, its guard did not hold. Move it to a higher level in
+the same change.
+
+| Class | Instance | What prevents it |
+|---|---|---|
+| Maintainer docs that record who decided a rule and when, or a probe's dates and raw runs, beside the rule | `AGENTS.md`: `The user ordered this on 27 December 2026: full lists had taken 226 hours of two machines in a week` (`24de4f8cbc`) | `scripts/check-agent-docs`, in `scripts/land-gate.sh` and CI, refuses a calendar date and `the user decided this` in the prose of every `AGENTS.md`, `.agents/skills/`, `docs/internal/` and the READMEs under `scripts/`. It allows dates in code and in the log `rune-syncs.md`. It does not see an anecdote with no date |
