@@ -7682,6 +7682,24 @@
    }
   ]
  },
+ "worktree_sweep_start": {
+  "Call": [
+   {
+    "cmd": "",
+    "removable": 0
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "removable": 7
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "at": "a <b> & é\u2028"
+   }
+  ]
+ },
  "worktree_work": {
   "Call": [
    {
