@@ -200,10 +200,13 @@ attnd="$(in_worktree third)" || { cat "$work/attnd.log"; exit 1; }
 [[ "$("$attnd")" == 'low in its worktree' && "$attnd" == "$work/third/rust/target/debug/attnd" && "$(ls "$store/rust-attnd")" == "$stored" ]] || { echo 'a build of attnd for its worktree left the worktree or went into the store' >&2; exit 1; }
 attnd="$(in_worktree repo)" || { cat "$work/attnd.log"; exit 1; }
 [[ "$attnd" == "$store/rust-attnd/"* && ! -s "$work/attnd.log" ]] || { echo 'a worktree built an attnd that the store held' >&2; exit 1; }
+mkdir "$work/third/rust/attnd/documents"
 cat > "$work/third/rust/attnd/build.rs" <<'EOF'
 fn main() {
+    let program = format!("documents/{}", std::env::var("ATTN_NOTEBOOK_SYNC_PROGRAM").unwrap());
+    assert!(std::path::Path::new(&program).is_file(), "{program} is no path of the Notebook sync program from rust/attnd/documents");
     println!("cargo::rerun-if-env-changed=ATTN_NOTEBOOK_SYNC_PROGRAM");
-    println!("cargo::rerun-if-changed={}", std::env::var("ATTN_NOTEBOOK_SYNC_PROGRAM").unwrap());
+    println!("cargo::rerun-if-changed={program}");
 }
 EOF
 printf 'fn main() { println!("{} {}", attn_low::low(), env!("ATTN_PTY_HOST_SNAPSHOT_FORMAT")); }\n#[test]\nfn runs() {}\n' > "$work/third/rust/attnd/src/main.rs"

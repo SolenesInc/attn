@@ -195,10 +195,12 @@ set_link_vars() {
   )
 }
 
+# The crate rust/attnd/documents reads the program by a path from its own folder. The full path would name the worktree,
+# and mbx then compiles that crate again in every worktree.
 build_notebook_sync() {
   local program="$1/$triple/attn-notebook-sync"
-  bash "$repo/scripts/build-notebook-sync.sh" "$program" ${link_target:+--target "$triple"} >&2
-  link_vars+=("ATTN_NOTEBOOK_SYNC_PROGRAM=$program")
+  bash "$repo/scripts/build-notebook-sync.sh" "$repo/$workspace/$program" ${link_target:+--target "$triple"} >&2
+  link_vars+=("ATTN_NOTEBOOK_SYNC_PROGRAM=../../$program")
 }
 
 cargo_build() {
@@ -452,7 +454,7 @@ provide() {
     [[ ! -f "$provided" ]] || return 0
   fi
   set_link_vars
-  [[ "$recipe" != rust-attnd ]] || build_notebook_sync "$target_dir/notebook-sync" 7>&- 8>&- 9>&-
+  [[ "$recipe" != rust-attnd ]] || build_notebook_sync target/notebook-sync 7>&- 8>&- 9>&-
   build_the_tests_too
   messages="$(mktemp "$store/.cargo-messages.XXXXXX")"
   trap 'rm -f "$messages"' EXIT
@@ -485,7 +487,7 @@ provide_in_worktree() {
   use_the_machines_cargo
   unset MBX_INCREMENTAL MBX_SHARE_OUT_DIR MBX_SHARE_WORKSPACE_ROOT MBX_TARGET_VIEWS
   set_link_vars
-  [[ "$recipe" != rust-attnd ]] || build_notebook_sync "$repo/$workspace/notebook-sync"
+  [[ "$recipe" != rust-attnd ]] || build_notebook_sync notebook-sync
   cargo_build /dev/null
   provided="$(output_dir)/$binary"
 }
@@ -546,7 +548,7 @@ case "$command" in
   build-env)
     load_recipe "$name"
     set_link_vars
-    [[ "$name" != rust-attnd ]] || build_notebook_sync "$target_dir/notebook-sync"
+    [[ "$name" != rust-attnd ]] || build_notebook_sync target/notebook-sync
     printf '%s\n' ${link_vars[@]+"${link_vars[@]}"} ${declared[@]+"${declared[@]}"}
     ;;
   provide-variants)
