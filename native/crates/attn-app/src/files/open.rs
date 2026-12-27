@@ -209,7 +209,9 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
     };
     let copied = (file.copy_made_at.as_deref()).map(|at| super::copy_made(state, at));
     let from_copy = (copied.as_ref()).map(|made| format!("{} opened from the {made}", file.name));
-    let with = with.unwrap_or_else(|| With::of(&file.name, &state.readings.openers));
+    let with = with
+        .filter(|with| *with != With::SystemApp || links::is_one_of(&file.name, VIDEO_FILE_TYPES))
+        .unwrap_or_else(|| With::of(&file.name, &state.readings.openers));
     let asked_there = address
         .path
         .as_ref()

@@ -2,9 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use attn_protocol::{ModuleScreen, ModuleSourceEvent, SettingsUpdatedMessage};
+use attn_protocol::{ModuleScreen, ModuleSourceEvent, SettingsUpdatedMessage, TileRequestMessage};
 use attn_testkit::{Target, World};
 
+use super::module_agent_presses::middle_in;
 use super::module_screens::{in_a_window_beside_an_agent, says};
 
 const CLIP: &str = r#"
@@ -102,16 +103,73 @@ fn a_screen_whose_video_attn_does_not_play_says_so_and_opens_it_in_the_persons_p
     assert_eq!(world.opened_links(), ["file:///far/clip.mp4"]);
 }
 
+#[test]
+fn only_a_video_of_a_screen_reaches_the_systems_app_whoever_presses() {
+    let button = || Target::role("button").name("Open in your player");
+    let press = |world: &mut World, by_agent: bool| {
+        if !by_agent {
+            world.gesture(|app| app.click(button()));
+            return world.settle();
+        }
+        let at = middle_in(&world.screen(), "module.module-tile.body", button());
+        let answer = world.agent_asks(TileRequestMessage {
+            action: "press".into(),
+            request_id: "p1".into(),
+            desktop_id: "d1".into(),
+            tile_id: "module-tile".into(),
+            at: Some(at),
+            ..TileRequestMessage::new()
+        });
+        assert_eq!(answer.expect("the window answers")["success"], true);
+    };
+    let places = [("", "/far"), (r#", machine = "box""#, "/brought")];
+    let files = [
+        ("clip.mp4", true),
+        ("clip.webm", true),
+        ("run.command", false),
+        ("run.sh", false),
+        ("app.dmg", false),
+        ("page.html", false),
+    ];
+    for (machine, folder) in places {
+        for by_agent in [false, true] {
+            for (name, is_video) in files {
+                let mut world = unplayed((1600.0, 1000.0));
+                world.daemon.on_file_open(|_| Ok(b"\0packed".to_vec()));
+                let mut shows = clips(2);
+                let source = shows.files.get_mut("player.luau").unwrap();
+                *source = source.replace(
+                    r#"path = "/far/clip.mp4""#,
+                    &format!(r#"path = "/far/{name}"{machine}"#),
+                );
+                world.daemon.emit(shows);
+                world.settle();
+                press(&mut world, by_agent);
+
+                let case = format!("{name} in {folder}, pressed by an agent: {by_agent}");
+                let at = format!("{folder}/{name}");
+                let (opened, revealed) = (world.opened_links(), world.revealed_paths());
+                if is_video {
+                    assert_eq!(opened, [format!("file://{at}")], "{case}");
+                    assert!(revealed.is_empty(), "{case}: {revealed:?}");
+                } else {
+                    assert!(opened.is_empty(), "{case}: {opened:?}");
+                    assert_eq!(revealed, [at], "{case}");
+                }
+            }
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod on_the_mac {
     use std::time::Duration;
 
-    use attn_protocol::{LeafMoved, Profile, ProfileArrangementChangedMessage, TileRequestMessage};
+    use attn_protocol::{LeafMoved, Profile, ProfileArrangementChangedMessage};
     use attn_testkit::tree::{pane, row};
     use serde_json::{Value, json};
 
     use super::super::file_links::{Shown, follow, linking};
-    use super::super::module_agent_presses::middle_in;
     use super::super::module_shots::{ONE_TILE, arrange};
     use super::super::queue::one_desktop;
     use super::super::sidebar::session;
