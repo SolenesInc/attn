@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"os/exec"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -52,7 +53,7 @@ func TestAnAttnxChatRunsOnAChatGPTSignInAlone(t *testing.T) {
 	if in := testworld.ChatProvider(app, "", agent); in.Status != protocol.ChatProviderStatusReady || protocol.Deref(in.Account) != fakeagent.AttnxAccount || !protocol.Deref(in.CanSignOut) {
 		t.Fatalf("after the sign-in attnx lists as %+v, want ready as %q", in, fakeagent.AttnxAccount)
 	}
-	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat)
+	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr("openai/gpt-6.2-sol") })
 	if got := answerTo(t, app, session, "words-1", "model"); got != "on openai/gpt-6.2-sol at default" {
 		t.Fatalf("the chat answered %q, want it on the model of the account", got)
 	}
@@ -73,9 +74,13 @@ func TestAnAttnxChatWhoseChatGPTSignInEndedSaysSoAndGoesOnAfterTheNextSignIn(t *
 	w, app := attnxWithNoKey(t)
 	signInToAttnx(t, app)
 	setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-attnx")
-	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat)
+	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr("openai/gpt-6.2-sol") })
 	turnEnded(app, session, sendToChat(t, app, session, "words-1", "hello"))
 
+	if slices.Contains(w.AwaitACPRead(fakeagent.AttnxOpen).Env, "OPENAI_API_KEY=sk-attnx") {
+		t.Fatal("the agent could use the key while signed in")
+	}
+	w.awaitJobsSettled()
 	w.EndAttnxSignIn()
 	rows := turnRows(t, app, session, sendToChat(t, app, session, "words-2", "still there?"))
 	if end := rows[len(rows)-1]; end.Tag != "end" || end.Reason != "signed_out" {
@@ -85,6 +90,10 @@ func TestAnAttnxChatWhoseChatGPTSignInEndedSaysSoAndGoesOnAfterTheNextSignIn(t *
 		t.Fatalf("with an ended sign-in attnx lists as %+v, want signed_out and saying why, so the app offers the sign-in and the sign-out", ended)
 	}
 
+	requireAttnxRefusal(t, app, session, "after-end", "sign-in with ChatGPT has ended")
+	if w.ACPReadCount(fakeagent.AttnxPrompt) != 2 {
+		t.Fatal("a third message reached the agent after its sign-in ended")
+	}
 	signInToAttnx(t, app)
 	if got := answerTo(t, app, session, "words-3", "and now?"); got != "you said: and now?" {
 		t.Fatalf("after the next sign-in the chat answered %q", got)
@@ -92,22 +101,56 @@ func TestAnAttnxChatWhoseChatGPTSignInEndedSaysSoAndGoesOnAfterTheNextSignIn(t *
 }
 
 func TestAnEndedChatGPTSignInCanBeSignedOutWhileClaudeAnswersOnAKeySoThatOpenAIAnswersOnItsKeyAgain(t *testing.T) {
-	w, app := attnxWithNoKey(t)
+	w, app := phoneWorld(t, fakeagent.Attnx)
+	turnChatsOn(t, app, fakeagent.Attnx)
+	setSetting(t, app, setting.AttnxAnthropicKey.Key, "sk-ant-attnx")
 	signInToAttnx(t, app)
-	w.EndAttnxSignIn()
 	agent := string(fakeagent.Attnx)
-	setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-attnx")
-	setSetting(t, app, setting.AttnxAnthropicKey.Key, "sk-attnx")
+	const plan = "openai/gpt-6.2-sol"
+	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr(plan) })
+	turnEnded(app, session, sendToChat(t, app, session, "plan", "hello"))
+	if slices.Contains(w.AwaitACPRead(fakeagent.AttnxOpen).Env, "OPENAI_API_KEY=sk-attnx") {
+		t.Fatal("the agent could use the key while signed in")
+	}
+	w.awaitJobsSettled()
+	w.EndAttnxSignIn()
+	if result := harnessCatalog(app, agent, protocol.SessionKindChat, true); !result.Success {
+		t.Fatal(protocol.Deref(result.Error))
+	}
 	ended := testworld.ChatProvider(app, "", agent)
 	if ended.Status != protocol.ChatProviderStatusReady || protocol.Deref(ended.Account) != "Anthropic API key" || protocol.Deref(ended.Message) == "" || !protocol.Deref(ended.CanSignOut) || !slices.Equal(ended.SignIn, []string{"terminal"}) {
 		t.Fatalf("with an ended sign-in and a key of Anthropic attnx lists as %+v, want ready on that key, saying that the sign-in ended, with both a sign-in and a sign-out", ended)
 	}
 
+	const why = "sign-in with ChatGPT has ended"
+	requireAttnxRefusal(t, app, session, "ended", why)
+	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+	if sent := phone.submitToChat(session, "ended-phone", "stay here"); sent.Delivered || !strings.Contains(protocol.Deref(sent.Message), why) {
+		t.Fatalf("ended sign-in on phone: %+v, %q", sent, protocol.Deref(sent.Message))
+	}
+	request := brief(w.Path("shop"), "should not run")
+	request.Agent = &agent
+	request.Kind = protocol.Ptr(protocol.SessionKindChat)
+	request.Model = protocol.Ptr(plan)
+	if _, err := w.Client().Delegate(request); err == nil || !strings.Contains(err.Error(), why) {
+		t.Fatalf("delegation with an ended sign-in: %v", err)
+	}
+	if w.ACPReadCount(fakeagent.AttnxPrompt) != 1 {
+		t.Fatal("a message reached Attnx after the plan ended")
+	}
 	if out := runInTerminal(t, app, agent, testworld.StartChatSignOut(app, "", agent).SignOut); out.Phase != protocol.ChatSignInPhaseSignedOut {
 		t.Fatalf("the sign-out ended as %+v", out)
 	}
 	if on := testworld.ChatProvider(app, "", agent); protocol.Deref(on.Account) != "OpenAI API key, Anthropic API key" || on.Message != nil || on.CanSignOut != nil {
 		t.Fatalf("after the sign-out attnx lists as %+v, want it on both keys", on)
+	}
+	requireAttnxRefusal(t, app, session, "old-plan", "no longer offered")
+	requireTalked(t, "pick a key model", pickModel(t, app, session, "pick", terraInAttnx, ""))
+	if got := answerTo(t, app, session, "key", "model"); got != "on "+terraInAttnx+" at default" {
+		t.Fatalf("after signing out: %q", got)
+	}
+	if !slices.Contains(w.AwaitACPRead(fakeagent.AttnxOpen).Env, "OPENAI_API_KEY=sk-attnx") || w.ACPReadCount(fakeagent.AttnxPrompt) != 2 {
+		t.Fatal("only the message sent after signing out should have reached an agent with the key")
 	}
 }
 

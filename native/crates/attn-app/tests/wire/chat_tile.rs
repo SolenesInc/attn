@@ -2017,29 +2017,30 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
     harness.terminal.as_mut().unwrap().options.discovery = true;
     harness.chat = harness.terminal.take();
     let daemon = Daemon::scripted().harnesses(vec![harness]);
-    let models = vec![attn_protocol::HarnessModel {
-        provider: "openai".into(),
-        family: Some("gpt-5.5".into()),
-        ..super::settings::harness_catalogs::model(
-            "opencode",
-            "openai/gpt-5.5",
-            "Studio GPT-5.5",
-            None,
-            &[],
-        )
-    }];
-    daemon.on("agent_catalog", move |_| {
+    let reply = |name: &str| {
+        let models = vec![attn_protocol::HarnessModel {
+            provider: "openai".into(),
+            family: Some("gpt-5.5".into()),
+            ..super::settings::harness_catalogs::model(
+                "opencode",
+                "openai/gpt-5.5",
+                name,
+                None,
+                &[],
+            )
+        }];
         message(attn_protocol::AgentCatalogResultMessage {
             success: true,
             host: "studio".into(),
             catalog: Some(attn_protocol::AgentCatalogResult {
                 machine: "studio".into(),
-                models: Some(models.clone()),
+                models: Some(models),
                 ..attn_protocol::AgentCatalogResult::default()
             }),
             ..attn_protocol::AgentCatalogResultMessage::new()
         })
-    });
+    };
+    daemon.on("agent_catalog", move |_| reply("Studio GPT-5.5"));
     daemon.on("chat_model", |_| talked());
     let mut world = start_as(
         daemon,
@@ -2084,6 +2085,21 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
         chip.ends_with("› Studio GPT-5.5"),
         "the chip names the model by the outpost's catalog: {chip}"
     );
+
+    world
+        .daemon
+        .on("agent_catalog", move |_| reply("Studio Luna"));
+    world
+        .daemon
+        .emit(attn_protocol::HarnessModelsChangedMessage {
+            harness: "opencode".into(),
+            kind: "chat".into(),
+            ..attn_protocol::HarnessModelsChangedMessage::new()
+        });
+    world.settle();
+    assert!(model_chip(&world).ends_with("› Studio Luna"));
+    assert!(sent(&world, "harness_models").is_empty());
+    assert!(world.runtime_is_at_rest());
 }
 
 fn long_prompt(lines: usize) -> String {

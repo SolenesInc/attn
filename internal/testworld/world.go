@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -136,6 +137,7 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 		config.TestKeychainEnv + "=" + config.NoKeychain,
 		machinevitals.EnvVitals + "=" + calmMachine(),
 		attnxReleaseEnv + "=" + noAttnxRelease,
+		attnxProviderEnv + "http://127.0.0.1:1",
 	}
 	if w.kit != nil {
 		w.Vars = append(w.Vars, w.kit.Env()...)
@@ -145,6 +147,9 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 			"ATTN_TOOL_HOME="+filepath.Join(dir, "toolhome"),
 			"ATTN_CLAUDE_EXECUTABLE="+filepath.Join(dir, "no-claude"),
 			"ATTN_CODEX_EXECUTABLE="+filepath.Join(dir, "no-codex"))
+	}
+	if slices.Contains(setup.harnesses, fakeagent.Attnx) {
+		w.ServeAttnxProviders(nil)
 	}
 	w.prepared = len(w.Vars)
 	return w
@@ -481,6 +486,17 @@ func (w *World) DropACPReads(method string) { w.kit.DropACPReads(method) }
 // ACPReadCount is how many times the scripted ACP agents of the world read method so far.
 func (w *World) ACPReadCount(method string) int {
 	return w.kit.ACPReadCount(method)
+}
+
+// HoldNextModelDiscovery holds one answer from the stand-in claude while others can answer.
+func (w *World) HoldNextModelDiscovery() *Pause {
+	w.T.Helper()
+	if w.outside == nil {
+		w.outside = newOutsideHolds(w.T)
+	}
+	name, pause := w.outside.arm("Claude model discovery")
+	w.kit.HoldNextModelDiscovery(func() { w.outside.hold(name) })
+	return pause
 }
 
 // ModelDiscoveries is how many times a stand-in claude of the world was asked for its models so far.

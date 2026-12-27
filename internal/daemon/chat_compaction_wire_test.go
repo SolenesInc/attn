@@ -486,8 +486,12 @@ func TestACompactionWhoseAttnxCannotStartAgainFailsAndTheChatGoesOnOnceItCan(t *
 		t.Run(tc.name, func(t *testing.T) {
 			w, app, session := attnxChat(t)
 			turnEnded(app, session, sendToChat(t, app, session, "words-1", "cut"))
+			died := w.PauseAt(pausepoint.ChatAgentEnded)
+			mark := sendToChat(t, app, session, "compact-1", tc.words)
+			died.Await()
 			setSetting(t, app, setting.AttnxOpenAIKey.Key, "")
-			turnEnded(app, session, sendToChat(t, app, session, "compact-1", tc.words))
+			died.Release()
+			turnEnded(app, session, mark)
 
 			why := "attn could not start the agent: OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in " + setting.AttnxOpenAIKey.Key
 			screen := watchChat(t, app, session, "screen-1", nil)

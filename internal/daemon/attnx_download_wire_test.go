@@ -54,13 +54,18 @@ func TestAttnMovesToTheNextAttnxByItselfAndAnOpenChatFollowsOnceItsRunHasEnded(t
 	run := sendToChat(t, app, session, "words-1", words)
 	fake.prompted(t, w, session)
 
+	w.awaitJobsSettled()
 	releases.Publish("1.1.0", 1)
 	mark := app.EventCount()
+	w.DropACPReads(fakeagent.AttnxRefresh)
 	w.clock.Advance(6 * time.Hour)
 	if moved := releases.AwaitDownload(); moved != "1.1.0" {
 		t.Fatalf("attn downloaded %s, want 1.1.0", moved)
 	}
 	testworld.AwaitSince(app, mark, protocol.EventHarnessModelsChanged, func(m protocol.HarnessModelsChangedMessage) bool { return m.Harness == agent })
+	if refreshed := w.AwaitACPRead(fakeagent.AttnxRefresh); !slices.Contains(refreshed.Env, testworld.AttnxReleaseEnv+"=1.1.0") || !slices.Contains(refreshed.Env, "OPENAI_API_KEY=sk-attnx") {
+		t.Fatal("the installed version did not refresh its catalog with the key")
+	}
 	if has := testworld.ChatProvider(app, "", agent); protocol.Deref(has.Version) != "1.1.0" || has.Update != nil {
 		t.Fatalf("after the next release attnx lists as %+v, want it at 1.1.0", has)
 	}

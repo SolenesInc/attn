@@ -46,6 +46,7 @@ type Kit struct {
 	acpArrived       chan struct{}
 	acpCounts        map[string]int
 	modelDiscoveries int
+	nextDiscovery    func()
 	servers          []*fake
 	failures         []string
 	headless         chan *HeadlessTask
@@ -259,6 +260,13 @@ func (k *Kit) ACPReadCount(method string) int {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return k.acpCounts[method]
+}
+
+// HoldNextModelDiscovery stops the next stand-in claude just before it answers get_settings.
+func (k *Kit) HoldNextModelDiscovery(hold func()) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.nextDiscovery = hold
 }
 
 // ModelDiscoveries is how many times a stand-in claude was asked for its models so far.
@@ -516,7 +524,12 @@ func (k *Kit) handle(f *fake, method string, params json.RawMessage) error {
 	case methodModelDiscovery:
 		k.mu.Lock()
 		k.modelDiscoveries++
+		hold := k.nextDiscovery
+		k.nextDiscovery = nil
 		k.mu.Unlock()
+		if hold != nil {
+			hold()
+		}
 	case methodLaunched:
 		if err := json.Unmarshal(params, &f.launch); err != nil {
 			return err

@@ -66,21 +66,59 @@ func TestAnAnswerThatAnAttnxShowsAgainIsInTheChatOnceAndTheNextWordsAreAnswered(
 	}
 }
 
-func TestAnAttnxChatWhoseKeyIsGoneEndsItsRunSayingSoAndGoesOnOnceItHasOneAgain(t *testing.T) {
-	_, app, session := attnxChat(t)
-	setSetting(t, app, setting.AttnxOpenAIKey.Key, "")
-	mark := sendToChat(t, app, session, "words-1", "die")
-	screen := watchChat(t, app, session, "screen-1", nil)
-	cut := screen.awaitRow(func(r chatRow) bool { return r.Outcome == "cut_short" })
-	if !strings.Contains(cut.Message, setting.AttnxOpenAIKey.Key) {
-		t.Fatalf("the run ended with %q, want it to name the setting that is missing", cut.Message)
+func requireAttnxRefusal(t *testing.T, app *testworld.Peer, session, request, why string) {
+	t.Helper()
+	reply := talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "do not send"})
+	if reply.Success || !strings.Contains(protocol.Deref(reply.Error), why) {
+		t.Fatalf("sending to a model which cannot answer: %+v (%q), want a refusal naming %q", reply, protocol.Deref(reply.Error), why)
 	}
-	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+}
 
+func TestAnAttnxChatWhoseKeyIsGoneRefusesBeforeTakingTheWordsAndGoesOnOnceItHasOneAgain(t *testing.T) {
+	w, app, session := attnxChat(t)
+	setSetting(t, app, setting.AttnxOpenAIKey.Key, "")
+	requireAttnxRefusal(t, app, session, "words-1", setting.AttnxOpenAIKey.Key)
+	if rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows; len(rows) != 0 || w.ACPReadCount(fakeagent.AttnxPrompt) != 0 {
+		t.Fatalf("a refused message reached the chat: %v", rowTexts(rows))
+	}
 	setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-attnx")
-	sendToChat(t, app, session, "words-2", "and now?")
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "went on" })
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "you said: and now?" })
+	if got := answerTo(t, app, session, "words-2", "and now?"); got != "you said: and now?" {
+		t.Fatal(got)
+	}
+}
+
+func TestAttnxReturnsQueuedWordsWhenTheKeyGoesAwayAndContinuesThemOnlyOnceItIsBack(t *testing.T) {
+	w, app, session := attnxChat(t)
+	key := setting.AttnxOpenAIKey.Key
+	held, release := attnxChatFake().held(t)
+	screen := watchChat(t, app, session, "queue", nil)
+	sendToChat(t, app, session, "in-progress", held)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
+	const words = "keep these words"
+	sent := protocol.SessionID(session)
+	requireTalked(t, "queue", talkToChat(app, "queued", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "queued", SessionID: sent, Text: words, AfterTurn: protocol.Ptr(true)}))
+	setSetting(t, app, key, "")
+	release()
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "user" && r.Text == words })
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.NotStarted && strings.Contains(r.Message, key) })
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	resume := func(id string) protocol.ChatResultMessage {
+		return talkToChat(app, id, protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: id, SessionID: sent})
+	}
+	if result := resume("too-soon"); result.Success || !strings.Contains(protocol.Deref(result.Error), key) {
+		t.Fatalf("continue without a key: %+v", result)
+	}
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: sent}).Rows
+	if slices.ContainsFunc(rows, func(r chatRow) bool { return r.Event == "continued" }) || w.ACPReadCount(fakeagent.AttnxPrompt) != 1 {
+		t.Fatalf("a refused continue changed the run: %v", rowTexts(rows))
+	}
+	setSetting(t, app, key, "sk-back")
+	requireTalked(t, "continue after fixing the key", resume("retry"))
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "you said: "+words })
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	if got := w.ACPReadCount(fakeagent.AttnxPrompt); got != 2 {
+		t.Fatalf("%d prompts, want one for each message", got)
+	}
 }
 
 func TestASteerThatAnInterruptOvertakesReachesAttnxAfterIt(t *testing.T) {
@@ -107,6 +145,7 @@ func TestASteerThatWaitsAsAnAttnxRunFailsIsAnsweredInARunOfItsOwn(t *testing.T) 
 	screen := watchChat(t, app, session, "screen-1", nil)
 	sendToChat(t, app, session, "words-1", fails)
 	w.AwaitACPRead(fakeagent.AttnxPrompt)
+	setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-new-for-next-run")
 	sendToChat(t, app, session, "words-2", "and the tests")
 	w.AwaitACPRead(fakeagent.AttnxSteer)
 	release()
@@ -123,47 +162,106 @@ func TestAnAttnxChatWhoseKeyWasRefusedRunsWithTheOneSetSince(t *testing.T) {
 	setSetting(t, app, "chat_agents_enabled", "true")
 	setSetting(t, app, setting.AttnxChatEnabled.Key, "true")
 	setSetting(t, app, setting.AttnxOpenAIKey.Key, fakeagent.FakeAttnxRefusedKey)
+	w.awaitJobsSettled()
 	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat)
 	screen := watchChat(t, app, session, "screen-1", nil)
 	sendToChat(t, app, session, "words-1", "hello")
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.Outcome == "failed" })
+	requireAttnxRefusal(t, app, session, "refused", "OpenAI refused the key")
+	if fresh := harnessCatalog(app, "attnx", protocol.SessionKindChat, true); !fresh.Success || attnxConnection(t, app, "openai").State != "connected" {
+		t.Fatalf("OpenAI listed models again but the key stayed refused: %+v", fresh)
+	}
+	turnEnded(app, session, sendToChat(t, app, session, "still-refused", "again"))
+	requireAttnxRefusal(t, app, session, "refused-again", "OpenAI refused the key")
 	setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-corrected")
 	if got := answerTo(t, app, session, "words-2", "and now?"); got != "you said: and now?" {
 		t.Fatalf("with the corrected key the chat answered %q", got)
 	}
 }
 
+func TestAnAttnxReattachedAfterADaemonRestartCannotRefuseTheNewKey(t *testing.T) {
+	w, app := attnxWithNoKey(t)
+	key := setting.AttnxOpenAIKey.Key
+	setSetting(t, app, key, fakeagent.FakeAttnxRefusedKey)
+	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat)
+	path, refuse := gate(t, "refuse")
+	sendToChat(t, app, session, "first", "fail "+path)
+	w.AwaitACPRead(fakeagent.AttnxPrompt)
+	if !slices.Contains(w.AwaitACPRead(fakeagent.AttnxOpen).Env, "OPENAI_API_KEY="+fakeagent.FakeAttnxRefusedKey) {
+		t.Fatal("the first run did not use the old key")
+	}
+	setSetting(t, app, key, "sk-replacement")
+	w.restart()
+	app = w.App()
+	screen := watchChat(t, app, session, "recovered", nil)
+	screen.awaitState(statusIs(protocol.ChatStatusWorking))
+	w.awaitJobsSettled()
+	refuse()
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.Reason == "key_refused" })
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	if got := answerTo(t, app, session, "second", "again"); got != "you said: again" {
+		t.Fatalf("the old process refused the key and the chat answered %q", got)
+	}
+	if !slices.Contains(w.AwaitACPRead(fakeagent.AttnxOpen).Env, "OPENAI_API_KEY=sk-replacement") {
+		t.Fatal("the next run did not use the replacement key")
+	}
+}
+
 func TestAnAttnxChatWithAnAnthropicKeyAloneRunsClaudeAndTakesNoKeyOrAddressFromTheShell(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "sk-of-the-shell")
+	t.Setenv("OPENCODE_API_KEY", "oc_sk_shell")
 	t.Setenv("OPENAI_BASE_URL", "http://gateway.test/v1")
 	t.Setenv("ANTHROPIC_BASE_URL", "http://gateway.test")
+	t.Setenv("ATTNX_OPENCODE_URL", "http://gateway.test")
+	t.Setenv("ATTNX_CHATGPT_URL", "http://gateway.test")
+	t.Setenv("ATTNX_MODELS_URL", "http://gateway.test")
 	w := newWorld(t, fakeagent.Attnx)
 	app := w.App()
 	turnChatsOn(t, app, fakeagent.Attnx)
-	defaultModel := func() string {
-		models := harnessCatalog(app, string(fakeagent.Attnx), protocol.SessionKindChat, false).Models
-		return models[slices.IndexFunc(models, func(m protocol.HarnessModel) bool { return protocol.Deref(m.Default) })].ID
+	checkModels := func(want string) {
+		t.Helper()
+		catalog := harnessCatalog(app, string(fakeagent.Attnx), protocol.SessionKindChat, false)
+		found := false
+		for _, m := range catalog.Models {
+			if protocol.Deref(m.Default) {
+				t.Fatalf("Attnx chose %s by itself", m.ID)
+			}
+			if m.ID == want {
+				found = true
+				if m.Access != "supported" {
+					t.Fatalf("%s is not offered: %+v", want, m)
+				}
+			}
+			if m.Access == "unsupported" && (protocol.Deref(catalog.TierDefaults.Light) == m.ID || protocol.Deref(catalog.TierDefaults.Standard) == m.ID || protocol.Deref(catalog.TierDefaults.Deep) == m.ID) {
+				t.Fatalf("unavailable model %s in tier defaults", m.ID)
+			}
+		}
+		if !found {
+			t.Fatalf("no %s in %+v", want, catalog)
+		}
 	}
-	if got := defaultModel(); got != "openai/gpt-6.1-terra" {
-		t.Fatalf("with a key of OpenAI attnx's default model is %q", got)
-	}
+	checkModels(terraInAttnx)
 	setSetting(t, app, setting.AttnxAnthropicKey.Key, "sk-ant-attnx")
 	setSetting(t, app, setting.AttnxOpenAIKey.Key, "")
-	if got := defaultModel(); got != claudeInAttnx {
-		t.Fatalf("with a key of Anthropic alone attnx's default model is %q", got)
+	checkModels(claudeInAttnx)
+	w.awaitJobsSettled()
+	w.DropACPReads(fakeagent.AttnxRefresh)
+	if refreshed := harnessCatalog(app, string(fakeagent.Attnx), protocol.SessionKindChat, true); !refreshed.Success {
+		t.Fatal(protocol.Deref(refreshed.Error))
 	}
-
-	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat)
+	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr(claudeInAttnx) })
 	if got := answerTo(t, app, session, "words-1", "model"); got != "on "+claudeInAttnx+" at default" {
 		t.Fatalf("with a key of Anthropic alone the chat answered %q", got)
 	}
-	env := w.AwaitACPRead(fakeagent.AttnxOpen).Env
-	if !slices.Contains(env, "ANTHROPIC_API_KEY=sk-ant-attnx") {
-		t.Fatal("attnx runs without the key that is set")
-	}
-	for _, name := range []string{"OPENAI_API_KEY", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL"} {
-		if slices.ContainsFunc(env, func(v string) bool { return strings.HasPrefix(v, name+"=") }) {
-			t.Errorf("attnx runs with the %s of the shell", name)
+	for _, command := range []string{fakeagent.AttnxRefresh, fakeagent.AttnxOpen} {
+		env := w.AwaitACPRead(command).Env
+		if !slices.Contains(env, "ANTHROPIC_API_KEY=sk-ant-attnx") {
+			t.Fatalf("%s runs without the key that is set", command)
+		}
+		for _, name := range []string{"OPENAI_API_KEY", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "OPENCODE_API_KEY", "ATTNX_OPENCODE_URL", "ATTNX_CHATGPT_URL", "ATTNX_MODELS_URL"} {
+			if slices.ContainsFunc(env, func(v string) bool { return strings.HasPrefix(v, name+"=") }) {
+				t.Errorf("%s runs with the %s of the shell", command, name)
+			}
 		}
 	}
 	state := watchChat(t, app, session, "screen-1", nil).awaitState(func(s protocol.ChatState) bool { return s.ContextWindow != nil })
@@ -177,10 +275,7 @@ func TestAnAttnxChatThatMovesToClaudeSaysWhichKeyItNeedsAndGoesOnOnceItIsSet(t *
 	turnEnded(app, session, sendToChat(t, app, session, "words-1", "hello"))
 	first := w.AwaitACPRead(fakeagent.AttnxOpen).Session
 	requireTalked(t, "pick Claude", pickModel(t, app, session, "model-1", claudeInAttnx, "high"))
-	screen := watchChat(t, app, session, "screen-1", nil)
-	sendToChat(t, app, session, "words-2", "and now?")
-	screen.awaitRow(func(r chatRow) bool { return strings.Contains(r.Message+r.Text, setting.AttnxAnthropicKey.Key) })
-	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	requireAttnxRefusal(t, app, session, "words-2", setting.AttnxAnthropicKey.Key)
 
 	setSetting(t, app, setting.AttnxAnthropicKey.Key, "sk-ant-attnx")
 	onClaude := rowTexts(turnRows(t, app, session, sendToChat(t, app, session, "words-3", "model")))
@@ -221,7 +316,7 @@ func TestAnAttnxChatWhoseSessionIsGoneSaysSoAndTheNextWordsStartANewOne(t *testi
 func TestAnAttnxChatRunsOnThePickedModelAndCallsAttnsTools(t *testing.T) {
 	w, app, session := attnxChat(t)
 	if got := answerTo(t, app, session, "words-1", "model"); got != "on openai/gpt-6.1-terra at default" {
-		t.Fatalf("a chat with no model picked ran %q, want attnx's first model", got)
+		t.Fatalf("a chat started on Terra ran %q, want the picked model", got)
 	}
 	requireTalked(t, "pick a model", pickModel(t, app, session, "model-1", "openai/gpt-6-luna", "high"))
 	if got := answerTo(t, app, session, "words-2", "model"); got != "on openai/gpt-6-luna at high" {
@@ -242,6 +337,23 @@ func leavesACommand(t *testing.T, app *testworld.Peer, session, request string) 
 	path, ends := gate(t, request)
 	restsOnBackground(app, session, sendToChat(t, app, session, request, "leave "+path))
 	return "wait " + path, ends
+}
+
+func TestAnOpenCodeKeyDoesNotHoldOrRestartAnOpenAIChatWithABackgroundCommand(t *testing.T) {
+	w, app, session := attnxChat(t)
+	command, ends := leavesACommand(t, app, session, "start")
+	setSetting(t, app, setting.AttnxOpenCodeKey.Key, "subscribed")
+	if got := answerTo(t, app, session, "during", "still there?"); got != "you said: still there?" {
+		t.Fatal(got)
+	}
+	screen := watchChat(t, app, session, "while-running", nil)
+	screen.awaitBackground(command)
+	ends()
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "the command ended: done" })
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	if got := answerTo(t, app, session, "after", "now?"); got != "you said: now?" || w.ACPReadCount(fakeagent.AttnxOpen) != 1 {
+		t.Fatalf("after the command: %q, %d starts", got, w.ACPReadCount(fakeagent.AttnxOpen))
+	}
 }
 
 func TestAnAttnxChatKeepsItsAttnxThroughAFailedRunAndASettingChangeWhileACommandRunsInTheBackground(t *testing.T) {
@@ -436,14 +548,13 @@ func TestWordsThatCrossTheStartOfARunOfAttnxsOwnGetTheirOwnEnd(t *testing.T) {
 	})
 }
 
-func TestAPermissionModeChosenAsAttnxNotesItsModelHoldsTheFirstCommand(t *testing.T) {
+func TestAPermissionModeChosenBeforeTheAttnxModelHoldsTheFirstCommand(t *testing.T) {
 	w := newWorld(t, fakeagent.Attnx)
 	app := w.App()
-	noted := w.PauseAt(pausepoint.AttnxModelNoted)
-	session := acpChat(t, w, app, fakeagent.Attnx, "")
-	noted.Await()
+	turnChatsOn(t, app, fakeagent.Attnx)
+	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Model = nil })
 	setPermissionMode(t, app, session, protocol.ChatPermissionModeAcceptEdits)
-	noted.Release()
+	requireTalked(t, "choose Terra", pickModel(t, app, session, "pick", terraInAttnx, ""))
 	screen := watchChat(t, app, session, "screen-1", nil)
 	sendToChat(t, app, session, "words-1", "ask rm -rf build")
 	call := screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" && (r.Approval != nil || r.Status != "running") })
@@ -461,8 +572,9 @@ func TestAChatThatWaitsForAKeyStillAsksForItsCommandsOnceToldTo(t *testing.T) {
 	requireTalked(t, "pick Claude", pickModel(t, app, session, "model-1", claudeInAttnx, "high"))
 	setPermissionMode(t, app, session, protocol.ChatPermissionModeAcceptEdits)
 	w.AwaitACPRead(fakeagent.AttnxConfigure)
+	requireAttnxRefusal(t, app, session, "no-key", setting.AttnxAnthropicKey.Key)
+	setSetting(t, app, setting.AttnxAnthropicKey.Key, "sk-ant-attnx")
 	sendToChat(t, app, session, "words-2", "ask rm -rf build")
-	w.AwaitACPRead(fakeagent.AttnxSteer)
 	release()
 	call := screen.awaitRow(func(r chatRow) bool {
 		return r.Tag == "call" && r.Subject == "rm -rf build" && (r.Approval != nil || r.Status != "running")

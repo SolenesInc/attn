@@ -211,19 +211,23 @@ func TestARunWhoseAttnxDiedGoesOnThroughADaemonKilledBeforeItStartedTheNextOne(t
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Attnx))
-			s.StartCrashingAt(pausepoint.ChatAgentEnded)
+			died := s.PauseAt(pausepoint.ChatAgentEnded)
+			s.Start()
 			app := s.App()
 			turnChatsOn(t, app, fakeagent.Attnx)
 			session := s.Spawn(app, fakeagent.Attnx, s.Path("shop"), inChat)
 			testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
 			before := len(talkUntilIdle(t, app, session, "words-1", "cut"))
+			requireTalked(t, tc.words, talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: tc.words}))
+			died.Await()
 			if tc.cannotStart {
 				setSetting(t, app, setting.AttnxOpenAIKey.Key, "")
 			}
-			requireTalked(t, tc.words, talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: tc.words}))
+			s.Signal(syscall.SIGKILL)
 			s.AwaitCrash()
 
 			s.Start()
+			s.ReleasePauses()
 			app = s.App()
 			if tc.cannotStart {
 				setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-attnx")

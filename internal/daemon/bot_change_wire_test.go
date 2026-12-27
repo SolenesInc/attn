@@ -20,6 +20,9 @@ func idleBot(t *testing.T, w *world, h fakeagent.Harness) (*testworld.Peer, *cli
 	app, cli := w.App(), w.Client()
 	turnBotsOn(t, app)
 	setSetting(t, app, "new_chat_harness", string(h))
+	if h == fakeagent.Attnx {
+		setSetting(t, app, "new_chat_model", terraInAttnx)
+	}
 	made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
 	testworld.AwaitSession(app, string(made.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	return app, cli, made

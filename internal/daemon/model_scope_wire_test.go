@@ -177,10 +177,21 @@ func TestModelRefreshInvalidatesAcrossMachineAndProfileScopesForBuiltInAndPlugin
 		}
 	}
 
-	discovered("claude initial profile 1, profile 2, and machine reads", 3, func() {
-		if r := harnessCatalog(first, "claude", protocol.SessionKindTerminal, false); !r.Success || len(r.Models) == 0 {
+	same := w.AppOn(first.SelectedProfile())
+	discovered("refresh asks again while the first read waits", 2, func() {
+		reading := w.HoldNextModelDiscovery()
+		first.Send(protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, RequestID: "reading", Harness: "claude", Kind: protocol.SessionKindTerminal})
+		reading.Await()
+		if r := harnessCatalog(same, "claude", protocol.SessionKindTerminal, true); !r.Success || len(r.Models) == 0 {
+			t.Fatalf("claude refresh = %+v", r)
+		}
+		reading.Release()
+		r := testworld.Await(first, protocol.EventHarnessModelsResult, func(m protocol.HarnessModelsResultMessage) bool { return m.RequestID == "reading" })
+		if !r.Success || len(r.Models) == 0 {
 			t.Fatalf("claude profile 1 catalog = %+v", r)
 		}
+	})
+	discovered("claude initial profile 2 and machine reads", 2, func() {
 		if r := harnessCatalog(second, "claude", protocol.SessionKindTerminal, false); !r.Success || len(r.Models) == 0 {
 			t.Fatalf("claude profile 2 catalog = %+v", r)
 		}

@@ -1059,28 +1059,39 @@ fn signing_in_from_a_row_that_answers_on_an_api_key_keeps_its_shell_until_the_si
 
 #[test]
 fn a_row_follows_an_account_that_changes_with_the_harness_s_models() {
-    let (daemon, stored) = home(&[ON]);
     let accounts = kept(home_accounts());
-    answer_accounts(&daemon, &accounts);
-    let mut world = chat_page_with(daemon, &stored);
-    assert_eq!(
-        named(&world, &format!("{CODEX}.status")).as_deref(),
-        Some("Not signed in")
-    );
-    accounts.lock().unwrap().insert(
-        (String::new(), "codex".to_owned()),
-        account("codex", "ready", Some("OpenAI API key")),
-    );
+    let mut world = chat_page(&[ON], &accounts);
+    let rows = [
+        ("", CODEX, "OpenAI API key"),
+        (
+            "outpost-1",
+            "settings.chat.outpost-1.codex",
+            "studio@example.com",
+        ),
+    ];
+    for (host, row, who) in rows {
+        assert_eq!(
+            named(&world, &format!("{row}.status")).as_deref(),
+            Some("Not signed in")
+        );
+        accounts.lock().unwrap().insert(
+            (host.into(), "codex".into()),
+            account("codex", "ready", Some(who)),
+        );
+    }
     world.daemon.emit(HarnessModelsChangedMessage {
         harness: "codex".into(),
         kind: "chat".into(),
         ..HarnessModelsChangedMessage::new()
     });
     world.settle();
-    assert_eq!(
-        named(&world, &format!("{CODEX}.status")).as_deref(),
-        Some("OpenAI API key")
-    );
+    for (_, row, who) in rows {
+        assert_eq!(
+            named(&world, &format!("{row}.status")).as_deref(),
+            Some(who)
+        );
+    }
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]

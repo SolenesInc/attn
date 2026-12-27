@@ -31,7 +31,10 @@ const Attnx = Harness("attnx")
 //	               process goes on, or, with "next" for fifo, just before attnx takes the next message, which so crosses
 //	               the start of the run that hears it. The model answers the end by script, and by how it ended with none
 //	halt           calls stop, which ends each command in the background, and asks as ask does
-//	fail <fifo>    holds the run until a writer opens fifo, and ends it because the model failed
+//	limit <ms>     ends at a limit until this Unix time in milliseconds
+//	notOffered     ends because the model is no longer offered
+//	noCredit       ends because the balance is empty
+//	fail <fifo>    holds the run until a writer opens fifo, then reports a refused key or a failed call
 //	die            says a line and ends the process, and once a new one goes on with the run answers "went on"
 //	drop           ends the process before it takes the words, and a new one takes them as any others
 //	full           compacts before it answers, as when the next request would be too long
@@ -56,6 +59,7 @@ const Attnx = Harness("attnx")
 //
 // It tells the kit of each command it reads, by the names below, once it has acted on it.
 const (
+	AttnxRefresh   = "attnx refresh"
 	AttnxOpen      = "attnx open"
 	AttnxRefused   = "attnx open refused"
 	AttnxConfigure = "attnx configure"
@@ -70,6 +74,9 @@ const (
 // FakeAttnxRefusedKey is a key that the fake attnx's model service refuses.
 const FakeAttnxRefusedKey = "sk-refused"
 
+// FakeAttnxRestrictedKey can run a model but cannot list OpenAI's models.
+const FakeAttnxRestrictedKey = "sk-missing-scopes"
+
 // AttnxCancelled is the Text of the AttnxDecide with which a stop answers a call that waits.
 const AttnxCancelled = `{"decision":"cancelled"}`
 
@@ -82,9 +89,11 @@ type attnxModel struct {
 }
 
 var (
-	attnxOfKeys = []attnxModel{{"openai", "gpt-6.1-terra", 1_050_000, 272_000}, {"openai", "gpt-6-luna", 1_050_000, 272_000}}
-	attnxOfPlan = []attnxModel{{"openai", "gpt-6.2-sol", 272_000, 244_800}}
-	attnxClaude = attnxModel{"anthropic", "claude-opus-5-6", 1_000_000, 872_000}
+	attnxOfKeys  = []attnxModel{{"openai", "gpt-6.1-terra", 1_050_000, 272_000}, {"openai", "gpt-6-luna", 1_050_000, 272_000}}
+	attnxOfPlan  = []attnxModel{{"openai", "gpt-6.2-sol", 272_000, 244_800}}
+	attnxGo      = attnxModel{"opencode-go", "deepseek-v4.1-flash", 128_000, 110_000}
+	attnxBalance = attnxModel{"opencode", "deepseek-v4.1-flash", 128_000, 110_000}
+	attnxClaude  = attnxModel{"anthropic", "claude-opus-5-6", 1_000_000, 872_000}
 )
 
 // attnxModels are the models the fake attnx offers. OpenAI's are those of the account that is signed in, if any.
@@ -93,7 +102,11 @@ func attnxModels() []attnxModel {
 	if attnxSignedIn() != nil {
 		ofOpenAI = attnxOfPlan
 	}
-	return append(slices.Clone(ofOpenAI), attnxClaude)
+	offers := append(slices.Clone(ofOpenAI), attnxClaude, attnxGo, attnxBalance)
+	if omitted, err := os.ReadFile(filepath.Join(programDir(), "attnx-omitted")); err == nil {
+		offers = slices.DeleteFunc(offers, func(m attnxModel) bool { return string(omitted) == m.provider+"/"+m.id })
+	}
+	return offers
 }
 
 // attnxServed has OpenAI's models first, unless only Anthropic has a key. The fake attnx runs the first one when attn
@@ -152,7 +165,9 @@ func attnxAccount(command string) error {
 	}
 }
 
-func (m attnxModel) key() string { return os.Getenv(strings.ToUpper(m.provider) + "_API_KEY") }
+func (m attnxModel) key() string {
+	return os.Getenv(strings.ToUpper(strings.TrimSuffix(m.provider, "-go")) + "_API_KEY")
+}
 
 // AttnxFull and AttnxCompacted are the sizes that the fake attnx gives for each compaction.
 const (
@@ -179,6 +194,7 @@ type attnxAgent struct {
 	setup    attnxSetup
 	kept     attnxSession
 	long     bool
+	failure  map[string]any
 	stopping chan struct{}
 	asking   map[string]chan string
 	unplaced bool
@@ -248,12 +264,39 @@ type attnxCommand struct {
 	Words    string `json:"words"`
 }
 
+func attnxRefresh() error {
+	cfg, err := loadConfig(programDir())
+	if err != nil {
+		return err
+	}
+	control, err := dialControl(cfg, nil)
+	if err != nil {
+		return err
+	}
+	err = control.start().call(context.Background(), methodACPRead, ACPRead{Method: AttnxRefresh, Env: os.Environ()}, nil)
+	if err != nil {
+		return err
+	}
+	change := os.Rename(filepath.Join(programDir(), "attnx-next"), filepath.Join(programDir(), "attnx-omitted"))
+	failed := map[string]string{}
+	if os.Getenv("OPENAI_API_KEY") == FakeAttnxRestrictedKey {
+		failed["openai"] = "openai answered 401"
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"changed": change == nil, "failed": failed})
+}
+
 func runAttnx() int {
-	if len(os.Args) == 2 {
+	if len(os.Args) == 2 || slices.Equal(os.Args[1:], []string{"models", "--all"}) {
 		var err error
 		switch command := os.Args[1]; command {
 		case "models":
-			err = json.NewEncoder(os.Stdout).Encode(attnxOffers(attnxModels()))
+			models := attnxModels()
+			if len(os.Args) == 2 {
+				models = slices.DeleteFunc(models, func(m attnxModel) bool { return strings.HasPrefix(m.provider, "opencode") })
+			}
+			err = json.NewEncoder(os.Stdout).Encode(attnxOffers(models))
+		case "refresh":
+			err = attnxRefresh()
 		case "account", "sign-in", "sign-out":
 			err = attnxAccount(command)
 		default:
@@ -313,7 +356,11 @@ func runAttnx() int {
 func attnxOffers(models []attnxModel) []map[string]any {
 	var offers []map[string]any
 	for _, m := range models {
-		offers = append(offers, map[string]any{"provider": m.provider, "id": m.id, "name": strings.ToUpper(m.id), "contextWindow": m.window, "compactAt": m.compactAt, "efforts": []string{"low", "medium", "high"}})
+		name := strings.ToUpper(m.id)
+		if m == attnxClaude {
+			name = "Claude Opus 5.6"
+		}
+		offers = append(offers, map[string]any{"provider": m.provider, "price": map[string]float64{"input": 1, "output": 5}, "more": m == attnxBalance, "id": m.id, "name": name, "contextWindow": m.window, "compactAt": m.compactAt, "efforts": []string{"low", "medium", "high"}})
 	}
 	return offers
 }
@@ -672,8 +719,15 @@ func (a *attnxAgent) commitEnd(how string) {
 	switch how {
 	case attnxFailed:
 		item["detail"] = "The model failed."
+		if a.failure != nil {
+			item["failure"] = a.failure
+			a.failure = nil
+		}
 	case attnxSignedOut:
 		item["detail"] = "The provider does not know who asks."
+		if a.model().key() == FakeAttnxRefusedKey {
+			item["failure"] = map[string]any{"kind": "keyRefused"}
+		}
 	case attnxCompacted:
 		item["context"] = map[string]any{"input": AttnxCompacted}
 	case attnxTooShort:
@@ -697,6 +751,12 @@ func (a *attnxAgent) modelCalled(end string) {
 	event := map[string]any{"event": "modelCalled", "conversation": 1, "provider": model.provider, "model": model.id, "attempt": 1, "end": end, "milliseconds": 5, "firstPieceMilliseconds": nil, "usage": map[string]any{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0}}
 	if end == attnxAnswered {
 		event["firstPieceMilliseconds"], event["usage"] = 4, map[string]any{"input": 10, "output": 5, "cacheRead": 3, "cacheWrite": 2, "reasoning": 0}
+	}
+	switch model.provider {
+	case "opencode-go":
+		event["payer"], event["cost"], event["listCost"] = "go", 0, 0.023
+	case "opencode":
+		event["payer"], event["cost"] = "balance", 0.016
 	}
 	a.say("event", map[string]any{"event": event})
 }
@@ -779,16 +839,27 @@ func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
 	a.mu.Lock()
 	answers := a.model().answers()
 	a.mu.Unlock()
-	if !answers {
+	command, arg, _ := strings.Cut(words, " ")
+	if !answers && command != "fail" {
 		return attnxSignedOut
 	}
-	command, arg, _ := strings.Cut(words, " ")
 	switch command {
+	case "limit", "notOffered", "noCredit":
+		a.mu.Lock()
+		a.failure = map[string]any{"kind": command}
+		if reset, err := strconv.ParseInt(arg, 10, 64); err == nil {
+			a.failure["resetsAt"] = reset
+		}
+		a.mu.Unlock()
+		return attnxFailed
 	case "fail":
 		select {
 		case <-stopping:
 			return attnxAborted
 		case <-attnxOpened(arg):
+			if !answers {
+				return attnxSignedOut
+			}
 			a.mu.Lock()
 			a.modelCalled("failed")
 			a.mu.Unlock()

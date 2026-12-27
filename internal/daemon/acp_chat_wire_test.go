@@ -39,7 +39,14 @@ func turnChatsOn(t *testing.T, app *testworld.Peer, h fakeagent.Harness) {
 	}
 }
 
-func inChat(m *protocol.SpawnSessionMessage) { m.Kind = protocol.Ptr(protocol.SessionKindChat) }
+const terraInAttnx = "openai/gpt-6.1-terra"
+
+func inChat(m *protocol.SpawnSessionMessage) {
+	m.Kind = protocol.Ptr(protocol.SessionKindChat)
+	if m.Agent == string(fakeagent.Attnx) {
+		m.Model = protocol.Ptr(terraInAttnx)
+	}
+}
 
 func idleRows(t *testing.T, app *testworld.Peer, session string, mark int) []chatRow {
 	t.Helper()
