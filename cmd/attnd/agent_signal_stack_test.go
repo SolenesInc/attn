@@ -1,7 +1,6 @@
 package main_test
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -16,7 +15,7 @@ func TestEverySignalToTheTerminalProcessReachesTheAgentUnchanged(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	executable := filepath.Join(s.Dir, "signal-agent")
-	if err := os.WriteFile(executable, []byte(`#!/bin/sh
+	if err := fakeagent.WriteExecutable(executable, []byte(`#!/bin/sh
 trap 'printf "forwarded-TERM\n"' TERM
 trap 'printf "forwarded-HUP\n"; exit 7' HUP
 printf 'signal-ready\n'

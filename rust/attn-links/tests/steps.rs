@@ -19,6 +19,7 @@ use attn_network::enrollment::Home;
 use attn_protocol::PROTOCOL_VERSION;
 use attn_rt::golang::{quote, tolerant_text};
 use attn_rt::{CancelCtx, CtxError, Lifetime, files};
+use attn_test_programs::write_program;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -126,8 +127,7 @@ impl World {
     fn plant(&self) {
         let write = |path: &str, content: &str| {
             fs::create_dir_all(Path::new(path).parent().unwrap()).unwrap();
-            fs::write(path, content).unwrap();
-            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+            write_program(path, content, 0o755);
         };
         for (path, content) in &self.scenario.files {
             write(&self.real(path), &self.real(content));

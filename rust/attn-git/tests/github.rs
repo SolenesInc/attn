@@ -1,7 +1,6 @@
 //! What the corpus of internal/github cannot hold: the environment, the gh command, and requests that nobody waits for.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
-use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 
 use attn_git::Cause;
@@ -10,6 +9,7 @@ use attn_git::github::{
     get_token_for_host, require_gh_version,
 };
 use attn_rt::CancelCtx;
+use attn_test_programs::write_program;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -53,8 +53,7 @@ async fn gh_and_the_gateway_come_from_the_environment() {
     assert_eq!(missing.cause(), &Cause::ProgramMissing);
     unsafe { std::env::set_var("PATH", &path) };
     let gh = folder.path().join("gh");
-    std::fs::write(&gh, GH).unwrap();
-    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    write_program(&gh, GH, 0o755);
     let pipe = folder.path().join("pipe");
     let made = std::process::Command::new("mkfifo").arg(&pipe).status();
     assert!(made.unwrap().success());

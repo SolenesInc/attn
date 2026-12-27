@@ -18,7 +18,7 @@ pub mod storm;
 pub mod unkept;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::LazyLock;
@@ -29,6 +29,7 @@ use attn_adapters::chatdef::definitions;
 use attn_harness::harness::CHAT_RETRY_TIMER;
 use attn_ptyhost::harnesshost::{Config as HostConfig, Hosts};
 use attn_rt::{Lifetime as Life, golang};
+use attn_test_programs::write_program;
 use regex::Regex;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
@@ -417,13 +418,8 @@ static REQUEST: LazyLock<Regex> = LazyLock::new(|| regex(r#""request_id":"([^"]{
 
 pub fn write(path: &Path, text: &str, mode: u32) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    write_program(path, text, mode);
 }
-
-/// Another process writes the program: a file that this one has open for writing is inherited by whatever another test
-/// starts meanwhile, and cannot be run until that lets go of it.
-const WRITE_PROGRAM: &str = r#"printf %s "$1" > "$2" && chmod 555 "$2""#;
 
 /// Links `path` to one file that holds the script for every play on the machine and stays between runs. macOS checks each
 /// new program before its first start, one at a time: up to 72 s while a landing starts its tests (2026-12-27). A script
@@ -445,11 +441,7 @@ pub fn link_kept(path: &Path, script: &str) {
         std::fs::create_dir_all(folder).unwrap();
         let staging = tempfile::tempdir_in(folder).unwrap();
         let staged = staging.path().join("program");
-        let written = std::process::Command::new("sh")
-            .args(["-c", WRITE_PROGRAM, "sh", script])
-            .arg(&staged)
-            .status();
-        assert!(written.unwrap().success());
+        write_program(&staged, script, 0o555);
         std::fs::rename(staged, &kept).unwrap();
     }
     symlink(kept, path).unwrap();

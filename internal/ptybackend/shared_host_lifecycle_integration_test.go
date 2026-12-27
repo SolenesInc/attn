@@ -120,7 +120,7 @@ func copyExecutable(t *testing.T, from, to string, suffix []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(to, append(data, suffix...), 0o700); err != nil {
+	if err := fakeagent.WriteExecutable(to, append(data, suffix...), 0o700); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -202,7 +202,7 @@ func TestSharedHost_DaemonStaysPinnedWhenTheBundleIsReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = backend.Shutdown(context.Background()) })
-	if err := os.WriteFile(bundle, []byte("#!/bin/sh\nexit 97\n"), 0o700); err != nil {
+	if err := fakeagent.WriteExecutable(bundle, []byte("#!/bin/sh\nexit 97\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := backend.Spawn(context.Background(), SpawnOptions{
@@ -220,7 +220,7 @@ func TestSharedHost_DaemonStaysPinnedWhenTheBundleIsReplaced(t *testing.T) {
 	if err := pinned.Probe(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(bundle, []byte("#!/bin/sh\nexit 97\n"), 0o700); err != nil {
+	if err := fakeagent.WriteExecutable(bundle, []byte("#!/bin/sh\nexit 97\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	spawnCat(t, pinned, "after-replacement", root)

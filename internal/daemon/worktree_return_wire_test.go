@@ -1018,7 +1018,7 @@ func TestABranchCheckedOutOverAnUnfinishedRestoreCanBeDeletedAndBothComeBack(t *
 func breakRestoreVerification(t *testing.T, repo string) (stop func()) {
 	t.Helper()
 	hook := filepath.Join(repo, ".git", "hooks", "post-index-change")
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho stray > stray.txt\n"), 0o755); err != nil {
+	if err := fakeagent.WriteExecutable(hook, []byte("#!/bin/sh\necho stray > stray.txt\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return func() {

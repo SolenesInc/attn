@@ -3,7 +3,6 @@ package daemon_test
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -43,9 +42,6 @@ func newWatchedModule(t *testing.T, w *world, cli *client.Client) *watchedModule
 	t.Helper()
 	m := &watchedModule{t: t, w: w, cli: cli, folder: newModuleFolder(t, cli, "feed"), runs: w.Path("watch-runs")}
 	writeModuleFiles(t, m.folder, map[string]string{"watch": fmt.Sprintf("#!/bin/sh\necho \"$ATTN_MODULE_PROGRAM\" >> %q\n", m.runs)})
-	if err := os.Chmod(filepath.Join(m.folder, "watch"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	m.apply(watchManifest)
 	return m
 }

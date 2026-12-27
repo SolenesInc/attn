@@ -33,7 +33,7 @@ func TestAnAgentOnAnOutpostCallsTheHomesTilesByTheEffectTheHomeDecides(t *testin
 	}
 	manifest := countingManifest + "\n[screen.inbox]\nsurface = \"inbox\"\nplace = \"tile\"\n\n[data.inbox]\n"
 	for name, content := range map[string]string{"module.toml": manifest, "adapter": countingAdapter} {
-		if err := os.WriteFile(filepath.Join(*made.Module.Folder, name), []byte(content), 0o755); err != nil {
+		if err := fakeagent.WriteExecutable(filepath.Join(*made.Module.Folder, name), []byte(content), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

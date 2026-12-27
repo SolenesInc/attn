@@ -11,6 +11,7 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -54,14 +55,15 @@ func writeModuleFiles(t *testing.T, folder string, files map[string]string) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		saved := filepath.Join(t.TempDir(), filepath.Base(name))
-		if err := os.WriteFile(saved, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
+		mode := os.FileMode(0o644)
+		if strings.HasPrefix(content, "#!") {
+			mode = 0o755
+		} else if info, err := os.Stat(path); err == nil {
+			mode = info.Mode().Perm()
 		}
-		if info, err := os.Stat(path); err == nil {
-			if err := os.Chmod(saved, info.Mode().Perm()); err != nil {
-				t.Fatal(err)
-			}
+		saved := filepath.Join(t.TempDir(), filepath.Base(name))
+		if err := fakeagent.WriteExecutable(saved, []byte(content), mode); err != nil {
+			t.Fatal(err)
 		}
 		if err := os.Rename(saved, path); err != nil {
 			t.Fatal(err)

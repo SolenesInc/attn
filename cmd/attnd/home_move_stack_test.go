@@ -53,7 +53,7 @@ func machineTools(t *testing.T, s *testworld.Stack, tools map[string]string) {
 		t.Fatal(err)
 	}
 	for name, body := range tools {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil {
+		if err := fakeagent.WriteExecutable(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -640,7 +640,7 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 	if err := os.MkdirAll(tool, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(tool, "run"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+	if err := fakeagent.WriteExecutable(filepath.Join(tool, "run"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink("tool", filepath.Join(home.Dir, "plugins", "linked")); err != nil {

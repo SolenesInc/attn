@@ -180,7 +180,7 @@ func TestAChatsAgentReachesItsInstancesDaemonFromItsShellAndItsCommitCarriesTheC
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, ".git", "hooks", "prepare-commit-msg"), hook, 0o755); err != nil {
+	if err := fakeagent.WriteExecutable(filepath.Join(repo, ".git", "hooks", "prepare-commit-msg"), hook, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	session := s.Spawn(app, fakeagent.Codex, repo, inChat)
@@ -418,7 +418,7 @@ func TestAChatWhoseAgentCannotStartShowsTheWordsFailedAndContinueSendsThemAgain(
 	s.FirePending(harness.ChatIdleTimer)
 	first.AwaitExited()
 	gone := filepath.Join(t.TempDir(), "claude")
-	if err := os.WriteFile(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
+	if err := fakeagent.WriteExecutable(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	setSetting(t, app, "claude_chat_executable", gone)

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/victorarias/attn/internal/fakeagent"
 )
 
 func (repo *testRepository) commitMessage(paragraphs ...string) string {
@@ -66,7 +68,7 @@ fi
 echo "no seed $3" >&2
 exit 1
 `
-	if err := os.WriteFile(filepath.Join(bin, "attn"), []byte(script), 0o755); err != nil {
+	if err := fakeagent.WriteExecutable(filepath.Join(bin, "attn"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))

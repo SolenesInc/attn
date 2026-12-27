@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/victorarias/attn/internal/fakeagent"
 )
 
 const inProfile = "profile-1"
@@ -185,7 +187,7 @@ func TestAHistoryOfNumberedFoldersBecomesTheRunningVersionAndKeepsItsStartedProg
 	files := map[string]string{"module.toml": feedToml, "sync": "#!/bin/sh\n# 3\n"}
 	for _, dir := range []string{folder, filepath.Join(versions, "feed", "3")} {
 		saveFiles(t, dir, files)
-		if err := os.Chmod(filepath.Join(dir, "sync"), 0o755); err != nil {
+		if err := fakeagent.WriteExecutable(filepath.Join(dir, "sync"), []byte(files["sync"]), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

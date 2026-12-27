@@ -220,9 +220,6 @@ func TestAPushNamesTheProgramsItStartedAndThoseThatStayStopped(t *testing.T) {
 			"module.toml": feedManifest + "\n[program.sweeper]\nrun  = [\"./adapter\"]\nwhen = \"always\"\n",
 			"adapter":     fmt.Sprintf(feedAdapter, ctl) + "# " + note + "\n",
 		})
-		if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
-			t.Fatal(err)
-		}
 	}
 	save("one")
 	if first := pushModule(t, cli, folder); !slices.Equal(first.Started, []string{"adapter", "sweeper"}) || len(first.Waiting) != 0 {

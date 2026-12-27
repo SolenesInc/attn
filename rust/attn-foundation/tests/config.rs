@@ -8,6 +8,7 @@ use std::process::Command;
 
 use attn_foundation::{config, launchenv, toolhome};
 use attn_rt::files::{Fs, Outside, here};
+use attn_test_programs::write_program;
 use serde_json::{Value, json};
 
 /// Names the file that this binary, run again with the environment of one case, writes its answers to.
@@ -87,8 +88,7 @@ fn plant(case: &Case, concrete: &dyn Fn(&str) -> String) {
     for (path, content) in case.files.iter().flatten() {
         let path = concrete(path);
         folder(Path::new(&path).parent().unwrap().to_str().unwrap(), 0o755);
-        fs::write(&path, concrete(content)).unwrap();
-        fs::set_permissions(&path, PermissionsExt::from_mode(0o755)).unwrap();
+        write_program(&path, concrete(content), 0o755);
     }
 }
 

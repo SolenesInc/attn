@@ -139,6 +139,7 @@ dependencies = [
  "attn-protocol",
  "attn-ptyhost",
  "attn-rt",
+ "attn-test-programs",
  "attn-transcript",
  "base64 0.23.1",
  "brout",
@@ -176,6 +177,7 @@ dependencies = [
  "attn-network",
  "attn-protocol",
  "attn-rt",
+ "attn-test-programs",
  "attn-transcript",
  "bstr",
  "jiff",
@@ -203,6 +205,7 @@ dependencies = [
  "attn-protocol",
  "attn-ptyhost",
  "attn-rt",
+ "attn-test-programs",
  "attn-transcript",
  "bstr",
  "futures-util",
@@ -303,6 +306,7 @@ dependencies = [
  "attn-protocol",
  "attn-rt",
  "attn-stamp",
+ "attn-test-programs",
  "base64 0.23.1",
  "futures-util",
  "libc",
@@ -346,6 +350,7 @@ dependencies = [
  "attn-machine",
  "attn-protocol",
  "attn-rt",
+ "attn-test-programs",
  "base64 0.23.1",
  "bstr",
  "futures-util",
@@ -401,6 +406,7 @@ dependencies = [
  "attn-ptyhost",
  "attn-rt",
  "attn-terminals",
+ "attn-test-programs",
  "attnd-bridge-transport",
  "base64 0.23.1",
  "libc",
@@ -431,6 +437,7 @@ dependencies = [
  "attn-foundation",
  "attn-protocol",
  "attn-rt",
+ "attn-test-programs",
  "bytes",
  "flate2",
  "http-body-util",
@@ -486,6 +493,7 @@ dependencies = [
  "attn-foundation",
  "attn-machine",
  "attn-rt",
+ "attn-test-programs",
  "base64 0.23.1",
  "bytes",
  "bzip2",
@@ -530,6 +538,7 @@ dependencies = [
  "attn-foundation",
  "attn-machine",
  "attn-rt",
+ "attn-test-programs",
  "base64 0.23.1",
  "libc",
  "parking_lot",
@@ -664,6 +673,7 @@ dependencies = [
  "attn-machine",
  "attn-ptyhost",
  "attn-rt",
+ "attn-test-programs",
  "base64 0.23.1",
  "libc",
  "parking_lot",
@@ -673,6 +683,10 @@ dependencies = [
  "tokio",
  "tokio-util",
 ]
+
+[[package]]
+name = "attn-test-programs"
+version = "0.0.0"
 
 [[package]]
 name = "attn-transcript"

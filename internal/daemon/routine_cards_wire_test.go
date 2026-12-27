@@ -230,7 +230,7 @@ func TestARoutineRunThatCouldNotFinishIsShownOnceAndStaysTheBotsLastLine(t *test
 
 	power := r.hourly("Power check", "Check the power.")
 	gone := filepath.Join(t.TempDir(), "claude")
-	if err := os.WriteFile(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
+	if err := fakeagent.WriteExecutable(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	setSetting(t, r.app, "claude_chat_executable", gone)
@@ -392,7 +392,7 @@ func botWithAQuestion(t *testing.T) *routineWorld {
 func (r *routineWorld) runWithoutAgent(name string) {
 	r.t.Helper()
 	gone := filepath.Join(r.t.TempDir(), "claude")
-	if err := os.WriteFile(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
+	if err := fakeagent.WriteExecutable(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		r.t.Fatal(err)
 	}
 	setSetting(r.t, r.app, "claude_chat_executable", gone)

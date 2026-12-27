@@ -3,7 +3,6 @@ package daemon_test
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -103,7 +102,7 @@ func TestAFailedChatLaunchStartsOnTheHarnessAndInTheModeItsChangeAsksFor(t *test
 			app := w.App()
 			turnChatsOn(t, app, fakeagent.Codex)
 			broken := filepath.Join(t.TempDir(), "codex-acp")
-			if err := os.WriteFile(broken, []byte("#!/no/such/interpreter\n"), 0o700); err != nil {
+			if err := fakeagent.WriteExecutable(broken, []byte("#!/no/such/interpreter\n"), 0o700); err != nil {
 				t.Fatal(err)
 			}
 			setSetting(t, app, "codex_chat_executable", broken)

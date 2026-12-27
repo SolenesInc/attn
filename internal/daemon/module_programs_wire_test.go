@@ -78,9 +78,6 @@ func newFeedFolder(t *testing.T, w *world, cli *client.Client) (folder, ctl stri
 		t.Fatal(err)
 	}
 	writeModuleFiles(t, folder, map[string]string{"module.toml": feedManifest, "adapter": fmt.Sprintf(feedAdapter, ctl)})
-	if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	return folder, ctl
 }
 
@@ -624,9 +621,6 @@ func newPairModule(t *testing.T, cli *client.Client) string {
 	t.Helper()
 	folder := newModuleFolder(t, cli, "feed")
 	writeModuleFiles(t, folder, map[string]string{"module.toml": pairManifest, "adapter": pairAdapter})
-	if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	runFolder(t, cli, "feed")
 	return folder
 }
@@ -700,11 +694,6 @@ when = "always"
 		"adapter":  pairAdapter,
 		"stubborn": stubborn,
 	})
-	for _, name := range []string{"adapter", "stubborn"} {
-		if err := os.Chmod(filepath.Join(folder, name), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
 	mark := len(app.Log())
 	runFolder(t, cli, "feed")
 	pids := map[string]int{"timed": awaitPut(app, mark, "timed"), "always": awaitPut(app, mark, "always")}

@@ -86,9 +86,6 @@ func newBoardModule(t *testing.T, app *testworld.Peer, cli *client.Client, frame
 		t.Fatal(err)
 	}
 	writeModuleFiles(t, folder, files)
-	if err := os.Chmod(filepath.Join(folder, "board"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	mark := len(app.Log())
 	runFolder(t, cli, "board")
 	awaitModuleSource(app, mark, "board", 1)
@@ -483,9 +480,6 @@ func TestTurningSurfacesOnDrawsTheSurfaceOfAProgramAlreadyRunning(t *testing.T) 
 		t.Fatal(err)
 	}
 	writeModuleFiles(t, folder, map[string]string{"module.toml": drawnManifest, "drawn": drawnProgram})
-	if err := os.Chmod(filepath.Join(folder, "drawn"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	mark := len(app.Log())
 	runFolder(t, cli, "drawn")
 	awaitModuleSource(app, mark, "drawn", 1)

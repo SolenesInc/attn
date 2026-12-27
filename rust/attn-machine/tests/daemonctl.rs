@@ -7,11 +7,10 @@
     clippy::print_stderr
 )]
 
-use std::fs::{self, OpenOptions, Permissions};
+use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::process::{ChildStdin, ChildStdout, Command, Stdio};
 use std::thread::JoinHandle;
@@ -19,6 +18,7 @@ use std::thread::JoinHandle;
 use attn_foundation::{buildinfo, config};
 use attn_machine::daemonctl::{NON_DAEMON_HOLDER, ensure, stop};
 use attn_rt::{CancelCtx, Clock};
+use attn_test_programs::write_program;
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -60,11 +60,9 @@ fn hold(says: &str) {
     std::io::stdin().read_to_end(&mut Vec::new()).unwrap();
 }
 
-/// The script is written here, where no other test forks while it is open for writing.
 fn run_ensure(script: &str) {
     let program = format!("{}/daemon.sh", config::data_dir());
-    fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
-    fs::set_permissions(&program, Permissions::from_mode(0o755)).unwrap();
+    write_program(&program, format!("#!/bin/sh\n{script}\n"), 0o755);
     let (mut told, lifeline) = std::io::pipe().unwrap();
     unsafe {
         std::env::set_var("ATTN_HARNESS_DATA_DIR", config::data_dir());
@@ -174,9 +172,7 @@ impl Home {
         fs::write(format!("{units}/attn.service"), unit).unwrap();
         fs::create_dir_all(self.path("bin")).unwrap();
         let program = self.path("bin/systemctl");
-        let script = format!("printf '%s\\n' '#!/bin/sh' '{systemctl}' > \"$0\"; chmod +x \"$0\"");
-        let written = Command::new("sh").args(["-c", &script, &program]).status();
-        assert!(written.unwrap().success());
+        write_program(&program, format!("#!/bin/sh\n{systemctl}\n"), 0o755);
     }
 }
 

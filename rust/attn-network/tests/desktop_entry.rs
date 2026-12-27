@@ -2,9 +2,9 @@
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 
 use attn_network::desktopentry::{self, Entry};
+use attn_test_programs::write_program;
 
 #[tokio::test]
 async fn an_entry_is_installed_over_an_earlier_one_told_to_the_desktop_and_removed() {
@@ -31,8 +31,7 @@ async fn an_entry_is_installed_over_an_earlier_one_told_to_the_desktop_and_remov
     let told = dir.path().join("told");
     for tool in both {
         let script = format!("#!/bin/sh\necho {tool} \"$@\" >>'{}'\n", told.display());
-        fs::write(tools.join(tool), script).unwrap();
-        fs::set_permissions(tools.join(tool), fs::Permissions::from_mode(0o755)).unwrap();
+        write_program(tools.join(tool), script, 0o755);
     }
     let entry = entry("/new/attn-app");
     let report = desktopentry::install(&entry).await.unwrap();

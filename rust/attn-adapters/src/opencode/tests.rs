@@ -19,6 +19,7 @@ use attn_harness::{RawJson, cause};
 use attn_protocol::Session;
 use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_rt::{CancelCtx, CtxError};
+use attn_test_programs::write_program;
 use attn_transcript::transcript::PageOptions;
 use bytes::Bytes;
 use http_body_util::BodyExt;
@@ -39,7 +40,7 @@ use super::events::{Call, Follower, Queued};
 use super::harness::{ID, OpenCode, server_terminal};
 use super::server::{ProfileServer, replaced, set};
 use crate::server::{Spec, digest, drift_pending};
-use crate::testhost::{TestHost, write_program};
+use crate::testhost::TestHost;
 
 /// Passed only when what a test waits for never comes.
 const HANG_GUARD: Duration = Duration::from_mins(1);
@@ -586,7 +587,7 @@ async fn an_opencode_that_makes_no_database_is_refused() {
     std::fs::create_dir(format!("{dir}/empty")).unwrap();
     let script = format!("{dir}/fake-opencode");
     let body = "#!/bin/sh\nprintf '{\"url\":\"http://127.0.0.1:1\"}\\n'\ncat >/dev/null\nexit 0\n";
-    write_program(&script, body);
+    write_program(&script, body, 0o755);
     let empty = format!("{dir}/empty");
     let made = stage.opencode.0.bootstrap(&stage.ctx, &empty, &script);
     let refused = made.await.unwrap_err().to_string();
@@ -603,7 +604,7 @@ async fn an_opencode_makes_its_database_in_a_folder_of_its_own() {
     let dir = stage.has_database("other");
     let script = format!("{dir}/fake-opencode");
     let body = "#!/bin/sh\necho \"$@\" > \"$OPENCODE_DB\"\necho wal > \"$OPENCODE_DB-wal\"\necho '{}'\ncat >/dev/null\n";
-    write_program(&script, body);
+    write_program(&script, body, 0o755);
     let made = stage.opencode.0.bootstrap(&stage.ctx, &dir, &script);
     made.await.unwrap();
     assert_eq!(

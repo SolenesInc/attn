@@ -59,7 +59,7 @@ func TestAnAgentOnAnOutpostReadsThroughAttnRecordAndActsOnlyThroughAttnDo(t *tes
 		t.Fatal(err)
 	}
 	for name, content := range map[string]string{"module.toml": countingManifest, "adapter": countingAdapter} {
-		if err := os.WriteFile(filepath.Join(*made.Module.Folder, name), []byte(content), 0o755); err != nil {
+		if err := fakeagent.WriteExecutable(filepath.Join(*made.Module.Folder, name), []byte(content), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

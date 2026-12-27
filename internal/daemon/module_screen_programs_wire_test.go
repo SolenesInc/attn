@@ -91,9 +91,6 @@ func TestAScreenHearsAProgramStartStopAndCrashButNothingAsATimedOneRuns(t *testi
 	setSetting(t, app, "modules_enabled", "true")
 	folder, ctl := newFeedFolder(t, w, cli)
 	writeModuleFiles(t, folder, map[string]string{"module.toml": feedManifest + pollProgram, "poll": pollScript})
-	if err := os.Chmod(filepath.Join(folder, "poll"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	armings := w.clock.Armings()
 	mark := len(app.Log())
 	runFolder(t, cli, "feed")

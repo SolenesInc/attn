@@ -5,10 +5,12 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -51,6 +53,11 @@ var rules = []rule{
 		find:    startNativeAppNamingIn,
 		allowed: allowedStartNativeAppNames,
 	},
+	{
+		problem: "tests writing a program with os.WriteFile, os.OpenFile or os.Chmod, which Linux refuses to run with \"text file busy\" while a process another test starts holds it open; write it with fakeagent.WriteExecutable",
+		find:    programsWrittenIn,
+		allowed: allowedProgramWrites,
+	},
 }
 
 // Each allowance names a function by file and receiver and says why it may break the rule.
@@ -64,6 +71,7 @@ var (
 	allowedHomeRedirects        = map[string]string{}
 	allowedRawDataDirInTestMain = map[string]string{}
 	allowedStartNativeAppNames  = map[string]string{}
+	allowedProgramWrites        = map[string]string{}
 )
 
 const internalDaemonTestProblem = "internal/daemon tests belong in package daemon_test, not package daemon"
@@ -296,6 +304,53 @@ func goBuildRunsIn(fset *token.FileSet, body ast.Node, name string) []string {
 		return true
 	})
 	return violations
+}
+
+func programsWrittenIn(fset *token.FileSet, body ast.Node, name string) []string {
+	var violations []string
+	written := map[string]bool{}
+	ast.Inspect(body, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		for _, write := range []string{"WriteFile", "OpenFile", "Create"} {
+			if isCall(call, "os", write) && len(call.Args) > 0 {
+				written[types.ExprString(call.Args[0])] = true
+			}
+		}
+		return true
+	})
+	ast.Inspect(body, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok || len(call.Args) < 2 || !mayRun(call.Args[len(call.Args)-1]) {
+			return true
+		}
+		for _, write := range []string{"WriteFile", "OpenFile"} {
+			if isCall(call, "os", write) {
+				violations = append(violations, fmt.Sprintf("%s in %s: os.%s of a program", fset.Position(call.Pos()), name, write))
+			}
+		}
+		if isCall(call, "os", "Chmod") && (written[types.ExprString(call.Args[0])] || isJoin(call.Args[0])) {
+			violations = append(violations, fmt.Sprintf("%s in %s: os.Chmod makes a written file a program", fset.Position(call.Pos()), name))
+		}
+		return true
+	})
+	return violations
+}
+
+func isJoin(expr ast.Expr) bool {
+	call, ok := expr.(*ast.CallExpr)
+	return ok && isCall(call, "filepath", "Join")
+}
+
+func mayRun(mode ast.Expr) bool {
+	literal, ok := mode.(*ast.BasicLit)
+	if !ok {
+		return true
+	}
+	bits, err := strconv.ParseUint(literal.Value, 0, 32)
+	return err != nil || bits&0o111 != 0
 }
 
 func testFiles() ([]string, error) {

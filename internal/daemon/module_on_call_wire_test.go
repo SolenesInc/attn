@@ -88,9 +88,6 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 		t.Fatal(err)
 	}
 	writeModuleFiles(t, folder, map[string]string{"module.toml": callManifest, "adapter": fmt.Sprintf(callAdapter, ctl)})
-	if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	mark := len(app.Log())
 	runFolder(t, cli, "desk")
 	profile := awaitModuleSource(app, mark, "desk", 1).ProfileID

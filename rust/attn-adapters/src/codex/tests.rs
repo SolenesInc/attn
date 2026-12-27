@@ -20,6 +20,7 @@ use attn_harness::{Error, RawJson};
 use attn_protocol::Session;
 use attn_rt::golang::rfc3339;
 use attn_rt::{CancelCtx, CtxError};
+use attn_test_programs::write_program;
 use futures_util::future::BoxFuture;
 use futures_util::{SinkExt, StreamExt};
 use parking_lot::Mutex;
@@ -40,7 +41,7 @@ use super::trust::{
 };
 use super::{hooks, oneshot, transcript};
 use crate::release;
-use crate::testhost::{TestHost, write_program};
+use crate::testhost::TestHost;
 
 /// Passed only when what a test waits for never comes.
 const HANG_GUARD: Duration = Duration::from_mins(1);
@@ -203,7 +204,7 @@ async fn a_model_catalog_reads_as_in_go() {
 
 fn script(dir: &Path, name: &str, body: &str) -> String {
     let path = dir.join(name);
-    write_program(&path, body);
+    write_program(&path, body, 0o755);
     path.to_str().unwrap().into()
 }
 

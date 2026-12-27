@@ -10,6 +10,7 @@ use attn_git::git::Client;
 use attn_protocol::ReviewEditMessage;
 use attn_rt::golang::{json, quote, tolerant_text};
 use attn_rt::{CancelCtx, files};
+use attn_test_programs::write_program;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
@@ -282,8 +283,7 @@ fn write_files(root: &str, files: &Files) {
                 symlink(target, &path).unwrap();
             }
             Some(("exe", content)) => {
-                fs::write(&path, content).unwrap();
-                fs::set_permissions(&path, PermissionsExt::from_mode(0o755)).unwrap();
+                write_program(&path, content, 0o755);
             }
             Some(("files", count)) => {
                 fs::create_dir_all(&path).unwrap();

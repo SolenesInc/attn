@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -40,7 +39,7 @@ func TestAMachineSettingSetOnAnOutpostReadsBackFromThatMachineAlone(t *testing.T
 	pair.Start()
 	app := pair.App
 	program := filepath.Join(t.TempDir(), "claude-agent-acp")
-	if err := os.WriteFile(program, []byte("#!/bin/sh\n"), 0o755); err != nil {
+	if err := fakeagent.WriteExecutable(program, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	const key = "claude_chat_executable"

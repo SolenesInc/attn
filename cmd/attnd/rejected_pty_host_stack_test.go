@@ -1,7 +1,6 @@
 package main_test
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,7 +16,7 @@ func TestAHostThatFailsItsCheckIsReportedAndNewTerminalsSayHowToGetAWorkingOne(t
 	t.Parallel()
 	s := testworld.NewStack(t)
 	broken := filepath.Join(s.Dir, "broken-host")
-	if err := os.WriteFile(broken, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+	if err := fakeagent.WriteExecutable(broken, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	s.UseSharedHostBinary(broken)

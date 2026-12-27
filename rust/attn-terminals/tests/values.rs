@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
 use attn_harness::harness::environ;
@@ -13,6 +12,7 @@ use attn_rt::files::here;
 use attn_rt::golang::json;
 use attn_terminals::pty::{self, Machine};
 use attn_terminals::ptybackend;
+use attn_test_programs::write_program;
 use serde::Deserialize;
 
 type Answers = BTreeMap<String, String>;
@@ -165,8 +165,7 @@ async fn a_login_shells_environment_is_read_as_go_reads_it() {
     for (body, want) in &Go::read().0["login_shell_env"] {
         let dir = tempfile::tempdir().unwrap();
         let shell = dir.path().join("shell");
-        fs::write(&shell, format!("#!/bin/sh\n{body}\n")).unwrap();
-        fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).unwrap();
+        write_program(&shell, format!("#!/bin/sh\n{body}\n"), 0o755);
         let env = read_login_shell_env(
             &CancelCtx::background(),
             shell.to_str().unwrap(),

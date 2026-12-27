@@ -110,7 +110,7 @@ func TestAHarnessWhoseProgramTheUserNamesGetsTheSkillsOfPlugins(t *testing.T) {
 		app := w.App()
 		claude := w.Path("programs", "claude")
 		installClaude := func() {
-			if err := os.WriteFile(claude, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+			if err := fakeagent.WriteExecutable(claude, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -964,7 +964,7 @@ func TestDeclarativePluginModuleStartsProgramsKeepsExecBitsAndStopsOnUpdateOrDis
 		}
 		awaitFeedPluginVersion(app, mark, "v1")
 
-		if err := os.WriteFile(filepath.Join(checkout, "modules", "acme-feed", "adapter"), []byte(feedPluginAdapter("v2")), 0o755); err != nil {
+		if err := fakeagent.WriteExecutable(filepath.Join(checkout, "modules", "acme-feed", "adapter"), []byte(feedPluginAdapter("v2")), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		ended := w.PauseEvery(pausepoint.ModuleProgramEnded)
@@ -1021,9 +1021,6 @@ func TestModulesOfAPluginWaitForAStartWhenARestoreBringsTheirVersionBack(t *test
 		pushOwn := func(manifest, version string) protocol.ModulePushResult {
 			t.Helper()
 			writeModuleFiles(t, own, map[string]string{"module.toml": manifest, "status.luau": feedPluginScreen, "adapter": feedPluginAdapter(version)})
-			if err := os.Chmod(filepath.Join(own, "adapter"), 0o755); err != nil {
-				t.Fatal(err)
-			}
 			return pushModule(t, cli, own)
 		}
 		restoreShipped := func() {

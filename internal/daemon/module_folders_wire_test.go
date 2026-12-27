@@ -89,7 +89,7 @@ func useStandInChecker(t *testing.T) standInChecker {
 	}
 	checker := filepath.Join(dir, "checker")
 	script := fmt.Sprintf("#!/bin/sh\necho \"$2\" >> %q\ngrep -q '%s' \"$1/$2.luau\" || exit 0\necho \"$2\" > %q\nread -r _ < %q\n", c.log, heldScript, c.holding, c.released)
-	if err := os.WriteFile(checker, []byte(script), 0o755); err != nil {
+	if err := fakeagent.WriteExecutable(checker, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ATTN_MODULE_CHECK_BIN", checker)
@@ -418,9 +418,6 @@ func TestAModuleEditedWhileTheHomeWasStoppedIsTakenBeforeItsProgramsStart(t *tes
 	folder := makeModule(t, cli, "feed")
 	log := w.Path("titles")
 	writeModuleFiles(t, folder, map[string]string{"module.toml": titledManifest("Before"), "adapter": fmt.Sprintf(titledAdapter, log)})
-	if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	mark := len(app.Log())
 	runFolder(t, cli, "feed")
 	up := func(app *testworld.Peer, mark int) {

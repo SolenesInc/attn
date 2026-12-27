@@ -3,7 +3,6 @@ package daemon_test
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -21,9 +20,6 @@ func TestTheAppsStartNamingNoProgramStartsAStoppedProgramAndLeavesARunningOneAsI
 	setSetting(t, app, "modules_enabled", "true")
 	folder, ctl := newFeedFolder(t, w, cli)
 	writeModuleFiles(t, folder, map[string]string{"module.toml": feedManifest + pollProgram, "poll": pollScript})
-	if err := os.Chmod(filepath.Join(folder, "poll"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	mark := len(app.Log())
 	runFolder(t, cli, "feed")
 	pid := awaitAdapterPID(app, mark)

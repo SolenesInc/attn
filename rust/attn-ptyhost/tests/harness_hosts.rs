@@ -18,6 +18,7 @@ use attn_ptyhost::harnesshost::{
 use attn_ptyhost::ptyhost::{Artifact, KeptArtifact};
 use attn_rt::files::here;
 use attn_rt::{CancelCtx, Lifetime};
+use attn_test_programs::write_program;
 use tempfile::TempDir;
 use world::{pty_host, soon};
 
@@ -31,10 +32,6 @@ for entry in "$1"/harness-hosts/*/hosts/*.json; do
   for agent in $(pgrep -P "$pid"); do kill -KILL "-$agent"; done
   kill "$pid"
 done"#;
-
-/// Another process writes the program: a file that this one has open for writing is inherited by whatever another test
-/// starts meanwhile, and cannot be run until that lets go of it.
-const WRITE_PROGRAM: &str = r#"printf %s "$1" > "$2" && chmod 700 "$2""#;
 
 impl Watcher {
     fn new(data_root: &str) -> Watcher {
@@ -369,12 +366,7 @@ async fn a_reaped_host_is_gone_with_its_agents_and_their_journals_stay() {
 async fn a_host_that_ends_before_it_is_ready_says_how_and_where_its_log_is() {
     let mut w = World::new();
     let program = w.dir.path().join("host");
-    let body = "#!/bin/sh\necho no luck\nexit 3\n";
-    let written = Command::new("sh")
-        .args(["-c", WRITE_PROGRAM, "sh", body])
-        .arg(&program)
-        .status();
-    assert!(written.unwrap().success());
+    write_program(&program, "#!/bin/sh\necho no luck\nexit 3\n", 0o700);
     let broken = build(program.to_str().unwrap());
     w.hosts = Hosts::new(w.cfg.clone(), broken, Lifetime::new());
     let agent = w.agent("a", &["cat"]);

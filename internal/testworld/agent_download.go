@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/victorarias/attn/internal/fakeagent"
 )
 
 // AgentDownload fakes the server attn downloads a chat agent from: its archive holds program, which runs the world's
@@ -83,7 +85,7 @@ func (w *World) ServeNPM(program string) (args string) {
 	agent := filepath.Join(w.Dir, "bin", program)
 	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '" + args + "'\nprefix=\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = --prefix ]; then prefix=$2; shift; fi\n  shift\ndone\n" +
 		"mkdir -p \"$prefix/node_modules/.bin\"\nprintf '#!/bin/sh\\nexec %s \"$@\"\\n' \"'" + agent + "'\" > \"$prefix/node_modules/.bin/" + program + "\"\nchmod +x \"$prefix/node_modules/.bin/" + program + "\"\n"
-	if err := os.WriteFile(filepath.Join(w.Dir, "bin", "npm"), []byte(script), 0o755); err != nil {
+	if err := fakeagent.WriteExecutable(filepath.Join(w.Dir, "bin", "npm"), []byte(script), 0o755); err != nil {
 		w.T.Fatal(err)
 	}
 	return args

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/buildinfo"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptyhost"
@@ -96,7 +97,7 @@ func TestSharedHost_ABuildThatCannotAdoptNeverTouchesTheLiveHost(t *testing.T) {
 	newBuild := ptyhosttest.Variant(t, "next")
 	refusesToAdopt := filepath.Join(t.TempDir(), "attn-pty-host")
 	script := "#!/bin/sh\nif [ \"$1\" = --adopt-handoff ]; then echo 'this build cannot adopt' >&2; exit 1; fi\nexec " + newBuild + " \"$@\"\n"
-	if err := os.WriteFile(refusesToAdopt, []byte(script), 0o755); err != nil {
+	if err := fakeagent.WriteExecutable(refusesToAdopt, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	newBackend := world.backend(t, "next", refusesToAdopt)

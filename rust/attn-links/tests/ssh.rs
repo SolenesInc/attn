@@ -1,10 +1,8 @@
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
-
 use attn_links::outpostssh::Client;
 use attn_rt::{CancelCtx, Lifetime};
+use attn_test_programs::write_program;
 
 /// Says the process id of a child that keeps the error output of the ssh open, and stays until it is killed.
 const SSH: &str = "#!/bin/sh\nsleep 1000 <&- >&- &\necho $!\nexec sleep 1000\n";
@@ -13,8 +11,7 @@ const SSH: &str = "#!/bin/sh\nsleep 1000 <&- >&- &\necho $!\nexec sleep 1000\n";
 async fn a_closed_bridge_ends_its_ssh_while_another_process_holds_the_error_output() {
     let dir = tempfile::tempdir().unwrap();
     let ssh = dir.path().join("ssh");
-    fs::write(&ssh, SSH).unwrap();
-    fs::set_permissions(&ssh, fs::Permissions::from_mode(0o700)).unwrap();
+    write_program(&ssh, SSH, 0o700);
     let path = format!(
         "{}:{}",
         dir.path().display(),

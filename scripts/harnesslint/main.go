@@ -132,6 +132,14 @@ func run(list, update bool) error {
 	if len(staleAllow) > 0 {
 		problems = append(problems, "these "+allowFile+" entries match nothing; remove them:\n  "+strings.Join(staleAllow, "\n  "))
 	}
+	programs, err := programsWrittenInRust()
+	if err != nil {
+		return err
+	}
+	if len(programs) > 0 {
+		problems = append(problems, "a program that Rust code writes itself can fail to run with \"text file busy\", because a process that another test starts meanwhile holds it open:\n  "+
+			strings.Join(programs, "\n  ")+"\nWrite it with attn_test_programs::write_program.")
+	}
 	if len(problems) > 0 {
 		return fmt.Errorf("%s", strings.Join(problems, "\n\n"))
 	}

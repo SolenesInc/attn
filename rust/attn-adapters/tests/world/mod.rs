@@ -11,7 +11,6 @@ pub mod clock;
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime};
@@ -23,6 +22,7 @@ use attn_harness::Error;
 use attn_harness::harness::*;
 use attn_protocol::{BackgroundTask, InboxRingRecord, PeerTurn, Response, Session};
 use attn_rt::{CancelCtx, Clock, Lifetime as Life, golang};
+use attn_test_programs::write_program;
 use attn_transcript::sessioncost::Observation;
 use futures_util::future::{BoxFuture, ready};
 use parking_lot::Mutex;
@@ -103,8 +103,7 @@ pub async fn world(clock: Clock) -> Arc<World> {
 
 pub fn write(path: &Path, text: &str, mode: u32) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, text).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    write_program(path, text, mode);
 }
 
 pub fn shown_error<T, E: std::fmt::Display>(answer: &Result<T, E>) -> String {

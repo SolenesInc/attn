@@ -1,6 +1,5 @@
 #![allow(clippy::disallowed_methods)]
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -12,6 +11,7 @@ use attn_ptyhost::ptyworker;
 use attn_rt::CancelCtx;
 use attn_rt::files::here;
 use attn_terminals::ptybackend::{Error, Kind, WorkerBackend, WorkerBackendConfig};
+use attn_test_programs::write_program;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -44,8 +44,7 @@ fn data_root() -> tempfile::TempDir {
 
 async fn checking_in(dir: tempfile::TempDir, script: &str) -> Checking {
     let host = dir.path().join("attn-pty-host");
-    std::fs::write(&host, script).unwrap();
-    std::fs::set_permissions(&host, PermissionsExt::from_mode(0o755)).unwrap();
+    write_program(&host, script, 0o755);
     let (say, said) = mpsc::unbounded_channel::<String>();
     let backend = WorkerBackend::new_shared_host(WorkerBackendConfig {
         data_root: dir.path().to_string_lossy().into_owned(),

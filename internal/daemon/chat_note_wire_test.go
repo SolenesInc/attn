@@ -211,7 +211,7 @@ func TestASummaryWaitsWithTheWordsForAnAgentThatCouldNotStart(t *testing.T) {
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
 	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
 	gone := filepath.Join(t.TempDir(), "missing-claude")
-	if err := os.WriteFile(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
+	if err := fakeagent.WriteExecutable(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	setSetting(t, g.app, "claude_chat_executable", gone)

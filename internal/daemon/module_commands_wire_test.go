@@ -62,9 +62,6 @@ func newDeskModule(t *testing.T, w *world, app *testworld.Peer, cli *client.Clie
 		t.Fatal(err)
 	}
 	writeModuleFiles(t, folder, map[string]string{"module.toml": deskManifest, "adapter": fmt.Sprintf(deskAdapter, ctl)})
-	if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	mark := len(app.Log())
 	runFolder(t, cli, "desk")
 	profile = awaitModuleSource(app, mark, "desk", 1).ProfileID
@@ -201,9 +198,6 @@ func TestACommandThatComesWhileAChangedProgramStartsAgainIsAnsweredByItsNewProce
 	}
 	adapter := fmt.Sprintf(callAdapter, ctl)
 	writeModuleFiles(t, folder, map[string]string{"module.toml": deskManifest, "adapter": adapter})
-	if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	pushModule(t, cli, folder)
 	profile := awaitModuleSource(app, 0, "desk", 1).ProfileID
 	ranAs(t, runReply(app, profile, "r-1", "hello"), protocol.ModuleCommandOutcomeOk, "")
@@ -256,9 +250,6 @@ func newHeldModule(t *testing.T, w *world, app *testworld.Peer, cli *client.Clie
 		t.Fatal(err)
 	}
 	writeModuleFiles(t, folder, map[string]string{"module.toml": fmt.Sprintf(heldManifest, name), "adapter": fmt.Sprintf(heldAdapter, ctl)})
-	if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	mark := len(app.Log())
 	runFolder(t, cli, name)
 	profile = awaitModuleSource(app, mark, name, 1).ProfileID

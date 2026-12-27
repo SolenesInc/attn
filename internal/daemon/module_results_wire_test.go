@@ -98,9 +98,6 @@ func newMailWorld(t *testing.T, manifest string) *mailWorld {
 		t.Fatal(err)
 	}
 	writeModuleFiles(t, m.folder, map[string]string{"module.toml": manifest, "adapter": fmt.Sprintf(mailAdapter, ctl)})
-	if err := os.Chmod(filepath.Join(m.folder, "adapter"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	mark := len(m.app.Log())
 	runFolder(t, m.cli, "mail")
 	m.profile = awaitModuleSource(m.app, mark, "mail", 1).ProfileID

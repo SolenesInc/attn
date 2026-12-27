@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
@@ -14,6 +13,7 @@ use attn_foundation::faultpoint::{self, DATABASE_COMMITS, SESSION_DIRECTORY_READ
 use attn_foundation::logging::Logger;
 use attn_foundation::{buildinfo, crashpoint};
 use attn_rt::files::here;
+use attn_test_programs::write_program;
 
 const CHILD: &str = "FOUNDATION_CHILD";
 
@@ -35,15 +35,6 @@ fn go(name: &str) -> String {
     let values = include_str!("../testdata/values.json");
     let values: BTreeMap<String, BTreeMap<String, String>> = serde_json::from_str(values).unwrap();
     values[name][""].clone()
-}
-
-/// Another process writes the program: a file that this one has open for writing is inherited by whatever another test
-/// starts meanwhile, and cannot be run until that lets go of it.
-fn write_program(bytes: &Path, to: &Path, program: &[u8]) {
-    fs::write(bytes, program).unwrap();
-    let copied = Command::new("cp").args([bytes, to]).status().unwrap();
-    assert!(copied.success());
-    fs::set_permissions(to, PermissionsExt::from_mode(0o755)).unwrap();
 }
 
 #[test]
@@ -80,7 +71,7 @@ fn a_build_says_what_gos_patch_wrote_into_it() {
     program[at..at + slot.len()].copy_from_slice(&slot);
     let dir = tempfile::tempdir().unwrap();
     let patched = dir.path().join("patched");
-    write_program(&dir.path().join("bytes"), &patched, &program);
+    write_program(&patched, &program, 0o755);
     #[cfg(target_os = "macos")]
     assert!(
         Command::new("codesign")

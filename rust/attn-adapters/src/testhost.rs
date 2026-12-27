@@ -2,9 +2,6 @@
 #![allow(unused_variables, clippy::unimplemented)]
 
 use std::collections::{HashMap, HashSet};
-use std::io::Write;
-use std::path::Path;
-use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -22,21 +19,6 @@ use parking_lot::Mutex;
 use serde_json::Value;
 use tokio::net::UnixListener;
 use tokio::sync::Semaphore;
-
-/// Another process writes the program: a file that this one has open for writing is inherited by whatever another test
-/// starts meanwhile, and cannot be run until that lets go of it. A rename does not help, as it keeps the file.
-pub fn write_program(path: impl AsRef<Path>, body: &str) {
-    let mut shell = attn_rt::process::std_command("/bin/sh");
-    shell
-        .args(["-c", r#"cat > "$1" && chmod 755 "$1""#, "sh"])
-        .arg(path.as_ref())
-        .stdin(Stdio::piped());
-    let mut shell = shell.spawn().unwrap();
-    let mut input = shell.stdin.take().unwrap();
-    input.write_all(body.as_bytes()).unwrap();
-    drop(input);
-    assert!(shell.wait().unwrap().success());
-}
 
 pub struct TestHost {
     pub life: Life,

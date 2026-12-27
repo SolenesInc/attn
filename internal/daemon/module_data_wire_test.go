@@ -327,9 +327,6 @@ func TestAProgramsChangesToSeveralSavedNamesAreAllKeptOrNone(t *testing.T) {
 		"module.toml": "name  = \"ledger\"\ntitle = \"Ledger\"\n\n[data.a]\nsaved = true\n\n[data.b]\nsaved = true\n\n[data.c]\n\n[data.ran]\n\n[program.writer]\nrun  = [\"./writer\"]\nwhen = \"always\"\n",
 		"writer":      "#!/bin/sh\nprintf '{\"changes\":[{\"put\":[\"c\"],\"value\":2},{\"put\":[\"a\"],\"value\":2},{\"remove\":[\"b\"]}]}\\n'\nprintf '{\"put\":[\"ran\"],\"value\":%s}\\n' $$\ncat >/dev/null\n",
 	})
-	if err := os.Chmod(filepath.Join(folder, "writer"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	mark := len(app.Log())
 	pushModule(t, cli, folder)
 	awaitRan := func(mark int) {

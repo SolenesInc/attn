@@ -23,6 +23,7 @@ use attn_harness::{Error, RawJson};
 use attn_protocol::{BackgroundTask, InboxRingRecord, PeerTurn, Response, Session};
 use attn_rt::golang::duration_string;
 use attn_rt::{CancelCtx, Clock, Lifetime as Life, files};
+use attn_test_programs::write_program;
 use attn_transcript::sessioncost::Observation;
 use futures_util::future::BoxFuture;
 use futures_util::{SinkExt, StreamExt};
@@ -38,7 +39,6 @@ use tokio_util::sync::CancellationToken;
 
 use super::harness::{CODEX_ID, CODEX_SERVER_TERMINAL_PREFIX, CodexHarness, codex_server_terminal};
 use super::hidden::CODEX_LINK_KIND;
-use crate::testhost::write_program;
 
 /// Passed only when what the test waits for never comes.
 const HANG_GUARD: Duration = Duration::from_secs(20);
@@ -210,7 +210,7 @@ impl World {
         };
         fs::create_dir_all(&bin).unwrap();
         let copy = format!("{path}.new");
-        write_program(&copy, &script);
+        write_program(&copy, &script, 0o755);
         fs::rename(&copy, &path).unwrap();
         fs::write(format!("{path}.version"), format!("codex-cli {version}")).unwrap();
         let _ = fs::remove_file(format!("{bin}/codex"));

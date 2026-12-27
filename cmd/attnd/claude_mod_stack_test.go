@@ -328,7 +328,7 @@ func realClaudeThatRunsBashLaunched(t *testing.T, beforeItsModReportedStops bool
 	launched := claude
 	if beforeItsModReportedStops {
 		launched = filepath.Join(t.TempDir(), "claude")
-		if err := os.WriteFile(launched, []byte("#!/bin/sh\nunset ATTN_CLAUDE_MOD_REPORTS_STOPS\nexec "+claude+" \"$@\"\n"), 0o700); err != nil {
+		if err := fakeagent.WriteExecutable(launched, []byte("#!/bin/sh\nunset ATTN_CLAUDE_MOD_REPORTS_STOPS\nexec "+claude+" \"$@\"\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}

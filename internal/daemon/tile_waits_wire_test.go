@@ -75,9 +75,6 @@ type filesModule struct {
 func (m filesModule) push(t *testing.T, manifest string) {
 	t.Helper()
 	writeModuleFiles(t, m.folder, map[string]string{"module.toml": manifest, "fs": fmt.Sprintf(sayingAdapter, m.pipe)})
-	if err := os.Chmod(filepath.Join(m.folder, "fs"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	asPerson[protocol.ModulePushResult](t, m.person, "module push", command.ModulePushArgs{Folder: m.folder})
 }
 

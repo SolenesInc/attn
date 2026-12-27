@@ -26,5 +26,6 @@ futures-util = "0.3.34"
 zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
 
 [dev-dependencies]
+attn-test-programs = { path = "../attn-test-programs" }
 tempfile = "3"
 tokio = { version = "=1.55.0", features = ["rt"] }
