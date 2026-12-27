@@ -25,6 +25,7 @@ use serde_json::Value;
 
 use super::composer_md::Chip;
 use super::go_back::{self, Point, Sent, Staged};
+use super::point_files;
 use super::summary::Summary;
 use super::{Tile, Tiles, composer_md, files};
 use crate::State;
@@ -98,6 +99,8 @@ pub(super) struct Message {
     back_to: Option<Point>,
     /// What the agent gets of the messages that leave with it.
     pub(super) summary: Option<String>,
+    /// The files go back with the messages that leave.
+    pub(super) returns_files: bool,
 }
 
 pub(crate) struct Talk {
@@ -665,10 +668,12 @@ fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
     }
     let summary = summary.and_then(Summary::said);
     let back_to = talk.staged_point().cloned();
+    let returns_files = (talk.staged.as_ref()).is_some_and(Staged::returns_files);
     let mut message = Message {
         after_turn: after_turn && back_to.is_none(),
         back_to: back_to.clone(),
         summary: summary.clone(),
+        returns_files,
         ..talk.composed()
     };
     if message.says_nothing() {
@@ -686,7 +691,11 @@ fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
     if arrived && !words.is_empty() {
         record_history(talk, &words);
     }
-    talk.sent_back = talk.take_point().map(|point| Sent { point, summary });
+    talk.sent_back = talk.take_point().map(|point| Sent {
+        point,
+        summary,
+        returns_files,
+    });
     if back_to.is_none() {
         talk.forget_typing();
         talk.draft.clear();
@@ -826,6 +835,7 @@ fn file_failed(state: &mut State, session: &str, id: &str, why: &str, tx: &mut T
     };
     let file = talk.files.remove(at);
     changed(state);
+    point_files::ask(state, session, tx);
     if !wanted {
         return;
     }
@@ -844,6 +854,7 @@ fn take_back_button(row: &str, session: &str, file: &str, t: &Tokens) -> El {
         let talk = talk_of(state, &session);
         give_back_holding(talk, |message| message.files.iter().any(|f| f.id == file));
         changed(state);
+        point_files::ask(state, &session, tx);
         focus_composer(state, &session, tx);
         send_uploaded(state, &session, tx);
         state.tick(tx);
@@ -908,6 +919,7 @@ pub(super) fn uploaded(
         talk.pictures.retain(|at| at.held.picture.id != id);
         images::forget_chat(state, session, id);
         (state.window).notify(format!("Could not attach the picture: {why}"), tx);
+        point_files::ask(state, session, tx);
     }
     send_uploaded(state, session, tx);
 }
@@ -964,6 +976,7 @@ fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
         after_turn: message.after_turn.then_some(true),
         back_to: message.back_to.as_ref().map(Point::entry),
         note: message.summary,
+        restore_files: message.returns_files.then_some(true),
         ..ChatSendMessage::new()
     };
     if message.back_to.is_some() {
@@ -1010,6 +1023,7 @@ fn answered(state: &mut State, session: &str, request: &str, answer: Answer, tx:
     talk.went_back.retain(|sent| sent != request);
     give_back(talk, [message]);
     changed(state);
+    point_files::ask(state, session, tx);
     (state.window).notify(format!("Could not send to the chat: {why}"), tx);
     flush_sends(state, session, tx);
 }
@@ -1042,6 +1056,7 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
         give_back(talk, unsent);
     }
     changed(state);
+    point_files::ask(state, session, tx);
     let message = ChatStopMessage {
         request_id: request.clone(),
         session_id: session.to_owned(),
@@ -1121,8 +1136,11 @@ fn give_back_stopped(state: &mut State, session: &str, tx: &mut Tx) {
         if taken.stayed.is_some() {
             if let Some(message) = taken.messages.first_mut() {
                 let sent = talk.sent_back.take();
-                (message.back_to, message.summary) =
-                    sent.map_or((None, None), |sent| (Some(sent.point), sent.summary));
+                if let Some(sent) = sent {
+                    message.back_to = Some(sent.point);
+                    message.summary = sent.summary;
+                    message.returns_files = sent.returns_files;
+                }
             }
             stayed = taken.stayed;
         }
@@ -1131,6 +1149,7 @@ fn give_back_stopped(state: &mut State, session: &str, tx: &mut Tx) {
         }
     }
     changed(state);
+    point_files::ask(state, session, tx);
     if let Some(why) = stayed {
         state.window.notify(why, tx);
     }

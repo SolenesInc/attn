@@ -23,6 +23,9 @@ const MSG_COPY_INDEX: usize = usize::MAX;
 const CALL_COPY_INDEX: usize = usize::MAX - 1;
 /// The width under which the controls of a go-back show without their words, from D17 on s-t0xqm1.
 const NARROW: u32 = 560;
+/// Where the words, the files and the summary of a go-back fit on one line: 590 for the count and
+/// the controls, 64 around the card, and 100 for how the first message begins.
+const WIDE: u32 = 760;
 
 #[derive(Hash)]
 pub(super) struct DocContext {
@@ -67,9 +70,10 @@ pub(super) fn build(
     let Some(item) = tile.items.get(i) else {
         return rune::el();
     };
-    let narrow = tile.viewport.is_some_and(|(width, _)| width < NARROW);
+    let under = |limit: u32| tile.viewport.is_some_and(|(width, _)| width < limit);
+    let narrow = under(NARROW);
     if let Turn::Deck(folded) = &item.turn {
-        let deck = super::go_back::deck(state, (pane, session), folded, narrow, t);
+        let deck = super::go_back::deck(state, (pane, session), folded, [narrow, under(WIDE)], t);
         return spaced_row(chat_measure(deck), item.gap);
     }
     if item.row.kind() == Some(RowKind::Card) {

@@ -4,7 +4,7 @@ use attn_testkit::{Answer, Daemon, Driver, Target, World};
 use rune::Key;
 use serde_json::{Value, json};
 
-use super::chat_pictures::{attached, composed};
+use super::chat_pictures::{attached, composed, paste, png};
 use super::chat_tile::{
     COURIER, SESSION, chat_session, draft_saves, emit, focused, idle, press, says, shown, start_as,
     talked,
@@ -687,4 +687,124 @@ fn sending_and_bringing_back_in_a_tall_chat_keep_the_turns_that_stay_in_view() {
         click(&mut world, "tile.c.chat.bring_back.g20");
         takes(&mut world, "bring back again", 5, tall_after_going_back());
     }
+}
+
+const FILES: &str = "tile.c.chat.deck.files";
+
+fn files_since(changes: i64, left_out: i64) -> Value {
+    json!({"event": "chat_result", "success": true,
+           "files": {"changes": changes, "added": 6, "removed": 40, "left_out": left_out}})
+}
+
+fn asks_for_files(daemon: Daemon, answers: Vec<Answer>) -> World {
+    daemon.answer_in_turn("chat_point_files", answers);
+    opened(daemon)
+}
+
+#[test]
+fn files_that_changed_since_the_message_go_back_with_it_once_the_person_says_so() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_send",
+        [
+            Answer::Reply(refused("another agent works in this folder")),
+            Answer::Reply(talked()),
+        ],
+    );
+    let answers = vec![Answer::Reply(files_since(3, 2)), Answer::Hold];
+    let mut world = asks_for_files(daemon, answers);
+    go_back_to(&mut world, "u3");
+    let asked = world.daemon.sent_of("chat_point_files").remove(0);
+    assert_eq!(
+        (&asked["session_id"], &asked["back_to"]),
+        (&json!(SESSION), &json!(3))
+    );
+    assert_eq!(name_of(&world, FILES).as_deref(), Some("3 files stay"));
+    click(&mut world, FILES);
+    assert_eq!(name_of(&world, FILES).as_deref(), Some("3 files go back"));
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+
+    press(&mut world, Key::Enter);
+    assert!(says_anywhere(&world, "another agent works in this folder"));
+    assert_eq!(world.daemon.sent_of("chat_point_files").len(), 2);
+    assert_eq!(
+        name_of(&world, FILES).as_deref(),
+        Some("Files go back"),
+        "the choice stands while attn counts the files again"
+    );
+
+    press(&mut world, Key::Enter);
+    let sent = world.daemon.sent_of("chat_send");
+    assert_eq!(sent.len(), 2);
+    for sent in &sent {
+        assert_eq!(
+            (&sent["back_to"], &sent["restore_files"]),
+            (&json!(3), &json!(true))
+        );
+    }
+
+    let mut rows = after_going_back(true);
+    rows[2]["files"] = json!(3);
+    holds(&mut world, 3, "c2", rows);
+    assert!(says(&world, "2 messages and 3 files set aside"));
+}
+
+#[test]
+fn files_that_were_to_go_back_still_do_after_a_picture_fails_to_upload() {
+    let daemon = Daemon::scripted();
+    daemon.on("attachment_put", |_| Vec::<Value>::new());
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let since = || Answer::Reply(files_since(3, 0));
+    let mut world = asks_for_files(daemon, vec![since(), since()]);
+    go_back_to(&mut world, "u5");
+    click(&mut world, FILES);
+    paste(&mut world, &png(8, 8));
+    press(&mut world, Key::Enter);
+    assert!(world.daemon.sent_of("chat_send").is_empty());
+
+    let put = world.daemon.sent_of("attachment_put").remove(0);
+    world.daemon.reply_to(
+        &put,
+        json!({"event": "attachment_result", "success": false, "error": "no room",
+               "profile_id": put["profile_id"]}),
+    );
+    world.settle();
+    assert_eq!(world.daemon.sent_of("chat_point_files").len(), 2);
+    assert_eq!(name_of(&world, FILES).as_deref(), Some("3 files go back"));
+    press(&mut world, Key::Enter);
+    let sent = world.daemon.sent_of("chat_send").remove(0);
+    assert_eq!(
+        (&sent["back_to"], &sent["restore_files"]),
+        (&json!(5), &json!(true))
+    );
+}
+
+#[test]
+fn files_that_stay_say_why_and_a_message_with_none_to_return_shows_no_control() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let answers = vec![
+        Answer::Reply(refused("another agent works in this folder")),
+        Answer::Reply(files_since(0, 0)),
+        Answer::Reply(files_since(1, 0)),
+    ];
+    let mut world = asks_for_files(daemon, answers);
+    go_back_to(&mut world, "u5");
+    let button = world.screen().get(Target::key(FILES));
+    assert!(button.is("disabled"));
+    assert_eq!(
+        button.description.as_deref(),
+        Some("another agent works in this folder")
+    );
+    types(&mut world, "[");
+    assert!(has(&world, DECK) && !has(&world, FILES));
+    types(&mut world, "[");
+    assert_eq!(name_of(&world, FILES).as_deref(), Some("1 file stays"));
+    draft_saves(&mut world);
+    assert!(world.comes_to_rest());
+
+    press(&mut world, Key::Enter);
+    let sent = world.daemon.sent_of("chat_send").remove(0);
+    assert_eq!(sent["back_to"], 1);
+    assert!(sent.get("restore_files").is_none());
 }
