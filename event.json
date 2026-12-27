@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestAnAttnxLimit… ends its turn before the next send",
+  "at": "2026-12-27T16:33:59.234Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52133593333",
+  "repairs": "6d8ea8417e"
+}
