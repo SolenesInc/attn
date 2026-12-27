@@ -4,18 +4,16 @@ mod driver;
 mod harness_catalog;
 pub mod harness_models;
 mod host;
-mod jsonrpc_peer;
 mod registry;
-mod rpc;
 mod runtime;
 mod skill_dirs;
-#[cfg(test)]
-mod values;
 pub mod worktree;
 mod ws_plugins;
 
 use std::sync::{Arc, Weak};
 
+use attn_adapters::plugin::jsonrpc_peer::CallError;
+use attn_adapters::plugin::rpc::Connection;
 use attn_foundation::setting;
 use attn_machine::supervise::Supervisor;
 use attn_rt::Clock;
@@ -27,9 +25,7 @@ use declarative::Declared;
 pub use harness_catalog::harness_record;
 use harness_models::ModelCatalogs;
 pub use host::DaemonPlugins;
-use jsonrpc_peer::CallError;
 use registry::Registry;
-use rpc::Connection;
 
 pub struct Plugins {
     registry: Registry,

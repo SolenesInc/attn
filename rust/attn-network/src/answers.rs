@@ -7,14 +7,25 @@ use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 
 use attn_rt::{BoxFuture, Lifetime};
+use bytes::Bytes;
+use http_body_util::combinators::UnsyncBoxBody;
+use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
-use hyper::{Request, Response};
+use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use parking_lot::Mutex;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::OwnedMutexGuard;
 
-use super::websocket::HttpBody;
+/// A body that fails ends the connection, so the client sees that the answer was cut short.
+pub type HttpBody = UnsyncBoxBody<Bytes, Box<dyn std::error::Error + Send + Sync>>;
+
+pub fn answer(status: StatusCode, body: impl Into<Bytes>) -> Response<HttpBody> {
+    let body = Full::new(body.into()).map_err(|never| match never {});
+    let mut response = Response::new(body.boxed_unsync());
+    *response.status_mut() = status;
+    response
+}
 
 /// Work that starts when this is dropped, unless the daemon has ended.
 struct Follow {
@@ -140,11 +151,9 @@ impl<C: AsyncWrite + Unpin> AsyncWrite for Answering<C> {
 #[cfg(test)]
 mod tests {
     use futures_util::FutureExt;
-    use hyper::StatusCode;
     use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
     use tokio::sync::Notify;
 
-    use super::super::websocket::answer;
     use super::*;
 
     const WIRE_BYTES: usize = 64;

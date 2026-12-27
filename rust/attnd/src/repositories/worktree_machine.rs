@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use attn_adapters::plugin::registration::{AFTER_CREATE, BEFORE_CREATE};
 use attn_git::checkout_coordinator::{CheckoutKey, LeaseKind, canonical};
 use attn_git::git::{DELEGATION_OWNER_FILE, Operation, generate_worktree_path};
 use attn_git::git_executor::{GitTask, GitTaskKind};
@@ -17,7 +18,7 @@ use attn_rt::{CancelCtx, files};
 
 use super::worktree::WorktreeRequest;
 use crate::daemon::{Daemon, Features};
-use crate::plugins::worktree::{AFTER_CREATE, AfterCreate, BEFORE_CREATE};
+use crate::plugins::worktree::AfterCreate;
 
 pub const DELEGATION: GitTask = GitTask::interactive(GitTaskKind::Delegation);
 

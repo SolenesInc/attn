@@ -8,7 +8,7 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
 use super::Daemon;
 use super::websocket::WsClient;
-use crate::machines::machine_ws;
+use attn_machine::machine_ws;
 
 impl Host for Daemon {
     type Client = WsClient;

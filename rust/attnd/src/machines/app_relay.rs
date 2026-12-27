@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use attn_foundation::config;
 use attn_links::bridge::{self, Channel, NewChannel, RejectReason, Requests};
+use attn_links::messages::Credentials;
+use attn_network::answers::serve_answers;
 use attn_protocol::{ClientHelloMessage, Command, HomeUnreachableMessage};
 use attn_rt::{CancelCtx, files, gojson, golang};
 use futures_util::{SinkExt, StreamExt};
@@ -24,7 +26,6 @@ use tokio_util::sync::CancellationToken;
 use super::awaited::home_name;
 use super::bridge_socket::REFUSED;
 use super::forward::{copy_into, copy_out};
-use crate::daemon::answers::serve_answers;
 use crate::daemon::websocket::{
     CLOSE_HANDSHAKE_WAIT, HttpBody, Reached, Socket, WsClient, http_error, ws_write_timeout,
 };
@@ -40,20 +41,11 @@ const AWAY_READ_BYTES: usize = 32 << 10;
 const RELAY_BUFFER: usize = 32 << 10;
 
 gojson::from_json! {
-    /// What an app has to know at the machine that it runs on. The home checks its hello against them.
-    #[derive(Clone, Serialize)]
-    pub struct Credentials {
-        pub client_token: String,
-        #[serde(skip_serializing_if = "String::is_empty")]
-        pub browser_host_token: String,
-    }
-
     struct AwayCommand {
         cmd: String,
         request_id: String,
     }
 }
-gojson::to_json!(Credentials);
 
 /// An app on another machine, which this home serves.
 pub struct AppRelay {

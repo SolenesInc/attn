@@ -1,4 +1,10 @@
 mod conversation;
+pub mod jsonrpc_peer;
+pub mod registration;
+pub mod rpc;
+pub mod skill_dirs;
+#[cfg(test)]
+mod values;
 mod wire;
 
 use std::collections::{BTreeMap, HashMap};

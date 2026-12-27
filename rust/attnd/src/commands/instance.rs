@@ -8,6 +8,7 @@ mod scheme;
 
 use attn_documents::notebook;
 use attn_foundation::config;
+use attn_machine::instance_args::Refused;
 use attn_network::desktopentry;
 use attn_rt::golang::quote;
 
@@ -80,6 +81,13 @@ fn print_help() {
 fn fatal(message: &str) -> ! {
     errprintln!("attn instance: {message}");
     exit(1)
+}
+
+fn refusal(command: &str, why: Refused) -> String {
+    match why {
+        Refused::UnknownFlag(flag) => unknown_flag(command, &flag),
+        Refused::Said(why) => why,
+    }
 }
 
 fn unknown_flag(command: &str, flag: &str) -> String {

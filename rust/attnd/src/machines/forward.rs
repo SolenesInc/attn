@@ -6,11 +6,12 @@ use std::sync::Arc;
 
 use attn_foundation::command::{Caller, Refusal, Then, as_refusal};
 use attn_links::bridge::{Channel, NewChannel, RejectReason, Request, Requests};
+use attn_links::messages::ForwardRequest;
 use attn_protocol::go_values::REFUSAL_UNCLASSIFIED;
 use attn_protocol::{Response, RunCommandMessage};
 use attn_rt::receive::PartError;
 use attn_rt::socket::{self, Conn};
-use attn_rt::{CancelCtx, CtxError, gojson, pausepoint};
+use attn_rt::{CancelCtx, CtxError, pausepoint};
 use serde::Serialize;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::UnixStream;
@@ -27,18 +28,6 @@ const FORWARD_COMPLETE: &str = "forward-complete";
 const FORWARD_CALL_LIMIT: &str = "forward-call-limit";
 // As much as Go's io.Copy moves at once.
 const COPIED_AT_ONCE: usize = 32 << 10;
-
-gojson::from_json! {
-    /// Who makes the call on the machine it comes from.
-    #[derive(Serialize)]
-    pub struct ForwardRequest {
-        caller: String,
-        #[serde(skip_serializing_if = "String::is_empty")]
-        caller_profile: String,
-    }
-}
-
-gojson::to_json!(ForwardRequest);
 
 /// Why a command did not come back from the home.
 #[derive(Debug)]

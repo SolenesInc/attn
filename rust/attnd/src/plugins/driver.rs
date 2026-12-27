@@ -1,5 +1,9 @@
 use std::sync::Arc;
 
+use attn_adapters::plugin::jsonrpc_peer::{INVALID_REQUEST, METHOD_NOT_FOUND, Message};
+use attn_adapters::plugin::registration::{normalize_agent, valid_capabilities};
+use attn_adapters::plugin::rpc::Connection;
+use attn_adapters::plugin::skill_dirs;
 use attn_harness::RawJson;
 use attn_harness::harness::{
     Compaction, CompactionResult, Events, Kind, Move, Prompt, Receipt, Reporter, SessionFacts,
@@ -12,11 +16,8 @@ use attn_session_monitor::Monitor;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use super::jsonrpc_peer::{INVALID_REQUEST, METHOD_NOT_FOUND, Message};
-use super::registry::{DriverRegistration, normalize_agent, valid_capabilities};
-use super::rpc::Connection;
+use super::registry::DriverRegistration;
 use super::runtime::variables;
-use super::skill_dirs;
 use crate::conversations::PluginCompactTarget;
 use crate::daemon::facts::PLUGIN_DRIVER_REGISTERED;
 use crate::daemon::{Daemon, STOPPING};

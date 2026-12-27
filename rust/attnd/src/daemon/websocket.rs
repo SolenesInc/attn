@@ -8,6 +8,9 @@ use std::time::{Duration, Instant};
 
 use attn_foundation::{buildinfo, config};
 use attn_harness::headless;
+use attn_machine::daemonctl;
+use attn_machine::machine_ws;
+use attn_network::answers::serve_answers;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::os_error;
 use attn_rt::{
@@ -18,8 +21,6 @@ use attn_store::ArrangementCursor;
 use bytes::Bytes;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
-use http_body_util::combinators::UnsyncBoxBody;
-use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::header::{
     CACHE_CONTROL, CONNECTION, CONTENT_TYPE, EXPIRES, HOST, HeaderName, HeaderValue, ORIGIN,
@@ -42,20 +43,18 @@ use tokio_tungstenite::tungstenite::protocol::{CloseFrame, Role, WebSocketConfig
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message};
 use tokio_util::sync::CancellationToken;
 
-use super::answers::serve_answers;
 use super::{Daemon, WHOLE_MACHINE};
 use crate::agents::ChatWatches;
 use crate::desktops_files::DocumentTile;
 use crate::garden::ClientGarden;
 use crate::machines::app_relay::AppRelay;
 use crate::machines::awaited::home_name;
-use crate::machines::machine_ws;
 use crate::modules::artifact_host;
 use crate::monitor::presence::ClientPresence;
 use crate::pausepoints;
 use crate::repositories::github_polling::off_reason;
 use crate::terminals::TerminalStream;
-use attn_machine::daemonctl;
+pub use attn_network::answers::{HttpBody, answer};
 
 const STREAM_QUEUE_SLOTS: usize = 256;
 const CONTROL_QUEUE_SLOTS: usize = 256;
@@ -489,16 +488,6 @@ pub struct Reached {
 fn header_of(request: &Request<Incoming>, name: HeaderName) -> Option<String> {
     let value = request.headers().get(name)?.to_str().ok()?;
     Some(value.into())
-}
-
-/// A body that fails ends the connection, so the client sees that the answer was cut short.
-pub type HttpBody = UnsyncBoxBody<Bytes, Box<dyn std::error::Error + Send + Sync>>;
-
-pub fn answer(status: StatusCode, body: impl Into<Bytes>) -> Response<HttpBody> {
-    let body = Full::new(body.into()).map_err(|never| match never {});
-    let mut response = Response::new(body.boxed_unsync());
-    *response.status_mut() = status;
-    response
 }
 
 /// An answer in JSON that nobody may keep.

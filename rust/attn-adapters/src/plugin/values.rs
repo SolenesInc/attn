@@ -8,10 +8,11 @@ use attn_rt::golang::{duration_string, quote};
 use attn_rt::{files, gojson};
 use serde::de::DeserializeOwned;
 
-use super::registry::{normalize_agent, surfaces_with_timeouts, valid_capabilities};
+use super::registration::log_value;
+use super::registration::{normalize_agent, surfaces_with_timeouts, valid_capabilities};
 use super::rpc::{FirstFrame, first_frame};
 use super::skill_dirs::{self, SkillDir};
-use super::worktree::{Claim, log_value, pin_rebuildable};
+use attn_git::rebuildable::{Claim, pin_rebuildable};
 
 type Answers = BTreeMap<String, String>;
 

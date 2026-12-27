@@ -56,6 +56,7 @@ pub mod landing_folder;
 pub mod machine_pick;
 pub mod native_build_cache;
 pub mod prreadiness;
+pub mod rebuildable;
 pub mod repository_places;
 pub mod worktree_maintenance;
 

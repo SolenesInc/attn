@@ -1,13 +1,14 @@
 use std::collections::HashSet;
-use std::io::ErrorKind;
 use std::path::Path;
-use std::time::Duration;
 
+use attn_adapters::plugin::registration::{
+    AFTER_CREATE, CAPTURE, CREATE_PROVIDER, DELETE, RESTORE, log_value,
+};
 use attn_git::Error;
 use attn_git::git::{self, canonicalize_path};
 use attn_git::git_executor::GitLane;
+use attn_git::rebuildable::{Claim, pin_rebuildable};
 use attn_rt::files::{self, Fs};
-use attn_rt::golang::text::PathError;
 use attn_rt::golang::{filepath, quote};
 use attn_rt::{CancelCtx, gojson};
 use attn_store::{PluginSetup, Rebuildable, SavedCheckout, SetupPlugins, Worktree};
@@ -20,39 +21,11 @@ use crate::daemon::Daemon;
 use crate::repositories::worktree_saved::{Removal, kept};
 use crate::repositories::worktree_unrecoverable::observing;
 
-pub const BEFORE_CREATE: &str = "worktree.before_create";
-pub const CREATE_PROVIDER: &str = "worktree.create";
-pub const AFTER_CREATE: &str = "worktree.after_create";
-pub const DELETE: &str = "worktree.delete";
-pub const CAPTURE: &str = "worktree.capture";
-pub const RESTORE: &str = "worktree.restore";
-pub const SURFACES: [&str; 6] = [
-    BEFORE_CREATE,
-    CREATE_PROVIDER,
-    AFTER_CREATE,
-    DELETE,
-    CAPTURE,
-    RESTORE,
-];
-
-// Go's own limits.
-const CALL_TIMEOUT: Duration = Duration::from_secs(30);
-const MAKING_TIMEOUT: Duration = Duration::from_mins(2);
-pub const MAX_TIMEOUT: Duration = Duration::from_mins(30);
-const LOGGED_BYTES: usize = 500;
-
 const CALL_TIMER: &str = "worktree-plugin-call";
 
 const HANDLED: &str = "handled";
 const DECLINE: &str = "decline";
 const ERROR: &str = "error";
-
-pub fn default_timeout(surface: &str) -> Duration {
-    match surface {
-        CREATE_PROVIDER | RESTORE => MAKING_TIMEOUT,
-        _ => CALL_TIMEOUT,
-    }
-}
 
 /// What a plugin hears before a worktree is made, and what one that makes it is asked for.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -144,11 +117,6 @@ gojson::from_json! {
         rebuildable: Vec<Claim>,
         error: String,
     }
-
-    pub struct Claim {
-        path: String,
-        from: String,
-    }
 }
 
 fn operation_error(plugin: &str, surface: &str, message: &str) -> String {
@@ -157,16 +125,6 @@ fn operation_error(plugin: &str, surface: &str, message: &str) -> String {
         message => message,
     };
     format!("worktree provider {} {surface}: {message}", quote(plugin))
-}
-
-pub fn log_value(value: &str) -> String {
-    let value = value.trim();
-    match value.as_bytes().get(..LOGGED_BYTES) {
-        Some(start) if value.len() > LOGGED_BYTES => {
-            format!("{}...(truncated)", String::from_utf8_lossy(start))
-        }
-        _ => value.into(),
-    }
 }
 
 async fn canonical(path: &str) -> String {
@@ -697,56 +655,6 @@ impl Daemon {
         }
         Ok(())
     }
-}
-
-pub fn pin_rebuildable(fs: &Fs, root: &str, claims: &[Claim]) -> Result<Vec<Rebuildable>, String> {
-    claims.iter().map(|claim| pinned(fs, root, claim)).collect()
-}
-
-fn pinned(fs: &Fs, root: &str, claim: &Claim) -> Result<Rebuildable, String> {
-    let named = quote(&claim.path);
-    let rel = filepath::clean(&claim.path);
-    let parts: Vec<&str> = rel.split('/').collect();
-    if claim.path.is_empty() || filepath::is_abs(&rel) || matches!(parts[0], "." | ".." | ".git") {
-        return Err(format!(
-            "rebuildable {named} is not a path inside the checkout"
-        ));
-    }
-    let mut at = root.to_string();
-    let mut found = None;
-    for (i, part) in parts.iter().enumerate() {
-        at = filepath::join(&[&at, part]);
-        found = match fs.symlink_metadata(&at) {
-            Ok(info) => Some(info),
-            Err(err) if err.kind() == ErrorKind::NotFound => None,
-            Err(err) => return Err(PathError::new("lstat", &at, err).to_string()),
-        };
-        let Some(info) = &found else { break };
-        if i < parts.len() - 1 && info.is_symlink() {
-            let link = parts[..=i].join("/");
-            return Err(format!(
-                "rebuildable {named} is reached through the link {link}"
-            ));
-        }
-    }
-    let sha256 = if !claim.from.is_empty() {
-        let made = filepath::join(&[root, &rel]);
-        let made = Path::new(&made);
-        git::same_bytes(fs, made, &claim.from, root)
-            .and_then(|()| git::file_sum(fs, made))
-            .map_err(|err| format!("rebuildable {named}: {err}"))?
-    } else if found.is_some_and(|info| !info.is_dir()) {
-        return Err(format!(
-            "rebuildable {named} is not a directory and names no source to copy it from"
-        ));
-    } else {
-        String::new()
-    };
-    Ok(Rebuildable {
-        path: claim.path.clone(),
-        from: claim.from.clone(),
-        sha256,
-    })
 }
 
 /// Checks that a plugin made the entry again, and says so when its source is another one now.

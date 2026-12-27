@@ -7,6 +7,7 @@ use std::sync::Arc;
 use attn_garden::layouttree::{TILE_KIND_MARKDOWN, TILE_KIND_NOTEBOOK, tile_leaves};
 use attn_garden::profiles::{Desktop, Profile};
 use attn_links::bridge::{self, Conn};
+use attn_links::placement::route_of;
 use attn_protocol::{
     Command, DesktopTileContentMessage, ReviewBundle, TileDocument as Answered,
     TileDocumentChangedMessage, TileDocumentReadMessage, TileDocumentVersions,
@@ -22,7 +23,6 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 
 use super::tilecontent::TileDocument;
-use crate::daemon::route::route_of;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{BRIDGE_CALL, Daemon, Features, Step};
 use crate::documents::file_document_uri;

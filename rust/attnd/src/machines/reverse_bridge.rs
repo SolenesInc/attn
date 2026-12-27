@@ -5,19 +5,19 @@ use std::time::Duration;
 
 use attn_foundation::config;
 use attn_links::bridge::{
-    self, AnswerDeadline, Conn, DialConfig, Error, Identity, OnConn, Pin, RECONNECT_INTERVAL,
+    self, Conn, DialConfig, Error, Identity, OnConn, Pin, RECONNECT_INTERVAL,
     REFUSED_RETRY_INTERVAL, RETRY_TIMER, Raw, Recognized, Refusal, public_host_key,
 };
+use attn_links::messages::Header;
 use attn_links::outpostssh::{Client, control_path};
 use attn_network::enrollment::{self, Status};
 use attn_protocol::{HomeDial as ShownDial, HomeDialStatusMessage, JoinHomeMessage, Response};
 use attn_rt::bus::Event;
-use attn_rt::golang::{duration_string, json, quote, tolerant_text};
+use attn_rt::golang::duration_string;
 use attn_rt::receive::{Recovery, SocketCaller, everyone};
-use attn_rt::{CancelCtx, Clock, Lifetime, files, gojson, socket};
+use attn_rt::{CancelCtx, Clock, files, socket};
 use attn_store::Machine;
 use parking_lot::Mutex;
-use serde::Serialize;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -31,68 +31,6 @@ use crate::daemon::{Daemon, End, Features, Step};
 // Go's own receipt: shorter than the 128 s for an outpost, because the user's app waits on this link. A wake from sleep,
 // retry_home and a join dial again at once.
 pub const MAX_HOME_REDIAL_DELAY: Duration = Duration::from_secs(30);
-
-// A tripwire: a header holds a machine name.
-const MAX_HEADER: usize = 4 << 10;
-
-const TRANSPORT: &str = "tls";
-
-gojson::from_json! {
-    /// The line that a machine writes ahead of the bridge.
-    #[derive(Clone, PartialEq, Eq, Serialize)]
-    pub struct Header {
-        #[serde(skip_serializing_if = "String::is_empty")]
-        pub join: String,
-        #[serde(skip_serializing_if = "String::is_empty")]
-        pub daemon_id: String,
-        #[serde(skip_serializing_if = "String::is_empty")]
-        pub transport: String,
-    }
-}
-gojson::to_json!(Header);
-
-impl Header {
-    /// `join` is the name under which the machine joins, and empty once it has.
-    pub fn new(daemon_id: &str, join: &str) -> Header {
-        Header {
-            join: join.into(),
-            daemon_id: daemon_id.into(),
-            transport: TRANSPORT.into(),
-        }
-    }
-
-    pub fn line(&self) -> Result<Vec<u8>, Error> {
-        let line = json(self).map_err(|err| Error::new(err.to_string()))?;
-        Ok((line + "\n").into_bytes())
-    }
-
-    /// Whether the machine speaks the bridge of builds before 2026-12-21, which this daemon does not.
-    pub fn over_ssh(&self) -> bool {
-        self.transport.is_empty()
-    }
-
-    pub async fn read(raw: &mut Raw, life: &Lifetime, clock: &Clock) -> Result<Header, Error> {
-        let deadline = AnswerDeadline::start(life, clock, raw.control());
-        let reading = |err: Error| err.within("read reverse bridge header");
-        let mut line = Vec::new();
-        while line.last() != Some(&b'\n') {
-            if line.len() > MAX_HEADER {
-                return Err(Error::new(format!(
-                    "reverse bridge header is longer than {MAX_HEADER} bytes"
-                )));
-            }
-            let mut next = [0];
-            raw.read_exact(&mut next).await.map_err(reading)?;
-            line.extend(next);
-        }
-        let header = gojson::parse(&line).map_err(|err| {
-            let line = quote(&tolerant_text(&line));
-            Error::new(format!("parse reverse bridge header {line}: {err}"))
-        })?;
-        deadline.met().map_err(reading)?;
-        Ok(header)
-    }
-}
 
 /// Who is at the other end, when it may join: a machine on another build joins too, so that its home can say so.
 pub fn joining_peer(dialed: Result<&Identity, &Error>) -> Option<Identity> {

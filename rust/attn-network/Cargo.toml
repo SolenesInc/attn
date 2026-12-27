@@ -21,7 +21,8 @@ flate2 = { version = "1.1.11", features = ["zlib-rs"] }
 futures-util = { version = "0.3.34", features = ["sink"] }
 hkdf = "0.13.0"
 http-body-util = "0.1.5"
-hyper = { version = "1.13.0" }
+hyper = { version = "1.13.0", features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
 libc = "=0.2.191"
 ml-kem = { version = "0.3.8", features = ["getrandom", "hazmat"] }
 parking_lot = "=0.12.5"

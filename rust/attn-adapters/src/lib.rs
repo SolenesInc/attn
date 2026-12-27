@@ -1,5 +1,6 @@
 //! What attn knows about each agent program that it runs.
 
+pub mod brout_document;
 pub mod builtinfacts;
 pub mod chatdef;
 pub mod claude;

@@ -4,10 +4,12 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime};
 
+use attn_adapters::brout_document::parse_document;
 use attn_foundation::config;
 use attn_foundation::http::Proxies;
 use attn_foundation::setting::{self, RETIRED_BROUT_TYPESAFE_KEY, SECRET_IN_KEYCHAIN};
 use attn_links::bridge::{Channel, Conn, NewChannel, RejectReason};
+use attn_network::answers::serve_answers;
 use attn_network::enrollment::Status;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::os_error;
@@ -31,8 +33,7 @@ use tokio::net::{TcpListener, UnixStream};
 use tokio::sync::oneshot;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use super::brout_manage::{HomeStore, parse_document};
-use crate::daemon::answers::serve_answers;
+use super::brout_manage::HomeStore;
 use crate::daemon::facts::SETTING_CHANGED;
 use crate::daemon::{Daemon, End, Features, Step};
 use crate::machines::awaited::home_name;

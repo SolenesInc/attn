@@ -5,7 +5,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use serde::Deserialize;
 
 use super::*;
-use crate::machines::machine_ws;
+use crate::machine_ws;
 
 #[derive(Deserialize)]
 struct Values {
@@ -41,7 +41,7 @@ struct Row {
 }
 
 fn values() -> Values {
-    serde_json::from_str(include_str!("../../../testdata/machines.json")).unwrap()
+    serde_json::from_str(include_str!("../../testdata/machines.json")).unwrap()
 }
 
 /// As text and back, so that 1 and 1.0 are one number.

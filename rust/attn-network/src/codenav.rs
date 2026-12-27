@@ -2,6 +2,7 @@
 
 mod conn;
 mod definition;
+pub mod identifiers;
 mod manager;
 mod server;
 

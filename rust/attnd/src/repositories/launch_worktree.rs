@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use attn_adapters::plugin::registration::{AFTER_CREATE, BEFORE_CREATE, CREATE_PROVIDER};
 use attn_foundation::crashpoint;
 use attn_git::checkout_coordinator::{
     CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
@@ -25,7 +26,7 @@ use super::worktree_machine::NotAdopted;
 use super::worktree_surface::normalized;
 use super::worktree_unrecoverable::observing;
 use crate::daemon::Daemon;
-use crate::plugins::worktree::{AFTER_CREATE, AfterCreate, BEFORE_CREATE, CREATE_PROVIDER};
+use crate::plugins::worktree::AfterCreate;
 
 const LAUNCH_WORKTREE_MADE: &str = "launch-worktree-made-crash";
 const STEP_REPOSITORY: &str = "repository";

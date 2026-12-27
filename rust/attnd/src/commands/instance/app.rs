@@ -6,13 +6,14 @@ use std::time::{Duration, Instant};
 
 use attn_foundation::config;
 use attn_git::disk::{read_text, remove_file_if_any};
+use attn_machine::instance_args::instance_to_stop;
 use attn_machine::run::start_error;
 use attn_machine::supervise::exit_of;
 use attn_rt::golang::text::{PathError, os_error};
 use attn_rt::golang::{duration_string, filepath, quote};
 use attn_rt::process::std_command;
 
-use super::{Instance, exists, fatal, print_help, unknown_flag};
+use super::{Instance, exists, fatal, print_help, refusal};
 use crate::commands::{disk, is_help_arg, outprintln, run_tool};
 
 const QUIT_WAIT: Duration = Duration::from_secs(15);
@@ -26,34 +27,16 @@ pub fn run_stop(args: &[String]) {
     if args.iter().any(|arg| is_help_arg(arg)) {
         return print_help();
     }
-    let stopped = instance_to_stop(&config::instance(), args).and_then(|name| {
-        let instance = Instance::named(&name);
-        stop(&instance)
-    });
+    let stopped = instance_to_stop(&config::instance(), args)
+        .map_err(|why| refusal("stop-app", why))
+        .and_then(|name| {
+            let instance = Instance::named(&name);
+            stop(&instance)
+        });
     match stopped {
         Ok(how) => outprintln!("  app      {how}"),
         Err(err) => fatal(&err),
     }
-}
-
-fn instance_to_stop(active: &str, args: &[String]) -> Result<String, String> {
-    let (mut name, mut force) = (active, false);
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--force" | "-f" => force = true,
-            "--instance" => name = args.next().ok_or("--instance requires a value")?,
-            _ => return Err(unknown_flag("stop-app", arg)),
-        }
-    }
-    let name = config::normalize_instance_name(name)?;
-    if name.is_empty() && !force {
-        return Err(format!(
-            "refusing to quit the default (production) instance's app, {}; pass --instance <name> to quit another instance's app, or --force to quit this one",
-            config::app_path_for_instance("")
-        ));
-    }
-    Ok(name)
 }
 
 pub fn pid_path(instance: &Instance) -> String {
@@ -358,32 +341,4 @@ pub fn output_of(name: &str, args: &[&str]) -> Result<String, FailedTool> {
         why,
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::instance_to_stop;
-
-    #[test]
-    fn the_default_instances_app_is_stopped_only_by_force() {
-        let cases: [(&str, &[&str], Option<&str>); 12] = [
-            ("agent7", &[], Some("agent7")),
-            ("", &["--instance", "Agent7"], Some("agent7")),
-            ("", &[], None),
-            ("default", &[], None),
-            ("agent7", &["--instance", "default"], None),
-            ("agent7", &["--instance", ""], None),
-            ("", &["--force"], Some("")),
-            ("default", &["-f"], Some("")),
-            ("agent7", &["--instance", "", "--force"], Some("")),
-            ("agent7", &["--nope"], None),
-            ("agent7", &["--instance"], None),
-            ("", &["--instance", "bad name"], None),
-        ];
-        for (active, args, want) in cases {
-            let words: Vec<String> = args.iter().map(ToString::to_string).collect();
-            let got = instance_to_stop(active, &words).ok();
-            assert_eq!(got.as_deref(), want, "{args:?} with {active:?} active");
-        }
-    }
 }

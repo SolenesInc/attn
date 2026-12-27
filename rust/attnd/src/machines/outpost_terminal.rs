@@ -5,13 +5,14 @@ use std::sync::Arc;
 use attn_links::bridge::{
     Conn, INPUT_CHANNEL, NewChannel, RejectReason, answer, call_header, serve_input,
 };
+use attn_links::placement::placement;
 use attn_protocol::Locator;
 use attn_rt::receive::peek_cmd;
 use attn_rt::{CancelCtx, CtxError, KeyedOrder};
 use serde_json::Value;
 
 use super::bridge_session::{self, BridgeSession};
-use crate::daemon::route::{BRIDGE_CALL, placement};
+use crate::daemon::route::BRIDGE_CALL;
 use crate::daemon::{Daemon, End, Features};
 
 /// The commands that reach the terminals of one machine over its bridge: the machine, empty for the home, and the terminal.

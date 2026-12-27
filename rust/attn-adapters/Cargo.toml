@@ -20,6 +20,7 @@ attn-ptyhost = { path = "../attn-ptyhost" }
 attn-rt = { path = "../attn-rt" }
 attn-transcript = { path = "../attn-transcript" }
 base64 = "0.23.1"
+brout = { git = "https://github.com/victorarias/brout", rev = "c6acbb7c3b7f7370206697c23ec8cc7d38eed4da" }
 bytes = "1"
 form_urlencoded = "1.2.3"
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }

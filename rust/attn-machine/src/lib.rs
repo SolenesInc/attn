@@ -6,10 +6,14 @@ pub mod daemonctl;
 #[cfg(target_os = "macos")]
 mod darwin;
 pub mod diag;
+pub mod instance_args;
 pub mod jobs;
 pub mod login_shell;
+pub mod machine_processes;
+pub mod machine_ws;
 pub mod machinehealth;
 pub mod machinevitals;
+pub mod output;
 pub mod procreap;
 pub mod run;
 pub mod start_picks;

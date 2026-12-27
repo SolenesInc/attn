@@ -8,68 +8,31 @@ use attn_foundation::{config, keychain, unixsock};
 use attn_git::disk::{make_dirs, remove_all};
 use attn_links::outpostssh;
 use attn_machine::daemonctl;
+use attn_machine::instance_args::plan;
 use attn_machine::procreap::{self, process_alive};
 use attn_modules::plugins;
 use attn_network::desktopentry;
 use attn_ptyhost::{harnesshost, ptyhost, ptyworker};
+use attn_rt::golang::filepath;
 use attn_rt::golang::text::{PathError, os_error};
-use attn_rt::golang::{filepath, quote};
 use attn_rt::{CancelCtx, clock};
 
 use super::app;
-use super::{Instance, exists, fatal, print_help, unknown_flag};
+use super::{Instance, exists, fatal, print_help, refusal};
 use crate::commands::{block_on, disk, is_help_arg, outprintln, run_tool};
-
-const KEEP_APP_FLAG: &str = "--keep-app";
-
-#[derive(Debug, PartialEq)]
-struct Plan {
-    name: String,
-    keep_app: bool,
-}
 
 pub fn run(args: &[String]) {
     if args.iter().any(|arg| is_help_arg(arg)) {
         return print_help();
     }
-    let cleaned = plan(args).and_then(|plan| {
-        let instance = Instance::named(&plan.name);
-        refuse_copy(&instance.data_dir)?;
-        clean(&instance, plan.keep_app)
-    });
+    let cleaned = plan(args)
+        .map_err(|why| refusal("clean", why))
+        .and_then(|plan| {
+            let instance = Instance::named(&plan.name);
+            refuse_copy(&instance.data_dir)?;
+            clean(&instance, plan.keep_app)
+        });
     cleaned.unwrap_or_else(|err| fatal(&err));
-}
-
-fn plan(args: &[String]) -> Result<Plan, String> {
-    let (mut name, mut force, mut keep_app) = ("", false, false);
-    for arg in args {
-        match arg.as_str() {
-            "--force" | "-f" => force = true,
-            KEEP_APP_FLAG => keep_app = true,
-            flag if flag.starts_with('-') => return Err(unknown_flag("clean", flag)),
-            second if !name.is_empty() => {
-                return Err(format!(
-                    "clean takes a single instance name, got {} and {}",
-                    quote(name),
-                    quote(second)
-                ));
-            }
-            first => name = first,
-        }
-    }
-    if name.is_empty() {
-        return Err("clean requires an instance name (e.g. `attn instance clean agent7`)".into());
-    }
-    let name = config::normalize_instance_name(name)?;
-    if name.is_empty() && !force {
-        return Err(format!(
-            "refusing to clean the default (production) instance without --force; this removes {}, {} and {}",
-            config::data_dir_for_instance(""),
-            config::app_path_for_instance(""),
-            config::app_local_data_dir_for_instance("")
-        ));
-    }
-    Ok(Plan { name, keep_app })
 }
 
 /// Refuses a folder that was copied from one whose daemon or terminals still run: its records name the processes of the
@@ -433,37 +396,6 @@ fn report_processes(label: &str, noun: &str, results: &[procreap::ReapResult]) {
                 "           ! record {id} could not be read ({err}); whatever it described was not reaped — check `ps` for stray {noun} processes"
             ),
             ReapOutcome::Terminated | ReapOutcome::Killed | ReapOutcome::AlreadyGone => {}
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Plan, plan};
-
-    #[test]
-    fn a_clean_names_one_instance_and_the_default_one_only_by_force() {
-        let cases: [(&[&str], Option<(&str, bool)>); 12] = [
-            (&["agent7"], Some(("agent7", false))),
-            (&["Agent7"], Some(("agent7", false))),
-            (&["dev"], Some(("dev", false))),
-            (&["agent7", "--force"], Some(("agent7", false))),
-            (&["-f", "agent7"], Some(("agent7", false))),
-            (&["agent7", "--keep-app"], Some(("agent7", true))),
-            (&[], None),
-            (&["default"], None),
-            (&["default", "--force"], Some(("", false))),
-            (&["--nope", "agent7"], None),
-            (&["a", "b"], None),
-            (&["bad name"], None),
-        ];
-        for (args, want) in cases {
-            let words: Vec<String> = args.iter().map(ToString::to_string).collect();
-            let want = want.map(|(name, keep_app)| Plan {
-                name: name.into(),
-                keep_app,
-            });
-            assert_eq!(plan(&words).ok(), want, "{args:?}");
         }
     }
 }

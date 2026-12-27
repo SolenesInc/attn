@@ -1,14 +1,12 @@
 //! What a home takes in of an outpost's sessions once their bridge is up, and what the outpost tells it for that.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use attn_links::bridge::{self, Conn, Route};
-use attn_rt::golang::rfc3339_nano;
+use attn_links::messages::{Info, Live, Probe, Report, running_among};
 use attn_rt::receive::PartError;
-use attn_rt::{CancelCtx, gojson, pausepoint};
-use attn_terminals::ptybackend::SessionInfo;
-use serde::Serialize;
+use attn_rt::{CancelCtx, pausepoint};
 
 use crate::daemon::recovery::{Missing, PreviousRun};
 use crate::daemon::route::Nothing;
@@ -19,128 +17,6 @@ use crate::pausepoints::{
 };
 
 const RECOVER: &str = "recover";
-const NO_TIME: &str = "0001-01-01T00:00:00Z";
-
-gojson::from_json! {
-    /// The terminals of the home's sessions that run on this machine, and whether each other one still does.
-    #[derive(Serialize)]
-    #[serde(rename_all = "PascalCase")]
-    pub struct Report {
-        live: BTreeMap<String, Live>,
-        probes: BTreeMap<String, Probe>,
-    }
-
-    #[derive(Serialize)]
-    #[serde(rename_all = "PascalCase")]
-    struct Live {
-        info: Info,
-        have_info: bool,
-    }
-
-    #[derive(Serialize)]
-    #[serde(rename_all = "PascalCase")]
-    struct Probe {
-        alive: bool,
-        error: String,
-    }
-
-    #[derive(Serialize)]
-    #[serde(rename_all = "PascalCase")]
-    struct Info {
-        #[serde(rename = "SessionID")]
-        session_id: String,
-        agent: String,
-        #[serde(rename = "CWD")]
-        cwd: String,
-        running: bool,
-        state: String,
-        title: String,
-        last_signal: Signal,
-        has_last_signal: bool,
-        cols: u16,
-        rows: u16,
-        #[serde(rename = "PID")]
-        pid: i32,
-        last_seq: u32,
-        exit_code: Option<i32>,
-        exit_signal: Option<String>,
-    }
-
-    #[derive(Serialize)]
-    #[serde(rename_all = "PascalCase")]
-    struct Signal {
-        source: String,
-        claim: String,
-        detail: String,
-        at: String,
-    }
-}
-gojson::to_json!(Report, Live, Probe, Info, Signal);
-
-impl Report {
-    /// The terminals that run there, and those that may.
-    fn running(&self) -> Vec<String> {
-        let maybe = self.probes.iter().filter(|(_, probe)| probe.maybe());
-        let running: BTreeSet<&String> = (self.live.keys())
-            .chain(maybe.map(|(terminal, _)| terminal))
-            .collect();
-        running.into_iter().cloned().collect()
-    }
-}
-
-impl Probe {
-    /// Whether the terminal runs, or nobody could tell.
-    fn maybe(&self) -> bool {
-        self.alive || !self.error.is_empty()
-    }
-}
-
-/// Whether one of the terminals runs, or why nobody could tell of one.
-fn running_among<'a>(probes: impl Iterator<Item = &'a Probe>) -> Result<bool, String> {
-    let mut alive = false;
-    let mut unknown = None;
-    for probe in probes {
-        alive |= probe.alive;
-        if !probe.error.is_empty() {
-            unknown = Some(probe.error.clone());
-        }
-    }
-    unknown.map_or(Ok(alive), Err)
-}
-
-impl From<SessionInfo> for Info {
-    fn from(info: SessionInfo) -> Info {
-        let has_last_signal = info.last_signal.is_some();
-        let last_signal = match info.last_signal {
-            Some(seen) => Signal {
-                source: seen.source,
-                claim: seen.claim,
-                detail: seen.detail,
-                at: rfc3339_nano(seen.at),
-            },
-            None => Signal {
-                at: NO_TIME.into(),
-                ..Signal::default()
-            },
-        };
-        Info {
-            session_id: info.session_id,
-            agent: info.agent,
-            cwd: info.cwd,
-            running: info.running,
-            state: info.state,
-            title: info.title,
-            last_signal,
-            has_last_signal,
-            cols: info.cols,
-            rows: info.rows,
-            pid: info.pid,
-            last_seq: info.last_seq,
-            exit_code: info.exit_code,
-            exit_signal: info.exit_signal,
-        }
-    }
-}
 
 pub fn register(f: &mut Features) {
     f.bridge_channel(End::Outpost, RECOVER, |d, conn, incoming| async move {

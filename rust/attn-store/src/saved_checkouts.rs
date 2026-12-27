@@ -1,6 +1,7 @@
 use std::time::SystemTime;
 
-use attn_rt::gojson::{self, is_default};
+pub use attn_git::rebuildable::Rebuildable;
+use attn_rt::gojson;
 use attn_rt::golang::{self, quote, rfc3339_nano, zero_if_null};
 use rusqlite::params;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -53,16 +54,6 @@ pub struct PluginSetup {
         deserialize_with = "zero_if_null"
     )]
     pub rebuildable: Vec<Rebuildable>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Rebuildable {
-    pub path: String,
-    #[serde(skip_serializing_if = "is_default")]
-    pub from: String,
-    #[serde(skip_serializing_if = "is_default")]
-    pub sha256: String,
 }
 
 fn compact<S: Serializer>(

@@ -1,17 +1,17 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use attn_adapters::plugin::jsonrpc_peer::{INTERNAL_ERROR, INVALID_REQUEST, Message, PARSE_ERROR};
+use attn_adapters::plugin::registration::log_value;
+use attn_adapters::plugin::rpc::{Connection, FirstFrame, Hello, first_frame, read_frame};
 use attn_harness::RawJson;
 use attn_rt::golang::rfc3339_nano;
 use attn_rt::socket::Conn;
 use attn_rt::{CancelCtx, Clock, gojson};
 use serde::Serialize;
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, BufReader};
+use tokio::io::{AsyncRead, AsyncWrite, BufReader};
 
 use super::driver::ActiveRun;
-use super::jsonrpc_peer::{INTERNAL_ERROR, INVALID_REQUEST, Message, PARSE_ERROR};
-use super::rpc::{Connection, FirstFrame, Hello, first_frame};
-use super::worktree::log_value;
 use crate::daemon::facts::{PLUGIN_CONNECTED, PLUGIN_DISCONNECTED, PLUGIN_HEALTH_CHANGED};
 use crate::daemon::{Daemon, STOPPING};
 
@@ -39,29 +39,6 @@ gojson::from_json! {
     struct HealthResult {
         ok: bool,
         message: String,
-    }
-}
-
-/// One message a line, without its white space. None at the end of the connection. When a write finds that end, the lines
-/// that were read already still come: a plugin may report and leave without waiting for the answers.
-async fn read_frame(
-    reader: &mut BufReader<impl AsyncRead + Unpin>,
-    plugin: &Connection,
-) -> Option<Vec<u8>> {
-    loop {
-        let mut line = Vec::new();
-        let read = tokio::select! {
-            biased;
-            () = plugin.peer.hung_up().cancelled(), if !reader.buffer().contains(&b'\n') => return None,
-            read = reader.read_until(b'\n', &mut line) => read,
-        };
-        let frame = line.trim_ascii();
-        if !frame.is_empty() {
-            return Some(frame.to_vec());
-        }
-        if !matches!(read, Ok(1..)) {
-            return None;
-        }
     }
 }
 
@@ -267,30 +244,5 @@ impl Daemon {
             "plugin health plugin={name} status={status}{error}"
         ));
         self.publish_fact(PLUGIN_HEALTH_CHANGED, name).await;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn what_a_plugin_reported_before_it_left_is_read_after_an_answer_to_it_fails() {
-        let (daemon, plugin) = tokio::io::duplex(1024);
-        let hello = Hello {
-            name: "leaver".into(),
-            ..Hello::default()
-        };
-        let connection = Connection::new(&hello, daemon);
-        drop(plugin);
-        let mut reader = BufReader::new(&b"{\"id\":1}\n{\"id\":2}\nhalf"[..]);
-        let first = read_frame(&mut reader, &connection).await;
-        assert_eq!(first.as_deref(), Some(&b"{\"id\":1}"[..]));
-        let answered = Message::result(&RawJson::new("1"), &serde_json::json!({}));
-        connection.send(&answered).await;
-        assert!(connection.peer.hung_up().is_cancelled());
-        let second = read_frame(&mut reader, &connection).await;
-        assert_eq!(second.as_deref(), Some(&b"{\"id\":2}"[..]));
-        assert_eq!(read_frame(&mut reader, &connection).await, None);
     }
 }

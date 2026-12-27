@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use attn_foundation::setting::MACHINES_ENABLED;
 use attn_machine::diag::cpu_time;
+use attn_machine::machine_processes::{arrange, attn_owner, is_attn};
 use attn_machine::machinevitals::{Processes, Sampler, Vitals};
 use attn_protocol::{
     MachineLoad, MachineLoadMessage, MachineLoadResultMessage, MachineOwnerLoad,
@@ -16,7 +17,6 @@ use attn_rt::receive::{Beside, From, PartError, Recovery, Rules, everyone};
 use attn_rt::{CancelCtx, Clock};
 use parking_lot::Mutex;
 
-use super::machine_processes::{arrange, attn_owner, is_attn};
 use crate::daemon::{Daemon, Features, FreedMemory};
 
 const LOAD_TIMER: &str = "machine-load";
