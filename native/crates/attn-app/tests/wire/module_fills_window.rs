@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use attn_app::Action;
-use attn_protocol::{ModuleSourceEvent, TileRequestMessage};
-use attn_testkit::tree::{pane, row};
+use attn_protocol::{ModuleScreen, ModuleSourceEvent, TileRequestMessage};
+use attn_testkit::tree::{below, pane, row};
 use attn_testkit::{Screen, Target, World};
 use serde_json::{Value, json};
 
@@ -435,4 +435,75 @@ fn arrange_ends_the_filling_and_has_its_keys() {
     type_key(&mut world, "j");
     assert_eq!(says(&world, "stage.row").as_deref(), Some("row 2"));
     assert_eq!(said(&world).as_deref(), IN_PLACE);
+}
+
+const COVERED: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local asked = 0
+local function fill()
+	asked += 1
+	attn.fillWindow(true)
+end
+task.delay(5, fill)
+return {
+	render = function()
+		return ui.keys({ key = "covered.keys", keys = { { "f", "fill" } }, onKey = fill }, { ui.col({}, {
+			ui.text(`{if attn.fillsWindow() then "fills" else "in place"}, asked {asked}`, { key = "covered.said" }),
+		}) })
+	end,
+}
+"#;
+
+fn filling_over_another_screen() -> World {
+    let mut both = module("stage", STAGE);
+    both.files.insert("covered.luau".into(), COVERED.into());
+    both.screens.push(ModuleScreen {
+        name: "covered".into(),
+        place: "tile".into(),
+        script: Some("covered.luau".into()),
+        ..ModuleScreen::default()
+    });
+    let mut world = in_a_tile_beside_an_agent(both);
+    let tree = below(tile("module-tile", "screen"), tile("covered", "covered"));
+    module_shots::arrange(&mut world, &tree, "module-tile");
+    world.settle_until("both screens draw", |world| {
+        said(world).is_some() && says(world, "covered.said").is_some()
+    });
+    world.gesture(|app| app.click(Target::key("stage.fill")));
+    assert_eq!(said(&world).as_deref(), FILLS);
+    world
+}
+
+fn keeps_the_window_and_the_keyboard(mut world: World) {
+    assert_eq!(said(&world).as_deref(), FILLS);
+    type_key(&mut world, "j");
+    assert_eq!(says(&world, "stage.row").as_deref(), Some("row 2"));
+    type_key(&mut world, "escape");
+    assert_eq!(said(&world).as_deref(), IN_PLACE);
+    let covered = says(&world, "covered.said");
+    assert_eq!(covered.as_deref(), Some("in place, asked 1"));
+    assert!(world.screen().find(Target::key(LAYER)).is_none());
+}
+
+#[test]
+fn a_covered_screens_timer_takes_neither_the_window_nor_the_keyboard() {
+    let mut world = filling_over_another_screen();
+    world.advance(Duration::from_secs(6));
+    keeps_the_window_and_the_keyboard(world);
+}
+
+#[test]
+fn an_agents_press_in_a_covered_screen_takes_neither_the_window_nor_the_keyboard() {
+    let mut world = filling_over_another_screen();
+    let answer = world.agent_asks(TileRequestMessage {
+        action: "press".into(),
+        request_id: "fill".into(),
+        desktop_id: "d1".into(),
+        tile_id: "covered".into(),
+        keys: Some(vec!["f".into()]),
+        ..TileRequestMessage::new()
+    });
+    assert_eq!(answer.expect("the window answers")["success"], true);
+    keeps_the_window_and_the_keyboard(world);
 }

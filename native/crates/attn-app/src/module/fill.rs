@@ -56,6 +56,9 @@ fn stands(state: &State, place: &TileKey) -> bool {
 /// Whether the person sees the screen at `place` with nothing of attn's own over it, so it may take
 /// the window and the keyboard.
 fn may_start(state: &State, place: &TileKey, tx: &Tx) -> bool {
+    if state.window.filled.is_some() && !fills(state, place) {
+        return false;
+    }
     let vis = SurfaceVisibility::of(state, tx).seen_by_the_person();
     let is_covered = match is_beside_an_ask(place) {
         true => crate::visibility::asks_covered_by_attn(state),
@@ -70,6 +73,9 @@ fn may_start(state: &State, place: &TileKey, tx: &Tx) -> bool {
 /// person's view or lost attn's keyboard.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     let was = state.window.filled.clone();
+    if (state.window.filled.as_ref()).is_some_and(|place| !stands(state, place)) {
+        state.window.filled = None;
+    }
     for (place, on) in state.scripts.take_fills() {
         if !on {
             leave(state, &place, tx);
@@ -80,9 +86,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
             enter(state, &place, tx);
             state.window.filled = Some(place);
         }
-    }
-    if (state.window.filled.as_ref()).is_some_and(|place| !stands(state, place)) {
-        state.window.filled = None;
     }
     let changed = state.window.filled != was;
     if changed {
