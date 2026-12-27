@@ -18,6 +18,9 @@ readonly store
 # with two targets. After a day of versions release held 23 GB on Linux and 31 GB on a Mac.
 readonly shared_debug_limit_gb=16
 readonly shared_release_limit_gb=24
+# A stored attnd was last asked for at most 6.8 hours after its build, 99% of them within 1.1. The busiest 6.8
+# hours made 37 GB of them, the busiest 24 hours 69 (ai-sandbox, 2026-12-27).
+readonly stored_attnds_limit_gb=60
 # The crates of a release build without its incremental state.
 readonly shared_public_limit_gb=$shared_release_limit_gb
 # A debug build of attnd from nothing takes about 9.5 GB of memory (2026-12-26).
@@ -348,6 +351,17 @@ evict_idle_entries() {
   find "$store" -mindepth 2 -maxdepth 2 -type d -mmin "+$idle_minutes" -exec rm -rf {} +
 }
 
+evict_longest_unused_attnds() {
+  local entry newer_kb=0
+  while IFS= read -r entry; do
+    if ((newer_kb > stored_attnds_limit_gb * 1048576)); then
+      rm -rf "$entry"
+    else
+      newer_kb=$((newer_kb + $(du -sk "$entry" | cut -f1)))
+    fi
+  done < <(ls -1td "$store"/rust-attnd/*/)
+}
+
 lock_fd() {
   local fd="$1"
   shift
@@ -445,6 +459,7 @@ provide() {
   fi
   place_by_rename "$built_dir/$binary" "$entry/$binary"
   evict_idle_entries
+  [[ "$recipe" != rust-attnd ]] || evict_longest_unused_attnds
 }
 
 provide_variants() {

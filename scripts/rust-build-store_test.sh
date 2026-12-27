@@ -180,4 +180,8 @@ if attnd_as publik > "$work/profile.out" 2> "$work/profile.log"; then
   exit 1
 fi
 grep -q "is 'publik'; it takes release, public or debug" "$work/profile.log" || { cat "$work/profile.log"; exit 1; }
+sed -i.bak 's/^readonly stored_attnds_limit_gb=.*/readonly stored_attnds_limit_gb=0/' "$work/repo/scripts/lib/rust-build-store.sh"
+printf 'pub const WORD: &str = "newest";\n' > "$work/repo/rust/attnd/src/gone.rs"
+newest="$(attnd_as debug 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
+[[ "$("$newest")" == 'low newest' && "$(ls "$store/rust-attnd")" == "$(basename "$(dirname "$newest")")" ]] || { echo 'a store of attnds over its limit kept more than the newest one' >&2; exit 1; }
 echo 'rust build store: OK'
