@@ -354,7 +354,7 @@ available_memory_gb() {
   fi
 }
 
-ci_caches_this_target_folder() { [[ -n "${CI:-}" && "$profile" == debug ]]; }
+ci_caches_this_target_folder() { [[ -n "${GITHUB_ACTIONS:-}" && "$profile" == debug ]]; }
 
 builds_in_the_shared_folder() { [[ "$recipe" == rust-attnd ]] && ! ci_caches_this_target_folder; }
 

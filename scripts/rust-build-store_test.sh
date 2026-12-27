@@ -143,7 +143,7 @@ printf 'fn main() { println!("{} third", attn_low::low()); }\n' > "$work/third/r
 rm "$work/third/rust/attnd/src/gone.rs"
 
 provide_attnd() {
-  attnd="$(env -u CI ATTN_RUST_ATTND_PROFILE="$2" bash "$work/$1/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
+  attnd="$(env -u GITHUB_ACTIONS ATTN_RUST_ATTND_PROFILE="$2" bash "$work/$1/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 }
 for profile in release debug; do
   provide_attnd repo "$profile"
@@ -162,6 +162,6 @@ for profile in release debug; do
   [[ ! -e "$work/repo/rust/target" && ! -e "$work/third/rust/target" ]] || { echo "a $profile build of attnd left a build folder in its worktree" >&2; exit 1; }
 done
 printf 'fn main() { println!("{} in CI", attn_low::low()); }\n' > "$work/third/rust/attnd/src/main.rs"
-attnd="$(CI=true ATTN_RUST_ATTND_PROFILE=debug bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
+attnd="$(GITHUB_ACTIONS=true ATTN_RUST_ATTND_PROFILE=debug bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 [[ "$("$attnd")" == 'low in CI' && -d "$work/third/rust/target/debug" ]] || { echo 'the debug build of attnd in CI did not use the target folder that the Rust cache keeps' >&2; exit 1; }
 echo 'rust build store: OK'
