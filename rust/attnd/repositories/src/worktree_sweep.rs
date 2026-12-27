@@ -1,37 +1,25 @@
-use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_foundation::setting::{
-    IDLE_WORKTREE_CLEANUP_ENABLED, WORKTREE_CLEANUP_IDLE_DAYS, WORKTREE_SWEEP_DIRTY_ENABLED,
-    WORKTREE_SWEEP_ENABLED, parse_bool,
+    WORKTREE_CLEANUP_IDLE_DAYS, WORKTREE_SWEEP_DIRTY_ENABLED, WORKTREE_SWEEP_ENABLED, parse_bool,
 };
-use attn_git::checkout_coordinator::{CheckoutKey, LeaseKind};
-use attn_git::git::WorktreeState;
-use attn_git::git_executor::GitLane;
-use attn_git::worktree_maintenance::{CLEANUP_PREEMPTED, CleanupProtection, SweepLease};
+use attn_git::worktree_maintenance::{CLEANUP_PREEMPTED, SweepLease};
 use attn_git::{Error, Result, disk};
 use attn_machine::jobs;
 use attn_machine::jobs::{HandlerConfig, Job};
-use attn_protocol::{
-    WebSocketEvent, WorktreeCheckout, WorktreeSeedOwners, WorktreeSeedOwnersMessage,
-    WorktreeSweepEntry,
-};
+use attn_protocol::{WebSocketEvent, WorktreeSweepEntry};
 use attn_rt::bus::Event;
 use attn_rt::golang::{parse_duration, rfc3339_local};
 use attn_rt::{CancelCtx, CtxError, files};
-use attn_store::worktree_verdict::{SweepContext, SweepVerdict, cheap_verdict, verdict};
+use attn_store::worktree_verdict::{CONTENTS_RECHECK, SweepVerdict};
 use attn_store::*;
 use serde::{Deserialize, Serialize};
 
 use crate::prelude::*;
-use crate::worktree_registry::{
-    RepositoryFacts, WORKTREE_DELETED, observe_worktree, worktree_state_changed,
-};
-use attnd_base::repositories::error_of;
+use crate::worktree_registry::{WORKTREE_DELETED, worktree_state_changed};
 use attnd_base::repositories::worktree::DeleteOptions;
 use attnd_base::repositories::worktree_saved::{Removal, RemovalFailure};
-use attnd_base::repositories::worktree_unrecoverable::observing;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::{Features, Runs};
@@ -40,18 +28,10 @@ pub const SWEEP_KIND: &str = "worktree_sweep";
 
 pub const WORKTREE_SWEPT: &str = "worktree.swept";
 
-const GARDEN_UNREADABLE_REASON: &str =
-    "the home's Garden could not be read, so nothing here is decided";
-
 const REPOSITORY_GONE_REASON: &str = "its repository folder is gone; attn tracks the repository again when you create a worktree there";
-
-const REPOSITORY_UNREFRESHED_REASON: &str =
-    "the repository could not be refreshed, so nothing here is decided";
 
 pub const SWEEP_OFF_REASON: &str =
     "eligible now; the sweep is off (Settings › Files and locations › Worktree sweep)";
-
-const DEFAULT_IDLE_DAYS: u64 = 14;
 
 const MAX_IDLE_DAYS: u64 = 365;
 
@@ -121,11 +101,6 @@ pub struct SweepCounts {
     pub kept: usize,
 }
 
-struct Candidate<'a> {
-    repo: &'a str,
-    state: WorktreeState,
-}
-
 fn ended(ctx: &CancelCtx) -> Result<()> {
     ctx.err().map_or(Ok(()), |err| Err(Error::ended(err)))
 }
@@ -162,16 +137,14 @@ impl Daemon {
             let set = days(&self.setting(&WORKTREE_CLEANUP_IDLE_DAYS));
             set.filter(|days| (1..=MAX_IDLE_DAYS).contains(days))
         };
-        let days = days(&forced).or_else(set).unwrap_or(DEFAULT_IDLE_DAYS);
+        let days = (days(&forced).or_else(set))
+            .or_else(|| days(WORKTREE_CLEANUP_IDLE_DAYS.default))
+            .expect("the default idle window is a number of days");
         Duration::from_secs(days * DAY_SECONDS)
     }
 
     pub fn worktree_sweep_enabled(&self) -> bool {
         parse_bool(&self.setting(&WORKTREE_SWEEP_ENABLED))
-    }
-
-    pub fn sweeps_by_policy(&self) -> bool {
-        parse_bool(&self.setting(&IDLE_WORKTREE_CLEANUP_ENABLED))
     }
 
     pub fn sweep_saves_unfinished_changes(&self) -> bool {
@@ -203,14 +176,6 @@ impl Daemon {
         (counts, swept)
     }
 
-    async fn keep_all(&self, repo: &str, reason: &str, counts: &mut SweepCounts) {
-        for wt in self.store.worktrees_of_repo(repo).await {
-            self.record_sweep_verdict(&wt, SweepVerdict::unknown(reason))
-                .await;
-            counts.kept += 1;
-        }
-    }
-
     async fn sweep_pass(
         self: &Arc<Self>,
         lease: &SweepLease,
@@ -218,9 +183,7 @@ impl Daemon {
         counts: &mut SweepCounts,
     ) -> Result<()> {
         let ctx = lease.ctx();
-        let by_policy = self.sweeps_by_policy();
         let repos = self.store.monitored_worktree_repositories().await;
-        let mut candidates: Vec<(&str, Vec<Candidate>)> = Vec::new();
         for repo in &repos {
             ended(ctx)?;
             let looked = repo.clone();
@@ -229,70 +192,12 @@ impl Daemon {
                 self.forget_missing_repository(repo, now).await;
                 continue;
             }
-            let Ok(states) = self.reconcile_worktree_registry(ctx, repo, now).await else {
-                ended(ctx)?;
-                self.keep_all(repo, REPOSITORY_UNREFRESHED_REASON, counts)
-                    .await;
-                continue;
-            };
-            counts.refreshed += 1;
-            if by_policy {
-                continue;
-            }
-            let facts = match self.sweep_context(ctx, repo).await {
-                Ok(facts) => facts,
-                Err(err) => {
-                    ended(ctx)?;
-                    self.logf(&format!("worktree sweep: {repo}: {err}"));
-                    self.keep_all(repo, GARDEN_UNREADABLE_REASON, counts).await;
-                    continue;
-                }
-            };
-            let mut of_repo = Vec::new();
-            for state in states.into_iter().filter(|state| state.path != *repo) {
-                let Some(wt) = self.store.worktree(&state.path).await else {
-                    continue;
-                };
-                let idle = self.worktree_sweep_idle();
-                match cheap_verdict(&wt, &state, &facts, now, idle) {
-                    Some(verdict) => {
-                        self.record_sweep_verdict(&wt, verdict).await;
-                        counts.kept += 1;
-                    }
-                    None => of_repo.push(Candidate { repo, state }),
-                }
-            }
-            if !of_repo.is_empty() {
-                candidates.push((repo, of_repo));
+            match self.reconcile_worktree_registry(ctx, repo, now).await {
+                Ok(_) => counts.refreshed += 1,
+                Err(_) => ended(ctx)?,
             }
         }
-        if by_policy {
-            self.sweep_by_policy(lease, now, counts).await?;
-        }
-        for (repo, of_repo) in candidates {
-            let facts = match self.repository_facts(ctx, repo, now).await {
-                Ok(facts) => facts,
-                Err(failed) => {
-                    ended(ctx)?;
-                    let reason = match failed.stashes {
-                        true => REPOSITORY_UNREFRESHED_REASON.into(),
-                        false => format!("last refresh failed: {}", failed.err),
-                    };
-                    for candidate in of_repo {
-                        let path = &candidate.state.path;
-                        self.record_sweep_refresh_failure(path, &failed.err, &reason)
-                            .await;
-                        counts.kept += 1;
-                    }
-                    continue;
-                }
-            };
-            for candidate in of_repo {
-                ended(ctx)?;
-                self.sweep_candidate(lease, &facts, &candidate, now, counts)
-                    .await?;
-            }
-        }
+        self.sweep_by_policy(lease, now, counts).await?;
         if counts.removed > 0 {
             self.logf(&format!(
                 "worktree sweep: reclaimed {} worktree(s), kept {}",
@@ -302,105 +207,12 @@ impl Daemon {
         Ok(())
     }
 
-    async fn sweep_candidate(
-        self: &Arc<Self>,
-        lease: &SweepLease,
-        facts: &RepositoryFacts,
-        candidate: &Candidate<'_>,
-        now: SystemTime,
-        counts: &mut SweepCounts,
-    ) -> Result<()> {
-        let ctx = lease.ctx();
-        let (repo, state) = (candidate.repo, &candidate.state);
-        let path = &state.path[..];
-        if self.store.worktree(path).await.is_none() {
-            return Ok(());
-        }
-        let git = &self.repositories.git;
-        let seen = git.run(
-            ctx,
-            observing(GitLane::Deferred),
-            |ctx, client| async move { observe_worktree(&ctx, &client, facts, state, now).await },
-        );
-        let seen = match seen.await {
-            Ok(seen) => seen,
-            Err(err) => {
-                ended(ctx)?;
-                let reason = format!("last refresh failed: {err}");
-                self.record_sweep_refresh_failure(path, &err, &reason).await;
-                counts.kept += 1;
-                return Ok(());
-            }
-        };
-        ended(ctx)?;
-        self.store
-            .record_worktree_observation(path, seen, now)
-            .await;
-        let Some(mut wt) = self.store.worktree(path).await else {
-            return Ok(());
-        };
-        let current = match self.sweep_context(ctx, repo).await {
-            Ok(current) => current,
-            Err(err) => {
-                ended(ctx)?;
-                self.logf(&format!("worktree sweep: {repo}: {err}"));
-                let unknown = SweepVerdict::unknown(GARDEN_UNREADABLE_REASON);
-                self.record_sweep_verdict(&wt, unknown).await;
-                counts.kept += 1;
-                return Ok(());
-            }
-        };
-        let verdict = verdict(&wt, &current, now, self.worktree_sweep_idle());
-        self.record_sweep_verdict(&wt, verdict.clone()).await;
-        if verdict.status != WORKTREE_SWEEP_REMOVED {
-            counts.kept += 1;
-            return Ok(());
-        }
-        if !self.worktree_sweep_enabled() {
-            let off = SweepVerdict::of(WORKTREE_SWEEP_SCHEDULED, SWEEP_OFF_REASON);
-            self.record_sweep_verdict(&wt, off).await;
-            counts.kept += 1;
-            return Ok(());
-        }
-        let removal = DeleteOptions {
-            action: "removed".into(),
-            reason: verdict.reason,
-            ..DeleteOptions::default()
-        };
-        let removed = self.remove_swept(lease, candidate, &mut wt, &removal).await;
-        self.settle_swept(removed, &wt, &removal, None, now, counts)
-            .await
-    }
-
-    /// The last looks before the removal, and the removal, while nothing else may touch the checkout.
-    async fn remove_swept(
-        self: &Arc<Self>,
-        lease: &SweepLease,
-        candidate: &Candidate<'_>,
-        wt: &mut Worktree,
-        removal: &DeleteOptions,
-    ) -> Removal<()> {
-        let protection = lease.try_automatic_removal()?;
-        let ctx = protection.ctx();
-        let checkouts = &self.repositories.checkouts;
-        let key = CheckoutKey::of(&wt.path, &wt.main_repo, &wt.branch);
-        let claimed = checkouts
-            .acquire_exclusive(ctx, key, LeaseKind::Removing)
-            .await?;
-        self.final_git_check(ctx, candidate).await?;
-        self.final_protection_check(ctx, candidate).await?;
-        self.require_restored_checkout(wt).await?;
-        self.save_and_remove_checkout(&protection, wt, removal, claimed)
-            .await
-    }
-
     /// Records how a removal ended. Only a sweep that was cut short is an error.
     pub(super) async fn settle_swept(
         &self,
         removed: Removal<()>,
         wt: &Worktree,
         removal: &DeleteOptions,
-        look_again: Option<Duration>,
         now: SystemTime,
         counts: &mut SweepCounts,
     ) -> Result<()> {
@@ -421,7 +233,7 @@ impl Daemon {
                 let verdict = SweepVerdict {
                     status: kept.sweep_status(),
                     reason: kept.why,
-                    at: look_again.map(|after| now + after),
+                    at: Some(now + CONTENTS_RECHECK),
                 };
                 self.record_sweep_verdict(wt, verdict).await;
             }
@@ -434,79 +246,8 @@ impl Daemon {
         Ok(())
     }
 
-    async fn final_git_check(&self, ctx: &CancelCtx, candidate: &Candidate<'_>) -> Result<()> {
-        let wanted = &candidate.state;
-        let states = self.list_worktree_states(ctx, GitLane::Interactive, candidate.repo);
-        let states = states.await?;
-        let found = states.iter().find(|state| state.path == wanted.path);
-        let same = found.is_some_and(|state| {
-            state.branch == wanted.branch
-                && state.head_sha == wanted.head_sha
-                && state.detached == wanted.detached
-                && !state.locked
-                && !state.prunable
-        });
-        match same {
-            true => Ok(()),
-            false => Err(Error::new("worktree identity changed before deletion")),
-        }
-    }
-
-    async fn final_protection_check(
-        self: &Arc<Self>,
-        ctx: &CancelCtx,
-        candidate: &Candidate<'_>,
-    ) -> Result<()> {
-        let (repo, path) = (candidate.repo, &candidate.state.path);
-        let seed_owned = self.seed_owned_worktrees(ctx, repo).await?;
-        let wt = self.store.worktree(path).await;
-        let live = self.live_sessions_by_worktree(repo).await;
-        let free = wt.is_some_and(|wt| !wt.pinned())
-            && live.get(path).is_none_or(Vec::is_empty)
-            && !seed_owned.contains(path);
-        match free {
-            true => Ok(()),
-            false => Err(Error::new("worktree gained protection before deletion")),
-        }
-    }
-
-    async fn sweep_context(self: &Arc<Self>, ctx: &CancelCtx, repo: &str) -> Result<SweepContext> {
-        Ok(SweepContext {
-            seed_owned: self.seed_owned_worktrees(ctx, repo).await?,
-            live_sessions: self.live_sessions_by_worktree(repo).await,
-            integration: self.stored_integration_branch(repo).await,
-        })
-    }
-
-    async fn seed_owned_worktrees(
-        self: &Arc<Self>,
-        ctx: &CancelCtx,
-        repo: &str,
-    ) -> Result<HashSet<String>> {
-        let rows = self.store.worktrees_of_repo(repo).await;
-        if rows.is_empty() {
-            return Ok(HashSet::new());
-        }
-        let checkouts = rows.into_iter().map(|row| WorktreeCheckout {
-            branch: row.branch,
-            path: row.path,
-        });
-        let asked = WorktreeSeedOwnersMessage {
-            main_repo: repo.into(),
-            worktrees: checkouts.collect(),
-            ..WorktreeSeedOwnersMessage::new()
-        };
-        let owners = self.call(ctx, asked).await;
-        let owners: WorktreeSeedOwners =
-            owners.map_err(|err| error_of(err).within("reading the home's Garden"))?;
-        Ok(owners.owned_paths.into_iter().collect())
-    }
-
     /// Records why a worktree stays, when that changed.
     pub async fn record_sweep_verdict(&self, wt: &Worktree, verdict: SweepVerdict) {
-        if verdict.status == WORKTREE_SWEEP_REMOVED {
-            return;
-        }
         let at = verdict.at.map(rfc3339_local).unwrap_or_default();
         if wt.sweep_status == verdict.status
             && wt.sweep_reason == verdict.reason
@@ -523,16 +264,6 @@ impl Daemon {
         );
         if set.await.is_some() {
             self.announce_committed().await;
-        }
-    }
-
-    async fn record_sweep_refresh_failure(&self, path: &str, err: &Error, reason: &str) {
-        self.store
-            .record_worktree_refresh_error(path, &err.to_string())
-            .await;
-        if let Some(wt) = self.store.worktree(path).await {
-            self.record_sweep_verdict(&wt, SweepVerdict::unknown(reason))
-                .await;
         }
     }
 

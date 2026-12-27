@@ -577,7 +577,6 @@ func TestASweepRemovalCutOffByACrashNotesItsSeedAndLogsItOnce(t *testing.T) {
 	settled := s.PassesOf(pausepoint.SavedCheckoutsSettled)
 	s.Start()
 	<-settled
-	setSetting(t, s.App(), "idle_worktree_cleanup_enabled", "true")
 	repo := reopenRepoWithOrigin(t)
 	caller := s.Spawn(s.App(), fakeagent.Codex, repo)
 	request := delegateFrom(caller, repo, "Keep the ledger going", fakeagent.Codex)

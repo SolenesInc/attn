@@ -88,39 +88,8 @@ func TestTheHomeNeverFollowsItsOwnSymlinksForAnOutpostsWorktrees(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), fakeagent.HangGuard)
 	defer cancel()
 
-	var otherOwners protocol.WorktreeSeedOwners
-	err := peer.Call(ctx, daemon.BridgeCall, protocol.WorktreeSeedOwnersMessage{
-		Cmd:      protocol.CmdWorktreeSeedOwners,
-		MainRepo: realRepo,
-		Worktrees: []protocol.WorktreeCheckout{
-			{Path: other, Branch: "feat-other"},
-		},
-	}, &otherOwners)
-	if err != nil {
-		t.Fatalf("worktree_seed_owners for realRepo/other from outpost: %v", err)
-	}
-	if len(otherOwners.OwnedPaths) != 0 {
-		t.Errorf("worktree_seed_owners(realRepo, other) = %v; want empty (the home followed its own symlinks %s -> %s / %s -> %s)", otherOwners.OwnedPaths, alias, other, repoAlias, realRepo)
-	}
-
-	var aliasOwners protocol.WorktreeSeedOwners
-	err = peer.Call(ctx, daemon.BridgeCall, protocol.WorktreeSeedOwnersMessage{
-		Cmd:      protocol.CmdWorktreeSeedOwners,
-		MainRepo: repoAlias,
-		Worktrees: []protocol.WorktreeCheckout{
-			{Path: other, Branch: "feat-other"},
-			{Path: alias, Branch: "feat-alias"},
-		},
-	}, &aliasOwners)
-	if err != nil {
-		t.Fatalf("worktree_seed_owners for repoAlias from outpost: %v", err)
-	}
-	if !slices.Equal(aliasOwners.OwnedPaths, []string{other, alias}) {
-		t.Errorf("worktree_seed_owners(repoAlias) = %v; want [%s %s] (branch matches repoAlias and cwd matches alias)", aliasOwners.OwnedPaths, other, alias)
-	}
-
 	var otherPlan protocol.WorktreeRemovalPlan
-	err = peer.Call(ctx, daemon.BridgeCall, protocol.WorktreeRemovalPrepareMessage{
+	err := peer.Call(ctx, daemon.BridgeCall, protocol.WorktreeRemovalPrepareMessage{
 		Cmd:      protocol.CmdWorktreeRemovalPrepare,
 		MainRepo: realRepo,
 		Path:     other,
@@ -148,8 +117,7 @@ func TestTheHomeNeverFollowsItsOwnSymlinksForAnOutpostsWorktrees(t *testing.T) {
 	}
 }
 
-func TestAClosedPreMachineOutpostSeedStillNamesItsOutpostAndDoesNotHoldTheHomesWorktree(t *testing.T) {
-	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
+func TestAClosedPreMachineOutpostSeedStillNamesItsOutpost(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	host, _ := connectFarOutpost(t, w, app, nil)
@@ -187,7 +155,7 @@ func TestAClosedPreMachineOutpostSeedStillNamesItsOutpostAndDoesNotHoldTheHomesW
 	simulatePreMachineOutpostDispatches(t, filepath.Join(w.Dir, "home.db"), []string{closedOutpost, orphanOutpost}, orphanOutpost)
 	w.start()
 
-	app, cli = w.App(), w.Client()
+	cli = w.Client()
 	shown := lifeShow(t, cli, closedSeed).Seed
 	if shown.Continuation == nil {
 		t.Fatalf("seed %s has no continuation after restart", closedSeed)
@@ -205,20 +173,6 @@ func TestAClosedPreMachineOutpostSeedStillNamesItsOutpostAndDoesNotHoldTheHomesW
 	}
 	if orphanShown.Continuation.DirectoryState == "present" {
 		t.Errorf("orphaned pre-machine outpost seed read the home's own folder at %s as DirectoryState=%q", alias, orphanShown.Continuation.DirectoryState)
-	}
-
-	refreshWorktrees(t, cli)
-	decided := testworld.AwaitEvent(app, "the home sweep's decision on its own worktree", func(e protocol.WebSocketEvent) bool {
-		switch e.Event {
-		case protocol.EventWorktreeSwept:
-			return e.SweepEntry != nil && e.SweepEntry.Path == checkout
-		case protocol.EventWorktreeStateChanged:
-			return len(e.Worktrees) == 1 && e.Worktrees[0].Path == checkout && protocol.Deref(e.Worktrees[0].SweepStatus) == "kept_open_seed"
-		}
-		return false
-	})
-	if decided.Event != protocol.EventWorktreeSwept || decided.SweepEntry.Action != "removed" {
-		t.Errorf("the home's sweep kept %s (%+v); want it removed, because the closed pre-machine outpost seed belongs to far and the orphaned dispatch must not follow the home's symlink", checkout, decided)
 	}
 }
 

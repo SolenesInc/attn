@@ -15,7 +15,7 @@ func TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged(t *
 		"activity.presence_idle_seconds": "90",
 		"projects_directory":             "~/projects",
 		"theme":                          "dark",
-		"worktree_cleanup_idle_days":     "14",
+		"worktree_cleanup_idle_days":     "7",
 	} {
 		if got := app.Initial.Settings[key]; got != want {
 			t.Errorf("the app first sees %s = %q, want %q", key, got, want)

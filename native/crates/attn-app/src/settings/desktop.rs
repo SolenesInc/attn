@@ -4,7 +4,7 @@ use attn_ui::system::{Button, Tone, tag};
 use rune::{El, Tx};
 
 use super::autosave;
-use super::controls::{SettingField, segmented, setting_switch};
+use super::controls::{SettingField, number_field, segmented, setting_switch};
 use crate::{State, setting};
 
 pub(crate) const EDITOR: &str = "editor_executable";
@@ -14,6 +14,7 @@ pub(super) const NOTEBOOK_ROOT: &str = "notebook.root";
 const NOTEBOOK_ROOT_EFFECTIVE: &str = "notebook.root.effective";
 const WORKTREE_SWEEP: &str = "worktree_sweep_enabled";
 const WORKTREE_SWEEP_DIRTY: &str = "worktree_sweep_dirty_enabled";
+pub(super) const WORKTREE_CLEANUP_IDLE_DAYS: &str = "worktree_cleanup_idle_days";
 const OPEN_SENT_FILES: &str = "open_sent_files_enabled";
 const AGENT_EDITS: &str = "notebook.agent_edits";
 
@@ -23,12 +24,33 @@ const AGENT_EDIT_CHOICES: &[(&str, &str)] = &[
     ("apply_all", "Apply all"),
 ];
 
-fn idle_days(state: &State) -> &str {
-    state
-        .facts
-        .settings
-        .get(super::experimental::WORKTREE_CLEANUP_IDLE_DAYS)
-        .map_or("14", String::as_str)
+fn idle_window(state: &State) -> String {
+    let days = state.facts.settings.get(WORKTREE_CLEANUP_IDLE_DAYS);
+    match days.map_or(
+        setting::default_of(WORKTREE_CLEANUP_IDLE_DAYS),
+        String::as_str,
+    ) {
+        "1" => "1 day".to_owned(),
+        days => format!("{days} days"),
+    }
+}
+
+fn idle_days_row(state: &State, t: &Tokens) -> Block {
+    let default = setting::default_of(WORKTREE_CLEANUP_IDLE_DAYS);
+    SettingRow::new(
+        "settings.row.worktree-cleanup-idle-days",
+        "Idle days before cleanup",
+        format!("Applies to all machines. How many days a worktree sits unused before automatic cleanup can remove it, from 1 to 365. {default} by default."),
+        number_field(
+            state,
+            WORKTREE_CLEANUP_IDLE_DAYS,
+            "Idle days before cleanup",
+            default,
+            1.0,
+            t,
+        ),
+    )
+    .build(t)
 }
 
 fn agent_edit_choice(state: &State) -> &'static str {
@@ -118,26 +140,27 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     page.extend(super::openers::section(state, t));
     page.extend([
         Section::new("settings.block.worktree-sweep", "Worktree sweep")
-            .description(format!("Reclaims worktrees whose work has landed. A worktree is only removed when it has been idle for {} days (Idle days before cleanup, in Experimental), has no uncommitted or stashed changes, has nothing unpushed beyond what merged, holds no live session or open seed, and its branch is on the repository's integration branch — as a merged pull request, as an ancestor, or with an identical tree. Everything it keeps says why, and every removal lands in the sweep log and as a note on the seeds that worked there. On by default.", idle_days(state)))
+            .description(format!("Removes idle worktrees automatically after {}, or after 3 days while free disk space is under 12 GB, whether or not their branch is merged. Before removing a worktree, attn records its path, branch, and commit in the repository's local Git. The branch stays, and resuming a session recreates the worktree at the same path. Worktrees with unfinished changes stay unless Save unfinished changes before removing is on. A worktree also stays if you kept it, a session or process is using it, or attn cannot save its state. The Worktrees tab shows why each worktree stays. On by default.", idle_window(state)))
             .push(
                 SettingRow::new(
                     "settings.row.worktree-sweep",
-                    "Reclaim merged worktrees in the background",
-                    "Turning it off stops removals; the daemon keeps refreshing worktree state so the Worktrees list in the ledger surface stays accurate, and the keep pins you set stay set.",
+                    "Remove idle worktrees automatically",
+                    "Applies to this machine only. When off, attn stops automatic removals here. The Worktrees tab still updates, and any worktrees you chose to keep stay kept.",
                     setting_switch(
                         state,
                         WORKTREE_SWEEP,
-                        "Reclaim merged worktrees in the background",
+                        "Remove idle worktrees automatically",
                         t,
                     ),
                 )
                 .build(t),
             )
+            .push(idle_days_row(state, t))
             .push(
                 SettingRow::new(
                     "settings.row.worktree-sweep-dirty",
                     "Save unfinished changes before removing",
-                    "Lets automatic cleanup save a worktree's uncommitted and untracked files into its repository's local Git, under refs/attn/worktrees/, where anyone who can read the repository can read them; nothing is pushed, and restore puts them back. Off by default. Today automatic cleanup keeps every worktree with unfinished changes, whatever this says. Turning this or the sweep off never stops a saved worktree from coming back.",
+                    "Applies to this machine only. Lets automatic cleanup save a worktree's uncommitted and untracked files in local Git under refs/attn/worktrees/, where anyone who can read the repository can read them. Nothing is pushed, and restoring the worktree puts those files back. Off by default. Turning off this option or Worktree sweep never stops a saved worktree from coming back.",
                     setting_switch(
                         state,
                         WORKTREE_SWEEP_DIRTY,

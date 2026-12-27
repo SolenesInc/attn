@@ -16,7 +16,7 @@ use attn_protocol::{
     WorktreeRemovalPreviewResultEvent, WorktreeRemovalVolume,
 };
 use attn_rt::golang::filepath::base;
-use attn_rt::golang::rfc3339;
+use attn_rt::golang::{parse_rfc3339, rfc3339};
 use attn_rt::receive::{Beside, From, Recovery, Rules, Scope, SocketCaller, within_profile};
 use attn_rt::socket::Conn;
 use attn_rt::{CancelCtx, files, pausepoint};
@@ -24,7 +24,9 @@ use attn_store::worktree_removal_policy::{
     LOW_SPACE, RECENT_USE_FLOOR, RemovalCandidate, RemovalDecision, WorktreeHold, idle_days,
     may_go, plan_worktree_removals, space_gb,
 };
-use attn_store::worktree_verdict::{held_for_contents, kept_for_contents, kept_verdict};
+use attn_store::worktree_verdict::{
+    CONTENTS_RECHECK, held_for_contents, kept_for_contents, kept_verdict,
+};
 use attn_store::*;
 use tokio::sync::mpsc;
 
@@ -200,6 +202,21 @@ fn state_hold(row: &Worktree, evidence: &Evidence) -> Option<WorktreeHold> {
         return None;
     };
     Some(hold(status, why))
+}
+
+/// Whether to look again at what the list shows. A worktree is first looked at once it is idle, and then once a day.
+fn facts_are_old(
+    row: &Worktree,
+    candidate: &RemovalCandidate,
+    now: SystemTime,
+    idle: Duration,
+) -> bool {
+    let first_look = || candidate.last_use.is_some_and(|used| now >= used + idle);
+    !row.pinned()
+        && match parse_rfc3339(&row.observed_at) {
+            Some(at) => now >= at + CONTENTS_RECHECK,
+            None => first_look(),
+        }
 }
 
 /// Why saving the work to local git would not fit on its volume: the snapshot must leave DISK_FREE free, and an unknown
@@ -459,19 +476,22 @@ impl Daemon {
         let reading = candidates.iter().enumerate();
         let reading = reading.filter(|(_, candidate)| may_go(candidate, &volumes.free, now, idle));
         let reading: Vec<usize> = reading.map(|(i, _)| i).collect();
-        if let Decider::Sweep { start, .. } = decider
-            && start.asks_what_is_merged()
-        {
+        if let Decider::Sweep { start, .. } = decider {
             let save = decider.save_unfinished();
-            let undecided = reading.iter().filter(|i| {
-                kept_for_contents(&rows[**i], candidates[**i].last_use, now, save).is_none()
-            });
-            let looked = undecided.map(|i| rows[*i].clone()).collect();
-            self.refresh_merge_facts(ctx, looked, &evidence.states, now)
+            let decides = |i: usize| {
+                start.asks_what_is_merged()
+                    && reading.contains(&i)
+                    && kept_for_contents(&rows[i], candidates[i].last_use, now, save).is_none()
+            };
+            let looked = (0..rows.len())
+                .filter(|i| decides(*i) || facts_are_old(&rows[*i], &candidates[*i], now, idle));
+            let looked: Vec<usize> = looked.collect();
+            let refreshed = looked.iter().map(|i| rows[*i].clone()).collect();
+            self.refresh_merge_facts(ctx, refreshed, &evidence.states, now)
                 .await?;
-            for i in &reading {
-                if let Some(seen) = self.store.worktree(&rows[*i].path).await {
-                    rows[*i] = seen;
+            for i in looked {
+                if let Some(seen) = self.store.worktree(&rows[i].path).await {
+                    rows[i] = seen;
                 }
             }
         }

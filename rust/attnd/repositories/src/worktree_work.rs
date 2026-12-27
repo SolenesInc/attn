@@ -4,13 +4,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use attn_garden::garden::{COLLECTION_DISPATCHES, Execution, closed};
+use attn_garden::garden::{COLLECTION_DISPATCHES, Execution};
 use attn_git::checkout_coordinator::path_at_or_below;
 use attn_git::git::WorktreeState;
 use attn_git::{Error, Result};
 use attn_protocol::{
-    WorktreeCheckout, WorktreeLiveSession, WorktreeSeedExecution, WorktreeSeedOwners,
-    WorktreeSeedOwnersMessage, WorktreeSessionUse, WorktreeWork, WorktreeWorkMessage,
+    WorktreeLiveSession, WorktreeSeedExecution, WorktreeSessionUse, WorktreeWork,
+    WorktreeWorkMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::filepath::clean;
@@ -31,14 +31,6 @@ pub fn register(f: &mut Features) {
         true,
         |d: Arc<Daemon>, ctx, _: WorktreeWorkMessage| async move {
             Ok(d.worktree_work_here(&d.origin_host(&ctx)).await?)
-        },
-    );
-    c.machine(
-        true,
-        |d: Arc<Daemon>, ctx, m: WorktreeSeedOwnersMessage| async move {
-            let target = d.origin_host(&ctx);
-            let owners = d.worktree_seed_owners_here(&target, &m.main_repo, &m.worktrees);
-            Ok(owners.await?)
         },
     );
 }
@@ -226,7 +218,7 @@ impl Daemon {
             id: session.id,
             last_seen: parse_rfc3339(&session.last_seen).map(rfc3339_nano),
         });
-        let executions = self.seed_executions(target, false).await?.into_iter();
+        let executions = self.seed_executions(target).await?.into_iter();
         let seed_executions = executions.map(|of| WorktreeSeedExecution {
             cwd: of.execution.cwd,
             repository_root: of.execution.repository_root,
@@ -241,11 +233,7 @@ impl Daemon {
     }
 
     /// The last execution of each seed, unless it is known to be of another machine.
-    pub async fn seed_executions(
-        &self,
-        target: &str,
-        open_only: bool,
-    ) -> Result<Vec<SeedExecution>> {
+    pub async fn seed_executions(&self, target: &str) -> Result<Vec<SeedExecution>> {
         let seeds = self.remembered_garden_seeds().await;
         let seeds = seeds.map_err(|err| Error::new(format!("reading seeds: {err}")))?;
         let unread = |err: String| Error::new(format!("reading seed executions: {err}"));
@@ -254,7 +242,7 @@ impl Daemon {
         let mut found = Vec::new();
         for seed in &seeds.seeds {
             let id = seed.last_execution_id.trim();
-            if id.is_empty() || (open_only && closed(&seed.status)) {
+            if id.is_empty() {
                 continue;
             }
             let kept = self.documents.get(&dispatches, id).await;
@@ -305,36 +293,12 @@ impl Daemon {
             normalized_on(here, main_repo).await,
         );
         let mut seeds = Vec::new();
-        for of in self.seed_executions(target, false).await? {
+        for of in self.seed_executions(target).await? {
             let execution = self.normalized_execution(target, &of).await;
             if owns_execution(&path, &main_repo, branch, &execution) {
                 seeds.push(of.seed);
             }
         }
         Ok(seeds)
-    }
-
-    /// Which of the checkouts of the machine `target` an open seed was worked on in.
-    pub async fn worktree_seed_owners_here(
-        &self,
-        target: &str,
-        main_repo: &str,
-        worktrees: &[WorktreeCheckout],
-    ) -> Result<WorktreeSeedOwners> {
-        let here = self.is_here(target);
-        let main_repo = normalized_on(here, main_repo).await;
-        let mut executions = Vec::new();
-        for of in self.seed_executions(target, true).await? {
-            executions.push(self.normalized_execution(target, &of).await);
-        }
-        let mut owners = WorktreeSeedOwners::default();
-        for checkout in worktrees {
-            let path = normalized_on(here, &checkout.path).await;
-            let mut executions = executions.iter();
-            if executions.any(|of| owns_execution(&path, &main_repo, &checkout.branch, of)) {
-                owners.owned_paths.push(checkout.path.clone());
-            }
-        }
-        Ok(owners)
     }
 }
