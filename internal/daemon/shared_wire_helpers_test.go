@@ -77,8 +77,6 @@ const (
 	userKeystroke = "keyboard"
 )
 
-const agentGuidanceLead = "are your colleagues, not the user"
-
 func launchGuidance(t *testing.T, w *world, run *fakeagent.Run) string {
 	t.Helper()
 	switch run.Harness {

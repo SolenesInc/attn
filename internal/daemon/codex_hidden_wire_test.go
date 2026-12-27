@@ -692,7 +692,7 @@ func TestNewInASharedCodexChiefTerminalStartsAPlainConversation(t *testing.T) {
 	}
 
 	moveOn(t, app, codex, terminal, "/new", "fix the build")
-	if got := server.Instructions(codex.ConversationID); strings.Contains(got, "You are the Chief") || !strings.Contains(got, agentGuidanceLead) {
+	if got := server.Instructions(codex.ConversationID); strings.Contains(got, "You are the Chief") || !strings.Contains(got, approvedText(t, "agent-trust")) {
 		t.Errorf("the conversation /new started in the chief's terminal began with:\n%s\nwant only the agent guidance", got)
 	}
 }

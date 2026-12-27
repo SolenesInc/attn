@@ -58,6 +58,21 @@ group prompts \.go$|^go\.(mod|sum)$|^internal/prompts/
 go ./internal/prompts TestEverySourceIsRegistered
 go ./internal/prompts TestEveryEventRendersAcrossItsConditions
 
+# The Rust tests that compare attn's answers with a recording that holds these words. Found on 2026-12-27 by changing each
+# family of texts and by searching the recordings for their sentences. None holds the words of skills/attn-workflow.
+group recorded-prompts ^internal/prompts/content/([^s]|s[^k])
+cargo attn-adapters --lib
+cargo attn-adapters --test claude
+cargo attn-adapters --test plugin
+cargo attn-garden --test values
+cargo attn-session-monitor --test replay
+
+group recorded-pages ^internal/prompts/content/([^s]|s[^k]|skills/attn/)|^docs/guide/
+cargo attn-asks --test texts
+
+group catalog ^internal/catalog/content/
+go ./cmd/attnd TestEveryCatalogCommandThatOffersJSONPrintsItsResultAsJSON
+
 group built-in-modules ^internal/modules/builtin/
 go ./internal/daemon TestModulesThatAreBuiltInPassTheCheckTheirFoldersGetWhenAPersonEditsThem
 
