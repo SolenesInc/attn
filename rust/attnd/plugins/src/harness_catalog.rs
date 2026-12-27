@@ -41,6 +41,8 @@ pub fn register(f: &mut Features) {
             ..Rules::default()
         },
     );
+    f.commands
+        .machine(false, Daemon::receive_harness_models_report);
     f.setting_changed(
         [
             &setting::CHAT_EXECUTABLE,

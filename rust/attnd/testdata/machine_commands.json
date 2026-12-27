@@ -5222,6 +5222,24 @@
    }
   ]
  },
+ "harness_models_report": {
+  "Call": [
+   {
+    "cmd": "",
+    "harness": "",
+    "kind": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "harness": "a <b> & é\u2028",
+    "kind": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
  "home_update_notice": {
   "Call": [
    {

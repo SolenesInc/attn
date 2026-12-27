@@ -114,6 +114,7 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("get_repo_info", &[(Locator::Machine, "host"), (Locator::Here, "")]),
     ("get_screen_snapshot", &[(Locator::Terminal, "id")]),
     ("get_settings", &[(Locator::Machine, "machine"), (Locator::Here, "")]),
+    ("harness_models_report", &[(Locator::Home, "")]),
     ("home_dial_status", &[(Locator::Here, "")]),
     ("home_fix", &[(Locator::Home, "")]),
     ("home_move", &[(Locator::Home, "")]),

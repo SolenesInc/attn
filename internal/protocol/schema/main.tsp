@@ -1635,6 +1635,15 @@ model HarnessModelsChangedMessage {
   kind: SessionKind;
 }
 
+// An outpost tells the home that the models or connections of one of its
+// harnesses changed, so the home's clients read them again.
+@extension("x-on", #{ home: true })
+model HarnessModelsReportMessage {
+  cmd: "harness_models_report";
+  harness: string;
+  kind: SessionKind;
+}
+
 // Reads every machine of the home.
 model MachinesReadMessage {
   cmd: "machines_read";

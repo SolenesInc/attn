@@ -9814,6 +9814,17 @@ type HarnessModelsMessage struct {
 	RequestID string `json:"request_id"`
 }
 
+type HarnessModelsReportMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Harness corresponds to the JSON schema field "harness".
+	Harness string `json:"harness"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind SessionKind `json:"kind"`
+}
+
 type HarnessModelsResultMessage struct {
 	// Detail corresponds to the JSON schema field "detail".
 	Detail string `json:"detail"`

@@ -8,13 +8,14 @@ use attn_foundation::{modeltiers, setting};
 use attn_harness::harness::{Adapter, Health, Installation, Kind, executable_stamp};
 use attn_protocol::{
     DelegationSelection, HarnessModel, HarnessModelsChangedMessage, HarnessModelsMessage,
-    HarnessModelsResultMessage, TierDefaults,
+    HarnessModelsReportMessage, HarnessModelsResultMessage, TierDefaults,
 };
-use attn_rt::receive::From;
+use attn_rt::receive::{From, PartError};
 use attn_rt::{CancelCtx, files, golang};
 use tokio::sync::watch;
 
 use crate::prelude::*;
+use attnd_base::daemon::route::Nothing;
 use attnd_macros::methods;
 use attnd_state::daemon::{Daemon, STOPPING};
 use attnd_state::plugins::harness_models::{
@@ -263,7 +264,24 @@ impl Daemon {
         }
     }
 
+    pub(crate) async fn receive_harness_models_report(
+        self: Arc<Self>,
+        _: CancelCtx,
+        m: HarnessModelsReportMessage,
+    ) -> Result<Nothing, PartError> {
+        self.tell_models_changed(&m.harness, &m.kind).await;
+        Ok(Nothing {})
+    }
+
     pub(crate) async fn tell_models_changed(self: &Arc<Self>, harness: &str, kind: &str) {
+        if self.is_outpost() {
+            let report = HarnessModelsReportMessage {
+                harness: harness.into(),
+                kind: kind.into(),
+                ..HarnessModelsReportMessage::new()
+            };
+            self.enqueue_home_report(report, None);
+        }
         let message = HarnessModelsChangedMessage {
             harness: harness.into(),
             kind: kind.into(),

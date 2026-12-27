@@ -140,9 +140,16 @@ func TestTheHomeAndAnOutpostCanPayForAttnxDifferentlyAndRenewOnlyOneList(t *test
 	if output, err := exec.Command(in.Command[0], in.Command[1]).CombinedOutput(); err != nil {
 		t.Fatalf("sign-in: %v: %s", err, output)
 	}
+	home.AwaitJobsSettled()
+	outpost.AwaitJobsSettled()
+	app.Sync()
+	signedIn := app.EventCount()
 	if reply := testworld.AnswerChatSignIn(app, protocol.ChatSignInAnswerMessage{Host: pair.Host, Agent: agent, Flow: in.Flow, Exited: protocol.Ptr(true)}); !reply.Success {
 		t.Fatalf("sign-in: %q", protocol.Deref(reply.Error))
 	}
+	testworld.AwaitSince(app, signedIn, protocol.EventHarnessModelsChanged, func(m protocol.HarnessModelsChangedMessage) bool {
+		return m.Harness == agent && m.Kind == protocol.SessionKindChat
+	})
 	rows := home.Attn("connections")
 	if rows.Code != 0 || !strings.Contains(rows.Stdout, "OpenAI key") || !strings.Contains(rows.Stdout, "ChatGPT plan") || strings.Contains(rows.Stdout, fakeagent.AttnxAccount) || strings.Contains(rows.Stdout, "sk-for-both") {
 		t.Fatalf("connections: %+v", rows)
