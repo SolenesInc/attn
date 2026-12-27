@@ -36,10 +36,6 @@ type AssistantWindowReport struct {
 	OmittedPrefix   bool
 }
 
-func (r AssistantWindowReport) Truncated() bool {
-	return r.OmittedPrefix || r.DroppedOversize > 0 || r.DroppedOld > 0
-}
-
 type AssistantWindow struct {
 	limits   AssistantWindowLimits
 	messages []AssistantMessage

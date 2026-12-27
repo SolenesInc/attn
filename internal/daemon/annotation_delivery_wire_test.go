@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -293,7 +292,6 @@ func TestAnnotationsThatCannotBeDeliveredTypeNothingAndKeepTheDraft(t *testing.T
 }
 
 func TestAnnotationsTheAgentsTerminalWillNotTakeKeepTheDraft(t *testing.T) {
-	daemon.ShortenInputPlacementWindow(t)
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))

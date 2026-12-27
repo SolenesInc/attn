@@ -182,7 +182,6 @@ const (
 	NoticeInfo             NoticeEvent = "info"
 	NoticeCompacting       NoticeEvent = "compacting"
 	NoticeCompactionFailed NoticeEvent = "compaction_failed"
-	NoticeInstructions     NoticeEvent = "instructions"
 	NoticeCommands         NoticeEvent = "commands"
 	// NoticeHidden: the agent hid the words of its open run from the person.
 	NoticeHidden NoticeEvent = "hidden"

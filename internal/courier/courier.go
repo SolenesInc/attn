@@ -46,8 +46,6 @@ var deflaters = sync.Pool{New: func() any {
 	return w
 }}
 
-func Deflate(p []byte) []byte { return deflate(nil, p, true) }
-
 func deflate(dict, p []byte, whole bool) []byte {
 	var out bytes.Buffer
 	w := deflaters.Get().(*flate.Writer)

@@ -25,8 +25,8 @@ import (
 	"github.com/victorarias/attn/internal/ptyworker"
 )
 
-// rustDriverEnv names a build of rust/attn-terminals' backend_driver example. With it, the tests that ask newTestBackend run
-// on the Rust backend.
+// rustDriverEnv names a build of rust/attn-terminals' backend_driver example, on which every backend of these tests runs.
+// scripts/test-go.sh builds it.
 const rustDriverEnv = "ATTN_TERMINALS_DRIVER"
 
 type testBackend interface {
@@ -49,10 +49,11 @@ type testBackend interface {
 
 func newTestBackend(t *testing.T, cfg WorkerBackendConfig) (testBackend, error) {
 	t.Helper()
-	if driver := os.Getenv(rustDriverEnv); driver != "" {
-		return newRustBackend(t, driver, cfg)
+	driver := os.Getenv(rustDriverEnv)
+	if driver == "" {
+		t.Fatalf("%s names no backend: run this test with scripts/test-go.sh, which builds one", rustDriverEnv)
 	}
-	return NewSharedHost(cfg)
+	return newRustBackend(t, driver, cfg)
 }
 
 type rustBackend struct {
@@ -107,9 +108,6 @@ func (s *rustStream) Close() error {
 
 func newRustBackend(t *testing.T, driver string, cfg WorkerBackendConfig) (testBackend, error) {
 	t.Helper()
-	if cfg.sharedHostIdleTimeout != 0 {
-		t.Skip("only the Go backend takes an idle time for its host")
-	}
 	cmd := exec.Command(rustDriverOfThisBuild(t, driver))
 	to, err := cmd.StdinPipe()
 	if err != nil {
@@ -367,8 +365,7 @@ type rustBackendError struct {
 	is   []error
 }
 
-func (e *rustBackendError) Error() string   { return e.text }
-func (e *rustBackendError) Unwrap() []error { return e.is }
+func (e *rustBackendError) Error() string { return e.text }
 
 func (b *rustBackend) Spawn(ctx context.Context, opts SpawnOptions) error {
 	type carried struct {

@@ -74,7 +74,6 @@ func awaitIdleSince(t *testing.T, app *testworld.Peer, session string, since tim
 }
 
 const (
-	unsentDraft   = "please keep this draft"
 	userKeystroke = "keyboard"
 )
 
@@ -310,8 +309,7 @@ func attentionFactsOf(t *testing.T, cli *client.Client, session string) (attenti
 }
 
 const (
-	finishedAnswer       = `{"verdict":"FINISHED","label":"finished","reason":"the refund flow is planned and nothing is left for anyone"}`
-	finishedNoticeHeader = "attn supervisor · finished check"
+	finishedAnswer = `{"verdict":"FINISHED","label":"finished","reason":"the refund flow is planned and nothing is left for anyone"}`
 )
 
 func moddedClaudeWithVerdicts(t *testing.T, w *world, app *testworld.Peer) (string, *fakeagent.Run) {

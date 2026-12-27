@@ -25,19 +25,13 @@ const (
 	AnalyticsForwardImporting = "analytics-forward-importing"
 	PtyStreamRead             = "pty-stream-read"
 	PtyHostWatchAll           = "pty-host-watch-all"
-	PtyHostPromoted           = "pty-host-promoted"
 	PtyHostArtifactsCollected = "pty-host-artifacts-collected"
 	PtyWaitBlock              = "pty-wait-block"
 	BusAnnounce               = "bus-announce"
 	SettingCommitted          = "setting-committed"
 	GardenCommitAnnouncing    = "garden-commit-announcing"
 	BusEventHandled           = "bus-event-handled"
-	BusCursorAdvanced         = "bus-cursor-advanced"
-	BusProducersReading       = "bus-producers-reading"
-	DocumentQueryReading      = "document-query-reading"
-	GardenSeedsReading        = "garden-seeds-reading"
 	SeedRollbackRead          = "seed-rollback-read"
-	SeedBodiesAdopting        = "seed-bodies-adopting"
 	SeedWaitRead              = "seed-wait-read"
 	SeedWaitSaving            = "seed-wait-saving"
 
@@ -87,33 +81,23 @@ const (
 	ModelCallReportKept            = "model-call-report-kept"
 	NoticeRunReportKept            = "notice-run-report-kept"
 	RingPlacementAnswering         = "ring-placement-answering"
-	PeerMessageSaved               = "peer-message-saved"
 	InboxRingRecorded              = "inbox-ring-recorded"
 	InboxRingSettled               = "inbox-ring-settled"
 	TenderDirectoryInspecting      = "tender-directory-inspecting"
-	SessionInputLaneContended      = "session-input-lane-contended"
 	CodexReplyDelivering           = "codex-reply-delivering"
 	CompactingClosePlacing         = "compacting-close-placing"
-	CompactingCloseFinishing       = "compacting-close-finishing"
 	SessionSnoozeArrived           = "session-snooze-arrived"
-	SessionSnoozeDecided           = "session-snooze-decided"
 	SessionTeardownPrepared        = "session-teardown-prepared"
 	SessionTeardownKilling         = "session-teardown-killing"
-	SessionTeardownFinished        = "session-teardown-finished"
 	AgentCloseDrained              = "agent-close-drained"
 	SessionCloseReleasing          = "session-close-releasing"
 	SessionCloseReleased           = "session-close-released"
-	SessionExitObserved            = "session-process-exit-observed"
 	AgentTerminalStarted           = "agent-terminal-started"
 	SessionRespawned               = "session-respawned"
-	ServerFeedBaselined            = "server-feed-baselined"
-	ServerSubagentFeedBaselined    = "server-subagent-feed-baselined"
 	TerminalStarting               = "terminal-starting"
-	TerminalOpenCommandAtPrompt    = "terminal-open-command-at-prompt"
 	TerminalOpenCommandTyped       = "terminal-open-command-typed"
 	TerminalRuntimeEnding          = "terminal-runtime-ending"
 	SessionAgentReloadAttempted    = "session-agent-reload-attempted"
-	AgentLaunchCommitReporting     = "agent-launch-commit-reporting"
 	AgentLaunchActivating          = "agent-launch-activating"
 	MonitorStartBinding            = "monitor-start-binding"
 	ConversationReadinessProbed    = "conversation-readiness-probed"
@@ -123,7 +107,6 @@ const (
 	MonitorRuntimeSaved            = "monitor-runtime-saved"
 	MonitorViewReacting            = "monitor-view-reacting"
 	ConversationDecision           = "conversation-decision"
-	ConversationOwnerResolved      = "conversation-owner-resolved"
 	ConversationObserved           = "conversation-observed"
 	ConversationMoveSaved          = "conversation-move-saved"
 	ConversationInputLookup        = "conversation-input-lookup"
@@ -132,21 +115,13 @@ const (
 	TranscriptUsageRead            = "transcript-usage-read"
 	TranscriptUsageDraining        = "transcript-usage-draining"
 	TranscriptPageResolved         = "transcript-page-resolved"
-	MemberRetiredClearClose        = "member-retired-clear-close"
-	ConversationDropped            = "conversation-dropped"
-	ConversationReportReady        = "conversation-report-ready"
-	ConversationApplyAwaited       = "conversation-apply-awaited"
 	ConversationSettled            = "conversation-settled"
 	InputPlacementAwaited          = "input-placement-awaited"
 	InboxDeliveryAwaited           = "inbox-delivery-awaited"
-	OutpostConversationApplied     = "outpost-conversation-applied"
-	PtyExitAccepted                = "pty-exit-accepted"
-	AdapterTerminalStarting        = "adapter-terminal-starting"
 	PtyExitOwnerResolved           = "pty-exit-owner-resolved"
 	PtyExitRuntimeRemoved          = "pty-exit-runtime-removed"
 	PtyExitHandled                 = "pty-exit-handled"
 	DelegationLaunchRecovering     = "delegation-launch-recovering"
-	DelegationSpawning             = "delegation-spawning"
 	CodexServerExitHandled         = "codex-server-exit-handled"
 	CodexInitialRestartRead        = "codex-initial-restart-read"
 	CodexTurnStarting              = "codex-turn-starting"
@@ -164,7 +139,6 @@ const (
 	NotebookStreamOpen             = "notebook-stream-open"
 	NotebookReportSent             = "notebook-report-sent"
 	MachineVitalsDisksReading      = "machine-vitals-disks-reading"
-	RepositoryCloneStarting        = "repository-clone-starting"
 	OutpostsListBuilt              = "outposts-list-built"
 	OutpostBridgeAccept            = "outpost-bridge-accept"
 	OutpostBridgeLost              = "outpost-bridge-lost"
@@ -172,7 +146,6 @@ const (
 	HomeMoveFinished               = "home-move-finished"
 	HomeMoveChecking               = "home-move-checking"
 	HomeMoveTargetInstallingUnit   = "home-move-target-installing-unit"
-	OutpostAdoptionDeferred        = "outpost-adoption-deferred"
 	OutpostViewsSending            = "outpost-views-sending"
 	OutpostBridgeDialed            = "outpost-bridge-dialed"
 	NotebookStreamError            = "notebook-stream-error"
@@ -218,12 +191,9 @@ const (
 	AutomationAgentStarted         = "automation-agent-started"
 	AutomationRunFinalizing        = "automation-run-finalizing"
 	RemoteRecentRecorded           = "remote-recent-recorded"
-	KittyImageRequested            = "kitty-image-requested"
-	PtySizeOwnerChecked            = "pty-size-owner-checked"
 	PtySizesReleased               = "pty-sizes-released"
 	HomeGatewayScreenCaptured      = "home-gateway-screen-captured"
 	HomeGatewayPhoneBehind         = "home-gateway-phone-behind"
-	RetiredSkillChecked            = "retired-skill-checked"
 	AttachmentRowRead              = "attachment-row-read"
 	AttachmentOwnerChecked         = "attachment-owner-checked"
 	AskFilesDiscarding             = "ask-files-discarding"
@@ -291,19 +261,8 @@ type Route interface {
 
 var inProcess atomic.Pointer[Route]
 
-func InProcess(route Route) (restore func(), err error) {
-	if !inProcess.CompareAndSwap(nil, &route) {
-		return nil, fmt.Errorf("pausepoint: a route is already installed with points %v; one in-process route per process", (*inProcess.Load()).Armed())
-	}
-	return func() { inProcess.CompareAndSwap(&route, nil) }, nil
-}
-
 func At(name string) {
 	reach(name, nil)
-}
-
-func Done(name string, err error) {
-	reach(name, err)
 }
 
 func reach(name string, failed error) {

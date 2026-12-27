@@ -38,7 +38,7 @@ var builtinHarnessIDs = func() []string {
 
 var adapterRoots = []string{"internal/harness/internal/", "internal/claudesdk/"}
 
-var adapterImporters = []string{"internal/harness/builtin/", "internal/harness/builtinfacts/", "internal/harness/conformance/", "internal/sdkparity/", "cmd/attnd/vision_check.go"}
+var adapterImporters = []string{"internal/harness/builtin/", "internal/harness/builtinfacts/", "internal/sdkparity/"}
 
 var leakOneParts = []string{"Keeper", "SpareStarter", "ScreenReader", "Renamer", "Runs", "Channel"}
 

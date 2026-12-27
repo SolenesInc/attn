@@ -353,3 +353,15 @@ fn the_crew_answers_as_gos() {
     });
     go.all_asked();
 }
+
+#[test]
+fn the_named_icons_are_the_ones_the_app_draws() {
+    let source = include_str!("../../../../native/crates/attn-ui/src/icon.rs");
+    let (_, roles) = source.split_once("pub static ROLES").unwrap();
+    let drawn: Vec<&str> = roles
+        .split("\"role-")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect();
+    assert_eq!(drawn, crew::BUILTIN_ICONS);
+}

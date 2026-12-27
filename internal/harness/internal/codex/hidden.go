@@ -485,29 +485,6 @@ func (r *codexShared) observeName(s *codexServer, m codexshared.Message) {
 	})
 }
 
-func (r *codexShared) renamed(sessionID protocol.SessionID, label string) {
-	conversation := r.conversation(sessionID)
-	session := r.host.Sessions().Get(sessionID)
-	if conversation == "" || session == nil {
-		return
-	}
-	s := r.existingServer(session.ProfileID)
-	if s == nil {
-		return
-	}
-	s.events.run(r.host, func() {
-		client := s.client()
-		if client == nil {
-			return
-		}
-		ctx, cancel := context.WithTimeout(r.host.Life().Context(), codexServerCallLimit)
-		defer cancel()
-		if _, err := client.Call(ctx, "thread/name/set", map[string]any{"threadId": conversation, "name": label}); err != nil {
-			r.host.Logf("shared Codex: naming conversation %s %q: %v", conversation, label, err)
-		}
-	})
-}
-
 func (r *codexShared) profileReleased(profile string) {
 	r.sup.ReleaseIfIdle(profile)
 }

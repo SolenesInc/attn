@@ -7105,7 +7105,7 @@
         {
           "id": "generate",
           "delivery": "user_message",
-          "description": "internal/daemon/session_title.go: execSessionTitleHeadless",
+          "description": "rust/attnd/src/monitor/title.rs: ask_session_title",
           "body": {
             "kind": "text",
             "id": "session-title.generate",
@@ -7144,7 +7144,7 @@
         {
           "id": "request",
           "delivery": "user_message",
-          "description": "internal/daemon/livedoc_refine.go: refine",
+          "description": "rust/attnd/src/documents/refine.rs: refine",
           "body": {
             "kind": "text",
             "id": "editor-refine.request",
@@ -13218,5 +13218,5 @@
       ]
     }
   ],
-  "definitions_hash": "9988e826a5c427b357c34d0c567fd07d6dabc1246942e11db0a8230c67c57a80"
+  "definitions_hash": "201c2f7754567b9aaa300701713df998364bd4351c61f7789e52c0d4d4a4af00"
 }

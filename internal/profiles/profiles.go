@@ -1,7 +1,6 @@
 package profiles
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -79,28 +78,16 @@ type MigrationState struct {
 	Draft          string
 }
 
-type Placement struct {
-	ProfileID string
-	DesktopID string
-	PaneID    string
-}
-
 type Code string
 
 const (
 	CodeInvalid        Code = "invalid"
-	CodeLastDesktop    Code = "last_desktop"
 	CodeNotFound       Code = "not_found"
-	CodeStaleRevision  Code = "stale_revision"
-	CodeNameTaken      Code = "name_taken"
-	CodeSlotTaken      Code = "slot_taken"
-	CodeLastProfile    Code = "last_profile"
 	CodeProfileDeleted Code = "profile_deleted"
 	CodeCrossProfile   Code = "cross_profile"
 	CodeAlreadyPlaced  Code = "already_placed"
 	CodeSessionClosed  Code = "session_closed"
 	CodeUnavailable    Code = "unavailable"
-	CodeInternal       Code = "internal"
 )
 
 type Error struct {
@@ -110,32 +97,8 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Message }
 
-func CodeOf(err error) Code {
-	var profileErr *Error
-	if errors.As(err, &profileErr) {
-		return profileErr.Code
-	}
-	return ""
-}
-
-func IsNotFound(err error) bool {
-	return CodeOf(err) == CodeNotFound
-}
-
 func Errorf(code Code, format string, args ...any) *Error {
 	return &Error{Code: code, Message: fmt.Sprintf(format, args...)}
-}
-
-func Stale(entity, id string, expected, current int64) *Error {
-	return Errorf(CodeStaleRevision, "%s %s is at revision %d, the edit was made against revision %d; re-read and retry", entity, id, current, expected)
-}
-
-func ValidateName(entity, name string) (string, error) {
-	trimmed := strings.TrimSpace(name)
-	if trimmed == "" {
-		return "", Errorf(CodeInvalid, "%s name is empty", entity)
-	}
-	return trimmed, nil
 }
 
 func ValidateShortcutSlot(slot int) error {
@@ -161,22 +124,6 @@ func DesktopSlot(id string) int {
 		return 0
 	}
 	return slot
-}
-
-func IsNumberedDesktopID(profileID, id string) bool {
-	slot := DesktopSlot(id)
-	return slot != 0 && id == NumberedDesktopID(profileID, slot)
-}
-
-func NumberedDesktopRef(profileID, ref string) string {
-	ref = strings.TrimSpace(ref)
-	if slot, err := strconv.Atoi(ref); err == nil && slot >= FirstShortcutSlot && slot <= LastShortcutSlot {
-		return NumberedDesktopID(profileID, slot)
-	}
-	if IsNumberedDesktopID(profileID, ref) {
-		return ref
-	}
-	return ""
 }
 
 func checkPaneRows(desktop Desktop, inTree map[string]struct{}) (map[string]struct{}, error) {

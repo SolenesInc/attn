@@ -23,11 +23,3 @@ func (h claudeHarness) Models(ctx context.Context, _ string, _ bool) (harness.Mo
 	}
 	return harness.DiscoverModels(ctx, claudeModelDiscoverer{host: h.host, cli: h.cli}, executable)
 }
-
-func (h claudeHarness) StartSpare(ctx context.Context) (harness.Spare, error) {
-	executable, err := h.host.Executable(claudeID, harness.Terminal, h.Facts().Executable, "")
-	if err != nil {
-		return nil, fmt.Errorf("claude executable was not found: %w", err)
-	}
-	return startSpare(ctx, h.host, executable)
-}

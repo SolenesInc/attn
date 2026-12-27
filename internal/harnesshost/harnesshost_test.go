@@ -316,35 +316,6 @@ func TestAnAgentThatExitsLeavesNoCommandInItsSessionAndRecordsWhy(t *testing.T) 
 	}
 }
 
-func TestReapEndsEveryHostAndItsAgents(t *testing.T) {
-	w := newWorld(t)
-	inSession := w.fifo("in-session")
-	host := w.start("busy", "fake-acp-agent", "--session-child", inSession)
-	child := openHeld(t, inSession)
-
-	results := harnesshost.ReapDataDir(w.cfg.DataRoot)
-	if len(results) != 1 || results[0].Outcome != procreap.ReapTerminated || results[0].PID != host.PID() {
-		t.Fatalf("reap %+v, want the host terminated", results)
-	}
-	child.awaitGone(t)
-	if pids, err := harnesshost.RunningHostPIDs(w.cfg.DataRoot); err != nil || len(pids) != 0 {
-		t.Fatalf("hosts still running after reap: %v, %v", pids, err)
-	}
-	if _, err := host.Write(context.Background(), "busy", 1, "late"); !errors.Is(err, harnesshost.ErrGone) {
-		t.Fatalf("write to a reaped host: %v, want ErrGone", err)
-	}
-	found, err := harnesshost.New(w.cfg).Find(host.Incarnation())
-	if err != nil {
-		t.Fatalf("find a reaped host: %v, want it found gone", err)
-	}
-	if _, err := found.Watch(context.Background(), "busy"); !errors.Is(err, harnesshost.ErrGone) {
-		t.Fatalf("watch on a reaped host found again: %v, want ErrGone", err)
-	}
-	if _, err := os.Stat(harnesshost.JournalPath(found.AgentDir("busy"))); err != nil {
-		t.Fatalf("the journal a reaped host left: %v", err)
-	}
-}
-
 const stubbornCommand = `trap 'echo term; printf unfinished' TERM
 sh -c 'trap "echo term" TERM; echo $$; while :; do sleep 1 & wait $!; done' >"$1" &
 echo ready

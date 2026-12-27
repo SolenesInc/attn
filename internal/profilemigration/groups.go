@@ -11,10 +11,6 @@ type GroupState struct {
 	Panes []profiles.Pane
 }
 
-func (g GroupState) LeafCount() int {
-	return len(leafIDs(g.Tree))
-}
-
 func leafIDs(tree layouttree.Node) []string {
 	return append(layouttree.PaneIDs(tree), layouttree.TileIDs(tree)...)
 }

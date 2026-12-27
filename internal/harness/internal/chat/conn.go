@@ -248,10 +248,6 @@ type Conn struct {
 	protocol chatdef.Protocol
 }
 
-func Open(log *chatlog.Chat, agent Agent, mapper Mapper) *Conn {
-	return &Conn{log: log, agent: agent, mapper: mapper, clock: stepclock.Process()}
-}
-
 func (c *Conn) Run(ctx context.Context) error {
 	watch, hostGone, err := c.watch(ctx)
 	if err != nil {

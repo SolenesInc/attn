@@ -26,12 +26,6 @@ type heldReplyParams struct {
 	Refusal string `json:"refusal"`
 }
 
-func (s *CodexServer) HoldNextTurnReply() (arrived, release func()) {
-	s.t.Helper()
-	arrived, answer := s.holdNextReply(heldTurnReply)
-	return arrived, func() { answer("") }
-}
-
 // HoldNextInjectReply holds the reply to the next thread/inject_items after its items are written.
 // Releasing with a refusal answers it with that error instead of success.
 func (s *CodexServer) HoldNextInjectReply() (arrived func(), release func(refusal string)) {

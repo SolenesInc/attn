@@ -1,3 +1,0 @@
-internal/daemon/monitor_home_calls.go	(*Daemon).classifierHarness	names "claude"
-internal/daemon/session_title.go	(*Daemon).titleProviderAgent	names "claude"
-internal/daemon/session_title.go	(*Daemon).titleProviderAgent	names "codex"

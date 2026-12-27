@@ -38,17 +38,6 @@ func parse(text string) (ref, error) {
 	return ref{}, fmt.Errorf("invalid who reference %q", text)
 }
 
-func ParseParty(text string) (Party, error) {
-	r, err := parse(text)
-	if err == nil && r.kind != session && r.kind != member {
-		err = fmt.Errorf("%q is not a party", text)
-	}
-	if err != nil {
-		return Party{}, err
-	}
-	return Party{r}, nil
-}
-
 func ParseActor(text string) (Actor, error) {
 	r, err := parse(text)
 	if err == nil && (r.kind == tenderOf) {
@@ -93,7 +82,6 @@ func (r ref) addressable() bool {
 	return r.kind == session || r.kind == member || r.kind == tenderOf
 }
 
-func (p Party) String() string   { return p.party.String() }
 func (a Actor) String() string   { return a.actor.String() }
 func (a Address) String() string { return a.address.String() }
 
@@ -108,21 +96,8 @@ func encode(r ref) ([]byte, error) {
 	return []byte(text), nil
 }
 
-func (p Party) MarshalText() ([]byte, error)   { return encode(p.party) }
 func (a Actor) MarshalText() ([]byte, error)   { return encode(a.actor) }
 func (a Address) MarshalText() ([]byte, error) { return encode(a.address) }
-
-func (p *Party) UnmarshalText(text []byte) error {
-	if len(text) == 0 {
-		*p = Party{}
-		return nil
-	}
-	v, err := ParseParty(string(text))
-	if err == nil {
-		*p = v
-	}
-	return err
-}
 
 func (a *Actor) UnmarshalText(text []byte) error {
 	if len(text) == 0 {
@@ -156,7 +131,6 @@ func value(r ref) (driver.Value, error) {
 	return string(text), nil
 }
 
-func (p Party) Value() (driver.Value, error)   { return value(p.party) }
 func (a Actor) Value() (driver.Value, error)   { return value(a.actor) }
 func (a Address) Value() (driver.Value, error) { return value(a.address) }
 
@@ -172,6 +146,5 @@ func scan(src any, unmarshal func([]byte) error) error {
 	return fmt.Errorf("who: cannot scan reference from %T", src)
 }
 
-func (p *Party) Scan(src any) error   { return scan(src, p.UnmarshalText) }
 func (a *Actor) Scan(src any) error   { return scan(src, a.UnmarshalText) }
 func (a *Address) Scan(src any) error { return scan(src, a.UnmarshalText) }

@@ -265,7 +265,7 @@ func TestSharedHost_FailedExecLeavesOtherSessionsHealthy(t *testing.T) {
 func TestSharedHost_ADamagedPictureLeavesEveryTerminalRunning(t *testing.T) {
 	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-picture-")
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-host-picture", BinaryPath: binary})
+	backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-host-picture", BinaryPath: binary})
 	if err != nil {
 		t.Fatal(err)
 	}

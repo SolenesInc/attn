@@ -236,10 +236,6 @@ func copyMigratedSchemaWithIdentity(dst *sql.DB, machineID, machineName string) 
 	return copySchemaImageWithIdentity(dst, image, machineID, machineName)
 }
 
-func copySchemaImage(dst *sql.DB, image []byte) error {
-	return copySchemaImageWithIdentity(dst, image, "", "")
-}
-
 func copySchemaImageWithIdentity(dst *sql.DB, image []byte, machineID, machineName string) error {
 	homeTree, err := layouttree.EncodeLayout(profiles.HomeTree())
 	if err != nil {

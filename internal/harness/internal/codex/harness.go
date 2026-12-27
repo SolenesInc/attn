@@ -151,10 +151,6 @@ func (h codexHarness) Launch(_ context.Context, req harness.LaunchRequest) (harn
 
 func (h codexHarness) TrustFolder(dir string) error { return h.trustCodexFolder(dir) }
 
-func (h codexHarness) Rename(session harness.SessionID, label string) {
-	h.shared.renamed(session, label)
-}
-
 func (h codexHarness) Plan(req harness.LaunchRequest) (harness.Planned, error) {
 	conversation := harness.ConversationCleared
 	if req.Conversation != "" {

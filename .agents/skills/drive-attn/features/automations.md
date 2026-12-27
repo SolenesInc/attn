@@ -50,9 +50,9 @@ delegate to, in the automations queue, which the user visits with ⌘⇧J.
 
 ### Triggers
 
-- A schedule comes due: the scheduler checks every minute, running `trigger.guard` first when set and launching only on nonempty, changed output (`internal/daemon/automations_schedule.go`).
-- A GitHub pull request review request arrives on refresh, starting a run; a changed head or withdrawn request settles it (`internal/daemon/automations_github.go`).
-- Hourly retention prunes settled runs past `ATTN_AUTOMATION_RETENTION_KEEP` and `ATTN_AUTOMATION_RETENTION_MIN_AGE` along with clean worktrees and occurrence files, keeping dirty worktrees and live or continuing sessions, and deletes a removed automation with its runs and versions once its removal and its newest run are older than the minimum age (`internal/daemon/automation_retention.go`; `ATTN_AUTOMATION_RETENTION_SWEEP_INTERVAL` shortens the interval).
+- A schedule comes due: the scheduler checks every minute, running `trigger.guard` first when set and launching only on nonempty, changed output (`rust/attnd/src/crew/automations_schedule.rs`).
+- A GitHub pull request review request arrives on refresh, starting a run; a changed head or withdrawn request settles it (`rust/attnd/src/crew/automations_github.rs`).
+- Hourly retention prunes settled runs past `ATTN_AUTOMATION_RETENTION_KEEP` and `ATTN_AUTOMATION_RETENTION_MIN_AGE` along with clean worktrees and occurrence files, keeping dirty worktrees and live or continuing sessions, and deletes a removed automation with its runs and versions once its removal and its newest run are older than the minimum age (`rust/attnd/src/crew/automation_retention.rs`; `ATTN_AUTOMATION_RETENTION_SWEEP_INTERVAL` shortens the interval).
 - Run outcomes and ready work emit seed updates for watchers of the run's seed ([garden.md](garden.md), [inbox.md](inbox.md)).
 
 ## Driving it
@@ -234,7 +234,6 @@ EOF
 
 - Wire: `native/crates/attn-app/tests/wire/automations.rs`, `native/crates/attn-app/tests/wire/automations/form.rs`, `native/crates/attn-app/tests/wire/automations/runs.rs`, `native/crates/attn-app/tests/wire/sidebar_automation.rs`, `internal/daemon/automation_*_wire_test.go`, `internal/daemon/automations_queue_wire_test.go`, `internal/daemon/automation_wire_test.go`, `internal/daemon/garden_profile_automations_wire_test.go`.
 - Stack: `internal/daemon/automation_codex_launch_stack_test.go`.
-- Kernel: `internal/automation/automation_test.go`, `internal/automation/schedule_test.go`.
 
 ## Gotchas
 

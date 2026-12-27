@@ -2,4 +2,4 @@
 
 package testworld
 
-var raceBuildFlags, RaceEnv []string
+var RaceEnv []string

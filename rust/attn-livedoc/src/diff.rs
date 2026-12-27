@@ -7,7 +7,7 @@ use crate::{Splice, textdiff};
 /// How many steps of the edit graph one diff of lines, or of words inside changed lines,
 /// explores before it marks the rest of the passage replaced whole: the daemon's budget, where on
 /// the largest Notebook file (651 KB, 1,478 lines) agent rewrites diff in 11-19 ms and 10M
-/// steps gave the same splices (internal/livedoc/diff.go).
+/// steps gave the same splices.
 const DIFF_STEPS: usize = 1_000_000;
 
 #[derive(Clone, Copy)]

@@ -24,7 +24,6 @@ type SystemOne struct {
 	mu      sync.Mutex
 	reply   func(http.ResponseWriter, *http.Request, decision.Request)
 	calls   []SystemOneCall
-	awaited int
 	arrived chan struct{}
 }
 
@@ -102,21 +101,6 @@ func (s *SystemOne) Refuse(status int, errorType, message string) {
 // Hang answers nothing until the caller gives up.
 func (s *SystemOne) Hang() {
 	s.answer(func(_ http.ResponseWriter, r *http.Request, _ decision.Request) { <-r.Context().Done() })
-}
-
-// AwaitCall waits until the next call the test has not awaited yet has arrived.
-func (s *SystemOne) AwaitCall() {
-	for {
-		s.mu.Lock()
-		if len(s.calls) > s.awaited {
-			s.awaited++
-			s.mu.Unlock()
-			return
-		}
-		arrived := s.arrived
-		s.mu.Unlock()
-		<-arrived
-	}
 }
 
 // Stop closes the fake, so a later call finds nothing listening.

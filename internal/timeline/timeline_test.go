@@ -428,39 +428,6 @@ func TestARunAUsageLimitStoppedNamesTheLimitAndWhenItResets(t *testing.T) {
 	s.matches()
 }
 
-func TestARowCarriesTheEndOfACommandAndTheStartOfADiff(t *testing.T) {
-	chat, s := openChat(t)
-	s.pull()
-	var out strings.Builder
-	for i := range 2000 {
-		fmt.Fprintf(&out, "line %d\n", i)
-	}
-	var patch []string
-	for i := range 300 {
-		patch = append(patch, fmt.Sprintf("+added %d", i))
-	}
-	commit(t, chat, user("u1", "go", 1),
-		chatlog.Add{ID: "c2", Data: chatlog.Call{Tool: chatlog.ToolExecute, Name: "Bash", Subject: "seq 2000\nand more", Title: "Count", Status: chatlog.CallDone, Output: chatlog.Output{Text: out.String()}, Started: 2, Ended: 5}},
-		chatlog.Add{ID: "c3", Data: chatlog.Call{Tool: chatlog.ToolEdit, Name: "Write", Subject: "big.go", Status: chatlog.CallDone, Diff: &chatlog.Diff{Added: 300, Patch: strings.Join(patch, "\n")}, Output: chatlog.Output{Text: "wrote it"}, Started: 6}})
-	s.pull()
-	command, edit := s.rows()[1], s.rows()[2]
-	output := command["output"].(map[string]any)
-	text := output["text"].(string)
-	if output["truncated"] != true || len(text) > timeline.OutputChars(chatlog.ToolExecute) || !strings.HasSuffix(text, "line 1999") || !strings.HasPrefix(text, "line ") {
-		t.Fatalf("a command's output is its last whole lines: %d bytes, %q…", len(text), text[:20])
-	}
-	if command["subject"] != "seq 2000" || command["summary"] != "Count" || command["ms"] != 3.0 {
-		t.Fatalf("the command's row: %v", command)
-	}
-	diff := edit["diff"].(map[string]any)
-	if lines := strings.Count(diff["patch"].(string), "\n") + 1; lines != timeline.DiffLines || diff["truncated"] != true || diff["added"] != 300.0 {
-		t.Fatalf("the edit's diff: %d lines, %v", lines, diff["truncated"])
-	}
-	if _, shown := edit["output"]; shown {
-		t.Fatalf("an edit shows its diff, not its output: %v", edit["output"])
-	}
-}
-
 func TestAnInputTheChatHoldsWaitsInItsInbox(t *testing.T) {
 	chat, s := openChat(t)
 	s.pull()

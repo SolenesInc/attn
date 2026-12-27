@@ -31,7 +31,7 @@ this file covers the dialog, the CLI, Updates, and Appearance.
   - **Connectivity**: GitHub hosts (`connectivity`, [pull-requests.md](pull-requests.md)), Machines (`machines`, [outposts.md](outposts.md)), Phones (`phones`, [phones.md](phones.md)), Paired senders (`senders`, [quick-capture.md](quick-capture.md), [model-calls.md](model-calls.md)).
   - **Extensions**: Plugins (`plugins`, [harnesses.md](harnesses.md)).
   - **System**:
-    - Updates (`updates`, `native/crates/attn-app/src/settings/updates.rs`): install kind, build, available release, fleet update machines (`settings.updates.machines`, `settings.updates.machine.<id>`, `settings.updates.machine-action.<id>`), and **Update attn** (`settings.updates.start`, reading "Update to <version>" when a release is available; absent on non-updatable installs and outposts). Also triggered by palette `update-attn`, the **Update** action on an `update_requested` notification (**Decline** closes the profile's requests), or **Update** on a release offer notification (`update_available:<version>`, `internal/daemon/update_status.go`). Progress shows in the `update-run` band under the title bar (`native/crates/attn-app/src/update_run.rs`).
+    - Updates (`updates`, `native/crates/attn-app/src/settings/updates.rs`): install kind, build, available release, fleet update machines (`settings.updates.machines`, `settings.updates.machine.<id>`, `settings.updates.machine-action.<id>`), and **Update attn** (`settings.updates.start`, reading "Update to <version>" when a release is available; absent on non-updatable installs and outposts). Also triggered by palette `update-attn`, the **Update** action on an `update_requested` notification (**Decline** closes the profile's requests), or **Update** on a release offer notification (`update_available:<version>`, `rust/attnd/src/home/update_status.rs`). Progress shows in the `update-run` band under the title bar (`native/crates/attn-app/src/update_run.rs`).
     - Experimental (`experimental`, switches declared in `internal/setting`), Task runner (`backgroundTasks`), Event bus (`eventBus`, [diagnostics.md](diagnostics.md)), Analytics (`analytics`, [telemetry.md](telemetry.md)).
 - Where people see what agents do: a setting changed with `attn settings set` updates the open dialog live; `theme`, `color_scheme`, `color_overrides`, and `uiScale` repaint open windows immediately.
 - Their own shell: `attn settings` and `attn update`, below.
@@ -39,7 +39,7 @@ this file covers the dialog, the CLI, Updates, and Appearance.
 ### Agents
 
 - `attn settings` (`cli/attn/src/commands/settings/`, `internal/catalog/content/settings.yaml`): `list` (`--all`, `--features`, `--json`), `get <key>` (`--json`), and `set <key> <value>` (`--json`), plus the `/mcp` tools `settings_list`, `settings_get`, and `settings_set` (also callable outside a session). Setting `""` restores defaults where allowed; key families like `default_terminal_model_<harness>` require a concrete key such as `default_terminal_model_claude`.
-- `attn update request [--reason <text>]` raises an `update_requested` notification in the requester's profile, and `attn update status` reads install and update state (`internal/daemon/update_status.go`).
+- `attn update request [--reason <text>]` raises an `update_requested` notification in the requester's profile, and `attn update status` reads install and update state (`rust/attnd/src/home/update_status.rs`).
 - Prompts: attn map row (`internal/catalog/content/settings.yaml`).
 
 ## Driving it

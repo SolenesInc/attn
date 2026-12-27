@@ -29,9 +29,9 @@ while people and maintainers can inspect the exact output with `attn skill` and
 
 ### Agents
 
-- `attn skill` (`internal/catalog/content/skill.yaml`, `internal/reading/reading.go`; MCP tool `skill`, works without a daemon or session): bare prints the attn map, `--list` names all references, `--reference <name>` prints that reference (including `wrap-up` and `converse-and-observe`, which notes `attn agent close --self -m "reason"`).
-- `attn prompts` (`cmd/attnd/prompts.go`): `list`, `show <recipient>`, `render <recipient> <event>`, and `explain <recipient> <event>` (`--set name=value`, `--json`).
-- `attn presence` (`cli/attn/src/commands/presence/mod.rs`; MCP tool `presence`, `internal/catalog/content/presence.yaml`, `internal/daemon/commands_presence.go`).
+- `attn skill` (`internal/catalog/content/skill.yaml`, `rust/attn-asks/src/reading.rs`; MCP tool `skill`, works without a daemon or session): bare prints the attn map, `--list` names all references, `--reference <name>` prints that reference (including `wrap-up` and `converse-and-observe`, which notes `attn agent close --self -m "reason"`).
+- `attn prompts` (`rust/attnd/src/commands/prompts.rs`): `list`, `show <recipient>`, `render <recipient> <event>`, and `explain <recipient> <event>` (`--set name=value`, `--json`).
+- `attn presence` (`cli/attn/src/commands/presence/mod.rs`; MCP tool `presence`, `internal/catalog/content/presence.yaml`, `rust/attnd/src/conversations/commands_session.rs`).
 - `attn --help` and per-verb `--help`: authoritative CLI syntax.
 - Launch prompt files (`internal/prompts/session.go`, `internal/prompts/content/`):
   - Crew priming and `session/quick-capture.md`.
@@ -43,8 +43,8 @@ while people and maintainers can inspect the exact output with `attn skill` and
 
 ### Triggers
 
-- Every launch composes launch instructions and delivers them via the harness's channel: appended system instructions for Claude Code (`internal/harness/internal/claude/cli.go`), developer instructions for Codex (`internal/harness/internal/codex/shared.go`), and the adapter for opting-in plugins (`internal/harness/internal/plugin/plugin.go`).
-- At startup and when a harness executable setting is saved, the daemon replaces retired `attn` skills in `~/.claude/skills/attn` and `~/.agents/skills/attn` with the pointer (`internal/prompts/content/skills/attn/SKILL.md`) and syncs the enabled workflow skill (`internal/attnskill/attnskill.go`). Named instances other than `dev` skip this unless `ATTN_AUTOMATION=1`, `ATTN_HARNESS_SKILL_SYNC=1`, and `ATTN_TOOL_HOME` are set.
+- Every launch composes launch instructions and delivers them via the harness's channel: appended system instructions for Claude Code (`internal/harness/internal/claude/cli.go`), developer instructions for Codex (`internal/harness/internal/codex/shared.go`), and the adapter for opting-in plugins (`rust/attn-adapters/src/plugin.rs`).
+- At startup and when a harness executable setting is saved, the daemon replaces retired `attn` skills in `~/.claude/skills/attn` and `~/.agents/skills/attn` with the pointer (`internal/prompts/content/skills/attn/SKILL.md`) and syncs the enabled workflow skill (`rust/attn-transcript/src/attnskill.rs`). Named instances other than `dev` skip this unless `ATTN_AUTOMATION=1`, `ATTN_HARNESS_SKILL_SYNC=1`, and `ATTN_TOOL_HOME` are set.
 
 ## Driving it
 

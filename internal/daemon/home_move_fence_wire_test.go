@@ -12,7 +12,6 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
-	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/homemove"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -316,13 +315,5 @@ func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *t
 				t.Fatalf("startup declared home collection %s/%s while home was held", col.Namespace, col.Collection)
 			}
 		}
-	})
-
-	t.Run("home-hold-and-resume-lifecycle", func(t *testing.T) {
-		daemon.VerifyHomeHoldAndResumeLifecycle(t, t.TempDir())
-	})
-
-	t.Run("home-context-lifecycle-and-role-transitions", func(t *testing.T) {
-		daemon.VerifyHomeContextLifecycleAndRoleTransitions(t, t.TempDir())
 	})
 }

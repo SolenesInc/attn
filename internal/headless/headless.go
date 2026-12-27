@@ -17,32 +17,14 @@ var ErrRefused = errors.New("headless tasks are off")
 type Task string
 
 const (
-	TaskClassifier          Task = "classifier"
-	TaskSessionTitle        Task = "session-title"
-	TaskSessionActivity     Task = "session-activity"
-	TaskAttentionSupervisor Task = "attention-supervisor"
 	TaskSessionInstructions Task = "session-instructions"
-	TaskPairedSender        Task = "paired-sender"
-	TaskEditorRefine        Task = "editor-refine"
 )
 
 var storedOff atomic.Bool
 
-func SetStoredEnabled(enabled bool) {
-	storedOff.Store(!enabled)
-}
-
 func Enabled() bool {
 	enabled, _ := resolve()
 	return enabled
-}
-
-func Describe() string {
-	enabled, source := resolve()
-	if enabled {
-		return "on"
-	}
-	return "off (" + source + ")"
 }
 
 func resolve() (enabled bool, source string) {
@@ -53,14 +35,6 @@ func resolve() (enabled bool, source string) {
 		return false, setting.HeadlessTasksEnabled.Key
 	}
 	return true, "default"
-}
-
-func Override() (raw string, ok bool) {
-	raw = strings.TrimSpace(os.Getenv(EnvVar))
-	if _, parsed := ParseSwitch(raw); !parsed {
-		return "", false
-	}
-	return raw, true
 }
 
 func ParseSwitch(raw string) (value bool, ok bool) {

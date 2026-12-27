@@ -1299,32 +1299,6 @@ func (c *Chat) Marks(ctx context.Context, before int64) (Read, error) {
 		c.id, before, KindEnd, KindNotice)
 }
 
-// Ends are the ends of the runs that ended after the entry at seq.
-func (c *Chat) Ends(ctx context.Context, after int64) (Read, error) {
-	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq > ? AND kind = ? ORDER BY seq`, c.id, after, KindEnd)
-}
-
-// Newest is past every entry of a chat.
-const Newest int64 = math.MaxInt64
-
-// EntryBefore is the newest entry before seq whose id starts with prefix.
-func (c *Chat) EntryBefore(ctx context.Context, before int64, prefix string) (Entry, bool, error) {
-	read, err := c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq < ? AND substr(id, 1, ?) = ? ORDER BY seq DESC LIMIT 1`, c.id, before, len(prefix), prefix)
-	if err != nil || len(read.Entries) == 0 {
-		return Entry{}, false, err
-	}
-	return read.Entries[0], true, nil
-}
-
-// InputsWithPrefix are the inputs whose id starts with prefix, in every state.
-func (c *Chat) InputsWithPrefix(ctx context.Context, prefix string) ([]Input, error) {
-	upper, bounded := prefixUpperBound(prefix)
-	if !bounded {
-		return nil, fmt.Errorf("no input id starts with %q", prefix)
-	}
-	return readInputsWhere(ctx, c.log.read, `chat = ? AND id >= ? AND id < ?`, c.id, prefix, upper)
-}
-
 // BotTold is what the chat's agent had been told of its bot with the last prompt it read, nil where no prompt recorded it.
 // No prompt after the entry at until counts, such as Head.Owed: a harness that comes back to the chat read none after it.
 // One that is new to the chat is told of it from the start, so the chat's first prompt counts.

@@ -85,14 +85,10 @@ type Screen struct {
 	Opens   []string
 }
 
-// OpensInATile says whether a tile may show the screen: a sidebar screen opens in one too.
-func (s Screen) OpensInATile() bool { return s.Place == PlaceTile || s.Place == PlaceSidebar }
-
 // DataIn is where a data name lives.
 type DataIn string
 
 const (
-	DataAtHome    DataIn = ""
 	DataInWindow  DataIn = "window"
 	DataInMachine DataIn = "machine"
 )
@@ -124,27 +120,6 @@ type Command struct {
 type Event struct {
 	Name  string
 	Value *Type
-}
-
-func (m Manifest) Scripts() []string {
-	scripts := make([]string, 0, len(m.Screens))
-	for _, screen := range m.Screens {
-		if screen.Script != "" {
-			scripts = append(scripts, screen.Script)
-		}
-	}
-	return scripts
-}
-
-// Surface says whether a screen draws the data name as its surface, which then changes only
-// through a program's surface lines.
-func (m Manifest) Surface(name string) bool {
-	for _, screen := range m.Screens {
-		if screen.Surface == name {
-			return true
-		}
-	}
-	return false
 }
 
 type rawManifest struct {
@@ -422,21 +397,6 @@ func parseCallers(at string, raw []string) (callers []Caller, problems []string)
 	return callers, problems
 }
 
-func (m Manifest) DataNamed(name string) (Data, bool) {
-	for _, data := range m.Data {
-		if data.Name == name {
-			return data, true
-		}
-	}
-	return Data{}, false
-}
-
-// HomeData is the data name when the home holds it.
-func (m Manifest) HomeData(name string) (Data, bool) {
-	data, ok := m.DataNamed(name)
-	return data, ok && data.In == DataAtHome
-}
-
 func (m Manifest) ProgramNamed(name string) (Program, bool) {
 	for _, program := range m.Programs {
 		if program.Name == name {
@@ -444,49 +404,6 @@ func (m Manifest) ProgramNamed(name string) (Program, bool) {
 		}
 	}
 	return Program{}, false
-}
-
-func (m Manifest) CommandsForPerson() []Command {
-	var offered []Command
-	for _, command := range m.Commands {
-		if command.Title != "" && command.Program != "" && slices.Contains(command.Allow, CallerPerson) && command.runsWithoutArgs() {
-			offered = append(offered, command)
-		}
-	}
-	return offered
-}
-
-func (c Command) runsWithoutArgs() bool {
-	return c.Args == nil || !slices.ContainsFunc(c.Args.Fields, func(field Field) bool { return !field.Optional })
-}
-
-func (m Manifest) CommandNamed(name string) (Command, bool) {
-	for _, command := range m.Commands {
-		if command.Name == name {
-			return command, true
-		}
-	}
-	return Command{}, false
-}
-
-func (m Manifest) EventNamed(name string) (Event, bool) {
-	at := slices.IndexFunc(m.Events, func(event Event) bool { return event.Name == name })
-	if at < 0 {
-		return Event{}, false
-	}
-	return m.Events[at], true
-}
-
-func (e Event) CheckValue(value []byte) error {
-	switch {
-	case e.Value == nil && value == nil:
-		return nil
-	case e.Value == nil:
-		return refused(CodeBadValue, "module.toml declares no value for it")
-	case value == nil:
-		return refused(CodeBadValue, "value is missing; it must be %s", e.Value.noun())
-	}
-	return e.Value.CheckJSON("value", value)
 }
 
 func (m Manifest) refuseCallsToTimedPrograms() error {
@@ -527,15 +444,7 @@ const (
 	CodeExists        = "exists"
 	CodeNothingToUndo = "nothing_to_undo"
 	CodeNotBuiltIn    = "not_built_in"
-	CodeBuiltIn       = "built_in"
-	CodeNoChecker     = "no_checker"
-	CodeNotDeclared   = "not_declared"
-	CodeBadPath       = "bad_path"
-	CodeBadValue      = "bad_value"
-	CodeNotAllowed    = "not_allowed"
-	CodeNotRunning    = "not_running"
 	CodeTooLarge      = "too_large"
-	CodeStalePull     = "stale_pull"
 )
 
 type Refusal struct {

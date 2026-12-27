@@ -42,7 +42,7 @@ attn itself needs the user to know. The app opens on home; with the experimental
 
 ### Triggers
 
-- attn raises a notification when a duty needs the user: failed background task (`internal/daemon/notifications.go`), stalled durable event-log consumer (`internal/daemon/bus_pin_alarm.go`), parked plugin (critical, `internal/daemon/plugin_runtime.go`), notebook conflict copy (`internal/daemon/notebook_sync.go`), unresumable tender (critical, `internal/daemon/tender_resume.go`), failed login-environment capture (`internal/daemon/login_env.go`), rejected PTY host (`internal/daemon/pty_settings.go`), requested update (`internal/daemon/update_run.go`), newer release (`internal/daemon/update_status.go`), attention-supervisor close with "Resume" (`internal/daemon/supervisor_close_notification.go`, [ledger.md](ledger.md)), Codex update (`internal/harness/internal/codex/update.go`), incomplete kept conversation (`internal/daemon/conversation_keep.go`), and a parked module program, "Program stopped: <program> of <module>" (critical, `internal/daemon/module_programs.go`).
+- attn raises a notification when a duty needs the user: failed background task (`rust/attnd/src/home/notifications.rs`), stalled durable event-log consumer (`rust/attnd/src/daemon/bus_pin_alarm.rs`), parked plugin (critical, `rust/attnd/src/plugins/runtime.rs`), notebook conflict copy (`rust/attnd/src/documents/notebook_sync.rs`), unresumable tender (critical, `rust/attnd/src/agents/tender_resume.rs`), failed login-environment capture (`rust/attnd/src/daemon/login_env.rs`), rejected PTY host (`rust/attnd/src/daemon/pty_settings.rs`), requested update (`rust/attnd/src/home/update_run.rs`), newer release (`rust/attnd/src/home/update_status.rs`), attention-supervisor close with "Resume" (`rust/attnd/src/conversations/supervisor_close_notification.rs`, [ledger.md](ledger.md)), Codex update (`internal/harness/internal/codex/update.go`), incomplete kept conversation (`rust/attnd/src/conversations/conversation_keep.rs`), and a parked module program, "Program stopped: <program> of <module>" (critical, `rust/attnd/src/modules/module_programs.rs`).
 - The app opens What's new automatically when the current release's intro has not been shown (`native/crates/attn-app/src/whats_new/mod.rs`).
 
 ## Driving it
@@ -104,7 +104,6 @@ Preconditions:
 
 - Wire: `native/crates/attn-app/tests/wire/home_desktop.rs`, `native/crates/attn-app/tests/wire/home.rs`, `native/crates/attn-app/tests/wire/notifications.rs`, `native/crates/attn-app/tests/wire/module_about.rs`, `native/crates/attn-app/tests/wire/module_pull_requests.rs`, `native/crates/attn-app/tests/wire/module_sessions_home.rs`, `internal/daemon/module_source_wire_test.go`.
 - Scenario: `native-agent-queue` (All settled and wake).
-- Migration: `internal/store/home_desktop_migration_test.go`.
 
 ## Gotchas
 

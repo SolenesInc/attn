@@ -18,9 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/hooks"
-	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/toolhome"
-	"github.com/victorarias/attn/internal/transcript"
 )
 
 const (
@@ -41,24 +39,8 @@ type claudeCLI struct{}
 
 var _ headless.TaskProvider = claudeCLI{}
 
-const (
-	claudeTranscriptRetryWindow   = 2 * time.Second
-	claudeTranscriptRetryInterval = 100 * time.Millisecond
-	claudeTranscriptFreshnessSkew = 5 * time.Second
-)
-
 func resolveExecutable(configured string) string {
 	return harness.ResolveExecutable(claudeExecutableEnvVar, configured, claudeDefaultExecutable)
-}
-
-const claudeFolderTrustChoice = "Yes, I trust this folder"
-
-func showsFolderTrustQuestion(screen string) bool {
-	return strings.Contains(withoutWhitespace(screen), withoutWhitespace(claudeFolderTrustChoice))
-}
-
-func withoutWhitespace(text string) string {
-	return strings.Join(strings.Fields(text), "")
 }
 
 func addDirArgs(dirs []string) []string {
@@ -368,36 +350,6 @@ func resumeSessionIDFromTranscriptPath(transcriptPath string) string {
 	return strings.TrimSpace(strings.TrimSuffix(base, ".jsonl"))
 }
 
-func extractLastAssistantWithRetry(ctx context.Context, transcriptPath string, maxChars int, ask harness.VerdictAsk) (harness.AssistantReply, error) {
-	deadline := time.Now().Add(claudeTranscriptRetryWindow)
-	judgedTurn := strings.TrimSpace(ask.JudgedTurn)
-	for {
-		turn, turnErr := transcript.ExtractLastAssistantTurnAfterLastUser(transcriptPath, maxChars)
-		if turnErr == nil && strings.TrimSpace(turn.Content) != "" && ask.Owes(turn.Timestamp, claudeTranscriptFreshnessSkew) {
-			started := turn.UserTimestamp
-			if started.IsZero() {
-				started = turn.Timestamp
-			}
-			if started.After(ask.At) {
-				return harness.AssistantReply{}, harness.ErrNoNewAssistantTurn
-			}
-			turnUUID := strings.TrimSpace(turn.UUID)
-			if turnUUID == "" || turnUUID != judgedTurn {
-				return harness.AssistantReply{Text: turn.Content, Turn: turnUUID, At: turn.Timestamp}, nil
-			}
-		}
-		if !time.Now().Before(deadline) {
-			if turnErr == nil {
-				turnErr = harness.ErrNoNewAssistantTurn
-			}
-			return harness.AssistantReply{}, turnErr
-		}
-		holdAgain := stepclock.LetGo(ctx)
-		time.Sleep(claudeTranscriptRetryInterval)
-		holdAgain()
-	}
-}
-
 func copyTranscriptForResume(resumeSessionID, cwd string) error {
 	home, err := toolhome.Dir()
 	if err != nil {
@@ -479,74 +431,6 @@ func claudeProjectDir(cwd string) string {
 	escapedPath := strings.ReplaceAll(cwd, "/", "-")
 	escapedPath = strings.ReplaceAll(escapedPath, ".", "-")
 	return filepath.Join(homeDir, ".claude", "projects", escapedPath)
-}
-
-func conversationFiles(resumeIDs []string) map[string][]string {
-	requested := make(map[string]bool)
-	for _, resumeID := range resumeIDs {
-		if id, err := uuid.Parse(resumeID); err == nil && id.String() == resumeID {
-			requested[resumeID] = true
-		}
-	}
-	if len(requested) == 0 {
-		return nil
-	}
-	home, err := toolhome.Dir()
-	if err != nil {
-		return nil
-	}
-	inputs, err := harness.OpenConversationFiles(home)
-	if err != nil {
-		return nil
-	}
-	defer inputs.Close()
-	projects, err := fs.ReadDir(inputs, ".claude/projects")
-	if err != nil {
-		return nil
-	}
-	files := make(map[string][]string)
-	sizes := make(map[string]int64)
-	auxiliary := make(map[string][]string)
-	for _, project := range projects {
-		if !project.IsDir() {
-			continue
-		}
-		projectPath := ".claude/projects/" + project.Name()
-		entries, err := fs.ReadDir(inputs, projectPath)
-		if err != nil {
-			continue
-		}
-		for _, entry := range entries {
-			relative := projectPath + "/" + entry.Name()
-			if entry.IsDir() && requested[entry.Name()] {
-				auxiliary[entry.Name()] = append(auxiliary[entry.Name()], filepath.Join(home, filepath.FromSlash(relative)))
-				continue
-			}
-			if !strings.HasSuffix(entry.Name(), ".jsonl") {
-				continue
-			}
-			resumeID := strings.TrimSuffix(entry.Name(), ".jsonl")
-			if !requested[resumeID] {
-				continue
-			}
-			main, err := inputs.Open(relative)
-			if err != nil {
-				continue
-			}
-			info, err := main.Stat()
-			main.Close()
-			if err != nil || !info.Mode().IsRegular() || (len(files[resumeID]) != 0 && info.Size() <= sizes[resumeID]) {
-				continue
-			}
-			files[resumeID] = []string{filepath.Join(home, filepath.FromSlash(relative))}
-			sizes[resumeID] = info.Size()
-		}
-	}
-	for resumeID := range files {
-		files[resumeID] = append(files[resumeID], auxiliary[resumeID]...)
-		files[resumeID] = append(files[resumeID], filepath.Join(home, ".claude", "file-history", resumeID))
-	}
-	return files
 }
 
 var claudeHeadlessEnv = headless.Env{

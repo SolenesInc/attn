@@ -2,9 +2,7 @@ package testworld
 
 import (
 	"context"
-	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -210,36 +208,6 @@ func (s *Stack) CloseWatchWindows() (stop func()) {
 		cancel()
 		<-done
 	}
-}
-
-// ChildClock is the stepped clock of the processes a test starts itself, such as PTY workers.
-// The test process keeps real time.
-type ChildClock struct {
-	t   testing.TB
-	hub *stepclock.Hub
-}
-
-func StepChildren(t *testing.T) *ChildClock {
-	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "attn-clock-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	hub := listenForClock(t, dir)
-	key, value, _ := strings.Cut(hub.Env(), "=")
-	t.Setenv(key, value)
-	return &ChildClock{t: t, hub: hub}
-}
-
-func (c *ChildClock) Advance(d time.Duration) {
-	c.t.Helper()
-	advanceHub(c.t, c.hub, d)
-}
-
-func (c *ChildClock) AwaitTimer(name stepclock.Name) {
-	c.t.Helper()
-	awaitHubTimer(c.t, c.hub, name)
 }
 
 func advanceHub(t testing.TB, hub *stepclock.Hub, d time.Duration) {

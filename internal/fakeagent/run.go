@@ -48,18 +48,6 @@ func (r *Run) Input(text string) {
 	r.call(methodInput, textParams{Text: text}, nil)
 }
 
-func (r *Run) Refused() string {
-	r.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), HangGuard)
-	defer cancel()
-	var prompted promptedResult
-	err := r.fake.peer.call(ctx, methodPrompted, struct{}{}, &prompted)
-	if err == nil {
-		r.t.Fatalf("%s took %q for session %s, want it refused", r.Harness, prompted.Text, r.SessionID)
-	}
-	return err.Error()
-}
-
 func (r *Run) Reply(text string) {
 	r.t.Helper()
 	r.call(methodReply, textParams{Text: text}, nil)
@@ -106,11 +94,6 @@ func (r *Run) Subagent(text string) {
 func (r *Run) DeleteSubagentTranscripts() {
 	r.t.Helper()
 	r.call(methodDropSubs, textParams{}, nil)
-}
-
-func (r *Run) Halt() {
-	r.t.Helper()
-	r.call(methodHalt, struct{}{}, nil)
 }
 
 func (r *Run) ModNext() ModEvent {
@@ -172,16 +155,6 @@ func (r *Run) ModGiveBack() {
 	r.call(methodModGiveBack, struct{}{}, nil)
 }
 
-func (r *Run) ModHeldRingsRecordAddress(address string) {
-	r.t.Helper()
-	r.call(methodModReaddressHeld, address, nil)
-}
-
-func (r *Run) ModSkipNextCompact(reason string) {
-	r.t.Helper()
-	r.call(methodModCompactOutcome, ModCompactReport{Outcome: ModCompactSkipped, Reason: reason}, nil)
-}
-
 func (r *Run) ModFailNextCompact(reason string) {
 	r.t.Helper()
 	r.call(methodModCompactOutcome, ModCompactReport{Outcome: ModCompactFailed, Reason: reason}, nil)
@@ -225,20 +198,6 @@ func (r *Run) ModHoldTurnEnd() (release func()) {
 		r.t.Helper()
 		r.call(methodModTurnEndRelease, struct{}{}, nil)
 	}
-}
-
-func (r *Run) ModHoldNextAck() (arrived, release func()) {
-	r.t.Helper()
-	r.call(methodModAckHold, struct{}{}, nil)
-	arrived = func() {
-		r.t.Helper()
-		r.call(methodModAckArrived, struct{}{}, nil)
-	}
-	release = func() {
-		r.t.Helper()
-		r.call(methodModAckRelease, struct{}{}, nil)
-	}
-	return arrived, release
 }
 
 func (r *Run) ModCompactions() int {
@@ -300,16 +259,6 @@ func (r *Run) ReleaseRejoin() {
 func (r *Run) StopReadingTerminal() {
 	r.t.Helper()
 	r.call(methodStopRead, struct{}{}, nil)
-}
-
-func (r *Run) HoldScreen() {
-	r.t.Helper()
-	r.call(methodHoldScreen, struct{}{}, nil)
-}
-
-func (r *Run) ReleaseScreen() {
-	r.t.Helper()
-	r.call(methodReleaseScreen, struct{}{}, nil)
 }
 
 func (r *Run) ProgramStatus(fields string) {

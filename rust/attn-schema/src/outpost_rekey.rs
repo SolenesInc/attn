@@ -1,5 +1,3 @@
-//! Go's internal/store/outpost_rekey.go.
-
 use std::collections::HashMap;
 
 use attn_garden::layouttree::markdown_tile_id;

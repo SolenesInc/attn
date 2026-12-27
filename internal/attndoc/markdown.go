@@ -1224,42 +1224,6 @@ func parseStyledRun(r Run) styledExportRun {
 	return sr
 }
 
-type runGroupSpan struct {
-	start    int
-	end      int
-	firstRun int
-	lastRun  int
-	md       string
-}
-
-func exportRunGroupSpans(runs []Run, lineBreak string, escapePipe bool) []runGroupSpan {
-	if len(runs) == 0 {
-		return nil
-	}
-	styled := make([]styledExportRun, len(runs))
-	for i, r := range runs {
-		styled[i] = parseStyledRun(r)
-	}
-	var spans []runGroupSpan
-	pos := 0
-	for i := 0; i < len(styled); {
-		seg, step := exportStyledRunStep(styled, i, lineBreak)
-		if escapePipe {
-			seg = strings.ReplaceAll(seg, "|", `\|`)
-		}
-		spans = append(spans, runGroupSpan{
-			start:    pos,
-			end:      pos + len(seg),
-			firstRun: i,
-			lastRun:  i + step - 1,
-			md:       seg,
-		})
-		pos += len(seg)
-		i += step
-	}
-	return spans
-}
-
 func exportRunsWithBreak(runs []Run, lineBreak string) string {
 	if len(runs) == 0 {
 		return ""

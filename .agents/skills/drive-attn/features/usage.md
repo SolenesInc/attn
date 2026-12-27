@@ -34,8 +34,8 @@ the session compacts at a token budget they choose.
 
 ### Triggers
 
-- As a harness writes its transcript, attn adds each new turn's usage to the session, native subagents included; the first change after a quiet spell reaches the badge at once and ongoing updates catch up at most every 30 s, while price changes reprice and update the badge immediately (`internal/daemon/session_cost.go`).
-- When a session's cap is set or cleared, the daemon relaunches the session's agent with the new compaction window (`internal/daemon/session_context_cap.go`).
+- As a harness writes its transcript, attn adds each new turn's usage to the session, native subagents included; the first change after a quiet spell reaches the badge at once and ongoing updates catch up at most every 30 s, while price changes reprice and update the badge immediately (`rust/attnd/src/sessions/session_cost.rs`).
+- When a session's cap is set or cleared, the daemon relaunches the session's agent with the new compaction window (`rust/attnd/src/sessions/session_context_cap.rs`).
 
 ## Driving it
 
@@ -63,7 +63,6 @@ Preconditions:
 - **Durability across restarts**: usage is kept per session and survives every restart, and an upgrade carries over what an earlier version measured. A resumed conversation counts only the usage after the resume, so nothing is counted twice.
 - **Linux**: `ui.commandPalette` is Ctrl+Alt+K, `ui.openSettings` is Ctrl+Shift+,, and opening the ledger is Ctrl+Alt+L, where macOS has ⌘⇧K, ⌘, and ⌘⇧L.
 - **Profiles**: prices are settings and apply across all profiles. Each session's usage stays with it in its profile's ledger.
-- **Performance and idle cost**: `internal/sessionmonitor/cost_bench_test.go` and `internal/transcript/parser_bench_test.go` measure reading usage from transcripts.
 - **Harnesses**: attn reads Claude Code's usage from each assistant message. It reads Codex's usage from the Codex token counts together with the tier and the context length. Only Claude Code and Codex agents take a context cap. attn refuses a cap on a shell session, and it refuses a cap value outside the allowed range.
 - **Keyboard and native input**: the palette reaches the breakdown and the cap without a pointer, and Escape closes a pinned breakdown.
 - **Compatibility across versions**: an older version's single cost cursor upgrades without losing unread usage.
@@ -71,7 +70,6 @@ Preconditions:
 ## Tests
 
 - Wire: `native/crates/attn-app/tests/wire/tile_header.rs`, `native/crates/attn-app/tests/wire/palette.rs`, `native/crates/attn-app/tests/wire/settings/background.rs`, `internal/daemon/session_cost_wire_test.go`, `internal/daemon/session_cost_forks_wire_test.go`, `internal/daemon/session_usage_wire_test.go`, `internal/daemon/codex_usage_wire_test.go`.
-- Kernel: `internal/sessioncost/*_test.go`, `internal/transcript/usage_test.go`, `internal/transcript/usage_sources_test.go`.
 
 ## Gotchas
 

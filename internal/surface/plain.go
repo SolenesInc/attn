@@ -121,30 +121,9 @@ func (s *Surface) ResolveMedia(baseDir string) {
 	}
 }
 
-// Files are the files the surface shows: each media node's src, and each file a node drags out.
-func (s *Surface) Files() []string {
-	var paths []string
-	for _, node := range s.nodes {
-		if src, _ := node.Props["src"].(string); node.Kind == "media" && src != "" {
-			paths = append(paths, src)
-		}
-		if path, _ := node.Props["file"].(string); path != "" {
-			paths = append(paths, path)
-		}
-	}
-	return paths
-}
-
 // Count returns the number of nodes in the surface.
 func (s *Surface) Count() int {
 	return len(s.nodes)
-}
-
-// Commit advances the surface's baseline to its current state so subsequent Changes calls report
-// only deltas made after Commit.
-func (s *Surface) Commit() {
-	s.before = map[string]*Node{}
-	s.order = nil
 }
 
 // Snapshot returns the stored representation of all current nodes, matching <data>/nodes.

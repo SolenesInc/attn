@@ -1,9 +1,7 @@
 package statemarker
 
 import (
-	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 
@@ -16,18 +14,6 @@ var markerRegex = sync.OnceValue(func() *regexp.Regexp {
 
 func States() []string {
 	return []string{protocol.StateWaitingInput, protocol.StateIdle}
-}
-
-func Parse(text string) (string, error) {
-	matches := markerRegex().FindAllStringSubmatch(text, -1)
-	if len(matches) == 0 {
-		return "", nil
-	}
-	state := strings.ToLower(matches[len(matches)-1][1])
-	if !slices.Contains(States(), state) {
-		return "", fmt.Errorf("state marker %q is not one of %s", state, strings.Join(States(), ", "))
-	}
-	return state, nil
 }
 
 func Strip(text string) string {

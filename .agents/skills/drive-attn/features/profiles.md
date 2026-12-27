@@ -32,7 +32,7 @@ None. An agent's attn commands act in its session's profile and cannot name anot
 
 ### Triggers
 
-- The first daemon start after an upgrade from before profiles finishes migration before any app connects (`internal/store/profile_migration.go`): each pre-profile desktop stays its own desktop (the first nine on ⌘1–⌘9 by rank, the rest unnumbered), and each crew member and automation gets its own launch desktop. A home left waiting in an earlier version's migration picker finishes the same way while keeping any arrangement already made there.
+- The first daemon start after an upgrade from before profiles finishes migration before any app connects (`rust/attn-store/src/profile_migration.rs`): each pre-profile desktop stays its own desktop (the first nine on ⌘1–⌘9 by rank, the rest unnumbered), and each crew member and automation gets its own launch desktop. A home left waiting in an earlier version's migration picker finishes the same way while keeping any arrangement already made there.
 
 ## Driving it
 
@@ -70,7 +70,6 @@ Preconditions:
 ## Tests
 
 - Wire: `native/crates/attn-app/tests/wire/profile.rs`, `internal/daemon/profile_delete_crew_wire_test.go`, `internal/daemon/garden_profile*_wire_test.go`, `internal/daemon/launch_desktop_wire_test.go`.
-- Kernel: `internal/profilemigration/*_test.go`, `internal/store/profile*_test.go`.
 
 ## Gotchas
 

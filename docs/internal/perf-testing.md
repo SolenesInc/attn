@@ -9,7 +9,6 @@ Pass `--help` to any script for flags and output fields.
 
 | Surface | Command | Notes |
 | --- | --- | --- |
-| Go microbenchmarks | `go test -run '^$' -bench . -benchmem ./internal/daemon/ ./internal/transcript/` | Compare `allocs/op`; compare `ns/op` only on the same machine. |
 | App gates (macOS) | `ATTN_HARNESS_INSTANCE=<name> node app/scripts/real-app-harness/scenario-perf-gates.mjs` | Uses `proc_pid_rusage`; compare retired instructions when CPU core placement differs. Real Mac only; from another machine, see below. |
 | Terminal streaming | `ATTN_HARNESS_INSTANCE=<name> pnpm --dir app run real-app:scenario-perf-pty-stream -- --workload drawn\|hidden\|unmounted` | Add `--profile-dir` / `--pprof-port` for profiles (not for baselines). |
 | Real-app memory | `pnpm --dir app run real-app:scenario-perf-{baseline,cold-warm,leak-soak}` | `cold-warm` and `leak-soak` wipe their instance; use `INSTANCE=perf`. Pass `--record-baseline` only for intentional footprint changes. |

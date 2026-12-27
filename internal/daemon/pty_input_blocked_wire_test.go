@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -65,7 +64,6 @@ func TestAPasteAProgramIsNotReadingLeavesOtherPanesResponsiveAndArrivesWhole(t *
 }
 
 func TestADeliveryAProgramIsNotReadingFailsAndNeverArrivesLater(t *testing.T) {
-	daemon.ShortenInputPlacementWindow(t)
 	w := newWorld(t)
 	app := w.App()
 	stuck := w.Spawn(app, shellHarness, w.Path("stuck"))
@@ -84,7 +82,6 @@ func TestADeliveryAProgramIsNotReadingFailsAndNeverArrivesLater(t *testing.T) {
 }
 
 func TestAQuickCaptureTheAgentsTerminalWillNotTakeStaysUnread(t *testing.T) {
-	daemon.ShortenInputPlacementWindow(t)
 	w := newWorld(t, fakeagent.Claude)
 	app := w.TrustedApp()
 	session, agent := mailIdleAgent(w, app, "shop")

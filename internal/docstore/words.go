@@ -1,7 +1,6 @@
 package docstore
 
 import (
-	"sort"
 	"strings"
 	"unicode"
 )
@@ -49,27 +48,6 @@ func splitIdentifier(text string, start, end int) identifier {
 	return id
 }
 
-func Words(text string) []string {
-	var out []string
-	seen := map[string]bool{}
-	add := func(word string) {
-		word = strings.ToLower(word)
-		if word != "" && !seen[word] {
-			out = append(out, word)
-			seen[word] = true
-		}
-	}
-	for _, id := range identifiers(text) {
-		for _, word := range strings.Split(text[id.start:id.end], "_") {
-			add(word)
-		}
-		for _, part := range id.parts {
-			add(part)
-		}
-	}
-	return out
-}
-
 type textAlias struct {
 	start, end int
 	original   [2]int
@@ -112,23 +90,4 @@ func indexedText(text string) (string, []textAlias) {
 func IndexText(text string) string {
 	indexed, _ := indexedText(text)
 	return indexed
-}
-
-func OriginalSpans(text string, spans [][2]int) [][2]int {
-	_, aliases := indexedText(text)
-	out := make([][2]int, 0, len(spans))
-	seen := map[[2]int]bool{}
-	for _, span := range spans {
-		if span[0] >= len(text) {
-			i := sort.Search(len(aliases), func(i int) bool { return aliases[i].end >= span[1] })
-			if i < len(aliases) && span[0] >= aliases[i].start {
-				span = aliases[i].original
-			}
-		}
-		if span[0] < len(text) && !seen[span] {
-			out = append(out, span)
-			seen[span] = true
-		}
-	}
-	return out
 }

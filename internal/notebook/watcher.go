@@ -17,8 +17,6 @@ const WatchDebounce = 400 * time.Millisecond
 
 const WatchDebounceTimer stepclock.Name = "notebook-watch-debounce"
 
-const selfWriteTTL = 3 * time.Second
-
 type treeEvent struct {
 	Path   string
 	IsDir  bool
@@ -52,28 +50,8 @@ type selfWriteRecord struct {
 	hash   string
 }
 
-type SelfWrite struct {
-	Rel  string
-	Hash string
-}
-
 func NewWatcher(clock *stepclock.Clock, root string, cleanPath func(string) (string, error), onChange func(paths []string)) (*Watcher, error) {
 	return newWatcher(clock, root, "", cleanPath, onChange)
-}
-
-func NewFileWatcher(clock *stepclock.Clock, filePath string, onChange func(paths []string)) (*Watcher, error) {
-	clean := filepath.Clean(filePath)
-	base := filepath.Base(clean)
-	if base == "." || base == string(filepath.Separator) {
-		return nil, fmt.Errorf("notebook watcher: invalid file path %q", filePath)
-	}
-	matchOnly := func(rel string) (string, error) {
-		if rel == base {
-			return base, nil
-		}
-		return "", fs.ErrInvalid
-	}
-	return newWatcher(clock, filepath.Dir(clean), base, matchOnly, onChange)
 }
 
 func newWatcher(clock *stepclock.Clock, root, onlyFile string, cleanPath func(string) (string, error), onChange func(paths []string)) (*Watcher, error) {
@@ -111,20 +89,6 @@ func newWatcher(clock *stepclock.Clock, root, onlyFile string, cleanPath func(st
 	return w, nil
 }
 
-func (w *Watcher) Mutate(mutate func() []SelfWrite) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	writes := mutate()
-	exp := w.clock.Now().Add(selfWriteTTL)
-	for _, sw := range writes {
-		clean, err := w.cleanPath(sw.Rel)
-		if err != nil {
-			continue
-		}
-		w.selfWrites[clean] = selfWriteRecord{expiry: exp, hash: sw.Hash}
-	}
-}
-
 func (w *Watcher) Close() error {
 	if w == nil {
 		return nil
@@ -136,17 +100,6 @@ func (w *Watcher) Close() error {
 	})
 	<-w.loopDone
 	return err
-}
-
-// Ended says whether the watch ended by itself, as it does when its folder is moved or deleted. It
-// reports "." once then, and nothing after.
-func (w *Watcher) Ended() bool {
-	select {
-	case <-w.ended:
-		return true
-	default:
-		return false
-	}
 }
 
 func (w *Watcher) endedByItself() {

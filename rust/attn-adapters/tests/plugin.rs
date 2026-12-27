@@ -1,5 +1,4 @@
-//! What attn asks of an agent that a plugin registered and makes of its answers, against what Go did
-//! (internal/harness/internal/plugin/rustvalues_test.go).
+//! What attn asks of an agent that a plugin registered and makes of its answers, against testdata/plugin.json.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 mod world;

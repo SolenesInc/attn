@@ -50,17 +50,9 @@ func (r Report) String() string {
 	}
 }
 
-func (w Window) Empty() bool { return len(w.Events) == 0 }
-
 const MaxPages = 50
 
 var ErrDeltaTooLarge = fmt.Errorf("activity: delta exceeds %d pages of %d events", MaxPages, MaxEvents)
-
-func Read(path string, format transcript.Format, cursor string) (Window, error) {
-	return ReadPages(cursor, func(at string, limit int) (transcript.EventPage, error) {
-		return transcript.ReadEventPage(path, format, at, limit)
-	})
-}
 
 func ReadPages(cursor string, readPage func(cursor string, limit int) (transcript.EventPage, error)) (Window, error) {
 	window := Window{}
@@ -90,10 +82,6 @@ func tail(events []transcript.Event, n int) []transcript.Event {
 		return events
 	}
 	return append(events[:0], events[len(events)-n:]...)
-}
-
-func SeedCursor(path string) (string, error) {
-	return transcript.HeadCursor(path)
 }
 
 func (w *Window) cap() {
@@ -143,30 +131,4 @@ func clip(event transcript.Event) string {
 		return text
 	}
 	return prompts.CutAtRune(text, budget) + "…"
-}
-
-func (w Window) Render() string {
-	var b strings.Builder
-	for _, event := range w.Events {
-		text := clip(event)
-		if text == "" {
-			continue
-		}
-		switch event.Kind {
-		case transcript.EventKindToolCall:
-			fmt.Fprintf(&b, "tool_call %s: %s\n", event.ToolName, text)
-		case transcript.EventKindToolResult:
-			if event.IsError {
-				fmt.Fprintf(&b, "tool_result ERROR: %s\n", text)
-				continue
-			}
-			fmt.Fprintf(&b, "tool_result: %s\n", text)
-		default:
-			fmt.Fprintf(&b, "%s: %s\n", event.Kind, text)
-		}
-	}
-	if note := w.Report.String(); note != "" {
-		fmt.Fprintf(&b, "\n[window truncated: %s]\n", note)
-	}
-	return strings.TrimRight(b.String(), "\n")
 }

@@ -17,16 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/launchenv"
 )
 
-const DefaultContextWindowCap = 128000
-
 var contextWindowCap atomic.Int64
-
-func SetContextWindowCap(tokens int) {
-	if tokens < 0 {
-		tokens = 0
-	}
-	contextWindowCap.Store(int64(tokens))
-}
 
 func ContextWindowCap() int {
 	return int(contextWindowCap.Load())

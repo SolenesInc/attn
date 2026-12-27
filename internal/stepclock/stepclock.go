@@ -80,27 +80,11 @@ func (c *Clock) NewTimer(name Name, d time.Duration) Timer {
 	return c.newTimer(name, nil, after(d))
 }
 
-// NewTimerAt ends at an instant of Wall.
-func (c *Clock) NewTimerAt(name Name, at time.Time) Timer {
-	if c == nil {
-		return realTimer{time.NewTimer(time.Until(at))}
-	}
-	return c.newTimer(name, nil, c.instant(at))
-}
-
 func (c *Clock) AfterFunc(name Name, d time.Duration, f func()) Timer {
 	if c == nil {
 		return realTimer{time.AfterFunc(d, f)}
 	}
 	return c.newTimer(name, f, after(d))
-}
-
-// AfterFuncAt calls f at an instant of Wall.
-func (c *Clock) AfterFuncAt(name Name, at time.Time, f func()) Timer {
-	if c == nil {
-		return realTimer{time.AfterFunc(time.Until(at), f)}
-	}
-	return c.newTimer(name, f, c.instant(at))
 }
 
 // WithTimeout is context.WithTimeout with its limit on the clock. Without a step clock it is context.WithTimeout.
@@ -230,16 +214,6 @@ type contextHold struct {
 
 type contextHoldKey struct{}
 
-// HoldUnder holds the clock as Hold does, for work that runs under the context it returns. LetGo gives up that hold
-// while the work waits for something outside the process.
-func (c *Clock) HoldUnder(ctx context.Context) (held context.Context, release func()) {
-	if c == nil {
-		return ctx, func() {}
-	}
-	hold := &contextHold{clock: c, release: c.Hold()}
-	return context.WithValue(ctx, contextHoldKey{}, hold), func() { hold.release() }
-}
-
 // LetGo releases the hold that ctx carries until resume is called. Without one it does nothing.
 func LetGo(ctx context.Context) (resume func()) {
 	hold, held := ctx.Value(contextHoldKey{}).(*contextHold)
@@ -248,22 +222,6 @@ func LetGo(ctx context.Context) (resume func()) {
 	}
 	hold.release()
 	return func() { hold.release = hold.clock.Hold() }
-}
-
-func (c *Clock) AwaitIdle(ctx context.Context) bool {
-	for {
-		c.mu.Lock()
-		holds, idled := c.holds, c.idled
-		c.mu.Unlock()
-		if holds == 0 {
-			return true
-		}
-		select {
-		case <-idled:
-		case <-ctx.Done():
-			return false
-		}
-	}
 }
 
 type timer struct {
@@ -277,15 +235,6 @@ type timer struct {
 type deadline func(now time.Time) time.Time
 
 func after(d time.Duration) deadline { return func(now time.Time) time.Time { return now.Add(d) } }
-
-func (c *Clock) instant(at time.Time) deadline {
-	return func(time.Time) time.Time {
-		if c.stands {
-			return at
-		}
-		return at.Add(-time.Since(c.started))
-	}
-}
 
 func (c *Clock) newTimer(name Name, f func(), due deadline) *timer {
 	if name == "" || strings.ContainsAny(string(name), " \t\r\n") {
@@ -390,16 +339,8 @@ func (c *Clock) FireEach(ctx context.Context, name Name) {
 	}
 }
 
-func (c *Clock) AwaitTimer(ctx context.Context, name Name) ([]string, bool) {
-	return c.pending.await(ctx, &c.mu, name)
-}
-
 func (c *Clock) AwaitArmed(ctx context.Context, name Name) bool {
 	return c.pending.awaitArmed(ctx, &c.mu, name, 0)
-}
-
-func (c *Clock) AwaitDisarmed(ctx context.Context, name Name) bool {
-	return c.pending.awaitDisarmed(ctx, &c.mu, name)
 }
 
 func (c *Clock) Armings() uint64 {

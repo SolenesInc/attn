@@ -139,52 +139,6 @@ func ImagePaths(parts []protocol.AskPart, baseDir string) []string {
 	return paths
 }
 
-func ShownImages(subject string, parts []protocol.AskPart, baseDir string) ([]string, error) {
-	for _, field := range inlineFields(subject, parts) {
-		if targets := imageTargets(field.text); len(targets) > 0 {
-			return nil, protocol.Refuse(protocol.RefusalInvalidInput, "the ask shows the image %q in %s, which shows only its alt text there; put the image in the ask's markdown or in the question's context lines below its first line", targets[0].src, field.where)
-		}
-	}
-	for _, markdown := range renderedMarkdown(parts) {
-		for _, target := range imageTargets(markdown) {
-			if target.html {
-				return nil, protocol.Refuse(protocol.RefusalInvalidInput, "the ask shows %s in an HTML <img> tag, which the app leaves out; %s", target.src, whatAsksShow)
-			}
-			if _, err := resolveImage(baseDir, target.src); err != nil {
-				return nil, protocol.Refuse(protocol.RefusalInvalidInput, "%w; %s", err, whatAsksShow)
-			}
-		}
-	}
-	return ImagePaths(parts, baseDir), nil
-}
-
-type inlineField struct {
-	where string
-	text  string
-}
-
-func inlineFields(subject string, parts []protocol.AskPart) []inlineField {
-	fields := []inlineField{{where: "the subject", text: subject}}
-	number := 0
-	for _, part := range parts {
-		question := part.Question
-		if question == nil {
-			continue
-		}
-		number++
-		fields = append(fields, inlineField{where: fmt.Sprintf("the first line of question %d", number), text: question.Prompt})
-		for _, choice := range question.Choices {
-			fields = append(fields, inlineField{where: fmt.Sprintf("the choice %q of question %d", Plain(choice.Label), number), text: choice.Label})
-			if choice.Description != nil {
-				fields = append(fields, inlineField{where: fmt.Sprintf("the note of choice %q in question %d", Plain(choice.Label), number), text: *choice.Description})
-			}
-		}
-	}
-	return fields
-}
-
-const whatAsksShow = "an ask shows a diagram drawn in a ```mermaid code block, and a local PNG, JPEG, GIF, WebP, BMP or TIFF file written ![alt](path)"
-
 func renderedMarkdown(parts []protocol.AskPart) []string {
 	var out []string
 	for _, part := range parts {
@@ -255,11 +209,6 @@ func htmlImageSources(raw []byte) []imageTarget {
 			}
 		}
 	}
-}
-
-func ResolveImage(baseDir, target string) (string, bool) {
-	resolved, err := resolveImage(baseDir, target)
-	return resolved, err == nil
 }
 
 func resolveImage(baseDir, target string) (string, error) {

@@ -21,16 +21,6 @@ func AttnSourceBinaryFrom(t testing.TB, version, repository string) string {
 	return binary
 }
 
-// AttnSourceBuildOf is the attn at attn, with the attnd beside it, as a source-channel build of version.
-func AttnSourceBuildOf(t testing.TB, attn, version, repository string) string {
-	t.Helper()
-	binary, err := writePatchedPair(t.TempDir(), attn, sourceBuild(version, repository))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return binary
-}
-
 func sourceBuild(version, repository string) buildinfo.Override {
 	o := buildinfo.DefaultOverride()
 	o.Version = version

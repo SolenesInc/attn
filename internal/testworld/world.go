@@ -51,12 +51,6 @@ func Prepare(t testing.TB, wrapper string, harnesses ...fakeagent.Harness) *Worl
 	return PrepareInDataDirNamed(t, "data", wrapper, harnesses...)
 }
 
-// PrepareAt prepares a world without agents in a folder of the caller's own.
-func PrepareAt(t testing.TB, dir, wrapper string) *World {
-	t.Helper()
-	return prepareIn(t, dir, wrapper, stackSetup{withoutAgentKit: true})
-}
-
 func PrepareInDataDirNamed(t testing.TB, name, wrapper string, harnesses ...fakeagent.Harness) *World {
 	t.Helper()
 	return prepareIn(t, filepath.Join(worldDir(t), name), wrapper, stackSetup{harnesses: harnesses})
@@ -386,13 +380,6 @@ func (w *World) Launched(sessionID string) *fakeagent.Run {
 	return run
 }
 
-func (w *World) LaunchFailed(sessionID string) (*fakeagent.Run, string) {
-	w.T.Helper()
-	run, failure := w.kit.LaunchFailed(w.Terminal(sessionID))
-	run.SessionID = sessionID
-	return run, failure
-}
-
 // LaunchedCarrying needs no daemon: id is the ATTN_SESSION_ID the process carries.
 func (w *World) LaunchedCarrying(id string) *fakeagent.Run {
 	w.T.Helper()
@@ -461,19 +448,9 @@ func (w *World) FailCodexUpdate(line string) {
 	w.kit.FailCodexUpdate(line)
 }
 
-func (w *World) InstallCodexAt(name, version string) string {
-	w.T.Helper()
-	return w.kit.InstallCodexAt(w.Path(name), version)
-}
-
 func (w *World) InstallStandaloneCodex(name, version string) string {
 	w.T.Helper()
 	return w.kit.InstallStandaloneCodex(w.Path(name), version)
-}
-
-func (w *World) InstallMiseCodex(name, version string) string {
-	w.T.Helper()
-	return w.kit.InstallMiseCodex(w.Path(name), version)
 }
 
 func (w *World) CodexServers() []int {

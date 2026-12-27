@@ -10,16 +10,10 @@ type SuggestionState string
 const (
 	SuggestionPending SuggestionState = "pending"
 	SuggestionReady   SuggestionState = "ready"
-	SuggestionFailed  SuggestionState = "failed"
 	SuggestionStale   SuggestionState = "stale"
 )
 
 type SuggestionMode string
-
-const (
-	SuggestionReplace     SuggestionMode = "replace"
-	SuggestionInsertAfter SuggestionMode = "insert-after"
-)
 
 type Suggestion struct {
 	ID           string          `json:"id"`
@@ -58,14 +52,6 @@ func (d *Document) Dismiss(id string) {
 	if len(d.Suggestions) == 0 {
 		d.Suggestions = nil
 	}
-}
-
-func (d *Document) Suggestion(id string) (Suggestion, bool) {
-	i := slices.IndexFunc(d.Suggestions, func(s Suggestion) bool { return s.ID == id })
-	if i < 0 {
-		return Suggestion{}, false
-	}
-	return d.Suggestions[i], true
 }
 
 func (s Suggestion) Through(splices []Splice) Suggestion {

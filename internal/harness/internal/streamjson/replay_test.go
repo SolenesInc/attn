@@ -20,7 +20,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sdkparity"
 	"github.com/victorarias/attn/internal/sdkparity/corpus"
-	"github.com/victorarias/attn/internal/stepclock"
 )
 
 const otherHarness = harness.ID("codex")
@@ -227,8 +226,6 @@ func (w *world) fireIdle() {
 	}
 	w.clock.Fire(harness.ChatIdleTimer)
 }
-
-var _ stepclock.Name = harness.ChatIdleTimer
 
 func (r *replay) send(u userLine) {
 	w := r.w

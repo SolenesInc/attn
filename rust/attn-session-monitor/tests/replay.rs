@@ -1,5 +1,5 @@
-//! Replays in Rust what the monitors of the Go daemon were told in its wire tests. Go replays the same evidence in
-//! internal/sessionmonitor/replay_test.go, and prints its answers to testdata/replayed.json.
+//! Replays what the monitors of the Go daemon were told in its wire tests (testdata/recorded.json), against the answers
+//! that daemon gave (testdata/replayed.json).
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};

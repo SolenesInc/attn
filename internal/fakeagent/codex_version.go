@@ -186,17 +186,6 @@ func (k *Kit) InstallStandaloneCodex(root, version string) string {
 	return filepath.Join(current, "bin", string(Codex))
 }
 
-func (k *Kit) InstallMiseCodex(root, version string) string {
-	k.t.Helper()
-	encoded := k.encodedConfig()
-	mustInstall(k.t, root, nil, map[string]string{configName: encoded})
-	mise := filepath.Join(root, miseName)
-	k.copyBinary(mise)
-	shims := filepath.Join(root, "shims")
-	mustInstall(k.t, shims, map[string]string{string(Codex): mise}, map[string]string{configName: encoded, codexVersionFile: version + "\n"})
-	return filepath.Join(shims, string(Codex))
-}
-
 func runMise(cfg config) int {
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
 		fmt.Println(miseVersion)

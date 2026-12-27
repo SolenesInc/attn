@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-	"unicode"
 )
 
 const (
@@ -40,19 +39,13 @@ const (
 )
 
 const (
-	MarkBold      = "b"
-	MarkItalic    = "i"
-	MarkStrike    = "s"
-	MarkUnderline = "u"
-	MarkCode      = "code"
-	MarkLink      = "link"
-	MarkColor     = "color"
-	MarkBg        = "bg"
-	MarkSeed      = "seed"
-	MarkSession   = "session"
-	MarkPR        = "pr"
-	MarkCrew      = "crew"
-	MarkDoc       = "doc"
+	MarkBold   = "b"
+	MarkItalic = "i"
+	MarkStrike = "s"
+	MarkCode   = "code"
+	MarkLink   = "link"
+	MarkSeed   = "seed"
+	MarkDoc    = "doc"
 )
 
 type Doc struct {
@@ -94,55 +87,9 @@ func IsAttnDocPath(p string) bool {
 	return strings.EqualFold(filepath.Ext(strings.TrimSpace(p)), FileExt)
 }
 
-func IsRichBlock(blockType string) bool {
-	switch blockType {
-	case BlockParagraph, BlockHeading1, BlockHeading2, BlockHeading3,
-		BlockBullet, BlockOrdered, BlockListItem, BlockTodo,
-		BlockQuote, BlockCode, BlockDivider:
-		return false
-	default:
-		return true
-	}
-}
-
 func StampBytes(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
-}
-
-func Stamp(doc Doc) (string, error) {
-	raw, err := MarshalCanonical(doc)
-	if err != nil {
-		return "", err
-	}
-	return StampBytes(raw), nil
-}
-
-func CloneDoc(doc Doc) Doc {
-	cp := Doc{
-		V:      doc.V,
-		Blocks: make([]Block, len(doc.Blocks)),
-	}
-	if doc.Page != nil {
-		p := &Page{Width: doc.Page.Width}
-		if len(doc.Page.Extra) > 0 {
-			p.Extra = make(map[string]json.RawMessage, len(doc.Page.Extra))
-			for k, v := range doc.Page.Extra {
-				p.Extra[k] = cloneRaw(v)
-			}
-		}
-		cp.Page = p
-	}
-	if len(doc.Extra) > 0 {
-		cp.Extra = make(map[string]json.RawMessage, len(doc.Extra))
-		for k, v := range doc.Extra {
-			cp.Extra[k] = cloneRaw(v)
-		}
-	}
-	for i := range doc.Blocks {
-		cp.Blocks[i] = CloneBlock(doc.Blocks[i])
-	}
-	return cp
 }
 
 func CloneBlock(b Block) Block {
@@ -211,24 +158,6 @@ func RunsPlainText(runs []Run) string {
 	return b.String()
 }
 
-func Title(doc Doc) string {
-	return firstHeadingText(doc.Blocks)
-}
-
-func firstHeadingText(blocks []Block) string {
-	for _, blk := range blocks {
-		if blk.T == BlockHeading1 {
-			if text := strings.TrimSpace(RunsPlainText(blk.C)); text != "" {
-				return text
-			}
-		}
-		if text := firstHeadingText(blk.Kids); text != "" {
-			return text
-		}
-	}
-	return ""
-}
-
 func PlainText(doc Doc) string {
 	var parts []string
 	visitPlainParts(doc.Blocks, func(_ []Run, part string) { parts = append(parts, part) })
@@ -241,75 +170,6 @@ func visitPlainParts(blocks []Block, visit func(runs []Run, part string)) {
 			visit(blk.C, part)
 		}
 		visitPlainParts(blk.Kids, visit)
-	}
-}
-
-// PlainLink is a link of a doc whose words start at byte At of the doc's plain text.
-type PlainLink struct {
-	At   int
-	Href string
-}
-
-func PlainTextLinks(doc Doc) (string, []PlainLink) {
-	var text strings.Builder
-	var links []PlainLink
-	visitPlainParts(doc.Blocks, func(runs []Run, part string) {
-		if text.Len() > 0 {
-			text.WriteByte('\n')
-		}
-		at := text.Len() - leadingSpace(RunsPlainText(runs))
-		text.WriteString(part)
-		within := ""
-		for _, r := range runs {
-			href, words := linkOf(r), leadingSpace(r.Text)
-			if href != within {
-				within = ""
-			}
-			if words < len(r.Text) && href != within {
-				links = append(links, PlainLink{At: at + words, Href: href})
-				within = href
-			}
-			at += len(r.Text)
-		}
-	})
-	return text.String(), links
-}
-
-func leadingSpace(s string) int {
-	return len(s) - len(strings.TrimLeftFunc(s, unicode.IsSpace))
-}
-
-func linkOf(r Run) string {
-	href := ""
-	for _, m := range r.Marks {
-		if m.Tag == MarkLink && len(m.Args) > 0 {
-			_ = json.Unmarshal(m.Args[0], &href)
-		}
-	}
-	return href
-}
-
-func DocLinks(doc Doc) []string {
-	var out []string
-	collectDocLinks(doc.Blocks, &out)
-	return out
-}
-
-func collectDocLinks(blocks []Block, out *[]string) {
-	for _, blk := range blocks {
-		for _, r := range blk.C {
-			for _, m := range r.Marks {
-				if (m.Tag == MarkLink || m.Tag == MarkDoc) && len(m.Args) > 0 {
-					var target string
-					if err := json.Unmarshal(m.Args[0], &target); err == nil && target != "" {
-						*out = append(*out, target)
-					}
-				}
-			}
-		}
-		if len(blk.Kids) > 0 {
-			collectDocLinks(blk.Kids, out)
-		}
 	}
 }
 

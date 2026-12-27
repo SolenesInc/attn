@@ -2,7 +2,6 @@ package harness
 
 import (
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/victorarias/attn/internal/launchenv"
@@ -28,38 +27,6 @@ func (c ServerCaller) Terminal() TerminalID {
 const chatAnchorPrefix = "chat/"
 
 func ChatAnchor(s SessionID) TerminalID { return TerminalID(chatAnchorPrefix + string(s)) }
-
-func ChatOfAnchor(t TerminalID) (SessionID, bool) {
-	s, ok := strings.CutPrefix(string(t), chatAnchorPrefix)
-	return SessionID(s), ok && s != ""
-}
-
-func ParseServerCaller(t TerminalID) (ServerCaller, bool) {
-	rest, ok := strings.CutPrefix(strings.TrimSpace(string(t)), ServerCallerPrefix)
-	if !ok {
-		return ServerCaller{}, false
-	}
-	named, conversation, ok := strings.Cut(rest, ":")
-	if !ok {
-		return ServerCaller{}, false
-	}
-	variable, scope, _ := strings.Cut(named, "@")
-	return ServerCaller{Variable: variable, Scope: scope, Conversation: conversation}, true
-}
-
-func CallerEnvKeys(callers ...CallerEnv) []string {
-	var keys []string
-	add := func(k string) {
-		if k != "" && !slices.Contains(keys, k) {
-			keys = append(keys, k)
-		}
-	}
-	for _, c := range callers {
-		add(c.Scope)
-		add(c.Conversation)
-	}
-	return keys
-}
 
 func TerminalFromEnv(callers ...CallerEnv) TerminalID {
 	id, _ := ResolveTerminalFromEnv(callers...)

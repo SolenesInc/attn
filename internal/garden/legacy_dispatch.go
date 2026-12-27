@@ -23,8 +23,6 @@ type Dispatch struct {
 	FromChief         bool               `json:"from_chief,omitempty"`
 }
 
-func (d Dispatch) Encode() ([]byte, error) { return json.Marshal(d) }
-
 func DecodeDispatch(body []byte) (Dispatch, error) {
 	var dispatch Dispatch
 	if err := json.Unmarshal(body, &dispatch); err != nil {

@@ -35,7 +35,7 @@ without the panel.
 
 ### Programs
 
-- `attn send` (`cli/attn/src/commands/send.rs`, `internal/daemon/senders.go`):
+- `attn send` (`cli/attn/src/commands/send.rs`, `rust/attnd/src/phones/senders.rs`):
   - `pair --name <name> [--json]`: requests approval in the app, printing the 4-digit code then the token once.
   - `<session> --token-stdin [--file <path>]... [-m <text>] [--json]`: uploads attachments and sends a capture to that session.
   - `sessions --token-stdin [--json]`: lists live agent sessions of the paired sender's profile (excluding shells) with `last_focused_at`.
@@ -43,12 +43,12 @@ without the panel.
 
 ### Agents
 
-- `attn agent attachment <attachment-id> --out <path>` (`internal/daemon/commands_agent.go`, MCP tool `agent_attachment`; legacy `<capture-id> <attachment-id>` form also works): saves an attached file to disk. Agents receive quick captures rather than sending them.
+- `attn agent attachment <attachment-id> --out <path>` (`rust/attnd/src/agents/commands_agent.rs`, MCP tool `agent_attachment`; legacy `<capture-id> <attachment-id>` form also works): saves an attached file to disk. Agents receive quick captures rather than sending them.
 - Prompts: quick capture instructions for the chief and crew members (`internal/prompts/content/session/quick-capture.md`), plus message formatting templates (`session/quick-capture-item.md`, `quick-capture-file.md`, `quick-capture-file-saved.md`).
 
 ### Triggers
 
-- Sending a capture delivers it immediately as user input without the 📬 line, starting a session first if the chosen crew member is between sessions (`internal/daemon/quick_captures.go`, `internal/daemon/inbox_delivery.go`).
+- Sending a capture delivers it immediately as user input without the 📬 line, starting a session first if the chosen crew member is between sessions (`rust/attnd/src/asks/quick_captures.rs`, `rust/attnd/src/agents/inbox_delivery.rs`).
 
 ## Driving it
 

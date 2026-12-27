@@ -1,7 +1,6 @@
 package rankkey
 
 import (
-	"strconv"
 	"testing"
 )
 
@@ -14,43 +13,6 @@ func noTrailingMinDigit(t *testing.T, k string) {
 	}
 	if k[len(k)-1] == digits[0] {
 		t.Fatalf("key %q ends in the minimum digit %q (loses subdivision room)", k, string(digits[0]))
-	}
-}
-
-func assertStrictlySorted(t *testing.T, keys []string) {
-	t.Helper()
-	for i := 1; i < len(keys); i++ {
-		if !less(keys[i-1], keys[i]) {
-			t.Fatalf("not strictly sorted at %d: %q >= %q (full=%v)", i, keys[i-1], keys[i], keys)
-		}
-	}
-}
-
-func TestSeedLeavesRoomAroundEveryKey(t *testing.T) {
-	for _, n := range []int{0, 1, 2, 3, 5, 10, 35, 36, 37, 64, 100, 500} {
-		t.Run("n="+strconv.Itoa(n), func(t *testing.T) {
-			keys := Seed(n)
-			if len(keys) != n {
-				t.Fatalf("Seed(%d) returned %d keys", n, len(keys))
-			}
-			assertStrictlySorted(t, keys)
-			for i, k := range keys {
-				noTrailingMinDigit(t, k)
-				lo := ""
-				if i > 0 {
-					lo = keys[i-1]
-				}
-				between, err := Between(lo, k)
-				if err != nil || (lo != "" && !less(lo, between)) || !less(between, k) {
-					t.Fatalf("no room below %q: Between(%q, %q) = %q, %v", k, lo, k, between, err)
-				}
-			}
-			if n > 0 {
-				if last := After(keys[n-1]); !less(keys[n-1], last) {
-					t.Fatalf("After(%q) = %q is not above it", keys[n-1], last)
-				}
-			}
-		})
 	}
 }
 

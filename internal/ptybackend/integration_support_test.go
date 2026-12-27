@@ -4,20 +4,12 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/procwait"
 )
-
-func pidExists(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	return syscall.Kill(pid, 0) == nil
-}
 
 func waitForPIDsGone(timeout time.Duration, pids ...int) bool {
 	for _, pid := range pids {

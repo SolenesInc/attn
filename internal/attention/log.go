@@ -10,15 +10,8 @@ import (
 const DecisionLogFile = "attention-decisions.jsonl"
 
 const (
-	LogVerdict        = "verdict"
-	LogSurfaced       = "surfaced"
-	LogFollowUp       = "follow_up"
-	LogNotice         = "notice"
-	LogWaitEnded      = "wait_ended"
-	LogNoticeDeadline = "notice_deadline"
-	LogMarked         = "marked"
-	LogUnmarked       = "unmarked"
-	LogFinishedEnded  = "finished_ended"
+	LogVerdict  = "verdict"
+	LogSurfaced = "surfaced"
 )
 
 type LogEntry struct {

@@ -12,7 +12,6 @@ type AuthorKind string
 
 const (
 	AuthorUser    AuthorKind = "user"
-	AuthorRefine  AuthorKind = "refine"
 	AuthorAgent   AuthorKind = "agent"
 	AuthorUnknown AuthorKind = "unknown"
 )
@@ -35,20 +34,6 @@ type Edit struct {
 
 func ByUser() Edit {
 	return Edit{Author: Author{Kind: AuthorUser}}
-}
-
-func (f Fragment) HoldsUserText(start, end int) bool {
-	covered := start
-	for _, s := range f.Spans {
-		if s.End <= covered {
-			continue
-		}
-		if s.Start > covered || covered >= end {
-			break
-		}
-		covered = s.End
-	}
-	return covered < end
 }
 
 func (e Edit) byUser() bool {
@@ -87,10 +72,6 @@ type Document struct {
 	Suggestions []Suggestion    `json:"suggestions,omitempty"`
 	Threads     []Thread        `json:"threads,omitempty"`
 	Collab      *Collab         `json:"collab,omitempty"`
-}
-
-func NewDocument(text string) *Document {
-	return &Document{Fragment: Fragment{Text: text}}
 }
 
 func (d *Document) Apply(op Op, by Edit) error {

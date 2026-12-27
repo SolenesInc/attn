@@ -276,8 +276,6 @@ type Host struct {
 
 func (h *Host) Incarnation() string { return h.incarnation }
 
-func (h *Host) PID() int { return h.entry.HostPID }
-
 func (h *Host) AgentDir(agent string) string {
 	return AgentDir(h.cfg.DataRoot, h.cfg.DaemonInstanceID, agent)
 }
@@ -482,18 +480,6 @@ type rpcConn struct {
 type rpcError struct{ ptyworker.RPCError }
 
 func (e *rpcError) Error() string { return "harness host: " + e.Code + ": " + e.Message }
-
-func (e *rpcError) Unwrap() error {
-	switch e.Code {
-	case "agent_not_found":
-		return ErrAgentNotFound
-	case "agent_stopping":
-		return ErrAgentStopping
-	case "shutting_down":
-		return errShuttingDown
-	}
-	return nil
-}
 
 func (c *rpcConn) call(ctx context.Context, method string, params, result any) error {
 	deadline, ok := ctx.Deadline()

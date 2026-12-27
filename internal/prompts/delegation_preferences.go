@@ -90,11 +90,6 @@ func ExpandDelegationRoles(roles []protocol.DelegationRole) []protocol.Delegatio
 	return expanded
 }
 
-func ExpandDelegationPreferences(cfg protocol.DelegationPreferences) protocol.DelegationPreferences {
-	cfg.Roles = ExpandDelegationRoles(cfg.Roles)
-	return cfg
-}
-
 func DelegationRoutingGuidance() string {
 	return preferenceText("guidance", nil)
 }

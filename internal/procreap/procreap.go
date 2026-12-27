@@ -25,40 +25,6 @@ type Entry struct {
 
 const entryVersion = 1
 
-func NewEntry(id string, pid, pgid int, command []string) Entry {
-	startTime, err := processStartTime(pid)
-	if err != nil {
-		startTime = ""
-	}
-	return Entry{
-		Version:          entryVersion,
-		ID:               id,
-		PID:              pid,
-		PGID:             pgid,
-		Command:          append([]string(nil), command...),
-		ProcessStartTime: startTime,
-		StartedAt:        time.Now().UTC().Format(time.RFC3339),
-	}
-}
-
-func WriteEntry(path string, entry Entry) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("create process registry dir: %w", err)
-	}
-	encoded, err := json.Marshal(entry)
-	if err != nil {
-		return fmt.Errorf("encode process registry entry: %w", err)
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, encoded, 0o600); err != nil {
-		return fmt.Errorf("write process registry entry: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		return fmt.Errorf("commit process registry entry: %w", err)
-	}
-	return nil
-}
-
 func ReadEntry(path string) (Entry, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {

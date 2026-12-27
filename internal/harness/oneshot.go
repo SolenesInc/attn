@@ -3,7 +3,6 @@ package harness
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"time"
 )
 
@@ -43,14 +42,3 @@ type OneShotUsage struct {
 	ModelTime             time.Duration
 	Turns                 int
 }
-
-type SpareStarter interface {
-	StartSpare(ctx context.Context) (Spare, error)
-}
-
-type Spare interface {
-	Answer(ctx context.Context, req OneShotRequest) (OneShotResult, error)
-	Close()
-}
-
-var ErrSpareUnusable = errors.New("spare unusable")

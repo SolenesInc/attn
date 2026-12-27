@@ -78,13 +78,6 @@ func (s *Store) keepFound(profile, name string, found *foundFolder) (problemsCha
 	return !slices.Equal(before, found.problems)
 }
 
-// Problems is what the last take of the module's folder found wrong with it.
-func (s *Store) Problems(profile, name string) []Problem {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.found[moduleKey{profile, name}].problems
-}
-
 func (s *Store) run(profile, name string, folder contents, version Version, check Check) (ran bool, err error) {
 	manifest, err := parseRunnable(name, folder.Files)
 	if err != nil {

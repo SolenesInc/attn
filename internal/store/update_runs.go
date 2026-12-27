@@ -8,12 +8,6 @@ import (
 	"time"
 )
 
-const (
-	UpdateRequestPending  = "pending"
-	UpdateRequestStarted  = "started"
-	UpdateRequestDeclined = "declined"
-)
-
 type UpdateRun struct {
 	ID          string
 	TargetBuild string
@@ -28,18 +22,11 @@ type UpdateRun struct {
 }
 
 const (
-	UpdateOutpostStaging   = "staging"
-	UpdateOutpostStaged    = "staged"
-	UpdateOutpostSkipped   = "skipped"
-	UpdateOutpostFailed    = "failed"
-	UpdateOutpostSwitching = "switching"
-	UpdateOutpostDone      = "done"
+	UpdateOutpostStaging = "staging"
 )
 
 const (
-	UpdateRoleHome       = "home"
-	UpdateRoleAppMachine = "app_machine"
-	UpdateRoleOutpost    = "outpost"
+	UpdateRoleOutpost = "outpost"
 )
 
 type UpdateRunOutpost struct {
@@ -55,14 +42,6 @@ type UpdateRunOutpost struct {
 
 func (r UpdateRun) Open() bool { return r.FinishedAt.IsZero() }
 
-type UpdateRequest struct {
-	ID             string
-	ProfileID      string
-	Requester      string
-	Reason         string
-	NotificationID string
-}
-
 func (s *Store) CreateUpdateRun(id, installKind, phase, logPath string, now time.Time) (UpdateRun, error) {
 	run := UpdateRun{ID: id, InstallKind: installKind, Phase: phase, LogPath: logPath, CreatedAt: now.UTC()}
 	if _, err := s.home.db.Exec(
@@ -74,19 +53,8 @@ func (s *Store) CreateUpdateRun(id, installKind, phase, logPath string, now time
 	return run, nil
 }
 
-func (s *Store) SetUpdateRunPhase(id, phase string) error {
-	_, err := s.home.db.Exec(`UPDATE update_runs SET phase = ? WHERE id = ?`, phase, id)
-	return err
-}
-
 func (s *Store) SetUpdateRunTarget(id, target string) error {
 	_, err := s.home.db.Exec(`UPDATE update_runs SET target_build = ? WHERE id = ?`, target, id)
-	return err
-}
-
-func (s *Store) FinishUpdateRun(id, phase, outcome string, now time.Time) error {
-	_, err := s.home.db.Exec(`UPDATE update_runs SET phase = ?, outcome = ?, finished_at = ? WHERE id = ?`,
-		phase, outcome, now.UTC().Format(sortableTimeFormat), id)
 	return err
 }
 
@@ -168,43 +136,4 @@ func (s *Store) updateRunRequesters(runID string) ([]string, error) {
 		requesters = append(requesters, requester)
 	}
 	return requesters, rows.Err()
-}
-
-func (s *Store) AddUpdateRequest(request UpdateRequest, state, runID string, now time.Time) error {
-	_, err := s.home.db.Exec(
-		`INSERT INTO update_requests (id, profile_id, requester, reason, state, run_id, notification_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		request.ID, request.ProfileID, request.Requester, request.Reason, state, runID, request.NotificationID, now.UTC().Format(sortableTimeFormat),
-	)
-	if err != nil {
-		return fmt.Errorf("store: add update request: %w", err)
-	}
-	return nil
-}
-
-func (s *Store) PendingUpdateRequests() ([]UpdateRequest, error) {
-	rows, err := s.home.db.Query(
-		`SELECT id, profile_id, requester, reason, notification_id FROM update_requests WHERE state = ? ORDER BY created_at, id`, UpdateRequestPending)
-	if err != nil {
-		return nil, fmt.Errorf("store: pending update requests: %w", err)
-	}
-	defer rows.Close()
-	var requests []UpdateRequest
-	for rows.Next() {
-		var request UpdateRequest
-		if err := rows.Scan(&request.ID, &request.ProfileID, &request.Requester, &request.Reason, &request.NotificationID); err != nil {
-			return nil, err
-		}
-		requests = append(requests, request)
-	}
-	return requests, rows.Err()
-}
-
-func (s *Store) AttachPendingUpdateRequests(runID string) error {
-	_, err := s.home.db.Exec(`UPDATE update_requests SET state = ?, run_id = ? WHERE state = ?`, UpdateRequestStarted, runID, UpdateRequestPending)
-	return err
-}
-
-func (s *Store) DeclinePendingUpdateRequests(profileID string) error {
-	_, err := s.home.db.Exec(`UPDATE update_requests SET state = ? WHERE state = ? AND profile_id = ?`, UpdateRequestDeclined, UpdateRequestPending, profileID)
-	return err
 }

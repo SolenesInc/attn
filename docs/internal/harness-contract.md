@@ -24,9 +24,8 @@ harness id or assume single-harness behavior (`make lint-harness`,
 `make lint-harness` treats `internal/harness/internal/` and
 `internal/claudesdk/` as adapter roots, which only the importers
 `adapterImporters` names in `scripts/harnesslint/main.go` may use. The SDK
-port is Claude adapter code: the stream-json mapper, the Claude adapter's
-headless paths and `cmd/attnd/vision_check.go` use it, and
-`internal/sdkparity` tests it.
+port is Claude adapter code: the stream-json mapper and the Claude adapter's
+headless paths use it, and `internal/sdkparity` tests it.
 
 - **Approved leaks:**
   - **Leak 1:** single-implementer optional Go interfaces asserted via
@@ -70,11 +69,11 @@ unless the harness must ship built-in. For a built-in harness:
    `internal/harness/builtinfacts`.
 3. If hook-based, add `cli/attn/src/hooks/<name>.rs` emitting existing neutral
    evidence messages.
-4. Add a fake in `internal/fakeagent/` and a conformance row per adapter in
-   `internal/daemon/harness_conformance_test.go`.
+4. Add a fake in `internal/fakeagent/` and tests of the adapter in
+   `rust/attn-adapters/tests/`.
 5. Run `make generate-types` (updates `docs/guide/reference/harnesses.md` via
    `scripts/harnessdoc`).
 6. Record probed external behavior in `docs/internal/harnesses/<name>.md`, laid
    out as `docs/internal/harnesses.md` says, and link it from there.
-7. Run `make lint-harness`, `make check-types`, conformance wire tests, and the
+7. Run `make lint-harness`, `make check-types`, the adapter's tests, and the
    `verify-harness` skill.

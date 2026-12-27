@@ -1,8 +1,6 @@
 package config
 
 import (
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -21,22 +19,6 @@ func WSPortForInstance(instance string) string {
 	return instancePorts(DataDirForInstance("")).port(instance)
 }
 
-func ClaimWSPortForInstance(instance string) (string, error) {
-	return instancePorts(DataDirForInstance("")).claim(instance)
-}
-
-func KeepWSPortForInstance(instance, port string) (bool, error) {
-	name, fixed := fixedOrNamedInstance(instance)
-	if fixed != "" {
-		return false, nil
-	}
-	return true, instancePorts(DataDirForInstance("")).store(name, port)
-}
-
-func InstancesHoldingWSPort(port, except string) []string {
-	return instancePorts(DataDirForInstance("")).holders(port, except)
-}
-
 type instancePorts string
 
 func (base instancePorts) port(instance string) string {
@@ -48,49 +30,6 @@ func (base instancePorts) port(instance string) string {
 		return stored
 	}
 	return derivedInstancePort(name)
-}
-
-func (base instancePorts) claim(instance string) (string, error) {
-	name, fixed := fixedOrNamedInstance(instance)
-	if fixed != "" {
-		return fixed, nil
-	}
-	if stored, ok := base.stored(name); ok {
-		return stored, nil
-	}
-	held := map[int]bool{}
-	for _, other := range base.others(name) {
-		if port, err := strconv.Atoi(base.port(other)); err == nil {
-			held[port] = true
-		}
-	}
-	derived, _ := strconv.Atoi(derivedInstancePort(name))
-	for offset := range derivedPortSpan {
-		port := derivedPortBase + (derived-derivedPortBase+offset)%derivedPortSpan
-		if held[port] {
-			continue
-		}
-		claimed := strconv.Itoa(port)
-		if err := base.store(name, claimed); err != nil {
-			return "", err
-		}
-		return claimed, nil
-	}
-	return "", fmt.Errorf("no free WebSocket port for instance %q: other instances hold all %d ports in %d-%d", name, derivedPortSpan, derivedPortBase, derivedPortBase+derivedPortSpan-1)
-}
-
-func (base instancePorts) holders(port, except string) []string {
-	var holders []string
-	for _, name := range append([]string{""}, base.others("")...) {
-		if name == except || base.port(name) != port {
-			continue
-		}
-		if name == "" {
-			name = "default"
-		}
-		holders = append(holders, name)
-	}
-	return holders
 }
 
 func fixedOrNamedInstance(instance string) (name, fixedPort string) {
@@ -123,42 +62,4 @@ func (base instancePorts) stored(name string) (string, bool) {
 		return "", false
 	}
 	return strconv.Itoa(port), true
-}
-
-func (base instancePorts) store(name, port string) error {
-	dir := base.dir(name)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("store WebSocket port for instance %q: %w", name, err)
-	}
-	tmp, err := os.CreateTemp(dir, instancePortFileName+".*")
-	if err != nil {
-		return fmt.Errorf("store WebSocket port for instance %q: %w", name, err)
-	}
-	_, writeErr := tmp.WriteString(port + "\n")
-	err = errors.Join(writeErr, tmp.Close())
-	if err == nil {
-		err = os.Rename(tmp.Name(), filepath.Join(dir, instancePortFileName))
-	}
-	if err != nil {
-		os.Remove(tmp.Name())
-		return fmt.Errorf("store WebSocket port for instance %q: %w", name, err)
-	}
-	return nil
-}
-
-func (base instancePorts) others(self string) []string {
-	entries, err := os.ReadDir(filepath.Dir(string(base)))
-	if err != nil {
-		return nil
-	}
-	prefix := filepath.Base(string(base)) + "-"
-	var names []string
-	for _, entry := range entries {
-		name, ok := strings.CutPrefix(entry.Name(), prefix)
-		if !ok || !entry.IsDir() || name == self || !instanceNamePattern().MatchString(name) {
-			continue
-		}
-		names = append(names, name)
-	}
-	return names
 }

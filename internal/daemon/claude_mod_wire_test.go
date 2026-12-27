@@ -379,7 +379,6 @@ func TestAReturnedAnnotationIsSubmittedWithTheDraftInTheComposer(t *testing.T) {
 }
 
 func TestAHeldAnnotationSurvivesClaudeExitingWhileItIsTyped(t *testing.T) {
-	daemon.UseShippedPasteGap(t)
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	session, run := moddedClaude(t, w, app)

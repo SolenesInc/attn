@@ -64,10 +64,6 @@ func FromSession(s SessionID) Reporter { return Reporter{session: s} }
 
 func FromTerminal(t TerminalID) Reporter { return Reporter{terminal: t} }
 
-func (r Reporter) Session() SessionID { return r.session }
-
-func (r Reporter) Terminal() TerminalID { return r.terminal }
-
 type Prompt struct {
 	Text    string
 	Live    bool

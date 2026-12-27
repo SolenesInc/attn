@@ -2,9 +2,7 @@ package testworld
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 
 	"github.com/victorarias/attn/internal/ptyworker"
@@ -27,32 +25,6 @@ func (s *Stack) SignalTerminalProcess(session string, signal syscall.Signal) {
 	if err := syscall.Kill(entry.ChildPID, signal); err != nil {
 		s.T.Fatalf("signal process %d of terminal %s: %v", entry.ChildPID, terminal, err)
 	}
-}
-
-func (s *Stack) TerminalEvidence(session string) string {
-	s.T.Helper()
-	terminal := s.Terminal(session)
-	path, err := s.registryPath(terminal)
-	if err != nil {
-		return err.Error()
-	}
-	var b strings.Builder
-	if entry, err := ptyworker.ReadRegistry(path); err != nil {
-		fmt.Fprintf(&b, "registry %s: %v\n", path, err)
-	} else {
-		fmt.Fprintf(&b, "registry %s: daemon_instance=%s worker_pid=%d child_pid=%d started_at=%s\n", path, entry.DaemonInstanceID, entry.WorkerPID, entry.ChildPID, entry.StartedAt)
-	}
-	instance := filepath.Dir(filepath.Dir(path))
-	log := filepath.Join(instance, "log", terminal+".log")
-	if filepath.Base(filepath.Dir(instance)) == "pty-hosts" {
-		log = filepath.Join(instance, "log", "host.log")
-	}
-	if data, err := os.ReadFile(log); err != nil {
-		fmt.Fprintf(&b, "log %s: %v\n", log, err)
-	} else {
-		fmt.Fprintf(&b, "log %s:\n%s", log, boundedDiagnostic(string(data)))
-	}
-	return b.String()
 }
 
 func (s *Stack) registryPath(terminal string) (string, error) {

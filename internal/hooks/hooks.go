@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"strings"
-
-	"github.com/victorarias/attn/internal/prompts"
 )
 
 type HookEntry struct {
@@ -29,12 +27,6 @@ type SettingsConfig struct {
 type Permissions struct {
 	Allow []string `json:"allow"`
 }
-
-func GardenGuidance() string { return prompts.RenderText("session", "garden-guidance", nil) }
-
-type Launch = prompts.Launch
-
-type LaunchBot = prompts.LaunchBot
 
 func Generate(sessionID, socketPath, wrapperPath, launchMap string, env map[string]string, allow []string) string {
 	wrapper := strings.TrimSpace(wrapperPath)

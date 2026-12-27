@@ -722,7 +722,7 @@ says what the SDK at the pin does with their options. None of them passes
 
 `[2.1.353]`
 
-- **Prewarm (`internal/harness/internal/claude/spare.go`):** the spare is
+- **Prewarm (`rust/attn-adapters/src/claude/spare.rs`):** the spare is
   `query.Prewarm` with a cold one-shot's options (`claudeHeadlessOptions`,
   `tools: []`) and a scratch `attn-one-shot-*` folder as `cwd`, with no
   model or instructions. The CLI spawns with `--await-claim`, answers

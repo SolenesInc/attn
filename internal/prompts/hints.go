@@ -18,7 +18,6 @@ type Hints struct {
 }
 
 func ShellHint(h Hint) string { return h.Shell }
-func ToolHint(h Hint) string  { return h.Tool }
 
 func (h Hints) Static(spelling func(Hint) string) string {
 	return h.render(spelling, func(hint Hint) bool { return hint.Setting == "" })
@@ -63,11 +62,4 @@ func (h Hints) ForLaunch(l Launch) string {
 		}
 		return hint.Setting == "" || l.on(hint.Setting)
 	})
-}
-
-func AttnMap(throughTools bool) string {
-	if throughTools {
-		return RenderText("session", "attn-map-tools", Values{toolHints.Name: catalogHints.Static(ToolHint)})
-	}
-	return RenderText("session", "attn-map", Values{shellHints.Name: catalogHints.Static(ShellHint)})
 }

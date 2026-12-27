@@ -44,7 +44,7 @@ function resolvedPath(candidate) {
   }
 }
 
-// Mirrors sameExecutable in cmd/attnd/instance.go: /proc/<pid>/exe is already
+// Mirrors sameExecutable in rust/attnd/src/commands/instance.rs: /proc/<pid>/exe is already
 // resolved, so a symlinked install root matches only once both sides are.
 function sameExecutable(a, b) {
   return a === b || resolvedPath(a) === resolvedPath(b);

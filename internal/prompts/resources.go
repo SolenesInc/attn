@@ -1,36 +1,9 @@
 package prompts
 
 import (
-	"io"
 	"io/fs"
 	"strings"
 )
-
-type skillFS struct {
-	fs.FS
-	source string
-	root   string
-}
-
-func (s skillFS) Open(name string) (fs.File, error) {
-	if name == s.root {
-		return s.FS.Open(s.source)
-	}
-	return s.FS.Open(s.source + "/" + strings.TrimPrefix(name, s.root+"/"))
-}
-
-func (s skillFS) ReadFile(name string) ([]byte, error) {
-	f, err := s.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return io.ReadAll(f)
-}
-
-func AttnSkillFiles() fs.ReadFileFS {
-	return skillFS{FS: content, source: "content/skills/attn", root: "attn_skill"}
-}
 
 type BundledSkill struct {
 	Name  string

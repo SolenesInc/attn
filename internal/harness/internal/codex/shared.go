@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -1171,21 +1170,6 @@ func (r *codexShared) shownThread(v *codexView) string {
 	return v.thread
 }
 
-func (r *codexShared) terminalShowing(profile, conversation string) (harness.TerminalID, bool) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var found *codexView
-	for _, v := range r.views {
-		if v.profile == profile && v.thread == conversation && (found == nil || v.shownSeq > found.shownSeq) {
-			found = v
-		}
-	}
-	if found == nil {
-		return "", false
-	}
-	return found.terminal, true
-}
-
 func (r *codexShared) relaunch(terminal harness.TerminalID, cwd, profile string, userTrusts bool, configured string) (remote, launchExecutable string, err error) {
 	r.mu.Lock()
 	v := r.views[terminal]
@@ -1304,45 +1288,4 @@ func (r *codexShared) adopt(profile, subagent, parent string) {
 	s.mu.Lock()
 	s.adoptLocked(subagent, parent)
 	s.mu.Unlock()
-}
-
-func (r *codexShared) resolveParent(profile, conversation string) string {
-	s := r.existingServer(profile)
-	if s == nil {
-		return ""
-	}
-	s.mu.Lock()
-	parent := s.parents[conversation]
-	s.mu.Unlock()
-	if parent == "" {
-		if client := s.client(); client != nil {
-			r.readLoaded(s, client, []string{conversation})
-			s.mu.Lock()
-			parent = s.parents[conversation]
-			s.mu.Unlock()
-		}
-	}
-	return parent
-}
-
-func (r *codexShared) resolveCaller(c harness.ServerCaller) (protocol.SessionID, harness.TerminalID, bool) {
-	profile, conversation := c.Scope, strings.TrimSpace(c.Conversation)
-	if conversation == "" {
-		return "", "", false
-	}
-	view, _ := r.terminalShowing(profile, conversation)
-	for range 8 {
-		if shown, ok := r.terminalShowing(profile, conversation); ok {
-			if s, ok := r.host.Sessions().Showing(shown); ok {
-				return s, view, true
-			}
-		}
-		if s := r.holder(profile, conversation); s != "" {
-			return s, view, true
-		}
-		if conversation = r.resolveParent(profile, conversation); conversation == "" {
-			break
-		}
-	}
-	return "", view, true
 }

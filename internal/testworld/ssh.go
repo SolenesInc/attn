@@ -708,16 +708,3 @@ func (s *SSH) AwaitPausedRequest(destination string) {
 		s.t.Fatalf("no request reached paused SSH machine %s within %s", destination, fakeagent.HangGuard)
 	}
 }
-func (s *SSH) Drain(destination string) {
-	s.t.Helper()
-	s.mu.Lock()
-	machine := s.machines[destination]
-	s.mu.Unlock()
-	done := make(chan struct{})
-	go func() { machine.drain(); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(fakeagent.HangGuard):
-		s.t.Fatalf("SSH machine %s did not drain within %s", destination, fakeagent.HangGuard)
-	}
-}

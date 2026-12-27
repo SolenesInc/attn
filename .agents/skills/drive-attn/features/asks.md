@@ -76,15 +76,15 @@ harvest and any wither withdraw them. Asks are on by default, and an agent keeps
 
 ### Agents
 
-- `attn ask [--file <path>] [--subject <text>] [--seed <id>] [--re <id>] [--session <id>] [--json]`, subcommands `list`, `show <id>`, `amend <id>`, `close <id> [-m <why>]`, and MCP tools `ask`, `ask_list`, `ask_show`, `ask_amend`, `ask_close`. `attn ask` refuses markdown without a question block, and `attn tell`, with the same flags and the MCP tool `tell`, refuses one with a question block (`internal/catalog/content/ask.yaml`, `cli/attn/src/commands/ask`, `cli/attn/src/commands/tell`, `internal/daemon/commands_ask.go`). Shell command blocks accept `<machine>:<dir> [shell=bash|zsh|fish] [report=tail] [file=<path>]`.
+- `attn ask [--file <path>] [--subject <text>] [--seed <id>] [--re <id>] [--session <id>] [--json]`, subcommands `list`, `show <id>`, `amend <id>`, `close <id> [-m <why>]`, and MCP tools `ask`, `ask_list`, `ask_show`, `ask_amend`, `ask_close`. `attn ask` refuses markdown without a question block, and `attn tell`, with the same flags and the MCP tool `tell`, refuses one with a question block (`internal/catalog/content/ask.yaml`, `cli/attn/src/commands/ask`, `cli/attn/src/commands/tell`, `rust/attnd/src/asks/commands_ask.rs`). Shell command blocks accept `<machine>:<dir> [shell=bash|zsh|fish] [report=tail] [file=<path>]`.
 - `attn seed show <seed>` lists open asks above notes (`cli/attn/src/commands/seed/render.rs`).
-- `attn agent attachment <attachment-id> --out <path>` downloads an answer's or command run's file (`internal/catalog/content/agent.yaml`, `internal/daemon/commands_agent.go`).
+- `attn agent attachment <attachment-id> --out <path>` downloads an answer's or command run's file (`internal/catalog/content/agent.yaml`, `rust/attnd/src/agents/commands_agent.rs`).
 - Prompts and references: launch rules `internal/prompts/content/ask/rules.md` and `visuals.md` (with `cli.md`, `example.md` without tools); tool/help templates `tool-rules.md`, `permission.md`, `tool-details.md`, `example-question.md`, `help-rules.md`, `help-details.md`; `attn skill --reference ask` and [delegation reference](../../../../internal/prompts/content/skills/attn/references/delegation.md); answer and default-due templates `internal/prompts/content/ask/answer.md`, `entry.md`, `entry-picked.md`, `entry-recommended.md`, `entry-other.md`, `entry-condition.md`, `entry-unanswered.md`, `note.md`, `files.md`, `dismissed.md`, `default-due.md`, and `internal/prompts/content/session/quick-capture-file.md`.
 
 ### Triggers
 
-- A `Default:` deadline falling due queues a notice in the addressee's inbox and ends any wait on the ask's seed (`internal/daemon/ask_defaults.go`).
-- The user's answer is queued as user input in the addressee's inbox and typed into the conversation without waiting for the agent's current turn to end (`internal/daemon/asks.go`, `internal/daemon/inbox_delivery.go`).
+- A `Default:` deadline falling due queues a notice in the addressee's inbox and ends any wait on the ask's seed (`rust/attnd/src/asks/ask_defaults.rs`).
+- The user's answer is queued as user input in the addressee's inbox and typed into the conversation without waiting for the agent's current turn to end (`rust/attnd/src/asks.rs`, `rust/attnd/src/agents/inbox_delivery.rs`).
 
 ## Driving it
 
@@ -187,7 +187,7 @@ The steps press the macOS chords. On Linux press `mod+alt+r` for `mod+shift+r`, 
 
 - Wire: `native/crates/attn-app/tests/wire/asks.rs`, `native/crates/attn-app/tests/wire/markdown_ids.rs`, `native/crates/attn-app/tests/wire/ask_files.rs`, `native/crates/attn-app/tests/wire/ask_links.rs`, `native/crates/attn-app/tests/wire/ask_screens.rs`, `native/crates/attn-app/tests/wire/file_links.rs`, `native/crates/attn-app/tests/wire/ask_drafts.rs`, `native/crates/attn-app/tests/wire/module_surfaces.rs`, `native/crates/attn-app/tests/wire/ask_terminals.rs`, `native/crates/attn-app/tests/wire/machine_terminals.rs`, `native/crates/attn-app/tests/wire/module_sidebar_actions.rs`, `internal/daemon/ask_drafts_wire_test.go`, `internal/daemon/asks_wire_test.go`, `internal/daemon/routine_wire_test.go`, `internal/daemon/ask_files_wire_test.go`, `internal/daemon/ask_conditions_wire_test.go`, `internal/daemon/phone_push_wire_test.go`, `internal/daemon/asks_stranded_wire_test.go`, `internal/daemon/ask_command_report_wire_test.go`, `internal/daemon/ask_command_runs_wire_test.go`, `internal/daemon/ask_command_runs_paste_wire_test.go`, `internal/daemon/home_gateway_ask_commands_wire_test.go`, `internal/daemon/typed_shell_wire_test.go`, `internal/daemon/ask_terminals_wire_test.go`, `internal/daemon/agent_close_compact_wire_test.go`, `pty-host/src/wire.rs`.
 - Stack: `cmd/attnd/ask_stack_test.go`, `cmd/attnd/ask_images_stack_test.go`, `cmd/attnd/ask_command_file_outpost_stack_test.go`, `cmd/attnd/file_copies_stack_test.go`.
-- Kernel: `internal/ask/ask_test.go`, `native/crates/attn-app/src/markdown/reel_tests.rs`, `mobile/core/src/homeGateway/decode.test.ts`, `mobile/core/src/gif.test.ts`.
+- Kernel: `native/crates/attn-app/src/markdown/reel_tests.rs`, `mobile/core/src/homeGateway/decode.test.ts`, `mobile/core/src/gif.test.ts`.
 - Phone: `mobile/app/src/Asks.play.test.ts`.
 
 ## Gotchas

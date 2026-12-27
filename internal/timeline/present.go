@@ -37,8 +37,6 @@ var outputChars = map[chatlog.ToolKind]int{
 	chatlog.ToolPlan:    0,
 }
 
-func OutputChars(kind chatlog.ToolKind) int { return outputChars[kind] }
-
 func oneLine(text string) string {
 	line, _, _ := strings.Cut(text, "\n")
 	if runes := []rune(line); len(runes) > SubjectWidth {

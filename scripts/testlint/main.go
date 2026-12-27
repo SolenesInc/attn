@@ -68,28 +68,15 @@ var (
 
 const internalDaemonTestProblem = "internal/daemon tests belong in package daemon_test, not package daemon"
 
-var allowedInternalDaemonTests = map[string]string{
-	"internal/daemon/daemon_run_test.go":             "legacy internal test; move to package daemon_test when rewritten",
-	"internal/daemon/export_test.go":                 "test bridge exposing internal hooks to daemon_test",
-	"internal/daemon/internal_helpers_test.go":       "legacy internal test helper",
-	"internal/daemon/phone_push_truncation_test.go":  "legacy internal test; move to package daemon_test when rewritten",
-	"internal/daemon/pty_forward_bench_test.go":      "legacy internal benchmark",
-	"internal/daemon/session_list_window_test.go":    "legacy internal test; move to package daemon_test when rewritten",
-	"internal/daemon/session_snooze_instant_test.go": "legacy internal test; move to package daemon_test when rewritten",
-	"internal/daemon/session_title_sanitize_test.go": "legacy internal test; move to package daemon_test when rewritten",
-	"internal/daemon/support_snapshot_test.go":       "legacy internal test; move to package daemon_test when rewritten",
-	"internal/daemon/ws_pty_logging_bench_test.go":   "legacy internal benchmark",
-}
+var allowedInternalDaemonTests = map[string]string{}
 
 var allowedWaits = map[string]string{
-	"internal/jobs/stores_test.go TestDueJobsRunByPriorityThenByScheduleWithinASecond":                           "runs in onTheJobDatabase's synctest bubble",
-	"internal/jobs/stores_test.go TestRetentionTrimsCompletedJobsBySubSecondAgeOnItsOwnIntervalAndKeepsDeadOnes": "runs in onTheJobDatabase's synctest bubble",
-	"internal/fakeagent/codex_remote.go (*codexRemote).stayConnected":                                            "the fake Codex's own reconnect backoff, which the real Codex has too",
-	"internal/fakeagent/claude_mod.go (*fakeMod).pollLoop":                                                       "the fake Claude mod's own poll retry backoff, which the real mod has too",
-	"internal/fakeagent/claude_stream.go (*cliProcess).early":                                                    "moves the clock of the caller's synctest bubble to let it settle; runs only in a bubble",
-	"internal/ptybackend/shared_host_integration_test.go waitForSessionIDs":                                      "real-time poll of the shared host; replace with a signal",
-	"internal/ptybackend/shared_host_integration_test.go waitForSessionExit":                                     "real-time poll of the shared host; replace with a signal",
-	"internal/ptybackend/shared_host_perf_test.go TestSharedHostResourceExperiment":                              "measures idle CPU over a real two-second window; runs only with ATTN_RESOURCE_PROBE",
+	"internal/fakeagent/codex_remote.go (*codexRemote).stayConnected":               "the fake Codex's own reconnect backoff, which the real Codex has too",
+	"internal/fakeagent/claude_mod.go (*fakeMod).pollLoop":                          "the fake Claude mod's own poll retry backoff, which the real mod has too",
+	"internal/fakeagent/claude_stream.go (*cliProcess).early":                       "moves the clock of the caller's synctest bubble to let it settle; runs only in a bubble",
+	"internal/ptybackend/shared_host_integration_test.go waitForSessionIDs":         "real-time poll of the shared host; replace with a signal",
+	"internal/ptybackend/shared_host_integration_test.go waitForSessionExit":        "real-time poll of the shared host; replace with a signal",
+	"internal/ptybackend/shared_host_perf_test.go TestSharedHostResourceExperiment": "measures idle CPU over a real two-second window; runs only with ATTN_RESOURCE_PROBE",
 }
 
 func main() {

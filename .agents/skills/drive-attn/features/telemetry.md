@@ -36,9 +36,9 @@ The Chief's onboarding prompt (`internal/prompts/content/skills/attn/references/
 
 ### Triggers
 
-- While recording, the daemon writes redacted outbox records for event bus facts other than `vent.*` and `session.cost.changed` (`internal/daemon/analytics_mirror.go`), app actions (`internal/daemon/analytics_records.go`), each `attn` command outcome on exit (`cli/attn/src/invocation.rs`, `cmd/attnd/analytics.go`), and each ended agent run (`internal/daemon/analytics_runs.go`).
-- Every 20 minutes while recording, the daemon records a resource sample of memory by process role, workload, and any connected app's CPU time and frame metrics since the last sample or recording/connection start (`internal/daemon/analytics_samples.go`). At each start with recording on, it records one `daemon_start` record classifying how the previous run ended (`internal/daemon/daemon_run.go`).
-- While sharing, the daemon uploads every 5 minutes and once when sharing turns on (`internal/daemon/analytics_ship.go`) to `ATTN_ANALYTICS_INGEST_URL`, defaulting to `https://attn-telemetry.caketroll.cloud` on the default instance and `http://127.0.0.1:1` (nowhere) on every other instance. Machine settings and `wsctl request --json '{"cmd":"get_analytics_status","request_id":"s"}' --event get_analytics_status_result` report `ingest_url`, `ingest_off_reason`, and the last refusal.
+- While recording, the daemon writes redacted outbox records for event bus facts other than `vent.*` and `session.cost.changed` (`rust/attnd/src/home/analytics_mirror.rs`), app actions (`rust/attnd/src/home/analytics_records.rs`), each `attn` command outcome on exit (`cli/attn/src/invocation.rs`, `rust/attnd/src/commands/analytics.rs`), and each ended agent run (`rust/attnd/src/home/analytics_runs.rs`).
+- Every 20 minutes while recording, the daemon records a resource sample of memory by process role, workload, and any connected app's CPU time and frame metrics since the last sample or recording/connection start (`rust/attnd/src/home/analytics_samples.rs`). At each start with recording on, it records one `daemon_start` record classifying how the previous run ended (`rust/attnd/src/daemon/daemon_run.rs`).
+- While sharing, the daemon uploads every 5 minutes and once when sharing turns on (`rust/attnd/src/home/analytics_ship.rs`) to `ATTN_ANALYTICS_INGEST_URL`, defaulting to `https://attn-telemetry.caketroll.cloud` on the default instance and `http://127.0.0.1:1` (nowhere) on every other instance. Machine settings and `wsctl request --json '{"cmd":"get_analytics_status","request_id":"s"}' --event get_analytics_status_result` report `ingest_url`, `ingest_off_reason`, and the last refusal.
 - Records older than 7 days leave the outbox. While sharing is on, records not yet sent wait up to 30 days.
 
 ## Driving it
@@ -80,7 +80,6 @@ Preconditions:
 
 - Wire: `native/crates/attn-app/tests/wire/settings/analytics.rs`, `native/crates/attn-app/tests/wire/app_actions.rs`, `native/crates/attn-app/tests/wire/connection.rs`, `internal/daemon/analytics_wire_test.go`, `internal/daemon/analytics_mirror_wire_test.go`, `internal/daemon/analytics_ship_wire_test.go`.
 - Stack: `cmd/attnd/analytics_outpost_stack_test.go`, `cmd/attnd/daemon_runs_stack_test.go`, `internal/daemon/analytics_mirror_stack_test.go`, `cmd/attn-ingest/ingest_stack_test.go`.
-- Kernel: `internal/analytics/redact_test.go`, `internal/daemon/daemon_run_test.go`.
 
 ## Gotchas
 

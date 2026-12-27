@@ -178,7 +178,6 @@ func TestSharedHost_ABuildThatFailsToAdoptHandsEveryTerminalBack(t *testing.T) {
 
 type handoverWorld struct {
 	root    string
-	starts  startsBackend
 	running testBackend
 }
 
@@ -187,7 +186,7 @@ func newHandoverWorld(t *testing.T) *handoverWorld {
 	root := ptyhosttest.Root(t, "attn-handover-")
 	previous := buildinfo.SnapshotFormat
 	t.Cleanup(func() { buildinfo.SnapshotFormat = previous })
-	return &handoverWorld{root: root, starts: newTestBackend}
+	return &handoverWorld{root: root}
 }
 
 func (w *handoverWorld) backend(t *testing.T, format, binary string) testBackend {
@@ -196,7 +195,7 @@ func (w *handoverWorld) backend(t *testing.T, format, binary string) testBackend
 		_ = w.running.Shutdown(context.Background())
 	}
 	buildinfo.SnapshotFormat = format
-	backend, err := w.starts(t, WorkerBackendConfig{
+	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot: w.root, DaemonInstanceID: "d-handover", BinaryPath: binary, Logf: log.Printf,
 	})
 	if err != nil {

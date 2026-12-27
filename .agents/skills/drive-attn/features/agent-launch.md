@@ -36,23 +36,23 @@ quits close automatically, and unexpected stops keep the last screen on the tile
   - Routed mode (`repository_resolver_enabled`): `→` on a repository opens `<w>.places` (Auto, clones per machine, **clone here**, and `→` on a clone for its Where list); ⌘P pins a machine, ⌘D sets a machine's default clone, `<machine>:<name>` targets a machine, `owner/name` clones an unknown repository, and `<w>.listing` shows machines still scanning clones. After a failed read, `<w>.unread` says why, and `enter` in the field or `<w>.unread.again` reads again; a typed path still starts.
 - Palette (`native/crates/attn-app/src/palette/commands.rs`): `new-agent` ("New agent"), `reload-active-session` ("Reload this agent"), and `launcher-tips` ("Launcher tips").
 - Title bar, home, and sidebar: "New agent" button in the title bar (`titlebar.new`, `native/crates/attn-app/src/title_bar.rs`), the "New" button on Home, named "New session" (`home.new`, `native/crates/attn-app/src/home/mod.rs`), and "New session" (`new-session`, or `n`) in the Sessions module's `home` screen ([home.md](home.md)); sidebar row actions menu holds "Reload session" (`session.menu.reload`) and "Close session" (`session.menu.close`, `native/crates/attn-app/src/sidebar/session_menu.rs`).
-- Failed launch tile (`internal/daemon/launch.go`): lists steps, error, any created worktree note (`launch.<id>.made`), and actions Retry (`Enter`, `launch.<id>.retry`), Change… (`C`, `launch.<id>.change`), Open terminal (`T`), and Close (`Escape`, `launch.<id>.close`).
+- Failed launch tile (`rust/attnd/src/sessions/launch.rs`): lists steps, error, any created worktree note (`launch.<id>.made`), and actions Retry (`Enter`, `launch.<id>.retry`), Change… (`C`, `launch.<id>.change`), Open terminal (`T`), and Close (`Escape`, `launch.<id>.close`).
 - Stopped agent tile (`native/crates/attn-app/src/terminal/mod.rs`): keeps its last screen ending with `[Session ended]` (SIGHUP, SIGINT or SIGTERM) or `[Process exited with code <code>]` (no Resume or Close button on the tile yet).
-- Their own shell: `attn` with no verb, or `attn -s <label>`, opens `<scheme>://spawn?cwd=<folder>&label=<label>` (`cmd/attnd/main.go`, `native/crates/attn-app/src/deep_link.rs`; scheme is `attn-<instance>` or `attn`).
+- Their own shell: `attn` with no verb, or `attn -s <label>`, opens `<scheme>://spawn?cwd=<folder>&label=<label>` (`rust/attnd/src/main.rs`, `native/crates/attn-app/src/deep_link.rs`; scheme is `attn-<instance>` or `attn`).
 - Where people see what agents do: reloads restart the tile in place; closes remove the tile and record who closed the session and why in the ledger ([ledger.md](ledger.md)).
 
 ### Agents
 
 - `attn agent reload <session-or-member>... | --all` and `attn agent close <session-or-seed> -m "<reason>"` (both with `--source-session`, `--json`, and `/mcp` tools `agent_reload` / `agent_close`; `cli/attn/src/commands/agent/`, `internal/catalog/content/agent.yaml`). `attn agent close --self -m "<reason>"` closes the caller (combining `--self` with a target is a usage error). A session may reload or close itself and its delegates; the chief may act on any agent in its profile.
-- Compacting close: `attn agent close --self -m "<reason>" --compact` and `attn seed wait <seed> -m "<note>" --in <duration>` compact a Claude Code or shared Codex session before closing (`internal/daemon/agent_close_compact.go`).
+- Compacting close: `attn agent close --self -m "<reason>" --compact` and `attn seed wait <seed> -m "<note>" --in <duration>` compact a Claude Code or shared Codex session before closing (`rust/attnd/src/conversations/agent_close_compact.rs`).
 - Starting delegates is in [delegation.md](delegation.md); opening a shell is `attn terminal open` ([terminals.md](terminals.md)).
 - Prompts: `attn skill --reference converse-and-observe` (`internal/prompts/content/skills/attn/references/converse-and-observe.md`), `attn --help`, and `attn session --help`.
 
 ### Triggers
 
-- Spawns place the tile immediately and run launch steps on it; pre-placement refusals leave no session behind (`internal/daemon/spawn_pipeline.go`, `internal/daemon/launch.go`).
-- Clean process exits close the session into the ledger; non-clean exits or explicit stops keep the last screen on the tile (`internal/daemon/exit_screen.go`).
-- A background model titles unnamed sessions after their first prompt (`internal/daemon/session_title.go`, `internal/prompts/content/session-title/`).
+- Spawns place the tile immediately and run launch steps on it; pre-placement refusals leave no session behind (`rust/attnd/src/sessions/spawn_pipeline.rs`, `rust/attnd/src/sessions/launch.rs`).
+- Clean process exits close the session into the ledger; non-clean exits or explicit stops keep the last screen on the tile (`rust/attnd/src/daemon/pty_exit.rs`).
+- A background model titles unnamed sessions after their first prompt (`rust/attnd/src/monitor/title.rs`, `internal/prompts/content/session-title/`).
 
 ## Driving it
 
@@ -127,7 +127,6 @@ Preconditions:
 
 - Wire: `native/crates/attn-app/tests/wire/new_agent.rs`, `native/crates/attn-app/tests/wire/launch_tile.rs`, `native/crates/attn-app/tests/wire/desktops.rs`, `native/crates/attn-app/tests/wire/launcher.rs`, `native/crates/attn-app/tests/wire/launcher_routed.rs`, `native/crates/attn-app/tests/wire/launcher_outposts.rs`, `native/crates/attn-app/tests/wire/home_pull_requests.rs`, `internal/daemon/routed_start_wire_test.go`, `native/crates/attn-app/tests/wire/deep_link.rs`, `internal/daemon/agent_launch_wire_test.go`, `internal/daemon/agent_machine_wire_test.go`, `internal/daemon/agent_close_wire_test.go`, `internal/daemon/agent_close_compact_wire_test.go`, `internal/daemon/claude_mod_compact_wire_test.go`, `internal/daemon/session_close_guard_wire_test.go`, `internal/daemon/agent_reload_wire_test.go`, `internal/daemon/reload_wire_test.go`, `internal/daemon/reload_plugin_wire_test.go`, `internal/daemon/exit_screen_wire_test.go`, `internal/daemon/stopped_terminal_wire_test.go`, `internal/daemon/launch_wire_test.go`, `internal/daemon/launch_worktree_wire_test.go`, `internal/daemon/slow_launch_wire_test.go`, `internal/daemon/spawn_wire_test.go`.
 - Stack: `cmd/attnd/claude_compact_stack_test.go`, `cmd/attnd/claude_compact_outpost_stack_test.go`, `cmd/attnd/agent_env_stack_test.go`, `cmd/attnd/agent_signal_stack_test.go`, `cmd/attnd/wrapper_stack_test.go`.
-- Kernel: `internal/daemon/session_title_sanitize_test.go`.
 
 ## Gotchas
 

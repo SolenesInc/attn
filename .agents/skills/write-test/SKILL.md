@@ -149,8 +149,7 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
   `sync.Mutex.Lock` in the dump. `synctest.Wait` does not count a mutex wait as
   durably blocked, so it never returns while the mutex's holder waits for the
   test. When the code holds a lock across a call the test answers, make that
-  lock a channel, as
-  `jsonrpcPeer.writeGate` (`internal/daemon/jsonrpc_peer.go`) does. Never add a
+  lock a channel of one. Never add a
   timeout to the test.
 
 ## Finish

@@ -83,10 +83,10 @@ checks.
 
 ### Triggers
 
-- attn sends the tender and watchers a seed update ring after a state move, ringing note or check move, armed or cleared harvest condition, or unblock (`internal/daemon/garden_nudges.go`).
-- A seed armed with `harvest --when-merged` harvests itself on the next pull request refresh after its PR merges (`internal/daemon/garden_harvest_when.go`).
-- A wait's deadline posts its notice to the seed's mailbox on the next one-minute tick after the deadline (`internal/daemon/seed_wait.go`).
-- Mail that ends a seed's wait resumes its closed session tender (when `garden.tender_resume` is `on`), and seed mail starts a session for its crew member tender (`internal/daemon/tender_resume.go`).
+- attn sends the tender and watchers a seed update ring after a state move, ringing note or check move, armed or cleared harvest condition, or unblock (`rust/attnd/src/garden/roles.rs`).
+- A seed armed with `harvest --when-merged` harvests itself on the next pull request refresh after its PR merges (`rust/attnd/src/garden/harvest_when.rs`).
+- A wait's deadline posts its notice to the seed's mailbox on the next one-minute tick after the deadline (`rust/attnd/src/garden/waits.rs`).
+- Mail that ends a seed's wait resumes its closed session tender (when `garden.tender_resume` is `on`), and seed mail starts a session for its crew member tender (`rust/attnd/src/agents/tender_resume.rs`).
 
 ## Driving it
 
@@ -179,7 +179,7 @@ Preconditions:
 
 - Wire: `native/crates/attn-app/tests/wire/garden.rs`, `native/crates/attn-app/tests/wire/vim_reading.rs`, `native/crates/attn-app/tests/wire/markdown_ids.rs`, `native/crates/attn-app/tests/wire/garden/`, `internal/daemon/garden_wire_test.go`, `internal/daemon/garden_*_wire_test.go`, `internal/daemon/seed_*_wire_test.go`.
 - Stack: `cmd/attnd/seed_stack_test.go`.
-- Kernel: `internal/garden/*_test.go`, `internal/store/garden_*_test.go`.
+- Kernel: `internal/garden/*_test.go`.
 
 ## Gotchas
 
@@ -188,7 +188,7 @@ Preconditions:
 - On a fresh instance, `attn seed attach` fails with `notebook root ... no such file or directory` until the notebook folder exists. The journal append in the preconditions creates it.
 - A new check report clears the verdict. Report first, then confirm.
 - Typing through `wsctl input` delays rings by 30 seconds. A `rang <session>` reply only says who will get the update. The proof is the 📬 line in that agent's terminal.
-- An ordinary note does not ring. Only a note with `--ring` rings, along with state moves, ringing check moves, harvest conditions and unblocks (`internal/daemon/garden_nudges.go`).
+- An ordinary note does not ring. Only a note with `--ring` rings, along with state moves, ringing check moves, harvest conditions and unblocks (`rust/attnd/src/garden/roles.rs`).
 - `board.open` opens the garden in the frame used last, and fullscreen keeps its list or board view across relaunches. A run that opens fullscreen is not a bug.
 - `harvest --when-merged` with no url takes the session's one open pull request. With no open pull request it exits 1 with `has no open pull request; pass the url`, and with two or more it lists their urls and asks which url to use. A merged pull request does not count, so the no-url step runs before the merge.
 - `harvest --when-merged` fires on the next pull request refresh, not when the mock GitHub changes. Wait for `status harvested`. `wsctl refresh-prs` does not hurry the harvest.

@@ -916,7 +916,7 @@ export LAND_ATTND_ENTRY="$work/attnd-entry"
 cat >scripts/test-go.sh <<'EOF'
 #!/usr/bin/env bash
 if [ "$1" = --provide-test-binaries ]; then
-  printf 'fake-attn\nfake-agent\nfake-host\n\n\n\n' >"$2"
+  printf 'fake-attn\nfake-agent\nfake-host\n\n\n\n\n\n' >"$2"
   exit 0
 fi
 printf '%s\n' "$*" >>"$LAND_CHECK_LOG"

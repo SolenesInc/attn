@@ -83,35 +83,6 @@ func (k *Keychain) Put(service, user, value string) {
 	k.set(func() { k.items[service+"/"+user] = value })
 }
 
-// NeverAnswerWrites has each write wait until AnswerWrites or test end, as a locked keychain waiting on an unlock
-// prompt does, and returns a channel closed once the first hanging write arrives.
-func (k *Keychain) NeverAnswerWrites() <-chan struct{} {
-	arrived := make(chan struct{})
-	k.set(func() {
-		k.writesHang = true
-		k.writesReleased = make(chan struct{})
-		k.writeArrived = arrived
-	})
-	return arrived
-}
-
-// AnswerWrites lets every waiting write proceed, and the writes after it.
-func (k *Keychain) AnswerWrites() {
-	k.set(func() {
-		if k.writesHang {
-			k.writesHang = false
-			close(k.writesReleased)
-		}
-	})
-}
-
-// NextDelete returns a channel closed once the next delete request finishes.
-func (k *Keychain) NextDelete() <-chan struct{} {
-	done := make(chan struct{})
-	k.set(func() { k.deleteArrived = done })
-	return done
-}
-
 // Reads counts the item reads the keychain has received.
 func (k *Keychain) Reads() int {
 	k.mu.Lock()

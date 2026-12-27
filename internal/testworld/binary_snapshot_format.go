@@ -37,13 +37,6 @@ func (s *Stack) StartBinary(binary string, vars ...string) {
 	s.start(vars...)
 }
 
-func (s *Stack) StartBinaryHeldAt(binary string, p *Pause) {
-	s.T.Helper()
-	s.binary = binary
-	s.launch()
-	p.Await()
-}
-
 func (s *Stack) StartWith(vars ...string) {
 	s.T.Helper()
 	s.start(vars...)

@@ -39,18 +39,6 @@ func NewProgram(def chatdef.Definition, host harness.Host, newest Newest) *Progr
 	return &Program{def: def, host: host, newest: newest}
 }
 
-func (p *Program) Install(ctx context.Context, cancel bool, provider func(context.Context, bool) (protocol.ChatProvider, error)) (protocol.ChatInstallResult, error) {
-	ended, err := p.install(ctx, cancel)
-	if err != nil {
-		return protocol.ChatInstallResult{}, err
-	}
-	now, err := provider(ctx, true)
-	if err != nil {
-		return protocol.ChatInstallResult{}, err
-	}
-	return protocol.ChatInstallResult{Install: ended, Provider: now}, nil
-}
-
 func (p *Program) Update(ctx context.Context) (bool, error) {
 	if !p.kept() {
 		return false, nil
@@ -67,41 +55,6 @@ func (p *Program) Update(ctx context.Context) (bool, error) {
 		return false, errors.New(protocol.Deref(ended.Message))
 	}
 	return ended.Phase == protocol.ChatInstallPhaseSucceeded, nil
-}
-
-func (p *Program) Remove() error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.running != nil {
-		return fmt.Errorf("a download of %s is running", p.def.Harness.DisplayName)
-	}
-	if !p.Downloaded() {
-		return fmt.Errorf("attn downloaded no %s on this machine", p.def.Harness.DisplayName)
-	}
-	return os.RemoveAll(p.dir())
-}
-
-func (p *Program) Downloadable(ctx context.Context) (version string, ok bool) {
-	d, err := p.newest(ctx, false)
-	if err != nil {
-		return "", false
-	}
-	if len(d.NPM) > 0 {
-		_, ok = lookPath("npm", p.host.LoginEnv())
-	} else {
-		_, ok = d.Archives[platform()]
-	}
-	return d.Version, ok
-}
-
-func (p *Program) Newer(ctx context.Context) string {
-	if !p.kept() {
-		return ""
-	}
-	if version, ok := p.Downloadable(ctx); ok && version != p.version() {
-		return version
-	}
-	return ""
 }
 
 func (p *Program) Downloaded() bool {

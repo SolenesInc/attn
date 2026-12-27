@@ -14,7 +14,6 @@ import (
 type FallbackReason string
 
 const (
-	FallbackNone               FallbackReason = ""
 	FallbackConflictMarkers    FallbackReason = "conflict_markers"
 	FallbackInvalidJSON        FallbackReason = "invalid_json"
 	FallbackUnsupportedVersion FallbackReason = "unsupported_version"

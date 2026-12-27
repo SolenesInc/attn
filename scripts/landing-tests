@@ -61,14 +61,14 @@ go ./internal/prompts TestEveryEventRendersAcrossItsConditions
 group built-in-modules ^internal/modules/builtin/
 go ./internal/daemon TestModulesThatAreBuiltInPassTheCheckTheirFoldersGetWhenAPersonEditsThem
 
-group agent-tools ^internal/daemon/agent_(tools|script)
+group agent-tools ^rust/attnd/src/agents/agent_(tools|script)\.rs$
 go ./internal/daemon TestTheServerOffersExactlyFiveToolsEachWholeInTheFirstRequest
 
 group cli-help ^cli/
 go ./cmd/attnd TestTheCLINamesThePathItSearchedWhenAttndIsMissing
 go ./cmd/attnd TestInsideASessionAttnReportsPresenceAndRefusesWhatItCannotLaunch
 
-group clickhouse ^internal/daemon/analytics|^internal/analytics/|^internal/ingest/|^cmd/attn-ingest/|^internal/testworld/ingest\.go$|^internal/fakeclickhouse/
+group clickhouse ^rust/(attnd/src/home/analytics|attn-machine/src/analytics)|^internal/analytics/|^internal/ingest/|^cmd/attn-ingest/|^internal/testworld/ingest\.go$|^internal/fakeclickhouse/
 go ./internal/daemon TestSharingUploadsTheOutboxToAttnIngestUntilTheUserForgetsTheInstall
 go ./internal/daemon TestForgettingWhileAttnIngestIsUnreachableChangesNothing
 go ./internal/daemon TestTurningSharingOffDuringTheFirstRegistrationSendsNothing
@@ -87,9 +87,8 @@ group production-copy ^scripts/gardenpushperf/copy-production\.sh$
 go ./internal/daemon TestACopyOfProductionNeverRunsACopiedAgent
 go ./internal/daemon TestACopyOfProductionIsNotItsPhonesHome
 
-group cloud-relay-contract ^internal/cloudlink/|^internal/testworld/(cloud|phone)\.go$
+group cloud-relay-contract ^rust/attn-network/src/cloudlink|^internal/cloudlink/|^internal/testworld/(cloud|phone)\.go$
 go ./internal/testworld TestTheStandInCloudRelayHonorsTheContract
-go ./internal/cloudlink TestTheHomeSpeaksTheCloudRelayContractVectors
 go ./cmd/attnd TestAPhonePairsReconnectsAndIsRevoked
 go ./cmd/attnd TestCancellingAPairingCodeClosesItsWindowAtTheCloudRelay
 go ./cmd/attnd TestAnExpiredPairingCodeClosesItsWindowAtTheCloudRelay
@@ -97,7 +96,7 @@ go ./cmd/attnd TestUsingAPairingCodeKeepsThePhoneAndDropsOtherHoldersOfIt
 go ./cmd/attnd TestEachProfileHasItsOwnPairingWindow
 go ./cmd/attnd TestAgentsOwedATurnAndAsksPushToEveryPhoneOfTheirProfileOnly
 
-group old-phones ^internal/daemon/home_gateway|^internal/daemon/testdata/old_phones/|^internal/protocol/(schema/home_gateway\.tsp|homegateway/)
+group old-phones ^rust/attnd/src/phones/home_gateway|^internal/daemon/testdata/old_phones/|^internal/protocol/(schema/home_gateway\.tsp|homegateway/)
 go ./internal/daemon TestAPhoneOfEveryHomeGatewayAPIKeepsWorkingAgainstThisHome
 
 group native ^native/|^internal/protocol/schema/|^cli/protocol/|^rust/attn-(livedoc|markdown)/|^internal/attndoc/testdata/|^internal/colors/schemes/|^internal/livedoc/testdata/|^internal/modules/testdata/

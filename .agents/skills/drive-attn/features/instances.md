@@ -34,8 +34,8 @@ with the mock agent and the mock GitHub, the doctor and the cleanup are in
 
 ### Agents
 
-- `attn instance status|list|clean|claim-port|stop-app|set-origin|register-scheme` (`cmd/attnd/instance.go`), `attn instance resolve` (`cli/attn/src/commands/instance_resolve.rs`), `attn instance env` (`cli/attn/src/commands/instance_env.rs`). `attn instance-env <name>|--unset`, with `--fish` for fish (`cli/attn/src/commands/instance_env.rs`). `attn daemon ensure|stop [--terminals]` and `attn version [--json]` (`cmd/attnd/main.go`).
-- No prompt attn sends names these verbs. The agents an instance runs reach that instance with their own `attn` commands, because every terminal the instance starts carries the instance's routing: `ATTN_INSTANCE`, `ATTN_SOCKET_PATH`, `ATTN_DATA_DIR` and the rest (`internal/daemon/spawn_routing.go`).
+- `attn instance status|list|clean|claim-port|stop-app|set-origin|register-scheme` (`rust/attnd/src/commands/instance.rs`), `attn instance resolve` (`cli/attn/src/commands/instance_resolve.rs`), `attn instance env` (`cli/attn/src/commands/instance_env.rs`). `attn instance-env <name>|--unset`, with `--fish` for fish (`cli/attn/src/commands/instance_env.rs`). `attn daemon ensure|stop [--terminals]` and `attn version [--json]` (`rust/attnd/src/main.rs`).
+- No prompt attn sends names these verbs. The agents an instance runs reach that instance with their own `attn` commands, because every terminal the instance starts carries the instance's routing: `ATTN_INSTANCE`, `ATTN_SOCKET_PATH`, `ATTN_DATA_DIR` and the rest (`rust/attnd/src/sessions/launch.rs`).
 
 ### Triggers
 
@@ -78,7 +78,7 @@ Preconditions:
 
 - Wire: `native/crates/attn-app/tests/wire/connection.rs`.
 - Stack: `cmd/attnd/daemon_ensure_stack_test.go`, `cmd/attnd/daemon_stop_stack_test.go`, `cmd/attnd/daemon_stack_test.go`, `cmd/attnd/daemon_startup_stack_test.go`, `cmd/attnd/daemon_socket_stack_test.go`, `cmd/attnd/pidlock_stack_test.go`, `cmd/attnd/instance_env_stack_test.go`, `cmd/attnd/version_stack_test.go`.
-- Kernel: `cmd/attnd/instance_test.go`, `cmd/attnd/instance_pty_host_test.go`, `cmd/attnd/instance_app_stop_test.go`, `internal/daemonctl/*_test.go`, `internal/desktopentry/*_test.go`.
+- Kernel: `internal/daemonctl/*_test.go`.
 
 ## Gotchas
 

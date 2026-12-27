@@ -40,7 +40,7 @@ func TestSharedHostResourceExperiment(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-perf", BinaryPath: binary})
+	backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-perf", BinaryPath: binary})
 	if err != nil {
 		t.Fatal(err)
 	}

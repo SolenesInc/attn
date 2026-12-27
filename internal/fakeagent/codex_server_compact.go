@@ -24,11 +24,6 @@ func (s *CodexServer) HoldNextCompaction() (arrived, release func()) {
 	return arrived, func() { answer("") }
 }
 
-func (s *CodexServer) RefuseNextCompaction(reason string) {
-	s.t.Helper()
-	s.call(methodRefuseCompact, serverThreadParams{Text: reason}, nil)
-}
-
 func (s *CodexServer) Compactions(conversation string) int {
 	s.fake.mu.Lock()
 	defer s.fake.mu.Unlock()

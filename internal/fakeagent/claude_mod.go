@@ -66,7 +66,6 @@ const (
 
 const (
 	ModCompactCompacted = "compacted"
-	ModCompactSkipped   = "skipped"
 	ModCompactBusy      = "busy"
 	modCompactReady     = "ready"
 	ModCompactFailed    = "failed"

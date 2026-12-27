@@ -31,25 +31,25 @@ Use `attn debug input --tail 0` or **Create diagnostic report** when typing stop
 - **Settings → Task runner** (`backgroundTasks`, `native/crates/attn-app/src/settings/tasks.rs`): background tasks, most recently updated first, each with its state, `kind:subject`, attempts and last error. A failed or dead task has Retry, and "Try again" shows when the list cannot load.
 - **Settings → Event bus** (`eventBus`, `native/crates/attn-app/src/settings/bus.rs`): the log's size, producers, consumers with Disable or Enable (`settings.bus.consumer.<consumer>.switch`) and health. See [settings.md](settings.md) for opening the settings dialog.
 - The migration failure screen (`native/crates/attn-app/src/migration_failure.rs`): "attn seems broken after migration", the failure's facts and "Copy details".
-- A maintainer's shell: the verbs below, and `ATTN_PPROF=1` (or a port) in the environment of a daemon the run starts, opening the loopback endpoint (`internal/diag/diag.go`).
+- A maintainer's shell: the verbs below, and `ATTN_PPROF=1` (or a port) in the environment of a daemon the run starts, opening the loopback endpoint (`rust/attn-machine/src/diag.rs`).
 
 ### Agents
 
-- `attn preflight [--agent <name>] [--model <name>] [--effort <level>] [--app-path <path>] [--json]` (`cmd/attnd/preflight.go`).
-- `attn debug ls|incidents|diagnostics|input|daemon-log|attention` with `--tail`, `--grep` and, for the daemon log, `--since` (`cmd/attnd/debug.go`). `attn debug attention [--tail N] [--since DUR] [--session ID] [--json]` prints the attention supervisor's decision log, and says `no such file: <data dir>/attention-decisions.jsonl` until the supervisor has decided something.
-- `attn bus status [--json]`, `trim`, `disable <consumer>` and `enable <consumer>` (`cmd/attnd/bus.go`).
-- `attn db restore [path|latest]` (`cmd/attnd/db.go`).
+- `attn preflight [--agent <name>] [--model <name>] [--effort <level>] [--app-path <path>] [--json]` (`rust/attnd/src/commands/preflight.rs`).
+- `attn debug ls|incidents|diagnostics|input|daemon-log|attention` with `--tail`, `--grep` and, for the daemon log, `--since` (`rust/attnd/src/commands/debug.rs`). `attn debug attention [--tail N] [--since DUR] [--session ID] [--json]` prints the attention supervisor's decision log, and says `no such file: <data dir>/attention-decisions.jsonl` until the supervisor has decided something.
+- `attn bus status [--json]`, `trim`, `disable <consumer>` and `enable <consumer>` (`rust/attnd/src/commands/bus.rs`).
+- `attn db restore [path|latest]` (`rust/attnd/src/commands/db.rs`).
 - No prompt attn sends names these verbs; `attn --help` lists them.
 
 ### Triggers
 
-- The daemon writes a backup when it starts and every 6 hours (`internal/daemon/backup.go`).
+- The daemon writes a backup when it starts and every 6 hours (`rust/attnd/src/daemon/backup.rs`).
 - The daemon raises a warning notification when an enabled consumer pins the log past `ATTN_BUS_PIN_ALARM_AGE`.
 - The daemon raises a notification when a background task exhausts its retries.
 - The app samples a terminal's input decisions to `terminal-diagnostics.jsonl`, which `attn debug input` reads: at once when the terminal refuses a key, has stopped or is gone, or the write finds no connection, once per terminal and reason every 30 s, and otherwise at most once per terminal every 30 s while the user types (`native/crates/attn-app/src/terminal/input_trace.rs`).
 - The app logs a terminal input incident to `terminal-incidents.jsonl`, which `attn debug incidents` reads, when a key waits 250 ms or more between its native event and its handler, when a typed write's probed round trip to the daemon takes 250 ms or more, fails, or goes unanswered for 5 s; once per terminal and reason every 30 s (`native/crates/attn-app/src/terminal/latency.rs`).
 - When the app panics, on any thread, it writes `crash-<time>-<pid>-<n>.txt` beside its other logs, readable only by the user (`native/crates/attn-app/src/crash_log.rs`). The file holds the time, version, commit, thread, message, code location, last action's id, Chromium on or off, and a backtrace. When the app's main loop still runs 10 to 20 s later, or the app quits in order, the file becomes `survived-…`. A start keeps the newest 10 crashes and 5 survived panics.
-- When a data migration fails at startup, the daemon leaves `migration-failure.json` in the data folder (`internal/daemon/migration_failure.go`) and the app opens on the migration failure screen (`native/crates/attn-app/src/migration_failure.rs`).
+- When a data migration fails at startup, the daemon leaves `migration-failure.json` in the data folder (`rust/attnd/src/daemon/migration_failure.rs`) and the app opens on the migration failure screen (`native/crates/attn-app/src/migration_failure.rs`).
 
 ## Driving it
 
@@ -91,7 +91,6 @@ The report's `diagnostics.input` holds the app's input trace (`frontend`), each 
 - Process: `native/crates/attn-app/tests/crash_log.rs`, which panics in processes of its own.
 - Wire: `native/crates/attn-app/tests/wire/migration_failure.rs`, `native/crates/attn-app/tests/wire/diagnostic_report.rs`, `native/crates/attn-app/tests/wire/settings/bus.rs`, `native/crates/attn-app/tests/wire/settings/tasks.rs`, `internal/daemon/diag_wire_test.go`, `internal/daemon/support_snapshot_wire_test.go`, `internal/daemon/backup_wire_test.go`, `internal/daemon/backup_rotation_wire_test.go`, `internal/daemon/tasks_restart_wire_test.go`.
 - Stack: `cmd/attnd/db_stack_test.go`.
-- Kernel: `internal/bus/*_test.go`, `internal/jobs/*_test.go`.
 
 ## Gotchas
 

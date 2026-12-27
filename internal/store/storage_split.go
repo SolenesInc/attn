@@ -340,32 +340,6 @@ func openUpgradedStore(dbPath string) (*sql.DB, *sql.DB, *sql.DB, *tableWrites, 
 	return db, machineDB, mirrorDB, writes, upgrade, nil
 }
 
-func openCurrentStore(dbPath string) (*sql.DB, *sql.DB, *sql.DB, *tableWrites, error) {
-	db, writes, err := openCurrentDB(dbPath)
-	if err != nil {
-		return nil, nil, nil, nil, err
-	}
-	if !hasSplitMigration() {
-		return db, nil, nil, writes, nil
-	}
-	machinePath := MachineDBPath(dbPath)
-	machineDB, err := openMachineDB(machinePath)
-	if err != nil {
-		_ = db.Close()
-		return nil, nil, nil, nil, err
-	}
-	var mirrorDB *sql.DB
-	if dbPath != ":memory:" && fileExists(MirrorDBPath(dbPath)) {
-		mirrorDB, err = openMirrorDB(MirrorDBPath(dbPath), writes)
-		if err != nil {
-			_ = db.Close()
-			_ = machineDB.Close()
-			return nil, nil, nil, nil, err
-		}
-	}
-	return db, machineDB, mirrorDB, writes, nil
-}
-
 func legacyFallbackDBPath(dbPath string) string {
 	if dbPath == "" || dbPath == ":memory:" || filepath.Base(dbPath) != HomeDBFileName {
 		return ""

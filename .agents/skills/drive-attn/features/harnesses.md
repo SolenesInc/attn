@@ -61,16 +61,16 @@ harness's logo.
 
 ### Agents
 
-- `attn plugin install <source>`, `link <dir>` (both also take `--path`), `reload <name> [--no-install]`, `update <name>`, `list`, `enable <name>`, `disable <name>`, `uninstall <name>`, and `remove <name>` (`cmd/attnd/plugin.go`; a plugin may be declarative only, shipping modules, skills or MCP servers with no process), each printing JSON; `attn plugin --help` lists them.
+- `attn plugin install <source>`, `link <dir>` (both also take `--path`), `reload <name> [--no-install]`, `update <name>`, `list`, `enable <name>`, `disable <name>`, `uninstall <name>`, and `remove <name>` (`rust/attnd/src/commands/plugin.rs`; a plugin may be declarative only, shipping modules, skills or MCP servers with no process), each printing JSON; `attn plugin --help` lists them.
 - `attn delegate --agent <harness> --chat [--model <model>] [--effort <effort>]` starts a delegated chat session ([delegation.md](delegation.md)).
 - `attn settings get|set` for `new_session_agent`, `claude_terminal_executable`, `codex_terminal_executable`, `opencode_terminal_enabled`, `opencode_terminal_executable`, `chat_agents_enabled`, `launcher_lists`, `new_chat_harness`, `new_chat_model`, `new_chat_effort`, `your_name`, `<harness>_chat_executable` (`claude`, `codex`, `agy`, `opencode`, `pi`, `attnx`), `attnx_chat_enabled`, `attnx.openai_key`, `attnx.anthropic_key`, `auto_approve_enabled`, `sidebar_harness_logos_enabled`, and `model_tier_overrides` ([settings.md](settings.md)).
-- Prompts: a plugin adapter that asks for launch instructions gets the same agent or chief guidance as the other harnesses (`internal/harness/internal/plugin/plugin.go`; [agent-guidance.md](agent-guidance.md)).
+- Prompts: a plugin adapter that asks for launch instructions gets the same agent or chief guidance as the other harnesses (`rust/attn-adapters/src/plugin.rs`; [agent-guidance.md](agent-guidance.md)).
 
 ### Triggers
 
-- The plugin supervisor starts each installed plugin, restarts it when it fails, and stops it on uninstall (`internal/daemon/plugin_supervisor.go`).
-- The plugin adapter launches its harness's agents (`internal/harness/internal/plugin/plugin.go`) and handles plugin registration and reports (`internal/daemon/plugin_driver.go`).
-- attn queries each harness for the models it offers (`internal/daemon/harness_models.go`).
+- The plugin supervisor starts each installed plugin, restarts it when it fails, and stops it on uninstall (`rust/attnd/src/plugins/runtime.rs`).
+- The plugin adapter launches its harness's agents (`rust/attn-adapters/src/plugin.rs`) and handles plugin registration and reports (`rust/attnd/src/plugins/driver.rs`).
+- attn queries each harness for the models it offers (`rust/attnd/src/plugins/harness_models.rs`).
 
 ## Driving it
 
@@ -123,7 +123,7 @@ Preconditions:
 - Wire: `native/crates/attn-app/tests/wire/settings/agents.rs`, `native/crates/attn-app/tests/wire/settings/models.rs`, `native/crates/attn-app/tests/wire/settings/plugins.rs`, `native/crates/attn-app/tests/wire/new_agent.rs`, `native/crates/attn-app/tests/wire/chat.rs`, `native/crates/attn-app/tests/wire/chat_tile.rs`, `native/crates/attn-app/tests/wire/chat_keyboard.rs`, `native/crates/attn-app/tests/wire/chat_approval.rs`, `native/crates/attn-app/tests/wire/chat_pictures.rs`, `native/crates/attn-app/tests/wire/dropped_files.rs`, `native/crates/attn-app/tests/wire/settings/approvals.rs`, `native/crates/attn-app/tests/wire/chat_sign_in.rs`, `internal/daemon/model_tiers_wire_test.go`, `internal/daemon/plugin_wire_test.go`, `internal/daemon/plugins_wire_test.go`, `internal/daemon/plugins_install_wire_test.go`, `internal/daemon/plugin_driver_*wire_test.go`, `internal/daemon/plugin_run_input_wire_test.go`, `internal/daemon/plugin_restart_wire_test.go`, `internal/daemon/plugin_stalled_socket_wire_test.go`, `internal/daemon/courier_wire_test.go`, `internal/daemon/chat_talk_wire_test.go`, `internal/daemon/chat_pictures_wire_test.go`, `internal/daemon/chat_compaction_wire_test.go`, `internal/daemon/chat_accounts_wire_test.go`, `internal/daemon/codex_chat_wire_test.go`, `internal/daemon/acp_chat_wire_test.go`, `internal/daemon/acp_chat_tools_wire_test.go`, `internal/daemon/chat_approved_tools_wire_test.go`, `internal/daemon/acp_chat_delegation_wire_test.go`, `internal/daemon/acp_chat_switch_wire_test.go`, `internal/daemon/acp_chat_agents_wire_test.go`, `internal/daemon/acp_chat_accounts_wire_test.go`, `internal/daemon/opencode_terminal_wire_test.go`, `internal/daemon/opencode_turns_wire_test.go`, `internal/daemon/opencode_parity_wire_test.go`, `internal/daemon/opencode_roles_wire_test.go`.
 - Stack: `cmd/attnd/plugin_outpost_stack_test.go`, `cmd/attnd/courier_bridge_stack_test.go`, `cmd/attnd/acp_chat_outpost_stack_test.go`, `cmd/attnd/chat_talk_stack_test.go`, `cmd/attnd/plugin_author_stack_test.go`, `cmd/attnd/plugin_stack_test.go`, `cmd/attnd/plugin_restart_stack_test.go`, `internal/daemon/plugin_inbox_retry_stack_test.go`, `internal/daemon/acp_chat_stack_test.go`, `internal/daemon/acp_chat_switch_stack_test.go`, `scripts/verify-plugin-run-input.sh`, `scripts/verify-plugin-author-sdk.sh`.
 - Scenario: `native-acp-chat`.
-- Kernel: `sdk/plugin/test/*.test.ts`, `internal/plugins/*_test.go`, `internal/pty/harness_signals_test.go`, `internal/harness/internal/chat/catchup_test.go`, `internal/bridge/courier_test.go`.
+- Kernel: `sdk/plugin/test/*.test.ts`.
 
 ## Gotchas
 

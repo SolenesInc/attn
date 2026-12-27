@@ -310,8 +310,6 @@ func (p *gfmTaskCheckBoxParser) Parse(parent gast.Node, block text.Reader, _ par
 	return extast.NewTaskCheckBox(val == 'x' || val == 'X')
 }
 
-func (p *gfmTaskCheckBoxParser) CloseBlock(gast.Node, parser.Context) {}
-
 type gfmStrikethroughDelimiterProcessor struct{}
 
 func (p *gfmStrikethroughDelimiterProcessor) IsDelimiter(b byte) bool {
@@ -346,8 +344,6 @@ func (p *gfmStrikethroughParser) Parse(_ gast.Node, block text.Reader, pc parser
 	pc.PushDelimiter(node)
 	return node
 }
-
-func (p *gfmStrikethroughParser) CloseBlock(gast.Node, parser.Context) {}
 
 type gfmLinkifyParser struct{}
 
@@ -445,5 +441,3 @@ endfor:
 	link.Protocol = protocol
 	return link
 }
-
-func (p *gfmLinkifyParser) CloseBlock(gast.Node, parser.Context) {}

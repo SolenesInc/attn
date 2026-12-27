@@ -1,4 +1,4 @@
-//! Go's internal/daemon/migration_failure.go: what a failed database upgrade leaves for the app to read.
+//! What a failed database upgrade leaves for the app to read.
 
 use std::path::{Path, PathBuf};
 

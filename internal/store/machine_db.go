@@ -192,13 +192,6 @@ var machineMigrations = []auxMigration{
 	},
 }
 
-func LatestMachineSchemaVersion() int {
-	if len(machineMigrations) == 0 {
-		return 0
-	}
-	return machineMigrations[len(machineMigrations)-1].version
-}
-
 func checkAuxSchemaVersions(db *sql.DB, dbPath, label string, migs []auxMigration) (map[int]bool, error) {
 	applied := make(map[int]bool)
 	hasTable, err := dbTableExists(db, "schema_migrations")

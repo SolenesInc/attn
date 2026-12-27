@@ -9,8 +9,6 @@ const methodReplyUnheard = "reply_unheard"
 
 type hookFailure struct{ error }
 
-func (f hookFailure) Unwrap() error { return f.error }
-
 func (r *Run) ReplyUnheard(text string) {
 	r.t.Helper()
 	r.call(methodReplyUnheard, textParams{Text: text}, nil)

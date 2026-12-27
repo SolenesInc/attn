@@ -16,14 +16,6 @@ type toolServer struct {
 	tools   []string
 }
 
-func (task *HeadlessTask) CallTool(arguments string) {
-	task.answer <- headlessAnswer{Tool: json.RawMessage(arguments)}
-}
-
-func (task *HeadlessTask) CallToolAndFail(arguments, message string) {
-	task.answer <- headlessAnswer{Tool: json.RawMessage(arguments), Failure: message}
-}
-
 func codexToolServers(overrides []string) (map[string]*toolServer, bool) {
 	servers := map[string]*toolServer{}
 	for _, override := range overrides {

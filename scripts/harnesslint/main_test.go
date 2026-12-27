@@ -31,7 +31,6 @@ func TestOnlyAllowedImportersReachThePort(t *testing.T) {
 	}{
 		{"internal/daemon/sdk.go", false},
 		{"cmd/attnd/main.go", false},
-		{"cmd/attnd/vision_check.go", true},
 		{"internal/sdkparity/portdriver/driver.go", true},
 		{"internal/harness/internal/claude/discovery.go", true},
 	} {

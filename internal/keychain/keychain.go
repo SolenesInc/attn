@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
-	"runtime"
 	"strings"
 
 	"github.com/SolenesInc/go-keyring"
@@ -43,24 +41,6 @@ func Find(daemonID string) (Keychain, bool) {
 	return Keychain{systemItems{}, daemonID}, true
 }
 
-// The status security(1) exits with when no entry matches (macOS 27.2).
-const securityNotFound = 44
-
-// ForgetInstanceBrowser deletes the entry in which a named instance's macOS app keeps the key of its Chromium cookies
-// (chromium_keychain_service in native/crates/attn-app/src/instance.rs). It never touches the default instance's.
-func ForgetInstanceBrowser(instance string) error {
-	if instance == "" || runtime.GOOS != "darwin" || os.Getenv(config.TestKeychainEnv) != "" {
-		return nil
-	}
-	err := exec.Command("/usr/bin/security", "delete-generic-password",
-		"-s", "attn-"+instance+" Safe Storage", "-a", service).Run()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == securityNotFound {
-		return nil
-	}
-	return err
-}
-
 func (k Keychain) user(key string) string { return k.daemon + "/" + key }
 
 func (k Keychain) Get(key string) (string, error) {
@@ -69,17 +49,6 @@ func (k Keychain) Get(key string) (string, error) {
 		return "", fmt.Errorf("the keychain has no item for %s", key)
 	}
 	return value, err
-}
-
-func (k Keychain) Set(key, value string) error {
-	return k.items.Set(service, k.user(key), value)
-}
-
-func (k Keychain) Delete(key string) error {
-	if err := k.items.Delete(service, k.user(key)); err != nil && !errors.Is(err, keyring.ErrNotFound) {
-		return err
-	}
-	return nil
 }
 
 type systemItems struct{}

@@ -62,15 +62,6 @@ var mirrorTableSpecs = []mirrorTableSpec{
 	},
 }
 
-func mirrorSpecForCopyTable(table protocol.CopyTable) (mirrorTableSpec, bool) {
-	for _, spec := range mirrorTableSpecs {
-		if spec.copyTable == table {
-			return spec, true
-		}
-	}
-	return mirrorTableSpec{}, false
-}
-
 const mirrorMetaTableSQL = `CREATE TABLE IF NOT EXISTS mirror_meta (
 	singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
 	home_id TEXT NOT NULL DEFAULT ''
@@ -256,13 +247,6 @@ var mirrorMigrations = []auxMigration{
 			return applyCanonicalMirrorSchema(tx)
 		},
 	},
-}
-
-func LatestMirrorSchemaVersion() int {
-	if len(mirrorMigrations) == 0 {
-		return 0
-	}
-	return mirrorMigrations[len(mirrorMigrations)-1].version
 }
 
 func openMirrorDB(dbPath string, writes *tableWrites) (*sql.DB, error) {
@@ -508,16 +492,4 @@ func loadMirrorState(mirrorDB *sql.DB) (mirrorState, error) {
 	}
 	state.hasData = state.homeID != "" || len(state.sessions) > 0 || len(state.runtimeSessions) > 0 || len(state.settings) > 0 || rulesOrBindings
 	return state, nil
-}
-
-func wipeMirrorTx(tx *sql.Tx) error {
-	for _, spec := range mirrorTableSpecs {
-		if _, err := tx.Exec(`DELETE FROM ` + spec.name); err != nil {
-			return err
-		}
-	}
-	if _, err := tx.Exec(`DELETE FROM mirror_meta`); err != nil {
-		return err
-	}
-	return nil
 }

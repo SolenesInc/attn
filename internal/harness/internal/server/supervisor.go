@@ -134,34 +134,16 @@ func (i *Instance[T]) Clear(cause error) {
 	}
 }
 
-func (i *Instance[T]) Gen() uint64 {
-	i.mu.Lock()
-	defer i.mu.Unlock()
-	return i.gen
-}
-
 func (i *Instance[T]) IsGen(gen uint64) bool {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	return i.gen == gen
 }
 
-func (i *Instance[T]) Connected() bool {
-	i.mu.Lock()
-	defer i.mu.Unlock()
-	return i.connected
-}
-
 func (i *Instance[T]) Applied() Spec {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	return i.applied
-}
-
-func (i *Instance[T]) SetApplied(applied Spec) {
-	i.mu.Lock()
-	defer i.mu.Unlock()
-	i.applied = applied
 }
 
 func (i *Instance[T]) UpdateApplied(fn func(*Spec)) {

@@ -40,7 +40,7 @@ Terminals keep running when the app or daemon restarts.
 - Agent and seed ids (`native/crates/attn-app/src/terminal/ids.rs`): hovering a marked agent id shows `terminal.<terminal>.agent-card` (`native/crates/attn-app/src/desktop/header_pop.rs`; ⌘I / Ctrl+Shift+I focuses it) with Enter to open a live agent, or Resume (`Enter`/`R`), Ledger (`L`), and seed (`S`) for a closed agent; ⌘-click opens a live agent, focuses a closed agent's card, or opens a seed tile ([garden.md](garden.md), [markdown.md](markdown.md)).
 - Id labels (`native/crates/attn-app/src/hints.rs`): holding ⌘L (`terminal.labelIds`, Ctrl+Shift+L on Linux) overlays `terminal.<terminal>.hints` / `terminal.<terminal>.label.<n>` (and `words.<n>.hints` / `words.<n>.label.<n>` in markdown, plus clickable links and `asks.command.<n>.open` in Asks) with a target list `terminal.<terminal>.labels` (or `words.0.labels`); pressing a letter opens its card or activates the link/command. `id_labels` in Settings → Appearance chooses `lantern` or `name`.
 - Tile header: "Rename session <name>", `tile.<pane>.rename`, on every session and shell tile (`native/crates/attn-app/src/desktop/view.rs`).
-- Size ownership (`internal/daemon/pty_size_owner.go`): typing, moving the pointer over, or focusing a terminal in the app, on a phone, or via `wsctl attach` claims size ownership for that client.
+- Size ownership (`rust/attnd/src/terminals/pty_size_owner.rs`): typing, moving the pointer over, or focusing a terminal in the app, on a phone, or via `wsctl attach` claims size ownership for that client.
 - Where people see what agents do: agent-opened shells appear at the row's end with a pulse without stealing focus ([desktops.md](desktops.md)) and show what the agent types and runs.
 - Their own shell: none (`attn terminal` requires a calling agent). Splitting, zooming, moving, and closing terminal tiles belong to [desktops.md](desktops.md).
 
@@ -60,7 +60,7 @@ Terminals keep running when the app or daemon restarts.
 
 ### Triggers
 
-- New terminals start in the shared PTY host (failing with reinstall guidance when unavailable, `internal/daemon/pty_settings.go`), and the app attaches each terminal only while its tile is drawn (`native/crates/attn-app/src/terminal/mod.rs`).
+- New terminals start in the shared PTY host (failing with reinstall guidance when unavailable, `rust/attnd/src/daemon/pty_settings.rs`), and the app attaches each terminal only while its tile is drawn (`native/crates/attn-app/src/terminal/mod.rs`).
 
 ## Driving it
 
@@ -163,10 +163,10 @@ printf '\r\nDONE\n'
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/terminal*.rs`, `native/crates/attn-app/tests/wire/dropped_files.rs`, `internal/daemon/pty_*_wire_test.go`, `internal/daemon/pty_input_bench_test.go`, `internal/daemon/terminal_identity_wire_test.go`, `internal/daemon/stopped_terminal_wire_test.go`, `internal/daemon/kitty_wire_test.go`, `internal/daemon/attach_revive_wire_test.go`, `internal/daemon/screen_snapshot_wire_test.go`, `internal/daemon/session_input_wire_test.go`, `internal/daemon/shell_*_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/terminal*.rs`, `native/crates/attn-app/tests/wire/dropped_files.rs`, `internal/daemon/pty_*_wire_test.go`, `internal/daemon/terminal_identity_wire_test.go`, `internal/daemon/stopped_terminal_wire_test.go`, `internal/daemon/kitty_wire_test.go`, `internal/daemon/attach_revive_wire_test.go`, `internal/daemon/screen_snapshot_wire_test.go`, `internal/daemon/session_input_wire_test.go`, `internal/daemon/shell_*_wire_test.go`.
 - Stack: `cmd/attnd/terminal_stack_test.go`, `cmd/attnd/agent_tools_terminal_stack_test.go`, `scripts/verify-terminal-move.sh`, `cmd/attnd/terminal_close_stack_test.go`, `cmd/attnd/terminal_recovery_stack_test.go`, `cmd/attnd/terminal_reload_stack_test.go`, `cmd/attnd/pty_*_stack_test.go`, `cmd/attnd/shell_titles_stack_test.go`.
 - Scenario: `native-terminal-core`.
-- Kernel: `native/crates/attn-term/tests/*.rs`, `native/crates/attn-client/tests/frame.rs`, `internal/daemon/pty_forward_bench_test.go`, `internal/pty/*_test.go`, `internal/ptybackend/*_test.go`, `internal/ghosttyvt/*_test.go`.
+- Kernel: `native/crates/attn-term/tests/*.rs`, `native/crates/attn-client/tests/frame.rs`, `internal/ptybackend/*_test.go`, `internal/ghosttyvt/*_test.go`.
 
 ## Gotchas
 

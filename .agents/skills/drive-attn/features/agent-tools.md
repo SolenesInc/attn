@@ -32,8 +32,8 @@ command's own behavior belongs to its feature's file, such as
 
 ### Agents
 
-- MCP tools: `attn_record`, `attn_do`, `ask`, `tell`, and `skill` (`skill()`, `skill({command})`), served over HTTP at `/mcp` on the daemon's port (`internal/daemon/agent_tools.go`, `internal/mcpserver`; named `mcp__attn__<tool>` in Claude Code). Script functions expose offered commands from `internal/catalog/content/*.yaml` as `<family>_<verb>` (`internal/daemon/agent_script.go`, `internal/script`).
-- Harness launch wiring: Claude Code (`internal/harness/internal/claude/cli.go`), shared Codex (`internal/harness/internal/codex/shared.go`), plugin adapters (`internal/harness/internal/plugin/plugin.go`), and chats (`chat_agents_enabled`).
+- MCP tools: `attn_record`, `attn_do`, `ask`, `tell`, and `skill` (`skill()`, `skill({command})`), served over HTTP at `/mcp` on the daemon's port (`rust/attnd/src/agents/agent_tools.rs`, `rust/attn-network/src/mcpserver.rs`; named `mcp__attn__<tool>` in Claude Code). Script functions expose offered commands from `internal/catalog/content/*.yaml` as `<family>_<verb>` (`rust/attnd/src/agents/agent_script.rs`, `internal/script`).
+- Harness launch wiring: Claude Code (`internal/harness/internal/claude/cli.go`), shared Codex (`internal/harness/internal/codex/shared.go`), plugin adapters (`rust/attn-adapters/src/plugin.rs`), and chats (`chat_agents_enabled`).
 - Prompts & instructions: server intent map (`internal/catalog/content/server.yaml`), tool descriptions (`attn_record`, `attn_do`, `skill`), `-tools.md` notification texts (`internal/prompts/content/delegation/seed-tools.md`, `seed-checks-tools.md`, `session/garden-update-tools.md`, `garden-update-whole-tools.md`, `inbox-notification-tools.md`, `peer-reply-tools.md`, `tender-resume-tools.md`), and `skill()`'s map (`session/attn-map/{tools,tools-skill}.md` and the intent map's rows that no setting gates).
 - CLI fallback: every command remains available as `attn <family> <verb>` for harnesses that do not receive MCP tools.
 
@@ -82,7 +82,7 @@ Steps:
 
 - Wire: `internal/daemon/agent_script_rules_wire_test.go`, `internal/daemon/agent_tools_wire_test.go`, `internal/daemon/agent_tools_*_wire_test.go`, `internal/daemon/codex_agent_tools_wire_test.go`, `internal/daemon/acp_chat_tools_wire_test.go`, `internal/daemon/chat_approved_tools_wire_test.go`, `internal/daemon/plugin_agent_tools_wire_test.go`, `internal/daemon/session_reads_profile_wire_test.go`.
 - Stack: `cmd/attnd/agent_credential_arguments_stack_test.go`, `cmd/attnd/agent_tools_outpost_stack_test.go`, `cmd/attnd/agent_tools_delegate_outpost_stack_test.go`, `cmd/attnd/agent_tools_terminal_stack_test.go`, `cmd/attnd/plugin_agent_tools_stack_test.go`, `cmd/attnd/claude_mod_stack_test.go`, `cmd/attnd/claude_late_tools_stack_test.go`.
-- Kernel: `internal/mcpserver/schema_test.go`, `internal/catalog/mention_test.go`, `internal/catalog/teaching_test.go`.
+- Kernel: `internal/catalog/mention_test.go`, `internal/catalog/teaching_test.go`.
 
 ## Gotchas
 

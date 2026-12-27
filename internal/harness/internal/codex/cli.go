@@ -66,10 +66,6 @@ func buildEnv(req harness.LaunchRequest, socketPath, wrapperPath string) []strin
 	return env
 }
 
-func HeadlessArgs(request headless.TaskRequest, window int, instructionsPath string) []string {
-	return codexToolFreeHeadlessArgs(request, window, instructionsPath)
-}
-
 func (codexCLI) RunHeadlessTask(ctx context.Context, request headless.TaskRequest) (headless.TaskResult, error) {
 	window := headless.ContextWindowCap()
 	schemaPath, removeSchema, err := writeCodexOutputSchema(request)

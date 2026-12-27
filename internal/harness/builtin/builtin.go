@@ -10,7 +10,6 @@ import (
 	"github.com/victorarias/attn/internal/harness/internal/claude"
 	"github.com/victorarias/attn/internal/harness/internal/codex"
 	"github.com/victorarias/attn/internal/harness/internal/opencode"
-	"github.com/victorarias/attn/internal/harness/internal/plugin"
 	"github.com/victorarias/attn/internal/harness/internal/streamjson"
 	"github.com/victorarias/attn/internal/harnesshost"
 )
@@ -37,14 +36,3 @@ var chatAdapters = map[chatdef.Protocol]func(chatdef.Definition, harness.Adapter
 	chatdef.StreamJSON: streamjson.New,
 	chatdef.AttnxServe: attnx.New,
 }
-
-type PluginHarnesses interface {
-	Harnesses() []harness.Harness
-	Unconnected(id harness.ID) harness.Harness
-}
-
-func Plugins(host harness.Host, plugins harness.PluginHost) PluginHarnesses {
-	return plugin.New(host, plugins)
-}
-
-func ClaudeIdentity(env []string) []string { return claude.Identity(env) }

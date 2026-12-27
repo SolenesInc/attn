@@ -54,7 +54,7 @@ Needs `bots_enabled`, `chat_agents_enabled` and `modules_enabled`.
 
 ### Triggers
 
-- The scheduler's tick starts a due run (`internal/daemon/routine_runs.go`). A run due while the routine chat works is cancelled.
+- The scheduler's tick starts a due run (`rust/attnd/src/crew/routine_runs.rs`). A run due while the routine chat works is cancelled.
 - Hourly retention closes a removed routine's chat with it, 14 days after its removal or its newest run.
 
 ## Driving it
@@ -87,7 +87,6 @@ Preconditions:
 
 - Wire: `internal/daemon/bot_wire_test.go`, `internal/daemon/bot_turn_wire_test.go`, `internal/daemon/bot_change_wire_test.go`, `internal/daemon/bot_standing_text_wire_test.go`, `internal/daemon/bot_tools_refusal_wire_test.go`, `internal/daemon/bot_question_wire_test.go`, `internal/daemon/bot_chat_shows_wire_test.go`, `internal/daemon/bot_chat_texts_wire_test.go`, `internal/daemon/bot_say_wire_test.go`, `internal/daemon/routine_wire_test.go`, `internal/daemon/routine_zone_wire_test.go`, `internal/daemon/routine_cards_wire_test.go`, `internal/daemon/routine_changes_wire_test.go`, `internal/daemon/automation_states_wire_test.go`, `native/crates/attn-app/tests/wire/bots.rs`, `native/crates/attn-app/tests/wire/module_sidebar_bots.rs` (attn's own section and the Sessions module's, driven alike), `native/crates/attn-app/tests/wire/bot_change_cards.rs`, `native/crates/attn-app/tests/wire/bot_routines.rs`, `native/crates/attn-app/tests/wire/ask_parts.rs`
 - Stack: `internal/daemon/bot_stack_test.go`
-- Kernel: `internal/textdiff/standing_test.go`
 
 ## Gotchas
 

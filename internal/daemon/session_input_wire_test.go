@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/pty"
@@ -13,7 +12,6 @@ import (
 )
 
 func TestAttnPressesEnterOnItsPasteOnlyAfterTheHarnessHadTimeToTakeIt(t *testing.T) {
-	daemon.UseShippedPasteGap(t)
 	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		recipient := w.typedAgent(t, app)

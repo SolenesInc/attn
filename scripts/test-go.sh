@@ -22,6 +22,7 @@ fi
 
 daemon_package="github.com/victorarias/attn/internal/daemon"
 cli_package="github.com/victorarias/attn/cmd/attnd"
+bridge_package="github.com/victorarias/attn/internal/bridge"
 ptybackend_package="github.com/victorarias/attn/internal/ptybackend"
 shard_count="${ATTN_GO_TEST_SHARDS:-4}"
 cli_shard_count=6
@@ -75,6 +76,7 @@ test_cache_root="${TMPDIR:-/tmp}/attn-go-test-cache/$cache_namespace"
 e2e_store="$(dirname "$("$go_bin" env GOCACHE)")/attn/go-test-e2e"
 e2e_binary_idle_minutes=60
 pty_host_variants_wanted=""
+rust_drivers_wanted=""
 mkdir -p "$test_cache_root/data"
 export ATTN_DATA_DIR="$test_cache_root/data"
 # ATTN_INSTANCE goes too: an explicit data dir with an instance name that resolves
@@ -177,13 +179,23 @@ start_pty_host_variants_build() {
   test_binary_builds+=("$!")
 }
 
-selects_pty_host_variant_packages() {
-  local arg patterns=()
+start_rust_drivers_build() {
+  [ -z "${ATTN_TERMINALS_DRIVER:-}" ] || [ -z "${ATTN_LINKS_DRIVER:-}" ] || return 0
+  (cd "$root/rust" && cargo build --locked -p attn-terminals --example backend_driver -p attn-links --example bridge_driver) &
+  test_binary_builds+=("$!")
+  ATTN_TERMINALS_DRIVER="$root/rust/target/debug/examples/backend_driver"
+  ATTN_LINKS_DRIVER="$root/rust/target/debug/examples/bridge_driver"
+}
+
+want_binaries_of_packages() {
+  local arg patterns=() selected
   for arg in "$@"; do
     case "$arg" in . | ./* | github.com/victorarias/attn | github.com/victorarias/attn/*) patterns+=("$arg") ;; esac
   done
-  [ "${#patterns[@]}" -gt 0 ] || return 1
-  "$go_bin" list -e "${patterns[@]}" 2>/dev/null | grep -qxF -e "$cli_package" -e "$ptybackend_package"
+  [ "${#patterns[@]}" -gt 0 ] || return 0
+  selected="$("$go_bin" list -e "${patterns[@]}" 2>/dev/null)" || true
+  ! grep -qxF -e "$cli_package" -e "$ptybackend_package" <<<"$selected" || pty_host_variants_wanted=1
+  ! grep -qxF -e "$bridge_package" -e "$ptybackend_package" <<<"$selected" || rust_drivers_wanted=1
 }
 
 place_in_store() {
@@ -272,6 +284,7 @@ provide_test_binaries() {
   start_test_binary_build ATTN_FAKE_PTY_HOST_BIN fakeptyhost ./scripts/fakeptyhost
   start_pty_host_build
   [ -z "$pty_host_variants_wanted" ] || start_pty_host_variants_build
+  [ -z "$rust_drivers_wanted" ] || start_rust_drivers_build
   if [ "${#test_binary_builds[@]}" -gt 0 ] && [ "${#compile_ahead[@]}" -gt 0 ]; then
     "$go_bin" list -test -deps -export "${compile_ahead[@]}" >/dev/null 2>&1 || true
   fi
@@ -294,6 +307,10 @@ provide_test_binaries() {
   store_test_binary ATTN_FAKEAGENT_BIN fakeagent
   store_test_binary ATTN_FAKE_PTY_HOST_BIN fakeptyhost
   store_test_binary ATTN_TEST_PTY_HOST attn-pty-host
+  if [ -n "$rust_drivers_wanted" ]; then
+    store_test_binary ATTN_TERMINALS_DRIVER backend_driver
+    store_test_binary ATTN_LINKS_DRIVER bridge_driver
+  fi
   if [ -f "$test_root/attn-app-path" ]; then
     ATTN_NATIVE_APP_BIN="$(cat "$test_root/attn-app-path")"
     export ATTN_NATIVE_APP_BIN
@@ -310,9 +327,9 @@ if [ "${1:-}" = "--provide-test-binaries" ]; then
   test_binaries_out="$2"
   shift 2
   unset GOMAXPROCS
-  ! selects_pty_host_variant_packages "$@" || pty_host_variants_wanted=1
+  want_binaries_of_packages "$@"
   provide_test_binaries "$@"
-  printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$ATTN_E2E_BIN" "$ATTN_FAKEAGENT_BIN" "$ATTN_TEST_PTY_HOST" "${ATTN_NATIVE_APP_BIN:-}" "${ATTN_TEST_PTY_HOST_VARIANTS:-}" "${ATTN_MODULE_CHECK_BIN:-}" >"$test_binaries_out"
+  printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "$ATTN_E2E_BIN" "$ATTN_FAKEAGENT_BIN" "$ATTN_TEST_PTY_HOST" "${ATTN_NATIVE_APP_BIN:-}" "${ATTN_TEST_PTY_HOST_VARIANTS:-}" "${ATTN_MODULE_CHECK_BIN:-}" "${ATTN_TERMINALS_DRIVER:-}" "${ATTN_LINKS_DRIVER:-}" >"$test_binaries_out"
   exit 0
 fi
 
@@ -330,7 +347,7 @@ if [ "${1:-}" = "--packages" ]; then
       unit_packages+=("$package")
     fi
   done
-  ! selects_pty_host_variant_packages ${unit_packages[@]+"${unit_packages[@]}"} "$@" || pty_host_variants_wanted=1
+  want_binaries_of_packages ${unit_packages[@]+"${unit_packages[@]}"} "$@"
   provide_test_binaries ${unit_packages[@]+"${unit_packages[@]}"} -- "$@"
   status=0
   "$go_bin" tool test-history capture go ${capture_options[@]+"${capture_options[@]}"} -- -timeout "$test_timeout" "$@" || status=$?
@@ -374,7 +391,7 @@ any_job_selected() {
   return 1
 }
 
-! job_selected packages && ! any_job_selected attn "$cli_shard_count" || pty_host_variants_wanted=1
+! any_job_selected attn "$cli_shard_count" || pty_host_variants_wanted=1
 provide_test_binaries -- "$@" ./...
 
 list_tests() {
@@ -401,9 +418,10 @@ run_job() {
   logs+=("$log")
 }
 
+# scripts/rust-target-tests.sh --part drivers runs the two packages that need the Rust drivers.
 if job_selected packages; then
   packages_file="$test_root/packages"
-  "$go_bin" list ./... | awk -v daemon="$daemon_package" -v cli="$cli_package" '$0 != daemon && $0 != cli' >"$packages_file"
+  "$go_bin" list ./... | grep -vxF -e "$daemon_package" -e "$cli_package" -e "$bridge_package" -e "$ptybackend_package" >"$packages_file"
   packages=()
   while IFS= read -r package; do
     packages+=("$package")

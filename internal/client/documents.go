@@ -119,11 +119,6 @@ func DocSubscriptionCode(err error) (string, bool) {
 	return "", false
 }
 
-func DocConnectionLost(err error) bool {
-	var ended *DocSubscriptionEnded
-	return errors.As(err, &ended) && ended.lost
-}
-
 func (c *Client) DocSubscribe(query protocol.DocumentQuery, held []protocol.StoredDocument, onWindow func(DocWindow) bool) error {
 	conn, err := c.connect()
 	if err != nil {

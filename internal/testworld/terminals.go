@@ -505,14 +505,6 @@ func (t *Terminal) AwaitReportsApplied(tb testing.TB) {
 	}
 }
 
-func (t *Terminal) HeartbeatReadAt(claim, detail string, readAt time.Time) {
-	t.report(pty.Observation{Source: pty.SourceHeartbeat, Claim: claim, Detail: detail, At: readAt})
-}
-
-func (t *Terminal) ProgramStatusReadAt(claim string, readAt time.Time) {
-	t.report(pty.Observation{Source: pty.SourceProgramStatus, Claim: claim, At: readAt})
-}
-
 func (t *Terminal) ProgramStatus(claim string) {
 	t.observe(pty.SourceProgramStatus, claim, "")
 }
@@ -550,10 +542,6 @@ func (t *Terminal) HoldExitDelivery() *Pause {
 
 func (t *Terminal) Exit(code int) {
 	t.exit(code, "")
-}
-
-func (t *Terminal) ExitBySignal(sig syscall.Signal) {
-	t.exit(-1, sig.String())
 }
 
 func (t *Terminal) exit(code int, signal string) {

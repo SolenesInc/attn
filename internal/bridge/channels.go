@@ -27,10 +27,6 @@ func (e *CallRejected) Error() string {
 	return e.Reason
 }
 
-func (e *CallRejected) Transient() bool {
-	return e.Code == ConnectionFailed || e.Code == ResourceShortage
-}
-
 func (c *Conn) dispatch(channels <-chan NewChannel, handlers Handlers, handlersAfter <-chan struct{}) {
 	if handlersAfter != nil {
 		select {

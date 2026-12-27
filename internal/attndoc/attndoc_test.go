@@ -20,63 +20,6 @@ func readGolden(t *testing.T, name string) []byte {
 	return data
 }
 
-func TestGoldenCanonicalRoundTripAndExport(t *testing.T) {
-	fullRaw := readGolden(t, "full.attndoc")
-	doc, err := attndoc.ParseStrict(fullRaw)
-	if err != nil {
-		t.Fatalf("ParseStrict(full.attndoc): %v", err)
-	}
-	got, err := attndoc.MarshalCanonical(doc)
-	if err != nil {
-		t.Fatalf("MarshalCanonical(full): %v", err)
-	}
-	if !bytes.Equal(got, fullRaw) {
-		t.Fatalf("canonical round-trip mismatch:\ngot:\n%s\nwant:\n%s", got, fullRaw)
-	}
-
-	lines := strings.Split(strings.TrimSuffix(string(got), "\n"), "\n")
-	blockLines := 0
-	for _, line := range lines[1 : len(lines)-1] {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, `{"id":`) {
-			blockLines++
-			if strings.Count(trimmed, `{"id":`) != 1 {
-				t.Errorf("multiple blocks on one line: %s", line)
-			}
-		}
-	}
-	if blockLines < 20 {
-		t.Fatalf("expected >=20 individual block lines in full.attndoc, got %d", blockLines)
-	}
-
-	wantMD := string(readGolden(t, "full.expected.md"))
-	gotMD := attndoc.ExportMarkdown(doc)
-	if strings.Contains(gotMD, "<!--") {
-		t.Fatalf("ExportMarkdown emitted an HTML comment:\n%s", gotMD)
-	}
-	if gotMD != wantMD {
-		t.Fatalf("ExportMarkdown mismatch:\ngot:\n%s\nwant:\n%s", gotMD, wantMD)
-	}
-	reimported := attndoc.ImportMarkdown(wantMD)
-	if !strings.Contains(attndoc.PlainText(reimported), "redials | fast.") || strings.Contains(attndoc.PlainText(reimported), `\|`) {
-		t.Fatalf("ImportMarkdown(full.expected.md) kept escaped pipe in PlainText: %q", attndoc.PlainText(reimported))
-	}
-	reexported := attndoc.ExportMarkdown(reimported)
-	if strings.Contains(reexported, `\\|`) {
-		t.Fatalf("ExportMarkdown(ImportMarkdown(full.expected.md)) doubled backslashes:\n%s", reexported)
-	}
-
-	if title := attndoc.Title(doc); title != "Relay reconnect design" {
-		t.Fatalf("Title(full) = %q, want %q", title, "Relay reconnect design")
-	}
-	if plain := attndoc.PlainText(doc); !strings.Contains(plain, "Pings every 20 s") {
-		t.Fatalf("PlainText(full) missing td cell content: %q", plain)
-	}
-	if links := attndoc.DocLinks(doc); len(links) != 1 || links[0] != "knowledge/relay.attndoc" {
-		t.Fatalf("DocLinks(full) = %v, want [knowledge/relay.attndoc]", links)
-	}
-}
-
 func TestGoldenUnknownsPreservedVerbatim(t *testing.T) {
 	raw := readGolden(t, "unknowns.attndoc")
 	doc, err := attndoc.ParseStrict(raw)
@@ -291,31 +234,5 @@ func TestImportAndExportGFMRoundTrip(t *testing.T) {
 	reMixed := edgeReimported.Blocks[6]
 	if reMixed.T != attndoc.BlockBullet || len(reMixed.Kids) != 3 || reMixed.Kids[1].T != attndoc.BlockTodo || reMixed.Kids[2].T != attndoc.BlockTodo {
 		t.Fatalf("mixed bullet/task list lost after round-trip:\n%s", edgeExported)
-	}
-}
-
-func TestGoldenUTF8UTF16Offsets(t *testing.T) {
-	var cases []struct {
-		Name  string `json:"name"`
-		Text  string `json:"text"`
-		Pairs []struct {
-			UTF8  int `json:"utf8"`
-			UTF16 int `json:"utf16"`
-		} `json:"pairs"`
-	}
-	if err := json.Unmarshal(readGolden(t, "offsets.json"), &cases); err != nil {
-		t.Fatalf("unmarshal offsets.json: %v", err)
-	}
-	for _, tc := range cases {
-		for _, pair := range tc.Pairs {
-			got16, err := attndoc.UTF8ToUTF16Offset(tc.Text, pair.UTF8)
-			if err != nil || got16 != pair.UTF16 {
-				t.Errorf("%s UTF8ToUTF16Offset(%d) = (%d, %v), want (%d, nil)", tc.Name, pair.UTF8, got16, err, pair.UTF16)
-			}
-			got8, err := attndoc.UTF16ToUTF8Offset(tc.Text, pair.UTF16)
-			if err != nil || got8 != pair.UTF8 {
-				t.Errorf("%s UTF16ToUTF8Offset(%d) = (%d, %v), want (%d, nil)", tc.Name, pair.UTF16, got8, err, pair.UTF8)
-			}
-		}
 	}
 }

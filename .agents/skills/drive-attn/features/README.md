@@ -8,7 +8,7 @@ way in that the file lists. A proof through one convenient way in is
 incomplete while the file lists other ways in.
 
 Where a file names Go of the daemon as a source, such as
-`internal/daemon/launch.go`, the running code is its counterpart in `rust/`,
+`rust/attnd/src/sessions/launch.rs`, the running code is its counterpart in `rust/`,
 mostly a file of the same name: `git ls-files 'rust/**/launch.rs'`.
 
 ## Audiences

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"strings"
@@ -20,10 +19,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/selfupdate"
 )
-
-func DefaultSocketPath() string {
-	return config.SocketPath()
-}
 
 type Client struct {
 	gardenProfile  string
@@ -60,10 +55,6 @@ func (c *Client) AutomationRun(id int, requestID, input string) (*protocol.Autom
 		args.Input = json.RawMessage(input)
 	}
 	return commandResult[protocol.AutomationRunSummary](c, "automation run", "", args)
-}
-
-func (c *Client) AutomationRunPullRequest(id int, requestID, prURL string) (*protocol.AutomationRunSummary, error) {
-	return commandResult[protocol.AutomationRunSummary](c, "automation run", "", command.AutomationRunArgs{ID: automationID(id), RequestID: requestID, PRURL: prURL, Wait: true})
 }
 
 func (c *Client) AutomationRuns(id int) (*protocol.AutomationRunsResult, error) {
@@ -104,15 +95,6 @@ type ListResult struct {
 	Profiles []protocol.Profile `json:"profiles"`
 }
 
-func New(socketPath string) *Client {
-	if socketPath == "" {
-		socketPath = DefaultSocketPath()
-	}
-	return NewWithDial(socketPath, func() (net.Conn, error) {
-		return net.Dial("unix", socketPath)
-	})
-}
-
 func NewWithDial(socketPath string, dial func() (net.Conn, error)) *Client {
 	return &Client{socketPath: socketPath, dial: dial, callerTerminal: protocol.TrimID(harness.TerminalFromEnv(builtinfacts.CallerEnvs()...))}
 }
@@ -150,26 +132,6 @@ func (c *Client) marshalFrame(msg any) ([]byte, error) {
 		return nil, fmt.Errorf("%s request: max_socket_frame_bytes=%d, asked for %d bytes", named.Cmd, protocol.MaxSocketFrameBytes, len(frame))
 	}
 	return append(frame, '\n'), nil
-}
-
-func (c *Client) RecordAnalytics(stream, name string, session protocol.SessionID, props map[string]any) error {
-	conn, err := c.connect()
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	if err := conn.SetDeadline(time.Now().Add(recordAnalyticsDeadline)); err != nil {
-		return err
-	}
-	message := protocol.RecordAnalyticsMessage{Cmd: protocol.CmdRecordAnalytics, Stream: stream, Name: name, Props: props}
-	if session != "" {
-		message.SessionID = &session
-	}
-	if err := c.writeFrame(conn, message); err != nil {
-		return err
-	}
-	_, err = io.Copy(io.Discard, conn)
-	return err
 }
 
 func (c *Client) connect() (net.Conn, error) {
@@ -270,8 +232,6 @@ func (c *Client) sendUntil(msg interface{}, done func(protocol.Response) bool) (
 	return &resp, nil
 }
 
-const recordAnalyticsDeadline = 2 * time.Second
-
 var lastRefusal atomic.Pointer[protocol.Refusal]
 
 func noteReply(ok bool, refusal *protocol.Refusal) {
@@ -283,14 +243,6 @@ func noteReply(ok bool, refusal *protocol.Refusal) {
 		refusal = protocol.Ptr(protocol.RefusalUnclassified)
 	}
 	lastRefusal.Store(refusal)
-}
-
-func LastRefusal() (protocol.Refusal, bool) {
-	refusal := lastRefusal.Load()
-	if refusal == nil {
-		return "", false
-	}
-	return *refusal, true
 }
 
 type DaemonError struct {
@@ -400,14 +352,6 @@ func (c *Client) ObserveAgentConversation(id protocol.TerminalID, nativeID, tran
 	return err
 }
 
-func (c *Client) SessionInstructions(targetSessionID string, question string) (*protocol.SessionInstructionsResult, error) {
-	var result protocol.SessionInstructionsResult
-	if err := c.RunCommand("session instructions", "", map[string]string{"id": targetSessionID, "question": question}, &result); err != nil {
-		return nil, err
-	}
-	return &result, nil
-}
-
 type SessionListOptions struct {
 	Closed     bool
 	All        bool
@@ -484,17 +428,6 @@ func (c *Client) UpdateStatus() (*protocol.UpdateStatus, error) {
 	return resp.UpdateStatus, nil
 }
 
-func (c *Client) UpdateStatusOf(run string) (*protocol.UpdateStatus, error) {
-	resp, err := c.send(protocol.UpdateStatusMessage{Cmd: protocol.CmdUpdateStatus, RunID: protocol.Ptr(run)})
-	if err != nil {
-		return nil, err
-	}
-	if resp.UpdateStatus == nil {
-		return nil, errors.New("daemon returned no update status")
-	}
-	return resp.UpdateStatus, nil
-}
-
 func (c *Client) StageFleet(msg protocol.StageFleetMessage) (*protocol.StageFleetResult, error) {
 	msg.Cmd = protocol.CmdStageFleet
 	resp, err := c.send(msg)
@@ -505,38 +438,6 @@ func (c *Client) StageFleet(msg protocol.StageFleetMessage) (*protocol.StageFlee
 		return nil, errors.New("daemon returned no stage_fleet result")
 	}
 	return resp.StageFleetResult, nil
-}
-
-func (c *Client) StartStagedUpdate(stagedDir string, without []string) (*protocol.UpdateRun, error) {
-	resp, err := c.send(protocol.StartUpdateMessage{Cmd: protocol.CmdStartUpdate, StagedDir: protocol.Ptr(stagedDir), WithoutOutposts: without})
-	if err != nil {
-		return nil, err
-	}
-	if resp.UpdateRun == nil {
-		return nil, errors.New("daemon returned no update run")
-	}
-	return resp.UpdateRun, nil
-}
-
-func (c *Client) RequestUpdate(caller protocol.SessionID, profile, reason string) (*protocol.UpdateRequestResult, error) {
-	msg := protocol.UpdateRequestMessage{Cmd: protocol.CmdUpdateRequest}
-	if profile != "" {
-		msg.ProfileID = protocol.Ptr(profile)
-	}
-	if reason != "" {
-		msg.Reason = protocol.Ptr(reason)
-	}
-	if caller != "" {
-		msg.CallerSessionID = protocol.Ptr(string(caller))
-	}
-	resp, err := c.send(msg)
-	if err != nil {
-		return nil, err
-	}
-	if resp.UpdateRequestResult == nil {
-		return nil, errors.New("daemon returned no update request result")
-	}
-	return resp.UpdateRequestResult, nil
 }
 
 func (c *Client) RenameSession(sessionID protocol.SessionID, name string) error {
@@ -686,11 +587,6 @@ func (c *Client) SendStop(id protocol.TerminalID, transcriptPath string, facts S
 		ScheduledWork:   protocol.Ptr(facts.ScheduledWork),
 	}
 	_, err := c.send(msg)
-	return err
-}
-
-func (c *Client) RecordBackgroundTaskStarted(id protocol.TerminalID, taskID string) error {
-	_, err := c.send(protocol.BackgroundTaskStartedMessage{Cmd: protocol.CmdBackgroundTaskStarted, ID: id, TaskID: taskID})
 	return err
 }
 
@@ -890,19 +786,6 @@ func (c *Client) AppendJournal(sourceSessionID protocol.SessionID, date string, 
 	return commandResult[protocol.JournalAppendResult](c, "journal append", sourceSessionID, command.JournalAppendArgs{Text: entry, Date: date})
 }
 
-func (c *Client) ActivityStatus() (*protocol.ActivityStatusResult, error) {
-	var result protocol.ActivityStatusResult
-	if err := c.RunCommand("activity", "", map[string]string{}, &result); err != nil {
-		return nil, err
-	}
-	return &result, nil
-}
-
-func (c *Client) ClearSessionActivity(sessionID protocol.SessionID) error {
-	var cleared string
-	return c.RunCommand("activity clear", "", map[string]string{"id": string(sessionID)}, &cleared)
-}
-
 func (c *Client) queryResponse(filter string) (*protocol.Response, error) {
 	var filterPtr *string
 	if filter != "" {
@@ -998,11 +881,6 @@ func (c *Client) CodeNavLink(target string) (*protocol.CodeNavLinkResult, error)
 	return commandResult[protocol.CodeNavLinkResult](c, "nav link", "", map[string]any{"program": target})
 }
 
-func (c *Client) CodeNavUnlink(name string) error {
-	_, err := commandResult[protocol.CodeNavLinkResult](c, "nav unlink", "", map[string]any{"name": name})
-	return err
-}
-
 func (c *Client) CodeNavDefine(repository, language, definition string) (*protocol.CodeNavDefineResult, error) {
 	if definition == "" {
 		return commandResult[protocol.CodeNavDefineResult](c, "nav rm", "", map[string]any{"repository": repository, "language": language})
@@ -1034,14 +912,6 @@ func (c *Client) OpenSentFiles(sessionID protocol.SessionID, paths []string) err
 func (c *Client) OpenBrowser(url string, sessionID protocol.SessionID) error {
 	_, err := commandResult[protocol.BrowserOpenResult](c, "browser open", sessionID, map[string]any{"url": url})
 	return err
-}
-
-func (c *Client) CalloutShow(sessionID protocol.SessionID, steps []protocol.CalloutShowStep) (*protocol.CalloutShowResult, error) {
-	return commandResult[protocol.CalloutShowResult](c, "callout show", sessionID, map[string]any{"steps": steps})
-}
-
-func (c *Client) CalloutAnchors(sessionID protocol.SessionID) (*protocol.CalloutAnchorsResult, error) {
-	return commandResult[protocol.CalloutAnchorsResult](c, "callout anchors", sessionID, map[string]any{})
 }
 
 func commandResult[R any](c *Client, name string, session protocol.SessionID, args any) (*R, error) {

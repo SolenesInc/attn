@@ -408,8 +408,6 @@ func (e missingConversation) Error() string {
 	return fmt.Sprintf("OpenCode conversation %s is not in profile %s's OpenCode server", e.conversation, profileLabel(e.profile))
 }
 
-func (missingConversation) Is(target error) bool { return target == errNotFound }
-
 func (r *runtime) profileOf(ref harness.ConversationRef) string {
 	if ref.Profile != "" {
 		return ref.Profile

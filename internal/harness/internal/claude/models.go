@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"sync"
 
@@ -99,39 +98,6 @@ type Account struct {
 	APIProvider  string `json:"apiProvider"`
 }
 
-const (
-	firstParty    = "firstParty"
-	noCredentials = "none"
-)
-
-// SignedIn says the CLI has a way to reach a model: a sign-in, an API key, or a provider other than Anthropic's own,
-// which signs in outside Claude Code. Claude Code 2.1.353 with no sign-in and no key answers tokenSource "none", no
-// apiKeySource and apiProvider "firstParty".
-func (a Account) SignedIn() bool {
-	return a.APIProvider != "" && a.APIProvider != firstParty || a.SignsOut() || named(a.APIKeySource)
-}
-
-// SignsOut says claude auth logout has a sign-in to end. Claude Code 2.1.353 signed in through claude.ai answers its
-// email, organization and subscriptionType with no tokenSource (oma, 2026-12-20); signed in with
-// CLAUDE_CODE_OAUTH_TOKEN, it names that tokenSource.
-func (a Account) SignsOut() bool {
-	return named(a.TokenSource) || a.Email != "" || a.Organization != ""
-}
-
-func (a Account) Label() string {
-	switch {
-	case a.Email != "":
-		return a.Email
-	case a.Organization != "":
-		return a.Organization
-	case named(a.APIKeySource):
-		return "API key from " + a.APIKeySource
-	}
-	return ""
-}
-
-func named(source string) bool { return source != "" && source != noCredentials }
-
 // Found is what discovery found the last time it ran a CLI: its version and account, or why attn refuses it.
 type Found struct {
 	Executable string
@@ -210,18 +176,6 @@ func NewCLI(host harness.Host) CLI { return CLI{host: host, found: &discoveredCL
 
 func (c CLI) Models(ctx context.Context, executable string) (harness.Models, error) {
 	return harness.DiscoverModels(ctx, claudeModelDiscoverer{host: c.host, cli: c.found}, executable)
-}
-
-// Discover runs discovery on executable again and records what it found.
-func (c CLI) Discover(ctx context.Context, executable string) (Found, error) {
-	dir, err := os.MkdirTemp("", "attn-model-discovery-")
-	if err != nil {
-		return Found{}, err
-	}
-	defer os.RemoveAll(dir)
-	binary := harness.ExecutableStamp(executable)
-	catalog, err := discoverModels(ctx, c.host, executable, dir)
-	return c.found.record(executable, binary, catalog, err), err
 }
 
 // Found is what the last discovery of the file executable names now found, if it ran on that file.

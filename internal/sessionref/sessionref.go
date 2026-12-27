@@ -1,7 +1,6 @@
 package sessionref
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -40,21 +39,6 @@ func Short(id protocol.SessionID) string {
 		return string(id)
 	}
 	return Prefix + encode(key)
-}
-
-func Names(ref string, id protocol.SessionID) bool {
-	return strings.HasPrefix(string(id), ref) || Short(id) == ref
-}
-
-func IDPrefix(ref string) string {
-	if !strings.HasPrefix(ref, Prefix) {
-		return ref
-	}
-	key, ok := KeyOf(ref)
-	if !ok {
-		return ref
-	}
-	return fmt.Sprintf("%0*x", keyHex, uint32(key)<<spareHexBits)[:keyHex-1]
 }
 
 func startsUUID(ref string) bool {

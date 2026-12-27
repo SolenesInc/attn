@@ -20,8 +20,6 @@ import (
 	"time"
 )
 
-const CheckerName = "attn-module-check"
-
 type Files map[string][]byte
 
 func (f Files) Has(name string) bool {
@@ -36,18 +34,6 @@ func (f Files) HasScripts() bool {
 		}
 	}
 	return false
-}
-
-// Wire holds the files an app needs to run the module's screens: the manifest and the scripts.
-func (f Files) Wire() map[string]string {
-	wire := map[string]string{}
-	for name, content := range f {
-		base := path.Base(name)
-		if name == ManifestName || strings.HasSuffix(base, ".luau") || base == ".luaurc" {
-			wire[name] = string(content)
-		}
-	}
-	return wire
 }
 
 //go:embed builtin
@@ -87,8 +73,6 @@ type MakerKind string
 
 const (
 	MadeByFolder MakerKind = "folder"
-	MadeByPerson MakerKind = "person"
-	MadeByAgent  MakerKind = "agent"
 )
 
 // A Maker is who made a version: a save in the folder, or the person or agent session that asked.
@@ -128,12 +112,6 @@ type Module struct {
 }
 
 func (m Module) Runs() bool { return m.Running > 0 || m.BuiltIn || m.Plugin != "" }
-
-type PluginModule struct {
-	Plugin      string
-	Files       Files
-	Executables map[string]bool
-}
 
 type Source struct {
 	Name        string
@@ -178,27 +156,6 @@ func NewStore(root string) *Store {
 	return &Store{root: root, found: map[moduleKey]foundFolder{}, removedProfiles: map[string]bool{}}
 }
 
-func (s *Store) SetPluginModuleGate(refuse func() error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.pluginGate = refuse
-}
-
-func (s *Store) SetBuiltInGate(name string, refuse func() error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.gates == nil {
-		s.gates = map[string]func() error{}
-	}
-	s.gates[name] = refuse
-}
-
-func (s *Store) BuiltInRefusal(name string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.builtInRefusal(name)
-}
-
 func (s *Store) builtInRefusal(name string) error {
 	if !BuiltIn(name) || s.gates == nil {
 		return nil
@@ -210,35 +167,11 @@ func (s *Store) builtInRefusal(name string) error {
 	return gate()
 }
 
-// Access refuses a name no module has, and a built-in module whose setting is off.
-func (s *Store) Access(name string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.access(name)
-}
-
 func (s *Store) access(name string) error {
 	if err := knownName(name); err != nil {
 		return err
 	}
 	return s.builtInRefusal(name)
-}
-
-func (s *Store) SetPluginModules(provided map[string]PluginModule) {
-	cloned := make(map[string]shippedModule, len(provided))
-	for name, entry := range provided {
-		shipped := contents{Files: entry.Files, Executables: entry.Executables}.clone()
-		cloned[name] = shippedModule{plugin: entry.Plugin, contents: shipped, hash: shipped.hash()}
-	}
-	s.mu.Lock()
-	s.pluginModules = cloned
-	s.mu.Unlock()
-}
-
-func (s *Store) PluginModuleNames() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Sorted(maps.Keys(s.pluginModules))
 }
 
 func (s *Store) builtInsLocked() []string {
@@ -283,21 +216,6 @@ func (s *Store) versions(profile, name string) string {
 	return filepath.Join(s.root, profile, ".versions", name)
 }
 
-// DataFolder holds the module's saved data, one JSON file per top-level name.
-func (s *Store) DataFolder(profile, name string) string {
-	return filepath.Join(s.root, profile, ".data", name)
-}
-
-// FilesFolder is where the module's programs keep their own files, such as a session or a cache,
-// across versions and restarts. A program finds it in ATTN_MODULE_FILES.
-func (s *Store) FilesFolder(profile, name string) string {
-	return filepath.Join(s.root, profile, ".files", name)
-}
-
-// PastedPicture is where a picture the person pasted into a field of the module's screen lands in
-// its files folder, by the picture's id.
-func PastedPicture(id string) string { return path.Join("pasted", id+".png") }
-
 // RunFolder is a fresh copy of a version's files for one program to run in, so what the program
 // writes beside itself never changes the version.
 func (s *Store) RunFolder(profile, program string, source Source) (string, error) {
@@ -313,12 +231,6 @@ func (s *Store) RunFolder(profile, program string, source Source) (string, error
 func (s *Store) runFolders(profile, name string) string {
 	return filepath.Join(s.root, profile, ".run", name)
 }
-
-// ProcessRecords holds a record of each program process the home runs, so the next home ends them.
-func (s *Store) ProcessRecords() string { return filepath.Join(s.root, ".processes") }
-
-// ProgramLogs holds each program's stderr.
-func (s *Store) ProgramLogs() string { return filepath.Join(s.root, ".logs") }
 
 func (s *Store) List(profile string) ([]Module, error) {
 	s.mu.Lock()
@@ -439,29 +351,6 @@ func (s *Store) running(profile, name string) (Source, error) {
 	return Source{Name: name, Plugin: plugin, Version: version, Manifest: manifest, Files: running.Files, Executables: running.Executables}, nil
 }
 
-// Sources is every module of the profile that can run, as it runs; a module whose running
-// version cannot be read or parsed is left out so it fails alone.
-func (s *Store) Sources(profile string) ([]Source, error) {
-	modules, err := s.List(profile)
-	if err != nil {
-		return nil, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var sources []Source
-	for _, m := range modules {
-		if !m.Runs() {
-			continue
-		}
-		source, err := s.running(profile, m.Name)
-		if err != nil {
-			continue
-		}
-		sources = append(sources, source)
-	}
-	return sources, nil
-}
-
 func (s *Store) runningHash(name string, h history) string {
 	running := h.running()
 	if running == 0 {
@@ -470,43 +359,6 @@ func (s *Store) runningHash(name string, h history) string {
 	}
 	version, _ := h.version(running)
 	return version.Hash
-}
-
-// Remove deletes one of the profile's own modules, its folder and its versions.
-func (s *Store) Remove(profile, name string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.access(name); err != nil {
-		return err
-	}
-	if s.isBuiltInLocked(name) {
-		return refused(CodeBuiltIn, "%s is a built-in module: restore it to run it as attn ships it", name)
-	}
-	if pm, ok := s.pluginModuleLocked(name); ok {
-		return refused(CodeBuiltIn, "%s comes from plugin %s: restore it to run it as the plugin ships it, or disable the plugin to remove it", name, pm.plugin)
-	}
-	if _, err := s.module(profile, name); err != nil {
-		return err
-	}
-	for _, owned := range []string{s.Folder(profile, name), s.versions(profile, name), s.DataFolder(profile, name), s.FilesFolder(profile, name), s.runFolders(profile, name), s.startsFile(profile, name)} {
-		if err := os.RemoveAll(owned); err != nil {
-			return err
-		}
-	}
-	delete(s.found, moduleKey{profile, name})
-	return nil
-}
-
-func (s *Store) RemoveProfile(profile string) error {
-	profile = strings.TrimSpace(profile)
-	if profile == "" {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.removedProfiles[profile] = true
-	maps.DeleteFunc(s.found, func(key moduleKey, _ foundFolder) bool { return key.profile == profile })
-	return os.RemoveAll(filepath.Join(s.root, profile))
 }
 
 func refuseBadName(name string) error {

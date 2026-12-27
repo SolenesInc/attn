@@ -7,7 +7,7 @@ conversation and delivers a 📬 line for other items, which the agent reads wit
 `attn agent inbox`. Items stay unread until read, typed, withdrawn, or replaced.
 See [agent-state.md](agent-state.md) for `attn agent peek` and
 [queue-flow.md](queue-flow.md) for how a ring's run interacts with the attention
-queue. `internal/inbox/` and `internal/daemon/inbox_delivery.go` own delivery.
+queue. `internal/inbox/` and `rust/attnd/src/agents/inbox_delivery.rs` own delivery.
 
 ## Sub-features
 
@@ -32,7 +32,7 @@ queue. `internal/inbox/` and `internal/daemon/inbox_delivery.go` own delivery.
 
 ### Agents
 
-- `attn agent` (`cli/attn/src/commands/agent/`, `internal/catalog/content/agent.yaml`, `internal/daemon/commands_agent.go`; each verb is also the MCP tool `agent_<verb>`):
+- `attn agent` (`cli/attn/src/commands/agent/`, `internal/catalog/content/agent.yaml`, `rust/attnd/src/agents/commands_agent.rs`; each verb is also the MCP tool `agent_<verb>`):
   - `msg <session-or-member-or-seed> "text"` (`--source-session`, `--steer`, `--interrupt`, `--as-user`, `--profile`, `--json`)
   - `msg-status <message-id>` (`--session`, `--json`)
   - `inbox [message-id]` (`--limit`, `--session`, `--json`)
@@ -43,7 +43,7 @@ queue. `internal/inbox/` and `internal/daemon/inbox_delivery.go` own delivery.
 
 ### Triggers
 
-- Item arrival, an ended ring, a safe prompt, or overtime rings the session reading the address, retrying up to 3 attempts 5 minutes apart (`internal/daemon/inbox_delivery.go`).
+- Item arrival, an ended ring, a safe prompt, or overtime rings the session reading the address, retrying up to 3 attempts 5 minutes apart (`rust/attnd/src/agents/inbox_delivery.rs`).
 - Mail for a crew member between sessions starts a session first ([crew.md](crew.md)).
 - Seed mail that ends a seed's wait resumes a closed session tender first when `garden.tender_resume` is on ([garden.md](garden.md) `seed-wait`); other seed updates wait in the seed's mailbox.
 - Seed updates ([garden.md](garden.md)), PR watch updates ([pull-requests.md](pull-requests.md)), answers ([asks.md](asks.md)), quick captures ([quick-capture.md](quick-capture.md)), authorization changes ([delegation.md](delegation.md)), artifact comments ([artifacts.md](artifacts.md)), surface answers, crew notices ([crew.md](crew.md)), and attention supervisor notices ([queue-flow.md](queue-flow.md)) arrive through this inbox.

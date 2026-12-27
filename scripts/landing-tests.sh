@@ -334,10 +334,11 @@ if [ -n "$go_entries" ]; then
   while IFS= read -r package; do go_packages+=("$package"); done < <(awk '!seen[$2]++ { print $2 }' <<<"$go_entries")
   timed_step "go test binaries" ./scripts/test-go.sh --provide-test-binaries "$work/test-binaries" "${go_packages[@]}" -- \
     -run "^($(awk '!seen[$3]++ { print $3 }' <<<"$go_entries" | paste -sd'|' -))\$" "${go_packages[@]}"
-  { read -r ATTN_E2E_BIN; read -r ATTN_FAKEAGENT_BIN; read -r ATTN_TEST_PTY_HOST; read -r ATTN_NATIVE_APP_BIN; read -r ATTN_TEST_PTY_HOST_VARIANTS; read -r ATTN_MODULE_CHECK_BIN; } <"$work/test-binaries"
+  { read -r ATTN_E2E_BIN; read -r ATTN_FAKEAGENT_BIN; read -r ATTN_TEST_PTY_HOST; read -r ATTN_NATIVE_APP_BIN; read -r ATTN_TEST_PTY_HOST_VARIANTS; read -r ATTN_MODULE_CHECK_BIN; read -r ATTN_TERMINALS_DRIVER; read -r ATTN_LINKS_DRIVER; } <"$work/test-binaries"
   export ATTN_E2E_BIN ATTN_FAKEAGENT_BIN ATTN_TEST_PTY_HOST ATTN_NATIVE_APP_BIN
   [ -z "$ATTN_TEST_PTY_HOST_VARIANTS" ] || export ATTN_TEST_PTY_HOST_VARIANTS
   [ -z "$ATTN_MODULE_CHECK_BIN" ] || export ATTN_MODULE_CHECK_BIN
+  [ -z "$ATTN_TERMINALS_DRIVER" ] || export ATTN_TERMINALS_DRIVER ATTN_LINKS_DRIVER
 fi
 
 if [ "${#go_run_names[@]}" -gt 0 ]; then timed_step "go tests" run_all_go_units; fi

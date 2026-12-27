@@ -1,10 +1,7 @@
 package store
 
 import (
-	"database/sql"
 	"testing"
-
-	"github.com/victorarias/attn/internal/profiles"
 )
 
 // Migration fixtures run serially; restore the production migration list before returning.
@@ -47,17 +44,4 @@ func newStoreAtVersion(path string, version int) (s *Store, err error) {
 		return e
 	})
 	return
-}
-
-func migrateDBThrough(db *sql.DB, path string, version int) error {
-	return withMigrationsThrough(version, func() error { return migrateDB(db, path) })
-}
-
-func mustCreateProfile(t *testing.T, s *Store, name string) (profiles.Profile, profiles.Desktop) {
-	t.Helper()
-	profile, desktop, err := s.CreateProfile(name)
-	if err != nil {
-		t.Fatalf("CreateProfile(%q): %v", name, err)
-	}
-	return profile, desktop
 }

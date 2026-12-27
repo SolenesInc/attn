@@ -40,10 +40,6 @@ func HostRegistryDir(dataRoot, daemonInstanceID string) string {
 	return filepath.Join(Root(dataRoot, daemonInstanceID), "hosts")
 }
 
-func HostRegistryPath(dataRoot, daemonInstanceID, incarnation string) string {
-	return filepath.Join(HostRegistryDir(dataRoot, daemonInstanceID), incarnation+".json")
-}
-
 func LogPath(dataRoot, daemonInstanceID string) string {
 	return filepath.Join(Root(dataRoot, daemonInstanceID), "log", "host.log")
 }

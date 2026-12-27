@@ -29,11 +29,6 @@ import (
 
 const sqliteFileConnectionPoolSize = 16
 
-func IsStorageFull(err error) bool {
-	var sqliteError sqlite3.Error
-	return errors.As(err, &sqliteError) && sqliteError.Code == sqlite3.ErrFull
-}
-
 const baseSchema = `
 CREATE TABLE IF NOT EXISTS sessions (
 	id TEXT PRIMARY KEY,
@@ -1526,15 +1521,6 @@ type changeSignal struct {
 	changed chan struct{}
 }
 
-func (o *changeSignal) wait() <-chan struct{} {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if o.changed == nil {
-		o.changed = make(chan struct{})
-	}
-	return o.changed
-}
-
 func (o *changeSignal) notify() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -1765,11 +1751,6 @@ func isEmptyDatabase(db *sql.DB) (bool, error) {
 	var objects int
 	err := db.QueryRow(`SELECT count(*) FROM sqlite_master`).Scan(&objects)
 	return objects == 0, err
-}
-
-func migrateDB(db *sql.DB, dbPath string) error {
-	_, err := upgradeSchema(db, dbPath)
-	return err
 }
 
 func applyMigration157(tx *sql.Tx) error {
@@ -4146,17 +4127,4 @@ func recordLegacySchemaVersions(tx *sql.Tx, recorded, legacy int) error {
 		}
 	}
 	return nil
-}
-
-func getCurrentVersion(db *sql.DB) (int, error) {
-	var version int
-	err := db.QueryRow("SELECT COALESCE(MAX(version), 0) FROM schema_migrations").Scan(&version)
-	if err != nil {
-		return 0, err
-	}
-	return version, nil
-}
-
-func GetSchemaVersion(db *sql.DB) (int, error) {
-	return getCurrentVersion(db)
 }

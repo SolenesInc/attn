@@ -2,7 +2,6 @@ package profiles
 
 import (
 	"encoding/json"
-	"slices"
 
 	"github.com/victorarias/attn/internal/layouttree"
 )
@@ -11,10 +10,7 @@ type DesktopKind string
 
 const (
 	DesktopKindDesktop DesktopKind = "desktop"
-	DesktopKindHome    DesktopKind = "home"
 )
-
-const HomeDesktopLabel = "Home"
 
 func HomeDesktopID(profileID string) string {
 	return profileID + "/home"
@@ -39,21 +35,6 @@ var (
 func (s moduleScreen) tile() layouttree.Node {
 	params, _ := json.Marshal(s)
 	return layouttree.Node{Type: "tile", TileID: "tile-module-" + s.Module + "-" + s.Screen, TileKind: string(layouttree.TileKindModule), TileParams: string(params)}
-}
-
-func HomeBuiltInTile(tile layouttree.TileLeaf) bool {
-	var shown moduleScreen
-	return tile.TileKind == string(layouttree.TileKindModule) && json.Unmarshal([]byte(tile.TileParams), &shown) == nil &&
-		slices.Contains([]moduleScreen{homeAttn, homeSessions, homePullRequests}, shown)
-}
-
-func ResetHomeTree(tree layouttree.Node, newSplitID func() string) layouttree.Node {
-	for _, tile := range layouttree.TileLeaves(tree) {
-		if HomeBuiltInTile(tile) {
-			tree, _ = layouttree.Remove(tree, tile.TileID)
-		}
-	}
-	return layouttree.FromColumns(append(layouttree.Columns(HomeTree()), layouttree.Columns(tree)...), newSplitID)
 }
 
 func HomeTree() layouttree.Node {

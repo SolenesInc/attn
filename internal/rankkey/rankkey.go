@@ -81,11 +81,3 @@ func seedRange(keys []string, lo, hi int, low, high string) {
 	seedRange(keys, lo, mid, low, k)
 	seedRange(keys, mid+1, hi, k, high)
 }
-
-func After(max string) string {
-	if max == "" {
-		return string(digits[base/2])
-	}
-	k, _ := Between(max, "")
-	return k
-}

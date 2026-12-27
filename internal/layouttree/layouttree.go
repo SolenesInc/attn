@@ -24,21 +24,14 @@ type RatioMode string
 
 const (
 	RatioModeAutomatic RatioMode = "automatic"
-	RatioModePreferred RatioMode = "preferred"
 )
 
 type TileKind string
 
 const (
-	TileKindMarkdown TileKind = "markdown"
-	TileKindBrowser  TileKind = "browser"
-	TileKindSeed     TileKind = "seed"
-	TileKindNotebook TileKind = "notebook"
-	TileKindMachines TileKind = "machines"
-	TileKindArtifact TileKind = "artifact"
-	TileKindModule   TileKind = "module"
-	TileKindSurface  TileKind = "surface"
-	TileKindVideo    TileKind = "video"
+	TileKindBrowser TileKind = "browser"
+	TileKindModule  TileKind = "module"
+	TileKindSurface TileKind = "surface"
 )
 
 type ColumnTraits struct {
@@ -79,13 +72,6 @@ type TileWindow struct {
 	Y      float64 `json:"y"`
 	Width  float64 `json:"width"`
 	Height float64 `json:"height"`
-}
-
-func DefaultLayout(paneID string) Node {
-	return Node{
-		Type:   "pane",
-		PaneID: paneID,
-	}
 }
 
 func EncodeLayout(node Node) (string, error) {
@@ -133,27 +119,6 @@ func splitChainSpanCount(node Node, direction Direction) int {
 		return 1
 	}
 	return splitChainSpanCount(node.Children[0], direction) + splitChainSpanCount(node.Children[1], direction)
-}
-
-func ratioOrDefault(ratio float64) float64 {
-	if ratio <= 0 || ratio >= 1 {
-		return DefaultSplitRatio
-	}
-	return ratio
-}
-
-func directionOrDefault(direction Direction) Direction {
-	if direction != DirectionVertical && direction != DirectionHorizontal {
-		return DirectionVertical
-	}
-	return direction
-}
-
-func splitIDOrDefault(splitID string) string {
-	if strings.TrimSpace(splitID) == "" {
-		return "split"
-	}
-	return splitID
 }
 
 func leafIDOf(node Node) string {
@@ -232,50 +197,6 @@ func collapsed(children []Node) (Node, bool) {
 		return Node{}, true
 	}
 	return children[0], false
-}
-
-func Split(node Node, targetLeafID, newPaneID, splitID string, direction Direction, ratio float64) (Node, bool) {
-	target := isLeafWithID(targetLeafID)
-	return rewriteFirst(node, func(candidate Node) (Node, bool) {
-		if !target(candidate) {
-			return candidate, false
-		}
-		return Node{
-			Type:      "split",
-			SplitID:   splitID,
-			Direction: directionOrDefault(direction),
-			Ratio:     ratioOrDefault(ratio),
-			RatioMode: RatioModeAutomatic,
-			Children: []Node{
-				candidate,
-				{Type: "pane", PaneID: newPaneID},
-			},
-		}, true
-	})
-}
-
-func SetSplitRatio(node Node, splitID string, ratio float64) (Node, bool) {
-	const margin = 0.001
-	clears := ratio == 0
-	ratio = min(max(ratio, margin), 1-margin)
-	next, ok := rewriteFirst(node, func(candidate Node) (Node, bool) {
-		if candidate.Type != "split" || len(candidate.Children) < 2 || candidate.SplitID != splitID {
-			return candidate, false
-		}
-		if clears {
-			candidate.RatioLocked = false
-			candidate.RatioMode = RatioModeAutomatic
-			return candidate, true
-		}
-		candidate.Ratio = ratio
-		candidate.RatioLocked = true
-		candidate.RatioMode = RatioModePreferred
-		return candidate, true
-	})
-	if !ok {
-		return node, false
-	}
-	return Rebalance(next), true
 }
 
 func Remove(node Node, leafID string) (Node, bool) {
@@ -388,30 +309,6 @@ func updateTile(node Node, tileID string, update func(*Node)) (Node, bool) {
 	})
 }
 
-func updateLeaf(node Node, leafID string, update func(*Node)) (Node, bool) {
-	target := isLeafWithID(leafID)
-	return rewriteFirst(node, func(candidate Node) (Node, bool) {
-		if !target(candidate) {
-			return candidate, false
-		}
-		update(&candidate)
-		return candidate, true
-	})
-}
-
-func PopOut(node Node, leafID string, frame TileWindow) (Node, bool) {
-	return updateLeaf(node, leafID, func(leaf *Node) { leaf.Window = &frame })
-}
-
-func BringBack(node Node, leafID string) (Node, bool) {
-	return updateLeaf(node, leafID, func(leaf *Node) { leaf.Window = nil })
-}
-
-func Popped(node Node, leafID string) bool {
-	leaf, ok := findLeaf(node, leafID)
-	return ok && leaf.Window != nil
-}
-
 func MainLeafIDs(node Node) []string {
 	var ids []string
 	walk(node, func(visited Node) {
@@ -420,18 +317,6 @@ func MainLeafIDs(node Node) []string {
 		}
 	})
 	return ids
-}
-
-func UpdateTileSessionID(node Node, tileID string, sessionID protocol.SessionID) (Node, bool) {
-	return updateTile(node, tileID, func(tile *Node) { tile.TileSessionID = protocol.TrimID(sessionID) })
-}
-
-func RequestTileShow(node Node, tileID string) (Node, bool) {
-	return updateTile(node, tileID, func(tile *Node) { tile.ShowRequests++ })
-}
-
-func UpdateTileParams(node Node, tileID, tileParams string) (Node, bool) {
-	return updateTile(node, tileID, func(tile *Node) { setTileParams(tile, tileParams) })
 }
 
 func ReplaceTile(node Node, tileID string, by TileLeaf) (Node, bool) {
@@ -464,39 +349,6 @@ func showUnpinnedTab(tile *Node) {
 	}
 }
 
-func UpdateTileTabs(node Node, tileID string, tabs []Tab, shown int) (Node, bool) {
-	if shown < 0 || shown >= len(tabs) {
-		return node, false
-	}
-	return updateTile(node, tileID, func(tile *Node) {
-		tile.Tabs, tile.TabShown = nil, 0
-		if len(tabs) > 1 || tabs[0].Pinned {
-			tile.Tabs, tile.TabShown = slices.Clone(tabs), shown
-		}
-		tile.TileParams = tabs[shown].URL
-	})
-}
-
-func TileFractionByID(node Node, tileID string) (float64, bool) {
-	if node.Type != "split" {
-		return 0, false
-	}
-	if len(node.Children) == 2 {
-		if node.Children[0].Type == "tile" && node.Children[0].TileID == tileID {
-			return node.Ratio, true
-		}
-		if node.Children[1].Type == "tile" && node.Children[1].TileID == tileID {
-			return 1 - node.Ratio, true
-		}
-	}
-	for _, child := range node.Children {
-		if fraction, ok := TileFractionByID(child, tileID); ok {
-			return fraction, true
-		}
-	}
-	return 0, false
-}
-
 type TileLeaf struct {
 	TileID        string
 	TileKind      string
@@ -518,162 +370,6 @@ func TileLeaves(node Node) []TileLeaf {
 		})
 	})
 	return leaves
-}
-
-func DockTile(node Node, anchorID string, direction Direction, before bool, splitID string, tileID string, tileKind string, tileParams string, tileSessionID protocol.SessionID, ratio float64) (Node, bool) {
-	cleaned, tile, ok := tileToDock(node, anchorID, tileID, tileKind, tileParams, tileSessionID)
-	if !ok {
-		return node, false
-	}
-	next, ok := insertBesideLeaf(cleaned, strings.TrimSpace(anchorID), newPlacement(direction, before, splitID, ratio), tile)
-	if !ok {
-		return node, false
-	}
-	return next, true
-}
-
-func DockTileBesideColumn(node Node, anchorID string, before bool, newSplitID func() string, tileID string, tileKind string, tileParams string, tileSessionID protocol.SessionID) (Node, bool) {
-	cleaned, tile, ok := tileToDock(node, anchorID, tileID, tileKind, tileParams, tileSessionID)
-	if !ok {
-		return node, false
-	}
-	next, ok := PlaceColumn(cleaned, strings.TrimSpace(anchorID), before, tile, newSplitID)
-	if !ok {
-		return node, false
-	}
-	return next, true
-}
-
-func tileToDock(node Node, anchorID, tileID, tileKind, tileParams string, tileSessionID protocol.SessionID) (cleaned, tile Node, ok bool) {
-	tileID = strings.TrimSpace(tileID)
-	tileKind = strings.TrimSpace(tileKind)
-	anchorID = strings.TrimSpace(anchorID)
-	tileSessionID = protocol.TrimID(tileSessionID)
-	if tileID == "" || tileKind == "" || anchorID == "" || anchorID == tileID || HasPane(node, tileID) {
-		return node, Node{}, false
-	}
-	cleaned = node
-	tile = Node{Type: "tile", TileID: tileID, TileKind: tileKind, TileSessionID: tileSessionID}
-	if rest, existing, found := takeLeafFromColumn(node, tileID); found {
-		cleaned = rest
-		tile = existing
-		tile.TileKind = tileKind
-		if tileKind != string(TileKindBrowser) {
-			tile.Tabs, tile.TabShown = nil, 0
-		}
-		if tileSessionID != "" {
-			tile.TileSessionID = tileSessionID
-		}
-	}
-	setTileParams(&tile, tileParams)
-	return cleaned, tile, true
-}
-
-type placement struct {
-	direction Direction
-	before    bool
-	splitID   string
-	ratio     float64
-}
-
-func newPlacement(direction Direction, before bool, splitID string, ratio float64) placement {
-	return placement{
-		direction: directionOrDefault(direction),
-		before:    before,
-		splitID:   splitIDOrDefault(splitID),
-		ratio:     ratioOrDefault(ratio),
-	}
-}
-
-func insertBesideLeaf(node Node, anchorID string, at placement, incoming Node) (Node, bool) {
-	traits := ColumnTraitsOf(node, anchorID)
-	anchor := isLeafWithID(anchorID)
-	next, ok := rewriteFirst(node, func(candidate Node) (Node, bool) {
-		if !anchor(candidate) {
-			return candidate, false
-		}
-		return lockedSplit(candidate, incoming, at), true
-	})
-	if !ok || at.direction != DirectionHorizontal {
-		return next, ok
-	}
-	return SetColumnTraits(next, anchorID, traits)
-}
-
-func placeLeaf(layout Node, anchorID string, at placement, incoming Node) (Node, bool) {
-	if anchorID == "" {
-		return lockedSplit(layout, incoming, at), true
-	}
-	return insertBesideLeaf(layout, anchorID, at, incoming)
-}
-
-func lockedSplit(existing, incoming Node, at placement) Node {
-	children := []Node{existing, incoming}
-	if at.before {
-		children = []Node{incoming, existing}
-	}
-	return Node{
-		Type:        "split",
-		SplitID:     at.splitID,
-		Direction:   at.direction,
-		Ratio:       at.ratio,
-		RatioLocked: true,
-		RatioMode:   RatioModeAutomatic,
-		Children:    children,
-	}
-}
-
-type MoveBetweenLayoutsResult struct {
-	SourceLayout Node
-	TargetLayout Node
-	Leaf         Node
-	FinalLeafID  string
-}
-
-func MoveLeafBetweenLayouts(source, target Node, leafID, anchorID, splitID string, direction Direction, before bool, ratio float64, conflictSuffix string) (MoveBetweenLayoutsResult, bool) {
-	leafID = strings.TrimSpace(leafID)
-	moved, found := findLeaf(source, leafID)
-	if leafID == "" || !found {
-		return MoveBetweenLayoutsResult{}, false
-	}
-	cleanedSource, _ := Remove(source, leafID)
-
-	moved = renamedToAvoid(target, moved, conflictSuffix)
-	if HasLeaf(target, leafIDOf(moved)) {
-		return MoveBetweenLayoutsResult{}, false
-	}
-
-	nextTarget := moved
-	if !LayoutEmpty(target) {
-		placed, ok := placeLeaf(target, strings.TrimSpace(anchorID), newPlacement(direction, before, splitID, ratio), moved)
-		if !ok {
-			return MoveBetweenLayoutsResult{}, false
-		}
-		nextTarget = placed
-	}
-	return MoveBetweenLayoutsResult{
-		SourceLayout: cleanedSource,
-		TargetLayout: nextTarget,
-		Leaf:         moved,
-		FinalLeafID:  leafIDOf(moved),
-	}, true
-}
-
-func renamedToAvoid(target, leaf Node, conflictSuffix string) Node {
-	if !HasLeaf(target, leafIDOf(leaf)) {
-		return leaf
-	}
-	suffix := strings.TrimSpace(conflictSuffix)
-	if suffix == "" {
-		suffix = "moved"
-	}
-	renamed := leafIDOf(leaf) + "-" + suffix
-	if leaf.Type == "pane" {
-		leaf.PaneID = renamed
-	} else {
-		leaf.TileID = renamed
-	}
-	return leaf
 }
 
 type ValidationError struct {

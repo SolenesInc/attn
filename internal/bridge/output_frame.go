@@ -6,12 +6,10 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptybackend"
 )
 
 const outputFrameHeaderBytes = 9
-const MaxOutputFrameBytes = pty.OutputEventMaxBytes + outputFrameHeaderBytes
 
 func encodeOutputEvent(event ptybackend.OutputEvent) ([]byte, error) {
 	if event.Kind == ptybackend.OutputEventKindOutput {

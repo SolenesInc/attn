@@ -19,7 +19,7 @@ const AUTOMATION_NUMBER = 42;
 // launches of the 14-PR fixture before the oldest entry falls off.
 const REQUEST_LOG_LIMIT = 500;
 
-// A daemon that uses the server polls it every 90 s (internal/daemon/daemon.go), so an hour
+// A daemon that uses the server polls it every 90 s (rust/attnd/src/repositories/github_polling.rs), so an hour
 // without a request means that its run ended without `--stop`.
 const IDLE_EXIT_MS = 60 * 60 * 1000;
 

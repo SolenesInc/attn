@@ -13,13 +13,6 @@ const (
 	attnBinaryName = "attn"
 )
 
-func AttnBeside(daemonBinary string) string {
-	if beside, ok := FirstExecutablePath([]string{filepath.Join(filepath.Dir(daemonBinary), attnBinaryName)}); ok {
-		return beside
-	}
-	return daemonBinary
-}
-
 func ActiveAttnExecutable() string {
 	candidates := make([]string, 0, 4)
 	if wrapperPath := strings.TrimSpace(os.Getenv(wrapperPathEnv)); wrapperPath != "" {

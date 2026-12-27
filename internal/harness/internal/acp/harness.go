@@ -12,8 +12,7 @@ type Harness struct {
 	host     harness.Host
 	terminal harness.Adapter
 
-	program  *chat.Program
-	accounts accounts
+	program *chat.Program
 }
 
 func New(def chatdef.Definition, terminal harness.Adapter, host harness.Host, deps chat.Deps) harness.ChatAdapter {

@@ -210,11 +210,6 @@ func (r *Running) AwaitStderr(text string) {
 	r.await("stderr", &r.stderr, text, 1)
 }
 
-func (r *Running) AwaitStderrCount(text string, count int) {
-	r.t.Helper()
-	r.await("stderr", &r.stderr, text, count)
-}
-
 func (r *Running) Output() (stdout, stderr string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

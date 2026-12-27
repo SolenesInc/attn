@@ -115,12 +115,6 @@ func ImportArtifact(dir, source, id string) (Artifact, error) {
 	return artifact, nil
 }
 
-func StoredArtifact(dir, id string) (Artifact, bool) {
-	artifact := Artifact{ID: id, Path: ArtifactPath(dir, id)}
-	info, err := os.Stat(artifact.Path)
-	return artifact, err == nil && info.Mode().IsRegular()
-}
-
 func StoredArtifactIDs(dir string) []string {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -133,10 +127,6 @@ func StoredArtifactIDs(dir string) []string {
 		}
 	}
 	return ids
-}
-
-func RemoveArtifact(dir, id string) error {
-	return os.RemoveAll(artifactDir(dir, id))
 }
 
 func ReadArtifactReceipt(dir, id string) (ArtifactReceipt, error) {

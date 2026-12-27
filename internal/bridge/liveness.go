@@ -62,11 +62,9 @@ type heartbeat struct {
 type State string
 
 const (
-	StateConnecting State = "connecting"
-	StateConnected  State = "connected"
-	StateStalled    State = "stalled"
-	StateLost       State = "lost"
-	StateRefused    State = "refused"
+	StateConnected State = "connected"
+	StateStalled   State = "stalled"
+	StateLost      State = "lost"
 )
 
 type Conn struct {
@@ -84,11 +82,8 @@ type Conn struct {
 	err          error
 }
 
-func (c *Conn) MaxHeartbeatGap() time.Duration { return time.Duration(c.heartbeatGap.Load()) }
-
 func (c *Conn) Context() context.Context { return c.ctx }
 func (c *Conn) Peer() Identity           { return c.peer }
-func (c *Conn) States() <-chan State     { return c.states }
 func (c *Conn) Done() <-chan struct{}    { return c.done }
 func (c *Conn) Err() error               { <-c.done; return c.err }
 func (c *Conn) Close() error             { c.cancel(); <-c.done; return nil }

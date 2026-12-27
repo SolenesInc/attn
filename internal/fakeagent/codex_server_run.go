@@ -70,13 +70,6 @@ func (s *CodexServer) Reply(conversation, text string) {
 	s.call(methodReply, serverThreadParams{ThreadID: conversation, Text: text}, nil)
 }
 
-func (s *CodexServer) Subagent(conversation, text string) string {
-	s.t.Helper()
-	var spawned promptedResult
-	s.call(methodSubagent, serverThreadParams{ThreadID: conversation, Text: text}, &spawned)
-	return spawned.ConversationID
-}
-
 func (s *CodexServer) Halt(conversation string) {
 	s.t.Helper()
 	s.call(methodHalt, serverThreadParams{ThreadID: conversation}, nil)
@@ -221,13 +214,6 @@ func (s *CodexServer) call(method string, params, result any) {
 	if err := s.fake.peer.call(ctx, method, params, result); err != nil {
 		s.t.Fatalf("Codex app-server %s: %v", method, err)
 	}
-}
-
-func (s *CodexServer) Reads(conversation string) int {
-	s.t.Helper()
-	var reads int
-	s.call(methodThreadReads, serverThreadParams{ThreadID: conversation}, &reads)
-	return reads
 }
 
 func (s *CodexServer) CloseThread(conversation string) {

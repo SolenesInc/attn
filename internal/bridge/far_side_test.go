@@ -31,7 +31,7 @@ import (
 )
 
 // envDriver names a program that takes the far side of each bridge in another language: rust/attn-links/examples/bridge_driver.rs.
-// Without it both sides are Go.
+// scripts/test-go.sh builds it.
 const envDriver = "ATTN_LINKS_DRIVER"
 
 const chatLoads = 40
@@ -528,10 +528,12 @@ func (s *drivenSide) stop() error {
 }
 
 func farSide(t *testing.T) side {
-	if program := os.Getenv(envDriver); program != "" {
-		return startDriven(t, program)
+	t.Helper()
+	program := os.Getenv(envDriver)
+	if program == "" {
+		t.Fatalf("%s names no program for the far side: run this test with scripts/test-go.sh, which builds one", envDriver)
 	}
-	return newGoSide()
+	return startDriven(t, program)
 }
 
 // cable joins two sockets. It can be cut for good once it has carried a number of bytes one way.

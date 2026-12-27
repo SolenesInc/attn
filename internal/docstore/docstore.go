@@ -1,12 +1,8 @@
 package docstore
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
-	"sort"
-	"strings"
 	"sync"
 	"time"
 )
@@ -39,8 +35,6 @@ const (
 	OpGte Op = "gte"
 )
 
-var opSQL = map[Op]string{OpEq: "=", OpLt: "<", OpLte: "<=", OpGt: ">", OpGte: ">="}
-
 type FieldSpec struct {
 	Name string    `json:"name"`
 	Type FieldType `json:"type"`
@@ -54,120 +48,10 @@ type CollectionSchema struct {
 	Table      string      `json:"-"`
 }
 
-type TextMatch struct {
-	ID        string
-	Key       string
-	CreatedAt time.Time
-	Score     []float64
-	Carries   [][]bool
-}
-
-type TextQuote struct {
-	Text  []string
-	Spans [][][2]int
-}
-
-type Filter struct {
-	Field string `json:"field"`
-	Op    Op     `json:"op"`
-	Value any    `json:"value"`
-}
-
-type Sort struct {
-	Field string `json:"field"`
-	Desc  bool   `json:"desc,omitempty"`
-}
-
-type Query struct {
-	Namespace  string   `json:"namespace"`
-	Collection string   `json:"collection"`
-	Filters    []Filter `json:"filters,omitempty"`
-	Sort       *Sort    `json:"sort,omitempty"`
-	Limit      int      `json:"limit,omitempty"`
-	After      string   `json:"after,omitempty"`
-}
-
-type Document struct {
-	ID        string          `json:"id"`
-	Body      json.RawMessage `json:"body"`
-	Rev       int64           `json:"rev"`
-	CreatedAt time.Time       `json:"created_at"`
-	UpdatedAt time.Time       `json:"updated_at"`
-}
-
 const (
 	FirstRev     int64 = 1
 	ExpectAbsent int64 = 0
 )
-
-type ConflictError struct {
-	Namespace  string
-	Collection string
-	ID         string
-	Expected   int64
-	Found      bool
-	Actual     int64
-}
-
-func (e *ConflictError) Error() string {
-	addr := Address(e.Namespace, e.Collection, e.ID)
-	switch {
-	case e.Expected == ExpectAbsent:
-		return fmt.Sprintf("docstore: %s already exists at rev %d, and this write expected it not to exist yet", addr, e.Actual)
-	case !e.Found:
-		return fmt.Sprintf("docstore: %s expected rev %d but no document is there; it was removed since you read it", addr, e.Expected)
-	default:
-		return fmt.Sprintf("docstore: %s expected rev %d but is at rev %d; re-read it and apply your change to that version", addr, e.Expected, e.Actual)
-	}
-}
-
-func IsConflict(err error) bool {
-	var conflict *ConflictError
-	return errors.As(err, &conflict)
-}
-
-type UndeclaredCollectionError struct {
-	Namespace  string
-	Collection string
-}
-
-func (e *UndeclaredCollectionError) Error() string {
-	return fmt.Sprintf("docstore: %s/%s is not declared; declare it with `attn doc define` before reading or writing it",
-		e.Namespace, e.Collection)
-}
-
-func IsUndeclaredCollection(err error) bool {
-	var undeclared *UndeclaredCollectionError
-	return errors.As(err, &undeclared)
-}
-
-type InvalidQueryError struct{ Err error }
-
-func (e *InvalidQueryError) Error() string { return e.Err.Error() }
-func (e *InvalidQueryError) Unwrap() error { return e.Err }
-
-func IsInvalidQuery(err error) bool {
-	var invalid *InvalidQueryError
-	return errors.As(err, &invalid)
-}
-
-func InvalidQuery(err error) error {
-	if err == nil {
-		return nil
-	}
-	if IsInvalidQuery(err) {
-		return err
-	}
-	return &InvalidQueryError{Err: err}
-}
-
-type Compiled struct {
-	Table string
-	Where string
-	Args  []any
-	Order string
-	Limit int
-}
 
 var (
 	namePart    = `[a-z0-9][a-z0-9_-]*`
@@ -176,9 +60,6 @@ var (
 	})
 	collectionRe = sync.OnceValue(func() *regexp.Regexp {
 		return regexp.MustCompile(`^` + namePart + `$`)
-	})
-	documentIDRe = sync.OnceValue(func() *regexp.Regexp {
-		return regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 	})
 	fieldNameRe = sync.OnceValue(func() *regexp.Regexp {
 		return regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -227,10 +108,6 @@ func ColumnAffinity(t FieldType) string {
 	}
 }
 
-func quoteIdent(name string) string {
-	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
-}
-
 func ValidateNamespace(ns string) error {
 	if ns == "" {
 		return fmt.Errorf("docstore: namespace is required, as owner/name (for example core/garden)")
@@ -247,16 +124,6 @@ func ValidateCollection(name string) error {
 	}
 	if !collectionRe().MatchString(name) {
 		return fmt.Errorf("docstore: collection %q must be lowercase letters, digits, - or _", name)
-	}
-	return nil
-}
-
-func ValidateDocumentID(id string) error {
-	if id == "" {
-		return fmt.Errorf("docstore: document id is required")
-	}
-	if !documentIDRe().MatchString(id) {
-		return fmt.Errorf("docstore: document id %q must start alphanumeric and contain only letters, digits, ., - or _", id)
 	}
 	return nil
 }
@@ -301,263 +168,6 @@ func (s CollectionSchema) Validate() error {
 	return nil
 }
 
-func (s CollectionSchema) field(name string) (FieldSpec, bool) {
-	for _, f := range s.Fields {
-		if f.Name == name {
-			return f, true
-		}
-	}
-	return FieldSpec{}, false
-}
-
-func (s CollectionSchema) declaredNames() string {
-	names := make([]string, 0, len(s.Fields)+2)
-	for _, f := range s.Fields {
-		names = append(names, f.Name)
-	}
-	sort.Strings(names)
-	names = append(names, FieldCreatedAt, FieldUpdatedAt)
-	return strings.Join(names, ", ")
-}
-
-func (q Query) Compile(schema CollectionSchema, anchor *Document) (Compiled, error) {
-	compiled, err := q.compile(schema, anchor)
-	if err != nil {
-		return Compiled{}, InvalidQuery(err)
-	}
-	return compiled, nil
-}
-
-func (q Query) compile(schema CollectionSchema, anchor *Document) (Compiled, error) {
-	if err := ValidateNamespace(q.Namespace); err != nil {
-		return Compiled{}, err
-	}
-	if err := ValidateCollection(q.Collection); err != nil {
-		return Compiled{}, err
-	}
-	if schema.Namespace != q.Namespace || schema.Collection != q.Collection {
-		return Compiled{}, fmt.Errorf("docstore: query targets %s/%s but was compiled against the declaration for %s/%s",
-			q.Namespace, q.Collection, schema.Namespace, schema.Collection)
-	}
-	if err := ValidateTableName(schema.Table); err != nil {
-		return Compiled{}, err
-	}
-
-	var where []string
-	var args []any
-
-	for _, f := range q.Filters {
-		op, ok := opSQL[f.Op]
-		if !ok {
-			return Compiled{}, fmt.Errorf("docstore: %s/%s filter on %q uses operator %q; use %s, %s, %s, %s or %s",
-				q.Namespace, q.Collection, f.Field, f.Op, OpEq, OpLt, OpLte, OpGt, OpGte)
-		}
-		expr, spec, err := q.fieldExpr(schema, f.Field, "filter")
-		if err != nil {
-			return Compiled{}, err
-		}
-		val, err := q.bindValue(f, spec)
-		if err != nil {
-			return Compiled{}, err
-		}
-		where = append(where, expr+" "+op+" ?")
-		args = append(args, val)
-	}
-
-	sortExpr := ""
-	desc := false
-	order := "id ASC"
-	if q.Sort != nil {
-		expr, _, err := q.fieldExpr(schema, q.Sort.Field, "sort")
-		if err != nil {
-			return Compiled{}, err
-		}
-		sortExpr, desc = expr, q.Sort.Desc
-		dir := "ASC"
-		if desc {
-			dir = "DESC"
-		}
-		order = expr + " " + dir + ", id " + dir
-	}
-
-	if q.After != "" || anchor != nil {
-		clause, cursorArgs, err := q.afterTuple(schema.Table, sortExpr, desc, anchor)
-		if err != nil {
-			return Compiled{}, err
-		}
-		where = append(where, clause)
-		args = append(args, cursorArgs...)
-	}
-
-	limit := q.Limit
-	switch {
-	case limit == 0:
-		limit = DefaultLimit
-	case limit < 0:
-		return Compiled{}, fmt.Errorf("docstore: %s/%s limit is %d; a limit must be positive", q.Namespace, q.Collection, limit)
-	case limit > MaxLimit:
-		return Compiled{}, fmt.Errorf("docstore: %s/%s limit is %d, above the maximum of %d; page instead, passing the last document's id as the query's after cursor",
-			q.Namespace, q.Collection, limit, MaxLimit)
-	}
-
-	return Compiled{
-		Table: schema.Table,
-		Where: strings.Join(where, " AND "),
-		Args:  args,
-		Order: order,
-		Limit: limit,
-	}, nil
-}
-
-func (q Query) afterTuple(table, sortExpr string, desc bool, anchor *Document) (string, []any, error) {
-	if q.After == "" {
-		return "", nil, fmt.Errorf("docstore: %s/%s was compiled with a cursor document but no after id", q.Namespace, q.Collection)
-	}
-	if err := ValidateDocumentID(q.After); err != nil {
-		return "", nil, err
-	}
-	if anchor == nil {
-		return "", nil, fmt.Errorf("docstore: %s/%s cannot page after %q, which no longer exists; page again from the start, or use the id of a document that is still stored",
-			q.Namespace, q.Collection, q.After)
-	}
-	if anchor.ID != q.After {
-		return "", nil, fmt.Errorf("docstore: %s/%s was compiled to page after %q but given document %q", q.Namespace, q.Collection, q.After, anchor.ID)
-	}
-
-	cmp := ">"
-	if desc {
-		cmp = "<"
-	}
-	if sortExpr == "" {
-		return "id " + cmp + " ?", []any{q.After}, nil
-	}
-
-	if reservedField[q.Sort.Field] {
-		at := anchor.CreatedAt
-		if q.Sort.Field == FieldUpdatedAt {
-			at = anchor.UpdatedAt
-		}
-		return "(" + sortExpr + ", id) " + cmp + " (?, ?)", []any{at.UTC().Format(TimeFormat), q.After}, nil
-	}
-
-	isNull, err := q.anchorSortIsNull(anchor)
-	if err != nil {
-		return "", nil, err
-	}
-	if isNull {
-		if desc {
-			return "(" + sortExpr + " IS NULL AND id < ?)", []any{q.After}, nil
-		}
-		return "(" + sortExpr + " IS NOT NULL OR id > ?)", []any{q.After}, nil
-	}
-
-	value := "(SELECT " + sortExpr + " FROM " + table + " WHERE id = ?)"
-	valueArgs := []any{q.After}
-
-	clause := "(" + sortExpr + " > " + value + " OR (" + sortExpr + " = " + value + " AND id > ?))"
-	if desc {
-		clause = "(" + sortExpr + " IS NULL OR " + sortExpr + " < " + value + " OR (" + sortExpr + " = " + value + " AND id < ?))"
-	}
-	args := make([]any, 0, len(valueArgs)*2+1)
-	args = append(args, valueArgs...)
-	args = append(args, valueArgs...)
-	args = append(args, q.After)
-	return clause, args, nil
-}
-
-func (q Query) anchorSortIsNull(anchor *Document) (bool, error) {
-	var body map[string]json.RawMessage
-	if err := json.Unmarshal(anchor.Body, &body); err != nil {
-		return false, fmt.Errorf("docstore: %s/%s cannot page after %q: its body is not a JSON object (%w)", q.Namespace, q.Collection, anchor.ID, err)
-	}
-	raw, ok := body[q.Sort.Field]
-	if !ok {
-		return true, nil
-	}
-	var value any
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return false, fmt.Errorf("docstore: %s/%s cannot page after %q: its %q is not valid JSON (%w)", q.Namespace, q.Collection, anchor.ID, q.Sort.Field, err)
-	}
-	return value == nil, nil
-}
-
-func (q Query) fieldExpr(schema CollectionSchema, name, use string) (string, FieldSpec, error) {
-	if name == "" {
-		return "", FieldSpec{}, fmt.Errorf("docstore: %s/%s has a %s with no field name", q.Namespace, q.Collection, use)
-	}
-	if reservedField[name] {
-		return name, FieldSpec{Name: name, Type: FieldString}, nil
-	}
-	spec, ok := schema.field(name)
-	if !ok {
-		return "", FieldSpec{}, fmt.Errorf("docstore: %s/%s cannot %s on %q, which the collection does not declare (queryable: %s)",
-			q.Namespace, q.Collection, use, name, schema.declaredNames())
-	}
-	return quoteIdent(FieldColumn(name)), spec, nil
-}
-
-func (q Query) bindValue(f Filter, spec FieldSpec) (any, error) {
-	mismatch := func(want string) error {
-		return fmt.Errorf("docstore: %s/%s filter on %q needs a %s value, got %T (%v)",
-			q.Namespace, q.Collection, f.Field, want, f.Value, f.Value)
-	}
-	if f.Value == nil {
-		return nil, fmt.Errorf("docstore: %s/%s filter on %q has no value", q.Namespace, q.Collection, f.Field)
-	}
-	if reservedField[f.Field] {
-		switch v := f.Value.(type) {
-		case string:
-			t, err := ParseTime(v)
-			if err != nil {
-				return nil, fmt.Errorf("docstore: %s/%s filter on %q needs an RFC3339 timestamp, got %q",
-					q.Namespace, q.Collection, f.Field, v)
-			}
-			return t.Format(TimeFormat), nil
-		case time.Time:
-			return v.UTC().Format(TimeFormat), nil
-		default:
-			return nil, mismatch("timestamp or string")
-		}
-	}
-	switch spec.Type {
-	case FieldString:
-		s, ok := f.Value.(string)
-		if !ok {
-			return nil, mismatch("string")
-		}
-		return s, nil
-	case FieldNumber:
-		switch v := f.Value.(type) {
-		case float64:
-			return v, nil
-		case float32:
-			return float64(v), nil
-		case int:
-			return float64(v), nil
-		case int64:
-			return float64(v), nil
-		case json.Number:
-			n, err := v.Float64()
-			if err != nil {
-				return nil, mismatch("number")
-			}
-			return n, nil
-		default:
-			return nil, mismatch("number")
-		}
-	case FieldBool:
-		b, ok := f.Value.(bool)
-		if !ok {
-			return nil, mismatch("bool")
-		}
-		if b {
-			return 1, nil
-		}
-		return 0, nil
-	}
-	return nil, fmt.Errorf("docstore: %s/%s filter on %q has undeclared type %q", q.Namespace, q.Collection, f.Field, spec.Type)
-}
-
 const TimeFormat = "2006-01-02T15:04:05.000000000Z07:00"
 
 func ParseTime(s string) (time.Time, error) {
@@ -566,28 +176,4 @@ func ParseTime(s string) (time.Time, error) {
 		return time.Time{}, err
 	}
 	return t.UTC(), nil
-}
-
-func Target(namespace, collection string) string {
-	return namespace + "/" + collection
-}
-
-func (q Query) Target() string { return Target(q.Namespace, q.Collection) }
-
-func Address(namespace, collection, id string) string {
-	return Target(namespace, collection) + "/" + id
-}
-
-func ValidateBody(body []byte) error {
-	if len(body) == 0 {
-		return fmt.Errorf("docstore: document body is required")
-	}
-	var probe any
-	if err := json.Unmarshal(body, &probe); err != nil {
-		return fmt.Errorf("docstore: document body is not valid JSON: %w", err)
-	}
-	if _, ok := probe.(map[string]any); !ok {
-		return fmt.Errorf("docstore: document body must be a JSON object, got %T", probe)
-	}
-	return nil
 }

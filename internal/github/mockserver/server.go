@@ -324,25 +324,6 @@ func (s *Server) awaitReleaseOfHeld(path string) {
 	<-hold.release
 }
 
-func (s *Server) RateLimitUntil(resetAt time.Time) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.rateLimitedUntil = resetAt
-}
-
-func (s *Server) StartRateLimitWindow(resetAt time.Time) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.windowResetAt = resetAt
-	s.windowUsed = map[string]int{}
-}
-
-func (s *Server) SpendElsewhere(resource string, requests int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.windowUsed[resource] += requests
-}
-
 var mergeQueueAlias = regexp.MustCompile(`(p\d+):repository\(owner:"([^"]+)",name:"([^"]+)"\)\{pullRequest\(number:(\d+)\)`)
 
 func (s *Server) handleMergeQueueGraphQL(w http.ResponseWriter, query string) {
@@ -483,26 +464,6 @@ func (s *Server) AddPR(pr MockPR) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.PRs = append(s.PRs, pr)
-}
-
-func (s *Server) Merge(repo string, number int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i := range s.PRs {
-		if s.PRs[i].Repo == repo && s.PRs[i].Number == number {
-			s.PRs[i].State, s.PRs[i].Merged = "closed", true
-		}
-	}
-}
-
-func (s *Server) SetMergeableState(repo string, number int, state string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i := range s.PRs {
-		if s.PRs[i].Repo == repo && s.PRs[i].Number == number {
-			s.PRs[i].MergeableState = state
-		}
-	}
 }
 
 func (s *Server) Requests() []RequestLog {

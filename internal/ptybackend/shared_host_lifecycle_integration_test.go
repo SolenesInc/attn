@@ -5,13 +5,17 @@ import (
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/fsnotify/fsnotify"
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
@@ -34,12 +38,69 @@ func sharedHostTestRoot(t *testing.T, prefix string) (binary, root string) {
 func liveHostPIDs(root string) []int {
 	var pids []int
 	for _, path := range ptyhost.HostRegistryPaths(root) {
-		if entry, err := ptyhost.ReadHostRegistry(path); err == nil && pidExists(entry.HostPID) {
+		if entry, err := ptyhost.ReadHostRegistry(path); err == nil && syscall.Kill(entry.HostPID, 0) == nil {
 			pids = append(pids, entry.HostPID)
 		}
 	}
 	slices.Sort(pids)
 	return pids
+}
+
+// startHost runs a host as a daemon does, and answers once the host wrote its registry entry, which it does when it can be called.
+func startHost(t *testing.T, root, daemon, binary string, idleTimeout time.Duration) (ptyhost.HostRegistry, <-chan error) {
+	t.Helper()
+	const token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	id, err := ptyhost.HashArtifact(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	artifact, err := ptyhost.ImportArtifact(ptyhost.ArtifactsDir(root, daemon), binary, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket, err := ptyhost.SocketPath(root, daemon, "0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry := filepath.Join(ptyhost.HostRegistryDir(root, daemon), "0123456789abcdef.json")
+	if err := os.MkdirAll(filepath.Dir(registry), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := fsnotify.NewWatcher()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer entries.Close()
+	if err := entries.Add(filepath.Dir(registry)); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{
+		"--daemon-instance-id", daemon, "--generation", artifact.ID, "--socket-path", socket,
+		"--registry-dir", ptyhost.RegistryDir(root, daemon), "--host-registry-path", registry, "--control-token", token,
+	}
+	if idleTimeout > 0 {
+		args = append(args, "--idle-timeout-ms", strconv.FormatInt(idleTimeout.Milliseconds(), 10))
+	}
+	cmd := exec.Command(artifact.Path, args...)
+	cmd.Env = append(os.Environ(), "ATTN_PTY_HOST=1")
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	for {
+		if host, err := ptyhost.ReadHostRegistry(registry); err == nil {
+			return host, exited
+		}
+		select {
+		case <-entries.Events:
+		case err := <-exited:
+			t.Fatalf("the host exited before it could be called: %v", err)
+		case <-time.After(fakeagent.HangGuard):
+			t.Fatal("the host never wrote its registry entry")
+		}
+	}
 }
 
 func hostExecutable(t *testing.T, root string, pid int) string {
@@ -77,7 +138,9 @@ func TestSharedHost_RetiredHostRelaunchAcceptsInputAndResize(t *testing.T) {
 	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-retire-")
 
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-retire", BinaryPath: binary, sharedHostIdleTimeout: 2 * time.Second})
+	impatient := filepath.Join(root, "impatient-host")
+	writeScript(t, impatient, "if [ \"$1\" = "+ptyhost.ProbeChildFlag+" ]; then exec '"+binary+"' \"$@\"; fi\nexec '"+binary+"' \"$@\" --idle-timeout-ms 2000")
+	backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-retire", BinaryPath: impatient})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,18 +238,8 @@ func TestSharedHost_OperatesARetainedOlderArtifact(t *testing.T) {
 	}
 	_, root := sharedHostTestRoot(t, "attn-host-retained-")
 	cfg := WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-retained", BinaryPath: retained}
-	first, err := NewSharedHost(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	retainedArtifact, err := first.importCandidate()
-	if err != nil {
-		t.Fatal(err)
-	}
-	host, err := first.ensureSharedHost(context.Background(), &retainedArtifact)
-	if err != nil {
-		t.Fatal(err)
-	}
+	host, _ := startHost(t, root, cfg.DaemonInstanceID, retained, 0)
+	first := &WorkerBackend{cfg: cfg}
 	hostPID := host.HostPID
 	for _, id := range []string{"retained", "retained-second"} {
 		owner, err := first.openSharedCall(context.Background(), incarnationOfHost(host).endpoint(), ptyhost.MethodSpawn, ptyhost.SpawnParams{
@@ -197,9 +250,6 @@ func TestSharedHost_OperatesARetainedOlderArtifact(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = owner.Close()
-	}
-	if err := first.Shutdown(context.Background()); err != nil {
-		t.Fatal(err)
 	}
 
 	current, err := newTestBackend(t, cfg)
@@ -248,20 +298,13 @@ func TestSharedHost_OperatesARetainedOlderArtifact(t *testing.T) {
 func TestSharedHost_UnusedHostRetiresOnItsOwn(t *testing.T) {
 	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-unused-")
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-unused", BinaryPath: binary, sharedHostIdleTimeout: 2 * time.Second})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = backend.Shutdown(context.Background()) })
-	artifact, err := backend.importCandidate()
-	if err != nil {
-		t.Fatal(err)
-	}
-	host, err := backend.ensureSharedHost(context.Background(), &artifact)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !waitForPIDsGone(30*time.Second, host.HostPID) {
+	_, exited := startHost(t, root, "d-unused", binary, 2*time.Second)
+	select {
+	case err := <-exited:
+		if err != nil {
+			t.Fatalf("the retired host exited with %v", err)
+		}
+	case <-time.After(fakeagent.HangGuard):
 		t.Fatal("a host that never received a terminal did not retire")
 	}
 }
@@ -326,17 +369,19 @@ func requireAbandoned(t *testing.T, backend *WorkerBackend, host ptyhost.HostReg
 func TestSharedHost_UncommittedTerminalLivesOnlyAsLongAsItsConnection(t *testing.T) {
 	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-pending-")
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-pending", BinaryPath: binary})
+	cfg := WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-pending", BinaryPath: binary}
+	backend, err := newTestBackend(t, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = backend.Shutdown(context.Background()) })
 	spawnCat(t, backend, "user-terminal", root)
 	host := onlyHost(t, root)
+	observer := &WorkerBackend{cfg: cfg}
 	inc := incarnationOfHost(host)
 	spawn := func(id string) net.Conn {
 		t.Helper()
-		owner, err := backend.openSharedCall(context.Background(), inc.endpoint(), ptyhost.MethodSpawn, ptyhost.SpawnParams{
+		owner, err := observer.openSharedCall(context.Background(), inc.endpoint(), ptyhost.MethodSpawn, ptyhost.SpawnParams{
 			SessionID: id, Agent: "probe", CWD: root, Cols: 80, Rows: 24,
 			Attempts: []launchcontract.PreparedLaunchAttempt{{Executable: "/bin/cat", Args: []string{"/bin/cat"}, Env: []string{}, CWD: root}},
 		}, nil)
@@ -348,23 +393,23 @@ func TestSharedHost_UncommittedTerminalLivesOnlyAsLongAsItsConnection(t *testing
 
 	abandoned := spawn("abandoned")
 	committed := spawn("committed")
-	if got := withoutValidationProbes(hostSessions(t, backend, host)); !slices.Equal(got, []string{"abandoned", "committed", "user-terminal"}) {
+	if got := withoutValidationProbes(hostSessions(t, observer, host)); !slices.Equal(got, []string{"abandoned", "committed", "user-terminal"}) {
 		t.Fatalf("host sessions = %v", got)
 	}
 	if _, err := os.Stat(ptyhost.SessionRegistryPath(root, "d-pending", "abandoned")); !os.IsNotExist(err) {
 		t.Fatalf("an uncommitted terminal has a registry entry: %v", err)
 	}
-	if err := backend.commitSharedSession(context.Background(), inc, "committed"); err != nil {
+	if err := observer.commitSharedSession(context.Background(), inc, "committed"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(ptyhost.SessionRegistryPath(root, "d-pending", "committed")); err != nil {
 		t.Fatalf("a committed terminal has no registry entry: %v", err)
 	}
-	abandonedExit := watchHostTerminal(t, backend, host, "abandoned")
+	abandonedExit := watchHostTerminal(t, observer, host, "abandoned")
 	_ = abandoned.Close()
 	_ = committed.Close()
-	requireAbandoned(t, backend, host, "abandoned", abandonedExit)
-	if err := backend.commitSharedSession(context.Background(), inc, "committed"); err != nil {
+	requireAbandoned(t, observer, host, "abandoned", abandonedExit)
+	if err := observer.commitSharedSession(context.Background(), inc, "committed"); err != nil {
 		t.Fatalf("a repeated commit = %v, want success", err)
 	}
 	if err := backend.Remove(context.Background(), "user-terminal"); err != nil {
@@ -437,11 +482,7 @@ func TestSharedHost_InterruptedProbeLeavesNoTerminalBehind(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = backend.Shutdown(context.Background()) })
-	observer, err := NewSharedHost(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = observer.Shutdown(context.Background()) })
+	observer := &WorkerBackend{cfg: cfg}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -470,19 +511,8 @@ func TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndItsTerminal(t *testin
 	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-reap-spawn-")
 	const daemon = "d-reap-spawn"
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: daemon, BinaryPath: binary})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = backend.Shutdown(context.Background()) })
-	artifact, err := backend.importCandidate()
-	if err != nil {
-		t.Fatal(err)
-	}
-	host, err := backend.ensureSharedHost(context.Background(), &artifact)
-	if err != nil {
-		t.Fatal(err)
-	}
+	host, _ := startHost(t, root, daemon, binary, 0)
+	backend := &WorkerBackend{cfg: WorkerBackendConfig{DaemonInstanceID: daemon}}
 
 	const inProgress = "spawn already in progress"
 	spawn := func(attempts []launchcontract.PreparedLaunchAttempt) error {

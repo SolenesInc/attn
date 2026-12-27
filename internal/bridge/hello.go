@@ -41,8 +41,6 @@ type Refusal struct {
 
 func (r *Refusal) Error() string { return r.Detail }
 
-func (r *Refusal) Unwrap() error { return r.Err }
-
 type hello struct {
 	Bridge int `json:"bridge"`
 	Identity

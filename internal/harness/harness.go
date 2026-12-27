@@ -3,7 +3,6 @@ package harness
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"iter"
 	"path/filepath"
 	"time"
@@ -137,9 +136,6 @@ func (r LaunchRequest) Normalize(facts AdapterFacts) LaunchRequest {
 type Reason string
 
 const (
-	Start Reason = "start"
-	// Resume brings back a session that ran before, or picks up a conversation.
-	Resume Reason = "resume"
 	Reload Reason = "reload"
 )
 
@@ -174,31 +170,9 @@ type Fix struct {
 
 func (e *FixableError) Error() string { return e.Message }
 
-// Keeper is the optional part of a harness whose conversations attn keeps copies of.
-type Keeper interface {
-	// ConversationFiles maps each conversation to its transcript first, then the files that travel with it.
-	ConversationFiles(ids []string) map[string][]string
-	// ClassifyFile says what a file, named relative to the harness home, is to a conversation's copy.
-	ClassifyFile(id, name string) KeptFile
-}
-
-// KeptFile is what a file is to a kept conversation.
-type KeptFile uint8
-
-const (
-	KeptFileNone KeptFile = iota
-	KeptFileMain
-	KeptFileAuxiliary
-)
-
 // Trust is the optional part of a harness that can trust a folder ahead of a launch there.
 type Trust interface {
 	TrustFolder(dir string) error
-}
-
-// Renamer is the optional part of a harness whose server mirrors a session's name.
-type Renamer interface {
-	Rename(session SessionID, label string)
 }
 
 // Planned is what Plan decided for a launch.
@@ -219,11 +193,6 @@ func ConversationIs(id string) LaunchConversation { return LaunchConversation{id
 
 // ConversationCleared is a launch whose conversation is not known yet and is not the stored one.
 var ConversationCleared = LaunchConversation{cleared: true}
-
-// Recorded is the conversation to record, and whether the launch records one at all; "" with true clears it.
-func (c LaunchConversation) Recorded() (string, bool) {
-	return c.id, c.id != "" || c.cleared
-}
 
 // RecoverPoint is a step of the daemon's start at which a harness brings back what it ran before.
 type RecoverPoint uint8
@@ -436,42 +405,6 @@ type Options struct {
 	Advisor bool
 }
 
-// Request is the launch options a caller asks of a harness.
-type Request struct {
-	InitialPrompt        bool
-	Model                bool
-	Effort               bool
-	Yolo                 bool
-	AutoApprove          bool
-	AutomationExecutable bool
-	ContextCap           bool
-	Advisor              bool
-}
-
-// Accept refuses the first option in r that the harness's adapter of facts f does not take.
-func (h Harness) Accept(f AdapterFacts, r Request) error {
-	for _, option := range []struct {
-		asked, taken bool
-		refusal      string
-	}{
-		{r.InitialPrompt, f.Options.InitialPrompt, "does not support initial prompts"},
-		{r.Model, f.Options.ModelPin, "does not support model pins"},
-		{r.Effort, f.Options.EffortPin, "does not support effort pins"},
-		{r.Yolo, f.Options.Yolo, "does not support yolo launches"},
-		{r.AutoApprove, f.Options.AutoApprove || f.Options.AutoApproveUnreviewed, "does not support automation automatic approval"},
-		{r.ContextCap, f.Options.ContextCap, "takes no context-window cap"},
-		{r.Advisor, f.Options.Advisor, "takes no advisor model"},
-	} {
-		if option.asked && !option.taken {
-			return fmt.Errorf("agent %q %s", h.ID, option.refusal)
-		}
-	}
-	if r.AutomationExecutable && !f.Options.AutomationExecutable {
-		return protocol.Refuse(protocol.RefusalInvalidInput, "launch.executable cannot be set for %s: every %s session runs on its profile's shared app server; set %s_terminal_executable with {attn settings set %s_terminal_executable <path>} instead", h.ID, h.DisplayName, h.ID, h.ID)
-	}
-	return nil
-}
-
 // Models are the models a harness offers now, with a sentence on where the list comes from.
 type Models struct {
 	List   []protocol.HarnessModel
@@ -494,11 +427,4 @@ type Health struct {
 	Offered      bool
 	Executable   string
 	Reason       string
-}
-
-// NoModelDiscovery is the models answer of a harness that cannot list its models.
-var NoModelDiscovery = Models{Detail: "This harness does not expose model discovery. Add an exact model or use its default."}
-
-func NoCompaction(id ID) error {
-	return fmt.Errorf("attn has no way to compact a %s session; close without --compact", id)
 }

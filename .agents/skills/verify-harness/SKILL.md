@@ -65,11 +65,10 @@ follow [the harness contract](../../../docs/internal/harness-contract.md).
    approval.
 5. For each new or changed contract member, check test and plugin-doc coverage:
    - When the change touches `Harness`, `AdapterFacts`, `Health`, `OneShot`,
-     or unreached `Conversation` handles, confirm that
-     `TestEveryHarnessAnswersTheContractWithItsFake`
-     (`internal/daemon/harness_conformance_test.go`) exercises it,
-     including any changed meaning, across Claude Code, Codex, OpenCode, the
-     chats (stream-json, ACP and `attnx serve`), and a terminal plugin (`house`).
+     or unreached `Conversation` handles, confirm that the
+     tests of `rust/attn-adapters` (`tests/` and `src/*/tests.rs`) and
+     `rust/attn-chats/tests/plays.rs` exercise it, including any changed meaning,
+     for Claude Code, Codex, OpenCode, the chats and a terminal plugin.
    - For any other part of the contract, name the wire tests that cover each
      kind of harness, and report any kind none of them covers.
    - When plugins supply or rely on the member, check that

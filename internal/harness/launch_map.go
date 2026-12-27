@@ -19,5 +19,3 @@ func (t AgentTools) MapAtLaunch() (served AgentTools, launchMap string) {
 	served.URL, served.Instructions = endpoint.String(), ""
 	return served, t.Instructions
 }
-
-func LaunchCarriesMap(query url.Values) bool { return query.Get(mapPlacement) == mapAtLaunch }

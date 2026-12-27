@@ -2,13 +2,13 @@ package testworld
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 
@@ -20,7 +20,10 @@ import (
 
 var (
 	attnBinary = sync.OnceValues(func() (string, error) {
-		return provideAttnBinaries()
+		if os.Getenv("ATTN_E2E_BIN") == "" {
+			return "", errors.New("ATTN_E2E_BIN names no attn: run this test with scripts/test-go.sh, which builds one")
+		}
+		return provideBinary("ATTN_E2E_BIN", "attn", "")
 	})
 	attnBuild = sync.OnceValues(func() (bridge.Build, error) {
 		return readAttnBuild()
@@ -95,29 +98,6 @@ func FakeAgentBinary(t testing.TB) string {
 		t.Fatal(err)
 	}
 	return binary
-}
-
-func provideAttnBinaries() (string, error) {
-	if os.Getenv("ATTN_E2E_BIN") != "" {
-		return provideBinary("ATTN_E2E_BIN", "attn", "")
-	}
-	if _, err := provideBinary("ATTN_E2E_BIN", "attnd", "github.com/victorarias/attn/cmd/attnd", raceBuildFlags...); err != nil {
-		return "", err
-	}
-	return stageCLI(filepath.Join(processDir, "bin"))
-}
-
-func stageCLI(dir string) (string, error) {
-	root, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}").Output()
-	if err != nil {
-		return "", fmt.Errorf("find the repository to build the attn CLI: %w", err)
-	}
-	cli := filepath.Join(dir, "attn")
-	script := filepath.Join(strings.TrimSpace(string(root)), "scripts", "rust-cli.sh")
-	if output, err := exec.Command("bash", script, "build", "--out", cli).CombinedOutput(); err != nil {
-		return "", fmt.Errorf("build the attn CLI: %w\n%s", err, output)
-	}
-	return cli, nil
 }
 
 var builtPairs sync.Map

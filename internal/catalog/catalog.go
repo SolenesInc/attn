@@ -352,22 +352,6 @@ func (c *Catalog) Setting(cmd *Command) string {
 	return ""
 }
 
-func (c *Catalog) ToolSettings() []string {
-	var keys []string
-	for i := range c.Commands {
-		cmd := &c.Commands[i]
-		if !cmd.IsTool() {
-			continue
-		}
-		keys = append(keys, c.Setting(cmd))
-		for _, a := range cmd.Args {
-			keys = append(keys, a.Setting)
-		}
-	}
-	slices.Sort(keys)
-	return slices.DeleteFunc(slices.Compact(keys), func(key string) bool { return key == "" })
-}
-
 func (c *Command) With(on func(setting string) bool) *Command {
 	offered := *c
 	offered.Args = nil

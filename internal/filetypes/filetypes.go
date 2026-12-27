@@ -50,31 +50,6 @@ func Playable() []string { return []string{"m4v", "mov", "mp4"} }
 
 func Images() []string { return slices.Sorted(maps.Keys(imageMIME)) }
 
-func ImageMIME(fileType string) (string, bool) {
-	mime, ok := imageMIME[fileType]
-	return mime, ok
-}
-
-var pictureMIMEWithoutSystemApp = map[string]string{
-	"avif": "image/avif",
-	"ico":  "image/x-icon",
-	"svg":  "image/svg+xml",
-}
-
-func MediaType(path string) string {
-	fileType := Of(path)
-	if mime, ok := imageMIME[fileType]; ok {
-		return mime
-	}
-	if mime, ok := pictureMIMEWithoutSystemApp[fileType]; ok {
-		return mime
-	}
-	if mime, ok := videoMIME[fileType]; ok {
-		return mime
-	}
-	return "application/octet-stream"
-}
-
 func Of(path string) string {
 	name := filepath.Base(path)
 	extension := filepath.Ext(name)
@@ -82,10 +57,4 @@ func Of(path string) string {
 		return ""
 	}
 	return strings.ToLower(strings.TrimPrefix(extension, "."))
-}
-
-func OpensInSystemApp(fileType string) bool {
-	_, image := imageMIME[fileType]
-	_, video := videoMIME[fileType]
-	return image || video || slices.Contains(SystemDocuments, fileType)
 }

@@ -41,13 +41,13 @@ restore, discard, and inspect removed worktrees.
 
 - `attn worktree` (`cli/attn/src/commands/worktree.rs`): `list` and `log` (`--repo`, `--limit`, `--json`), `keep`, `unkeep`, `delete` (`--save-changes <token>`, `--close-sessions`), `restore` (`--generation <id>`), `discard` (`--confirm <token>`, `--generation <id>`), `refresh`, and `preview` (`--json`). `list`, `delete`, `restore`, and `discard` take `--profile` (overridden inside a session); none needs a session.
 - `attn delegate --new-worktree` (`--branch` with `--from`, or `--existing-branch`, and `--worktree-path`) creates a worktree for a delegate ([delegation.md](delegation.md)).
-- What agents read: removing a worktree logs `attn <removed|deleted> the worktree <path> (branch <branch> of <repository>): <reason>.` on each seed that worked there (`internal/daemon/worktree_sweep.go`).
+- What agents read: removing a worktree logs `attn <removed|deleted> the worktree <path> (branch <branch> of <repository>): <reason>.` on each seed that worked there (`rust/attnd/src/repositories/worktree_sweep.rs`).
 
 ### Triggers
 
-- Hourly sweep refreshes tracked repositories and removes clean, merged worktrees idle for `worktree_cleanup_idle_days` (home setting, 14 by default, 1 to 365) when nothing holds them (`internal/daemon/worktree_sweep.go`). `ATTN_WORKTREE_SWEEP_IDLE_DAYS` overrides the setting and allows 0; `ATTN_WORKTREE_SWEEP_INTERVAL` sets the pass interval. With `idle_worktree_cleanup_enabled` on, the home's pass instead runs the preview's decision on the deferred Git lane, decides each removal again under the removal gate, and removes through the same save as a delete (`internal/daemon/worktree_sweep_policy.go`); outposts keep the merged-only rules.
-- Missing repository folders stop being tracked and log `forgotten` until attn creates a worktree there again (`internal/daemon/worktree_sweep.go`).
-- Foreground worktree operations preempt an in-progress automatic removal in the same repository (`internal/daemon/worktree_maintenance.go`).
+- Hourly sweep refreshes tracked repositories and removes clean, merged worktrees idle for `worktree_cleanup_idle_days` (home setting, 14 by default, 1 to 365) when nothing holds them (`rust/attnd/src/repositories/worktree_sweep.rs`). `ATTN_WORKTREE_SWEEP_IDLE_DAYS` overrides the setting and allows 0; `ATTN_WORKTREE_SWEEP_INTERVAL` sets the pass interval. With `idle_worktree_cleanup_enabled` on, the home's pass instead runs the preview's decision on the deferred Git lane, decides each removal again under the removal gate, and removes through the same save as a delete (`rust/attnd/src/repositories/worktree_sweep_policy.rs`); outposts keep the merged-only rules.
+- Missing repository folders stop being tracked and log `forgotten` until attn creates a worktree there again (`rust/attnd/src/repositories/worktree_sweep.rs`).
+- Foreground worktree operations preempt an in-progress automatic removal in the same repository (`rust/attnd/src/repositories/worktree_maintenance.rs`).
 
 ## Driving it
 
@@ -126,7 +126,6 @@ Preconditions:
 
 - Wire: `native/crates/attn-app/tests/wire/ledger/worktrees.rs`, `native/crates/attn-app/tests/wire/launcher.rs`, `internal/daemon/launch_worktree_wire_test.go`, `internal/daemon/worktree_*_wire_test.go`, `internal/daemon/worktree_wire_test.go`, `internal/daemon/plugin_worktree_wire_test.go`, `internal/daemon/plugin_worktree_setup_wire_test.go`, `internal/daemon/delegate_checkout_wire_test.go`.
 - Stack: `cmd/attnd/session_reopen_outpost_stack_test.go`, `cmd/attnd/remote_worktree_delete_stack_test.go`, `cmd/attnd/remote_worktree_sweep_stack_test.go`, `internal/daemon/launch_worktree_stack_test.go`, `internal/daemon/worktree_*_stack_test.go`.
-- Kernel: `internal/git/worktree_test.go`.
 
 ## Gotchas
 

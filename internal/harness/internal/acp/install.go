@@ -10,26 +10,11 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/launchenv"
-	"github.com/victorarias/attn/internal/protocol"
 )
 
 // downloadsEnv names a JSON file of downloads by harness that replaces the ones attn ships, as a test's fake server
 // serves them.
 const downloadsEnv = "ATTN_ACP_DOWNLOADS"
-
-func (h *Harness) Install(ctx context.Context, cancel bool) (protocol.ChatInstallResult, error) {
-	if err := h.Off(); err != nil {
-		return protocol.ChatInstallResult{}, err
-	}
-	return h.program.Install(ctx, cancel, h.Provider)
-}
-
-func (h *Harness) Remove(context.Context) error {
-	if err := h.Off(); err != nil {
-		return err
-	}
-	return h.program.Remove()
-}
 
 func (h *Harness) pinned(context.Context, bool) (*chatdef.Download, error) {
 	download := h.def.Download

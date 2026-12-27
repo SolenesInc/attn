@@ -29,8 +29,6 @@ type Record struct {
 	Props   json.RawMessage `json:"props,omitempty"`
 }
 
-const MachineStreamLike = `\_m%`
-
 func (s Stream) OnMachine(machine string) Stream {
 	return s + Stream("_m"+strings.TrimPrefix(machine, "h:"))
 }

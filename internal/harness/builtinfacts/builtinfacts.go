@@ -15,25 +15,10 @@ type builtin struct {
 	adapters map[harness.Kind]harness.AdapterFacts
 }
 
-func NewSessionAdapter(id harness.ID) (harness.AdapterFacts, bool) {
-	b, ok := find(id)
-	for _, kind := range harness.Kinds {
-		if facts, has := b.adapters[kind]; ok && has {
-			return facts, true
-		}
-	}
-	return harness.AdapterFacts{}, false
-}
-
 func Adapter(id harness.ID, kind harness.Kind) (harness.AdapterFacts, bool) {
 	b, ok := find(id)
 	facts, has := b.adapters[kind]
 	return facts, ok && has
-}
-
-func Has(id harness.ID) bool {
-	_, ok := find(id)
-	return ok
 }
 
 func IDs() []harness.ID {

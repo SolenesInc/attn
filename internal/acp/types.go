@@ -275,11 +275,8 @@ type PromptParams struct {
 
 // Stop reasons of a session/prompt reply.
 const (
-	StopEndTurn         = "end_turn"
-	StopMaxTokens       = "max_tokens"
-	StopMaxTurnRequests = "max_turn_requests"
-	StopRefusal         = "refusal"
-	StopCancelled       = "cancelled"
+	StopEndTurn   = "end_turn"
+	StopCancelled = "cancelled"
 )
 
 type PromptResult struct {
@@ -421,14 +418,11 @@ const (
 	ToolMove    = "move"
 	ToolSearch  = "search"
 	ToolExecute = "execute"
-	ToolThink   = "think"
 	ToolFetch   = "fetch"
 	ToolOther   = "other"
 
-	ToolPending    = "pending"
-	ToolInProgress = "in_progress"
-	ToolCompleted  = "completed"
-	ToolFailed     = "failed"
+	ToolCompleted = "completed"
+	ToolFailed    = "failed"
 )
 
 type ToolCall struct {
@@ -510,10 +504,9 @@ type Cost struct {
 
 // Statuses of a compaction_update.
 const (
-	CompactionInProgress = "in_progress"
-	CompactionCompleted  = "completed"
-	CompactionFailed     = "failed"
-	CompactionCancelled  = "cancelled"
+	CompactionCompleted = "completed"
+	CompactionFailed    = "failed"
+	CompactionCancelled = "cancelled"
 )
 
 type CompactionUpdate struct {

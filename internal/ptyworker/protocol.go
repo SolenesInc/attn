@@ -33,14 +33,9 @@ const (
 )
 
 const (
-	EventOutput            = "output"
-	EventDesync            = "desync"
-	EventTitleChanged      = "title_changed"
-	EventStateChanged      = "state_changed"
-	EventExit              = "exit"
-	EventTeardownEscalated = "teardown_escalated"
-	EventResize            = "resize"
-	EventKittyPlacements   = "kitty_placements"
+	EventOutput       = "output"
+	EventStateChanged = "state_changed"
+	EventExit         = "exit"
 )
 
 const (
@@ -234,19 +229,6 @@ type SetThemeParams struct {
 	Background  string     `json:"background"`
 	Cursor      string     `json:"cursor"`
 	ANSIPalette [16]string `json:"ansi_palette"`
-}
-
-type KittyImageParams struct {
-	ImageID uint32 `json:"image_id"`
-}
-
-type KittyImageResult struct {
-	ImageID    uint32 `json:"image_id"`
-	Width      uint32 `json:"width"`
-	Height     uint32 `json:"height"`
-	Format     string `json:"format"`
-	Generation uint64 `json:"generation"`
-	Data       string `json:"data"`
 }
 
 type ReadTextParams struct {

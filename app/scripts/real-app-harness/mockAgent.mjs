@@ -425,7 +425,7 @@ export function conversationHeaderRecords({ agent, id, cwd, launch, model = MOCK
   return records;
 }
 
-// internal/transcript/usage.go reads a codex turn's tokens off event_msg/token_count
+// rust/attn-transcript/src/transcript/usage.rs reads a codex turn's tokens off event_msg/token_count
 // and claude's off the assistant message; a repeated usage value is dropped as a re-read.
 export function messageRecords({ agent, role, text, sequence, model = MOCK_AGENT_MODEL }) {
   const usage = { input: 900 + sequence * 10, cached: 100, output: 20 + sequence };

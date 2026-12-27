@@ -12,13 +12,6 @@ func ChatProvider(app *Peer, host, agent string) protocol.ChatProvider {
 	return chatProvidersAnswer(app, protocol.ChatProvidersMessage{Cmd: protocol.CmdChatProviders, RequestID: request, Host: host, Agent: agent, Refresh: protocol.Ptr(true)}, request)
 }
 
-// ChatSignOut signs agent out and answers the account as it is after it.
-func ChatSignOut(app *Peer, host, agent string) protocol.ChatProvider {
-	app.T.Helper()
-	request := uuid.NewString()
-	return chatProvidersAnswer(app, protocol.ChatSignOutMessage{Cmd: protocol.CmdChatSignOut, RequestID: request, Host: host, Agent: agent}, request)
-}
-
 // StartChatSignOut sends chat_sign_out and answers the daemon's reply as it came, with the sign-out the person runs
 // in a terminal when there is one.
 func StartChatSignOut(app *Peer, host, agent string) protocol.ChatProvidersResultMessage {

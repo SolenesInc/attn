@@ -49,7 +49,7 @@ beyond what the kind allows.
 
 For a bug fix that guards a silent or lasting failure class, extend an existing
 flow test at the first kind that reproduces what the user saw, or add a
-structural lint (`buslint`, `testlint`, `check-migrations`). Do not commit a
+structural lint (`testlint`, `check-migrations`). Do not commit a
 standalone test for a one-off copy, cosmetic, or type-checked defect.
 
 ### Scenario
@@ -100,7 +100,7 @@ Tests in the crates under `rust/attnd-linked` run in the landing group
 `scripts/landing-tests.sh attnd-linked`.
 
 The `rust/` workspace holds the daemon that `make build`, apps, outposts and
-releases carry. No target builds the Go daemon in `cmd/attnd` into one of them.
+releases carry.
 For a change to the workspace, or to a file outside it that a crate reads, the
 landing gate runs:
 

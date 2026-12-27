@@ -673,7 +673,7 @@ func driveHomeUpdateFailure(t *testing.T, tc homeUpdateFailure) {
 func checkoutThatFailsToCompile(t *testing.T, tag string) string {
 	t.Helper()
 	repo := t.TempDir()
-	if err := os.WriteFile(filepath.Join(repo, "Makefile"), []byte("build:\n\t@echo 'cmd/attnd/main.go:1:1: expected package'; exit 2\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, "Makefile"), []byte("build:\n\t@echo 'rust/attnd/src/main.rs:1:1: expected item'; exit 2\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"init", "-q"}, {"add", "Makefile"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a build that does not compile"}, {"tag", tag}} {

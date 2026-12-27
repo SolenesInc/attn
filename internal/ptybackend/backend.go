@@ -2,10 +2,6 @@ package ptybackend
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"os"
-	"strings"
 	"syscall"
 	"time"
 
@@ -65,55 +61,6 @@ type SpawnOptions struct {
 	ContextWindowCap int
 
 	UnattendedLaunch launchcontract.UnattendedLaunchSpec
-}
-
-func validateUnattendedSpawnOptions(opts SpawnOptions) error {
-	if opts.ApprovalRoute != "" && !opts.ApprovalRoute.Valid() {
-		return fmt.Errorf("invalid approval route %q", opts.ApprovalRoute)
-	}
-	launch := opts.UnattendedLaunch
-	if launch.IsZero() {
-		if opts.ApprovalRoute != "" {
-			if want := launchcontract.ResolveApprovalRoute(opts.YoloMode, opts.AutoApprove, launch); opts.ApprovalRoute != want {
-				return fmt.Errorf("approval route %q does not match effective launch route %q", opts.ApprovalRoute, want)
-			}
-		}
-		return nil
-	}
-	if err := launch.Validate(); err != nil {
-		return err
-	}
-	if !strings.EqualFold(strings.TrimSpace(opts.Agent), strings.TrimSpace(launch.Agent)) {
-		return fmt.Errorf("unattended launch agent %q does not match spawn agent %q", launch.Agent, opts.Agent)
-	}
-	if opts.AutoApprove || strings.TrimSpace(opts.Model) != "" ||
-		strings.TrimSpace(opts.Effort) != "" || strings.TrimSpace(opts.Executable) != "" {
-		return errors.New("unattended launch policy must not be duplicated in spawn options")
-	}
-	if opts.ApprovalRoute != "" {
-		if want := launchcontract.ResolveApprovalRoute(opts.YoloMode, opts.AutoApprove, launch); opts.ApprovalRoute != want {
-			return fmt.Errorf("approval route %q does not match effective launch route %q", opts.ApprovalRoute, want)
-		}
-	}
-	return nil
-}
-
-func (opts SpawnOptions) Validate() error {
-	if strings.TrimSpace(opts.CWD) == "" {
-		return errors.New("missing cwd")
-	}
-	if err := validateUnattendedSpawnOptions(opts); err != nil {
-		return err
-	}
-	directory := opts.PTY().WorkingDirectory()
-	info, err := os.Stat(directory)
-	if err != nil {
-		return fmt.Errorf("working directory %q: %w", directory, err)
-	}
-	if !info.IsDir() {
-		return fmt.Errorf("working directory %q is not a directory", directory)
-	}
-	return nil
 }
 
 type AttachInfo struct {
@@ -192,12 +139,6 @@ type ExitInfo struct {
 	LifecycleID string
 }
 
-const runtimeLostSignal = "worker_unreachable"
-
-func (e ExitInfo) RuntimeLost() bool {
-	return e.Signal == runtimeLostSignal
-}
-
 type RuntimeLifecycleProvider interface {
 	RuntimeLifecycle(id harness.TerminalID) (lifecycleID string, running bool)
 }
@@ -228,22 +169,6 @@ type TitleHooks interface {
 
 type SessionInfoProvider interface {
 	SessionInfo(ctx context.Context, id harness.TerminalID) (SessionInfo, error)
-}
-
-type SessionLaunchParams struct {
-	Recorded         bool
-	YoloMode         bool
-	ApprovalRoute    launchcontract.ApprovalRoute
-	Executable       string
-	ClaudeExecutable string
-	CodexExecutable  string
-	Model            string
-	Effort           string
-	UnattendedLaunch launchcontract.UnattendedLaunchSpec
-}
-
-type SessionLaunchParamsProvider interface {
-	SessionLaunchParams(ctx context.Context, id harness.TerminalID) (SessionLaunchParams, error)
 }
 
 type WorkerProcessProvider interface {

@@ -105,7 +105,7 @@ function resolveAttnBinaryPath() {
   }
   throw new Error(
     `attn binary not found for instance resolution. Tried: ${candidates.join(', ')}. `
-    + `Build it with 'make dev' (or 'go build -o ./attn ./cmd/attnd'), or set ATTN_HARNESS_BIN.`,
+    + `Build it with 'make build', or set ATTN_HARNESS_BIN.`,
   );
 }
 

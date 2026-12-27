@@ -1,27 +1,12 @@
 package protocol
 
 import (
-	"fmt"
-	"strconv"
 	"strings"
 	"time"
 )
 
-func ParseDuration(text string) (time.Duration, error) {
-	if days, ok := strings.CutSuffix(strings.TrimSpace(text), "d"); ok {
-		if hours, err := time.ParseDuration(days + "h"); err == nil {
-			return hours * 24, nil
-		}
-	}
-	return time.ParseDuration(strings.TrimSpace(text))
-}
-
 func TrimID[T ~string](id T) T {
 	return T(strings.TrimSpace(string(id)))
-}
-
-func (p ChatSignInPhase) Running() bool {
-	return p == ChatSignInPhaseWaiting
 }
 
 type Timestamp string
@@ -70,106 +55,4 @@ func Deref[T any](p *T) T {
 		return zero
 	}
 	return *p
-}
-
-func DerefOr[T any](p *T, def T) T {
-	if p == nil {
-		return def
-	}
-	return *p
-}
-
-func PRsToValues(prs []*PR) []PR {
-	if prs == nil {
-		return nil
-	}
-	result := make([]PR, len(prs))
-	for i, p := range prs {
-		if p != nil {
-			result[i] = *p
-		}
-	}
-	return result
-}
-
-func RepoStatesToValues(repos []*RepoState) []RepoState {
-	if repos == nil {
-		return nil
-	}
-	result := make([]RepoState, len(repos))
-	for i, r := range repos {
-		if r != nil {
-			result[i] = *r
-		}
-	}
-	return result
-}
-
-func AuthorStatesToValues(authors []*AuthorState) []AuthorState {
-	if authors == nil {
-		return nil
-	}
-	result := make([]AuthorState, len(authors))
-	for i, a := range authors {
-		if a != nil {
-			result[i] = *a
-		}
-	}
-	return result
-}
-
-func RecentLocationsToValues(locs []*RecentLocation) []RecentLocation {
-	if locs == nil {
-		return nil
-	}
-	result := make([]RecentLocation, len(locs))
-	for i, l := range locs {
-		if l != nil {
-			result[i] = *l
-		}
-	}
-	return result
-}
-
-func ParsePRID(id string) (host, repo string, number int, err error) {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return "", "", 0, fmt.Errorf("empty PR id")
-	}
-
-	hashIdx := strings.LastIndex(id, "#")
-	if hashIdx <= 0 || hashIdx == len(id)-1 {
-		return "", "", 0, fmt.Errorf("invalid PR id: %s", id)
-	}
-
-	left := id[:hashIdx]
-	numStr := id[hashIdx+1:]
-	parsedNum, err := strconv.Atoi(numStr)
-	if err != nil {
-		return "", "", 0, fmt.Errorf("invalid PR number: %s", numStr)
-	}
-
-	host = "github.com"
-	repo = left
-	if colonIdx := strings.Index(left, ":"); colonIdx > 0 {
-		prefix := left[:colonIdx]
-		suffix := left[colonIdx+1:]
-		if strings.Contains(prefix, ".") || !strings.Contains(prefix, "/") {
-			host = prefix
-			repo = suffix
-		}
-	}
-
-	if repo == "" || !strings.Contains(repo, "/") {
-		return "", "", 0, fmt.Errorf("invalid PR repo: %s", repo)
-	}
-
-	return host, repo, parsedNum, nil
-}
-
-func FormatPRID(host, repo string, number int) string {
-	if host == "" {
-		host = "github.com"
-	}
-	return fmt.Sprintf("%s:%s#%d", host, repo, number)
 }
