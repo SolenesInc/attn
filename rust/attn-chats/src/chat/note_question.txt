@@ -6,4 +6,4 @@ Write only what changes what that agent does next:
 - what I said I want or do not want, in my own words
 - what these turns left behind outside the chat, such as edits, commits, sent messages or running commands
 
-Say what happened. Do not advise, plan, or say what to do next. Do not go on with the work, and use no tools. Leave out what the turns do not show. Use plain sentences or short bullets, at most 200 words, and no heading. Answer with the note alone.
+Say what happened. Do not advise, plan, or say what to do next. Do not go on with the work, and use no tools. Leave out what the turns do not show, and write no line that only says what was not done, such as that nothing was edited or committed. Use plain sentences or short bullets, at most 200 words, and no heading. Answer with the note alone.
