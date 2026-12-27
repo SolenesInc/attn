@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Bots are still told the chat names their routine above the message, which it no longer does",
+  "at": "2026-12-27T21:14:10.813Z",
+  "detail": "Commit d7c45171b7 (seed s-5j4ja0), still present at origin/main f7d930c287.\n\nLocation: internal/prompts/content/session/bot-tools.md:59.\n\nTrigger: every bot gets this prompt at launch, and it says \"Do not name the routine, because the chat names it above your message.\" d7c45171b7 hides the \"From the routine ...\" rows in a bot's own chat (rust/attn-harness/src/timeline/project.rs:145-147 and 222-233), and neither desktop nor phone gets a routine attribution, so the user cannot tell which routine a bot's message came from and the bot is told to leave it out.\n\nWhat a fix needs: rewrite or remove that sentence (or keep the routine row, if the chat should still name it) and regenerate the prompt catalogs.\n\nFound by reading the code and confirmed by a fresh subagent of the reviewer (s-a92kbd).\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/prompts/content/session/bot-tools.md",
+    "line": 59
+  },
+  "culprit": "d7c45171b7f4033ca59e557ef8dc1474bb82e51c"
+}
