@@ -30,7 +30,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::net::UnixListener;
 use tokio::signal::unix::{SignalKind, signal};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 pub const INSTANCE: &str = "play";
 /// attn asks for the environment of a login just before it starts a program.
@@ -146,6 +146,7 @@ struct Order {
     limit: Option<i64>,
     work: Option<String>,
     waiting: bool,
+    running: bool,
     position: i64,
     subject: Option<Value>,
     module: String,
@@ -162,6 +163,9 @@ struct Daemon {
     conn: Mutex<UnixStream>,
     world: Mutex<World>,
     crons: Mutex<HashMap<String, CronJob>>,
+    log: Option<Arc<chatlog::Log>>,
+    /// The position of the chat log at which a chat last asked for the version of its instructions.
+    compared: watch::Sender<i64>,
 }
 
 type Harnesses = HashMap<String, Arc<dyn ChatAdapter>>;
@@ -179,6 +183,8 @@ pub fn harnesses(settings: BTreeMap<String, String>) -> Vec<Harness> {
             ..World::default()
         }),
         crons: Mutex::default(),
+        log: None,
+        compared: watch::Sender::new(-1),
     });
     let deps = Deps {
         hosts: Arc::new(|| unreachable!()),
@@ -217,6 +223,8 @@ pub async fn run(config: &str) {
         clock: clock::process(),
         conn: Mutex::new(conn),
         crons: Mutex::default(),
+        log: Some(log.clone()),
+        compared: watch::Sender::new(-1),
     });
     daemon.print(json!({"daemon": std::process::id()}));
     let kept = log.clone();
@@ -323,6 +331,11 @@ impl Daemon {
         let chat = log.chat(&id);
         match &order.what[..] {
             "put" => {
+                let head = chat.head().await?;
+                if order.running && head.desired.harness == order.harness {
+                    let mut compared = self.compared.subscribe();
+                    compared.wait_for(|at| *at >= head.position).await?;
+                }
                 *self.world.lock() = order.world.clone().unwrap();
                 return Ok(Value::Null);
             }
@@ -927,7 +940,13 @@ impl HostSessions for Daemon {
     }
 
     fn instructions_version<'a>(&'a self, _: &'a str, _: &'a str) -> BoxFuture<'a, i64> {
-        soon(self.now().instructions_version)
+        Box::pin(async {
+            let log = self.log.as_ref().unwrap();
+            let head = log.chat(&self.cfg.session).head().await.unwrap();
+            let version = self.now().instructions_version;
+            self.compared.send_replace(head.position);
+            version
+        })
     }
 
     fn bot_notes<'a>(

@@ -1429,16 +1429,22 @@ impl Stage {
 
     /// Changes what the daemon's other parts answer.
     pub async fn put(&mut self, new: Value) {
-        self.change_world(&new);
-        let world = self.world.clone();
-        self.tell(json!({"do": "put", "world": world})).await;
+        self.tell_world(&new).await;
         self.stepped(format!("put {new}")).await;
     }
 
+    /// After each batch the chat of a running program compares once more what it should run with. The world changes after
+    /// that, so that no step sees the change before the order that brings it.
+    async fn tell_world(&mut self, new: &Value) {
+        self.change_world(new);
+        let (world, running) = (self.world.clone(), self.runs());
+        let harness = self.harness.clone();
+        self.tell(json!({"do": "put", "world": world, "running": running, "harness": harness}))
+            .await;
+    }
+
     pub async fn set(&mut self, key: &str, value: &str) {
-        self.change_world(&json!({"settings": {key: value}}));
-        let world = self.world.clone();
-        self.tell(json!({"do": "put", "world": world})).await;
+        self.tell_world(&json!({"settings": {key: value}})).await;
         self.order(json!({"do": "setting", "key": key})).await;
     }
 
