@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: text file busy running the fake codex in tests",
+  "at": "2026-12-27T20:12:39.417Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52160989102",
+  "repairs": "c2a5f807d8"
+}
