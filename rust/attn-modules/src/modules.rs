@@ -22,7 +22,7 @@ pub use problem::Problem;
 pub use programs::{Label, Labels, Start};
 pub use store::{
     BeforeRun, CHECKER_NAME, Gate, Maker, MakerKind, Module, PluginModule, Source, Store,
-    StoredFile, Version, built_in, built_ins, has_scripts, shipped, wire_files,
+    StoredFile, Version, built_in, built_ins, fill_run_folder, has_scripts, shipped, wire_files,
 };
 pub use take::{Check, Taken};
 pub use types::{Field, Type, TypeKind};
