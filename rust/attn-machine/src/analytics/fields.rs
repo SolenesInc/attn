@@ -147,6 +147,7 @@ pub const RUN_FIELDS: &Fields = &[
     ("harness", Safe),
     ("model", Safe),
     ("outcome", Safe),
+    ("payer", Safe),
     ("sender", Id),
     ("purpose", Id),
     ("notice_kind", Safe),

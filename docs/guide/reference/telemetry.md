@@ -269,8 +269,13 @@ the chat is in the record.
 - `duration_ms` is the call's length, and `first_token_ms` how long the first
   piece of the answer took, absent when none came.
 - `tokens` holds `input`, `output`, `cache_read` and `cache_write`.
-- `usd` is the call's cost at the price Attn knows for the model, absent when it
-  knows none. On a ChatGPT plan it is what the call would cost on an API key.
+- `usd` is the call's cost. Attn uses your `session_cost.price.<model>` first,
+  then the provider's list price, its reported charge, or Attn's price table,
+  in that order. Without a price, `usd` is absent.
+- `provider_usd` is the charge the provider reported, even when it was zero.
+  A call on a plan can have a list price and a charge of zero.
+- `payer` is `key`, `plan`, `go`, `go-plus`, `balance`, `byok`, `free` or
+  `other`. Attn leaves out the charge or the payer when the agent omits it.
 
 ## What stays out: crash files
 

@@ -168,6 +168,10 @@ from_json! {
         #[serde(rename = "firstPieceMilliseconds")]
         first_piece: Option<i64>,
         usage: Usage,
+        #[serde(rename = "listCost")]
+        list_cost: Option<f64>,
+        cost: Option<f64>,
+        payer: Option<String>,
     }
 
     pub(super) struct Offer {
@@ -176,11 +180,21 @@ from_json! {
         pub(super) name: String,
         #[serde(rename = "contextWindow")]
         pub(super) window: i64,
+        #[serde(rename = "compactAt")]
+        pub(super) compact_at: i64,
+        pub(super) more: bool,
+        pub(super) price: Option<attn_protocol::ModelPrice>,
         pub(super) efforts: Vec<String>,
     }
 
     pub(super) struct Retry {
         pub(super) error: String,
+    }
+
+    pub(super) struct Failure {
+        pub(super) kind: String,
+        #[serde(rename = "resetsAt")]
+        pub(super) resets_at: Option<i64>,
     }
 
     pub(super) struct Item {
@@ -197,6 +211,7 @@ from_json! {
         pub(super) details: Details,
 
         pub(super) detail: String,
+        pub(super) failure: Option<Failure>,
         pub(super) usage: Usage,
         pub(super) context: Usage,
 
@@ -244,6 +259,18 @@ impl Event {
             answered: self.end == ANSWERED,
             took: millis(self.milliseconds),
             first_token: self.first_piece.map(millis),
+            list_cost: self.list_cost.filter(|cost| *cost >= 0.0),
+            cost: self.cost.filter(|cost| *cost >= 0.0),
+            payer: self.payer.map(|payer| match payer.as_str() {
+                "key" => "key",
+                "plan" => "plan",
+                "go" => "go",
+                "go-plus" => "go-plus",
+                "balance" => "balance",
+                "byok" => "byok",
+                "free" => "free",
+                _ => "other",
+            }),
             usage: sessioncost::Usage {
                 input_tokens: self.usage.input,
                 output_tokens: self.usage.output,

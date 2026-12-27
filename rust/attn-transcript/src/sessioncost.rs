@@ -371,6 +371,27 @@ pub enum Price {
     Known(f64),
 }
 
+pub fn call_price(
+    model: &str,
+    usage: &Usage,
+    reported: Option<f64>,
+    settings: &Settings,
+) -> Option<f64> {
+    if let Some(usd) = reported
+        && !settings
+            .get(&format!("{PRICE_PREFIX}{model}"))
+            .is_some_and(|price| !price.trim().is_empty())
+    {
+        return Some(usd);
+    }
+    let mut used = Ledger::default();
+    used.record(&LedgerKey::for_request(model, PURPOSE_AGENT, usage), usage);
+    match price(&used, settings) {
+        Price::Known(usd) => Some(usd),
+        Price::NoUsage | Price::Unknown => None,
+    }
+}
+
 pub fn price(ledger: &Ledger, settings: &Settings) -> Price {
     let summary = summarize(ledger, settings);
     if !summary.has_usage {

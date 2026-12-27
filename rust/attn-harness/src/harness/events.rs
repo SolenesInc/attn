@@ -186,6 +186,9 @@ pub struct ModelCall {
     pub took: Duration,
     pub first_token: Option<Duration>,
     pub usage: Usage,
+    pub list_cost: Option<f64>,
+    pub cost: Option<f64>,
+    pub payer: Option<&'static str>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -5,7 +5,7 @@ use std::time::SystemTime;
 use attn_harness::harness::ModelCall;
 use attn_machine::analytics::{SessionTraits, Stream};
 use attn_session_monitor::{Run, RunUsage};
-use attn_transcript::sessioncost::{Ledger, LedgerKey, PURPOSE_AGENT, Price, Usage, price};
+use attn_transcript::sessioncost::{Ledger, Price, Usage, call_price, price};
 use serde::Serialize;
 
 use super::analytics_bot_chat::BotChatProps;
@@ -31,6 +31,10 @@ struct AgentModelCall {
     tokens: RunTokens,
     #[serde(skip_serializing_if = "Option::is_none")]
     usd: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider_usd: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    payer: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -158,10 +162,11 @@ impl Daemon {
         let millis =
             |span: std::time::Duration| i64::try_from(span.as_millis()).unwrap_or(i64::MAX);
         let usage: &Usage = &call.usage;
-        let mut used = Ledger::default();
-        used.record(
-            &LedgerKey::for_request(&call.model, PURPOSE_AGENT, usage),
+        let usd = call_price(
+            &call.model,
             usage,
+            call.list_cost.or(call.cost),
+            &self.setting_values(),
         );
         let traits = self.session_traits(session).await;
         let props = AgentModelCall {
@@ -177,7 +182,9 @@ impl Daemon {
                 cache_read: usage.cache_read_input_tokens,
                 cache_write: usage.cache_write_5m_input_tokens,
             },
-            usd: self.known_price(&used),
+            usd,
+            provider_usd: call.cost,
+            payer: call.payer,
         };
         let kept = self.append_analytics_at(Stream::RUN, "agent_model_call", session, at, &props);
         if let Err(err) = kept.await {
