@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use attn_protocol::go_values::FEATURES;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Field, Inline, Refusal, Stack, saved};
+use attn_ui::blocks::{Block, Field, Inline, Refusal, SettingItem, Stack, saved};
 use attn_ui::keycap;
 use attn_ui::system::{
     Beside, Button, Control, FieldState, Segment, Segmented, TextInput, Type, arrows, line_box,
@@ -312,4 +312,129 @@ pub(super) fn setting_switch(state: &State, key: &'static str, label: &str, t: &
             autosave::apply(state, key, if on { "false" } else { "true" }, tx)
         },
     )
+}
+
+/// Width of an inline text box + action button pair inside a setting row: wide enough for
+/// `provider/model` or a path beside its button on normal screens, capped at 100% when narrow.
+const ROW_TEXT_WITH_ACTION_W: f32 = 300.0;
+const ROW_TEXT_W: f32 = 260.0;
+const ROW_TEXT_INPUT_FLOOR: f32 = 160.0;
+
+pub(super) fn feature_row(state: &State, key: &'static str, t: &Tokens) -> SettingItem {
+    let feature = feature(key);
+    SettingItem::new(
+        format!("settings.flag.{key}"),
+        feature.name,
+        feature_switch(state, key, Beside::Nothing, t),
+    )
+    .copy(feature.summary)
+    .note(feature_note(state, key, t))
+}
+
+pub(super) fn choice_row(
+    row_key: impl Into<String>,
+    key: &str,
+    title: &str,
+    options: &'static [(&'static str, &'static str)],
+    chosen: &str,
+    t: &Tokens,
+    choose: fn(&mut State, &'static str, &mut Tx),
+) -> SettingItem {
+    SettingItem::new(
+        row_key,
+        title.to_owned(),
+        segmented(key, title, options, chosen, t, choose),
+    )
+}
+
+pub(super) fn number_control(
+    input: TextInput,
+    state: FieldState,
+    unit: Option<&'static str>,
+    mark: Option<El>,
+    t: &Tokens,
+) -> El {
+    Inline::loose()
+        .children(mark)
+        .child(El::from(number_box(input, state, t)))
+        .children(unit.map(|u| words(u, Type::Small, t.text_tertiary)))
+}
+
+pub(super) fn text_control(
+    input: TextInput,
+    state: FieldState,
+    action: Option<El>,
+    mark: Option<El>,
+    t: &Tokens,
+) -> El {
+    match action {
+        Some(action) => {
+            let pair = Inline::loose()
+                .w(ROW_TEXT_WITH_ACTION_W)
+                .min_w(0.0)
+                .child(
+                    El::from(line_box(input, state, t))
+                        .grow(1.0)
+                        .flex_basis(ROW_TEXT_INPUT_FLOOR)
+                        .min_w(0.0),
+                )
+                .child(action);
+            match mark {
+                Some(mark) => Inline::loose().child(mark).child(pair),
+                None => pair,
+            }
+        }
+        None => Inline::loose().children(mark).child(
+            El::from(line_box(input, state, t))
+                .w(ROW_TEXT_W)
+                .max_w_frac(1.0)
+                .min_w(0.0)
+                .shrink(),
+        ),
+    }
+}
+
+pub(super) struct NumberRow {
+    key: String,
+    title: String,
+    placeholder: String,
+    step: f64,
+    unit: Option<&'static str>,
+}
+
+impl NumberRow {
+    pub(super) fn new(key: impl Into<String>, title: impl Into<String>, step: f64) -> NumberRow {
+        NumberRow {
+            key: key.into(),
+            title: title.into(),
+            placeholder: String::new(),
+            step,
+            unit: None,
+        }
+    }
+
+    pub(super) fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    pub(super) fn unit(mut self, unit: &'static str) -> Self {
+        self.unit = Some(unit);
+        self
+    }
+
+    pub(super) fn build(self, state: &State, t: &Tokens) -> SettingItem {
+        let key = self.key.as_str();
+        let row_key = format!("settings.row.{key}");
+        let input = setting_input(state, key, &self.title, &self.placeholder)
+            .trailing(setting_arrows(key, self.step, t));
+        let control = number_control(
+            input,
+            refused(state, key),
+            self.unit,
+            saved_mark(state, key, t),
+            t,
+        );
+        SettingItem::new(row_key, self.title, control).under(refusal(state, key, t))
+    }
 }

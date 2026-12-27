@@ -1,17 +1,27 @@
 //! The gallery's stories for the blocks the Settings pages added: one story per block, a variant
 //! per state.
 
-use rune::{Cx, El, Playground, Story};
+use rune::{Cx, El, Playground, Story, Tx};
 
 use crate::block_gallery::{Blocks, common, noop, stage, tokens};
-use crate::blocks::{Block, Facts, Inline, Prose, Section, SettingRow, pill};
-use crate::system::{Beside, Button, Look, Size, Tone, Type, switch, words};
+use crate::blocks::{
+    Block, Facts, Inline, Notice, Prose, Refusal, Section, SettingGroup, SettingItem, SettingRow,
+    pill, saved,
+};
+use crate::system::{
+    Beside, Button, FieldState, IconSize, Look, Segment, Segmented, Size, TextInput, Tone, Type,
+    arrows, icon_button, line_box, number_box, switch, words,
+};
 
 /// Every Settings block story, by name, with the keys of what it draws: what the state sheets
 /// and the rule tests read.
 pub const SETTINGS_SUBJECTS: &[(&str, &[&str])] = &[
     ("Blocks/Facts", &["facts", "facts.tiles"]),
     ("Blocks/Section with aside", &["aside.section"]),
+    (
+        "Blocks/Setting group",
+        &["group.settings", "group.list", "group.facts", "group.empty"],
+    ),
     ("Blocks/Pill", &["pill.route", "pill.short"]),
 ];
 
@@ -19,6 +29,7 @@ pub const SETTINGS_SUBJECTS: &[(&str, &[&str])] = &[
 pub const SETTINGS_VARIANTS: &[(&str, &[&str])] = &[
     ("Blocks/Facts", &[]),
     ("Blocks/Section with aside", &["One on"]),
+    ("Blocks/Setting group", &["Failed", "Saved"]),
     ("Blocks/Pill", &[]),
 ];
 
@@ -35,7 +46,185 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
             ))
             .variant("One on", |s| s.on = true),
         )
+        .story(
+            common(Story::new(
+                "Blocks/Setting group",
+                Blocks::default,
+                setting_group,
+            ))
+            .variant("Failed", |s| s.failed = true)
+            .variant("Saved", |s| s.saving = true),
+        )
         .story(common(Story::new("Blocks/Pill", Blocks::default, pills)))
+}
+
+fn setting_group(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
+    let t = tokens(cx);
+    let number = TextInput::new(&s.number)
+        .key("group.number.input")
+        .label("Refresh on Home")
+        .placeholder("120")
+        .trailing(arrows(
+            "group.number.input",
+            &t,
+            |_: &mut Blocks, _: bool, _: &mut Tx| {},
+        ))
+        .on_edit(|s: &mut Blocks| &mut s.number);
+    let number_control = Inline::loose()
+        .children(s.saving.then(|| saved("group.number.saved", &t)))
+        .child(El::from(number_box(
+            number,
+            FieldState::failed_if(s.failed),
+            &t,
+        )))
+        .child(words("seconds", Type::Small, t.text_tertiary));
+    let refusal = s.failed.then(|| {
+        Refusal::new(
+            "group.number.refusal",
+            "watching refresh must be a whole number from 30 to 3600 seconds.",
+        )
+        .retry(
+            Button::new("Retry")
+                .on_press(noop)
+                .build(&t)
+                .key("group.number.retry"),
+        )
+        .build(&t)
+    });
+    let text_input = TextInput::new(&s.line)
+        .key("group.text.input")
+        .label("Add model")
+        .placeholder("provider/model")
+        .on_edit(|s: &mut Blocks| &mut s.line);
+    let text_control = Inline::loose()
+        .w(300.0)
+        .min_w(0.0)
+        .child(
+            El::from(line_box(text_input, FieldState::failed_if(s.failed), &t))
+                .grow(1.0)
+                .flex_basis(160.0)
+                .min_w(0.0),
+        )
+        .child(El::from(
+            Button::new("Add")
+                .on_press(noop)
+                .build(&t)
+                .key("group.text.add"),
+        ));
+    let choice = Segmented::new("group.choice.control", "When to compact")
+        .options(
+            ["Before cache expires", "Never"]
+                .iter()
+                .enumerate()
+                .map(|(i, name)| {
+                    Segment::new(format!("group.choice.{i}"), *name)
+                        .chosen(i == s.chosen)
+                        .on_press(move |s: &mut Blocks, _: &mut Tx| s.chosen = i)
+                }),
+        )
+        .build(&t);
+    let settings = SettingGroup::new(
+        "group.settings",
+        if s.long {
+            "Session activity and background settings"
+        } else {
+            "Session activity"
+        },
+    )
+    .row(
+        SettingItem::new(
+            "group.switch",
+            "Generate activity lines",
+            switch(
+                "group.switch.control",
+                "Generate activity lines",
+                s.on,
+                Beside::Nothing,
+                false,
+                &t,
+                |s: &mut Blocks, _: &mut Tx| s.on = !s.on,
+            ),
+        )
+        .copy("Sends transcript excerpts to the chosen model on your account."),
+    )
+    .row(SettingItem::new(
+        "group.choice",
+        "Quiet Claude chats",
+        choice,
+    ))
+    .row(SettingItem::new("group.number", "Refresh on Home", number_control).under(refusal))
+    .row(SettingItem::new("group.text", "Add model", text_control))
+    .build(&t);
+
+    let list =
+        SettingGroup::new("group.list", "Routing")
+            .list("Routing")
+            .control(
+                Button::new("Test all")
+                    .size(Size::Compact)
+                    .on_press(noop)
+                    .build(&t)
+                    .key("group.list.test"),
+            )
+            .row(
+                SettingItem::item("group.list.0", "typesafe/jev-latest")
+                    .lead(words("1", Type::Mono, t.text_tertiary).a11y_hidden())
+                    .subtitle_el(words("✓ answered in 0.18 s", Type::Small, t.success).wrap())
+                    .actions([
+                        icon_button(
+                            "group.list.0.up",
+                            "Move up",
+                            crate::glyph::ARROW_UP,
+                            IconSize::Small,
+                        )
+                        .disabled(true)
+                        .on_press(noop)
+                        .build(&t)
+                        .into(),
+                        Button::new("Remove")
+                            .look(Look::Danger)
+                            .size(Size::Compact)
+                            .on_press(noop)
+                            .build(&t)
+                            .key("group.list.0.remove")
+                            .into(),
+                    ])
+                    .under_blocks(s.failed.then(|| {
+                        Notice::error("group.list.0.error", "Invalid provider.").build(&t)
+                    })),
+            )
+            .build(&t);
+
+    let facts = SettingGroup::new("group.facts", "Status")
+        .row(SettingItem::code(
+            "group.facts.decides",
+            "Decides with",
+            if s.long {
+                LONG_PATH
+            } else {
+                "typesafe/jev-latest"
+            },
+        ))
+        .row(SettingItem::fact(
+            "group.facts.secrets",
+            "Secrets",
+            "In the keychain on this machine",
+        ))
+        .build(&t);
+
+    let empty = SettingGroup::new("group.empty", "Providers")
+        .row(
+            SettingItem::empty("group.empty.note", "No providers yet.").actions([Button::new(
+                "Add provider",
+            )
+            .on_press(noop)
+            .build(&t)
+            .key("group.empty.add")
+            .into()]),
+        )
+        .build(&t);
+
+    stage(s, cx, &t, vec![settings, list, facts, empty])
 }
 
 fn pills(s: &Blocks, cx: &mut Cx<Blocks>) -> El {

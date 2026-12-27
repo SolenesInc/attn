@@ -9,7 +9,7 @@ use attn_testkit::{Daemon, Request, Target, World, message};
 use rune::Key;
 use serde_json::{Value, json};
 
-use super::{click, open, press, rest, retype, value};
+use super::{click, nav, open, press, rest, retype, tab_to, value, write, writes};
 
 const SERVING: &str = "serving 127.0.0.1:7979";
 const KEY: &str = "sk-live-4f7a9c2e";
@@ -95,6 +95,10 @@ fn home(
         ..InitialStateMessage::new()
     });
     let kept_settings = stored.clone();
+    let kept_set = stored.clone();
+    daemon.on("set_setting", move |r| {
+        write(&kept_set, &|_: &str, _: &str| None, r)
+    });
     daemon.on("brout_apply", move |r: &Request| -> Vec<Value> {
         let doc: Value = serde_json::from_str(r["document"].as_str().unwrap()).unwrap();
         let request_id = r["request_id"].as_str().unwrap().to_owned();
@@ -585,4 +589,73 @@ fn a_secret_typed_and_never_saved_is_gone_once_the_page_is_left() {
     assert!(named(&world, "settings.brout.secrets").ends_with("In the keychain on this machine"));
     assert!(named(&world, "settings.brout.state").ends_with(SERVING));
     rest(&mut world);
+}
+
+#[test]
+fn keyboard_tab_and_search_reach_every_decision_control() {
+    let (daemon, _) = accepting(Some(two_providers()));
+    let mut world = World::start(daemon);
+    open(&mut world);
+
+    for query in [
+        "decision",
+        "attention supervisor",
+        "routing",
+        "providers",
+        "brout",
+    ] {
+        retype(&mut world, "settings.search.field", query);
+        assert!(
+            nav(&world).iter().any(|name| name.starts_with("Decision")),
+            "search {query:?} finds Decision: {:?}",
+            nav(&world)
+        );
+    }
+    click(&mut world, NAV);
+    assert!(
+        !shows(&world, "settings.brout.decides"),
+        "Decides with does not repeat the first row of Routing"
+    );
+
+    world.gesture(|app| app.runtime.set_full_keyboard_access(true));
+    for key in [
+        "settings.feature.attention_supervisor",
+        "settings.brout.test-all",
+        "settings.brout.route.0.down",
+        "settings.brout.route.0.remove",
+        "settings.brout.route-add",
+        "settings.brout.route-add.button",
+        "settings.brout.add-provider",
+        "settings.brout.provider.gateway.edit",
+        "settings.brout.provider.gateway.remove",
+    ] {
+        tab_to(&mut world, key);
+    }
+
+    tab_to(&mut world, "settings.feature.attention_supervisor");
+    press(&mut world, Key::Text(" ".into()));
+    assert_eq!(
+        writes(&world).last(),
+        Some(&("attention_supervisor".to_owned(), "false".to_owned()))
+    );
+    assert!(
+        world
+            .screen()
+            .get(Target::key("settings.section.decision"))
+            .is("disabled")
+    );
+    rest(&mut world);
+
+    let (empty_daemon, _) = accepting(Some(json!({"routing": [], "providers": {}})));
+    let mut empty = World::start(empty_daemon);
+    on_decision(&mut empty);
+    assert_eq!(
+        named(&empty, "settings.brout.decides"),
+        "Decides with Agent's Standard tier (Settings → Models)"
+    );
+    assert!(
+        !shows(&empty, "settings.brout.state"),
+        "raw off: no routing entry is omitted on an empty page"
+    );
+    rest(&mut empty);
 }

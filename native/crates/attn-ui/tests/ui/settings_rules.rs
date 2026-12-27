@@ -190,8 +190,8 @@ fn every_block(
     };
     let held = |name: &str, e: El| rune::col().key(format!("{key}.{name}")).child(e);
     use attn_ui::blocks::{
-        Disclosure, Facts, Field, Head, List, Notice, Page, Prose, Refusal, Section, SettingRow,
-        Status,
+        Disclosure, Facts, Field, Head, List, Notice, Page, Prose, Refusal, Section, SettingGroup,
+        SettingItem, SettingRow, Status,
     };
     use attn_ui::system::{ListRow, Tone, disclosure, tag, words};
     let page = |name: &str, block: attn_ui::blocks::Block| {
@@ -235,6 +235,36 @@ fn every_block(
             "field",
             Field::new(format!("{key}.field.part"), "Name")
                 .value(said.clone())
+                .build(t),
+        ),
+        page(
+            "settinggroup",
+            SettingGroup::new(format!("{key}.settinggroup.part"), said.clone())
+                .row(SettingItem::fact(
+                    format!("{key}.settinggroup.fact"),
+                    "Label",
+                    "Value",
+                ))
+                .build(t),
+        ),
+        page(
+            "settingitem",
+            SettingGroup::untitled(format!("{key}.settingitem.part"), "Settings")
+                .row(SettingItem::new(
+                    format!("{key}.settingitem.row"),
+                    said.clone(),
+                    words("x", attn_ui::system::Type::Small, t.text_primary),
+                ))
+                .build(t),
+        ),
+        page(
+            "settingfact",
+            SettingGroup::untitled(format!("{key}.settingfact.part"), "Status")
+                .row(SettingItem::fact(
+                    format!("{key}.settingfact.row"),
+                    "Path",
+                    said.clone(),
+                ))
                 .build(t),
         ),
         page(
@@ -392,7 +422,7 @@ fn every_block(
     ]
 }
 
-const BLOCKS: [&str; 29] = [
+const BLOCKS: [&str; 32] = [
     "section",
     "aside",
     "notice",
@@ -401,6 +431,9 @@ const BLOCKS: [&str; 29] = [
     "prose",
     "facts",
     "field",
+    "settinggroup",
+    "settingitem",
+    "settingfact",
     "row",
     "list",
     "disclosure",
@@ -528,5 +561,114 @@ fn an_unavailable_field_draws_at_half_strength_whatever_it_holds() {
             .map(|e| e.layer_opacity)
             .collect();
         assert!(strengths.iter().all(|s| *s == 0.5), "{key}: {strengths:?}");
+    }
+}
+
+#[test]
+fn a_setting_group_heading_is_level_2_and_controls_fit_inside_the_card_at_narrow_widths() {
+    use attn_ui::blocks::{Block, Notice, Page, SettingGroup, SettingItem};
+    use attn_ui::system::{Beside, Button, Size, Type, switch, words};
+    crate::no_system_fonts();
+    let view = |_: &(), cx: &mut Cx<()>| {
+        let t = attn_ui::colors::scheme_for(None)
+            .colors(cx.system_dark())
+            .ui;
+        let group = SettingGroup::new("routing", "Routing")
+            .list("Routing")
+            .control(
+                Button::new("Test all")
+                    .size(Size::Compact)
+                    .on_press(|_: &mut (), _: &mut rune::Tx| {})
+                    .build(&t)
+                    .key("routing.test"),
+            )
+            .row(
+                SettingItem::item("routing.0", "typesafe/jev-latest")
+                    .lead(words("1", Type::Mono, t.text_tertiary).a11y_hidden())
+                    .actions([Button::new("Remove")
+                        .size(Size::Compact)
+                        .on_press(|_: &mut (), _: &mut rune::Tx| {})
+                        .build(&t)
+                        .key("routing.0.remove")
+                        .into()])
+                    .under_panel([Block::custom(
+                        "routing.0.save.block",
+                        Button::new("Save")
+                            .on_press(|_: &mut (), _: &mut rune::Tx| {})
+                            .build(&t)
+                            .key("routing.0.save")
+                            .into(),
+                    )])
+                    .under_blocks([Notice::error("routing.0.err", "Bad model").build(&t)]),
+            )
+            .row(SettingItem::new(
+                "routing.switch",
+                "Generate activity lines",
+                switch(
+                    "routing.switch.ctrl",
+                    "Generate activity lines",
+                    true,
+                    Beside::Nothing,
+                    false,
+                    &t,
+                    |_: &mut (), _: &mut rune::Tx| {},
+                ),
+            ))
+            .build(&t);
+        Page::new().push(group).build("page", &t)
+    };
+    for width in [800.0, 334.0] {
+        let mut rt = App::new(AppSpec {
+            fonts: attn_ui::FONTS,
+            families: attn_ui::FAMILIES,
+            ..AppSpec::new("setting-group", (width, 600.0), || (), view)
+        })
+        .headless_runtime((width, 600.0), Env::new(true, SCALE));
+        while rt.frame(1.0 / 60.0) {}
+        let all = rt.elements();
+        let find = |key: &str| {
+            all.iter()
+                .find(|e| e.key.as_deref() == Some(key))
+                .unwrap_or_else(|| panic!("width {width}: no {key}"))
+        };
+        let heading = find("routing.heading");
+        assert_eq!(
+            (heading.role, heading.label.as_deref()),
+            ("heading", Some("Routing"))
+        );
+        let group = find("routing");
+        for key in [
+            "routing.test",
+            "routing.0.remove",
+            "routing.0.save",
+            "routing.switch.ctrl",
+        ] {
+            let el = find(key);
+            assert!(
+                el.rect[0] >= group.rect[0] - 0.5
+                    && el.rect[0] + el.rect[2] <= group.rect[0] + group.rect[2] + 0.5,
+                "width {width}: {key} {:?} overflows group {:?}",
+                el.rect,
+                group.rect
+            );
+        }
+        let save = all
+            .iter()
+            .position(|e| e.key.as_deref() == Some("routing.0.save"))
+            .unwrap();
+        let mut parent = all[save].parent;
+        let mut item = None;
+        while let Some(p) = parent {
+            if all[p].role == "listitem" {
+                item = Some(&all[p]);
+                break;
+            }
+            parent = all[p].parent;
+        }
+        assert_eq!(
+            item.and_then(|e| e.label.as_deref()),
+            Some("typesafe/jev-latest"),
+            "controls inside under_panel belong to their listitem"
+        );
     }
 }

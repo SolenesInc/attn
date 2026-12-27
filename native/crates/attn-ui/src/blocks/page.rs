@@ -135,6 +135,7 @@ pub struct Head {
     lead: Option<Said>,
     note: Option<El>,
     aside: Vec<El>,
+    below: Option<El>,
 }
 
 impl Head {
@@ -146,6 +147,7 @@ impl Head {
             lead: None,
             note: None,
             aside: Vec::new(),
+            below: None,
         }
     }
 
@@ -164,6 +166,13 @@ impl Head {
     /// A control beside the title, centred on its line.
     pub fn aside(mut self, control: impl Into<El>) -> Self {
         self.aside.push(control.into());
+        self
+    }
+
+    /// A block directly below the head's title line, staying interactive while the page body is
+    /// dimmed, such as a feature page's master switch card.
+    pub fn below(mut self, el: impl Into<El>) -> Self {
+        self.below = Some(el.into());
         self
     }
 
@@ -195,12 +204,18 @@ impl Head {
                 .max_w_frac(1.0)
                 .children(self.aside)
         });
-        door::gaps(
+        let top = door::gaps(
             row().w_full().flex_wrap().items_start(),
             Space::S12,
             Space::S24,
         )
         .child(said)
-        .children(aside)
+        .children(aside);
+        match self.below {
+            Some(below) => door::gap(col().w_full(), Space::S16)
+                .child(top)
+                .child(below),
+            None => top,
+        }
     }
 }

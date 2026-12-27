@@ -148,8 +148,8 @@ pub(crate) const GROUPS: &[Group] = &[
             item(
                 Section::BackgroundAgents,
                 "Background agents",
-                "The agents that summarize session activity and coordinate work.",
-                "chief model effort headless context cap session activity summary refresh compaction idle quiet claude cache",
+                "",
+                "chief model effort headless context cap session activity summarize summary refresh compaction idle quiet claude chats cache",
             ),
             item(
                 Section::Delegation,

@@ -332,6 +332,32 @@ started: how many runs, how many agents, their tokens, and their cost. Because
 an agent may have needed those runs anyway, they stay separate from the
 supervisor's own model calls.
 
+## Session activity and background compaction
+
+Configure both in **Settings → Background agents**.
+
+**Session activity** writes a short line on Home summarizing what each live
+session is doing from excerpts of its transcript. It is off by default. Pick a
+**Model** (`activity.config`) first, then turn on **Generate activity lines**
+(`activity.enabled`). That sends transcript excerpts to the chosen model on your
+account and can cost money. Attn skips any session whose transcript has not
+changed since its last line, so blocked and finished agents cost nothing while
+Home stays open.
+
+Activity updates run only while you are using Attn (`activity.intervals`, from
+30 to 3,600 seconds each):
+
+- **Refresh on Home:** every 120 seconds by default while you view Home.
+- **Refresh elsewhere:** every 300 seconds by default while you use another part
+  of the app.
+- **While away:** updates pause.
+
+**Compaction** replaces a long conversation with a summary:
+
+- **Headless runs** (`headless_context_window_cap`): sets the token budget for
+  background runs, from 10,000 to 2,000,000 tokens. Leave it empty to use the
+  default of 128,000 tokens.
+
 ## Details
 
 <details>

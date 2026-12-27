@@ -1,13 +1,15 @@
 use std::collections::BTreeMap;
 
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Field, Notice, Prose, Section, SettingRow};
-use attn_ui::system::{Beside, FieldState, TextInput, arrows, number_box, switch};
+use attn_ui::blocks::{Block, Notice, SettingGroup, SettingItem};
+use attn_ui::system::{Beside, FieldState, TextInput, arrows, switch};
 use rune::{El, TextEdit, Tx};
 use serde::{Deserialize, Serialize};
 
 use super::autosave::{self, Codec};
-use super::controls::{SettingField, refusal_beside, saved_mark, segmented, stepped_value};
+use super::controls::{
+    NumberRow, choice_row, number_control, refusal_beside, saved_mark, stepped_value,
+};
 use super::harnesses;
 use super::route::{self, Route, Rules, Target};
 use crate::State;
@@ -258,7 +260,7 @@ pub(super) fn wanted(state: &State) -> Vec<route::Wanted> {
         .collect()
 }
 
-fn interval_field(state: &State, part: &'static str, label: &str, t: &Tokens) -> Block {
+fn interval_row(state: &State, part: &'static str, label: &str, t: &Tokens) -> SettingItem {
     let page = &state.window.settings.background;
     let edit = if part == "watching" {
         &page.watching
@@ -292,18 +294,22 @@ fn interval_field(state: &State, part: &'static str, label: &str, t: &Tokens) ->
         .autosave
         .field(ACTIVITY_INTERVALS)
         .is_some_and(|f| f.error.is_some());
-    let mut field = Field::new(
-        super::part_field_key(ACTIVITY_INTERVALS, part),
-        label.to_owned(),
-    )
-    .control(number_box(input, FieldState::failed_if(refused), t));
-    if part == "watching" {
-        field = field.mark(saved_mark(state, ACTIVITY_INTERVALS, t));
-    } else {
+    let mark = (part == "watching")
+        .then(|| saved_mark(state, ACTIVITY_INTERVALS, t))
+        .flatten();
+    let control = number_control(
+        input,
+        FieldState::failed_if(refused),
+        Some("seconds"),
+        mark,
+        t,
+    );
+    let mut row = SettingItem::new(format!("{key}.row"), label.to_owned(), control);
+    if part != "watching" {
         let first = super::part_field_key(ACTIVITY_INTERVALS, "watching");
-        field = field.refusal(refusal_beside(state, ACTIVITY_INTERVALS, first, t));
+        row = row.under(refusal_beside(state, ACTIVITY_INTERVALS, first, t));
     }
-    field.build(t)
+    row
 }
 
 fn interval_edit<'a>(state: &'a mut State, part: &str) -> &'a mut TextEdit {
@@ -337,63 +343,39 @@ fn session_activity(state: &State, t: &Tokens) -> Block {
         },
     ));
     if blocked {
-        toggle = toggle.help("Choose an agent first");
+        toggle = toggle.help("Choose a model first");
     }
-    let mut section = Section::new("settings.block.session-activity", "Session activity")
-        .description("Summarize each session on Home using its transcript. This sends transcript excerpts to the selected model and incurs usage costs. Updates run only while you use attn.")
-        .push(
-            SettingRow::new(
-                "settings.row.activity",
-                "Generate activity lines",
-                "Off by default. Choose an agent below to enable.",
-                toggle,
-            )
-            .build(t),
-        );
-    let saved = parse_activity(
-        state
-            .facts
-            .settings
-            .get(ACTIVITY_CONFIG)
-            .map(String::as_str),
-    );
-    if state.facts.harnesses_loaded
+    let copy = if blocked {
+        "Pick a model below first."
+    } else {
+        "Sends transcript excerpts to the model below on your account."
+    };
+    let no_agents = (state.facts.harnesses_loaded
         && saved.agent.is_empty()
         && !crate::harness::catalog::offered(&state.facts.harnesses).any(|h| {
             crate::harness::catalog::available(h)
                 && crate::harness::catalog::new_session_options(h).is_some_and(|o| o.one_shot)
-        })
-    {
-        section = section.push(
-            Notice::warn(
-                "settings.activity.no-agents",
-                "No installed agent supports scoped headless tasks.",
-            )
-            .build(t),
-        );
-    }
-    section
-        .push(Block::custom(
-            "settings.route.activity.block",
-            route::field_chip(
-            state,
-            t,
-            target(ACTIVITY_ROUTE),
-            "Session activity model")))
-        .push(interval_field(state, "watching", "Refresh on home (seconds)", t))
-        .push(interval_field(
-            state,
-            "present",
-            "Refresh elsewhere in the app (seconds)",
-            t,
-        ))
-        .push(
-            Prose::hint(
-                "settings.activity.hint",
-                "A session that has written nothing since its last line is skipped, so blocked and finished agents cost nothing however long home stays open.",
-            )
-            .build(t),
+        }))
+    .then(|| {
+        Notice::warn(
+            "settings.activity.no-agents",
+            "No installed agent supports scoped headless tasks.",
         )
+        .build(t)
+    });
+    SettingGroup::new("settings.block.session-activity", "Session activity")
+        .row(
+            SettingItem::new("settings.row.activity", "Generate activity lines", toggle)
+                .copy(copy)
+                .under_blocks(no_agents),
+        )
+        .row(SettingItem::new(
+            "settings.route.activity.block",
+            "Model",
+            route::row_chip(state, t, target(ACTIVITY_ROUTE), "Session activity model"),
+        ))
+        .row(interval_row(state, "watching", "Refresh on Home", t))
+        .row(interval_row(state, "present", "Refresh elsewhere", t))
         .build(t)
 }
 
@@ -406,48 +388,28 @@ fn chat_idle_compaction_choice(settings: &BTreeMap<String, String>) -> &'static 
 }
 
 fn compaction(state: &State, t: &Tokens) -> Block {
-    let mut section = Section::new("settings.block.compaction", "Compaction")
-        .description(format!(
-            "Token threshold for background runs. An empty value uses the default of {} tokens.",
-            thousands(DEFAULT_CONTEXT_WINDOW_CAP)
-        ))
-        .push(
-            SettingField::new(HEADLESS_CONTEXT_CAP, "Headless runs")
-                .step(1000.0)
-                .build(state, t),
-        );
+    let mut group = SettingGroup::new("settings.block.compaction", "Compaction").row(
+        NumberRow::new(HEADLESS_CONTEXT_CAP, "Headless runs", 1000.0)
+            .placeholder(DEFAULT_CONTEXT_WINDOW_CAP.to_string())
+            .unit("tokens")
+            .build(state, t),
+    );
     if crate::setting::on(&state.facts.settings, CHAT_IDLE_COMPACTION_ENABLED) {
         let chosen = chat_idle_compaction_choice(&state.facts.settings);
-        section = section.push(
-            SettingRow::new(
+        group = group.row(
+            choice_row(
                 "settings.row.chat-idle-compaction",
-                "When to compact a quiet Claude chat",
-                "",
-                segmented(
-                    CHAT_IDLE_COMPACTION,
-                    "When to compact a quiet Claude chat",
-                    CHAT_IDLE_COMPACTION_CHOICES,
-                    chosen,
-                    t,
-                    |state, value, tx| autosave::apply(state, CHAT_IDLE_COMPACTION, value, tx),
-                ),
+                CHAT_IDLE_COMPACTION,
+                "Compact quiet Claude chats",
+                CHAT_IDLE_COMPACTION_CHOICES,
+                chosen,
+                t,
+                |state, value, tx| autosave::apply(state, CHAT_IDLE_COMPACTION, value, tx),
             )
-            .build(t),
+            .copy("At 200,000+ tokens."),
         );
     }
-    section.build(t)
-}
-
-pub(super) fn thousands(n: u64) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
+    group.build(t)
 }
 
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {

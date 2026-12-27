@@ -1,5 +1,5 @@
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Dialog, DialogSize, Head, Inline, Page};
+use attn_ui::blocks::{Block, Dialog, DialogSize, Head, Inline, Page, SettingGroup};
 use attn_ui::system::{GroupHead, ListRow, TextInput, Type, search_field, words};
 use rune::{El, Tx, col, row};
 use rune_kit::ScrollBar;
@@ -138,24 +138,16 @@ fn body(state: &State, scale: f32, t: &Tokens) -> El {
     state.window.settings.anchors.clear();
     let section = state.window.settings.section;
     let item = section.item();
-    let summary = match item.feature {
-        Some(key) => controls::feature(key).summary.to_owned(),
-        None => item.description.to_owned(),
-    };
-    let mut head = Head::new("settings.heading", item.label).lead(summary);
-    if let Some(note) = item
-        .feature
-        .and_then(|key| controls::feature_note(state, key, t))
-    {
-        head = head.note(note);
-    }
+    let mut head = Head::new("settings.heading", item.label);
     if let Some(key) = item.feature {
-        head = head.aside(controls::feature_switch(
-            state,
-            key,
-            attn_ui::system::Beside::State,
-            t,
-        ));
+        let feature = controls::feature(key);
+        head = head.below(
+            SettingGroup::untitled(format!("settings.feature-card.{key}"), feature.name)
+                .row(controls::feature_row(state, key, t))
+                .el(t),
+        );
+    } else if !item.description.is_empty() {
+        head = head.lead(item.description);
     }
     let pills = pills(state, section, t);
     if !pills.is_empty() {
