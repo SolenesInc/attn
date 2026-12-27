@@ -11,7 +11,7 @@ use attn_rt::{Database, Lifetime};
 use parking_lot::Mutex;
 use tokio::sync::mpsc;
 use tokio::sync::oneshot;
-use world::{World, fire, soon, still_clock};
+use world::{World, fire, settled, soon, still_clock};
 
 const DELIVERY: &str = "bus-deliver";
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -268,10 +268,11 @@ async fn a_disabled_consumer_is_handed_nothing_and_catches_up_once_enabled() {
         .unwrap();
     life.publish("note.added", "a").await;
     assert_eq!(other.next().await, "a");
+    settled().await;
+    assert!(handed.0.is_empty());
     log.set_consumer_enabled("saver", true, SystemTime::now())
         .await
         .unwrap();
-    assert!(handed.0.is_empty());
     life.bus.wake("saver").await;
     assert_eq!(handed.next().await, "a");
     life.stop().await;
