@@ -11,6 +11,7 @@ case "$*" in
 esac
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-steps.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib/check-rust-paths.sh"
 cd "$(git rev-parse --show-toplevel)"
 
 CGO_CFLAGS="$(cat go-cgo-cflags)"
@@ -206,7 +207,7 @@ beside_the_landing_tests() {
 run_landing_tests_beside_the_long_checks() {
   local job status=0
   if touches "$native_paths"; then beside_the_landing_tests check-native scripts/in-gate-clone app-clippy make check-native; fi
-  if touches "$rust_paths"; then beside_the_landing_tests check-rust scripts/in-gate-clone clippy make check-rust; fi
+  if check_rust_reads_one <<<"$changed"; then beside_the_landing_tests check-rust scripts/in-gate-clone clippy make check-rust; fi
   if [ "${#go_checks[@]}" -gt 0 ]; then
     timed_step compile-go make -s compile-go "GO_PACKAGES=$packages $(landing_test_packages)" || status=$?
     [ "$status" -ne 0 ] || beside_the_landing_tests "${go_checks[0]}" make "${go_checks[@]}"

@@ -229,7 +229,7 @@ exit "${LAND_TESTS_EXIT:-0}"
 EOF
 chmod +x scripts/landing-tests.sh
 cp "$root/scripts/land-linux.sh" scripts/land-linux.sh
-cp "$root/scripts/lib/github-run.sh" "$root/scripts/lib/gate-steps.sh" scripts/lib/
+cp "$root/scripts/lib/github-run.sh" "$root/scripts/lib/gate-steps.sh" "$root/scripts/lib/check-rust-paths.sh" scripts/lib/
 cp "$root/scripts/in-gate-clone" scripts/in-gate-clone
 printf '#!/bin/sh\n' >scripts/build-main-attnd
 chmod +x scripts/build-main-attnd
@@ -437,7 +437,7 @@ expect_checks 'land --group native' 'lint-harness-apps' 'check-native' "landing-
 mkdir -p rust/attnd-linked/bridge-transport/src
 printf '\n' >rust/attnd-linked/bridge-transport/src/lib.rs
 gate 'Linked crate change'
-expect_checks 'land --group attnd-linked' "landing-tests $selected_units" sync
+expect_checks 'land --group attnd-linked' 'check-rust' "landing-tests $selected_units" sync
 
 registry='source = "registry+https://github.com/rust-lang/crates.io-index"
 '
@@ -505,7 +505,7 @@ git mv internal/modules/builtin/example internal/modules/moved
 gate 'A folder that a Rust crate reads moves away'
 grep -qF -- '--rust-crates attn-modules --unit' "$LAND_CHECK_LOG" || { echo 'a landing that moves files away did not test the crate that names their old folder' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 
-# scripts/land-recheck.sh builds the Rust when both the landing and what arrived on main touch it.
+# scripts/land-recheck.sh checks the Rust when both the landing and what arrived on main change what that check reads.
 recheck() {
   : >"$LAND_CHECK_LOG"
   env LAND_CHECKED_BASE="$1" LAND_BASE="$2" "${@:3}" bash "$root/scripts/land-recheck.sh" >"$work/output" 2>&1
@@ -523,6 +523,19 @@ git commit -qam 'A landing without Rust'
 recheck HEAD~2 HEAD~1
 expect_no_build 'what arrived'
 git reset -q --hard HEAD~1
+printf '\n' >>scripts/lib/rust-build-store.sh
+git add scripts
+git commit -qm 'A landing in the Rust group that no check of the Rust reads'
+recheck HEAD~2 HEAD~1
+expect_no_build 'what arrived'
+git reset -q --hard HEAD~1
+mkdir -p rust/attnd-linked/bridge-transport/src
+printf '// changed\n' >>rust/attnd-linked/bridge-transport/src/lib.rs
+git add rust
+git commit -qm 'A landing outside the Rust group that the check of the Rust reads'
+recheck HEAD~2 HEAD~1
+expect_checks check-rust
+git reset -q --hard HEAD~1
 
 mkdir -p mobile/core/src
 printf 'export {};\n' >mobile/core/src/example.ts
@@ -532,7 +545,7 @@ expect_checks 'lint-harness-apps' 'check-mobile' sync
 mkdir -p pty-host/src
 printf '\n' >pty-host/src/example.rs
 gate 'PTY host change'
-expect_checks 'land --group pty-host --group rust' 'lint-harness-apps' 'check-rust' "landing-tests --rust-crates attn-chats $selected_units" sync
+expect_checks 'land --group pty-host --group rust' 'lint-harness-apps' "landing-tests --rust-crates attn-chats $selected_units" sync
 
 mkdir -p scripts/harnesslint
 printf '\n' >scripts/harnesslint/allow.txt

@@ -5,10 +5,10 @@ set -euo pipefail
 # LAND_CHECKED_BASE..LAND_BASE is what arrived since, LAND_BASE..HEAD the landing.
 cd "$(git rev-parse --show-toplevel)"
 
-rust_paths="$(awk '$1 == "group" && $2 == "rust" { print $3 }' scripts/landing-tests)"
-touches_rust() { grep -qE "$rust_paths" <<<"$(git diff --no-renames --name-only "$1" "$2")"; }
-if ! touches_rust "$LAND_CHECKED_BASE" "$LAND_BASE" || ! touches_rust "$LAND_BASE" HEAD; then
-  echo "land: this landing and what arrived on main do not both touch the Rust workspace, so it was checked as it is now"
+source scripts/lib/check-rust-paths.sh
+changes_what_check_rust_reads() { git diff --no-renames --name-only "$1" "$2" | check_rust_reads_one; }
+if ! changes_what_check_rust_reads "$LAND_CHECKED_BASE" "$LAND_BASE" || ! changes_what_check_rust_reads "$LAND_BASE" HEAD; then
+  echo "land: this landing and what arrived on main do not both change what make check-rust reads, so it was checked as it is now"
   exit 0
 fi
 scripts/in-gate-clone clippy make check-rust
