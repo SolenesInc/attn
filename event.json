@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An interrupted gate leaves its background checks running and holding the clone and build locks",
+  "at": "2026-12-27T05:13:37.113Z",
+  "detail": "- Commit: c8eb7f1b5e5e187343fdc7316a693cc127eeeac4\n- Location: scripts/land-gate.sh:192-198,296-303\n- Severity: P1\n- Title: finish_gate does not stop the jobs started beside the landing tests\n- Trigger: Ctrl-C or SIGTERM to land-gate.sh while check-native or check-rust runs in beside_the_landing_tests. Background jobs of a non-interactive shell ignore SIGINT, and finish_gate stops only scenario_step and linux_clippy.\n- Effect: orphaned cargo and make processes run on for minutes holding the gate-clone lock and the build-turn lock, and leave temp logs.\n- Fix: give each job its own process group, stop the remaining groups and remove the logs in finish_gate, and clear the lists once waited. Stop only groups the gate started.\n- Confirmed: reviewer and a fresh subagent by reading; nothing run. Still on origin/main 3ceae706dc.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "scripts/land-gate.sh",
+    "line": 296
+  },
+  "culprit": "c8eb7f1b5e5e187343fdc7316a693cc127eeeac4"
+}
