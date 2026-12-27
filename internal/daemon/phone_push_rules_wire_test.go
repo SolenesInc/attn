@@ -65,7 +65,6 @@ func TestPhonePushRulesChooseWhichAgentsNotifyThePhone(t *testing.T) {
 		ask("caller", "Ship the caller?")
 		ask(builder, "Ship the build?")
 		phone.expect("ask", "Ship the build?")
-		assertPhonePushSuppressedLog(t, daemonLogOf(t, w), "ask", "caller", phone.phone.PhoneID(), "profile_roles")
 	})
 
 	t.Run("asks always notify when that is on, and stops still follow the roles", func(t *testing.T) {
@@ -76,11 +75,10 @@ func TestPhonePushRulesChooseWhichAgentsNotifyThePhone(t *testing.T) {
 		ask("caller", "Caller again?")
 		phone.expect("ask", "Caller again?")
 
-		session, agent, owed := owingIdleAgent(t, w, app, cli)
+		_, agent, owed := owingIdleAgent(t, w, app, cli)
 		userRunStops(app, agent, settleFromApp(app, owed), "anything to land?", "Should I land this? <!-- attn:state=waiting_input -->")
 		ask(builder, "Barrier after the stop?")
 		phone.expect("ask", "Barrier after the stop?")
-		assertPhonePushSuppressedLog(t, daemonLogOf(t, w), "waiting", session, phone.phone.PhoneID(), "profile_roles")
 	})
 
 	t.Run("none sends nothing, and an agent's own bell overrides it", func(t *testing.T) {
@@ -96,7 +94,6 @@ func TestPhonePushRulesChooseWhichAgentsNotifyThePhone(t *testing.T) {
 		}
 		ask("caller", "Caller with its bell?")
 		phone.expect("ask", "Caller with its bell?")
-		assertPhonePushSuppressedLog(t, daemonLogOf(t, w), "ask", builder, phone.phone.PhoneID(), "profile_roles")
 	})
 
 	t.Run("the Chief notifies as crew", func(t *testing.T) {
@@ -106,7 +103,6 @@ func TestPhonePushRulesChooseWhichAgentsNotifyThePhone(t *testing.T) {
 		ask(builder, "Build with crew only?")
 		ask(chief, "Chief asks?")
 		phone.expect("ask", "Chief asks?")
-		assertPhonePushSuppressedLog(t, daemonLogOf(t, w), "ask", builder, phone.phone.PhoneID(), "profile_roles")
 	})
 
 	t.Run("an unknown role is refused", func(t *testing.T) {

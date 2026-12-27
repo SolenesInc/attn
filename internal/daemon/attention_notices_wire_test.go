@@ -2,7 +2,6 @@ package daemon_test
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -130,15 +129,6 @@ func supervisorNotices(t *testing.T, cli *client.Client, session string) []strin
 		}
 	}
 	return notices
-}
-
-func daemonLogOf(t *testing.T, w *world) string {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join(w.Dir, "daemon.log"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
 }
 
 func TestTheTwentyMinuteCheckNoticesOnlyAWaitTheSupervisorCallsStuck(t *testing.T) {
@@ -417,9 +407,8 @@ func TestWithTheSupervisorOffAWaitNoticeIsLoggedAndNotSent(t *testing.T) {
 		if turn := agent.session(); protocol.Deref(turn.TurnOwed) {
 			t.Errorf("with the supervisor off the turn opened: %+v", turn)
 		}
-		if log := daemonLogOf(t, w); !strings.Contains(log, "would send session:"+agent.claude.id+" this notice") || !strings.Contains(log, "(bdeploy) has run 1 h") {
-			t.Errorf("with the supervisor off the daemon log holds no notice it would send; tail: %s", log[max(0, len(log)-2000):])
-		}
+		w.stack.AwaitLogged("would send session:" + agent.claude.id + " this notice")
+		w.stack.AwaitLogged("(bdeploy) has run 1 h")
 	})
 }
 

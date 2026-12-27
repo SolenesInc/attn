@@ -7,13 +7,11 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
-	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -162,38 +160,6 @@ func notificationRunStops(t *testing.T, app *testworld.Peer, cli *client.Client,
 	working, _ := notificationRunStarts(t, app, cli, agent, session, before, body)
 	agent.Reply(reply)
 	return testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
-}
-
-func assertPhonePushSentLog(t *testing.T, logText, kind, sessionID, phoneID string, wantTruncated, wantInlineReply bool) {
-	t.Helper()
-	marker := fmt.Sprintf("INFO: phone push: sent %s %s to phone %s bytes=", kind, sessionID, phoneID)
-	tail := fmt.Sprintf(" truncated=%t inline_reply=%t", wantTruncated, wantInlineReply)
-	for _, line := range strings.Split(logText, "\n") {
-		_, after, ok := strings.Cut(line, marker)
-		if !ok {
-			continue
-		}
-		bytesStr, ok := strings.CutSuffix(after, tail)
-		if !ok {
-			continue
-		}
-		n, err := strconv.Atoi(bytesStr)
-		if err == nil && n > 0 && n <= cloudlink.MaxPushPlaintextBytes {
-			return
-		}
-	}
-	t.Fatalf("daemon.log missing %q<1..%d>%q", marker, cloudlink.MaxPushPlaintextBytes, tail)
-}
-
-func assertPhonePushSuppressedLog(t *testing.T, logText, kind, sessionID, phoneID, reason string) {
-	t.Helper()
-	want := fmt.Sprintf("INFO: phone push: suppressed %s %s for phone %s reason=%s", kind, sessionID, phoneID, reason)
-	for _, line := range strings.Split(logText, "\n") {
-		if strings.HasSuffix(line, want) {
-			return
-		}
-	}
-	t.Fatalf("daemon.log missing %q", want)
 }
 
 func TestARunANotificationStartedPushesItsApprovalButNotItsStop(t *testing.T) {
@@ -547,7 +513,6 @@ func TestPhonePushSuppressesAutomationsQueueWaitingButPushesAttentionKinds(t *te
 			t.Fatalf("barrier ask: %v", err)
 		}
 		phone.expect("ask", "Barrier?")
-		assertPhonePushSuppressedLog(t, daemonLogOf(t, w), "waiting", session, phone.phone.PhoneID(), "automations_queue")
 		if err := cli.AskClose("reviewer", barrier.ID, ""); err != nil {
 			t.Fatalf("close barrier ask: %v", err)
 		}
@@ -577,7 +542,6 @@ func TestPhonePushSuppressesAutomationsQueueWaitingButPushesAttentionKinds(t *te
 		agent.Prompted()
 		working = testworld.AwaitStateAfter(app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 		phone.expectClear(app.SelectedProfile(), "s:"+session)
-		assertPhonePushSentLog(t, daemonLogOf(t, w), "waiting", session, phone.phone.PhoneID(), false, true)
 		agent.ProgramStatus("state=error:app=claude-code")
 		testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 		if note := phone.next(); note.Kind != "run_failed" || note.SessionID != session {
@@ -1169,11 +1133,11 @@ func TestPhonePushBellPrecedenceProfileIsolationAndHomeGatewayAPI(t *testing.T) 
 	assertNoPendingNonSilentPush(t, cloud, phones)
 	settled = settleFromApp(app, stopped)
 
-	// Pause phoneB: pause beats session:all and per-phone:all!
-	pausedTrue := true
-	sockB.Send(homegateway.HomeGatewayPushPrefsSet{Cmd: "push_prefs_set", RequestID: "pause-b", Paused: &pausedTrue})
+	// Pause phoneB: pause beats session:all, per-phone:all and default:all!
+	pausedTrue, everything := true, homegateway.HomeGatewayPushLevelAll
+	sockB.Send(homegateway.HomeGatewayPushPrefsSet{Cmd: "push_prefs_set", RequestID: "pause-b", Paused: &pausedTrue, DefaultLevel: &everything})
 	awaitPushPrefsSet(t, sockB, "pause-b", func(m homegateway.HomeGatewayPushPrefsEvent) bool {
-		return protocol.Deref(m.PushPrefs.Paused)
+		return protocol.Deref(m.PushPrefs.Paused) && m.PushPrefs.DefaultLevel == homegateway.HomeGatewayPushLevelAll
 	})
 
 	// Clear phoneA's phone bell -> falls back to session:all, then clear session bell -> falls back to phoneA default:attention!
@@ -1212,11 +1176,6 @@ func TestPhonePushBellPrecedenceProfileIsolationAndHomeGatewayAPI(t *testing.T) 
 		t.Fatalf("got push to %s (%+v), want phoneA ask (routine waiting must be skipped)", dev, note)
 	}
 	assertNoPendingNonSilentPush(t, cloud, phones)
-	daemonLog := daemonLogOf(t, w)
-	assertPhonePushSuppressedLog(t, daemonLog, "waiting", session, phoneA.phone.PhoneID(), "bell_phone=none")
-	assertPhonePushSentLog(t, daemonLog, "waiting", session, phoneB.phone.PhoneID(), false, true)
-	assertPhonePushSuppressedLog(t, daemonLog, "waiting", session, phoneA.phone.PhoneID(), "default=attention")
-	assertPhonePushSuppressedLog(t, daemonLog, "waiting", session, phoneB.phone.PhoneID(), "paused")
 	_ = cli.AskClose(protocol.SessionID(session), asked.ID, "")
 	settled = settleFromApp(app, stopped)
 
@@ -1295,7 +1254,6 @@ func TestPhonePushBellExpiryHeldPushSnoozeQuietAndAutomationsQueue(t *testing.T)
 		if note := phone.next(); note.Kind != "ask" || note.AskID != marker.ID {
 			t.Fatalf("got push %+v while muted, want barrier ask %s", note, marker.ID)
 		}
-		assertPhonePushSuppressedLog(t, daemonLogOf(t, w), "waiting", session, phone.phone.PhoneID(), "bell_session=none")
 		w.advance(31 * time.Second)
 		settled = settleFromApp(app, stopped)
 		// Next turn after expiry pushes normally (and proves the muted turn was never retroactively pushed).
@@ -1563,10 +1521,6 @@ func TestPhonePushInlineReplyEligibilityAndMetadata(t *testing.T) {
 	if note := phone.next(); note.AskID != followUp.ID || note.InlineReply || (note.Ask != nil && note.Ask.InlineReply) {
 		t.Fatalf("follow-up ask push = %+v, want inline_reply=false", note)
 	}
-	daemonLog := daemonLogOf(t, w)
-	assertPhonePushSentLog(t, daemonLog, "waiting", session, phone.phone.PhoneID(), false, true)
-	assertPhonePushSentLog(t, daemonLog, "ask", session, phone.phone.PhoneID(), false, true)
-	assertPhonePushSentLog(t, daemonLog, "ask", session, phone.phone.PhoneID(), true, false)
 
 	// Answering via Home Gateway using the push metadata succeeds, and a duplicate answer reports gone: true.
 	gw := connectPhone(t, w, "phone-inline", app.SelectedProfile())

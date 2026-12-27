@@ -62,9 +62,7 @@ func TestAKeyFileThatHoldsNoKeyIsReplacedAndABotStartsWithAttnsTools(t *testing.
 			if _, err := (agentToolsCaller{w: r.world, bearer: bearer}).connect(t); err != nil {
 				t.Errorf("attn's tools refuse the bot's token, signed with the key now in the file: %v", err)
 			}
-			if log, err := os.ReadFile(filepath.Join(r.Dir, "daemon.log")); err != nil || !strings.Contains(string(log), "agent-key held no key, so attn replaced it with a new one") {
-				t.Errorf("the daemon's log does not say that the key was replaced (read: %v)", err)
-			}
+			r.stack.AwaitLogged("agent-key held no key, so attn replaced it with a new one")
 		})
 	}
 }
