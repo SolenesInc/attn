@@ -69,6 +69,8 @@ const RecordedPrompt = "recorded"
 //	call <n>         makes n calls that each end at once
 //	warn <fifo>      answers, leaving a call running, and once a writer opens fifo sends ACPModelWarning with no run
 //	                 open, as codex-acp does after session/load, then ends the call
+//	own <fifo>       answers, and once a writer opens fifo starts a call with no prompt open, as an agent that works by
+//	                 itself does. It ends the call and says so once a writer opens fifo again
 //	subagent <fifo>  starts a call of a background subagent and holds the turn until attn cancels it. Once it has
 //	                 answered the cancel, it waits for a writer to open fifo, then sends words of the stopped work and
 //	                 the end of the subagent's call, as claude-agent-acp does after a stop
@@ -874,6 +876,19 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		}
 		a.say(session, ACPModelWarning)
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "warn-wait", "status": "completed"})
+	case "own":
+		a.say(session, "you said: "+words)
+		ended("end_turn")
+		if f, err := os.Open(arg); err == nil {
+			f.Close()
+		}
+		own := map[string]any{"sessionUpdate": "tool_call", "toolCallId": "own-work", "title": "work", "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": "work"}}
+		a.update(session, own)
+		if f, err := os.Open(arg); err == nil {
+			f.Close()
+		}
+		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "own-work", "status": "completed"})
+		a.say(session, "my work ended")
 	case "call":
 		n, _ := strconv.Atoi(arg)
 		for i := range n {

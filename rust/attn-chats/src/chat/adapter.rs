@@ -253,6 +253,18 @@ impl<P: Protocol> ChatPart for Chats<P> {
         Box::pin(self.0.chats().hear(ctx, session))
     }
 
+    fn send<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        text: String,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        let (ctx, session) = (ctx.clone(), session.to_string());
+        self.0
+            .chats()
+            .to_the_end(|chats| async move { chats.send(&ctx, &session, text).await })
+    }
+
     fn place<'a>(
         &'a self,
         ctx: &'a CancelCtx,

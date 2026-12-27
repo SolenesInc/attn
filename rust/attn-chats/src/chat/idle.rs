@@ -100,6 +100,7 @@ pub(super) async fn last_idle_end(log: &chatlog::Chat) -> Result<IdleEnd, Error>
         let page = log.page(before, PAGE_SIZE).await?;
         let read = page.entries.iter().rev().try_for_each(|entry| {
             match &*entry.data {
+                _ if entry.is_sent_alone() => {}
                 Data::End(end) if !found => {
                     (last.end, last.seq, found) = (end.clone(), entry.seq, true);
                 }

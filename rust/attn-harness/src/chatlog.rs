@@ -356,6 +356,12 @@ pub enum Change {
         id: String,
         card: Card,
     },
+    /// Adds what the bot sent to the open run. With no run open it is a finished run of its own, so that it neither shows the
+    /// bot as working nor joins the next run.
+    Send {
+        key: String,
+        said: Assistant,
+    },
     /// Puts a notice on the open run, in place of the one of the same event that the run has. It is refused with NotRunning
     /// when no run is open. A hidden notice needs a run that attn's input started, and is refused with PersonWrote once the
     /// person wrote in the run.
@@ -1337,7 +1343,7 @@ impl Writer<'_> {
         }
         changed |= !batch.entries.is_empty();
         for change in batch.entries {
-            self.entry(change)?;
+            self.entry(change, &head.applied)?;
         }
         for (id, data) in &self.touched {
             self.store(id, data)?;
@@ -1503,8 +1509,9 @@ impl Writer<'_> {
         )
     }
 
-    fn entry(&mut self, change: Change) -> Result<()> {
+    fn entry(&mut self, change: Change, applied: &Applied) -> Result<()> {
         match change {
+            Change::Send { key, said } => self.send(&key, said, applied),
             Change::Place { id, card } => {
                 let run = run_start(self.tx, self.chat, NEWEST, "id", |row| text(row, 0))?;
                 let run = run.unwrap_or_default();
@@ -1542,11 +1549,36 @@ impl Writer<'_> {
                 self.touched.insert(id, data);
                 Ok(())
             }
-            Change::Note(notice) => self.note(notice),
+            Change::Note(notice) => self.note(notice, applied),
         }
     }
 
-    fn note(&mut self, notice: Notice) -> Result<()> {
+    fn send(&mut self, key: &str, said: Assistant, applied: &Applied) -> Result<()> {
+        let open = run_start(self.tx, self.chat, NEWEST, "id", |row| text(row, 0))?;
+        if open.is_some() {
+            return self.add(Add {
+                id: format!("say/{key}"),
+                data: Data::Assistant(said),
+            });
+        }
+        let end = End {
+            outcome: Outcome::ANSWERED,
+            harness: applied.harness.clone(),
+            shows: applied.shows.clone(),
+            at: said.at,
+            ..End::default()
+        };
+        self.add(Add {
+            id: format!("{SENT_ALONE}{key}"),
+            data: Data::Assistant(said),
+        })?;
+        self.add(Add {
+            id: sent_alone_end(key),
+            data: Data::End(end),
+        })
+    }
+
+    fn note(&mut self, notice: Notice, applied: &Applied) -> Result<()> {
         let Some(run) = run_start(self.tx, self.chat, NEWEST, "id", |row| text(row, 0))? else {
             return Err(NotRunning.into());
         };
@@ -1562,7 +1594,7 @@ impl Writer<'_> {
         let id = format!("{}/{run}", notice.event);
         let data = Data::Notice(notice);
         match self.load(&id) {
-            Ok(_) => self.entry(Change::Set { id, data }),
+            Ok(_) => self.entry(Change::Set { id, data }, applied),
             Err(err) if crate::cause::<Conflict>(&*err).is_some() => self.add(Add { id, data }),
             Err(err) => Err(err),
         }

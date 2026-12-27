@@ -3,8 +3,12 @@ package daemon_test
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -12,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
 // launchedWith is the agent of a chat that reaches attn's tools at the URL of a launch with this query.
@@ -192,10 +197,12 @@ func TestWhatABotSendsWithSayIsItsMessagesAndEveryOtherTextOfTheTurnIsWork(t *te
 			b.requireTexts("once the run ended", sent, []string{"before the gate", "after the gate"})
 			b.awaitLastLine(sent[1])
 
-			if got := bot.answers(t, "say", map[string]any{"markdown": "One more thing."}); !strings.HasPrefix(got, "refused: no_open_turn") {
-				t.Errorf("say after the turn ended is answered %q, want a refusal", got)
-			}
+			sent = append(sent, "One more thing.")
+			bot.says(t, sent[2])
 			b.requireTexts("after a say with no turn open", sent, []string{"before the gate", "after the gate"})
+			b.awaitLastLine(sent[2])
+			b.inATurn("words-2", func() {})
+			b.requireTexts("after a turn that sent nothing", append(sent, "after the gate"), []string{"before the gate", "after the gate", "before the gate"})
 		})
 	}
 }
@@ -250,11 +257,109 @@ func TestWhatABotDoesFirstInARunItStartsByItselfIsOfThatRunBeforeTheLogHasItsOut
 			turnEnded(b.app, session, mark)
 			b.requireTexts("after the bot's own run", append([]string{"I will report."}, first.messages...), first.folded)
 
-			if got := bot.answers(t, "say", map[string]any{"markdown": "One more thing."}); !strings.HasPrefix(got, "refused: no_open_turn") {
-				t.Errorf("say after the run ended is answered %q, want a refusal", got)
-			}
+			bot.says(t, "One more thing.")
+			b.requireTexts("after a say once the run ended", append([]string{"I will report."}, append(first.messages, "One more thing.")...), first.folded)
 		})
 	}
+}
+
+func TestWhatABotSendsInWorkThatAttnOpensNoRunForArrivesAloneMarksTheBotAndRingsThePhoneOnce(t *testing.T) {
+	b, phone := textsBot(t, "sent")
+	session := string(b.bot.SessionID)
+	bot := launchedWith(t, b.world, b.bot.SessionID, "?shows=sent")
+	work := filepath.Join(t.TempDir(), "work")
+	if err := syscall.Mkfifo(work, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	goOn := func() {
+		t.Helper()
+		f, err := os.OpenFile(work, os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+	answer := "you said: own " + work
+	turnEnded(b.app, session, sendToChat(t, b.app, session, "words-1", "own "+work))
+	phone.expect("waiting", answer)
+	owed := func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) }
+	settleFromApp(b.app, testworld.AwaitSession(b.app, session, owed))
+
+	goOn()
+	mark := len(b.app.Log())
+	bot.says(t, "The build is done.")
+	marked := testworld.AwaitSessionSince(b.app, mark, session, owed)
+	if marked.State != protocol.SessionStateIdle {
+		t.Errorf("after a message with no run open the bot is %s, want it idle", marked.State)
+	}
+	phone.expectLoud("waiting", "The build is done.")
+	b.awaitLastLine("The build is done.")
+	goOn()
+	b.requireTexts("after the bot's own work", []string{answer, "The build is done."}, nil)
+
+	settleFromApp(b.app, marked)
+	b.inATurn("words-2", func() {
+		b.requireTexts("while the next run is open", []string{answer, "The build is done."}, []string{"before the gate"})
+	})
+	b.requireTexts("after a run that sent nothing", []string{answer, "The build is done.", "after the gate"}, []string{"before the gate"})
+	phone.expectLoud("waiting", "after the gate")
+}
+
+func TestWhatABotSendsAfterARunThatShowedNothingRingsThePhone(t *testing.T) {
+	b, phone := textsBot(t, "sent")
+	session := string(b.bot.SessionID)
+	registerSessions(t, b.world, b.cli, "reviewer")
+	turnEnded(b.app, session, sendToChat(t, b.app, session, "words-1", "noted say "+strconv.Quote(noWords)))
+	phone.expect("waiting", "noted")
+	settleFromApp(b.app, testworld.AwaitSession(b.app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) }))
+	mark := len(b.app.Log())
+	sendAgentMessage(t, b.cli, "reviewer", session, "the review is in")
+	if rested := turnEnded(b.app, session, mark); protocol.Deref(rested.TurnOwed) {
+		t.Fatalf("a run that showed nothing marked the bot: %+v", rested)
+	}
+
+	launchedWith(t, b.world, b.bot.SessionID, "?shows=sent").says(t, "The build is done.")
+	phone.expectLoud("waiting", "The build is done.")
+
+	readInbox(t, b.cli, session, 0)
+	mark = len(b.app.Log())
+	sendAgentMessage(t, b.cli, "reviewer", session, "the second review is in")
+	turnEnded(b.app, session, mark)
+	settleFromApp(b.app, testworld.AwaitSession(b.app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) }))
+	turnEnded(b.app, session, sendToChat(t, b.app, session, "words-2", "say "+strconv.Quote("And the tests.")))
+	phone.expectLoud("waiting", "And the tests.")
+}
+
+func TestWhatABotSendsAfterTheUserStoppedItsRunArrivesAndLosesNoSteer(t *testing.T) {
+	w := newWorld(t, fakeagent.Pi)
+	w.SignInToACP(fakeagent.PiACPAgentName)
+	fake := acpChatFake(fakeagent.Pi)
+	b := &changedBot{world: w, t: t, fake: fake}
+	turnChatsOn(t, w.App(), fake.harness)
+	b.app, b.cli, b.bot = idleBot(t, w, fake.harness)
+	setSetting(t, b.app, botChatShows, "sent")
+	session := string(b.bot.SessionID)
+	held, _ := fake.held(t)
+	sendToChat(t, b.app, session, "words-1", strings.Replace(held, "gate", "chatty", 1))
+	fake.prompted(t, w, session)
+	screen := watchChat(t, b.app, session, "screen-1", nil)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
+	const steer = "only the payment step"
+	sendToChat(t, b.app, session, "words-2", steer)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "user" && r.Text == steer })
+	stopping := len(b.app.Log())
+	requireTalked(t, "stop", talkToChat(b.app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: b.bot.SessionID}))
+	testworld.AwaitSessionSince(b.app, stopping, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	launchedWith(t, w, b.bot.SessionID, "?shows=sent").says(t, "I stopped halfway.")
+	if texts := assistantTexts(readChatRows(t, b.app, protocol.ChatRowsMessage{SessionID: b.bot.SessionID}).Rows); len(texts) == 0 || texts[len(texts)-1] != "I stopped halfway." {
+		t.Fatalf("after the stop the chat's messages are %q, want what the bot sent last", texts)
+	}
+	mark := sendToChat(t, b.app, session, "words-3", "start over")
+	if got, want := w.AwaitACPRead(acpPrompt).Blocks, []string{steer, "start over"}; !slices.Equal(got, want) {
+		t.Fatalf("after the stop and the message Pi took %q, want %q", got, want)
+	}
+	turnEnded(b.app, session, mark)
 }
 
 func TestATurnUnderSentThatSentNothingShowsItsNewestTextUnlessTheBotPutACardThere(t *testing.T) {

@@ -124,6 +124,20 @@ pub struct Entry {
     pub data: Arc<Data>,
 }
 
+/// Starts the ids of a message that the bot sent while no run was open, and of the end that makes it a run of its own.
+pub(super) const SENT_ALONE: &str = "sent-alone/";
+
+pub fn sent_alone_end(key: &str) -> String {
+    format!("{SENT_ALONE}{key}/end")
+}
+
+impl Entry {
+    /// Holds for the entries of a message that the bot sent while no run was open. They tell nothing of the agent's runs.
+    pub fn is_sent_alone(&self) -> bool {
+        self.id.starts_with(SENT_ALONE)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Author {

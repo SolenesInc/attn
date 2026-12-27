@@ -17,6 +17,7 @@ impl Handler {
         let mut stopped = false;
         for entry in page.entries.iter().rev() {
             match &*entry.data {
+                _ if entry.is_sent_alone() => {}
                 Data::Notice(_) => {}
                 Data::User(said) => newest_first.push(Input {
                     id: said.input.clone(),

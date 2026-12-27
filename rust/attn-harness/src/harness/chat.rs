@@ -101,6 +101,15 @@ pub trait ChatPart: Send + Sync {
     fn hear<'a>(&'a self, ctx: &'a CancelCtx, session: &'a str)
     -> BoxFuture<'a, Result<(), Error>>;
 
+    /// Puts what the chat's bot sent to the person into the chat, and tells whether it stands alone there,
+    /// because no run was open.
+    fn send<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        text: String,
+    ) -> BoxFuture<'a, Result<bool, Error>>;
+
     /// Gives the card's id.
     fn place<'a>(
         &'a self,

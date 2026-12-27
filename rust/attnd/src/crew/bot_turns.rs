@@ -44,6 +44,8 @@ pub struct BotSaid {
     pub asks: bool,
     /// The card's entry in the chat. Empty for words of the bot.
     pub card: String,
+    /// The entry that rings once by itself, whatever run ended: a card, or a message that no run was open for.
+    pub rings_as: String,
     /// A run was open when it was said, which then rings as it ends.
     in_run: bool,
     seq: i64,
@@ -62,6 +64,7 @@ fn said_by(last: Option<&Entry>) -> BotSaid {
             },
             asks: is_card(last, BOT_ASK_CARDS),
             card: last.id.clone(),
+            rings_as: last.id.clone(),
             in_run: !card.run.is_empty(),
             seq: last.seq,
             at: Some(said_time(card.at)),
@@ -69,6 +72,10 @@ fn said_by(last: Option<&Entry>) -> BotSaid {
         },
         Data::Assistant(said) => BotSaid {
             line: bot::first_line(&statemarker::strip(&said.text)),
+            rings_as: match last.is_sent_alone() {
+                true => last.id.clone(),
+                false => String::new(),
+            },
             in_run: true,
             seq: last.seq,
             at: Some(said_time(said.at)),
@@ -199,6 +206,23 @@ impl Daemon {
             let name = &bot.name;
             self.logf(&format!(
                 "bots: open the turn of {name} for its question: {err}"
+            ));
+        }
+    }
+
+    /// Opens the bot's turn for a message that no run of its own rings for.
+    pub async fn show_message_sent_alone(self: &Arc<Self>, session: &str) {
+        let Some(bot) = self.bot_of_session(session).await else {
+            return;
+        };
+        self.show_bot_last_line(&bot).await;
+        if self.seen_chats().contains(session) {
+            return;
+        }
+        if let Err(err) = self.monitor_command(session, "surface", None, "").await {
+            let name = &bot.name;
+            self.logf(&format!(
+                "bots: open the turn of {name} for its message: {err}"
             ));
         }
     }

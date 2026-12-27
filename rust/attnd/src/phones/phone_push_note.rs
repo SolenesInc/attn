@@ -270,13 +270,13 @@ impl Pushing {
             WAITING_INPUT if bot_chat || attention::run_failed(&view.state.reason) => RUN_FAILED,
             WAITING_INPUT if !view.notification_stop => WAITING,
             WAITING_INPUT | IDLE if unannounced => WAITING,
-            IDLE if bot_chat && (!said.card.is_empty() || !view.state.silent) => WAITING,
+            IDLE if bot_chat && (!said.rings_as.is_empty() || !view.state.silent) => WAITING,
             STATE_PENDING_APPROVAL => NEEDS_APPROVAL,
             _ => return None,
         };
         let (mut episode, mut began) = session_episode(&session);
-        if !said.card.is_empty() && kind == WAITING {
-            (episode, began) = (said.card, said.at);
+        if !said.rings_as.is_empty() && kind == WAITING {
+            (episode, began) = (said.rings_as, said.at);
         }
         if self.pushed_episode.get(id) == Some(&episode) {
             return None;

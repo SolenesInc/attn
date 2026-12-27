@@ -56,7 +56,7 @@ use attn_foundation::crashpoint;
 use attn_harness::chatlog::{
     self, Add, Answer, Approval, ApprovalChoice, ApprovalState, Author, BackgroundTask, Batch,
     CARD_ENTRY, Change, CompactTrigger, Conflict, Data, End, Head, Input, InputChange, InputState,
-    Mark, Move, NotRunning, Notice, NoticeEvent, Outcome, Withdrawn,
+    Mark, Move, NotRunning, Notice, NoticeEvent, Outcome, Withdrawn, sent_alone_end,
 };
 use attn_harness::harness::{
     self as api, CHAT_IDLE_TIMER, CHAT_RETRY_TIMER, CompactionResult, Host, LaunchRequest, Left,
@@ -1134,6 +1134,32 @@ impl Chat {
         };
         self.log.commit(batch).await?;
         Ok(id)
+    }
+
+    /// Whether the message stands alone, because no run was open.
+    async fn send(&self, ctx: &CancelCtx, text: String) -> Result<bool, Error> {
+        if let Err(err) = self.hear(ctx).await {
+            self.logf(&format!("read its agent's output before a message: {err}"));
+        }
+        let key = random_text();
+        let sent = Batch {
+            entries: vec![Change::Send {
+                key: key.clone(),
+                said: chatlog::Assistant {
+                    text,
+                    sent: true,
+                    at: self.now(),
+                },
+            }],
+            ..Batch::default()
+        };
+        self.log.commit(sent).await?;
+        let Some(end) = self.log.entry(&sent_alone_end(&key)).await? else {
+            return Ok(false);
+        };
+        let mut reported = self.reported.lock().await;
+        reported.rested = reported.rested.max(end.seq);
+        Ok(true)
     }
 
     /// Commits the batch unless who asked for it has stopped waiting, or the daemon stops. What the batch says can come

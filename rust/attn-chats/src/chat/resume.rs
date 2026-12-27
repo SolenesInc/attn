@@ -128,6 +128,7 @@ pub(super) async fn open_compaction(log: &Log) -> Result<Option<Compaction>, Err
 /// Visits the entries after the newest end of a run, newest first, while visit asks for more.
 async fn since_end(log: &Log, mut visit: impl FnMut(&Entry) -> bool) -> Result<(), Error> {
     backward(log, |entry| match &*entry.data {
+        _ if entry.is_sent_alone() => ControlFlow::Continue(()),
         Data::End(_) => ControlFlow::Break(()),
         _ if visit(entry) => ControlFlow::Continue(()),
         _ => ControlFlow::Break(()),

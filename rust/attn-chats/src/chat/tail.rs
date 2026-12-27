@@ -142,6 +142,9 @@ impl Tail {
                 self.seen = page.position;
             }
             for entry in page.entries.iter().rev() {
+                if entry.is_sent_alone() {
+                    continue;
+                }
                 if ended {
                     if !watching.loads_on(entry) {
                         return Ok(());
@@ -190,6 +193,9 @@ impl Tail {
         opts: TailOptions,
         watching: &mut dyn Watching,
     ) {
+        if entry.is_sent_alone() {
+            return;
+        }
         if let Data::Call(call) = &*entry.data {
             if opts.track_all_calls {
                 if entry.id.starts_with("c/") {
