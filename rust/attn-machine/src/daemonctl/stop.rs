@@ -150,6 +150,7 @@ pub async fn stop(pid_path: &str, reason: &str) -> Result<StopResult, String> {
     Err(format!("pid {pid} did not exit after SIGKILL"))
 }
 
+#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 async fn gone_within(pid: i32, limit: Duration) -> bool {
     let deadline = Instant::now() + limit;
     loop {

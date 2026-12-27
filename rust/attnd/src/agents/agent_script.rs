@@ -123,6 +123,7 @@ impl Daemon {
             .life
             .after_func(&self.clock, SCRIPT_KILL_TIMER, kill_after, ends(kill));
 
+        #[expect(clippy::disallowed_methods, reason = "it times a script, for the log")]
         let started = Instant::now();
         let run = Arc::new(ScriptRun {
             d: self.clone(),

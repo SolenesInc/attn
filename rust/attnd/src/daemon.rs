@@ -257,6 +257,10 @@ async fn await_running_daemon_exit(
 
 /// A daemon that is gone may have left the lock with its child for a moment. Until then a new holder may not have named
 /// itself yet, so only a named process that lives counts as a running daemon.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "it polls a lock that another process holds"
+)]
 async fn lock_pid_file(
     path: &Path,
     mut file: File,

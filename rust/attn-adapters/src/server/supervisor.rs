@@ -344,6 +344,7 @@ async fn bring_up<T: Server>(
 }
 
 /// Asks again until the server answers, its terminal ends, or the time is up. Zero sets no limit.
+#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 pub async fn poll_ready<T: Server>(
     harness: &T,
     ctx: &CancelCtx,
@@ -468,6 +469,7 @@ async fn stop_if_idle<T: Server>(harness: &Arc<T>, server: &Arc<Instance<T::Stat
 
 /// Asks the server's process to end, and kills it after the grace or when attn stops. A grace of zero is the
 /// configuration's.
+#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 pub async fn stop_process<T: Server>(
     harness: &T,
     server: &Arc<Instance<T::State>>,

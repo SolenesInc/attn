@@ -5,18 +5,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
 const cloudRelayRefused = 4403
 
-func startPairingStack(t *testing.T, vars ...string) (*testworld.Cloud, *testworld.Stack, *testworld.Peer) {
+func startPairingStack(t *testing.T) (*testworld.Cloud, *testworld.Stack, *testworld.Peer) {
 	t.Helper()
 	cloud := testworld.StartCloud(t)
 	s := testworld.NewStack(t)
-	s.Vars = append(append(s.Vars, "ATTN_CLOUD_URL="+cloud.HomeURL), vars...)
+	s.Vars = append(s.Vars, "ATTN_CLOUD_URL="+cloud.HomeURL)
 	s.Start()
 	app := s.App()
 	setPhoneAccess(t, app, true)
@@ -24,9 +24,9 @@ func startPairingStack(t *testing.T, vars ...string) (*testworld.Cloud, *testwor
 	return cloud, s, app
 }
 
-func startPairingHome(t *testing.T, vars ...string) (*testworld.Cloud, *testworld.Peer) {
+func startPairingHome(t *testing.T) (*testworld.Cloud, *testworld.Peer) {
 	t.Helper()
-	cloud, _, app := startPairingStack(t, vars...)
+	cloud, _, app := startPairingStack(t)
 	return cloud, app
 }
 
@@ -101,9 +101,14 @@ func TestCancellingAPairingCodeClosesItsWindowAtTheCloudRelay(t *testing.T) {
 
 func TestAnExpiredPairingCodeClosesItsWindowAtTheCloudRelay(t *testing.T) {
 	t.Parallel()
-	cloud, app := startPairingHome(t, config.PairingLifetimeEnv+"=5s")
+	cloud, s, app := startPairingStack(t)
 	qr := openWindow(t, app, app.SelectedProfile(), "pair")
-	expectLapsed(t, cloud, holdSocket(t, cloud, qr), qr)
+	socket := holdSocket(t, cloud, qr)
+
+	s.AwaitTimer(cloudlink.PairingExpiryTimer)
+	s.Advance(cloudlink.PairingLifetime)
+
+	expectLapsed(t, cloud, socket, qr)
 }
 
 func TestUsingAPairingCodeKeepsThePhoneAndDropsOtherHoldersOfIt(t *testing.T) {

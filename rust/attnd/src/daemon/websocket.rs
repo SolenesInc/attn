@@ -158,6 +158,7 @@ pub struct WsClient {
 pub struct Stages(Mutex<Vec<(&'static str, Instant)>>);
 
 impl Stages {
+    #[expect(clippy::disallowed_methods, reason = "it times a command, for the log")]
     pub fn finish(&self, name: &'static str) {
         self.0.lock().push((name, Instant::now()));
     }
@@ -581,6 +582,10 @@ async fn bind_error(address: &str, port: &str, err: &str) -> String {
     )
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "it paces retries of a socket that refuses to accept"
+)]
 pub fn serve(d: &Arc<Daemon>, listener: TcpListener) {
     if let Ok(address) = listener.local_addr() {
         d.logf(&format!("WebSocket server starting on ws://{address}/ws"));
@@ -833,6 +838,7 @@ impl Daemon {
     }
 
     /// Owns the half of the socket that writes. Go lets any goroutine write, ping and close; here they ask this task.
+    #[expect(clippy::disallowed_methods, reason = "it limits a socket")]
     async fn ws_write_pump(
         &self,
         client: &WsClient,
@@ -914,6 +920,7 @@ impl Daemon {
         client.raw.lock().take();
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it limits a socket")]
     async fn ws_ping_loop(
         &self,
         client: &Arc<WsClient>,
@@ -955,6 +962,7 @@ impl Daemon {
         }
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it limits a socket")]
     pub fn hang_up(&self, client: &Arc<WsClient>, code: CloseCode, reason: &str) {
         client.close_send_channel_with_status(code, reason);
         client.hang_up.cancel();
@@ -1040,6 +1048,7 @@ impl Daemon {
         ));
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it times a command, for the log")]
     async fn ws_msg_pump(
         self: &Arc<Self>,
         client: &Arc<WsClient>,

@@ -379,6 +379,7 @@ impl Daemon {
         }
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it paces retries of a process")]
     async fn recover_sessions(self: &Arc<Self>, previous: Arc<PreviousRun>) {
         let first = self.recover_pty_backend(RECOVERY_TIMEOUT).await;
         if let Some(err) = &first.err {

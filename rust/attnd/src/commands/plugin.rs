@@ -290,6 +290,7 @@ fn ask_daemon(
                 break message;
             }
         };
+        #[expect(clippy::disallowed_methods, reason = "it limits a socket")]
         let _ = tokio::time::timeout(CLOSE_LIMIT, close(&mut socket)).await;
         Ok::<_, String>(answer)
     })?;

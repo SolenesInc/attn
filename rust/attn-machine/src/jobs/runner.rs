@@ -931,6 +931,10 @@ impl Queue {
         Ok(changed)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it limits a handler, which may wait for a process or a socket"
+    )]
     async fn execute(self, job: Job, entry: Entry, run: Arc<ActiveRun>, _busy: Hold) {
         let given = Job {
             commit_guard: run.guard.clone(),

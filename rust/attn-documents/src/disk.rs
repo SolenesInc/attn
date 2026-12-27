@@ -63,6 +63,10 @@ pub enum Mode {
 }
 
 /// Puts the content in the place of the file at once, so no reader ever sees half of it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "it only makes the name of a file unlike any other"
+)]
 pub fn write_whole(fs: &Fs, path: &str, content: &[u8], mode: Mode) -> Result<(), String> {
     let staged = filepath::join(&[
         &filepath::dir(path),

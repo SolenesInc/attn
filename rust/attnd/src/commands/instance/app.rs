@@ -234,7 +234,10 @@ fn same_executable(a: &str, b: &str) -> bool {
 }
 
 /// Only for a command that runs nothing else meanwhile.
-#[allow(clippy::disallowed_methods)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a command is a process of its own, without the daemon's clock"
+)]
 fn wait_until(limit: Duration, done: impl Fn() -> bool) -> bool {
     let deadline = Instant::now() + limit;
     loop {

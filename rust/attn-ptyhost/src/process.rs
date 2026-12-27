@@ -9,6 +9,7 @@ pub async fn alive(pid: i32) -> bool {
     files::run(move |fs| process_alive(fs, pid)).await
 }
 
+#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 pub async fn gone_within(pid: i32, limit: Duration, poll: Duration) -> bool {
     let deadline = Instant::now() + limit;
     while Instant::now() < deadline {

@@ -87,6 +87,7 @@ impl Conn {
         })
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it limits a socket")]
     pub async fn dial_within(limit: Duration, path: &str) -> Result<Conn, ConnError> {
         match timeout(limit, Conn::dial(path)).await {
             Ok(dialed) => dialed,

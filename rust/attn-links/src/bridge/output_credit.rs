@@ -180,6 +180,7 @@ enum Next {
 }
 
 impl Scheduler {
+    #[expect(clippy::disallowed_methods, reason = "it paces output over a socket")]
     fn new(changes: mpsc::UnboundedReceiver<Change>) -> Scheduler {
         Scheduler {
             changes,
@@ -196,6 +197,7 @@ impl Scheduler {
         i64::try_from(self.started.elapsed().as_nanos()).unwrap_or(i64::MAX)
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it paces output over a socket")]
     async fn run(mut self) {
         let mut paced: Option<Instant> = None;
         loop {

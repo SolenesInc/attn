@@ -29,6 +29,7 @@ pub async fn run_guard(
     run_within(ctx, GUARD_TIMEOUT, dir, env, command).await
 }
 
+#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 async fn run_within(
     ctx: &CancelCtx,
     limit: Duration,

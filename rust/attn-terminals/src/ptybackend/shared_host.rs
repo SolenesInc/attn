@@ -206,6 +206,7 @@ impl WorkerBackend {
         });
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it limits a process")]
     async fn watch_host(self: &Arc<Self>, monitor: &Arc<Monitor>) {
         let host = &monitor.incarnation;
         let socket = &host.socket_path;
@@ -265,6 +266,10 @@ impl WorkerBackend {
         let method = ptyhost::METHOD_WATCH_ALL;
         conn.to.send(&request, method, "", &Nothing {}).await?;
         let answer = answer_to(&mut conn.from, &request);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it limits an answer over a socket"
+        )]
         let answer = tokio::time::timeout(WATCH_RESPONSE_TIMEOUT, answer).await;
         let answer = answer.map_err(|_| {
             let limit = golang::duration_string(WATCH_RESPONSE_TIMEOUT);
@@ -708,6 +713,7 @@ impl WorkerBackend {
         Ok(Starting::new(child))
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it limits a process")]
     async fn host_ready(
         self: &Arc<Self>,
         ctx: &CancelCtx,

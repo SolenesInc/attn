@@ -54,6 +54,10 @@ impl Logger {
     }
 
     fn log(&self, level: &str, message: &str) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the log tells the time of the machine"
+        )]
         let mut line = format!("[{}] {level}: {message}", log_time(SystemTime::now()));
         if !line.ends_with('\n') {
             line.push('\n');
@@ -104,6 +108,10 @@ fn serve(mut file: File, entries: &mpsc::Receiver<Entry>) {
 }
 
 /// Cuts a file that grew past its limit to its last lines, under a line that says so.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the log tells the time of the machine"
+)]
 fn keep_tail(file: &mut File) -> std::io::Result<()> {
     let size = file.metadata()?.len();
     if size <= MAX_LOG_BYTES {

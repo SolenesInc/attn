@@ -110,6 +110,7 @@ impl Driver {
         drop(arrived);
         let control = raw.control();
         let leaves = control.io(raw.write.write_all(&rest));
+        #[expect(clippy::disallowed_methods, reason = "it limits a write to a socket")]
         let _ = tokio::time::timeout(CLOSING_DRAIN, leaves).await;
         control.close();
     }

@@ -436,7 +436,10 @@ fn leads_a_group(process: u32) -> bool {
 
 /// Starts a process on a thread that nothing else needs: the program and its folder can lie on a disk that never answers. A
 /// process that starts after the limit is killed, because nobody holds it.
-#[allow(clippy::disallowed_methods)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "it is where processes start, and it limits them"
+)]
 pub async fn spawn(limit: Duration, mut command: Command) -> std::io::Result<Child> {
     let (hand_over, started) = oneshot::channel::<std::io::Result<HandedOver>>();
     let runtime = Handle::current();
@@ -494,7 +497,10 @@ pub async fn reap_group(leader: &mut Child) -> std::io::Result<ExitStatus> {
 }
 
 /// Kills a group until it has no member. Its leader may have ended, as long as a member still holds the group's number.
-#[allow(clippy::disallowed_methods)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "it limits the end of processes, also after a stop"
+)]
 pub fn end_group(group: i32) {
     if !kill_members(group) {
         return;
@@ -527,6 +533,7 @@ fn kill_members(group: i32) -> bool {
 
 /// Waits for a process to end, and until `limit` after that for what reads its pipes: a process that it started can hold them
 /// open. The second answer is None when the reading did not end in time.
+#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 pub async fn drained<E, R>(
     limit: Duration,
     ending: impl Future<Output = E>,

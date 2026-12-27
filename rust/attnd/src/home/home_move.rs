@@ -330,6 +330,10 @@ struct StepNow {
 }
 
 impl Steps {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it times a copy over the network, to show its progress"
+    )]
     pub(super) fn begin(&mut self, name: &'static str) {
         self.end();
         self.now = Some(StepNow {
@@ -374,6 +378,10 @@ impl Steps {
         }
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it times a copy over the network, to show its progress"
+    )]
     fn tell(&mut self, total: i64) {
         let Some(now) = &mut self.now else {
             return;

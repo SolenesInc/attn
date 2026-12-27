@@ -46,6 +46,7 @@ impl Query {
         }
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it limits a process")]
     pub(super) async fn finish(self) {
         let Some(process) = &self.inner.process else {
             return;
@@ -66,6 +67,7 @@ impl Query {
         }
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it limits a process")]
     pub(super) async fn stop_after_stdin_ends(self) {
         let Some(process) = &self.inner.process else {
             return;

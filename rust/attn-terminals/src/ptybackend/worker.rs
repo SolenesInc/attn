@@ -815,6 +815,7 @@ impl WorkerBackend {
         decode(&self.call(ctx, session, method, &Nothing {}).await?)
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it paces retries of a socket")]
     async fn probe_recovery_info(&self, ctx: &CancelCtx, session: &Session) -> Result<(), Error> {
         let mut backoff = RECOVERY_BACKOFF;
         let mut attempt = 1;
@@ -841,6 +842,10 @@ impl WorkerBackend {
     }
 
     fn quarantine(&self, fs: &Fs, path: &str, reason: &str) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it only makes the name of a file unlike any other"
+        )]
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
         let now = now.unwrap_or_default().as_secs();
         let root = ptyhost::root(&self.cfg.data_root, &self.cfg.daemon_instance_id);

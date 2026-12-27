@@ -85,6 +85,7 @@ impl WorkerBackend {
         outcome
     }
 
+    #[expect(clippy::disallowed_methods, reason = "it times a process, for the log")]
     async fn run_handover(
         self: &Arc<Self>,
         ctx: &CancelCtx,

@@ -11,13 +11,12 @@ use std::fmt;
 use std::fs::{FileType, OpenOptions};
 use std::io::{ErrorKind, Read as _};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-use std::time::SystemTime;
 
-use attn_rt::CancelCtx;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath::{self, Walk};
 use attn_rt::golang::text::{PathError, os_error};
 use attn_rt::golang::{quote, rfc3339_nano, tolerant_text};
+use attn_rt::{CancelCtx, clock};
 use serde::Serialize;
 
 use self::archive::{archive_plugin_root, extract_archive, is_archive_source};
@@ -842,7 +841,7 @@ fn copy_to_staging(
     let mut staging = Scratch::make(fs, plugin_dir, &prefix)
         .map_err(|err| Error::new(format!("create staging install directory: {err}")))?;
     let filled = copy_tree(fs, source_dir, staging.path()).and_then(|()| {
-        provenance.installed_at = rfc3339_nano(SystemTime::now());
+        provenance.installed_at = rfc3339_nano(clock::process().wall());
         write_provenance(fs, staging.path(), &provenance)?;
         load_manifest(fs, &filepath::join(&[staging.path(), MANIFEST_NAME]))
             .map_err(|err| Error::new(format!("validate installed manifest: {err}")))

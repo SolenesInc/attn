@@ -178,6 +178,7 @@ impl Daemon {
             }
             role.state = State::Held;
         }
+        #[expect(clippy::disallowed_methods, reason = "it times real work, for the log")]
         let began = Instant::now();
         self.run_steps(steps::HOLD_HOME, None).await?;
         self.logf(&format!(

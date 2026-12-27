@@ -317,6 +317,10 @@ impl Peer {
 }
 
 fn wall_time(at: Instant) -> SystemTime {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it turns a deadline of a real timer into a time to show"
+    )]
     let (now, wall) = (Instant::now(), SystemTime::now());
     match at.checked_duration_since(now) {
         Some(left) => wall + left,

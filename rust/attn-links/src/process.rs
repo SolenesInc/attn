@@ -112,6 +112,7 @@ pub(crate) async fn start(
     }
     let [stdin, stdout, stderr] = pipes;
     made.stdin(stdin).stdout(stdout).stderr(stderr);
+    #[expect(clippy::disallowed_methods, reason = "it limits a process")]
     let limit = ctx.deadline().map_or(NO_LIMIT, |at| at - Instant::now());
     let started = attn_rt::process::spawn(limit, made).await;
     started.map_err(|err| format!("fork/exec {program}: {}", os_error(&err)).into())
@@ -119,6 +120,7 @@ pub(crate) async fn start(
 
 /// Waits for the process and for what reads its pipes. No answer of the reading means that it did not end within `delay`
 /// after the process.
+#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 pub(crate) async fn finish<R>(
     ctx: &CancelCtx,
     mut child: Child,

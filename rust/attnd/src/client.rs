@@ -434,6 +434,10 @@ fn explain_connect_error(path: &str, err: &io::Error) -> String {
         );
     }
     let base = format!("connect to daemon at {shown} (instance={instance}): {cause}");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a command is a process of its own, without the daemon's clock"
+    )]
     let restarting = disk(|fs| restart_marker_text(fs, &config::data_dir(), SystemTime::now()));
     match restarting.or_else(cross_instance_hint) {
         Some(more) => format!("{base}\n  {more}"),

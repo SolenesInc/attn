@@ -222,6 +222,7 @@ impl WorkerBackend {
             return Ok(());
         }
 
+        #[expect(clippy::disallowed_methods, reason = "it times a process, for the log")]
         let started = Instant::now();
         match self.probe_artifact(ctx, &artifact).await {
             Err(err) if err.is(Kind::ArtifactRejected) => {
@@ -257,6 +258,10 @@ impl WorkerBackend {
         }
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it is when a real program was tried, read by later processes"
+    )]
     async fn record_artifact(
         &self,
         artifact: &Artifact,

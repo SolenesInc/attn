@@ -3,12 +3,12 @@
 use std::collections::BTreeSet;
 use std::env;
 use std::sync::{Arc, Weak};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
-use attn_foundation::config::{CLOUD_URL_ENV, PAIRING_LIFETIME_ENV};
+use attn_foundation::config::CLOUD_URL_ENV;
 use attn_foundation::setting::PHONE_ACCESS_ENABLED;
 use attn_network::cloudlink::{
-    self, Config, Home, Identity, Link, PAIRING_LIFETIME, Pairing, Phone, PushKey, Stream,
+    self, Config, Home, Identity, Link, Pairing, Phone, PushKey, Stream,
 };
 use attn_protocol::{
     PhoneLink, PhonePairBeginMessage, PhonePairBeginResultMessage, PhonePairCancelMessage,
@@ -20,7 +20,7 @@ use attn_protocol::{
 };
 use attn_rt::bus::Event;
 use attn_rt::files;
-use attn_rt::golang::{self, parse_duration, parse_rfc3339, quote, rfc3339, rfc3339_nano};
+use attn_rt::golang::{self, parse_rfc3339, quote, rfc3339, rfc3339_nano};
 use attn_rt::receive::{Beside, From, Recovery, Rules, own_view, within_profile};
 use attn_rt::{BoxFuture, CancelGuard};
 use attn_store::{self as store, PhonePushBell, PhonePushKey, valid_phone_push_level};
@@ -72,12 +72,6 @@ fn cloud_url() -> String {
         "" => DEFAULT_CLOUD_URL.into(),
         url => url.trim_end_matches('/').into(),
     }
-}
-
-fn pairing_lifetime() -> Duration {
-    let set = parse_duration(&env::var(PAIRING_LIFETIME_ENV).unwrap_or_default());
-    set.filter(|lifetime| !lifetime.is_zero())
-        .unwrap_or(PAIRING_LIFETIME)
 }
 
 pub fn register(f: &mut Features) {
@@ -382,7 +376,6 @@ impl Daemon {
             home_name: files::outside(|_| home_display_name()).await,
             identity,
             home: Arc::new(PhoneHome(Arc::downgrade(self))),
-            pairing_lifetime: pairing_lifetime(),
             life: self.life.clone(),
         })
         .await;

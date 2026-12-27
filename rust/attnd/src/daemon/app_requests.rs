@@ -38,6 +38,10 @@ impl<R> Default for AppRequests<R> {
 }
 
 impl<R> AppRequests<R> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it limits an answer over a socket"
+    )]
     pub async fn ask(
         &self,
         client: &Arc<WsClient>,

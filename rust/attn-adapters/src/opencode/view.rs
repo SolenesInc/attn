@@ -128,6 +128,10 @@ async fn read_body(mut body: Incoming) -> Result<Vec<u8>, String> {
 }
 
 impl View {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it paces retries of a socket that refuses to accept"
+    )]
     async fn serve(self: Arc<Self>, r: Arc<Runtime>, listener: UnixListener) {
         let mut connections = FuturesUnordered::new();
         loop {

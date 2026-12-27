@@ -1,4 +1,8 @@
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "it is the clock"
+)]
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};

@@ -215,6 +215,10 @@ impl Daemon {
         written.map(drop)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it limits a command in a real shell"
+    )]
     pub async fn type_input(
         self: &Arc<Self>,
         ctx: &CancelCtx,

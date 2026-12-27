@@ -659,6 +659,10 @@ impl Known {
         push.is_some_and(|push| push.view.lock().running)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it times a copy over the network, to show its progress"
+    )]
     fn new_push(
         &mut self,
         ctx: CancelCtx,

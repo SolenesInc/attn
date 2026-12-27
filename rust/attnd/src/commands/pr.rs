@@ -216,6 +216,10 @@ fn execute(args: &[String]) -> i32 {
     }
     let look = block_on(wait(&opts, &gh, cursor));
     let save = |cursor: &Cursor, what: &str| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a command is a process of its own, without the daemon's clock"
+        )]
         let saved = disk(|fs| pr_cursor::save(fs, &dir, &path, cursor, SystemTime::now()));
         if let Err(err) = saved {
             errprintln!("pr wait-ready: could not {what} cursor: {err}");
@@ -228,6 +232,10 @@ fn execute(args: &[String]) -> i32 {
 }
 
 /// Looks until there is an outcome, which a passed time limit is too.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a command is a process of its own, without the daemon's clock"
+)]
 async fn wait(opts: &Options, gh: &str, mut cursor: Cursor) -> Look {
     let (ctx, _limit) = CancelCtx::background().with_timeout(opts.timeout);
     loop {

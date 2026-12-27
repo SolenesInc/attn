@@ -161,6 +161,7 @@ const GLANCE_WAIT: Duration = Duration::from_millis(20);
 
 /// `outside` for a look that takes no time, such as the stat of a file that is polled. Looks share one thread, and when it
 /// stands before a disk that does not answer another takes its place.
+#[expect(clippy::disallowed_methods, reason = "it limits a file")]
 pub async fn glance<T: Send + 'static>(look: impl FnOnce(&Fs) -> T + Send + 'static) -> T {
     let running = crate::panics::running_job();
     let (hand_over, mut done) = oneshot::channel();

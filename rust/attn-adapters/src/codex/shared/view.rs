@@ -410,6 +410,10 @@ impl CodexShared {
         }
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it paces retries of a socket that refuses to accept"
+    )]
     async fn accept(self: Arc<Self>, view: Arc<CodexView>, listener: UnixListener) {
         loop {
             let accepted = tokio::select! {
@@ -950,6 +954,10 @@ impl CodexShared {
             log("outcome=no_connection");
             return Err("no connection to its app-server".into());
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it times a call to the app-server, for the log"
+        )]
         let started = Instant::now();
         let written = self.write_note(connection, &client, conversation).await;
         let took = round(started.elapsed(), Duration::from_millis(1));

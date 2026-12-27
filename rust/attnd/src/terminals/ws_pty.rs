@@ -615,6 +615,10 @@ impl Daemon {
         let written = self.clock.hold();
         let (d, owner) = (self.clone(), client.clone());
         let write = |unanswered: Unanswered| async move {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "it times a write to a real terminal, for the log"
+            )]
             let (received, received_at) = (Instant::now(), d.clock.wall());
             let source = trimmed(&m.source);
             if d.debug_logging {

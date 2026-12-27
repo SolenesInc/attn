@@ -635,6 +635,10 @@ impl Daemon {
         };
         let mut result = CodeNavCheckResult::default();
         let (ctx, _done) = ctx.with_timeout(bound);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it times an answer of a language server, for the result"
+        )]
         let started = std::time::Instant::now();
         let elapsed = || started.elapsed().as_millis() as i64;
         let servers = &self.desktops_files.code_nav.servers;

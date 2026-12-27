@@ -132,11 +132,19 @@ impl CancelCtx {
     }
 
     pub fn with_timeout(&self, limit: Duration) -> (CancelCtx, CancelGuard) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a context keeps the real deadline of a socket, a process or a file; Clock::with_timeout makes one that steps"
+        )]
         let at = Some(Instant::now() + limit);
         self.child(at, at)
     }
 
     /// For a limit that another clock keeps: deadline shows it, and that clock cancels the context.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a context keeps the real deadline of a socket, a process or a file; Clock::with_timeout makes one that steps"
+    )]
     pub(crate) fn with_shown_deadline(&self, limit: Duration) -> (CancelCtx, CancelGuard) {
         self.child(None, Some(Instant::now() + limit))
     }
@@ -201,6 +209,10 @@ impl CancelCtx {
         self.cancel_cause(CtxError::Canceled);
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a context keeps the real deadline of a socket, a process or a file; Clock::with_timeout makes one that steps"
+    )]
     pub fn cancel_cause(&self, cause: CtxError) {
         if self.ended().is_none() {
             self.settle(Ended {
@@ -227,6 +239,10 @@ impl CancelCtx {
         self.ended().map(|ended| ended.cause.clone())
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a context keeps the real deadline of a socket, a process or a file; Clock::with_timeout makes one that steps"
+    )]
     fn ended(&self) -> Option<&Ended> {
         if let Some(ended) = self.0.ended.get() {
             return Some(ended);
@@ -253,6 +269,10 @@ impl CancelCtx {
         kept
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a context keeps the real deadline of a socket, a process or a file; Clock::with_timeout makes one that steps"
+    )]
     pub async fn done(&self) -> CtxError {
         match self.0.enforced {
             None => self.0.token.cancelled().await,

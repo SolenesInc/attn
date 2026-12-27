@@ -84,6 +84,10 @@ pub enum Redial {
     Ended,
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "it finds out that the machine slept, from two clocks that only the machine moves"
+)]
 pub async fn wait_for_redial(
     ctx: &CancelCtx,
     clock: &Clock,

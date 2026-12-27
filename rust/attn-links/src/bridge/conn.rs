@@ -345,6 +345,10 @@ impl Conn {
         }
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it measures the gap between heartbeats of a real connection"
+    )]
     async fn wait_for_life(&self, life: &mut mpsc::Receiver<()>) -> Error {
         let clock = &self.0.clock;
         let mut stall = clock.new_timer(STALL_TIMER, STALL_AFTER);

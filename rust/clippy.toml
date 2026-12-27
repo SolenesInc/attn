@@ -93,6 +93,16 @@ disallowed-methods = [
     { path = "rusqlite::Connection::from_handle", reason = "open databases through attn_rt::db, which gives each connection a thread" },
     { path = "rusqlite::Connection::from_handle_owned", reason = "open databases through attn_rt::db, which gives each connection a thread" },
     { path = "std::os::unix::process::CommandExt::exec", reason = "start processes through attn_rt::process, which takes a time limit" },
+    { path = "std::time::Instant::now", reason = "read the daemon's clock (attn_rt::clock::Clock: now, wall, monotonic), so a test can step it; allow it with a reason where it measures something a stepped clock cannot move" },
+    { path = "std::time::SystemTime::now", reason = "read the daemon's clock (attn_rt::clock::Clock: now, wall, monotonic), so a test can step it; allow it with a reason where it measures something a stepped clock cannot move" },
+    { path = "std::time::SystemTime::elapsed", reason = "read the daemon's clock (attn_rt::clock::Clock: now, wall, monotonic), so a test can step it; allow it with a reason where it measures something a stepped clock cannot move" },
+    { path = "tokio::time::Instant::now", reason = "read the daemon's clock (attn_rt::clock::Clock: now, wall, monotonic), so a test can step it; allow it with a reason where it measures something a stepped clock cannot move" },
+    { path = "tokio::time::sleep", reason = "wait on the daemon's clock (attn_rt::clock::Clock::new_timer, with_timeout, or Lifetime::after_func), so a test can step past it; allow it with a reason where it limits a socket, a process, a file or a lock, which a stepped clock cannot move" },
+    { path = "tokio::time::sleep_until", reason = "wait on the daemon's clock (attn_rt::clock::Clock::new_timer, with_timeout, or Lifetime::after_func), so a test can step past it; allow it with a reason where it limits a socket, a process, a file or a lock, which a stepped clock cannot move" },
+    { path = "tokio::time::timeout", reason = "wait on the daemon's clock (attn_rt::clock::Clock::new_timer, with_timeout, or Lifetime::after_func), so a test can step past it; allow it with a reason where it limits a socket, a process, a file or a lock, which a stepped clock cannot move" },
+    { path = "tokio::time::timeout_at", reason = "wait on the daemon's clock (attn_rt::clock::Clock::new_timer, with_timeout, or Lifetime::after_func), so a test can step past it; allow it with a reason where it limits a socket, a process, a file or a lock, which a stepped clock cannot move" },
+    { path = "tokio::time::interval", reason = "wait on the daemon's clock (attn_rt::clock::Clock::new_timer, with_timeout, or Lifetime::after_func), so a test can step past it; allow it with a reason where it limits a socket, a process, a file or a lock, which a stepped clock cannot move" },
+    { path = "tokio::time::interval_at", reason = "wait on the daemon's clock (attn_rt::clock::Clock::new_timer, with_timeout, or Lifetime::after_func), so a test can step past it; allow it with a reason where it limits a socket, a process, a file or a lock, which a stepped clock cannot move" },
 ]
 disallowed-types = [
     { path = "tokio::task::JoinSet", reason = "start tasks through a Lifetime (attn_rt::Lifetime::go), so a stop waits for them" },

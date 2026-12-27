@@ -168,6 +168,10 @@ impl Transport {
         self.gateway.is_some()
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it limits a request over the network"
+    )]
     pub async fn send(
         &self,
         ctx: &CancelCtx,

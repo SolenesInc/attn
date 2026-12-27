@@ -33,6 +33,10 @@ pub struct Entry {
 }
 
 impl Entry {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it is when a real process started, read by later processes"
+    )]
     pub fn new(fs: &Fs, id: &str, pid: i32, pgid: i32, command: &[String]) -> Entry {
         Entry {
             version: ENTRY_VERSION,
@@ -247,6 +251,7 @@ async fn alive(pid: i32) -> bool {
     files::run(move |fs| process_alive(fs, pid)).await
 }
 
+#[expect(clippy::disallowed_methods, reason = "it polls a process")]
 async fn wait_for_gone(clock: &Clock, pid: i32, timeout: Duration) -> bool {
     let mut deadline = clock.new_timer(GONE_DEADLINE_TIMER, timeout);
     while alive(pid).await {

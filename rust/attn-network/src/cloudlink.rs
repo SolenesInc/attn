@@ -15,7 +15,7 @@ use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 
 pub use identity::{Identity, key_id};
-pub use link::{Config, Link, PAIRING_LIFETIME, PairingCode, Qr, State, Status};
+pub use link::{Config, Link, PairingCode, Qr, State, Status};
 pub use noise::MAX_MESSAGE_BYTES;
 pub use push::{MAX_PUSH_PLAINTEXT_BYTES, PushError, PushKey};
 pub use session::{PING_TIMER, SendError, Stream};

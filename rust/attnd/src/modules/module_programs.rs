@@ -1119,7 +1119,7 @@ impl Daemon {
             source_id: child.into(),
             ..NotificationRecord::default()
         };
-        let now = SystemTime::now();
+        let now = self.clock.wall();
         let added = self
             .store
             .add_notification(notification, now, NOTIFICATION_CREATED);

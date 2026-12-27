@@ -398,6 +398,7 @@ impl Server {
     }
 
     /// Asks the server to exit, and kills it when it does not.
+    #[expect(clippy::disallowed_methods, reason = "it limits a process")]
     pub async fn stop(&self) {
         if self.ready.is_cancelled() {
             let ctx = CancelCtx::background();

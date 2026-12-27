@@ -8,7 +8,7 @@ use attn_foundation::launchcontract::UnattendedLaunchSpec;
 use attn_protocol::{Session, SessionID, TerminalID};
 use attn_rt::bus::Event;
 use attn_rt::gojson::{from_json, is_default, to_json};
-use attn_rt::{gojson, golang};
+use attn_rt::{clock, gojson, golang};
 use rusqlite::{Connection, OptionalExtension, Params, params};
 use serde::Serialize;
 
@@ -336,7 +336,7 @@ impl Files<'_> {
                 session.profile_id,
                 session.parent_session_id.as_deref().unwrap_or_default(),
                 session.priority.unwrap_or_default(),
-                golang::rfc3339_nano(SystemTime::now()),
+                golang::rfc3339_nano(clock::process().wall()),
                 self.store.stored_host(session.host.as_deref()),
                 session.command_terminal.unwrap_or_default(),
             ],

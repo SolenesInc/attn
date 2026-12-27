@@ -366,6 +366,10 @@ struct RpcConn {
 
 impl RpcConn {
     /// Waits until the deadline of the context, or for CALL_TIMEOUT when it has none. A cancellation does not cut it short.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it limits an answer over a socket"
+    )]
     async fn call<T: DeserializeOwned>(
         &mut self,
         ctx: &CancelCtx,

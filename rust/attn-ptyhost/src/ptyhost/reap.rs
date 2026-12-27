@@ -102,6 +102,10 @@ async fn shut_down(data_dir: &str, path: &str, entry: &HostRegistry) -> Result<(
         }
         call(&mut conn, METHOD_SHUTDOWN, None).await.map(drop)
     };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it limits an answer over a socket"
+    )]
     let shut_down = timeout(SHUTDOWN_TIMEOUT, shutting_down).await;
     shut_down.unwrap_or_else(|_| Err("i/o timeout".into()))
 }

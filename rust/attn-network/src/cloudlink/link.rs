@@ -22,7 +22,7 @@ use super::{Home, Identity, Pairing, Phone, b64};
 use crate::http;
 use crate::json;
 
-pub const PAIRING_LIFETIME: Duration = Duration::from_mins(10);
+const PAIRING_LIFETIME: Duration = Duration::from_mins(10);
 
 /// Bounds dial, challenge and ready. The Cloud Relay round trip measured 42 ms at p50.
 pub(super) const CONNECT_WITHIN: Duration = Duration::from_secs(15);
@@ -38,7 +38,6 @@ pub struct Config {
     pub home_name: String,
     pub identity: Identity,
     pub home: Arc<dyn Home>,
-    pub pairing_lifetime: Duration,
     /// Tells the Cloud Relay of codes that expire.
     pub life: Lifetime,
 }
@@ -243,8 +242,8 @@ impl Link {
         let code = PairingCode {
             profile_id: profile_id.into(),
             pairing_id,
-            expires_at: clock::process().wall() + self.cfg.pairing_lifetime,
-            ends: clock::process().monotonic() + self.cfg.pairing_lifetime,
+            expires_at: clock::process().wall() + PAIRING_LIFETIME,
+            ends: clock::process().monotonic() + PAIRING_LIFETIME,
             qr,
             old_phone_app: false,
             secret,
@@ -274,10 +273,9 @@ impl Link {
 
     fn tell_of_expiry(self: &Arc<Self>) {
         let link = self.clone();
-        let lifetime = self.cfg.pairing_lifetime;
         self.cfg.life.go(EXPIRY_TIMER, async move {
-            let expired = tokio::time::sleep(lifetime);
-            if link.cfg.life.ctx().wait(expired).await.is_ok() {
+            let mut expired = clock::process().new_timer(EXPIRY_TIMER, PAIRING_LIFETIME);
+            if link.cfg.life.ctx().wait(expired.fired()).await.is_ok() {
                 link.send_allowlist().await;
             }
         });
@@ -342,7 +340,7 @@ impl Link {
         let mut held = self.held.lock();
         let code = held.code(pairing_id);
         code.map(|code| code.secret.clone()).ok_or_else(|| {
-            let lifetime = duration_string(self.cfg.pairing_lifetime);
+            let lifetime = duration_string(PAIRING_LIFETIME);
             format!("pairing code {pairing_id} was already used or expired after {lifetime}; show a new one")
         })
     }
@@ -457,6 +455,7 @@ impl Link {
     }
 
     /// Keeps the home connected until the context ends. Await it to its end: it waits for the phones it serves.
+    #[expect(clippy::disallowed_methods, reason = "it paces retries of a socket")]
     pub async fn run(self: &Arc<Self>, ctx: &CancelCtx) {
         let mut wait = FIRST_RETRY;
         loop {
@@ -559,6 +558,10 @@ impl Link {
             Err(err) => return (Duration::ZERO, err),
             Ok(dialed) => dialed,
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it measures how long a socket lasted"
+        )]
         let began = Instant::now();
         let (ctx, _guard) = ctx.with_cancel();
         let (session, incoming) = Session::new(self.clone(), socket, push_silent, ctx);

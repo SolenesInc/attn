@@ -850,6 +850,10 @@ impl Runtime {
     }
 
     /// Waits until the server lists the models of every provider, once for each time that it starts.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it polls a server until its models are listed"
+    )]
     pub async fn warm(&self, ctx: &CancelCtx, server: &ProfileServer, at: &Endpoint) {
         let warmed = {
             let mut reached = server.state.0.lock();

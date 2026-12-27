@@ -86,6 +86,10 @@ fn block_on<T>(work: impl Future<Output = Result<T, Fault>>) -> Result<T, Fault>
     runtime.block_on(work)
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "it limits a call over the D-Bus socket"
+)]
 pub fn present() -> bool {
     let probe = async {
         let conn = connect().await?;

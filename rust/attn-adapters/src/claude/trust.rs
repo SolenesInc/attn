@@ -218,6 +218,10 @@ pub(super) async fn trust_claude_folder(path: String, folder: String) -> Result<
 struct ConfigLock(String);
 
 impl ConfigLock {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it waits for a lock file that Claude Code holds"
+    )]
     async fn take(config: &str) -> Result<ConfigLock, String> {
         let lock = format!("{config}.lock");
         let deadline = Instant::now() + CLAUDE_CONFIG_LOCK_WAIT;

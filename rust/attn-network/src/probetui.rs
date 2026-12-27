@@ -87,6 +87,10 @@ pub async fn run(
     put(to, &style.startup(rows)).await?;
     let mut seq = 1;
     put(to, &style.frame(cols, rows, seq)).await?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the probe is a process of its own, without the daemon's clock"
+    )]
     let mut ticker = interval_at(Instant::now() + interval, interval);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {

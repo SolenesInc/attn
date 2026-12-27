@@ -168,7 +168,7 @@ impl Server for CodexShared {
         let ctx = self.host.life().ctx();
         if now {
             self.interrupt_waiting(ctx, link, &client).await;
-            link.set_force_at(std::time::SystemTime::now() + RESTART_GRACE);
+            link.set_force_at(self.host.clock().wall() + RESTART_GRACE);
             self.versions_changed(&[profile]).await;
         } else if let Some(busy) = self.busy(ctx, link, &client).await {
             self.logf(&format!(

@@ -73,6 +73,10 @@ impl<M> ClientQueue<M> {
         }
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it limits a client that does not read its socket"
+    )]
     pub async fn send_stream(&self, message: M, wait: Duration) -> bool {
         match tokio::time::timeout(wait, self.lanes.stream.clone().acquire_owned()).await {
             Ok(Ok(slot)) => self.push(message, Lane::Stream, slot) == Offer::Queued,

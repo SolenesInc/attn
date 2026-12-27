@@ -173,6 +173,10 @@ impl InServer {
         Ok(recent.data.iter().any(|message| message.id == id))
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it polls a server until its turn ends"
+    )]
     async fn interrupt(&self, ctx: &CancelCtx, at: &Endpoint) -> Result<(), Error> {
         {
             let (ctx, _limit) = ctx.with_timeout(CALL_LIMIT);

@@ -50,6 +50,10 @@ impl Monitor {
         self.registry.host.input(ctx, terminal, data).await
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it gives the program in a real terminal time to take the paste"
+    )]
     pub(crate) async fn place_pty(
         self: &Arc<Self>,
         ctx: &CancelCtx,

@@ -654,6 +654,10 @@ impl Daemon {
         }
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it gathers the output of a real terminal"
+    )]
     fn flush_phone_terminal_soon(
         self: &Arc<Self>,
         conn: &Arc<PhoneConn>,

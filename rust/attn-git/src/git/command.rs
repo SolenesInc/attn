@@ -267,6 +267,7 @@ pub(super) async fn launch(
     } else {
         ("git", args)
     };
+    #[expect(clippy::disallowed_methods, reason = "it times a process, for the log")]
     let started = Instant::now();
     let (output, failure) = process::run(
         &ctx,

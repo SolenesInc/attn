@@ -215,6 +215,7 @@ impl Daemon {
                     let _ = socket.close(Some(goodbye)).await;
                     while let Some(Ok(_)) = socket.next().await {}
                 };
+                #[expect(clippy::disallowed_methods, reason = "it limits a socket")]
                 let _ = tokio::time::timeout(CLOSE_HANDSHAKE_WAIT, closes).await;
             }
         });
@@ -337,6 +338,7 @@ impl Daemon {
     }
 
     /// Serves an app that runs on an outpost, as one of this home's own.
+    #[expect(clippy::disallowed_methods, reason = "it limits a socket")]
     async fn serve_relayed_app(
         self: &Arc<Self>,
         ctx: &CancelCtx,
@@ -403,6 +405,7 @@ impl Daemon {
 }
 
 /// Both directions until the home has said all. An app that does not read holds the end up only for so long.
+#[expect(clippy::disallowed_methods, reason = "it limits a socket")]
 async fn relay_streams<A, H>(mut app: A, mut home: H, away: &CancellationToken)
 where
     A: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
@@ -440,6 +443,7 @@ async fn next_text(socket: &mut Socket) -> Option<String> {
 }
 
 /// None when the app does not take it in time.
+#[expect(clippy::disallowed_methods, reason = "it limits a socket")]
 async fn say(socket: &mut Socket, message: &impl Serialize) -> Option<()> {
     let text = serde_json::to_string(message).ok()?;
     let sent = socket.send(Message::Text(text.into()));

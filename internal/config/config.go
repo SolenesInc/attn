@@ -186,7 +186,6 @@ const (
 	CloudURLEnv           = "ATTN_CLOUD_URL"
 	TypeSafeURLEnv        = "ATTN_TYPESAFE_URL"
 	BroutListenEnv        = "ATTN_BROUT_LISTEN"
-	PairingLifetimeEnv    = "ATTN_PAIRING_LIFETIME"
 )
 
 func DataDir() string {

@@ -161,6 +161,10 @@ impl Lifetime {
         self.0.ctx.cancel();
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it reports tasks that hold up a stop, also under a clock that stands still"
+    )]
     pub async fn wait(&self, logf: impl Fn(&str)) {
         let drained = self.0.tracker.wait();
         tokio::pin!(drained);

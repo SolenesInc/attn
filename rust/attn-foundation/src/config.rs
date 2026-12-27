@@ -294,7 +294,6 @@ pub const ANALYTICS_INGEST_URL_ENV: &str = "ATTN_ANALYTICS_INGEST_URL";
 pub const CLOUD_URL_ENV: &str = "ATTN_CLOUD_URL";
 pub const TYPESAFE_URL_ENV: &str = "ATTN_TYPESAFE_URL";
 pub const BROUT_LISTEN_ENV: &str = "ATTN_BROUT_LISTEN";
-pub const PAIRING_LIFETIME_ENV: &str = "ATTN_PAIRING_LIFETIME";
 const DEFAULT_ANALYTICS_INGEST_URL: &str = "https://attn-telemetry.caketroll.cloud";
 const UNREACHABLE_ANALYTICS_INGEST: &str = "http://127.0.0.1:1";
 

@@ -44,6 +44,10 @@ pub struct RegistryEntry {
 
 impl RegistryEntry {
     /// An entry of a process that starts now. The caller names the process.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it is when a real process started, read by later processes"
+    )]
     pub fn starting_now() -> RegistryEntry {
         RegistryEntry {
             version: 1,

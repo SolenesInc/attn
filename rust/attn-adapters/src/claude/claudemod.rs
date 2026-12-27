@@ -428,6 +428,10 @@ impl ClaudeMod {
         .await;
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it paces retries of a socket that refuses to accept"
+    )]
     async fn accept(self: Arc<Self>, listener: UnixListener, closed: CancellationToken) {
         let mut connections = FuturesUnordered::new();
         loop {

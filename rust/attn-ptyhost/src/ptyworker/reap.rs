@@ -144,6 +144,10 @@ async fn worker_gone(entry: &RegistryEntry, gone: ReapOutcome) -> (ReapOutcome, 
     (gone, None)
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "it limits an answer over a socket"
+)]
 async fn request_worker_remove(entry: &RegistryEntry) -> Result<(), String> {
     if entry.socket_path.trim().is_empty() {
         return Err("registry entry has no socket path".into());

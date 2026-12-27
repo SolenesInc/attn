@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use attn_foundation::sessionref;
 use attn_protocol::go_values::MAX_NOTE_BYTES;
@@ -110,7 +110,7 @@ impl Daemon {
         watch: &LaunchWatch,
     ) -> Option<LaunchOutcome> {
         let launched = self.store.session_launched_at(session).await;
-        let passed = launched.and_then(|at| SystemTime::now().duration_since(at).ok());
+        let passed = launched.and_then(|at| self.clock.wall().duration_since(at).ok());
         let left = FIRST_TURN_LIMIT.saturating_sub(passed.unwrap_or_default());
         let mut limit = self.clock.new_timer(FIRST_TURN_TIMER, left);
         let outcome = tokio::select! {

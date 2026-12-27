@@ -338,6 +338,7 @@ fn open_log(fs: &Fs, path: &str) -> Result<(File, File), Error> {
     })
 }
 
+#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 async fn ready(
     starting: &mut Starting,
     ctx: &CancelCtx,

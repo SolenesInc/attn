@@ -45,6 +45,10 @@ impl Origin {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a command is a process of its own, without the daemon's clock"
+)]
 pub fn run_set(args: &[String]) {
     let mut name = "";
     let mut worktree = "";

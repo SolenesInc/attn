@@ -70,6 +70,10 @@ pub fn serve(life: &Lifetime, listener: TcpListener, stats: StatsFunc, logf: Log
 }
 
 impl Server {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it paces retries of a socket that refuses to accept"
+    )]
     async fn accept(self, listener: TcpListener) {
         loop {
             let accepted = tokio::select! {

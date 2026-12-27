@@ -102,6 +102,10 @@ struct WallClock {
 }
 
 impl WallClock {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the SDK follows the runtime's clock, which its tests pause"
+    )]
     fn new() -> WallClock {
         let epoch = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -496,6 +500,10 @@ impl Query {
             .send_if_modified(|at| std::mem::replace(at, due) != due);
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the SDK follows the runtime's clock, which its tests pause"
+    )]
     async fn tick(self) {
         let mut due = self.inner.due.subscribe();
         loop {

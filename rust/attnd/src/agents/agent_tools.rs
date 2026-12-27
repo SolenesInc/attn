@@ -505,6 +505,7 @@ impl Daemon {
         let carries_map = launch_carries_map(query);
         let launch = self.launch_tools(query, &session).await;
         let server = self.agent_tool_server(&launch);
+        #[expect(clippy::disallowed_methods, reason = "it times a request, for the log")]
         let started = Instant::now();
         let mut after = Vec::new();
         let instructions = || match carries_map {

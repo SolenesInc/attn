@@ -435,6 +435,10 @@ pub(super) fn resume_session_id_from_transcript_path(path: &str) -> String {
     id.unwrap_or_default().trim().into()
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "it waits for a file that Claude Code writes"
+)]
 pub(super) async fn extract_last_assistant_with_retry(
     ctx: &CancelCtx,
     transcript_path: &str,
@@ -512,6 +516,10 @@ pub(super) fn copy_transcript_for_resume(
         }
         Err(err) if !err.not_found() => Err(text(err)),
         Err(_) => {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "it is the time a file gets, which other programs compare with the time of the machine"
+            )]
             let restored = files.restore(fs, &mut best, &dest, SystemTime::now());
             restored.map_err(text)
         }

@@ -732,6 +732,10 @@ impl DocStore {
 
     pub(super) async fn timed_query(&self, query: Query) -> Result<(QueryRead, Duration)> {
         query.validate_target()?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it times a read of the database, for the log"
+        )]
         let started = Instant::now();
         let read = self
             .db
@@ -753,6 +757,10 @@ impl DocStore {
     /// Counts what the query would find without its limit.
     pub async fn count_query(&self, query: Query) -> Result<CountRead> {
         query.validate_target()?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it times a read of the database, for the log"
+        )]
         let started = Instant::now();
         let (from, read) = self
             .db
