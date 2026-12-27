@@ -35,7 +35,7 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::modules::module_data::ModuleKey;
-use attnd_state::modules::module_programs::ProgramKey;
+use attnd_state::modules::module_programs::{AT_HOME, ProgramKey};
 
 const CODE_NOT_FOUND: &str = "not_found";
 
@@ -285,7 +285,7 @@ impl Daemon {
             if !is_new && !is_changed {
                 continue;
             }
-            let of = ProgramKey::new(&key.profile, &key.module, name);
+            let of = ProgramKey::on(&key.profile, &key.module, name, AT_HOME);
             self.stop_program(&of).await;
             let start = Some(source.start_of(program));
             match self.set_program_start(key, name, start).await {

@@ -27,7 +27,7 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::steps::Step;
 use attnd_state::modules::module_commands::{CommandRun, RunKey, RunResult, RunState, Shared};
-use attnd_state::modules::module_programs::{ProgramKey, ProgramProcess};
+use attnd_state::modules::module_programs::{AT_HOME, ProgramKey, ProgramProcess};
 
 const ENDED_WITH_THE_HOME: &str = "attn restarted while it ran";
 
@@ -301,7 +301,7 @@ impl Daemon {
             of.check("args", &args).map_err(refused_module)?;
         }
         let of_program = &declared.program;
-        let program = ProgramKey::new(profile, module, of_program);
+        let program = ProgramKey::on(profile, module, of_program, AT_HOME);
         let decl = source.manifest.program_named(of_program);
         let decl = decl.cloned().unwrap_or_default();
         if self.takes_calls(&program, &decl).is_none() {

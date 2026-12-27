@@ -20,7 +20,10 @@ pub struct ProgramKey {
     pub profile: String,
     pub module: String,
     pub program: String,
+    pub machine: String,
 }
+
+pub const AT_HOME: &str = "";
 
 /// The programs of the modules, and the runs of their commands. A program is somebody's code: it may flood attn, hang, or
 /// leave children behind.
@@ -66,18 +69,23 @@ pub struct Stdin {
     pub closed: CancellationToken,
 }
 
+/// A process that this machine started and whose pipes it holds.
+pub struct LocalProcess {
+    pub child: Mutex<Option<Child>>,
+    pub pid: i32,
+    pub record: String,
+    pub stdin: Stdin,
+    pub kill: Arc<Notify>,
+}
+
 pub struct ProgramProcess {
     pub key: ProgramKey,
     /// The version whose module.toml the program's lines are read by.
     pub source: Mutex<Arc<Source>>,
-    pub child: Mutex<Option<Child>>,
-    pub pid: i32,
+    pub process: LocalProcess,
     pub started: SystemTime,
     pub log: Option<File>,
-    pub record: String,
     pub stopped: AtomicBool,
-    pub stdin: Stdin,
-    pub kill: Notify,
     pub read: CancellationToken,
     pub exited: CancellationToken,
     pub logged_undeclared: Mutex<HashSet<String>>,
