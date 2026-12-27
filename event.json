@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A bot's chat hides the refused permission switch, the MCP server problem and the lost-words notices",
+  "at": "2026-12-27T21:14:06.689Z",
+  "detail": "Commit d7c45171b7 (seed s-5j4ja0), still present at origin/main f7d930c287.\n\nLocation: rust/attn-harness/src/chatlog/entry.rs:457-470 (with rust/attn-harness/src/timeline/project.rs:145-147 and 293).\n\nTrigger: Notice::is_work() is true for every info notice with no author and no model, so the projection drops these in a bot's own chat: the harness's \"did not switch to <mode>: <reason>\" refusal (rust/attn-chats/src/chat/permission.rs:88-101), attnx's \"has a problem with the MCP server\" (rust/attn-chats/src/attnx/mapper.rs:318-338), and \"attn could not keep what ... wrote and stopped it\" (rust/attn-chats/src/chat.rs:511-525). In the first, the user's \"<name> switched from <from> to <to>\" line stays shown and the mode chip shows the new mode, so the chat says the opposite of what happened.\n\nWhat a fix needs: tell work lines (streamjson informational lines, attnx model-retry notices) from attn's refusal and error notices, by a notice event of their own or a flag on Notice, so those three stay in a bot's chat.\n\nFound by reading the code and confirmed by a fresh subagent of the reviewer (s-a92kbd); no test was run.\n"
+}
