@@ -3,17 +3,20 @@ use attn_rt::golang::quote;
 use attn_transcript::prompts::render_text;
 
 use super::answer::{ArtifactNames, Sent, reply_to_bot};
+use super::subject;
 
 /// Words a worker's question for its bot.
 pub fn question_to_bot(ask: &Ask, worker: &str) -> String {
-    let parts: Vec<String> = ask.parts.iter().map(part_in_words).collect();
+    let subject = (ask.subject != subject("", &ask.parts)).then(|| ask.subject.clone());
+    let parts = ask.parts.iter().map(part_in_words);
+    let question: Vec<String> = subject.into_iter().chain(parts).collect();
     render_text(
         "ask",
         "worker-question",
         &[
             ("ask_id", &ask.id),
             ("worker", worker),
-            ("question", &parts.join("\n\n")),
+            ("question", &question.join("\n\n")),
         ],
     )
 }

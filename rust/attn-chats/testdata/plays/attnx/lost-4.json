@@ -130,7 +130,7 @@
   {
     "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
     "read": [
-      "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"openai\",\"model\":\"gpt-6.1-terra\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\"]}}"
+      "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"openai\",\"model\":\"gpt-6.1-terra\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\"]}}"
     ],
     "timers": [
       "chat-idle about 15m"
@@ -178,7 +178,7 @@
   {
     "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
     "read": [
-      "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"openai\",\"model\":\"gpt-6.1-terra\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\"]}}"
+      "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"openai\",\"model\":\"gpt-6.1-terra\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\"]}}"
     ],
     "timers": [
       "chat-idle about 15m"

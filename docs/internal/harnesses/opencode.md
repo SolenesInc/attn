@@ -192,7 +192,8 @@ refusals only, on a free model (no test account sign-in).
 - **attn's tools in Accept edits:** the model calls attn's tools beside
   OpenCode's own, and a call and its request are both titled
   `<server>_<tool>`, as `attn_say`. Both agents attn adds allow
-  `attn_attn_record`, `attn_skill`, `attn_ask`, `attn_tell` and `attn_say`,
+  `attn_attn_record`, `attn_skill`, `attn_ask`, `attn_tell`, `attn_say`,
+  `attn_ask_answer` and `attn_ask_pass`,
   and `attn_attn_do` asks, checked with a scripted model that called
   `attn_say` and `attn_attn_do` `[2.4.5]`.
 - **A plugin's tools:** the model calls them inside OpenCode's `execute` tool,

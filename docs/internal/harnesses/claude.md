@@ -628,11 +628,11 @@ recording or contract page it names.
   ([A turn](../sdk-contract/attn-chat.md#a-turn)) `[2.1.353]`. attn
   disallows `AskUserQuestion`.
 - **attn's tools:** attn starts claude with `--allowedTools` naming
-  `attn_record`, `skill`, `ask`, `tell` and `say` of its server, so in `acceptEdits` and in
-  `auto` they run by rule, with no `can_use_tool` and no classifier.
+  `attn_record`, `skill`, `ask`, `tell`, `say`, `ask_answer` and `ask_pass` of
+  its server, so in `acceptEdits` and in `auto` they run by rule, with no `can_use_tool` and no classifier.
   `attn_do` sends a `can_use_tool` in `acceptEdits` and goes to the classifier
-  in `auto`. Live turns called all of them but `tell`
-  and `say` `[2.1.354]`.
+  in `auto`. Live turns called all of them but `tell`,
+  `say`, `ask_answer` and `ask_pass` `[2.1.354]`.
 - **Modes:** a chat runs in `acceptEdits` for Accept edits, `auto` for Auto
   and `bypassPermissions` for YOLO. A switch goes out as
   `set_permission_mode`, also during a turn. Claude Code refuses `auto` on a

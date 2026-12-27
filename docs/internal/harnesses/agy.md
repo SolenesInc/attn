@@ -67,9 +67,10 @@ Runs `agy acp` over stdio (versions are agy's; attn-side config lives in
 - **MCP calls ask in every mode:** in `auto` as in `accept-edits`, agy sends a
   request for each MCP call, with `toolCall.name` as `mcp_<server>_<tool>`, such
   as `mcp_attn_attn_record`. attn answers yes at once when that name is in the
-  definition's `approved_tools`: `attn_record`, `skill`, `ask`, `tell` and `say`.
+  definition's `approved_tools`: `attn_record`, `skill`, `ask`, `tell`, `say`, `ask_answer` and
+  `ask_pass`.
   `attn_do` and other servers' tools get a card. Live turns
-  called all of them but `tell` and `say` `[1.5.25]`. In 1.5.27 every MCP call is named
+  called all of them but `tell`, `say`, `ask_answer` and `ask_pass` `[1.5.25]`. In 1.5.27 every MCP call is named
   `call_mcp_tool`, with `ServerName` and `ToolName` in `rawInput` `[1.5.27]`.
   `agy_server_tool` in `chatdef.rs` reads both forms, for the row and for the
   approval. A turn of

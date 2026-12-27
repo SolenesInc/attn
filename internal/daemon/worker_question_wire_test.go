@@ -205,6 +205,16 @@ func TestABotAnswersItsWorkerInItsOwnNameWithAReasonAndNobodyElseCan(t *testing.
 	b.requireWorkerReads("🙋 Ledger answered the ask \"What first?\" (" + asked.ID + ") for the user.\n\nFind renewals")
 }
 
+func TestABotReadsTheSubjectThatItsWorkerGaveAQuestion(t *testing.T) {
+	b := sendWorker(t)
+	asked := askFrom(t, b.cli, b.session, "", firstJobAsk, "Unused subscriptions", b.Path("worker"))
+	note := b.HeadlessTask()
+	if want := "\nUnused subscriptions\n\nWhat first?\n"; !strings.Contains(note.Prompt, want) {
+		t.Errorf("the bot was handed %q for %s, want its subject above the question", note.Prompt, asked.ID)
+	}
+	note.Answer(noWords)
+}
+
 func TestABotAnswersAQuestionItPassedWhileTheUserHasNot(t *testing.T) {
 	b := sendWorker(t)
 	asked := b.question()
