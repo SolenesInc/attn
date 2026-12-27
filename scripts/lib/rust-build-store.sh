@@ -370,10 +370,12 @@ wait_for_the_turn() {
     echo "rust-build-store: another $profile build of attnd runs in this machine's folder for them, so this one waits for it" >&2
     lock_fd 9
   fi
-  [[ "$profile" == debug ]] && rust_builds_take_turns || return 0
+  [[ "$profile" == debug ]] || return 0
+  # Worktrees from 8ee6e8b3ac up to 196d44d240 lock the debug folder with this one only. Once none is left, take it only
+  # when rust_builds_take_turns.
   exec 8>"$(rust_build_turn_lock)"
   if ! lock_fd 8 -n; then
-    echo "rust-build-store: another build of Rust runs on this machine and less than $memory_for_two_rust_builds_gb GB of memory are free, so this one waits for its turn" >&2
+    echo "rust-build-store: another build of Rust holds this machine's turn, so this one waits for it" >&2
     lock_fd 8
   fi
   (($(available_memory_gb) < debug_build_memory_gb)) || return 0
