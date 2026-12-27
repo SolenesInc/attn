@@ -8,15 +8,33 @@ runs:
   steps:
     - uses: ./.github/actions/setup-rust-daemon
 
+    # A state takes 567 MB of the 10 GB that GitHub keeps for all caches, so one an hour is saved.
+    - name: Read the hour
+      id: hour
+      shell: bash
+      run: echo "utc=$(date -u +%Y-%m-%dT%H)" >> "$GITHUB_OUTPUT"
+
+    # 2026-12-27, four cores of landing-runner, every crate of attn compiled: 48 and 55 s with the compiler's state of
+    # the crate attnd, 176 s without. The night's full run compiles attnd from nothing.
+    - name: Restore the compiler's state of an earlier Daemon build
+      id: state
+      if: runner.os == 'Linux' && github.event_name != 'schedule'
+      uses: actions/cache/restore@v4
+      with:
+        path: rust/target/debug/incremental
+        key: attnd-state-${{ runner.os }}-${{ runner.arch }}-${{ steps.hour.outputs.utc }}
+        restore-keys: attnd-state-${{ runner.os }}-${{ runner.arch }}-
+
     - name: Build attnd
       id: attnd
       shell: bash
       env:
         ATTN_RUST_ATTND_PROFILE: debug
+        CARGO_INCREMENTAL: ${{ runner.os == 'Linux' && '1' || '0' }}
       run: |
         attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd)"
-        # 645 MB with its debug info (2026-12-25), which every job that takes it would strip. On macOS the debug info
-        # stays in the object files.
+        # On Linux ci.yml builds it without debug info. Its symbols go here, once for every job that takes it. On macOS
+        # they stay in the object files.
         [ "$RUNNER_OS" = macOS ] || strip "$attnd"
         ls -l "$attnd"
         echo "path=$attnd" >> "$GITHUB_OUTPUT"
@@ -31,6 +49,26 @@ runs:
         retention-days: 1
         compression-level: 1
         overwrite: true
+
+    # 567 MB packed, against 1,265 MB with the state of every crate.
+    - name: Keep only the state of the crate attnd
+      id: attnd-state
+      if: >-
+        runner.os == 'Linux' && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+        steps.state.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: rust/target/debug/incremental
+      run: |
+        newest="$(ls -td attnd-*/ | head -n 1)"
+        find . -mindepth 1 -maxdepth 1 ! -name "${newest%/}" -exec rm -rf {} +
+        du -sm "$newest"
+
+    - name: Save the compiler's state
+      if: steps.attnd-state.outcome == 'success'
+      uses: actions/cache/save@v4
+      with:
+        path: rust/target/debug/incremental
+        key: attnd-state-${{ runner.os }}-${{ runner.arch }}-${{ steps.hour.outputs.utc }}
 
     - name: Keep this repository's crates out of the Rust cache
       # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.

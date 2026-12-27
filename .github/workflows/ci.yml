@@ -307,6 +307,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.daemon != 'carried' || needs.changes.outputs.rust != 'carried' || needs.changes.outputs.app_acceptance != 'carried'
     runs-on: ubuntu-24.04
+    env:
+      # Set for the whole job, because rust-cache keys by it. 2026-12-27, four cores of landing-runner, every crate of attn
+      # compiled: 175 s and 375 MB, against 187 s and 685 MB with line tables, which strip removes from the shared attnd.
+      CARGO_PROFILE_DEV_DEBUG: none
+      CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG: none
     steps:
       - uses: actions/checkout@v4
 
