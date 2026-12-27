@@ -272,7 +272,6 @@ impl Daemon {
     }
 }
 
-/// Go's sessionDisplayName.
 fn display_name(session: &Session) -> String {
     let title = session.title.as_deref().unwrap_or_default();
     match (session.label.trim(), title) {

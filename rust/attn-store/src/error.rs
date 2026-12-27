@@ -47,9 +47,7 @@ pub enum Kind {
     ConversationClaimed,
     /// Go's ErrAskNotOpen.
     AskNotOpen,
-    /// Go's ErrUnknownLedgerCursor.
     UnknownLedgerCursor,
-    /// Go's ErrLedgerLimitTooLarge.
     LedgerLimitTooLarge,
 }
 

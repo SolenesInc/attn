@@ -385,7 +385,7 @@ fn review_cycle_status(
     })
 }
 
-/// Go's scheduleStart: a one-time schedule is due however long ago its moment was.
+/// A one-time schedule is due however long ago its moment was.
 fn schedule_start(schedule: Option<&ScheduleSpec>, now: SystemTime) -> SystemTime {
     match schedule.is_some_and(ScheduleSpec::one_time) {
         true => UNIX_EPOCH,
@@ -663,7 +663,7 @@ impl Store {
             .await
     }
 
-    /// Go's UpsertAutomationDefinitionWithLaunch. An `id` of 0 makes a new definition. An empty `changed_fact` appends no
+    /// An `id` of 0 makes a new definition. An empty `changed_fact` appends no
     /// event.
     #[allow(clippy::too_many_arguments)]
     pub async fn upsert_automation_definition_with_launch(

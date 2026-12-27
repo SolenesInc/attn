@@ -6,10 +6,8 @@ use crate::git_executor::{CLOSED, QUEUE_SATURATED};
 use crate::worktree_maintenance::CLEANUP_PREEMPTED;
 use crate::{Cause, Error};
 
-/// Go's errIntegrationRefUnresolved, by name.
 pub const INTEGRATION_REF_UNRESOLVED: &str = "resolve integration ref";
 
-/// Go's errWorktreeStashCounts, by name.
 pub const STASHES_UNREADABLE: &str = "worktree stash counts unavailable";
 
 /// What the app says about a failure, and the code that git exited with when only that is known.

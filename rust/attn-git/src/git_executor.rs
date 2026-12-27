@@ -69,11 +69,10 @@ pub const PRODUCTION: GitExecutorConfig = GitExecutorConfig {
     max_queued_deferred: 128,
 };
 
-/// Go's ErrGitQueueSaturated, by name.
 pub const QUEUE_SATURATED: &str = "git queue saturated";
-/// Go's ErrNestedGitExecution. A call inside another would wait for a place that the other one keeps.
+/// A call inside another would wait for a place that the other one keeps.
 pub const NESTED: &str = "nested git execution";
-/// Go's ErrGitExecutorClosed, as the cause of the contexts that it ends.
+/// The cause of the contexts that it ends.
 pub const CLOSED: &str = "git executor closed";
 
 const RUNNING_IN_THE_EXECUTOR: &str = "git execution";

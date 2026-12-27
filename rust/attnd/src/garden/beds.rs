@@ -237,7 +237,7 @@ impl Daemon {
         bed.map(|bed| bed.id.clone()).unwrap_or_default()
     }
 
-    /// Go's bedRepoAt: the main checkout of the repository that a folder is in, else the folder. None for no folder.
+    /// The main checkout of the repository that a folder is in, else the folder. None for no folder.
     async fn repo_at(
         self: &Arc<Self>,
         ctx: &CancelCtx,

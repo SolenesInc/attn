@@ -48,7 +48,6 @@ impl Files<'_> {
         found.next().unwrap_or_default()
     }
 
-    /// Go's openSessionIDsAcrossDBs.
     fn session_ids(&self, query: &str, params: &[&dyn ToSql]) -> Vec<SessionID> {
         let mut seen = HashSet::new();
         let mut ids = Vec::new();

@@ -53,7 +53,7 @@ pub struct WorkerLiveness {
     pub starting: bool,
 }
 
-/// Go's sessionRuntimeLive, for a session that is open and neither closing nor launching.
+/// For a session that is open and neither closing nor launching.
 fn runtime_live(claim: &SessionClaim, state: &str, workers: &WorkerLiveness) -> bool {
     if state == RECOVERABLE {
         return false;

@@ -224,7 +224,7 @@ impl Daemon {
             .await
     }
 
-    /// Go's crewStartSessionLocked with the lock it asks for: every start of a member comes through here, so that two never
+    /// Every start of a member comes through here, so that two never
     /// make two agents of one member.
     pub async fn crew_start_session(
         self: &Arc<Self>,

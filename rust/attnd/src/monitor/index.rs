@@ -19,7 +19,7 @@ use crate::machines::bridge_session::BridgeSession;
 pub(crate) struct Binding {
     pub copied: bool,
     pub monitor: Option<Arc<Monitor>>,
-    /// Go's commitGate, with what it orders.
+    /// The gate that commits pass one at a time, with what it orders.
     pub committed: tokio::sync::Mutex<Committed>,
 }
 
@@ -73,9 +73,9 @@ pub(crate) struct Taken {
     pub holds: Vec<HoldToken>,
 }
 
-/// Go's monitorIndex. None of its parking_lot locks is held while a monitor's is asked for.
+/// None of its parking_lot locks is held while a monitor's is asked for.
 pub(crate) struct Index {
-    /// Go's policyMu. Held while a monitor starts, so that it gets the policy of the settings as they are.
+    /// Held while a monitor starts, so that it gets the policy of the settings as they are.
     pub policy: tokio::sync::Mutex<()>,
     /// Held to read while a view from another machine is applied, and to write when its connection is given up.
     pub outpost_apply: tokio::sync::RwLock<()>,
@@ -211,7 +211,6 @@ impl Index {
         bound.map(change)
     }
 
-    /// Go's replacingRun.
     pub fn replacing_run(&self, id: &str, run: &str) -> Option<ReplacingRun<'_>> {
         if run.is_empty() {
             return None;

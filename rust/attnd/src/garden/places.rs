@@ -56,7 +56,7 @@ impl Daemon {
         Place { machine, path }
     }
 
-    /// Go's sessionPlace: the id of the machine that a session runs on, or None when nobody knows it.
+    /// The id of the machine that a session runs on, or None when nobody knows it.
     pub async fn session_machine(&self, id: &str) -> Option<String> {
         let (host, copied) = self.store.session_host(id).await?;
         Some(self.machine_id_of(if copied { "" } else { &host }))

@@ -23,9 +23,8 @@ use crate::daemon::Daemon;
 
 pub const SEED_BELL_CONSUMER: &str = "garden-seed-bells";
 pub const SEED_EVENTS: &str = "garden.seed.*";
-/// Go's gardenSeedBellBatch.
 const BELL_BATCH: i64 = 256;
-/// Go's ringAudienceProbeNoteID: the note that a question of whom a ring reaches names.
+/// The note that a question of whom a ring reaches names.
 const PROBE_NOTE_ID: &str = "n-probe";
 
 /// Held while the garden's roles change or a bell looks them up. The bells of every event up to the seq are rung.
@@ -472,7 +471,6 @@ impl Daemon {
     }
 }
 
-/// Go's validatePendingGardenSeedBells.
 pub async fn validate_pending_bells(d: &Daemon) -> Result<()> {
     for name in d.store.pending_garden_seed_bell_names().await? {
         events::validate_pending_bell(&name)

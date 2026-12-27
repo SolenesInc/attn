@@ -36,7 +36,7 @@ impl<'a> Files<'a> {
         Ok(())
     }
 
-    /// Go's ensureDBLocked, for the writer's thread.
+    /// For the writer's thread.
     #[allow(clippy::disallowed_methods)]
     pub(crate) fn ensure_mirror(&mut self) -> Result<&Connection> {
         if self.open.mirror.is_none() {
@@ -85,7 +85,7 @@ impl<'a> Files<'a> {
             .filter(|_| self.store.mirror.read().has_data)
     }
 
-    /// Go's readDBsLocked: the home's rows first, and then the copies.
+    /// The home's rows first, and then the copies.
     pub fn all(&self) -> impl Iterator<Item = &Connection> {
         std::iter::once(self.home()).chain(self.mirror())
     }
@@ -98,7 +98,7 @@ impl<'a> Files<'a> {
         }
     }
 
-    /// Go's runtimeReadDBLocked: the same for what runs of the session, which can be copied without it.
+    /// The same for what runs of the session, which can be copied without it.
     pub fn of_runtime(&self, id: &str) -> (&Connection, bool) {
         match &self.open.mirror {
             Some(mirror) if self.store.mirror.read().has_runtime(id) => (mirror, true),
@@ -106,7 +106,7 @@ impl<'a> Files<'a> {
         }
     }
 
-    /// Go's execLog: a failure is only logged.
+    /// A failure is only logged.
     pub(crate) fn exec_log(&self, conn: &Connection, query: &str, params: impl rusqlite::Params) {
         if let Err(err) = conn.exec(query, params) {
             let start: String = query.chars().take(50).collect();

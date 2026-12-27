@@ -55,7 +55,7 @@ pub const TABLES: &[TableSpec] = &[
     },
 ];
 
-/// Go's mirrorSpecForCopyTable: the table that a home sends rows of. It sends none of session_runtime.
+/// The table that a home sends rows of. It sends none of session_runtime.
 pub fn table_for_copy(copy_table: &str) -> Option<&'static TableSpec> {
     TABLES
         .iter()

@@ -19,7 +19,7 @@ use crate::store::Store;
 // a locked or headless prompt nobody answers, so boot and bridge finish never hang.
 const MOVED_SECRET_KEYCHAIN_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// The secrets of the home, and the keychain they are kept in when the machine has one. It holds Go's secretWrites, so
+/// The secrets of the home, and the keychain they are kept in when the machine has one. It holds the lock on writes, so
 /// the daemon makes one and clones it: writes of secrets take their turn.
 #[derive(Clone)]
 pub struct Secrets {
@@ -138,7 +138,7 @@ async fn set_moved_secret(ctx: &CancelCtx, daemon_id: &str, key: &str, value: &s
     }
 }
 
-/// Go's keepMovedSecrets, in the transaction of a home's move: puts the secrets that came with the home into this
+/// In the transaction of a home's move: puts the secrets that came with the home into this
 /// machine's keychain, and leaves in the database what the keychain does not take. It blocks, so it is for a thread that
 /// may, inside the runtime.
 #[allow(clippy::disallowed_methods)]

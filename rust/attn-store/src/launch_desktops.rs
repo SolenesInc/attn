@@ -173,7 +173,6 @@ fn label_of_desktop(tx: &Connection, id: &str) -> Result<String> {
     Ok(label_with_slot(&name, desktop.shortcut_slot))
 }
 
-/// Go's loadCurrentLaunchItem.
 fn load_launch_item(tx: &Connection, kind: &str, id: &str) -> Result<LaunchDesktopItem> {
     let query = match kind {
         "automation" => {
@@ -411,7 +410,7 @@ fn launch_item_desktop(at: &Arranging, profile: &Profile, kind: &str, id: &str) 
     Ok(desktop)
 }
 
-/// Go's renameEphemeralLaunchDesktop: a desktop that attn made for the item goes by the item's name.
+/// A desktop that attn made for the item goes by the item's name.
 #[allow(dead_code)]
 pub(crate) fn rename_ephemeral_launch_desktop(
     tx: &Connection,

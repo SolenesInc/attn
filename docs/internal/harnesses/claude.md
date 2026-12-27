@@ -708,8 +708,8 @@ says what the SDK at the pin does with their options. None of them passes
 
 `[2.1.353]`
 
-- **One-shots:** `RunHeadlessTask` runs `query.Start` with
-  `claudeHeadlessOptions`: permission mode `dontAsk`, no setting sources,
+- **One-shots:** `run_headless_task` runs `query::start` with
+  `claude_headless_options`: permission mode `dontAsk`, no setting sources,
   strict MCP config, no session persistence and `title: "attn one-shot"`.
   The title keeps the CLI from asking the model a second time for a session
   title ([Headless](../sdk-contract/headless.md)).
@@ -723,7 +723,7 @@ says what the SDK at the pin does with their options. None of them passes
 `[2.1.353]`
 
 - **Prewarm (`rust/attn-adapters/src/claude/spare.rs`):** the spare is
-  `query.Prewarm` with a cold one-shot's options (`claudeHeadlessOptions`,
+  `query::prewarm` with a cold one-shot's options (`claude_headless_options`,
   `tools: []`) and a scratch `attn-one-shot-*` folder as `cwd`, with no
   model or instructions. The CLI spawns with `--await-claim`, answers
   `initialize` in about 85 ms and waits on stdin. Parked, it holds about
@@ -732,12 +732,12 @@ says what the SDK at the pin does with their options. None of them passes
   and the CLI exits within 12 ms.
 - **One claim per call:** the call claims it with the same folder, its model
   and its instructions as `appendSystemPrompt`, then sends the input. The CLI
-  exits after the result, and `Close` removes the folder. If `claimed`
-  rejects, the spare is `ErrSpareUnusable` and the call runs cold. A claim
+  exits after the result, and closing the spare removes the folder. If `claimed`
+  rejects, the spare is `SpareUnusable` and the call runs cold. A claim
   carries no effort, schema, bound or folder, so a call that names one runs
   cold.
 - **Same request as cold but the identity:** messages, model, tools and every
-  other field but `metadata` match a cold `query.Start` byte for byte. Only
+  other field but `metadata` match a cold `query::start` byte for byte. Only
   the CLI's identity block differs. A claimed spare's is "You are Claude Code,
   Anthropic's official CLI for Claude, running within the Claude Agent SDK."
   (94 chars), and a cold one-shot's is "You are a Claude agent, built on

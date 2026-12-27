@@ -356,7 +356,7 @@ impl Store {
         settings
     }
 
-    /// Go's SetSettingChecked. The facts are in the log with the setting: with one of the home's in its transaction, and
+    /// The facts are in the log with the setting: with one of the home's in its transaction, and
     /// with one of the machine's after it.
     pub async fn set_setting(&self, key: &str, value: &str, facts: Vec<Event>) -> Result<()> {
         let (key, value) = (key.to_string(), value.to_string());

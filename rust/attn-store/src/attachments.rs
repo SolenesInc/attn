@@ -46,7 +46,7 @@ fn attachments_where(
     conn.all(&query, args, stored_attachment)
 }
 
-/// Go's commitAttachments, for what is sent with them.
+/// For what is sent with the attachments.
 #[allow(dead_code)]
 pub(crate) fn commit_attachments(
     tx: &Connection,

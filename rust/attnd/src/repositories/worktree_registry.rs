@@ -22,7 +22,6 @@ pub const WORKTREE_CREATED: &str = "worktree.created";
 pub const WORKTREE_DELETED: &str = "worktree.deleted";
 pub const WORKTREE_STATE_CHANGED: &str = "worktree.state.changed";
 
-/// Go's errMergedPullRequestsUnavailable, by name.
 const MERGED_UNAVAILABLE: &str = "merged pull requests unavailable";
 const FROM_PULL_REQUESTS: &str = "pull_requests";
 const FROM_ORIGIN_HEAD: &str = "origin_head";

@@ -22,7 +22,6 @@ use crate::plugins::worktree::AfterCreate;
 
 pub const DELEGATION: GitTask = GitTask::interactive(GitTaskKind::Delegation);
 
-/// Go's errWorktreeUnclaimed.
 const UNCLAIMED: &str = "ownership cannot be proven";
 
 /// Why a worktree that is there is not taken over.

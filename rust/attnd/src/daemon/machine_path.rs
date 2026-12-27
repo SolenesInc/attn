@@ -61,7 +61,7 @@ impl Daemon {
         host.is_empty() || host == self.store.machine_id()
     }
 
-    /// Go's runsHere: neither on an outpost nor copied from one.
+    /// Neither on an outpost nor copied from one.
     pub async fn runs_here(&self, session: &Session) -> bool {
         if session.host.is_some() {
             return false;

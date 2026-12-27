@@ -44,9 +44,7 @@ pub const WAKE_NOW_SOURCE: &str = "seed-wait-wake-now";
 const WAKE_NOW_HINT: &str = "wake now";
 const CONDITION_SOURCE: &str = "seed-wait-condition";
 const CONDITION_HINT: &str = "wait condition";
-/// Go's pullRequestWatchHint.
 const PULL_REQUEST_WATCH_HINT: &str = "pull request update";
-/// Go's askDefaultSource and askWithdrawnSource.
 const ASK_DEFAULT_SOURCE: &str = "ask-default";
 const ASK_WITHDRAWN_SOURCE: &str = "ask-withdrawn";
 /// Go's SupervisorNoticeKindDelegateCheck.
@@ -158,7 +156,7 @@ fn awaited_seeds_clause(wait: &Wait) -> String {
 }
 
 impl Daemon {
-    /// Go's Daemon.seedWait: the seed's wait while it holds.
+    /// The seed's wait while it holds.
     pub async fn open_wait_of(&self, seed: &Seed) -> Result<Option<SeedWait>> {
         let row = self.store.seed_wait(&seed.id).await?;
         Ok(row.filter(|row| wait_of(seed, row).is_some()))

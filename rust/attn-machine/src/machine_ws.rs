@@ -28,7 +28,7 @@ pub struct Asked {
     pub key: Option<String>,
 }
 
-/// Go's lookupSetting: none for a setting that only attn itself writes, or that names no harness.
+/// None for a setting that only attn itself writes, or that names no harness.
 fn client_setting(key: &str) -> Option<&'static Setting> {
     let spec = setting::lookup(key).filter(|spec| !spec.internal)?;
     let executables = [&TERMINAL_EXECUTABLE.key, &CHAT_EXECUTABLE.key];

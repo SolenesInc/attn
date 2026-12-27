@@ -1,5 +1,4 @@
-//! What this machine keeps on its disk about the Notebook folders that it syncs. The Go daemon reads and writes the same file.
-
+//! What this machine keeps on its disk about the Notebook folders that it syncs.
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Write};
 use std::sync::Arc;
@@ -70,7 +69,7 @@ impl NotebookState {
     }
 }
 
-/// How the outpost says that its folders stand, in the JSON of the Go daemon.
+/// How the outpost says that its folders stand, in the JSON that homes and outposts of earlier versions read.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct Report {

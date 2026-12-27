@@ -227,7 +227,6 @@ impl Daemon {
         })
     }
 
-    /// Go's plantSeedRequest.
     pub async fn plant_seed(
         self: &Arc<Self>,
         ctx: &CancelCtx,

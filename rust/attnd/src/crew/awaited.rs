@@ -89,7 +89,7 @@ impl Daemon {
         self.bots_on() && self.routine_chat_of_session(session).await.is_some()
     }
 
-    /// Go's requireCrewRequestInProfile: refuses a request that names another profile, a session of one, or a member of one.
+    /// Refuses a request that names another profile, a session of one, or a member of one.
     pub async fn require_crew_request(
         &self,
         selected: &str,

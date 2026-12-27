@@ -127,7 +127,7 @@ impl Daemon {
             .is_ok()
     }
 
-    /// Go's mayActOnSession: the user, the session itself, the profile's Chief, or a session that the target was delegated
+    /// The user, the session itself, the profile's Chief, or a session that the target was delegated
     /// from.
     pub async fn require_act_on_session(
         &self,

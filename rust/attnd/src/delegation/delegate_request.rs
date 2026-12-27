@@ -131,7 +131,6 @@ fn or_minted(reserved: &str, mint: fn() -> String) -> String {
 }
 
 impl Daemon {
-    /// Go's resolveDelegateRuntimeWithHandoverSnapshot.
     pub async fn resolve_delegation_launch(
         self: &Arc<Self>,
         request: DelegateMessage,

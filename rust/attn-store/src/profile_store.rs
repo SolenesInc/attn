@@ -46,7 +46,7 @@ impl ProfileStore {
         !self.profile_id.is_empty()
     }
 
-    /// The profile's id, or Go's ErrProfileRequired.
+    /// The profile's id, or a refusal when there is none.
     pub(crate) fn required(&self) -> Result<&str> {
         match self.valid() {
             true => Ok(&self.profile_id),

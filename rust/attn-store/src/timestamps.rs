@@ -9,7 +9,7 @@ pub(crate) fn turn_stamp(at: Option<SystemTime>) -> String {
         .unwrap_or_default()
 }
 
-/// Go's parseStoreTime. What is no time reads as none, and so does Go's zero time.
+/// What is no time reads as none, and so does Go's zero time.
 pub(crate) fn parse_store_time(text: &str) -> Option<SystemTime> {
     golang::parse_rfc3339(text).filter(|at| *at != golang::zero_time())
 }

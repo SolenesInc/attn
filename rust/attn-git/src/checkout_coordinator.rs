@@ -13,9 +13,7 @@ use crate::{Cause, Error, Result};
 const WORKTREE_CLAIM_AWAITED: &str = "worktree-claim-awaited";
 const WORKTREE_RETURN_AWAITED: &str = "worktree-return-awaited";
 
-/// Go's unfinishedCheckoutError, by name.
 pub const UNFINISHED_CHECKOUT: &str = "unfinished checkout";
-/// Go's errCheckoutLeaseRequired, by name.
 pub const LEASE_REQUIRED: &str = "checkout lease required";
 
 pub fn unfinished(why: String) -> Error {

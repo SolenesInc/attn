@@ -6,7 +6,7 @@ use attn_rt::{CancelCtx, CancelGuard, CtxError};
 use parking_lot::Mutex;
 use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 
-/// Go's errAutomaticWorktreeCleanupPreempted, as the cause of the context that it ends.
+/// The cause of the context that it ends.
 pub const CLEANUP_PREEMPTED: &str = "automatic worktree cleanup preempted";
 
 type WhenIdle = Box<dyn FnOnce() + Send>;

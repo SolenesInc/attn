@@ -31,7 +31,7 @@ pub trait Host: Sized + Send + Sync + 'static {
         ctx: &'a CancelCtx,
         frame: &'a [u8],
     ) -> Borrowed<'a, SocketCaller>;
-    /// Go's sessionProfileOwner: the profile of the session, or empty when there is none.
+    /// The profile of the session, or empty when there is none.
     fn session_profile<'a>(&'a self, session: &'a str) -> Borrowed<'a, String>;
     /// Serves a connection whose first frame opens a conversation instead of being a command. None once it has.
     fn converse<'a>(

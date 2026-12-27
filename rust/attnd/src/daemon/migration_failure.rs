@@ -60,7 +60,7 @@ fn open_upgraded(
     }
 }
 
-/// Go's openStore, with the name of the machine that machine.db is of.
+/// Opens the store, with the name of the machine that machine.db is of.
 pub(super) fn open_store(fs: &Fs, data_root: &Path, logf: Logf) -> Result<(Store, String), String> {
     let database = PathBuf::from(config::db_path());
     let marker = data_root.join(MIGRATION_FAILURE_FILE_NAME);

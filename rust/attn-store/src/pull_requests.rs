@@ -50,12 +50,12 @@ fn text(text: &Option<String>) -> &str {
     text.as_deref().unwrap_or_default()
 }
 
-/// Go's nullPtrString: an empty text is stored as none.
+/// An empty text is stored as none.
 fn or_null(value: &Option<String>) -> Option<&str> {
     Some(text(value)).filter(|text| !text.is_empty())
 }
 
-/// Go's normalizePRIdentity: the id, and the host, repository and number, are made from each other where one lacks.
+/// The id, and the host, repository and number, are made from each other where one lacks.
 fn normalize_identity(pr: &mut PR) {
     if (pr.host.is_empty() || !pr.id.contains(':'))
         && let Ok(id) = PrId::parse(&pr.id)

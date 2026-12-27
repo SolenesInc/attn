@@ -29,7 +29,6 @@ pub struct WaitEnding {
 }
 
 impl WaitEnding {
-    /// Go's WaitEndingFor.
     pub fn by_new_tender(tender: Option<Party>, now: SystemTime) -> WaitEnding {
         WaitEnding {
             end: WaitEnd {

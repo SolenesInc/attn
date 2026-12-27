@@ -75,11 +75,11 @@ pub const NAMESPACE: (&str, &str) = (
 pub struct Garden {
     seeds: DocumentsMemo<Arc<seeds::GardenSeeds>>,
     beds: DocumentsMemo<Arc<seeds::GardenBeds>>,
-    /// Locked over reads and commits of the store, as Go's gardenWatchMu is.
+    /// Locked over reads and commits of the store.
     roles: tokio::sync::Mutex<i64>,
-    /// Locked over the check that a bed is new or unchanged and the write that follows, as Go's gardenBedsMu is.
+    /// Locked over the check that a bed is new or unchanged and the write that follows.
     bed_changes: tokio::sync::Mutex<()>,
-    /// Locked from the check that a plot does not use a check id to the write that uses it, as Go's checkIDsMu is.
+    /// Locked from the check that a plot does not use a check id to the write that uses it.
     check_ids: tokio::sync::Mutex<()>,
     dispatches: DocumentsMemo<Arc<dispatches::Dispatches>>,
     pub inline_edits: body::InlineEdits,

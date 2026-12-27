@@ -65,7 +65,6 @@ impl Files<'_> {
 }
 
 impl Files<'_> {
-    /// Go's MachineStore.execLog.
     pub(crate) fn machine_exec_log(&self, query: &str, params: impl Params) {
         if let Err(err) = self.machine().exec(query, params) {
             let start: String = query.chars().take(50).collect();

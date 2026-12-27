@@ -183,7 +183,7 @@ pub async fn plan_worktree_removals(
     decisions
 }
 
-/// Go's idleDays of now.Sub(since).
+/// The whole days between `since` and now.
 pub fn idle_days(now: SystemTime, since: SystemTime) -> String {
     days(idle_since(now, since))
 }

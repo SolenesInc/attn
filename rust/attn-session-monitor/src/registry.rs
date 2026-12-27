@@ -155,7 +155,7 @@ pub struct Monitor {
     pub(crate) home: Arc<dyn Home>,
     pub(crate) epoch: String,
     pub(crate) views: Mutex<TerminalViews>,
-    /// Go's commitGate. It orders the commits and what they announce, so it is held across the saver and the home.
+    /// It orders the commits and what they announce, so it is held across the saver and the home.
     pub(crate) commit_gate: tokio::sync::Mutex<()>,
     /// A reader of the trace waits for the save in flight.
     pub(crate) saving: tokio::sync::Mutex<()>,

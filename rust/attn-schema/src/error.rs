@@ -34,12 +34,11 @@ impl Error {
         }
     }
 
-    /// Go's IsStorageFull.
     pub fn is_storage_full(&self) -> bool {
         self.storage_full
     }
 
-    /// The migrations a database lacks, when that is why it was not opened (Go's SchemaBehindError).
+    /// The migrations a database lacks, when that is why it was not opened.
     pub fn missing_migrations(&self) -> &[i64] {
         &self.behind
     }

@@ -16,7 +16,7 @@ pub fn ensure(
 }
 
 impl Daemon {
-    /// Go's installEnrollmentLocked. The caller holds `machines.outpost.recording` since it read or wrote the record.
+    /// The caller holds `machines.outpost.recording` since it read or wrote the record.
     pub fn install_enrollment(&self, status: Status) {
         *self.enrollment.lock() = status;
     }

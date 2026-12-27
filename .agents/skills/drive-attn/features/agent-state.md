@@ -99,7 +99,7 @@ Preconditions:
 
 - Wire: `native/crates/attn-app/tests/wire/sidebar.rs`, `native/crates/attn-app/tests/wire/home.rs`, `native/crates/attn-app/tests/wire/palette.rs`, `native/crates/attn-app/tests/wire/settings/background.rs`, `internal/daemon/session_state_edge_wire_test.go`, `internal/daemon/session_state_evidence_wire_test.go`, `internal/daemon/state_explain_wire_test.go`, `internal/daemon/stop_outcomes_wire_test.go`, `internal/daemon/monitor_*_wire_test.go`, `internal/daemon/headless_launch_wire_test.go`.
 - Stack: `cmd/attnd/claude_stop_stack_test.go`, `cmd/attnd/transcript_stack_test.go`, `cmd/attnd/shell_program_status_stack_test.go`, `internal/daemon/monitor_restart_stack_test.go`, `internal/daemon/monitor_conversation_stack_test.go`, `scripts/verify-monitor-routing.sh`.
-- Kernel: `internal/sessionmonitor/*_test.go`, `internal/transcript/*_test.go`, `internal/statemarker/*_test.go`, `cli/attn/src/hooks/`.
+- Kernel: `internal/sessionmonitor/*_test.go`, `internal/transcript/*_test.go`, `cli/attn/src/hooks/`.
 
 ## Gotchas
 

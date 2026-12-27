@@ -150,7 +150,7 @@ impl Daemon {
         Ok(true)
     }
 
-    /// Go's awaitRecovered: what a bridge asks waits until the daemon knows its terminals.
+    /// What a bridge asks waits until the daemon knows its terminals.
     pub async fn recovered(&self) -> Result<(), String> {
         let settled = self.life.ctx().wait(self.recovery_settled()).await;
         settled.map_err(|_| STOPPING.into())

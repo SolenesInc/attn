@@ -36,7 +36,7 @@ code: the stream-json mapper and the Claude adapter's headless paths use it.
   `.agents/skills/verify-harness`):
   - `TurnEvent.Stop.{Left,Yielded}` (Claude's stops)
   - `Outcome.Held`, `Events.{Returned,Reach}` (Claude mod)
-  - `Events.ModelCalled` (attnx, the one harness that reports its model calls)
+  - `Events::model_called` (attnx, the one harness that reports its model calls)
   - `Custody.Uncertain`, `LaunchRequest.Note` (plugin RPC)
   - `TerminalEvent.{Handed,Working,Restarting}` (shared Codex)
 - **Not leaks:** `AdapterFacts` fields (every adapter states all of them), CLI

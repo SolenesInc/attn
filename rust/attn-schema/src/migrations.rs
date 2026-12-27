@@ -243,7 +243,7 @@ fn recover(_: &Fs, path: &Path) -> Result<Connection> {
     )?)
 }
 
-/// Go's openCurrentDB: a database that needs no migration.
+/// A database that needs no migration.
 pub fn open_current_db(fs: &Fs, path: &Path) -> Result<Connection> {
     if !in_memory(path) {
         fs.metadata(path)
@@ -272,7 +272,7 @@ pub fn open_current_db(fs: &Fs, path: &Path) -> Result<Connection> {
     ))
 }
 
-/// Go's schemaOfThisBuild: refuses a database that is not at exactly this build's schema.
+/// Refuses a database that is not at exactly this build's schema.
 pub fn schema_of_this_build(fs: &Fs, path: &Path) -> Result<()> {
     let conn = db::connect_read_only(fs, path)?;
     let version = read_history(&conn)?.recorded;
@@ -285,7 +285,7 @@ pub fn schema_of_this_build(fs: &Fs, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Go's OpenDBAtSchemaVersion, which makes the databases of an older attn.
+/// Makes the databases of an older attn.
 pub fn open_db_at_schema_version(fs: &Fs, path: &Path, version: i64) -> Result<Connection> {
     let mut conn = sqlite::open_sqlite(fs, path)?;
     if sqlite::is_empty_database(&conn)?

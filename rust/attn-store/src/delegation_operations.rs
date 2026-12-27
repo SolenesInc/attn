@@ -44,7 +44,7 @@ pub struct DelegationHandoverSnapshot {
     pub tender: Option<Party>,
 }
 
-/// Go's Store.delegationChanges, which the writes of an operation tell.
+/// What the writes of an operation tell.
 #[derive(Clone, Default)]
 pub struct DelegationChanges(watch::Sender<()>);
 

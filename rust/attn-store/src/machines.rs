@@ -47,7 +47,6 @@ pub struct OutpostRekey {
     pub desktop_profiles: Vec<String>,
 }
 
-/// Go's outpostWriteResult.
 pub(crate) fn outpost_write_result(id: &str, changed: rusqlite::Result<usize>) -> Result<()> {
     match changed? {
         0 => Err(StoreError::new(format!(

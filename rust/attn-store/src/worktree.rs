@@ -134,7 +134,6 @@ pub(crate) fn setup_column(setup: &SetupPlugins) -> Result<Option<String>> {
     Ok(setup.as_ref().map(golang::json).transpose()?)
 }
 
-/// Go's scanWorktreeSetup.
 pub(crate) fn read_setup(column: Option<String>) -> Result<SetupPlugins> {
     let read = |text: String| gojson::parse::<Option<Vec<String>>>(text.as_bytes());
     let plugins = column.map(read).transpose()?;

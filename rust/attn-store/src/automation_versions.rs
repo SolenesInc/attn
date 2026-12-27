@@ -77,7 +77,6 @@ impl Store {
             .await
     }
 
-    /// Go's ProfileStore.ListAutomationDefinitionsIncludingDeleted.
     pub async fn profile_automation_definitions_including_deleted(
         &self,
         profile_id: &str,

@@ -254,7 +254,7 @@ impl Files<'_> {
         Ok(session)
     }
 
-    /// Go's openSessionLocked: the open session, and whether it is a copy.
+    /// The open session, and whether it is a copy.
     pub(crate) fn open_session(&self, id: &str) -> (Option<Session>, bool) {
         let (kept, generation) = (&self.store.session_rows, self.store.writes.sessions());
         if let Some(found) = kept.session(id, generation) {
@@ -560,7 +560,7 @@ impl Store {
         self.0.read(read).await.unwrap_or_default()
     }
 
-    /// Go's ListForProfile. No profile has no sessions.
+    /// No profile has no sessions.
     pub async fn sessions_of_profile(&self, profile_id: &str, state: &str) -> Vec<Session> {
         if profile_id.is_empty() {
             return Vec::new();

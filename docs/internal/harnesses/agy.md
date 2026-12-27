@@ -47,9 +47,8 @@ Runs `agy acp` over stdio (versions are agy's; attn-side config lives in
   recurring `/schedule`, inside the prompt that started it, and answers that
   prompt only when the work ends. Probe on 2026-12-08: no update arrived with
   no prompt open `[1.5.24]`. A user sees the chat working until the work
-  ends or they stop it, and a stop ends the schedule with the prompt. 1.5.24 starts no turn of its own,
-  so its definition leaves `OwnWork` unset and no turn ends without a Stop
-  hook.
+  ends or they stop it, and a stop ends the schedule with the prompt. 1.5.24
+  starts no turn of its own, so no turn ends without a Stop hook.
 - **A late end after a stop:** after it answers a cancelled prompt
   `cancelled`, agy sends one more `tool_call_update` that fails the stopped
   call `[1.5.24]`. attn applies it to the call in the run that ended and
@@ -65,7 +64,7 @@ Runs `agy acp` over stdio (versions are agy's; attn-side config lives in
 - **MCP calls ask in every mode:** in `auto` as in `accept-edits`, agy sends a
   request for each MCP call, with `toolCall.name` as `mcp_<server>_<tool>`, such
   as `mcp_attn_attn_record`. attn answers yes at once when that name is in the
-  definition's `ApprovedTools`: `attn_record`, `skill`, `ask`, `tell` and `say`.
+  definition's `approved_tools`: `attn_record`, `skill`, `ask`, `tell` and `say`.
   `attn_do` and other servers' tools get a card. Live turns on 2026-12-22, which
   called all of them but `tell` and `say` `[1.5.25]`. In 1.5.27 every MCP call is named
   `call_mcp_tool` (the definition's `MCPCaller`), with `ServerName` and

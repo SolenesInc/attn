@@ -300,7 +300,7 @@ fn open_and_upgrade(
     Ok((home, machine, mirror))
 }
 
-/// Go's openCurrentStore: for a command beside the daemon, which upgrades nothing.
+/// For a command beside the daemon, which upgrades nothing.
 pub fn open_current_store(fs: &Fs, path: &Path) -> Result<OpenStore> {
     let home = migrations::open_current_db(fs, path)?;
     let machine = machine_db::open(fs, &machine_db::path_beside(path))?;

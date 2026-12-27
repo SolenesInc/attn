@@ -60,7 +60,6 @@ pub fn session_label_is_placeholder(label: &str, directory: &str, id: &str) -> b
         || (SHAPED_AS_ID.is_match(label) && !SIX_LETTER_WORD.is_match(label))
 }
 
-/// Go's sessionLabelTx.
 #[allow(dead_code)]
 pub(crate) fn session_label_in(tx: &Connection, id: &str) -> Result<String> {
     let shown = |row: &Row| {

@@ -233,7 +233,7 @@ impl Daemon {
         })
     }
 
-    /// Go's eachSeedExecution: the last execution of each seed, unless it is known to be of another machine.
+    /// The last execution of each seed, unless it is known to be of another machine.
     pub async fn seed_executions(
         &self,
         target: &str,

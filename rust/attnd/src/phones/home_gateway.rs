@@ -442,7 +442,6 @@ fn bell_of(bell: PhonePushBell) -> HomeGatewayPushBell {
     }
 }
 
-/// Go's decorateSessionWithTurn.
 fn turn_owed(session: &Session) -> bool {
     session.turn_opened_at.is_some() && !excluded(session.agent == AGENT_SHELL)
 }

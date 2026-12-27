@@ -16,7 +16,6 @@ use super::notebook::is_within;
 use crate::daemon::Daemon;
 use crate::garden;
 
-// Go's sharedHostProbeTimeout.
 const CALL_LIMIT: Duration = Duration::from_secs(20);
 
 pub enum DocWrite {

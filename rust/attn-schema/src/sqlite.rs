@@ -214,7 +214,6 @@ pub(crate) fn record_legacy_schema_versions(
     Ok(())
 }
 
-/// Go's GetSchemaVersion.
 pub fn schema_version(conn: &Connection) -> Result<i64> {
     let mut statement = conn.prepare("SELECT COALESCE(MAX(version), 0) FROM schema_migrations")?;
     let mut rows = statement.query([])?;

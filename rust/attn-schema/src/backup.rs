@@ -38,7 +38,7 @@ pub fn remove_unfinished(fs: &Fs, path: &Path) {
     let _ = fs.remove_file(crate::storage_split::suffixed(path, "-journal"));
 }
 
-/// Go's copyDatabaseToFile: what `source` sees, as a database of its own that only the user reads.
+/// What `source` sees, as a database of its own that only the user reads.
 pub fn copy_to_file(fs: &Fs, source: &Connection, target: &Path) -> Result<()> {
     let mut how = std::fs::OpenOptions::new();
     how.read(true).write(true).create(true).truncate(true);
@@ -68,7 +68,7 @@ fn remove(fs: &Fs, path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Go's PruneBackups: the newest `keep` rotating backups stay, and each with its chat log.
+/// The newest `keep` rotating backups stay, and each with its chat log.
 pub fn prune(fs: &Fs, dir: &Path, keep: usize, protected: &HashSet<PathBuf>) -> Result<()> {
     let names = rotating(fs, dir)?;
     let mut first = None;
@@ -217,7 +217,6 @@ fn files_in(fs: &Fs, dir: &Path) -> Result<Vec<String>> {
         .collect())
 }
 
-/// Go's PrunePremigrationBackups.
 pub fn prune_premigration(
     fs: &Fs,
     dir: &Path,
@@ -296,12 +295,12 @@ fn list_rotating(fs: &Fs, dir: &Path) -> Result<Vec<Rotating>> {
     Ok(backups)
 }
 
-/// Go's RotatingBackups: the names, oldest first.
+/// The names, oldest first.
 pub fn rotating(fs: &Fs, dir: &Path) -> Result<Vec<String>> {
     Ok(list_rotating(fs, dir)?.iter().map(Rotating::name).collect())
 }
 
-/// Go's BackupNow: what `source` sees, in `dir` under the name of the moment. The name is there only when the copy is whole.
+/// What `source` sees, in `dir` under the name of the moment. The name is there only when the copy is whole.
 pub fn take(fs: &Fs, source: &Connection, dir: &Path, at: SystemTime) -> Result<PathBuf> {
     make_private_dir(fs, dir)?;
     let taken = stamp(at);

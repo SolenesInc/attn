@@ -178,7 +178,7 @@ fn rewrite_automation_versions(
     Ok(())
 }
 
-/// Go's rewriteHomeBoundPaths: every path inside a Notebook folder that moved follows it.
+/// Every path inside a Notebook folder that moved follows it.
 pub(crate) fn rewrite_home_bound_paths(
     tx: &Connection,
     remaps: &[PathRemap],

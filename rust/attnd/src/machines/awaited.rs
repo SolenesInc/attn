@@ -25,7 +25,7 @@ use crate::daemon::Daemon;
 /// What a machine that was reached refused with, once it is an error of git.
 const ANSWERED: Cause = Cause::Named("answered by the other machine");
 
-/// Go's bridgeAnswered: whether the machine at the other end was reached, and refused.
+/// Whether the machine at the other end was reached, and refused.
 fn refused_by_machine(err: &bridge::Error) -> bool {
     err.call_rejected().is_some_and(|said| !said.transient())
 }

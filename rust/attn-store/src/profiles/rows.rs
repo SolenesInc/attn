@@ -59,7 +59,6 @@ pub(crate) fn load_live_profile(conn: &Connection, id: &str) -> Result<Profile> 
     Ok(profile)
 }
 
-/// Go's bumpProfile.
 pub(crate) fn write_profile(tx: &Connection, profile: &mut Profile) -> Result<()> {
     profile.revision += 1;
     tx.exec(

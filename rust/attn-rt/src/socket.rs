@@ -87,7 +87,7 @@ struct FrameEnd {
 }
 
 impl FrameEnd {
-    /// Go's readInitialSocketFrame: a frame is one JSON object and ends with its brace, whatever follows it.
+    /// A frame is one JSON object and ends with its brace, whatever follows it.
     fn reached(&mut self, byte: u8) -> io::Result<bool> {
         match byte {
             _ if self.escaped => self.escaped = false,

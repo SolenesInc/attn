@@ -14,7 +14,7 @@ Pass `--help` to any script for flags and output fields.
 | Real-app memory | `pnpm --dir app run real-app:scenario-perf-{baseline,cold-warm,leak-soak}` | `cold-warm` and `leak-soak` wipe their instance; use `INSTANCE=perf`. Pass `--record-baseline` only for intentional footprint changes. |
 | Garden push / read | `go run ./scripts/gardenpushperf` / `go run ./scripts/gardenreadperf` | Run in a production-copy instance's env with `-vars http://127.0.0.1:<port>/debug/vars`. |
 | Daemon, before and after a change | `go run ./scripts/daemonperf -before <attnd> -after <attnd> -attn <attn> -pty-host <host>` | Builds nothing. Runs both on the same made-up homes; idle CPU and wake-ups, memory, latency, start, size. Over 6 hours whole, about 3 with `-concurrent`, which halves idle and memory; `-measures`, `-idle-window` and `-light-use` shorten it, `-table <dir>` reprints. Run on an idle machine. |
-| Session facts | `go run ./scripts/sessionfactperf -vars http://127.0.0.1:<port>/debug/vars -n 10` | For before/after, profile `/debug/pprof/profile` and `/debug/pprof/allocs` (`projectSessionStateChanged`); worktree sweeps add idle noise. |
+| Session facts | `go run ./scripts/sessionfactperf -vars http://127.0.0.1:<port>/debug/vars -n 10` | For before/after; worktree sweeps add idle noise. |
 | Shared PTY host | `bash scripts/measure-pty-host.sh <host-bin> <name>` | See `pty-host/AGENTS.md`. |
 | App over a real link to a remote home | `node app/scripts/real-app-harness/remote-home-traffic.mjs` | Bytes from `scripts/wirecount` as the daemon's ssh ProxyCommand. |
 | Module screens and surfaces | `cargo run --release -p attn-tile --example measure -- [frames\|hostile\|twenty\|desktop\|ops\|hidden\|list\|shipped\|nested\|surface\|cards] [--reps N]` | Windowless runtime; receipts live on `native/crates/attn-tile/src/fences.rs`. |
@@ -69,8 +69,8 @@ ATTN_PPROF=6060 attn daemon ensure
   external links: copied sessions stay offline without monitors (idle numbers
   on a copy therefore exclude monitors), and phone access is off with no phone
   paired.
-- `ATTN_PPROF=<port>` serves `/debug/vars` and `/debug/pprof/{heap,allocs,profile}`
-  on loopback. Per-session memory lives in the PTY host, not the daemon heap.
+- `ATTN_PPROF=<port>` serves `/debug/vars` on loopback. For a CPU profile, run `perf`
+  or `sample` on the daemon's process. Per-session memory lives in the PTY host, not the daemon heap.
 - Before repeating a daemon run on a copy, back up and restore the copied DB
   with `sqlite3 <dataDir>/home.db ".backup <file>"`.
 

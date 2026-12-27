@@ -13,7 +13,7 @@ const LENGTH_BYTES: usize = 4;
 const AS_OUTPUT: u8 = 1;
 const AS_JSON: u8 = 0;
 
-/// Go's pty.OutputEventMaxBytes with the header.
+/// The most an output event holds, with the header.
 pub const MAX_OUTPUT_FRAME_BYTES: usize = 32 * 1024 + 16 * 1024 + HEADER_BYTES;
 
 /// Go's []byte in JSON.

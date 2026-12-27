@@ -28,7 +28,6 @@ use crate::machines::outpost_terminal::Origin;
 use crate::pausepoints;
 
 const PAGE_SIZE: usize = 200;
-// Go's annotatableMessageMaxChars.
 const LAST_MESSAGE_MAX_CHARS: usize = 64 * 1024;
 
 const NOT_FOUND: &str = "session_not_found";
