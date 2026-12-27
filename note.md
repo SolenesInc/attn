@@ -1,0 +1,4 @@
+Two faults of ec23964fbb, Attnx's connections, that the review of main found.
+
+- **The wrong compaction mark (c8b9a6a)**: "DeepSeek V4.1 Flash" from OpenCode Go and from the OpenCode balance are one bare id with two compaction points, and the last one listed won. A chat now shows the point of the provider it runs on. `TestAnAttnxChatCompactsWhereItsOwnProviderSaysWhenTwoOfferTheModel` showed 100,000 in place of 110,000 before.
+- **An outpost's changes never reached the home's apps (4d0fd20)**: after a sign-in, a new key or a refresh on an outpost, an app on the home kept the old list. The outpost now reports the change to its home with a new command, `harness_models_report`. This holds for every harness, not only Attnx. The sign-in part of `TestTheHomeAndAnOutpostCanPayForAttnxDifferentlyAndRenewOnlyOneList` waited in vain before.

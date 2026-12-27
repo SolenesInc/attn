@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "35bfafbf60b7640ec621af3c714891c39f8a2bd1",
+  "head": "dac48bf3a310480d08ab5121f886e55791387f4f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 221.605,
+    "ranOn": "dac48bf3a310480d08ab5121f886e55791387f4f"
+  },
+  "fixesBugs": [
+    "c8b9a6a",
+    "4d0fd20"
+  ],
+  "noMediaReason": "no screen changes; the chat meter's number is covered by a test",
+  "recordings": []
+}
