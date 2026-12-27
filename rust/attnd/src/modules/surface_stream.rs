@@ -160,7 +160,7 @@ impl SurfaceStream {
     ) -> CallOutcome {
         #[derive(Serialize)]
         struct Call<'a> {
-            call: &'a str,
+            run: &'a str,
             command: &'a str,
             args: Decoded<'a>,
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -177,7 +177,7 @@ impl SurfaceStream {
         }
         let args = Decoded(args);
         let call = Call {
-            call: run_id,
+            run: run_id,
             command,
             args,
             agent,
@@ -286,6 +286,7 @@ gojson::from_json! {
         surface: String,
         title: String,
         ops: Option<Vec<Raw>>,
+        run: String,
         done: String,
         outcome: String,
         reason: String,
@@ -560,15 +561,19 @@ impl Daemon {
                 .await;
             return;
         }
+        if !line.run.is_empty() {
+            return stream.answered(&line.run, &line.outcome, line.reason);
+        }
         if !line.done.is_empty() {
-            return stream.answered(&line.done, &line.outcome, line.reason);
+            let reason = r#""done" no longer answers an action: use "run" instead, such as {"run": "<run>", "outcome": "ok"}"#;
+            return refuse(&called, &because(reason.into())).await;
         }
         if line.nodes.is_present() && line.ops.is_some() {
             let both = because("a surface line gives ops or nodes, not both".into());
             return refuse(or(&line.surface, &called), &both).await;
         }
         if !line.nodes.is_present() && line.ops.is_none() {
-            let reason = "expected hello, surface (ops or nodes), or done";
+            let reason = "expected hello, surface (ops or nodes), or run";
             return refuse(&called, &because(reason.into())).await;
         }
         let (d, of, directory) = (self.clone(), key.clone(), directory.to_owned());

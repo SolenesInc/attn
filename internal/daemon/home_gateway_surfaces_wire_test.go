@@ -304,7 +304,7 @@ func TestAPhoneActsOnASurfaceAsTheDesktopDoes(t *testing.T) {
 	script := s.script(asker)
 	held := phone.acts(script.id, "go", "ship", map[string]any{"values": map[string]any{"tag": "v3"}})
 	var call struct {
-		Call    string         `json:"call"`
+		Run     string         `json:"run"`
 		Command string         `json:"command"`
 		Args    map[string]any `json:"args"`
 	}
@@ -314,12 +314,12 @@ func TestAPhoneActsOnASurfaceAsTheDesktopDoes(t *testing.T) {
 	if closed := phone.closedAmong("no-such-session"); len(closed) != 0 {
 		t.Fatalf("while the script held its answer the home answered %v, want no closed sessions", closed)
 	}
-	script.say(fmt.Sprintf(`{"done":%q,"outcome":"ok"}`, call.Call))
+	script.say(fmt.Sprintf(`{"run":%q,"outcome":"ok"}`, call.Run))
 	phone.actionEnds(held, homegateway.HomeGatewayActionOutcomeOk, "")
 
 	refused := phone.acts(script.id, "go", "ship", nil)
 	_ = json.Unmarshal([]byte(script.hears()), &call)
-	script.say(fmt.Sprintf(`{"done":%q,"outcome":"refused","reason":"the freeze is on"}`, call.Call))
+	script.say(fmt.Sprintf(`{"run":%q,"outcome":"refused","reason":"the freeze is on"}`, call.Run))
 	phone.actionEnds(refused, homegateway.HomeGatewayActionOutcomeRefused, "the freeze is on")
 
 	lost := phone.acts(script.id, "go", "ship", nil)
@@ -412,6 +412,39 @@ func TestAnAgentLearnsWhichButtonSentAReplyFromTheDesktopAndThePhone(t *testing.
 	}
 }
 
+func TestAScriptAnswersTheDesktopAndThePhoneInAnyOrderAndOnlyWithRun(t *testing.T) {
+	s := newSurfaceWorld(t, "s1")
+	phone := s.phone("phone", s.app.SelectedProfile())
+	script := s.script("s1")
+	hears := func(node, action string) string {
+		t.Helper()
+		var line struct {
+			Run, Command string
+			Args         map[string]any
+		}
+		if err := json.Unmarshal([]byte(script.hears()), &line); err != nil || line.Run == "" || line.Command != action || line.Args["id"] != node {
+			t.Fatalf("the script heard %+v (%v), want %s from node %s", line, err, action, node)
+		}
+		return line.Run
+	}
+	desktop := make(chan protocol.SurfaceActionResultEvent, 1)
+	go func() { desktop <- s.desktopActs(script.id, "draft", "save", nil) }()
+	save := hears("draft", "save")
+	held := phone.acts(script.id, "send", "publish", nil)
+	publish := hears("send", "publish")
+
+	script.say(fmt.Sprintf(`{"done":%q,"outcome":"refused","reason":"the old spelling"}`, save))
+	if line := script.hears(); !strings.Contains(line, `"refused"`) || !strings.Contains(line, `use \"run\" instead`) {
+		t.Fatalf("an answer with done heard %s, want a refusal that names run", line)
+	}
+	script.say(fmt.Sprintf(`{"run":%q,"outcome":"refused","reason":"the freeze is on"}`, publish))
+	phone.actionEnds(held, homegateway.HomeGatewayActionOutcomeRefused, "the freeze is on")
+	script.say(fmt.Sprintf(`{"run":%q,"outcome":"ok"}`, save))
+	if result := <-desktop; protocol.Deref(result.Outcome) != protocol.ModuleCommandOutcomeOk {
+		t.Fatalf("the desktop's action ended as %+v, want ok", result)
+	}
+}
+
 func TestAPhoneGetsWhatAScriptChangedBeforeItsOutcomeNoLaterThanTheOutcome(t *testing.T) {
 	s := newSurfaceWorld(t, "s1")
 	phone := s.phone("phone", s.app.SelectedProfile())
@@ -425,7 +458,7 @@ func TestAPhoneGetsWhatAScriptChangedBeforeItsOutcomeNoLaterThanTheOutcome(t *te
 		script.hears()
 		now := fmt.Sprintf("after move %d", move)
 		script.say(fmt.Sprintf(`{"nodes":[{"id":"t","k":"text","p":{"text":%q}}]}`, now))
-		script.say(fmt.Sprintf(`{"done":%q,"outcome":"ok"}`, "run-"+request))
+		script.say(fmt.Sprintf(`{"run":%q,"outcome":"ok"}`, "run-"+request))
 		shown := ""
 		for ended := false; !ended; {
 			var heard homegateway.HomeGatewaySurfaceChanged
