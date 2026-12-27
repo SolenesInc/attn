@@ -93,7 +93,7 @@ Pipe JSON Lines into `attn surface open` (with no file, or `-`) to drive a live 
 
 - Write `{"hello": 1}` to hear `{"hello": 1, "version": 2, "kinds": [...]}`.
 - Write `{"surface": "main", "nodes": [...]}` or `{"surface": "main", "ops": [...]}` to update the tree atomically.
-- Read `{"call": "<run>", "command": "<action>", "args": {...}}` on each action, then write `{"done": "<run>", "outcome": "ok"}` (or `"refused"` with `"reason"`). When an agent acts, the action line also has `"agent": "Agent <name>"`. Without `"agent"`, the person acted.
+- Read `{"run": "<run>", "command": "<action>", "args": {...}}` on each action, then write `{"run": "<run>", "outcome": "ok"}` (or `"refused"` with `"reason"`). When an agent acts, the action line also has `"agent": "Agent <name>"`. Without `"agent"`, the person acted.
 - Read `{"closed": "<surface>"}` followed by EOF when the surface closes.
 - If attn restarts while a stream is attached, the stream ends with EOF (without `{"closed": ...}`) and its tile is removed on startup.
 

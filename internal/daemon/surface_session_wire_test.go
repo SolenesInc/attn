@@ -156,7 +156,7 @@ func TestSessionSurfaceOpensFromFileSubmitsToInboxAndClosesWithSession(t *testin
 	}
 }
 
-func TestSessionSurfaceStreamHelloOpsCallDoneAndClosedOnTileRemoval(t *testing.T) {
+func TestSessionSurfaceStreamHelloOpsRunAndClosedOnTileRemoval(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
@@ -234,10 +234,10 @@ func TestSessionSurfaceStreamHelloOpsCallDoneAndClosedOnTileRemoval(t *testing.T
 	if err != nil {
 		t.Fatalf("read call: %v", err)
 	}
-	if !strings.Contains(callLine, `"call":"r-42"`) || !strings.Contains(callLine, `"command":"ping"`) {
+	if !strings.Contains(callLine, `"run":"r-42"`) || !strings.Contains(callLine, `"command":"ping"`) {
 		t.Fatalf("unexpected call line: %s", callLine)
 	}
-	if _, err := io.WriteString(conn, "{\"done\":\"r-42\",\"outcome\":\"ok\"}\n"); err != nil {
+	if _, err := io.WriteString(conn, "{\"run\":\"r-42\",\"outcome\":\"ok\"}\n"); err != nil {
 		t.Fatal(err)
 	}
 	res := testworld.AwaitSince(app, actMark, protocol.EventSurfaceActionResult, func(m protocol.SurfaceActionResultEvent) bool {
@@ -331,7 +331,7 @@ func TestAScriptReadsWhichAgentPressedInItsSurface(t *testing.T) {
 		if call["command"] != "submit" || call["agent"] != by.agent {
 			t.Errorf("the script reads %v, want submit by %v", call, by.agent)
 		}
-		script.say(fmt.Sprintf(`{"done":%q,"outcome":"ok"}`, call["call"]))
+		script.say(fmt.Sprintf(`{"run":%q,"outcome":"ok"}`, call["run"]))
 		if res := <-done; protocol.Deref(res.Outcome) != protocol.ModuleCommandOutcomeOk {
 			t.Errorf("the press by %q = %+v, want ok", by.session, res)
 		}
