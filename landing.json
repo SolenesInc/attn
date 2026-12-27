@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "9622da799fda19cac5a9c696329c41bd9d208de4",
+  "head": "300785b5448ba4e8f57cbd4d5e01928656dfb303",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 335.71,
+    "ranOn": "300785b5448ba4e8f57cbd4d5e01928656dfb303"
+  },
+  "noMediaReason": "The control is the one that Claude Code chats already have; the note shows the flow in a diagram",
+  "recordings": []
+}
