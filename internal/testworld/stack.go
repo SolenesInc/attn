@@ -65,6 +65,11 @@ func WithAgents(h ...fakeagent.Harness) StackOption {
 	return func(s *stackSetup) { s.harnesses = append(s.harnesses, h...) }
 }
 
+// WithRealClaude runs the Claude Code at executable for every Claude session in the stack.
+func WithRealClaude(executable string) StackOption {
+	return func(s *stackSetup) { s.realClaude = executable }
+}
+
 func WithoutAgentKit() StackOption {
 	return func(s *stackSetup) { s.withoutAgentKit = true }
 }

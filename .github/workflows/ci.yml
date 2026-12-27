@@ -293,7 +293,9 @@ jobs:
           fi
 
       - name: Vet
-        run: go vet ./...
+        run: |
+          go vet ./...
+          go vet -tags realclaude ./cmd/attnd
 
       - name: Lint
         run: make lint-go

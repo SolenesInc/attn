@@ -275,6 +275,7 @@ compile-go: $(NATIVE_VT_DEP)
 # in the worktree that compiled them first, and vet fails once that worktree is gone.
 check-go: lint-go
 	go vet -cgocall=false ./...
+	go vet -tags realclaude ./cmd/attnd
 	GOFLAGS='$(GOFLAGS) -trimpath=false' go vet -cgocall $$(go list -f '{{if .CgoFiles}}{{.ImportPath}}{{end}}' ./...)
 
 lint-go: $(NATIVE_VT_DEP)
