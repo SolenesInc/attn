@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Going back in a chat is refused while the picked harness is taking it",
+  "at": "2026-12-27T15:35:22.750Z",
+  "fixesBug": "7986c85889ead56bd51a212b285196b5ad477619"
+}
