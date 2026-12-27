@@ -166,6 +166,7 @@ landing_tests_beside_the_checks() {
   if [ "${#go_checks[@]}" -gt 0 ]; then options+=(--no-go-vet); fi
   if touches "$rust_paths" && ! dependency_replaced rust; then options+=(--rust-crates "$(rust_crates_to_test)"); fi
   if touches "$app_paths" && ! dependency_replaced native; then options+=(--app-crates "$(app_crates_to_test)"); fi
+  if touches '^native/crates/attn-app/tests/wire/'; then options+=(--wire-as-linux-since "$(git merge-base "$base" HEAD)"); fi
   scripts/landing-tests.sh ${options[@]+"${options[@]}"} "$@"
 }
 
@@ -245,7 +246,7 @@ run_checks() {
   touches '^app/' && timed_make check-harness
   touches '^app/|^sdk/|^cmd/prompt-editor/(web|test)/|^lint/|^\.oxlintrc\.json$' && timed_make lint-js
   touches '^native/browser-runtime/|^native/crates/attn-app/src/browser/runtime\.js$' && timed_make check-browser-runtime
-  touches "$native_paths" && timed_make check-native
+  touches "$native_paths" && timed_step check-native scripts/in-gate-clone app-clippy make check-native
   touches "$rust_paths" && timed_step check-rust scripts/in-gate-clone clippy make check-rust
   touches '^mobile/|^lint/|^internal/cloudlink/testdata/|^native/crates/attn-(app/src/desktop/role_icon|ui/src/icon)\.rs$' && timed_make check-mobile
   script_tests="$(script_tests_for "$changed")"
@@ -253,7 +254,6 @@ run_checks() {
     timed_make test-scripts "SCRIPT_TESTS=$script_tests"
   fi
   run_go_checks_beside_landing_tests
-  timed_step native-wire-as-linux scripts/native-wire-as-linux "$base"
 }
 
 sync_history() {

@@ -7,11 +7,12 @@ source scripts/lib/gate-clone.sh
 
 list=scripts/landing-tests
 groups="$(awk '$1 == "group" { print $2 }' "$list")"
-usage="usage: scripts/landing-tests.sh [--no-go-vet] [--rust-crates '<crate>...'] [--app-crates '<crate>...'] <group>... | --unit '<unit>'...; groups: $(paste -sd' ' - <<<"$groups")"
+usage="usage: scripts/landing-tests.sh [--no-go-vet] [--rust-crates '<crate>...'] [--app-crates '<crate>...'] [--wire-as-linux-since <commit>] <group>... | --unit '<unit>'...; groups: $(paste -sd' ' - <<<"$groups")"
 cargo_unit_shape="'cargo .', 'cargo rust/attnd-linked', 'cargo rust', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"
 go_vet_options=()
 rust_tests=--workspace
 app_tests=--workspace
+wire_as_linux_since=""
 tests_of_crates() {
   local crate args=""
   for crate in $1; do args+=" -p $crate"; done
@@ -23,6 +24,11 @@ while :; do
     --rust-crates | --app-crates)
       [ "$#" -ge 2 ] || { echo "$usage" >&2; exit 2; }
       if [ "$1" = --rust-crates ]; then rust_tests="$(tests_of_crates "$2")"; else app_tests="$(tests_of_crates "$2")"; fi
+      shift 2
+      ;;
+    --wire-as-linux-since)
+      [ "$#" -ge 2 ] || { echo "$usage" >&2; exit 2; }
+      wire_as_linux_since="$2"
       shift 2
       ;;
     *) break ;;
@@ -189,26 +195,34 @@ settle_all_go_units() {
 
 cargo_entries="$(awk '$1 == "cargo"' <<<"$entries")"
 awk '$1 == "cargo" { print NR, $0 }' <<<"$entries" >"$work/cargo-units"
-# The gate builds and runs the Rust tests in the machine's clone for them. By hand they run in this worktree.
-rust_builds_in_the_clone=""
-enter_the_clone_for_rust_tests() {
-  [ -z "$rust_builds_in_the_clone" ] || return 0
-  enter_gate_clone tests
-  # Git ignores this library, and the PTY host that some Rust tests start needs it.
+# The gate builds and runs the tests of rust/ and of native/ in the machine's clones for them. By hand they run in this
+# worktree. The app has a clone of its own, so that a daemon landing does not wait while the app's tests run.
+workspace_in_the_clone=""
+enter_the_clone_for_tests_of() {
+  [ "$workspace_in_the_clone" != "$1" ] || return 0
+  case "$1" in
+    rust) enter_gate_clone tests ;;
+    native) enter_gate_clone app-tests ;;
+    *) return 0 ;;
+  esac
+  # Git ignores this library, and the app and the PTY host that some Rust tests start need it.
   in_gate_clone . scripts/build-libghostty-vt.sh
-  rust_builds_in_the_clone=yes
+  workspace_in_the_clone="$1"
   # The clone is no place for receipts: they stay with this repository, from where they upload.
   export ATTN_TEST_HISTORY_DIR="${ATTN_TEST_HISTORY_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/attn-test-history}"
 }
-leave_the_clone() { exec 9>&-; }
+leave_the_clone() {
+  exec 9>&-
+  workspace_in_the_clone=""
+}
 
-builds_in_the_clone() { [ "$1" = rust ] && [ -n "$rust_builds_in_the_clone" ]; }
+builds_in_the_clone() { [ "$1" = "$workspace_in_the_clone" ]; }
 
 in_workspace() {
   local workspace="$1"
   shift
   if builds_in_the_clone "$workspace"; then
-    in_gate_clone rust "$@"
+    in_gate_clone "$workspace" "$@"
   else
     (cd "$workspace" && "$@" 9>&-)
   fi
@@ -217,17 +231,16 @@ in_workspace() {
 store_the_debug_attnd() {
   local profile="${ATTN_RUST_ATTND_PROFILE:-debug}"
   [ ! -f "$(ATTN_RUST_ATTND_PROFILE="$profile" bash scripts/lib/rust-build-store.sh entry rust-attnd)/attnd" ] || return 0
-  enter_the_clone_for_rust_tests
+  enter_the_clone_for_tests_of rust
   take_the_rust_build_turn
   timed_step "attnd for the Go tests" in_gate_clone . env ATTN_RUST_ATTND_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide rust-attnd
   end_the_rust_build_turn
 }
 
-run_cargo_units() {
-  local rust_or_other="$1" run unit args capture_options status workspace
+run_cargo_units_of() {
+  local workspace="$1" run unit args capture_options status
   while read -r run unit; do
-    workspace="$(cargo_workspace "$unit")"
-    case "$rust_or_other:$workspace" in rust:rust) ;; rust:* | other:rust) continue ;; esac
+    [ "$(cargo_workspace "$unit")" = "$workspace" ] || continue
     read -r -a args <<<"$(cargo_test_args "$unit")"
     capture_options=()
     if [ "$unit" = 'cargo rust' ]; then capture_options=(--side-by-side); fi
@@ -242,6 +255,21 @@ run_cargo_units() {
     timed_step "$unit run" in_workspace "$workspace" go tool test-history capture cargo ${capture_options[@]+"${capture_options[@]}"} --receipt-out "$work/cargo-$run.json" -- --no-fail-fast "${args[@]}" >>"$work/cargo-$run.log" 2>&1 || status=$?
     echo "$status" >"$work/cargo-$run.status"
   done <"$work/cargo-units"
+}
+# Before the app's clone is left, because it holds the wire suite of this commit.
+run_changed_wire_tests_as_linux() {
+  local status=0
+  timed_step native-wire-as-linux in_workspace native ../scripts/native-wire-as-linux "$wire_as_linux_since" || status=$?
+  echo "$status" >"$work/wire-as-linux.status"
+}
+settle_changed_wire_tests_as_linux() {
+  if [ "$(cat "$work/wire-as-linux.status" 2>/dev/null)" = 0 ]; then
+    echo "PASS changed wire tests as Linux" >>"$summary"
+  else
+    failed=1
+    echo "FAIL changed wire tests as Linux" >>"$summary"
+    echo "repro: scripts/native-wire-as-linux $wire_as_linux_since" >>"$work/reruns"
+  fi
 }
 settle_cargo_units() {
   local run unit workspace
@@ -268,24 +296,23 @@ settle_cargo_units() {
     fi
   done <"$work/cargo-units"
 }
-runs_rust_tests() {
+runs_tests_of() {
   local unit
   while read -r _ unit; do
-    [ "$(cargo_workspace "$unit")" != rust ] || return 0
+    [ "$(cargo_workspace "$unit")" != "$1" ] || return 0
   done <"$work/cargo-units"
   return 1
 }
 
-if [ -n "$the_gate_runs_this" ]; then
-  if [ -n "$go_entries" ]; then store_the_debug_attnd; fi
-  if runs_rust_tests; then enter_the_clone_for_rust_tests; fi
-fi
+if [ -n "$the_gate_runs_this" ] && [ -n "$go_entries" ]; then store_the_debug_attnd; fi
 if [ -n "$cargo_entries" ]; then
-  {
-    run_cargo_units rust
+  for workspace in rust native rust/attnd-linked; do
+    runs_tests_of "$workspace" || { leave_the_clone; continue; }
+    if [ -n "$the_gate_runs_this" ]; then enter_the_clone_for_tests_of "$workspace"; fi
+    run_cargo_units_of "$workspace" >>"$work/cargo.log" 2>&1
+    if [ "$workspace" = native ] && [ -n "$wire_as_linux_since" ]; then run_changed_wire_tests_as_linux >>"$work/cargo.log" 2>&1; fi
     leave_the_clone
-    run_cargo_units other
-  } >"$work/cargo.log" 2>&1 &
+  done &
 fi
 leave_the_clone
 
@@ -308,6 +335,7 @@ if [ -n "$cargo_entries" ]; then
   cat "$work/cargo.log"
   settle_cargo_units
 fi
+if [ -n "$wire_as_linux_since" ]; then settle_changed_wire_tests_as_linux; fi
 
 echo
 echo "landing tests ($requested):"

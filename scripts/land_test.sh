@@ -80,6 +80,7 @@ chmod +x "$work/bin/go"
 cat >"$work/bin/cargo" <<'EOF'
 #!/usr/bin/env bash
 printf 'cargo in %s: %s RUNE_PLATFORM=%s\n' "$(basename "$PWD")" "$*" "${RUNE_PLATFORM-}" >>"$LAND_CHECK_LOG"
+[ "${RUNE_PLATFORM-}" != linux ] || exit "${LAND_CARGO_AS_LINUX_EXIT:-0}"
 exit "${LAND_CARGO_EXIT:-0}"
 EOF
 chmod +x "$work/bin/cargo"
@@ -212,7 +213,6 @@ cp "$root/scripts/check-agent-docs" scripts/check-agent-docs
 cp "$root/scripts/check-rust-target-tests" scripts/check-rust-target-tests
 : >scripts/rust-target-tests
 cp "$root/scripts/check-go-daemon-changes" scripts/check-go-daemon-changes
-cp "$root/scripts/native-wire-as-linux" scripts/native-wire-as-linux
 cat >scripts/native-clippy-on-linux <<EOF
 #!/usr/bin/env bash
 [ -z "\${LAND_CLIPPY_EXITS:-}" ] || exec 7>"\$LAND_CLIPPY_EXITS"
@@ -430,7 +430,7 @@ mkdir -p native/crates/attn-app/tests/wire/settings
 printf '\n' >native/crates/attn-app/tests/wire.rs
 printf '\n' >native/crates/attn-app/tests/wire/settings/example.rs
 gate 'Wire test change'
-expect_checks 'land --group native' 'lint-harness-apps' 'check-native' "landing-tests --app-crates  $selected_units" 'cargo in native: test -p attn-app --test wire -- wire::settings::example:: RUNE_PLATFORM=linux' sync
+expect_checks 'land --group native' 'lint-harness-apps' 'check-native' "landing-tests --app-crates  --wire-as-linux-since $(git rev-parse HEAD~1) $selected_units" sync
 
 mkdir -p rust/attnd-linked/bridge-transport/src
 printf '\n' >rust/attnd-linked/bridge-transport/src/lib.rs
@@ -479,7 +479,7 @@ expect_steps() {
     if (!run.machine || !(Date.parse(run.startedAt) > 0)) throw new Error("no machine or start in " + JSON.stringify(run))
   ' "$(git rev-parse --git-common-dir)/attn-land-steps" "$@"
 }
-expect_steps "$(git rev-parse HEAD)" passed choose-tests check-rust landing-tests native-wire-as-linux sync-history
+expect_steps "$(git rev-parse HEAD)" passed choose-tests check-rust landing-tests sync-history
 if grep -qF 'over its limit' "$work/output"; then echo 'a quick gate was named as slow' >&2; cat "$work/output" >&2; exit 1; fi
 
 printf 'gate 0\n' >scripts/check-limits
@@ -712,8 +712,6 @@ fi
 expect_steps "$stopped_commit" stopped choose-tests
 git reset -q --hard origin/main
 refuses 'a failed Go compile' LAND_COMPILE_EXIT=1 internal/example/example.go
-refuses 'a changed wire test that fails acting as Linux' LAND_CARGO_EXIT=1 native/crates/attn-app/tests/wire/settings/example.rs
-grep -qF 'these wire tests fail acting as Linux' "$work/failure" || { echo 'the wire tests that failed acting as Linux left no hint' >&2; cat "$work/failure" >&2; exit 1; }
 
 records="$(git rev-parse --git-common-dir)/attn-land-scenarios"
 record_for_landing() {
@@ -890,7 +888,7 @@ git config --unset attn.landRunner
 mkdir -p "$work/tests-repo/scripts/lib"
 cd "$work/tests-repo"
 git init -q
-cp "$root/scripts/landing-tests" "$root/scripts/landing-tests.sh" "$root/scripts/refuse-full-list" scripts/
+cp "$root/scripts/landing-tests" "$root/scripts/landing-tests.sh" "$root/scripts/native-wire-as-linux" "$root/scripts/refuse-full-list" scripts/
 cp "$root/scripts/lib/"{gate-clone,gate-steps,libghostty-vt,lock-fd,machine-cargo,machine-clone,rust-build-turn,sha256}.sh scripts/lib/
 cat >scripts/lib/rust-build-store.sh <<'EOF'
 [ "$*" != 'entry rust-attnd' ] || { echo "$LAND_ATTND_ENTRY"; exit 0; }
@@ -958,6 +956,8 @@ expect_ran '' --app-crates '' --unit 'cargo .'
 # In the gate the Rust tests and the debug attnd build in the machine's clone; by hand, and once attnd is stored, they do not.
 tests_clone="$XDG_CACHE_HOME/attn/gate-clone-tests-cargo"
 [ ! -e "$tests_clone" ] || { echo 'landing tests by hand used the clone for gates' >&2; exit 1; }
+app_tests_clone="$XDG_CACHE_HOME/attn/gate-clone-app-tests-cargo"
+printf '[workspace]\n' >native/Cargo.toml
 git add -A
 git -c user.name=test -c user.email=test@example.invalid commit -qm fixture
 in_the_gate() { ATTN_LAND_STEPS="$work/clone-steps" ran "$@"; }
@@ -969,9 +969,22 @@ mkdir "$LAND_ATTND_ENTRY"
 : >"$LAND_ATTND_ENTRY/attnd"
 exec 9>"$tests_clone.lock"
 flock 9 2>/dev/null || perl -MFcntl=:flock -e 'open(my $lock, ">&=", 9) or die; flock($lock, LOCK_EX) or die'
+[ "$(in_the_gate --app-crates attn-ui --unit 'cargo .')" = 'native -p attn-ui' ]
+grep -qxF "library in $app_tests_clone" "$LAND_CHECK_LOG" || { echo "the gate did not build the app's tests in their own clone" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 in_the_gate --unit 'go ./cmd/attnd TestOne' >/dev/null
 exec 9>&-
 if grep -q '^store provide' "$LAND_CHECK_LOG"; then echo 'the gate built an attnd that is stored' >&2; exit 1; fi
+mkdir -p native/crates/attn-app/tests/wire/settings
+printf '\n' >native/crates/attn-app/tests/wire/settings/example.rs
+git add -A
+git -c user.name=test -c user.email=test@example.invalid commit -qm 'Wire test change'
+wire_as_linux() { ATTN_LAND_STEPS="$work/clone-steps" scripts/landing-tests.sh --app-crates "$1" --wire-as-linux-since "$(git rev-parse HEAD~1)" --unit 'cargo .' >"$work/output" 2>"$work/failure"; }
+: >"$LAND_CHECK_LOG"
+wire_as_linux attn-app
+grep -qxF 'cargo in native: test -p attn-app --test wire -- wire::settings::example:: RUNE_PLATFORM=linux' "$LAND_CHECK_LOG" || { echo 'the gate did not run the changed wire tests acting as Linux' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+if LAND_CARGO_AS_LINUX_EXIT=1 wire_as_linux attn-app; then echo 'a changed wire test that fails acting as Linux passed the landing tests' >&2; exit 1; fi
+grep -qF 'these wire tests fail acting as Linux' "$work/output" && grep -qF 'repro: scripts/native-wire-as-linux' "$work/failure" || { echo 'the wire tests that failed acting as Linux left no hint' >&2; cat "$work/output" "$work/failure" >&2; exit 1; }
+if wire_as_linux ''; then echo 'landing tests that did not run the changed wire tests as Linux passed' >&2; exit 1; fi
 
 : >"$LAND_CHECK_LOG"
 ATTN_LAND_STEPS="$work/steps" scripts/landing-tests.sh --unit 'cargo example --test wire' >"$work/output"

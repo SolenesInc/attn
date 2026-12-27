@@ -12,12 +12,14 @@ switch_clone() {
   rm -f "$clone/.git/index.lock"
   git -C "$clone" fetch -q --no-tags "$from" "$commit" &&
     git -C "$clone" checkout -q --force --detach FETCH_HEAD &&
-    git -C "$clone" clean -fdq -e /rust/target
+    git -C "$clone" clean -fdq -e /rust/target -e /native/target
 }
 
 # Cargo never deletes what it compiled for old versions.
 empty_target_over() {
-  local limit_gb="$1" target="$2/rust/target"
-  [ -d "$target" ] && [ ! -L "$target" ] || return 0
-  [ "$(du -sk "$target" | cut -f1)" -le $((limit_gb * 1048576)) ] || rm -rf "$target"
+  local limit_gb="$1" target
+  for target in "$2"/{rust,native}/target; do
+    [ -d "$target" ] && [ ! -L "$target" ] || continue
+    [ "$(du -sk "$target" | cut -f1)" -le $((limit_gb * 1048576)) ] || rm -rf "$target"
+  done
 }
