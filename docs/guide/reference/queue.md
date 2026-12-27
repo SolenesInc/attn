@@ -254,8 +254,8 @@ For each event, choose **Always**, **When focused**, **When unfocused**, or
 the default. **System** plays macOS alert sounds on a Mac, or **Subtle** on
 Linux. **Volume** runs from 0% to 100%, at 70% by default.
 
-Nothing plays while the screen is locked. Starting Attn, reconnecting, or
-switching profiles plays nothing for what was already waiting.
+On a Mac, nothing plays while the screen is locked. Starting Attn, reconnecting,
+or switching profiles plays nothing for what was already waiting.
 
 On Linux, Attn plays sounds with PipeWire's `pw-play` or PulseAudio's `paplay`.
 Without either in `PATH`, nothing plays, including **Test**, and the **Sounds**
