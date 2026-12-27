@@ -668,18 +668,23 @@ impl Daemon {
         revive: bool,
     ) {
         let programs = &self.modules.programs;
-        {
+        let ending = {
             let mut state = programs.state.lock();
             state.keys.insert(key.child(), key.clone());
-            if let Some(p) = state.processes.get(key) {
+            let running = state.processes.get(key);
+            if let Some(p) = running {
                 *p.source.lock() = source.clone();
             }
+            running.filter(|p| p.is_stopped()).cloned()
+        };
+        if program.when == Some(When::OnCall) {
+            return self.run_on_call(key, source, program);
+        }
+        if let Some(ending) = ending {
+            return self.sync_once_ended(ending);
         }
         if !program.every.is_zero() {
             return self.run_every(key, source, program).await;
-        }
-        if program.when == Some(When::OnCall) {
-            return self.run_on_call(key, source, program);
         }
         let (d, of, version, runs) = (self.clone(), key.clone(), source.clone(), program.clone());
         let start: StartFunc = Arc::new(move |_| {
@@ -700,6 +705,19 @@ impl Daemon {
             let (module, program) = (&key.module, &key.program);
             self.logf(&format!("module {module} program {program}: {err}"));
         }
+    }
+
+    fn sync_once_ended(self: &Arc<Self>, ending: Arc<ProgramProcess>) {
+        let d = self.clone();
+        self.transports.go("moduleProgramAfter", async move {
+            ending.exited.cancelled().await;
+            let ProgramKey {
+                profile, module, ..
+            } = &ending.key;
+            let of = ModuleKey::new(profile, module);
+            let _turn = d.modules.folders.queue(&of).turn().await;
+            d.sync_module_programs(profile, module).await;
+        });
     }
 
     async fn run_every(
@@ -1281,6 +1299,7 @@ impl Daemon {
                 }
                 if is_running { "running" } else { "waiting" }
             }
+            Some(_) if running.is_some_and(|p| p.is_stopped()) => "starting",
             Some(_) => snapshot.map_or("stopped", |snapshot| {
                 listing.restarts = snapshot.restart_attempt as i64;
                 (last_exit, next) = (snapshot.last_exit, snapshot.next_restart_at);
