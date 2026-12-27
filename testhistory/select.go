@@ -103,6 +103,24 @@ func (inventory Inventory) Unavailable(unit string) string {
 	return ""
 }
 
+func (inventory Inventory) testsNamed(unit string) []string {
+	start, wholeFamily := strings.CutSuffix(unit, "*")
+	if !wholeFamily {
+		return []string{unit}
+	}
+	var units []string
+	for candidate := range inventory {
+		if strings.HasPrefix(candidate, start) {
+			units = append(units, candidate)
+		}
+	}
+	if len(units) == 0 {
+		return []string{unit}
+	}
+	sort.Strings(units)
+	return units
+}
+
 type SelectRequest struct {
 	Groups       []Group
 	ChangedTests []string
@@ -173,8 +191,10 @@ func Select(request SelectRequest) Selection {
 	}
 	for _, group := range request.Groups {
 		selection.Groups = append(selection.Groups, group.Name)
-		for _, unit := range group.Units {
-			choose(unit).Baseline = true
+		for _, line := range group.Units {
+			for _, unit := range request.Inventory.testsNamed(line) {
+				choose(unit).Baseline = true
+			}
 		}
 	}
 	if len(request.Groups) == 0 {

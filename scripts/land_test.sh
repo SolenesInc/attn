@@ -992,6 +992,14 @@ fi
 scripts/landing-tests.sh --no-go-vet --unit 'go ./internal/example TestExample' >/dev/null
 grep -qF -- '-vet=off' "$LAND_CHECK_LOG" || { echo '--no-go-vet kept the vet of go test' >&2; exit 1; }
 
+mkdir -p internal/daemon/deeper
+printf 'package daemon\n\nfunc TestModulesOpen(t *testing.T) {}\n\nfunc TestModulesClose(t *testing.T) {}\n\nfunc TestOther(t *testing.T) {}\n' >internal/daemon/modules_test.go
+printf 'package deeper\n\nfunc TestModulesDeeper(t *testing.T) {}\n' >internal/daemon/deeper/deeper_test.go
+git add internal
+: >"$LAND_CHECK_LOG"
+scripts/landing-tests.sh modules >"$work/output"
+[ "$(grep -oE -- '-run [^ ]+ \./internal/daemon$' "$LAND_CHECK_LOG" | sort | paste -sd' ' -)" = '-run ^(TestModulesClose)$ ./internal/daemon -run ^(TestModulesOpen)$ ./internal/daemon' ] || { echo 'the group modules did not run each test of its package whose name starts with TestModules' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+
 mkdir -p native
 : >"$LAND_CHECK_LOG"
 scripts/landing-tests.sh --unit 'cargo example --lib' --unit 'cargo .' --unit 'cargo example --test wire' >"$work/output"

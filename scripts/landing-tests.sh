@@ -57,7 +57,12 @@ else
   entries="$(awk -v wanted=" $* " '
     $1 == "group" { selected = index(wanted, " " $2 " ") > 0; next }
     selected && ($1 == "go" || $1 == "cargo") && !seen[$0]++ { print }
-  ' "$list")"
+  ' "$list" | while read -r runner package name; do
+    case "$runner $name" in
+      ('go '*'*') git grep -hoE "^func ${name%\*}[A-Za-z0-9_]*" -- ":(glob)${package#./}/*_test.go" | sed "s#^func #go $package #" || echo "$runner $package $name" ;;
+      (*) echo "$runner $package${name:+ $name}" ;;
+    esac
+  done)"
 fi
 
 cargo_suite="cargo ."
@@ -94,7 +99,7 @@ entries="$(while IFS= read -r unit; do
 done <<<"$entries")"
 
 whole_workspaces="$(while IFS= read -r unit; do
-  case "$unit" in "$cargo_suite" | 'cargo rust') case "$(cargo_test_args "$unit")" in --workspace) echo "$unit" ;; esac ;; esac
+  case "$unit" in ("$cargo_suite" | 'cargo rust') case "$(cargo_test_args "$unit")" in (--workspace) echo "$unit" ;; esac ;; esac
 done <<<"$entries")"
 the_gate_runs_this="${ATTN_LAND_STEPS:-}"
 if [ -n "$whole_workspaces" ] && [ -z "$the_gate_runs_this" ]; then
@@ -160,13 +165,14 @@ summarize() {
   [ "$status" -eq 0 ] && [ ! -s "$work/unsettled" ]
 }
 
-# ./cmd/attnd's stack tests wait on real processes, one after another in one test
+# The tests of these packages wait on real processes, one after another in one test
 # binary: 20s of a go test step that used 19 CPU-s (2026-11-04). Each shard links
-# its own binary, under 1.9 CPU-s. Five keep today's two slowest tests apart.
+# its own binaries, under 1.9 CPU-s each. In five shards the 40 tests of the group
+# modules took 36 and 40s, in one process 79 and 108s (2026-12-27, load 23 to 36).
 # Go shares no vet in flight. Vetting in the first shard alone, which has tests
 # whenever any shard does, cost a prompt-only land 7 CPU-s; in all five, 16
 # (2026-11-05).
-stack_test_package=./cmd/attnd
+stack_test_packages='^[.]/(cmd/attnd|internal/daemon)$'
 stack_test_shards=5
 
 run_go_units() {
@@ -204,9 +210,9 @@ add_go_run() {
     printf '%s\n' "$2" >"$work/$1.units"
   fi
 }
-add_go_run go "$(awk '$2 != "'"$stack_test_package"'"' <<<"$go_entries")"
+add_go_run go "$(awk -v stack="$stack_test_packages" '$2 !~ stack' <<<"$go_entries")"
 for ((shard = 0; shard < stack_test_shards; shard++)); do
-  add_go_run "go-stack-$shard" "$(awk -v shards="$stack_test_shards" -v shard="$shard" '$2 == "'"$stack_test_package"'" && seen++ % shards == shard' <<<"$go_entries")"
+  add_go_run "go-stack-$shard" "$(awk -v stack="$stack_test_packages" -v shards="$stack_test_shards" -v shard="$shard" '$2 ~ stack && seen++ % shards == shard' <<<"$go_entries")"
 done
 run_all_go_units() {
   local name runs=()

@@ -312,6 +312,22 @@ func TestSelectionFollowsTheSpecification(t *testing.T) {
 		}
 	})
 
+	t.Run("a baseline line that ends in * runs every test here whose name starts so", func(t *testing.T) {
+		request := request
+		request.Groups = recipes(t, "group modules ^modules/\ngo ./p TestModules*\n").Groups
+		request.ChangedTests, request.Failures = nil, nil
+		request.Inventory = th.Inventory{"go ./p TestModulesA": true, "go ./p TestModulesB": true, "go ./p TestOther": true, "go ./q TestModulesC": true}
+		want := map[string]th.Status{"go ./p TestModulesA": th.Selected, "go ./p TestModulesB": th.Selected}
+		if got := statuses(th.Select(request)); !reflect.DeepEqual(got, want) {
+			t.Fatalf("statuses = %v, want %v", got, want)
+		}
+		request.Inventory = th.Inventory{"go ./p TestOther": true}
+		want = map[string]th.Status{"go ./p TestModules*": th.Missing}
+		if got := statuses(th.Select(request)); !reflect.DeepEqual(got, want) {
+			t.Fatalf("with no such test, statuses = %v, want %v", got, want)
+		}
+	})
+
 	t.Run("a landing that changes only the app runs no test of the daemon that failed on main", func(t *testing.T) {
 		request := request
 		request.Groups, request.ChangedTests = list.Groups[2:], nil

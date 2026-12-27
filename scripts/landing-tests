@@ -10,6 +10,7 @@
 # name the tests:
 #
 #   go <package> <TestName>   a top-level Go test and its subtests
+#   go <package> <Test...>*   every Go test whose name starts so
 #   cargo .                   the whole native/ workspace, in one run; the gate names the crates it needs
 #   cargo rust/attnd-linked   the whole rust/attnd-linked workspace, in one run
 #   cargo rust                the whole rust/ workspace, in one run; the gate names the crates it needs
@@ -72,6 +73,10 @@ cargo attn-asks --test texts
 
 group catalog ^internal/catalog/content/
 go ./cmd/attnd TestEveryCatalogCommandThatOffersJSONPrintsItsResultAsJSON
+
+# 39 tests, 14 s one after another in CI (2026-12-27).
+group modules ^rust/attnd/modules/
+go ./internal/daemon TestModules*
 
 group built-in-modules ^internal/modules/builtin/
 go ./internal/daemon TestModulesThatAreBuiltInPassTheCheckTheirFoldersGetWhenAPersonEditsThem
