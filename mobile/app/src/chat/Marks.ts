@@ -75,3 +75,25 @@ export const chatWhere = (pairing: Pairing, session: QueueSession, homes: number
     ...(homes > 1 ? [pairing.homeName, pairing.profileName] : []),
     ...(session.host ? [session.host] : []),
   ].join(' · ')
+
+const fadeHeight = 28
+const fadeStrips = 14
+
+/** Each layer reaches the bottom, so rounding opens no gap, and together they grow opaque in even steps. */
+export const Fade = (h: H, color: string) =>
+  h.view
+    .prop('pointerEvents', 'none')
+    .style({ position: 'absolute', left: 0, right: 0, bottom: 0, height: fadeHeight })
+    .children(
+      ...Array.from({ length: fadeStrips }, (_, strip) =>
+        h.view.key(String(strip)).style({
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: (strip * fadeHeight) / fadeStrips,
+          bottom: 0,
+          backgroundColor: color,
+          opacity: 1 / (fadeStrips - strip),
+        }),
+      ),
+    )

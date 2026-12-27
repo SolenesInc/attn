@@ -462,7 +462,7 @@ describe('a chat that went back', () => {
   })
 
   it('takes the turns from the chosen message on out of the chat, and counts them in the deck', () => {
-    const point = { row: 'u1', entry: 1, conversation: 'one', bringsBack: true }
+    const point = { row: 'u1', entry: 1, conversation: 'one', bringsBack: true, summarizes: true }
     const { rows, leaving } = foldedAt(live, { ...point, row: 'u2' }, false)
     expect(lines(chat(rows, { leaving: leaving! }))).toEqual([
       'user u1',

@@ -929,6 +929,20 @@ type HomeGatewayChatDrafts struct {
 	Event string `json:"event"`
 }
 
+type HomeGatewayChatNote struct {
+	// BackTo corresponds to the JSON schema field "back_to".
+	BackTo int `json:"back_to"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
 type HomeGatewayChatPicture struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -983,6 +997,9 @@ type HomeGatewayChatResult struct {
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+
+	// Note corresponds to the JSON schema field "note".
+	Note *string `json:"note,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -2379,6 +2396,9 @@ type SubmitPrompt struct {
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// Note corresponds to the JSON schema field "note".
+	Note *string `json:"note,omitempty,omitzero"`
 
 	// Pictures corresponds to the JSON schema field "pictures".
 	Pictures []string `json:"pictures,omitempty,omitzero"`

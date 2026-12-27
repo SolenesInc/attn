@@ -51,7 +51,13 @@ export type ChatItem = { readonly key: string; readonly aside?: true } & (
       readonly holds: 'calls' | 'turns'
       readonly depth: number
     }
-  | { readonly kind: 'wentBack'; readonly row: ChatWentBackRow; readonly open: boolean }
+  | {
+      readonly kind: 'wentBack'
+      readonly row: ChatWentBackRow
+      readonly open: boolean
+      /** Whether the chat still runs the agent that it had when it went back. */
+      readonly sameAgent: boolean
+    }
   | { readonly kind: 'leaving'; readonly leaving: Leaving }
   | { readonly kind: 'workEnd' }
   | { readonly kind: 'answer'; readonly row: ChatAssistantRow; readonly settled?: { readonly at?: number } }
@@ -228,7 +234,9 @@ const wentBackItems = (
   opened: ReadonlySet<string>,
 ): ReadonlyArray<ChatItem> => {
   const open = opened.has(row.id)
-  const line: ChatItem = { kind: 'wentBack', key: row.id, row, open }
+  const since = shown.rows.slice(shown.rows.indexOf(row) + 1)
+  const sameAgent = !since.some(({ _tag, event }) => _tag === 'notice' && event === 'model')
+  const line: ChatItem = { kind: 'wentBack', key: row.id, row, open, sameAgent }
   if (!open) return [line]
   const { state } = shown
   const turns: Shown = {

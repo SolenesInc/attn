@@ -1596,6 +1596,30 @@
     ],
     "type": "object"
   },
+  "HomeGatewayChatNote": {
+    "properties": {
+      "back_to": {
+        "type": "integer"
+      },
+      "cmd": {
+        "const": "chat_note",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id",
+      "back_to"
+    ],
+    "type": "object"
+  },
   "HomeGatewayChatPicture": {
     "properties": {
       "cmd": {
@@ -1689,6 +1713,9 @@
       },
       "event": {
         "const": "chat_result",
+        "type": "string"
+      },
+      "note": {
         "type": "string"
       },
       "request_id": {
@@ -4004,6 +4031,9 @@
       },
       "cmd": {
         "const": "submit_prompt",
+        "type": "string"
+      },
+      "note": {
         "type": "string"
       },
       "pictures": {

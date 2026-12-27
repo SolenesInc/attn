@@ -1855,6 +1855,101 @@ describe('going back in a chat', () => {
     ),
   )
 
+  const summed = { back: { brings_back: true, note: true } }
+  const summable = chatOf(
+    [...first, asked('u2', 'Teach it quotes', { entry: 3, ...summed }), said('a2', 'Slower.'), settled('t2')],
+    one,
+  )
+  const homeSummarizes = 43
+  const keep = button('Keep a summary')
+  const remove = button('Remove the summary')
+  const summaryField = Locator.inside(testId('chat-summary'), field)
+  const noted = (w: World) => w.home(personal).request('chat_note')
+  const choosesIn = <E>(
+    view: ReturnType<typeof chatOf>,
+    body: (w: World) => Effect.Effect<void, E, any>,
+    at = 1,
+  ) =>
+    chatWith(
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.home(personal).welcome(homeSummarizes)
+          yield* chooses(w, at)
+          yield* body(w)
+        }),
+      view,
+    )
+
+  it.effect('sends the summary that was written on request and edited', () =>
+    choosesIn(summable, (w) =>
+      Effect.gen(function* () {
+        assert.lengthOf(w.sent('chat_note'), 0)
+        yield* w.press(keep)
+        const asks = noted(w)
+        assert.deepInclude(asks.command, { back_to: 3 })
+        yield* w.expect(keep).toBeAbsent()
+        assert.deepStrictEqual(yield* w.prop(sends, 'accessibilityState'), { disabled: true })
+        yield* w.replyTo(asks, { event: 'chat_result', note: 'It was slower.' })
+        yield* w.type(summaryField, ' It was slower, by half. ')
+        yield* w.press(sends)
+        const sent = submitted(w)
+        assert.deepInclude(sent.command, { back_to: 3, note: 'It was slower, by half.' })
+        yield* w.refuse(sent, 'the connection closed')
+        yield* w.home(personal).welcome(homeSummarizes)
+        const again = submitted(w)
+        assert.deepStrictEqual([again.requestId, again.command], [sent.requestId, sent.command])
+        yield* w.replyTo(again, { event: 'submit_result', delivered: false, message: 'not now' })
+        assert.strictEqual(yield* w.prop(summaryField, 'value'), 'It was slower, by half.')
+        yield* w.press(remove)
+        yield* w.expect(summaryField).toBeAbsent()
+        yield* w.press(sends)
+        assert.notProperty(submitted(w).command, 'note')
+      }),
+    ),
+  )
+
+  it.effect('says why no summary was written, and drops one that comes after it was removed', () =>
+    choosesIn(summable, (w) =>
+      Effect.gen(function* () {
+        yield* w.press(keep)
+        yield* w.replyTo(noted(w), { event: 'chat_result', error: 'the agent is busy' })
+        yield* sees(w, 'Could not write a summary: the agent is busy')
+        yield* w.press(keep)
+        const late = noted(w)
+        yield* w.press(remove)
+        yield* w.replyTo(late, { event: 'chat_result', note: 'Too late.' })
+        yield* w.expect(summaryField).toBeAbsent()
+        yield* w.expect(keep).toExist()
+      }),
+    ),
+  )
+
+  it.effect('offers a summary only where the chat can write one, and not while its agent works', () =>
+    Effect.gen(function* () {
+      yield* choosesIn(chatOf([...first], one), (w) => w.expect(keep).toBeAbsent(), 0)
+      yield* choosesIn(chatOf(summable.rows, { ...one, state: { status: 'working', since: now } }), (w) =>
+        Effect.gen(function* () {
+          yield* sees(w, 'once the agent stops working')
+          assert.deepStrictEqual(yield* w.prop(keep, 'accessibilityState'), { disabled: true })
+        }),
+      )
+      yield* chatWith((w) => Effect.andThen(chooses(w, 1), w.expect(keep).toBeAbsent()), summable)
+    }),
+  )
+
+  it.effect('shows the first words of what was set aside, and the summary the agent got', () =>
+    chatWith(
+      (w) =>
+        Effect.gen(function* () {
+          yield* sees(w, ' · Teach it quotes')
+          yield* sees(w, 'Claude Code got this summary')
+          yield* sees(w, 'It was slower.')
+          yield* w.expect(button('Show all')).toBeAbsent()
+        }),
+      chatOf([...first, line('x', { said: 'Teach it\nquotes', note: 'It was slower.' })], one),
+    ),
+  )
+
   it.effect('offers no going back on a home that would send the words as an ordinary message', () =>
     opened((w) =>
       Effect.gen(function* () {

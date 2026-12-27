@@ -17,7 +17,7 @@ import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/r
 import type { ChatAssistantRow, ChatReasoningRow, ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
 import { withBroughtNames } from 'attn-phone-core/files'
-import { homeGoBackApi, homePushBellApi } from 'attn-phone-core/link'
+import { homeGoBackApi, homePushBellApi, homeSummaryApi } from 'attn-phone-core/link'
 import { writtenIds, type MentionedIds } from 'attn-phone-core/mentions'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import { activePushBell, type Home, type QueueSession } from 'attn-phone-core/queue'
@@ -1374,6 +1374,11 @@ export const ChatScreen = Native.component({
       revokes: local.revokes as Readonly<Record<string, Revoke>>,
       chooses: goesBack && draft.chosen === null,
       bringsBack: goesBack,
+      summarizing: {
+        summary: draft.chosen?.summary ?? null,
+        offered: goesBack && home.api >= homeSummaryApi && draft.chosen?.point.summarizes === true,
+        works: view?.state !== undefined && view.state.status !== 'idle',
+      },
       readsAside,
     }
     return KeyboardAvoidingView(h, {

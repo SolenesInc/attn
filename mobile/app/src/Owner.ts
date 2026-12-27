@@ -23,7 +23,7 @@ import {
 } from 'attn-phone-core/asks/ask'
 import { keepParsed, linkedSurfaces, visualsOf } from 'attn-phone-core/asks/markdown'
 import { noWords, sameWords, withoutPicture, type Words } from 'attn-phone-core/chat/draft'
-import { writtenFor, type Chosen } from 'attn-phone-core/chat/goBack'
+import { summaryFor, writtenFor, type Chosen, type Summary } from 'attn-phone-core/chat/goBack'
 import { fromBase64, toBase64 } from 'attn-phone-core/bytes'
 import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/seed'
 import { stillOf } from 'attn-phone-core/gif'
@@ -748,13 +748,14 @@ export class SendWords extends Command.Service<SendWords>()('attn/SendWords', {
     pictures: Schema.Array(Schema.String),
     afterTurn: Schema.Boolean,
     backTo: Schema.NullOr(Schema.Finite),
+    summary: Schema.NullOr(Schema.String),
   },
   success: OwnerMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
-      return ({ pairingId, sessionId, requestId, text, pictures, afterTurn, backTo }) => {
+      return ({ pairingId, sessionId, requestId, text, pictures, afterTurn, backTo, summary }) => {
         const sent = { pairingId, sessionId, requestId }
         const refused = (message: string) => OwnerMessage.RefusedWords({ ...sent, message })
         const command = {
@@ -764,6 +765,7 @@ export class SendWords extends Command.Service<SendWords>()('attn/SendWords', {
           ...(pictures.length > 0 ? { pictures } : {}),
           ...(afterTurn ? { after_turn: true } : {}),
           ...(backTo === null ? {} : { back_to: backTo }),
+          ...(summary === null ? {} : { note: summary }),
         }
         return phone.request(pairingId, command, requestId).pipe(
           Effect.match({
@@ -781,6 +783,40 @@ export class SendWords extends Command.Service<SendWords>()('attn/SendWords', {
   )
 }
 
+export class WriteSummary extends Command.Service<WriteSummary>()('attn/WriteSummary', {
+  args: {
+    pairingId: Schema.String,
+    sessionId: Schema.String,
+    requestId: Schema.String,
+    backTo: Schema.Finite,
+  },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, sessionId, requestId, backTo }) => {
+        const answered = (summary: Summary) =>
+          OwnerMessage.AnsweredSummary({ pairingId, sessionId, requestId, summary })
+        const failed = (why: string) => answered({ _tag: 'Failed', why })
+        const command = { cmd: 'chat_note', session_id: sessionId, back_to: backTo }
+        return phone.request(pairingId, command, requestId).pipe(
+          Effect.match({
+            onSuccess: (reply) => {
+              if (reply.event !== 'chat_result') return failed(replyFailure(reply.event))
+              if (reply.error !== undefined) return failed(reply.error)
+              return reply.note === undefined
+                ? failed('the answer was empty')
+                : answered({ _tag: 'Written', text: reply.note })
+            },
+            onFailure: ({ message }) => failed(message),
+          }),
+        )
+      }
+    }),
+  )
+}
+
 const sendWords = (open: OpenSession, sending: NonNullable<ChatDraft['sending']>) =>
   SendWords.make({
     ...open,
@@ -789,6 +825,7 @@ const sendWords = (open: OpenSession, sending: NonNullable<ChatDraft['sending']>
     pictures: sending.pictures.map(({ id }) => id),
     afterTurn: sending.afterTurn,
     backTo: sending.backTo?.entry ?? null,
+    summary: sending.summary,
   })
 
 export const hideKeyboard = Keyboard.Dismiss.make().pipe(Command.asNoop)
@@ -810,13 +847,24 @@ export const saysSomething = ({ text, pictures }: Pick<ChatDraft, 'text' | 'pict
 const writtenIn = (chosen: Chosen, words: Words): Chosen =>
   sameWords(chosen.words, words) ? chosen : { ...chosen, words, edited: true }
 
+const withSummary = (draft: ChatDraft, change: (summary: Summary | null) => Summary | null): ChatDraft =>
+  draft.chosen === null
+    ? draft
+    : { ...draft, chosen: { ...draft.chosen, summary: change(draft.chosen.summary) } }
+
 /** Gives messages back that did not go. The first one of a go-back stands in the field with its point again. */
 const stayedAt = (draft: ChatDraft, requestId: string, messages: ReadonlyArray<Words>): ChatDraft => {
   const [first, ...rest] = messages
   if (first === undefined || draft.goingBack?.requestId !== requestId)
     return withMessagesAhead(draft, messages)
   const { text, pictures } = first
-  const chosen = { point: draft.goingBack.point, words: { text, pictures }, edited: true }
+  const { point, summary } = draft.goingBack
+  const chosen: Chosen = {
+    point,
+    words: { text, pictures },
+    edited: true,
+    summary: summary === null ? null : { _tag: 'Written', text: summary },
+  }
   return { ...withMessagesAhead(draft, rest), chosen, goingBack: null }
 }
 
@@ -2016,20 +2064,27 @@ export const Owner = Native.component({
       const open = { pairingId, sessionId }
       const draft = $.model.chatDrafts[composerKey(open)] ?? emptyChatDraft
       const words = fieldWords(draft)
-      if (draft.sending !== null || !saysSomething(words)) return $.model
+      if (draft.sending !== null || !saysSomething(words) || draft.chosen?.summary?._tag === 'Coming')
+        return $.model
       const point = draft.chosen?.point ?? null
+      const summary = draft.chosen && summaryFor(draft.chosen)
       const sending = {
         ...words,
         requestId,
         afterTurn: afterTurn && point === null,
         backTo: point,
+        summary,
         unconfirmed: false,
       }
       const { chatDrafts, commands } = changedDraft($.model, open, () => ({
         ...draft,
         ...(point === null
           ? { ...noWords, returned: 0, putAhead: null }
-          : { chosen: null, goingBack: { requestId, point }, goBacks: [...draft.goBacks, requestId] }),
+          : {
+              chosen: null,
+              goingBack: { requestId, point, summary },
+              goBacks: [...draft.goBacks, requestId],
+            }),
         note: '',
         sending,
       }))
@@ -2044,6 +2099,33 @@ export const Owner = Native.component({
     PressedCancelGoBack: ($, open) => {
       const { chatDrafts, commands } = changedDraft($.model, open, (draft) => ({ ...draft, chosen: null }))
       return $.evolve({ chatDrafts }).run(...commands)
+    },
+    PressedKeepSummary: ($, { requestId, ...open }) => {
+      const chosen = $.model.chatDrafts[composerKey(open)]?.chosen ?? null
+      if (chosen === null || chosen.summary?._tag === 'Coming' || chosen.summary?._tag === 'Written')
+        return $.model
+      const { chatDrafts } = changedDraft($.model, open, (draft) =>
+        withSummary(draft, () => ({ _tag: 'Coming', requestId })),
+      )
+      return $.evolve({ chatDrafts }).run(
+        WriteSummary.make({ ...open, requestId, backTo: chosen.point.entry }),
+      )
+    },
+    AnsweredSummary: ($, { requestId, summary, ...open }) => {
+      const { chatDrafts } = changedDraft($.model, open, (draft) =>
+        withSummary(draft, (now) => (now?._tag === 'Coming' && now.requestId === requestId ? summary : now)),
+      )
+      return $.evolve({ chatDrafts })
+    },
+    ChangedSummary: ($, { value, ...open }) => {
+      const { chatDrafts } = changedDraft($.model, open, (draft) =>
+        withSummary(draft, (now) => (now?._tag === 'Written' ? { _tag: 'Written', text: value } : now)),
+      )
+      return $.evolve({ chatDrafts })
+    },
+    PressedRemoveSummary: ($, open) => {
+      const { chatDrafts } = changedDraft($.model, open, (draft) => withSummary(draft, () => null))
+      return $.evolve({ chatDrafts })
     },
     LostGoBackPoint: ($, open) => {
       const { chatDrafts, commands } = changedDraft($.model, open, (draft) => ({

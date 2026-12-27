@@ -2,7 +2,7 @@ import * as UiSchema from '@effect/ui/UiSchema'
 import { Draft, PhoneAsk, Proposal } from 'attn-phone-core/asks/ask'
 import { GardenSeed, SeedDetail, SeedStatus, Verb } from 'attn-phone-core/garden/seed'
 import { DraftCopy, Kept, Words } from 'attn-phone-core/chat/draft'
-import { Chosen, Point } from 'attn-phone-core/chat/goBack'
+import { Chosen, Point, Summary } from 'attn-phone-core/chat/goBack'
 import { WaitRequest } from 'attn-phone-core/garden/wait'
 import { Pairing } from 'attn-phone-core/pairing'
 import {
@@ -133,13 +133,16 @@ export const ChatDraft = Schema.Struct({
       ...Words.fields,
       afterTurn: Schema.Boolean,
       backTo: Schema.NullOr(Point),
+      summary: Schema.NullOr(Schema.String),
       unconfirmed: Schema.Boolean,
     }),
   ),
   /** The message that the chat goes back to with the next send. Its words stand in the field, and the draft waits. */
   chosen: Schema.NullOr(Chosen),
   /** The go-back that was sent, until its turns have left the chat. */
-  goingBack: Schema.NullOr(Schema.Struct({ requestId: Schema.String, point: Point })),
+  goingBack: Schema.NullOr(
+    Schema.Struct({ requestId: Schema.String, point: Point, summary: Schema.NullOr(Schema.String) }),
+  ),
   stops: Schema.Array(Schema.String),
   /** The go-backs, and the turns brought back, whose rows may still return messages. */
   goBacks: Schema.Array(Schema.String),
@@ -428,6 +431,10 @@ const ownerCases = {
   },
   ChoseGoBack: { ...Sessioned, chosen: Chosen },
   PressedCancelGoBack: Sessioned,
+  PressedKeepSummary: { ...Sessioned, requestId: Schema.String },
+  AnsweredSummary: { ...Sessioned, requestId: Schema.String, summary: Summary },
+  ChangedSummary: { ...Sessioned, value: Schema.String },
+  PressedRemoveSummary: Sessioned,
   LostGoBackPoint: Sessioned,
   AskedBringBack: { ...Sessioned, requestId: Schema.String },
   RefusedBringBack: { ...Sessioned, requestId: Schema.String },

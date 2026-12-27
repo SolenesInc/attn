@@ -94,7 +94,10 @@ export const Composer = (
   const words = fieldWords(draft)
   const goesBack = action === 'Go back and send'
   const enabled =
-    options.live && (action === 'Stop' ? options.stops : draft.sending === null && saysSomething(words))
+    options.live &&
+    (action === 'Stop'
+      ? options.stops
+      : draft.sending === null && draft.chosen?.summary?._tag !== 'Coming' && saysSomething(words))
   const submit = (afterTurn: boolean) => () =>
     AppMessage.SubmittedChatDraft({ ...open, requestId: crypto.randomUUID(), afterTurn })
   const holds = action === 'Steer'

@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 42;
+pub const API_VERSION: i64 = 43;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -720,6 +720,14 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatNote {
+        pub back_to: i64,
+        pub cmd: String,
+        pub request_id: String,
+        pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayChatPicture {
         pub cmd: String,
         pub offset: i64,
@@ -750,6 +758,8 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub error: Option<String>,
         pub event: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub note: Option<String>,
         pub request_id: String,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub rules: Vec<HomeGatewayApprovalRule>,
@@ -1558,6 +1568,8 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub back_to: Option<i64>,
         pub cmd: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub note: Option<String>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub pictures: Vec<String>,
         pub request_id: String,
@@ -1708,6 +1720,7 @@ gojson::to_json!(HomeGatewayChatDraftPicture);
 gojson::to_json!(HomeGatewayChatDraftSave);
 gojson::to_json!(HomeGatewayChatDraftSaveResult);
 gojson::to_json!(HomeGatewayChatDrafts);
+gojson::to_json!(HomeGatewayChatNote);
 gojson::to_json!(HomeGatewayChatPicture);
 gojson::to_json!(HomeGatewayChatPictureChunk);
 gojson::to_json!(HomeGatewayChatPictureError);
@@ -2178,6 +2191,17 @@ impl HomeGatewayChatDrafts {
         HomeGatewayChatDrafts {
             event: HomeGatewayChatDrafts::EVENT.into(),
             ..HomeGatewayChatDrafts::default()
+        }
+    }
+}
+
+impl HomeGatewayChatNote {
+    pub const CMD: &'static str = "chat_note";
+
+    pub fn new() -> HomeGatewayChatNote {
+        HomeGatewayChatNote {
+            cmd: HomeGatewayChatNote::CMD.into(),
+            ..HomeGatewayChatNote::default()
         }
     }
 }
