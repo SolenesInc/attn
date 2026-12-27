@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A hidden module tile can take the window and the keyboard from the screen that fills it",
+  "at": "2026-12-27T01:33:48.181Z",
+  "detail": "- Commit: cdba1fc1850362ab7bf3740fbd062fccb81683ab\n- Location: native/crates/attn-app/src/module/fill.rs:52-77\n- Severity: P1\n- Title: may_start ignores that another screen already fills the window\n- Trigger: tiles A and B on one desktop; A fills; B calls attn.fillWindow(true) from a timer or an agent's tile press. SurfaceVisibility still lists B as shown, so follow replaces filled with B.\n- Effect: a screen the person cannot see takes the window and keyboard.\n- Fix: reject may_start when a different screen fills the window.\n- Confirmed: reviewer and a fresh subagent with targeted wire tests at 20ea33575a. Still on origin/main 85b0f657fc.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/module/fill.rs",
+    "line": 52
+  },
+  "culprit": "cdba1fc1850362ab7bf3740fbd062fccb81683ab"
+}
