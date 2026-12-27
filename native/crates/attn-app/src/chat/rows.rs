@@ -75,7 +75,7 @@ pub(super) fn build(
     if item.row.kind() == Some(RowKind::Card) {
         let selected = tile.row() == Some(item.key.as_str());
         let card = super::cards::card(state, pane, session, (i, &item.row), t);
-        return spaced_row(chat_measure(chat_row(card, selected, t)), item.gap);
+        return in_its_card(chat_measure(chat_row(card, selected, t)), item, selected, t);
     }
     let open = tile.is_open(&item.key, &item.row);
     let selected = tile.row() == Some(item.key.as_str());
@@ -280,27 +280,33 @@ pub(super) fn build(
                 }
             }
         };
-        let Some(part) = item.card else {
-            return laid;
-        };
-        if !item.aside {
-            return spaced_row(chat_card_part(laid, part, (true, selected), t), item.gap);
-        }
-        let laid = match item.inner_card {
-            Some(part) => chat_card_part(laid, part, (true, selected), t),
-            None => laid,
-        };
-        let shown = chat_set_aside(laid, item.gap, item.ends_turn, t);
-        let after = match part.ends {
-            true => RowGap::Large,
-            false => RowGap::None,
-        };
-        spaced_row(chat_card_part(shown, part, (false, false), t), after)
+        in_its_card(laid, item, selected, t)
     };
     match reason.is_some() {
         true => draw(),
         false => memo(item.key.clone(), version, draw),
     }
+}
+
+/// `laid`, the row `item` as drawn, with the gap after it, and as its part of a go-back's card when
+/// it has one.
+fn in_its_card(laid: El, item: &super::Item, selected: bool, t: &Tokens) -> El {
+    let Some(part) = item.card else {
+        return spaced_row(laid, item.gap);
+    };
+    if !item.aside {
+        return spaced_row(chat_card_part(laid, part, (true, selected), t), item.gap);
+    }
+    let laid = match item.inner_card {
+        Some(part) => chat_card_part(laid, part, (true, selected), t),
+        None => laid,
+    };
+    let shown = chat_set_aside(laid, item.gap, item.ends_turn, t);
+    let after = match part.ends {
+        true => RowGap::Large,
+        false => RowGap::None,
+    };
+    spaced_row(chat_card_part(shown, part, (false, false), t), after)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]

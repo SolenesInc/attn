@@ -240,10 +240,11 @@ pub(super) fn fold_key(key: &str) -> String {
 /// Who got the summary of the go-back `row`, as the title of its card. The agent has no name there
 /// once the chat may have changed it.
 pub(super) fn told(state: &State, session: &str, chat: &Chat, row: &Row) -> String {
-    let after = chat.rows().skip_while(|held| held.id() != row.id());
-    let same = after
-        .filter(|row| row.kind() == Some(RowKind::Notice))
-        .all(|row| row.value().get("event").and_then(Value::as_str) != Some("model"));
+    let mut from = chat.rows().skip_while(|held| held.id() != row.id());
+    let same = from.next().is_some()
+        && from
+            .filter(|row| row.kind() == Some(RowKind::Notice))
+            .all(|row| row.value().get("event").and_then(Value::as_str) != Some("model"));
     let agent = same.then(|| writer(state, session)).flatten();
     format!("{} got this summary", as_subject(agent))
 }
