@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "ce48f27302e036994f45b64c22d5d709bcc08bd0",
+  "head": "7ea5e829f4881aa682472de6874812d4d0cb7b13",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 170.019,
+    "ranOn": "7ea5e829f4881aa682472de6874812d4d0cb7b13"
+  },
+  "fixesBugs": [
+    "1b43342",
+    "a6da08f",
+    "6597ef8"
+  ],
+  "noMediaReason": "The change is which screen hears a key; the note shows it in a diagram",
+  "recordings": []
+}
