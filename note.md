@@ -1,0 +1,1 @@
+Landings that change a file in `cli/` pass the gate again. The link `rust/cli`, which landed at 12:41 UTC, made the gate look for a crate named `cli`, and there is none. The gate now skips links when it names crates.
