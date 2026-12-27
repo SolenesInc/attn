@@ -9,6 +9,7 @@ import (
 
 	"github.com/victorarias/attn/internal/analytics"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -63,6 +64,36 @@ func TestAnAnswerThatAnAttnxShowsAgainIsInTheChatOnceAndTheNextWordsAreAnswered(
 	shown := rowTexts(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows)
 	if want := []string{"user: unplaced", "assistant: said once", "user: and now?", "assistant: you said: and now?"}; !slices.Equal(shown, want) {
 		t.Fatalf("the chat shows %q, want %q", shown, want)
+	}
+}
+
+func TestTwoProblemsWithOneMCPServerBothShowInAnAttnxChatThatGoesOnAnswering(t *testing.T) {
+	_, app, session := attnxChat(t)
+	turnRows(t, app, session, sendToChat(t, app, session, "words-1", "problems"))
+	turnRows(t, app, session, sendToChat(t, app, session, "words-2", "problems"))
+	shown := rowTexts(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows)
+	want := []string{
+		"user: problems",
+		"notice: attnx has a problem with the MCP server docs: its tool read.file has a name that cannot be used",
+		"notice: attnx has a problem with the MCP server docs: its tool read_file has a name that cannot be used",
+		"assistant: answered with neither tool",
+		"user: problems",
+		"assistant: answered with neither tool",
+	}
+	if !slices.Equal(shown, want) {
+		t.Fatalf("the chat shows %q, want each problem once: %q", shown, want)
+	}
+}
+
+func TestAnAttnxWhoseWordsTheChatCannotKeepIsReplacedAndTheChatSaysSo(t *testing.T) {
+	w, app, session := attnxChat(t)
+	w.stack.FireTimers(harness.ChatRetryTimer)
+	shown := rowTexts(turnRows(t, app, session, sendToChat(t, app, session, "words-1", "repeat")))
+	if !slices.ContainsFunc(shown, func(row string) bool { return strings.HasPrefix(row, "notice: attn could not keep") }) || shown[len(shown)-1] != "assistant: went on" {
+		t.Fatalf("the chat shows %q, want a notice of what attn could not keep and the run going on", shown)
+	}
+	if got := answerTo(t, app, session, "words-2", "and now?"); got != "you said: and now?" {
+		t.Fatalf("after words that the chat could not keep it answered %q", got)
 	}
 }
 

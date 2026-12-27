@@ -40,6 +40,10 @@ const Attnx = Harness("attnx")
 //	full           compacts before it answers, as when the next request would be too long
 //	cut            answers, and the next compaction ends the process once
 //	unplaced       answers, and ends the process before it says the positions of the answer and of its end
+//	problems       reports two problems with one MCP server, as attnx does when two tools have names it cannot use, and
+//	               answers
+//	repeat         says two answers and then the first one again, which no attnx does and attn's log refuses, and once a
+//	               new process goes on with the run answers "went on"
 //	lose           ends the process and takes the session's file with it
 //	lose <fifo>    does the same, and the next process says that the session is gone, but refuses to open it and ends
 //	               only once a writer opens fifo
@@ -1099,6 +1103,26 @@ func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
 		a.unplaced = true
 		a.mu.Unlock()
 		a.speaks("said once")
+	case "problems":
+		for _, tool := range []string{"read.file", "read_file"} {
+			a.emit("problem", map[string]any{"server": "docs", "why": "its tool " + tool + " has a name that cannot be used"})
+		}
+		a.speaks("answered with neither tool")
+	case "repeat":
+		a.mu.Lock()
+		died := a.kept.Died
+		a.kept.Died = true
+		first := fmt.Sprintf("%d.0", a.kept.Last+1)
+		a.mu.Unlock()
+		if died {
+			a.speaks("went on")
+			break
+		}
+		a.speaks("first")
+		a.speaks("second")
+		a.emit("item", map[string]any{"id": first, "item": map[string]any{"kind": "text", "text": "first"}})
+		<-stopping
+		return attnxAborted
 	case "lose":
 		a.mu.Lock()
 		if arg != "" {
