@@ -229,6 +229,10 @@ pub struct PlayRequest {
 
 pub trait SoundPlayer: Send + Sync {
     fn play(&self, request: &PlayRequest);
+
+    fn can_play(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -457,6 +461,7 @@ struct Baseline {
 
 pub struct Audio {
     player: Option<Arc<dyn SoundPlayer>>,
+    lacks_player: bool,
     system: SystemProbe,
     focus: Arc<Mutex<AudioFocus>>,
     seen: Option<Baseline>,
@@ -467,6 +472,7 @@ impl Default for Audio {
     fn default() -> Audio {
         Audio {
             player: None,
+            lacks_player: false,
             system: SystemProbe::unread(),
             focus: Arc::default(),
             seen: None,
@@ -482,6 +488,14 @@ impl Audio {
 
     pub(crate) fn set_player(&mut self, player: Arc<dyn SoundPlayer>) {
         self.player = Some(player);
+    }
+
+    pub(crate) fn look_for_player(&mut self) {
+        self.lacks_player = self.player.as_ref().is_some_and(|p| !p.can_play());
+    }
+
+    pub(crate) fn lacks_player(&self) -> bool {
+        self.lacks_player
     }
 
     pub(crate) fn set_system_probe(&mut self, system: SystemProbe) {

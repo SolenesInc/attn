@@ -36,13 +36,15 @@ fn wall_clock(ms: &Arc<AtomicI64>) -> attn_app::WallClock {
 }
 
 /// The computer the app runs on, as its system counts the person: when they last gave any app
-/// an input, on the wall clock, and whether its screen is locked. The person launched the app
-/// when the world starts, and every input to the app is input to the computer.
+/// an input, on the wall clock, whether its screen is locked, and whether it lacks a program that
+/// plays sound. The person launched the app when the world starts, and every input to the app is
+/// input to the computer.
 #[derive(Clone)]
 struct Computer {
     wall_ms: Arc<AtomicI64>,
     input_at_ms: Arc<AtomicI64>,
     locked: Arc<AtomicBool>,
+    lacks_sound_player: Arc<AtomicBool>,
 }
 
 impl Computer {
@@ -51,6 +53,7 @@ impl Computer {
             wall_ms: wall_ms.clone(),
             input_at_ms: Arc::new(AtomicI64::new(wall_ms.load(Ordering::SeqCst))),
             locked: Arc::default(),
+            lacks_sound_player: Arc::default(),
         }
     }
 
@@ -117,11 +120,18 @@ pub struct World {
     played_sounds: Arc<Mutex<Vec<attn_app::audio::PlayRequest>>>,
 }
 
-struct RecordingPlayer(Arc<Mutex<Vec<attn_app::audio::PlayRequest>>>);
+struct RecordingPlayer {
+    played: Arc<Mutex<Vec<attn_app::audio::PlayRequest>>>,
+    computer: Computer,
+}
 
 impl attn_app::audio::SoundPlayer for RecordingPlayer {
     fn play(&self, request: &attn_app::audio::PlayRequest) {
-        self.0.lock().unwrap().push(request.clone());
+        self.played.lock().unwrap().push(request.clone());
+    }
+
+    fn can_play(&self) -> bool {
+        !self.computer.lacks_sound_player.load(Ordering::SeqCst)
     }
 }
 
@@ -523,8 +533,10 @@ impl World {
             let window: Arc<dyn attn_app::quick_capture::Window> = capture_window.clone();
             let data_dir = data_dir.clone();
             let system = computer.probe();
-            let player: Arc<dyn attn_app::audio::SoundPlayer> =
-                Arc::new(RecordingPlayer(played_sounds.clone()));
+            let player: Arc<dyn attn_app::audio::SoundPlayer> = Arc::new(RecordingPlayer {
+                played: played_sounds.clone(),
+                computer: computer.clone(),
+            });
             runtime.update(move |state, _| {
                 state.use_quick_capture(window, &data_dir);
                 state.quick_capture_runs();
@@ -1068,6 +1080,13 @@ impl World {
     /// The person locks the computer's screen, or unlocks it.
     pub fn lock_screen(&mut self, locked: bool) {
         self.computer.locked.store(locked, Ordering::SeqCst);
+    }
+
+    /// The person removes every program that plays sound from the computer, or installs one.
+    pub fn lack_sound_player(&mut self, lacks: bool) {
+        self.computer
+            .lacks_sound_player
+            .store(lacks, Ordering::SeqCst);
     }
 
     /// The system tells the app that the network changed, and the window settles.

@@ -231,3 +231,33 @@ turn when it stops, turn off **Settings → Attention queue → Quiet notificati
 in the queue**. That setting changes only the queue: the
 [phone](phone-app.md#notifications) stays silent for those stops either way,
 unless the run failed.
+
+## Sounds
+
+The desktop app can play a short sound when an agent needs you, or when a
+delegation or an automation run finishes. Sounds are off by default. Turn on
+**Desktop audio** in **Settings → Attention queue → Sounds**. The switch
+applies across profiles, in both queue flow and desktop flow.
+
+For each event, choose **Always**, **When focused**, **When unfocused**, or
+**Off**, and use **Test** to hear the sound:
+
+| Event | Plays when | Default |
+|---|---|---|
+| **Needs approval** | An agent stops for permission | Always |
+| **Errors** | An agent hits an error, a launch fails, or a critical alert arrives | Always |
+| **Asks** | An agent opens an ask | When unfocused |
+| **Owed turns** | An agent owes you a turn in queue flow, or waits for you in desktop flow | When unfocused |
+| **Delegations and automations** | A delegated agent or an automation run finishes or closes | Off |
+
+**Sound pack** offers **Subtle**, **Crisp**, and **System**, with **Subtle** as
+the default. **System** plays macOS alert sounds on a Mac, or **Subtle** on
+Linux. **Volume** runs from 0% to 100%, at 70% by default.
+
+Nothing plays while the screen is locked. Starting Attn, reconnecting, or
+switching profiles plays nothing for what was already waiting.
+
+On Linux, Attn plays sounds with PipeWire's `pw-play` or PulseAudio's `paplay`.
+Without either in `PATH`, nothing plays, including **Test**, and the **Sounds**
+section says so. Attn checks again each time you open **Settings → Attention
+queue**.

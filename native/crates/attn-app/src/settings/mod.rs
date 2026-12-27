@@ -352,6 +352,7 @@ fn arrive(state: &mut State, tx: &mut Tx) {
     senders::arrive(state);
     costs::arrive(state, tx);
     approvals::arrive(state, tx);
+    hygiene::arrive(state);
     if state.window.settings.section == Section::Experimental {
         extensions::reread(state);
     }

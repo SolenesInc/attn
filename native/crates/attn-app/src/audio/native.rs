@@ -101,6 +101,8 @@ mod imp {
     use super::super::{PlayRequest, SoundPlayer, SoundSource, packs};
 
     const MAX_RETAINED: usize = 8;
+    const PIPEWIRE_PLAYER: &str = "pw-play";
+    const PULSEAUDIO_PLAYER: &str = "paplay";
 
     pub(super) struct NativePlayer {
         children: Mutex<Vec<Child>>,
@@ -149,11 +151,23 @@ mod imp {
                 self.track(child);
             }
         }
+
+        fn can_play(&self) -> bool {
+            [PIPEWIRE_PLAYER, PULSEAUDIO_PLAYER]
+                .into_iter()
+                .any(on_path)
+        }
+    }
+
+    fn on_path(program: &str) -> bool {
+        std::env::var_os("PATH").is_some_and(|path| {
+            std::env::split_paths(&path).any(|folder| folder.join(program).is_file())
+        })
     }
 
     fn spawn_player(file: &Path, volume: f32) -> Option<Child> {
         let pw_volume = format!("{volume:.3}");
-        match Command::new("pw-play")
+        match Command::new(PIPEWIRE_PLAYER)
             .args(["--volume", &pw_volume])
             .arg(file)
             .stdin(Stdio::null())
@@ -166,7 +180,7 @@ mod imp {
             Err(_) => return None,
         }
         let pa_volume = ((volume * 65536.0).round() as u32).to_string();
-        Command::new("paplay")
+        Command::new(PULSEAUDIO_PLAYER)
             .args(["--volume", &pa_volume])
             .arg(file)
             .stdin(Stdio::null())

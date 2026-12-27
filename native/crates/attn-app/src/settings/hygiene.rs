@@ -4,12 +4,14 @@ use attn_protocol::{MuteAuthorMessage, MuteRepoMessage};
 use attn_ui::Tokens;
 use rune::El;
 
-use attn_ui::system::{Button, ListRow, Reveal, Segment, Segmented, Size, Tone, stepper, tag};
+use attn_ui::system::{
+    Beside, Button, ListRow, Reveal, Segment, Segmented, Size, Tone, Type, dim, stepper, tag, words,
+};
 
 use attn_ui::blocks::{Block, Inline, List, Section, SettingRow};
 
 use super::autosave;
-use super::controls::{SettingField, segmented, setting_switch};
+use super::controls::{SettingField, feature, feature_switch, segmented, setting_switch};
 use crate::action::Action;
 use crate::audio::{self, Channel, Gate, Pack};
 use crate::{State, setting};
@@ -29,6 +31,12 @@ pub(super) struct Hygiene {
 
 pub(super) fn forget(state: &mut State) {
     state.window.settings.hygiene = Hygiene::default();
+}
+
+pub(super) fn arrive(state: &mut State) {
+    if state.window.settings.section == super::Section::Hygiene {
+        state.audio.look_for_player();
+    }
 }
 
 pub(super) fn poll(state: &mut State) {
@@ -185,20 +193,42 @@ fn choose_channel_gate(state: &mut State, channel: Channel, gate: Gate, tx: &mut
     autosave::apply(state, audio::CHANNELS, &encoded, tx);
 }
 
-fn sounds_section(state: &State, t: &Tokens) -> Option<Block> {
-    if !audio::enabled(&state.facts.settings) {
-        return None;
-    }
+fn no_sound_player(state: &State, t: &Tokens) -> Option<El> {
+    state.audio.lacks_player().then(|| {
+        words(
+            "No sound plays on this computer, including Test, because attn did not find pw-play or paplay in PATH. Install the PipeWire or PulseAudio command-line tools, then reopen this page.",
+            Type::Small,
+            t.text_primary,
+        )
+        .wrap()
+        .key("settings.desktop-audio.no-player")
+        .role("status")
+    })
+}
+
+fn sounds_section(state: &State, t: &Tokens) -> Block {
     let settings = &state.facts.settings;
+    let on = audio::enabled(settings);
+    let governed = |row: Block| if on { row } else { row.map(dim) };
+    let feature = feature(audio::ENABLED);
     let current_pack = audio::pack(settings);
     let volume = audio::master_volume(settings);
     let mut section = Section::new("settings.block.sounds", "Sounds")
-        .description("Play sound cues when an agent needs your attention, gated by window focus.")
         .push(
+            SettingRow::new(
+                "settings.row.desktop_audio_enabled",
+                feature.name,
+                feature.summary,
+                feature_switch(state, audio::ENABLED, Beside::Nothing, t),
+            )
+            .note(no_sound_player(state, t))
+            .build(t),
+        )
+        .push(governed(
             SettingRow::new(
                 "settings.row.desktop_audio_pack",
                 "Sound pack",
-                "Built-in chimes for every channel. System uses system alert sounds where available.",
+                "Subtle and Crisp are built in. System plays macOS alert sounds on a Mac, or Subtle on Linux.",
                 segmented(
                     audio::PACK,
                     "Sound pack",
@@ -209,12 +239,12 @@ fn sounds_section(state: &State, t: &Tokens) -> Option<Block> {
                 ),
             )
             .build(t),
-        )
-        .push(
+        ))
+        .push(governed(
             SettingRow::new(
                 "settings.row.desktop_audio_volume",
                 "Volume",
-                "Master volume for sound cues, from 0% to 100%.",
+                "Volume for desktop sounds, from 0% to 100%.",
                 stepper(
                     "settings.desktop-audio.volume",
                     "sound volume",
@@ -226,7 +256,7 @@ fn sounds_section(state: &State, t: &Tokens) -> Option<Block> {
                 ),
             )
             .build(t),
-        );
+        ));
     for channel in Channel::ALL {
         let current_gate = audio::channel_gate(settings, channel);
         let picker = Segmented::new(
@@ -251,7 +281,7 @@ fn sounds_section(state: &State, t: &Tokens) -> Option<Block> {
             .build(t)
             .key(format!("settings.desktop-audio.test.{}", channel.id()))
             .label(format!("Test {}", channel.label()));
-        section = section.push(
+        section = section.push(governed(
             SettingRow::new(
                 format!("settings.row.desktop_audio_channel.{}", channel.id()),
                 channel.label(),
@@ -261,9 +291,9 @@ fn sounds_section(state: &State, t: &Tokens) -> Option<Block> {
                     .child(El::from(test_button)),
             )
             .build(t),
-        );
+        ));
     }
-    Some(section.build(t))
+    section.build(t)
 }
 
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
@@ -278,7 +308,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
         )
         .build(t)
     };
-    let mut blocks = vec![
+    vec![
         Section::new("settings.block.auto-settle", "Auto-settle")
             .description("Closes a turn for you once you have steered the agent and walked away, so the queue does not fill up with turns you have already dealt with. Off by default.")
             .push(switch_row(
@@ -327,11 +357,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 "A crew member or the Chief that is owed a turn also waits in the queue. Its row stays in the Crew section.",
             ))
             .build(t),
-    ];
-    if let Some(sounds) = sounds_section(state, t) {
-        blocks.push(sounds);
-    }
-    blocks.extend([
+        sounds_section(state, t),
         Section::new("settings.block.muted-repositories", "Muted Repositories")
             .description("Repositories hidden from the attention queue.")
             .push(muted_list(
@@ -354,8 +380,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 unmute_author,
             ))
             .build(t),
-    ]);
-    blocks
+    ]
 }
 
 pub(super) fn pills(state: &State, t: &Tokens) -> Vec<El> {
