@@ -11,9 +11,9 @@ source "$gate_clone_lib/machine-clone.sh"
 source "$gate_clone_lib/rust-build-turn.sh"
 source "$gate_clone_lib/gate-steps.sh"
 
-# 2026-12-27: clippy of one version takes 5.5 GB, the tests and attnd of three versions 15 GB. mbx has a limit of its own
-# for the folder that it puts behind a link.
-gate_clone_limit_gb=32
+# 2026-12-27: attnd and its tests take 11 GB, and each change of a dependency or of the profile adds a set. After a day with
+# three of them the folder held 33 GB on oma and 41 on ai-sandbox.
+gate_clone_limit_gb=64
 
 # A gate keeps its clone while its tests run. 2026-12-27, one clone for each purpose: the second of two gates on a machine
 # waited 208 and 526 s, longer than its own builds took.

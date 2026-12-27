@@ -46,8 +46,12 @@ in_clone sh -c '[ -f rust/target/state ] && [ ! -L rust/target ]' || fail 'the c
 if [ -w /proc/self/oom_score_adj ]; then [ "$(in_clone cat /proc/self/oom_score_adj)" = 500 ] || fail 'a build of a gate is not ended before an agent'; fi
 
 mkdir "$work/limited"
+in_clone sh -c 'mkdir -p rust/target/debug/incremental/old rust/target/debug/incremental/new && touch -t 202601010000 rust/target/debug/incremental/old'
 cp -R "$root/scripts/in-gate-clone" "$root/scripts/lib" "$work/limited/"
 sed -i.bak 's/^gate_clone_limit_gb=.*/gate_clone_limit_gb=0/' "$work/limited/lib/gate-clone.sh"
+sed -i.bak 's/^is_over_gb() .*/is_over_gb() { [ -e "$2\/debug\/incremental\/old" ]; }/' "$work/limited/lib/machine-clone.sh"
+bash "$work/limited/in-gate-clone" trial sh -c 'cd rust/target && [ ! -e debug/incremental/old ] && [ -e debug/incremental/new ] && [ -e state ]' || fail 'a folder over its limit lost more than the state that no build used'
+cp "$root/scripts/lib/machine-clone.sh" "$work/limited/lib/"
 bash "$work/limited/in-gate-clone" trial sh -c '[ -z "$(ls rust/target native/target | grep state)" ]' || fail 'a target folder over its limit was not emptied'
 
 status=0
@@ -56,9 +60,9 @@ output="$(in_clone sh -c 'echo "error in $PWD/rust/src/edited"; exit 3' 2>&1)" |
 [ "$output" = "error in $work/other/rust/src/edited" ] || fail "a failure does not name the file of the own worktree: $output"
 
 mkdir -p "$HOME/.local/share/mise/command-wrappers/bin"
-printf '#!/bin/sh\necho the cargo of mbx\n' >"$HOME/.local/share/mise/command-wrappers/bin/cargo"
+printf '#!/bin/sh\necho the cargo of mbx, views $MBX_TARGET_VIEWS\n' >"$HOME/.local/share/mise/command-wrappers/bin/cargo"
 chmod +x "$HOME/.local/share/mise/command-wrappers/bin/cargo"
-[ "$(in_clone sh -c 'cargo; echo "$ATTN_RUST_ATTND_IN_PLACE"')" = "the cargo of mbx
+[ "$(in_clone sh -c 'cargo; echo "$ATTN_RUST_ATTND_IN_PLACE"')" = "the cargo of mbx, views false
 $XDG_CACHE_HOME/attn/gate-clone-trial-mbx" ] || fail 'a machine with mbx did not build with it, in a clone of its own'
 rm -r "$HOME/.local"
 

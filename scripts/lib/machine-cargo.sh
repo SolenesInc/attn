@@ -8,7 +8,8 @@ use_the_machines_cargo() {
   for mbx in "$HOME/.local/share/mise/command-wrappers/bin" "$HOME/.local/share/mbx/bin"; do
     [ -x "$mbx/cargo" ] || continue
     machine_cargo=mbx
-    export PATH="$mbx:$PATH" MBX_INCREMENTAL=1
+    # With views, mbx moves the target folder into its own store, where its clean-up deletes the oldest ones.
+    export PATH="$mbx:$PATH" MBX_INCREMENTAL=1 MBX_TARGET_VIEWS=false
     return 0
   done
   machine_cargo=cargo

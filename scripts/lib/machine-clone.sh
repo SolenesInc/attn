@@ -15,8 +15,10 @@ switch_clone() {
     git -C "$clone" clean -fdq -e /rust/target -e /native/target
 }
 
-# mbx puts a target folder that is not there behind a link and deletes it when its own store is full. A folder that is there
-# stays where it is, so the clone keeps what it compiled. Cargo never deletes that by itself: empty it over the limit.
+is_over_gb() { [ "$(du -sk "$2" | cut -f1)" -gt $(($1 * 1048576)) ]; }
+
+# Moves a target folder back that mbx took into its store, see machine-cargo.sh. Cargo never deletes what it compiled, so
+# over the limit this deletes the compiler state that no build used for a day, and everything only when that is not enough.
 # keep_targets_up_to <GB> <clone>
 keep_targets_up_to() {
   local limit_gb="$1" clone="$2" workspace target managed
@@ -29,6 +31,8 @@ keep_targets_up_to() {
       [ ! -d "$managed" ] || mv "$managed" "$target"
     fi
     mkdir -p "$target"
-    [ "$(du -sk "$target" | cut -f1)" -le $((limit_gb * 1048576)) ] || { rm -rf "$target" && mkdir "$target"; }
+    is_over_gb "$limit_gb" "$target" || continue
+    find "$target" -mindepth 3 -maxdepth 3 -path '*/incremental/*' -mtime +0 -exec rm -rf {} +
+    ! is_over_gb "$limit_gb" "$target" || { rm -rf "$target" && mkdir "$target"; }
   done
 }
