@@ -12,6 +12,9 @@ fn main() {
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect();
     names.sort();
+    let out_dir = std::env::var("OUT_DIR").unwrap();
+    let copies = Path::new(&out_dir).join("migrations");
+    std::fs::create_dir_all(&copies).unwrap();
     let mut out = String::from("&[\n");
     for name in names {
         let Some(stem) = name.strip_suffix(".sql") else {
@@ -29,15 +32,20 @@ fn main() {
         });
         let (version, slug) =
             parts.unwrap_or_else(|| panic!("malformed migration filename {name:?}"));
+        std::fs::write(
+            copies.join(&name),
+            std::fs::read(format!("{SQL}/{name}")).unwrap(),
+        )
+        .unwrap();
         writeln!(
             out,
-            "    ({version}, {:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), {:?}))),",
+            "    ({version}, {:?}, include_str!(concat!(env!(\"OUT_DIR\"), {:?}))),",
             slug.replace('_', " "),
-            format!("/{SQL}/{name}")
+            format!("/migrations/{name}")
         )
         .unwrap();
     }
     out.push_str("]\n");
-    let target = Path::new(&std::env::var("OUT_DIR").unwrap()).join("sql_migrations.rs");
+    let target = Path::new(&out_dir).join("sql_migrations.rs");
     std::fs::write(target, out).unwrap();
 }

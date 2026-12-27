@@ -17,6 +17,15 @@ fn main() {
     guide(repo, &out.join("guide.rs"));
 }
 
+/// Copies `file` below the output folder, so that no compiled crate names the checkout it was built in.
+#[allow(clippy::disallowed_methods)]
+fn copy(file: &Path, name: &Path) {
+    let to = Path::new(&env::var("OUT_DIR").expect("cargo sets it")).join(name);
+    fs::create_dir_all(to.parent().expect("a copy has a folder")).expect("a folder can be made");
+    fs::write(to, fs::read(file).expect("an embedded file can be read"))
+        .expect("a copy can be written");
+}
+
 /// Writes the guide's pages and diagram texts as a list of (path, content), by path, as Go's patterns pick them.
 #[allow(clippy::disallowed_methods)]
 fn guide(repo: &Path, to: &Path) {
@@ -39,9 +48,10 @@ fn guide(repo: &Path, to: &Path) {
     files.sort();
     let mut list = String::from("&[\n");
     for (name, path) in files {
+        copy(&path, &Path::new("guide").join(&name));
         let _ = writeln!(
             list,
-            "    ({name:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/\", {path:?}))),"
+            "    ({name:?}, include_str!(concat!(env!(\"OUT_DIR\"), \"/guide/\", {name:?}))),"
         );
     }
     list.push_str("]\n");
@@ -77,9 +87,11 @@ fn embed(repo: &Path, folder: &str, to: &Path) {
     let mut list = String::from("&[\n");
     for path in files {
         let name = path.strip_prefix(&root).expect("under the folder");
+        let copied = Path::new(folder).join(name);
+        copy(&path, &copied);
         let _ = writeln!(
             list,
-            "    ({:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/\", {path:?})).as_slice()),",
+            "    ({:?}, include_bytes!(concat!(env!(\"OUT_DIR\"), \"/\", {copied:?})).as_slice()),",
             name.to_string_lossy()
         );
     }

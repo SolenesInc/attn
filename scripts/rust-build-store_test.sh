@@ -54,6 +54,23 @@ grep -qF "$work/second/outside.txt" "$work/outside.log" || { cat "$work/outside.
 [[ "$(find "$store/attn" -mindepth 1 -maxdepth 1 -type d | LC_ALL=C sort)" == "$stored_before" ]]
 [[ "$(cargo_runs)" == 3 ]]
 
+cat > "$work/second/cli/attn/build.rs" <<'RS'
+fn main() {
+    println!("cargo::rerun-if-changed=../../outside.txt");
+    let copy = std::path::Path::new(&std::env::var_os("OUT_DIR").unwrap()).join("copy.txt");
+    std::fs::copy("../../outside.txt", copy).unwrap();
+}
+RS
+printf 'pub fn greeting() -> &'"'"'static str { include_str!(concat!(env!("OUT_DIR"), "/copy.txt")) }\n' > "$work/second/cli/attn/src/lib.rs"
+if bash "$work/second/scripts/lib/rust-build-store.sh" provide attn 2> "$work/copied.log"; then
+  echo 'the store kept a build whose build script copied a file from outside its input roots' >&2
+  exit 1
+fi
+grep -qF "$work/second/outside.txt" "$work/copied.log" || { cat "$work/copied.log"; exit 1; }
+[[ "$(find "$store/attn" -mindepth 1 -maxdepth 1 -type d | LC_ALL=C sort)" == "$stored_before" ]]
+[[ "$(cargo_runs)" == 4 ]]
+rm "$work/second/cli/attn/build.rs"
+
 printf 'pub fn greeting() -> &'"'"'static str { option_env!("ATTN_STORE_PROBE").unwrap_or("unset") }\n' > "$work/second/cli/attn/src/lib.rs"
 if ATTN_STORE_PROBE=set bash "$work/second/scripts/lib/rust-build-store.sh" provide attn 2> "$work/env.log"; then
   echo 'the store kept a build that read an undeclared variable' >&2
@@ -63,16 +80,16 @@ grep -q '^  ATTN_STORE_PROBE$' "$work/env.log" || { cat "$work/env.log"; exit 1;
 [[ "$(find "$store/attn" -mindepth 1 -maxdepth 1 -type d | LC_ALL=C sort)" == "$stored_before" ]]
 unset_probe="$(bash "$work/second/scripts/lib/rust-build-store.sh" provide attn 2>/dev/null)"
 [[ "$("$unset_probe")" == unset ]]
-[[ "$(cargo_runs)" == 5 ]]
+[[ "$(cargo_runs)" == 6 ]]
 
 first_entry="$(bash "$work/repo/scripts/rust-cli.sh" entry)"
 second_entry="$(dirname "$unset_probe")"
 touch -t 202001010000 "$first_entry" "$second_entry"
 bash "$work/repo/scripts/rust-cli.sh" build --out "$work/out/first/attn"
-[[ "$(cargo_runs)" == 5 ]] || { echo 'a stored CLI rebuilt after its entry aged' >&2; exit 1; }
+[[ "$(cargo_runs)" == 6 ]] || { echo 'a stored CLI rebuilt after its entry aged' >&2; exit 1; }
 printf 'pub fn greeting() -> &'"'"'static str { "%s" }\n' third > "$work/second/cli/attn/src/lib.rs"
 bash "$work/second/scripts/rust-cli.sh" build --out "$work/out/second/attn" 2>/dev/null
-[[ "$(cargo_runs)" == 6 ]]
+[[ "$(cargo_runs)" == 7 ]]
 [[ -d "$first_entry" ]] || { echo 'eviction removed an entry a hit had just used' >&2; exit 1; }
 [[ ! -e "$second_entry" ]] || { echo 'an entry untouched for 7 days survived a store write' >&2; exit 1; }
 
@@ -89,7 +106,7 @@ if env -u ZIG PATH="$work/bin:$work/without-zig" bash "$work/repo/scripts/lib/ru
   exit 1
 fi
 grep -q 'no zig found' "$work/no-zig.log" || { cat "$work/no-zig.log"; exit 1; }
-[[ "$(cargo_runs)" == 6 ]] || { echo 'cargo ran for a glibc 2.28 build although there is no zig' >&2; exit 1; }
+[[ "$(cargo_runs)" == 7 ]] || { echo 'cargo ran for a glibc 2.28 build although there is no zig' >&2; exit 1; }
 [[ "$(find "$store/attn" -mindepth 1 -maxdepth 1 -type d | LC_ALL=C sort)" == "$stored_before" ]]
 
 case "$(uname -s)-$(uname -m)" in

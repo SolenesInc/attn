@@ -12,18 +12,20 @@ fn main() {
     let mut files = Vec::new();
     collect(&Path::new(PROMPTS).join("content"), &mut files);
     files.sort();
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     let mut table = String::from("&[\n");
     for file in files {
         let name = file.strip_prefix(PROMPTS).unwrap();
+        fs::create_dir_all(out.join(name).parent().unwrap()).unwrap();
+        fs::write(out.join(name), fs::read(&file).unwrap()).unwrap();
         writeln!(
             table,
-            "    ({name:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/\", {file:?}))),"
+            "    ({name:?}, include_bytes!(concat!(env!(\"OUT_DIR\"), \"/\", {name:?}))),"
         )
         .unwrap();
     }
     table.push_str("]\n");
-    let out = Path::new(&env::var("OUT_DIR").unwrap()).join("content.rs");
-    fs::write(out, table).unwrap();
+    fs::write(out.join("content.rs"), table).unwrap();
 }
 
 fn collect(dir: &Path, files: &mut Vec<PathBuf>) {
