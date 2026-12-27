@@ -341,25 +341,16 @@ impl Chat {
         .await
     }
 
-    /// The note of the newest go-back, until the agent that goes on from there has said something.
-    pub async fn untold_note(&self) -> Result<String> {
+    /// The notes of the go-backs after which no agent has said anything yet, oldest first. Going back to the message that
+    /// carried a note takes the note from the agent again.
+    pub async fn untold_notes(&self) -> Result<Vec<String>> {
         self.read(|tx, chat| {
-            let newest: Option<(i64, String)> = tx
-                .query_row(
-                    "SELECT seq, COALESCE(data ->> '$.went_back.note', '') FROM entry WHERE chat = ? AND aside = 0 AND substr(id, 1, length(?2)) = ?2 ORDER BY seq DESC LIMIT 1",
-                    params![chat, WENT_BACK_ENTRY],
-                    |row| Ok((row.get(0)?, text(row, 1)?)),
-                )
-                .optional()?;
-            let Some((seq, note)) = newest.filter(|(_, note)| !note.is_empty()) else {
-                return Ok(String::new());
-            };
-            let answered: bool = tx.query_row(
-                "SELECT EXISTS (SELECT 1 FROM entry WHERE chat = ? AND aside = 0 AND seq > ? AND kind IN ('assistant', 'reasoning', 'call'))",
-                params![chat, seq],
-                |row| row.get(0),
+            let mut untold = tx.prepare_cached(
+                "SELECT data ->> '$.went_back.note' FROM entry WHERE chat = ?1 AND aside = 0 AND substr(id, 1, length(?2)) = ?2 AND COALESCE(data ->> '$.went_back.note', '') != ''
+                 AND seq > COALESCE((SELECT max(seq) FROM entry WHERE chat = ?1 AND aside = 0 AND kind IN ('assistant', 'reasoning', 'call')), 0) ORDER BY seq",
             )?;
-            Ok(if answered { String::new() } else { note })
+            let notes = untold.query_map(params![chat, WENT_BACK_ENTRY], |row| text(row, 0))?;
+            Ok(notes.collect::<rusqlite::Result<_>>()?)
         })
         .await
     }

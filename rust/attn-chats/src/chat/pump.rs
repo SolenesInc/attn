@@ -155,10 +155,8 @@ pub async fn pump(
         st.set_caught_up();
     }
     if owed.is_none() && !is_compact {
-        let note = chat.log().untold_note().await?;
-        if !note.is_empty() {
-            preface.push(told_note(&note));
-        }
+        let notes = chat.log().untold_notes().await?;
+        preface.extend(notes.iter().map(|note| told_note(note)));
     }
     let mut told = chat.log().bot_told(owed).await?;
     let instructed = plan.action == Convergence::InjectPrompt

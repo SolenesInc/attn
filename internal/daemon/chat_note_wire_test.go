@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -99,6 +100,21 @@ func TestASummaryIsWrittenBesideTheChatAndOnlyTheAgentThatGoesOnWithoutTheTurnsI
 	}
 	g.says(protocol.ChatSendMessage{Text: "go on"}, "five")
 
+	again := protocol.ChatSendMessage{Text: "/zap it", BackTo: protocol.Ptr(int(g.find("another way").Entry)), Note: protocol.Ptr("Another way failed too.")}
+	mark = len(g.app.Log())
+	requireTalked(t, "going back to the message that carried the summary", g.send(again))
+	task = w.HeadlessTask()
+	older, newer := strings.Index(task.Prompt, "Two failed, says the user."), strings.Index(task.Prompt, "Another way failed too.")
+	if older < 0 || newer < older || !strings.HasSuffix(task.Prompt, "\n/zap it") || task.Composed {
+		t.Fatalf("Claude read %q (composed=%t), want both summaries, oldest first, and then the command as the user's own", task.Prompt, task.Composed)
+	}
+	task.Answer("zapped")
+	turnEnded(g.app, string(g.session), mark)
+	rows = g.rows()
+	slices.Reverse(rows)
+	g.bringBack("bring-0", wentBack(t, rows).Entry)
+	g.find("go on")
+
 	g.bringBack("bring-1", went.Entry)
 	if went := wentBack(t, g.rows()); went.Note != "" {
 		t.Fatalf("over the turns that came back the row says %q, which their Claude was not told", went.Note)
@@ -160,6 +176,31 @@ func TestASummaryEndsWithAReasonAndTheChatGoesOnWithoutIt(t *testing.T) {
 	requireRemembers(t, "after all of these", task, "user: first", "assistant: one", "user: second", "assistant: two")
 	task.Answer("three")
 	turnEnded(g.app, string(g.session), mark)
+}
+
+func TestASummaryOfTurnsThatAnotherHarnessAnsweredHoldsThem(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app := w.App()
+	g := newGoingBack(t, w, app, claudeChatFake().idle(t, w, app))
+	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.pick(fakeagent.Codex, "gpt-6.2-astra")
+	g.codexReads(w, "to codex")
+	if back := g.find("to codex").Back; back != nil && back.Note {
+		t.Fatalf("while Codex runs the chat its message offers %+v, want no summary", back)
+	}
+	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: "codex", SessionID: g.session, BackTo: int(g.find("to codex").Entry)})
+	g.requireNoSummary("codex", "a Codex chat writes no summary")
+
+	g.pick(fakeagent.Claude, "claude-sonnet-fake")
+	g.presses("note-1", "to codex")
+	question := g.questioned()
+	if told, asked := strings.Index(question.Prompt, "to codex"), strings.Index(question.Prompt, "my last message"); told < 0 || asked < told {
+		t.Fatalf("Claude was asked %q, want the turns it has not seen and then the question", question.Prompt)
+	}
+	question.Answer("Codex did it.")
+	if r := g.result("note-1"); protocol.Deref(r.Note) != "Codex did it." {
+		t.Fatalf("the summary came as %+v", r)
+	}
 }
 
 func TestASummaryWaitsWithTheWordsForAnAgentThatCouldNotStart(t *testing.T) {
