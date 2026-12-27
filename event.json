@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: secrets keychain test misses attnx.opencode_key",
+  "at": "2026-12-27T14:04:00.776Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52113939034",
+  "repairs": "5af1257a9e"
+}
