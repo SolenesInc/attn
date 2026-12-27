@@ -365,7 +365,8 @@ type rustBackendError struct {
 	is   []error
 }
 
-func (e *rustBackendError) Error() string { return e.text }
+func (e *rustBackendError) Error() string   { return e.text }
+func (e *rustBackendError) Unwrap() []error { return e.is }
 
 func (b *rustBackend) Spawn(ctx context.Context, opts SpawnOptions) error {
 	type carried struct {
