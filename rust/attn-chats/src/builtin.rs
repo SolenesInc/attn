@@ -11,7 +11,6 @@ use crate::chat::Deps;
 use crate::{acp, attnx, streamjson};
 
 pub use attn_adapters::claude::identity as claude_identity;
-pub use attn_adapters::plugin::Source as PluginHarnesses;
 
 /// The harnesses. host gives the daemon as the owner of that name sees it.
 pub fn all(host: &dyn Fn(&str) -> Arc<dyn Host>, chats: &Deps) -> Vec<Harness> {

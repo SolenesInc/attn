@@ -3,15 +3,12 @@ use std::sync::{Arc, Weak};
 
 use attn_harness::Error;
 use attn_harness::chatlog::Desired;
-use attn_harness::harness::{Models, Voice};
+use attn_harness::harness::{CHOOSE_MODEL, Models, NOT_SENT, Voice};
 use attn_protocol::{ChatConnection, HarnessModel};
 use attn_rt::CancelCtx;
 use parking_lot::Mutex;
 
 use super::{Chat, Harness, Protocol, millis_of};
-
-pub const CHOOSE_MODEL: &str = "Choose a model for this chat";
-pub const NOT_SENT: &str = "Your message is not sent.";
 
 #[derive(Default, Clone)]
 pub(crate) struct Connections(Arc<Mutex<Known>>);

@@ -38,7 +38,6 @@ pub use calls::*;
 pub use catchup::*;
 pub use compaction::*;
 pub use conn::*;
-pub use connections::{CHOOSE_MODEL, NOT_SENT};
 pub(crate) use connections::{Connections, Snapshot};
 pub use harness::*;
 pub use journal::*;

@@ -775,7 +775,6 @@ version = "0.0.0"
 dependencies = [
  "attn-adapters",
  "attn-asks",
- "attn-chats",
  "attn-documents",
  "attn-foundation",
  "attn-garden",
@@ -1310,7 +1309,6 @@ name = "attnd-phones"
 version = "0.0.0"
 dependencies = [
  "attn-asks",
- "attn-chats",
  "attn-claude-sdk",
  "attn-documents",
  "attn-foundation",
@@ -1434,7 +1432,6 @@ version = "0.0.0"
 dependencies = [
  "attn-adapters",
  "attn-asks",
- "attn-chats",
  "attn-documents",
  "attn-foundation",
  "attn-garden",

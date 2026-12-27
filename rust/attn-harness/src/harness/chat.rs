@@ -198,6 +198,11 @@ errors! {
     StopTargetOver = "what this Stop was for already ended; nothing was stopped";
 }
 
+/// Why a chat with no model that can answer takes no message.
+pub const CHOOSE_MODEL: &str = "Choose a model for this chat";
+/// Ends a chat's reason for not taking a message of the user.
+pub const NOT_SENT: &str = "Your message is not sent.";
+
 /// The session's harness keeps no timeline that attn can watch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NoChat(pub SessionID);

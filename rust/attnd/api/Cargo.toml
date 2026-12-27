@@ -14,7 +14,6 @@ workspace = true
 [dependencies]
 attn-adapters = { path = "../../attn-adapters" }
 attn-asks = { path = "../../attn-asks" }
-attn-chats = { path = "../../attn-chats" }
 attn-documents = { path = "../../attn-documents" }
 attn-foundation = { path = "../../attn-foundation" }
 attn-garden = { path = "../../attn-garden" }
