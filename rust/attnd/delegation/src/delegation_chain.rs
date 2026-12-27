@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use attn_documents::bot::Bot;
 use attn_protocol::SessionID;
 
 use crate::prelude::*;
@@ -30,5 +31,20 @@ impl Daemon {
             at = dispatcher;
         }
         false
+    }
+
+    /// The bot whose worker the session is: the nearest bot above it in its delegation chain.
+    pub async fn bot_of_worker(&self, session: &str) -> Option<Bot> {
+        let chain = self.dispatches().await.chain(session);
+        if chain.is_empty() || self.bot_of_session(session).await.is_some() {
+            return None;
+        }
+        for above in chain {
+            if let Some(bot) = self.bot_of_session(&above).await {
+                let own = self.store.for_profile(&bot.profile_id);
+                return own.session_ledger_entry(session).await.map(|_| bot);
+            }
+        }
+        None
     }
 }

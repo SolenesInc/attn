@@ -115,9 +115,8 @@ impl Daemon {
             self.note(entry, noted).await;
             return Raised::Done;
         }
-        if !asks_user(entry)
-            && let Some(dispatcher) = self.dispatcher_to_ask(&entry.session).await
-        {
+        let speaks_to_user = asks_user(entry) && self.bot_of_worker(&entry.session).await.is_none();
+        if !speaks_to_user && let Some(dispatcher) = self.dispatcher_to_ask(&entry.session).await {
             self.note(entry, noted).await;
             self.ask_dispatcher(&dispatcher, entry).await;
             return Raised::AskedDispatcher(dispatcher);
@@ -140,7 +139,7 @@ impl Daemon {
         if recipient != Recipient::Dispatcher {
             return None;
         }
-        self.dispatcher_awake(dispatch.dispatcher.as_ref()).await
+        self.overseer_of(session, &stake, &dispatch).await
     }
 
     /// Opens the user's turn. False when the session's machine does not answer.
@@ -533,7 +532,13 @@ impl Daemon {
             let view = self.runtime_view(delegate).await;
             let moved = notice.stop.is_some() && view.last_model_request_at != notice.stop;
             let open = self.store.session(delegate).await.is_some();
-            if !answered && !moved && open {
+            let ignored = !answered && !moved && open;
+            let bot = match ignored {
+                true => self.bot_of_worker(delegate).await,
+                false => None,
+            };
+            let bot = bot.filter(|bot| bot.session_id != *dispatcher);
+            if ignored && bot.is_none() {
                 if notice.verdict == Some(Kind::Finished) {
                     self.mark_finished(&noticed_verdict(&notice)).await;
                 } else if !self.surface_for_dispatcher(&notice, &view).await {
@@ -546,6 +551,10 @@ impl Daemon {
                 ..self.ended(LogKind::NoticeDeadline, delegate)
             };
             self.append_attention_log(&entry).await;
+            if let Some(bot) = bot {
+                self.ask_dispatcher(&bot.session_id, &noticed_verdict(&notice))
+                    .await;
+            }
         })
     }
 
@@ -555,6 +564,7 @@ impl Daemon {
             || turn_owed(view)
             || self.snoozing(view.turn.snoozed_until)
             || !elapsed && !rests(&view.state.state)
+            || self.bot_of_worker(&notice.session).await.is_some()
         {
             return true;
         }

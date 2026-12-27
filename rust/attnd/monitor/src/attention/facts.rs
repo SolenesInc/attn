@@ -264,20 +264,33 @@ impl Daemon {
         if matches!(
             builtin.as_deref(),
             Some(PATHFINDER | ORCHESTRATOR | PROTOTYPER)
-        ) {
+        ) && self.bot_of_worker(session).await.is_none()
+        {
             return Recipient::User;
         }
-        let Some(dispatcher) = self.dispatcher_awake(dispatch.dispatcher.as_ref()).await else {
-            return Recipient::Nobody;
-        };
-        if stake.is_empty() {
-            return Recipient::Nobody;
+        match self.overseer_of(session, stake, dispatch).await {
+            Some(_) => Recipient::Dispatcher,
+            None => Recipient::Nobody,
         }
-        let party = self.party_of_session(&dispatcher).await;
-        match self.store.garden_seed_watching(&party, stake).await {
-            Ok(true) => Recipient::Dispatcher,
-            _ => Recipient::Nobody,
+    }
+
+    /// The agent that hears of a delegate: its dispatcher while that is awake and watches the seed, else a worker's bot.
+    pub(super) async fn overseer_of(
+        self: &Arc<Self>,
+        session: &str,
+        stake: &str,
+        dispatch: &Execution,
+    ) -> Option<SessionID> {
+        if !stake.is_empty()
+            && let Some(dispatcher) = self.dispatcher_awake(dispatch.dispatcher.as_ref()).await
+        {
+            let party = self.party_of_session(&dispatcher).await;
+            if let Ok(true) = self.store.garden_seed_watching(&party, stake).await {
+                return Some(dispatcher);
+            }
         }
+        let bot = self.bot_of_worker(session).await?;
+        Some(bot.session_id)
     }
 
     pub(super) async fn attention_tended_seeds(self: &Arc<Self>, session: &Session) -> Vec<String> {

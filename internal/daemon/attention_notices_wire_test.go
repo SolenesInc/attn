@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -426,6 +427,23 @@ const openDelegateAnswer = `{"verdict":"OPEN","label":"unread report","reason":"
 
 func delegateStopsQuietly(t *testing.T, supervisor bool, role string, answer string) *delegateWorld {
 	t.Helper()
+	return delegateOfStopsQuietly(t, supervisor, role, answer, func(w *world, _ *testworld.Peer, cli *client.Client) (string, string) {
+		return "caller", registerDelegationCaller(t, w, cli, "caller")
+	})
+}
+
+func turnRolesOn(t *testing.T, app *testworld.Peer) {
+	t.Helper()
+	preferences := *loadDelegationPreferences(app).Preferences
+	preferences.Enabled, preferences.WorkflowSkillEnabled, preferences.Roles = true, true, loadDelegationPreferences(app).Templates
+	if saved := addAttnDelegationRoles(app, preferences); !saved.Success {
+		t.Fatalf("adding attn's roles: %+v", saved)
+	}
+}
+
+// delegateOfStopsQuietly has the session that dispatcher starts delegate, and answers with the folder it works in.
+func delegateOfStopsQuietly(t *testing.T, supervisor bool, role, answer string, dispatcher func(*world, *testworld.Peer, *client.Client) (session, cwd string)) *delegateWorld {
+	t.Helper()
 	w := newTitlingWorld(t, fakeagent.Claude)
 	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 		switch {
@@ -443,14 +461,10 @@ func delegateStopsQuietly(t *testing.T, supervisor bool, role string, answer str
 		setSetting(t, app, "attention_supervisor", "true")
 	}
 	registerSessions(t, w, cli, "reviewer")
-	cwd := registerDelegationCaller(t, w, cli, "caller")
-	message := delegateFrom("caller", cwd, "Migrate the first table", fakeagent.Claude)
+	caller, cwd := dispatcher(w, app, cli)
+	message := delegateFrom(caller, cwd, "Migrate the first table", fakeagent.Claude)
 	if role != "" {
-		preferences := *loadDelegationPreferences(app).Preferences
-		preferences.Enabled, preferences.WorkflowSkillEnabled, preferences.Roles = true, true, loadDelegationPreferences(app).Templates
-		if saved := addAttnDelegationRoles(app, preferences); !saved.Success {
-			t.Fatalf("adding attn's roles: %+v", saved)
-		}
+		turnRolesOn(t, app)
 		message.Role = protocol.Ptr(role)
 	}
 	delegated, err := cli.Delegate(message)
@@ -501,6 +515,79 @@ func TestTheSupervisorAsksALiveDispatcherBeforeItOpensItsDelegatesTurn(t *testin
 	}
 	if got := explainedVerdict(t, d.w, d.delegate); !strings.Contains(got, "rule:dispatcher_silent") {
 		t.Errorf("state explain prints %q, want rule:dispatcher_silent", got)
+	}
+}
+
+func TestWhatTheSupervisorSeesOfABotsWorkerGoesToTheBotAndNeverToTheUser(t *testing.T) {
+	const asksUserAnswer = `{"verdict":"OPEN","label":"asks you","reason":"the migration landed and only this session reports it"}`
+	for _, tc := range []struct {
+		name, role, answer string
+		// under is the role of the worker that starts the judged one, when the bot does not start it itself.
+		under       string
+		underCloses bool
+	}{
+		{name: "a Builder", role: "builder", answer: openDelegateAnswer},
+		{name: "a Pathfinder", role: "pathfinder", answer: openDelegateAnswer},
+		{name: "an Orchestrator", role: "orchestrator", answer: openDelegateAnswer},
+		{name: "a worker that asks the user", role: "builder", answer: asksUserAnswer},
+		{name: "a worker of an Orchestrator that is awake and does nothing", role: "builder", answer: openDelegateAnswer, under: "orchestrator"},
+		{name: "a worker of an Orchestrator that has closed", role: "pathfinder", answer: openDelegateAnswer, under: "orchestrator", underCloses: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var bot, orchestrator string
+			d := delegateOfStopsQuietly(t, true, tc.role, tc.answer, func(w *world, app *testworld.Peer, cli *client.Client) (string, string) {
+				_, _, made := idleBot(t, w, fakeagent.Claude)
+				bot = string(made.SessionID)
+				cwd := registerDelegationCaller(t, w, cli, "shop")
+				if tc.under == "" {
+					return bot, cwd
+				}
+				turnRolesOn(t, app)
+				message := delegateFrom(bot, cwd, "Run the migration", fakeagent.Claude)
+				message.Role = protocol.Ptr(tc.under)
+				delegated, err := cli.Delegate(message)
+				if err != nil {
+					t.Fatal(err)
+				}
+				orchestrator = string(delegated.SessionID)
+				w.Launched(orchestrator).Prompted()
+				return orchestrator, cwd
+			})
+			hears, other := bot, orchestrator
+			switch {
+			case tc.underCloses:
+				closeSessions(t, d.app, orchestrator)
+				awaitClosed(d.app, orchestrator)
+				other = ""
+			case tc.under != "":
+				hears, other = orchestrator, bot
+			}
+			d.judged()
+			says := "needs the user now. Its reason: the migration landed and only this session reports it"
+			if notices := supervisorNotices(t, d.cli, hears); len(notices) != 1 || !strings.Contains(notices[0], says) {
+				t.Fatalf("the agent that oversees the worker got the notices %q, want one saying it %s", notices, says)
+			}
+			if other != "" {
+				if notices := supervisorNotices(t, d.cli, other); len(notices) != 0 {
+					t.Errorf("another agent got the notices %q", notices)
+				}
+			}
+			d.w.awaitTimer(daemon.AttentionNoticeTimer)
+			d.w.advance(noticeAnswerTime)
+			if hears != bot {
+				name := queriedSession(t, d.cli, d.delegate).Label
+				if notices := supervisorNotices(t, d.cli, bot); !slices.ContainsFunc(notices, func(notice string) bool {
+					return strings.Contains(notice, "your delegate "+name+" (") && strings.Contains(notice, says)
+				}) {
+					t.Fatalf("after the Orchestrator's silence the bot got the notices %q, want one on %q saying it %s", notices, name, says)
+				}
+				d.w.awaitTimer(daemon.AttentionNoticeTimer)
+				d.w.advance(noticeAnswerTime)
+			}
+			if n := surfacedTurns(t, d.w, d.delegate); n != 0 || d.turnOwed() {
+				t.Errorf("the worker's turn was opened to the user %d times", n)
+			}
+		})
 	}
 }
 

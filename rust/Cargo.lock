@@ -1053,6 +1053,7 @@ name = "attnd-delegation"
 version = "0.0.0"
 dependencies = [
  "attn-adapters",
+ "attn-documents",
  "attn-foundation",
  "attn-garden",
  "attn-git",

@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use attn_documents::bot::Bot;
 use attn_foundation::command::{HandlerError, Then};
 use attn_foundation::who::Actor;
 use attn_protocol::{
@@ -21,6 +22,7 @@ pub trait DelegationInterface {
         render: bool,
     ) -> Result<Then, HandlerError>;
     async fn in_delegation_chain(&self, caller: &str, profile: &str, target: &str) -> bool;
+    async fn bot_of_worker(&self, session: &str) -> Option<Bot>;
     fn delegation_changes(&self) -> &DelegationChanges;
     async fn start_delegation(
         self: &Arc<Self>,
