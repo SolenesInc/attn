@@ -87,8 +87,10 @@ module                  a folder in one profile that adds module screens,
 │     └─ order function (0..1)  module code that gives an item its
 │                       position, or nil to hide it; like a sort key
 ├─ module command (0..n)  a named action that a caller asks the module to do
-│  └─ command outcome (1 for each run)  how a run ended: ok, refused or
-│                       unknown, with a reason
+│  └─ module command run (0..n)  one call to the module command, tracked by
+│     │                 a run id
+│     └─ command outcome (1)  how the module command run ended: ok, refused
+│                       or unknown, with a reason
 └─ module program (0..n)  a process the module declares; attn starts,
                         restarts and stops it; like a service
 built-in module         a module that ships inside attn, such as Sessions; its
@@ -110,8 +112,8 @@ attn doc                a structured document (.attndoc) stored as canonical
    │                    paragraph, list item, todo, table cell, callout,
    │                    column, toggle, code block or raw markdown
    ├─ block (0..n)      a nested child block, such as a list item or table cell
-   └─ run (0..n)        one span of text inside the block, with optional inline
-                        marks such as bold, code, link, seed or doc
+   └─ text run (0..n)   one span of text inside the block, with optional
+                        inline marks such as bold, code, link, seed or doc
 ```
 
 ```text
@@ -204,8 +206,8 @@ session                 attn's record of one conversation in one profile; like
 │  └─ tool vent         about the agent's other tools, such as skills, CLIs
 │                       and harness permissions; stays on this machine
 └─ monitor (1 while live)  watches the session's agent on the machine it
-                           runs on, and keeps its live state: state, turn,
-                           cost, PR links
+                           runs on, and keeps its live state: state,
+                           attention turn, cost, PR links
 chat                    a session that attn shows as a timeline instead of a
 │                       terminal, and records in a chat log; like a
 │                       conversation in a chat app
@@ -249,12 +251,13 @@ address                 who an item is for: a session or a mailbox
 │     ├─ voice (1)      whose words the item carries: the user's, for user
 │     │                 input and a peer message sent as the user, or attn's;
 │     │                 like the From line of an email
-│     └─ turn use (1)   how a working agent takes a peer message
-│        ├─ turn queue  the message waits for the running turn to end, or
-│        │              joins a run in overtime at its next step; the
-│        │              default; like a queued message in a chat app
-│        ├─ steer       joins the running turn at its next step
-│        └─ interrupt   stops the running turn; the message starts the next one
+│     └─ run delivery (1)  how a working agent takes a peer message
+│        ├─ after run   the message waits for the agent run to end, or
+│        │              joins an agent run in overtime at its next step;
+│        │              the default; like a queued message in a chat app
+│        ├─ steer       joins the agent run at its next step
+│        └─ interrupt   stops the agent run; the message starts the next
+│                       one
 └─ ask (0..n)           a question an agent sends the user, who answers in
                         their own time; like a decision request. An ask with
                         no question only tells the user something; like a
@@ -274,6 +277,9 @@ address                 who an item is for: a session or a mailbox
    │                    artifact tile beside the tile that holds the link
    ├─ terminal (0..n)   a shell the ask holds in place of a tile; it ends when
    │                    the ask closes
+   ├─ ask command run (0..n)  one time the user runs a shell block in the
+   │                    ask, with its exit status, duration and optional
+   │                    output or file
    ├─ answer (at most 1) the user's reply, typed into the conversation of
    │                    the ask's addressee, or of the chief when no agent
    │                    holds that address, as the user's message; a seed
@@ -286,8 +292,8 @@ address                 who an item is for: a session or a mailbox
                         an orphaned ticket
 ring                    a prompt that delivers an agent's unread items: the
                         items in the user's voice, together; a peer message
-                        with a turn use, alone; otherwise a line that tells
-                        of the rest, like a push notification
+                        that steers or interrupts, alone; otherwise a line
+                        that tells of the rest, like a push notification
 quick capture           a quick message (with optional attachments) the user
                         sends from outside attn: to chief or crew with a global
                         shortcut, or to any session through a paired sender;
@@ -300,8 +306,8 @@ model call              one request attn sends to a model outside any agent
                         session, for a task: one of attn's own, or a paired
                         sender's; like an API request. Each has a task, a
                         cost and a cost source: reported, priced or unpriced
-agent model call        one request that an agent sends to its model inside a run;
-                        only attnx reports them
+agent model call        one request that an agent sends to its model inside
+                        an agent run; only attnx reports them
 model call spare        a harness process that attn starts before a model call
                         exists, to answer the next one; like a warm standby
 ```
@@ -309,18 +315,19 @@ model call spare        a harness process that attn starts before a model call
 ```text
 flow (1)                  how the user works with attn and their agents:
                           what asks for attention and how they move to it
-├─ attention queue flow   attn brings the next turn to the user; like working
-│                         an inbox to zero
+├─ attention queue flow   attn brings the next attention turn to the user;
+│                         like working an inbox to zero
 └─ desktop flow           the user goes to their agents on their desktops;
                           like spatial work across macOS Spaces
 attention queue           agents outside the automations queue, in order of
                           the attention they are owed
-├─ turn (at most 1 per agent)  attention that an agent is owed; opens at an
-│                              agent stop, or when the agent asks (attn turn open)
+├─ attention turn (at most 1 per agent)  attention that an agent is owed;
+│                           opens at an agent stop, or when the agent asks
+│                           (attn turn open)
 └─ attention supervisor     looks after stopped and waiting agents for the user:
-   │                        judges whether an agent's turn opens now, from facts
-   │                        and its last message, and messages the agent or its
-   │                        dispatcher first when that can settle it
+   │                        judges whether an agent's attention turn opens now,
+   │                        from facts and its last message, and messages the
+   │                        agent or its dispatcher first when that can settle it
    ├─ checkpoint (0..n)     a moment the supervisor judges one agent
    ├─ facts (1 per checkpoint)  what attn knows of the agent at that moment:
    │                        state, what will start it again, delegates, seeds,
@@ -330,26 +337,28 @@ attention queue           agents outside the automations queue, in order of
    └─ finished mark (at most 1 per agent)  the supervisor's mark that an agent
                             has nothing left to do; like a "done" label. The
                             user's settle then closes the agent
-automations queue         a second attention queue: the runs of an automation
-                          whose join_queue is off, and the agents delegated
-                          from them; like a low-priority inbox
+automations queue         a second attention queue: the automation runs of an
+                          automation whose join_queue is off, and the agents
+                          delegated from them; like a low-priority inbox
 agent stop                the agent leaves working for waiting, idle or
                           scheduled when they finish with a prompt; like the
                           harness's Stop event
-run                       one stretch of agent work, from the moment the
-                          agent goes working to their agent stop or the close
-                          of their session; an approval wait does not end it
-overtime                  the state of a run that has lasted past a time
-                          limit; ends with the run; like a long-running job
-grace period              the start of a turn, in which a harness that can
-                          hold the user's words holds them for the turn's
-                          end; a refused agent stop ends it early
-notification run          a run that attn's own input started, such as a ring;
-                          with quiet notifications its agent stop opens no turn
+agent run                 an agent's work from the moment they go working to
+                          their agent stop or the close of their session; an
+                          approval wait does not end it
+overtime                  the state of an agent run that has lasted past a
+                          time limit; ends with the agent run; like a
+                          long-running job
+grace period              the start of an agent run, in which a harness that
+                          can hold the user's words holds them for the agent
+                          run's end; a refused agent stop ends it early
+notification run          an agent run that attn's own input started, such as
+                          a ring; with quiet notifications its agent stop
+                          opens no attention turn
 notice run                a notification run whose ring delivers only notices
                           from the attention supervisor; its cost is counted
                           apart from the supervisor's model calls
-snooze                    puts off a turn until a set time
+snooze                    puts off an attention turn until a set time
 unsnooze                  ends a snooze early
 ```
 
@@ -442,15 +451,17 @@ automation              a saved prompt that attn runs on its own: in a
                         session, as a message to a crew member, or as a bot's
                         routine
 ├─ trigger (1)          a schedule or an event, like a PR review request
-│  └─ guard (at most 1) a shell command that decides whether a due tick starts a run
+│  └─ guard (at most 1) a shell command that decides whether a due tick starts
+│                       an automation run
 ├─ launch desktop (at most 1) the desktop where its sessions start
-├─ member (at most 1)   the crew member whose mailbox gets each run's message
-├─ bot (at most 1)      the bot whose routine this automation is; each run
-│                       goes to the routine chat
+├─ member (at most 1)   the crew member whose mailbox gets each automation
+│                       run's message
+├─ bot (at most 1)      the bot whose routine this automation is; each
+│                       automation run goes to the routine chat
 ├─ continuity (1)       which session takes the next occurrence:
 │                       a new one each time, one per subject, or one only
 └─ occurrence (0..n)    one time the trigger fires
-   └─ run (at most 1)   the work that attn starts for one occurrence
+   └─ automation run (at most 1)  the work that attn starts for one occurrence
       └─ session (at most 1)
 ```
 
@@ -547,7 +558,8 @@ window (1..n)           one macOS app window
 │                       modules are on
 ├─ sidebar (1)          its shape follows the profile's flow
 │  ├─ attention queue sidebar  attention queue flow: crew, the oldest
-│  │                    turns, the rest of the agents, automations, desktop chips
+│  │                    attention turns, the rest of the agents, automations,
+│  │                    desktop chips
 │  │  └─ attention queue bar  the attention queue sidebar collapsed into a
 │  │                    strip across the top
 │  └─ desktop sidebar   desktop flow: each desktop and its tiles
@@ -632,6 +644,14 @@ Temporary debt. Read the old name as the new term. Never write the old name.
 - has a link → server lifetime
 - address (a <machine>:<path>) → machine path
 - attn chat → chat
+- turn (attention owed) → attention turn
+- turn (work cycle), run (agent) → agent run
+- turn use → run delivery
+- turn queue → after run
+- run (automation) → automation run
+- run (attn doc) → text run
+- run (module command) → module command run
+- run (ask command) → ask command run
 
 ### Changes to make
 
