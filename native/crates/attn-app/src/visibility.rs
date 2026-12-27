@@ -333,6 +333,12 @@ fn layer_over_asks(state: &State) -> bool {
     }
 }
 
+/// Whether a module's screen that fills the window covers the ask it is beside, which then hears no
+/// key.
+pub(crate) fn ask_is_filled_over(state: &State) -> bool {
+    crate::module::fill::fills_from_an_ask(state)
+}
+
 fn layer_cover(state: &State) -> LayerCover {
     let window = &state.window;
     match window.layer() {

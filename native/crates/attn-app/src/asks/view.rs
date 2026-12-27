@@ -2606,6 +2606,10 @@ pub(crate) fn run_scoped(
     command: crate::keymap::ScopedCommand,
     tx: &mut Tx,
 ) -> bool {
+    if crate::visibility::ask_is_filled_over(state) {
+        let the_field_hears_it = tx.text_focused();
+        return !the_field_hears_it;
+    }
     match command {
         crate::keymap::ScopedCommand::AsksSend => {
             super::send(state, tx);
@@ -2680,7 +2684,14 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 fn view_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     use crate::action::Action;
     let ctx = crate::keys::context(state, tx, false);
+    let is_covered = crate::visibility::ask_is_filled_over(state);
     match state.keymap.resolve(ev, tx, &ctx) {
+        Press::Action(Action::TerminalFocusRight | Action::TerminalFocusLeft)
+        | Press::Held(Action::TerminalFocusRight | Action::TerminalFocusLeft)
+            if is_covered =>
+        {
+            true
+        }
         Press::Action(Action::TerminalFocusRight) | Press::Held(Action::TerminalFocusRight) => {
             super::panel::give_view_keys(state, tx)
         }

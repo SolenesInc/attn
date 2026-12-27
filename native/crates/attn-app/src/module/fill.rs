@@ -27,6 +27,10 @@ fn is_beside_an_ask(place: &TileKey) -> bool {
     place.desktop == attn_client::ASKS_DESKTOP
 }
 
+pub(crate) fn fills_from_an_ask(state: &State) -> bool {
+    state.window.filled.as_ref().is_some_and(is_beside_an_ask)
+}
+
 fn last(place: &TileKey) -> Last {
     match is_beside_an_ask(place) {
         true => Last::Ask,

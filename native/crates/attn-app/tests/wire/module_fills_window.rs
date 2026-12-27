@@ -7,11 +7,12 @@ use attn_app::Action;
 use attn_protocol::{ModuleSourceEvent, TileRequestMessage};
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Screen, Target, World};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::ask_screens::beside_an_ask;
-use super::asks::field_text;
+use super::asks::{field_text, sent_answers};
 use super::browser::press;
+use super::file_links::{to_the_left, to_the_right};
 use super::markdown;
 use super::module_escape::module;
 use super::module_screens::{
@@ -25,6 +26,7 @@ local attn = require("@attn/attn")
 local row = 1
 local menu = false
 local escapes = 0
+local notes = 0
 local function fill()
 	attn.fillWindow(not attn.fillsWindow())
 end
@@ -48,6 +50,8 @@ return {
 				task.delay(1, fill)
 			end }),
 			ui.field({ key = "stage.field", label = "Note" }),
+			ui.field({ key = "stage.note", label = "Long note", lines = 3, onSubmit = function() notes += 1 end }),
+			ui.text(`{notes} notes`, { key = "stage.notes" }),
 			ui.popover({ anchor = "stage.field", open = menu, label = "Menu", onDismiss = function() menu = false end }, {
 				ui.text("Menu", { key = "stage.menu" }),
 			}),
@@ -367,4 +371,33 @@ fn escape_brings_a_screen_back_beside_its_ask_also_with_no_part_of_it_focused() 
     type_key(&mut world, "escape");
     assert_eq!(said(&world).as_deref(), IN_PLACE);
     assert!(world.screen().find(Target::key("asks.panel")).is_some());
+}
+
+#[test]
+fn no_key_acts_on_the_ask_that_a_screen_filling_the_window_covers() {
+    for send in ["mod+enter", "ctrl+enter"] {
+        let mut world = stage_beside_an_ask();
+        type_key(&mut world, "f");
+        assert_eq!(said(&world).as_deref(), FILLS);
+        type_key(&mut world, send);
+        assert_eq!(sent_answers(&world), Vec::<Value>::new(), "{send}");
+
+        world.gesture(|app| app.click(Target::key("stage.note")));
+        type_key(&mut world, send);
+        assert_eq!(sent_answers(&world), Vec::<Value>::new(), "{send}");
+        assert_eq!(says(&world, "stage.notes").as_deref(), Some("1 notes"));
+        for step in [to_the_left(), to_the_right()] {
+            type_key(&mut world, step);
+        }
+        world.gesture(|app| app.type_text("jam"));
+        assert_eq!(field_text(&world, "stage.note.input"), "jam");
+        assert_eq!(said(&world).as_deref(), FILLS);
+
+        type_key(&mut world, "escape");
+        type_key(&mut world, "escape");
+        assert_eq!(said(&world).as_deref(), IN_PLACE);
+        assert_eq!(field_text(&world, "asks.q.q1.text.field"), "half a ");
+        type_key(&mut world, send);
+        assert_eq!(sent_answers(&world).len(), 1, "{send}");
+    }
 }
