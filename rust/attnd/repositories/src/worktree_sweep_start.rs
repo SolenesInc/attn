@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 use attn_git::{Error, Result};
 use attn_protocol::{WorktreeSweepStart, WorktreeSweepStartMessage};
 use attn_rt::CancelCtx;
-use attn_rt::golang::{parse_rfc3339, rfc3339_local, rfc3339_nano};
+use attn_rt::golang::{parse_rfc3339, rfc3339_local};
 use attn_store::worktree_removal_policy::WorktreeHold;
 use attn_store::{
     NotificationRecord, NotificationSeverity, WORKTREE_SWEEP_SCHEDULED, WORKTREE_SWEEP_UNKNOWN,
@@ -73,9 +73,28 @@ fn notice() -> Duration {
     Duration::from_secs(days * DAY_SECONDS)
 }
 
-fn to_the_minute(at: SystemTime) -> String {
-    let written = rfc3339_local(at).replace('T', " ");
-    written.chars().take("2006-01-02 15:04".len()).collect()
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// The day and the time in an RFC 3339 text, on the clock of the machine that wrote it.
+fn day_and_time(at: &str) -> Option<(String, &str)> {
+    let (date, time) = at.split_once('T')?;
+    let (month, day) = date.get("2006-".len()..)?.split_once('-')?;
+    let month = MONTHS.get(month.parse::<usize>().ok()?.checked_sub(1)?)?;
+    let day: u8 = day.parse().ok()?;
+    Some((format!("{day} {month}"), time.get(.."15:04".len())?))
 }
 
 #[methods]
@@ -114,17 +133,17 @@ impl Daemon {
                 });
             }
         };
-        match start.at.as_deref().and_then(parse_rfc3339) {
-            None => SweepStart::Untold,
-            Some(at) if at > self.clock.wall() => SweepStart::Waits(WorktreeHold {
-                status: WORKTREE_SWEEP_SCHEDULED,
-                why: format!(
-                    "eligible now; cleanup of unmerged worktrees starts on this machine at {}",
-                    to_the_minute(at)
-                ),
-            }),
-            Some(_) => SweepStart::Begun,
+        let Some(told) = start.at else {
+            return SweepStart::Untold;
+        };
+        if parse_rfc3339(&told).is_some_and(|at| at <= self.clock.wall()) {
+            return SweepStart::Begun;
         }
+        let (day, time) = day_and_time(&told).unwrap_or_default();
+        SweepStart::Waits(WorktreeHold {
+            status: WORKTREE_SWEEP_SCHEDULED,
+            why: format!("attn removes it after {day}, {time}"),
+        })
     }
 
     /// The home's answer about the machine `target`. The notification itself is the record that the user was told.
@@ -157,7 +176,7 @@ impl Daemon {
             }
         };
         Ok(WorktreeSweepStart {
-            at: Some(rfc3339_nano(told.created_at + notice())),
+            at: Some(rfc3339_local(told.created_at + notice())),
         })
     }
 }
@@ -168,25 +187,26 @@ fn sweep_start_notice(
     removable: i64,
     at: SystemTime,
 ) -> NotificationRecord {
-    let (worktrees, them) = match removable {
-        1 => ("1 idle, unmerged worktree".to_string(), "it"),
-        n => (format!("{n} idle, unmerged worktrees"), "them"),
+    let worktrees = match removable {
+        1 => "1 idle worktree".to_string(),
+        n => format!("{n} idle worktrees"),
     };
     let ways_out = match here {
-        true => {
-            "To keep one, choose Keep on its row in the Worktrees tab. To turn cleanup off, use Settings → Files and locations → Worktree sweep.".to_string()
-        }
+        true => format!(
+            "To keep one, choose Keep in the Worktrees tab. To stop cleanup on {machine}, turn off Worktree sweep in Settings → Files and locations."
+        ),
         false => format!(
-            "To keep one, run `attn worktree keep <path>` on {machine}. To turn cleanup off there, run `attn settings set worktree_sweep_enabled false` on {machine}."
+            "To keep one, run attn worktree keep <path> on {machine}. To stop cleanup there, run attn settings set worktree_sweep_enabled false on it."
         ),
     };
+    let at = rfc3339_local(at);
+    let (day, time) = day_and_time(&at).unwrap_or_default();
     NotificationRecord {
         kind: SWEEP_START.into(),
         severity: NotificationSeverity::Warning,
         title: format!("attn will remove {worktrees} from {machine}"),
         body: format!(
-            "From {}, attn saves and removes {them}. Reopening a session or seed brings its worktree back. {ways_out}",
-            to_the_minute(at)
+            "On {day} at {time}, attn starts to remove idle worktrees whose branch is not merged. Nothing is lost: attn keeps the branch and saves the files, so resuming a session or seed puts the worktree back. {ways_out}"
         ),
         source_kind: "machine".into(),
         ..NotificationRecord::default()
