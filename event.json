@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: stale launch fixtures in Rust adapter tests",
+  "at": "2026-12-27T15:35:00.285Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52127431895",
+  "repairs": "e2cc5b18d8"
+}
