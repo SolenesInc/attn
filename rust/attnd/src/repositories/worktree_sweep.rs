@@ -6,6 +6,7 @@ use attn_foundation::setting::{
     IDLE_WORKTREE_CLEANUP_ENABLED, WORKTREE_CLEANUP_IDLE_DAYS, WORKTREE_SWEEP_DIRTY_ENABLED,
     WORKTREE_SWEEP_ENABLED, parse_bool,
 };
+use attn_git::checkout_coordinator::{CheckoutKey, LeaseKind};
 use attn_git::git::WorktreeState;
 use attn_git::git_executor::GitLane;
 use attn_git::worktree_maintenance::{CLEANUP_PREEMPTED, CleanupProtection, SweepLease};
@@ -21,7 +22,6 @@ use attn_rt::{CancelCtx, CtxError, files};
 use attn_store::*;
 use serde::{Deserialize, Serialize};
 
-use super::checkout_coordinator::{CheckoutKey, LeaseKind};
 use super::error_of;
 use super::worktree::DeleteOptions;
 use super::worktree_registry::{RepositoryFacts, WORKTREE_DELETED, observe_worktree};

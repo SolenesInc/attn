@@ -4,6 +4,9 @@ use std::sync::Arc;
 
 use attn_foundation::command::{HandlerError, refuse};
 use attn_git::checkout::Verdict;
+use attn_git::checkout_coordinator::{
+    CheckoutKey, LeaseKind, canonical, checkout_mutation, path_at_or_below,
+};
 use attn_git::git::{ChangedFile, ChangedWork, SavedLoss};
 use attn_git::git_executor::{GitLane, GitTask, GitTaskKind};
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
@@ -26,9 +29,6 @@ use attn_rt::socket::Conn;
 use attn_store::{SAVED_CHECKOUT_RESTORING, SAVED_CHECKOUT_SAVING, SavedCheckout};
 use tokio::sync::OnceCell;
 
-use super::checkout_coordinator::{
-    CheckoutKey, LeaseKind, canonical, checkout_mutation, path_at_or_below,
-};
 use super::outcome;
 use super::worktree_saved::{REOPEN, SavedReturn, in_git};
 use super::worktree_surface::normalized;

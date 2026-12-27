@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
 use attn_git::checkout::Verdict;
+use attn_git::checkout_coordinator::{
+    CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
+};
 use attn_git::failure::DeleteFailure;
 use attn_git::git::{ChangedWork, Client, WorktreeEntry, generate_worktree_path};
 use attn_git::git_executor::{GitLane, GitTask, GitTaskKind};
@@ -22,9 +25,6 @@ use attn_store::{SAVED_CHECKOUT_SAVING, SetupPlugins, Worktree};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::checkout_coordinator::{
-    CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
-};
 use super::git_operation::DELETE_WORKTREE;
 use super::native_build_cache::PRUNE_KIND;
 use super::worktree_recovery::{WorktreeAccess, of_client_profile, unsaved_preview};

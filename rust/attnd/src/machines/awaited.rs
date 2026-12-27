@@ -14,7 +14,7 @@ use attn_rt::receive::{PartError, SocketCaller};
 use attn_store::Machine;
 use futures_util::future::join_all;
 
-pub use super::outposts::{REACHABLE, UNREACHABLE};
+pub use super::outposts::REACHABLE;
 pub use super::{HERE, answered_point, unanswered_reason};
 
 use super::bridge_session::BridgeSession;

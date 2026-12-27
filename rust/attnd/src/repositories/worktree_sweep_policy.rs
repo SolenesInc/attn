@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_git::Result;
+use attn_git::checkout_coordinator::{CheckoutKey, CheckoutLease, LeaseKind};
 use attn_git::git::WorktreeState;
 use attn_git::git_executor::GitLane;
 use attn_git::worktree_maintenance::{CleanupProtection, SweepLease};
@@ -12,7 +13,6 @@ use attn_store::{
     WORKTREE_SWEEP_UNKNOWN, Worktree,
 };
 
-use super::checkout_coordinator::{CheckoutKey, CheckoutLease, LeaseKind};
 use super::worktree::DeleteOptions;
 use super::worktree_removal_policy::{RemovalAction, RemovalDecision, WorktreeHold, may_go};
 use super::worktree_removal_preview::{Decider, Volumes};

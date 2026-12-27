@@ -1,18 +1,17 @@
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::Arc;
 
-use attn_git::git::{Client, canonicalize_path};
-use attn_git::git_executor::{GitExecutor, GitTask};
-use attn_git::{Cause, Error, Result, disk};
 use attn_rt::files::{self, Fs};
-use attn_rt::golang::filepath;
 use attn_rt::{CancelCtx, pausepoint};
-use attn_store::{SAVED_CHECKOUT_RESTORING, SavedCheckout};
 use parking_lot::Mutex;
 use tokio_util::sync::CancellationToken;
 
-use crate::daemon::Daemon;
-use crate::pausepoints::{WORKTREE_CLAIM_AWAITED, WORKTREE_RETURN_AWAITED};
+use crate::git::{Client, canonicalize_path};
+use crate::git_executor::{GitExecutor, GitTask};
+use crate::{Cause, Error, Result};
+
+const WORKTREE_CLAIM_AWAITED: &str = "worktree-claim-awaited";
+const WORKTREE_RETURN_AWAITED: &str = "worktree-return-awaited";
 
 /// Go's unfinishedCheckoutError, by name.
 pub const UNFINISHED_CHECKOUT: &str = "unfinished checkout";
@@ -194,7 +193,8 @@ pub struct CheckoutCoordinator(Mutex<Leases>);
 struct Leases {
     next: u64,
     held: Vec<Held>,
-    leftovers: HashMap<String, SavedCheckout>,
+    /// The generations of the saved checkouts.
+    leftovers: HashSet<String>,
 }
 
 impl Leases {
@@ -324,10 +324,9 @@ impl CheckoutCoordinator {
     pub async fn acquire_settling(
         self: &Arc<Self>,
         ctx: &CancelCtx,
-        row: &SavedCheckout,
+        key: CheckoutKey,
+        restore: bool,
     ) -> Result<CheckoutLease> {
-        let key = CheckoutKey::of(&row.path, &row.main_repo, &row.branch);
-        let restore = row.phase == SAVED_CHECKOUT_RESTORING;
         self.acquire(ctx, key, LeaseKind::Settling, restore).await
     }
 
@@ -454,13 +453,12 @@ impl CheckoutCoordinator {
     }
 
     /// What the last daemon was saving or putting back when it ended.
-    pub fn claim_leftovers(&self, rows: Vec<SavedCheckout>) {
-        let rows = rows.into_iter().map(|row| (row.generation.clone(), row));
-        self.0.lock().leftovers = rows.collect();
+    pub fn claim_leftovers(&self, generations: impl Iterator<Item = String>) {
+        self.0.lock().leftovers = generations.collect();
     }
 
     pub fn holds_leftover(&self, generation: &str) -> bool {
-        self.0.lock().leftovers.contains_key(generation)
+        self.0.lock().leftovers.contains(generation)
     }
 
     pub fn leftover_settled(&self, generation: &str) {
@@ -505,142 +503,6 @@ pub async fn checkout_mutation<T, F: Future<Output = Result<T>> + Send>(
         ));
     }
     git.run(ctx, task, run).await
-}
-
-/// The longest folder of the rows that holds `canon`, with its repository and branch. The first of two that are the same.
-async fn deepest_holding(
-    canon: &str,
-    rows: Vec<(String, String, String)>,
-) -> Option<(String, String)> {
-    let canon = canon.to_string();
-    files::outside(move |fs| {
-        let mut best = (0, None);
-        for (path, main_repo, branch) in rows {
-            let root = canonicalize_path(fs, &path);
-            if root.len() > best.0 && path_at_or_below(&canon, &root) {
-                best = (root.len(), Some((main_repo, branch)));
-            }
-        }
-        best.1
-    })
-    .await
-}
-
-impl Daemon {
-    pub async fn checkout_key_for_path(&self, path: &str) -> CheckoutKey {
-        let canon = canonical(path.trim()).await;
-        if canon.is_empty() {
-            return CheckoutKey::default();
-        }
-        let key =
-            |(main_repo, branch): (String, String)| CheckoutKey::of(&canon, &main_repo, &branch);
-        if let Some(wt) = self.store.worktree(&canon).await {
-            return key((wt.main_repo, wt.branch));
-        }
-        let listed = self.store.worktrees().await.into_iter();
-        let listed = listed.map(|wt| (wt.path, wt.main_repo, wt.branch));
-        if let Some(found) = deepest_holding(&canon, listed.collect()).await {
-            return key(found);
-        }
-        let named = |rows: Vec<SavedCheckout>| {
-            let rows = rows.into_iter();
-            rows.map(|row| (row.path, row.main_repo, row.branch))
-                .collect::<Vec<_>>()
-        };
-        let saved = self.store.saved_checkouts_for("", &canon, "").await;
-        for (path, main_repo, branch) in named(saved.unwrap_or_default()) {
-            if canonical(&path).await == canon {
-                return key((main_repo, branch));
-            }
-        }
-        let unsettled = self.store.unsettled_saved_checkouts().await;
-        let unsettled = named(unsettled.unwrap_or_default());
-        match deepest_holding(&canon, unsettled).await {
-            Some(found) => key(found),
-            None => CheckoutKey::at(canon),
-        }
-    }
-
-    pub async fn shared_checkout_key(&self, ctx: &CancelCtx, dir: &str) -> CheckoutKey {
-        let canon = canonical(dir.trim()).await;
-        if canon.is_empty() {
-            return CheckoutKey::default();
-        }
-        let (looked, asked) = (canon.clone(), ctx.clone());
-        let on_disk = files::outside(move |fs| quick_checkout_branch(fs, &asked, &looked)).await;
-        match on_disk {
-            Some((main_repo, branch)) => CheckoutKey::of(&canon, &main_repo, &branch),
-            None => self.checkout_key_for_path(&canon).await,
-        }
-    }
-}
-
-fn not_empty(text: &str) -> Option<&str> {
-    Some(text.trim()).filter(|text| !text.is_empty())
-}
-
-fn below(root: &str, path: &str) -> String {
-    match filepath::is_abs(path) {
-        true => filepath::clean(path),
-        false => filepath::join(&[root, path]),
-    }
-}
-
-/// The git folder of the checkout at `root` and the one of its repository.
-fn git_dirs(fs: &Fs, root: &str, git_path: &str, is_dir: bool) -> Option<(String, String)> {
-    if is_dir {
-        let head = disk::lstat(fs, filepath::join(&[git_path, "HEAD"])).ok()?;
-        return head.is_file().then(|| (git_path.into(), git_path.into()));
-    }
-    let link = disk::read_text(fs, git_path).ok()?;
-    let git_dir = below(root, not_empty(link.trim().strip_prefix("gitdir: ")?)?);
-    let common_dir = match disk::read_text(fs, filepath::join(&[&git_dir, "commondir"])) {
-        Ok(common) => below(&git_dir, not_empty(&common)?),
-        Err(_) => {
-            let holder = filepath::dir(&git_dir);
-            if filepath::base(&holder) != "worktrees" {
-                return None;
-            }
-            filepath::dir(&holder)
-        }
-    };
-    Some((git_dir, common_dir))
-}
-
-/// The repository and the branch of the checkout that holds a folder, from its files alone.
-fn quick_checkout_branch(fs: &Fs, ctx: &CancelCtx, dir: &str) -> Option<(String, String)> {
-    if ctx.err().is_some() || !disk::stat(fs, dir).ok()?.is_dir() {
-        return None;
-    }
-    let mut root = canonicalize_path(fs, dir);
-    loop {
-        if ctx.err().is_some() {
-            return None;
-        }
-        let git_path = filepath::join(&[&root, ".git"]);
-        match disk::lstat(fs, &git_path) {
-            Ok(entry) => {
-                if !entry.is_dir() && !entry.is_file() {
-                    return None;
-                }
-                let (git_dir, common_dir) = git_dirs(fs, &root, &git_path, entry.is_dir())?;
-                if filepath::base(&common_dir) != ".git" {
-                    return None;
-                }
-                let head = disk::read_text(fs, filepath::join(&[&git_dir, "HEAD"])).ok()?;
-                let branch = not_empty(head.trim().strip_prefix("ref: refs/heads/")?)?;
-                let main_repo = canonicalize_path(fs, &filepath::dir(&common_dir));
-                return (branch != ".invalid").then(|| (main_repo, branch.into()));
-            }
-            Err(err) if err.not_found() => {}
-            Err(_) => return None,
-        }
-        let parent = filepath::dir(&root);
-        if parent == root {
-            return None;
-        }
-        root = parent;
-    }
 }
 
 #[cfg(test)]
@@ -750,8 +612,8 @@ mod tests {
     #[tokio::test]
     async fn only_an_exclusive_lease_that_covers_the_checkout_lets_git_change_it() {
         let of = coordinator();
-        let git = GitExecutor::new(attn_git::git_executor::PRODUCTION);
-        let task = GitTask::interactive(attn_git::git_executor::GitTaskKind::WorktreeMutation);
+        let git = GitExecutor::new(crate::git_executor::PRODUCTION);
+        let task = GitTask::interactive(crate::git_executor::GitTaskKind::WorktreeMutation);
         let ctx = CancelCtx::background();
         let target = CheckoutKey::of("/w/a", "/r/repo", "feat");
         let run = async |lease: Option<&CheckoutLease>| {

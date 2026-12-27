@@ -6,6 +6,7 @@ use std::time::Duration;
 use attn_foundation::command::HandlerError;
 use attn_garden::garden::Execution;
 use attn_git::checkout::{Admission, Inspector, Resolver, Target, Verdict};
+use attn_git::checkout_coordinator::canonical;
 use attn_git::git::{Operation, generate_worktree_path};
 use attn_git::{Error, Result};
 use attn_protocol::{
@@ -14,7 +15,6 @@ use attn_protocol::{
 use attn_rt::golang::{filepath, quote, rfc3339_nano};
 use attn_rt::{CancelCtx, CtxError};
 
-use super::checkout_coordinator::canonical;
 use super::error_of;
 use super::worktree_machine::DELEGATION;
 use crate::daemon::{Daemon, Features};

@@ -6,6 +6,7 @@ use attn_foundation::config;
 use attn_foundation::crashpoint;
 use attn_foundation::protocol::SESSION_KIND_CHAT;
 use attn_git::checkout::Admission;
+use attn_git::checkout_coordinator::LeaseKind;
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_harness::Error;
 use attn_harness::harness::{Kind, Lifetime};
@@ -30,7 +31,6 @@ use crate::daemon::facts::*;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features, Step as StartStep};
 use crate::pausepoints;
-use crate::repositories::checkout_coordinator::LeaseKind;
 use crate::repositories::launch_worktree::{
     LaunchRecord, LaunchedWorktree, WorktreeLaunch, WorktreeStep,
 };
@@ -358,7 +358,7 @@ impl Daemon {
         &self,
         req: &'a SpawnRequest,
         asked: &'a LaunchWorktree,
-        lease: Option<crate::repositories::checkout_coordinator::CheckoutLease>,
+        lease: Option<attn_git::checkout_coordinator::CheckoutLease>,
         record: &'a Recorded,
     ) -> WorktreeLaunch<'a> {
         WorktreeLaunch {

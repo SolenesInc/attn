@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_garden::garden::{COLLECTION_DISPATCHES, Execution, closed};
+use attn_git::checkout_coordinator::path_at_or_below;
 use attn_git::git::WorktreeState;
 use attn_git::{Error, Result};
 use attn_protocol::{
@@ -16,7 +17,6 @@ use attn_rt::golang::filepath::clean;
 use attn_rt::golang::{parse_rfc3339, rfc3339_nano};
 use attn_store::Worktree;
 
-use super::checkout_coordinator::path_at_or_below;
 use super::error_of;
 use super::worktree_surface::normalized;
 use crate::daemon::{Daemon, Features};

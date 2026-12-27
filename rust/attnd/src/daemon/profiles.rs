@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use attn_git::checkout_coordinator::path_at_or_below;
 use attn_protocol::{
     ProfileCreateMessage, ProfileDeleteMessage, ProfileRenameMessage, ProfileSelectMessage,
 };
@@ -13,7 +14,6 @@ use attn_store::{DeleteProfileFacts, SavedCheckout, StoreError};
 
 use super::facts::{ASK_CLOSED, PHONES_CHANGED, PROFILE_CREATED, PROFILE_DELETED, PROFILE_RENAMED};
 use super::{Daemon, Features, ProfileActionOutcome, ProfileActionResult};
-use crate::repositories::checkout_coordinator::path_at_or_below;
 use crate::repositories::worktree_surface::normalized;
 
 pub fn register(f: &mut Features) {

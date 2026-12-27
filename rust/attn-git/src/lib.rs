@@ -46,14 +46,17 @@ mod error;
 mod process;
 
 pub mod checkout;
+pub mod checkout_coordinator;
 pub mod failure;
 pub mod foldertrust;
 pub mod git;
 pub mod git_executor;
 pub mod github;
 pub mod landing_folder;
+pub mod machine_pick;
 pub mod native_build_cache;
 pub mod prreadiness;
+pub mod repository_places;
 pub mod worktree_maintenance;
 
 pub use error::{Cause, Error, ExitError, Failed};

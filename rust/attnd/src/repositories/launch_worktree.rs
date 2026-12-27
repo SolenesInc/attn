@@ -3,6 +3,9 @@
 use std::sync::Arc;
 
 use attn_foundation::crashpoint;
+use attn_git::checkout_coordinator::{
+    CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
+};
 use attn_git::git_executor::{GitLane, GitTask, GitTaskKind};
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_git::{Error, Result, disk};
@@ -17,9 +20,6 @@ use attn_store::Worktree;
 use serde::{Deserialize, Serialize};
 
 use super::branch::default_starting_point;
-use super::checkout_coordinator::{
-    CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
-};
 use super::worktree::{DeleteOptions, WorktreeRequest};
 use super::worktree_machine::NotAdopted;
 use super::worktree_surface::normalized;

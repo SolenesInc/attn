@@ -19,7 +19,7 @@ use super::waits::Scrutiny;
 use crate::daemon::Daemon;
 use crate::machines::awaited::bridge_answered;
 use crate::pausepoints;
-use crate::repositories::checkout_coordinator::UNFINISHED_CHECKOUT;
+use attn_git::checkout_coordinator::UNFINISHED_CHECKOUT;
 
 const SOURCE_EXECUTION: &str = "execution";
 

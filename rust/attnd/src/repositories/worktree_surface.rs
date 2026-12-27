@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use attn_git::checkout_coordinator::{canonical, path_at_or_below};
 use attn_git::git::expand_path;
 use attn_git::{Error, Result};
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions};
@@ -18,7 +19,6 @@ use attn_rt::{CancelCtx, files};
 use attn_store::{SessionDirectoryUse, WORKTREE_SWEEP_PINNED, WORKTREE_SWEEP_UNKNOWN};
 use parking_lot::Mutex;
 
-use super::checkout_coordinator::{canonical, path_at_or_below};
 use super::worktree_recovery::{WorktreeAccess, of_client_profile, while_connected};
 use super::worktree_registry::{WORKTREE_STATE_CHANGED, wire_worktree};
 use super::worktree_removal_preview::own_view;

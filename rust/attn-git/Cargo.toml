@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 attn-foundation = { path = "../attn-foundation" }
+attn-machine = { path = "../attn-machine" }
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
 base64 = "0.23.1"
@@ -21,6 +22,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
 sha2 = "0.11.1"
 tokio = { version = "=1.55.0", features = ["io-util", "net", "process", "rt", "sync", "time", "macros"] }
+tokio-util = "0.7"
 tower-layer = "0.3.3"
 tower-service = "0.3.3"
 

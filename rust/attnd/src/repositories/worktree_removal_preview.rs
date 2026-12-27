@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use attn_git::checkout_coordinator::{CheckoutKey, CheckoutLease, path_at_or_below};
 use attn_git::disk::{self, Walk};
 use attn_git::git::{ChangedWork, Unsaved, WorktreeState, canonicalize_path};
 use attn_git::git_executor::GitLane;
@@ -22,7 +23,6 @@ use attn_rt::{CancelCtx, files, pausepoint};
 use attn_store::*;
 use tokio::sync::mpsc;
 
-use super::checkout_coordinator::{CheckoutKey, CheckoutLease, path_at_or_below};
 use super::worktree_recovery::WorktreeAccess;
 use super::worktree_removal_policy::{
     LOW_SPACE, RECENT_USE_FLOOR, RemovalCandidate, RemovalDecision, WorktreeHold, idle_days,

@@ -2,6 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use attn_foundation::who::Party;
+use attn_git::checkout_coordinator::canonical;
 use attn_git::git::{Client, Operation};
 use attn_git::{Error, Result, disk};
 use attn_protocol::{Command, ReopenInspectMessage, SessionLedgerEntry};
@@ -13,7 +14,6 @@ use super::session_reopen::{
 };
 use crate::daemon::Daemon;
 use crate::daemon::shared_call::SharedCalls;
-use crate::repositories::checkout_coordinator::canonical;
 use crate::repositories::error_of;
 use crate::repositories::worktree_saved::REOPEN;
 

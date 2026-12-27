@@ -2,7 +2,7 @@
 
 mod awaited;
 pub mod branch;
-pub mod checkout_coordinator;
+mod checkout_keys;
 pub mod checkout_machine;
 pub mod commands_pr;
 pub mod git_domain_helpers;
@@ -96,7 +96,7 @@ pub struct Repositories {
     pub session_directories: worktree_surface::SessionDirectories,
     pub worktree_creators: worktree_surface::WorktreeCreators,
     pub maintenance: Arc<attn_git::worktree_maintenance::WorktreeMaintenance>,
-    pub checkouts: Arc<checkout_coordinator::CheckoutCoordinator>,
+    pub checkouts: Arc<attn_git::checkout_coordinator::CheckoutCoordinator>,
     /// What the last daemon left halfway, from its claim at the start until recovery settles it.
     leftover_saves: parking_lot::Mutex<Vec<attn_store::SavedCheckout>>,
     pub github: github_hosts::GitHub,

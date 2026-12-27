@@ -1,3 +1,6 @@
+use attn_git::checkout_coordinator::{
+    CheckoutKey, CheckoutLease, checkout_mutation, path_at_or_below,
+};
 use attn_git::git::{Rebuildable, Vouched, WorktreeState, sort_ignored};
 use attn_git::git_executor::{GitLane, GitTask, GitTaskKind};
 use attn_git::{Error, Result, disk};
@@ -7,9 +10,6 @@ use attn_rt::{CancelCtx, files};
 use attn_store::Worktree;
 use bstr::BString;
 
-use super::checkout_coordinator::{
-    CheckoutKey, CheckoutLease, checkout_mutation, path_at_or_below,
-};
 use super::worktree_registry::WORKTREE_DELETED;
 use super::worktree_surface::normalized;
 use crate::daemon::Daemon;

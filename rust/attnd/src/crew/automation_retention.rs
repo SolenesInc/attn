@@ -16,7 +16,7 @@ use super::automations::no_such_automation;
 use super::automations_schedule::interval_from_env;
 use super::repos::AUTOMATION_GIT;
 use crate::daemon::{Daemon, Features, Runs};
-use crate::repositories::checkout_coordinator::{LeaseKind, canonical, checkout_mutation};
+use attn_git::checkout_coordinator::{LeaseKind, canonical, checkout_mutation};
 
 const KIND: &str = "automation_retention_sweep";
 const KEEP: i64 = 200;

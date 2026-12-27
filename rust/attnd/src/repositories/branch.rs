@@ -2,13 +2,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_git::Result;
+use attn_git::checkout_coordinator::canonical;
 use attn_git::git::Client;
 use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::{GetRepoInfoMessage, GetRepoInfoResultMessage, RepoInfo};
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Beside, From, Recovery, Rules, everyone};
 
-use super::checkout_coordinator::canonical;
 use super::worktree::{listed_worktrees, stored_worktrees};
 use crate::daemon::{Daemon, Features, Step};
 

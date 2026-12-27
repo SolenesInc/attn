@@ -33,7 +33,7 @@ use super::delegate_request::{
 use crate::daemon::Daemon;
 use crate::garden::NewNote;
 use crate::repositories::checkout_machine::checkout_commit;
-use crate::repositories::repository_resolve::FoundRepository;
+use attn_git::repository_places::FoundRepository;
 
 const ACCEPTED: &str = "accepted";
 const PREPARING: &str = "preparing";

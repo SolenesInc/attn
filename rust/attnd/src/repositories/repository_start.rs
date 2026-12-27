@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use attn_git::git::{Identity, RepoArg, parse_repo_arg};
+use attn_git::repository_places::{FoundRepository, Scans};
 use attn_harness::Error;
 use attn_harness::harness::Kind;
 use attn_protocol::{LaunchStep, SpawnSessionMessage};
@@ -10,7 +11,6 @@ use attn_rt::golang::text::to_lower;
 use attn_rt::{BoxFuture, CancelCtx};
 use parking_lot::Mutex;
 
-use super::repository_resolve::{FoundRepository, Scans};
 use crate::daemon::Daemon;
 use crate::sessions::{SpawnPolicy, SpawnRequest};
 

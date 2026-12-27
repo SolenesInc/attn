@@ -47,7 +47,6 @@ use crate::daemon::{Daemon, Features, STOPPING};
 use crate::pausepoints::MACHINE_ANSWERED;
 
 pub const HERE: &str = "here";
-const HEALTH_UNREACHABLE: &str = "unreachable";
 const RECOVERABLE: &str = "recoverable";
 const WORKING: &str = "working";
 
@@ -278,7 +277,7 @@ impl Daemon {
 
 fn judge(reading: &mut MachineReading, ctx: &CancelCtx) {
     let Some(vitals) = &reading.vitals else {
-        reading.health = HEALTH_UNREACHABLE.into();
+        reading.health = machinehealth::UNREACHABLE.into();
         if reading.reason.is_none() {
             let reason = unanswered_reason(&reading.reach).map(str::to_string);
             let cause = || ctx.err().map(|ended| ended.to_string());

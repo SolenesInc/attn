@@ -15,7 +15,7 @@ use super::failed;
 use super::repos::{AUTOMATION_GIT, pre_store_automation_cache};
 use crate::daemon::Daemon;
 use crate::garden::active_crown;
-use crate::repositories::checkout_coordinator::{CheckoutKey, LeaseKind, checkout_mutation};
+use attn_git::checkout_coordinator::{CheckoutKey, LeaseKind, checkout_mutation};
 
 fn repository_error(host: &str, err: Error) -> HandlerError {
     let err = match err.cause() {

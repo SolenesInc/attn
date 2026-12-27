@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
 use attn_git::git::{Identity, OwnerName, RepoArg, parse_identity, parse_repo_arg};
+use attn_git::repository_places::{Scans, Uses, identities_of, opened_clone, recent_repositories};
 use attn_protocol::{
     MachineReading, RecentLocation, RepositoriesReadMessage, RepositoriesReadResultMessage,
     Repository, RepositoryChoiceResultMessage, RepositoryDefaultCloneMessage, RepositoryPinMessage,
@@ -14,7 +15,6 @@ use attn_rt::receive::{Beside, From, Holds, Recovery, Rules, everyone};
 use attn_store::RepositoryChoice;
 
 use super::machine_pick::{ROUTED_PICK_TIMER, ROUTED_PICK_WITHIN};
-use super::repository_resolve::{Scans, Uses, identities_of, opened_clone, recent_repositories};
 use crate::daemon::{Daemon, Features};
 use crate::machines::awaited::unanswered_reason;
 

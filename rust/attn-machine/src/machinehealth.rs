@@ -25,6 +25,7 @@ pub const DISK_FREE: i64 = 10_000_000_000;
 pub const OK: &str = "ok";
 pub const BUSY: &str = "busy";
 pub const STRAINED: &str = "strained";
+pub const UNREACHABLE: &str = "unreachable";
 
 const MEMORY_LEVEL_NORMAL: &str = "normal";
 

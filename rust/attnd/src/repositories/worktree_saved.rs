@@ -3,6 +3,9 @@
 use std::sync::Arc;
 
 use attn_foundation::crashpoint;
+use attn_git::checkout_coordinator::{
+    CheckoutKey, CheckoutLease, canonical, checkout_mutation, path_at_or_below, unfinished,
+};
 use attn_git::failure::DeleteFailure;
 use attn_git::git::{ChangedWork, SavedCheckout as InGit, Vouched};
 use attn_git::git_executor::{GitLane, GitTask, GitTaskKind};
@@ -16,9 +19,6 @@ use attn_store::{
 use bstr::BString;
 use uuid::Uuid;
 
-use super::checkout_coordinator::{
-    CheckoutKey, CheckoutLease, canonical, checkout_mutation, path_at_or_below, unfinished,
-};
 use super::worktree::DeleteOptions;
 use super::worktree_recovery::WorktreeAccess;
 use super::worktree_removal_preview::{Volumes, local_processes, unfinished_changes_overflow};
@@ -1146,7 +1146,9 @@ impl Daemon {
     pub async fn claim_leftover_saves(&self) -> Vec<SavedCheckout> {
         match self.store.unsettled_saved_checkouts().await {
             Ok(rows) => {
-                self.repositories.checkouts.claim_leftovers(rows.clone());
+                self.repositories
+                    .checkouts
+                    .claim_leftovers(rows.iter().map(|row| row.generation.clone()));
                 rows
             }
             Err(err) => {
@@ -1165,7 +1167,10 @@ impl Daemon {
                 let maintenance = &self.repositories.maintenance;
                 let ctx = CancelCtx::background();
                 let protection = maintenance.protect_from_automatic_cleanup(&ctx).await;
-                let lease = checkouts.acquire_settling(protection.ctx(), &row).await?;
+                let key = CheckoutKey::of(&row.path, &row.main_repo, &row.branch);
+                let restore = row.phase == SAVED_CHECKOUT_RESTORING;
+                let lease = checkouts.acquire_settling(protection.ctx(), key, restore);
+                let lease = lease.await?;
                 self.settle_saved_checkout(protection.ctx(), &row, lease)
                     .await
             };
