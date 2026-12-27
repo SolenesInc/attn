@@ -40,12 +40,12 @@ const usage = `usage: go tool test-history <command>
       Run sync, then choose the landing tests for HEAD's change against <ref>
       (default origin/main), as scripts/land-gate.sh does, for the groups it
       matched: their baseline units, the tests the change touches, and every
-      test that failed on main within the window and has since passed there,
-      until it passes on 30 later main revisions; one still red on main is
-      listed, not run. Writes the units to run, one per line, to <file>, and
-      prints each added, red, missing or unavailable test with its reason.
-      When the history service does not answer, it chooses the baseline and
-      the tests the change touches.
+      Go test that failed on main within the window and has since passed
+      there, until it passes on 30 later main revisions; one still red on
+      main is listed, not run. Writes the units to run, one per line, to
+      <file>, and prints each added, red, missing or unavailable test with
+      its reason. When the history service does not answer, it chooses the
+      baseline and the tests the change touches.
   select [--group <group>]... [--main <ref>] [--json]
       What land would choose for this checkout's change, including the
       failures that have cleared; groups default to those the change matches.

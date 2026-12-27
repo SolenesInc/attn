@@ -252,24 +252,23 @@ func TestSelectionFollowsTheSpecification(t *testing.T) {
 	at := func(i int) string { return fmt.Sprintf("c%02d", i) }
 	const (
 		a, b      = "cargo a --lib", "cargo b --lib"
-		recent    = "cargo recent --lib"
-		red       = "cargo red --lib"
-		cleared   = "cargo cleared --lib"
-		changed   = "cargo changed --lib"
-		gone      = "cargo gone --lib"
+		recent    = "go ./p TestRecent"
+		red       = "go ./p TestRed"
+		cleared   = "go ./p TestCleared"
+		changed   = "go ./p TestChanged"
+		gone      = "go ./p TestGone"
 		scenario  = "native agent-reload"
-		macTest   = "cargo mac-only --lib"
-		elsewhere = "go ./p TestElsewhere"
+		macTest   = "go ./p TestOnlyOnAMac"
 		other     = "cargo x --lib"
-		appTest   = "cargo attn-ui --lib"
+		crateTest = "cargo attn-asks --test values"
 	)
 	list := recipes(t, "group daemon ^daemon/\ncargo a --lib\ncargo b --lib\ngroup other ^other/\ncargo x --lib\ngroup app ^native/\ncargo .\n")
-	inventory := th.Inventory{a: true, b: true, recent: true, red: true, cleared: true, changed: true, other: true, elsewhere: true, macTest: true, appTest: true, th.CargoSuiteUnit: true}
-	rustCrates := map[string]bool{"a": true, "b": true, "recent": true, "red": true, "cleared": true, "changed": true, "gone": true, "mac-only": true}
+	inventory := th.Inventory{a: true, b: true, recent: true, red: true, cleared: true, changed: true, other: true, macTest: true, crateTest: true, th.CargoSuiteUnit: true}
 	history := []th.Receipt{
-		receipt(on(at(1), linux), result(cleared, th.Fail), result(scenario, th.Fail), result(gone, th.Fail), result(appTest, th.Fail)),
-		receipt(on(at(1), linux), result(elsewhere, th.Fail)),
-		receipt(on(at(2), linux), result(elsewhere, th.Pass), result(appTest, th.Pass)),
+		receipt(on(at(1), linux), result(cleared, th.Fail), result(gone, th.Fail)),
+		receipt(on(at(1), linux), result(scenario, th.Fail)),
+		receipt(on(at(1), linux), result(crateTest, th.Fail)),
+		receipt(on(at(2), linux), result(crateTest, th.Pass)),
 		receipt(on(at(2), linux), result(recent, th.Fail)),
 		receipt(on(at(2), linux), result(red, th.Pass)),
 		receipt(on(at(2), linux), result(scenario, th.Pass)),
@@ -284,15 +283,15 @@ func TestSelectionFollowsTheSpecification(t *testing.T) {
 	}
 	request := th.SelectRequest{
 		Groups: list.Groups[:1], ChangedTests: []string{changed}, Inventory: inventory,
-		Failures: th.BuildHealth(history, main).Failures(), HostOS: "linux", RustCrates: rustCrates,
+		Failures: th.BuildHealth(history, main).Failures(), HostOS: "linux", RustCrates: map[string]bool{"attn-asks": true},
 	}
 	selection := th.Select(request)
 	want := map[string]th.Status{
-		a: th.Selected, b: th.Selected, changed: th.Selected, recent: th.Selected, red: th.Red, elsewhere: th.Selected,
+		a: th.Selected, b: th.Selected, changed: th.Selected, recent: th.Selected, red: th.Red,
 		cleared: th.Cleared, gone: th.Missing,
 	}
 	if got := statuses(selection); !reflect.DeepEqual(got, want) {
-		t.Fatalf("statuses = %v, want %v: the matched group's baseline, the changed test and a failure with %d of %d passes run; one still red since its last failure is listed, not run; one with %d passes has cleared; a scenario is no candidate, because main runs every scenario after a landing; a test that failed only on macOS is no candidate on a Linux host; a test gone from the checkout is missing; a Go failure that has passed since joins every landing that changes more than the app; an app test is no candidate, because a landing runs the tests of the app crates it changes and main runs every app test after it", got, want, n-1, n, n)
+		t.Fatalf("statuses = %v, want %v: the matched group's baseline, the changed test and a failure with %d of %d passes run; one still red since its last failure is listed, not run; one with %d passes has cleared; a scenario is no candidate, because main runs every scenario after a landing; a test that failed only on macOS is no candidate on a Linux host; a test gone from the checkout is missing; a crate's test is no candidate, because a landing runs the tests of the crates it changes and main runs every crate's after it", got, want, n-1, n, n)
 	}
 	for _, choice := range selection.Choices {
 		if choice.Unit == recent && choice.PassesLeft() != 1 {
