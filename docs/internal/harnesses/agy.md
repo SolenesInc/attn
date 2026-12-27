@@ -49,6 +49,9 @@ Runs `agy acp` over stdio (versions are agy's; attn-side config lives in
   no prompt open `[1.5.24]`. A user sees the chat working until the work
   ends or they stop it, and a stop ends the schedule with the prompt. 1.5.24
   starts no turn of its own, so no turn ends without a Stop hook.
+- **No going back:** `initialize` states `fork` with no way to name a message
+  and no cursors `[1.5.24]`, and `/rewind` exists only in agy's terminal
+  `[1.5.25]`, so its chats offer no going back.
 - **A late end after a stop:** after it answers a cancelled prompt
   `cancelled`, agy sends one more `tool_call_update` that fails the stopped
   call `[1.5.24]`. attn applies it to the call in the run that ended and

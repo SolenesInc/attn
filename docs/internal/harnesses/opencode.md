@@ -200,6 +200,19 @@ refusals only, on a free model (no test account sign-in).
   `execute`, and so does the call until it ends. attn never allows `execute`
   itself, which would allow every MCP tool. Run on 2026-12-22 with a scripted
   model `[2.4.5]`.
+- **Going back:** OpenCode's ACP has no cut at a message, so attn asks its HTTP
+  API through `opencode api --standalone`, which starts a server for one
+  request. Without `--standalone` it needs the user's service on its fixed port,
+  and fails when another holds that port. `POST /api/session/<id>/fork` with
+  `before`, a user message, makes a copy that ends before it. Every message in
+  the copy has a new id, so the chat goes on in the copy and the original stays
+  whole for Bring back, whose marks are its ids. An unknown message answers 404
+  `MessageNotFoundError`, exit 1. OpenCode's plugin `opencode.fork-notice` tells
+  the copy that the original goes on by itself, which is false here, so attn
+  runs that request with a config that turns the plugin off. Only OpenCode's own
+  service resumes the turns in progress when it starts, not a standalone server
+  (`packages/server/src/process.ts`). The next turn read 98% of its input from
+  the cache, and 99% after Bring back. Live turns on 2026-12-27 `[2.4.5]`.
 - **Compaction:** attn declares `clientCapabilities.session.compaction`.
   OpenCode then sends `compaction_update` `in_progress`, a stream of
   `compaction_summary_chunk`, and `completed` with the summary. No

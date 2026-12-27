@@ -474,6 +474,22 @@ on spike seed `s-0f85xz`, and
   open and drops such a warning. Whether Codex runs a turn by itself, as
   Claude Code does after a background command, and whether resume sends the
   warning, are not measured.
+- **Going back:** to a client that declares `session.cursors` and
+  `session.rewind`, codex-acp sends a `cursor_update` with a `rewind` capability
+  as each prompt starts: the place before that prompt. A command such as
+  `/status` gets none, nor does the first prompt of a session or the first after
+  a `session/resume`, so attn opens a chat that went back with `session/load`.
+  The load sends the earlier cursors again, and attn ignores those.
+  `session/rewind` then cuts the session for good and keeps its id, so a Codex
+  chat has no Bring back. A cut at a cursor that is gone answers -32602, which
+  is how attn knows, after a daemon restart, that the cut was made. The next
+  turn read all the turns that stayed from the cache, and a cut before a
+  `/compact` worked. 2.18.0 offers `session/rewind` only in ACP v2, so attn pins
+  2.17.0. Live turns on 2026-12-27 `[2.17.0, codex 0.179.0]`.
+- **Tools that arrive late:** the first prompt after Codex finds more MCP tools
+  or skills carries them, about 6,200 tokens in one chat. When that prompt is
+  among the turns that left, the next one carries them again
+  `[2.17.0, codex 0.179.0]`.
 
 ### One conversation, one app server
 
@@ -513,7 +529,7 @@ on spike seed `s-0f85xz`, and
   with `codex logout` `[codex 0.172.0]` (probe on 2026-12-10).
 - **Download:** codex-acp ships on npm only, with no archive in the ACP
   registry, and runs the `codex` it finds through `CODEX_PATH` or `PATH`;
-  its package depends on `@openai/codex` `^0.172.0` `[2.13.0]`. attn installs
+  its package depends on `@openai/codex` `^0.179.0` `[2.17.0]`. attn installs
   both into its own folder with npm and puts their `.bin` first on PATH.
 - **Modes:** `workspace-write` runs commands in a sandbox and asks only to
   leave the workspace or use the network (`on-request`), so in Accept edits a

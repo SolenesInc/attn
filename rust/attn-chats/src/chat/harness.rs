@@ -483,7 +483,7 @@ impl Harness {
 
     fn cannot_go_back(&self) -> Error {
         let name = &self.def().harness.display_name;
-        format!("a {name} chat cannot go back").into()
+        format!("{name} chats cannot go back").into()
     }
 
     pub async fn approve(
