@@ -317,16 +317,11 @@ impl Fx<'_> {
 
     fn problem(&mut self, message: Message) {
         let Message { server, why, .. } = message;
-        let known = self.config.problems.get(&server);
-        if known.map_or("", |known| known) == why {
-            return;
+        let text = format!("attnx has a problem with the MCP server {server}: {why}");
+        let shown = self.config.shown_problems.entry(server).or_default();
+        if shown.insert(why) {
+            self.note(format!("problem/{}/{}", self.st.agent.id, self.end), text);
         }
-        let id = format!("problem/{}/{server}", self.st.agent.id);
-        self.note(
-            id,
-            format!("attnx has a problem with the MCP server {server}: {why}"),
-        );
-        self.config.problems.insert(server, why);
     }
 
     fn note(&mut self, id: String, text: String) {

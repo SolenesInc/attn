@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use attn_harness::Error;
@@ -139,9 +139,9 @@ pub(super) struct Config {
     pub(super) after: i64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) models: Vec<Offered>,
-    /// The newest problem of each MCP server.
+    /// The problems of each MCP server that the chat shows. attnx reports all of them again each time it starts.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(super) problems: BTreeMap<String, String>,
+    pub(super) shown_problems: BTreeMap<String, BTreeSet<String>>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
