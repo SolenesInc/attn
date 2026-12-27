@@ -338,7 +338,13 @@ impl Daemon {
             }
             "at" => {
                 let (head, out) = (chat.head().await?, chat.outbox().await?);
-                return Ok(json!([head.position, head.journal.offset, out.len()]));
+                let journal = head.journal;
+                return Ok(json!([
+                    head.position,
+                    journal.offset,
+                    out.len(),
+                    journal.host
+                ]));
             }
             "wait" => {
                 chat.wait(ctx, order.position).await?;

@@ -172,6 +172,8 @@ pub struct Stage {
     armed: HashMap<String, String>,
     armed_before: HashSet<String>,
     rows: Vec<Row>,
+    /// What to add to an offset in each journal.
+    shifts: HashMap<String, i64>,
     names: Names,
     wants: Option<Vec<Step>>,
     pub steps: Vec<Step>,
@@ -373,7 +375,6 @@ static OFFSET: LazyLock<Regex> = LazyLock::new(|| {
         r"(?<before>(?<of>[a-z]+)?/?<agent(?<nth>[0-9]+)>/([a-z]+/)?)(?<offset>[0-9]+)\b(?<more>/[0-9]+)?",
     )
 });
-static JOURNAL: LazyLock<Regex> = LazyLock::new(|| regex(r"\bjournal_offset=([0-9]+)"));
 static TOOK: LazyLock<Regex> = LazyLock::new(|| regex(r#"("ms":|startup\.left=)[0-9]+"#));
 /// How each language words that a document is not what it should be.
 static UNREAD: LazyLock<Regex> = LazyLock::new(|| {
@@ -633,6 +634,7 @@ impl Stage {
             armed: HashMap::new(),
             armed_before: HashSet::new(),
             rows: Vec::new(),
+            shifts: HashMap::new(),
             names: Names::default(),
             wants,
             steps: Vec::new(),
@@ -1021,6 +1023,21 @@ impl Stage {
         program.map_or(0, |program| 7 - program.digits)
     }
 
+    /// Gives each stored offset as it is when a process id has seven digits. Two offsets compare only then, because the ids
+    /// of two programs in a play can differ in length.
+    fn align_offsets(&mut self, rows: &mut [Row]) {
+        let newest = self.shift(self.programs.len());
+        for row in rows {
+            let Some((_, journal)) = row.iter().find(|(name, _)| name == "journal_host") else {
+                continue;
+            };
+            let shift = *self.shifts.entry(journal.clone()).or_insert(newest);
+            if let Some((_, offset)) = row.iter_mut().find(|(name, _)| name == "journal_offset") {
+                *offset = (offset.parse::<i64>().unwrap() + shift).to_string();
+            }
+        }
+    }
+
     /// Waits until the program has read and the daemon has said this much.
     async fn told(&mut self, (read, said): (usize, usize)) {
         while self.step.read.len() < read || self.step.said.len() < said {
@@ -1035,7 +1052,11 @@ impl Stage {
         let at = self.tell(json!({"do": "at"})).await?;
         let of = |i: usize| at["gives"][i].as_i64().unwrap_or(-1);
         let offset = match of(1) {
-            named @ 1.. => named + self.shift(self.programs.len()),
+            named @ 1.. => {
+                let known = at["gives"][3].as_str().and_then(|of| self.shifts.get(of));
+                let newest = || self.shift(self.programs.len());
+                named + known.copied().unwrap_or_else(newest)
+            }
             none => none,
         };
         Some((of(0), offset, of(2)))
@@ -1187,7 +1208,8 @@ impl Stage {
                 .await;
         }
         let at = self.at().await.unwrap_or_default();
-        let rows = self.dump();
+        let mut rows = self.dump();
+        self.align_offsets(&mut rows);
         let mut changed = changes(&self.rows, &rows);
         self.rows = rows;
         self.is_ending = false;
@@ -1279,15 +1301,6 @@ impl Stage {
                     false => 0,
                 };
                 format!("{}{}{more}", &found["before"], offset + shift)
-            })
-            .into_owned();
-        text = JOURNAL
-            .replace_all(&text, |found: &regex::Captures<'_>| {
-                let offset: i64 = found[1].parse().unwrap();
-                format!(
-                    "journal_offset={}",
-                    offset + self.shift(self.programs.len())
-                )
             })
             .into_owned();
         text = UNREAD.replace_all(&text, "<unread>").into_owned();
