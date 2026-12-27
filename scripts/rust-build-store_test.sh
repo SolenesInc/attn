@@ -137,7 +137,11 @@ printf '[package]\nname = "attn-low"\nversion = "0.0.0"\nedition = "2021"\n' > "
 printf 'mod gone;\nfn main() { println!("{} {}", attn_low::low(), gone::WORD); }\n' > "$work/repo/rust/attnd/src/main.rs"
 printf 'pub const WORD: &str = "first";\n' > "$work/repo/rust/attnd/src/gone.rs"
 printf 'pub fn low() -> &'"'"'static str { "low" }\n' > "$work/repo/rust/attn-low/src/lib.rs"
+printf 'fn main() { println!("cargo::rerun-if-env-changed=HOST_CC"); }\n' > "$work/repo/rust/attn-low/build.rs"
 (cd "$work/repo/rust" && cargo generate-lockfile --offline -q)
+mkdir "$work/mbx-bin"
+printf '#!/usr/bin/env bash\n[[ -n "${MBX_DISABLE:-}" ]] || export HOST_CC=mbx-c\nexec "%s" "$@"\n' "$(cd "$work/repo" && rustup which cargo)" > "$work/mbx-bin/cargo"
+chmod +x "$work/mbx-bin/cargo"
 cp -R "$work/repo" "$work/third"
 printf 'fn main() { println!("{} third", attn_low::low()); }\n' > "$work/third/rust/attnd/src/main.rs"
 rm "$work/third/rust/attnd/src/gone.rs"
@@ -148,7 +152,7 @@ provide_attnd() {
 for profile in release debug public; do
   provide_attnd repo "$profile"
   [[ "$("$attnd")" == 'low first' ]]
-  provide_attnd third "$profile"
+  PATH="$work/mbx-bin:$PATH" provide_attnd third "$profile"
   [[ "$("$attnd")" == 'low third' ]]
   if grep -q 'Compiling attn-low' "$work/attnd.log"; then
     echo "a worktree built a crate of the $profile attnd again that another worktree had built from the same sources" >&2

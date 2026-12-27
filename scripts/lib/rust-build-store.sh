@@ -165,6 +165,10 @@ entry_for() {
 
 link_vars=()
 
+# mbx sets HOST_CC, and Cargo then builds every C library and what uses it again. 2026-12-27, ai-sandbox: 51 of 371
+# units before attnd, in a build of 439 s, when a worktree with mbx followed one without it.
+readonly same_cargo_for_every_worktree=(MBX_DISABLE=1 RUSTC_WRAPPER=)
+
 set_link_vars() {
   [[ -n "$link_target" ]] || return 0
   local triple_env upper zig
@@ -192,6 +196,7 @@ cargo_build() {
   local build_env=(${link_vars[@]+"${link_vars[@]}"} ${declared[@]+"${declared[@]}"})
   local args=(cargo build --locked --message-format=json-render-diagnostics --target-dir "$target_dir" ${cargo_args[@]+"${cargo_args[@]}"})
   [[ -z "$link_target" ]] || args+=(--target "$triple")
+  ! builds_in_the_shared_folder || build_env+=("${same_cargo_for_every_worktree[@]}")
   (
     cd "$repo/$workspace"
     env -u RUSTUP_TOOLCHAIN ${build_env[@]+"${build_env[@]}"} "${args[@]}"
@@ -387,7 +392,7 @@ is_over_the_limit() {
 # the machine for its profile, where only files whose content differs are written again.
 move_to_the_shared_folder() {
   local inputs wanted held path shared_attnd
-  shared_attnd="$(dirname "$store")/rust-attnd-build"
+  shared_attnd="$(dirname "$store")/attnd-build"
   [[ "$profile" == release ]] || shared_attnd+="-$profile"
   inputs=("${roots[@]}" rust-toolchain.toml .tool-versions scripts/lib/{libghostty-vt,sha256}.sh scripts/rust-zig-{linker,ar}.sh)
   mkdir -p "$shared_attnd"
