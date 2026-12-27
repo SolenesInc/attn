@@ -25,6 +25,10 @@ local menu_for: string? = nil
 local pasted = "nothing pasted"
 local src: string? = nil
 local ran = "nothing ran"
+local function attach()
+	local result = attn.run("attach", { src = src })
+	ran = result.outcome .. (if result.reason then " (" .. result.reason .. ")" else "")
+end
 local function onPaste(e)
 	if e.error then
 		pasted = `no {e.kind}: {e.error}`
@@ -32,8 +36,8 @@ local function onPaste(e)
 	end
 	pasted = `{e.kind} {e.width}x{e.height} {e.src}`
 	src = e.src
-	local result = attn.run("attach", { src = e.src })
-	ran = result.outcome .. (if result.reason then " (" .. result.reason .. ")" else "")
+	task.delay(1, attn.run, "tick", {})
+	attach()
 end
 local agents = store.of("attn").list("sessions", {
 	order = function(s, read)
@@ -58,6 +62,19 @@ return {
 		}
 		if src then
 			table.insert(children, ui.image({ key = "notes.picture", src = src, w = 40, h = 30, alt = "Pasted picture" }))
+			table.insert(children, ui.button({ key = "notes.attach", label = "Attach again", onPress = function()
+				ran = "attaching"
+				attach()
+			end }))
+			table.insert(children, ui.button({ key = "notes.later", label = "Tick later", onPress = function()
+				task.delay(1, attn.run, "tick", {})
+			end }))
+			table.insert(children, ui.button({ key = "notes.keep", label = "Keep", onPress = function()
+				ran = `kept {store.put("pictures", src, true).outcome}`
+			end }))
+			table.insert(children, ui.button({ key = "notes.drop", label = "Take away", onPress = function()
+				ran = `dropped {store.remove("pictures", src).outcome}`
+			end }))
 		end
 		if menu_for then
 			table.insert(children, ui.popover({ key = "notes.menu", anchor = "notes.more." .. menu_for, open = true, label = "Menu for " .. menu_for, onDismiss = function()
@@ -958,6 +975,12 @@ fn paste_red(world: &mut World) {
     world.settle();
 }
 
+fn commands_run(world: &World) -> Vec<String> {
+    (world.daemon.sent_of("run_module_command").iter())
+        .map(|run| run["command"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
 fn answer_put(world: &World, put: &serde_json::Value, error: Option<&str>) {
     let request_id = put["request_id"].as_str().unwrap_or_default().to_owned();
     let size = base64::engine::general_purpose::STANDARD
@@ -1064,9 +1087,9 @@ fn typing_after_a_picture_is_pasted_into_a_module_screens_field_goes_on_into_the
     );
 }
 
-#[test]
-fn a_picture_pasted_into_a_module_field_shows_at_once_goes_to_the_home_and_holds_the_screens_commands_until_it_arrives()
- {
+/// The notes screen with the keyboard in its field, at a home that runs its commands and takes its
+/// writes, and leaves each picture sent to it unanswered.
+fn at_the_notes_field() -> World {
     let world = World::start(
         Daemon::scripted()
             .state(in_queue_flow(with_modules(one_desktop(vec![session(
@@ -1089,11 +1112,46 @@ fn a_picture_pasted_into_a_module_field_shows_at_once_goes_to_the_home_and_holds
             ..RunModuleCommandResultEvent::default()
         })
     });
+    world.daemon.on("change_module_data", |request| {
+        vec![json!({
+            "event": "change_module_data_result",
+            "request_id": request["request_id"],
+            "success": true,
+            "result": {"module": "notes", "path": request["path"], "changed": true}
+        })]
+    });
     let mut world = world;
     world.settle_until("the notes screen shows its field", |world| {
         world.screen().find(Target::key("notes.field")).is_some()
     });
     world.gesture(|app| app.click(Target::key("notes.field")));
+    world
+}
+
+#[test]
+fn a_draft_taken_away_while_its_picture_is_on_its_way_does_not_come_back() {
+    let mut world = at_the_notes_field();
+    paste_red(&mut world);
+    let put = world.daemon.sent_of("attachment_put")[0].clone();
+    world.gesture(|app| app.click(Target::key("notes.keep")));
+    world.gesture(|app| app.click(Target::key("notes.drop")));
+    world.settle();
+    assert!(world.daemon.sent_of("change_module_data").is_empty());
+
+    answer_put(&world, &put, None);
+    world.settle_until("both writes reach the home", |world| {
+        world.daemon.sent_of("change_module_data").len() == 2
+    });
+    let values: Vec<bool> = (world.daemon.sent_of("change_module_data").iter())
+        .map(|write| write["value"] == json!(true))
+        .collect();
+    assert_eq!(values, [true, false], "the draft is saved, then taken away");
+}
+
+#[test]
+fn a_picture_pasted_into_a_module_field_shows_at_once_goes_to_the_home_and_holds_only_the_commands_that_name_it()
+ {
+    let mut world = at_the_notes_field();
 
     paste_red(&mut world);
     let said = says(&world, "notes.pasted").unwrap_or_default();
@@ -1125,17 +1183,22 @@ fn a_picture_pasted_into_a_module_field_shows_at_once_goes_to_the_home_and_holds
         (&json!("module"), &json!("notes"), &json!(src), Some(true)),
         "the picture goes to the home owned by its module, under its src"
     );
-    assert!(
-        world.daemon.sent_of("run_module_command").is_empty(),
-        "the command onPaste ran waits for the picture to reach the home"
+    world.advance(std::time::Duration::from_secs(2));
+    world.settle_until("the timer's command reaches the home", |world| {
+        !commands_run(world).is_empty()
+    });
+    assert_eq!(
+        commands_run(&world),
+        ["tick"],
+        "the command that names the picture waits for it to reach the home, and no other does"
     );
     assert_eq!(says(&world, "notes.ran").as_deref(), Some("nothing ran"));
 
     answer_put(&world, &puts[0], None);
     world.settle_until("the waiting command reaches the home", |world| {
-        world.daemon.sent_of("run_module_command").len() == 1
+        commands_run(world).len() == 2
     });
-    let run = &world.daemon.sent_of("run_module_command")[0];
+    let run = &world.daemon.sent_of("run_module_command")[1];
     assert_eq!(
         (&run["command"], &run["args"]["src"]),
         (&json!("attach"), &json!(src))
@@ -1161,11 +1224,31 @@ fn a_picture_pasted_into_a_module_field_shows_at_once_goes_to_the_home_and_holds
         "{:?}",
         says(&world, "notes.ran")
     );
+    world.gesture(|app| app.click(Target::key("notes.attach")));
+    world.settle_until("the same picture is refused again", |world| {
+        says(world, "notes.ran").is_some_and(|ran| ran.contains("the home's disk is full"))
+    });
+    world.gesture(|app| app.click(Target::key("notes.later")));
+    world.advance(std::time::Duration::from_secs(2));
+    world.settle_until("a timer's command passes a lost picture", |world| {
+        commands_run(world).len() == 4
+    });
     assert_eq!(
-        world.daemon.sent_of("run_module_command").len(),
-        1,
-        "nothing goes to the program when its picture did not arrive"
+        commands_run(&world),
+        ["tick", "attach", "tick", "tick"],
+        "no command goes to the program with a picture that did not arrive"
     );
+    world.gesture(|app| app.click(Target::key("notes.keep")));
+    world.settle_until(
+        "a write under the lost picture's name is refused",
+        |world| says(world, "notes.ran").as_deref() == Some("kept refused"),
+    );
+    world.gesture(|app| app.click(Target::key("notes.drop")));
+    world.settle_until("the lost picture can be taken away", |world| {
+        says(world, "notes.ran").as_deref() == Some("dropped ok")
+    });
+    assert_eq!(world.daemon.sent_of("change_module_data").len(), 1);
+    world.gesture(|app| app.click(Target::key("notes.field")));
 
     world
         .clipboard

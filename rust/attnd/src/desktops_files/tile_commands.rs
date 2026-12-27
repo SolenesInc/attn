@@ -434,7 +434,6 @@ impl Daemon {
                 tile_id: tile.tile_id.clone(),
                 subject: None,
             }),
-            unprompted: false,
         };
         let running = self.run_module_command(&ctx, &caller, &tile.profile_id, call);
         let run = running.await?;

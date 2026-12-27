@@ -16661,9 +16661,6 @@ type RunModuleCommandMessage struct {
 
 	// Tile corresponds to the JSON schema field "tile".
 	Tile *ModuleRunTile `json:"tile,omitempty,omitzero"`
-
-	// Unprompted corresponds to the JSON schema field "unprompted".
-	Unprompted *bool `json:"unprompted,omitempty,omitzero"`
 }
 
 type RunModuleCommandResultEvent struct {

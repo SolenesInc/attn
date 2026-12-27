@@ -1419,23 +1419,23 @@ fn machines(facts: &Facts, mine: &[&Session]) -> BTreeMap<String, Data> {
     machines
 }
 
-fn apply(state: &State, changes: Vec<Change>, pressed: bool) -> bool {
+fn apply(state: &State, changes: Vec<Change>, ran_attns: bool) -> bool {
     if changes.is_empty() {
         return false;
     }
-    match pressed {
+    match ran_attns {
         true => state.scripts.apply_pressed(changes),
         false => state.scripts.apply(changes),
     }
     true
 }
 
-/// Gives screens what changed in the data they read, animated when a press on a screen made the
-/// change, and returns whether anything did.
+/// Gives screens what changed in the data they read, animated when one of attn's commands that a
+/// screen ran made the change, and returns whether anything did.
 pub(crate) fn feed(
     state: &mut State,
     vis: &crate::visibility::SurfaceVisibility,
-    pressed: bool,
+    ran_attns: bool,
 ) -> bool {
     let modules_on = enabled(&state.facts);
     let bots = &state.facts.bots;
@@ -1451,7 +1451,7 @@ pub(crate) fn feed(
     (state.scripts).let_files_out(calls_on && at_home);
     if !modules_on {
         let changes = state.modules.feed_surfaces(&state.facts);
-        return apply(state, changes, pressed);
+        return apply(state, changes, ran_attns);
     }
     let chats_global_key = (
         at(&state.facts.harnesses),
@@ -1524,7 +1524,7 @@ pub(crate) fn feed(
     ask_automations(state);
     ask_automation_versions(state, vis);
     ask_unlisted_asks(state, vis);
-    let fed = apply(state, changes, pressed);
+    let fed = apply(state, changes, ran_attns);
     let logos_at = {
         use std::hash::{Hash, Hasher};
         let mut h = std::hash::DefaultHasher::new();
@@ -1771,6 +1771,11 @@ fn until_of(until: &str, now_ms: i64) -> Option<String> {
 
 const SHOW_SCREEN: &str = "module.showScreen";
 
+/// Whether a script ran one of attn's own commands, which changes at once what screens read.
+pub(crate) fn runs_attns(called: &Called<TileKey>) -> bool {
+    called.owner.is_none() && commands::is_attns(&called.command)
+}
+
 pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx) {
     let Some(called) = state.module_pastes.hold(called) else {
         return;
@@ -1781,19 +1786,16 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         command,
         args,
         write,
-        by,
+        agent,
         outcome,
     } = called;
     if let Some(change) = write {
         return change_data(state, &tile, change, outcome, tx);
     }
     if owner.as_deref() == Some(crate::surface::OWNER) {
-        return crate::surface::act(state, &tile, command, &args, &by, outcome, tx);
+        return crate::surface::act(state, &tile, command, &args, agent.as_deref(), outcome, tx);
     }
     if owner.is_none() && commands::is_attns(&command) {
-        if !by.pressed() {
-            return outcome.needs_press(&command);
-        }
         return commands::run(state, &tile, &command, &args, outcome, tx);
     }
     let Some(module) = owner.or_else(|| module_of(state, &tile)) else {
@@ -1809,7 +1811,6 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         command,
         module,
         tile: run_tile(state, &tile),
-        unprompted: (!by.pressed()).then_some(true),
         ..RunModuleCommandMessage::new()
     };
     run_command(state, run, outcome, tx);

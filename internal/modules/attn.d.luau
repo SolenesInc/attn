@@ -330,9 +330,8 @@ declare store: {
 	list: (...any) -> List,
 	read: Read,
 	-- Puts a value into this module's own data at (...parts): store.put("todo", key, value).
-	-- Data with in = "window" or "machine" is written at once, from any handler, a timer or frame.
-	-- Data at the home is written only from the person's own press or key, where its [data] allow
-	-- names "person".
+	-- For in = "window" or "machine", attn applies the write at once. For home data, put waits for
+	-- the home and requires "person" in the [data] allow list.
 	put: (...any) -> Outcome,
 	-- Removes the value at (...parts) in this module's own data, on put's terms:
 	-- store.remove("todo", key).
@@ -439,10 +438,8 @@ declare attn: {
 	-- In a screen the person does not see, a command that opens or moves something in their window is
 	-- refused, and so are session.follow, pr.newSession and bot.cancel. Every other command makes its
 	-- change and leaves the window as it is.
-	-- Any other name runs the module's own [command.<name>] with args as given.
-	-- A handler's first call is one command or write to home data. After its answer, the handler
-	-- may call only store.put, store.remove and reads, any number of times, each after the one
-	-- before it answered. Writes to window and machine data do not count.
+	-- Any other name runs the module's own [command.<name>] with args as given, when allow
+	-- includes "person".
 	run: (command: string, args: { [string]: any }?) -> Outcome,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
 	size: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes
@@ -477,10 +474,11 @@ declare attn: {
 	subject: () -> any?,
 	drawing: () -> string, -- names this drawing of the screen, the same across versions; window data is shared by every drawing in the window, so put what is one drawing's own under it: store.put("filter", attn.drawing(), text)
 	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes
-	-- Puts text in the ui.field keyed key, all selected, and returns whether it did: after the
-	-- handler waited on attn.run, only if the person has not typed in that field since the press.
-	-- An error while drawing. To keep a refused command's text, leave clears out and call
-	-- setText(key, "") once the outcome is ok.
+	-- Puts text in the ui.field keyed key, all selected, and returns whether it changed the field.
+	-- When a handler's first wait is on attn.run or a write to home data, setText after it skips the
+	-- field if the person typed in it since the handler started. In every other case, as in a timer,
+	-- setText replaces the text. Raises an error while a screen draws. To keep a refused command's
+	-- text, omit clears and call setText(key, "") once the outcome is ok.
 	setText: (key: string, text: string) -> boolean,
 	-- Adds text at the end of the ui.field keyed key, the caret after it and nothing selected, on
 	-- setText's terms, and returns whether it did.

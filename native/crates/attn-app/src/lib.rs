@@ -404,6 +404,7 @@ pub fn bind(
             state.facts = facts;
             if tiles_moved {
                 state.scripts.moved(&state.facts.moved_tiles);
+                state.module_pastes.moved(&state.facts.moved_tiles);
                 files::player::moved(state);
             }
             desktop::keep_away_active(state);
@@ -542,6 +543,7 @@ pub(crate) fn take_shared_snapshot(state: &mut State, tx: &mut Tx) -> bool {
     }
     if tiles_moved {
         state.scripts.moved(&state.facts.moved_tiles);
+        state.module_pastes.moved(&state.facts.moved_tiles);
     }
     if moved {
         tx.invalidate_memos_by_prefix("");

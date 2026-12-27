@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use attn_tile::store::{Change, path};
-use attn_tile::{By, Data, Keep, Kept, Report, Saved, part_key};
+use attn_tile::{Data, Keep, Kept, Report, Saved, part_key};
 use world::{Window, World};
 
 const ITEMS: &str = r#"
@@ -1995,22 +1995,18 @@ fn a_handler_writes_its_modules_data_after_its_command_each_write_once_the_one_b
 }
 
 #[test]
-fn a_handlers_press_is_for_its_first_command_and_one_after_it_runs_unprompted() {
+fn a_handler_runs_a_command_after_the_command_or_the_write_it_waited_for() {
     let mut window = Window::screen("writes", WRITES);
     window.frames(2);
     for (button, is_write) in [("twice", false), ("after", true)] {
         press(&mut window, "writes", button);
         let call = the_one_call(&mut window);
         assert_eq!(call.write.is_some(), is_write);
-        if !is_write {
-            assert_eq!(call.command, "reply");
-        }
-        assert!(call.by.pressed(), "{button}'s first call is the press's");
         call.outcome.ok();
         window.frames(2);
         let after = the_one_call(&mut window);
-        assert!(!after.by.pressed(), "{button}'s second call: {after:?}");
-        after.outcome.refused("no press");
+        assert_eq!(after.command, "reply", "{button}'s second call");
+        after.outcome.ok();
         window.frames(2);
         assert_eq!(problems(&mut window), Vec::<String>::new());
     }
@@ -2035,55 +2031,18 @@ fn a_write_from_render_or_from_a_row_is_an_error() {
             !problems.is_empty()
                 && problems
                     .iter()
-                    .all(|p| p.contains("from the person's own press or key")),
+                    .all(|p| p.contains("not while it draws or orders a list")),
             "{name}: {problems:?}"
         );
         assert!(window.world().called.is_empty(), "{name} wrote");
     }
 }
 
-const HOVERS: &str = r#"
-local ui = require("@rune/ui")
-local attn = require("@attn/attn")
-return {
-	render = function()
-		return ui.col({ grow = 1 }, {
-			ui.row({ key = "pill", w = 60, h = 20, role = "button", label = "pill", onHover = function(event)
-				if event.entered then
-					attn.run("reply", { from = "hover" })
-				end
-			end }, { ui.text("pill", {}) }),
-			ui.button({ key = "send", label = "Send", onPress = function()
-				attn.run("reply", { from = "press" })
-			end }),
-		})
-	end,
-}
-"#;
-
 fn from(call: &attn_tile::Called) -> &str {
     let Data::Map(args) = &call.args else {
         panic!("{:?} has no args", call.args)
     };
     args["from"].as_str().expect("from is text")
-}
-
-#[test]
-fn a_hover_runs_its_command_unprompted_and_leaves_the_press_its_own() {
-    let mut window = Window::screen("hovers", HOVERS);
-    window.frames(2);
-    let (x, y) = window
-        .rt
-        .find(&part_key("hovers", "pill"))
-        .expect("the pill is drawn");
-    window.rt.pointer_move(x, y);
-    window.frames(2);
-    let hovered = the_one_call(&mut window);
-    assert_eq!((from(&hovered), &hovered.by), ("hover", &By::Screen));
-
-    press(&mut window, "hovers", "send");
-    let pressed = the_one_call(&mut window);
-    assert_eq!((from(&pressed), &pressed.by), ("press", &By::Person));
 }
 
 const DRAGS: &str = r#"
@@ -2103,7 +2062,7 @@ return {
 "#;
 
 #[test]
-fn a_drags_moves_run_their_command_unprompted_and_its_drop_runs_its_own() {
+fn a_drags_moves_and_its_drop_each_run_their_command() {
     let mut window = Window::screen("drags", DRAGS);
     window.frames(2);
     let (x, y) = window
@@ -2121,12 +2080,9 @@ fn a_drags_moves_run_their_command_unprompted_and_its_drop_runs_its_own() {
     window.frames(2);
     let called = std::mem::take(&mut window.world_mut().called);
     let (drop, moves) = called.split_last().expect("the drag ran its commands");
-    assert_eq!((from(drop), &drop.by), ("up", &By::Person));
+    assert_eq!(from(drop), "up");
     assert!(
-        !moves.is_empty()
-            && moves
-                .iter()
-                .all(|c| from(c) == "move" && c.by == By::Screen),
+        !moves.is_empty() && moves.iter().all(|c| from(c) == "move"),
         "{moves:?}"
     );
 }
@@ -2747,6 +2703,31 @@ fn reference_modules_check_and_run_their_frames_keys_and_drags_with_no_strike() 
 }
 
 #[test]
+fn the_example_game_saves_its_best_score_as_the_game_ends() {
+    let mut window = Window::screen("game", &world::example("game"));
+    window.update(|w| w.update_ms = 2.0);
+    window.frames(30);
+    focus_screen(&mut window, "game");
+    window.rt.key(key_event(rune::Key::Enter, false));
+    window.rt.key(key_event(rune::Key::Right, false));
+    for _ in 0..7200 {
+        window.frames(1);
+        if said(&window).contains("Game over") {
+            break;
+        }
+    }
+    assert!(said(&window).contains("Game over"), "{}", said(&window));
+    window.frames(2);
+    let saved = the_one_call(&mut window).write.expect("the game writes");
+    assert_eq!(saved.path, path(&["scores", "best"]));
+    assert!(
+        matches!(saved.value, Some(Data::Integer(best)) if best > 0),
+        "{:?}",
+        saved.value
+    );
+}
+
+#[test]
 fn module_screen_key_held_clears_when_focus_leaves_child_or_window_deactivates() {
     const SOURCE: &str = r#"
 local ui = require("@rune/ui")
@@ -3224,15 +3205,14 @@ fn the_items_a_handler_reads_right_after_it_removes_one_have_no_hole() {
 }
 
 #[test]
-fn a_write_to_data_at_the_home_from_a_hover_is_refused() {
+fn a_hover_writes_data_at_the_home() {
     let mut window = keeping("work", &[]);
     hover(&mut window, "keeps", "home");
-    assert!(window.world().called.is_empty(), "the hover wrote");
-    let problems = problems(&mut window);
-    assert!(
-        matches!(problems.as_slice(), [problem] if problem.contains("from the person's own press or key")),
-        "{problems:?}"
+    assert_eq!(
+        the_one_call(&mut window).write,
+        Some(Change::put(path(&["drafts", "hover"]), Data::Bool(true)))
     );
+    assert_eq!(problems(&mut window), Vec::<String>::new());
 }
 
 #[test]
@@ -3352,17 +3332,14 @@ fn a_screen_reads_with_no_press_as_it_starts_from_a_frame_and_from_a_timer_and_g
     for _ in 0..12 {
         window.frames(1);
         for call in std::mem::take(&mut window.world_mut().called) {
-            asked.push((from(&call).to_owned(), call.by.clone()));
+            asked.push(from(&call).to_owned());
             let count = Data::Integer(asked.len() as i64);
             call.outcome
                 .answered(Data::Map([("count".to_owned(), count)].into()));
         }
     }
     window.frames(2);
-    assert_eq!(
-        asked,
-        ["start", "frame", "timer"].map(|from| (from.to_owned(), By::Screen))
-    );
+    assert_eq!(asked, ["start", "frame", "timer"]);
     assert!(
         said(&window).contains("start ok 1, frame ok 2, timer ok 3"),
         "{}",
@@ -5005,20 +4982,14 @@ fn agent_presses(window: &mut Window, name: &str, key: &str) {
     as_agent(window, name, |tx| tx.press_in(part, [x, y]));
 }
 
-fn agent(name: &str, pressed: bool) -> By {
-    By::Agent {
-        name: name.into(),
-        pressed,
-    }
-}
-
-/// Who ran each command until the screen rests, by what the command says it is from. Each is
-/// answered ok at once.
-fn who_ran(window: &mut Window) -> std::collections::BTreeMap<String, By> {
-    let mut ran = std::collections::BTreeMap::new();
+/// The agent behind each command until the screen rests, by what the command says it is from. Each
+/// is answered ok at once.
+fn who_ran(window: &mut Window) -> BTreeMap<String, Option<String>> {
+    let mut ran = BTreeMap::new();
     for _ in 0..12 {
         for call in std::mem::take(&mut window.world_mut().called) {
-            let was = ran.insert(from(&call).to_owned(), call.by.clone());
+            let agent = call.agent.as_deref().map(str::to_owned);
+            let was = ran.insert(from(&call).to_owned(), agent);
             assert_eq!(was, None, "{call:?} ran once");
             call.outcome.ok();
         }
@@ -5027,8 +4998,13 @@ fn who_ran(window: &mut Window) -> std::collections::BTreeMap<String, By> {
     ran
 }
 
-fn by<const N: usize>(who: [(&str, By); N]) -> std::collections::BTreeMap<String, By> {
-    who.map(|(from, by)| (from.to_owned(), by)).into()
+fn by<const N: usize>(who: [(&str, Option<&str>); N]) -> BTreeMap<String, Option<String>> {
+    who.map(|(from, agent)| (from.to_owned(), agent.map(str::to_owned)))
+        .into()
+}
+
+fn sent_by(agent: Option<&str>) -> BTreeMap<String, Option<String>> {
+    by(["press", "press after", "deferred", "timer"].map(|from| (from, agent)))
 }
 
 #[test]
@@ -5037,19 +5013,10 @@ fn all_that_an_agents_input_leads_to_is_the_agents_and_a_persons_press_after_it_
     window.frames(2);
 
     agent_presses(&mut window, "r1", "send");
-    let ran = who_ran(&mut window);
-    let of = |pressed, later: By| {
-        by([
-            ("press", pressed),
-            ("press after", later.clone()),
-            ("deferred", later.clone()),
-            ("timer", later),
-        ])
-    };
-    assert_eq!(ran, of(agent("r1", true), agent("r1", false)));
+    assert_eq!(who_ran(&mut window), sent_by(Some("r1")));
 
     press(&mut window, "agents", "send");
-    assert_eq!(who_ran(&mut window), of(By::Person, By::Screen));
+    assert_eq!(who_ran(&mut window), sent_by(None));
 
     let handle = part_key("agents", "handle");
     let (x, y) = window.rt.find(&handle).expect("the handle is drawn");
@@ -5058,7 +5025,7 @@ fn all_that_an_agents_input_leads_to_is_the_agents_and_a_persons_press_after_it_
     });
     assert_eq!(
         who_ran(&mut window),
-        by([("move", agent("r2", false)), ("up", agent("r2", true))])
+        by([("move", Some("r2")), ("up", Some("r2"))])
     );
     assert_eq!(problems(&mut window), Vec::<String>::new());
 }
@@ -5068,31 +5035,25 @@ fn a_handler_that_waits_keeps_whose_press_it_answers_while_another_presses() {
     for person_first in [false, true] {
         let mut window = Window::screen("agents", AGENTS_INPUT);
         window.frames(2);
-        let first = |window: &mut Window| match person_first {
-            true => press(window, "agents", "other"),
-            false => agent_presses(window, "r1", "other"),
-        };
-        first(&mut window);
+        match person_first {
+            true => press(&mut window, "agents", "other"),
+            false => agent_presses(&mut window, "r1", "other"),
+        }
         let waits = the_one_call(&mut window);
         match person_first {
             true => agent_presses(&mut window, "r2", "send"),
             false => press(&mut window, "agents", "send"),
         }
         waits.outcome.ok();
-        let ran = who_ran(&mut window);
-        let (press, others, after) = match person_first {
-            true => (agent("r2", true), agent("r2", false), By::Screen),
-            false => (By::Person, By::Screen, agent("r1", false)),
+        let (first, second) = match person_first {
+            true => (None, Some("r2")),
+            false => (Some("r1"), None),
         };
+        let mut want = sent_by(second);
+        want.extend(by([("other after", first)]));
         assert_eq!(
-            ran,
-            by([
-                ("press", press),
-                ("press after", others.clone()),
-                ("deferred", others.clone()),
-                ("timer", others),
-                ("other after", after),
-            ]),
+            who_ran(&mut window),
+            want,
             "the person first: {person_first}"
         );
     }

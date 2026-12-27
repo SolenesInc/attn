@@ -348,7 +348,7 @@ fn a_handler_sets_a_field_at_once_and_after_its_command_only_if_the_person_typed
     assert_eq!(
         texts_field(&world),
         "abcd",
-        "after the command, setText leaves a field the person typed in since the press"
+        "after the command, setText leaves a field the person typed in since the handler started"
     );
 
     world.gesture(|app| app.click(Target::key("texts.break")));
@@ -435,13 +435,13 @@ fn after_a_command_and_two_writes_a_handler_still_sets_a_field_only_if_the_perso
     assert_eq!(
         texts_field(&world),
         "abcd",
-        "after the writes, setText leaves a field the person typed in since the press"
+        "after the writes, setText leaves a field the person typed in since the handler started"
     );
 }
 
 /// A field the screen hands the keyboard to with `attn.focus`, and a popover always open beside a
-/// pill: `onFocus` and the popover's `onHover` each try to run the module's `send`.
-const UNPROMPTED: &str = r#"
+/// pill: `onFocus` and the popover's `onHover` each run the module's `send`.
+const RUNS_UNPRESSED: &str = r#"
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")
 return {
@@ -466,27 +466,26 @@ return {
 }
 "#;
 
-fn sent_from(world: &World) -> Vec<(Value, bool)> {
+fn sent_from(world: &World) -> Vec<Value> {
     (world.daemon.sent_of("run_module_command").iter())
-        .map(|run| (run["args"]["from"].clone(), run["unprompted"] == true))
+        .map(|run| run["args"]["from"].clone())
         .collect()
 }
 
 #[test]
-fn a_fields_onfocus_after_attn_focus_and_a_popovers_onhover_tell_the_home_no_press_ran_their_command()
- {
+fn a_fields_onfocus_after_attn_focus_and_a_popovers_onhover_run_their_command() {
     let mut message = with_the_menus_sidebar(one_desktop(vec![session("a1", "working")]));
     (message.settings.as_mut().expect("settings"))
-        .insert("sidebar.screen".into(), "unprompted/unprompted".into());
+        .insert("sidebar.screen".into(), "unpressed/unpressed".into());
     let mut world = World::start(Daemon::scripted().state(message));
     world.daemon.emit(ModuleSourceEvent {
-        module: "unprompted".into(),
+        module: "unpressed".into(),
         profile_id: "work".into(),
-        files: BTreeMap::from([("unprompted.luau".to_owned(), UNPROMPTED.to_owned())]),
+        files: BTreeMap::from([("unpressed.luau".to_owned(), RUNS_UNPRESSED.to_owned())]),
         screens: vec![ModuleScreen {
-            name: "unprompted".into(),
+            name: "unpressed".into(),
             place: "sidebar".into(),
-            script: Some("unprompted.luau".into()),
+            script: Some("unpressed.luau".into()),
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()
@@ -498,7 +497,7 @@ fn a_fields_onfocus_after_attn_focus_and_a_popovers_onhover_tell_the_home_no_pre
 
     world.gesture(|app| app.click(Target::key("u.go")));
     world.settle_until("onFocus's command reaches the home", |world| {
-        sent_from(world) == [(json!("focus"), true)]
+        sent_from(world) == ["focus"]
     });
 
     let [x, y, w, h] = world
@@ -507,8 +506,13 @@ fn a_fields_onfocus_after_attn_focus_and_a_popovers_onhover_tell_the_home_no_pre
         .expect("the popover is on screen");
     world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
     world.settle_until("onHover's command reaches the home", |world| {
-        sent_from(world) == [(json!("focus"), true), (json!("peek"), true)]
+        sent_from(world) == ["focus", "peek"]
     });
+    assert!(
+        world.comes_to_rest(),
+        "a screen that ran its commands rests"
+    );
+    assert_eq!(sent_from(&world), ["focus", "peek"]);
 }
 
 /// A part whose hover runs the module's `send`, over room for each agent, a line below it, and the
@@ -593,7 +597,7 @@ fn an_agent_that_starts_after_a_hover_ran_a_command_moves_the_screen_at_once() {
         });
     });
 
-    assert_eq!(sent_from(&world), [(json!("hover"), true)]);
+    assert_eq!(sent_from(&world), ["hover"]);
     let tops = tops_of(&rec, "h.below");
     assert_eq!(tops.len(), 2, "it moves once: {tops:?}");
 }

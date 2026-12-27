@@ -17,7 +17,6 @@ use attn_ui::system::{Type, words};
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col};
 use rune_luau::{Data, HostNode};
 
-use crate::by::By;
 use crate::choice;
 use crate::doors::{Call, Done, SharedDoors};
 use crate::fields::{Field, FieldsOf, Submitted};
@@ -1256,7 +1255,7 @@ fn handle_steps_key(
                 return false;
             };
             let field = format!("{tile}/{from}/{field}");
-            (doors.borrow_mut()).ask_keyboard(field, false, &By::now(true));
+            (doors.borrow_mut()).ask_keyboard(field, false, rune::input_tag::current().is_some());
             screen.surface_moved();
         }
         Act::Pick => {
@@ -1402,8 +1401,8 @@ fn dispatch_action(
         surface.clone(),
         id.to_owned(),
     );
-    let by = By::now(true);
-    let theirs = by.clone();
+    let agent = rune::input_tag::current();
+    let agents = agent.is_some();
     let done = Done::Surface(Box::new(move |outcome: &str, reason: Option<String>| {
         let Some(screen) = screen.upgrade() else {
             return;
@@ -1416,7 +1415,7 @@ fn dispatch_action(
             let mut doors = doors_done.borrow_mut();
             doors.settled.extend(submitted);
             if let Some(keyed) = keyed {
-                doors.ask_keyboard(keyed, true, &theirs);
+                doors.ask_keyboard(keyed, true, agents);
             }
         }
         screen.surface_moved();
@@ -1426,7 +1425,7 @@ fn dispatch_action(
         command: action.to_owned(),
         args: Data::Map(args),
         write: None,
-        by,
+        agent,
         done,
     });
 }

@@ -12,7 +12,7 @@ local dots = buffer.create(N * 16)
 
 local W, H = 0, 0
 local px, py, pvx, pvy = 0, 0, 0, 0
-local score, lives, best, savedBest = 0, 3, 0, 0
+local score, lives, best = 0, 3, 0
 local state = "ready"
 local elapsed, safe, pulse, cooldown = 0, 0, -1, 0
 local KEYS = "Arrows or WASD steer · Space pulses · P pauses"
@@ -49,17 +49,6 @@ local function reset()
 	end
 end
 
-local function flushBest()
-	if best <= savedBest then
-		return
-	end
-	local toSave = best
-	local res = store.put("scores", "best", toSave)
-	if res.outcome == "ok" and toSave > savedBest then
-		savedBest = toSave
-	end
-end
-
 local function start()
 	if W == 0 then return end
 	reset()
@@ -74,6 +63,7 @@ local function stop(why: string, text: string)
 	attn.everyFrame(false)
 	if score > best then
 		best = score
+		task.spawn(store.put, "scores", "best", best)
 	end
 end
 
@@ -168,15 +158,12 @@ end
 local function onKey(e: any)
 	if e.name == "Enter" and state ~= "playing" and state ~= "paused" then
 		start()
-		flushBest()
 	elseif e.name == "p" and state == "playing" then
 		stop("paused", "Paused. Press P to go on")
-		flushBest()
 	elseif e.name == "p" and state == "paused" then
 		state = "playing"
 		note = KEYS
 		attn.everyFrame(true)
-		flushBest()
 	elseif e.name == "Space" and state == "playing" and cooldown == 0 then
 		pulse, cooldown = 0, 3
 	end
@@ -188,10 +175,8 @@ local function onTouch(e: any)
 		state = "playing"
 		note = KEYS
 		attn.everyFrame(true)
-		flushBest()
 	elseif state ~= "playing" then
 		start()
-		flushBest()
 	end
 end
 
@@ -222,10 +207,7 @@ return {
 	end,
 	render = function(view)
 		local stored = store.read.value("scores", "best")
-		if type(stored) == "number" then
-			if stored > savedBest then savedBest = stored end
-			if stored > best then best = stored end
-		end
+		if type(stored) == "number" and stored > best then best = stored end
 		if view.dark ~= dark then
 			dark = view.dark
 			EMBER, SPARK = cv:color("warning"), cv:color("accent")

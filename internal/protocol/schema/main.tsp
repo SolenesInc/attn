@@ -5328,7 +5328,6 @@ model RunModuleCommandMessage {
   args?: Record<unknown>;
   run_id: string;
   tile?: ModuleRunTile; // Absent when the screen is not in a tile
-  unprompted?: boolean; // The screen ran it with no press or key of the person, so the home runs it only if it reads
   request_id?: string;
 }
 

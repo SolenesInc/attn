@@ -653,9 +653,6 @@ impl Daemon {
             )
             .into());
         }
-        if run.unprompted == Some(true) {
-            return Err(format!("{} needs a press or a key of the person", call.call()).into());
-        }
         let is_asked = ALWAYS_CONFIRMED.contains(&name) || !is_shipped(&source);
         if is_asked
             && run.confirmed != Some(true)

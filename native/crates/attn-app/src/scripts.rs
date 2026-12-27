@@ -126,12 +126,13 @@ pub(crate) fn follow(
     tx: &mut Tx,
 ) -> bool {
     let called = state.scripts.take_called();
-    let pressed = called.iter().any(|called| called.by.pressed());
+    let ran = !called.is_empty();
+    let ran_attns = called.iter().any(crate::module::runs_attns);
     for called in called {
         crate::module::carry_out(state, called, tx);
     }
-    let fed = crate::module::feed(state, vis, pressed);
-    if fed && pressed {
+    let fed = crate::module::feed(state, vis, ran_attns);
+    if fed && ran_attns {
         tx.animated();
     }
     let shown = crate::module::shown(state, vis);
@@ -152,7 +153,7 @@ pub(crate) fn follow(
         crate::chat::follow(state, tx);
     }
     report(state);
-    let changed = fed || follow.changed || pressed || filled;
+    let changed = fed || follow.changed || ran || filled;
     if changed && state.window.desk.header_pop.open.is_some() {
         tx.wake_after(std::time::Duration::ZERO);
     }
