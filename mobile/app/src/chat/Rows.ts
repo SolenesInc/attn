@@ -30,6 +30,7 @@ import { AppMessage, type HeldRule, type OpenSession } from '../model'
 import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
 import { Elapsed } from './Clocks'
+import { GoBackButton, LeavingDeck, SetAside, WentBackLine, leavingHeight, wentBackHeight } from './GoBack'
 import { Icon, Spinner, StateMark, turning, type ChatIcon } from './Marks'
 import { SaidWithChips, SentPictures, sentSize, type PictureStates } from './Pictures'
 
@@ -51,6 +52,7 @@ export type Shown = {
   readonly pictures: PictureStates
   readonly held: Readonly<Record<string, ReadonlyArray<HeldRule>>>
   readonly revokes: Readonly<Record<string, Revoke>>
+  readonly goesBack: boolean
 }
 
 export const fullKey = (rowId: string) => `full/${rowId}`
@@ -140,7 +142,7 @@ export const longMessage = 352
 // At most 52 characters fit a line on a 402 pt phone, so a guess from 60 stays below the real height.
 const charactersPerLine = 60
 
-const Message = (h: H, shown: Shown, row: ChatUserRow) => {
+const Message = (h: H, shown: Shown, row: ChatUserRow, aside: boolean) => {
   const { palette } = shown
   const long = shown.long.has(row.id)
   const full = shown.opened.has(fullKey(row.id))
@@ -211,7 +213,11 @@ const Message = (h: H, shown: Shown, row: ChatUserRow) => {
       ),
     h.view
       .style({ flexDirection: 'row', alignItems: 'center', minHeight: 36, marginRight: -2 })
-      .children(Time(h, palette, row.at), row.text === '' ? null : CopyButton(h, shown, row.id, row.text)),
+      .children(
+        Time(h, palette, row.at),
+        row.text === '' ? null : CopyButton(h, shown, row.id, row.text),
+        shown.goesBack && row.back && !aside ? GoBackButton(h, palette, row.id, row.back.brings_back) : null,
+      ),
   )
 }
 
@@ -637,10 +643,19 @@ export const leastHeight = (item: ChatItem): number => {
       return 30
     case 'turnEnd':
       return 0
+    case 'wentBack':
+      return wentBackHeight
+    case 'leaving':
+      return leavingHeight(item.leaving)
   }
 }
 
 export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | undefined): any => {
+  const inner = ItemInner(h, shown, item, next)
+  return item.aside ? SetAside(h, shown.palette, item.kind === 'turnEnd', inner) : inner
+}
+
+const ItemInner = (h: H, shown: Shown, item: ChatItem, next: ChatItem | undefined): any => {
   const { palette } = shown
   const nested = (element: unknown) =>
     Nested(h, palette, depthOf(item), depthOf(item) - depthOf(next), element)
@@ -658,7 +673,7 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
         })
         .children(dayName(item.at, shown.now))
     case 'user':
-      return Message(h, shown, item.row)
+      return Message(h, shown, item.row, item.aside === true)
     case 'handed':
       return Handed(h, palette, item)
     case 'notice':
@@ -698,15 +713,17 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
                 Spinner(h, palette, 12),
                 h.text.style({ fontSize: 14, color: palette.muted }).children('Reading…'),
               )
-          : h.view
-              .style(lineLook)
-              .children(
-                h.text
-                  .prop('accessibilityRole', 'alert')
-                  .style({ flex: 1, fontSize: 13, color: palette.approval })
-                  .children(`Couldn’t read its calls: ${item.failed}`),
-                Retry(h, palette, AppMessage.PressedReadFold({ rowId: item.rowId })),
-              ),
+          : h.view.style(lineLook).children(
+              h.text
+                .prop('accessibilityRole', 'alert')
+                .style({ flex: 1, fontSize: 13, color: palette.approval })
+                .children(
+                  item.holds === 'turns'
+                    ? `Couldn’t read what was set aside: ${item.failed}`
+                    : `Couldn’t read its calls: ${item.failed}`,
+                ),
+              Retry(h, palette, AppMessage.PressedReadFold({ rowId: item.rowId })),
+            ),
       )
     case 'answer':
       return h.view
@@ -737,7 +754,14 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
         .style({ fontSize: 14, lineHeight: 20, color: palette.approval, paddingTop: 10 })
         .children(endedWithout(item.row, shown.agent, shown.now))
     case 'turnEnd':
-      return h.view.style({ height: next === undefined ? 0 : 26 })
+      return h.view.style({ height: next === undefined ? 0 : item.aside ? 14 : 26 })
+    case 'wentBack':
+      return WentBackLine(h, palette, item.row, {
+        open: item.open,
+        swaps: shown.goesBack && item.row.brings_back && !item.aside,
+      })
+    case 'leaving':
+      return LeavingDeck(h, palette, shown.open, item.leaving)
   }
 }
 

@@ -49,6 +49,7 @@ export const homeMentionsApi = 37
 export const homeSurfacesApi = 39
 export const homeCardsApi = 40
 export const homeSlugsApi = 41
+export const homeGoBackApi = 42
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 

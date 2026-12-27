@@ -6,6 +6,7 @@ type Query = {
   readonly from?: number
   readonly to?: number
   readonly work?: string
+  readonly aside?: number
   readonly waiting?: boolean
 }
 
@@ -25,6 +26,8 @@ const endsRun = (row: Row) => row._tag === 'turn' || row._tag === 'end'
 export class FakeChat {
   log: ReadonlyArray<Row> = []
   readonly folds = new Map<string, ReadonlyArray<object>>()
+  /** The turns that each go-back set aside, by its entry. */
+  readonly asides = new Map<number, ReadonlyArray<object>>()
   waiting: ReadonlyArray<object> = []
   holdPages = false
   readonly heldPages: Array<() => void> = []
@@ -59,7 +62,7 @@ export class FakeChat {
       .map(({ courier, applied }) => ({ courier, applied }))
   }
   get reads(): ReadonlyArray<Query> {
-    const asked = new Set(['from', 'to', 'work', 'waiting'])
+    const asked = new Set(['from', 'to', 'work', 'waiting', 'aside'])
     return this.commands('chat_rows').map((command) =>
       Object.fromEntries(Object.entries(command).filter(([field]) => asked.has(field))),
     )
@@ -106,9 +109,10 @@ export class FakeChat {
     else reply()
   }
 
-  private page({ from, to = Infinity, work, waiting }: Query): object {
+  private page({ from, to = Infinity, work, waiting, aside }: Query): object {
     if (waiting) return { rows: this.waiting }
     if (work !== undefined) return { rows: this.folds.get(work) ?? [] }
+    if (aside !== undefined) return { rows: this.asides.get(aside) ?? [] }
     const through = this.log.filter((row) => lastEntry(row) <= to)
     if (from !== undefined) return { rows: through.filter((row) => lastEntry(row) >= from) }
     const ends = through.slice(0, -1).flatMap((row) => (endsRun(row) ? [lastEntry(row)] : []))

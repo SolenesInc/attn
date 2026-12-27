@@ -6,6 +6,7 @@ import type { ComposerAction } from 'attn-phone-core/chat/items'
 import type { ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted } from 'attn-phone-core/chat/words'
 import { Effect, Option } from 'effect'
+import { fieldWords } from '../chatDrafts'
 import { AppMessage, type ChatDraft, type OpenSession } from '../model'
 import { saysSomething } from '../Owner'
 import type { ChatPalette, H } from '../ui'
@@ -81,7 +82,7 @@ export const Composer = (
   open: OpenSession,
   draft: ChatDraft,
   options: {
-    readonly action: ComposerAction
+    readonly action: ComposerAction | 'Go back and send'
     readonly live: boolean
     readonly stops: boolean
     readonly hidden: boolean
@@ -90,8 +91,10 @@ export const Composer = (
   },
 ) => {
   const { action } = options
+  const words = fieldWords(draft)
+  const goesBack = action === 'Go back and send'
   const enabled =
-    options.live && (action === 'Stop' ? options.stops : draft.sending === null && saysSomething(draft))
+    options.live && (action === 'Stop' ? options.stops : draft.sending === null && saysSomething(words))
   const submit = (afterTurn: boolean) => () =>
     AppMessage.SubmittedChatDraft({ ...open, requestId: crypto.randomUUID(), afterTurn })
   const holds = action === 'Steer'
@@ -114,7 +117,7 @@ export const Composer = (
           borderRadius: 18,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: action === 'Stop' ? palette.text : palette.accent,
+          backgroundColor: action === 'Stop' ? palette.text : goesBack ? palette.goBack : palette.accent,
           opacity: enabled ? 1 : 0.35,
         })
         .children(
@@ -122,17 +125,17 @@ export const Composer = (
             ? h.view.style({ width: 14, height: 14, borderRadius: 3, backgroundColor: palette.page })
             : Icon(
                 h,
-                action === 'Send' ? 'send' : action === 'Steer' ? 'steer' : 'queue',
+                goesBack ? 'goBack' : action === 'Send' ? 'send' : action === 'Steer' ? 'steer' : 'queue',
                 20,
-                palette.onAccent,
+                goesBack ? palette.onGoBack : palette.onAccent,
               ),
         ),
     )
-  const attached = draft.pictures.length > 0
+  const attached = words.pictures.length > 0
   const messageField = h.input
     .key('message')
     .ref(Field)
-    .value(draft.text)
+    .value(words.text)
     .placeholder('Message the chat')
     .prop('multiline', true)
     .prop('accessibilityLabel', 'Message')
@@ -156,7 +159,7 @@ export const Composer = (
       display: options.hidden ? 'none' : 'flex',
     })
     .children(
-      draft.returned > 0 ? Returned(h, palette, draft) : null,
+      draft.returned > 0 && draft.chosen === null ? Returned(h, palette, draft) : null,
       h.view
         .key('field')
         .style({
@@ -164,7 +167,7 @@ export const Composer = (
           alignItems: 'flex-end',
           minHeight: 50,
           borderWidth: 1,
-          borderColor: palette.line,
+          borderColor: goesBack ? palette.goBack : palette.line,
           borderRadius: 25,
           backgroundColor: palette.surface,
           paddingVertical: 2,
@@ -172,15 +175,15 @@ export const Composer = (
           paddingRight: 2,
         })
         .children(
-          attached && !options.fits.tray ? DraftPicturesTile(h, palette, draft.pictures) : null,
+          attached && !options.fits.tray ? DraftPicturesTile(h, palette, words.pictures) : null,
           h.view
             .key('words')
             .style({ flex: 1 })
             .children(
               attached && options.fits.tray
-                ? DraftPictures(h, palette, open, options.pictures, draft.pictures).key('pictures')
+                ? DraftPictures(h, palette, open, options.pictures, words.pictures).key('pictures')
                 : null,
-              draft.putAhead === null
+              draft.putAhead === null || draft.chosen !== null
                 ? messageField
                 : messageField.on('selectionChange', ({ selection }) =>
                     AppMessage.SelectedInChatDraft({ ...open, start: selection.start, end: selection.end }),

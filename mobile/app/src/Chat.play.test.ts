@@ -1671,3 +1671,194 @@ describe('the approval rules of a home', () => {
     ),
   )
 })
+
+describe('going back in a chat', () => {
+  const homeGoesBack = 42
+  const back = { back: { brings_back: true } }
+  const here = 'Go back to here'
+  const first = [asked('u1', 'Find out why', back), said('a1', 'A margin.'), settled('t1')]
+  const second = [asked('u2', 'Teach it quotes', { entry: 3, ...back }), said('a2', 'Slower.'), settled('t2')]
+  const third = [asked('u3', 'Make it fast', { entry: 5, ...back }), said('a3', 'Still slow.'), settled('t3')]
+  const one = { conversation: 'one' }
+  const chat = chatOf([...first, ...second, ...third], one)
+  const line = (requestId: string, more: object = {}): ChatRow => ({
+    _tag: 'went_back',
+    id: `back/${requestId}`,
+    entry: 7,
+    turns: 2,
+    brings_back: true,
+    requestId,
+    ...more,
+  })
+  const deck = testId('chat-leaving')
+  const cancel = button('Cancel going back')
+  const sends = button('Go back and send')
+
+  const chatWith = <E>(body: (w: World) => Effect.Effect<void, E, any>, view = chat) =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).welcome(homeGoesBack)
+        yield* shows(w, view)
+        yield* body(w)
+      }),
+    )
+  const chooses = (w: World, at: number) => w.press(nth(button(here), at))
+  const brought = (w: World) => w.take('chat', ({ asked }) => asked === 'bringBack')
+
+  it.effect('folds the turns that leave under the message chosen, and unfolds them on cancel', () =>
+    chatWith((w) =>
+      Effect.gen(function* () {
+        yield* w.type(field, 'My own draft')
+        yield* chooses(w, 1)
+        assert.strictEqual(yield* written(w), 'Teach it quotes')
+        yield* w.expect(deck).toExist()
+        yield* w.expect(button('Unfold and cancel, 2 turns')).toExist()
+        yield* sees(w, 'A margin.')
+        yield* lacks(w, 'Slower.')
+        yield* lacks(w, 'Still slow.')
+        yield* w.type(field, 'Use the crate')
+        yield* w.press(cancel)
+        yield* w.expect(deck).toBeAbsent()
+        yield* sees(w, 'Still slow.')
+        assert.strictEqual(yield* written(w), 'My own draft')
+        yield* w.expect(button('Send')).toExist()
+      }),
+    ),
+  )
+
+  it.effect('goes back once when the answer is lost, and gives back what waited beside the own draft', () =>
+    chatWith((w) =>
+      Effect.gen(function* () {
+        yield* w.type(field, 'My own draft')
+        yield* chooses(w, 1)
+        yield* w.type(field, 'Use the crate')
+        yield* w.press(sends)
+        const sent = submitted(w)
+        assert.deepInclude(sent.command, { text: 'Use the crate', back_to: 3 })
+        assert.notProperty(sent.command, 'after_turn')
+        assert.strictEqual(yield* written(w), 'My own draft')
+        yield* w.expect(role('progressbar', 'Going back, 2 turns')).toExist()
+        yield* w.expect(cancel).toBeAbsent()
+        yield* w.expect(button(here)).toBeAbsent()
+
+        yield* w.refuse(sent, 'the connection closed')
+        yield* w.home(personal).welcome(homeGoesBack)
+        const again = submitted(w)
+        assert.deepStrictEqual([again.requestId, again.command], [sent.requestId, sent.command])
+        yield* w.replyTo(again, { event: 'submit_result', delivered: true })
+        yield* w.expect(deck).toExist()
+
+        const went = line(sent.requestId!, { withdrawn: [{ author: victor, text: 'It waited' }] })
+        const after = chatOf([...first, went, asked('u4', 'Use the crate', { entry: 8, ...back })], {
+          conversation: 'two',
+        })
+        yield* w.showChat(after)
+        yield* w.showChat({ ...after })
+        yield* w.expect(deck).toBeAbsent()
+        assert.strictEqual(yield* written(w), 'It waited\n\nMy own draft')
+        yield* w.expect(button('Show what was set aside, 2 turns')).toExist()
+        yield* w.home(personal).welcome(homeGoesBack)
+        assert.lengthOf(w.sent('submit_prompt'), 2)
+      }),
+    ),
+  )
+
+  it.effect('puts the point and its words back when the home refuses, or the chat could not go back', () =>
+    chatWith((w) =>
+      Effect.gen(function* () {
+        yield* w.type(field, 'My own draft')
+        yield* chooses(w, 1)
+        yield* w.type(field, 'Use the crate')
+        yield* w.press(sends)
+        yield* w.replyTo(submitted(w), { event: 'submit_result', delivered: false, message: 'not now' })
+        yield* sees(w, 'not now')
+        assert.strictEqual(yield* written(w), 'Use the crate')
+        yield* w.press(sends)
+        const sent = submitted(w)
+        assert.propertyVal(sent.command, 'back_to', 3)
+        yield* w.replyTo(sent, { event: 'submit_result', delivered: true })
+        const stayed: ChatRow = {
+          _tag: 'notice',
+          id: 'stayed',
+          entry: 7,
+          event: 'interrupted',
+          text: 'The chat did not go back',
+          author: victor,
+          requestId: sent.requestId!,
+          withdrawn: [{ author: victor, text: 'Use the crate' }],
+        }
+        yield* w.showChat(chatOf([...chat.rows, stayed], one))
+        yield* sees(w, 'The chat did not go back')
+        assert.strictEqual(yield* written(w), 'Use the crate')
+        yield* w.expect(sends).toExist()
+        yield* w.press(cancel)
+        assert.strictEqual(yield* written(w), 'My own draft')
+      }),
+    ),
+  )
+
+  it.effect('keeps the words written for a message that another device took out of the chat', () =>
+    chatWith((w) =>
+      Effect.gen(function* () {
+        const elsewhere = chatOf([...first, line('desktop')], { conversation: 'two' })
+        yield* chooses(w, 1)
+        yield* w.showChat(elsewhere)
+        assert.strictEqual(yield* written(w), '')
+        yield* w.expect(deck).toBeAbsent()
+        yield* w.showChat(chat)
+        yield* chooses(w, 1)
+        yield* w.type(field, 'Use the crate')
+        yield* w.showChat(elsewhere)
+        assert.strictEqual(yield* written(w), 'Use the crate')
+        yield* w.press(button('Send'))
+        assert.notProperty(submitted(w).command, 'back_to')
+      }),
+    ),
+  )
+
+  it.effect('opens what was set aside to read, and brings it back once', () =>
+    chatWith(
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.press(button('Show what was set aside, 2 turns'))
+          assert.include(w.chats()[0]!.told, 'unfold back/x')
+          const unfolded = new Map([['back/x', { rows: second, reading: false }]])
+          yield* w.showChat(chatOf([...first, line('x')], { ...one, unfolded }))
+          yield* sees(w, 'Slower.')
+          assert.lengthOf(yield* w.all(button(here)), 1)
+          yield* w.press(button('Bring back'))
+          yield* w.press(button('Bring back'))
+          const call = brought(w)
+          assert.strictEqual(call.broughtBack?.goBack, 7)
+          assert.throws(() => brought(w))
+          yield* w.refuse(call, 'the connection closed')
+          yield* sees(w, 'Bring back may not have arrived: the connection closed')
+        }),
+      chatOf([...first, line('x')], one),
+    ),
+  )
+
+  it.effect('says that going back is final where the turns cannot return, and offers no Bring back', () =>
+    chatWith(
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.expect(button('Go back to here. This is final')).toExist()
+          yield* w.expect(button('Show what was set aside, 2 turns')).toExist()
+          yield* w.expect(button('Bring back')).toBeAbsent()
+        }),
+      chatOf([asked('u', 'Go', { back: { brings_back: false } }), line('x', { brings_back: false })], one),
+    ),
+  )
+
+  it.effect('offers no going back on a home that would send the words as an ordinary message', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).welcome(homeGoesBack - 1)
+        yield* shows(w, chatOf([...first, line('x')], one))
+        yield* sees(w, 'A margin.')
+        yield* w.expect(button(here)).toBeAbsent()
+        yield* w.expect(button('Bring back')).toBeAbsent()
+      }),
+    ),
+  )
+})

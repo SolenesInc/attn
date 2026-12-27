@@ -7,7 +7,15 @@ import { Layer, Schema } from 'effect'
 import { Approvals } from './ApprovalsScreen'
 import { Artifact, LoadArtifact, SendArtifactComments } from './ArtifactScreen'
 import { AskCommand } from './AskCommandScreen'
-import { AnswerCall, ContinueChat, ReadRules, RevokeRule, StopChat, TellChat } from './chat/ChatScreen'
+import {
+  AnswerCall,
+  BringBackTurns,
+  ContinueChat,
+  ReadRules,
+  RevokeRule,
+  StopChat,
+  TellChat,
+} from './chat/ChatScreen'
 import { AnswerCard, FeedCard, RunCard, ShowPicture } from './chat/Card'
 import { LoadPicture } from './chat/Pictures'
 import { KeepChatDraft, RestChatDraft, SaveChatDraft } from './chatDrafts'
@@ -231,6 +239,7 @@ export const appLayers = Layer.mergeAll(
   SendKey.layer,
   TellChat.layer,
   ContinueChat.layer,
+  BringBackTurns.layer,
   StopChat.layer,
   AnswerCall.layer,
   ReadRules.layer,

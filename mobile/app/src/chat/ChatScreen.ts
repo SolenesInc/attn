@@ -4,6 +4,7 @@ import * as Command from '@effect/ui/Command'
 import * as Subscription from '@effect/ui/Subscription'
 import { ScrollTarget, ScrollTo } from '@effect/ui/Virtualizer'
 import { ChatRefused, type ChatView } from 'attn-phone-core/chat/chat'
+import { chosenAt, foldedAt, pointAt, stands, type Point } from 'attn-phone-core/chat/goBack'
 import {
   canContinue,
   chatItems,
@@ -16,7 +17,7 @@ import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/r
 import type { ChatAssistantRow, ChatReasoningRow, ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
 import { withBroughtNames } from 'attn-phone-core/files'
-import { homePushBellApi } from 'attn-phone-core/link'
+import { homeGoBackApi, homePushBellApi } from 'attn-phone-core/link'
 import { writtenIds, type MentionedIds } from 'attn-phone-core/mentions'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import { activePushBell, type Home, type QueueSession } from 'attn-phone-core/queue'
@@ -32,9 +33,10 @@ import {
   TappedSession,
   Zoom,
   isOwnerMessage,
+  type ChatDraft,
   type OwnerModel,
 } from '../model'
-import { composerKey, emptyChatDraft } from '../chatDrafts'
+import { composerKey, emptyChatDraft, fieldWords } from '../chatDrafts'
 import { Owner, hideKeyboard, replyFailure, saysSomething } from '../Owner'
 import { ZoomView, carries, zoomAfter, zoomWidths } from '../Page'
 import { Phone, PhoneError, type HomeCommand } from '../Phone'
@@ -111,6 +113,46 @@ export class ContinueChat extends Command.Service<ContinueChat>()('attn/Continue
           Effect.match({
             onSuccess: () => AppMessage.SucceededContinueChat(),
             onFailure: ({ message }) => AppMessage.FailedContinueChat({ message }),
+          }),
+        )
+    }),
+  )
+}
+
+export class BringBackTurns extends Command.Service<BringBackTurns>()('attn/BringBackTurns', {
+  args: {
+    pairingId: Schema.String,
+    sessionId: Schema.String,
+    requestId: Schema.String,
+    goBack: Schema.Finite,
+  },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, sessionId, requestId, goBack }) =>
+        phone.followedChat(pairingId, sessionId).pipe(
+          Effect.mapError(({ message }) => ({ refused: true, why: message })),
+          Effect.flatMap((chat) =>
+            Effect.tryPromise({
+              try: () => chat.bringBack(goBack, requestId),
+              catch: (error) => ({
+                refused: error instanceof ChatRefused,
+                why: error instanceof Error ? error.message : String(error),
+              }),
+            }),
+          ),
+          Effect.match({
+            onSuccess: () => AppMessage.SucceededBringBack(),
+            onFailure: ({ refused, why }) =>
+              AppMessage.FailedBringBack({
+                requestId,
+                refused,
+                message: refused
+                  ? `Couldn’t bring the turns back: ${why}`
+                  : `Bring back may not have arrived: ${why}`,
+              }),
           }),
         )
     }),
@@ -298,6 +340,7 @@ const ChatLocal = Schema.Struct({
   held: Schema.Record(Schema.String, Schema.Array(HeldRule)),
   revokes: Schema.Record(Schema.String, RevokeState),
   continuing: Schema.Boolean,
+  bringing: Schema.Boolean,
   stop: Schema.NullOr(Schema.Struct({ target: StopTarget, status: Schema.Literals(['confirming', 'sent']) })),
   note: Schema.String,
   inboxOpen: Schema.Boolean,
@@ -307,8 +350,18 @@ const ChatLocal = Schema.Struct({
 })
 type ChatLocal = typeof ChatLocal.Type
 
+type Fold = { readonly point: Point | null; readonly sent: boolean }
+
+const unfolded: Fold = { point: null, sent: false }
+
+const foldOf = ({ chosen, goingBack }: ChatDraft): Fold =>
+  chosen === null
+    ? { point: goingBack?.point ?? null, sent: goingBack !== null }
+    : { point: chosen.point, sent: false }
+
 type Laid = {
   readonly opened: ReadonlySet<string>
+  readonly fold: Fold
   readonly items: ReadonlyArray<ChatItem>
   readonly keys: ReadonlyArray<string>
   readonly sizes: ReadonlyArray<number>
@@ -316,16 +369,18 @@ type Laid = {
 
 const laidViews = new WeakMap<ChatView, Laid>()
 
-const laidOut = (view: ChatView, opened: ReadonlySet<string>): Laid => {
+const laidOut = (view: ChatView, opened: ReadonlySet<string>, fold: Fold): Laid => {
   const known = laidViews.get(view)
-  if (known?.opened === opened) return known
-  const items = chatItems(view, opened)
-  const laid = { opened, items, keys: items.map(({ key }) => key), sizes: items.map(leastHeight) }
+  if (known?.opened === opened && known.fold.point === fold.point && known.fold.sent === fold.sent)
+    return known
+  const { rows, leaving } = foldedAt(view.rows, fold.point, fold.sent)
+  const items = chatItems({ ...view, rows, ...(leaving === undefined ? {} : { leaving }) }, opened)
+  const laid = { opened, fold, items, keys: items.map(({ key }) => key), sizes: items.map(leastHeight) }
   laidViews.set(view, laid)
   return laid
 }
 
-const itemsOf = (view: ChatView, opened: ReadonlySet<string>) => laidOut(view, opened).items
+const itemsOf = (view: ChatView, opened: ReadonlySet<string>) => laidOut(view, opened, unfolded).items
 
 const unread = (view: ChatView, opened: ReadonlySet<string>): ReadonlyArray<string> =>
   itemsOf(view, opened).flatMap((item) =>
@@ -767,8 +822,16 @@ const idsInRows = ({ rows, unfolded }: ChatView): MentionedIds => {
   return { seeds: [...seeds], sessions: [...sessions], slugs: [...slugs] }
 }
 
-const Feed = (h: H, shown: Shown, local: ChatLocal, view: ChatView, pills: boolean, carrying: boolean) => {
-  const { items, keys, sizes } = laidOut(view, local.opened)
+const Feed = (
+  h: H,
+  shown: Shown,
+  local: ChatLocal,
+  view: ChatView,
+  fold: Fold,
+  pills: boolean,
+  carrying: boolean,
+) => {
+  const { items, keys, sizes } = laidOut(view, local.opened, fold)
   return VirtualList(h, {
     props: {
       keys,
@@ -816,6 +879,7 @@ const Body = (
   shown: Shown,
   local: ChatLocal,
   session: QueueSession,
+  fold: Fold,
   pills: boolean,
   carrying: boolean,
 ) => {
@@ -830,7 +894,7 @@ const Body = (
   }
   return itemsOf(view, local.opened).length === 0 && !view.older.more
     ? Middle(h, palette, 'No messages yet.', false)
-    : Feed(h, shown, local, view, pills, carrying)
+    : Feed(h, shown, local, view, fold, pills, carrying)
 }
 
 export const ChatScreen = Native.component({
@@ -871,6 +935,7 @@ export const ChatScreen = Native.component({
     held: {},
     revokes: {},
     continuing: false,
+    bringing: false,
     stop: null,
     note: '',
     inboxOpen: false,
@@ -953,8 +1018,11 @@ export const ChatScreen = Native.component({
           (unsettled ? { permission: model.permission } : permissionFollowing(model.permission, view))
         const seeking = landed === undefined ? model.seeking : tapped
         const toast = stopOver && model.stop?.status === 'confirming' ? 'That turn already ended' : answered
-        const { stops } = $.reads.owner.chatDrafts[composerKey(props)] ?? emptyChatDraft
-        const returned = stops.length === 0 ? [] : returnedBy(view.rows, stops)
+        const draft = $.reads.owner.chatDrafts[composerKey(props)] ?? emptyChatDraft
+        const { stops, goBacks } = draft
+        const returned = stops.length + goBacks.length === 0 ? [] : returnedBy(view.rows, stops, goBacks)
+        const { point } = foldOf(draft)
+        const lost = point !== null && !stands(point, view)
         const { permission, run } = faced(followed)
         const sought = soughtIn(view, opened, seeking)
         const failed = cameLive ? failedToLoad(model.pictures, Object.keys(model.pictures)) : []
@@ -977,9 +1045,11 @@ export const ChatScreen = Native.component({
           ...run,
           ...(toast === undefined ? [] : [WaitBeforeCopyToastEnds.make()]),
         )
-        return returned.length === 0
-          ? shown
-          : shown.send(Owner, AppMessage.ReturnedWords({ ...props, returned })).run(showCaret)
+        const given =
+          returned.length === 0
+            ? shown
+            : shown.send(Owner, AppMessage.ReturnedWords({ ...props, returned })).run(showCaret)
+        return lost ? given.send(Owner, AppMessage.LostGoBackPoint(props)) : given
       }
       case 'ReachedDay':
         return $.evolve({ now: message.now })
@@ -1074,6 +1144,29 @@ export const ChatScreen = Native.component({
         const { requestId, refused, message: why } = message
         const failed = $.evolve({ stop: null, note: why })
         return refused ? failed.send(Owner, AppMessage.RefusedStop({ ...props, requestId })) : failed
+      }
+      case 'PressedGoBack': {
+        const { view } = model
+        const row = view?.rows.find(({ id }) => id === message.rowId)
+        const point = view && row?._tag === 'user' ? pointAt(view, row) : undefined
+        if (point === undefined || row?._tag !== 'user') return model
+        return $.evolve({ note: '', ...toEnd(model) })
+          .send(Owner, AppMessage.ChoseGoBack({ ...props, chosen: chosenAt(point, row) }))
+          .run(showCaret)
+      }
+      case 'PressedBringBack': {
+        const { goBack, requestId } = message
+        if (model.bringing) return model
+        return $.evolve({ bringing: true, note: '' })
+          .run(BringBackTurns.make({ ...props, goBack, requestId }))
+          .send(Owner, AppMessage.AskedBringBack({ ...props, requestId }))
+      }
+      case 'SucceededBringBack':
+        return $.evolve({ bringing: false })
+      case 'FailedBringBack': {
+        const { requestId, refused, message: why } = message
+        const failed = $.evolve({ bringing: false, note: why })
+        return refused ? failed.send(Owner, AppMessage.RefusedBringBack({ ...props, requestId })) : failed
       }
       case 'PressedShowStart':
         return $.run(showStart)
@@ -1246,10 +1339,13 @@ export const ChatScreen = Native.component({
     const continues = sends && !local.continuing && canContinue(view)
     const draft = owner.chatDrafts[composerKey(open)] ?? emptyChatDraft
     const note = local.note || draftNote(draft, home.pairing.homeName)
-    const pictured = draft.pictures.length > 0
+    const words = fieldWords(draft)
+    const fold = foldOf(draft)
+    const pictured = words.pictures.length > 0
+    const returned = draft.chosen === null ? draft.returned : 0
     const fits = fieldFits(local.permission, {
       continues,
-      returned: draft.returned > 0,
+      returned: returned > 0,
       pictures: pictured,
     })
     const shown: Shown = {
@@ -1272,6 +1368,7 @@ export const ChatScreen = Native.component({
       pictures: local.pictures as PictureStates,
       held: local.held,
       revokes: local.revokes as Readonly<Record<string, Revoke>>,
+      goesBack: sends && home.api >= homeGoBackApi && draft.sending === null && draft.goingBack === null,
     }
     return KeyboardAvoidingView(h, {
       view: (avoiding) =>
@@ -1291,7 +1388,7 @@ export const ChatScreen = Native.component({
                   .key('feed')
                   .style({ flex: 1 })
                   .children(
-                    Body(h, shown, local, session, queued.length > 0 || continues, carries(owner)),
+                    Body(h, shown, local, session, fold, queued.length > 0 || continues, carries(owner)),
                     view?.state ? Older(h, palette, view) : null,
                     Floats(h, palette, liftOf(owner.dark), {
                       queued: queued.length,
@@ -1314,7 +1411,11 @@ export const ChatScreen = Native.component({
                       .children(note)
                   : null,
                 Composer(h, palette, open, draft, {
-                  action: view === null ? 'Send' : composerAction(view, saysSomething(draft)),
+                  action: draft.chosen
+                    ? 'Go back and send'
+                    : view === null
+                      ? 'Send'
+                      : composerAction(view, saysSomething(words)),
                   live: sends,
                   stops: local.stop?.status !== 'sent' && view?.state?.stopTarget !== undefined,
                   hidden: isWriting(local.permission),

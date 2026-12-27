@@ -72,6 +72,7 @@ export type Chat = {
   readonly answer: (call: string, answer: ChatAnswer) => Promise<void>
   readonly stop: (target: HomeGatewayChatStopTarget, requestId: string) => Promise<void>
   readonly continue: () => Promise<void>
+  readonly bringBack: (goBack: number, requestId: string) => Promise<void>
 }
 
 // The home answered no. Any other rejection leaves open whether the home took the request.
@@ -87,6 +88,8 @@ type Unfolding = {
   readAs: string | undefined
   reading: object | undefined
   failed: string | undefined
+  /** The go-back whose turns the row stands among, when the rows it holds are not in the chat. */
+  aside: number | undefined
 }
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -179,12 +182,20 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
     changed()
   }
 
+  const rangeOf = (row: FoldedRow) => {
+    if (row._tag === 'went_back') return { from: 1 }
+    const from = row._tag === 'work' ? row.from : row.entry
+    return { from, to: row.to, work: row.id }
+  }
+
   const readUnfolding = async (row: FoldedRow, unfolding: Unfolding) => {
     if (!home) return
     const mine = (unfolding.reading = {})
     unfolding.readAs = JSON.stringify(row)
-    const range = row._tag === 'work' ? { from: row.from, to: row.to } : { from: row.entry, to: row.to }
-    const got = await read({ ...range, work: row.id })
+    const got = await read({
+      ...rangeOf(row),
+      ...(unfolding.aside === undefined ? {} : { aside: unfolding.aside }),
+    })
     if (unfolding.reading !== mine) return
     unfolding.reading = undefined
     if (got._tag === 'Read') unfolding.rows = got.page.rows
@@ -197,21 +208,24 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
 
   const refreshUnfolded = () => {
     if (!held || unfoldings.size === 0) return
-    const rows = new Map(
-      [...shownRows(held), ...[...unfoldings.values()].flatMap((unfolding) => unfolding.rows)]
+    const among = (rows: ReadonlyArray<ChatRow>, aside: number | undefined) =>
+      rows
         .filter(holdsRows)
-        .map((row) => [row.id, row]),
-    )
+        .map((row) => [row.id, { row, aside: row._tag === 'went_back' ? row.entry : aside }] as const)
+    const folds = new Map([
+      ...among(shownRows(held), undefined),
+      ...[...unfoldings.values()].flatMap(({ rows, aside }) => among(rows, aside)),
+    ])
     for (const [id, unfolding] of unfoldings) {
-      const row = rows.get(id)
-      if (!row) {
+      const found = folds.get(id)
+      if (!found) {
         if (!held.missing) unfoldings.delete(id)
-      } else if (
-        !unfolding.reading &&
-        unfolding.failed === undefined &&
-        unfolding.readAs !== JSON.stringify(row)
-      )
-        void readUnfolding(row, unfolding)
+        continue
+      }
+      unfolding.aside = found.aside
+      const outdated = unfolding.readAs !== JSON.stringify(found.row)
+      if (!unfolding.reading && unfolding.failed === undefined && outdated)
+        void readUnfolding(found.row, unfolding)
     }
   }
 
@@ -390,7 +404,14 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
     unfold: (rowId) => {
       const unfolding = unfoldings.get(rowId)
       if (unfolding) unfolding.failed = undefined
-      else unfoldings.set(rowId, { rows: [], readAs: undefined, reading: undefined, failed: undefined })
+      else
+        unfoldings.set(rowId, {
+          rows: [],
+          readAs: undefined,
+          reading: undefined,
+          failed: undefined,
+          aside: undefined,
+        })
       refreshUnfolded()
       changed()
     },
@@ -407,5 +428,6 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
     answer: (call, answer) => ask({ cmd: 'chat_approve', call, ...answer }).finally(refreshWaits),
     stop: (target, requestId) => ask({ cmd: 'chat_stop', target }, requestId),
     continue: () => ask({ cmd: 'chat_continue' }),
+    bringBack: (goBack, requestId) => ask({ cmd: 'chat_bring_back', go_back: goBack }, requestId),
   }
 }

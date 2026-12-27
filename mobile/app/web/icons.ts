@@ -64,6 +64,8 @@ const macChatIcons = {
   other: 'PLUG',
   reasoning: 'BRAIN',
   steer: 'STEER',
+  goBack: 'GO_BACK',
+  swap: 'SWAP',
 }
 
 export const chatIconSources = (): Record<string, string> => {

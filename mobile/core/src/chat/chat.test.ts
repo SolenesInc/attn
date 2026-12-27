@@ -469,6 +469,35 @@ describe('the history of a chat the phone follows', () => {
     expect(chat.view().unfolded.size).toBe(0)
   })
 
+  it('reads what a go-back set aside, and the calls folded among it, until the turns come back', async () => {
+    const { home, chat } = await open()
+    const line = { _tag: 'went_back', entry: 9, id: 'back9', turns: 1, brings_back: true }
+    home.asides.set(9, [user(3), work(4, 5), says(6), turn(7)])
+    home.folds.set('w4', [says(4), says(5)])
+    home.shows(timeline([user(1), says(2), line, user(10)]))
+    await delivered()
+    chat.unfold('back9')
+    await delivered()
+    chat.unfold('w4')
+    await delivered()
+    expect(home.reads.slice(-2)).toEqual([
+      { from: 1, aside: 9 },
+      { from: 4, to: 5, work: 'w4', aside: 9 },
+    ])
+    expect(chat.view().unfolded.get('back9')?.rows.map(name)).toEqual([
+      'user 3',
+      'work 4-5',
+      'assistant 6',
+      'turn 7',
+    ])
+    expect(chat.view().unfolded.get('w4')?.rows.map(name)).toEqual(['assistant 4', 'assistant 5'])
+
+    home.shows(timeline([user(1), says(2), { ...line, id: 'back11', entry: 11 }], undefined, idle, 'two'))
+    await delivered()
+    expect(chat.view().conversation).toBe('two')
+    expect(chat.view().unfolded.size).toBe(0)
+  })
+
   it('reads a fold the home failed to read when the screen opens it again', async () => {
     const { home, chat } = await open()
     home.shows(timeline([user(1), work(2, 3)]))
@@ -586,6 +615,22 @@ describe('a chat the phone drives', () => {
     )
     await expect(chat.stop(target, 'stop-1')).rejects.toEqual(new ChatRefused('that run has ended'))
     expect(sent('chat_stop')).toEqual([{ cmd: 'chat_stop', session_id: 's', target, request_id: 'stop-1' }])
+  })
+
+  it('brings turns back under its own request, and says why the home refused', async () => {
+    const { home, chat } = await open()
+    home.shows(timeline([user(1)]))
+    await delivered()
+    const replies = [{}, { error: 'those turns are gone' }]
+    answering(home, ({ cmd }) =>
+      cmd === 'chat_bring_back' ? { event: 'chat_result', ...replies.shift() } : undefined,
+    )
+    await chat.bringBack(9, 'bring-1')
+    await expect(chat.bringBack(9, 'bring-2')).rejects.toEqual(new ChatRefused('those turns are gone'))
+    expect(sent('chat_bring_back')).toEqual([
+      { cmd: 'chat_bring_back', session_id: 's', go_back: 9, request_id: 'bring-1' },
+      { cmd: 'chat_bring_back', session_id: 's', go_back: 9, request_id: 'bring-2' },
+    ])
   })
 
   it.each([

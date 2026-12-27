@@ -48,6 +48,10 @@ export type ChatPalette = Palette & {
   readonly added: string
   readonly removed: string
   readonly shade: string
+  /** The colour of going back, the desktop's `focus`, over what it fills and as a card's edge. */
+  readonly goBack: string
+  readonly onGoBack: string
+  readonly goBackEdge: string
   /** `state_color` in the desktop's `desktop/seed_chip.rs`, worked out from the attn colour scheme. */
   readonly seeds: Readonly<Record<SeedStatus, string>>
 }
@@ -67,6 +71,9 @@ export const chatLight: ChatPalette = {
   added: '#1a7846',
   removed: '#b8263a',
   shade: 'rgba(20, 20, 18, 0.36)',
+  goBack: '#7246d8',
+  onGoBack: '#ffffff',
+  goBackEdge: '#b9a3ec',
   seeds: {
     planted: '#54463a',
     growing: '#16452d',
@@ -90,6 +97,9 @@ export const chatDark: ChatPalette = {
   added: '#3ee69a',
   removed: '#ff7a62',
   shade: 'rgba(0, 0, 0, 0.6)',
+  goBack: '#b08cff',
+  onGoBack: '#0d1420',
+  goBackEdge: '#66548d',
   seeds: {
     planted: '#ccbca9',
     growing: '#96eac6',
