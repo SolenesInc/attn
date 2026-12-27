@@ -255,15 +255,14 @@ func (s *SSH) Use(w *World) {
 	if err := os.MkdirAll(bin, 0700); err != nil {
 		w.T.Fatal(err)
 	}
-	script := "#!/bin/sh\nATTN_TESTWORLD_SSH=client exec \"" + binary + "\" \"$@\"\n"
-	if err := fakeagent.WriteExecutable(filepath.Join(bin, "ssh"), []byte(script), 0700); err != nil {
+	if err := linkKeptProgram(filepath.Join(bin, "ssh"), "#!/bin/sh\nATTN_TESTWORLD_SSH=client exec \"$ATTN_TESTWORLD_SSH_BINARY\" \"$@\"\n"); err != nil {
 		w.T.Fatal(err)
 	}
 	w.PutOnPath(bin)
 	if w.T == s.t {
 		w.outsideDirs = append(w.outsideDirs, s.Dir)
 	}
-	w.Vars = append(w.Vars, "ATTN_TESTWORLD_SSH_ROUTES="+filepath.Join(s.Dir, "routes.json"), "ATTN_TESTWORLD_SSH_CALLS="+filepath.Join(s.Dir, "calls.jsonl"), "ATTN_HARNESS_CONTROL_ROOT="+filepath.Join(s.Dir, "masters"))
+	w.Vars = append(w.Vars, "ATTN_TESTWORLD_SSH_BINARY="+binary, "ATTN_TESTWORLD_SSH_ROUTES="+filepath.Join(s.Dir, "routes.json"), "ATTN_TESTWORLD_SSH_CALLS="+filepath.Join(s.Dir, "calls.jsonl"), "ATTN_HARNESS_CONTROL_ROOT="+filepath.Join(s.Dir, "masters"))
 }
 func (s *SSH) Route(destination string, remote *Stack) {
 	s.t.Helper()
@@ -280,7 +279,7 @@ func (s *SSH) Route(destination string, remote *Stack) {
 		s.t.Fatal(err)
 	}
 	s.InstallBinary(remote, remote.binary)
-	if err := fakeagent.WriteExecutable(s.HostPath(remote), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+	if err := linkKeptProgram(s.HostPath(remote), "#!/bin/sh\nexit 1\n"); err != nil {
 		s.t.Fatal(err)
 	}
 	bin := filepath.Join(remote.Dir, "machine-bin")
@@ -288,7 +287,7 @@ func (s *SSH) Route(destination string, remote *Stack) {
 		s.t.Fatal(err)
 	}
 	for name, body := range map[string]string{"uname": "echo Linux x86_64", "busctl": "echo b false"} {
-		if err := fakeagent.WriteExecutable(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0700); err != nil {
+		if err := linkKeptProgram(filepath.Join(bin, name), "#!/bin/sh\n"+body+"\n"); err != nil {
 			s.t.Fatal(err)
 		}
 	}

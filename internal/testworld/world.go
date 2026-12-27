@@ -118,7 +118,7 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 	}
 	// macOS asks dscl for the login shell before $SHELL; this dscl answers $SHELL
 	// so a world runs the shell its test chose, never the developer's own.
-	if err := fakeagent.WriteExecutable(filepath.Join(dir, "bin", "dscl"), []byte("#!/bin/sh\nprintf 'UserShell: %s\\n' \"$SHELL\"\n"), 0o755); err != nil {
+	if err := linkKeptProgram(filepath.Join(dir, "bin", "dscl"), "#!/bin/sh\nprintf 'UserShell: %s\\n' \"$SHELL\"\n"); err != nil {
 		t.Fatal(err)
 	}
 	w.Vars = []string{
@@ -134,7 +134,7 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 		config.CloudURLEnv + "=http://127.0.0.1:1",
 		config.TypeSafeURLEnv + "=http://127.0.0.1:1",
 		config.BroutListenEnv + "=127.0.0.1:0",
-		"SHELL=" + shellWithNoProfile(),
+		"SHELL=" + shellWithNoProfile,
 		// Some hosts' /etc/profile runs /etc/bashrc, which sets a window-title PROMPT_COMMAND when none is set
 		// (Fedora). A world's shells keep the titles their tests write.
 		"PROMPT_COMMAND=:",

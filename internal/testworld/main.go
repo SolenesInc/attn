@@ -23,9 +23,7 @@ import (
 
 var processDir string
 
-func shellWithNoProfile() string {
-	return filepath.Join(processDir, "login-shell")
-}
+var shellWithNoProfile string
 
 // serveScript makes the test binary the child that script.Run starts.
 func serveScript() {
@@ -72,7 +70,7 @@ func Main(m *testing.M, env ...string) int {
 	}
 	defer os.RemoveAll(dir)
 	processDir = dir
-	if err := os.WriteFile(shellWithNoProfile(), []byte("#!/bin/sh\n[ \"$1\" = -l ] && shift\nexec /bin/sh \"$@\"\n"), 0o755); err != nil {
+	if shellWithNoProfile, err = keptProgram("login-shell", "#!/bin/sh\n[ \"$1\" = -l ] && shift\nexec /bin/sh \"$@\"\n"); err != nil {
 		panic("testworld.Main: " + err.Error())
 	}
 	config.ScopeTestEnvironment(filepath.Join(dir, "data"))
