@@ -26,23 +26,27 @@ is off, the page is read-only, though `attn brout apply` still works
 from a terminal. When the switch is on, you can edit and test the
 document on the page:
 
-- **Add provider** opens an editor for its name, protocol, base URL, API key
+- **Add provider** opens an editor for its name, protocol, base URL, API key,
   and headers. A key or header value that is set shows as set, never its
   value, and stays as it is unless you paste a new one. When you change a
-  provider's name, protocol or base URL, the editor asks for its secrets
+  provider's name, protocol, or base URL, the editor asks for its secrets
   again.
-- The routing list moves each model up or down, removes it, or adds one as
-  `<provider>/<model>`. Removing a provider also removes the routing entries
-  that name it, after you confirm.
+- Under **Routing** (shown once you add a provider or model), move each model
+  up or down, remove it, or add one in **Add model** as `<provider>/<model>`.
+  Removing a provider also removes the routing entries that name it, after you
+  confirm.
 - After each change, and when you press **Test all**, each routing entry
   shows whether its model answered and how long it took.
-- **Import config.toml…**, on the empty page, applies a brout `config.toml`
-  as `attn brout apply` does.
+- **Import config.toml…**, in **Providers** on an empty page, applies a brout
+  `config.toml` as `attn brout apply` does.
 
-**Decides with**, at the top of **Settings → Decision**, names the model
-the supervisor tries first: the first model in your routing list, or the
-agent's `standard` tier model (configured in **Settings → Models**)
-while the routing list is empty.
+**Status**, below **Providers**, shows **Decides with** only while the routing
+list is empty: the supervisor then uses the agent's `standard` tier model
+(configured in **Settings → Models**). Once **Routing** has entries, its first
+row is the model the supervisor tries first. **This machine** in **Status**
+shows the address Attn serves the local API on, or why it does not serve. It
+stays hidden while the routing list is empty and that is the reason the API is
+off.
 
 From a terminal, write the document as brout's `config.toml` and apply it on
 any of your machines:
@@ -133,8 +137,7 @@ placeholder works, because Attn ignores the one a request carries.
 The API has no authentication, so Attn serves it only on a loopback address.
 Attn keeps no log of the requests it serves.
 
-`attn settings get brout.state`, and the **This machine** line in
-**Settings → Decision**, say whether the API is up on your machine:
+`attn settings get brout.state` prints whether the API is up on your machine:
 
 - `serving 127.0.0.1:7979` on the home, and
   `serving 127.0.0.1:7979, forwarding to <home>` on an outpost.
@@ -142,6 +145,12 @@ Attn keeps no log of the requests it serves.
   (`no routing entry at <home>` on an outpost), `off: brout.listen is off`,
   or the error from a port another program holds:
   `off: listen tcp 127.0.0.1:7979: bind: address already in use`.
+
+In **Settings → Decision**, the **This machine** row under **Status** shows the
+same `serving …` line while the API is up. When the API is off, it shows
+`Local API off (brout.listen is off)` if `brout.listen` is `off`, shows
+`Not serving — <reason>` for an error such as a port in use, and hides the row
+while the routing list is empty and that is the reason.
 
 ## Manage the document and the address
 

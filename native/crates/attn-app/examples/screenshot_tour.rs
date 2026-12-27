@@ -4701,6 +4701,17 @@ fn settings_analytics(dark: bool) {
     world.gesture(|app| app.type_text("analytics"));
     click(&mut world, Target::key("settings.nav.analytics"));
     snap(&mut world, "settings-analytics", dark);
+
+    let off = settings_world(
+        dark,
+        "analytics",
+        "analytics",
+        &[("analytics.enabled", "false")],
+        |_| {},
+        |_| {},
+    );
+    let mut off = off;
+    snap(&mut off, "settings-analytics-off", dark);
 }
 
 /// Analytics with a new vent of the longest real text and a done one, sharing on and its
@@ -5999,23 +6010,33 @@ fn settings_delegation_table(dark: bool) {
 }
 
 fn settings_phones(dark: bool) {
+    let answer = |daemon: &Daemon| {
+        daemon.on("phones_get", |_: &Request| {
+            message(PhonesUpdatedMessage {
+                link: PhoneLink {
+                    state: "connected".into(),
+                    ..PhoneLink::default()
+                },
+                ..PhonesUpdatedMessage::new()
+            })
+        });
+    };
     settings_section(
         dark,
         "phones",
         "phones",
         &[("phone_access_enabled", "true")],
-        |daemon| {
-            daemon.on("phones_get", |_: &Request| {
-                message(PhonesUpdatedMessage {
-                    link: PhoneLink {
-                        state: "connected".into(),
-                        ..PhoneLink::default()
-                    },
-                    ..PhonesUpdatedMessage::new()
-                })
-            });
-        },
+        answer,
     );
+    let mut off = settings_world(
+        dark,
+        "phones",
+        "phones",
+        &[("phone_access_enabled", "false")],
+        |_| {},
+        answer,
+    );
+    snap(&mut off, "settings-phones-off", dark);
 }
 
 fn settings_phones_rules(dark: bool) {
@@ -13310,8 +13331,22 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("settings_section", || {
             settings_section(dark, "hygiene", "attention queue", &[], |_| {})
         });
-        scene("settings_section", || {
+        scene("settings_background", || {
             settings_section(dark, "backgroundAgents", "background agents", &[], |_| {})
+        });
+        scene("settings_background_compaction", || {
+            let mut world = settings_world(
+                dark,
+                "backgroundAgents",
+                "background agents",
+                &[
+                    ("activity.config", r#"{"agent":"claude"}"#),
+                    ("activity.enabled", "true"),
+                ],
+                |_| {},
+                |_| {},
+            );
+            snap(&mut world, "settings-backgroundAgents-compaction", dark);
         });
         scene("settings_section", || {
             settings_section(dark, "backgroundTasks", "task runner", &[], |_| {})

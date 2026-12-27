@@ -5,7 +5,7 @@ use super::harness_catalogs::{
     catalog, harness, harnesses, model, open_route, options, pick_effort, pick_model, picker_open,
     preview_harness, reported, route_value, serve,
 };
-use super::{accepting, click, field, open, press, rest, retype, state, writes};
+use super::{accepting, click, field, nav, open, press, rest, retype, state, tab_to, writes};
 
 const ACTIVITY: &str = "settings.route.activity";
 
@@ -502,5 +502,55 @@ fn a_chat_harness_model_of_a_named_instance_saves_and_reads_back_as_its_own_row(
         "{models:?}"
     );
     assert!(writes(&world).is_empty());
+    rest(&mut world);
+}
+#[test]
+fn keyboard_tab_and_search_reach_every_background_agents_control() {
+    let mut world = World::start(serving(&[("activity.config", r#"{"agent":"claude"}"#)]));
+    open(&mut world);
+
+    for query in [
+        "background agents",
+        "session activity",
+        "summarize",
+        "compaction",
+        "headless",
+    ] {
+        retype(&mut world, "settings.search.field", query);
+        assert!(
+            nav(&world)
+                .iter()
+                .any(|name| name.starts_with("Background agents")),
+            "search {query:?} finds Background agents: {:?}",
+            nav(&world)
+        );
+    }
+    click(&mut world, "settings.nav.backgroundAgents");
+    world.settle();
+
+    world.gesture(|app| app.runtime.set_full_keyboard_access(true));
+    for key in [
+        "settings.activity.toggle",
+        "settings.route.activity",
+        &field("activity.intervals#watching"),
+        &field("activity.intervals#present"),
+        &field("headless_context_window_cap"),
+    ] {
+        tab_to(&mut world, key);
+    }
+
+    tab_to(&mut world, "settings.activity.toggle");
+    press(&mut world, rune::Key::Text(" ".into()));
+    assert_eq!(
+        writes(&world).last(),
+        Some(&("activity.enabled".to_owned(), "true".to_owned()))
+    );
+
+    retype(&mut world, &field("headless_context_window_cap"), "64000");
+    press(&mut world, rune::Key::Enter);
+    assert_eq!(
+        writes(&world).last(),
+        Some(&("headless_context_window_cap".to_owned(), "64000".to_owned()))
+    );
     rest(&mut world);
 }

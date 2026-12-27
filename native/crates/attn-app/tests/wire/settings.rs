@@ -605,7 +605,9 @@ fn edged_as_error(world: &World, key: &str) -> bool {
         .map(|v| v * rt.env.scale);
     let edge = attn_testkit::drawn(rt)
         .iter()
-        .filter(|i| i.params[0] > 0.0 && (0..4).all(|c| (i.rect[c] - notice[c]).abs() < 1.0))
+        .filter(|i| {
+            i.params[0] > 0.0 && (0..4).all(|c| (i.rect[c] - notice[c]).abs() <= rt.env.scale)
+        })
         .map(|i| [0, 1, 2].map(|c| i.border[c] / i.border[3]))
         .next()
         .unwrap_or_else(|| panic!("{key} has no edge"));
