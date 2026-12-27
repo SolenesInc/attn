@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "598626b6b77fb3befa4971419d591ecbdd801aff",
+  "head": "44515a83d543aaefcaf00c677c58473f46135ece",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 193.49,
+    "ranOn": "44515a83d543aaefcaf00c677c58473f46135ece"
+  },
+  "noMediaReason": "The card is the one that Claude Code chats already have; the note shows the exchange in a diagram",
+  "recordings": []
+}
