@@ -12,7 +12,7 @@ attn-foundation = { path = "../attn-foundation" }
 attn-git = { path = "../attn-git" }
 attn-harness = { path = "../attn-harness" }
 attn-machine = { path = "../attn-machine" }
-attn-protocol = { path = "../../cli/protocol" }
+attn-protocol = { path = "../cli/protocol" }
 attn-rt = { path = "../attn-rt" }
 attn-terminals = { path = "../attn-terminals" }
 attn-transcript = { path = "../attn-transcript" }

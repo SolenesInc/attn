@@ -11,7 +11,7 @@ workspace = true
 attn-foundation = { path = "../attn-foundation" }
 attn-livedoc = { path = "../attn-livedoc" }
 attn-markdown = { path = "../attn-markdown" }
-attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-protocol = { path = "../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
 base64 = "0.23.1"
 bytes = "1.12.2"

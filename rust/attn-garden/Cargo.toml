@@ -10,7 +10,7 @@ workspace = true
 [dependencies]
 attn-foundation = { path = "../attn-foundation" }
 attn-markdown = { path = "../attn-markdown" }
-attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-protocol = { path = "../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
 attn-transcript = { path = "../attn-transcript" }
 base64 = "0.23.1"

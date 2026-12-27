@@ -1,0 +1,5 @@
+# A new worktree takes the crates that another worktree of this machine compiled. mbx shares a crate only when its
+# compiled form names no checkout. The gate and the build store turn these off for their own folders.
+incremental = false
+share_out_dir = true
+share_workspace_root = true

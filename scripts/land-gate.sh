@@ -16,7 +16,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 CGO_CFLAGS="$(cat go-cgo-cflags)"
 export CGO_CFLAGS
-export MBX_INCREMENTAL=1
+export MBX_INCREMENTAL=1 MBX_SHARE_OUT_DIR=0 MBX_SHARE_WORKSPACE_ROOT=0
 # GOGC=400 cut staticcheck on internal/daemon from 19.4 to 15.3 CPU-s and added
 # about 1 GiB to its peak of 1.2 GiB (2026-11-04).
 export GOGC="${GOGC:-400}"

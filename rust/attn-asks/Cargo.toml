@@ -17,7 +17,7 @@ attn-livedoc = { path = "../attn-livedoc" }
 attn-markdown = { path = "../attn-markdown" }
 attn-modules = { path = "../attn-modules" }
 attn-network = { path = "../attn-network" }
-attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-protocol = { path = "../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
 attn-transcript = { path = "../attn-transcript" }
 bstr = "1.14.0"

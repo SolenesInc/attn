@@ -9,7 +9,7 @@ use_the_machines_cargo() {
     [ -x "$mbx/cargo" ] || continue
     machine_cargo=mbx
     # With views, mbx moves the target folder into its own store, where its clean-up deletes the oldest ones.
-    export PATH="$mbx:$PATH" MBX_INCREMENTAL=1 MBX_TARGET_VIEWS=false
+    export PATH="$mbx:$PATH" MBX_INCREMENTAL=1 MBX_SHARE_OUT_DIR=0 MBX_SHARE_WORKSPACE_ROOT=0 MBX_TARGET_VIEWS=false
     return 0
   done
   machine_cargo=cargo

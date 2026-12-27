@@ -15,7 +15,7 @@ attn-harness = { path = "../attn-harness" }
 attn-machine = { path = "../attn-machine" }
 attn-modules = { path = "../attn-modules" }
 attn-network = { path = "../attn-network" }
-attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-protocol = { path = "../cli/protocol", features = ["missing_as_zero"] }
 attn-ptyhost = { path = "../attn-ptyhost" }
 attn-rt = { path = "../attn-rt" }
 attn-transcript = { path = "../attn-transcript" }
