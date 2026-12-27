@@ -261,9 +261,15 @@ impl Daemon {
             text => self.read_routing(text).await?.text().to_string(),
         };
         store.set_session_routing(session, &stored).await?;
-        self.project_session_state_changed(session).await;
-        for delegate in self.delegates_below(session).await {
-            self.project_session_state_changed(&delegate).await;
+        let mut shown = self.delegates_below(session).await;
+        shown.insert(0, session.into());
+        for session in &shown {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a routing has no fact, so the change tells the apps itself"
+            )]
+            self.broadcast_session("session_state_changed", session)
+                .await;
         }
         Ok(stored)
     }

@@ -32,6 +32,10 @@ impl Daemon {
             ..AutomationsChangedMessage::new()
         };
         if let Ok(changed) = to_value(changed) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "it is a projection: the fact came first"
+            )]
             self.publish_to_profile(&definition.profile_id, &changed);
         }
     }

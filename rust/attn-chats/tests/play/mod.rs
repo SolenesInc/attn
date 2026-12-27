@@ -2,6 +2,8 @@
 //! says, a clock that the play moves, and the chat log on disk. After each step a play notes what the program read, what
 //! the daemon was told, and which rows changed.
 
+#![allow(clippy::print_stderr)]
+
 pub mod accounts;
 pub mod attnx;
 pub mod closing;

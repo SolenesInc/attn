@@ -152,7 +152,10 @@ impl Daemon {
                 continue;
             }
             let failed = self.monitors.activity.of(&session.id).error;
-            let stored = self.store.session_activity(&session.id).await;
+            let store = self
+                .store
+                .across_profiles("the session is one that the caller sees");
+            let stored = store.session_activity(&session.id).await;
             let told = Some(stored.line).filter(|line| !line.is_empty());
             result.sessions.push(ActivityStatusSession {
                 activity_at: told.as_ref().and(stored.at).map(golang::rfc3339_nano),

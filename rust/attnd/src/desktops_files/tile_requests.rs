@@ -155,6 +155,10 @@ fn tile_point(arg: &str, raw: &str) -> Result<TilePoint, Refusal> {
 
 impl Daemon {
     fn profile_apps(&self, profile: &str) -> Vec<Arc<WsClient>> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it keeps only the trusted apps that show the profile"
+        )]
         let mut apps = self.hub.clients();
         apps.retain(|client| client.is_trusted() && client.selected_profile() == profile);
         apps

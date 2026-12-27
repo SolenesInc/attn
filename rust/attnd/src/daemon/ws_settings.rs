@@ -422,7 +422,12 @@ impl Daemon {
             false => Some(self.wire_setting_key(changed_key)),
         };
         let mut built: HashMap<String, SettingsUpdatedMessage> = HashMap::new();
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "each client gets the settings of the profile it shows"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             let profile = client.selected_profile();
             if !built.contains_key(&profile) {
                 let settings = self.with_profile_settings(base.clone(), &profile).await;

@@ -1,3 +1,4 @@
+allow-print-in-tests = true
 disallowed-methods = [
     { path = "attn_harness::chatlog::call_input::CallInput::in_words_of_agent", allow-invalid = true, reason = "each agent words its calls its own way: have its mapper in attn-chats fill a field of Call, and read that" },
     { path = "tokio::spawn", reason = "start tasks through a Lifetime (attn_rt::Lifetime::go), so a stop waits for them" },
@@ -108,6 +109,17 @@ disallowed-methods = [
     { path = "attnd::daemon::Daemon::publish_fact_with", allow-invalid = true, reason = "a fact that follows a store write goes into that write (a `facts` argument of the store) and is then told with announce_committed, so neither is kept without the other; expect this with a reason where the fact follows no write, and send many facts with one publish_facts" },
     { path = "attnd::daemon::Daemon::publish_facts", allow-invalid = true, reason = "a fact that follows a store write goes into that write (a `facts` argument of the store) and is then told with announce_committed, so neither is kept without the other; expect this with a reason where the fact follows no write, and send many facts with one publish_facts" },
     { path = "attn_rt::bus::Bus::publish", allow-invalid = true, reason = "a fact that follows a store write goes into that write (a `facts` argument of the store) and is then told with announce_committed, so neither is kept without the other; expect this with a reason where the fact follows no write, and send many facts with one publish_facts" },
+    { path = "std::io::stdout", reason = "nobody reads what the daemon prints in the background: write to its log with Daemon::logf, or print from a command through commands::output" },
+    { path = "std::io::stderr", reason = "nobody reads what the daemon prints in the background: write to its log with Daemon::logf, or print from a command through commands::output" },
+    { path = "attn_machine::output::write_stdout", allow-invalid = true, reason = "nobody reads what the daemon prints in the background: write to its log with Daemon::logf, or print from a command through commands::output" },
+    { path = "attn_machine::output::write_stderr", allow-invalid = true, reason = "nobody reads what the daemon prints in the background: write to its log with Daemon::logf, or print from a command through commands::output" },
+    { path = "attn_machine::output::try_write_stdout", allow-invalid = true, reason = "nobody reads what the daemon prints in the background: write to its log with Daemon::logf, or print from a command through commands::output" },
+    { path = "attnd::daemon::websocket::WsHub::clients", allow-invalid = true, reason = "a message goes to the apps of one profile through publish_to_profile, publish_to_app or a registered snapshot; expect this with the reason why each client gets only what its own profile holds, or why the message is the whole home's" },
+    { path = "attnd::daemon::websocket::WsHub::newest_client_matching", allow-invalid = true, reason = "a message goes to the apps of one profile through publish_to_profile, publish_to_app or a registered snapshot; expect this with the reason why each client gets only what its own profile holds, or why the message is the whole home's" },
+    { path = "attnd::daemon::Daemon::publish_to_profile", allow-invalid = true, reason = "a fact tells the apps: publish the fact, and send from the projection that reads it; expect this in that projection" },
+    { path = "attnd::daemon::Daemon::publish_to_app", allow-invalid = true, reason = "a fact tells the apps: publish the fact, and send from the projection that reads it; expect this in that projection" },
+    { path = "attnd::daemon::Daemon::publish_session_message", allow-invalid = true, reason = "a fact tells the apps: publish the fact, and send from the projection that reads it; expect this in that projection" },
+    { path = "attnd::daemon::Daemon::broadcast_session", allow-invalid = true, reason = "a fact tells the apps: publish the fact, and send from the projection that reads it; expect this in that projection" },
 ]
 disallowed-types = [
     { path = "tokio::task::JoinSet", reason = "start tasks through a Lifetime (attn_rt::Lifetime::go), so a stop waits for them" },

@@ -786,7 +786,12 @@ impl Daemon {
     }
 
     async fn send_module_sources_to_all(self: &Arc<Self>) {
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "each client gets the modules of the profile it shows"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             self.send_module_sources(&client).await;
         }
     }
@@ -804,7 +809,12 @@ impl Daemon {
             self.modules.folders.forget(|key| key.module == name).await;
             self.stop_module_programs(|key| key.module == name).await;
         }
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "each client gets the module as the profile it shows runs it"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             let profile = client.selected_profile();
             if profile.is_empty() {
                 continue;
@@ -897,7 +907,12 @@ impl Daemon {
             }
             Err(err) => self.logf(&format!("list profiles to sync surface modules: {err}")),
         }
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "each client loses the modules that the profile it shows no longer runs"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             let profile = client.selected_profile();
             if profile.is_empty() {
                 continue;
@@ -911,7 +926,12 @@ impl Daemon {
     }
 
     pub fn to_profile_clients(&self, profile: &str, message: &impl Serialize) {
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "send_while_on sends only to those that show the profile"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             self.send_while_on(&client, profile, message);
         }
     }

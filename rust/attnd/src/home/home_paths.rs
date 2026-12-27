@@ -331,7 +331,7 @@ impl Daemon {
 
     /// Tells every app of the list, in a task of its own: a folder on a slow disk must not hold up what else is told.
     pub(super) fn project_home_paths(self: &Arc<Self>) {
-        if !self.role.active() || self.hub.clients().is_empty() {
+        if !self.role.active() || !self.hub.has_clients() {
             return;
         }
         let mut push = self.home.paths_push.lock();
@@ -362,7 +362,12 @@ impl Daemon {
 
     async fn send_home_paths_to_each_app(self: &Arc<Self>) {
         let mut results: HashMap<String, Option<HomePathsResultMessage>> = HashMap::new();
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "each client gets the paths of the profile it shows"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             let profile = client.selected_profile();
             if !results.contains_key(&profile) {
                 let read = self.home_paths_result(&profile).await;

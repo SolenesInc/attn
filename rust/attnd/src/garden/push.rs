@@ -221,7 +221,12 @@ impl Daemon {
     async fn send_garden_to_clients(self: &Arc<Self>) {
         let changed = self.garden.seeds_changed.swap(false, Ordering::AcqRel);
         let mut windows: HashMap<String, Window> = HashMap::new();
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "each client gets the garden of the profile it shows"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             if !changed {
                 self.send_garden_unchanged(&client).await;
                 continue;
@@ -247,7 +252,7 @@ impl Daemon {
 
     /// Sends each client the seeds that differ from what it holds.
     pub async fn project_garden_seeds(self: &Arc<Self>) {
-        if self.hub.clients().is_empty() {
+        if !self.hub.has_clients() {
             return;
         }
         self.garden.seeds_changed.store(true, Ordering::Release);
@@ -256,14 +261,19 @@ impl Daemon {
 
     /// Tells each client that something happened in the garden, for those that read more than the seeds they hold.
     pub async fn project_garden_unchanged(self: &Arc<Self>) {
-        if !self.hub.clients().is_empty() {
+        if self.hub.has_clients() {
             self.queue_garden().await;
         }
     }
 
     async fn send_beds_to_clients(&self) {
         let mut shown: HashMap<String, GardenBedsUpdatedMessage> = HashMap::new();
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "each client gets the beds of the profile it shows"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             let profile = client.selected_profile();
             if profile.is_empty() {
                 continue;
@@ -281,7 +291,7 @@ impl Daemon {
     }
 
     pub async fn project_garden_beds(self: &Arc<Self>) {
-        if self.hub.clients().is_empty() {
+        if !self.hub.has_clients() {
             return;
         }
         let d = Arc::downgrade(self);

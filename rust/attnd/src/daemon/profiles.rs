@@ -122,8 +122,10 @@ impl Daemon {
         };
         let (deleted, closed_asks) = {
             let _automations = self.holding_automations().await;
-            let store = &self.store;
-            let deleted = store.delete_profile(&m.profile_id, m.expected_revision, members, facts);
+            let revision = m.expected_revision;
+            let deleted = self
+                .store
+                .delete_profile(&m.profile_id, revision, members, facts);
             deleted.await?
         };
         self.close_profile_surfaces(&deleted.id).await;
@@ -137,7 +139,12 @@ impl Daemon {
             self.logf(&format!("delete profile {}: {err}", deleted.id));
         }
         let remaining = self.store.most_recently_used_profile().await?;
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "each client that showed the deleted profile gets the one it now shows"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             if client.selected_profile() != deleted.id {
                 continue;
             }

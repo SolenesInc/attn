@@ -146,11 +146,10 @@ impl Daemon {
             read_at: read.read_at,
             ..QuickCaptureReadMessage::new()
         };
-        for client in self.hub.clients() {
-            let trusted = client.identity.lock().trusted;
-            if trusted && client.selected_profile() == message.profile_id {
-                self.send_to_client(&client, &message);
-            }
-        }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it is a projection: the fact came first"
+        )]
+        self.publish_to_app(&message.profile_id, &json!(message));
     }
 }

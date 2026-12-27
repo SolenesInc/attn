@@ -336,9 +336,15 @@ async fn with_the_login_of_the_account(mut env: Vec<String>) -> Vec<String> {
     let path = match &login {
         Ok(login) => launchenv::lookup(login, "PATH").to_string(),
         Err(err) => {
-            eprintln!(
-                "attn daemon ensure: {shell} did not say its PATH, so the daemon takes the one of this shell: {err}"
-            );
+            #[expect(
+                clippy::print_stderr,
+                reason = "`attn daemon ensure` tells who called it"
+            )]
+            {
+                eprintln!(
+                    "attn daemon ensure: {shell} did not say its PATH, so the daemon takes the one of this shell: {err}"
+                );
+            }
             String::new()
         }
     };
@@ -436,9 +442,15 @@ async fn stop_running_daemon(ctx: &CancelCtx, reason: &'static str) -> Result<()
     }
     let at = pid_path.clone();
     if let Err(err) = files::run(move |fs| write_stop_note(fs, &at, pid, reason)).await {
-        eprintln!(
-            "attn daemon ensure: {err}; the next daemon start will record this replacement as an unexpected exit"
-        );
+        #[expect(
+            clippy::print_stderr,
+            reason = "`attn daemon ensure` tells who called it"
+        )]
+        {
+            eprintln!(
+                "attn daemon ensure: {err}; the next daemon start will record this replacement as an unexpected exit"
+            );
+        }
     }
     let unit = installed_home_unit().await;
     if let Some(unit) = &unit {

@@ -36,7 +36,7 @@ Both act on the active instance's daemon; attn instance status names it.
 pub fn run(args: &[String]) {
     let Some(command) = args.first() else {
         leave_invocation_unrecorded();
-        std::process::exit(crate::run_daemon());
+        std::process::exit(super::run_daemon::run_daemon());
     };
     check_instance(InstanceChecks::InstanceAndRouting);
     let rest = &args[1..];

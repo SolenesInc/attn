@@ -259,7 +259,11 @@ impl Daemon {
             }
             Err(NotOneSession::Failed(err)) => return Err(err.into()),
         };
-        let session = self.store.session(&found.id).await;
+        let session = self
+            .store
+            .across_profiles("the next line drops a session that the caller does not see")
+            .session(&found.id)
+            .await;
         let session = session.filter(|session| caller.sees(&session.profile_id));
         session.ok_or_else(unknown)
     }

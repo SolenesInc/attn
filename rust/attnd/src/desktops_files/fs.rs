@@ -147,7 +147,12 @@ impl Daemon {
 
     async fn send_fs_changed_to_notebook_clients(&self, message: &FsChangedMessage) {
         let mut roots: HashMap<String, String> = HashMap::new();
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a client gets it when the folder is its own profile's notebook"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             let profile = client.selected_profile();
             if !roots.contains_key(&profile) {
                 let own = self.notebook_root(&profile).await.unwrap_or_default();

@@ -297,6 +297,10 @@ impl Daemon {
     fn deliver_what_is_held(&self, setups: &Setups) -> Wanting {
         let mut wanting = Wanting::default();
         let mut delivery = self.desktops_files.desktop_tiles.delivery.lock();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "each client gets the documents that the current desktop of its own profile shows"
+        )]
         let clients = self.hub.clients();
         let mut shown = HashSet::new();
         for client in &clients {

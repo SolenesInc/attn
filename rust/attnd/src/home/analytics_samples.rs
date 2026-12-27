@@ -107,7 +107,12 @@ impl Daemon {
 
     fn connected_apps(&self) -> ConnectedApps {
         let mut apps = ConnectedApps::default();
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it counts the apps for the home's own measurements"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             let pid = {
                 let identity = client.identity.lock();
                 if identity.kind != CLIENT_KIND_NATIVE_APP {

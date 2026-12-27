@@ -141,7 +141,11 @@ impl Daemon {
             false => Ok(caller.profile.clone()),
         };
         let scope = scope.unwrap_or_default();
-        let session = self.store.session(&caller.session).await;
+        let session = self
+            .store
+            .across_profiles("the next line drops a session of another profile")
+            .session(&caller.session)
+            .await;
         session.filter(|session| session.profile_id == scope)
     }
 

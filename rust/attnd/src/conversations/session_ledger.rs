@@ -296,7 +296,12 @@ impl Daemon {
             }
         };
         let entry = match profile.as_str() {
-            "" => self.store.session_ledger_entry(&found).await,
+            "" => {
+                self.store
+                    .across_profiles("a person's shell has no profile and sees them all")
+                    .session_ledger_entry(&found)
+                    .await
+            }
             profile => {
                 let store = self.store.for_profile(profile);
                 store.session_ledger_entry(&found).await
@@ -366,10 +371,21 @@ impl Daemon {
                 }
                 Err(_) => continue,
             };
-            if self.store.session(&id).await.is_some() {
+            if self
+                .store
+                .across_profiles("resolve_session found the id in the caller's profile")
+                .session(&id)
+                .await
+                .is_some()
+            {
                 continue;
             }
-            if let Some(mut closed) = self.store.session_ledger_entry(&id).await {
+            if let Some(mut closed) = self
+                .store
+                .across_profiles("resolve_session found the id in the caller's profile")
+                .session_ledger_entry(&id)
+                .await
+            {
                 self.decorate_ledger_entry_with_usage(&mut closed).await;
                 self.decorate_ledger_entry_with_title(&mut closed);
                 reply.found.push(ResolvedSession { r#ref, closed });

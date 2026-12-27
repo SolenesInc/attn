@@ -305,7 +305,12 @@ impl Daemon {
             run,
         };
         let text = serde_json::to_string(&changed).unwrap_or_default();
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the update is the whole home's, so every client gets it"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             self.send_outbound(&client, Outbound::Text(text.clone()));
         }
     }

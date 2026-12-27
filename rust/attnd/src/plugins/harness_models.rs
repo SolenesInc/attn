@@ -282,7 +282,12 @@ impl Daemon {
             let d = Arc::downgrade(self);
             let tell = move || async move {
                 let Some(d) = d.upgrade() else { return };
-                for client in d.hub.clients() {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "a machine's models belong to no profile, so every client gets them"
+                )]
+                let clients = d.hub.clients();
+                for client in clients {
                     if !client.machine_link && !client.selected_profile().is_empty() {
                         d.send_to_client(&client, &message);
                     }

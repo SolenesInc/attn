@@ -172,7 +172,12 @@ impl Daemon {
 
     pub async fn sessions_for_caller(&self, caller: &Caller) -> Vec<Session> {
         match caller.profile.as_str() {
-            "" => self.store.sessions("").await,
+            "" => {
+                self.store
+                    .across_profiles("a person's shell has no profile and sees them all")
+                    .sessions("")
+                    .await
+            }
             profile => self.store.sessions_of_profile(profile, "").await,
         }
     }

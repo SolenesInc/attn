@@ -97,7 +97,12 @@ impl Daemon {
         if target.is_empty() {
             return Err(NotOneSession::NotFound.into());
         }
-        if let Some(open) = self.store.session(target).await {
+        if let Some(open) = self
+            .store
+            .across_profiles("both callers drop a session of another profile")
+            .session(target)
+            .await
+        {
             return Ok(open);
         }
         let asked = self.resolve_garden_profile(&caller.session, &caller.profile, "");

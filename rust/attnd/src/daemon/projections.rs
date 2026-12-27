@@ -69,12 +69,22 @@ pub fn register(f: &mut Features) {
             d.project_snapshot(PROFILES_CHANGED).await;
             d.project_snapshot(TERMINAL_BINDINGS_UPDATED).await;
             let shows = |client: &Arc<WsClient>| client.selected_profile() == event.subject;
-            if !d.hub.clients().iter().any(shows) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "it reads which clients show the profile"
+            )]
+            let clients = d.hub.clients();
+            if !clients.iter().any(shows) {
                 return;
             }
             pausepoint::at(pausepoints::ARRANGEMENT_PROJECTION).await;
             if let Some(arrangement) = d.arrangement_message(&event.subject).await {
-                for client in d.hub.clients().iter().filter(|client| shows(client)) {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "only the clients that show the profile get its arrangement"
+                )]
+                let clients = d.hub.clients();
+                for client in clients.iter().filter(|client| shows(client)) {
                     d.deliver_arrangement(client, &arrangement);
                 }
             }
@@ -123,6 +133,10 @@ impl Daemon {
 
     async fn send_snapshot(self: &Arc<Self>, event: &str) -> Result<(), String> {
         let mut built: HashMap<String, String> = HashMap::new();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "each client gets the snapshot of the profile it shows"
+        )]
         let clients = self.hub.clients();
         let reached = |client: &&Arc<WsClient>| self.features.snapshot_reaches(event, client);
         for client in clients.iter().filter(reached) {

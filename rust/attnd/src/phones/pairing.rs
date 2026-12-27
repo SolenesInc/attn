@@ -815,6 +815,10 @@ impl Daemon {
 
     async fn session_push_bell_changed(self: &Arc<Self>, session: &str, on_every_phone: bool) {
         if on_every_phone {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a bell has no fact, so the change tells the apps itself"
+            )]
             self.broadcast_session("session_state_changed", session)
                 .await;
         }

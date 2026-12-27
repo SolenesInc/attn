@@ -70,7 +70,13 @@ pub fn install(dir: &Path) {
         if let Some(job) = running_job() {
             let error = format!("jobs: handler panic: {}", message(info.payload()));
             if let Err(err) = write(&record, &PanickedJob { job, error }) {
-                eprintln!("write down the panicked job in {}: {err}", record.display());
+                #[expect(
+                    clippy::print_stderr,
+                    reason = "the process aborts next, and no log is at hand"
+                )]
+                {
+                    eprintln!("write down the panicked job in {}: {err}", record.display());
+                }
             }
         }
         std::process::abort();

@@ -328,7 +328,12 @@ impl Daemon {
 
     /// Hangs up on the apps that this machine served itself, so that they come back and are relayed.
     pub fn send_local_apps_to_home(&self) {
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it hangs up on every app and sends none of them a message"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             if !client.machine_link
                 && client.close_send_channel_with_status(CloseCode::Again, RELAYS_NOW)
             {

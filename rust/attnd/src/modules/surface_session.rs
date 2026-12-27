@@ -353,7 +353,12 @@ impl Daemon {
 
     pub(super) async fn surfaces_setting_changed(&self, is_on: bool) {
         if is_on {
-            for client in self.hub.clients() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "each client gets the surfaces of the profile it shows"
+            )]
+            let clients = self.hub.clients();
+            for client in clients {
                 self.send_session_surfaces(&client);
             }
             return;

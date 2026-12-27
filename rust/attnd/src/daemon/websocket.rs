@@ -1133,7 +1133,12 @@ impl Daemon {
         let everyone =
             self.enrollment_status().is_outpost() || self.terminals.has_move_check_session(session);
         let text = message.to_string();
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it is the send that keeps to the profile of the session"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             let shows = !profile_id.is_empty() && client.selected_profile() == profile_id;
             if everyone || client.machine_link || shows {
                 self.send_outbound(&client, Outbound::Text(text.clone()));
@@ -1146,7 +1151,12 @@ impl Daemon {
             return;
         }
         let text = message.to_string();
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it is the send that keeps to one profile"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             if !client.machine_link && client.selected_profile() == profile_id {
                 self.send_outbound(&client, Outbound::Text(text.clone()));
             }
@@ -1156,7 +1166,12 @@ impl Daemon {
     /// `publish_to_profile`, for attn's own app alone.
     pub fn publish_to_app(&self, profile_id: &str, message: &Value) {
         let text = message.to_string();
-        for client in self.hub.clients() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it is the send that keeps to one profile"
+        )]
+        let clients = self.hub.clients();
+        for client in clients {
             let trusted = client.identity.lock().trusted;
             if trusted && client.selected_profile() == profile_id {
                 self.send_outbound(&client, Outbound::Text(text.clone()));

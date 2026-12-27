@@ -63,7 +63,12 @@ impl Daemon {
             Err(err) => return json!({"ok": false, "error": format!("query: {err}")}),
         };
         let sessions = match from.profile.as_str() {
-            "" => self.store.sessions(&filter).await,
+            "" => {
+                self.store
+                    .across_profiles("a person's shell has no profile and sees them all")
+                    .sessions(&filter)
+                    .await
+            }
             profile => self.store.sessions_of_profile(profile, &filter).await,
         };
         profiles.retain(|profile| from.profile.is_empty() || profile.id == from.profile);

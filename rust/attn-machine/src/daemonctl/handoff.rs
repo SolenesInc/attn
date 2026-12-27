@@ -91,7 +91,13 @@ pub fn exit_when_harness_goes() -> Result<(), String> {
         .stack_size(64 * 1024)
         .spawn(move || {
             let _ = std::io::copy(&mut lifeline, &mut std::io::sink());
-            eprintln!("attn daemon: the test process that started it is gone; exiting");
+            #[expect(
+                clippy::print_stderr,
+                reason = "only a daemon that a test started gets here, and the test reads it"
+            )]
+            {
+                eprintln!("attn daemon: the test process that started it is gone; exiting");
+            }
             std::process::exit(1);
         })
         .map_err(|err| err.to_string())?;

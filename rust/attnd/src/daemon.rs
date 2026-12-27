@@ -251,7 +251,13 @@ async fn await_running_daemon_exit(
 ) -> Result<File, StartError> {
     let at = path.to_path_buf();
     let pid = files::run(move |fs| named_pid(fs, &at)).await;
-    eprintln!("attn daemon: waiting for the running daemon (pid {pid}) to exit");
+    #[expect(
+        clippy::print_stderr,
+        reason = "a person who started it by hand waits here before it runs; the log says it too"
+    )]
+    {
+        eprintln!("attn daemon: waiting for the running daemon (pid {pid}) to exit");
+    }
     log.info(&format!(
         "home unit: waiting for the running daemon (pid {pid}) to exit"
     ));
@@ -486,7 +492,13 @@ impl Daemon {
             Ok(d) => {
                 d.started.store(true, Ordering::Release);
                 if let Err(err) = signal.ready() {
-                    eprintln!("daemon readiness signal error: {err}");
+                    #[expect(
+                        clippy::print_stderr,
+                        reason = "whoever started it waits for the signal that failed"
+                    )]
+                    {
+                        eprintln!("daemon readiness signal error: {err}");
+                    }
                 }
                 d.logf(&format!("daemon started: {}", d.home_build()));
             }

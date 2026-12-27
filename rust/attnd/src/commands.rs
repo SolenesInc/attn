@@ -13,7 +13,7 @@ mod doc;
 mod identity;
 mod instance;
 mod outpost_install;
-pub mod output;
+mod output;
 mod plugin;
 mod pr;
 mod pr_cursor;
@@ -21,6 +21,7 @@ mod preflight;
 mod probe_tui;
 mod prompts;
 mod run_command;
+mod run_daemon;
 mod run_script;
 mod surface_plain;
 mod update;
@@ -41,6 +42,8 @@ use serde::Serialize;
 
 use analytics::{exit, leave_invocation_unrecorded, set_command_path};
 use output::{errprint, errprintln, outprint, outprintln, try_write_stdout};
+#[cfg(debug_assertions)]
+pub use run_daemon::print_registered_features;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum InstanceChecks {
@@ -194,6 +197,7 @@ fn open_app(args: &[String]) {
 }
 
 fn print_instance_banner() {
+    #[expect(clippy::disallowed_methods, reason = "a command prints its banner")]
     disk(|fs| config::print_instance_banner(fs, std::io::stderr()));
 }
 

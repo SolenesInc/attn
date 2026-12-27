@@ -228,8 +228,14 @@ pub async fn close_courier_of<V: ChatViewer>(viewer: &Arc<V>, courier: String) {
 impl Daemon {
     /// The chats that the visible apps show.
     pub fn seen_chats(&self) -> HashSet<SessionID> {
-        let clients = self.hub.clients().into_iter();
-        let visible = clients.filter(|client| client.presence().sees_chats());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it reads which chats are visible and sends nothing"
+        )]
+        let clients = self.hub.clients();
+        let visible = clients
+            .into_iter()
+            .filter(|client| client.presence().sees_chats());
         visible.flat_map(|client| client.chats.sessions()).collect()
     }
 

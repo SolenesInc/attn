@@ -333,6 +333,7 @@ check-native: $(NATIVE_VT_DEP)
 check-rust:
 	scripts/cargo-feature-drift rust
 	scripts/check-attnd-unit-tests
+	scripts/rust-profile-store
 	cd rust && cargo fmt --all --check
 	cd rust && cargo clippy --locked --workspace --all-targets -- -D warnings
 

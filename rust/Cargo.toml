@@ -6,6 +6,8 @@ exclude = ["attnd-linked", "cli"]
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
 type_complexity = "allow"
+print_stdout = "deny"
+print_stderr = "deny"
 
 [profile.release]
 opt-level = 3

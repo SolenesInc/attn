@@ -223,6 +223,10 @@ impl Daemon {
             let key = format!("{TASKS_CHANGED}:{profile}");
             let send = move || async move {
                 if let Some(d) = d.upgrade() {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "it is a projection: the fact came first"
+                    )]
                     d.publish_to_profile(&profile, &json!(TasksChangedMessage::new()));
                 }
             };

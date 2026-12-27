@@ -314,6 +314,10 @@ impl Daemon {
             let send = move || async move {
                 if let Some(d) = d.upgrade() {
                     let changed = json!({"event": KEPT_CONVERSATIONS_CHANGED});
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "it is a projection: the fact came first"
+                    )]
                     d.publish_to_profile(&profile, &changed);
                 }
             };

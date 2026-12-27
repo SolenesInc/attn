@@ -293,7 +293,11 @@ impl Daemon {
     }
 
     pub async fn session_caller(&self, session: &str) -> Caller {
-        let row = self.store.session(session).await;
+        let row = self
+            .store
+            .across_profiles("the session is what gives the caller its profile")
+            .session(session)
+            .await;
         Caller {
             session: session.into(),
             profile: row.map(|row| row.profile_id).unwrap_or_default(),

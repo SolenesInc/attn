@@ -1,6 +1,11 @@
 //! Starts and stops through processes of their own: this test binary runs again as each of them, in a home that is a
 //! temporary folder. Nothing here starts a daemon; a script takes its place.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
 
 use std::fs::{self, OpenOptions, Permissions};
 use std::io::{BufRead, BufReader, Read, Write};

@@ -11,6 +11,10 @@ impl Daemon {
     }
 
     pub fn client_presences(&self) -> Vec<ClientPresence> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it reads who is present and sends nothing"
+        )]
         let clients = self.hub.clients();
         clients.iter().map(|client| client.presence()).collect()
     }

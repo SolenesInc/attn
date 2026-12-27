@@ -1282,6 +1282,10 @@ impl Daemon {
                         capture_id: id,
                         ..QuickCaptureUnreadMessage::default()
                     };
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "it is a projection: the fact came first"
+                    )]
                     self.publish_to_app(&returned.profile_id, &json!(unread));
                 }
             }

@@ -176,6 +176,10 @@ impl Daemon {
             profile_id: profile.clone(),
             ..DraftUpdatedMessage::new()
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it is a projection: the fact came first"
+        )]
         self.publish_to_profile(&profile, &json!(message));
     }
 

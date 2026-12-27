@@ -451,7 +451,8 @@ impl Daemon {
         let listed: Result<_, HandlerError> = async {
             let requested = m.profile_id.as_deref().unwrap_or_default();
             let profile = self.resolve_garden_profile(&from.session, requested, &from.profile);
-            Ok(self.store.paired_senders(&profile.await?.id).await?)
+            let store = self.store.for_profile(&profile.await?.id);
+            Ok(store.paired_senders().await?)
         }
         .await;
         listed.map_or_else(refused, |senders| Response {

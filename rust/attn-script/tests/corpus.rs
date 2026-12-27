@@ -1,6 +1,6 @@
 //! Runs each case recorded in internal/script/testdata/corpus.jsonl, and the promises that a corpus
 //! cannot hold. The script's child is this same program, so the tests have a main of their own.
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, clippy::print_stdout, clippy::print_stderr)]
 
 use std::io::{BufRead, BufReader, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};

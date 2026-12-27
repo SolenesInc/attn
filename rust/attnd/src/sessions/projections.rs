@@ -49,6 +49,10 @@ pub fn register(f: &mut Features) {
         |d, event| async move { d.project_session_view(&event).await },
     );
     rules.on([SESSION_REGISTERED], |d, event| async move {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it is a projection: the fact came first"
+        )]
         d.broadcast_session("session_registered", &event.subject)
             .await;
         d.project_garden_seeds().await;
@@ -60,7 +64,7 @@ pub fn register(f: &mut Features) {
             SESSION_TERMINAL_BUILD_CHANGED,
             SESSION_CONVERSATION_CHANGED,
         ],
-        |d, event| async move { d.broadcast_session(STATE_CHANGED, &event.subject).await },
+        |d, event| async move { d.project_session_state_changed(&event.subject).await },
     );
     rules.on(
         [
@@ -80,7 +84,7 @@ pub fn register(f: &mut Features) {
     );
     rules.on(
         [SESSION_PULL_REQUEST_CHANGED, SESSION_REREGISTERED],
-        |d, event| async move { d.broadcast_session(STATE_CHANGED, &event.subject).await },
+        |d, event| async move { d.project_session_state_changed(&event.subject).await },
     );
     rules.on([SESSION_ASSISTANT_WINDOW_CHANGED], |d, event| async move {
         let changed = json!({"event": "session_messages_changed", "session_id": event.subject});
@@ -88,6 +92,10 @@ pub fn register(f: &mut Features) {
     });
     rules.on([SESSION_UNREGISTERED], |d, event| async move {
         if let Some(session) = d.decode_fact::<Value>(&event) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "it is a projection: the fact came first"
+            )]
             d.publish_session_message(
                 session["profile_id"].as_str().unwrap_or_default(),
                 &event.subject,
@@ -134,6 +142,10 @@ pub fn register(f: &mut Features) {
     );
     rules.on([SESSION_CLOSED], |d, event| async move {
         if let Some(entry) = d.decode_fact::<Value>(&event) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "it is a projection: the fact came first"
+            )]
             d.publish_to_profile(
                 entry["profile_id"].as_str().unwrap_or_default(),
                 &json!({"event": "session_closed", "session_ledger_entry": entry}),
@@ -148,8 +160,7 @@ pub fn register(f: &mut Features) {
         ],
         |d, event| async move {
             for delegate in d.delegates_below(&event.subject).await {
-                d.broadcast_session("session_state_changed", &delegate)
-                    .await;
+                d.project_session_state_changed(&delegate).await;
             }
         },
     );
@@ -353,6 +364,10 @@ impl Daemon {
         shared
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the projections of this file send through it"
+    )]
     async fn publish_to_session_owner(&self, session: &str, message: &Value) {
         match self.store.session_profile_id(session).await {
             Ok(owner) => self.publish_session_message(&owner, session, message),
@@ -360,17 +375,24 @@ impl Daemon {
         }
     }
 
-    /// Shows a session again when something outside its own record changed what is shown of it.
-    pub async fn project_session_state_changed(&self, session: &str) {
+    async fn project_session_state_changed(&self, session: &str) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it is a projection: the fact came first"
+        )]
         self.broadcast_session(STATE_CHANGED, session).await;
     }
 
     async fn project_session_view(&self, event: &Event) {
         let Some(view) = self.carried_view(event) else {
-            return self.broadcast_session(STATE_CHANGED, &event.subject).await;
+            return self.project_session_state_changed(&event.subject).await;
         };
         if let Some(session) = self.store.session(&event.subject).await {
             let session = self.session_with_view(session, Some(&view)).await;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "it is a projection: the fact came first"
+            )]
             self.publish_session_message(
                 &session.profile_id,
                 &session.id,
@@ -382,6 +404,10 @@ impl Daemon {
     pub async fn broadcast_session(&self, event: &str, id: &str) {
         if let Some(session) = self.store.session(id).await {
             let session = self.session_for_broadcast(session).await;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "its callers are held to projections"
+            )]
             self.publish_session_message(
                 &session.profile_id,
                 &session.id,
