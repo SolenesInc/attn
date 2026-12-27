@@ -46,9 +46,11 @@ fn holds_keyboard(state: &State, place: &TileKey) -> bool {
 }
 
 /// Whether `place` is in the person's view with attn's keyboard, so its screen may go on filling
-/// the window.
+/// the window. A layer that works on the desktop below the screen ends it.
 fn stands(state: &State, place: &TileKey) -> bool {
-    holds_keyboard(state, place) && !super::in_view(state, vec![place.clone()]).is_empty()
+    holds_keyboard(state, place)
+        && crate::visibility::may_go_on_filling(state, is_beside_an_ask(place))
+        && !super::in_view(state, vec![place.clone()]).is_empty()
 }
 
 /// Whether the person sees the screen at `place` with nothing of attn's own over it, so it may take

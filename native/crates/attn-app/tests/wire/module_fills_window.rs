@@ -373,6 +373,11 @@ fn escape_brings_a_screen_back_beside_its_ask_also_with_no_part_of_it_focused() 
     assert!(world.screen().find(Target::key("asks.panel")).is_some());
 }
 
+fn tile(id: &str, screen: &str) -> Value {
+    json!({"type": "tile", "tile_id": id, "tile_kind": "module",
+        "tile_params": json!({"module": "stage", "screen": screen}).to_string()})
+}
+
 #[test]
 fn no_key_acts_on_the_ask_that_a_screen_filling_the_window_covers() {
     for send in ["mod+enter", "ctrl+enter"] {
@@ -400,4 +405,34 @@ fn no_key_acts_on_the_ask_that_a_screen_filling_the_window_covers() {
         type_key(&mut world, send);
         assert_eq!(sent_answers(&world).len(), 1, "{send}");
     }
+}
+
+#[test]
+fn arrange_ends_the_filling_and_has_its_keys() {
+    let mut world = in_a_tile();
+    let beside_the_agent = row([pane("p0"), tile("module-tile", "screen")]);
+    module_shots::arrange(&mut world, &beside_the_agent, "module-tile");
+    type_key(&mut world, "f");
+    assert_eq!(said(&world).as_deref(), FILLS);
+
+    press(&mut world, Action::ArrangeToggle);
+    let arranging = |world: &World| {
+        let hints = world.screen().find(Target::key("arrange.hints"));
+        hints.is_some()
+    };
+    assert!(arranging(&world));
+    assert!(world.screen().find(Target::key(LAYER)).is_none());
+    assert_eq!(said(&world).as_deref(), IN_PLACE);
+    type_key(&mut world, "j");
+    assert_eq!(says(&world, "stage.row").as_deref(), Some("row 1"));
+    type_key(&mut world, "left");
+    let moved = world.daemon.sent_of("desktop_move_leaf");
+    assert_eq!(moved.len(), 1, "Arrange stacks the tile");
+    assert_eq!(moved[0]["leaf_id"], "module-tile");
+
+    type_key(&mut world, "escape");
+    assert!(!arranging(&world));
+    type_key(&mut world, "j");
+    assert_eq!(says(&world, "stage.row").as_deref(), Some("row 2"));
+    assert_eq!(said(&world).as_deref(), IN_PLACE);
 }

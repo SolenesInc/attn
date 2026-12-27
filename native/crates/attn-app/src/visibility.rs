@@ -339,6 +339,12 @@ pub(crate) fn ask_is_filled_over(state: &State) -> bool {
     crate::module::fill::fills_from_an_ask(state)
 }
 
+/// Whether what fills the window from a tile, or from beside an ask, may go on. Overview and Arrange
+/// work on the tiles below it, so they end what a tile fills.
+pub(crate) fn may_go_on_filling(state: &State, is_beside_an_ask: bool) -> bool {
+    is_beside_an_ask || state.window.layer().is_none() || layer_cover(state) == LayerCover::Modal
+}
+
 fn layer_cover(state: &State) -> LayerCover {
     let window = &state.window;
     match window.layer() {
