@@ -370,6 +370,64 @@ func TestAnAgentThatFinishesOrAsksShowsItWhileACommandItLeftStillRuns(t *testing
 	}
 }
 
+func TestARestartKeepsAnAgentThatLeftACommandRunningAsItWas(t *testing.T) {
+	for verdict, want := range map[string]struct {
+		state  protocol.SessionState
+		reason string
+	}{
+		"PARKED":  {protocol.SessionStateWorking, "background_parked"},
+		"DONE":    {protocol.SessionStateIdle, "classifier_verdict"},
+		"WAITING": {protocol.SessionStateWaitingInput, "classifier_verdict"},
+	} {
+		t.Run(verdict, func(t *testing.T) {
+			inWorldWithVerdicts(t, func(t *testing.T, w *world) {
+				app, cli := w.App(), w.Client()
+				agent := w.labeledTerminalClaude(t, app)
+				settleAgentTurn(t, w, app, agent.id)
+				app.TypeLine(agent.id, "deploy to staging")
+				agent.term.ProgramStatus(pty.ProgramWorking)
+				w.advance(time.Second)
+				agent.stopWithBackgroundWork("The deploy is running.")
+				agent.term.ProgramStatusSaying(pty.ProgramWorking, "2 shells still running")
+				answerTurnVerdict(t, w, verdict)
+				w.advance(time.Minute)
+				agent.term.ProgramStatusSaying(pty.ProgramWorking, "1 shell still running")
+				w.advance(time.Minute)
+				before := queriedSession(t, cli, agent.id)
+				if before.State != want.state || protocol.Deref(before.StateReason) != want.reason {
+					t.Fatalf("before the restart the agent is %s (%s), want %s (%s)", before.State, protocol.Deref(before.StateReason), want.state, want.reason)
+				}
+
+				w.restart()
+				cli = w.Client()
+				agent.cli = cli
+				w.advance(time.Second)
+				after := queriedSession(t, cli, agent.id)
+				if after.State != want.state || protocol.Deref(after.StateReason) != want.reason || after.StateSince != before.StateSince ||
+					protocol.Deref(after.TurnOwed) != protocol.Deref(before.TurnOwed) {
+					t.Fatalf("after the restart the agent is %s (%s) since %s, turn owed %v; want %s (%s) since %s, turn owed %v",
+						after.State, protocol.Deref(after.StateReason), after.StateSince, protocol.Deref(after.TurnOwed),
+						want.state, want.reason, before.StateSince, protocol.Deref(before.TurnOwed))
+				}
+				registerSessions(t, w, cli, "sender")
+				sendAgentMessage(t, cli, "sender", agent.id, "sent while its command runs")
+				w.advance(0)
+				if got := agent.promptsContaining(inboxDoorbell); got != 1 {
+					t.Fatalf("mail sent after the restart rang %d times, want 1: %q", got, agent.prompts())
+				}
+
+				agent.term.ProgramStatusSaying(pty.ProgramWorking, "Reading its inbox")
+				w.advance(time.Second)
+				w.restart()
+				w.advance(time.Second)
+				if running := queriedSession(t, w.Client(), agent.id); running.State != protocol.SessionStateWorking || protocol.Deref(running.StateReason) == "background_parked" {
+					t.Fatalf("restarted in the turn that the ring began, the agent is %s (%s), want it running", running.State, protocol.Deref(running.StateReason))
+				}
+			})
+		})
+	}
+}
+
 func TestAnAgentAttnCannotReadGetsRings(t *testing.T) {
 	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()

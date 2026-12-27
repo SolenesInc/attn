@@ -559,6 +559,22 @@ impl Locked<'_> {
         e.pending_cron = false;
     }
 
+    /// Puts back the stop that left work running in the background, with the verdict that the session's state shows for it.
+    /// A request made after the judged reply means that another turn has begun.
+    pub(crate) fn restore_background_stop(&mut self) {
+        let judged = self.judged.applied;
+        let runs = judged <= self.last_model_request_at;
+        if runs || self.background_tasks.is_empty() || self.policy.chief_of_staff {
+            return;
+        }
+        let verdict = match self.state.state.as_str() {
+            STATE_WORKING => VERDICT_PARKED,
+            settled => settled,
+        };
+        self.evidence.last_classifier = judged.and_then(|at| classifier_verdict(verdict, at));
+        self.evidence.background_work = self.evidence.last_classifier.is_some();
+    }
+
     /// The harness has read the prompt that the session was launched with, if it was owed one.
     pub(crate) fn initial_prompt_taken(&mut self, owed: bool) {
         if owed {

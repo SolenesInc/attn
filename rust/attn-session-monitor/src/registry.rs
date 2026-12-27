@@ -764,6 +764,7 @@ impl Locked<'_> {
         self.edited_files = Arc::new(launch.edited_files);
         self.background_reported = launch.background.reported;
         self.background_tasks = Arc::new(launch.background.tasks);
+        self.restore_background_stop();
         self.initialized = launch.known;
     }
 
