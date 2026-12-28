@@ -241,7 +241,7 @@ fn a_new_chat_whose_provider_is_not_ready_opens_the_picker_on_its_setup_once() {
     assert_eq!(named(&world, &part("name")).as_deref(), Some("Script"));
     assert_eq!(
         said(&world).as_deref(),
-        Some("Not signed in on this machine")
+        Some("Not connected on this machine")
     );
     assert_eq!(focused(&world).as_deref(), Some(FILTER));
     assert!(
@@ -280,7 +280,7 @@ fn send_on_a_signed_out_chat_opens_its_setup_and_keeps_the_words() {
     );
     assert_eq!(
         said(&world).as_deref(),
-        Some("Not signed in on this machine")
+        Some("Not connected on this machine")
     );
     draft_saves(&mut world);
     assert!(
@@ -319,7 +319,7 @@ fn sign_in_runs_the_command_in_a_shell_on_the_chats_machine_and_its_exit_answers
     send_words(&mut world, "carry on");
     assert_eq!(
         said(&world).as_deref(),
-        Some("Not signed in on studio"),
+        Some("Not connected on studio"),
         "the setup names the outpost, not its id"
     );
     click(&mut world, &part("sign_in"));
@@ -604,7 +604,7 @@ fn a_run_the_provider_signed_out_reads_the_account_again_and_continue_opens_the_
     );
     assert_eq!(
         said(&world).as_deref(),
-        Some("Not signed in on this machine")
+        Some("Not connected on this machine")
     );
 }
 
@@ -801,7 +801,7 @@ fn a_provider_not_installed_downloads_in_the_setup_then_signs_in_and_lands_on_it
     world.settle();
     assert_eq!(
         said(&world).as_deref(),
-        Some("Not signed in on this machine")
+        Some("Not connected on this machine")
     );
     world.daemon.on("chat_providers", |_| providers("ready"));
     press(&mut world, Key::Enter);
@@ -1404,4 +1404,4 @@ fn a_provider_that_never_says_whether_it_is_signed_in_offers_its_models_and_its_
     );
 }
 
-mod connections;
+pub(super) mod connections;

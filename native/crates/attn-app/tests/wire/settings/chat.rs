@@ -361,11 +361,11 @@ fn each_machine_lists_its_chat_harnesses_with_their_accounts() {
     };
     assert_eq!(
         named(&world, "settings.chat.home"),
-        Some(format!("Harnesses on {here}"))
+        Some(format!("Agents on {here}"))
     );
     assert_eq!(
         named(&world, "settings.chat.outpost-1").as_deref(),
-        Some("Harnesses on studio")
+        Some("Agents on studio")
     );
     assert_eq!(named(&world, CLAUDE).as_deref(), Some("Claude"));
     assert_eq!(
@@ -375,7 +375,7 @@ fn each_machine_lists_its_chat_harnesses_with_their_accounts() {
     assert!(shows(&world, &format!("{CLAUDE}.sign_out")));
     assert_eq!(
         named(&world, &format!("{CODEX}.status")).as_deref(),
-        Some("Not signed in")
+        Some("Not connected")
     );
     assert!(shows(&world, &format!("{CODEX}.sign_in")));
     assert_eq!(
@@ -541,7 +541,7 @@ fn a_harness_signs_in_downloads_removes_and_signs_out_from_its_row_on_the_home_a
         );
         assert_eq!(
             named(&world, &format!("{claude}.status")).as_deref(),
-            Some("Not signed in")
+            Some("Not connected")
         );
 
         click(&mut world, &format!("{agy}.install"));
@@ -551,7 +551,7 @@ fn a_harness_signs_in_downloads_removes_and_signs_out_from_its_row_on_the_home_a
         );
         assert_eq!(
             named(&world, &format!("{agy}.status")).as_deref(),
-            Some("Not signed in"),
+            Some("Not connected"),
             "{place}: the download lands"
         );
 
@@ -787,7 +787,7 @@ fn sign_out_says_why_the_home_refused_and_then_signs_the_harness_out_on_its_mach
     assert!(out[1].get("provider").is_none(), "{}", out[1]);
     assert_eq!(
         named(&world, &format!("{CLAUDE}.status")).as_deref(),
-        Some("Not signed in")
+        Some("Not connected")
     );
     assert!(shows(&world, &format!("{CLAUDE}.sign_in")));
 }
@@ -934,7 +934,7 @@ fn sign_out_runs_the_agents_logout_in_a_shell_under_the_row_and_its_exit_signs_t
     );
     assert_eq!(
         named(&world, &format!("{CLAUDE}.status")).as_deref(),
-        Some("Not signed in")
+        Some("Not connected")
     );
     assert!(shows(&world, &format!("{CLAUDE}.sign_in")));
     assert!(!shows(&world, &format!("{CLAUDE}.sign_out")));
@@ -1072,7 +1072,7 @@ fn a_row_follows_an_account_that_changes_with_the_harness_s_models() {
     for (host, row, who) in rows {
         assert_eq!(
             named(&world, &format!("{row}.status")).as_deref(),
-            Some("Not signed in")
+            Some("Not connected")
         );
         accounts.lock().unwrap().insert(
             (host.into(), "codex".into()),
@@ -1253,4 +1253,96 @@ fn an_agent_attn_downloaded_that_does_not_start_still_offers_update_and_remove()
     );
     assert!(shows(&world, &format!("{CLAUDE}.update")));
     assert!(shows(&world, &format!("{CLAUDE}.remove")));
+}
+
+fn with_providers(model: &str) -> World {
+    use crate::wire::chat_sign_in::connections::{account, offers};
+    let (daemon, stored) = home(&[
+        ON,
+        ("new_chat_harness", "attnx"),
+        ("new_chat_model", model),
+        ("new_chat_effort", "high"),
+    ]);
+    serve(&daemon, &stored, vec![chat_harness("attnx", "Attnx")]);
+    offers(&daemon, &["a", "anthropic/claude", "opencode-go/glm"]);
+    daemon.on("chat_providers", |r| {
+        let first = if r["host"] == "outpost-1" {
+            "OpenAI key"
+        } else {
+            "ChatGPT plan"
+        };
+        account([first, "Anthropic key", "OpenCode Go"])
+    });
+    let mut world = World::start(daemon);
+    outpost(&mut world, "reachable");
+    open(&mut world);
+    click(&mut world, "settings.nav.chat");
+    world.settle();
+    world
+}
+
+#[test]
+fn start_on_keeps_the_stored_model_when_it_cannot_answer_and_names_a_different_payer_away() {
+    use crate::wire::chat_sign_in::connections::account;
+    let mut world = with_providers("openai/a");
+    assert_eq!(
+        route_value(&world, START_ON),
+        "Attnx › Model a · high · ChatGPT plan · OpenAI key on studio"
+    );
+    world.daemon.on("chat_providers", |_| {
+        account(["ended", "Anthropic key", "none"])
+    });
+    world.daemon.emit(HarnessModelsChangedMessage {
+        harness: "attnx".into(),
+        kind: "chat".into(),
+        ..HarnessModelsChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        route_value(&world, START_ON),
+        "Attnx › Model a · high · sign-in ended"
+    );
+    open_route(&mut world, "New chats start on");
+    assert_eq!(
+        named(&world, "settings.route-picker.connection.sign-out").as_deref(),
+        Some("Sign out and use the key…")
+    );
+    assert!(writes(&world).is_empty());
+}
+
+#[test]
+fn providers_opens_the_machines_panes_without_a_model_or_a_route_to_write() {
+    use crate::wire::chat_tile::press;
+    let mut world = with_providers("");
+    assert_eq!(route_value(&world, START_ON), "Attnx › Ask in each chat");
+    for (host, payment) in [("home", "plan"), ("outpost-1", "key")] {
+        let key = format!("settings.chat.{host}.attnx");
+        assert_eq!(
+            named(&world, &format!("{key}.status")),
+            Some(format!(
+                "OpenAI: {payment} · Anthropic: key · OpenCode: Go plan"
+            ))
+        );
+        let opener = format!("{key}.providers");
+        click(&mut world, &opener);
+        world.settle();
+        assert!(!shows(&world, "settings.route-picker.models"));
+        assert_eq!(
+            named(&world, "settings.route-picker.connection.name").as_deref(),
+            Some("OpenAI")
+        );
+        press(&mut world, rune::Key::Down);
+        press(&mut world, rune::Key::Enter);
+        assert_eq!(
+            named(&world, "settings.route-picker.connection.said").as_deref(),
+            Some("API key: Set. Pays for Claude models.")
+        );
+        assert!(!shows(&world, "settings.route-picker.models"));
+        assert!(!shows(&world, "settings.route-picker.connection.back"));
+        press(&mut world, rune::Key::Escape);
+        press(&mut world, rune::Key::Escape);
+        assert!(!shows(&world, "settings.route-picker.filter"));
+    }
+    assert!(sent(&world, "chat_model").is_empty());
+    assert!(writes(&world).is_empty());
 }

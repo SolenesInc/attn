@@ -1476,8 +1476,36 @@ pub(super) fn dock(
         t,
     )
     .key(format!("tile.{pane}.chat.composer.card"));
+    let offer = chip
+        .and_then(|c| c.said().offer_start.as_ref())
+        .map(|name| {
+            let session = session.to_owned();
+            attn_ui::blocks::Inline::loose()
+                .items_center()
+                .child(
+                    words(
+                        format!("This chat runs on {name}."),
+                        Type::Body,
+                        t.text_primary,
+                    )
+                    .key(format!("tile.{pane}.chat.runs-on")),
+                )
+                .child(
+                    El::from(
+                        Button::new("Start new chats on it too")
+                            .look(Look::Plain)
+                            .size(Size::Compact)
+                            .on_press(move |state: &mut State, tx: &mut Tx| {
+                                crate::settings::chat::start_on(state, &session, tx)
+                            })
+                            .build(t),
+                    )
+                    .key(format!("tile.{pane}.chat.start-on")),
+                )
+        });
     let parts = offline
         .into_iter()
+        .chain(offer)
         .chain(live)
         .chain(slash_drawer)
         .chain(shoulder)

@@ -120,8 +120,8 @@ pub(crate) const GROUPS: &[Group] = &[
                 item(
                     Section::Chat,
                     "Chat",
-                    "What new chats start on, the name chats use for you, and the harnesses on each machine that run in a chat: their sign-in, download and program.",
-                    "chat chats new chat start on default harness model effort your name user sign in sign out download update remove account installed program executable",
+                    "What new chats start on, and the agents on each machine that run in a chat.",
+                    "chat chats new chat start on default agent harness model effort your name user connect providers key sign in sign out download update remove account installed program executable",
                 ),
             ),
             part_of(

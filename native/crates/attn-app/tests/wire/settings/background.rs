@@ -352,7 +352,7 @@ fn provider_rows_follow_the_chat_harnesses_and_their_sign_ins_and_the_installed_
         listed(&[
             ("none", None),
             ("opencode.claude", None),
-            ("pi.openai", Some("Sign in")),
+            ("pi.openai", Some("Connect")),
         ]),
         "without Codex, Pi offers to set up ChatGPT"
     );

@@ -69,8 +69,8 @@ pub(crate) fn view(state: &State, place: &Place, harness: &Harness, t: &Tokens) 
         }
     };
     let pane = match card {
-        Card::SignedOut => setup(format!("Not signed in on {machine}")).line(press(
-            "Sign in".to_owned(),
+        Card::SignedOut => setup(format!("Not connected on {machine}")).line(press(
+            "Connect".to_owned(),
             Look::Primary,
             "sign_in",
             accounts::sign_in,

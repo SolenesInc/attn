@@ -1607,6 +1607,7 @@ pub(crate) struct ChipSaid {
     setup: Option<Setup>,
     missing: bool,
     payer: Option<String>,
+    pub(crate) offer_start: Option<String>,
     open: bool,
 }
 
@@ -1671,8 +1672,33 @@ fn chip_words(state: &State, value: &Route, rules: &Rules, target: &str) -> Chip
     } else if matches!(payment, Some(Availability::Choose)) {
         model = Some("Choose a model".into());
     }
-    let (payer, warning) =
-        payment.map_or_else(|| (String::new(), false), |p| p.words(state.window.now_ms));
+    let (mut payer, warning) = payment
+        .as_ref()
+        .map_or_else(|| (String::new(), false), |p| p.words(state.window.now_ms));
+    let mut offer_start = None;
+    if let Some(Availability::Answer(c, m)) = payment {
+        if start && let Some(home) = providers::pays(c, &m.provider) {
+            payer.push_str(&super::chat::payers_away(
+                state,
+                &view.effective,
+                &m.provider,
+                home,
+            ));
+        } else if state
+            .facts
+            .settings
+            .get("new_chat_model")
+            .is_none_or(String::is_empty)
+            && let Some(session) = crate::chat::session_of_target(target)
+            && let Some(chat) = state.facts.chats.get(session)
+            && chat
+                .rows()
+                .next_back()
+                .is_some_and(|row| row.value()["event"] == "model")
+        {
+            offer_start = Some(display_name(m));
+        }
+    }
     ChipWords {
         mark: row
             .filter(|_| !view.effective.is_empty())
@@ -1681,6 +1707,7 @@ fn chip_words(state: &State, value: &Route, rules: &Rules, target: &str) -> Chip
             name,
             model,
             payer: (!payer.is_empty()).then_some(payer),
+            offer_start,
             effort: effort.filter(|_| !ask),
             kind: value.kind.filter(|_| rules.switches_kind),
             setup: row.and_then(|r| r.setup),
@@ -2919,7 +2946,7 @@ fn unconfirmed_sign_in(state: &State, o: &Open, t: &Tokens) -> Option<El> {
         return None;
     }
     let said = format!("{} does not say whether you are signed in", listed.name);
-    let sign_in = system::Button::new("Sign in")
+    let sign_in = system::Button::new("Connect")
         .look(system::Look::Plain)
         .size(system::Size::Compact)
         .on_press(move |state: &mut State, tx: &mut Tx| {

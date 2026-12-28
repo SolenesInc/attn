@@ -91,10 +91,34 @@ fn write_route(state: &mut State, _: &str, route: Route, tx: &mut Tx) {
         (MODEL, &route.model),
         (EFFORT, &route.effort),
     ] {
-        if value != state.window.settings.autosave.draft(key) {
-            autosave::apply(state, key, value, tx);
+        autosave::apply(state, key, value, tx);
+    }
+}
+
+pub(crate) fn start_on(state: &mut State, session: &str, tx: &mut Tx) {
+    let target = crate::chat::model_target(session);
+    if let Some((route, _)) = (target.read)(state, &target.id) {
+        write_route(state, "", route, tx);
+    }
+}
+
+pub(super) fn payers_away(state: &State, agent: &str, provider: &str, home: &str) -> String {
+    let machines = crate::machine::Machines::of(&state.facts);
+    let mut places = String::new();
+    for host in outposts(state) {
+        let at = Harness {
+            host: host.into(),
+            agent: agent.into(),
+        };
+        let connections = route::providers::connections(state, &at);
+        if let Some(c) = route::providers::serving(connections, provider)
+            && let Some(payer) = route::providers::pays(c, provider)
+            && payer != home
+        {
+            places.push_str(&format!(" · {payer} on {}", machines.place(Some(host))));
         }
     }
+    places
 }
 
 fn outposts(state: &State) -> impl Iterator<Item = &str> {
@@ -280,7 +304,14 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
                 let summary = connections
                     .iter()
                     .map(|c| {
-                        let (status, _) = route::providers::status(c, state.window.now_ms);
+                        let (mut status, warning) =
+                            route::providers::status(c, state.window.now_ms);
+                        if !warning
+                            && c.sign_in.is_empty()
+                            && let Some(p) = c.payers.iter().flatten().find(|p| !p.per_token)
+                        {
+                            status = p.name.clone();
+                        }
                         format!("{}: {}", c.name, status)
                     })
                     .collect::<Vec<_>>()
@@ -321,7 +352,7 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
             (_, Some("signed_out")) => (
                 listed
                     .and_then(|p| p.message.clone())
-                    .unwrap_or_else(|| "Not signed in".to_owned()),
+                    .unwrap_or_else(|| "Not connected".to_owned()),
                 vec![sign_in(Look::Primary)],
             ),
             (_, Some("not_installed")) => {
@@ -390,7 +421,7 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
 
 fn sign_in(look: Look) -> (String, Look, &'static str, Run) {
     (
-        "Sign in".to_owned(),
+        "Connect".to_owned(),
         look,
         "sign_in",
         accounts::sign_in as Run,
@@ -509,7 +540,7 @@ fn machines(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
                 host.as_str()
             };
             let title = format!(
-                "Harnesses on {}",
+                "Agents on {}",
                 machines.place(Some(host.as_str()).filter(|h| !h.is_empty()))
             );
             (rows.iter())

@@ -6,7 +6,7 @@ use attn_protocol::{
     HarnessModelsChangedMessage, HarnessModelsResultMessage, ModelPrice,
 };
 
-fn account(states: [&str; 3]) -> Value {
+pub(crate) fn account(states: [&str; 3]) -> Value {
     let connections: Vec<_> = [
         ("openai", "OpenAI"),
         ("anthropic", "Anthropic"),
@@ -152,7 +152,7 @@ fn offering(names: &[&str]) -> Value {
     })
 }
 
-fn offers(daemon: &Daemon, names: &'static [&'static str]) {
+pub(crate) fn offers(daemon: &Daemon, names: &'static [&'static str]) {
     daemon.on("harness_models", move |_| offering(names));
 }
 
@@ -1316,4 +1316,77 @@ fn a_connection_that_arrives_in_its_pane_shows_models_without_overwriting_a_key_
             assert!(models_picked(&world).is_empty());
         }
     }
+}
+
+#[test]
+fn a_new_chat_on_the_stored_model_asks_about_its_ended_sign_in_only_on_send() {
+    let daemon = attnx();
+    offers(&daemon, &["a", "anthropic/c"]);
+    daemon.on("chat_providers", |_| {
+        account(["ended", "Anthropic key", "none"])
+    });
+    let mut world = start_as(
+        daemon,
+        Session {
+            agent: "attnx".into(),
+            ..chat_session(None)
+        },
+    );
+    let mut model = idle();
+    model["model"] = json!({"harness":"attnx","model":"openai/a","effort":"high"});
+    emit(&mut world, 1, true, timeline(json!([]), model));
+    assert!(chip(&world).contains("Model a · high · sign-in ended"));
+    assert!(!shows(&world, FILTER));
+    send_words(&mut world, "hold");
+    assert_eq!(focused(&world), Some(format!("{PANE}.sign-in")));
+    assert_eq!(pane(&world, "sign-out"), "Sign out and use the key…");
+    assert!(sent(&world, "chat_send").is_empty());
+    assert!(models_picked(&world).is_empty());
+}
+
+#[test]
+fn start_new_chats_offers_only_the_last_pick_and_saves_it_only_when_asked() {
+    let daemon = attnx();
+    offers(&daemon, &["a", "b"]);
+    let mut world = chat(daemon, chat_session(None), "");
+    world.daemon.on("set_setting", |_| check(true, ""));
+    send_words(&mut world, "waiting");
+    for (n, id) in [(2, "a"), (3, "b")] {
+        if n == 2 {
+            press(&mut world, Key::Right);
+        } else {
+            press_chord(&mut world, "mod+shift+m");
+            press(&mut world, Key::Down);
+        }
+        press(&mut world, Key::Enter);
+        let picked = format!("openai/{id}");
+        assert_eq!(models_picked(&world).last(), Some(&json!(picked)));
+        let mut state = idle();
+        state["model"] = json!({"harness":"attnx","model":picked,"effort":"high"});
+        emit(
+            &mut world,
+            n,
+            true,
+            timeline(
+                json!([{"_tag":"notice","id":format!("n{n}"),"event":"model","entry":n,"text":"Switched model"}]),
+                state,
+            ),
+        );
+        assert_eq!(
+            named(&world, "tile.c.chat.runs-on"),
+            Some(format!("This chat runs on Model {id}."))
+        );
+        assert!(sets(&world).is_empty());
+    }
+    click(&mut world, "tile.c.chat.start-on");
+    assert_eq!(
+        sets(&world),
+        [
+            (json!("new_chat_harness"), json!("attnx")),
+            (json!("new_chat_model"), json!("openai/b")),
+            (json!("new_chat_effort"), json!("high"))
+        ]
+    );
+    assert_eq!(composed(&world), "waiting");
+    assert!(sent(&world, "chat_send").is_empty());
 }
