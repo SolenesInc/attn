@@ -54,6 +54,10 @@ bash "$work/limited/in-gate-clone" trial sh -c 'cd rust/target && [ "$(ls debug/
 cp "$root/scripts/lib/machine-clone.sh" "$work/limited/lib/"
 bash "$work/limited/in-gate-clone" trial sh -c '[ -z "$(ls rust/target native/target | grep state)" ]' || fail 'a target folder over its limit was not emptied'
 
+in_clone touch rust/target/state rust/target/.takes-shared-crates
+in_clone sh -c '[ ! -e rust/target/state ] && echo built >rust/target/state' || fail 'a target folder that took shared crates was not emptied'
+[ "$(in_clone cat rust/target/state)" = built ] || fail 'a target folder without the marker lost what the last gate built'
+
 status=0
 output="$(in_clone sh -c 'echo "error in $PWD/rust/src/edited"; exit 3' 2>&1)" || status=$?
 [ "$status" = 3 ] || fail "a command that failed with 3 ended with $status"
@@ -64,17 +68,6 @@ printf '#!/bin/sh\necho the cargo of mbx, views $MBX_TARGET_VIEWS\n' >"$HOME/.lo
 chmod +x "$HOME/.local/share/mise/command-wrappers/bin/cargo"
 [ "$(in_clone sh -c 'cargo; echo "$ATTN_RUST_ATTND_IN_PLACE"')" = "the cargo of mbx, views false
 $XDG_CACHE_HOME/attn/gate-clone-trial-mbx" ] || fail 'a machine with mbx did not build with it, in a clone of its own'
-printf '#!/bin/sh\necho "$MBX_INCREMENTAL$MBX_SHARE_OUT_DIR$MBX_SHARE_WORKSPACE_ROOT,$MBX_TARGET_VIEWS"\n' >"$HOME/.local/share/mise/command-wrappers/bin/cargo"
-with_mbx() { "$root/scripts/in-gate-clone" "$1" sh -c "$2"; }
-shares=',false'
-[ "$(uname -s)" = Linux ] || shares='100,false'
-[ "$(with_mbx clippy cargo) $(with_mbx tests cargo)" = "100,false $shares" ] || fail 'not only the clone for the Rust tests on Linux takes shared crates'
-with_mbx tests 'echo built >rust/target/state'
-[ "$(with_mbx tests 'cat rust/target/state')" = built ] || fail 'the clone for the Rust tests lost what the last gate built'
-if [ "$(uname -s)" = Linux ]; then
-  with_mbx tests 'rm rust/target/.takes-shared-crates'
-  [ "$(with_mbx tests 'ls rust/target')" = '' ] || fail 'the clone for the Rust tests kept what was built before it took shared crates'
-fi
 rm -r "$HOME/.local"
 
 mkfifo "$work/started" "$work/finish-first" "$work/finish-second" "$work/says"

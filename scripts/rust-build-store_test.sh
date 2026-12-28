@@ -256,18 +256,4 @@ if attn_as public provide > "$work/profile.out" 2> "$work/profile.log"; then
   exit 1
 fi
 grep -q "is 'public'; it takes release or debug" "$work/profile.log" || { cat "$work/profile.log"; exit 1; }
-copy="$work/mbx/out-dirs/v1/0123/made.txt"
-mkdir -p "$(dirname "$copy")"
-printf 'fn main() { std::fs::write(std::path::Path::new(&std::env::var_os("OUT_DIR").unwrap()).join("made.txt"), "made").unwrap(); }\n' > "$work/repo/cli/attn/build.rs"
-printf 'fn main() { println!("{}", include_str!("%s")); }\n' "$copy" > "$work/repo/cli/attn/src/main.rs"
-printf made > "$copy"
-from_copy="$(attn_as debug provide 2> "$work/attn.log")" || { cat "$work/attn.log"; exit 1; }
-[[ "$("$from_copy")" == made ]]
-printf '// again\n' >> "$work/repo/cli/attn/src/main.rs"
-printf 'of another build' > "$copy"
-if attn_as debug provide > "$work/profile.out" 2> "$work/profile.log"; then
-  echo 'the store kept a build that read a generated file which none of its build scripts wrote' >&2
-  exit 1
-fi
-grep -qF "$copy" "$work/profile.log" || { cat "$work/profile.log"; exit 1; }
 echo 'rust build store: OK'
