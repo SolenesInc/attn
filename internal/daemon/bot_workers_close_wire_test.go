@@ -8,6 +8,7 @@ import (
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -176,6 +177,43 @@ func TestAWorkerThatTheUserClosedComesBackOnlyForALaterMessageOrTheUser(t *testi
 	b.writes(worker, "the user wants it after all")
 	if !launched().Resumed {
 		t.Error("the worker came back without its conversation")
+	}
+}
+
+func TestAMessageSaysThatItsWorkerIsOpenAgainWhenAnotherOneOpenedIt(t *testing.T) {
+	for _, harness := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
+		t.Run(string(harness), func(t *testing.T) {
+			b := newWorkerWorld(t)
+			launched := b.NextLaunch()
+			worker := b.startsOn(harness, string(b.bot.SessionID), "Migrate the first table", protocol.SessionKindTerminal)
+			launched().Prompted()
+			b.app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(worker)})
+			awaitClosed(b.app, worker)
+
+			boot := b.HoldNextBoot()
+			saved := b.PauseAt(pausepoint.PeerMessageSaved)
+			answered := make(chan *protocol.AgentMsgResult, 1)
+			go func() {
+				sent, err := b.cli.AgentMsg(worker, b.bot.SessionID, "also add an index")
+				if err != nil {
+					t.Error(err)
+				}
+				answered <- sent
+			}()
+			saved.Await()
+			launched = b.NextLaunch()
+			b.writes(worker, "and a second one")
+			saved.Release()
+			if sent := <-answered; sent == nil || !strings.Contains(sent.Detail, "reopened session") {
+				t.Errorf("the message that found its worker open again = %+v, want to hear that it is", sent)
+			}
+			boot.Await()
+			boot.Release()
+			launched().DeliveredPrompt()
+			if heard := inboxContents(readInbox(t, b.cli, worker, 0).Items); !strings.Contains(heard, "also add an index") || !strings.Contains(heard, "and a second one") {
+				t.Errorf("the worker reads %q, want both messages", heard)
+			}
+		})
 	}
 }
 

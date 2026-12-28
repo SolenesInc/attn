@@ -88,6 +88,7 @@ const (
 	RingPlacementAnswering         = "ring-placement-answering"
 	InboxRingRecorded              = "inbox-ring-recorded"
 	InboxRingSettled               = "inbox-ring-settled"
+	PeerMessageSaved               = "peer-message-saved"
 	TenderDirectoryInspecting      = "tender-directory-inspecting"
 	CodexReplyDelivering           = "codex-reply-delivering"
 	CompactingClosePlacing         = "compacting-close-placing"

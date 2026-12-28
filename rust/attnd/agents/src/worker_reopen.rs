@@ -31,6 +31,13 @@ fn queued(detail: String) -> Receipt {
     }
 }
 
+pub fn worker_is_back(worker: &str) -> String {
+    format!(
+        "reopened session {}; the mail is delivered once it reads input",
+        sessionref::short(worker)
+    )
+}
+
 /// Attn closes a worker that is done, or that failed to open again. Whoever else closes one meant to, so only what is
 /// written afterwards opens it.
 fn outlasts_close(delivery: &InboxDelivery, closed: &SessionLedgerEntry) -> bool {
@@ -127,10 +134,7 @@ impl Daemon {
                     bell.opens_no_more();
                 }
                 self.kick_inbox(to);
-                queued(format!(
-                    "reopened session {}; the mail is delivered once it reads input",
-                    sessionref::short(&worker)
-                ))
+                queued(worker_is_back(&worker))
             }
             Err(err) => {
                 bell.opens_no_more();

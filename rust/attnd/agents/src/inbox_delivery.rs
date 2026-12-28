@@ -35,6 +35,7 @@ use crate::inbox::{DELIVERY_DEFERRED, member_address};
 use crate::inbox_paste::{InboxPaste, Taking};
 use crate::prelude::*;
 use crate::tender_resume::Tripwire;
+use crate::worker_reopen::worker_is_back;
 use attnd_base::agents::agent_msg::reads_inbox_doorbells;
 use attnd_base::agents::inbox_delivery::{PLACED, Recipient, Result};
 use attnd_base::crew::CannotStart;
@@ -128,6 +129,11 @@ impl Doorbell {
     pub fn resumed_for(&self) -> Option<(&Address, &TenderResume)> {
         let opening = self.opening.as_ref()?;
         Some((&opening.address, opening.tender_resume.as_ref()?))
+    }
+
+    fn opens_worker(&self) -> bool {
+        let opening = self.opening.as_ref();
+        opening.is_some_and(|of| of.member.is_none() && of.tender_resume.is_none())
     }
 
     fn opening_member(&self) -> Option<&MemberKey> {
@@ -674,6 +680,7 @@ impl Daemon {
             SessionPhase::Launching => {
                 return Some(match bell.opening_member() {
                     Some(member) => self.member_start_queued(member, &holder.id).await,
+                    None if bell.opens_worker() => worker_is_back(&holder.id),
                     None => format!("queued ({name} is launching; lands once it starts)"),
                 });
             }
@@ -706,6 +713,7 @@ impl Daemon {
         }
         Some(match bell.opening_member() {
             Some(member) => self.member_start_queued(member, &holder.id).await,
+            None if bell.opens_worker() => worker_is_back(&holder.id),
             None => format!(
                 "queued ({}: {}; lands once it connects)",
                 session_display_name(holder),
@@ -1061,11 +1069,12 @@ impl Daemon {
                 "queued (target is waiting on an approval; your {turn} reaches its turn once the question closes, or waits for the turn to end)"
             );
         }
-        if detail == NOT_TAKING_INPUT
-            && ring.finishing_start
-            && let Some(member) = bell.opening_member()
-        {
-            detail = self.member_start_queued(member, session).await;
+        if detail == NOT_TAKING_INPUT && ring.finishing_start {
+            detail = match bell.opening_member() {
+                Some(member) => self.member_start_queued(member, session).await,
+                None if bell.opens_worker() => worker_is_back(session),
+                None => detail,
+            };
         }
         match refusal.and_then(InputError::retry_delay) {
             Some(delay) if stopped => self.ring_after_stop_hold(session, bell, delay),
