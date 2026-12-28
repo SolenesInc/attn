@@ -96,7 +96,7 @@ try {
   await runner.step('type_and_read', async () => {
     const receipt = await driver.click(terminal());
     runner.assert(receipt.matched, 'the press lands on the terminal', receipt);
-    await driver.typeInto(null, 'echo native-$((40 + 2))');
+    await driver.typeInto(null, 'echo native-4"2"');
     await driver.pressKey('Enter');
     const rows = await screen('native-42');
     runner.assert(rows.some((row) => row.trim() === 'native-42'), 'the shell echoes the typed command and the window draws its output', rows);
