@@ -34,6 +34,10 @@ function signedInAccount() {
   return JSON.parse(fs.readFileSync(RECORDED_ACCOUNTS, 'utf8')).accounts['claude.ai'];
 }
 
+function versionOf(model) {
+  return MOCK_CLAUDE_MODELS.find(({ value }) => value === (model || 'default'))?.resolvedModel ?? model;
+}
+
 function flag(args, name) {
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === name) return args[i + 1] ?? '';
@@ -59,7 +63,7 @@ export function serve(args = process.argv.slice(2)) {
     process.exit(0);
   }
   const session = flag(args, '--resume') || crypto.randomUUID();
-  const config = { model: flag(args, '--model') || 'default', effort: flag(args, '--effort') || 'default' };
+  const config = { model: versionOf(flag(args, '--model')), effort: flag(args, '--effort') || 'default' };
   let open = null;
   let queued = [];
   let turns = 0;
@@ -143,7 +147,7 @@ export function serve(args = process.argv.slice(2)) {
         answer(message.request_id, { applied: { model: MOCK_CLAUDE_MODELS[0].resolvedModel } });
         break;
       case 'set_model':
-        config.model = request.model || 'default';
+        config.model = versionOf(request.model);
         answer(message.request_id);
         break;
       case 'apply_flag_settings':
