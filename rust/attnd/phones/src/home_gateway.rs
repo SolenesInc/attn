@@ -82,6 +82,8 @@ pub const CHAT_DRAFTS_API: i64 = 38;
 
 const BOT_ROWS_API: i64 = 50;
 
+pub const BOTS_API: i64 = 52;
+
 const SESSION_RENAMED: &str = "session.renamed";
 
 const SESSION_RECONCILED: &str = "session.reconciled";
@@ -785,6 +787,7 @@ impl Daemon {
                 HashMap::new()
             });
         let mut bots = self.bots_by_session().await;
+        let mut running = self.running_for_bots(profile).await;
         let mut bells: HashMap<String, Vec<PhonePushBell>> = HashMap::new();
         if api >= PUSH_BELL_API {
             let live = self.store.live_phone_push_bells(profile, self.clock.now());
@@ -853,6 +856,13 @@ impl Daemon {
             {
                 out.unread = Some(bot.unread).filter(|unread| *unread > 0);
                 out.last_line_at = parse_rfc3339(&bot.last_line_at).map(Into::into);
+            }
+            if api >= BOTS_API
+                && let Some(bot) = &bot
+            {
+                out.description = some_text(&bot.description);
+                out.last_line = some_text(&bot.last_line.text);
+                out.running = running.remove(&bot.id);
             }
             if api >= MENTIONS_API {
                 out.bot = bot.map(|bot| bot.id);

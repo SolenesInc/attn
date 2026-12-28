@@ -402,6 +402,7 @@ export interface HomeGatewayArtifactWindow {
 }
 
 export interface HomeGatewayAsk {
+    bot?:             string;
     chief?:           boolean;
     command_blocks?:  CommandBlockElement[];
     commands?:        CommandElement[];
@@ -702,6 +703,7 @@ export interface HomeGatewayAskEvent {
 }
 
 export interface Ask {
+    bot?:             string;
     chief?:           boolean;
     command_blocks?:  CommandBlockElement[];
     commands?:        CommandElement[];
@@ -2503,13 +2505,16 @@ export interface HomeGatewaySession {
     crew_member_icon_png?: string;
     crew_member_name?:     string;
     delegation_role?:      DelegationRole;
+    description?:          string;
     host?:                 string;
     id:                    string;
     kind?:                 HomeGatewaySessionKind;
+    last_line?:            string;
     last_line_at?:         Date;
     launch?:               Launch;
     offline:               boolean;
     push_bell?:            PushBell;
+    running?:              number;
     scroll_to_bottom?:     string;
     state:                 HomeGatewaySessionState;
     terminal_id?:          string;
@@ -2633,13 +2638,16 @@ export interface SessionElement {
     crew_member_icon_png?: string;
     crew_member_name?:     string;
     delegation_role?:      DelegationRole;
+    description?:          string;
     host?:                 string;
     id:                    string;
     kind?:                 HomeGatewaySessionKind;
+    last_line?:            string;
     last_line_at?:         Date;
     launch?:               Launch;
     offline:               boolean;
     push_bell?:            PushBell;
+    running?:              number;
     scroll_to_bottom?:     string;
     state:                 HomeGatewaySessionState;
     terminal_id?:          string;
@@ -4963,6 +4971,7 @@ const typeMap: any = {
         { json: "width", js: "width", typ: 0 },
     ], "any"),
     "HomeGatewayAsk": o([
+        { json: "bot", js: "bot", typ: u(undefined, "") },
         { json: "chief", js: "chief", typ: u(undefined, true) },
         { json: "command_blocks", js: "command_blocks", typ: u(undefined, a(r("CommandBlockElement"))) },
         { json: "commands", js: "commands", typ: u(undefined, a(r("CommandElement"))) },
@@ -5160,6 +5169,7 @@ const typeMap: any = {
         { json: "event", js: "event", typ: r("HomeGatewayAskEventEvent") },
     ], "any"),
     "Ask": o([
+        { json: "bot", js: "bot", typ: u(undefined, "") },
         { json: "chief", js: "chief", typ: u(undefined, true) },
         { json: "command_blocks", js: "command_blocks", typ: u(undefined, a(r("CommandBlockElement"))) },
         { json: "commands", js: "commands", typ: u(undefined, a(r("CommandElement"))) },
@@ -6172,13 +6182,16 @@ const typeMap: any = {
         { json: "crew_member_icon_png", js: "crew_member_icon_png", typ: u(undefined, "") },
         { json: "crew_member_name", js: "crew_member_name", typ: u(undefined, "") },
         { json: "delegation_role", js: "delegation_role", typ: u(undefined, r("DelegationRole")) },
+        { json: "description", js: "description", typ: u(undefined, "") },
         { json: "host", js: "host", typ: u(undefined, "") },
         { json: "id", js: "id", typ: "" },
         { json: "kind", js: "kind", typ: u(undefined, r("HomeGatewaySessionKind")) },
+        { json: "last_line", js: "last_line", typ: u(undefined, "") },
         { json: "last_line_at", js: "last_line_at", typ: u(undefined, Date) },
         { json: "launch", js: "launch", typ: u(undefined, r("Launch")) },
         { json: "offline", js: "offline", typ: true },
         { json: "push_bell", js: "push_bell", typ: u(undefined, r("PushBell")) },
+        { json: "running", js: "running", typ: u(undefined, 0) },
         { json: "scroll_to_bottom", js: "scroll_to_bottom", typ: u(undefined, "") },
         { json: "state", js: "state", typ: r("HomeGatewaySessionState") },
         { json: "terminal_id", js: "terminal_id", typ: u(undefined, "") },
@@ -6246,13 +6259,16 @@ const typeMap: any = {
         { json: "crew_member_icon_png", js: "crew_member_icon_png", typ: u(undefined, "") },
         { json: "crew_member_name", js: "crew_member_name", typ: u(undefined, "") },
         { json: "delegation_role", js: "delegation_role", typ: u(undefined, r("DelegationRole")) },
+        { json: "description", js: "description", typ: u(undefined, "") },
         { json: "host", js: "host", typ: u(undefined, "") },
         { json: "id", js: "id", typ: "" },
         { json: "kind", js: "kind", typ: u(undefined, r("HomeGatewaySessionKind")) },
+        { json: "last_line", js: "last_line", typ: u(undefined, "") },
         { json: "last_line_at", js: "last_line_at", typ: u(undefined, Date) },
         { json: "launch", js: "launch", typ: u(undefined, r("Launch")) },
         { json: "offline", js: "offline", typ: true },
         { json: "push_bell", js: "push_bell", typ: u(undefined, r("PushBell")) },
+        { json: "running", js: "running", typ: u(undefined, 0) },
         { json: "scroll_to_bottom", js: "scroll_to_bottom", typ: u(undefined, "") },
         { json: "state", js: "state", typ: r("HomeGatewaySessionState") },
         { json: "terminal_id", js: "terminal_id", typ: u(undefined, "") },

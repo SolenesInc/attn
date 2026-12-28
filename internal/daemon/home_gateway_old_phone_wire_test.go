@@ -133,6 +133,7 @@ var oldPhoneSteps = []oldPhoneStep{
 	{51, `{"cmd":"share_file","share_id":"6f9619ff-8b86-4d01-b42d-00cf4fc964ff","file_id":"6f9619ff-8b86-4d01-b42d-00cf4fc964fe","name":"Sketch.txt","offset":0,"data_base64":"YSBza2V0Y2g=","is_last":true,"request_id":"share-file"}`, []string{"share_file_result"}},
 	{51, `{"cmd":"share_send","share_id":"6f9619ff-8b86-4d01-b42d-00cf4fc964ff","session_id":"$session","text":"Build this.","file_ids":["6f9619ff-8b86-4d01-b42d-00cf4fc964fe"],"request_id":"share-send"}`, []string{"share_send_result"}},
 	{51, `{"cmd":"share_discard","file_ids":[],"request_id":"share-discard"}`, []string{"share_discard_result"}},
+	{52, `{"cmd":"garden_search","search":"nothing-is-named-this","request_id":"garden-search"}`, []string{"garden_search_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 

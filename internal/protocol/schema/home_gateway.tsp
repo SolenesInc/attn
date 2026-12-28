@@ -58,7 +58,9 @@ using TypeSpec.JsonSchema;
 // Since api 51, the phone sends an agent files from other apps with share_file,
 // share_send and share_discard.
 // Since api 52, the phone searches its profile's garden with garden_search, for
-// the screens of modules that read seeds.
+// the screens of modules that read seeds. A session that is a bot's chat has the
+// bot's description, its last message and how much is running for it, and an ask
+// names the bot that brought it.
 @jsonSchema
 namespace HomeGateway;
 
@@ -213,6 +215,12 @@ model HomeGatewaySession {
   unread?: int32;
   // Since api 50: when the bot sent its last message; absent while it has none.
   last_line_at?: utcDateTime;
+  // Since api 52: what the bot is for, its last message as one plain line, and
+  // how many workers and routines are running for it, those that its workers
+  // started included; each absent when there is none.
+  description?: string;
+  last_line?: string;
+  running?: int32;
 }
 
 // Since api 37: which of these ids name a closed session of the paired
@@ -861,6 +869,9 @@ model HomeGatewayAsk {
   // parts, with what the agent gets when it runs and every run so far. A phone
   // shows Run on a block only when the home sends this.
   command_blocks?: HomeGatewayAskCommandBlock[];
+  // Since api 52: the bot that asks, in its own chat, in a routine's, or for one
+  // of its workers. The ask is answered in that bot's chat.
+  bot?: string;
 }
 
 model HomeGatewayAskFile {

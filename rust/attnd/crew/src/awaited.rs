@@ -5,7 +5,7 @@ use std::sync::Arc;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::cli_text;
 use attn_protocol::SessionID;
-use attn_protocol::go_values::REFUSAL_NOT_FOUND;
+use attn_protocol::go_values::{REFUSAL_NOT_FOUND, STATE_WORKING};
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
@@ -80,6 +80,29 @@ impl Daemon {
         });
         let chats = bots.into_iter().map(|bot| (bot.session_id.clone(), bot));
         chats.collect()
+    }
+
+    /// How many workers and routines work for each bot of the profile now, by the bot's id. A bot at work in its own
+    /// chat does not count.
+    pub async fn running_for_bots(&self, profile: &str) -> HashMap<String, i64> {
+        let mut running = HashMap::new();
+        if !self.bots_on() {
+            return running;
+        }
+        for mut session in self.store.sessions_of_profile(profile, "").await {
+            self.decorate_session_with_monitor_state(&mut session);
+            if session.state != STATE_WORKING {
+                continue;
+            }
+            let bot = match self.keeps_routine_chat(&session.id).await {
+                true => self.bot_running(&session.id).await,
+                false => self.bot_of_worker(&session.id).await,
+            };
+            if let Some(bot) = bot {
+                *running.entry(bot.id).or_default() += 1;
+            }
+        }
+        running
     }
 
     /// Whether the session is the chat of a routine, which outlives its tile while bots are on.

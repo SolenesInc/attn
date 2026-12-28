@@ -222,6 +222,9 @@ type HomeGatewayArtifactWindow struct {
 }
 
 type HomeGatewayAsk struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot *string `json:"bot,omitempty,omitzero"`
+
 	// Chief corresponds to the JSON schema field "chief".
 	Chief *bool `json:"chief,omitempty,omitzero"`
 
@@ -2504,6 +2507,9 @@ type HomeGatewaySession struct {
 	// DelegationRole corresponds to the JSON schema field "delegation_role".
 	DelegationRole *HomeGatewayDelegationRole `json:"delegation_role,omitempty,omitzero"`
 
+	// Description corresponds to the JSON schema field "description".
+	Description *string `json:"description,omitempty,omitzero"`
+
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`
 
@@ -2512,6 +2518,9 @@ type HomeGatewaySession struct {
 
 	// Kind corresponds to the JSON schema field "kind".
 	Kind *HomeGatewaySessionKind `json:"kind,omitempty,omitzero"`
+
+	// LastLine corresponds to the JSON schema field "last_line".
+	LastLine *string `json:"last_line,omitempty,omitzero"`
 
 	// LastLineAt corresponds to the JSON schema field "last_line_at".
 	LastLineAt *time.Time `json:"last_line_at,omitempty,omitzero"`
@@ -2524,6 +2533,9 @@ type HomeGatewaySession struct {
 
 	// PushBell corresponds to the JSON schema field "push_bell".
 	PushBell *HomeGatewayPushBell `json:"push_bell,omitempty,omitzero"`
+
+	// Running corresponds to the JSON schema field "running".
+	Running *int `json:"running,omitempty,omitzero"`
 
 	// ScrollToBottom corresponds to the JSON schema field "scroll_to_bottom".
 	ScrollToBottom *string `json:"scroll_to_bottom,omitempty,omitzero"`

@@ -19,7 +19,7 @@ use attn_rt::golang::text::os_error;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 
-use crate::home_gateway::{ASK_CONDITIONAL_API, Sent};
+use crate::home_gateway::{ASK_CONDITIONAL_API, BOTS_API, Sent};
 use crate::prelude::*;
 use attnd_base::asks::ASK_GONE;
 use attnd_base::phones::home_gateway_commands::{
@@ -62,14 +62,22 @@ pub fn gateway_time(text: &str) -> Time {
     parse_rfc3339(text).map(Into::into).unwrap_or_default()
 }
 
-fn ask_frame(wire: Ask, machines: &HashMap<String, String>, api: i64) -> Result<Vec<u8>, String> {
+fn ask_frame(
+    wire: Ask,
+    machines: &HashMap<String, String>,
+    bot: Option<String>,
+    api: i64,
+) -> Result<Vec<u8>, String> {
     let of = |ask| {
         frame_of(&HomeGatewayAskEvent {
             ask,
             ..HomeGatewayAskEvent::new()
         })
     };
-    let ask = gateway_ask(wire, machines, api);
+    let ask = HomeGatewayAsk {
+        bot,
+        ..gateway_ask(wire, machines, api)
+    };
     let frame = of(ask.clone())?;
     match frame.len() <= MAX_MESSAGE_BYTES {
         true => Ok(frame),
@@ -91,6 +99,7 @@ fn too_large_ask(full: HomeGatewayAsk, size: usize) -> HomeGatewayAsk {
         seed_slug: full.seed_slug,
         crew_member: full.crew_member,
         stranded: full.stranded,
+        bot: full.bot,
         too_large_bytes: Some(size as i64),
         max_frame_bytes: Some(MAX_MESSAGE_BYTES as i64),
         reply: full.reply.map(|reply| HomeGatewayAskReply {
@@ -322,7 +331,11 @@ impl Daemon {
                 continue;
             }
             let id = shown.wire.id.clone();
-            frames.insert(id.clone(), ask_frame(shown.wire, &names, conn.api())?);
+            let bot = match conn.api() >= BOTS_API {
+                true => self.bot_that_asks(&shown.stored.session_id).await,
+                false => None,
+            };
+            frames.insert(id.clone(), ask_frame(shown.wire, &names, bot, conn.api())?);
             ids.push(id);
         }
         let mut changed = sent.ask_ids.as_ref() != Some(&ids);
@@ -342,6 +355,18 @@ impl Daemon {
         .await?;
         (sent.asks, sent.ask_ids) = (frames, Some(ids));
         Ok(())
+    }
+
+    /// The bot that brought the ask to the user: the one that runs in the asker's chat, or whose worker the asker is.
+    async fn bot_that_asks(&self, asker: &str) -> Option<String> {
+        if !self.bots_on() {
+            return None;
+        }
+        let bot = match self.bot_running(asker).await {
+            Some(bot) => Some(bot),
+            None => self.bot_of_worker(asker).await,
+        };
+        bot.map(|bot| bot.id)
     }
 
     async fn home_gateway_answer_ask(

@@ -311,6 +311,8 @@ gojson::from_json! {
     #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayAsk {
         #[serde(skip_serializing_if = "Option::is_none")]
+        pub bot: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         pub chief: Option<bool>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub command_blocks: Vec<HomeGatewayAskCommandBlock>,
@@ -1671,10 +1673,14 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub delegation_role: Option<HomeGatewayDelegationRole>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        pub description: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         pub host: Option<String>,
         pub id: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub kind: Option<HomeGatewaySessionKind>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub last_line: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub last_line_at: Option<Time>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -1682,6 +1688,8 @@ gojson::from_json! {
         pub offline: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub push_bell: Option<HomeGatewayPushBell>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub running: Option<i64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub scroll_to_bottom: Option<String>,
         pub state: HomeGatewaySessionState,
