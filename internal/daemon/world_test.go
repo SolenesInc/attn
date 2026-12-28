@@ -36,6 +36,7 @@ type world struct {
 	running       bool
 	startedIn2000 bool
 	ending        bool
+	besideOthers  bool
 }
 
 var endingTerminals sync.Map
@@ -140,7 +141,9 @@ func (w *world) program() *testworld.Stack {
 	w.T.Helper()
 	if w.stack == nil {
 		w.stack = testworld.StackOf(w.World, testworld.AttnBinary(w.T))
-		w.stack.InheritEnvironment()
+		if !w.besideOthers {
+			w.stack.InheritEnvironment()
+		}
 		w.stack.AskAtEveryPoint()
 		w.clock = w.stack.Clock()
 		w.ssh = testworld.NewSSH(w.T)
@@ -220,12 +223,22 @@ func setWorldEnv(t testing.TB, prepared *testworld.World) *testworld.World {
 	return prepared
 }
 
+func (w *world) setForDaemon(key, value string) {
+	w.T.Helper()
+	if w.besideOthers {
+		stack := w.program()
+		stack.Vars = append(stack.Vars, key+"="+value)
+		return
+	}
+	w.T.Setenv(key, value)
+}
+
 func (w *world) start() {
 	w.T.Helper()
 	testworld.RemoveTempDirsAfterTheDaemon(w.T)
 	if w.cloud == nil {
 		w.cloud = testworld.StartCloud(w.T)
-		w.T.Setenv(config.CloudURLEnv, w.cloud.HomeURL)
+		w.setForDaemon(config.CloudURLEnv, w.cloud.HomeURL)
 	}
 	if w.diagHost != "" {
 		w.program().ServeDiagnostics(w.diagHost)

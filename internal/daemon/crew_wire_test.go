@@ -53,6 +53,14 @@ func newCrewWorld(t *testing.T, agents ...fakeagent.Harness) *world {
 	return w
 }
 
+func newCrewWorldBesideOthers(t *testing.T, agents ...fakeagent.Harness) *world {
+	t.Helper()
+	w := &world{World: testworld.Prepare(t, testworld.AttnBinary(t), agents...), besideOthers: true}
+	writeCrewHomes(t, w)
+	w.start()
+	return w
+}
+
 func writeCrewHomes(t *testing.T, w *world) {
 	t.Helper()
 	for member, letter := range crewHomeLetters {
