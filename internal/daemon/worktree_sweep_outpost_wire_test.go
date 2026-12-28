@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -114,6 +115,24 @@ func TestTheHomeNeverFollowsItsOwnSymlinksForAnOutpostsWorktrees(t *testing.T) {
 	}
 	if !slices.Equal(aliasPlan.Seeds, []string{seed}) || !aliasPlan.KeepBranch {
 		t.Errorf("worktree_removal_prepare(repoAlias, alias) = %+v; want Seeds=[%s] and KeepBranch=true", aliasPlan, seed)
+	}
+}
+
+func TestAnotherMachineThatNamesNoProfileGetsNoWorktrees(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	_, peer := connectFarOutpost(t, w, app, nil)
+	path := createWorktree(t, app, newRepo(t, "shop"), "feat-idle")
+
+	ctx, cancel := context.WithTimeout(t.Context(), fakeagent.HangGuard)
+	defer cancel()
+	var listed protocol.WorktreeListResult
+	if err := peer.Call(ctx, daemon.BridgeCall, protocol.WorktreeListMessage{Cmd: protocol.CmdWorktreeList}, &listed); err == nil || !strings.Contains(err.Error(), "profile") {
+		t.Errorf("a list without a profile = %+v, %v; want a refusal that asks for the profile", listed, err)
+	}
+	var kept protocol.WorktreeKeepResult
+	if err := peer.Call(ctx, daemon.BridgeCall, protocol.WorktreeKeepMessage{Cmd: protocol.CmdWorktreeKeep, Path: path, Keep: true}, &kept); err == nil || !strings.Contains(err.Error(), "profile") {
+		t.Errorf("a keep without a profile = %+v, %v; want a refusal that asks for the profile", kept, err)
 	}
 }
 

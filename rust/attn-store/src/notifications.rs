@@ -94,6 +94,9 @@ from_json! {
         pub kind: String,
         pub label: String,
         pub target_id: SessionID,
+        /// An RFC 3339 time, or nothing.
+        #[serde(skip_serializing_if = "String::is_empty")]
+        pub due_at: String,
     }
 }
 

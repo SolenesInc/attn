@@ -688,6 +688,7 @@ impl Daemon {
             kind: OPEN_SEED.into(),
             label: "Open seed".into(),
             target_id: id.clone(),
+            ..NotificationAction::default()
         };
         let notification = NotificationRecord {
             kind: NOTIFICATION_KIND.into(),

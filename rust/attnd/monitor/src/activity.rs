@@ -209,6 +209,7 @@ impl Daemon {
             kind: kind.into(),
             label: label.into(),
             target_id,
+            ..NotificationAction::default()
         };
         let actions = vec![
             action("open_session", "Open session", id),

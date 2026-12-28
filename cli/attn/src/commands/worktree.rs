@@ -374,6 +374,9 @@ fn sweep_label(worktree: &Worktree) -> String {
     if status.is_empty() {
         return "-".to_string();
     }
+    if status == "leaving" {
+        return "about to be deleted".to_string();
+    }
     if status != "scheduled" {
         return status.to_string();
     }

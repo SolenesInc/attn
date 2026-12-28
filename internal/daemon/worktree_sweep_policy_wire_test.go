@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/machinevitals"
@@ -151,6 +153,7 @@ func TestTheFirstCleanupOnAMachineTellsTheUserOnceAndLeavesTimeToKeepAWorktree(t
 	stays := closedNestedSession(t, w.World, app, cli, repo, "feat/stays")
 	landed := createWorktree(t, app, repo, "feat-landed")
 
+	var warned protocol.NotificationAction
 	for range 2 {
 		refreshWorktrees(t, cli)
 		w.awaitJobsSettled()
@@ -159,13 +162,17 @@ func TestTheFirstCleanupOnAMachineTellsTheUserOnceAndLeavesTimeToKeepAWorktree(t
 			t.Errorf("the merged worktree waits too: %s (%s, %v)", protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepReason), err)
 		}
 		told := cleanupNotices(app)
-		if len(told) != 1 || !cleanupStarts.MatchString(told[0].Body) || !strings.Contains(told[0].Body, "2 worktrees qualify") {
-			t.Fatalf("before the first cleanup the user was told %+v; want one notification that counts the 2 unmerged ones", told)
+		if len(told) != 1 || !cleanupStarts.MatchString(told[0].Body) || len(told[0].Actions) != 1 {
+			t.Fatalf("before the first cleanup the user was told %+v; want one notification with the date and the action that lists the worktrees", told)
+		}
+		warned = told[0].Actions[0]
+		if warned.Kind != "list_leaving_worktrees" || protocol.Deref(warned.DueAt) == "" {
+			t.Fatalf("the notification carries %+v; want the action that lists what goes, with the date", warned)
 		}
 		for _, idle := range []savedWorktree{goes, stays} {
 			got := sweepListed(t, cli, repo, idle.worktree)
-			if protocol.Deref(got.SweepStatus) != "scheduled" || !cleanupStarts.MatchString(protocol.Deref(got.SweepReason)) {
-				t.Errorf("%s reads %s (%s); want it scheduled for when cleanup starts", idle.branch, protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepReason))
+			if protocol.Deref(got.SweepStatus) != "leaving" || protocol.Deref(got.SweepAt) != protocol.Deref(warned.DueAt) || !cleanupStarts.MatchString(protocol.Deref(got.SweepReason)) {
+				t.Errorf("%s reads %s at %s (%s); want it leaving at %s, as the user was told", idle.branch, protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepAt), protocol.Deref(got.SweepReason), protocol.Deref(warned.DueAt))
 			}
 			if at, err := time.Parse(time.RFC3339, protocol.Deref(got.NextCheckAt)); err != nil || at.After(w.clock.Now().Add(time.Hour)) {
 				t.Errorf("%s says the next check is at %s; want the next hourly pass, which may be the one that removes it", idle.branch, protocol.Deref(got.NextCheckAt))
@@ -174,6 +181,36 @@ func TestTheFirstCleanupOnAMachineTellsTheUserOnceAndLeavesTimeToKeepAWorktree(t
 				t.Errorf("%s went before the time the user was given: %v", idle.branch, err)
 			}
 		}
+	}
+
+	draft := closedNestedSession(t, w.World, app, cli, repo, "feat/draft")
+	previewWrite(t, draft.cwd, "draft.txt", "unfinished\n")
+	refreshWorktrees(t, cli)
+	w.awaitJobsSettled()
+	if got := sweepListed(t, cli, repo, draft.worktree); protocol.Deref(got.SweepStatus) != "kept_dirty" {
+		t.Errorf("a worktree with unfinished changes reads %s (%s) before the date; want it kept, not about to be deleted", protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepReason))
+	}
+	for _, path := range []string{stays.worktree, draft.worktree} {
+		sweepKeep(t, cli, path, true)
+		if got := sweepListed(t, cli, repo, path); protocol.Deref(got.SweepStatus) != "pinned" {
+			t.Errorf("%s reads %s after Keep; want it pinned", filepath.Base(path), protocol.Deref(got.SweepStatus))
+		}
+		sweepKeep(t, cli, path, false)
+	}
+	if got := sweepListed(t, cli, repo, stays.worktree); protocol.Deref(got.SweepStatus) != "leaving" || protocol.Deref(got.SweepAt) != protocol.Deref(warned.DueAt) {
+		t.Errorf("after Keep was taken back the worktree reads %s at %s; want it leaving again at once", protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepAt))
+	}
+	if got := sweepListed(t, cli, repo, draft.worktree); protocol.Deref(got.SweepStatus) == "leaving" {
+		t.Errorf("after Keep was taken back the worktree with unfinished changes reads leaving; cleanup would keep it")
+	}
+
+	restoreReads := w.RefuseSessionDirectoryReads()
+	if unread := worktreesOfMachine(app, warned.TargetID); protocol.Deref(unread.Success) || protocol.Deref(unread.Error) == "" {
+		t.Errorf("while attn cannot read who worked where the list is %+v; want a refusal, because an empty list says that nothing goes", unread)
+	}
+	restoreReads()
+	if read := worktreesOfMachine(app, warned.TargetID); !protocol.Deref(read.Success) || read.WorktreeListResult == nil {
+		t.Errorf("the machine that the notification names listed %+v; want its worktrees", read)
 	}
 
 	sweepKeep(t, cli, stays.worktree, true)
@@ -217,7 +254,23 @@ func TestAMachineThatAlreadyRemovedIdleUnmergedWorkDoesNotWaitAgain(t *testing.T
 	}
 }
 
-var cleanupStarts = regexp.MustCompile(`(starting on|attn can remove it after) [A-Z][a-z]+ [0-9]{1,2} at [0-9]{2}:[0-9]{2}`)
+var cleanupStarts = regexp.MustCompile(`^(Idle worktrees will be deleted after|attn can remove it after) [A-Z][a-z]+ [0-9]{1,2} at [0-9]{2}:[0-9]{2}`)
+
+func worktreesOfMachine(app *testworld.Peer, machine string) protocol.WebSocketEvent {
+	app.T.Helper()
+	id := uuid.NewString()
+	return testworld.Request(app, protocol.WorktreeListMessage{
+		Cmd: protocol.CmdWorktreeList, Machine: protocol.Ptr(machine), RequestID: protocol.Ptr(id),
+	}, protocol.EventWorktreeListResult, func(e protocol.WebSocketEvent) bool { return protocol.Deref(e.RequestID) == id })
+}
+
+func keepOnMachine(app *testworld.Peer, machine, path string, keep bool) protocol.WebSocketEvent {
+	app.T.Helper()
+	id := uuid.NewString()
+	return testworld.Request(app, protocol.WorktreeKeepMessage{
+		Cmd: protocol.CmdWorktreeKeep, Path: path, Keep: keep, Machine: protocol.Ptr(machine), RequestID: protocol.Ptr(id),
+	}, protocol.EventWorktreeKeepResult, func(e protocol.WebSocketEvent) bool { return protocol.Deref(e.RequestID) == id })
+}
 
 func cleanupNotices(app *testworld.Peer) []protocol.Notification {
 	app.T.Helper()

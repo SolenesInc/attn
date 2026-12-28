@@ -13,16 +13,21 @@ use attn_protocol::{
 use attn_rt::golang::filepath::{clean, eval_symlinks};
 use attn_rt::golang::{parse_rfc3339, rfc3339};
 use attn_rt::receive::{
-    Denied, From, Holds, Recovery, Refusal, Rules, Scope, SocketCaller, within_profile_shared,
+    Denied, From, Holds, PartError, Recovery, Refusal, Rules, Scope, SocketCaller, Way,
+    within_profile_shared,
 };
 use attn_rt::socket::Conn;
 use attn_rt::{CancelCtx, files};
-use attn_store::{SessionDirectoryUse, WORKTREE_SWEEP_PINNED, WORKTREE_SWEEP_UNKNOWN};
+use attn_store::worktree_verdict::SweepVerdict;
+use attn_store::{
+    SessionDirectoryUse, WORKTREE_SWEEP_LEAVING, WORKTREE_SWEEP_PINNED, Worktree as WorktreeRow,
+};
 
 use crate::prelude::*;
 use crate::worktree_registry::{WORKTREE_STATE_CHANGED, wire_worktree, worktree_state_changed};
-use crate::worktree_removal_preview::own_view;
+use crate::worktree_removal_preview::{Decider, own_view};
 use crate::worktree_sweep::{SWEEP_KIND, interval, wire_sweep_entry};
+use crate::worktree_sweep_start::{SweepStart, merged};
 use attnd_api::repositories::worktree_recovery::{of_client_profile, while_connected};
 use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::repositories::worktree_recovery::WorktreeAccess;
@@ -44,9 +49,14 @@ const KEPT: &str = "worktree_keep_result";
 pub fn register(f: &mut Features) {
     const SERVED: Recovery = Recovery::Served;
     let c = &mut f.commands;
+    c.machine(true, Daemon::worktrees_of_this_machine);
+    c.machine(false, Daemon::keep_on_this_machine);
     c.app(
         Daemon::answer_worktree_list,
-        Holds,
+        |_: &Daemon, m: &WorktreeListMessage| match named(&m.machine) {
+            None => Way::Holds,
+            Some(_) => Way::Beside,
+        },
         of_client_profile(|m: &WorktreeListMessage| m.profile.as_deref()),
         SERVED,
         Rules {
@@ -58,7 +68,10 @@ pub fn register(f: &mut Features) {
     );
     c.app(
         Daemon::answer_worktree_keep,
-        Holds,
+        |_: &Daemon, m: &WorktreeKeepMessage| match named(&m.machine) {
+            None if m.keep => Way::Holds,
+            _ => Way::Beside,
+        },
         of_kept_worktree(),
         SERVED,
         Rules {
@@ -106,18 +119,31 @@ pub fn register(f: &mut Features) {
         });
 }
 
-/// The next pass that may remove the worktree: the next one, or the one after `sweep_at` when that is later.
+fn named(machine: &Option<String>) -> Option<&str> {
+    machine.as_deref().filter(|machine| !machine.is_empty())
+}
+
+/// The next pass that may remove the worktree: the next one, or the one after `sweep_at` when that is later. What is about
+/// to go may go at the next one, because its work may be merged by then.
 fn set_next_check(wt: &mut Worktree, next_sweep: Option<SystemTime>) {
-    let held_until = wt.sweep_at.as_deref().and_then(parse_rfc3339);
+    let leaving = wt.sweep_status.as_deref() == Some(WORKTREE_SWEEP_LEAVING);
+    let held_until = wt.sweep_at.as_deref().filter(|_| !leaving);
+    let held_until = held_until.and_then(parse_rfc3339);
     let pinned = wt.pinned == Some(true);
     wt.next_check_at = next_sweep
         .filter(|_| !pinned)
         .map(|pass| rfc3339(held_until.map_or(pass, |until| pass.max(until))));
 }
 
+/// Another machine judges its own worktrees.
 fn of_kept_worktree() -> Scope<Daemon, WorktreeKeepMessage> {
     within_profile_shared(|d: &Arc<Daemon>, profile, m: &WorktreeKeepMessage| {
-        Box::pin(d.require_worktree_access_in_profile(profile, &m.path))
+        Box::pin(async move {
+            match named(&m.machine) {
+                Some(_) => Ok(()),
+                None => d.require_worktree_access_in_profile(profile, &m.path).await,
+            }
+        })
     })
 }
 
@@ -347,16 +373,18 @@ impl Daemon {
     }
 
     async fn answer_worktree_list(self: Arc<Self>, from: From<Self>, m: WorktreeListMessage) {
-        let access = WorktreeAccess::of(self.life.ctx(), &from.profile);
-        let main_repo = m.main_repo.unwrap_or_default();
-        let listed = self.worktree_list_result(&main_repo, m.limit.unwrap_or_default(), &access);
-        let result = WebSocketEvent {
+        let request_id = m.request_id.clone();
+        let listed = self.list_worktrees(&from.profile, m).await;
+        let mut result = WebSocketEvent {
             event: LISTED.into(),
-            request_id: m.request_id,
-            success: Some(true),
-            worktree_list_result: Some(listed.await),
+            request_id,
+            success: Some(listed.is_ok()),
             ..WebSocketEvent::default()
         };
+        match listed {
+            Ok(listed) => result.worktree_list_result = Some(listed),
+            Err(err) => result.error = Some(err.to_string()),
+        }
         self.send_to_client(&from.client, &result);
     }
 
@@ -375,23 +403,25 @@ impl Daemon {
             }
             profile => profile.unwrap_or_default(),
         };
-        let access = WorktreeAccess::of(self.life.ctx(), &profile);
-        let main_repo = m.main_repo.unwrap_or_default();
-        let listed = self.worktree_list_result(&main_repo, m.limit.unwrap_or_default(), &access);
-        Response {
-            ok: true,
-            worktree_list_result: Some(listed.await),
-            ..Response::default()
+        match self.list_worktrees(&profile, m).await {
+            Ok(listed) => Response {
+                ok: true,
+                worktree_list_result: Some(listed),
+                ..Response::default()
+            },
+            Err(err) => Response {
+                error: Some(err.to_string()),
+                ..Response::default()
+            },
         }
     }
 
     async fn answer_worktree_keep(self: Arc<Self>, from: From<Self>, m: WorktreeKeepMessage) {
-        let kept = self
-            .set_worktree_keep(self.life.ctx(), &m.path, m.keep)
-            .await;
+        let request_id = m.request_id.clone();
+        let kept = self.keep_worktree(self.life.ctx(), &from.profile, m).await;
         let mut result = WebSocketEvent {
             event: KEPT.into(),
-            request_id: m.request_id,
+            request_id,
             success: Some(kept.is_ok()),
             ..WebSocketEvent::default()
         };
@@ -404,12 +434,13 @@ impl Daemon {
 
     async fn serve_worktree_keep(
         self: Arc<Self>,
-        _: SocketCaller,
+        from: SocketCaller,
         m: WorktreeKeepMessage,
         mut conn: Conn,
     ) {
+        let profile = self.profile_of_caller(&from).await;
         let kept = while_connected(&self, &mut conn, async |ctx| {
-            self.set_worktree_keep(&ctx, &m.path, m.keep).await
+            self.keep_worktree(&ctx, &profile, m).await
         });
         let answer = match kept.await {
             Ok(worktree) => Response {
@@ -481,6 +512,80 @@ impl Daemon {
         }
     }
 
+    /// What the profile may see of the worktrees of the machine that the message names, or of this one.
+    async fn list_worktrees(
+        self: &Arc<Self>,
+        profile: &str,
+        m: WorktreeListMessage,
+    ) -> std::result::Result<WorktreeListResult, PartError> {
+        if named(&m.machine).is_some() {
+            let asked = WorktreeListMessage {
+                profile: Some(profile.into()),
+                ..m
+            };
+            return self.call(self.life.ctx(), asked).await;
+        }
+        let access = WorktreeAccess::of(self.life.ctx(), profile);
+        let main_repo = m.main_repo.unwrap_or_default();
+        let listed = self.worktree_list_result(&main_repo, m.limit.unwrap_or_default(), &access);
+        Ok(listed.await)
+    }
+
+    async fn keep_worktree(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        profile: &str,
+        m: WorktreeKeepMessage,
+    ) -> std::result::Result<Worktree, PartError> {
+        if named(&m.machine).is_none() {
+            return Ok(self.set_worktree_keep(ctx, &m.path, m.keep).await?);
+        }
+        let asked = WorktreeKeepMessage {
+            profile: Some(profile.into()),
+            ..m
+        };
+        let kept: WorktreeKeepResult = self.call(ctx, asked).await?;
+        Ok(kept.worktree)
+    }
+
+    async fn worktrees_of_this_machine(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: WorktreeListMessage,
+    ) -> std::result::Result<WorktreeListResult, PartError> {
+        let access = self.access_of_named(&ctx, m.profile).await?;
+        let main_repo = m.main_repo.unwrap_or_default();
+        let listed = self.worktree_list_result(&main_repo, m.limit.unwrap_or_default(), &access);
+        Ok(listed.await)
+    }
+
+    async fn keep_on_this_machine(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: WorktreeKeepMessage,
+    ) -> std::result::Result<WorktreeKeepResult, PartError> {
+        let access = self.access_of_named(&ctx, m.profile).await?;
+        if !access.allows(&self, "", &m.path).await {
+            return Err(format!("worktree {} belongs to another profile", m.path).into());
+        }
+        let worktree = self.set_worktree_keep(&ctx, &m.path, m.keep).await?;
+        Ok(WorktreeKeepResult { worktree })
+    }
+
+    /// Refuses when no profile is named, and when nobody can say which profiles worked where.
+    async fn access_of_named(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        profile: Option<String>,
+    ) -> std::result::Result<WorktreeAccess, PartError> {
+        let Some(profile) = profile.filter(|profile| !profile.is_empty()) else {
+            return Err("a request for a machine's worktrees names the profile that asks".into());
+        };
+        let access = WorktreeAccess::of(ctx, &profile);
+        access.worked(self).await?;
+        Ok(access)
+    }
+
     pub async fn worktree_list_result(
         self: &Arc<Self>,
         main_repo: &str,
@@ -538,7 +643,7 @@ impl Daemon {
 
     /// Pins a worktree, so that no sweep takes it, or lets go of it.
     pub async fn set_worktree_keep(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         path: &str,
         keep: bool,
@@ -547,24 +652,61 @@ impl Daemon {
         let _protection = maintenance.protect_from_automatic_cleanup(ctx).await;
         let path = &canonical(path).await;
         let not_found = || Error::new(format!("worktree not found in registry: {path}"));
+        let row = self.store.worktree(path).await.ok_or_else(not_found)?;
+        let verdict = match keep {
+            true => SweepVerdict::of(WORKTREE_SWEEP_PINNED, "kept forever by you"),
+            false => self.verdict_without_pin(ctx, row).await,
+        };
         let now = self.clock.wall();
-        if !self.store.set_worktree_pin(path, keep, now).await
-            || self.store.worktree(path).await.is_none()
-        {
+        if !self.store.set_worktree_pin(path, keep, now).await {
             return Err(not_found());
         }
-        let (status, reason) = match keep {
-            true => (WORKTREE_SWEEP_PINNED, "kept forever by you"),
-            false => (WORKTREE_SWEEP_UNKNOWN, "unpinned; the next sweep decides"),
-        };
-        let set = self
-            .store
-            .set_worktree_sweep(path, status, reason, None, worktree_state_changed);
+        let set = self.store.set_worktree_sweep(
+            path,
+            verdict.status,
+            &verdict.reason,
+            verdict.at,
+            worktree_state_changed,
+        );
         let wt = set.await.ok_or_else(not_found)?;
         self.announce_committed().await;
         let mut wt = wire_worktree(&wt);
         set_next_check(&mut wt, self.next_sweep().await);
         Ok(wt)
+    }
+
+    /// What the sweep would say of the worktree if nobody had pinned it: that it is about to go, while the user has time to
+    /// keep it, or else nothing before the next pass.
+    async fn verdict_without_pin(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        row: WorktreeRow,
+    ) -> SweepVerdict {
+        let undecided = SweepVerdict::unknown("unpinned; the next sweep decides");
+        if !self.worktree_sweep_enabled() {
+            return undecided;
+        }
+        let SweepStart::Waits { hold, until } = self.sweep_start(ctx).await else {
+            return undecided;
+        };
+        let row = WorktreeRow {
+            pinned_at: String::new(),
+            ..row
+        };
+        let nobody = WorktreeAccess::of(ctx, "");
+        let decider = Decider::Preview {
+            access: &nobody,
+            progress: &|_| {},
+            save_unfinished: self.sweep_saves_unfinished_changes(),
+        };
+        match !merged(&row) && self.may_go_now(ctx, &row, &decider).await {
+            true => SweepVerdict {
+                status: hold.status,
+                reason: hold.why,
+                at: Some(until),
+            },
+            false => undecided,
+        }
     }
 
     pub async fn worktree_sweep_log_result(

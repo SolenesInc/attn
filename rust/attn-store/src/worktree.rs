@@ -21,6 +21,8 @@ pub const WORKTREE_ORIGIN_GIT: &str = "git";
 /// Nothing is decided.
 pub const WORKTREE_SWEEP_UNKNOWN: &str = "";
 pub const WORKTREE_SWEEP_SCHEDULED: &str = "scheduled";
+/// Only the date that the user was told keeps it.
+pub const WORKTREE_SWEEP_LEAVING: &str = "leaving";
 pub const WORKTREE_SWEEP_PINNED: &str = "pinned";
 pub const WORKTREE_SWEEP_KEPT_DIRTY: &str = "kept_dirty";
 pub const WORKTREE_SWEEP_KEPT_DETACHED: &str = "kept_detached";

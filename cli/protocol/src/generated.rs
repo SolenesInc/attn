@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "96f18205ea54";
+pub const PROTOCOL_VERSION: &str = "6f33d5349fb4";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -30171,6 +30171,8 @@ pub struct WorktreeKeepMessage {
     pub machine: Option<String>,
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
@@ -30181,12 +30183,13 @@ impl Default for WorktreeKeepMessage {
             keep: Default::default(),
             machine: Default::default(),
             path: Default::default(),
+            profile: Default::default(),
             request_id: Default::default(),
         }
     }
 }
 
-read_object!(WorktreeKeepMessage requires [0, 1, 3] reads [0 "cmd" cmd required, 1 "keep" keep required, 2 "machine" machine plain, 3 "path" path required, 4 "request_id" request_id plain]);
+read_object!(WorktreeKeepMessage requires [0, 1, 3] reads [0 "cmd" cmd required, 1 "keep" keep required, 2 "machine" machine plain, 3 "path" path required, 4 "profile" profile plain, 5 "request_id" request_id plain]);
 
 impl WorktreeKeepMessage {
     #[must_use]

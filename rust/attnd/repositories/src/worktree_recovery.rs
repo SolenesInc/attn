@@ -54,7 +54,7 @@ impl WorktreeAccess {
         }
     }
 
-    async fn worked(&self, d: &Arc<Daemon>) -> Result<&[WorkedDirectory]> {
+    pub async fn worked(&self, d: &Arc<Daemon>) -> Result<&[WorkedDirectory]> {
         let read = async {
             let work = d.work_on_this_machine(&self.ctx).await.inspect_err(|err| {
                 d.logf(&format!(

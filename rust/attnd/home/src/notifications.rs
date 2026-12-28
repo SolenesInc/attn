@@ -57,7 +57,7 @@ fn shown(rec: NotificationRecord) -> Notification {
             kind: action.kind,
             label: action.label,
             target_id: action.target_id,
-            ..Default::default()
+            due_at: Some(action.due_at).filter(|at| !at.is_empty()),
         })
         .collect();
     Notification {

@@ -408,6 +408,7 @@ impl Daemon {
             kind: kind.into(),
             label: label.into(),
             target_id: id.clone(),
+            ..NotificationAction::default()
         };
         let note = NotificationRecord {
             id: format!("{UPDATE_REQUESTED}:{id}"),

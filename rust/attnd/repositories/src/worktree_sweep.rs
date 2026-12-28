@@ -31,7 +31,7 @@ pub const WORKTREE_SWEPT: &str = "worktree.swept";
 const REPOSITORY_GONE_REASON: &str = "its repository folder is gone; attn tracks the repository again when you create a worktree there";
 
 pub const SWEEP_OFF_REASON: &str =
-    "eligible now; the sweep is off (Settings › Files and locations › Worktree sweep)";
+    "eligible now; the sweep is off (Settings › Files and locations › Worktree cleanup)";
 
 const MAX_IDLE_DAYS: u64 = 365;
 

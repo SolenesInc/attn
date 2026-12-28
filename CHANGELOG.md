@@ -10,14 +10,17 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ### Changed
 - **Automatic worktree cleanup now removes idle worktrees on every machine,
-  merged or not.** Attn removes a worktree after 7 idle days by default (change
-  the days in Settings → Files and locations), or after 3 idle days when free
-  disk space is under 12 GB. Before removing a worktree, Attn records its path,
+  merged or not.** Attn removes a worktree after 7 idle days by default, or
+  after 3 when free disk space is under 12 GB. Change the idle days in Settings
+  → Files and locations. Before removing a worktree, Attn records its path,
   branch, and commit in the repository's local Git. The branch stays, and
   resuming a session recreates the worktree at the same path. Worktrees with
-  unfinished changes stay by default. On each machine, Attn sends a one-time
-  3-day warning before removing worktrees whose branch is not merged, so you can
-  keep them or turn cleanup off on that machine.
+  unfinished changes stay by default. Before a machine first removes unmerged
+  worktrees, Attn waits 3 days and shows one warning under the bell. The
+  warning lists the worktrees about to be deleted on that machine, with
+  **Keep all** and **Undo**, also for other machines. Click a listed worktree
+  to open it in the Worktrees tab. The tab and `attn worktree list` mark those
+  worktrees "about to be deleted". Filter the tab with `deleting` to find them.
 
 ## [2026-12-28]
 

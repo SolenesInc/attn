@@ -9,7 +9,9 @@ use attn_git::worktree_maintenance::{CleanupProtection, SweepLease};
 use attn_rt::CancelCtx;
 use attn_store::worktree_removal_policy::{RemovalAction, RemovalDecision, WorktreeHold, may_go};
 use attn_store::worktree_verdict::{SweepVerdict, held_for_contents};
-use attn_store::{WORKTREE_SWEEP_SCHEDULED, WORKTREE_SWEEP_UNKNOWN, Worktree};
+use attn_store::{
+    WORKTREE_SWEEP_LEAVING, WORKTREE_SWEEP_SCHEDULED, WORKTREE_SWEEP_UNKNOWN, Worktree,
+};
 
 use crate::prelude::*;
 use crate::worktree_removal_preview::{Decider, Volumes};
@@ -77,7 +79,10 @@ impl Daemon {
                     let verdict = SweepVerdict {
                         status: decision.status,
                         reason,
-                        at: decision.eligible_at,
+                        at: match decision.status {
+                            WORKTREE_SWEEP_LEAVING => start.until(),
+                            _ => decision.eligible_at,
+                        },
                     };
                     self.record_sweep_verdict(&wt, verdict).await;
                 }

@@ -2733,7 +2733,7 @@ model WorktreeRemovedMessage {
 // The Worktrees surface: every worktree of every repository attn tracks, read
 // from the registry. Never runs git, so it answers at once however slow the
 // repository is.
-@extension("x-on", #{ here: true })
+@extension("x-on", #[#{ machine: "machine" }, #{ here: true }])
 model WorktreeListMessage {
   cmd: "worktree_list";
   main_repo?: string;
@@ -2758,12 +2758,13 @@ model WorktreeRepository {
 }
 
 // Keep this worktree forever: the sweep names it pinned and never reclaims it.
-@extension("x-on", #{ here: true })
+@extension("x-on", #[#{ machine: "machine" }, #{ here: true }])
 model WorktreeKeepMessage {
   cmd: "worktree_keep";
   path: string;
   keep: boolean;
   machine?: string; // The machine that has the worktree, by id; absent is where the request arrives
+  profile?: string; // The profile asking, which the home names for the machine that has the worktree
   request_id?: string; // set by the WS frontend to correlate the result event
 }
 

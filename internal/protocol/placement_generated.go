@@ -283,8 +283,8 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"update_status":                  {Placement{LocatorHome, ""}},
 		"wake_turn":                      {Placement{LocatorHome, ""}},
 		"worktree_discard":               {Placement{LocatorHere, ""}},
-		"worktree_keep":                  {Placement{LocatorHere, ""}},
-		"worktree_list":                  {Placement{LocatorHere, ""}},
+		"worktree_keep":                  {Placement{LocatorMachine, "machine"}, Placement{LocatorHere, ""}},
+		"worktree_list":                  {Placement{LocatorMachine, "machine"}, Placement{LocatorHere, ""}},
 		"worktree_refresh":               {Placement{LocatorHere, ""}},
 		"worktree_removal_prepare":       {Placement{LocatorHome, ""}},
 		"worktree_removal_preview":       {Placement{LocatorHere, ""}},
@@ -3478,10 +3478,16 @@ func (WorktreeKeepMessage) CommandName() string {
 }
 
 func (m WorktreeKeepMessage) Placement() Placement {
+	if m.Machine != nil {
+		return Placement{LocatorMachine, "machine"}
+	}
 	return Placement{LocatorHere, ""}
 }
 
 func (m WorktreeKeepMessage) Locate() string {
+	if m.Machine != nil {
+		return string(*m.Machine)
+	}
 	return ""
 }
 
@@ -3490,10 +3496,16 @@ func (WorktreeListMessage) CommandName() string {
 }
 
 func (m WorktreeListMessage) Placement() Placement {
+	if m.Machine != nil {
+		return Placement{LocatorMachine, "machine"}
+	}
 	return Placement{LocatorHere, ""}
 }
 
 func (m WorktreeListMessage) Locate() string {
+	if m.Machine != nil {
+		return string(*m.Machine)
+	}
 	return ""
 }
 

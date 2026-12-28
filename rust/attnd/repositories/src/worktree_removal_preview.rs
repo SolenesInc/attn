@@ -291,6 +291,12 @@ pub fn own_view<M: Sync + 'static>() -> Scope<Daemon, M> {
     within_profile(|_: &Daemon, _, _: &M| Box::pin(async { Ok(()) }))
 }
 
+/// Whether the hold decides without a look at the contents. A worktree is looked at before the sweep first says that it is
+/// about to go, and again once it has unfinished changes.
+fn settled(row: &Worktree, hold: &WorktreeHold) -> bool {
+    hold.status != WORKTREE_SWEEP_LEAVING || (row.sweep_status == hold.status && !row.dirty)
+}
+
 fn ended(ctx: &CancelCtx) -> Result<()> {
     ctx.err().map_or(Ok(()), |err| Err(Error::ended(err)))
 }
@@ -494,8 +500,13 @@ impl Daemon {
             match decider {
                 Decider::Sweep { start, .. } => {
                     let save = decider.save_unfinished();
-                    let known = kept_for_contents(row, candidate.last_use, now, save)
-                        .or_else(|| start.hold(merged(row)).cloned());
+                    let known =
+                        kept_for_contents(row, candidate.last_use, now, save).or_else(|| {
+                            start
+                                .hold(merged(row))
+                                .filter(|hold| settled(row, hold))
+                                .cloned()
+                        });
                     if let Some(known) = known {
                         candidate.holds.push(known);
                         continue;
@@ -525,6 +536,32 @@ impl Daemon {
             decisions,
             disks,
         })
+    }
+
+    /// Whether the worktree is idle for long enough and nothing in it or around it keeps it.
+    pub async fn may_go_now(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        row: &Worktree,
+        decider: &Decider<'_>,
+    ) -> bool {
+        let now = self.clock.wall();
+        let evidence = self
+            .read_worktree_evidence(ctx, std::slice::from_ref(row), decider.lane())
+            .await;
+        let mut candidate = evidence.of(ctx, self, row, now, None).await;
+        let vitals = self
+            .machine_vitals(ctx, std::slice::from_ref(&row.path))
+            .await;
+        let disks = vitals.map(|vitals| vitals.disks).unwrap_or_default();
+        let volumes = Volumes::read(&disks);
+        candidate.volume = volumes.volume_of(&row.path);
+        let idle = self.worktree_sweep_idle();
+        may_go(&candidate, &volumes.free, now, idle)
+            && self
+                .held_by_contents(ctx, row, volumes.free_at(&row.path), decider)
+                .await
+                .is_none()
     }
 
     pub async fn read_worktree_evidence(

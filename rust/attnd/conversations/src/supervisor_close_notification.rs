@@ -37,6 +37,7 @@ impl Daemon {
                 kind: RESUME_SESSION.into(),
                 label: "Resume".into(),
                 target_id: session.into(),
+                ..NotificationAction::default()
             }]),
             source_kind: "session".into(),
             source_id: session.into(),

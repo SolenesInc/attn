@@ -7601,6 +7601,134 @@
    }
   ]
  },
+ "worktree_keep": {
+  "Call": [
+   {
+    "cmd": "",
+    "keep": false,
+    "path": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "keep": true,
+    "machine": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "profile": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "worktree": {
+     "branch": "",
+     "main_repo": "",
+     "path": ""
+    }
+   },
+   {
+    "worktree": {
+     "branch": "a <b> & é\u2028",
+     "created_at": "a <b> & é\u2028",
+     "detached": true,
+     "dirty": true,
+     "dirty_files": 7,
+     "head_sha": "a <b> & é\u2028",
+     "last_activity_at": "a <b> & é\u2028",
+     "main_repo": "a <b> & é\u2028",
+     "merged_signal": "a <b> & é\u2028",
+     "next_check_at": "a <b> & é\u2028",
+     "observed_at": "a <b> & é\u2028",
+     "origin": "a <b> & é\u2028",
+     "path": "a <b> & é\u2028",
+     "pinned": true,
+     "pinned_at": "a <b> & é\u2028",
+     "prunable": true,
+     "refresh_error": "a <b> & é\u2028",
+     "stashes": 7,
+     "sweep_at": "a <b> & é\u2028",
+     "sweep_reason": "a <b> & é\u2028",
+     "sweep_status": "a <b> & é\u2028",
+     "unpushed": 7
+    }
+   }
+  ]
+ },
+ "worktree_list": {
+  "Call": [
+   {
+    "cmd": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "limit": 7,
+    "machine": "a <b> & é\u2028",
+    "main_repo": "a <b> & é\u2028",
+    "profile": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "omitted": 0,
+    "repositories": null,
+    "worktrees": null
+   },
+   {
+    "omitted": 7,
+    "repositories": [
+     {
+      "integration_branch": "a <b> & é\u2028",
+      "integration_source": "a <b> & é\u2028",
+      "main_repo": "a <b> & é\u2028"
+     }
+    ],
+    "saved": [
+     {
+      "branch": "a <b> & é\u2028",
+      "generation": "a <b> & é\u2028",
+      "main_repo": "a <b> & é\u2028",
+      "path": "a <b> & é\u2028",
+      "phase": "a <b> & é\u2028",
+      "recovery": {
+       "actions": [
+        "a <b> & é\u2028"
+       ],
+       "failure": "a <b> & é\u2028",
+       "occupied_by": "a <b> & é\u2028",
+       "problem": "a <b> & é\u2028"
+      },
+      "saved_at": "a <b> & é\u2028"
+     }
+    ],
+    "worktrees": [
+     {
+      "branch": "a <b> & é\u2028",
+      "created_at": "a <b> & é\u2028",
+      "detached": true,
+      "dirty": true,
+      "dirty_files": 7,
+      "head_sha": "a <b> & é\u2028",
+      "last_activity_at": "a <b> & é\u2028",
+      "main_repo": "a <b> & é\u2028",
+      "merged_signal": "a <b> & é\u2028",
+      "next_check_at": "a <b> & é\u2028",
+      "observed_at": "a <b> & é\u2028",
+      "origin": "a <b> & é\u2028",
+      "path": "a <b> & é\u2028",
+      "pinned": true,
+      "pinned_at": "a <b> & é\u2028",
+      "prunable": true,
+      "refresh_error": "a <b> & é\u2028",
+      "stashes": 7,
+      "sweep_at": "a <b> & é\u2028",
+      "sweep_reason": "a <b> & é\u2028",
+      "sweep_status": "a <b> & é\u2028",
+      "unpushed": 7
+     }
+    ]
+   }
+  ]
+ },
  "worktree_removal_prepare": {
   "Call": [
    {
