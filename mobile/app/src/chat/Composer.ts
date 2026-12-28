@@ -82,6 +82,8 @@ export const Composer = (
   open: OpenSession,
   draft: ChatDraft,
   options: {
+    /** The name of the bot whose chat it is, or null in any other chat. */
+    readonly bot: string | null
     readonly action: ComposerAction
     /** What stands over the field while the user looks at another place, and whether a message can follow it. */
     readonly place: { readonly panel: any; readonly goesOn: boolean } | undefined
@@ -147,7 +149,7 @@ export const Composer = (
     .key('message')
     .ref(Field)
     .value(words.text)
-    .placeholder('Message the chat')
+    .placeholder(`Message ${options.bot ?? 'the chat'}`)
     .prop('multiline', true)
     .prop('accessibilityLabel', 'Message')
     .prop('placeholderTextColor', palette.muted)

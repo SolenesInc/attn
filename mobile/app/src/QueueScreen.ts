@@ -11,6 +11,7 @@ import {
 } from 'attn-phone-core/queue'
 import { Schema } from 'effect'
 import { AskEntry } from './AskScreen'
+import { BotEntry } from './Bots'
 import { EndedWaitEntry, OpenWaitEntry } from './GardenScreen'
 import { AppMessage, isOwnerMessage, type CrewStart, type Forget, type OwnerModel } from './model'
 import { Owner, askRows } from './Owner'
@@ -258,6 +259,7 @@ const QueueBody = (h: H, owner: OwnerModel, palette: Palette, place: ListPlace) 
   const sessions = (rows: ReadonlyArray<SessionRow>) =>
     rows.map((row) => SessionEntry(h, owner, palette, row, place))
   const entries =
+    queue.bots.length +
     queue.crew.length +
     asks.length +
     queue.waiting.length +
@@ -269,6 +271,12 @@ const QueueBody = (h: H, owner: OwnerModel, palette: Palette, place: ListPlace) 
   const nothing = entries === 0 && owner.homes.every((home) => home.listed)
   return h.view.children(
     nothing ? Empty(h, palette, 'No agents yet.') : null,
+    Section(
+      h,
+      palette,
+      'Bots',
+      queue.bots.map((row) => BotEntry(h, owner, row, place, LaunchLine(h, palette, row.session.launch))),
+    ),
     Section(
       h,
       palette,

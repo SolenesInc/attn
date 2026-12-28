@@ -39,6 +39,7 @@ const ask = (markdown: string): PhoneAsk => ({
   seedSlug: null,
   seedTitle: null,
   crewMember: null,
+  bot: null,
   chief: false,
   stranded: false,
   re: null,

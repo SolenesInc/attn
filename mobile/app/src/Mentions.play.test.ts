@@ -311,6 +311,7 @@ const namingAsk: PhoneAsk = {
   seedSlug: 'cache-store',
   seedTitle: 'Cache store',
   crewMember: null,
+  bot: null,
   chief: false,
   stranded: false,
   re: null,

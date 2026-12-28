@@ -50,6 +50,7 @@ export type ChatItem = { readonly key: string } & (
   | { readonly kind: 'answer'; readonly row: ChatAssistantRow; readonly settled?: { readonly at?: number } }
   | { readonly kind: 'end'; readonly row: ChatEndRow }
   | { readonly kind: 'turnEnd' }
+  | { readonly kind: 'replyComes' }
 )
 
 type Boundary = ChatTurnRow | ChatEndRow
@@ -77,12 +78,13 @@ const says = (row: ChatRow | undefined): row is ChatAssistantRow =>
 
 type RunRows = { readonly rows: ReadonlyArray<ChatRow>; readonly boundary: Boundary | undefined }
 
+const byAttn = (row: ChatRow): boolean =>
+  (row._tag === 'user' && row.author?.id === 'attn') || (row._tag === 'attn' && row.from.kind === 'attn')
+
 const withoutRepeats = (rows: ReadonlyArray<ChatRow>): ReadonlyArray<ChatRow> => {
   const continued = new Set(
     rows.flatMap((row) => (row._tag === 'notice' && row.event === 'continued' ? [`u/${row.id}`] : [])),
   )
-  const byAttn = (row: ChatRow) =>
-    (row._tag === 'user' && row.author?.id === 'attn') || (row._tag === 'attn' && row.from.kind === 'attn')
   return rows.filter((row) => !(byAttn(row) && continued.has(row.id)))
 }
 
@@ -303,9 +305,7 @@ const placedRunItems = (
   const items = rows.map(drawn)
   return {
     items: [
-      ...items.slice(0, opening).flat(),
-      ...(live ? [{ kind: 'working', key: `${key}/working` } as const] : []),
-      ...items.slice(opening).flat(),
+      ...items.flat(),
       ...(boundary?._tag === 'end' ? [{ kind: 'end', key: boundary.id, row: boundary } as const] : []),
       ...(boundary || live || firstStep >= 0 ? [{ kind: 'turnEnd', key: `${key}/turnEnd` } as const] : []),
     ],
@@ -315,6 +315,17 @@ const placedRunItems = (
 
 const isBotsOwn = ({ state }: Shown): boolean => state?.bot === true
 
+/** Whether the chat still works on a message of the user, also when it has said something about it. */
+const replyComes = (shown: Shown): boolean =>
+  shown.state?.status === 'working' &&
+  !worksUnseen(shown) &&
+  shown.waiting.calls.length === 0 &&
+  (shown.state.inbox?.some(({ author }) => author?.id !== 'attn') === true ||
+    runsOf(shown.rows).some(
+      ({ rows, boundary }) =>
+        boundary === undefined && rows.some((row) => row._tag === 'user' && !byAttn(row)),
+    ))
+
 export const foldKey = (item: Extract<ChatItem, { readonly kind: 'worked' }>): string =>
   item.key.slice(0, -'/worked'.length)
 
@@ -322,7 +333,8 @@ export const chatItems = (shown: Shown, opened: ReadonlySet<string>): ReadonlyAr
   const items: Array<ChatItem> = []
   let day: number | undefined
   const runs = runsOf(shown.rows)
-  const runItems = isBotsOwn(shown) ? placedRunItems : foldedRunItems
+  const botsOwn = isBotsOwn(shown)
+  const runItems = botsOwn ? placedRunItems : foldedRunItems
   for (const run of runs) {
     const { items: drawn, start } = runItems(run, shown, opened, 'live')
     const at = start ?? run.boundary?.at
@@ -333,7 +345,9 @@ export const chatItems = (shown: Shown, opened: ReadonlySet<string>): ReadonlyAr
     }
     items.push(...drawn)
   }
-  if (
+  if (botsOwn) {
+    if (replyComes(shown)) items.push({ kind: 'replyComes', key: 'live/reply' })
+  } else if (
     shown.state?.status === 'working' &&
     !worksUnseen(shown) &&
     (runs.length === 0 || runs.at(-1)!.boundary)

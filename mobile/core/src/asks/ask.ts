@@ -107,6 +107,7 @@ export const PhoneAsk = Schema.Struct({
   seedSlug: Schema.NullOr(Schema.String),
   seedTitle: Schema.NullOr(Schema.String),
   crewMember: Schema.NullOr(Schema.String),
+  bot: Schema.NullOr(Schema.String),
   chief: Schema.Boolean,
   stranded: Schema.Boolean,
   re: Schema.NullOr(
@@ -184,6 +185,7 @@ export const fromHomeGatewayAsk = (ask: HomeGatewayAsk): PhoneAsk => ({
   seedSlug: ask.seed_slug ?? null,
   seedTitle: ask.seed_title ?? null,
   crewMember: ask.crew_member ?? null,
+  bot: ask.bot ?? null,
   chief: ask.chief ?? false,
   stranded: ask.stranded ?? false,
   re: ask.re

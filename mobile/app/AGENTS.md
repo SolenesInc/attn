@@ -105,8 +105,10 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   patch changes. Run `./gradlew :app:createBundleReleaseJsAndAssets --rerun` first.
 - `src/monospace.ios.ts` names Menlo because iOS has no `monospace` family and
   silently draws the text font instead.
-- `attn-turn` spins or rotates its children natively, so a spinner costs no JS
-  frames, and stops while it is off screen. Its Android view overrides `onLayout`
+- `attn-turn` moves its children natively, so motion costs no JS frames: `spins`
+  and `angle` turn them, `hops` lets them hop one after the other, and
+  `breathes` fades the view up and down. It stands still off screen and with
+  reduced motion. Its Android view overrides `onLayout`
   with nothing: an `ExpoView` is a `LinearLayout`, which would lay out again the
   children that React Native has placed.
 - iOS draws nothing for a text view that is thousands of rows tall.

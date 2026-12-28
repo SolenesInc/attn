@@ -112,6 +112,11 @@ export const QueueSession = Schema.Struct({
   pushBell: Schema.NullOr(SessionPushBell),
   turnOwed: Schema.Boolean,
   bot: Schema.NullOr(Schema.String),
+  description: Schema.NullOr(Schema.String),
+  lastLine: Schema.NullOr(Schema.String),
+  lastLineAt: Schema.NullOr(Schema.Finite),
+  unread: Schema.Finite,
+  running: Schema.Finite,
 })
 export type QueueSession = typeof QueueSession.Type
 
@@ -181,6 +186,11 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
     : null,
   turnOwed: session.turn_owed ?? false,
   bot: session.bot ?? null,
+  description: session.description ?? null,
+  lastLine: session.last_line ?? null,
+  lastLineAt: session.last_line_at ? session.last_line_at.getTime() : null,
+  unread: session.unread ?? 0,
+  running: session.running ?? 0,
 })
 
 const isPushRole = (role: string): role is PushRole => (pushRoles as ReadonlyArray<string>).includes(role)
@@ -215,6 +225,9 @@ export const fromHomeGatewayCrewMemberBetweenSessions = (
   chief: member.chief ?? false,
 })
 
+/** The first api whose home tells a phone what a bot is for, what it said and what runs for it. */
+export const homeBotsApi = 52
+
 export const crewRowKey = (pairingId: string, crewMember: string) => `${pairingId}/crew/${crewMember}`
 
 export type SessionRow = {
@@ -243,7 +256,15 @@ export type HomeRow = {
   readonly reason: string
 }
 
+export type BotRow = SessionRow & {
+  /** The oldest open question of the bot, its workers and its routines. */
+  readonly question: PhoneAsk | null
+  /** Whether the home tells what a bot is for and what it said last. */
+  readonly told: boolean
+}
+
 export type QueueSections = {
+  readonly bots: ReadonlyArray<BotRow>
   readonly crew: ReadonlyArray<CrewRow>
   readonly waiting: ReadonlyArray<SessionRow>
   readonly working: ReadonlyArray<SessionRow>
@@ -251,12 +272,33 @@ export type QueueSections = {
   readonly offline: ReadonlyArray<SessionRow | HomeRow>
 }
 
+/** Whether the bot's chat has a card for the ask. What a bot only tells the user has none. */
+const hasCard = (ask: PhoneAsk) =>
+  ask.tooLarge !== null || ask.parts.some(({ question }) => question !== null)
+
+/** The home names the bot of an ask since api 52. An older one leaves the bot's own chat to know it by. */
+export const asksOfBot = (home: Home, session: QueueSession): ReadonlyArray<PhoneAsk> =>
+  session.bot === null
+    ? []
+    : home.asks
+        .filter(
+          (ask) =>
+            ask.reply === null && hasCard(ask) && (ask.bot === session.bot || ask.sessionId === session.id),
+        )
+        .toSorted((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+
+export const chatWithCard = (home: Home, ask: PhoneAsk): QueueSession | undefined =>
+  ask.bot === null || !hasCard(ask) ? undefined : home.sessions.find((session) => session.bot === ask.bot)
+
 const isCrew = (session: QueueSession) => session.crewMember !== null || session.chief
 
 export const isWaiting = (state: SessionState) => state === 'waiting' || state === 'needs_approval'
 
 const byTitle = (a: SessionRow, b: SessionRow) =>
   a.session.title.localeCompare(b.session.title) || a.key.localeCompare(b.key)
+
+const byName = (a: SessionRow, b: SessionRow) =>
+  byText(a.session.title.toLowerCase(), b.session.title.toLowerCase()) || byText(a.key, b.key)
 
 const longestWaitingFirst = (a: SessionRow, b: SessionRow) =>
   (a.session.waitingSince ?? Infinity) - (b.session.waitingSince ?? Infinity) || byTitle(a, b)
@@ -277,6 +319,7 @@ const homeServes = (home: Home) =>
   home.status === 'online' || (home.status === 'connecting' && home.sessions.length > 0)
 
 export const buildQueue = (homes: ReadonlyArray<Home>): QueueSections => {
+  const bots: Array<BotRow> = []
   const crew: Array<CrewRow> = []
   const live: Array<SessionRow> = []
   const offline: Array<SessionRow | HomeRow> = []
@@ -301,6 +344,16 @@ export const buildQueue = (homes: ReadonlyArray<Home>): QueueSections => {
         reason: home.reason,
       })
     }
+    bots.push(
+      ...rows
+        .filter((row) => row.session.bot !== null)
+        .toSorted(byName)
+        .map((row) => ({
+          ...row,
+          question: asksOfBot(home, row.session)[0] ?? null,
+          told: home.api >= homeBotsApi,
+        })),
+    )
     crew.push(
       ...rows.filter((row) => isCrew(row.session)),
       ...home.crewBetweenSessions.map((member): BetweenSessionsRow => ({
@@ -311,11 +364,12 @@ export const buildQueue = (homes: ReadonlyArray<Home>): QueueSections => {
         live: serving,
       })),
     )
-    const others = rows.filter((row) => !isCrew(row.session))
+    const others = rows.filter((row) => row.session.bot === null && !isCrew(row.session))
     live.push(...others.filter((row) => row.live))
     offline.push(...others.filter((row) => !row.live).toSorted(byTitle))
   }
   return {
+    bots,
     crew: crew.toSorted(chiefThenMember),
     waiting: live.filter((row) => isWaiting(row.session.state)).toSorted(longestWaitingFirst),
     working: live.filter((row) => row.session.state === 'working').toSorted(byTitle),
@@ -328,4 +382,5 @@ export const buildQueue = (homes: ReadonlyArray<Home>): QueueSections => {
 
 export const waitingAgents = (queue: QueueSections): number =>
   queue.waiting.length +
+  queue.bots.filter((row) => row.live && isWaiting(row.session.state)).length +
   queue.crew.filter((row) => row.kind === 'session' && row.live && isWaiting(row.session.state)).length

@@ -29,10 +29,11 @@ import { withBroughtNames } from 'attn-phone-core/files'
 import { homePushBellApi, homeTreeApi } from 'attn-phone-core/link'
 import { writtenIds, type MentionedIds } from 'attn-phone-core/mentions'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
-import { activePushBell, type Home, type QueueSession } from 'attn-phone-core/queue'
+import { activePushBell, asksOfBot, homeBotsApi, type Home, type QueueSession } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
 import { CopyText } from '../AskScreen'
 import { BellLocal, BellPanel, bellAfter, bellSaid, closedBell } from '../Bell'
+import { BotPicture, QuestionSign, botWords } from '../Bots'
 import { mentionedIn, mentionsShown, wordsShown } from '../mentions'
 import { sessionFilesOf } from '../sessionFiles'
 import {
@@ -80,7 +81,8 @@ import {
   type PictureStates,
 } from './Pictures'
 import { PlacePanel, panelHeight, standingAt, viewAt } from './Place'
-import { ItemView, Retry, fullKey, leastHeight, type Revoke, type Shown } from './Rows'
+import { askOfCard } from './Card'
+import { ItemView, Retry, fullKey, leastHeight, litFor, type Revoke, type Shown } from './Rows'
 import { Sheet, SheetOver, sheetAfter, sheetOf } from './Sheets'
 import { TreeButton, TreeOver } from './Tree'
 
@@ -341,6 +343,12 @@ const WaitBeforeAnswers = Command.make('attn/WaitBeforeAnswers', { args: {}, mod
   Effect.as(Effect.sleep('400 millis'), AppMessage.CompletedPermissionPause()),
 )
 
+const WaitBeforeCardLightEnds = Command.make(
+  'attn/WaitBeforeCardLightEnds',
+  { args: {}, mode: 'switch' },
+  () => Effect.as(Effect.sleep(litFor), AppMessage.CompletedCardLight()),
+)
+
 export const RevokeState = Schema.Union([
   Schema.Struct({ status: Schema.Literal('sending') }),
   Schema.Struct({ status: Schema.Literal('failed'), message: Schema.String }),
@@ -375,6 +383,8 @@ const ChatLocal = Schema.Struct({
   permission: Permission,
   seeking: Schema.NullOr(Schema.String),
   tapped: Schema.NullOr(Schema.String),
+  seekingAsk: Schema.NullOr(Schema.String),
+  lit: Schema.NullOr(Schema.Struct({ ask: Schema.String, time: Schema.Finite })),
 })
 type ChatLocal = typeof ChatLocal.Type
 
@@ -436,6 +446,86 @@ const readsOlderWithin = 10
 // The distance the approved page calls the end.
 const nearEnd = 28
 
+const HeaderButton = (
+  h: H,
+  palette: ChatPalette,
+  label: string,
+  onPress: AppMessage,
+  inside: ReturnType<typeof Icon> | ReturnType<typeof QuestionSign>,
+) =>
+  Pressable(h, { onPress, props: { pressedStyle: { opacity: 0.6 } } })
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', label)
+    .style({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' })
+    .children(inside)
+
+const BotHeader = (
+  h: H,
+  palette: ChatPalette,
+  owner: OwnerModel,
+  home: Home,
+  session: QueueSession,
+  live: boolean,
+) => {
+  const bell = activePushBell(session.pushBell, owner.now)
+  const told = home.api >= homeBotsApi
+  const question = asksOfBot(home, session)[0] ?? null
+  const under = told ? session.description : chatWhere(home.pairing, session, owner.homes.length)
+  return h.view
+    .prop('testID', 'chat-header')
+    .style({
+      flexDirection: 'row',
+      alignItems: 'center',
+      minHeight: 62,
+      paddingHorizontal: 4,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.line,
+    })
+    .children(
+      HeaderButton(h, palette, 'Back', AppMessage.PressedBack(), Icon(h, 'back', 24, palette.accent)),
+      h.view
+        .prop('testID', 'bot-name')
+        .prop('accessible', true)
+        .prop('accessibilityRole', 'header')
+        .prop('accessibilityLabel', session.title || session.id)
+        .prop('accessibilityValue', { text: botWords({ session, live, question }) })
+        .style({ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14 })
+        .children(
+          BotPicture(h, palette, 'header', session, live, palette.page),
+          h.view.style({ flex: 1, minWidth: 0 }).children(
+            h.text
+              .prop('numberOfLines', 1)
+              .style({ fontSize: 17, lineHeight: 21, fontWeight: '600', color: palette.text })
+              .children(session.title || session.id),
+            under === null
+              ? null
+              : h.text
+                  .prop('numberOfLines', 1)
+                  .style({ fontSize: 12, lineHeight: 16, color: palette.muted })
+                  .children(under),
+          ),
+        ),
+      told && question !== null
+        ? HeaderButton(
+            h,
+            palette,
+            'Go to the question',
+            AppMessage.PressedGoToQuestion({ ask: question.id }),
+            QuestionSign(h, palette),
+          )
+        : null,
+      home.api >= homePushBellApi
+        ? HeaderButton(
+            h,
+            palette,
+            bellSaid(bell),
+            AppMessage.PressedToggleBellMenu(),
+            Icon(h, bell?.level === 'none' ? 'bellOff' : 'bell', 21, palette.text),
+          ).prop('testID', 'session-bell-button')
+        : null,
+    )
+}
+
 const Header = (
   h: H,
   palette: ChatPalette,
@@ -448,11 +538,7 @@ const Header = (
 ) => {
   const bell = activePushBell(session.pushBell, owner.now)
   const button = (icon: ChatIcon, size: number, color: string, label: string, onPress: AppMessage) =>
-    Pressable(h, { onPress, props: { pressedStyle: { opacity: 0.6 } } })
-      .prop('accessibilityRole', 'button')
-      .prop('accessibilityLabel', label)
-      .style({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' })
-      .children(Icon(h, icon, size, color))
+    HeaderButton(h, palette, label, onPress, Icon(h, icon, size, color))
   return h.view
     .prop('testID', 'chat-header')
     .style({
@@ -968,6 +1054,8 @@ export const ChatScreen = Native.component({
     permission: noPermission,
     seeking: null,
     tapped: props.call ?? null,
+    seekingAsk: props.ask ?? null,
+    lit: null,
   }),
   update: ($, message) => {
     const { model } = $
@@ -1035,6 +1123,28 @@ export const ChatScreen = Native.component({
           return { found: { opened: way.opened, seeking: null }, run: [] }
       }
     }
+    const soughtCard = (view: ChatView | null, ask: string | null) => {
+      if (ask === null || view?.state === undefined) return { found: { seekingAsk: ask }, run: [] }
+      const items = itemsOf(view, model.opened)
+      const card = items.find((item) => item.kind === 'card' && askOfCard(item.row) === ask)
+      if (card === undefined) {
+        const reads = view.older.more && !view.older.reading && view.older.failed === undefined
+        return {
+          found: { seekingAsk: view.older.more ? ask : null },
+          run: reads ? [tell({ ask: 'readOlder' })] : [],
+        }
+      }
+      const time = Number(model.scrollTo.id) + 1
+      return {
+        found: {
+          seekingAsk: null,
+          following: items.findLast(({ kind }) => kind !== 'turnEnd') === card,
+          scrollTo: { target: ScrollTarget.Key({ key: card.key }), align: 'center' as const, id: time },
+          lit: { ask, time },
+        },
+        run: [WaitBeforeCardLightEnds.make()],
+      }
+    }
     switch (message._tag) {
       case 'FollowedChat': {
         const { view } = message
@@ -1072,6 +1182,7 @@ export const ChatScreen = Native.component({
         const arrived = view.looked?.place !== before?.looked?.place
         const { permission, run } = faced(followed)
         const sought = soughtIn(view, opened, seeking)
+        const soughtAsk = soughtCard(view, model.seekingAsk)
         const failed = cameLive ? failedToLoad(model.pictures, Object.keys(model.pictures)) : []
         const loading = loadPictures(model.pictures, props, failed)
         const shown = $.evolve({
@@ -1085,7 +1196,9 @@ export const ChatScreen = Native.component({
           ...(follows || arrived || wentOn ? toEnd(model) : {}),
           ...(toast === undefined ? {} : { toast }),
           ...sought.found,
+          ...soughtAsk.found,
         }).run(
+          ...soughtAsk.run,
           ...(seeking === null ? readFolds(shownView, opened) : sought.run),
           ...readRules(unasked),
           ...loading.run,
@@ -1323,6 +1436,12 @@ export const ChatScreen = Native.component({
         const sought = soughtIn(model.view, model.opened, message.call)
         return latestAgain(sought.found).run(...sought.run)
       }
+      case 'PressedGoToQuestion': {
+        const sought = soughtCard(model.view, message.ask)
+        return latestAgain(sought.found).run(...sought.run)
+      }
+      case 'CompletedCardLight':
+        return $.evolve({ lit: null })
       case 'PressedReviewCall': {
         const { permission, run } = faced(showing(model.permission, calls, message.call, 'review'))
         return $.evolve({ permission }).run(...run)
@@ -1472,6 +1591,10 @@ export const ChatScreen = Native.component({
       pictures: local.pictures as PictureStates,
       held: local.held,
       revokes: local.revokes as Readonly<Record<string, Revoke>>,
+      questions: new Set(
+        session.bot === null ? [] : home.asks.filter(({ bot }) => bot === session.bot).map(({ id }) => id),
+      ),
+      lit: local.lit && { ...local.lit, still: local.reducesMotion },
       tree: sends && looksAround(draft) ? tree : undefined,
     }
     return KeyboardAvoidingView(h, {
@@ -1479,7 +1602,9 @@ export const ChatScreen = Native.component({
         avoiding
           .root(h.view.prop('testID', 'chat').style({ flex: 1, backgroundColor: palette.page }))
           .children(
-            Header(h, palette, owner, home, session, state, live, treeOpen),
+            session.bot === null
+              ? Header(h, palette, owner, home, session, state, live, treeOpen)
+              : BotHeader(h, palette, owner, home, session, live),
             local.bellOpen
               ? BellPanel(h, palette, open, home, activePushBell(session.pushBell, owner.now), local, owner)
               : null,
@@ -1530,6 +1655,7 @@ export const ChatScreen = Native.component({
                       .children(note)
                   : null,
                 Composer(h, palette, open, draft, {
+                  bot: session.bot === null ? null : session.title,
                   action:
                     local.view === null
                       ? 'Send'

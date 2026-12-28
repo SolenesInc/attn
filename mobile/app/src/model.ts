@@ -170,7 +170,11 @@ export type HomeChatDraft = typeof HomeChatDraft.Type
 export const OpenSession = Schema.Struct({ pairingId: Schema.String, sessionId: Schema.String })
 export type OpenSession = typeof OpenSession.Type
 
-export const TappedSession = Schema.Struct({ ...OpenSession.fields, call: Schema.optional(Schema.String) })
+export const TappedSession = Schema.Struct({
+  ...OpenSession.fields,
+  call: Schema.optional(Schema.String),
+  ask: Schema.optional(Schema.String),
+})
 
 export const PushSync = Schema.Struct({ sessions: Schema.Boolean, asks: Schema.Boolean })
 export type PushSync = typeof PushSync.Type
@@ -651,7 +655,7 @@ const screenCases = {
   Mounted: {},
   ChangedOwner: {},
   PressedAsk: Asked,
-  PressedSession: Sessioned,
+  PressedSession: { ...Sessioned, ask: Schema.optionalKey(Schema.String) },
   PressedNotifications: { pairingId: Schema.String },
   PressedSeed: Seeded,
   PressedFile: FileNamed.fields,
@@ -708,6 +712,7 @@ const screenCases = {
   FailedGetSeed: { ...Seeded, message: Schema.String },
   PressedReloadSeed: {},
   PressedFollows: {},
+  PressedOwnWords: {},
   PressedCopy: { text: Schema.String },
   SucceededCopyText: { text: Schema.String },
   FailedCopyText: { text: Schema.String, message: Schema.String },
@@ -818,6 +823,8 @@ const screenCases = {
   CompletedPermissionPause: {},
   PressedWaitingCall: { call: Schema.String },
   PressedFindCall: { call: Schema.String },
+  PressedGoToQuestion: { ask: Schema.String },
+  CompletedCardLight: {},
   PressedReviewCall: { call: Schema.String },
   PressedCloseReview: {},
   PressedRefuseWithWords: { call: Schema.String },

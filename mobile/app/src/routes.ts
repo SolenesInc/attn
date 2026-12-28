@@ -25,7 +25,7 @@ export const AppRoute = Route.union({
   Approvals: Route.make('/approvals/:pairingId', { params: { pairingId: Schema.String } }),
   Session: Route.make('/session/:pairingId/:sessionId', {
     params: { pairingId: Schema.String, sessionId: Schema.String },
-    search: { call: Schema.optional(Schema.String) },
+    search: { call: Schema.optional(Schema.String), ask: Schema.optional(Schema.String) },
   }),
   AskCommand: Route.make('/ask-command/:pairingId/:askId/:index', {
     params: { pairingId: Schema.String, askId: Schema.String, index: Schema.String },
@@ -55,6 +55,11 @@ export type AppRoute = typeof AppRoute.Type
 export type TabRoot = Extract<AppRoute, { readonly _tag: 'Queue' | 'Pairings' | 'Garden' | 'Notebook' }>
 
 export const open = (route: AppRoute) => Router.push(AppRoute, route).pipe(Command.asNoop)
+
+export const replacedBy = (route: AppRoute) => Router.replace(AppRoute, route).pipe(Command.asNoop)
+
+export const askInChat = (pairingId: string, sessionId: string, ask: string) =>
+  AppRoute.Session({ params: { pairingId, sessionId }, search: { ask } })
 
 export const back = Router.Back.make().pipe(Command.asNoop)
 
@@ -121,7 +126,7 @@ const openedBy = (message: AppMessage): AppRoute | undefined => {
     case 'PressedSession':
       return AppRoute.Session({
         params: { pairingId: message.pairingId, sessionId: message.sessionId },
-        search: {},
+        search: message.ask === undefined ? {} : { ask: message.ask },
       })
     default:
       return undefined
