@@ -222,8 +222,9 @@ Follow [Evidence](../SKILL.md#evidence) for what to capture, and add these:
 ## The form of a card
 
 `palette.md` is an example. A card states what a reader cannot get from the
-checks, `--help` or the key tables, and nothing they already say. Write one
-fact in a bullet. A card has these parts, in this order:
+checks, `--help` or the key tables, and nothing they already say. Make one
+point in a bullet, in full sentences that say how its facts relate. A card has
+these parts, in this order:
 
 1. `# <Name>` and one short paragraph from the user's point of view: what the
    feature is and what it is for.
@@ -403,65 +404,65 @@ HEAD.
 ### Agents and sessions
 
 - [Agent launch](agent-launch.md) (both): Start an agent in a terminal tile, reload it, and close it.
-- [Agent state](agent-state.md) (both): What each agent is doing right now (working, waiting, needs approval…), like a presence status, and why attn shows that state.
-- [Ledger](ledger.md) (both): Every session, live and closed, like a chat history. Resume a closed session as itself, and keep or forget the session's conversation.
-- [Usage and cost](usage.md) (people): Tokens, cost and context window for each session.
-- [Harnesses](harnesses.md) (people): Bring your own harness: attn wraps Claude Code and Codex as they are, and plugins add more.
-- [Shared Codex](shared-codex.md) (people): Codex sessions share one app-server that attn keeps updated and restarts.
+- [Agent state](agent-state.md) (both): See what each agent is doing right now (working, waiting, needs approval…), like a presence status, and why attn shows that state.
+- [Ledger](ledger.md) (both): Browse every live and closed session like a chat history, resume a closed session as itself, and keep or forget its conversation.
+- [Usage and cost](usage.md) (people): Track tokens, cost, and context-window usage for each session.
+- [Harnesses](harnesses.md) (people): Run Claude Code, Codex, and other coding agents as they are, in a terminal or a chat, and add more harnesses with plugins.
+- [Shared Codex](shared-codex.md) (people): Run Codex sessions on one shared app-server that attn keeps updated and restarts.
 
 ### Attention
 
-- [Queue flow](queue-flow.md) (both): attn brings the user the next agent that needs them and moves them on after every prompt, like working an inbox to zero.
-- [Sidebar](sidebar.md) (people): The window's sidebar. The sidebar's shape depends on the profile's flow.
-- [Home screen](home.md) (people): The dashboard of what asks for the user's attention across agents, with notifications.
-- [Palette](palette.md) (people): Search and run commands, agents and tiles from the keyboard, like the VS Code command palette. The palette learns what the user picks.
+- [Queue flow](queue-flow.md) (both): attn brings you the next agent that needs attention and moves you on after each prompt, like working an inbox to zero.
+- [Sidebar](sidebar.md) (people): See your desktops and agents beside the tiles and go to any of them. The sidebar's shape depends on the flow.
+- [Home screen](home.md) (people): A dashboard showing what asks for your attention across agents, along with notifications.
+- [Palette](palette.md) (people): Search and run commands, or jump to agents and tiles, from the keyboard, like the VS Code command palette. The palette learns what you pick.
 
 ### Desktops and tiles
 
-- [Desktops and tiles](desktops.md) (both): Arrangements of tiles, like macOS Spaces: switch, split, sort, and move tiles between desktops.
-- [Terminals](terminals.md) (both): A real PTY in a tile: what the user types and what the program prints, with scrollback, find, links and images.
-- [Markdown tiles](markdown.md) (both): Open a markdown file in a tile, rendered and live as the file changes.
-- [Notebook](notebook.md) (both): The user's notebook and daily journal, edited in a tile or fullscreen. The chief keeps the notebook too.
-- [In-app browser](browser.md) (both): A browser tile that the user and their agents open and drive.
+- [Desktops and tiles](desktops.md) (both): Arrange tiles on separate desktops, like macOS Spaces. Switch and sort desktops, split tiles, and move tiles between desktops.
+- [Terminals](terminals.md) (both): Run a shell or a program in a tile, on a real PTY, with scrollback, find, links, and images.
+- [Markdown tiles](markdown.md) (both): Open a rendered markdown file in a tile that updates live as the file changes.
+- [Notebook](notebook.md) (both): Edit your notebook and daily journal in a tile or fullscreen. The chief keeps the notebook too.
+- [In-app browser](browser.md) (both): A browser tile that both you and your agents can open and drive.
 - [Annotations](annotations.md) (both): Select text in a live terminal, a markdown tile, a seed tile, an editor tile, or the fullscreen Notebook, comment on it, and send the batch to a session as one message.
-- [Callouts](callouts.md) (both): An agent points at part of the app window with a short text, like a guided tour.
+- [Callouts](callouts.md) (both): An agent points at part of the app window with short text, like a guided tour.
 
 ### Coordination
 
-- [Garden](garden.md) (both): The work tracker. Agents plant, tend and harvest seeds, the unit they hand off, work on, and stay organized with. Driving it ran live for the shell and the agents, except harvesting without a url and taking the arming back.
-- [Delegation](delegation.md) (both): One agent starts another on a seed, from any harness to any harness, as a full session the user can open and steer.
-- [Inbox](inbox.md) (agents): Messages, seed updates and quick captures addressed to an agent or a mailbox. A ring prompts the agent to read them, like a push notification.
-- [Asks](asks.md) (both): An agent asks the user a question and keeps working. The user answers in their own time, and the answer lands in the agent's conversation.
-- [Crew](crew.md) (both): Permanent agents with charters, who leave letters for their next session. The chief coordinates the profile.
-- [Automations](automations.md) (both): attn starts a steerable agent on a schedule or an event.
-- [Quick capture](quick-capture.md) (people): Send a message with attachments to the chief or crew from anywhere, with a global shortcut, like macOS Quick Note.
+- [Garden](garden.md) (both): Track work as seeds that agents plant, tend, hand off, and harvest.
+- [Delegation](delegation.md) (both): One agent starts another agent on a seed, from any harness to any harness, as a full session you can open and steer.
+- [Inbox](inbox.md) (agents): Deliver messages, seed updates, and quick captures to an agent or a mailbox, with a ring that prompts the agent to read them, like a push notification.
+- [Asks](asks.md) (both): An agent sends you a question and keeps working. You answer in your own time, and your reply lands in the agent's conversation.
+- [Crew](crew.md) (both): Permanent agents that each have a charter and leave a letter for their next session. The chief coordinates the profile.
+- [Automations](automations.md) (both): Run a saved prompt or shell command on a schedule or an event, for example to start an agent that you can steer.
+- [Quick capture](quick-capture.md) (people): Send a message with attachments to the chief or crew from anywhere using a global shortcut, like macOS Quick Note.
 
 ### Code
 
-- [Pull requests](pull-requests.md) (both): PRs linked to the sessions that opened them, watched until they are ready.
-- [Worktrees](worktrees.md) (both): The git worktrees agents work in: created for delegations, kept or swept when the work is done.
+- [Pull requests](pull-requests.md) (both): Link pull requests to the sessions that opened them and watch each one until it is ready.
+- [Worktrees](worktrees.md) (both): Manage the git worktrees that agents work in, creating them for delegations and keeping or sweeping them when the work is done.
 
 ### Configuration
 
-- [Settings](settings.md) (both): The settings dialog and attn settings: home settings shared with outposts, machine settings per machine.
-- [Keyboard shortcuts](shortcuts.md) (people): Keyboard actions are listed in a cheat sheet and rebindable; many palette commands have no shortcut.
-- [Profiles](profiles.md) (people): Separate worlds for the user's work. Nothing in one profile exists in another.
-- [Outposts](outposts.md) (both): Agents and terminals on other machines, driven from the home's app.
-- [Bots](bots.md) (both): Permanent agents the user messages at any time, behind an experimental setting.
-- [Modules](modules.md) (both): Luau screens over attn's own data, in the sidebar or a tile, written and pushed by agents, behind an experimental setting.
-- [Machine health](machines.md) (both): Each machine's load and one health word, in a tile, a title-bar button, Settings and `attn machine ls`.
-- [Phones](phones.md) (people): A paired phone sees one profile's agents through the Home Gateway.
+- [Settings](settings.md) (both): Manage options through the settings dialog and attn settings, with home settings shared with outposts and machine settings kept per machine.
+- [Keyboard shortcuts](shortcuts.md) (people): See every keyboard action in a cheat sheet, and rebind actions in the shortcut editor. Many palette commands have no shortcut.
+- [Profiles](profiles.md) (people): Separate your work into isolated worlds where nothing in one profile exists in another.
+- [Outposts](outposts.md) (both): Run agents and terminals on other machines and drive them from the home's app.
+- [Bots](bots.md) (both): Permanent agents you can message at any time, behind an experimental setting.
+- [Modules](modules.md) (both): Luau screens over attn's data in the sidebar or a tile, written and pushed by agents, behind an experimental setting.
+- [Machine health](machines.md) (both): Check each machine's load and health word in a tile, a title-bar button, Settings, and `attn machine ls`.
+- [Phones](phones.md) (people): Pair a phone to see one profile's agents through the Home Gateway.
 
 ### Agent toolkit and operations
 
-- [Agent guidance](agent-guidance.md) (agents): What attn tells the agents it runs: session instructions, the attn map, references and prompts.
+- [Agent guidance](agent-guidance.md) (agents): The session instructions, attn map, references, and prompts that attn gives to the agents it runs.
 - [Agent tools](agent-tools.md) (agents): Agents call attn through MCP tools instead of the attn CLI.
-- [External MCP](external-mcp.md) (both): A program outside attn pairs with one profile and drives its sessions and garden over MCP, behind an experimental setting.
-- [Document store](doc-store.md) (agents): Collections of documents with live queries, for agents and plugins.
-- [Artifacts](artifacts.md) (agents): An agent publishes a self-contained web page to the home, and an ask links to it.
-- [Vents](vents.md) (agents): Agents report what got in their way, for the user to review later, like a bug report.
+- [External MCP](external-mcp.md) (both): Pair an external program with one profile to drive its sessions and garden over MCP, behind an experimental setting.
+- [Document store](doc-store.md) (agents): Store collections of documents with live queries for agents and plugins.
+- [Artifacts](artifacts.md) (agents): Publish a self-contained web page from an agent to the home so an ask can link to it.
+- [Vents](vents.md) (agents): Let agents report what got in their way for you to review later, like a bug report.
 - [Vision check](vision-check.md) (agents): Ask a model one question about an image.
-- [Model calls](model-calls.md) (people): A paired program calls a model through attn with its own instructions and input, answered by the model call spare while in use; `attn model log` lists every model call attn makes, with its task and cost.
-- [Telemetry](telemetry.md) (people): What attn records about its own use, kept in an outbox and uploaded only when the user turns it on.
-- [Diagnostics and repair](diagnostics.md) (maintainers): See why attn misbehaves and repair it: logs, incidents, the event bus, database restore.
-- [Instances](instances.md) (maintainers): Separate installs of attn under a name, for developing and testing without touching production.
+- [Model calls](model-calls.md) (people): Let a paired program call a model through attn with its own instructions and input, answered by the model call spare when one is waiting. `attn model log` lists every model call attn makes, with its task and cost.
+- [Telemetry](telemetry.md) (people): Record attn's own use in an outbox once you turn analytics on, and upload it only if you also turn sharing on.
+- [Diagnostics and repair](diagnostics.md) (maintainers): See why attn misbehaves and repair it using logs, incidents, the event bus, and database restore.
+- [Instances](instances.md) (maintainers): Run separate named installs of attn so you can develop and test without touching production.

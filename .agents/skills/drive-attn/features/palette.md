@@ -1,33 +1,36 @@
 # Palette
 
-Search and run commands, agents and tiles from the keyboard, like the VS Code command palette. It has two lists. The agent list holds the chief and crew, the agents owed a turn in queue order, the other agents, then tiles. The command list holds everything attn can do, with its shortcut, and learns which commands the user picks.
+The palette lets you search and run commands, or jump to agents and tiles, from the keyboard, like the VS Code command palette. The palette has two lists. The agent list holds the bots first while bots are on, then the chief and crew, then agents owed an attention turn in queue order, then all other agents, and finally tiles. The command list holds everything attn can do, along with each command's shortcut, and learns which commands the user picks.
 
 - **People:**
-  - `ui.actionMenu` opens the agent list. Enter goes to the highlighted row, or starts a session for a crew member that is between sessions. So do the attention queue bar's waiting pill, and `sidebar.agentList` wherever the attention queue sidebar is not showing.
-  - `ui.commandPalette` opens the command list. So do `>` typed in the agent list, and the title bar's Commands button.
-  - `session.settle`, `session.priority` and `session.snooze` act on the highlighted agent.
-  - `file.open` opens another finder, not this palette ([markdown.md](markdown.md), [notebook.md](notebook.md)).
-- **Agents:** None. The rows show people what agents do: the status (`chief`, `waiting`, `approval`, `working`, `idle`, `snoozed` or `between sessions`), turn age, desktop number, priority, and the icon of a delegation role. The head of the queue also shows the key of `session.jumpToWaiting`. A crew member between sessions has a row of its own, `palette.row.member:<member>`, which names its launch desktop. `attn callout` can point at the Commands button ([callouts.md](callouts.md)).
+  - `ui.actionMenu` opens the agent list, as do the waiting pill in the attention queue bar and `sidebar.agentList` whenever the attention queue sidebar is not showing. Pressing Enter jumps to the highlighted row, or starts a session if that row is a crew member between sessions.
+  - `ui.commandPalette` opens the command list. Typing `>` in the agent list or clicking the title bar's Commands button also opens the command list.
+  - While the agent list is open, `session.settle`, `session.priority`, and `session.snooze` act on the highlighted agent.
+  - `file.open` opens a separate finder, not this palette ([markdown.md](markdown.md), [notebook.md](notebook.md)).
+  - Agent rows show people what each agent is doing: its status (`chief`, `waiting`, `approval`, `working`, `idle`, `snoozed`, or `between sessions`), turn age, desktop number, priority, and the icon of its delegation role.
+  - The agent at the head of the attention queue also shows the key for `session.jumpToWaiting`.
+  - Each crew member between sessions has its own row, `palette.row.member:<member>`, which names the member's launch desktop.
+- **Agents:** none, except that `attn callout` can point at the Commands button ([callouts.md](callouts.md)).
 
 ## Differs
 
-- **Commands about the agent on screen:** settle, reload, rename, priority, delegation chain, pull requests, seeds, stake, usage, context cap, open in editor, fork actions, snooze and unsnooze. Each shows only when it applies.
-- **Order of commands:** how well the words match, then the commands about the agent on screen, then how often and how lately the user picked each in this profile. A pick's weight halves every 14 days. The daemon keeps it by command id, so a renamed id starts over.
-- **Flow:** snooze and unsnooze work only in attention queue flow. Settle works there on an agent owed a turn, and in either flow on an agent of the automations queue. Priority works in both.
-- **Profiles:** the lists and what the palette learned belong to one profile. A profile switch picked here counts in the profile it was picked in.
-- **Harnesses:** the context cap command is for Claude Code and Codex. Shared Codex adds commands of its own ([shared-codex.md](shared-codex.md)).
-- **Settings:** the titled commands of the profile's modules need `tile_calls_enabled` ([modules.md](modules.md)). "Route <name>'s delegations…" needs `delegation_routing_enabled`, `repository_resolver_enabled` and an outpost ([machines.md](machines.md)). Escape goes back from its rows to the commands.
-- **Keyboard:** Escape closes the palette and gives the focus back to where it was.
-- **Idle cost:** the palette exists only while it is open, and asks the daemon for its history once each time it opens.
-- **Accessibility:** the field keeps the keyboard and names the highlighted row as its active descendant, so VoiceOver reads "Set up Chief (2 of 19)".
+- **Commands about the agent on screen:** the command list offers settle, reload, rename, priority, delegation chain, pull requests, seeds, stake, usage, context cap, open in editor, fork actions, snooze, and unsnooze. Each command appears only when it applies.
+- **Order of commands:** commands sort first by how well they match the typed words, next by whether they act on the agent on screen, and then by how often and how recently the user picked each command in this profile. Each pick's weight halves every 14 days. Because the daemon stores pick history by command id, renaming a command id starts its history over.
+- **Flow:** snooze and unsnooze work only in attention queue flow. Settle works in attention queue flow on an agent owed an attention turn, and in either flow on an agent in the automations queue. Priority works in both flows.
+- **Profiles:** both lists and the palette's learned command history belong to one profile. Picking a profile switch from the palette counts in the profile where the user picked it.
+- **Harnesses:** the context cap command applies only to Claude Code and Codex. Shared Codex adds commands of its own ([shared-codex.md](shared-codex.md)).
+- **Settings:** titled commands from the profile's modules need `tile_calls_enabled` ([modules.md](modules.md)). "Route <name>'s delegations…" needs `delegation_routing_enabled`, `repository_resolver_enabled`, and an outpost ([machines.md](machines.md)). Pressing Escape inside that command's rows returns to the command list.
+- **Keyboard:** pressing Escape closes the palette and returns focus to where it was before.
+- **Idle cost:** the palette exists only while open, and asks the daemon for command history once each time it opens.
+- **Accessibility:** the search field keeps keyboard focus and names the highlighted row as its active descendant, so VoiceOver reads rows like "Set up Chief (2 of 19)".
 
 ## Traps
 
-- The open list keeps its order. A pick shows its effect the next time the palette opens.
-- It learns only from picks in the command list, never from a shortcut, an agent or a tile.
-- An id matches from its start, with at least 4 characters. The middle of an id finds nothing.
-- Every typed word must match a command's title, description or keywords. `queue` or `new` match several, so type the whole title and check the highlighted row before Enter.
-- While the list reads "Loading command history…", wait for a command's row.
-- A missing command is usually conditional: it needs an agent on screen, an agent owed a turn, attention queue flow, or its feature. The toggle of an experimental feature shows only for a search that names it.
-- The keys that open the palette do nothing while another dialog, Settings, the ledger, the fullscreen garden or notebook, or a snooze menu is open.
-- Settle, snooze and priority in the palette need a shortcut of one key press. The footer says so when settle or snooze is bound to a sequence.
+- An open list keeps its order. A pick shows its effect the next time the palette opens.
+- The palette learns only from picks in the command list, never from a shortcut, an agent, or a tile.
+- Searching by an id matches only from the start of the id and needs at least 4 characters. The middle of an id finds nothing.
+- Every typed word must match a command's title, description, or keywords. Words like `queue` or `new` match several commands, so type the full title and check the highlighted row before pressing Enter.
+- While the list reads "Loading command history…", wait for the command's row to appear.
+- A missing command is usually conditional: it needs an agent on screen, an agent owed an attention turn, attention queue flow, or its feature. An experimental feature's toggle shows only when the search names that feature.
+- The shortcuts that open the palette do nothing while another dialog, Settings, the ledger, the fullscreen garden, the fullscreen notebook, or a snooze menu is open.
+- Using settle, snooze, or priority inside the palette requires a shortcut of one key press. When settle or snooze is bound to a sequence, the footer says so.
