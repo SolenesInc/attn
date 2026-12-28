@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::autosave::{self, Codec};
 use super::controls::{
-    NumberRow, number_control, refusal_beside, saved_mark, setting_switch, stepped_value,
+    NumberRow, number_control, refusal_beside, saved_mark, stepped_value, switch_row,
 };
 use super::harnesses;
 use super::route::{self, Route, Rules, Target};
@@ -380,10 +380,12 @@ fn compaction(state: &State, t: &Tokens) -> Block {
     );
     if crate::setting::on(&state.facts.settings, CHAT_AGENTS_ENABLED) {
         group = group.row(
-            SettingItem::new(
+            switch_row(
+                state,
                 "settings.row.chat-idle-compaction",
+                CHAT_IDLE_COMPACTION,
                 "Compact quiet Claude chats",
-                setting_switch(state, CHAT_IDLE_COMPACTION, "Compact quiet Claude chats", t),
+                t,
             )
             .copy("At 200,000+ tokens, before the cache expires."),
         );

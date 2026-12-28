@@ -19,7 +19,6 @@ pub(super) struct SettingField {
     placeholder: String,
     step: Option<f64>,
     hint: Option<String>,
-    action: Option<El>,
 }
 
 impl SettingField {
@@ -30,7 +29,6 @@ impl SettingField {
             placeholder: String::new(),
             step: None,
             hint: None,
-            action: None,
         }
     }
 
@@ -49,11 +47,6 @@ impl SettingField {
         self
     }
 
-    pub(super) fn action(mut self, button: impl Into<El>) -> Self {
-        self.action = Some(button.into());
-        self
-    }
-
     pub(super) fn build(self, state: &State, t: &Tokens) -> Block {
         let key = self.key.as_str();
         let input = setting_input(state, key, &self.label, &self.placeholder);
@@ -68,9 +61,6 @@ impl SettingField {
             .refusal(refusal(state, key, t));
         if let Some(hint) = self.hint {
             field = field.hint(hint);
-        }
-        if let Some(action) = self.action {
-            field = field.action(action);
         }
         field.build(t)
     }
@@ -316,9 +306,23 @@ pub(super) fn setting_switch(state: &State, key: &'static str, label: &str, t: &
 
 /// Width of an inline text box + action button pair inside a setting row: wide enough for
 /// `provider/model` or a path beside its button on normal screens, capped at 100% when narrow.
-const ROW_TEXT_WITH_ACTION_W: f32 = 300.0;
+const ROW_TEXT_WITH_ACTION_W: f32 = 340.0;
 const ROW_TEXT_W: f32 = 260.0;
 const ROW_TEXT_INPUT_FLOOR: f32 = 160.0;
+
+pub(super) fn switch_row(
+    state: &State,
+    row_key: impl Into<String>,
+    key: &'static str,
+    label: &str,
+    t: &Tokens,
+) -> SettingItem {
+    SettingItem::new(
+        row_key,
+        label.to_owned(),
+        setting_switch(state, key, label, t),
+    )
+}
 
 pub(super) fn feature_row(state: &State, key: &'static str, t: &Tokens) -> SettingItem {
     let feature = feature(key);
@@ -371,6 +375,7 @@ pub(super) fn text_control(
         Some(action) => {
             let pair = Inline::loose()
                 .w(ROW_TEXT_WITH_ACTION_W)
+                .max_w_frac(1.0)
                 .min_w(0.0)
                 .child(
                     El::from(line_box(input, state, t))
@@ -400,6 +405,7 @@ pub(super) struct NumberRow {
     placeholder: String,
     step: f64,
     unit: Option<&'static str>,
+    copy: attn_ui::system::Said,
 }
 
 impl NumberRow {
@@ -410,6 +416,7 @@ impl NumberRow {
             placeholder: String::new(),
             step,
             unit: None,
+            copy: attn_ui::system::Said::default(),
         }
     }
 
@@ -420,6 +427,11 @@ impl NumberRow {
 
     pub(super) fn unit(mut self, unit: &'static str) -> Self {
         self.unit = Some(unit);
+        self
+    }
+
+    pub(super) fn copy(mut self, copy: impl Into<attn_ui::system::Said>) -> Self {
+        self.copy = copy.into();
         self
     }
 
@@ -435,6 +447,59 @@ impl NumberRow {
             saved_mark(state, key, t),
             t,
         );
-        SettingItem::new(row_key, self.title, control).under(refusal(state, key, t))
+        SettingItem::new(row_key, self.title, control)
+            .copy(self.copy)
+            .under(refusal(state, key, t))
+    }
+}
+
+pub(super) struct TextRow {
+    key: String,
+    title: String,
+    placeholder: String,
+    action: Option<El>,
+    copy: attn_ui::system::Said,
+}
+
+impl TextRow {
+    pub(super) fn new(key: impl Into<String>, title: impl Into<String>) -> TextRow {
+        TextRow {
+            key: key.into(),
+            title: title.into(),
+            placeholder: String::new(),
+            action: None,
+            copy: attn_ui::system::Said::default(),
+        }
+    }
+
+    pub(super) fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    pub(super) fn action(mut self, button: impl Into<El>) -> Self {
+        self.action = Some(button.into());
+        self
+    }
+
+    pub(super) fn copy(mut self, copy: impl Into<attn_ui::system::Said>) -> Self {
+        self.copy = copy.into();
+        self
+    }
+
+    pub(super) fn build(self, state: &State, t: &Tokens) -> SettingItem {
+        let key = self.key.as_str();
+        let row_key = format!("settings.row.{key}");
+        let input = setting_input(state, key, &self.title, &self.placeholder);
+        let control = text_control(
+            input,
+            refused(state, key),
+            self.action,
+            saved_mark(state, key, t),
+            t,
+        );
+        SettingItem::new(row_key, self.title, control)
+            .copy(self.copy)
+            .under(refusal(state, key, t))
     }
 }

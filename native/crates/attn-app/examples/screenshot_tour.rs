@@ -13180,8 +13180,22 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         });
         scene("settings_updates", || settings_updates(dark));
         scene("settings_event_bus", || settings_event_bus(dark));
-        scene("settings_section", || {
-            settings_section(dark, "desktop", "files", &[], |_| {})
+        scene("settings_desktop", || {
+            let mut world = settings_world(
+                dark,
+                "desktop",
+                "files",
+                &[
+                    ("projects_directory", "~/projects"),
+                    ("notebook.root.effective", "/Users/me/attn-notebook"),
+                    ("worktree_cleanup_idle_days", "7"),
+                ],
+                |_| {},
+                |_| {},
+            );
+            snap(&mut world, "settings-desktop", dark);
+            world.gesture(|app| app.update(|_, tx| tx.scroll_to_bottom_instant("settings.body")));
+            snap(&mut world, "settings-desktop-bottom", dark);
         });
         scene("settings_smallest", || settings_smallest(dark));
         scene("settings_sounds", || settings_sounds(dark));
@@ -13199,7 +13213,8 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
                 &[
                     ("activity.config", r#"{"agent":"claude"}"#),
                     ("activity.enabled", "true"),
-                    ("chat_idle_compaction_enabled", "true"),
+                    ("chat_agents_enabled", "true"),
+                    ("chat_idle_compaction", "true"),
                 ],
                 |_| {},
                 |_| {},

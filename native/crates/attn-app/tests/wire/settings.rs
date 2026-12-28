@@ -323,7 +323,7 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
 
     click(&mut world, "settings.search.field");
     world.gesture(|app| app.type_text("sweep"));
-    assert_eq!(nav(&world), ["Files and locations", "Experimental"]);
+    assert_eq!(nav(&world), ["Files and locations"]);
     assert_eq!(state(&mut world)["search"], "sweep");
 
     for feature in ["Garden v2", "Phone access", "Modules"] {
@@ -948,22 +948,20 @@ fn turning_the_supervisor_off_on_decision_keeps_decision_and_costs_in_the_sideba
 }
 
 #[test]
-fn the_idle_days_field_sits_in_the_worktree_sweep_which_quotes_what_it_saves() {
+fn the_idle_days_field_sits_in_the_worktree_sweep_and_saves_its_value() {
     let (daemon, _) = accepting(&[("worktree_cleanup_idle_days", "14")]);
     let mut world = World::start(daemon);
     open(&mut world);
-    let quoted = |world: &mut World, days: &str| {
-        click(world, "settings.nav.desktop");
+    click(&mut world, "settings.nav.desktop");
+    let key = field("worktree_cleanup_idle_days");
+    assert!(
         world
             .screen()
             .descendants(Target::key("settings.block.worktree-sweep"))
             .into_iter()
-            .filter_map(|n| n.name)
-            .any(|name| name.contains(&format!("automatically after {days},")))
-    };
-    assert!(quoted(&mut world, "14 days"));
-
-    let key = field("worktree_cleanup_idle_days");
+            .any(|n| n.key.as_deref() == Some(key.as_str())),
+        "idle days field sits inside settings.block.worktree-sweep"
+    );
     assert_eq!(value(&world, &key), "14");
     retype(&mut world, &key, "1");
     click(&mut world, "settings.heading");
@@ -972,5 +970,6 @@ fn the_idle_days_field_sits_in_the_worktree_sweep_which_quotes_what_it_saves() {
         writes(&world).last().unwrap(),
         &("worktree_cleanup_idle_days".to_owned(), "1".to_owned())
     );
-    assert!(quoted(&mut world, "1 day"));
+    assert_eq!(value(&world, &key), "1");
+    rest(&mut world);
 }

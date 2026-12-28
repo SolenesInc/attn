@@ -57,9 +57,15 @@ editing, with no separate Read or Edit mode, saving edits back to the file's
 machine with conflict checks. Click **+ Collab** on any markdown file — in the
 Notebook, a local folder, or an outpost — to invite live same-profile agents
 into a shared session with live edits, suggestion cards, and two-way anchored
-threads in the steady right margin rail. In a plain markdown tile, typing over a
-selection edits the file directly; use the selection toolbar as described in
-[In a Notebook note](#in-a-notebook-note). Review documents stay read-only.
+threads in the steady right margin rail. Set the default edit policy for new
+Collab sessions under **Agent edits** (`notebook.agent_edits`) in **Settings →
+Files and locations**. **Suggest all** holds every agent `doc_edit` as a
+suggestion card you accept or dismiss in the margin rail. **Suggest on my text**
+(the default) holds edits that change text you wrote and applies the rest live
+with attribution. **Apply all** applies every edit live with attribution. In a
+plain markdown tile, typing over a selection edits the file directly; use the
+selection toolbar as described in [In a Notebook note](#in-a-notebook-note).
+Review documents stay read-only.
 
 In a seed tile (or a review document's prose), select text with no modifier. A
 toolbar opens with the three labels, ⚡ for more, a comment button and a delete
