@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Script tests hang: build-main-attnd test waits for two gates that take turns under 24 GB",
+  "at": "2026-12-28T15:34:38.133Z",
+  "fixesBug": "a4cc7260c540c824db975b0937d639ed7eedf00f"
+}
