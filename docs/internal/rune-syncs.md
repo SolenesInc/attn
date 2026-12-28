@@ -5,7 +5,8 @@ Phase: Following
 | date | upstream dev | commits | conflicted files | fork delta | hours to landing | hours waiting for a Mac | red tests the merge caused | upstream-red tests listed | regressions on attn's main | build peak GB | idle CPU | footprint at rest | launch ms | what attn gained |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-02 | 40eb4ae5b | 126 | 52 | 340 files, +5156 -1055 | 60.5 | ≤ 25.6: from the first dropped macOS job (12-03 10:24Z) to the MacBook's return (12-04 about 12:00Z) | 5 | 3 | 1: `s-pvsahk`, fixed by `s-js6fyd` | 14.90 | 0.01% | 133.4 MiB idle1, 135.0 MiB quiet4 | 464.1 | Upstream's fixes only, such as CJK fallback in inline mono spans (#3248); no new upstream API in use and no fork row dropped |
-| 2026-12-23 | 080b6271e | 5846 | 394, none resolved: the small fork replaced `main` | 414 files, +7129 -1621 before; 165 files, +1077 -497 after | 49.0 | 0. GitHub dropped one macOS job, and requeueing it took 2.0 h while other work went on | 0 at the pin | 149 | | 3.08 | 0.01% | 105.6 MiB idle1, 106.1 MiB quiet4 | 266.9 | Upstream's `Markdown::link_targets` and `link_pill` in place of the fork's own; upstream's list, popover, menu and table behaviour; no fork change stays that upstream already had |
+| 2026-12-23 | 080b6271e | 5846 | 394, none resolved: the small fork replaced `main` | 414 files, +7129 -1621 before; 165 files, +1077 -497 after | 49.0 | 0. GitHub dropped one macOS job, and requeueing it took 2.0 h while other work went on | 0 at the pin | 149 | 2, no seed: animated pictures stood still and tall SVGs were read again and again, both found on main (`s-6e5qsb`) and fixed by `2782004dc8` | 3.08 | 0.01% | 105.6 MiB idle1, 106.1 MiB quiet4 | 266.9 | Upstream's `Markdown::link_targets` and `link_pill` in place of the fork's own; upstream's list, popover, menu and table behaviour; no fork change stays that upstream already had |
+| 2026-12-28 | 05f5d0096 | 714 | 106 | 175 files, +1132 -530 before; none of Rune's source after | 10, to the nearest hour | 0. GitHub dropped one macOS job, and other work went on until it ran | 1 | 151 | | 3.39 | 0.01% | 114.0 MiB idle1, 111.9 MiB quiet4 | 434.5 | Upstream's alert title icons, its focus that scrolls what it lands on into view, and wheel scrolling behind an open popover; the memory a window at rest kept now goes back (#13145). Every fork change to Rune's source is dropped: the fork holds only its tests, scripts and patched Luau |
 
 The 2026-12-23 row is the switch to the small fork, not a merge. It started at
 01:08Z. Its commits, conflicted files and first fork delta are what a merge would
@@ -13,6 +14,10 @@ have met; its second fork delta is the fork the switch put on `main`, and the
 fork also holds 87 files of its own. Build peaks up to 2026-12-04 measured
 upstream's `rune` unit tests, and later ones measure Rune as attn builds it, so
 the two do not compare.
+
+attn's own changes between the 2026-12-23 and 2026-12-28 pins moved its launch
+and footprint. Measured beside the 2026-12-28 pin, attn's `main` on the old pin
+launched in 522.1 ms, with 112 to 137 MiB in `quiet4`.
 
 The baseline the app gates compare against was measured at attn `f3e6f5f06`, before the first sync: idle CPU 0.01%, footprint at rest 132.9 MiB idle1 and 134.6 MiB quiet4, launch 478 ms.
 
