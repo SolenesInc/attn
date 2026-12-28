@@ -9596,9 +9596,15 @@ struct IrisChat {
     answers: Vec<SeedAnswer>,
     rows: Vec<Value>,
     read: bool,
+    details: bool,
 }
 
 impl IrisChat {
+    fn with_details(mut self) -> IrisChat {
+        self.details = true;
+        self
+    }
+
     fn says(mut self, words: &str) -> IrisChat {
         self.push("assistant", json!({"text": words}))
     }
@@ -9698,7 +9704,13 @@ impl IrisChat {
         ]);
         let desktops = state.desktops.get_or_insert_default();
         desktops.truncate(1);
-        desktops[0].tree_json = pane("c").to_string();
+        let details = json!({"type": "tile", "tile_id": "details", "tile_kind": "module", "tile_params": json!({"module": "bots", "screen": "page", "subject": {"bot": "iris"}}).to_string()});
+        let mut parts = vec![pane("c")];
+        parts.extend(self.details.then_some(details));
+        desktops[0].tree_json = match parts.len() {
+            1 => parts.remove(0).to_string(),
+            _ => row(parts).to_string(),
+        };
         desktops[0].active_pane_id = "c".into();
         desktops[0].panes.clear();
         desktops[0].panes.push(DesktopPane {
@@ -9718,8 +9730,13 @@ impl IrisChat {
         let mut bots = built_in_screen(
             "bots",
             "workers",
-            built_in_files!("bots": "workers.luau", "question.luau"),
+            built_in_files!("bots": "workers.luau", "question.luau", "page.luau", "routines.luau", "when.luau"),
         );
+        bots.screens.push(ModuleScreen {
+            name: "page".into(),
+            script: Some("page.luau".into()),
+            ..bots.screens[0].clone()
+        });
         bots.screens[0].place = "chat".into();
         bots.screens.push(ModuleScreen {
             name: "question".into(),
@@ -9912,6 +9929,12 @@ fn bot_workers(dark: bool) {
             .working(eight([done; 8]))
             .read(),
     );
+}
+
+fn bot_details(dark: bool) {
+    snap(&mut iris_chat().open(dark), "bot-details-button", dark);
+    let mut world = iris_chat().with_details().open(dark);
+    snap(&mut world, "bot-details-tile", dark);
 }
 
 fn asks_about_the_backups(by: &str, prompt: &str, choices: [&str; 2]) -> Ask {
@@ -13479,6 +13502,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("sidebar_bot_marks", || sidebar_bot_marks(dark, true));
         scene("bot_question_card", || bot_question_card(dark));
         scene("bot_workers", || bot_workers(dark));
+        scene("bot_details", || bot_details(dark));
         scene("sidebar_automations", || sidebar_automations(dark));
         scene("tile_headers", || tile_headers(dark, false));
         scene("agent_sublines", || agent_sublines(dark));

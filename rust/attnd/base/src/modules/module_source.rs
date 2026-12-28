@@ -1,3 +1,4 @@
+use attn_documents::bot::Bot;
 use attn_foundation::command::{HandlerError, refuse};
 use attn_modules::modules;
 use attn_modules::modules::{Error, Source, valid_name};
@@ -13,19 +14,25 @@ gojson::from_json! {
 
     pub struct ModuleTileSubject {
         pub path: String,
+        pub bot: String,
     }
 }
 
 impl ModuleTile {
-    /// The screen, and the file that it shows.
-    pub fn title(&self) -> String {
+    fn opened_for(&self) -> ModuleTileSubject {
         let subject = gojson::read::<ModuleTileSubject>(self.subject.text().as_bytes());
-        let path = subject.unwrap_or_default().path;
-        let file = match path.is_empty() {
-            true => "",
-            false => golang::filepath::base(&path),
+        subject.unwrap_or_default()
+    }
+
+    /// The screen, and the file or the bot that it was opened for.
+    pub fn title(&self, bots: &[Bot]) -> String {
+        let subject = self.opened_for();
+        let bot = || bots.iter().find(|bot| bot.id == subject.bot);
+        let shown = match subject.path.is_empty() {
+            true => bot().map_or("", |bot| &bot.name),
+            false => golang::filepath::base(&subject.path),
         };
-        let shown = format!("{}/{} {file}", self.module, self.screen);
+        let shown = format!("{}/{} {shown}", self.module, self.screen);
         shown.trim().into()
     }
 }

@@ -153,7 +153,7 @@ pub(crate) fn title(
             &facts.sessions,
             &facts.harnesses,
             &facts.tile_contents,
-            &facts.modules,
+            (&facts.modules, &facts.bots),
             facts.garden.of(&facts.profiles.selected),
             sources,
             l,

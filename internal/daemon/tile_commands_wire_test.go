@@ -15,6 +15,7 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -52,8 +53,11 @@ func TestAnAgentReadsAndCallsATileByWhatItShows(t *testing.T) {
 	seed := plantForTools(t, m.world)
 	doc := filepath.Join(t.TempDir(), "plan.md")
 	writeMarkdownFile(t, doc)
+	bot := newBotOn(t, m.app, m.cli, fakeagent.Claude)
 	for id, tile := range map[string][2]string{
 		"tile-seed":     {"seed", seed},
+		"tile-bot":      {"module", fmt.Sprintf(`{"module":"bots","screen":"page","subject":{"bot":%q}}`, bot.ID)},
+		"tile-bot-gone": {"module", `{"module":"bots","screen":"page","subject":{"bot":"bot-gone"}}`},
 		"tile-doc":      {"markdown", doc},
 		"tile-machines": {"machines", ""},
 		"tile-mail":     {"module", `{"module":"mail","screen":"inbox"}`},
@@ -65,6 +69,7 @@ func TestAnAgentReadsAndCallsATileByWhatItShows(t *testing.T) {
 	for id, want := range map[string][2]string{
 		"tile-seed": {"seed", "Fix the flaky checkout test"}, "tile-doc": {"markdown", "plan.md"}, "tile-video": {"video", "demo.mp4"},
 		"tile-machines": {"machines", "Machines"}, "tile-mail": {"module", "mail/inbox"},
+		"tile-bot": {"module", "bots/page Ledger"}, "tile-bot-gone": {"module", "bots/page"},
 	} {
 		if got := listed[id]; got.Kind != want[0] || got.Title != want[1] || got.DesktopID != desktop.ID {
 			t.Errorf("tile ls gives %s as %+v, want a %s titled %q on %s", id, got, want[0], want[1], desktop.ID)

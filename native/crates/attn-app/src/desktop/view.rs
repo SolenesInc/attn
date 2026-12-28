@@ -1049,7 +1049,7 @@ pub(crate) fn leaf_title(
     sessions: &[Session],
     harnesses: &[attn_protocol::Harness],
     contents: &attn_client::TileContents,
-    modules: &crate::module::Modules,
+    (modules, bots): (&crate::module::Modules, &[attn_protocol::Bot]),
     seeds: &[std::sync::Arc<attn_protocol::Seed>],
     (garden, notebook, artifacts): (
         Option<&crate::garden::Garden>,
@@ -1067,7 +1067,7 @@ pub(crate) fn leaf_title(
             crate::sidebar::model::tile_title_with_draft(
                 kind,
                 params.as_deref().unwrap_or(""),
-                modules,
+                (modules, bots),
                 contents.get(&key).map(|c| &*c.message),
                 notebook.and_then(|n| n.tile_document_title(&leaf.id)),
                 seeds,
@@ -1123,7 +1123,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         cx.sessions,
         cx.seeds.harnesses,
         cx.contents,
-        &cx.state.facts.modules,
+        (&cx.state.facts.modules, &cx.state.facts.bots),
         cx.seeds.seeds,
         (
             Some(cx.seeds.garden),
@@ -1916,23 +1916,20 @@ fn bot_header(
         })
     });
     let bot_id = bot.id.clone();
-    let page_btn = El::from(
-        attn_ui::system::Button::new("Page")
-            .look(if page_open {
-                attn_ui::system::Look::Quiet
-            } else {
-                attn_ui::system::Look::Plain
-            })
-            .size(attn_ui::system::Size::Compact)
-            .on_press(move |state: &mut State, tx: &mut Tx| {
-                if let Err(why) = crate::sidebar::bots::open_page(state, &bot_id, None, tx) {
-                    state.window.notify(why, tx);
-                }
-            })
-            .build(t)
-            .key(format!("{key}.bot.page")),
+    let details = icon_button(
+        format!("{key}.bot.page"),
+        format!("Open {}'s details", bot.name),
+        &attn_ui::icon::ALERT_NOTE,
+        IconSize::Regular,
     )
-    .label(format!("Open {}'s page", bot.name));
+    .size(Size::Compact)
+    .expanded(page_open)
+    .on_press(move |state: &mut State, tx: &mut Tx| {
+        if let Err(why) = crate::sidebar::bots::open_page(state, &bot_id, None, tx) {
+            state.window.notify(why, tx);
+        }
+    })
+    .build(t);
     let name_line = attn_ui::blocks::Inline::joined()
         .child(
             attn_ui::system::words(bot.name.clone(), attn_ui::system::Type::Name, look.title(t))
@@ -1962,7 +1959,7 @@ fn bot_header(
             t,
         ))
         .title_control(title)
-        .push(page_btn)
+        .push(details)
         .end(crate::chat::tree_button(
             cx.state,
             (&leaf.id, &session.id),
