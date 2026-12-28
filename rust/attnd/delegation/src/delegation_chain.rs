@@ -110,7 +110,7 @@ impl Daemon {
         }
     }
 
-    async fn bot_chats(&self) -> BotChats {
+    pub async fn bot_chats(&self) -> BotChats {
         let bots = self.store.all_bots().await.unwrap_or_else(|err| {
             self.logf(&format!("bots: read every bot: {err}"));
             Vec::new()

@@ -432,8 +432,8 @@ local names = {}
 for name in getmetatable(list).__index do
 	if string.sub(name, 1, 2) ~= "__" then table.insert(names, "List." .. name) end
 end
-for name in store.read do
-	table.insert(names, "Read." .. name)
+for name in store.of("attn").read do
+	table.insert(names, "AttnRead." .. name)
 end
 for name in store.of("attn") do
 	table.insert(names, "StoreOf." .. name)
@@ -450,13 +450,19 @@ return { render = function() return ui.text(table.concat(names, " "), {}) end }
     let methods: Vec<&str> = text
         .split(|c: char| !(c.is_alphanumeric() || c == '.'))
         .filter(|word| {
-            ["List.", "Read.", "StoreOf.", "BarSteps."]
+            ["List.", "AttnRead.", "StoreOf.", "BarSteps."]
                 .iter()
                 .any(|library| word.starts_with(library))
         })
         .collect();
+    let extends = "export type AttnRead = Read & {";
+    assert!(types.contains(extends), "attn.d.luau has no {extends:?}");
+    let is_declared = |name: &str| declared.iter().any(|declared| declared == name);
     let missing: Vec<&&str> = (methods.iter())
-        .filter(|name| !declared.iter().any(|d| d == **name))
+        .filter(|name| {
+            let of_read = name.strip_prefix("Attn").unwrap_or(name);
+            !is_declared(name) && !is_declared(of_read)
+        })
         .collect();
     assert!(
         !methods.is_empty() && missing.is_empty(),

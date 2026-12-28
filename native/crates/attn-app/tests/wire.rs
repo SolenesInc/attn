@@ -144,6 +144,7 @@ mod wire {
     mod module_pull_requests;
     mod module_reads;
     mod module_screens;
+    mod module_seeds;
     mod module_sessions_home;
     mod module_shots;
     mod module_sidebar_actions;

@@ -22,6 +22,7 @@ use crate::nodes::{self, Dragged, FieldEscape, TileKeys};
 use crate::pictures::{Drawn, Pictures};
 use crate::places::{self, PlacesOf};
 use crate::screen::{self, LookAt, Screen, Shared};
+use crate::seeds::SeedsWanted;
 use crate::store::{Change, Touched};
 use crate::surface;
 use crate::times::{ChangeSummary, ChangeTimes};
@@ -538,6 +539,15 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         }
     }
 
+    /// What each running screen's last render asked of the garden, for those that asked.
+    pub fn seeds_wanted(&self) -> Vec<(K, SeedsWanted)> {
+        (self.tiles.borrow().iter())
+            .filter(|(_, tile)| tile.running())
+            .map(|(key, tile)| (key.clone(), tile.screen.seed_reads().wanted()))
+            .filter(|(_, wanted)| !wanted.asked.is_empty())
+            .collect()
+    }
+
     /// The asks that running screens named in their last builds.
     pub fn asks_named(&self) -> BTreeSet<String> {
         self.asks_by_screen().into_values().flatten().collect()
@@ -805,6 +815,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let asks = tile.doors.borrow().asks();
         let other_videos = tile.doors.borrow_mut().videos.take_differs();
         let said_old = tile.doors.borrow_mut().videos.take_said_old();
+        let asks_for_seeds = tile.screen.seed_reads().take_asks_anew();
         if said_old {
             tile.screen.moved();
             tile.owes_draw.set(true);
@@ -814,6 +825,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             || new_deadline
             || other_videos
             || said_old
+            || asks_for_seeds
             || asks)
             && let Some(waker) = self.waker.borrow().clone()
         {

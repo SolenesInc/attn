@@ -24,6 +24,7 @@ mod app_data;
 mod escape;
 mod file_drop;
 pub(crate) mod fill;
+mod found_seeds;
 pub(crate) mod offered;
 mod problems;
 mod programs;
@@ -31,6 +32,7 @@ pub(crate) mod typing;
 
 pub(crate) use escape::unfocused as escape_unfocused;
 pub(crate) use file_drop::dragged_over;
+pub(crate) use found_seeds::ask_seeds;
 pub(crate) use programs::{Refusals, notices_read, unfocused as start_unfocused};
 
 pub(crate) fn escape_order(drawn: El, place: TileKey, leave_tile: bool) -> El {
@@ -941,6 +943,7 @@ pub(crate) struct Feed {
     plots_seen: (usize, usize),
     /// What the garden and the sessions showed of each plot when the app last asked for it.
     plots_asked: BTreeMap<String, u64>,
+    found_seeds: found_seeds::FoundSeeds,
     asks_drawn: BTreeMap<TileKey, BTreeSet<String>>,
     bots_enabled: bool,
     automations_at: (usize, usize),
@@ -1229,6 +1232,9 @@ impl Feed {
             self.module_data_at = at(&facts.module_data);
             self.own_data(&facts.module_data, &mut changes);
         }
+        if std::mem::take(&mut self.found_seeds.moved) {
+            self.slice("found_seeds", self.found_seeds.slice(), &mut changes);
+        }
         self.sessions_at = at(&facts.sessions);
         changes
     }
@@ -1385,7 +1391,6 @@ fn seeds_and_beds(
     let selected = &facts.profiles.selected;
     let garden = facts.garden.of(selected);
     let staked: HashSet<&str> = (mine.iter()).filter_map(|s| s.seed_id.as_deref()).collect();
-    let text = |value: &Option<String>| value.as_deref().map(Data::from);
     let read: Vec<_> = (named.iter())
         .filter_map(|id| facts.plots_read.get(id))
         .collect();
@@ -1415,27 +1420,10 @@ fn seeds_and_beds(
     let seeds = (read.iter().flat_map(|read| &read.seeds))
         .chain(live.chain(staked).map(Arc::as_ref))
         .map(|seed| {
-            let plot = crate::garden::model::parent_of(seed);
-            let fields = [
-                ("id", Some(Data::from(seed.id.as_str()))),
-                ("title", Some(Data::from(seed.title.as_str()))),
-                ("step_slug", Some(Data::from(seed.step_slug.as_str()))),
-                ("status", Some(Data::from(seed.status.as_str()))),
-                ("bed_id", text(&seed.bed_id)),
-                ("pulse", text(&seed.pulse)),
-                (
-                    "part_of",
-                    Some(plot).filter(|id| !id.is_empty()).map(Data::from),
-                ),
-                ("agent", text(&seed.last_execution_id)),
-                ("reason", text(&seed.reason)),
-                ("answers", answers(&seed.id)),
-                ("result", result(&seed.id)),
-                ("created_at", Some(Data::from(seed.created_at.as_str()))),
-            ];
-            let fields = (fields.into_iter())
-                .filter_map(|(name, value)| Some((name.to_owned(), value?)))
-                .collect();
+            let mut fields = found_seeds::fields_of(seed);
+            let read = [("answers", answers(&seed.id)), ("result", result(&seed.id))];
+            let read = read.into_iter();
+            fields.extend(read.filter_map(|(name, value)| Some((name.to_owned(), value?))));
             (seed.id.clone(), Data::Map(fields))
         })
         .collect();
@@ -1824,6 +1812,7 @@ pub(crate) fn reconnected(state: &mut State) {
     state.modules.automation_versions_asked.clear();
     state.modules.asks_asked.clear();
     state.modules.plots_asked.clear();
+    state.modules.found_seeds.reconnected();
 }
 
 /// Lets go of this window's screens, for a window that closes or shows another tile.

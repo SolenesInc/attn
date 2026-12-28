@@ -194,6 +194,11 @@ impl Daemon {
         let bed_scope = msg.bed_scope.as_deref().unwrap_or_default().trim();
         let plot = msg.plot_id.as_deref().unwrap_or_default().trim();
         let wide = msg.wide.unwrap_or_default();
+        let above = msg.worker_of.as_deref().unwrap_or_default().trim();
+        let senders = match above {
+            "" => None,
+            _ => Some((self.dispatches().await, self.bot_chats().await)),
+        };
         let mut reply = GardenSearchResultMessage::default();
         if profile.is_empty() {
             return Ok(reply);
@@ -216,6 +221,11 @@ impl Daemon {
 
         let mut matched = Vec::new();
         for seed in read.seeds() {
+            if let Some((dispatches, bots)) = &senders
+                && !dispatches.started(above, seed.last_execution_id.trim(), profile, bots)
+            {
+                continue;
+            }
             let tender = seed.tender.as_ref().map(|tender| read.parties.view(tender));
             let tender = tender.map(|view| match view.name.is_empty() {
                 true => to_lower(&view.r#ref),
