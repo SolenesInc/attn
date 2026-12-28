@@ -411,15 +411,14 @@ model Worktree {
   last_activity_at?: string;
   refresh_error?: string;
 
-  // "scheduled" | "pinned" | "kept_dirty" | "kept_unmerged" | "kept_unpushed" |
-  // "kept_detached" | "kept_live_session" | "kept_open_seed" | "kept_stale" |
-  // "kept_unsaveable" | "kept_in_use" | "kept_outside_attn"
+  // "scheduled" | "pinned" | "kept_dirty" | "kept_detached" |
+  // "kept_live_session" | "kept_stale" | "kept_unsaveable" | "kept_in_use" | "kept_outside_attn"
   sweep_status?: string;
   sweep_reason?: string;
-  // While scheduled, the date the worktree becomes eligible; while kept_dirty or kept_unsaveable
-  // under idle worktree cleanup, when the sweep reads what it holds again.
+  // While scheduled, the date the worktree becomes eligible; while kept_dirty or kept_unsaveable,
+  // when the sweep reads what it holds again.
   sweep_at?: string;
-  // When the sweep next looks at the worktree: its next pass, or later while it is too young.
+  // When the sweep next judges the worktree: its next pass, or sweep_at when that is later. Unset while pinned.
   next_check_at?: string;
 }
 
@@ -2672,23 +2671,6 @@ model WorktreeRemovalPlan {
   keep_branch: boolean;
 }
 
-// The worktree sweep on a machine asks the home, which owns the Garden, which
-// of a repository's worktrees on that machine an open seed owns. The answer
-// names no seed, because the sweep's verdicts are shown to every profile.
-@extension("x-on", #{ home: true })
-model WorktreeSeedOwnersMessage {
-  cmd: "worktree_seed_owners";
-  main_repo: string;
-  worktrees: WorktreeCheckout[];
-}
-model WorktreeCheckout {
-  path: string;
-  branch: string;
-}
-model WorktreeSeedOwners {
-  owned_paths: string[];
-}
-
 // A machine reading its worktrees asks the home, which owns the sessions and
 // the Garden, where attn worked on that machine: the directories its sessions
 // used, the sessions open now, and where seeds last ran. Paths are the
@@ -2701,6 +2683,18 @@ model WorktreeWork {
   session_uses: WorktreeSessionUse[];
   live_sessions: WorktreeLiveSession[];
   seed_executions: WorktreeSeedExecution[];
+}
+// A machine's sweep asks the home when it may first remove a worktree there.
+// The home tells the user in one notification for each machine, when the
+// machine first names worktrees that would go, and answers with the time from
+// which they may. `at` is absent while the machine has named none.
+@extension("x-on", #{ home: true })
+model WorktreeSweepStartMessage {
+  cmd: "worktree_sweep_start";
+  removable: int32;
+}
+model WorktreeSweepStart {
+  at?: string; // ISO timestamp
 }
 model WorktreeSessionUse {
   directory: string;

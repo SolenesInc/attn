@@ -734,15 +734,7 @@ impl Client {
                 "{root} is a repository's main checkout, not a linked worktree"
             )));
         }
-        let (setup, mut reasons) = self.inspect_worktree_git_dir(ctx, git_dir).await?;
-        let only = self
-            .reflog_only_commits(ctx, root, git_dir, common_dir)
-            .await?;
-        if only > 0 {
-            reasons.push(format!(
-                "{only} commits are reachable only from this worktree's HEAD reflog"
-            ));
-        }
+        let (setup, mut reasons) = self.private_state(ctx, root, git_dir, common_dir).await?;
         let head = git(&["rev-parse", "--verify", "--quiet", "HEAD"])
             .await
             .map_err(|_| refuse(format!("{root} has no commit at HEAD")))?;
@@ -866,6 +858,50 @@ impl Client {
         .await
     }
 
+    /// Refuses a worktree whose Git folder holds what a save would lose. Its files are not read.
+    pub async fn check_private_state(&self, ctx: &CancelCtx, path: &str) -> Result<()> {
+        let root = canonical(path).await;
+        let args = [
+            "rev-parse",
+            "--absolute-git-dir",
+            "--path-format=absolute",
+            "--git-common-dir",
+        ];
+        let answer = self.ask(ctx, Operation::Metadata, &root, &args).await?;
+        let answer = trimmed(&answer);
+        let Some((git_dir, common_dir)) = answer.split_once('\n') else {
+            return Err(Error::new(format!(
+                "rev-parse in {root}: {}",
+                quote(&answer)
+            )));
+        };
+        let (_, reasons) = self.private_state(ctx, &root, git_dir, common_dir).await?;
+        match reasons.is_empty() {
+            true => Ok(()),
+            false => Err(Error::refused(reasons)),
+        }
+    }
+
+    /// The setup in the worktree's own Git folder, and why what else is there cannot be saved.
+    async fn private_state(
+        &self,
+        ctx: &CancelCtx,
+        root: &str,
+        git_dir: &str,
+        common_dir: &str,
+    ) -> Result<(BTreeMap<String, Vec<u8>>, Vec<String>)> {
+        let (setup, mut reasons) = self.inspect_worktree_git_dir(ctx, git_dir).await?;
+        let only = self
+            .reflog_only_commits(ctx, root, git_dir, common_dir)
+            .await?;
+        if only > 0 {
+            reasons.push(format!(
+                "{only} commits are reachable only from this worktree's HEAD reflog"
+            ));
+        }
+        Ok((setup, reasons))
+    }
+
     async fn inspect_worktree_git_dir(
         &self,
         ctx: &CancelCtx,
@@ -887,7 +923,12 @@ impl Client {
             match &name[..] {
                 "logs" | "refs" => {
                     let top = git_dir.to_string();
-                    reasons.extend(files::outside(move |fs| local_refs(fs, &top, &path)).await?);
+                    for (own, commit) in files::outside(move |fs| own_refs(fs, &top, &path)).await?
+                    {
+                        if !self.on_a_branch(ctx, git_dir, &commit).await? {
+                            reasons.push(format!("worktree-local {own}"));
+                        }
+                    }
                 }
                 "info" => {
                     let (sparse, others) =
@@ -916,6 +957,31 @@ impl Client {
             }
         }
         Ok((setup, reasons))
+    }
+
+    /// Whether a branch or a remote branch reaches the commit, so it stays when the worktree goes.
+    async fn on_a_branch(&self, ctx: &CancelCtx, git_dir: &str, commit: &str) -> Result<bool> {
+        if commit.is_empty() {
+            return Ok(false);
+        }
+        let kind = ["cat-file", "-t", commit];
+        let kind = self.output(ctx, Operation::Metadata, git_dir, &kind).await;
+        if kind.is_ok_and(|kind| trimmed(&kind) != "commit") {
+            return Ok(false);
+        }
+        let args = [
+            "rev-list",
+            "--max-count=1",
+            commit,
+            "--not",
+            "--branches",
+            "--remotes",
+        ];
+        match self.output(ctx, Operation::Metadata, git_dir, &args).await {
+            Ok(beyond) => Ok(beyond.trim().is_empty()),
+            Err(err) if ctx.err().is_some() => Err(err.into()),
+            Err(_) => Ok(false),
+        }
     }
 
     async fn reflog_only_commits(
@@ -1354,20 +1420,27 @@ async fn write_blob(stdout: &mut Stdout, root: &str, entry: &TreeEntry) -> Resul
     Ok(())
 }
 
-/// What a worktree's Git folder holds under logs or refs besides the reflog of HEAD.
-fn local_refs(fs: &Fs, git_dir: &str, folder: &str) -> Result<Vec<String>> {
-    let mut reasons = Vec::new();
+/// What a worktree's Git folder holds under logs or refs besides the reflog of HEAD, each with the commit that it names
+/// when it is a ref that names one.
+fn own_refs(fs: &Fs, git_dir: &str, folder: &str) -> Result<Vec<(String, String)>> {
+    let mut own = Vec::new();
     disk::walk(fs, Path::new(folder), &mut |entry| {
         if let Some(err) = entry.error {
             return Err(err);
         }
         let path = entry.path.strip_prefix(git_dir).unwrap_or(entry.path);
         if !entry.is_dir && path != Path::new("logs/HEAD") {
-            reasons.push(format!("worktree-local {}", path.display()));
+            let commit = match path.starts_with("refs") {
+                true => disk::read_text(fs, entry.path)?.trim().to_string(),
+                false => String::new(),
+            };
+            let names_one = commit.bytes().all(|byte| byte.is_ascii_hexdigit());
+            let commit = if names_one { commit } else { String::new() };
+            own.push((path.display().to_string(), commit));
         }
         Ok(Walk::On)
     })?;
-    Ok(reasons)
+    Ok(own)
 }
 
 /// The sparse selection, and what else is there.

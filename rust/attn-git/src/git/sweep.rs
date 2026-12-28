@@ -94,7 +94,12 @@ impl Client {
 
     pub async fn worktree_dirty_count(&self, ctx: &CancelCtx, path: &str) -> Result<usize> {
         let root = canonical(path).await;
-        let args = ["status", "--porcelain", "--untracked-files=all"];
+        let args = [
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+        ];
         let out = self.output(ctx, Operation::Status, &root, &args).await?;
         let out = out.trim();
         if out.is_empty() {

@@ -2,7 +2,7 @@ package main_test
 
 import (
 	"os"
-	"strings"
+	"path/filepath"
 	"testing"
 
 	"github.com/victorarias/attn/internal/client"
@@ -11,49 +11,44 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestTheSweepOnAnOutpostKeepsWhatTheHomesOpenSeedsOwn(t *testing.T) {
+func TestResumingAnOpenSeedBringsBackTheOutpostWorktreeThatTheSweepSaved(t *testing.T) {
 	t.Parallel()
-	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
-	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash", "ATTN_WORKTREE_SWEEP_IDLE_DAYS=0")
+	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	outpost.Vars = append(outpost.Vars, "ATTN_WORKTREE_SWEEP_IDLE_DAYS=0")
 	homesOwnCheckout := home.Path("home-checkout")
 	gitRepo(t, homesOwnCheckout)
 	giveTheHomeItsOwnCheckoutAt(t, home, "*/shop--*", homesOwnCheckout)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
-	app, host := pair.App, pair.Host
-	onOutpost := protocol.Ptr(host)
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	app, cli := pair.App, home.Client()
 
-	repo := outpost.Path("shop")
+	repo, owned := outpost.Path("shop"), outpost.Path("shop--owned")
 	gitRepo(t, repo)
-	createOnOutpost := func(branch string) string {
-		t.Helper()
-		path := outpost.Path("shop--" + branch)
-		id := "create-" + branch
-		created := testworld.Request(app, protocol.CreateWorktreeMessage{Cmd: protocol.CmdCreateWorktree, Host: onOutpost, MainRepo: repo, Branch: branch, Path: protocol.Ptr(path), RequestID: protocol.Ptr(id)},
-			protocol.EventCreateWorktreeResult, func(r protocol.CreateWorktreeResultMessage) bool { return protocol.Deref(r.RequestID) == id })
-		if !created.Success {
-			t.Fatalf("create %s on the outpost: %s", branch, protocol.Deref(created.Error))
-		}
-		return path
+	created := testworld.Request(app, protocol.CreateWorktreeMessage{Cmd: protocol.CmdCreateWorktree, Host: &pair.Host, MainRepo: repo, Branch: "owned", Path: &owned},
+		protocol.EventCreateWorktreeResult, func(r protocol.CreateWorktreeResultMessage) bool { return protocol.Deref(r.Path) == owned })
+	if !created.Success {
+		t.Fatalf("create the worktree on the outpost: %s", protocol.Deref(created.Error))
 	}
-	owned := createOnOutpost("owned")
-	loose := createOnOutpost("loose")
-
-	shell := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), owned, func(m *protocol.SpawnSessionMessage) { m.Host = onOutpost })
-	app.TypeLine(shell, "echo up-$((1+1))")
-	app.AwaitScreen(shell, "up-2")
-	testworld.AwaitSession(app, shell, func(s protocol.Session) bool { return protocol.Deref(s.Branch) == "owned" })
-	cli := home.Client()
-	planted, err := cli.SeedPlant(protocol.SessionID(shell), "Continue the owned work", "Finish it.", "", "")
+	tender := home.Spawn(app, fakeagent.Claude, owned, func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
+	run := outpost.LaunchedCarrying(app.Terminal(tender))
+	app.TypeLine(tender, "first work")
+	run.Prompted()
+	run.Reply("Done. <!-- attn:state=idle -->")
+	testworld.AwaitSession(app, tender, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	planted, err := cli.SeedPlant(protocol.SessionID(tender), "Continue the owned work", "Finish it.", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cli.SeedTransition(protocol.SessionID(shell), planted.ID, "tend", "", false, client.SeedTransitionOptions{}); err != nil {
+	if _, err := cli.SeedTransition(protocol.SessionID(tender), planted.ID, "tend", "", false, client.SeedTransitionOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	app.TypeLine(shell, "exit")
-	testworld.Await(app, protocol.EventSessionUnregistered, func(e protocol.WebSocketEvent) bool {
-		return e.Session != nil && string(e.Session.ID) == shell
+	if err := cli.Unregister(protocol.SessionID(tender)); err != nil {
+		t.Fatal(err)
+	}
+	testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
+		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == tender
 	})
 
 	onTheOutpost := outpost.App()
@@ -61,37 +56,19 @@ func TestTheSweepOnAnOutpostKeepsWhatTheHomesOpenSeedsOwn(t *testing.T) {
 		t.Fatalf("worktree refresh on the outpost = %+v, %v", refreshed, err)
 	}
 	swept := testworld.Await(onTheOutpost, protocol.EventWorktreeSwept, func(e protocol.WebSocketEvent) bool {
-		return e.SweepEntry != nil && e.SweepEntry.Path == loose
+		return e.SweepEntry != nil && e.SweepEntry.Path == owned
 	}).SweepEntry
-	if swept.Action != "removed" {
-		t.Errorf("the sweep recorded %s for the worktree no seed owns; want it removed", swept.Action)
-	}
-	kept := testworld.Await(onTheOutpost, protocol.EventWorktreeStateChanged, func(e protocol.WebSocketEvent) bool {
-		return len(e.Worktrees) == 1 && e.Worktrees[0].Path == owned && e.Worktrees[0].SweepStatus != nil
-	}).Worktrees[0]
-	if protocol.Deref(kept.SweepStatus) != "kept_open_seed" || strings.Contains(protocol.Deref(kept.SweepReason), planted.ID) {
-		t.Errorf("the outpost's sweep decided the seed's worktree is %s (%s); want kept_open_seed, without naming %s to every profile",
-			protocol.Deref(kept.SweepStatus), protocol.Deref(kept.SweepReason), planted.ID)
-	}
-	if _, err := os.Stat(owned); err != nil {
-		t.Errorf("the sweep removed the worktree the home's open seed owns: %v", err)
+	if _, err := os.Stat(owned); swept.Action != "removed" || !os.IsNotExist(err) {
+		t.Fatalf("the sweep recorded %s (%s) for the open seed's worktree, %v; want it saved and removed", swept.Action, protocol.Deref(swept.Reason), err)
 	}
 
-	stranded := createOnOutpost("stranded")
-	lost := app.EventCount()
-	pair.Disconnect()
-	outpostStateSince(app, "outpost", protocol.OutpostStateLost, lost)
-	if refreshed, err := outpost.Client().WorktreeRefresh(); err != nil || !refreshed.Queued {
-		t.Fatalf("worktree refresh on the outpost without its home = %+v, %v", refreshed, err)
+	resumed := testworld.Request(app, protocol.SeedResumeMessage{Cmd: protocol.CmdSeedResume, SeedID: planted.ID, RequestID: protocol.Ptr("resume")},
+		protocol.EventSeedResumeResult, func(m protocol.SeedResumeResultMessage) bool { return m.RequestID == "resume" })
+	if !resumed.Success {
+		t.Fatalf("resume the seed from the home: %s", protocol.Deref(resumed.Error))
 	}
-	undecided := testworld.Await(onTheOutpost, protocol.EventWorktreeStateChanged, func(e protocol.WebSocketEvent) bool {
-		return len(e.Worktrees) == 1 && e.Worktrees[0].Path == stranded && strings.Contains(protocol.Deref(e.Worktrees[0].SweepReason), "home")
-	}).Worktrees[0]
-	if protocol.Deref(undecided.SweepStatus) != "" {
-		t.Errorf("without its home the outpost's sweep decided %s (%s); want it undecided", protocol.Deref(undecided.SweepStatus), protocol.Deref(undecided.SweepReason))
+	outpost.LaunchedCarrying(app.Terminal(tender))
+	if _, err := os.Stat(filepath.Join(owned, "README.md")); err != nil {
+		t.Errorf("resuming the seed did not bring its worktree back: %v", err)
 	}
-	if _, err := os.Stat(stranded); err != nil {
-		t.Errorf("the sweep removed a worktree while the home's Garden was out of reach: %v", err)
-	}
-	t.Logf("removed %s; kept %s: %s; without the home: %s", loose, owned, protocol.Deref(kept.SweepReason), protocol.Deref(undecided.SweepReason))
 }

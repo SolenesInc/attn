@@ -1,15 +1,17 @@
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use attn_git::checkout_coordinator::{canonical, path_at_or_below};
 use attn_git::git::expand_path;
 use attn_git::{Error, Result};
-use attn_machine::jobs::{CRON_KEY, EnqueueOptions};
+use attn_machine::jobs::{CRON_KEY, EnqueueOptions, State};
 use attn_protocol::{
     Response, WebSocketEvent, Worktree, WorktreeKeepMessage, WorktreeKeepResult,
     WorktreeListMessage, WorktreeListResult, WorktreeRefreshMessage, WorktreeRefreshResult,
     WorktreeRepository, WorktreeSweepLogMessage, WorktreeSweepLogResult,
 };
 use attn_rt::golang::filepath::{clean, eval_symlinks};
+use attn_rt::golang::{parse_rfc3339, rfc3339};
 use attn_rt::receive::{
     Denied, From, Holds, Recovery, Refusal, Rules, Scope, SocketCaller, within_profile_shared,
 };
@@ -20,7 +22,7 @@ use attn_store::{SessionDirectoryUse, WORKTREE_SWEEP_PINNED, WORKTREE_SWEEP_UNKN
 use crate::prelude::*;
 use crate::worktree_registry::{WORKTREE_STATE_CHANGED, wire_worktree, worktree_state_changed};
 use crate::worktree_removal_preview::own_view;
-use crate::worktree_sweep::{SWEEP_KIND, wire_sweep_entry};
+use crate::worktree_sweep::{SWEEP_KIND, interval, wire_sweep_entry};
 use attnd_api::repositories::worktree_recovery::{of_client_profile, while_connected};
 use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::repositories::worktree_recovery::WorktreeAccess;
@@ -90,9 +92,10 @@ pub fn register(f: &mut Features) {
     c.socket(Daemon::serve_worktree_refresh, own_view(), SERVED);
     f.projections
         .on([WORKTREE_STATE_CHANGED], |d, event| async move {
-            let Some(worktree) = d.decode_fact::<Worktree>(&event) else {
+            let Some(mut worktree) = d.decode_fact::<Worktree>(&event) else {
                 return;
             };
+            set_next_check(&mut worktree, d.next_sweep().await);
             let profiles = d.owners_of(&worktree.path, &worktree.main_repo).await;
             let changed = WebSocketEvent {
                 event: "worktree_state_changed".into(),
@@ -101,6 +104,15 @@ pub fn register(f: &mut Features) {
             };
             d.project_worktree_message(profiles, &changed).await;
         });
+}
+
+/// The next pass that may remove the worktree: the next one, or the one after `sweep_at` when that is later.
+fn set_next_check(wt: &mut Worktree, next_sweep: Option<SystemTime>) {
+    let held_until = wt.sweep_at.as_deref().and_then(parse_rfc3339);
+    let pinned = wt.pinned == Some(true);
+    wt.next_check_at = next_sweep
+        .filter(|_| !pinned)
+        .map(|pass| rfc3339(held_until.map_or(pass, |until| pass.max(until))));
 }
 
 fn of_kept_worktree() -> Scope<Daemon, WorktreeKeepMessage> {
@@ -504,8 +516,11 @@ impl Daemon {
             saved: (!saved.is_empty()).then_some(saved),
             ..WorktreeListResult::default()
         };
+        let next_sweep = self.next_sweep().await;
         for row in &rows {
-            result.worktrees.push(wire_worktree(row));
+            let mut listed = wire_worktree(row);
+            set_next_check(&mut listed, next_sweep);
+            result.worktrees.push(listed);
             let listed = &mut result.repositories;
             if listed.iter().any(|repo| repo.main_repo == row.main_repo) {
                 continue;
@@ -547,7 +562,9 @@ impl Daemon {
             .set_worktree_sweep(path, status, reason, None, worktree_state_changed);
         let wt = set.await.ok_or_else(not_found)?;
         self.announce_committed().await;
-        Ok(wire_worktree(&wt))
+        let mut wt = wire_worktree(&wt);
+        set_next_check(&mut wt, self.next_sweep().await);
+        Ok(wt)
     }
 
     pub async fn worktree_sweep_log_result(
@@ -578,6 +595,15 @@ impl Daemon {
             entries: entries.into_iter().map(wire_sweep_entry).collect(),
             omitted,
         }
+    }
+
+    /// When the hourly sweep runs next. A sweep that runs now is followed by one after the interval.
+    async fn next_sweep(&self) -> Option<SystemTime> {
+        let entry = self.jobs.runner()?.cron_entry(SWEEP_KIND).await.ok()??;
+        Some(match entry.state {
+            State::Running => self.clock.wall() + interval(),
+            _ => entry.scheduled_at,
+        })
     }
 
     /// Asks for a pass of the sweep now.

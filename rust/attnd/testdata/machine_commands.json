@@ -7603,32 +7603,21 @@
    {}
   ]
  },
- "worktree_seed_owners": {
+ "worktree_sweep_start": {
   "Call": [
    {
     "cmd": "",
-    "main_repo": "",
-    "worktrees": null
+    "removable": 0
    },
    {
     "cmd": "a <b> & é\u2028",
-    "main_repo": "a <b> & é\u2028",
-    "worktrees": [
-     {
-      "branch": "a <b> & é\u2028",
-      "path": "a <b> & é\u2028"
-     }
-    ]
+    "removable": 7
    }
   ],
   "Answer": [
+   {},
    {
-    "owned_paths": null
-   },
-   {
-    "owned_paths": [
-     "a <b> & é\u2028"
-    ]
+    "at": "a <b> & é\u2028"
    }
   ]
  },

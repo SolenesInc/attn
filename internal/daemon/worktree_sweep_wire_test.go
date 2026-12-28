@@ -35,15 +35,24 @@ func TestTheWorktreeSurfaceNamesEachMergedSignal(t *testing.T) {
 	prHead := commitFile(t, pr, "pr.txt", "pr\n")
 	unmerged := createWorktree(t, app, shop, "feat-unmerged")
 	commitFile(t, unmerged, "only-here.txt", "only here\n")
+	rebased, squashed, partly := createWorktree(t, app, shop, "feat-rebased"), createWorktree(t, app, shop, "feat-squashed"), createWorktree(t, app, shop, "feat-partly")
+	for _, path := range []string{rebased, squashed, partly} {
+		commitFile(t, path, filepath.Base(path)+"-1.txt", "one\n")
+		commitFile(t, path, filepath.Base(path)+"-2.txt", "two\n")
+	}
+	runGit(t, shop, "cherry-pick", "feat-partly~1")
+	runGit(t, shop, "merge", "--squash", "feat-squashed")
+	runGit(t, shop, "commit", "-m", "squashed")
+	runGit(t, shop, "cherry-pick", "feat-rebased~1", "feat-rebased")
 	runGit(t, shop, "update-ref", "refs/remotes/origin/main", "main")
 	pulls.list(mergedPullRequest{Number: 7, MergedAt: "2026-08-06T10:00:00Z", Head: ref{Ref: "feat-pr", SHA: prHead}, Base: ref{Ref: "main"}})
-	for _, path := range []string{ancestor, tree, pr, unmerged} {
+	for _, path := range []string{ancestor, tree, pr, rebased, squashed, partly, unmerged} {
 		sweepDirty(t, path)
 	}
 
 	refreshWorktrees(t, cli)
 	close(pulls.awaitSweepAsking(t))
-	for path, want := range map[string]string{ancestor: "ancestor", tree: "tree", pr: "pull_request", unmerged: ""} {
+	for path, want := range map[string]string{ancestor: "ancestor", tree: "tree", pr: "pull_request", rebased: "patch", squashed: "patch", partly: "", unmerged: ""} {
 		observed := sweepAwaitState(app, path, func(wt protocol.Worktree) bool { return wt.ObservedAt != nil })
 		if got := protocol.Deref(observed.MergedSignal); got != want {
 			t.Errorf("%s reads as merged by %q; want %q", filepath.Base(path), got, want)
@@ -52,12 +61,10 @@ func TestTheWorktreeSurfaceNamesEachMergedSignal(t *testing.T) {
 }
 
 func TestTheSweepKeepsEachWorktreeItMustAndSaysWhy(t *testing.T) {
-	pulls := newMergedPullRequests(t)
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
-	shop := sweepRepoOnGitHub(t)
-	runGit(t, shop, "update-ref", "refs/remotes/origin/main", "main")
+	shop := newRepo(t, "shop")
 
 	pinned := createWorktree(t, app, shop, "feat-pinned")
 	live := createWorktree(t, app, shop, "feat-live")
@@ -72,12 +79,6 @@ func TestTheSweepKeepsEachWorktreeItMustAndSaysWhy(t *testing.T) {
 	detached := createWorktree(t, app, shop, "feat-detached")
 	commitFile(t, detached, "detached.txt", "detached\n")
 	runGit(t, detached, "checkout", "--detach", "HEAD")
-	unmerged := createWorktree(t, app, shop, "feat-unmerged")
-	commitFile(t, unmerged, "only-here.txt", "only here\n")
-	unpushed := createWorktree(t, app, shop, "feat-unpushed")
-	mergedHead := commitFile(t, unpushed, "merged.txt", "merged\n")
-	commitFile(t, unpushed, "after.txt", "after the merge\n")
-	pulls.list(mergedPullRequest{Number: 8, MergedAt: "2026-08-06T10:00:00Z", Head: ref{Ref: "feat-unpushed", SHA: mergedHead}, Base: ref{Ref: "main"}})
 	sweepKeep(t, cli, pinned, true)
 	sweepAwaitState(app, pinned, func(wt protocol.Worktree) bool { return protocol.Deref(wt.SweepStatus) == "pinned" })
 	cached := createWorktree(t, app, shop, "feat-cached")
@@ -94,16 +95,12 @@ func TestTheSweepKeepsEachWorktreeItMustAndSaysWhy(t *testing.T) {
 	}
 
 	refreshWorktrees(t, cli)
-	close(pulls.awaitSweepAsking(t))
 	for _, row := range []struct {
 		path, status, reason string
 	}{
 		{live, "kept_live_session", session},
-		{dirty, "kept_dirty", "uncommitted"},
-		{stashed, "kept_dirty", "stash"},
-		{detached, "kept_detached", "detached HEAD"},
-		{unmerged, "kept_unmerged", "no merged signal"},
-		{unpushed, "kept_unpushed", "does not account for"},
+		{dirty, "kept_dirty", "1 unfinished change"},
+		{detached, "kept_detached", "on no branch"},
 		{cached, "kept_unsaveable", "ignored"},
 		{flagged, "kept_unsaveable", "skip-worktree"},
 	} {
@@ -112,18 +109,20 @@ func TestTheSweepKeepsEachWorktreeItMustAndSaysWhy(t *testing.T) {
 			t.Errorf("the sweep decided %s is %s (%s); want %s naming %q", filepath.Base(row.path), protocol.Deref(kept.SweepStatus), protocol.Deref(kept.SweepReason), row.status, row.reason)
 		}
 	}
+	if swept := sweepAwaitSwept(app, stashed); swept.Action != "removed" || !strings.Contains(runGit(t, shop, "stash", "list"), "keep me") {
+		t.Errorf("the sweep recorded %s for a worktree with a stash; want it removed and the stash still in the repository", swept.Action)
+	}
 	if listed := sweepListed(t, cli, shop, pinned); !protocol.Deref(listed.Pinned) || protocol.Deref(listed.SweepStatus) != "pinned" || !strings.Contains(protocol.Deref(listed.SweepReason), "kept forever") {
 		t.Errorf("after the sweep the pinned worktree reads %+v; want it still pinned", listed)
 	}
 
 	sweepKeep(t, cli, pinned, false)
 	refreshWorktrees(t, cli)
-	close(pulls.awaitSweepAsking(t))
 	swept := sweepAwaitSwept(app, pinned)
 	if swept.Action != "removed" {
 		t.Errorf("once unpinned the sweep recorded %s for the worktree; want it removed", swept.Action)
 	}
-	for _, path := range []string{live, dirty, stashed, detached, unmerged, unpushed, cached, flagged} {
+	for _, path := range []string{live, dirty, detached, cached, flagged} {
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("the sweep removed %s, which it had to keep: %v", filepath.Base(path), err)
 		}
@@ -156,7 +155,7 @@ func TestTheSweepReclaimsWhatNoSessionHolds(t *testing.T) {
 	for _, row := range []struct{ path, status, reason string }{
 		{reclaimed, "scheduled", "the sweep is off"},
 		{held, "kept_live_session", session},
-		{locked, "", "locked"},
+		{locked, "kept_in_use", "locked"},
 	} {
 		kept := sweepAwaitState(app, row.path, func(wt protocol.Worktree) bool { return wt.SweepReason != nil })
 		if protocol.Deref(kept.SweepStatus) != row.status || !strings.Contains(protocol.Deref(kept.SweepReason), row.reason) {
@@ -239,7 +238,7 @@ func TestTheWorktreeListFollowsGit(t *testing.T) {
 	})
 }
 
-func TestAMergedWorktreeIsScheduledForTheEndOfItsIdleWindow(t *testing.T) {
+func TestAWorktreeIsScheduledForTheEndOfItsIdleWindow(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
 	shop := newRepo(t, "shop")
@@ -250,9 +249,9 @@ func TestAMergedWorktreeIsScheduledForTheEndOfItsIdleWindow(t *testing.T) {
 		idleDays, setting string
 		days              int
 	}{
-		{"", "", 14},
+		{"", "", 7},
 		{"3", "", 3},
-		{"not a number", "", 14},
+		{"not a number", "", 7},
 		{"", "5", 5},
 		{"2", "5", 2},
 		{"not a number", "5", 5},
@@ -266,89 +265,44 @@ func TestAMergedWorktreeIsScheduledForTheEndOfItsIdleWindow(t *testing.T) {
 		}
 		refreshWorktrees(t, w.Client())
 		scheduled := sweepAwaitState(app, path, func(wt protocol.Worktree) bool {
-			return strings.Contains(protocol.Deref(wt.SweepReason), fmt.Sprintf("of %d days", row.days))
+			return strings.Contains(protocol.Deref(wt.SweepReason), fmt.Sprintf("the idle window is %d days", row.days))
 		})
 		want := created.Add(time.Duration(row.days) * 24 * time.Hour)
 		at, err := time.Parse(time.RFC3339, protocol.Deref(scheduled.SweepAt))
-		if protocol.Deref(scheduled.SweepStatus) != "scheduled" || err != nil || !at.Equal(want) {
-			t.Errorf("with ATTN_WORKTREE_SWEEP_IDLE_DAYS=%q and worktree_cleanup_idle_days=%q the merged worktree reads %s at %s (%s); want scheduled for %s",
+		if protocol.Deref(scheduled.SweepStatus) != "scheduled" || err != nil || at.Before(want) || at.After(want.Add(time.Minute)) {
+			t.Errorf("with ATTN_WORKTREE_SWEEP_IDLE_DAYS=%q and worktree_cleanup_idle_days=%q the worktree reads %s at %s (%s); want scheduled for %s",
 				row.idleDays, row.setting, protocol.Deref(scheduled.SweepStatus), protocol.Deref(scheduled.SweepAt), protocol.Deref(scheduled.SweepReason), want.Format(time.RFC3339))
 		}
 	}
 }
 
-func TestTheSweepActsOnlyOnWhatItCouldSee(t *testing.T) {
+func TestTheSweepActsOnlyOnARepositoryItCouldList(t *testing.T) {
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
-	type breakage func(t *testing.T, app *testworld.Peer, cli *client.Client, pulls *mergedPullRequests, shop, path string) string
-	for _, row := range []struct {
-		name    string
-		github  bool
-		reason  string
-		arrange breakage
-	}{
-		{"a repository it could not list", false, "could not be refreshed", func(t *testing.T, app *testworld.Peer, cli *client.Client, _ *mergedPullRequests, shop, path string) string {
-			setSetting(t, app, "worktree_sweep_enabled", "false")
-			refreshWorktrees(t, cli)
-			sweepAwaitState(app, path, func(wt protocol.Worktree) bool {
-				return strings.Contains(protocol.Deref(wt.SweepReason), "the sweep is off")
-			})
-			setSetting(t, app, "worktree_sweep_enabled", "true")
-			commitFile(t, path, "new-work.txt", "not on any branch yet\n")
-			if err := os.Rename(filepath.Join(shop, ".git"), filepath.Join(shop, ".git-gone")); err != nil {
-				t.Fatal(err)
-			}
-			return "new-work.txt"
-		}},
-		{"stashes it could not list", false, "could not be refreshed", func(t *testing.T, app *testworld.Peer, cli *client.Client, _ *mergedPullRequests, shop, path string) string {
-			if err := os.WriteFile(filepath.Join(path, "README.md"), []byte("changed\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			runGit(t, path, "stash", "push", "-m", "keep me")
-			refreshWorktrees(t, cli)
-			sweepAwaitState(app, path, func(wt protocol.Worktree) bool { return strings.Contains(protocol.Deref(wt.SweepReason), "stash") })
-			if err := os.WriteFile(filepath.Join(shop, ".git", "refs", "stash"), []byte(strings.Repeat("0", 39)+"1\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			return "README.md"
-		}},
-		{"an integration branch it could not resolve", true, "last refresh failed", func(t *testing.T, _ *testworld.Peer, _ *client.Client, pulls *mergedPullRequests, shop, path string) string {
-			mergedHead := commitFile(t, path, "merged.txt", "merged\n")
-			commitFile(t, path, "after.txt", "reused after the merge\n")
-			runGit(t, shop, "remote", "add", "origin", "https://github.test/acme/shop.git")
-			pulls.list(mergedPullRequest{Number: 11, MergedAt: "2026-08-06T10:00:00Z", Head: ref{Ref: "feat-work", SHA: mergedHead}, Base: ref{Ref: "gone"}})
-			return "after.txt"
-		}},
-	} {
-		t.Run(row.name, func(t *testing.T) {
-			var pulls *mergedPullRequests
-			if row.github {
-				pulls = newMergedPullRequests(t)
-			}
-			w := newWorld(t)
-			app, cli := w.App(), w.Client()
-			shop := newRepo(t, "shop")
-			path := createWorktree(t, app, shop, "feat-work")
-			work := row.arrange(t, app, cli, pulls, shop, path)
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	shop := newRepo(t, "shop")
+	path := createWorktree(t, app, shop, "feat-work")
+	setSetting(t, app, "worktree_sweep_enabled", "false")
+	refreshWorktrees(t, cli)
+	sweepAwaitState(app, path, func(wt protocol.Worktree) bool {
+		return strings.Contains(protocol.Deref(wt.SweepReason), "the sweep is off")
+	})
+	setSetting(t, app, "worktree_sweep_enabled", "true")
+	commitFile(t, path, "new-work.txt", "not on any branch yet\n")
+	if err := os.Rename(filepath.Join(shop, ".git"), filepath.Join(shop, ".git-gone")); err != nil {
+		t.Fatal(err)
+	}
 
-			refreshWorktrees(t, cli)
-			if pulls != nil {
-				close(pulls.awaitSweepAsking(t))
-			}
-			undecided := sweepAwaitState(app, path, func(wt protocol.Worktree) bool {
-				return strings.Contains(protocol.Deref(wt.SweepReason), row.reason)
-			})
-			if undecided.SweepStatus != nil {
-				t.Errorf("the worktree reads %s (%s); want it undecided", protocol.Deref(undecided.SweepStatus), protocol.Deref(undecided.SweepReason))
-			}
-			if _, err := os.Stat(filepath.Join(path, work)); err != nil {
-				t.Errorf("the work in the worktree is gone: %v", err)
-			}
-			for _, e := range app.Received() {
-				if e.Event == protocol.EventWorktreeSwept {
-					t.Errorf("the sweep acted on what it could not see: %+v", e.SweepEntry)
-				}
-			}
-		})
+	refreshWorktrees(t, cli)
+	undecided := sweepAwaitState(app, path, func(wt protocol.Worktree) bool {
+		return strings.Contains(protocol.Deref(wt.SweepReason), "could not be listed")
+	})
+	if undecided.SweepStatus != nil {
+		t.Errorf("the worktree reads %s (%s); want it undecided", protocol.Deref(undecided.SweepStatus), protocol.Deref(undecided.SweepReason))
+	}
+	w.awaitJobsSettled()
+	if _, err := os.Stat(filepath.Join(path, "new-work.txt")); err != nil {
+		t.Errorf("the work in the worktree is gone: %v", err)
 	}
 }
 
@@ -459,20 +413,16 @@ func TestRemovingASeedsWorktreeNotesItOnTheSeed(t *testing.T) {
 		}
 	}
 
+	if err := cli.DeleteWorktree(open.Directory); err != nil {
+		t.Fatalf("deleting the open seed's worktree by hand: %v", err)
+	}
 	refreshWorktrees(t, cli)
 	if swept := sweepAwaitSwept(app, finished.Directory); swept.Action != "removed" {
 		t.Errorf("the sweep recorded %s for the harvested seed's worktree; want it removed", swept.Action)
 	}
-	if kept := sweepAwaitState(app, open.Directory, func(wt protocol.Worktree) bool { return wt.SweepStatus != nil }); protocol.Deref(kept.SweepStatus) != "kept_open_seed" || strings.Contains(protocol.Deref(kept.SweepReason), open.SeedID) {
-		t.Errorf("the open seed's worktree reads %s (%s); want it kept for an open seed, without naming %s to every profile", protocol.Deref(kept.SweepStatus), protocol.Deref(kept.SweepReason), open.SeedID)
-	}
-
-	if err := cli.DeleteWorktree(open.Directory); err != nil {
-		t.Fatalf("deleting the open seed's worktree by hand: %v", err)
-	}
 	log, err := cli.WorktreeSweepLog(shop, 10)
-	if err != nil || len(log.Entries) != 2 || log.Entries[0].Path != open.Directory || log.Entries[0].Action != "deleted" {
-		t.Errorf("the sweep log = %+v, %v; want the deletion by hand on top of the sweep's removal", log, err)
+	if err != nil || len(log.Entries) != 2 || log.Entries[1].Path != open.Directory || log.Entries[1].Action != "deleted" {
+		t.Errorf("the sweep log = %+v, %v; want the sweep's removal on top of the deletion by hand", log, err)
 	}
 	for _, row := range []struct {
 		delegated *protocol.DelegateResult

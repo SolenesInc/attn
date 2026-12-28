@@ -7,13 +7,14 @@ use attn_git::git::WorktreeState;
 use attn_git::git_executor::GitLane;
 use attn_git::worktree_maintenance::{CleanupProtection, SweepLease};
 use attn_rt::CancelCtx;
-use attn_store::worktree_removal_policy::{RemovalAction, RemovalDecision, may_go};
-use attn_store::worktree_verdict::{CONTENTS_RECHECK, SweepVerdict, held_for_contents};
+use attn_store::worktree_removal_policy::{RemovalAction, RemovalDecision, WorktreeHold, may_go};
+use attn_store::worktree_verdict::{SweepVerdict, held_for_contents};
 use attn_store::{WORKTREE_SWEEP_SCHEDULED, WORKTREE_SWEEP_UNKNOWN, Worktree};
 
 use crate::prelude::*;
 use crate::worktree_removal_preview::{Decider, Volumes};
-use crate::worktree_sweep::SweepCounts;
+use crate::worktree_sweep::{SWEEP_OFF_REASON, SweepCounts};
+use crate::worktree_sweep_start::{SweepStart, merged};
 use attnd_base::repositories::worktree::DeleteOptions;
 use attnd_base::repositories::worktree_saved::{Removal, RemovalFailure};
 use attnd_macros::methods;
@@ -34,13 +35,41 @@ impl Daemon {
         counts: &mut SweepCounts,
     ) -> Result<()> {
         let save_unfinished = self.sweep_saves_unfinished_changes();
+        let mut start = match self.worktree_sweep_enabled() {
+            true => self.sweep_start(lease.ctx()).await,
+            false => SweepStart::Stays(WorktreeHold {
+                status: WORKTREE_SWEEP_SCHEDULED,
+                why: SWEEP_OFF_REASON.into(),
+            }),
+        };
         let decider = Decider::Sweep {
-            on: self.worktree_sweep_enabled(),
+            start: &start,
             save_unfinished,
         };
-        let plan = self
+        let mut plan = self
             .decide_worktree_removals(lease.ctx(), now, &decider)
             .await?;
+        let first = start.asks_what_is_merged();
+        let goes = |decision: &RemovalDecision| decision.action != RemovalAction::Keep;
+        if matches!(start, SweepStart::Untold) {
+            let going = plan.rows.iter().zip(&plan.decisions);
+            let unmerged = going.filter(|(wt, decision)| goes(decision) && !merged(wt));
+            let unmerged = unmerged.count();
+            if unmerged > 0 {
+                start = self.tell_sweep_start(lease.ctx(), unmerged).await;
+            }
+        }
+        let going = plan.rows.iter().zip(&mut plan.decisions);
+        for (wt, decision) in going.filter(|(_, decision)| goes(decision)) {
+            if let Some(hold) = start.hold(merged(wt)) {
+                decision.action = RemovalAction::Keep;
+                decision.status = hold.status;
+                decision.reasons = vec![hold.why.clone()];
+            } else if first && merged(wt) {
+                let idle = decision.reasons.first().cloned().unwrap_or_default();
+                decision.reasons = vec![format!("merged ({}), {idle}", wt.merged_signal)];
+            }
+        }
         for (mut wt, decision) in plan.rows.into_iter().zip(plan.decisions) {
             let reason = decision.reasons.first().cloned().unwrap_or_default();
             if decision.action == RemovalAction::Keep {
@@ -74,8 +103,7 @@ impl Daemon {
                 Ok(SecondLook::Removed) => Ok(()),
                 Err(failed) => Err(failed),
             };
-            let again = Some(CONTENTS_RECHECK);
-            self.settle_swept(removed, &wt, &removal, again, now, counts)
+            self.settle_swept(removed, &wt, &removal, now, counts)
                 .await?;
         }
         Ok(())

@@ -21,16 +21,12 @@ pub const WORKTREE_SWEEP_UNKNOWN: &str = "";
 pub const WORKTREE_SWEEP_SCHEDULED: &str = "scheduled";
 pub const WORKTREE_SWEEP_PINNED: &str = "pinned";
 pub const WORKTREE_SWEEP_KEPT_DIRTY: &str = "kept_dirty";
-pub const WORKTREE_SWEEP_KEPT_UNMERGED: &str = "kept_unmerged";
-pub const WORKTREE_SWEEP_KEPT_UNPUSHED: &str = "kept_unpushed";
 pub const WORKTREE_SWEEP_KEPT_DETACHED: &str = "kept_detached";
 pub const WORKTREE_SWEEP_KEPT_LIVE_SESSION: &str = "kept_live_session";
-pub const WORKTREE_SWEEP_KEPT_OPEN_SEED: &str = "kept_open_seed";
 pub const WORKTREE_SWEEP_KEPT_STALE: &str = "kept_stale";
 pub const WORKTREE_SWEEP_KEPT_UNSAVEABLE: &str = "kept_unsaveable";
 pub const WORKTREE_SWEEP_KEPT_IN_USE: &str = "kept_in_use";
 pub const WORKTREE_SWEEP_KEPT_OUTSIDE_ATTN: &str = "kept_outside_attn";
-pub const WORKTREE_SWEEP_REMOVED: &str = "removed";
 
 pub const MERGED_SIGNAL_PULL_REQUEST: &str = "pull_request";
 pub const MERGED_SIGNAL_ANCESTOR: &str = "ancestor";
@@ -503,6 +499,16 @@ impl Store {
     ) -> (Vec<WorktreeSweepLogEntry>, i64) {
         let main_repo = main_repo.to_string();
         let read = move |files: &Files| files.sweep_log(&main_repo, limit);
+        self.0.machine_read(read).await.unwrap_or_default()
+    }
+
+    /// Whether the sweep has removed a worktree for being idle alone. Its reasons for merged ones start with "merged (".
+    pub async fn sweep_removed_an_unmerged_worktree(&self) -> bool {
+        let read = |files: &Files| {
+            let query = "SELECT EXISTS (SELECT 1 FROM worktree_sweep_log
+		WHERE action = 'removed' AND reason LIKE 'idle %')";
+            Ok(files.machine().value(query, [])?)
+        };
         self.0.machine_read(read).await.unwrap_or_default()
     }
 

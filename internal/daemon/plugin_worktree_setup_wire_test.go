@@ -333,12 +333,17 @@ func TestAWorktreeStaysWhenItsSetupCannotBeSavedWhole(t *testing.T) {
 
 func TestAPluginThatCannotSetAWorktreeUpAgainKeepsOnlyWhatItMayHaveSetUp(t *testing.T) {
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
-	w := newWorld(t)
+	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	repo := newRepo(t, "shop")
 	pluginWorktreeOrigin(t, repo)
 	madeBefore := filepath.Join(filepath.Dir(repo), "made-by-hand")
 	runGit(t, repo, "worktree", "add", "-q", "-b", "feat/by-hand", madeBefore)
+	w.SetCodexFolderTrust(madeBefore, "trusted")
+	worked := w.Spawn(app, fakeagent.Codex, madeBefore)
+	w.Launched(worked)
+	closeSession(t, cli, worked, "done for now")
+	awaitClosed(app, worked)
 	provider := connectPlugin(t, w, "custom-delete-provider", "worktree.delete")
 	attnMade := createWorktree(t, app, repo, "feat-attn-made")
 	refreshWorktrees(t, cli)

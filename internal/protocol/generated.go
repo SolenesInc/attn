@@ -23068,14 +23068,6 @@ type Worktree struct {
 	Unpushed *int `json:"unpushed,omitempty,omitzero"`
 }
 
-type WorktreeCheckout struct {
-	// Branch corresponds to the JSON schema field "branch".
-	Branch string `json:"branch"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path string `json:"path"`
-}
-
 type WorktreeCreation struct {
 	// Branch corresponds to the JSON schema field "branch".
 	Branch string `json:"branch"`
@@ -23512,22 +23504,6 @@ type WorktreeSeedExecution struct {
 	RepositoryRoot string `json:"repository_root"`
 }
 
-type WorktreeSeedOwners struct {
-	// OwnedPaths corresponds to the JSON schema field "owned_paths".
-	OwnedPaths []string `json:"owned_paths"`
-}
-
-type WorktreeSeedOwnersMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// MainRepo corresponds to the JSON schema field "main_repo".
-	MainRepo string `json:"main_repo"`
-
-	// Worktrees corresponds to the JSON schema field "worktrees".
-	Worktrees []WorktreeCheckout `json:"worktrees"`
-}
-
 type WorktreeSessionUse struct {
 	// Directory corresponds to the JSON schema field "directory".
 	Directory string `json:"directory"`
@@ -23605,6 +23581,19 @@ type WorktreeSweepLogResultEvent struct {
 	// WorktreeSweepLogResult corresponds to the JSON schema field
 	// "worktree_sweep_log_result".
 	WorktreeSweepLogResult WorktreeSweepLogResult `json:"worktree_sweep_log_result"`
+}
+
+type WorktreeSweepStart struct {
+	// At corresponds to the JSON schema field "at".
+	At *string `json:"at,omitempty,omitzero"`
+}
+
+type WorktreeSweepStartMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Removable corresponds to the JSON schema field "removable".
+	Removable int `json:"removable"`
 }
 
 type WorktreeSweptEvent struct {
