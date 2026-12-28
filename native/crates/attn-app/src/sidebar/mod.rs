@@ -13,6 +13,7 @@ pub(crate) mod reorder;
 pub(crate) mod roles;
 pub(crate) mod session_menu;
 pub(crate) mod snooze;
+pub(crate) mod tab_folds;
 pub(crate) mod width;
 
 use std::cell::Cell;
@@ -26,14 +27,15 @@ use attn_ui::blocks::{
     row_control, settling_line,
 };
 use attn_ui::system::{
-    self, DotSize, GroupHead, IconSize, ListRow, PillFace, PillWears, Type, words,
+    self, DotShape, DotSize, GroupHead, IconSize, ListRow, PillFace, PillWears, TreeLines, Type,
+    words,
 };
 use rune::{El, ScrollSpec, Tx, col, memo, row};
 use rune_kit::ScrollBar;
 
 pub use model::AgentState;
 pub(crate) use model::{AgentRow, Line, display_name, tile_icon};
-use model::{DesktopHeader, TabRow, TileRow};
+use model::{DesktopHeader, TabRow, TabsUnder, TileRow};
 
 use crate::State;
 use crate::action::Action;
@@ -271,6 +273,7 @@ pub(crate) fn lines(state: &State) -> Vec<Line> {
         home,
         &on_screen,
         &crew::desktop_entries(state),
+        &tab_folds::of(state),
     )
 }
 
@@ -374,7 +377,9 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
     let islands = crate::desktop::shows_islands(state);
     let edit_titles = state.notebook.tile_document_titles_hash();
     let artifacts = crate::artifact::tile::reads(state);
-    memo("sidebar", (reads, islands, edit_titles, artifacts), || {
+    let folds = tab_folds::of(state);
+    let reads = (reads, islands, edit_titles, artifacts, folds.clone());
+    memo("sidebar", reads, || {
         let bots_section = bots::section(state, active_session.as_deref(), t);
         let has_bots = bots_section.is_some();
         let crew_entries = crew::desktop_entries(state);
@@ -387,6 +392,7 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
             home,
             &on_screen,
             &crew_entries,
+            &folds,
         );
         let automations = model::desktop_automations(facts, home, &on_screen, state.window.now_ms);
         let has_automations = !automations.active.is_empty() || !automations.finished.is_empty();
@@ -956,6 +962,7 @@ fn new_desktop_drop(over: bool, t: &Tokens) -> El {
 pub(super) fn line_height(line: &Line) -> f32 {
     match line {
         Line::Desktop(_) => GroupHead::height(),
+        Line::Tab(_) => ListRow::compact_height(),
         _ => ListRow::height(),
     }
 }
@@ -1303,33 +1310,69 @@ fn tile_row(key: String, tile: &TileRow, in_current: bool, t: &Tokens) -> El {
         .into_iter()
         .chain((tile.kind == crate::browser::KIND).then(|| reload_tile_button(&key, tile)))
         .chain([close_tile_button(&key, tile)]);
-    ListRow::new(key.clone(), format!("Open {}", tile.title))
+    let lead = match &tile.tabs {
+        Some(tabs) => fold_tabs_button(&key, tile, *tabs == TabsUnder::Listed, t),
+        None => system::icon(tile.icon(), IconSize::Regular, t.text_tertiary),
+    };
+    let row = ListRow::new(key.clone(), format!("Open {}", tile.title))
         .on(surface)
         .opaque()
-        .lead(system::icon(
-            tile.icon(),
-            IconSize::Regular,
-            t.text_tertiary,
-        ))
+        .lead(lead)
         .title_el(
             words(tile.title.clone(), title_kind, title_ink)
                 .single_line()
                 .truncate()
                 .shrink(),
+        );
+    let row = match tile.tabs {
+        Some(TabsUnder::Folded { count, news }) => {
+            let row = if news { row.aside(news_dot(t)) } else { row };
+            row.aside(words(count.to_string(), Type::Small, t.text_tertiary).single_line())
+                .value(match news {
+                    true => format!("{count} tabs, one with a count"),
+                    false => format!("{count} tabs"),
+                })
+        }
+        _ => row,
+    };
+    row.aside(system::quiet_tag(
+        format!("{key}.kind"),
+        tile.word(),
+        ground,
+        t,
+    ))
+    .hover_controls(controls)
+    .in_view(tile.selected)
+    .build(t)
+    .on_press(move |state: &mut State, tx: &mut Tx| open_tile(state, &desktop, &leaf, tx))
+    .on_drag(|state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
+        crate::desktop::drag::gesture(state, d, tx, crate::desktop::drag::Owner::Sidebar)
+    })
+}
+
+fn news_dot(t: &Tokens) -> El {
+    system::dot(t.accent, DotShape::Filled, DotSize::Small)
+}
+
+fn fold_tabs_button(row_key: &str, tile: &TileRow, open: bool, t: &Tokens) -> El {
+    let page = tile_key(tile);
+    let (mark, does) = match open {
+        true => (&attn_ui::icon::DISCLOSE_OPEN, "Hide"),
+        false => (&attn_ui::icon::DISCLOSE_CLOSED, "Show"),
+    };
+    El::from(
+        system::icon_button(
+            format!("{row_key}.fold"),
+            format!("{does} the tabs of {}", tile.title),
+            mark,
+            IconSize::Regular,
         )
-        .aside(system::quiet_tag(
-            format!("{key}.kind"),
-            tile.word(),
-            ground,
-            t,
-        ))
-        .hover_controls(controls)
-        .in_view(tile.selected)
-        .build(t)
-        .on_press(move |state: &mut State, tx: &mut Tx| open_tile(state, &desktop, &leaf, tx))
-        .on_drag(|state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
-            crate::desktop::drag::gesture(state, d, tx, crate::desktop::drag::Owner::Sidebar)
-        })
+        .size(system::Size::Small)
+        .ink(t.text_secondary)
+        .on_press(move |state: &mut State, _: &mut Tx| tab_folds::toggle(state, &page))
+        .build(t),
+    )
+    .expanded(open)
 }
 
 fn tab_row(key: String, tab: &TabRow, in_current: bool, t: &Tokens) -> El {
@@ -1344,34 +1387,49 @@ fn tab_row(key: String, tab: &TabRow, in_current: bool, t: &Tokens) -> El {
         t.bg_panel
     };
     let ink = match (in_current, tab.shown) {
-        (false, _) => t.text_tertiary,
+        (_, false) => t.text_tertiary,
         (true, true) => t.text_primary,
-        (true, false) => t.text_secondary,
+        (false, true) => t.text_secondary,
     };
-    let mark: attn_ui::Glyph = match (tab.pinned, tab.shown) {
-        (true, _) => (&attn_ui::icon::PIN).into(),
-        (false, true) => attn_ui::glyph::CIRCLE.into(),
-        (false, false) => attn_ui::glyph::CIRCLE_OPEN.into(),
+    let mark = match (tab.pinned, tab.shown) {
+        (true, _) => system::icon(&attn_ui::icon::PIN, IconSize::Small, ink),
+        (false, true) => system::dot(ink, DotShape::Filled, DotSize::Regular),
+        (false, false) => system::dot(ink, DotShape::Hollow, DotSize::Regular),
     };
     let what = if tab.pinned { "pinned tab" } else { "tab" };
     let row = ListRow::new(key, format!("Show {what} {}", tab.title))
         .on(surface)
         .opaque()
-        .lead(system::glyph(mark, IconSize::Small, t.text_tertiary))
+        .compact()
+        .depth(1)
+        .tree_lines(TreeLines {
+            through: Vec::new(),
+            more: !tab.last,
+        })
+        .tint(tab.shown.then_some(t.brand))
+        .lead(mark)
         .title_el(
-            words(tab.title.clone(), Type::Body, ink)
+            words(tab.title.clone(), Type::Small, ink)
                 .single_line()
                 .truncate()
                 .shrink(),
-        )
-        .build(t)
-        .on_press(move |state: &mut State, tx: &mut Tx| {
-            crate::browser::show_stored_tab(state, page.clone(), &id, index, tx)
-        });
-    if tab.shown {
-        row.a11y_value("shown")
+        );
+    let row = if tab.news {
+        row.aside(news_dot(t))
     } else {
         row
+    };
+    let row = if tab.shown { row.value("shown") } else { row };
+    row.build(t)
+        .on_press(move |state: &mut State, tx: &mut Tx| {
+            crate::browser::show_stored_tab(state, page.clone(), &id, index, tx)
+        })
+}
+
+fn tile_key(tile: &TileRow) -> attn_client::TileKey {
+    attn_client::TileKey {
+        desktop: tile.desktop.clone(),
+        tile: tile.id.clone(),
     }
 }
 
@@ -1400,10 +1458,7 @@ fn close_tile_button(row_key: &str, tile: &TileRow) -> system::IconButton {
 }
 
 fn reload_tile_button(row: &str, tile: &TileRow) -> system::IconButton {
-    let page = attn_client::TileKey {
-        desktop: tile.desktop.clone(),
-        tile: tile.id.clone(),
-    };
+    let page = tile_key(tile);
     system::icon_button(
         format!("{row}.reload"),
         format!("Reload {}", tile.title),

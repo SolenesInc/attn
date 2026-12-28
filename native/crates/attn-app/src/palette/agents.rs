@@ -6,6 +6,7 @@ use attn_protocol::{Session, session_id};
 use super::{Look, Pick, Row, Status};
 use crate::sidebar::model::{self, AgentRow, Line, TileRow};
 use crate::sidebar::queue::{self, Bands};
+use crate::sidebar::tab_folds::TabFolds;
 use crate::{Action, State};
 
 pub(crate) fn rows(state: &State, query: &str) -> Vec<Row> {
@@ -29,6 +30,7 @@ pub(crate) fn rows(state: &State, query: &str) -> Vec<Row> {
         false,
         &[],
         &crate::sidebar::crew::desktop_entries(state),
+        &TabFolds::default(),
     );
     let automations = model::desktop_automations(facts, false, &[], now_ms);
     let mut list = List {

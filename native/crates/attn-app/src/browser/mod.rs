@@ -48,6 +48,7 @@ pub use host::{
     remove_extension, sends_comments, set_shown_tab, use_host, use_hosts,
 };
 pub use permissions::{Capture, Devices, MacRefusal, Question, Wish};
+pub(crate) use rename::{name_hides_a_count, starts_with_a_count};
 pub(crate) use view::{address_input, page_area, page_key, page_slot, pin_label};
 
 use crate::State;

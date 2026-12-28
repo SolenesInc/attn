@@ -2503,6 +2503,206 @@ fn a_page_freed_by_a_desktop_switch_comes_back_with_its_tabs_and_a_tab_row_opens
     rest(&mut world);
 }
 
+fn browser_row(desktop: &str) -> String {
+    format!("sidebar.tile.{desktop}.{TILE}")
+}
+
+fn fold_button(desktop: &str) -> Target {
+    Target::key(format!("{}.fold", browser_row(desktop)))
+}
+
+const SECOND_DESKTOP: &str = "work/desktop_2";
+
+/// The browser's desktop laid out as `first`, and a second one whose agent `s-b` stands beside
+/// what `second` adds.
+fn two_desktops(first: Value, second: Vec<Value>) -> Vec<Desktop> {
+    let beside = Desktop {
+        id: SECOND_DESKTOP.into(),
+        name: "Desktop 2".into(),
+        shortcut_slot: Some(2),
+        order_key: "2".into(),
+        panes: vec![DesktopPane {
+            desktop_id: SECOND_DESKTOP.into(),
+            pane_id: "a".into(),
+            runtime_id: "r-b".into(),
+            session_id: "s-b".into(),
+            kind: "agent".into(),
+            ..DesktopPane::default()
+        }],
+        ..desktop(row([vec![pane("a")], second].concat()), 1)
+    };
+    vec![desktop(first, 1), beside]
+}
+
+fn launched_with(prefs: &Path, desktops: Vec<Desktop>) -> World {
+    scripted();
+    let state = InitialStateMessage {
+        desktops: Some(desktops),
+        ..initial_state(pane("a"), &[])
+    };
+    let mut opened = rune::prefs::Prefs::at(prefs);
+    opened
+        .set(
+            attn_app::whats_new::SEEN_PREF,
+            &attn_app::whats_new::RELEASE.to_owned(),
+        )
+        .unwrap();
+    World::start_sized_with_prefs(daemon_of(state), (1600.0, 900.0), opened)
+}
+
+fn rearranged(
+    world: &mut World,
+    desktops: Vec<Desktop>,
+    moved: Option<Vec<attn_protocol::LeafMoved>>,
+) {
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: profile(),
+        desktops,
+        moved_leaves: moved,
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+}
+
+#[test]
+fn a_browser_rows_chevron_folds_its_tabs_for_that_tile_alone_and_a_relaunch_keeps_the_fold() {
+    let dir = tempfile::tempdir().unwrap();
+    let prefs = dir.path().join("prefs.json");
+    let mut mail = browser_with_tabs(&[START, OTHER, THIRD], 0);
+    mail["tabs"][1]["title"] = json!("(3) Inbox");
+    mail["tabs"][1]["name"] = json!("📬");
+    mail["tabs"][1]["pinned"] = json!(true);
+    let here = row(vec![pane("a"), mail]);
+    let there = browser_with_tabs(&[START, OTHER], 1);
+    let both = || two_desktops(here.clone(), vec![there.clone()]);
+    let value = |world: &World, desktop: &str| {
+        let row = world.screen().find(Target::key(browser_row(desktop)));
+        row.expect("the browser's row shows").value
+    };
+
+    let mut world = launched_with(&prefs, both());
+    assert_eq!(tab_rows(&world, DESKTOP).0.len(), 3, "unfolded at first");
+    let moves = |world: &World| {
+        let sent = world.daemon.sent();
+        let presence = json!("set_client_presence");
+        sent.iter().filter(|r| r["cmd"] != presence).count()
+    };
+    let sent = moves(&world);
+    world.gesture(|app| app.click(fold_button(SECOND_DESKTOP)));
+    assert_eq!(tab_rows(&world, SECOND_DESKTOP).0, Vec::<String>::new());
+    assert_eq!(value(&world, SECOND_DESKTOP).as_deref(), Some("2 tabs"));
+    assert_eq!(moves(&world), sent, "the chevron stays where the person is");
+    assert_eq!(
+        tab_rows(&world, DESKTOP).0.len(),
+        3,
+        "the other tile's stay"
+    );
+    world.gesture(|app| app.click(fold_button(DESKTOP)));
+    assert_eq!(
+        value(&world, DESKTOP).as_deref(),
+        Some("3 tabs, one with a count")
+    );
+    world.gesture(|app| app.click(fold_button(SECOND_DESKTOP)));
+    assert_eq!(tab_rows(&world, SECOND_DESKTOP).0.len(), 2);
+    drop(world);
+
+    let mut world = launched_with(&prefs, both());
+    assert_eq!(tab_rows(&world, DESKTOP).0, Vec::<String>::new());
+    assert_eq!(tab_rows(&world, SECOND_DESKTOP).0.len(), 2);
+    world.gesture(|app| app.click(Target::key(browser_row(SECOND_DESKTOP))));
+    let shown = world.daemon.sent_of("desktop_show_leaf").pop();
+    assert_eq!(
+        shown.map(|r| (r["desktop_id"].clone(), r["leaf_id"].clone())),
+        Some((json!(SECOND_DESKTOP), json!(TILE))),
+        "a press on the row itself goes to the browser"
+    );
+    assert_eq!(tab_rows(&world, SECOND_DESKTOP).0.len(), 2);
+}
+
+#[test]
+fn a_fold_goes_with_its_browser_tile_to_another_desktop_and_ends_when_the_tile_closes() {
+    let dir = tempfile::tempdir().unwrap();
+    let prefs = dir.path().join("prefs.json");
+    let browser = browser_with_tabs(&[START, OTHER], 0);
+    let beside = || row(vec![pane("a"), browser.clone()]);
+    let mut world = launched_with(&prefs, two_desktops(beside(), vec![]));
+    world.gesture(|app| app.click(fold_button(DESKTOP)));
+    assert_eq!(tab_rows(&world, DESKTOP).0, Vec::<String>::new());
+
+    let moved = attn_protocol::LeafMoved {
+        from_desktop_id: DESKTOP.into(),
+        from_leaf_id: TILE.into(),
+        to_desktop_id: SECOND_DESKTOP.into(),
+        to_leaf_id: TILE.into(),
+    };
+    rearranged(
+        &mut world,
+        two_desktops(pane("a"), vec![browser.clone()]),
+        Some(vec![moved]),
+    );
+    assert!(world.screen().find(fold_button(SECOND_DESKTOP)).is_some());
+    assert_eq!(tab_rows(&world, SECOND_DESKTOP).0, Vec::<String>::new());
+
+    rearranged(&mut world, two_desktops(pane("a"), vec![]), None);
+    rearranged(
+        &mut world,
+        two_desktops(pane("a"), vec![browser.clone()]),
+        None,
+    );
+    assert_eq!(
+        tab_rows(&world, SECOND_DESKTOP).0.len(),
+        2,
+        "the next browser on the desktop, which takes the same id, starts unfolded"
+    );
+}
+
+/// Presses Tab from the browser's address field until the keyboard has gone round the window, and
+/// gives the stops in the sidebar that belong to the browser tile.
+fn tab_stops_of_the_browser_row(world: &mut World) -> Vec<String> {
+    let address = Target::key(format!("tile.{TILE}.address.{DESKTOP}"));
+    world.gesture(|app| app.click(address));
+    let focused = |world: &World| world.screen().focused().and_then(|node| node.key);
+    let start = focused(world);
+    let mut stops = Vec::new();
+    for _ in 0..200 {
+        key(world, Key::Tab, Mods::default());
+        let at = focused(world);
+        if at == start {
+            return stops;
+        }
+        stops.extend(at.filter(|key| key.starts_with(&browser_row(DESKTOP))));
+    }
+    panic!("Tab never came back to the address field: {stops:?}");
+}
+
+#[test]
+fn the_keyboard_folds_a_browsers_tabs_from_its_chevron_and_then_walks_past_them() {
+    let (mut world, _engine) = start_on(daemon(row(vec![
+        pane("a"),
+        browser_with_tabs(&[START, OTHER], 0),
+    ])));
+    let chevron = format!("{}.fold", browser_row(DESKTOP));
+    let rows = ["tab-0", "tab-1"].map(|id| tab_row_key(DESKTOP, id));
+    let stops = tab_stops_of_the_browser_row(&mut world);
+    assert!(rows.iter().all(|row| stops.contains(row)), "{stops:?}");
+    assert!(stops.contains(&chevron), "{stops:?}");
+
+    while world.screen().focused().and_then(|node| node.key).as_ref() != Some(&chevron) {
+        key(&mut world, Key::Tab, Mods::default());
+    }
+    key(&mut world, Key::Text(" ".into()), Mods::default());
+    assert_eq!(tab_rows(&world, DESKTOP).0, Vec::<String>::new());
+    assert_eq!(
+        world.screen().focused().and_then(|node| node.key),
+        Some(chevron.clone()),
+        "the chevron keeps the keyboard"
+    );
+    let stops = tab_stops_of_the_browser_row(&mut world);
+    assert!(stops.contains(&chevron), "{stops:?}");
+    assert!(!rows.iter().any(|row| stops.contains(row)), "{stops:?}");
+    rest(&mut world);
+}
+
 #[test]
 fn an_idle_window_with_a_page_of_restored_tabs_commits_nothing() {
     let (mut world, engine) = start_on(daemon(row(vec![
@@ -4705,6 +4905,7 @@ fn a_pinned_tab_follows_its_own_page_and_comes_back_alone_after_a_restart() {
     engine_tells(&mut world);
     assert!(world.screen().find(Target::key(strip_key())).is_some());
     assert_eq!(tab_rows(&world, DESKTOP).0, Vec::<String>::new());
+    assert!(world.screen().find(fold_button(DESKTOP)).is_none());
     rest(&mut world);
 }
 

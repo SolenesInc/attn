@@ -20,6 +20,15 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   **Rename**, or double-click a pinned tab, and type any name. A single emoji
   makes it as small as a button. Rest the pointer on it to read the page's title
   and address. An empty name brings the page's title back.
+- **Fold a browser's tabs in the sidebar.** The arrow at the start of a browser's
+  row hides its tabs and brings them back. While they are hidden, the row shows
+  how many there are, and a dot when a page's title starts with a count, such as
+  `(3) Inbox`. Attn remembers it for each browser tile.
+
+### Changed
+- **Browser tabs stand inside their browser in the sidebar.** They are smaller,
+  set in under the browser's row and joined to it by a line, and the tab you see
+  is marked.
 
 ## [2026-12-27]
 

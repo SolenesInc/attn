@@ -10,6 +10,8 @@ use crate::asks::OpenAsks;
 use crate::desktop::chain::Dispatchers;
 use crate::tile_kinds::TileKind;
 
+use super::tab_folds::TabFolds;
+
 /// Desktops 1 to 9 have their own shortcut slot; the rest number on from 10.
 const SHORTCUT_SLOTS: i64 = 9;
 
@@ -144,6 +146,32 @@ pub struct TileRow {
     pub kind: String,
     pub title: String,
     pub selected: bool,
+    pub tabs: Option<TabsUnder>,
+}
+
+/// The tabs a browser tile's row holds under it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum TabsUnder {
+    Listed,
+    /// Folded away: how many there are, and whether the title of one starts with a count.
+    Folded {
+        count: usize,
+        news: bool,
+    },
+}
+
+impl TabsUnder {
+    fn of(leaf: &crate::desktop::layout::Leaf, folded: bool) -> Option<TabsUnder> {
+        let (tabs, _) = listed_tabs(leaf);
+        match (tabs.len(), folded) {
+            (0, _) => None,
+            (_, false) => Some(TabsUnder::Listed),
+            (count, true) => Some(TabsUnder::Folded {
+                count,
+                news: (tabs.iter()).any(|tab| crate::browser::starts_with_a_count(&tab.title)),
+            }),
+        }
+    }
 }
 
 impl TileRow {
@@ -168,17 +196,21 @@ fn web_site(url: &str) -> String {
         .to_owned()
 }
 
-fn tab_lines(desktop: &str, leaf: &crate::desktop::layout::Leaf) -> impl Iterator<Item = Line> {
-    let (tabs, shown) = match &leaf.kind {
+/// The tabs a browser tile lists under its row, and the one it shows: none while it has only one.
+fn listed_tabs(leaf: &crate::desktop::layout::Leaf) -> (&[attn_client::layout::StoredTab], usize) {
+    match &leaf.kind {
         crate::desktop::layout::LeafKind::Tile {
             kind,
             tabs,
             tab_shown,
             ..
-        } if kind == crate::browser::KIND => (tabs.as_slice(), *tab_shown),
-        _ => (&[][..], 0),
-    };
-    let tabs = if tabs.len() > 1 { tabs } else { &[] };
+        } if kind == crate::browser::KIND && tabs.len() > 1 => (tabs, *tab_shown),
+        _ => (&[], 0),
+    }
+}
+
+fn tab_lines(desktop: &str, leaf: &crate::desktop::layout::Leaf) -> impl Iterator<Item = Line> {
+    let (tabs, shown) = listed_tabs(leaf);
     tabs.iter().enumerate().map(move |(index, tab)| {
         Line::Tab(TabRow {
             desktop: desktop.to_owned(),
@@ -194,6 +226,8 @@ fn tab_lines(desktop: &str, leaf: &crate::desktop::layout::Leaf) -> impl Iterato
             },
             shown: index == shown,
             pinned: tab.pinned,
+            news: crate::browser::name_hides_a_count(&tab.name, &tab.title),
+            last: index + 1 == tabs.len(),
         })
     })
 }
@@ -421,6 +455,9 @@ pub struct TabRow {
     pub title: String,
     pub shown: bool,
     pub pinned: bool,
+    /// The page's title starts with a count that the tab's own name leaves out.
+    pub news: bool,
+    pub last: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -629,6 +666,7 @@ pub(crate) fn is_automation_desktop(desktop: &Desktop, by_id: &HashMap<&str, &Se
         })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn desktop_lines(
     facts: &Facts,
     garden: Option<&crate::garden::Garden>,
@@ -637,6 +675,7 @@ pub fn desktop_lines(
     home: bool,
     on_screen: &[String],
     crew_entries: &[super::crew::DesktopEntry],
+    folds: &TabFolds,
 ) -> Vec<Line> {
     let desktops = &facts.desktops;
     let current = facts.current_desktop().map(|d| d.id.as_str());
@@ -699,6 +738,7 @@ pub fn desktop_lines(
         for leaf in desktop.leaves() {
             match leaf.tile() {
                 Some((kind, params)) => {
+                    let folded = folds.has(&desktop.id, &leaf.id);
                     children.push(Line::Tile(TileRow {
                         desktop: desktop.id.clone(),
                         title: tile_title_with_draft(
@@ -720,8 +760,11 @@ pub fn desktop_lines(
                         selected: shown && leaf.id == desktop.active_pane_id,
                         id: leaf.id.clone(),
                         kind: kind.to_owned(),
+                        tabs: TabsUnder::of(leaf, folded),
                     }));
-                    children.extend(tab_lines(&desktop.id, leaf));
+                    if !folded {
+                        children.extend(tab_lines(&desktop.id, leaf));
+                    }
                 }
                 None => {
                     let Some(session) = session_of

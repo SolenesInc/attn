@@ -407,6 +407,7 @@ pub fn bind(
                 state.scripts.moved(&state.facts.moved_tiles);
                 state.module_pastes.moved(&state.facts.moved_tiles);
                 files::player::moved(state);
+                sidebar::tab_folds::moved(state);
             }
             desktop::keep_away_active(state);
             if moved {
@@ -470,6 +471,7 @@ pub fn bind(
             callouts::follow_profile(state);
             sidebar::width::follow(state);
             sidebar::roles::follow(state);
+            sidebar::tab_folds::follow(state);
             palette::follow(state);
             asks::follow(state, tx);
             if changed.intersects(Slices::ASKS) {

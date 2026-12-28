@@ -174,9 +174,14 @@ pub(super) fn favorite_field(state: &State, page: &TileKey, url: &str, t: &Token
     field(state, page, &Named::favorite(state, url), t)
 }
 
+/// Whether a tab called `name` leaves out the count its page's title starts with.
+pub(crate) fn name_hides_a_count(name: &str, title: &str) -> bool {
+    !name.is_empty() && starts_with_a_count(title)
+}
+
 /// Whether a page's title starts with a count in brackets, such as the unread mail in
 /// `(3) Inbox`.
-pub(super) fn starts_with_a_count(title: &str) -> bool {
+pub(crate) fn starts_with_a_count(title: &str) -> bool {
     let count = title
         .trim_start()
         .strip_prefix('(')

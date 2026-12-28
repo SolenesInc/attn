@@ -113,10 +113,17 @@ terminal. You can give each its own key in the shortcut editor, as **New browser
 tab** and **New terminal on this desktop**.
 
 Once the tile has more than one tab, or one pinned tab, a strip of tabs shows
-above the page. With more than one tab, the sidebar also has a row for each under
-the tile's row: click a tab or its row to show it, and Cmd+Shift+[ and
-Cmd+Shift+] show the previous and next tab. Cmd+W closes the tab you see, and
-closes the tile once one unpinned tab is left.
+above the page. Click a tab to show it, or press Cmd+Shift+[ and Cmd+Shift+] for
+the previous and next tab. Cmd+W closes the tab you see, and closes the tile once
+one unpinned tab is left.
+
+With more than one tab, the sidebar lists them under the browser's row, with the
+one you see marked. Click one to show it. As in the strip, a renamed tab has a dot
+when its page's title starts with a count, such as `(3) Inbox`. The arrow at the
+start of the browser's row hides the list and brings it back, for that tile only,
+and attn remembers your choice on this machine. While the list is hidden, the row
+shows how many tabs there are, and a dot when any of their titles starts with a
+count.
 
 To keep a page, such as your mail, pin its tab: click the pin on the tab, or in
 the tile's header while there is one tab, or press Cmd+Option+Shift+P. While you

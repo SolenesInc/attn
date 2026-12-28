@@ -20,13 +20,13 @@ The window's list of what the user works with, and the title bar above it. The s
 
 ## Differs
 
-- **Restart:** the width is a setting of the daemon. Folded roles and chosen role chips are kept by the app on this machine. The app starts with the sidebar expanded and the agent list closed.
+- **Restart:** the width is a setting of the daemon. Folded roles, chosen role chips and the browser tiles whose tabs are folded ([browser.md](browser.md)) are kept by the app on this machine. The app starts with the sidebar expanded and the agent list closed.
 - **Width:** both open sidebars share it. It goes from 200 to 600, and stops earlier in a narrow window, so that tiles keep 480.
 - **Outposts:** an agent on an offline outpost keeps its row, marked offline, and is left out of the waiting count.
 - **Profiles:** the sidebar shows one profile's desktops, agents and crew. All profiles share one flow.
 - **Harnesses:** a row shows its harness's logo. With `sidebar_harness_logos_enabled` off, a row still names its harness on hover.
 - **Settings:** with `surfaces_enabled` and `modules_enabled` on, the desktop sidebar has the Home desktop's line in place of its Home button ([home.md](home.md)). With `modules_enabled` on, a module can draw the attention queue sidebar ([modules.md](modules.md)). While bots are on, both flows have a Bots section ([bots.md](bots.md)).
-- **Keyboard:** on macOS a focused text field keeps `session.toggleSidebar`. The width keys go by the key's place on the keyboard, not its letter. ↑ and ↓ walk the rows of the attention queue sidebar.
+- **Keyboard:** on macOS a focused text field keeps `session.toggleSidebar`. The width keys go by the key's place on the keyboard, not its letter. ↑ and ↓ walk the rows of the attention queue sidebar. In the desktop sidebar, Tab walks the rows and their buttons, and Space presses one, once the keyboard is out of a terminal.
 - **Accessibility:** in the attention queue sidebar, the list keeps the focus and names the row it reached as its active descendant.
 - **Idle cost:** the app wakes for a turn's age only when the text changes. A settling bar animates only while it counts down.
 

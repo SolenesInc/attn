@@ -222,7 +222,7 @@ fn tab_strip(state: &State, page: &TileKey, strip: &super::Tabs, t: &Tokens) -> 
             .shown(shown)
             .control(pin)
             .corner_pin(named)
-            .news(named && rename::starts_with_a_count(&tab.title))
+            .news(rename::name_hides_a_count(&tab.name, &tab.title))
             .build(t)
             .on_press(move |state: &mut State, tx: &mut Tx| {
                 rename::save(state, tx);
