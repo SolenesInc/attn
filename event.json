@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: six chat tests failing after chat tasks (tests only)",
+  "at": "2026-12-28T13:20:50.200Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52289011361",
+  "repairs": "100c46cfa9"
+}
