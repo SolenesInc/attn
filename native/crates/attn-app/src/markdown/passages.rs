@@ -166,6 +166,11 @@ impl Passages {
         self.anchor_pieces(&pieces)
     }
 
+    /// The document's source, which every range of these passages is in.
+    pub(crate) fn written(&self) -> &str {
+        &self.written
+    }
+
     pub(crate) fn anchor_of_source(&self, range: Range<usize>) -> Option<MarkdownAnnotationAnchor> {
         self.anchor_of_drawn(&range)
             .or_else(|| self.anchor_of_undrawn(range))

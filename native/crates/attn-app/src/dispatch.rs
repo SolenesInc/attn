@@ -73,9 +73,10 @@ fn dispatch_surface(state: &mut State, action: &Action, tx: &mut Tx) -> Option<O
         Action::NotebookNextReview => {
             Some(Outcome::from_bool(crate::notebook::review::next(state, tx)))
         }
-        Action::NotebookComment => Some(Outcome::from_bool(crate::notebook::agent::comment(
-            state, tx,
-        ))),
+        Action::NotebookComment => Some(Outcome::from_bool(
+            crate::markdown::annotating::comment(state, tx)
+                || crate::notebook::agent::comment(state, tx),
+        )),
         Action::NotebookChooseAgent => Some(Outcome::from_bool(crate::notebook::agent::choose(
             state, tx,
         ))),

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use attn_markdown::attndoc::{export_markdown, import_markdown};
 use attn_protocol::{
     DocBlockOpenMessage, DocBlockOpsMessage, DocBlockRefusedMessage, DocBlockSnapshotMessage,
     MarkdownAnnotationAnchor, Seed,
@@ -33,12 +34,14 @@ pub(crate) fn active_for(facts: &attn_client::Facts, seed: &Seed) -> bool {
 pub(crate) struct PlanEditors {
     surfaces: BTreeMap<String, PlanSurface>,
     attach_gen: u64,
+    opened: u64,
     closed_annotate: TextEdit,
 }
 
 pub(super) struct PlanSurface {
     pub(super) seed_id: String,
     profile_id: String,
+    opened: u64,
     read_only: bool,
     placeholder: bool,
     pub(super) editor: AttnDocEditor,
@@ -61,7 +64,36 @@ pub(super) struct AnnotationDraft {
     pub(super) text: TextEdit,
 }
 
+/// The plan a seed tile has open, which can be ahead of the body the daemon last sent.
+#[derive(Clone, Copy)]
+pub(crate) struct OpenPlan<'a> {
+    doc: &'a crate::attndoc::Doc,
+    pub(crate) version: (u64, u64),
+}
+
+impl OpenPlan<'_> {
+    /// The Markdown of the open plan: `body` itself while the two hold the same blocks.
+    pub(crate) fn markdown(&self, body: &str) -> String {
+        let open = export_markdown(self.doc);
+        match export_markdown(&import_markdown(body)) == open {
+            true => body.to_owned(),
+            false => open,
+        }
+    }
+}
+
 impl PlanEditors {
+    pub(crate) fn open_in_tile(&self, seed_id: &str) -> Option<OpenPlan<'_>> {
+        (self.surfaces.iter())
+            .filter(|(key, _)| key.starts_with("seed-tile."))
+            .map(|(_, surface)| surface)
+            .find(|surface| surface.seed_id == seed_id && !surface.placeholder)
+            .map(|surface| OpenPlan {
+                doc: &surface.editor.doc,
+                version: (surface.opened, surface.editor.edit_rev),
+            })
+    }
+
     pub(super) fn get(&self, editor_key: &str) -> Option<&PlanSurface> {
         self.surfaces.get(editor_key)
     }
@@ -611,11 +643,14 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             detach_and_remove(state, &w.editor_key);
             let (editor, seeded_doc_json, placeholder) = built;
             let session = BlockOtSession::detached(editor.doc.clone());
+            let opened = state.window.garden.plan_editors.opened + 1;
+            state.window.garden.plan_editors.opened = opened;
             state.window.garden.plan_editors.surfaces.insert(
                 w.editor_key.clone(),
                 PlanSurface {
                     seed_id: w.seed_id.clone(),
                     profile_id: seed_profile,
+                    opened,
                     read_only: w.read_only,
                     placeholder,
                     editor,

@@ -118,7 +118,8 @@ pub(crate) fn open_find(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if tx.focused().is_some() {
+    let focused = tx.focused();
+    if focused.is_some() && super::diagram_comments::selected(focused).is_none() {
         return false;
     }
     if let Some(tile) = held_editor_tile(state) {

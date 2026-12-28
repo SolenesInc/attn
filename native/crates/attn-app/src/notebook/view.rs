@@ -682,6 +682,7 @@ fn page(
                 sessions: &bar.facts.sessions,
                 crew: &bar.facts.crew,
                 notebook_paths: &nb_paths,
+                commented: None,
             };
             (
                 crate::attndoc::editor::view::view(

@@ -1,8 +1,11 @@
+use std::collections::BTreeMap;
+use std::ops::Range;
 use std::sync::Arc;
 
 use attn_protocol::{CrewMember, Seed, Session};
 
 use crate::attndoc::Block;
+use crate::markdown::diagram_comments::DiagramComments;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ResolvedChip {
@@ -18,6 +21,14 @@ pub(crate) struct ChipLookup<'a> {
     pub(crate) sessions: &'a [Session],
     pub(crate) crew: &'a [CrewMember],
     pub(crate) notebook_paths: &'a [String],
+    pub(crate) commented: Option<&'a CommentedDiagrams>,
+}
+
+/// The diagrams of a document that takes comments, by block, with where its Markdown writes them.
+#[derive(Hash)]
+pub(crate) struct CommentedDiagrams {
+    pub(crate) comments: DiagramComments,
+    pub(crate) written: BTreeMap<String, Range<usize>>,
 }
 
 pub(crate) fn chips_in_block(block: &Block, lookup: &ChipLookup<'_>) -> Vec<ResolvedChip> {

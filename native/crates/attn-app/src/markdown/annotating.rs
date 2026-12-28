@@ -54,6 +54,29 @@ pub(crate) struct Reading {
     pub(crate) clearing: Option<f64>,
 }
 
+impl Pending {
+    /// Finds the words in the document as it reads now. Words it no longer holds have no source.
+    fn follow(&mut self, passages: &super::passages::Passages) {
+        let found = match passages.blocks.resolve(&self.anchor) {
+            Resolved::Exact(found) => Some(found),
+            Resolved::Moved(found, anchor) => {
+                self.anchor = *anchor;
+                Some(found)
+            }
+            Resolved::Orphan => None,
+        };
+        self.source = found.map_or_else(Vec::new, |found| passages.source(found));
+    }
+}
+
+impl Reading {
+    /// The words the open comment box is about.
+    pub(super) fn commenting(&self) -> Vec<Range<usize>> {
+        let about = self.composer.as_ref().and_then(|c| c.about.as_ref());
+        about.map(|about| about.source.clone()).unwrap_or_default()
+    }
+}
+
 #[derive(Clone, Default, PartialEq, Hash)]
 pub(crate) struct Kept {
     pub(crate) folds: BTreeMap<usize, bool>,
@@ -230,7 +253,11 @@ fn key(tile: &str, part: &str) -> String {
     format!("tile.{tile}.document.{part}")
 }
 
-fn mark_key(tile: &str, mark: &str) -> String {
+pub(super) fn pending_key(tile: &str) -> String {
+    key(tile, "pending")
+}
+
+pub(super) fn mark_key(tile: &str, mark: &str) -> String {
     key(tile, &format!("mark.{mark}"))
 }
 
@@ -254,35 +281,6 @@ pub(crate) fn mark_wash(glowing: bool, deletion: bool, t: &Tokens) -> rune::Colo
 
 pub(crate) fn drawn_mark(wash: rune::Color) -> El {
     attn_ui::system::block_focus_ring(wash.alpha(0.9)).fill(wash.alpha(0.12))
-}
-
-pub(crate) fn marked_undrawn(
-    drawn: El,
-    draft: Option<&super::drafts::Draft>,
-    reading: Option<&Reading>,
-    tile: &str,
-    part: &Range<usize>,
-    t: &Tokens,
-) -> El {
-    let Some(draft) = draft else { return drawn };
-    let in_source = |id: &str| {
-        let mark = draft.marks.iter().find(|m| m.id == id);
-        let anchor = mark.and_then(|m| m.anchor.as_ref());
-        anchor.is_some_and(|a| a.block_id == super::anchoring::SOURCE)
-    };
-    let within = |r: &Range<usize>| r.start < part.end && part.start < r.end;
-    let rings: Vec<El> = (draft.painted.iter())
-        .filter(|p| p.source.iter().any(within) && in_source(&p.id))
-        .map(|p| {
-            let focus = reading.and_then(|r| r.focus.as_ref());
-            let glowing = focus.is_some_and(|(id, _)| *id == p.id);
-            drawn_mark(mark_wash(glowing, p.deletion, t)).key(mark_key(tile, &p.id))
-        })
-        .collect();
-    if rings.is_empty() {
-        return drawn;
-    }
-    rune::col().w_full().child(drawn).children(rings)
 }
 
 pub(crate) fn highlights(
@@ -319,7 +317,7 @@ pub(crate) fn highlights(
         };
         out.push((
             pending.source.clone(),
-            passage_mark(bg).key(key(tile, "pending")),
+            passage_mark(bg).key(pending_key(tile)),
         ));
     }
     out
@@ -435,7 +433,77 @@ pub(crate) fn compose(state: &mut State, tile: &str, overall: bool, typed: &str,
     edit.set_caret(edit.text.len());
     reading.composer = Some(Composer { about, text: edit });
     state.readings.revision += 1;
-    tx.focus_and_reveal(key(tile, "composer.field"), false);
+    tx.focus_when_shown_and_reveal(key(tile, "composer.field"), false);
+}
+
+impl Readings {
+    /// Keeps the comments being written on document `uri` at their words, now that it reads as
+    /// `passages`.
+    pub(super) fn reread(&mut self, uri: &str, passages: &super::passages::Passages) -> bool {
+        let mut moved = false;
+        for reading in self.tiles.values_mut().filter(|r| r.uri == uri) {
+            let about = reading.composer.as_mut().and_then(|c| c.about.as_mut());
+            for words in about.into_iter().chain(reading.pending.as_mut()) {
+                words.follow(passages);
+                moved = true;
+            }
+        }
+        self.revision += u64::from(moved);
+        moved
+    }
+}
+
+/// Opens the comment box about `source` of the document `tile` shows. A comment already being
+/// written there keeps its box.
+pub(super) fn comment_on_source(
+    state: &mut State,
+    tile: &str,
+    source: Range<usize>,
+    tx: &mut Tx,
+) -> bool {
+    let Some((uri, _)) = super::sending::destination_of(state, tile) else {
+        return false;
+    };
+    let passages = state.drafts.get(&uri).and_then(|d| d.passages.as_ref());
+    let Some(passages) = passages.map(|(_, passages)| passages.clone()) else {
+        return false;
+    };
+    let Some(anchor) = passages.anchor_of_source(source) else {
+        return false;
+    };
+    let Resolved::Exact(found) = passages.blocks.resolve(&anchor) else {
+        return false;
+    };
+    let reading = state.readings.tiles.entry(tile.to_owned()).or_default();
+    let written = reading.composer.as_ref().map(|c| c.text.text.trim());
+    if written.is_some_and(|written| !written.is_empty()) {
+        tx.focus_when_shown_and_reveal(key(tile, "composer.field"), false);
+        return true;
+    }
+    reading.uri = uri;
+    reading.pending = Some(Pending {
+        anchor,
+        source: passages.source(found),
+    });
+    compose(state, tile, false, "", tx);
+    true
+}
+
+/// Comments on the diagram that holds the keyboard, or on the words selected in a document.
+pub(crate) fn comment(state: &mut State, tx: &mut Tx) -> bool {
+    let focused = tx.focused().map(str::to_owned);
+    if let Some((tile, source)) = super::diagram_comments::selected(focused.as_deref()) {
+        return comment_on_source(state, tile, source, tx);
+    }
+    if focused.is_some() {
+        return false;
+    }
+    let Some(tile) = open(state).filter(|tile| state.readings.tiles[tile].composer.is_none())
+    else {
+        return false;
+    };
+    compose(state, &tile, false, "", tx);
+    true
 }
 
 pub(crate) fn compose_overall(state: &mut State, tile: &str, uri: &str, tx: &mut Tx) {
@@ -591,9 +659,16 @@ pub(crate) fn in_document(
     };
     let shown =
         reading.pending.is_some() || reading.composer.as_ref().is_some_and(|c| c.about.is_some());
+    let lost = (reading.composer.as_ref())
+        .and_then(|c| c.about.as_ref())
+        .is_some_and(|about| about.source.is_empty());
+    let placed = match lost {
+        true => frame.to_owned(),
+        false => pending_key(tile),
+    };
     let (Some(reader), Some(passage)) = (
         shown.then(|| rune::memo::layout(frame)).flatten(),
-        rune::memo::layout(&key(tile, "pending")),
+        rune::memo::layout(&placed),
     ) else {
         return Vec::new();
     };
@@ -610,13 +685,16 @@ pub(crate) fn in_document(
         reader[2] + 2.0 * (inset + beside),
         reader[3] + 2.0 * inset,
     ];
-    let scrolled =
-        rune::memo::window_layout(&key(tile, "pending")).map_or(0.0, |shown| shown[1] - passage[1]);
+    let scrolled = rune::memo::window_layout(&placed).map_or(0.0, |shown| shown[1] - passage[1]);
     let seen = rune::memo::layout(seen).map_or([0.0, frame[3]], |view| {
         let top = view[1] - reader[1] - scrolled + inset;
         [top, top + view[3]]
     });
     if let Some(composer) = &reading.composer {
+        let around = match lost {
+            true => [frame[2] / 2.0, seen[0].max(0.0) + EDGE, 0.0, 0.0],
+            false => around,
+        };
         return vec![composer_box(tile, composer, Some(around), frame, seen, t)];
     }
     let size = rune::memo::layout(&key(tile, "toolbar")).unwrap_or([0.0, 0.0, 260.0, 36.0]);

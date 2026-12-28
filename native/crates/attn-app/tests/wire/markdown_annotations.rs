@@ -32,6 +32,8 @@ struct Kept {
     seed: Option<Option<&'static str>>,
     /// The smallest window attn supports, 800 by 600 at 150% text.
     smallest: bool,
+    /// The blocks of the seed's body, when attn docs draws it.
+    blocks: Option<&'static str>,
 }
 
 type Shared = Arc<Mutex<Kept>>;
@@ -96,25 +98,41 @@ fn start_with(doc: &str, kept: Kept) -> (World, Shared) {
                 .collect::<Vec<_>>()),
             1,
         )]),
-        seeds: kept.seed.map(|tender| vec![plan_seed(doc, tender)]),
+        seeds: kept.seed.map(|tender| vec![with_blocks(plan_seed(doc, tender), kept.blocks)]),
         settings: Some({
             let mut settings = std::collections::BTreeMap::new();
             settings.extend(
                 kept.smallest
                     .then(|| ("uiScale".to_owned(), "1.5".to_owned())),
             );
+            settings.extend(
+                (kept.blocks.is_some()).then(|| ("attn_docs_enabled".to_owned(), "true".to_owned())),
+            );
             settings
         }),
         ..InitialStateMessage::new()
     });
     if kept.seed.is_some() {
-        let (doc, tender) = (doc.to_owned(), kept.seed.flatten());
+        let (doc, tender, blocks) = (doc.to_owned(), kept.seed.flatten(), kept.blocks);
+        if let Some(blocks) = blocks {
+            daemon.on("doc_block_open", move |r| {
+                json!({
+                    "event": "doc_block_snapshot",
+                    "request_id": r["request_id"],
+                    "success": true,
+                    "doc": "doc-plan",
+                    "client": "client-1",
+                    "rev": 1,
+                    "doc_json": blocks,
+                })
+            });
+        }
         daemon.on("seed_document_get", move |r| {
             json!({
                 "event": "seed_document_get_result",
                 "request_id": r["request_id"],
                 "success": true,
-                "document": { "seed": plan_seed(&doc, tender), "notes": [], "notes_total": 0, "children": [] },
+                "document": { "seed": with_blocks(plan_seed(&doc, tender), blocks), "notes": [], "notes_total": 0, "children": [] },
             })
         });
     }
@@ -220,6 +238,13 @@ fn plan_seed(body: &str, tender: Option<&str>) -> attn_protocol::Seed {
         }),
         rev: 1,
         ..attn_protocol::Seed::default()
+    }
+}
+
+fn with_blocks(seed: attn_protocol::Seed, blocks: Option<&str>) -> attn_protocol::Seed {
+    attn_protocol::Seed {
+        body_doc_json: blocks.map(str::to_owned),
+        ..seed
     }
 }
 
@@ -1900,4 +1925,207 @@ fn saved_marks_keep_their_passage_in_inline_code_alerts_folded_details_and_footn
         !listed.iter().any(|said| said.contains("moved")),
         "{listed:?}"
     );
+}
+
+/// Two diagrams that read the same, below other fences. The second is on lines 17 to 20.
+const TWO_DIAGRAMS: &str = "---\ntitle: Plan\n---\n\n```rust\nfn main() {}\n```\n\n\
+    ```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```\n\nBetween them.\n\n\n\
+    ```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```\n";
+
+const TWO_DIAGRAM_BLOCKS: &str = r#"{"v":1,"frontmatter":"---\ntitle: Plan\n---\n\n","blocks":[
+  {"id":"b_code","t":"code","attrs":{"lang":"rust"},"c":["fn main() {}"]},
+  {"id":"b_one","t":"mermaid","c":["flowchart LR\n  A[Start] --> B[End]"]},
+  {"id":"b_mid","t":"p","c":["Between them."]},
+  {"id":"b_two","t":"mermaid","c":["flowchart LR\n  A[Start] --> B[End]"]}
+]}"#;
+
+const DIAGRAM_FENCE: &str = "```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```";
+
+fn diagram_seed(blocks: Option<&'static str>) -> (World, Shared) {
+    start_with(
+        TWO_DIAGRAMS,
+        Kept {
+            seed: Some(Some("s-b")),
+            blocks,
+            ..Kept::default()
+        },
+    )
+}
+
+fn diagram_button(nth: usize) -> String {
+    let (at, _) = TWO_DIAGRAMS.match_indices(DIAGRAM_FENCE).nth(nth).unwrap();
+    let end = at + DIAGRAM_FENCE.len();
+    format!("tile.m.document.diagram.{at}-{end}.comment")
+}
+
+fn flowcharts(world: &World) -> Vec<[f32; 4]> {
+    let mut found: Vec<[f32; 4]> = (world.runtime().elements().iter())
+        .filter(|e| e.text.as_deref() == Some("Start"))
+        .map(|e| e.rect)
+        .collect();
+    found.sort_by(|a, b| a[1].total_cmp(&b[1]));
+    found
+}
+
+fn ring_of(world: &World, id: &str) -> Vec<[f32; 4]> {
+    let key = format!("tile.m.document.mark.{id}");
+    (world.runtime().elements().iter())
+        .filter(|e| e.key.as_deref() == Some(key.as_str()))
+        .map(|e| e.rect)
+        .collect()
+}
+
+fn comment_field(world: &World) -> Option<attn_testkit::Node> {
+    world
+        .screen()
+        .find(Target::key("tile.m.document.composer.field"))
+}
+
+#[test]
+fn a_diagram_in_a_seed_takes_a_comment_that_names_its_own_lines_and_rings_only_it() {
+    for blocks in [None, Some(TWO_DIAGRAM_BLOCKS)] {
+        for by_keys in [false, true] {
+            let case = format!("attn docs: {}, by keys: {by_keys}", blocks.is_some());
+            let (mut world, kept) = diagram_seed(blocks);
+            let drawn = flowcharts(&world);
+            assert_eq!(drawn.len(), 2, "{case}: {}", world.screen());
+            if by_keys {
+                let [x, y, w, h] = drawn[1];
+                world.gesture(|app| app.click_at((x + w / 2.0, y + h / 2.0)));
+                world.gesture(|app| app.press("mod+alt+/"));
+            } else {
+                world.gesture(|app| app.click(Target::key(diagram_button(1))));
+            }
+            world.settle();
+            let field =
+                comment_field(&world).unwrap_or_else(|| panic!("{case}: {}", world.screen()));
+            assert!(field.is("focused"), "{case}");
+            world.gesture(|app| app.type_text("Why two steps?"));
+            world.gesture(|app| app.press("mod+enter"));
+            pause(&mut world);
+            let saved = marks(&kept);
+            assert_eq!(saved.len(), 1, "{case}");
+            assert_eq!(saved[0]["text"], "Why two steps?", "{case}");
+            assert_eq!(saved[0]["anchor"]["exact"], DIAGRAM_FENCE, "{case}");
+            assert_eq!(saved[0]["anchor"]["start_line"], 17, "{case}");
+            assert_eq!(saved[0]["anchor"]["end_line"], 20, "{case}");
+            let ring = ring_of(&world, saved[0]["id"].as_str().unwrap());
+            let drawn = flowcharts(&world);
+            assert_eq!(ring.len(), 1, "{case}: {ring:?}");
+            let holds =
+                |at: &[f32; 4]| ring[0][1] <= at[1] && at[1] + at[3] <= ring[0][1] + ring[0][3];
+            assert!(
+                holds(&drawn[1]) && !holds(&drawn[0]),
+                "{case}: {ring:?} {drawn:?}"
+            );
+
+            let notes = Target::key("tile.m.document.notes.dialog");
+            assert!(world.screen().find(notes.clone()).is_none(), "{case}");
+            let [x, y, w, h] = drawn[1];
+            world.gesture(|app| app.click_at((x + w / 2.0, y + h / 2.0)));
+            world.settle();
+            let listed = world.screen().descendants(notes);
+            assert!(
+                (listed.iter()).any(|n| n.name.as_deref() == Some("Why two steps?")),
+                "{case}: a press on the diagram opens its comment: {listed:?}"
+            );
+            world.advance(Duration::from_secs(5));
+            assert!(world.runtime_is_at_rest(), "{case}");
+        }
+    }
+}
+
+#[test]
+fn a_half_written_comment_on_a_diagram_in_a_seed_stays_when_another_diagram_is_pressed() {
+    for blocks in [None, Some(TWO_DIAGRAM_BLOCKS)] {
+        let case = format!("attn docs: {}", blocks.is_some());
+        let (mut world, kept) = diagram_seed(blocks);
+        world.gesture(|app| app.click(Target::key(diagram_button(1))));
+        world.settle();
+        world.gesture(|app| app.type_text("Half"));
+        world.gesture(|app| app.click(Target::key(diagram_button(0))));
+        world.settle();
+        let field = comment_field(&world).unwrap_or_else(|| panic!("{case}: {}", world.screen()));
+        assert_eq!(field.value.as_deref(), Some("Half"), "{case}");
+        assert!(field.is("focused"), "{case}");
+        world.gesture(|app| app.type_text(" done"));
+        world.gesture(|app| app.press("mod+enter"));
+        pause(&mut world);
+        let saved = marks(&kept);
+        assert_eq!(saved.len(), 1, "{case}");
+        assert_eq!(saved[0]["text"], "Half done", "{case}");
+        assert_eq!(saved[0]["anchor"]["start_line"], 17, "{case}");
+    }
+}
+
+#[test]
+fn a_comment_being_written_on_a_diagram_follows_it_through_an_edit_of_the_seed_and_outlives_it() {
+    let (mut world, kept) = diagram_seed(None);
+    let edit = |world: &mut World, rev: i64, body: &str| {
+        world.daemon.emit(attn_protocol::GardenSeedsUpdatedMessage {
+            profile_id: "work".into(),
+            total: 1,
+            seeds: vec![attn_protocol::Seed {
+                rev,
+                ..plan_seed(body, Some("s-b"))
+            }],
+            ..attn_protocol::GardenSeedsUpdatedMessage::new()
+        });
+        world.settle();
+    };
+    let written = |world: &World| comment_field(world).and_then(|f| f.value);
+    world.gesture(|app| app.click(Target::key(diagram_button(1))));
+    world.settle();
+    world.gesture(|app| app.type_text("Half"));
+    let added = "A new paragraph.\n\n".repeat(8);
+    let longer = TWO_DIAGRAMS.replacen("```rust", &format!("{added}```rust"), 1);
+    edit(&mut world, 2, &longer);
+    assert_eq!(written(&world).as_deref(), Some("Half"));
+
+    edit(&mut world, 3, "The diagrams are gone.\n");
+    assert_eq!(written(&world).as_deref(), Some("Half"));
+
+    edit(&mut world, 4, &longer);
+    finish_the_half_written(&mut world, &kept, 33);
+}
+
+/// The daemon tells an open plan of its block edits without a new revision of the seed.
+#[test]
+fn a_comment_on_a_diagram_names_its_lines_in_the_plan_as_open_not_in_the_body_last_sent() {
+    let (mut world, kept) = diagram_seed(Some(TWO_DIAGRAM_BLOCKS));
+    world.gesture(|app| app.click(Target::key(diagram_button(1))));
+    world.settle();
+    world.gesture(|app| app.type_text("Half"));
+    let added = (0..8).map(|n| {
+        json!({
+            "op": "insert",
+            "parent_id": "",
+            "index": 0,
+            "block": { "id": format!("b_new{n}"), "t": "p", "c": ["A new paragraph."] },
+        })
+    });
+    world.daemon.emit(attn_protocol::DocBlockOpsMessage {
+        doc: "doc-plan".into(),
+        client: "client-1".into(),
+        rev: 2,
+        op_id: "another-agent".into(),
+        ops_json: Value::Array(added.collect()).to_string(),
+        ..attn_protocol::DocBlockOpsMessage::new()
+    });
+    world.settle();
+    finish_the_half_written(&mut world, &kept, 32);
+}
+
+/// Finishes the comment on the second diagram, below 8 paragraphs added to `TWO_DIAGRAMS`.
+fn finish_the_half_written(world: &mut World, kept: &Shared, line: i64) {
+    world.gesture(|app| app.type_text(" done"));
+    world.gesture(|app| app.press("mod+enter"));
+    pause(world);
+    let saved = marks(kept);
+    assert_eq!(saved.len(), 1, "{}", world.screen());
+    assert_eq!(saved[0]["text"], "Half done");
+    assert_eq!(saved[0]["anchor"]["start_line"], line);
+    assert_eq!(ring_of(world, saved[0]["id"].as_str().unwrap()).len(), 1);
+    world.advance(Duration::from_secs(5));
+    assert!(world.runtime_is_at_rest());
 }

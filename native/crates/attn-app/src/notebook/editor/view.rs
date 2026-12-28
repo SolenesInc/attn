@@ -3,9 +3,9 @@ use std::borrow::Cow;
 use attn_ui::blocks::Surface;
 use attn_ui::system::{
     ALERT_RAIL, LIST_MARKER_GAP, QUOTE_PAD, QUOTE_RAIL, Reading, SideScroll, TASK_BOX, Type,
-    WRITTEN_GUTTER, WRITTEN_MEASURE, alert_heading, block_focus_ring, code_band_edge, hung_marks,
-    list_marker_box, quote_rail, read_aside, row_box, side_scroll_bar, side_scrolled, task_ring,
-    words, written_as, written_footnote_span,
+    WRITTEN_GUTTER, WRITTEN_MEASURE, alert_heading, code_band_edge, hung_marks, list_marker_box,
+    quote_rail, read_aside, row_box, side_scroll_bar, side_scrolled, task_ring, words, written_as,
+    written_footnote_span,
 };
 use attn_ui::{GlyphButton, Tokens};
 use rune::a11y::Action;
@@ -534,7 +534,7 @@ pub(super) fn wide_block_width(editor: &Editor) -> f32 {
 }
 
 fn selection_ring(selected: bool, t: &Tokens) -> Option<El> {
-    selected.then(|| block_focus_ring(t.accent.alpha(0.55)))
+    selected.then(|| crate::markdown::diagram_comments::selection_ring(t))
 }
 
 fn thread_ink(is_agent: bool, t: &Tokens) -> Color {
@@ -1648,28 +1648,17 @@ fn pictures_for_place(
 
 fn comment_drawing_button(key: &str, row_key: &str, line: usize, access: Access, t: &Tokens) -> El {
     let key = key.to_owned();
-    let label = "Comment on diagram";
-    GlyphButton::new(&attn_ui::icon::ANNOTATION_COMMENT, label)
-        .help(label)
-        .on_press(move |state: &mut State, tx: &mut Tx| {
-            if let Some(editor) = access(state, &key) {
-                editor.realign_table(tx.clock());
-                editor.clear_table_cell_selection();
-                let at = Pos::new(line, 0);
-                editor.doc.select(at, at);
-                editor.sync_editing_block();
-            }
-            crate::notebook::comment_in(state, &key, tx);
-        })
-        .build(attn_ui::kit(t))
-        .key(format!("{row_key}.comment"))
-        .pin(
-            None,
-            None,
-            Some(crate::markdown::COPY_INSET),
-            Some(crate::markdown::COPY_INSET),
-        )
-        .group_opacity(0.0, 1.0)
+    let comment = move |state: &mut State, tx: &mut Tx| {
+        if let Some(editor) = access(state, &key) {
+            editor.realign_table(tx.clock());
+            editor.clear_table_cell_selection();
+            let at = Pos::new(line, 0);
+            editor.doc.select(at, at);
+            editor.sync_editing_block();
+        }
+        crate::notebook::comment_in(state, &key, tx);
+    };
+    crate::markdown::diagram_comments::button(format!("{row_key}.comment"), comment, t)
 }
 
 fn edit_block_button(
@@ -2030,14 +2019,11 @@ fn mermaid_block(
     let enter = (lines.start + 1).min(lines.end.saturating_sub(1));
     let comment = comment_drawing_button(key, row_key, block_start, access, t);
     let key = key.to_owned();
-    let inner = col()
-        .w_full()
-        .hover_group()
+    let rings = drawn_mark(editor, marks, row_key, lines.clone(), t)
+        .into_iter()
+        .chain(selection_ring(selected, t));
+    let inner = crate::markdown::diagram_comments::framed(diagram, rings, Some(comment))
         .label("Edit Mermaid diagram")
-        .child(diagram)
-        .children(drawn_mark(editor, marks, row_key, lines.clone(), t))
-        .children(selection_ring(selected, t))
-        .child(comment)
         .on_press(move |state: &mut State, tx: &mut Tx| {
             if let Some(editor) = access(state, &key) {
                 editor.enter_block(block_start, Pos::new(enter, 0));

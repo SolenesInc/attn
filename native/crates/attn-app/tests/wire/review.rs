@@ -2032,20 +2032,30 @@ fn a_note_on_a_drawn_diagram_of_the_brief_quotes_the_diagram_s_source() {
     }
     type_key(&mut world, "c");
     write(&mut world, "Name the start.");
+    let button = {
+        let at = DOCUMENT.len() + 1;
+        format!(
+            "tile.m.document.diagram.{at}-{}.comment",
+            at + DIAGRAM.len()
+        )
+    };
+    world.gesture(|app| app.click(Target::key(button)));
+    world.gesture(|app| app.type_text("Name the end."));
+    world.gesture(|app| app.press("mod+enter"));
+    world.advance(std::time::Duration::from_secs(1));
+    world.settle();
     let kept = kept.lock().unwrap().clone();
-    assert_eq!(kept.len(), 1, "{}", world.screen());
+    assert_eq!(kept.len(), 2, "{}", world.screen());
+    assert_eq!(kept[1]["text"], "Name the end.");
+    assert_eq!(kept[1]["anchor"], kept[0]["anchor"]);
     assert_eq!(kept[0]["text"], "Name the start.");
     assert_eq!(kept[0]["anchor"]["exact"], DIAGRAM);
     let line = DOCUMENT.lines().count() as i64 + 2;
     assert_eq!(kept[0]["anchor"]["start_line"], line);
     let mark = format!("tile.m.document.mark.{}", kept[0]["id"].as_str().unwrap());
     let elements = world.runtime().elements();
-    assert!(
-        elements
-            .iter()
-            .any(|e| e.key.as_deref() == Some(mark.as_str())),
-        "the diagram shows that it has a note"
-    );
+    let rings = (elements.iter()).filter(|e| e.key.as_deref() == Some(mark.as_str()));
+    assert_eq!(rings.count(), 1, "the diagram shows that it has a note");
 }
 
 #[test]

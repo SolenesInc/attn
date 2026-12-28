@@ -16,7 +16,9 @@ use rune::{El, KeyEvent, Tx, col, memo, row};
 use super::beds;
 use super::model::{self, Index, Relation, SessionNames};
 use crate::State;
+use crate::attndoc::editor::chips::CommentedDiagrams;
 use crate::files::place::{self, From, Thing};
+use crate::markdown::diagram_comments::{DiagramComments, written_in};
 
 pub(super) struct Sheet<'a> {
     pub(super) prefix: String,
@@ -483,9 +485,36 @@ impl Sheet<'_> {
                 self.facts.crew.len(),
             )
         });
+        let (commented, over) = match (&self.go, self.drafts) {
+            (Go::Tile { tile, .. }, Some(drafts)) => {
+                let uri = crate::markdown::drafts::Source::Seed(here.id.clone()).uri();
+                let (draft, reading) = (drafts.get(&uri), self.readings.tiles.get(tile));
+                let comments = DiagramComments::of(draft, reading, tile, &t);
+                let passages = draft.and_then(|draft| draft.passages.as_ref());
+                let source = passages.map_or("", |(_, passages)| passages.written());
+                let written = written_in(source, editor.diagrams()).into_iter().collect();
+                let (frame, seen) = (self.key("plan"), format!("seed-tile.{tile}.viewport"));
+                let around = (frame.as_str(), seen.as_str());
+                let over = crate::markdown::annotating::in_document(
+                    self.readings,
+                    tile,
+                    around,
+                    (0.0, None),
+                    &t,
+                );
+                (Some(CommentedDiagrams { comments, written }), over)
+            }
+            _ => (None, Vec::new()),
+        };
         let editor_el = memo(
             editor_key.to_owned(),
-            (here.id.clone(), editor.visual_key(), chips_key, t),
+            (
+                here.id.clone(),
+                editor.visual_key(),
+                chips_key,
+                &commented,
+                t,
+            ),
             || {
                 let lookup = crate::attndoc::editor::chips::ChipLookup {
                     profile_id,
@@ -493,6 +522,7 @@ impl Sheet<'_> {
                     sessions: &self.facts.sessions,
                     crew: &self.facts.crew,
                     notebook_paths: &[],
+                    commented: commented.as_ref(),
                 };
                 crate::attndoc::editor::view::view(
                     editor,
@@ -538,7 +568,8 @@ impl Sheet<'_> {
                 })
                 .children(save_error)
                 .child(content)
-                .children(annotations),
+                .children(annotations)
+                .children(over),
         )
         .wide()
     }

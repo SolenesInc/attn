@@ -14,6 +14,7 @@ use super::anchoring::Resolved;
 use super::marks;
 use super::passages::Passages;
 use crate::State;
+use crate::garden::plan_editor::{self, OpenPlan};
 
 /// How long a change waits for the next before the draft is saved.
 const SAVE_PAUSE: f64 = 0.5;
@@ -336,6 +337,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     });
     let pruned = drafts.drafts.len() != before;
     let mut changed = pruned;
+    let mut reread = Vec::new();
     for (source, document) in shown {
         let uri = source.uri();
         let draft = drafts.drafts.entry(uri.clone()).or_insert_with(|| {
@@ -371,16 +373,21 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
                 .as_ref()
                 .is_none_or(|(revision, _)| *revision != document.revision)
         {
-            draft.passages = Some((
-                document.revision,
-                Arc::new(Passages::read(text, &super::read_as(text))),
-            ));
+            let open = document.open.map(|open| open.markdown(text));
+            let text = open.as_deref().unwrap_or(text);
+            let passages = Arc::new(Passages::read(text, &super::read_as(text)));
+            changed = true;
+            draft.passages = Some((document.revision, passages.clone()));
+            reread.push((uri, passages));
             draft.unplaced = true;
         }
         if draft.unplaced && draft.hydrated && draft.passages.is_some() {
             draft.place(now);
             changed = true;
         }
+    }
+    for (uri, passages) in reread {
+        changed |= state.readings.reread(&uri, &passages);
     }
     publish_dirty(state);
     if state.window.tile.is_none() && pruned {
@@ -427,6 +434,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
 
 struct Shown<'a> {
     text: Option<&'a str>,
+    open: Option<OpenPlan<'a>>,
     revision: u64,
     generation: Option<i64>,
 }
@@ -451,6 +459,7 @@ fn shown<'a>(
                 },
                 Shown {
                     text: readable.then_some(c.message.content.as_str()),
+                    open: None,
                     revision: c.revision,
                     generation: c.message.annotations_generation,
                 },
@@ -458,11 +467,20 @@ fn shown<'a>(
         });
     let seeds = seeds.iter().map(|id| {
         let seed = crate::garden::shown_seed(garden, facts.garden.of(&facts.profiles.selected), id);
+        let open = seed
+            .filter(|seed| plan_editor::active_for(facts, seed))
+            .and_then(|_| garden.plan_editors.open_in_tile(id));
+        let rev = seed.map_or(0, |s| s.rev as u64);
         (
             Source::Seed(id.clone()),
             Shown {
                 text: seed.map(|s| s.body.as_str()),
-                revision: seed.map_or(0, |s| s.rev as u64),
+                open,
+                revision: open.map_or(rev, |open| {
+                    let mut h = std::hash::DefaultHasher::new();
+                    std::hash::Hash::hash(&(rev, open.version), &mut h);
+                    std::hash::Hasher::finish(&h)
+                }),
                 generation: None,
             },
         )
@@ -475,6 +493,7 @@ fn shown<'a>(
             },
             Shown {
                 text: None,
+                open: None,
                 revision: 0,
                 generation: None,
             },

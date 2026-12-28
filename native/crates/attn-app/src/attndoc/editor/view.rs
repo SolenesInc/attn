@@ -21,6 +21,7 @@ use super::chips::{ChipLookup, chips_in_block};
 use super::{AttnDocEditor, ColDrag, SlashOpener, TableDrag, snap_char_boundary};
 use crate::State;
 use crate::attndoc::Block;
+use crate::markdown::diagram_comments::Takes;
 
 pub(crate) type Read = for<'a> fn(&'a State, &str) -> Option<&'a AttnDocEditor>;
 pub(crate) type Access = for<'a> fn(&'a mut State, &str) -> Option<&'a mut AttnDocEditor>;
@@ -682,6 +683,18 @@ fn render_block_body(
                     let read = crate::markdown::diagrams(read, bars.clone(), &style, t);
                     attn_ui::system::dress(read.style(style), t).build(attn_ui::kit(t))
                 })
+            };
+            let commented = (lookup.commented)
+                .and_then(|commented| Some((commented, commented.written.get(&blk.id)?)));
+            let body = match commented {
+                Some((commented, at)) => {
+                    let takes = match editing {
+                        true => Takes::Nothing,
+                        false => Takes::PressAndButton,
+                    };
+                    commented.comments.on(body, at, takes, t)
+                }
+                None => body,
             };
             attndoc_code_frame(header, body, t)
         }

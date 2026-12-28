@@ -1,6 +1,7 @@
 pub(crate) mod anchoring;
 pub(crate) mod anchors;
 pub(crate) mod annotating;
+pub(crate) mod diagram_comments;
 pub(crate) mod drafts;
 pub(crate) mod find;
 pub(crate) mod keys;
@@ -33,6 +34,7 @@ use rune_kit::{CodeFrame, ImageFrame, Markdown, MarkdownStyle};
 
 use crate::State;
 use crate::files::place::From;
+use diagram_comments::{DiagramComments, Takes};
 
 pub use annotating::Readings;
 pub(crate) use annotating::Shows;
@@ -96,7 +98,9 @@ pub(crate) fn body(
         host: host.map(str::to_owned),
     }
     .uri();
-    let mut marks = annotating::highlights(drafts.get(&uri), readings.tiles.get(tile), tile, t);
+    let (draft, reading) = (drafts.get(&uri), readings.tiles.get(tile));
+    let mut marks = annotating::highlights(draft, reading, tile, t);
+    let comments = DiagramComments::of(draft, reading, tile, t);
     let finding = (content.review.is_none())
         .then(|| find::finding(readings, &view))
         .flatten();
@@ -119,7 +123,7 @@ pub(crate) fn body(
         *revision,
         title,
         pictures.revision,
-        (marks.clone(), kept.clone()),
+        (marks.clone(), comments.clone(), kept.clone()),
         *t,
     );
     let scroll = |card: El| {
@@ -182,17 +186,12 @@ pub(crate) fn body(
     if let Some(bundle) = content.review.as_ref() {
         let read_part = |part: std::ops::Range<usize>| {
             let marking = Marking {
-                by: Some((tile.to_owned(), uri.clone())),
+                by: Some((uri.clone(), comments.clone())),
                 highlights: within(&marks, &part),
             };
-            let read = read_source(
-                &document,
-                &content.content[part.clone()],
-                Some(part.start),
-                marking,
-            );
-            let (draft, reading) = (drafts.get(&uri), readings.tiles.get(tile));
-            annotating::marked_undrawn(read, draft, reading, tile, &part, t)
+            let source = &content.content[part.clone()];
+            let read = read_source(&document, source, Some(part.start), marking);
+            comments.around(read, &part, source)
         };
         let card = crate::review::card_key(tile);
         let seen = format!("tile.{tile}.document");
@@ -204,7 +203,7 @@ pub(crate) fn body(
             (&document, &pictures.of(host), pictures.revision),
             (&read_part, {
                 let mut h = std::hash::DefaultHasher::new();
-                std::hash::Hash::hash(&(&document, &kept, &marks), &mut h);
+                std::hash::Hash::hash(&(&document, &kept, &marks, &comments), &mut h);
                 std::hash::Hasher::finish(&h)
             }),
             marking,
@@ -220,7 +219,7 @@ pub(crate) fn body(
             &content.content,
             None,
             Marking {
-                by: Some((tile.to_owned(), uri)),
+                by: Some((uri, comments)),
                 highlights: marks,
             },
         )
@@ -286,7 +285,7 @@ pub(crate) fn still(
 pub(crate) type Highlights = Vec<(Vec<std::ops::Range<usize>>, rune_kit::Highlight)>;
 
 pub(crate) struct Marking {
-    by: Option<(String, String)>,
+    by: Option<(String, DiagramComments)>,
     highlights: Highlights,
 }
 
@@ -336,16 +335,17 @@ pub(crate) fn seed_reader(
     t: &Tokens,
 ) -> (El, Vec<El>) {
     let uri = drafts::Source::Seed(seed.to_owned()).uri();
-    let mut highlights =
-        annotating::highlights(drafts.get(&uri), readings.tiles.get(tile), tile, t);
+    let (draft, reading) = (drafts.get(&uri), readings.tiles.get(tile));
+    let mut highlights = annotating::highlights(draft, reading, tile, t);
+    let comments = DiagramComments::of(draft, reading, tile, t);
     highlights.extend(found);
     let reading = memo_reading(
         annotating::root_key(tile),
         document,
-        (version, highlights.clone()),
+        (version, highlights.clone(), comments.clone()),
         |document| {
             let marking = Marking {
-                by: Some((tile.to_owned(), uri)),
+                by: Some((uri, comments)),
                 highlights,
             };
             read(document, Some(marking))
@@ -375,9 +375,9 @@ pub(crate) fn reader(
     let root = marking
         .as_ref()
         .and_then(|m| m.by.as_ref())
-        .map(|(tile, _)| match part {
-            None => annotating::root_key(tile),
-            Some(start) => annotating::part_key(tile, start),
+        .map(|(_, comments)| match part {
+            None => annotating::root_key(comments.tile()),
+            Some(start) => annotating::part_key(comments.tile(), start),
         });
     if let Some(root) = &root {
         document.view = format!("{}/{root}", document.view);
@@ -399,7 +399,31 @@ pub(crate) fn reader(
             let t = *t;
             move |yaml, _| Some(front_matter::card(yaml, &t))
         });
-    let markdown = diagrams(markdown, bars, &style, t);
+    let commented = marking.as_ref().and_then(|m| m.by.as_ref());
+    let commented = commented.map(|(_, comments)| {
+        let (takes, from) = match part {
+            None => (Takes::PressAndButton, 0),
+            Some(start) => (Takes::Button, start),
+        };
+        (
+            comments.clone(),
+            diagram_comments::by_fence(source),
+            takes,
+            from,
+        )
+    });
+    let markdown = diagrams_around(markdown, bars, &style, t, {
+        let t = *t;
+        move |drawing, frame| {
+            let Some((comments, fences, takes, from)) = &commented else {
+                return drawing;
+            };
+            let Some(at) = fences.get(&frame.index).filter(|_| !frame.open) else {
+                return drawing;
+            };
+            comments.on(drawing, &(from + at.start..from + at.end), *takes, &t)
+        }
+    });
     let markdown = linked(markdown, document, pictures, t);
     let markdown = attn_ui::system::dress_with_mentions(markdown.style(style), t, ids::is_mention);
     let build = |markdown: Markdown| held(markdown.build(attn_ui::kit(t)), widest);
@@ -407,9 +431,10 @@ pub(crate) fn reader(
         return ids::pointed(build(markdown), ids::Cards::All);
     };
     let markdown = markdown.highlights(highlights);
-    let (Some((tile, uri)), Some(root)) = (by, root) else {
+    let (Some((uri, comments)), Some(root)) = (by, root) else {
         return ids::pointed(build(markdown), ids::Cards::All);
     };
+    let tile = comments.tile().to_owned();
     let pressed = tile.clone();
     let in_part = part.is_some();
     let part = part.map(|start| (start, source.to_owned()));
@@ -519,9 +544,20 @@ pub(crate) fn diagrams(
     style: &MarkdownStyle,
     t: &Tokens,
 ) -> Markdown {
+    diagrams_around(markdown, bars, style, t, |drawing, _| drawing)
+}
+
+fn diagrams_around(
+    markdown: Markdown,
+    bars: String,
+    style: &MarkdownStyle,
+    t: &Tokens,
+    around: impl Fn(El, &rune_kit::DiagramFrame<'_>) -> El + 'static,
+) -> Markdown {
     let (t, style) = (*t, Rc::new(style.clone()));
     markdown.diagram_frame(move |card, frame| {
-        leaves_out(framed(card, frame, &bars, &style, &t), frame, &t)
+        let drawing = leaves_out(framed(card, frame, &bars, &style, &t), frame, &t);
+        around(drawing, frame)
     })
 }
 

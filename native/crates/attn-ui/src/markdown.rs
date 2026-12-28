@@ -88,6 +88,29 @@ pub fn front_matter(source: &str) -> Option<Range<usize>> {
     }
 }
 
+/// The diagrams `source` writes, in order: where each fence is, and the lines inside it.
+pub fn diagrams(source: &str) -> Vec<(Range<usize>, String)> {
+    let body = front_matter(source).map_or(0, |front| front.end);
+    let mut found: Vec<(Range<usize>, String)> = Vec::new();
+    let mut inside = false;
+    for (event, at) in Parser::new_ext(&source[body..], options()).into_offset_iter() {
+        match event {
+            Event::Start(Tag::CodeBlock(kind)) if is_diagram(&kind) => {
+                inside = true;
+                found.push((body + at.start..body + at.end, String::new()));
+            }
+            Event::End(TagEnd::CodeBlock) => inside = false,
+            Event::Text(line) if inside => {
+                if let Some((_, lines)) = found.last_mut() {
+                    lines.push_str(&line);
+                }
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
 fn fenced(front: &str) -> Vec<InputEdit> {
     let opening = front.lines().next().map_or(0, str::len);
     let closing = front.rfind('\n').map_or(0, |at| at + 1);

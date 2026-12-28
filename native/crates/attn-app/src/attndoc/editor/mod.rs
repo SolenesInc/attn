@@ -301,6 +301,13 @@ impl AttnDocEditor {
         self.word_count_cache
     }
 
+    /// Each Mermaid block and its lines, in the order the document shows them.
+    pub(crate) fn diagrams(&self) -> Vec<(String, String)> {
+        let mut found = Vec::new();
+        diagrams_in(&self.doc.blocks, &mut found);
+        found
+    }
+
     pub(crate) fn has_chips(&self) -> bool {
         self.has_chips_cache
     }
@@ -2145,6 +2152,15 @@ fn can_render_kids(t: &str) -> bool {
 
 fn is_joinable_text_block(t: &str) -> bool {
     matches!(t, "p" | "h1" | "h2" | "h3" | "li" | "todo")
+}
+
+fn diagrams_in(blocks: &[Block], found: &mut Vec<(String, String)>) {
+    for block in blocks {
+        if block.t == "mermaid" {
+            found.push((block.id.clone(), block.plain_text()));
+        }
+        diagrams_in(&block.kids, found);
+    }
 }
 
 fn blocks_have_chips(blocks: &[Block]) -> bool {

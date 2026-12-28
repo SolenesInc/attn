@@ -621,7 +621,10 @@ pub(crate) fn layers(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
             out.extend(shown);
         }
         if reading.notes
-            && let Some(at) = cx.layout(&format!("tile.{tile}.document"))
+            && let Some(at) = cx.layout(&match kind {
+                Kind::File { .. } => format!("tile.{tile}.document"),
+                Kind::Seed { .. } => format!("seed-tile.{tile}.viewport"),
+            })
         {
             let marks = state
                 .drafts
@@ -691,6 +694,15 @@ fn destinations(
     let mut layer = Vec::new();
     menu.build(&mut layer);
     layer
+}
+
+/// Opens the review notes at `mark`.
+pub(super) fn show_note(state: &mut State, tile: &str, mark: &str, tx: &mut Tx) {
+    let reading = state.readings.tiles.entry(tile.to_owned()).or_default();
+    reading.selected = Some(mark.to_owned());
+    if !reading.notes {
+        open_notes(state, tile, tx);
+    }
 }
 
 fn open_notes(state: &mut State, tile: &str, tx: &mut Tx) {
