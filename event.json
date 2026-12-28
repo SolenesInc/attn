@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: pi go-back wire test fails on CI: node not found in the test world",
+  "at": "2026-12-28T14:11:36.947Z",
+  "fixesBug": "15007957f93e6cfcef21083bc83b5df2b0d88471"
+}
