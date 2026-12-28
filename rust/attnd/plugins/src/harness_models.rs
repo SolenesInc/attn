@@ -322,8 +322,8 @@ impl Daemon {
                 kind: scope.kind.clone(),
                 model: model.id.clone(),
             };
-            let family = model.family.as_deref().unwrap_or_default();
-            let assignment = modeltiers::assign(&overrides, &key, family);
+            let tier_name = model.tier_name.as_deref().unwrap_or_default();
+            let assignment = modeltiers::assign(&overrides, &key, tier_name);
             model.tier = named(assignment.tier);
             model.shipped_tier = named(assignment.shipped);
             model.tier_source = assignment.source.into();

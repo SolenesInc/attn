@@ -196,7 +196,7 @@ fn models(names: &[&str]) -> Vec<HarnessModel> {
                     input: 1.4,
                     output: 4.4,
                 }),
-                family: Some(format!("{provider}/{name}")),
+                tier_name: Some(format!("{provider}/{name}")),
                 access: "supported".into(),
                 one_shot: "unsupported".into(),
                 more: Some(false),

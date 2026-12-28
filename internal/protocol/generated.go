@@ -10126,9 +10126,6 @@ type HarnessModel struct {
 	// Access corresponds to the JSON schema field "access".
 	Access ModelCapabilitySupport `json:"access"`
 
-	// AliasOf corresponds to the JSON schema field "alias_of".
-	AliasOf *string `json:"alias_of,omitempty,omitzero"`
-
 	// ContextWindow corresponds to the JSON schema field "context_window".
 	ContextWindow *int `json:"context_window,omitempty,omitzero"`
 
@@ -10149,9 +10146,6 @@ type HarnessModel struct {
 
 	// EffortSupport corresponds to the JSON schema field "effort_support".
 	EffortSupport ModelCapabilitySupport `json:"effort_support"`
-
-	// Family corresponds to the JSON schema field "family".
-	Family *string `json:"family,omitempty,omitzero"`
 
 	// Harness corresponds to the JSON schema field "harness".
 	Harness string `json:"harness"`
@@ -10179,6 +10173,9 @@ type HarnessModel struct {
 
 	// Tier corresponds to the JSON schema field "tier".
 	Tier *ModelTier `json:"tier,omitempty,omitzero"`
+
+	// TierName corresponds to the JSON schema field "tier_name".
+	TierName *string `json:"tier_name,omitempty,omitzero"`
 
 	// TierSource corresponds to the JSON schema field "tier_source".
 	TierSource ModelTierSource `json:"tier_source"`
@@ -12952,7 +12949,6 @@ const ModelTierLight ModelTier = "light"
 
 type ModelTierSource string
 
-const ModelTierSourceAlias ModelTierSource = "alias"
 const ModelTierSourceNone ModelTierSource = "none"
 const ModelTierSourceOverride ModelTierSource = "override"
 const ModelTierSourceShipped ModelTierSource = "shipped"

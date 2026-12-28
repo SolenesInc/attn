@@ -117,7 +117,7 @@ fn delegate_request(a: &DelegateArgs) -> Result<DelegateMessage, HandlerError> {
     let (role, choice) = (given(&a.role), given(&a.choice));
     if said(&a.model).is_empty() && role.is_none() && !a.fallback {
         return refused(
-            "{model} is required (for example, {model} gpt-5.6-sol or {model} opus); {effort} defaults to medium when supported",
+            "{model} is required (for example, {model} gpt-5.6-sol or {model} claude-opus-5-6); {effort} defaults to medium when supported",
         );
     }
     if a.fallback && role.is_some() {

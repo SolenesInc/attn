@@ -390,13 +390,13 @@ fn delegation(go: &mut Go) {
     let overrides = overrides.unwrap();
     go.agrees("modeltiers.assign", |question| {
         let (harness, rest) = two(question);
-        let (model, family) = two(rest);
+        let (model, tier_name) = two(rest);
         let key = modeltiers::Key {
             harness: harness.into(),
             kind: "terminal".into(),
             model: model.into(),
         };
-        let assigned = modeltiers::assign(&overrides, &key, family);
+        let assigned = modeltiers::assign(&overrides, &key, tier_name);
         format!("{} {} {}", assigned.tier, assigned.source, assigned.shipped)
     });
     go.agrees("modeltiers.parse_overrides", |raw| {

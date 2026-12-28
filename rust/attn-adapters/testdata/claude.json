@@ -121,27 +121,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "default_effort": "medium",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [
-       "low",
-       "medium",
-       "high",
-       "xhigh",
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -155,8 +134,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -175,8 +154,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -195,8 +174,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -215,8 +194,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -266,20 +245,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [],
-      "effort_support": "unsupported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -293,8 +258,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -313,8 +278,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -333,8 +298,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -353,8 +318,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -404,22 +369,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -433,8 +382,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -453,8 +402,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -473,8 +422,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -493,8 +442,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -544,21 +493,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "default_effort": "medium",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [],
-      "effort_support": "unknown",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -572,8 +506,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -592,8 +526,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -612,8 +546,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -632,8 +566,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -683,27 +617,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "default_effort": "medium",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [
-       "low",
-       "medium",
-       "high",
-       "xhigh",
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -717,8 +630,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -737,8 +650,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -757,8 +670,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -777,8 +690,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -828,27 +741,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "default_effort": "medium",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [
-       "low",
-       "medium",
-       "high",
-       "xhigh",
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -862,8 +754,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -882,8 +774,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -902,8 +794,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -922,8 +814,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1015,27 +907,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "default_effort": "medium",
-      "description": "",
-      "detail": "",
-      "effort_levels": [
-       "low",
-       "medium",
-       "high",
-       "xhigh",
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -1049,8 +920,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1069,8 +940,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1089,8 +960,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1109,8 +980,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1231,27 +1102,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "default_effort": "medium",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [
-       "low",
-       "medium",
-       "high",
-       "xhigh",
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -1265,8 +1115,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1285,8 +1135,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1305,8 +1155,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1325,8 +1175,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1388,8 +1238,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
+      "id": "elsewhere",
+      "name": "elsewhere",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1409,8 +1259,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1429,8 +1279,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1449,8 +1299,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1469,8 +1319,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1520,26 +1370,6 @@
     "models": [
      {
       "access": "unknown",
-      "default_effort": "medium",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [
-       "low",
-       "medium",
-       "high",
-       "xhigh",
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -1553,8 +1383,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1573,8 +1403,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1593,8 +1423,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1613,8 +1443,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1664,27 +1494,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "default_effort": "medium",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [
-       "low",
-       "medium",
-       "high",
-       "xhigh",
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -1698,8 +1507,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1718,8 +1527,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1738,8 +1547,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1758,8 +1567,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1809,27 +1618,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "default_effort": "medium",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [
-       "low",
-       "medium",
-       "high",
-       "xhigh",
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -1843,8 +1631,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1863,8 +1651,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1883,8 +1671,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1903,8 +1691,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -1954,27 +1742,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "default_effort": "medium",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [
-       "low",
-       "medium",
-       "high",
-       "xhigh",
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -1988,8 +1755,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2008,8 +1775,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2028,8 +1795,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2048,8 +1815,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2345,27 +2112,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "default_effort": "medium",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [
-       "low",
-       "medium",
-       "high",
-       "xhigh",
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -2379,8 +2125,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2399,8 +2145,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2419,8 +2165,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2439,8 +2185,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2490,27 +2236,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "default_effort": "medium",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [
-       "low",
-       "medium",
-       "high",
-       "xhigh",
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -2524,8 +2249,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2544,8 +2269,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2564,8 +2289,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2584,8 +2309,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2635,27 +2360,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "default_effort": "medium",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [
-       "low",
-       "medium",
-       "high",
-       "xhigh",
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "default": true,
       "default_effort": "medium",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
@@ -2669,8 +2373,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2689,8 +2393,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2709,8 +2413,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2729,8 +2433,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2903,26 +2607,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [
-       "low",
-       "medium",
-       "high",
-       "xhigh",
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
       "detail": "",
       "effort_levels": [
@@ -2934,8 +2618,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2953,8 +2637,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2972,8 +2656,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -2992,8 +2676,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -3043,26 +2727,6 @@
     "models": [
      {
       "access": "unknown",
-      "alias_of": "opus",
-      "description": "Use the default model (currently Opus 5.6) · $4/$20 per Mtok",
-      "detail": "",
-      "effort_levels": [
-       "low",
-       "medium",
-       "high",
-       "xhigh",
-       "max"
-      ],
-      "effort_support": "supported",
-      "harness": "claude",
-      "id": "default",
-      "name": "Default (recommended)",
-      "one_shot": "",
-      "provider": "",
-      "tier_source": ""
-     },
-     {
-      "access": "unknown",
       "description": "Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok",
       "detail": "",
       "effort_levels": [
@@ -3074,8 +2738,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "opus",
-      "name": "Opus",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -3093,8 +2757,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "fable",
-      "name": "Fable",
+      "id": "claude-fable-5-2",
+      "name": "Fable 5.2",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -3112,8 +2776,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "sonnet",
-      "name": "Sonnet",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "one_shot": "",
       "provider": "",
       "tier_source": ""
@@ -3131,8 +2795,8 @@
       ],
       "effort_support": "supported",
       "harness": "claude",
-      "id": "haiku",
-      "name": "Haiku",
+      "id": "claude-haiku-5-5",
+      "name": "Haiku 5.5",
       "one_shot": "",
       "provider": "",
       "tier_source": ""

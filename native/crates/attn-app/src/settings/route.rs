@@ -302,9 +302,9 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
     let selected = models.iter().find(|m| m.id == input.model);
     let value = input.clone();
     let default_model = match (rules.tier, inherited) {
-        (Some(tier), _) if rules.one_shot => models.iter().find(|m| {
-            m.tier.as_deref() == Some(tier) && m.tier_source != "alias" && !rules.refuses(m)
-        }),
+        (Some(tier), _) if rules.one_shot => models
+            .iter()
+            .find(|m| m.tier.as_deref() == Some(tier) && !rules.refuses(m)),
         (Some(tier), _) => catalog.and_then(|c| c.tier_default(tier)).and_then(|id| {
             models.iter().find(|m| {
                 m.id == id && m.tier.as_deref() == Some(tier) && m.access != "unsupported"
@@ -313,20 +313,11 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
         (None, Some(i)) if !i.model.is_empty() => models.iter().find(|m| m.id == i.model),
         (None, _) => match harness.map_or("", |h| h.default_model.as_str()) {
             "" => models.iter().find(|m| m.default == Some(true)),
-            named => {
-                let listed = models.iter().find(|m| m.id == named);
-                (listed.and_then(|m| m.alias_of.as_ref()))
-                    .and_then(|id| models.iter().find(|m| m.id == *id))
-                    .or(listed)
-            }
+            named => models.iter().find(|m| m.id == named),
         },
     };
-    let shown_model = selected
-        .and_then(|m| m.alias_of.as_ref())
-        .and_then(|id| models.iter().find(|m| m.id == *id))
-        .or(selected);
     let runs = if !value.model.is_empty() {
-        shown_model
+        selected
     } else {
         default_model
     };
@@ -385,7 +376,7 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
     let model_label = if value.model.is_empty() {
         unset_label
     } else {
-        shown_model
+        selected
             .map(|m| m.name.clone())
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| value.model.clone())
@@ -478,19 +469,7 @@ impl View<'_> {
             return Vec::new();
         }
         let models: &[HarnessModel] = self.discovered.catalog.map_or(&[], |c| &c.models);
-        let listed_alias = |m: &HarnessModel| {
-            m.alias_of
-                .as_ref()
-                .is_some_and(|id| models.iter().any(|t| t.id == *id))
-        };
-        let mut ordered: Vec<ModelOption> = models
-            .iter()
-            .filter(|m| m.tier_source == "alias" && !listed_alias(m))
-            .map(|m| ModelOption {
-                model: Some(m.clone()),
-                label: display_name(m),
-            })
-            .collect();
+        let mut ordered: Vec<ModelOption> = Vec::new();
         let mut groups: Vec<&str> = Vec::new();
         for group in [
             self.rules.tier,
@@ -508,10 +487,7 @@ impl View<'_> {
         }
         for group in groups {
             for m in models {
-                if m.tier_source != "alias"
-                    && !listed_alias(m)
-                    && m.tier.as_deref().unwrap_or("no tier") == group
-                {
+                if m.tier.as_deref().unwrap_or("no tier") == group {
                     ordered.push(ModelOption {
                         model: Some(m.clone()),
                         label: display_name(m),
@@ -949,27 +925,16 @@ fn shown<'a>(
     };
     let pins = rules.one_shot && provider.is_some();
     let default_model = match (provider, view.discovered.catalog) {
-        (Some(p), Some(catalog)) if pins => catalog.models.iter().find(|m| {
-            m.provider == p
-                && m.tier.as_deref() == rules.tier
-                && m.tier_source != "alias"
-                && !rules.refuses(m)
-        }),
+        (Some(p), Some(catalog)) if pins => catalog
+            .models
+            .iter()
+            .find(|m| m.provider == p && m.tier.as_deref() == rules.tier && !rules.refuses(m)),
         _ if pins => None,
         _ => view.default_model,
     };
     let follows_default = route.model.is_empty()
         && (value.harness.is_empty() || harness == value.harness)
         && source == stored;
-    let stored_runs = view
-        .selected
-        .and_then(|m| m.alias_of.clone())
-        .filter(|id| {
-            view.options()
-                .iter()
-                .any(|o| o.model.as_ref().is_some_and(|m| m.id == *id))
-        })
-        .unwrap_or_else(|| route.model.clone());
     let writes_default = !pins && rules.unset_runs_the_default(harness);
     for option in view.options() {
         let row = match &option.model {
@@ -977,7 +942,6 @@ fn shown<'a>(
             Some(m) => {
                 let (efforts, default_effort) = efforts_of(Some(m));
                 let runs_by_default = default_model.is_some_and(|d| d.id == m.id);
-                let stands_for_alias = !route.model.is_empty() && m.id == stored_runs;
                 ModelRow {
                     id: m.id.clone(),
                     provider: m.provider.clone(),
@@ -985,8 +949,6 @@ fn shown<'a>(
                     more: m.more == Some(true),
                     model: if runs_by_default && writes_default {
                         String::new()
-                    } else if stands_for_alias {
-                        route.model.clone()
                     } else {
                         m.id.clone()
                     },
@@ -995,7 +957,7 @@ fn shown<'a>(
                     chosen: if route.model.is_empty() {
                         follows_default && runs_by_default
                     } else {
-                        m.id == stored_runs
+                        m.id == route.model
                     },
                     enabled: !view.pins_unavailable && !rules.refuses(m),
                     efforts,

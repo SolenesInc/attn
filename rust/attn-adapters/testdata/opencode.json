@@ -4054,7 +4054,7 @@
    "asked": [
     "GET /api/model"
    ],
-   "got": "ok [{\"access\":\"unknown\",\"description\":\"\",\"detail\":\"\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"m/1\",\"harness\":\"opencode\",\"id\":\"p/m/1\",\"name\":\"M\",\"one_shot\":\"\",\"provider\":\"p\",\"tier_source\":\"\"},{\"access\":\"unknown\",\"description\":\"\",\"detail\":\"\",\"effort_levels\":null,\"effort_support\":\"unsupported\",\"family\":\"n\",\"harness\":\"opencode\",\"id\":\"q/n\",\"name\":\"\",\"one_shot\":\"\",\"provider\":\"q\",\"tier_source\":\"\"}] Models this profile's OpenCode server offers. Listing a model does not confirm account access."
+   "got": "ok [{\"access\":\"unknown\",\"description\":\"\",\"detail\":\"\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"harness\":\"opencode\",\"id\":\"p/m/1\",\"name\":\"M\",\"one_shot\":\"\",\"provider\":\"p\",\"tier_name\":\"m/1\",\"tier_source\":\"\"},{\"access\":\"unknown\",\"description\":\"\",\"detail\":\"\",\"effort_levels\":null,\"effort_support\":\"unsupported\",\"harness\":\"opencode\",\"id\":\"q/n\",\"name\":\"\",\"one_shot\":\"\",\"provider\":\"q\",\"tier_name\":\"n\",\"tier_source\":\"\"}] Models this profile's OpenCode server offers. Listing a model does not confirm account access."
   },
   "permissions": {
    "answers": {

@@ -700,8 +700,11 @@ says what the SDK at the pin does with their options. None of them passes
   `sdk-parity account-answers`). attn takes the CLI as signed in when a token or
   key source, an email or an organization is named, or the provider is not
   `firstParty`.
-- **Defaults:** attn lists `default` as an alias of the model it resolves to,
-  marks the model the `get_settings` answer applies as the default, and gives
+- **Exact IDs:** the CLI lists its current versions under names that move
+  (`default`, `opus`), each with a `resolvedModel`. attn lists the resolved ID,
+  keeps a `[1m]` suffix, which the CLI leaves out when it reports the running
+  model, and drops `default` `[2.1.358, measured]`.
+- **Defaults:** attn marks the model the `get_settings` answer applies as the default, and gives
   each model that offers it the applied effort as its default effort.
 
 ### One-shots and the vision check

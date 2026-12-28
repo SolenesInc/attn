@@ -73,7 +73,7 @@ func claudeQuery(cfg config) int {
 				if control, err := dialControl(cfg, nil); err == nil {
 					_ = control.start().call(context.Background(), methodModelDiscovery, struct{}{}, nil)
 				}
-				answer = map[string]any{"applied": map[string]string{"model": ClaudeDefaultModel + "-1", "effort": ClaudeDefaultEffort}}
+				answer = map[string]any{"applied": map[string]string{"model": ClaudeDefaultModel, "effort": ClaudeDefaultEffort}}
 			}
 			if err := printJSONLines(map[string]any{"type": "control_response", "response": map[string]any{
 				"subtype": "success", "request_id": message.RequestID, "response": answer,

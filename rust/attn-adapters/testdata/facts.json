@@ -336,16 +336,16 @@
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "false|false|false|false|false|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0| CLAUDE |terminal": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "false|false|false|false|false|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|Codex|chat": {
    "facts": "true|true|true|true|false|true",
@@ -418,16 +418,16 @@
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "false|false|false|false|false|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|claude|terminal": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "false|false|false|false|false|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|codex|chat": {
    "facts": "true|true|true|true|false|true",
@@ -513,16 +513,16 @@
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
   },
   "ATTN_AGENT_CODEX_RESUME=0| CLAUDE |terminal": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|Codex|chat": {
    "facts": "true|true|true|true|false|true",
@@ -595,16 +595,16 @@
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|claude|terminal": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|codex|chat": {
    "facts": "true|true|true|true|false|true",
@@ -690,16 +690,16 @@
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
   },
   "| CLAUDE |terminal": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
   },
   "|Codex|chat": {
    "facts": "true|true|true|true|false|true",
@@ -772,16 +772,16 @@
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
   },
   "|claude|terminal": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
   },
   "|codex|chat": {
    "facts": "true|true|true|true|false|true",

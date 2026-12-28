@@ -209,7 +209,7 @@ pub(super) async fn list_models(ctx: &CancelCtx, at: &Endpoint) -> Result<Models
             id: format!("{}/{}", listed.provider, listed.id),
             name: listed.name,
             provider: listed.provider,
-            family: Some(listed.id),
+            tier_name: Some(listed.id),
             effort_levels,
             effort_support: effort_support.into(),
             access: "unknown".into(),

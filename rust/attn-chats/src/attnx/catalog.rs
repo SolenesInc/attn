@@ -204,7 +204,7 @@ impl Attnx {
             list.push(HarnessModel {
                 harness: self.def.id().clone(),
                 provider: offer.provider,
-                family: Some(id.clone()),
+                tier_name: Some(id.clone()),
                 id,
                 name: offer.name,
                 effort_support: if offer.efforts.is_empty() {

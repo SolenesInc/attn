@@ -2765,12 +2765,14 @@ fn running_model(state: &State, session: &str) -> Option<String> {
     let (host, agent) = machine_and_picked_harness(state, session)?;
     let model = state.facts.chats.get(session)?.state()?.get("model")?;
     let ours = model.get("harness").and_then(Value::as_str) == Some(agent.as_str());
-    let asked = model.get("model").and_then(Value::as_str);
+    let Some(asked) = model.get("model").and_then(Value::as_str) else {
+        return Some(String::new());
+    };
     Some(
         models(state, &host, &agent)
             .iter()
-            .find(|m| ours && m.family.as_deref() == asked)
-            .map_or_else(|| asked.unwrap_or_default().to_owned(), |m| m.id.clone()),
+            .find(|m| ours && m.tier_name.as_deref() == Some(asked))
+            .map_or_else(|| asked.to_owned(), |m| m.id.clone()),
     )
 }
 

@@ -238,7 +238,7 @@
   },
   {
     "did": "{\"do\":\"models\",\"refresh\":false}",
-    "gives": "[[{\"access\":\"unsupported\",\"context_window\":1050000,\"description\":\"\",\"detail\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"openai/gpt-6.1-terra\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"more\":false,\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"}],\"The models Attnx knows on this machine. Connect a provider to use its models.\"]",
+    "gives": "[[{\"access\":\"unsupported\",\"context_window\":1050000,\"description\":\"\",\"detail\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"more\":false,\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_name\":\"openai/gpt-6.1-terra\",\"tier_source\":\"\"}],\"The models Attnx knows on this machine. Connect a provider to use its models.\"]",
     "said": [
       "[\"run\",\"models --all\"]"
     ],
@@ -249,7 +249,7 @@
   },
   {
     "did": "{\"do\":\"models\",\"refresh\":true}",
-    "gives": "[[{\"access\":\"unsupported\",\"context_window\":1050000,\"description\":\"\",\"detail\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"openai/gpt-6.1-terra\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"more\":false,\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"}],\"The models Attnx knows on this machine. Connect a provider to use its models.\"]",
+    "gives": "[[{\"access\":\"unsupported\",\"context_window\":1050000,\"description\":\"\",\"detail\":\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"more\":false,\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_name\":\"openai/gpt-6.1-terra\",\"tier_source\":\"\"}],\"The models Attnx knows on this machine. Connect a provider to use its models.\"]",
     "said": [
       "[\"run\",\"account\"]",
       "[\"run\",\"refresh\"]",
@@ -765,7 +765,7 @@
   },
   {
     "did": "{\"do\":\"models\",\"refresh\":true}",
-    "gives": "[[{\"access\":\"unsupported\",\"context_window\":1050000,\"description\":\"\",\"detail\":\"The sign-in with ChatGPT has ended: sign in again in Settings → Chat, or sign out there to use the API key in attnx.openai_key\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"openai/gpt-6.1-terra\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"more\":false,\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"}],\"The models Attnx knows on this machine. Connect a provider to use its models.\"]",
+    "gives": "[[{\"access\":\"unsupported\",\"context_window\":1050000,\"description\":\"\",\"detail\":\"The sign-in with ChatGPT has ended: sign in again in Settings → Chat, or sign out there to use the API key in attnx.openai_key\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"more\":false,\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_name\":\"openai/gpt-6.1-terra\",\"tier_source\":\"\"}],\"The models Attnx knows on this machine. Connect a provider to use its models.\"]",
     "said": [
       "[\"run\",\"account\"]",
       "[\"run\",\"models --all\"]"
@@ -843,7 +843,7 @@
   },
   {
     "did": "{\"do\":\"models\",\"refresh\":true}",
-    "gives": "[[{\"access\":\"unsupported\",\"context_window\":1050000,\"description\":\"\",\"detail\":\"The sign-in with ChatGPT has ended: sign in again in Settings → Chat, or sign out there to use the API key in attnx.openai_key\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"openai/gpt-6.1-terra\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"more\":false,\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"}],\"The models Attnx knows on this machine. Connect a provider to use its models.\"]",
+    "gives": "[[{\"access\":\"unsupported\",\"context_window\":1050000,\"description\":\"\",\"detail\":\"The sign-in with ChatGPT has ended: sign in again in Settings → Chat, or sign out there to use the API key in attnx.openai_key\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"more\":false,\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_name\":\"openai/gpt-6.1-terra\",\"tier_source\":\"\"}],\"The models Attnx knows on this machine. Connect a provider to use its models.\"]",
     "said": [
       "[\"run\",\"account\"]",
       "[\"run\",\"models --all\"]"
@@ -921,7 +921,7 @@
   },
   {
     "did": "{\"do\":\"models\",\"refresh\":true}",
-    "gives": "[[{\"access\":\"unsupported\",\"context_window\":1050000,\"description\":\"\",\"detail\":\"The sign-in with ChatGPT has ended: sign in again in Settings → Chat, or sign out there to use the API key in attnx.openai_key\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"openai/gpt-6.1-terra\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"more\":false,\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"}],\"The models Attnx knows on this machine. Connect a provider to use its models.\"]",
+    "gives": "[[{\"access\":\"unsupported\",\"context_window\":1050000,\"description\":\"\",\"detail\":\"The sign-in with ChatGPT has ended: sign in again in Settings → Chat, or sign out there to use the API key in attnx.openai_key\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"more\":false,\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_name\":\"openai/gpt-6.1-terra\",\"tier_source\":\"\"}],\"The models Attnx knows on this machine. Connect a provider to use its models.\"]",
     "said": [
       "[\"run\",\"account\"]",
       "[\"run\",\"models --all\"]"
@@ -1141,7 +1141,7 @@
   },
   {
     "did": "{\"do\":\"models\"}",
-    "gives": "[[{\"access\":\"unsupported\",\"context_window\":1050000,\"description\":\"\",\"detail\":\"The sign-in with ChatGPT has ended: sign in again in Settings → Chat, or sign out there to use the API key in attnx.openai_key\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"openai/gpt-6.1-terra\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"more\":false,\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"}],\"The models Attnx knows on this machine. Connect a provider to use its models.\"]",
+    "gives": "[[{\"access\":\"unsupported\",\"context_window\":1050000,\"description\":\"\",\"detail\":\"The sign-in with ChatGPT has ended: sign in again in Settings → Chat, or sign out there to use the API key in attnx.openai_key\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"more\":false,\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_name\":\"openai/gpt-6.1-terra\",\"tier_source\":\"\"}],\"The models Attnx knows on this machine. Connect a provider to use its models.\"]",
     "said": [
       "[\"run\",\"models --all\"]"
     ],

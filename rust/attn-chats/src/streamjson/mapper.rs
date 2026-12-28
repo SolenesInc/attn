@@ -3,6 +3,7 @@ use std::future::ready;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
+use attn_adapters::claude::exact_model_id;
 use attn_claude_sdk::claudesdk::{
     ApplyFlagSettingsRequest, Event, InterruptRequest, PERMISSION_MODE_ACCEPT_EDITS,
     PERMISSION_MODE_BYPASS_PERMISSIONS, Request, SetModelRequest, SetPermissionModeRequest,
@@ -56,6 +57,28 @@ pub(super) struct Config {
     pub(super) models: Vec<String>,
     #[serde(skip_serializing_if = "is_default")]
     pub(super) aliases: BTreeMap<String, String>,
+}
+
+impl Config {
+    fn offered(&self) -> Vec<String> {
+        let exact = |value: &String| match self.aliases.get(value) {
+            Some(resolved) => exact_model_id(value, resolved),
+            None => value.clone(),
+        };
+        self.models.iter().map(exact).collect()
+    }
+
+    /// The version that the CLI reports while it runs the model, when it is not the model's own ID.
+    pub(super) fn reported(&self, model: &str) -> Option<&str> {
+        let listed = self.aliases.get(model).or_else(|| {
+            let mut aliases = self.aliases.iter();
+            let exact = aliases.find(|(value, resolved)| exact_model_id(value, resolved) == model);
+            exact.map(|(_, resolved)| resolved)
+        });
+        listed
+            .map(String::as_str)
+            .filter(|resolved| !resolved.is_empty())
+    }
 }
 
 pub(super) fn config_of(raw: &str) -> Config {
@@ -372,8 +395,8 @@ impl chat::Mapper for Mapper {
     fn offered(&self, agent_config: &str) -> Offered {
         let config = config_of(agent_config);
         Offered {
+            models: Some(config.offered()).filter(|models| !models.is_empty()),
             current: config.model,
-            models: Some(config.models).filter(|models| !models.is_empty()),
         }
     }
 
@@ -405,9 +428,7 @@ impl chat::Mapper for Mapper {
     }
 
     fn resolve_model(&self, agent_config: &str, id: &str) -> String {
-        let mut aliases = config_of(agent_config).aliases;
-        let resolved = aliases.remove(id).filter(|resolved| !resolved.is_empty());
-        resolved.unwrap_or_else(|| id.into())
+        config_of(agent_config).reported(id).unwrap_or(id).into()
     }
 }
 

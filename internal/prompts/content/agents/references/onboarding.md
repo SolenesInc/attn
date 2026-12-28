@@ -61,21 +61,22 @@ names doesn't fit the user, ask whether they've used attn before and switch.
 
    | Role | With Claude and Codex | With only Codex | Why |
    | --- | --- | --- | --- |
-   | Pathfinder | `opus`, high or xhigh | newest Astra, high or xhigh | Planning needs a deep model thinking hard |
-   | Builder | `opus`, medium | newest Sol, high or medium | A solid model for most building |
+   | Pathfinder | newest Opus, high or xhigh | newest Astra, high or xhigh | Planning needs a deep model thinking hard |
+   | Builder | newest Opus, medium | newest Sol, high or medium | A solid model for most building |
    | Reviewer | Codex newest Terra, max | newest Terra, max | With both harnesses, a different one from the one that built; thinking as hard as it can |
-   | Orchestrator | `opus`, medium | newest Sol, medium | Coordinates the others |
-   | Prototyper | `opus`, high | newest Astra, xhigh | Rounded enough to explore options; with Claude, Codex's newest Astra and `fable` are also good |
-   | Anything else | `opus`, medium | newest Sol, medium | A solid default |
+   | Orchestrator | newest Opus, medium | newest Sol, medium | Coordinates the others |
+   | Prototyper | newest Opus, high | newest Astra, xhigh | Rounded enough to explore options; with Claude, Codex's newest Astra and the newest Fable are also good |
+   | Anything else | newest Opus, medium | newest Sol, medium | A solid default |
 
-   Sol, Astra and Terra are Codex model families. Find the newest of each in the
-   harness's model catalog, whose ids carry the version, and save that id. If only
-   Claude is available, use the first column, with `fable`, medium, for the Reviewer,
-   or `opus`, medium, which costs less. If a suggested model or effort isn't in the
+   Opus, Fable and Sonnet name lines of Claude models, and Sol, Astra and Terra
+   lines of Codex models. Find the newest of each in the harness's model catalog,
+   whose ids carry the version, and save that id. If only Claude is available, use
+   the first column, with the newest Fable, medium, for the Reviewer, or the newest
+   Opus, medium, which costs less. If a suggested model or effort isn't in the
    catalog, suggest the closest one and say you did. Don't invent a model id. With
-   Claude, you can also offer alternatives: `sonnet`, high, as a Builder for work
-   that is simple or should be done faster, and `fable`, medium, or `opus`, medium,
-   which costs less, as a second Reviewer.
+   Claude, you can also offer alternatives: the newest Sonnet, high, as a Builder
+   for work that is simple or should be done faster, and the newest Fable, medium,
+   or the newest Opus, medium, which costs less, as a second Reviewer.
 
    Leave a role that already has a model as it is, and suggest only for the roles
    that still need one. Save the last row with `attn delegate roles set --fallback`

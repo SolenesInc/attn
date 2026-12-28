@@ -178,4 +178,9 @@ pub(super) const WRITTEN_IN_CODE: &[Migration] = &[
         desc: "drafts hold ask answers and annotations",
         body: Body::Logged(super::migration_1798072600544583_drafts_hold_ask_answers_and_annotations::apply),
     },
+    Migration {
+        version: 1798473130733771,
+        desc: "exact model names",
+        body: Body::Code(super::migration_1798473130733771_exact_model_names::apply),
+    },
 ];

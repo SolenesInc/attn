@@ -14,35 +14,29 @@ pub const DEEP: &str = "deep";
 
 pub struct Rule {
     pub matches: &'static str,
-    /// None for an alias, whose model decides.
-    pub tier: Option<&'static str>,
+    pub tier: &'static str,
 }
 
-pub const SHIPPED: [Rule; 13] = [
-    rule("default", None),
-    rule("opus", Some(DEEP)),
-    rule("fable", Some(DEEP)),
-    rule("claude-opus-*", Some(DEEP)),
-    rule("claude-fable-*", Some(DEEP)),
-    rule("*-sol", Some(DEEP)),
-    rule("*-astra", Some(DEEP)),
-    rule("sonnet", Some(STANDARD)),
-    rule("claude-sonnet-*", Some(STANDARD)),
-    rule("*-terra", Some(STANDARD)),
-    rule("haiku", Some(LIGHT)),
-    rule("claude-haiku-*", Some(LIGHT)),
-    rule("*-luna", Some(LIGHT)),
+pub const SHIPPED: [Rule; 8] = [
+    rule("claude-opus-*", DEEP),
+    rule("claude-fable-*", DEEP),
+    rule("*-sol", DEEP),
+    rule("*-astra", DEEP),
+    rule("claude-sonnet-*", STANDARD),
+    rule("*-terra", STANDARD),
+    rule("claude-haiku-*", LIGHT),
+    rule("*-luna", LIGHT),
 ];
 
-const fn rule(matches: &'static str, tier: Option<&'static str>) -> Rule {
+const fn rule(matches: &'static str, tier: &'static str) -> Rule {
     Rule { matches, tier }
 }
 
 impl Rule {
-    fn fits(&self, family: &str) -> bool {
+    fn fits(&self, name: &str) -> bool {
         match self.matches.split_once('*') {
-            Some((prefix, suffix)) => family.starts_with(prefix) && family.ends_with(suffix),
-            None => family == self.matches,
+            Some((prefix, suffix)) => name.starts_with(prefix) && name.ends_with(suffix),
+            None => name == self.matches,
         }
     }
 }
@@ -64,23 +58,20 @@ pub struct Assignment {
     pub shipped: &'static str,
 }
 
-/// The tier of a model, whose family is its id where the harness reports none.
-pub fn assign(overrides: &Overrides, key: &Key, family: &str) -> Assignment {
-    let family = if family.is_empty() {
+/// The tier of a model, whose tier name is its id where the harness reports none.
+pub fn assign(overrides: &Overrides, key: &Key, tier_name: &str) -> Assignment {
+    let tier_name = if tier_name.is_empty() {
         &key.model
     } else {
-        family
+        tier_name
     };
     let of_source = |source, tier| Assignment {
         tier,
         source,
         shipped: tier,
     };
-    let assignment = match SHIPPED.iter().find(|rule| rule.fits(family)) {
-        Some(Rule { tier: None, .. }) => return of_source("alias", ""),
-        Some(Rule {
-            tier: Some(tier), ..
-        }) => of_source("shipped", tier),
+    let assignment = match SHIPPED.iter().find(|rule| rule.fits(tier_name)) {
+        Some(rule) => of_source("shipped", rule.tier),
         None => of_source("none", ""),
     };
     match overrides.get(key) {
@@ -94,11 +85,9 @@ pub fn assign(overrides: &Overrides, key: &Key, family: &str) -> Assignment {
 }
 
 pub fn first_of<'a>(models: &'a [HarnessModel], tier: &str) -> Option<&'a HarnessModel> {
-    models.iter().find(|model| {
-        model.tier.as_deref() == Some(tier)
-            && model.tier_source != "alias"
-            && model.access != "unsupported"
-    })
+    models
+        .iter()
+        .find(|model| model.tier.as_deref() == Some(tier) && model.access != "unsupported")
 }
 
 #[derive(Default, serde::Deserialize)]

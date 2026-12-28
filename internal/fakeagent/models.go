@@ -14,11 +14,14 @@ type ClaudeModel struct {
 }
 
 var ClaudeModels = []ClaudeModel{
-	{Value: "default", ResolvedModel: "claude-sonnet-fake-1", SupportsEffort: true, SupportedEffortLevels: []string{"low", "medium", "high", "max"}},
-	{Value: "claude-opus-fake", ResolvedModel: "claude-opus-fake-1", SupportsEffort: true, SupportedEffortLevels: []string{"low", "medium", "high", "max"}},
-	{Value: "claude-sonnet-fake", ResolvedModel: "claude-sonnet-fake-1", SupportsEffort: true, SupportedEffortLevels: []string{"medium", "high"}},
-	{Value: "claude-haiku-fake", ResolvedModel: "claude-haiku-fake-1"},
+	{Value: "default", ResolvedModel: "claude-sonnet-fake", SupportsEffort: true, SupportedEffortLevels: []string{"low", "medium", "high", "max"}},
+	{Value: "opus", ResolvedModel: "claude-opus-fake", SupportsEffort: true, SupportedEffortLevels: []string{"low", "medium", "high", "max"}},
+	{Value: "sonnet", ResolvedModel: "claude-sonnet-fake", SupportsEffort: true, SupportedEffortLevels: []string{"medium", "high"}},
+	{Value: "haiku", ResolvedModel: "claude-haiku-fake"},
 }
+
+// ClaudeExactModels is ClaudeModels without "default", which runs a version that another entry names too.
+func ClaudeExactModels() []ClaudeModel { return ClaudeModels[1:] }
 
 // ClaudeDefaultModel is what the fake Claude runs with no --model, as if its settings named it
 // over the account's recommendation, claude-sonnet-fake.

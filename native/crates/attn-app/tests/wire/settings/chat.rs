@@ -236,7 +236,7 @@ fn new_chats_start_on_claude_code_s_reported_default_with_no_row_named_default()
     let models = names(&world, "models");
     assert!(
         !models.iter().any(|m| m.starts_with("Default")),
-        "Claude's default alias is no row: {models:?}"
+        "no row is named Default: {models:?}"
     );
     assert_eq!(selected(&world, "models"), ["Opus 5.5"]);
     assert!(writes(&world).is_empty(), "browsing writes nothing");

@@ -28,6 +28,7 @@ use attn_transcript::transcript::{EventPage, PageOptions};
 use futures_util::future::{BoxFuture, ready};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 
 use conversation::PluginConversation;
 use wire::{
@@ -277,12 +278,28 @@ impl PluginHarness {
         let params = BTreeMap::from([("agent", agent)]);
         let plugin = &self.driver.plugin;
         let called = self.src.call(ctx, plugin, "driver.models", &params);
-        let reported: ReportedModels = called.await?;
+        let mut answered: Value = called.await?;
+        name_tiers(&mut answered);
+        let reported: ReportedModels = serde_json::from_value(answered)?;
         let models = reported.models.into_iter().map(Option::unwrap_or_default);
         Ok(Models {
             list: models.collect(),
             detail: reported.detail,
         })
+    }
+}
+
+/// Released plugins say `family` for what is now `tier_name`.
+fn name_tiers(answered: &mut Value) {
+    let models = answered.get_mut("models").and_then(Value::as_array_mut);
+    for model in models
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object_mut)
+    {
+        if let Some(family) = model.remove("family") {
+            model.entry("tier_name").or_insert(family);
+        }
     }
 }
 

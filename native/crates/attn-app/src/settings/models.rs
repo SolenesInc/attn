@@ -128,14 +128,10 @@ fn joined(provider: &str, model: &str) -> String {
 fn model_row(adapter: &Adapter, model: &HarnessModel, entries: &[TierOverride], t: &Tokens) -> El {
     let kind = adapter.kind;
     let own = entries.iter().find(|e| same(e, kind, model));
-    let alias = model.tier_source == "alias";
-    let selected = if alias {
-        None
-    } else {
-        own.map(|e| e.tier.clone())
-            .filter(|tier| !tier.is_empty())
-            .or_else(|| model.shipped_tier.clone())
-    };
+    let selected = own
+        .map(|e| e.tier.clone())
+        .filter(|tier| !tier.is_empty())
+        .or_else(|| model.shipped_tier.clone());
     let shown = if model.name.is_empty() {
         &model.id
     } else {
@@ -150,39 +146,33 @@ fn model_row(adapter: &Adapter, model: &HarnessModel, entries: &[TierOverride], 
         }),
         true,
     );
-    let mut detail = if alias {
-        "The harness decides this alias’s model.".to_owned()
-    } else {
-        format!(
-            "{}attn: {}",
-            if own.is_some() { "Your tier · " } else { "" },
-            model.shipped_tier.as_deref().unwrap_or("no tier")
-        )
-    };
+    let mut detail = format!(
+        "{}attn: {}",
+        if own.is_some() { "Your tier · " } else { "" },
+        model.shipped_tier.as_deref().unwrap_or("no tier")
+    );
     if model.name != model.id {
         detail.push_str(&format!(" · {}", model.id));
     }
-    let tiers = (!alias).then(|| {
-        let reset = model.clone();
-        El::from(
-            Segmented::new(format!("{key}.tiers"), format!("Tier for {name}"))
-                .options(TIERS.into_iter().map(|tier| {
-                    let model = model.clone();
-                    Segment::new(format!("{key}.tier.{tier}"), tier_label(tier))
-                        .chosen(selected.as_deref() == Some(tier))
-                        .on_press(move |state: &mut State, tx: &mut Tx| {
-                            set_tier(state, kind, &model, Some(tier), tx)
-                        })
-                }))
-                .build(t),
-        )
-        .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-            if matches!(ev.key, Key::Delete | Key::Backspace) {
-                set_tier(state, kind, &reset, None, tx);
-                return true;
-            }
-            false
-        })
+    let clears = model.clone();
+    let tiers = El::from(
+        Segmented::new(format!("{key}.tiers"), format!("Tier for {name}"))
+            .options(TIERS.into_iter().map(|tier| {
+                let model = model.clone();
+                Segment::new(format!("{key}.tier.{tier}"), tier_label(tier))
+                    .chosen(selected.as_deref() == Some(tier))
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
+                        set_tier(state, kind, &model, Some(tier), tx)
+                    })
+            }))
+            .build(t),
+    )
+    .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+        if matches!(ev.key, Key::Delete | Key::Backspace) {
+            set_tier(state, kind, &clears, None, tx);
+            return true;
+        }
+        false
     });
     let reset = own.is_some().then(|| {
         let model = model.clone();
@@ -208,7 +198,7 @@ fn model_row(adapter: &Adapter, model: &HarnessModel, entries: &[TierOverride], 
         );
     item(&key, &name, t)
         .subtitle_el(line)
-        .controls(tiers.into_iter().chain(reset), Reveal::Always)
+        .controls(std::iter::once(tiers).chain(reset), Reveal::Always)
         .build(t)
 }
 

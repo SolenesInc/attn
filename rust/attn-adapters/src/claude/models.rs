@@ -305,7 +305,36 @@ impl Cli {
     }
 }
 
-const CLAUDE_RECOMMENDED_ALIAS: &str = "default";
+const CLAUDE_RECOMMENDED: &str = "default";
+
+impl ClaudeModelInfo {
+    fn versioned_name(&self) -> String {
+        let name = &self.display_name;
+        let described = self.description.split(" · ").next().unwrap_or_default();
+        match !name.contains(|c: char| c.is_ascii_digit())
+            && described.starts_with(&format!("{name} "))
+        {
+            true => described.into(),
+            false => name.clone(),
+        }
+    }
+
+    fn exact_id(&self) -> String {
+        exact_model_id(&self.value, &self.resolved_model)
+    }
+}
+
+/// The version that a model the CLI lists runs, with the variant that only the listed value names.
+pub fn exact_model_id(value: &str, resolved: &str) -> String {
+    if resolved.is_empty() {
+        return value.into();
+    }
+    let variant = value.find('[').map_or("", |at| &value[at..]);
+    match resolved.ends_with(variant) {
+        true => resolved.into(),
+        false => format!("{resolved}{variant}"),
+    }
+}
 
 pub(super) fn claude_harness_models(catalog: &ClaudeCatalog) -> Vec<HarnessModel> {
     let effort = &catalog.applied.effort;
@@ -321,8 +350,8 @@ pub(super) fn claude_harness_models(catalog: &ClaudeCatalog) -> Vec<HarnessModel
         let applies = !effort.is_empty() && support != UNSUPPORTED && offered;
         HarnessModel {
             harness: "claude".into(),
-            id: model.value.clone(),
-            name: model.display_name.clone(),
+            id: model.exact_id(),
+            name: model.versioned_name(),
             description: model.description.clone(),
             effort_support: support.into(),
             effort_levels: levels.clone(),
@@ -331,23 +360,28 @@ pub(super) fn claude_harness_models(catalog: &ClaudeCatalog) -> Vec<HarnessModel
             ..HarnessModel::default()
         }
     };
-    let models = &catalog.models;
-    let mut result: Vec<HarnessModel> = models.iter().map(harness_model).collect();
-    let resolving = |resolved: &str, alias: bool| {
-        models.iter().position(|model| {
-            let named = alias || model.value != CLAUDE_RECOMMENDED_ALIAS;
-            !resolved.is_empty() && model.resolved_model == resolved && named
-        })
-    };
-    for (model, shown) in models.iter().zip(&mut result) {
-        if model.value == CLAUDE_RECOMMENDED_ALIAS {
-            let target = resolving(&model.resolved_model, false);
-            shown.alias_of = target.map(|target| models[target].value.clone());
+    let (recommended, named): (Vec<_>, Vec<_>) =
+        (catalog.models.iter()).partition(|model| model.value == CLAUDE_RECOMMENDED);
+    let mut result: Vec<HarnessModel> = Vec::new();
+    for model in named {
+        let shown = harness_model(model);
+        if result.iter().all(|listed| listed.id != shown.id) {
+            result.push(shown);
+        }
+    }
+    for model in recommended {
+        let shown = harness_model(model);
+        if !model.resolved_model.is_empty() && result.iter().all(|listed| listed.id != shown.id) {
+            let name = shown.id.clone();
+            result.insert(0, HarnessModel { name, ..shown });
         }
     }
     let runs = &catalog.applied.model;
-    if let Some(runs) = resolving(runs, false).or_else(|| resolving(runs, true)) {
-        result[runs].default = Some(true);
+    let without_variant = |id: &str| id.split('[').next() == Some(&runs[..]);
+    let applied = (result.iter().position(|model| model.id == *runs))
+        .or_else(|| result.iter().position(|model| without_variant(&model.id)));
+    if let Some(applied) = applied.filter(|_| !runs.is_empty()) {
+        result[applied].default = Some(true);
     }
     result
 }

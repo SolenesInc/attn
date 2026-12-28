@@ -36,6 +36,7 @@ mod migration_1797838018224678_split_home_machine_mirror_storage;
 mod migration_1797979572636696_view_tiles_leave_desktops;
 mod migration_1797985168201440_drop_stored_views;
 mod migration_1798072600544583_drafts_hold_ask_answers_and_annotations;
+mod migration_1798473130733771_exact_model_names;
 mod timestamped;
 
 pub(crate) use legacy::new_profile_entity_id;
@@ -451,6 +452,7 @@ pub(crate) fn apply_pending(
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)]
 mod tests {
     use attn_rt::golang::valid_stamp;
 
@@ -477,5 +479,65 @@ mod tests {
         for &(version, _, sql) in SQL_MIGRATIONS {
             assert!(!sql.is_empty(), "{version}");
         }
+    }
+
+    #[test]
+    fn a_stored_moving_model_name_becomes_the_version_it_ran() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("home.db");
+        let conn = attn_rt::files::here(|fs| {
+            open_db_at_schema_version(fs, &path, 1798473130733771 - 1, &|_| {}).unwrap()
+        });
+        conn.execute_batch(
+            r#"INSERT INTO delegation_preference_revisions (revision, config, created_at)
+                VALUES (7, '{"roles":[{"choices":[{"selection":{"harness":"claude","model":"opus"}},{"selection":{"harness":"agy","model":"opus"}}],"instructions":"say \"model\":\"opus\""}]}', '');
+            INSERT INTO automation_definitions (id, name, enabled, revision, spec_json, created_at, updated_at) VALUES
+                (1, 'Sheriff', 1, 1, '{"launch":{"driver":"claude","model":"sonnet","effort":"high","advisor":"opus"}}', '', ''),
+                (2, 'Watch', 1, 1, '{"launch":{"driver":"agy","model":"opus"}}', '', '');
+            INSERT INTO settings (key, value) VALUES
+                ('default_terminal_model_claude', 'fable[1m]'),
+                ('default_terminal_model_agy', 'opus'),
+                ('model_calls.model', 'light'),
+                ('activity.config', '{"agent":"claude","model":"haiku"}'),
+                ('new_chat_model', 'default'),
+                ('theme', 'opus');"#,
+        )
+        .unwrap();
+        super::migration_1798473130733771_exact_model_names::apply(&conn).unwrap();
+        super::migration_1798473130733771_exact_model_names::apply(&conn).unwrap();
+        let one = |query: &str| {
+            conn.query_row(query, [], |row| row.get::<_, String>(0))
+                .unwrap()
+        };
+        assert_eq!(
+            one("SELECT config FROM delegation_preference_revisions WHERE revision = 7"),
+            r#"{"roles":[{"choices":[{"selection":{"harness":"claude","model":"claude-opus-5-6"}},{"selection":{"harness":"agy","model":"opus"}}],"instructions":"say \"model\":\"opus\""}]}"#
+        );
+        let automation = |id: i64| {
+            one(&format!(
+                "SELECT spec_json FROM automation_definitions WHERE id = {id}"
+            ))
+        };
+        assert_eq!(
+            automation(1),
+            r#"{"launch":{"driver":"claude","model":"claude-sonnet-5-6","effort":"high","advisor":"claude-opus-5-6"}}"#
+        );
+        assert_eq!(
+            automation(2),
+            r#"{"launch":{"driver":"agy","model":"opus"}}"#
+        );
+        let setting = |key: &str| one(&format!("SELECT value FROM settings WHERE key = '{key}'"));
+        assert_eq!(
+            setting("default_terminal_model_claude"),
+            "claude-fable-5-2[1m]"
+        );
+        assert_eq!(setting("default_terminal_model_agy"), "opus");
+        assert_eq!(setting("model_calls.model"), "light");
+        assert_eq!(
+            setting("activity.config"),
+            r#"{"agent":"claude","model":"claude-haiku-5-5"}"#
+        );
+        assert_eq!(setting("new_chat_model"), "");
+        assert_eq!(setting("theme"), "opus");
     }
 }

@@ -1440,7 +1440,7 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_harness_and_picks_that_
             success: true,
             models: vec![attn_protocol::HarnessModel {
                 provider: "openai".into(),
-                family: Some("gpt-5.5".into()),
+                tier_name: Some("gpt-5.5".into()),
                 ..model(
                     "opencode",
                     "openai/gpt-5.5",
@@ -1513,7 +1513,7 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_harness_and_picks_that_
     world.daemon.on("harness_models", |request| {
         let mut models = vec![attn_protocol::HarnessModel {
             provider: "openai".into(),
-            family: Some("gpt-5.5".into()),
+            tier_name: Some("gpt-5.5".into()),
             ..model(
                 "opencode",
                 "openai/gpt-5.5",
@@ -1525,7 +1525,7 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_harness_and_picks_that_
         if request["renew"] == true {
             models.push(attn_protocol::HarnessModel {
                 provider: "acme".into(),
-                family: Some("m2".into()),
+                tier_name: Some("m2".into()),
                 ..model("opencode", "acme/m2", "Acme M2", None, &[])
             });
         }
@@ -1563,7 +1563,7 @@ fn the_chat_s_model_picker_walks_and_searches_harnesses_keeps_the_model_for_an_e
     ]);
     let listed = |harness: &str, id: &str, name: &str, default_effort: Option<&str>| {
         attn_protocol::HarnessModel {
-            family: Some(name.to_lowercase()),
+            tier_name: Some(name.to_lowercase()),
             default_effort: default_effort.map(str::to_owned),
             ..model(harness, id, name, None, &["low", "medium", "high"])
         }
@@ -1733,7 +1733,7 @@ fn the_chat_s_model_picker_walks_and_searches_harnesses_keeps_the_model_for_an_e
 }
 
 #[test]
-fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_reported_defaults_and_shows_a_refused_switch_with_no_row_for_a_stand_in()
+fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_reported_defaults_and_shows_a_refused_switch()
  {
     use super::settings::harness_catalogs::{model, options, picker_open};
     let mut harnesses = built_in_harnesses();
@@ -1747,15 +1747,9 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
         let harness = r["harness"].as_str().unwrap_or_default().to_owned();
         let offered = |id: &str, name: &str, default: bool| attn_protocol::HarnessModel {
             provider: harness.clone(),
-            family: Some(id.into()),
+            tier_name: Some(id.into()),
             default: default.then_some(true),
             default_effort: default.then(|| "medium".to_owned()),
-            ..model(&harness, id, name, None, &["low", "medium", "high"])
-        };
-        let stand_in = |id: &str, name: &str, runs: &str| attn_protocol::HarnessModel {
-            provider: harness.clone(),
-            family: Some(id.into()),
-            alias_of: Some(runs.into()),
             ..model(&harness, id, name, None, &["low", "medium", "high"])
         };
         let runs_by_default = |id: &str, name: &str| attn_protocol::HarnessModel {
@@ -1765,7 +1759,6 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
         };
         let models = match (harness.as_str(), r["kind"].as_str()) {
             ("claude", Some("chat")) => vec![
-                stand_in("default", "Default (recommended)", "opus"),
                 offered("haiku", "Haiku 5.5", false),
                 runs_by_default("opus", "Opus 5.5"),
             ],
@@ -1805,7 +1798,7 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
         true,
         timeline(
             rows(),
-            json!({"status": "idle", "model": {"harness": "claude", "model": "default"}}),
+            json!({"status": "idle", "model": {"harness": "claude", "model": "opus"}}),
         ),
     );
     let names = |world: &World, column: &str| -> Vec<String> {
@@ -1883,6 +1876,64 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
 }
 
 #[test]
+fn a_chat_with_no_model_yet_shows_the_default_its_harness_reports_and_not_the_first_listed() {
+    use super::settings::harness_catalogs::model;
+    let mut claude = built_in_harnesses()[0].clone();
+    claude.terminal.as_mut().unwrap().options.discovery = true;
+    claude.chat = claude.terminal.clone();
+    let daemon = Daemon::scripted().harnesses(vec![claude]);
+    daemon.on("harness_models", |_| {
+        let offered = |id: &str, name: &str| model("claude", id, name, None, &["low", "high"]);
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models: vec![
+                offered("claude-haiku-5-5", "Haiku 5.5"),
+                attn_protocol::HarnessModel {
+                    default: Some(true),
+                    ..offered("claude-opus-5-6", "Opus 5.6")
+                },
+            ],
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    let mut world = start_as(
+        daemon,
+        Session {
+            agent: "claude".into(),
+            ..chat_session(None)
+        },
+    );
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(
+            rows(),
+            json!({"status": "idle", "model": {"harness": "claude"}}),
+        ),
+    );
+    assert!(
+        model_chip(&world).ends_with("Opus 5.6"),
+        "{}",
+        model_chip(&world)
+    );
+    emit(
+        &mut world,
+        2,
+        true,
+        timeline(
+            rows(),
+            json!({"status": "idle", "model": {"harness": "claude", "model": "claude-opus-5-6"}}),
+        ),
+    );
+    assert!(
+        model_chip(&world).ends_with("Opus 5.6"),
+        "the name stays once the agent reports its model: {}",
+        model_chip(&world)
+    );
+}
+
+#[test]
 fn a_chat_s_picker_shows_the_harness_a_waiting_switch_names_and_a_pick_back_sends_no_harness() {
     use super::settings::harness_catalogs::{model, options};
     let mut harnesses = built_in_harnesses();
@@ -1896,7 +1947,7 @@ fn a_chat_s_picker_shows_the_harness_a_waiting_switch_names_and_a_pick_back_send
         let harness = r["harness"].as_str().unwrap_or_default().to_owned();
         let offered = |id: &str, name: &str| attn_protocol::HarnessModel {
             provider: harness.clone(),
-            family: Some(id.into()),
+            tier_name: Some(id.into()),
             ..model(&harness, id, name, None, &["low", "high"])
         };
         let models = match harness.as_str() {
@@ -1964,7 +2015,7 @@ fn the_model_chord_of_a_chat_picks_from_its_chat_adapter_s_models_and_gives_the_
     daemon.on("harness_models", |r| {
         let offered = |id: &str, name: &str| attn_protocol::HarnessModel {
             provider: "claude".into(),
-            family: Some(id.into()),
+            tier_name: Some(id.into()),
             ..model("claude", id, name, None, &["default", "low", "high"])
         };
         let models = if r["kind"] == "chat" {
@@ -2044,7 +2095,7 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
     let reply = |name: &str| {
         let models = vec![attn_protocol::HarnessModel {
             provider: "openai".into(),
-            family: Some("gpt-5.5".into()),
+            tier_name: Some("gpt-5.5".into()),
             ..super::settings::harness_catalogs::model(
                 "opencode",
                 "openai/gpt-5.5",
@@ -2519,7 +2570,7 @@ fn working_footer_keeps_steer_beside_stop_guards_post_stop_click_paste_focuses_a
     let daemon = Daemon::scripted().harnesses(vec![harness]);
     let models = vec![attn_protocol::HarnessModel {
         provider: "openai".into(),
-        family: Some("gpt-5.5".into()),
+        tier_name: Some("gpt-5.5".into()),
         ..super::settings::harness_catalogs::model(
             "opencode",
             "openai/gpt-5.5",

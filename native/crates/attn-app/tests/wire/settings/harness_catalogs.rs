@@ -101,14 +101,7 @@ pub(crate) fn model(
         effort_levels: efforts.iter().map(|e| (*e).to_owned()).collect(),
         tier: tier.map(str::to_owned),
         shipped_tier: tier.map(str::to_owned),
-        tier_source: if id == "default" {
-            "alias"
-        } else if tier.is_some() {
-            "shipped"
-        } else {
-            "none"
-        }
-        .into(),
+        tier_source: if tier.is_some() { "shipped" } else { "none" }.into(),
         ..HarnessModel::default()
     }
 }
@@ -116,10 +109,6 @@ pub(crate) fn model(
 pub(crate) fn catalog(harness: &str) -> Vec<HarnessModel> {
     match harness {
         "claude" => [
-            HarnessModel {
-                alias_of: Some("sonnet".into()),
-                ..model("claude", "default", "Default (recommended)", None, EFFORTS)
-            },
             HarnessModel {
                 default: Some(true),
                 ..model("claude", "opus", "Opus 5.5", Some("deep"), EFFORTS)
@@ -167,11 +156,6 @@ pub(crate) fn catalog(harness: &str) -> Vec<HarnessModel> {
         })
         .to_vec(),
         "opencode" => vec![
-            HarnessModel {
-                provider: "claude".into(),
-                alias_of: Some("claude/opus".into()),
-                ..model("opencode", "claude/auto", "Auto", None, EFFORTS)
-            },
             HarnessModel {
                 provider: "claude".into(),
                 ..model("opencode", "claude/opus", "Opus 5.5", Some("deep"), EFFORTS)
@@ -223,9 +207,7 @@ pub(crate) fn reported_as(
                     && o["kind"].as_str().unwrap_or("terminal") == kind
                     && o["model"] == m.id.as_str()
             });
-            if let Some(own) = own
-                && m.tier_source != "alias"
-            {
+            if let Some(own) = own {
                 m.tier = own["tier"].as_str().map(str::to_owned);
                 m.tier_source = "override".into();
             }

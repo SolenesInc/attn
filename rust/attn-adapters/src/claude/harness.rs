@@ -77,11 +77,11 @@ pub fn facts() -> AdapterFacts {
             own: String::new(),
         },
         tiers: BTreeMap::from([
-            (LIGHT, model("haiku")),
-            (STANDARD, model("sonnet")),
-            (DEEP, model("opus")),
+            (LIGHT, model("claude-haiku-5-5")),
+            (STANDARD, model("claude-sonnet-5-6")),
+            (DEEP, model("claude-opus-5-6")),
         ]),
-        crew_model: "fable".into(),
+        crew_model: "claude-fable-5-2".into(),
         signals: Signals {
             turn_starts: TurnStarts::Reported,
             heartbeat: Duration::from_millis(1500),

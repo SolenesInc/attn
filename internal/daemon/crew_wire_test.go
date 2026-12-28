@@ -451,7 +451,7 @@ func TestAStartLaunchesTheMembersHarnessAndEffort(t *testing.T) {
 	}
 
 	wake("a member given Claude wakes on it with its historical model", "trellis", "",
-		launch{harness: fakeagent.Claude, model: "fable", registeredAgent: "claude", roster: "fable"})
+		launch{harness: fakeagent.Claude, model: "claude-fable-5-2", registeredAgent: "claude", roster: "claude-fable-5-2"})
 
 	defaultReachesRoster := func(key, value string, resolved func(protocol.CrewMember) string) {
 		t.Helper()

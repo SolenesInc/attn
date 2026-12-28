@@ -26,7 +26,7 @@ use attnd_base::commands::{block_on, disk};
 use attnd_base::{errprintln, outprintln};
 
 pub const USAGE: &str =
-    "usage: attn vision-check <image> <question> [--model sonnet] [--timeout 120s] [--json]";
+    "usage: attn vision-check <image> <question> [--model <id>] [--timeout 120s] [--json]";
 
 const MAX_BASE64_BYTES: usize = 4_500_000;
 
@@ -107,7 +107,7 @@ fn parse_args(args: &[String]) -> Result<Asked, String> {
         &[
             flag(
                 "model",
-                FlagDefault::String("sonnet"),
+                FlagDefault::String("claude-sonnet-5-6"),
                 "model to use for the vision check",
             ),
             flag("timeout", timeout, "timeout for the claude CLI call"),

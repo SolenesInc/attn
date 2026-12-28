@@ -357,10 +357,6 @@ fn claude_in_both(chats: bool) -> Vec<Harness> {
 
 fn chat_catalog() -> Vec<attn_protocol::HarnessModel> {
     vec![
-        attn_protocol::HarnessModel {
-            alias_of: Some("opus".into()),
-            ..model("claude", "default", "Default (recommended)", None, &[])
-        },
         model("claude", "haiku", "Haiku in a chat", Some("light"), &[]),
         model("claude", "opus", "Opus in a chat", Some("deep"), &[]),
     ]

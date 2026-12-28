@@ -34,8 +34,8 @@ func TestEachProfileDiscoversItsOwnModelsAndAForgedOrUnscopedReadFilesUnderItsCa
 	}
 	read := func(app *testworld.Peer, refresh bool) func() {
 		return func() {
-			if r := harnessCatalog(app, "claude", protocol.SessionKindTerminal, refresh); !r.Success || len(r.Models) != len(fakeagent.ClaudeModels) {
-				t.Errorf("catalog = %+v, want the %d models claude reports", r, len(fakeagent.ClaudeModels))
+			if r := harnessCatalog(app, "claude", protocol.SessionKindTerminal, refresh); !r.Success || len(r.Models) != len(fakeagent.ClaudeExactModels()) {
+				t.Errorf("catalog = %+v, want the %d models claude reports", r, len(fakeagent.ClaudeExactModels()))
 			}
 		}
 	}
@@ -44,7 +44,7 @@ func TestEachProfileDiscoversItsOwnModelsAndAForgedOrUnscopedReadFilesUnderItsCa
 	discovered("the first profile's second read", 0, read(first, false))
 	discovered("another profile's read naming the first profile", 1, func() {
 		r := agentCatalog(second, protocol.AgentCatalogMessage{ModelsFor: protocol.Ptr("claude"), ProfileID: protocol.Ptr(first.SelectedProfile())})
-		if !r.Success || r.Catalog == nil || len(r.Catalog.Models) != len(fakeagent.ClaudeModels) {
+		if !r.Success || r.Catalog == nil || len(r.Catalog.Models) != len(fakeagent.ClaudeExactModels()) {
 			t.Fatalf("agent catalog = %+v", r)
 		}
 	})
@@ -130,7 +130,7 @@ func TestASettingEveryProfileSharesPicksFromTheCatalogItsSaveChecks(t *testing.T
 			id := uuid.NewString()
 			r := testworld.Request(app, protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, Harness: "claude", Kind: protocol.SessionKindTerminal, RequestID: id, MachineModels: protocol.Ptr(true)},
 				protocol.EventHarnessModelsResult, func(r protocol.HarnessModelsResultMessage) bool { return r.RequestID == id })
-			if !r.Success || len(r.Models) != len(fakeagent.ClaudeModels) {
+			if !r.Success || len(r.Models) != len(fakeagent.ClaudeExactModels()) {
 				t.Fatalf("machine catalog = %+v", r)
 			}
 		}
@@ -143,7 +143,7 @@ func TestASettingEveryProfileSharesPicksFromTheCatalogItsSaveChecks(t *testing.T
 		setSetting(t, second, "activity.config", `{"agent":"claude","model":"claude-haiku-fake"}`)
 	})
 	discovered("a machine read through the agent catalog", 0, func() {
-		if r := agentCatalog(second, protocol.AgentCatalogMessage{ModelsFor: protocol.Ptr("claude"), MachineModels: protocol.Ptr(true)}); !r.Success || r.Catalog == nil || len(r.Catalog.Models) != len(fakeagent.ClaudeModels) {
+		if r := agentCatalog(second, protocol.AgentCatalogMessage{ModelsFor: protocol.Ptr("claude"), MachineModels: protocol.Ptr(true)}); !r.Success || r.Catalog == nil || len(r.Catalog.Models) != len(fakeagent.ClaudeExactModels()) {
 			t.Fatalf("agent catalog = %+v", r)
 		}
 	})

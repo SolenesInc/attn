@@ -1483,7 +1483,7 @@ enum ModelCapabilitySupport {
 }
 
 enum ModelTier { light, standard, deep }
-enum ModelTierSource { shipped, override, alias_source: "alias", none }
+enum ModelTierSource { shipped, override, none }
 
 model TierDefaults {
   light?: string;
@@ -1499,15 +1499,14 @@ model ModelPrice {
 model HarnessModel {
   harness: string;
   provider: string;
-  id: string; // The exact name attn launches and calls the model with, unique within the harness.
-  family?: string; // The name attn's shipped tier rules match; absent, they match the id.
+  id: string; // The exact version attn launches and calls the model with, unique within the harness. Never a name that moves to a newer version.
+  tier_name?: string; // The model's own exact name, which attn's shipped tier rules match; absent, they match the id.
   name: string;
   description: string;
   effort_support: ModelCapabilitySupport;
   effort_levels: string[];
   default_effort?: string; // The effort the model runs at when none is asked, as its harness reports it.
   default?: boolean; // The harness runs this model when attn names none, as its harness reports it.
-  alias_of?: string; // The id of the model this alias runs, when the harness lists that model too.
   access: ModelCapabilitySupport;
   one_shot: ModelCapabilitySupport;
   detail: string;

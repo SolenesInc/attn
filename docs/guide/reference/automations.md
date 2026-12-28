@@ -331,13 +331,13 @@ says. An automation with `member` starts no agent, so it refuses `join_queue`.
 
 `launch.driver` accepts any offered harness that supports auto-approve: `claude` or `codex`.
 
-`launch.advisor` names the **Advisor**, as an alias such as `opus` or a full model id. Only `claude` takes one:
+`launch.advisor` names the **Advisor**, by the exact model ID, such as `claude-opus-5-6`. Only `claude` takes one:
 
 ```yaml
 launch:
   driver: claude
-  model: sonnet
-  advisor: opus
+  model: claude-sonnet-5-6
+  advisor: claude-opus-5-6
 ```
 
 ## Details

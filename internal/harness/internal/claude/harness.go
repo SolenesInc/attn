@@ -40,8 +40,8 @@ func Facts() harness.AdapterFacts {
 			Advisor:              true,
 		},
 		Executable: harness.Executable{Default: claudeDefaultExecutable, Env: claudeExecutableEnvVar},
-		Tiers:      map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "haiku"}, modeltiers.Standard: {Model: "sonnet"}, modeltiers.Deep: {Model: "opus"}},
-		CrewModel:  "fable",
+		Tiers:      map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "claude-haiku-5-5"}, modeltiers.Standard: {Model: "claude-sonnet-5-6"}, modeltiers.Deep: {Model: "claude-opus-5-6"}},
+		CrewModel:  "claude-fable-5-2",
 		Signals: harness.Signals{
 			TurnStarts:             harness.TurnStartsReported,
 			Heartbeat:              1500 * time.Millisecond,

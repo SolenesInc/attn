@@ -140,7 +140,7 @@ try {
   await runner.step('the_first_turn_runs_on_the_picked_model', async () => {
     await type('model');
     await driver.pressKey('Enter');
-    await driver.waitFor({ role: 'label', name: 'on haiku at high' });
+    await driver.waitFor({ role: 'label', name: 'on claude-haiku-5-5 at high' });
     await driver.screenshot(path.join(runner.runDir, 'native-acp-chat-model.png'));
   });
 
@@ -159,8 +159,8 @@ try {
     await driver.pressKey('Enter');
     await driver.waitFor({ role: 'label', name: 'on gpt-6.2-astra at default' });
     const rowNames = nodes(await driver.tree()).map((node) => node.name ?? '');
-    runner.assert(rowNames.some((name) => name.endsWith(' switched from Claude Code · haiku · high to Codex · gpt-6.2-astra')), 'a dim row marks the switch', rowNames.filter((name) => name.includes('switched')));
-    runner.assert(rowNames.includes('on haiku at high'), 'the rows from before the switch stay', null);
+    runner.assert(rowNames.some((name) => name.endsWith(' switched from Claude Code · claude-haiku-5-5 · high to Codex · gpt-6.2-astra')), 'a dim row marks the switch', rowNames.filter((name) => name.includes('switched')));
+    runner.assert(rowNames.includes('on claude-haiku-5-5 at high'), 'the rows from before the switch stay', null);
     await driver.atRest();
     await driver.screenshot(path.join(runner.runDir, 'native-acp-chat-switched.png'));
     await driver.pressKey('mod+shift+m');

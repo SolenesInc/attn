@@ -135,7 +135,7 @@ fn catalogued(daemon: Daemon) -> Daemon {
             success: true,
             models: vec![attn_protocol::HarnessModel {
                 provider: "script".into(),
-                family: Some("model-a".into()),
+                tier_name: Some("model-a".into()),
                 ..super::settings::harness_catalogs::model(
                     "opencode",
                     "script/model-a",

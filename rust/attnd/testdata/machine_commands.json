@@ -116,7 +116,6 @@
     "models": [
      {
       "access": "a <b> & é\u2028",
-      "alias_of": "a <b> & é\u2028",
       "default": true,
       "default_effort": "a <b> & é\u2028",
       "description": "a <b> & é\u2028",
@@ -125,7 +124,6 @@
        "a <b> & é\u2028"
       ],
       "effort_support": "a <b> & é\u2028",
-      "family": "a <b> & é\u2028",
       "harness": "a <b> & é\u2028",
       "id": "a <b> & é\u2028",
       "name": "a <b> & é\u2028",
@@ -133,6 +131,7 @@
       "provider": "a <b> & é\u2028",
       "shipped_tier": "a <b> & é\u2028",
       "tier": "a <b> & é\u2028",
+      "tier_name": "a <b> & é\u2028",
       "tier_source": "a <b> & é\u2028"
      }
     ]

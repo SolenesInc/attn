@@ -579,7 +579,7 @@ fn advisor_choice(state: &State, f: &Form) -> Option<Choice> {
     );
     let mut ids = vec![String::new()];
     let mut options = vec!["Off".to_owned()];
-    for m in models.iter().filter(|m| m.tier_source != "alias") {
+    for m in models {
         ids.push(m.id.clone());
         options.push(if m.name.is_empty() {
             m.id.clone()

@@ -167,11 +167,7 @@ fn form(state: &State, draft: &Draft, busy: bool) -> Form {
     let models = view
         .options()
         .into_iter()
-        .filter(|o| {
-            o.model
-                .as_ref()
-                .is_none_or(|m| m.access != "unsupported" && m.tier_source != "alias")
-        })
+        .filter(|o| o.model.as_ref().is_none_or(|m| m.access != "unsupported"))
         .map(|o| {
             let (key, checked) = match &o.model {
                 None => (

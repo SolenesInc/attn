@@ -365,7 +365,7 @@ fn catalog(def: &Definition, said: &Probed) -> Vec<HarnessModel> {
             harness: def.id().clone(),
             provider: def.provider_id().into(),
             id: model.value.clone(),
-            family: Some(model.value.clone()),
+            tier_name: Some(model.value.clone()),
             name: model.name.clone(),
             description: model.description.clone(),
             effort_support: effort_support.into(),

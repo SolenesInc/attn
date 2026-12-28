@@ -491,7 +491,7 @@
   },
   {
     "did": "{\"do\":\"models\",\"refresh\":false}",
-    "gives": "[[{\"access\":\"supported\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"small\",\"harness\":\"agy\",\"id\":\"small\",\"name\":\"Small\",\"one_shot\":\"unsupported\",\"provider\":\"agy\",\"tier_source\":\"\"},{\"access\":\"supported\",\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"large\",\"harness\":\"agy\",\"id\":\"large\",\"name\":\"Large\",\"one_shot\":\"unsupported\",\"provider\":\"agy\",\"tier_source\":\"\"}],\"Models agy offers a new chat.\"]",
+    "gives": "[[{\"access\":\"supported\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"harness\":\"agy\",\"id\":\"small\",\"name\":\"Small\",\"one_shot\":\"unsupported\",\"provider\":\"agy\",\"tier_name\":\"small\",\"tier_source\":\"\"},{\"access\":\"supported\",\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"harness\":\"agy\",\"id\":\"large\",\"name\":\"Large\",\"one_shot\":\"unsupported\",\"provider\":\"agy\",\"tier_name\":\"large\",\"tier_source\":\"\"}],\"Models agy offers a new chat.\"]",
     "read": [
       "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/agy/chat:<root>/npm:/usr/bin:/bin",
       "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
@@ -516,7 +516,7 @@
   },
   {
     "did": "{\"do\":\"models\",\"refresh\":true}",
-    "gives": "[[{\"access\":\"supported\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"small\",\"harness\":\"agy\",\"id\":\"small\",\"name\":\"Small\",\"one_shot\":\"unsupported\",\"provider\":\"agy\",\"tier_source\":\"\"},{\"access\":\"supported\",\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"large\",\"harness\":\"agy\",\"id\":\"large\",\"name\":\"Large\",\"one_shot\":\"unsupported\",\"provider\":\"agy\",\"tier_source\":\"\"}],\"Models agy offers a new chat.\"]",
+    "gives": "[[{\"access\":\"supported\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"harness\":\"agy\",\"id\":\"small\",\"name\":\"Small\",\"one_shot\":\"unsupported\",\"provider\":\"agy\",\"tier_name\":\"small\",\"tier_source\":\"\"},{\"access\":\"supported\",\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"harness\":\"agy\",\"id\":\"large\",\"name\":\"Large\",\"one_shot\":\"unsupported\",\"provider\":\"agy\",\"tier_name\":\"large\",\"tier_source\":\"\"}],\"Models agy offers a new chat.\"]",
     "read": [
       "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/agy/chat:<root>/npm:/usr/bin:/bin",
       "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",

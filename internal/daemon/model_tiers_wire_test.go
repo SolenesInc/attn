@@ -25,24 +25,22 @@ func TestModelTiersAndDefaultsFollowReportedOrderAndOverridesWithoutRediscovery(
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()
 	claude := harnessCatalog(app, "claude", protocol.SessionKindTerminal, false)
-	if !claude.Success || len(claude.Models) != len(fakeagent.ClaudeModels) {
-		t.Fatalf("Claude catalog = %+v, want the %d models its CLI reports", claude, len(fakeagent.ClaudeModels))
+	reportedModels := fakeagent.ClaudeExactModels()
+	if !claude.Success || len(claude.Models) != len(reportedModels) {
+		t.Fatalf("Claude catalog = %+v, want one entry for each of the %d versions its CLI reports", claude, len(reportedModels))
 	}
-	for index, reported := range fakeagent.ClaudeModels {
+	for index, reported := range reportedModels {
 		offered := claude.Models[index]
 		support := protocol.ModelCapabilitySupportUnsupported
 		if reported.SupportsEffort {
 			support = protocol.ModelCapabilitySupportSupported
 		}
-		if offered.ID != reported.Value || offered.EffortSupport != support || !slices.Equal(offered.EffortLevels, reported.SupportedEffortLevels) {
-			t.Errorf("model at position %d = %+v, want %s with effort %s %v in harness reported order", index, offered, reported.Value, support, reported.SupportedEffortLevels)
+		if offered.ID != reported.ResolvedModel || offered.EffortSupport != support || !slices.Equal(offered.EffortLevels, reported.SupportedEffortLevels) {
+			t.Errorf("model at position %d = %+v, want %s with effort %s %v in harness reported order", index, offered, reported.ResolvedModel, support, reported.SupportedEffortLevels)
 		}
 	}
-	if claude.Models[0].Tier != nil || claude.Models[0].TierSource != protocol.ModelTierSourceAlias {
-		t.Errorf("default alias = %+v, want no tier", claude.Models[0])
-	}
 	for index, tier := range []protocol.ModelTier{protocol.ModelTierDeep, protocol.ModelTierStandard, protocol.ModelTierLight} {
-		model := claude.Models[index+1]
+		model := claude.Models[index]
 		if protocol.Deref(model.Tier) != tier || protocol.Deref(model.ShippedTier) != tier || model.TierSource != protocol.ModelTierSourceShipped {
 			t.Errorf("model %s = %+v, want shipped %s", model.ID, model, tier)
 		}
@@ -61,12 +59,12 @@ func TestModelTiersAndDefaultsFollowReportedOrderAndOverridesWithoutRediscovery(
 	t.Cleanup(func() { _ = os.Rename(executable+"-saved", executable) })
 	setSetting(t, app, "model_tier_overrides", `[{"harness":"claude","model":"claude-sonnet-fake","tier":"light"}]`)
 	changed := harnessCatalog(app, "claude", protocol.SessionKindTerminal, false)
-	if !changed.Success || protocol.Deref(changed.TierDefaults.Light) != "claude-sonnet-fake" || changed.Models[2].TierSource != protocol.ModelTierSourceOverride || protocol.Deref(changed.Models[2].ShippedTier) != protocol.ModelTierStandard {
+	if !changed.Success || protocol.Deref(changed.TierDefaults.Light) != "claude-sonnet-fake" || changed.Models[1].TierSource != protocol.ModelTierSourceOverride || protocol.Deref(changed.Models[1].ShippedTier) != protocol.ModelTierStandard {
 		t.Fatalf("override without a discovery executable = %+v", changed)
 	}
 	setSetting(t, app, "model_tier_overrides", `[]`)
 	reset := harnessCatalog(app, "claude", protocol.SessionKindTerminal, false)
-	if !reset.Success || protocol.Deref(reset.TierDefaults.Light) != "claude-haiku-fake" || reset.Models[2].TierSource != protocol.ModelTierSourceShipped {
+	if !reset.Success || protocol.Deref(reset.TierDefaults.Light) != "claude-haiku-fake" || reset.Models[1].TierSource != protocol.ModelTierSourceShipped {
 		t.Errorf("reset = %+v, want shipped tiers without rediscovery", reset)
 	}
 	if refreshed := harnessCatalog(app, "claude", protocol.SessionKindTerminal, true); refreshed.Success || refreshed.Error == nil {
@@ -107,7 +105,7 @@ func TestActivityUsesTheLightTierWhenModelDiscoveryFails(t *testing.T) {
 	setSetting(t, app, "claude_terminal_executable", executable)
 	activityTurn(t, w, app, agent, session, "continue the tests", "The tests are running.")
 	task := w.HeadlessTask()
-	if task.Model != "haiku" {
+	if task.Model != "claude-haiku-5-5" {
 		t.Errorf("activity with failed discovery used %q, want Claude Code's light tier", task.Model)
 	}
 	task.Answer("Running tests")
@@ -229,15 +227,12 @@ func TestEachHarnessMarksTheModelItRunsWithNoModelNamed(t *testing.T) {
 		t.Errorf("Claude marks %v, want only %s, the model its settings run, over the recommended alias", got, fakeagent.ClaudeDefaultModel)
 	}
 	for _, m := range claude.Models {
-		wantAlias, wantEffort := "", ""
-		if m.ID == "default" {
-			wantAlias = "claude-sonnet-fake"
-		}
+		wantEffort := ""
 		if m.EffortSupport == protocol.ModelCapabilitySupportSupported {
 			wantEffort = fakeagent.ClaudeDefaultEffort
 		}
-		if protocol.Deref(m.AliasOf) != wantAlias || protocol.Deref(m.DefaultEffort) != wantEffort {
-			t.Errorf("Claude model %s aliases %q at default effort %q, want %q at %q", m.ID, protocol.Deref(m.AliasOf), protocol.Deref(m.DefaultEffort), wantAlias, wantEffort)
+		if protocol.Deref(m.DefaultEffort) != wantEffort {
+			t.Errorf("Claude model %s has default effort %q, want %q", m.ID, protocol.Deref(m.DefaultEffort), wantEffort)
 		}
 	}
 	codex := harnessCatalog(w.App(), "codex", protocol.SessionKindTerminal, false)

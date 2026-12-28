@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "a6b21c268356";
+pub const PROTOCOL_VERSION: &str = "6645513dfb03";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13678,8 +13678,6 @@ impl HarnessLogoResultMessage {
 pub struct HarnessModel {
     pub access: ModelCapabilitySupport,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub alias_of: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub context_window: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default: Option<bool>,
@@ -13689,8 +13687,6 @@ pub struct HarnessModel {
     pub detail: String,
     pub effort_levels: Vec<String>,
     pub effort_support: ModelCapabilitySupport,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub family: Option<String>,
     pub harness: String,
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -13704,10 +13700,12 @@ pub struct HarnessModel {
     pub shipped_tier: Option<ModelTier>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tier: Option<ModelTier>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tier_name: Option<String>,
     pub tier_source: ModelTierSource,
 }
 
-read_object!(HarnessModel requires [0, 5, 6, 7, 8, 10, 11, 13, 14, 16, 19] reads [0 "access" access required, 1 "alias_of" alias_of plain, 2 "context_window" context_window plain, 3 "default" default plain, 4 "default_effort" default_effort plain, 5 "description" description required, 6 "detail" detail required, 7 "effort_levels" effort_levels many, 8 "effort_support" effort_support required, 9 "family" family plain, 10 "harness" harness required, 11 "id" id required, 12 "more" more plain, 13 "name" name required, 14 "one_shot" one_shot required, 15 "price" price plain, 16 "provider" provider required, 17 "shipped_tier" shipped_tier plain, 18 "tier" tier plain, 19 "tier_source" tier_source required]);
+read_object!(HarnessModel requires [0, 4, 5, 6, 7, 8, 9, 11, 12, 14, 18] reads [0 "access" access required, 1 "context_window" context_window plain, 2 "default" default plain, 3 "default_effort" default_effort plain, 4 "description" description required, 5 "detail" detail required, 6 "effort_levels" effort_levels many, 7 "effort_support" effort_support required, 8 "harness" harness required, 9 "id" id required, 10 "more" more plain, 11 "name" name required, 12 "one_shot" one_shot required, 13 "price" price plain, 14 "provider" provider required, 15 "shipped_tier" shipped_tier plain, 16 "tier" tier plain, 17 "tier_name" tier_name plain, 18 "tier_source" tier_source required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct HarnessModelsChangedMessage {
     pub event: String,

@@ -56,8 +56,8 @@ impl Fx<'_> {
             true
         } else {
             let config = config_of(&self.st.head.agent_config);
-            let alias_of = config.aliases.get(&applied.model);
-            let other_model = id != applied.model && alias_of.is_none_or(|resolved| resolved != id);
+            let reported = config.reported(&applied.model);
+            let other_model = id != applied.model && reported.is_none_or(|resolved| resolved != id);
             if other_model {
                 applied.model = id.into();
             }

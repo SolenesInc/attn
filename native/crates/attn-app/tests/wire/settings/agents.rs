@@ -403,28 +403,6 @@ fn opening_the_picker_asks_the_harness_again_and_the_checked_row_follows_its_new
 }
 
 #[test]
-fn a_stored_alias_shows_as_the_model_it_runs_and_saves_unchanged() {
-    let mut world = on_agents(&both(&[("default_terminal_model_claude", "default")]));
-    assert_eq!(
-        value(&world, "settings.route.default-claude"),
-        "Claude › Sonnet 5.5 · medium"
-    );
-    open_route(&mut world, "Claude default model");
-    let chosen: Vec<String> = (options(&world, "models").into_iter())
-        .filter(|(_, selected, _)| *selected)
-        .map(|(name, ..)| name)
-        .collect();
-    assert_eq!(chosen, ["Sonnet 5.5"]);
-    pick_effort(&mut world, "high");
-    assert_eq!(
-        writes(&world),
-        saved(&[("default_terminal_effort_claude", "high")]),
-        "an effort picked under the alias keeps the stored alias"
-    );
-    rest(&mut world);
-}
-
-#[test]
 fn a_refused_context_cap_keeps_its_group_open_and_the_dialog_with_it() {
     let reason = "context window cap must be between 10000 and 2000000";
     let (daemon, stored) = keeping(BOTH, move |key, _| {

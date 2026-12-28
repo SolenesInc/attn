@@ -403,20 +403,21 @@ Attn to plugin, each answered with a result or a JSON-RPC error:
 A method for a capability you did not declare never arrives.
 
 Each `driver.models` entry has `harness` (your `agent`) and `id`, and may have
-`provider`, `family`, `name`, `description`, `effort_support`, `effort_levels`,
+`provider`, `tier_name`, `name`, `description`, `effort_support`, `effort_levels`,
 `access`, `one_shot` and `detail`. The `id` is the exact name Attn sends back
 as `model` in `driver.spawn`, `driver.resume` and background calls. Keep it
 unique among your models: when a list repeats one, Attn keeps the first entry.
 Attn never adds the provider to an `id` or splits one. `provider` only groups
 models in the pickers, so when several providers offer one model, give each
 its own `id`, such as `openrouter/deepseek-v4` and `fireworks/deepseek-v4`.
-`family` is the name Attn's built-in intelligence tiers recognize, such as
-`claude-opus-5` for `anthropic/claude-opus-5`. Without it, the tiers look at
-the `id`. Set `default: true` on the model your harness runs when Attn sends
+`tier_name` is the model's own exact name, which Attn's built-in intelligence
+tiers recognize, such as `claude-opus-5` for `anthropic/claude-opus-5`. Without
+it, the tiers look at the `id`. Attn reads the older name `family` too. Set `default: true` on the model your harness runs when Attn sends
 no `model`, and `default_effort` on each model to the effort it runs at when
 Attn sends no `effort`: the pickers select them for a route that names none.
-Set `alias_of` on a model that only names another model you also list, such as
-`auto`: the pickers hide it and show a stored alias as the model it names.
+List only exact versions. Leave out a name such as `auto` or `latest` that runs
+a different model over time, because Attn saves and shows the `id` as the model
+that runs.
 
 Plugin to Attn, for a run you launched:
 

@@ -601,8 +601,8 @@ func TestAClaudeChatListsTheModelsAndEffortsItsClaudeOffersThroughDiscovery(t *t
 		efforts = append(efforts, strings.Join(m.EffortLevels, ","))
 	}
 	var want, wantEfforts []string
-	for _, m := range fakeagent.ClaudeModels {
-		want = append(want, m.Value)
+	for _, m := range fakeagent.ClaudeExactModels() {
+		want = append(want, m.ResolvedModel)
 		wantEfforts = append(wantEfforts, strings.Join(m.SupportedEffortLevels, ","))
 	}
 	if !slices.Equal(ids, want) || !slices.Equal(efforts, wantEfforts) || w.ModelDiscoveries() == 0 {
