@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use attn_harness::Error;
 use attn_harness::chatlog::{
@@ -416,7 +416,7 @@ async fn a_session_whose_last_daemon_died_in_a_step_closes_once_that_step_is_don
         step.commit(says("done", 10), None).await?;
         Ok(())
     });
-    chat.finish(one).await.unwrap();
+    chat.drain(at(0), one).await.unwrap();
     chat.wait(&CancelCtx::background(), before).await.unwrap();
     assert_eq!(said(&chat).await, "done");
     for at_chat in 0..OPEN_SESSIONS {
@@ -425,4 +425,190 @@ async fn a_session_whose_last_daemon_died_in_a_step_closes_once_that_step_is_don
     log.chat("nobody").head().await.unwrap();
     let is_open = left.path().join("chat-sessions/c.db-wal").exists();
     assert!(!is_open, "the session of the chat stays open");
+}
+
+/// What a chat's log on the disk may grow to for each line of an answer: twice the 7 pages that a line took on 2026-12-28. It took 24
+/// while each line had a task of its own.
+const LOG_FOR_A_LINE: u64 = 14 * 4096;
+
+/// Work that stores a line each time it is asked to read on.
+fn a_line_each_time() -> Arc<dyn AgentWork> {
+    let has_read = Arc::new(AtomicBool::new(false));
+    steps(move |step: TaskStep| {
+        let has_read = has_read.clone();
+        async move {
+            if !has_read.fetch_xor(true, Ordering::Relaxed) {
+                let to = step.from.offset + 10;
+                step.commit(says("line ", to), Some(to)).await?;
+            }
+            Ok(())
+        }
+    })
+}
+
+#[tokio::test]
+async fn an_answer_that_streams_writes_little_for_each_line() {
+    let (folder, log) = new_log();
+    let chat = answering(&log, "c").await;
+    let wal = folder.path().join("chat-sessions/c.db-wal");
+    let before = fs::metadata(&wal).unwrap().len();
+    let (reads, lines) = (a_line_each_time(), 20);
+    for _ in 0..lines {
+        chat.drain(at(0), reads.clone()).await.unwrap();
+    }
+    assert_eq!(said(&chat).await, "line ".repeat(lines));
+    let grew = fs::metadata(&wal).unwrap().len() - before;
+    let most = LOG_FOR_A_LINE * lines as u64;
+    assert!(grew <= most, "{lines} lines took {grew} bytes");
+}
+
+#[tokio::test]
+async fn a_run_whose_agent_is_silent_through_more_daemons_than_the_limit_goes_on() {
+    let (mut folder, mut log) = new_log();
+    let chat = answering(&log, "c").await;
+    chat.drain(at(0), a_line_each_time()).await.unwrap();
+    for _ in 0..=RESTART_LIMIT {
+        folder = killed(folder.path());
+        log = opened(folder.path());
+        let silent = steps(async |_| Ok(()));
+        log.chat("c").drain(at(10), silent).await.unwrap();
+    }
+    let chat = log.chat("c");
+    chat.drain(at(10), a_line_each_time()).await.unwrap();
+    assert_eq!(said(&chat).await, "line line ");
+    assert!(end_of(&chat).await.is_none());
+}
+
+#[tokio::test]
+async fn a_daemon_that_died_while_the_agent_was_silent_does_not_count_for_the_step_after_it() {
+    let (mut folder, mut log) = new_log();
+    let chat = answering(&log, "c").await;
+    chat.drain(at(0), a_line_each_time()).await.unwrap();
+    for nth in 1..=RESTART_LIMIT {
+        folder = killed(folder.path());
+        log = opened(folder.path());
+        let began = Arc::new(Notify::new());
+        let dies = steps({
+            let began = began.clone();
+            move |_| {
+                began.notify_one();
+                std::future::pending()
+            }
+        });
+        let chat = log.chat("c");
+        let mut drained = tokio::spawn(async move { chat.drain(at(10), dies).await });
+        tokio::select! {
+            () = began.notified() => {}
+            ended = &mut drained => panic!("the run ended in daemon {nth} of the step: {ended:?}"),
+        }
+    }
+    folder = killed(folder.path());
+    let chat = opened(folder.path()).chat("c");
+    chat.drain(at(10), a_line_each_time()).await.unwrap_err();
+    has_failed(&chat, "cut off").await;
+}
+
+#[tokio::test]
+async fn a_drain_that_waited_as_its_daemon_died_reads_only_once_it_is_asked_to() {
+    let (folder, log) = new_log();
+    let chat = answering(&log, "c").await;
+    chat.drain(at(0), a_line_each_time()).await.unwrap();
+    let left = killed(folder.path());
+    let log = opened(left.path());
+    let chat = log.chat("c");
+    let never_ends = steps(async |_| std::future::pending().await);
+    chat.finish(never_ends).await.unwrap();
+    for at_chat in 0..OPEN_SESSIONS {
+        answering(&log, &format!("d{at_chat}")).await;
+    }
+    log.chat("nobody").head().await.unwrap();
+    let is_open = left.path().join("chat-sessions/c.db-wal").exists();
+    assert!(!is_open, "the drain reads though nobody asked it to");
+
+    chat.drain(at(10), a_line_each_time()).await.unwrap();
+    assert_eq!(said(&chat).await, "line line ");
+}
+
+/// An agent that can be stopped.
+struct Stoppable(Arc<dyn AgentWork>);
+
+impl AgentWork for Stoppable {
+    fn drain(self: Arc<Self>, step: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
+        self.0.clone().drain(step)
+    }
+
+    fn start(
+        self: Arc<Self>,
+        agent: String,
+        step: TaskStep,
+    ) -> BoxFuture<'static, Result<(), Error>> {
+        self.0.clone().start(agent, step)
+    }
+
+    fn stop(self: Arc<Self>, _: String) -> BoxFuture<'static, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[tokio::test]
+async fn a_chat_whose_agent_is_stopped_after_its_session_closed_in_a_run_goes_on() {
+    let (folder, log) = new_log();
+    let chat = answering(&log, "c").await;
+    chat.drain(at(0), a_line_each_time()).await.unwrap();
+    for at_chat in 0..OPEN_SESSIONS {
+        answering(&log, &format!("d{at_chat}")).await;
+    }
+    log.chat("nobody").head().await.unwrap();
+    assert!(!folder.path().join("chat-sessions/c.db-wal").exists());
+
+    let is_stopped = Arc::new(Semaphore::new(0));
+    let after_the_stop = steps({
+        let is_stopped = is_stopped.clone();
+        move |step: TaskStep| {
+            let is_stopped = is_stopped.clone();
+            async move {
+                let _stopped = is_stopped.acquire().await?;
+                if step.from.offset == 10 {
+                    step.commit(says("and on", 20), Some(20)).await?;
+                }
+                Ok(())
+            }
+        }
+    });
+    let work = Arc::new(Stoppable(after_the_stop));
+    chat.stop(JOURNAL, work.clone()).await.unwrap();
+    is_stopped.add_permits(1);
+    chat.drain(at(10), work).await.unwrap();
+    assert_eq!(said(&chat).await, "line and on");
+    assert!(end_of(&chat).await.is_none());
+}
+
+#[tokio::test]
+async fn a_step_that_fails_after_the_chat_waited_for_its_agent_ends_the_run() {
+    let (_folder, log) = new_log();
+    let chat = answering(&log, "c").await;
+    chat.drain(at(0), a_line_each_time()).await.unwrap();
+    let fails = steps(async |_| Err("the line says nothing".into()));
+    let failed = chat.drain(at(10), fails).await.unwrap_err();
+    assert_eq!(failed.to_string(), "the line says nothing");
+    has_failed(&chat, "the line says nothing").await;
+}
+
+#[tokio::test]
+async fn sessions_whose_agents_are_silent_in_a_run_close_and_go_on_with_the_next_line() {
+    let (folder, log) = new_log();
+    let reads = a_line_each_time();
+    let mut chats = Vec::new();
+    for at_chat in 0..OPEN_SESSIONS + 4 {
+        let chat = answering(&log, &format!("c{at_chat}")).await;
+        chat.drain(at(0), reads.clone()).await.unwrap();
+        chats.push(chat);
+    }
+    log.chat("nobody").head().await.unwrap();
+    assert_eq!(sessions_open(folder.path()), OPEN_SESSIONS);
+    for chat in chats {
+        chat.drain(at(10), reads.clone()).await.unwrap();
+        assert_eq!(said(&chat).await, "line line ");
+        assert!(end_of(&chat).await.is_none());
+    }
 }

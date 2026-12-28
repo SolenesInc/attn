@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use super::super::go_back::Side;
 use super::super::{
-    Data, Entry, HANDED_ENTRY, Hold, Input, InputState, Kind, Line, Outcome, Read, Result, Speech,
-    StepState, from_text,
+    Data, Entry, HANDED_ENTRY, Hold, Input, InputState, Kind, Line, Outcome, RUN_KINDS, Read,
+    Result, Speech, StepState, from_text,
 };
 use super::{Kept, Placed};
 use crate::RawJson;
@@ -48,6 +48,14 @@ impl Kept {
 
     pub(in super::super) fn head(&self) -> super::Head {
         self.small.head.clone()
+    }
+
+    /// Whether a run is open that the agent with that journal goes on with.
+    pub(in super::super) fn run_goes_on(&self, journal: &str) -> bool {
+        let mut newest = self.timeline.rows.values().rev().map(|row| row.kind);
+        let newest = newest.find(|kind| *kind == Kind::End || RUN_KINDS.contains(kind));
+        self.small.head.open_journal() == Some(journal)
+            && newest.is_some_and(|kind| kind != Kind::End)
     }
 
     pub(in super::super) fn state(&self) -> Vec<u8> {

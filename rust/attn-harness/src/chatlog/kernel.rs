@@ -5,7 +5,7 @@ use std::ffi::c_int;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::{Duration, SystemTime};
 
 use attn_rt::bus::Logf;
@@ -25,7 +25,7 @@ use tokio::task::{JoinHandle, spawn_local};
 
 use super::convert::{Unconverted, convert, unconverted_path};
 use super::session::{Kept, KeptRows, agent_sessions};
-use super::tasks::{AgentWork, Asked, Drives, Shelf};
+use super::tasks::{AgentWork, Asked, Drives, Hands, Shelf};
 use super::{Result, no_home_setting};
 use crate::Error;
 use crate::error::{cause, errors};
@@ -34,7 +34,7 @@ use crate::error::{cause, errors};
 const WAL_PAGES: c_int = 1000;
 
 /// A chat that writes without a pause waits for the disk here, or its log grows with every page it writes: 26,000 pages in 3.3 s.
-/// An answer of 46 lines a second, the fastest measured, gets to 1,600 (oma, 2026-12-28).
+/// An answer of 46 lines a second and a turn of 60 tool rounds with a line every 2 ms get to 1,130 (ai-sandbox, 2026-12-28).
 const WAL_PAGES_AT_MOST: c_int = 4 * WAL_PAGES;
 
 /// The kernel's storage over a connection of attn's. A commit does not wait for the disk, as in the chat log: a crash of the
@@ -103,23 +103,56 @@ impl Clock for HostClock {
     }
 }
 
-fn open_file(fs: &Fs, path: &Path, wal_pages: Arc<AtomicI32>) -> rusqlite::Result<Connection> {
+/// How much a session's log holds.
+#[derive(Default)]
+struct WalPages {
+    all: AtomicI32,
+    /// Those that are in the file too.
+    moved: AtomicI32,
+    /// The last checkpoint may have left some that came while it ran.
+    may_have_rest: AtomicBool,
+}
+
+impl WalPages {
+    fn committed(&self, all: c_int) {
+        self.all.store(all, Ordering::Relaxed);
+        let began_again = all < self.moved.load(Ordering::Relaxed);
+        if began_again {
+            self.moved.store(0, Ordering::Relaxed);
+        }
+    }
+
+    fn are_too_many(&self) -> bool {
+        self.are_due() && self.all.load(Ordering::Relaxed) >= WAL_PAGES_AT_MOST
+    }
+
+    /// True once after each checkpoint that commits overtook.
+    fn take_rest(&self) -> bool {
+        let moved = self.moved.load(Ordering::Relaxed);
+        moved > 0
+            && self.all.load(Ordering::Relaxed) > moved
+            && self.may_have_rest.swap(false, Ordering::Relaxed)
+    }
+
+    fn are_due(&self) -> bool {
+        self.all.load(Ordering::Relaxed) - self.moved.load(Ordering::Relaxed) >= WAL_PAGES
+    }
+}
+
+fn open_file(fs: &Fs, path: &Path, wal: Arc<WalPages>) -> rusqlite::Result<Connection> {
     let mut db = db::connect(fs, path, no_home_setting)?;
     db.pragma_update(None, "cache_size", -CACHE_KIB)?;
     db.wal_hook(Some(move |_: &mut Wal, pages| {
-        wal_pages.store(pages, Ordering::Relaxed);
+        wal.committed(pages);
         Ok(())
     }))?;
     Ok(db)
 }
 
-/// Gives how many pages of the log are not in the file yet.
+/// Gives how many pages of the log are in the file.
 fn checkpoint(fs: &Fs, path: &Path) -> rusqlite::Result<c_int> {
     let db = db::connect(fs, path, no_home_setting)?;
-    db.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |row| {
-        let (pages, done): (c_int, c_int) = (row.get(1)?, row.get(2)?);
-        Ok(pages - done)
-    })
+    db.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |row| row.get(2))
 }
 
 async fn session_over(
@@ -145,7 +178,7 @@ pub(super) async fn new_session(fs: &Fs, path: &Path) -> Result<(Session, Rc<Con
 pub(super) struct Checkpoints {
     path: PathBuf,
     logf: Logf,
-    wal_pages: Arc<AtomicI32>,
+    wal: Arc<WalPages>,
     running: Mutex<Option<BoxFuture<'static, ()>>>,
 }
 
@@ -154,48 +187,85 @@ impl Checkpoints {
         Checkpoints {
             path: path.to_path_buf(),
             logf: logf.clone(),
-            wal_pages: Arc::default(),
+            wal: Arc::default(),
             running: Mutex::default(),
         }
     }
 
+    /// For a commit that others follow at once.
+    pub(super) async fn wait_when_too_many(&self) {
+        if self.wal.are_too_many() {
+            self.run_when_due().await;
+        }
+    }
+
+    /// For the thread that has the sessions, where a wait for the disk would hold up every chat.
+    fn start_when_due(&self) {
+        let Ok(mut running) = self.running.try_lock() else {
+            return;
+        };
+        forget_ended(&mut running);
+        if running.is_none() && self.wal.are_due() {
+            *running = Some(self.start(true));
+        }
+    }
+
     /// Syncs the disk on a file thread, never on the one that has the sessions. One that fails leaves the pages in the log,
-    /// where the next one finds them, and says nothing of the commits, which are stored.
+    /// where the next one finds them, and says nothing of the commits, which are stored. SQLite writes the log from its start
+    /// again only when no commit came in while this ran, so it goes after the last commit of a piece of work, and the next one
+    /// waits while the few pages that came in meanwhile are moved.
     pub(super) async fn run_when_due(&self) {
-        let pages = || self.wal_pages.load(Ordering::Relaxed);
-        if pages() < WAL_PAGES {
+        let mut running = self.running.lock().await;
+        forget_ended(&mut running);
+        let moves_rest = running.is_none() && self.wal.take_rest();
+        if !moves_rest && !self.wal.are_due() {
             return;
         }
-        let mut running = self.running.lock().await;
-        let waits = pages() >= WAL_PAGES_AT_MOST;
+        let waits = moves_rest || self.wal.are_too_many();
         if let Some(runs) = running.as_mut() {
-            if waits {
-                runs.await;
-            } else if runs.now_or_never().is_none() {
+            if !waits {
                 return;
             }
+            runs.await;
             *running = None;
+            if !self.wal.are_due() {
+                return;
+            }
         }
-        if pages() < WAL_PAGES {
-            return;
-        }
-        let (path, logf, wal_pages) =
-            (self.path.clone(), self.logf.clone(), self.wal_pages.clone());
-        let checkpoints = move |fs: &Fs| match checkpoint(fs, &path) {
-            Ok(left) => wal_pages.store(left, Ordering::Relaxed),
-            Err(err) => logf(format!("checkpoint {}: {err}", path.display())),
-        };
-        let started = running.insert(files::start(checkpoints).boxed());
+        let started = running.insert(self.start(!moves_rest));
         if waits {
             started.await;
             *running = None;
         }
     }
 
+    fn start(&self, may_have_rest: bool) -> BoxFuture<'static, ()> {
+        self.wal
+            .may_have_rest
+            .store(may_have_rest, Ordering::Relaxed);
+        let (path, logf, wal) = (self.path.clone(), self.logf.clone(), self.wal.clone());
+        let checkpoints = move |fs: &Fs| match checkpoint(fs, &path) {
+            Ok(moved) => {
+                pausepoint::at_blocking(SESSION_CHECKPOINTED);
+                wal.moved.store(moved, Ordering::Relaxed);
+            }
+            Err(err) => logf(format!("checkpoint {}: {err}", path.display())),
+        };
+        files::start(checkpoints).boxed()
+    }
+
     async fn end(&self) {
         if let Some(runs) = self.running.lock().await.take() {
             runs.await;
         }
+    }
+}
+
+fn forget_ended(running: &mut Option<BoxFuture<'static, ()>>) {
+    if let Some(runs) = running.as_mut()
+        && runs.now_or_never().is_some()
+    {
+        *running = None;
     }
 }
 
@@ -213,7 +283,7 @@ struct Open {
 impl Open {
     async fn at(chat: &str, path: &Path, logf: &Logf) -> Result<Open> {
         let checkpoints = Checkpoints::new(path, logf);
-        let (file, pages) = (path.to_path_buf(), checkpoints.wal_pages.clone());
+        let (file, pages) = (path.to_path_buf(), checkpoints.wal.clone());
         let db = files::run(move |fs| open_file(fs, &file, pages)).await?;
         Open::over(chat, db, checkpoints).await
     }
@@ -230,8 +300,8 @@ impl Open {
         })
     }
 
-    fn has_live_tasks(&self) -> bool {
-        self.shelf.has_live_tasks()
+    fn is_busy(&self) -> bool {
+        self.shelf.is_busy()
     }
 
     /// Returns once no connection to the file is left. SQLite deletes the file's log by its name when it closes the last one,
@@ -297,6 +367,7 @@ const UNUSED_FOR: Duration = Duration::from_mins(10);
 
 pub const UNUSED_SESSION_TIMER: &str = "chat-session-unused";
 pub const UNUSED_SESSION_CLOSED: &str = "chat-session-unused-closed";
+pub const SESSION_CHECKPOINTED: &str = "chat-session-checkpointed";
 
 /// SQLite's page cache of each session. Its own default of 2 MiB held 101 MB more in 64 sessions of 10,000 rows, and an answer that
 /// streams takes no less CPU with it (four pairs, oma, 2026-12-28).
@@ -346,7 +417,7 @@ struct Sessions {
     failed: BTreeMap<String, String>,
     /// The one used last is at the end.
     open: Vec<(String, Open)>,
-    /// Told when a task has ended, which can leave a session that may close.
+    /// Told when a task has ended or rests, which can leave a session that may close.
     rested: Rc<Notify>,
 }
 
@@ -412,9 +483,7 @@ impl Sessions {
 
     /// The session used longest ago that no task goes on in.
     fn oldest(&self) -> Option<usize> {
-        self.open
-            .iter()
-            .position(|(_, open)| !open.has_live_tasks())
+        self.open.iter().position(|(_, open)| !open.is_busy())
     }
 
     async fn close_oldest(&mut self) {
@@ -453,7 +522,7 @@ impl Sessions {
             return;
         }
         if changes {
-            open.checkpoints.run_when_due().await;
+            open.checkpoints.start_when_due();
         }
         self.keep(chat, open).await;
     }
@@ -482,25 +551,26 @@ impl Sessions {
             session: open.session.clone(),
             shelf: open.shelf.clone(),
             checkpoints: open.checkpoints.clone(),
-            tell: Rc::new(tell),
             runtime,
-            work,
         };
+        let tell = Rc::new(tell);
+        let handed = open.shelf.is_handed_to(Hands { work, tell });
         match drives.begin(asked).await {
-            Ok(_) if !open.has_live_tasks() => {
+            Ok(_) if !open.is_busy() => {
                 let _ = answer.send(Ok(()));
             }
-            Ok(tasks) => {
+            Ok(begun) => {
                 let (waits, rested) = (drives.clone(), self.rested.clone());
-                let held = open.shelf.has_live_drain().then(|| clock::process().hold());
-                let drive = on_this_thread(drives.drive());
-                let wait = on_this_thread(async move {
-                    let _ = answer.send(waits.ends_of(tasks).await);
-                    waits.drains_end().await;
+                let held = open.shelf.is_draining().then(|| clock::process().hold());
+                if begun.needs_drive {
+                    open.driving.push(on_this_thread(drives.drive()));
+                }
+                open.driving.push(on_this_thread(async move {
+                    let _ = answer.send(waits.finishes(&begun).await);
+                    waits.drains_rest(&begun).await;
                     rested.notify_one();
-                    drop(held);
-                });
-                open.driving.extend([drive, wait]);
+                    drop((held, handed));
+                }));
             }
             Err(err) => {
                 let failed = super::is_storage_failure(&err).then(|| err.to_string());

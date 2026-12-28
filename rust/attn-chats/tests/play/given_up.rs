@@ -456,6 +456,121 @@ pub async fn on_a_daemon_that_dies_before_it_ends_its_agent(stage: &mut Stage) {
     .await;
 }
 
+fn is_refused_a_stop(play: &Play) -> bool {
+    let mut log = play.stage.log.iter();
+    log.any(|line| line.contains("stop agent"))
+}
+
+/// Round trips to the daemon, in which a stop that waits for nothing gets to the host.
+const ROUND_TRIPS: usize = 50;
+
+impl Play<'_> {
+    /// A daemon that found a stop for its agent in the log is in its first step, which has something to store. The host refuses
+    /// what it is asked from here on.
+    async fn owes_a_stop(stage: &mut Stage) -> (Play<'_>, RefusingHost) {
+        stage.sees_rests = true;
+        let mut play = Play::launched(stage).await;
+        play.deliver(false).await;
+        play.until("the run never began", |play| play.attnx.works())
+            .await;
+        let refuses = RefusingHost::instead_of(socket_of(play.stage));
+        let reload = json!({"do": "launch", "harness": "attnx", "reason": "reload"});
+        play.stage.tell(reload).await;
+        play.until("nothing stopped the attnx", is_refused_a_stop)
+            .await;
+        let position = play.stage.position();
+        assert!(play.stage.rests(position).await, "the daemon ended");
+        play.stage.holds_steps = true;
+        play.attnx.says_text("on it");
+        play.takes_a_step().await;
+        play.stage.kill().await;
+        drop(refuses);
+        play.takes_its_first_step().await
+    }
+
+    async fn takes_its_first_step(mut self) -> (Self, RefusingHost) {
+        self.stage.held_steps.clear();
+        self.stage.log.clear();
+        self.stage.holds_steps = true;
+        self.stage.again(None).await;
+        self.takes_a_step().await;
+        let refuses = RefusingHost::instead_of(socket_of(self.stage));
+        (self, refuses)
+    }
+
+    async fn takes_a_step(&mut self) {
+        self.until("the daemon took no step", |play| {
+            !play.stage.held_steps.is_empty()
+        })
+        .await;
+    }
+
+    async fn is_not_stopped_yet(&mut self) {
+        for _ in 0..ROUND_TRIPS {
+            self.stage.tell(json!({"do": "at"})).await;
+        }
+        let is_stopped = is_refused_a_stop(self) || !self.stage.runs();
+        assert!(!is_stopped, "the stop came before the first step");
+    }
+
+    /// Lets the first step go and holds the next one, as when the attnx never stops to write.
+    async fn is_stopped_after_its_first_step(&mut self) {
+        self.is_not_stopped_yet().await;
+        let mut first = self.stage.held_steps.remove(0);
+        first.write_all(b"go\n").await.unwrap();
+        self.takes_a_step().await;
+        self.until("the stop waits for more than a step", is_refused_a_stop)
+            .await;
+        self.stage.lets_steps_go().await;
+    }
+}
+
+pub async fn on_a_daemon_that_owes_its_agent_a_stop(stage: &mut Stage) {
+    let (mut play, _refuses) = Play::owes_a_stop(stage).await;
+    play.is_stopped_after_its_first_step().await;
+}
+
+pub async fn on_a_message_before_the_first_step(stage: &mut Stage) {
+    let (mut play, _refuses) = Play::owes_a_stop(stage).await;
+    play.deliver(false).await;
+    play.is_stopped_after_its_first_step().await;
+}
+
+pub async fn on_a_reload_before_the_first_step(stage: &mut Stage) {
+    let (mut play, _refuses) = Play::owes_a_stop(stage).await;
+    let reload = json!({"do": "launch", "harness": "attnx", "reason": "reload"});
+    play.stage.tell(reload).await;
+    play.is_stopped_after_its_first_step().await;
+}
+
+pub async fn on_a_close_before_the_first_step(stage: &mut Stage) {
+    let (mut play, _refuses) = Play::owes_a_stop(stage).await;
+    let close = json!({"do": "end", "harness": "attnx"});
+    play.stage.tell(close).await;
+    play.is_stopped_after_its_first_step().await;
+}
+
+/// The run ended and its agent is to be replaced for the message that waited, which the next daemon takes up by itself.
+pub async fn on_a_message_that_waited_for_the_agent_after_the_one_owed_a_stop(stage: &mut Stage) {
+    stage.sees_rests = true;
+    let mut play = Play::begun(stage).await;
+    play.until("the run never began", |play| play.attnx.works())
+        .await;
+    play.stage.kill().await;
+    play.stage.change_world(&json!({"tools": false}));
+    play.attnx.end("answered");
+    play.flush().await;
+    while play.rows("end") == 0 {
+        play.dies_at("chat-batch-committed").await;
+    }
+    assert_eq!(play.stored(), 1);
+    let (mut play, _refuses) = play.takes_its_first_step().await;
+    play.is_not_stopped_yet().await;
+    play.stage.lets_steps_go().await;
+    play.until("nothing stopped the attnx", is_refused_a_stop)
+        .await;
+}
+
 /// As often in a row the kernel lets a crash cut a task off.
 const RESTART_LIMIT: usize = 5;
 

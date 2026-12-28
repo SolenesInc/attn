@@ -1,7 +1,7 @@
 //! What a chat does for its agent, as tasks of the chat's session. The kernel runs a task on the thread that has the sessions, and
 //! the work of a step runs on the daemon's own threads.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -14,7 +14,7 @@ use attnx_kernel::{
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Handle;
-use tokio::sync::{Mutex, OwnedMutexGuard, mpsc, oneshot};
+use tokio::sync::{Mutex, OwnedMutexGuard, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
 use super::kernel::Checkpoints;
@@ -29,8 +29,9 @@ errors! {
 
 /// What the tasks of a chat do outside of its log.
 pub trait AgentWork: Send + Sync {
-    /// Reads on in the agent's journal, one batch in each turn, until a turn commits nothing. An error, or a panic, ends the
-    /// open run as failed and takes no more of that journal.
+    /// Reads on in the agent's journal, one batch in each turn, until a turn commits nothing. The task then waits for the next
+    /// time it is asked to, while the run goes on. An error, or a panic, ends the open run as failed and takes no more of that
+    /// journal.
     fn drain(self: Arc<Self>, turn: TaskStep) -> BoxFuture<'static, Result<(), Error>>;
 
     /// Starts the agent with that id, or finds it running, and commits its journal.
@@ -81,6 +82,13 @@ pub(super) enum Asked {
 }
 
 impl Asked {
+    fn journal(&self) -> &str {
+        match self {
+            Asked::Drain { journal, .. } | Asked::Stop { journal } => journal,
+            Asked::Start { .. } => "",
+        }
+    }
+
     /// Whether one task can do both.
     fn is_met_by(&self, other: &Asked) -> bool {
         match (self, other) {
@@ -96,6 +104,59 @@ struct Reached {
     steps: u64,
 }
 
+/// Who does the tasks' work now. A task can outlast the chat that asked for it.
+pub(super) struct Hands {
+    pub work: Arc<dyn AgentWork>,
+    pub tell: Tell,
+}
+
+/// How often a drain was asked to read on, and how many of those times it has read all there was.
+struct Drain {
+    asked: watch::Sender<u64>,
+    read: watch::Sender<u64>,
+    /// It runs in this process, so that it takes up what is asked by itself.
+    runs: Cell<bool>,
+    /// It stored something in this process. The kernel ends a task that five daemons in a row died in without a commit, so
+    /// one that only waits must not outlive its daemon.
+    has_stored: Cell<bool>,
+}
+
+impl Default for Drain {
+    fn default() -> Drain {
+        Drain {
+            asked: watch::Sender::new(0),
+            read: watch::Sender::new(0),
+            runs: Cell::default(),
+            has_stored: Cell::default(),
+        }
+    }
+}
+
+impl Drain {
+    fn ask(&self) {
+        self.asked.send_modify(|asked| *asked += 1);
+    }
+
+    fn rests(&self) -> bool {
+        *self.read.borrow() >= *self.asked.borrow()
+    }
+
+    /// Returns when the drain is asked for more than that.
+    async fn is_asked_past(&self, read: u64) {
+        let mut asked = self.asked.subscribe();
+        let _ = asked.wait_for(|asked| *asked > read).await;
+    }
+
+    async fn has_read(&self, asked: u64) {
+        let _ = self.read.subscribe().wait_for(|read| *read >= asked).await;
+    }
+
+    fn ended(&self) {
+        self.runs.set(false);
+        self.has_stored.set(false);
+    }
+}
+
 /// A chat's log, for the work on it that comes from outside and for the tasks of its session.
 pub(super) struct Shelf {
     pub kept: Arc<Mutex<Kept>>,
@@ -106,6 +167,12 @@ pub(super) struct Shelf {
     live: RefCell<Option<Vec<(TaskId, Asked)>>>,
     failed: RefCell<HashMap<TaskId, Error>>,
     over: RefCell<Option<String>>,
+    /// Whether the last session left a drain that no drive of this one has taken up. The kernel can settle it before any step runs.
+    has_left_drain: Cell<bool>,
+    hands: RefCell<Option<Rc<Hands>>>,
+    /// How many wait for work of the hands.
+    waiting: Cell<usize>,
+    drain: Drain,
 }
 
 impl Shelf {
@@ -121,6 +188,10 @@ impl Shelf {
             live: RefCell::default(),
             failed: RefCell::default(),
             over: RefCell::default(),
+            has_left_drain: Cell::default(),
+            hands: RefCell::default(),
+            waiting: Cell::default(),
+            drain: Drain::default(),
         }
     }
 
@@ -135,14 +206,29 @@ impl Shelf {
         self.lent.take();
     }
 
-    pub(super) fn has_live_tasks(&self) -> bool {
-        self.live
-            .borrow()
-            .as_ref()
-            .is_some_and(|live| !live.is_empty())
+    /// Whether a task goes on that the session must stay open for. A drain that rests goes on in the next session.
+    pub(super) fn is_busy(&self) -> bool {
+        let live = self.live.borrow();
+        let mut live = live.iter().flatten();
+        live.any(|(_, asked)| !matches!(asked, Asked::Drain { .. }) || !self.drain.rests())
     }
 
-    pub(super) fn has_live_drain(&self) -> bool {
+    pub(super) fn is_draining(&self) -> bool {
+        self.has_live_drain() && !self.drain.rests()
+    }
+
+    pub(super) fn is_handed_to(self: &Rc<Self>, hands: Hands) -> Handed {
+        self.hands.replace(Some(Rc::new(hands)));
+        self.waiting.update(|waiting| waiting + 1);
+        Handed(self.clone())
+    }
+
+    fn hands(&self) -> Rc<Hands> {
+        let hands = self.hands.borrow().clone();
+        hands.expect("who asked for the work waits for it")
+    }
+
+    fn has_live_drain(&self) -> bool {
         let live = self.live.borrow();
         let mut live = live.iter().flatten();
         live.any(|(_, asked)| matches!(asked, Asked::Drain { .. }))
@@ -153,7 +239,7 @@ impl Shelf {
         self.over.borrow().clone()
     }
 
-    /// Finds the tasks that the last daemon left. The kernel can settle one of them before any step of it runs.
+    /// Finds the tasks that the last session left.
     async fn find_live(&self, session: &Session) -> Result<()> {
         if self.live.borrow().is_some() {
             return Ok(());
@@ -171,10 +257,13 @@ impl Shelf {
             }
         }
         self.live.replace(Some(live));
-        if self.has_live_drain() {
-            self.lend().await;
-        }
+        self.has_left_drain.set(self.has_live_drain());
         Ok(())
+    }
+
+    /// Whether a task goes on that no drive takes up by itself.
+    fn needs_drive(&self) -> bool {
+        !self.live_effects().is_empty() || (self.is_draining() && !self.drain.runs.get())
     }
 
     fn live_for(&self, asked: &Asked) -> Option<TaskId> {
@@ -206,6 +295,22 @@ impl Shelf {
     fn has_ended(&self, id: TaskId) {
         if let Some(live) = &mut *self.live.borrow_mut() {
             live.retain(|(other, _)| *other != id);
+        }
+        if !self.has_live_drain() {
+            self.drain.ended();
+        }
+    }
+}
+
+/// Kept by who waits for work. Once nobody does, the hands go, so that a session that stays open keeps no chat alive.
+pub(super) struct Handed(Rc<Shelf>);
+
+impl Drop for Handed {
+    fn drop(&mut self) {
+        let Handed(shelf) = self;
+        shelf.waiting.update(|waiting| waiting - 1);
+        if shelf.waiting.get() == 0 {
+            shelf.hands.take();
         }
     }
 }
@@ -263,9 +368,15 @@ pub(super) struct Drives {
     pub session: Session,
     pub shelf: Rc<Shelf>,
     pub checkpoints: Rc<Checkpoints>,
-    pub tell: Tell,
     pub runtime: Handle,
-    pub work: Arc<dyn AgentWork>,
+}
+
+/// The tasks that do what was asked.
+pub(super) struct Begun {
+    tasks: Vec<TaskId>,
+    /// Which time that the drain was asked this was.
+    reads: u64,
+    pub needs_drive: bool,
 }
 
 struct AgentTask(Drives);
@@ -290,14 +401,49 @@ impl AgentTask {
         drop(kept);
         let position = stored.as_ref().ok().and_then(|(_, position)| *position);
         if let Some(position) = position {
-            (self.0.tell)(position);
+            (self.0.shelf.hands().tell)(position);
         }
         let _ = answer.send(stored.map(|(head, _)| head));
-        self.0.checkpoints.run_when_due().await;
         position.is_some()
     }
 
-    async fn step(&self, run: &Run<Self>, at: Reached) -> Result<()> {
+    /// Takes steps until one is stored. A drain reads only when it is asked to, also the one that the last daemon left: whoever
+    /// follows the agent asks. One that has read all waits for more while it may stay. The kernel counts each daemon that dies
+    /// with it, also while it waits, so one that the last daemon left is counted from the start.
+    async fn drain(&self, run: &Run<Self>, at: Reached) -> Result<()> {
+        let Drives {
+            shelf, checkpoints, ..
+        } = &self.0;
+        shelf.drain.runs.set(true);
+        let read = *shelf.drain.read.borrow();
+        shelf.drain.is_asked_past(read).await;
+        let may_have_rested = at.steps > 0 && !shelf.drain.has_stored.get();
+        if may_have_rested {
+            let anew = Step::Go(Reached { steps: 0, ..at });
+            return Ok(run.commit(async |_| Ok::<_, SessionError>(anew)).await?);
+        }
+        loop {
+            let asked = *shelf.drain.asked.borrow();
+            if self.step(run, at).await? {
+                shelf.drain.has_stored.set(true);
+                checkpoints.wait_when_too_many().await;
+                return Ok(());
+            }
+            let stays = shelf.drain.has_stored.get()
+                && shelf.kept.lock().await.run_goes_on(run.input().journal());
+            if !stays {
+                return Ok(run
+                    .commit(async |_| Ok::<_, SessionError>(Step::Done(())))
+                    .await?);
+            }
+            shelf.drain.read.send_replace(asked);
+            checkpoints.run_when_due().await;
+            shelf.drain.is_asked_past(asked).await;
+        }
+    }
+
+    /// True when the step was stored.
+    async fn step(&self, run: &Run<Self>, at: Reached) -> Result<bool> {
         let (send, mut commits) = mpsc::unbounded_channel();
         let turn = move |journal: &str| TaskStep {
             from: Mark {
@@ -306,7 +452,7 @@ impl AgentTask {
             },
             commits: send,
         };
-        let work = self.0.work.clone();
+        let work = self.0.shelf.hands().work.clone();
         let work = match run.input() {
             Asked::Drain { journal, .. } => work.drain(turn(journal)),
             Asked::Start { agent } => work.start(agent.clone(), turn("")),
@@ -330,17 +476,15 @@ impl AgentTask {
             Ok(Err(panicked)) => return Err(panicked.into()),
             Err(_) => return Err(Interrupted.into()),
         }
-        if !has_stepped {
-            let step = match reached > at.offset {
-                true => Step::Go(Reached {
-                    offset: reached,
-                    steps: at.steps + 1,
-                }),
-                false => Step::Done(()),
-            };
+        if !has_stepped && reached > at.offset {
+            let step = Step::Go(Reached {
+                offset: reached,
+                steps: at.steps + 1,
+            });
             run.commit(async |_| Ok::<_, SessionError>(step)).await?;
+            has_stepped = true;
         }
-        Ok(())
+        Ok(has_stepped)
     }
 }
 
@@ -364,7 +508,17 @@ impl Task for AgentTask {
         if drains {
             self.0.shelf.take_back();
         }
-        let Err(err) = self.step(run, at).await else {
+        let done = match drains {
+            true => self.drain(run, at).await,
+            false => match self.step(run, at).await {
+                Ok(false) => {
+                    let done = Step::Done(());
+                    return Ok(run.commit(async |_| Ok::<_, SessionError>(done)).await?);
+                }
+                stepped => stepped.map(drop),
+            },
+        };
+        let Err(err) = done else {
             return Ok(());
         };
         let error = TaskError::new(err.to_string());
@@ -423,7 +577,7 @@ impl Drives {
         let driven = panics::catch_in(runner.drive()).await;
         shelf.take_back();
         let why = match driven {
-            Ok(Ok(_)) => return,
+            Ok(Ok(_)) => return self.checkpoints.run_when_due().await,
             Ok(Err(err)) => err.to_string(),
             Err(panicked) => {
                 let _ = session.close().await;
@@ -433,15 +587,33 @@ impl Drives {
         shelf.over.replace(Some(why));
     }
 
-    /// Has a task do what was asked, or one that does it already, and gives each that has to end for it. The answer comes from the task, which needs a drive.
-    pub(super) async fn begin(&self, asked: Option<Asked>) -> Result<Vec<TaskId>> {
-        let Drives { session, shelf, .. } = self;
-        shelf.find_live(session).await?;
-        let Some(asked) = asked else {
-            return Ok(shelf.live_effects());
+    /// Has a task do what was asked, or one that does it already, and gives each to wait for.
+    pub(super) async fn begin(&self, asked: Option<Asked>) -> Result<Begun> {
+        let shelf = &self.shelf;
+        shelf.find_live(&self.session).await?;
+        if let Some(Asked::Drain { .. }) = asked {
+            shelf.drain.ask();
+        }
+        let tasks = match asked {
+            Some(asked) => vec![self.task_for(asked).await?],
+            None => shelf.live_effects(),
         };
+        let needs_drive = shelf.needs_drive();
+        let may_settle_drain = needs_drive && shelf.has_left_drain.take();
+        if may_settle_drain {
+            shelf.lend().await;
+        }
+        Ok(Begun {
+            tasks,
+            reads: *shelf.drain.asked.borrow(),
+            needs_drive,
+        })
+    }
+
+    async fn task_for(&self, asked: Asked) -> Result<TaskId> {
+        let Drives { session, shelf, .. } = self;
         if let Some(id) = shelf.live_for(&asked) {
-            return Ok(vec![id]);
+            return Ok(id);
         }
         let owner = TaskOwner::Conversation(ROOT_CONVERSATION);
         let input = asked.clone();
@@ -451,31 +623,41 @@ impl Drives {
         if let Some(live) = &mut *shelf.live.borrow_mut() {
             live.push((id, asked));
         }
-        Ok(vec![id])
+        Ok(id)
     }
 
-    pub(super) async fn ends_of(&self, tasks: Vec<TaskId>) -> Result<()> {
-        let mut ended = Ok(());
-        for id in tasks {
-            ended = ended.and(self.end_of(id).await);
+    /// Returns once the tasks have ended, or a drain among them has read what it was asked to.
+    pub(super) async fn finishes(&self, begun: &Begun) -> Result<()> {
+        let drains = self.shelf.live_drains();
+        let mut finished = Ok(());
+        for id in &begun.tasks {
+            let ended = self.end_of(*id);
+            let one = match drains.contains(id) {
+                true => tokio::select! {
+                    biased;
+                    () = self.shelf.drain.has_read(begun.reads) => Ok(()),
+                    ended = ended => ended,
+                },
+                false => ended.await,
+            };
+            finished = finished.and(one);
         }
-        ended
+        finished
     }
 
-    /// Returns once no drain is live, also when nobody asked for the one that the last daemon left.
-    pub(super) async fn drains_end(&self) {
+    /// Returns once no drain reads, also when nobody asked for the one that the last daemon left.
+    pub(super) async fn drains_rest(&self, begun: &Begun) {
         for id in self.shelf.live_drains() {
-            let _ = self.outcome_of(id).await;
+            tokio::select! {
+                biased;
+                () = self.shelf.drain.has_read(begun.reads) => {}
+                _ = self.outcome_of(id) => {}
+            }
         }
     }
 
     async fn outcome_of(&self, id: TaskId) -> Result<TaskOutcome> {
-        let Drives {
-            session,
-            shelf,
-            tell,
-            ..
-        } = self;
+        let Drives { session, shelf, .. } = self;
         let ended = session.wait_for_task(id).await;
         if let Err(err) = &ended {
             shelf.over.replace(Some(err.to_string()));
@@ -484,7 +666,7 @@ impl Drives {
         let ended = ended?;
         if let TaskOutcome::Faulted { .. } | TaskOutcome::Failed { .. } = &ended {
             let position = shelf.kept.lock().await.head().position;
-            tell(position);
+            (shelf.hands().tell)(position);
         }
         Ok(ended)
     }

@@ -119,6 +119,9 @@ pub struct Chat {
     starting: ShortMutex<Option<Starting>>,
     /// The agent that started last, until the chat follows it.
     started: ShortMutex<Option<Agent>>,
+    /// True once the first step of the agent that the chat follows is over. After a restart that step tells how the last daemon
+    /// left the run, so no stop goes to the agent before.
+    first_step_over: ShortMutex<watch::Sender<bool>>,
     start_refused: ShortMutex<Option<String>>,
     beside: Beside,
     /// Told when something is asked of the chat, for a watcher that waits because the storage failed.
@@ -547,6 +550,7 @@ impl Chat {
             return Ok(false);
         }
         state.follows = Some(journal.into());
+        *self.first_step_over.lock() = watch::Sender::new(false);
         self.host().life().go("chat", self.clone().watch(agent));
         Ok(true)
     }
@@ -557,7 +561,9 @@ impl Chat {
             let ctx = life.ctx();
             self.report_usage().await;
             loop {
-                let Err(err) = self.hand_on(ctx, &agent).await else {
+                let handed = self.hand_on(ctx, &agent).await;
+                self.first_step_over.lock().send_replace(true);
+                let Err(err) = handed else {
                     break;
                 };
                 let mut asked = pin!(self.asked.notified());
@@ -702,7 +708,9 @@ impl Chat {
             *held = Some(Conn::new(self.clone(), agent));
         }
         let conn = held.as_mut().expect("it was just put there");
-        conn.step(ctx, step).await
+        let stepped = conn.step(ctx, step).await;
+        self.first_step_over.lock().send_replace(true);
+        stepped
     }
 
     /// Starts the agent with that id, or finds the one that a daemon before this one started.
@@ -860,8 +868,13 @@ impl Chat {
 
     fn stop_soon(self: &Arc<Self>, journal: String) {
         let chat = self.clone();
+        let mut first_step_over = self.first_step_over.lock().subscribe();
         self.host().life().go("chatStop", async move {
             let ctx = chat.host().life().ctx();
+            let is_over = first_step_over.wait_for(|is_over| *is_over);
+            if ctx.wait(is_over).await.is_err() {
+                return;
+            }
             let stopped = ctx.wait(chat.log.stop(&journal, chat.clone())).await;
             let Ok(Err(err)) = stopped else {
                 return;

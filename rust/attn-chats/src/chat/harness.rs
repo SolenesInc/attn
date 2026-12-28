@@ -277,6 +277,7 @@ impl Harness {
             conn: Mutex::default(),
             starting: ShortMutex::default(),
             started: ShortMutex::default(),
+            first_step_over: ShortMutex::new(watch::Sender::new(true)),
             gone: watch::Sender::default(),
         });
         chats.insert(session.into(), chat.clone());

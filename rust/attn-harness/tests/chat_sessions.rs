@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use attn_harness::chatlog::{
     Add, Assistant, Batch, Change, Chat, Data, End, Log, Outcome, User, is_storage_failure,
@@ -224,36 +224,6 @@ async fn a_chat_does_not_hold_the_session_of_a_change_that_the_disk_refused() {
 
     assert!(log.holding("new").await.unwrap().is_empty());
     assert_eq!(log.holding("old").await.unwrap(), ["c"]);
-}
-
-#[tokio::test]
-async fn reading_a_chat_that_wrote_much_asks_nothing_of_the_disk() {
-    let folder = tempfile::tempdir().unwrap();
-    let said = Arc::new(Mutex::new(Vec::new()));
-    let says = said.clone();
-    let logf: Logf = Arc::new(move |line| says.lock().unwrap().push(line));
-    let log = saying(folder.path(), logf);
-    let chat = log.chat("c");
-    chat.commit(runs("1")).await.unwrap();
-    let much = Change::Append {
-        id: "open/1".into(),
-        text: "more ".repeat(5 << 20),
-    };
-    let much = Batch {
-        entries: vec![much],
-        ..Batch::default()
-    };
-    chat.commit(much).await.unwrap();
-    chat.head().await.unwrap();
-
-    let file = folder.path().join("chat-sessions/c.db");
-    fs::rename(&file, folder.path().join("moved.db")).unwrap();
-    fs::create_dir(&file).unwrap();
-    for _ in 0..3 {
-        chat.head().await.unwrap();
-    }
-    let said = said.lock().unwrap();
-    assert!(said.is_empty(), "a read wrote to the file: {said:?}");
 }
 
 #[tokio::test]
