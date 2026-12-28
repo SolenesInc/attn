@@ -17,4 +17,5 @@ pub struct OpenDocuments {
     pub blocks: block_docs::BlockDocs,
     pub notebooks: notebook::Notebooks,
     pub sync: Arc<notebook_sync::NotebookSync>,
+    pub converting: tokio::sync::Mutex<()>,
 }

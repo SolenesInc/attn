@@ -36,6 +36,14 @@ pub const DOC_BLOCK_OPENING: &str = "doc-block-opening";
 
 pub const DOC_BLOCK_CLOSING: &str = "doc-block-closing";
 
+pub const DOC_BLOCK_WRITTEN: &str = "doc-block-written";
+
+pub const DOC_CONVERSION_SAVED: &str = "doc-conversion-saved";
+
+pub const DOC_CONVERSION_WRITTEN: &str = "doc-conversion-written";
+
+pub const DOC_CONVERSION_REPLACED: &str = "doc-conversion-replaced";
+
 pub const SEED_BODIES_ADOPTING: &str = "seed-bodies-adopting";
 
 pub const SEED_WAIT_READ: &str = "seed-wait-read";

@@ -7,6 +7,7 @@ mod commands_doc;
 mod commands_journal;
 mod doc_backing;
 mod doc_collab;
+mod doc_conversion;
 mod file_comments;
 mod live_doc;
 mod live_doc_commands;
@@ -42,6 +43,7 @@ fn of_shown_profile<M: Sync>() -> Scope<Daemon, M> {
 pub fn register(f: &mut Features) {
     store_commands::register(f);
     annotations::register(f);
+    doc_conversion::register(f);
     notebook_sync::register(f);
     register_live_docs(f);
     register_block_docs(f);

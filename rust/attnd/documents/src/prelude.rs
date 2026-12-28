@@ -17,6 +17,7 @@ pub(crate) use crate::commands_doc::{AgentEditPolicyMethods as _, DaemonMethods 
 pub(crate) use crate::commands_journal::DaemonMethods as _;
 pub(crate) use crate::doc_backing::{DaemonMethods as _, DocBackingMethods as _};
 pub(crate) use crate::doc_collab::DaemonMethods as _;
+pub(crate) use crate::doc_conversion::DaemonMethods as _;
 pub(crate) use crate::file_comments::DaemonMethods as _;
 pub(crate) use crate::live_doc::{ActorMethods as _, LiveDocMethods as _};
 pub(crate) use crate::live_doc_commands::DaemonMethods as _;

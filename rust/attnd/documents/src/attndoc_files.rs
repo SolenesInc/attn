@@ -6,6 +6,7 @@ use attn_documents::fsdoc::Written;
 use attn_documents::livedoc::Document;
 use attn_documents::notebook::SelfWrite;
 use attn_documents::{attndoc, fsdoc, notebook};
+use attn_foundation::crashpoint;
 use attn_protocol::{
     DocConvertMessage, DocConvertResultMessage, DocCopyToNotebookMessage,
     DocCopyToNotebookResultMessage, DocExportMarkdownMessage, DocExportMarkdownResultMessage,
@@ -19,6 +20,8 @@ use attn_store::{NotificationRecord, NotificationSeverity};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::prelude::*;
+use attnd_base::documents::doc_conversion::Conversion;
+use attnd_base::pausepoints::{DOC_CONVERSION_REPLACED, DOC_CONVERSION_WRITTEN};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::websocket::WsClient;
@@ -53,10 +56,12 @@ impl Replacement {
         let Written::Hash(hash) = self.store.write(fs, &self.to, content, "")? else {
             return Err(exists_already(&self.to_display));
         };
+        crashpoint::at_blocking(DOC_CONVERSION_WRITTEN);
         if let Err(err) = remove(fs, &self.from_abs) {
             let _ = remove(fs, &self.to_abs);
             return Err(err);
         }
+        crashpoint::at_blocking(DOC_CONVERSION_REPLACED);
         Ok(SelfWrite { rel: self.to, hash })
     }
 }
@@ -66,7 +71,7 @@ fn missing(path: &str) -> String {
 }
 
 /// Nothing for a file that is not there.
-fn read(fs: &Fs, path: &str) -> Result<Option<Vec<u8>>, String> {
+pub fn read(fs: &Fs, path: &str) -> Result<Option<Vec<u8>>, String> {
     match fs.read(path) {
         Ok(content) => Ok(Some(content)),
         Err(err) if err.kind() == ErrorKind::NotFound => Ok(None),
@@ -74,7 +79,7 @@ fn read(fs: &Fs, path: &str) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
-fn remove(fs: &Fs, path: &str) -> Result<(), String> {
+pub fn remove(fs: &Fs, path: &str) -> Result<(), String> {
     match fs.remove_file(path) {
         Err(err) if err.kind() != ErrorKind::NotFound => {
             Err(PathError::new("remove", path, err).to_string())
@@ -297,16 +302,16 @@ impl Daemon {
                     .to_owned(),
             );
         }
+        let _converting = self.open_documents.converting.lock().await;
         let converted = match msg.target.as_str() {
             "markdown" => self.convert_to_markdown(profile_id, &source).await?,
-            "attndoc" => self.convert_to_attn_doc(&source).await?,
+            "attndoc" => self.convert_to_attn_doc(profile_id, &source).await?,
             other => return Err(format!("unsupported conversion target {}", quote(other))),
         };
         let (from, to) = (source.path(), converted.path());
-        let moved = self.move_file_tiles(profile_id, &from, &to).await;
-        if let Err(err) = moved {
+        if let Err(err) = self.follow_conversion(profile_id, &from, &to).await {
             self.logf(&format!(
-                "doc convert: tiles showing {from} stay on it: {err}"
+                "doc convert: what is kept of {from} waits for the job that finishes its conversion: {err}"
             ));
         }
         Ok(match filepath::is_abs(msg.path.trim()) {
@@ -342,6 +347,7 @@ impl Daemon {
 
     async fn replace_file(
         self: &Arc<Self>,
+        profile_id: &str,
         source: &DocBacking,
         target: &DocBacking,
         raw: &str,
@@ -357,6 +363,14 @@ impl Daemon {
             to_display: target.display(),
             content,
         };
+        let conversion = Conversion {
+            profile: profile_id.to_owned(),
+            from: replacement.from_abs.clone(),
+            from_hash: replacement.from_hash.clone(),
+            to: replacement.to_abs.clone(),
+            to_hash: notebook::hash(replacement.content.as_bytes()),
+        };
+        self.save_conversion_before_writing(&conversion).await?;
         let replace = move |fs: &Fs| own_write(replacement.run(fs));
         self.mutate_root(source.local_root(), replace).await
     }
@@ -387,9 +401,8 @@ impl Daemon {
             }
         };
         let markdown = attndoc::export_markdown(&doc);
-        self.replace_file(source, &target, &raw, markdown).await?;
-        let store = self.store.for_profile(profile_id);
-        let _ = store.delete_attndoc_sidecar(&source.key()).await;
+        self.replace_file(profile_id, source, &target, &raw, markdown)
+            .await?;
         if let Some(open) = &open {
             self.close_block_doc_members(open, "document was converted");
         }
@@ -399,20 +412,22 @@ impl Daemon {
 
     async fn convert_to_attn_doc(
         self: &Arc<Self>,
+        profile_id: &str,
         source: &DocBacking,
     ) -> Result<DocBacking, String> {
         if !filepath::ext(source.rel()).eq_ignore_ascii_case(".md") {
             return Err(format!("{} is not a .md file", source.display()));
         }
         let target = self.free_target(source, attndoc::FILE_EXT).await?;
-        let (d, from, to) = (self.clone(), source.clone(), target.clone());
+        let (d, profile) = (self.clone(), profile_id.to_owned());
+        let (from, to) = (source.clone(), target.clone());
         let replaced = self.replace_live_doc_backing(source, move |live| {
             Box::pin(async move {
                 refuse_review_state(&from.display(), live)?;
                 let raw = d.read_existing(&from).await?;
                 let doc = attndoc::marshal_canonical(&attndoc::import_markdown(&raw))
                     .map_err(|err| format!("marshal attn doc: {err}"))?;
-                d.replace_file(&from, &to, &raw, doc).await
+                d.replace_file(&profile, &from, &to, &raw, doc).await
             })
         });
         replaced.await?;

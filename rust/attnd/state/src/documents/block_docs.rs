@@ -83,6 +83,17 @@ pub struct Sidecar {
     suggestions: Vec<BlockSuggestion>,
     #[serde(skip_serializing_if = "Option::is_none")]
     collab: Option<Collab>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub writing: Option<OpBeingWritten>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OpBeingWritten {
+    pub op_id: String,
+    pub client_id: String,
+    pub ops: String,
+    pub file_hash: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

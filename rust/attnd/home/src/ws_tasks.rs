@@ -13,6 +13,7 @@ use serde_json::{Map, json};
 use crate::prelude::*;
 use attnd_base::conversations::conversation_keep::CONVERSATION_KEEP_KIND;
 use attnd_base::daemon::facts::TASK_CHANGED;
+use attnd_base::documents::doc_conversion::{self, KIND as DOCUMENT_CONVERSION_KIND};
 use attnd_base::home::ws_tasks::{JobOwners, job_subject};
 use attnd_base::monitor::activity::KIND as SESSION_ACTIVITY_KIND;
 use attnd_base::monitor::title::KIND as SESSION_TITLE_KIND;
@@ -53,7 +54,10 @@ pub fn register(f: &mut Features) {
 
 fn is_profile_owned(job: &Job) -> bool {
     match job.kind.as_str() {
-        SESSION_ACTIVITY_KIND | SESSION_TITLE_KIND | SESSION_PULL_REQUEST_SETTLE_KIND => true,
+        SESSION_ACTIVITY_KIND
+        | SESSION_TITLE_KIND
+        | SESSION_PULL_REQUEST_SETTLE_KIND
+        | DOCUMENT_CONVERSION_KIND => true,
         CONVERSATION_KEEP_KIND => !matches!(job.unique_key.as_str(), "" | "all"),
         WORKTREE_REMOVED_KIND => !worktree_removed::profiles_of(job).is_empty(),
         _ => false,
@@ -103,6 +107,7 @@ impl Daemon {
             }
             CONVERSATION_KEEP_KIND if is_profile_owned(job) => vec![job.unique_key.clone()],
             WORKTREE_REMOVED_KIND => worktree_removed::profiles_of(job),
+            DOCUMENT_CONVERSION_KIND => vec![doc_conversion::profile_of(job)],
             _ => Vec::new(),
         }
     }

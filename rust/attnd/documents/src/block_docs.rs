@@ -5,6 +5,7 @@ use std::sync::Arc;
 use attn_documents::attndoc::{BlockOp, Doc, ParseOutcome};
 use attn_documents::livedoc::{Author, Edit, ThreadMessage};
 use attn_documents::{attndoc, notebook};
+use attn_foundation::crashpoint;
 use attn_foundation::who::Actor;
 use attn_protocol::{
     DocBlockCloseMessage, DocBlockCommentMessage, DocBlockCommittedOp, DocBlockOpMessage,
@@ -29,7 +30,8 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::websocket::WsClient;
 use attnd_state::documents::block_docs::{
-    BlockDoc, BlockDocs, BlockState, BlockThread, Open, Registry, Sidecar, empty_doc,
+    BlockDoc, BlockDocs, BlockState, BlockThread, OpBeingWritten, Open, Registry, Sidecar,
+    empty_doc,
 };
 use attnd_state::documents::doc_backing::DocBacking;
 
@@ -317,6 +319,13 @@ impl Daemon {
                 state.sidecar = sidecar;
             }
         }
+        let writing = state.sidecar.writing.take();
+        if let Some(op) = writing.filter(|op| op.file_hash == state.file_hash) {
+            let ops = attndoc::decode_ops_json(&op.ops);
+            let ops = ops.map_err(|err| BlockError::Failed(err.to_string()))?;
+            let appended = self.append_written_op(doc, state, op, &ops).await;
+            (state.rev, ..) = appended.map_err(BlockError::Failed)?;
+        }
         state.loaded = true;
         Ok(Reloaded::Loaded)
     }
@@ -396,6 +405,24 @@ impl Daemon {
             client_id: DAEMON_CLIENT.to_owned(),
             ops: attndoc::encode_ops_json(ops),
             author,
+            ..AttnDocSidecarOp::default()
+        };
+        self.append_block_op(doc, state, op).await
+    }
+
+    async fn append_written_op(
+        &self,
+        doc: &BlockDoc,
+        state: &mut BlockState,
+        written: OpBeingWritten,
+        ops: &[BlockOp],
+    ) -> Result<(i64, String, String), String> {
+        state.sidecar.go_through(ops, &Edit::by_user());
+        let op = AttnDocSidecarOp {
+            rev: state.rev + 1,
+            op_id: written.op_id,
+            client_id: written.client_id,
+            ops: written.ops,
             ..AttnDocSidecarOp::default()
         };
         self.append_block_op(doc, state, op).await
@@ -725,19 +752,23 @@ impl Daemon {
         let (next, committed) =
             attndoc::apply_ops(&state.doc, &transformed).map_err(|err| err.to_string())?;
         let raw = attndoc::marshal_canonical(&next)?;
+        let op = OpBeingWritten {
+            op_id: msg.op_id.clone(),
+            client_id: msg.client.clone(),
+            ops: attndoc::encode_ops_json(&committed),
+            file_hash: notebook::hash(raw.as_bytes()),
+        };
+        let mut sidecar = state.sidecar.clone();
+        sidecar.writing = Some(op.clone());
+        let saved = store.save_attndoc_sidecar(&key, rev, &sidecar.json()).await;
+        saved.map_err(|err| err.to_string())?;
         let hash = self
             .write_block_doc(self.life.ctx(), &doc.backing(), &raw, &state.file_hash)
             .await;
         let hash = hash?.ok_or(CHANGED_ON_DISK)?;
-        state.sidecar.go_through(&committed, &Edit::by_user());
-        let op = AttnDocSidecarOp {
-            rev: rev + 1,
-            op_id: msg.op_id.clone(),
-            client_id: msg.client.clone(),
-            ops: attndoc::encode_ops_json(&committed),
-            ..AttnDocSidecarOp::default()
-        };
-        let (rev, ops_json, sidecar_json) = self.append_block_op(&doc, &state, op).await?;
+        crashpoint::at(pausepoints::DOC_BLOCK_WRITTEN).await;
+        let appended = self.append_written_op(&doc, &mut state, op, &committed);
+        let (rev, ops_json, sidecar_json) = appended.await?;
         state.commit(next, hash, attndoc::stamp_bytes(raw.as_bytes()), rev);
         let committed = Committed {
             rev,
