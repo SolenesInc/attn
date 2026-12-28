@@ -18,7 +18,7 @@ use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, LocalBoxFuture, ready};
 use rusqlite::hooks::Wal;
 use rusqlite::types::{Null, ValueRef};
-use rusqlite::{Connection, ToSql, params_from_iter};
+use rusqlite::{Connection, ToSql, Transaction, TransactionBehavior, params_from_iter};
 use tokio::runtime::Handle;
 use tokio::sync::{Mutex, Notify, mpsc, oneshot};
 use tokio::task::{JoinHandle, spawn_local};
@@ -41,6 +41,7 @@ const WAL_PAGES_AT_MOST: c_int = 4 * WAL_PAGES;
 /// daemon loses nothing, and a power cut can lose the last commits.
 struct File {
     db: Rc<Connection>,
+    begins: TransactionBehavior,
 }
 
 impl Sql for File {
@@ -72,7 +73,7 @@ impl Sql for File {
     }
 
     fn transaction(&self, work: &mut dyn FnMut() -> Result<(), String>) -> Result<(), String> {
-        let tx = self.db.unchecked_transaction();
+        let tx = Transaction::new_unchecked(&self.db, self.begins);
         let tx = tx.map_err(|err| err.to_string())?;
         work()?;
         tx.commit().map_err(|err| err.to_string())
@@ -121,15 +122,23 @@ fn checkpoint(fs: &Fs, path: &Path) -> rusqlite::Result<c_int> {
     })
 }
 
-async fn session_over(db: Connection) -> Result<(Session, Rc<Connection>)> {
+async fn session_over(
+    db: Connection,
+    begins: TransactionBehavior,
+) -> Result<(Session, Rc<Connection>)> {
     let db = Rc::new(db);
-    let storage = SqliteStorage::open(File { db: db.clone() })?;
+    let file = File {
+        db: db.clone(),
+        begins,
+    };
+    let storage = SqliteStorage::open(file)?;
     Ok((Session::open(storage, HostClock).await?, db))
 }
 
 /// A session at the path, with the connection that it uses.
 pub(super) async fn new_session(fs: &Fs, path: &Path) -> Result<(Session, Rc<Connection>)> {
-    session_over(open_file(fs, path, Arc::default())?).await
+    let db = open_file(fs, path, Arc::default())?;
+    session_over(db, TransactionBehavior::Immediate).await
 }
 
 /// Moves the pages of a session's log into its file, for all who commit to the session.
@@ -210,7 +219,7 @@ impl Open {
     }
 
     async fn over(chat: &str, db: Connection, checkpoints: Checkpoints) -> Result<Open> {
-        let (session, db) = session_over(db).await?;
+        let (session, db) = session_over(db, TransactionBehavior::Immediate).await?;
         Ok(Open {
             shelf: Rc::new(Shelf::new(Kept::load(chat, session.clone()).await?)),
             session,
@@ -579,7 +588,7 @@ impl Sessions {
 async fn held_by(path: &Path) -> Result<BTreeSet<String>> {
     let path = path.to_path_buf();
     let db = files::run(move |fs| open_file(fs, &path, Arc::default())).await?;
-    let (session, db) = session_over(db).await?;
+    let (session, db) = session_over(db, TransactionBehavior::Immediate).await?;
     let held = agent_sessions(&session).await;
     session.close().await?;
     drop(session);
@@ -842,7 +851,7 @@ pub fn rows_in_session(fs: &Fs, dir: &str, chat: &str) -> Result<Option<KeptRows
     }
     let db = open_file(fs, &path, Arc::default())?;
     let read = async {
-        let (session, db) = session_over(db).await?;
+        let (session, db) = session_over(db, TransactionBehavior::Deferred).await?;
         let _one_commit = db.unchecked_transaction()?;
         Kept::load(chat, session).await?.rows().await
     };
@@ -862,7 +871,11 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("session.db");
         let db = here(|fs| open_file(fs, &path, Arc::default())).unwrap();
-        (folder, File { db: Rc::new(db) })
+        let file = File {
+            db: Rc::new(db),
+            begins: TransactionBehavior::Immediate,
+        };
+        (folder, file)
     }
 
     #[test]

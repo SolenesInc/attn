@@ -167,6 +167,26 @@ fn a_session_read_beside_its_chat_is_as_one_commit_left_it() {
     });
 }
 
+#[test]
+fn a_commit_waits_for_another_that_has_the_session_locked_for_a_moment() {
+    let (folder, log) = new_log();
+    let chat = log.chat("c");
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let commit = |name: usize| runtime.block_on(chat.commit(runs(&name.to_string())));
+    commit(0).unwrap();
+    let session = Connection::open(folder.path().join("chat-sessions/c.db")).unwrap();
+    std::thread::scope(|scope| {
+        let writes = scope.spawn(|| {
+            for name in 1..50 {
+                commit(name).unwrap();
+            }
+        });
+        while !writes.is_finished() {
+            session.execute_batch("BEGIN IMMEDIATE; COMMIT").unwrap();
+        }
+    });
+}
+
 #[tokio::test]
 async fn a_closed_log_has_no_session_open() {
     let (folder, log) = new_log();
