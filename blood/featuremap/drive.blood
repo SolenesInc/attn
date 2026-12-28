@@ -1,0 +1,78 @@
+namespace featuremap
+
+@derive(std.Eq)
+struct Refusal {
+    why: str
+}
+
+struct DriveRequest {
+    features: Vec<str>
+    only: str
+}
+
+fn drive_request(args: Vec<str>) -> DriveRequest fails { Refusal } {
+    let features: Vec<str> = []
+    let only = ""
+    let i: u64 = 0
+    while i < args.len() {
+        if args[i] == "--only" {
+            if i + 1 == args.len() {
+                fail Refusal { why: "--only needs words from a check's name" }
+            }
+            only = args[i + 1].clone()
+            i += 2
+        } else if args[i].starts_with("-") {
+            fail Refusal { why: "unknown option ${args[i]}" }
+        } else {
+            features.push(args[i].clone())
+            i += 1
+        }
+    }
+    if features.is_empty() {
+        fail Refusal { why: "name a feature, such as inbox" }
+    }
+    DriveRequest { features, only }
+}
+
+fn drive(request: DriveRequest) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Refusal, std.Malformed, std.sys.IoError } {
+    let .Some(instance) = std.sys.Env.var("ATTN_INSTANCE") else {
+        fail Refusal { why: "no instance: start the command with `. /tmp/drive-attn-<name>.env &&`" }
+    }
+    let keymap = Keymap.read()?
+    let scripts: Vec<str> = []
+    for feature in request.features {
+        let path = "$MAP/features/$feature.drive"
+        if !std.sys.Fs.exists(path)? {
+            fail Refusal { why: "$feature has no checks: there is no $path" }
+        }
+        let file = DriveFile.parse(path, std.sys.Fs.read_text(path)?)?
+        scripts.push(script(feature, "/tmp/drive-attn-$instance.env", file, keymap, request.only)?)
+    }
+    let status: u8 = 0
+    for text in scripts {
+        status = std.num.max(status, run_bash(text)?)
+    }
+    status
+}
+
+priv fn run_bash(text: str) -> u8 needs { std.sys.Process } fails { std.sys.IoError } {
+    let argv: Vec<std.bytes.Bytes> = []
+    for word in ["bash", "-c", text.clone()] {
+        let bytes = std.bytes.Bytes.new()
+        bytes.push_str(word)
+        argv.push(bytes)
+    }
+    let options = std.sys.SpawnOptions {
+        stdin: .Null,
+        stdout: .Inherit,
+        stderr: .Inherit,
+        own_group: false,
+        reset_sigpipe: false,
+        detached: false,
+    }
+    match std.sys.run_raw_inherit(std.sys.RawCommand.new(move argv), options)? {
+        .Code { code } => code,
+        .Signal { number } => 128 + number,
+        .Unknown => 1,
+    }
+}

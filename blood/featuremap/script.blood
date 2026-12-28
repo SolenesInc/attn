@@ -1,0 +1,54 @@
+namespace featuremap
+
+fn quoted(text: str) -> str {
+    let escaped = text.replace("'", "'\\''")
+    "'$escaped'"
+}
+
+priv fn chord_cases(platform: str, bindings: Vec<Binding>, actions: Vec<str>) -> str {
+    let cases = ""
+    for action in actions {
+        if chord_of(bindings, action) is .Some(chord) {
+            cases.push("    $platform:$action) printf %s ${quoted(chord)} ;;\n")
+        }
+    }
+    cases
+}
+
+fn script(feature: str, env_file: str, file: DriveFile, keymap: Keymap, only: str) -> str fails { Refusal } {
+    for action in file.actions {
+        if chord_of(keymap.mac, action).is_none() && chord_of(keymap.linux, action).is_none() {
+            fail Refusal { why: "$feature.drive presses $action, which has no key on any platform" }
+        }
+    }
+    let functions = ""
+    let calls = ""
+    let wanted = std.text.ascii_lower_str(only)
+    let number: u64 = 0
+    for check in file.checks {
+        number += 1
+        if !std.text.ascii_lower_str(check.name).contains(wanted) {
+            continue
+        }
+        functions.push("check_$number() {\n${check.body}}\n")
+        calls.push("_check ${quoted(check.name)} check_$number\n")
+    }
+    if calls.is_empty() {
+        fail Refusal { why: "no check of $feature has \"$only\" in its name" }
+    }
+    let mac = chord_cases("Darwin", keymap.mac, file.actions)
+    let linux = chord_cases("Linux", keymap.linux, file.actions)
+    let chords = "_chord() {\n  case \"$$(uname -s):$$1\" in\n$mac$linux    *) return 1 ;;\n  esac\n}"
+    let lines: Vec<str> = [
+        ". ${quoted(env_file)} || exit 2",
+        ". $MAP/scripts/words.sh",
+        chords,
+        "_begin ${quoted(feature)}",
+        file.setup.clone(),
+        functions,
+        "_ready",
+        calls,
+        "exit \"$$BAD\"",
+    ]
+    std.text.join(lines, "\n")
+}

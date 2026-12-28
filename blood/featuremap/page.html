@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>attn product map</title>
+<style>
+:root { --accent: #c2410c; --bg: #f5f0e6; --raised: #ece6d8; --selected: #e0d8c6; --border: #d9d1bf; --text: #1d1a15; --soft: #5c5548; --faint: #6f6757 }
+@media (prefers-color-scheme: dark) { :root { --accent: #ff6b35; --bg: #0d0d0f; --raised: #17171a; --selected: #2a2a2f; --border: #2a2a2d; --text: #e8e6e1; --soft: #b3b0a9; --faint: #8f8c85 } }
+* { box-sizing: border-box }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, sans-serif }
+header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--border) }
+input { flex: 1; min-width: 0; max-width: 420px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--raised); color: inherit; font: inherit }
+main { flex: 1; display: flex; min-height: 0 }
+#list { width: 340px; overflow: auto; border-right: 1px solid var(--border); padding-bottom: 40px }
+#list h2 { font-size: 12px; font-weight: 600; color: var(--faint); margin: 16px 16px 4px }
+#list a { display: block; padding: 5px 16px; color: inherit; text-decoration: none; border-left: 3px solid transparent }
+#list a:hover { background: var(--raised) }
+#list a[aria-current] { background: var(--selected); border-color: var(--accent) }
+#list small { display: block; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#card { flex: 1; overflow: auto; padding: 20px 32px 60px; outline: none }
+#card > * { max-width: 760px }
+h1 { font-size: 24px; margin: 0 0 8px }
+h2 { font-size: 16px; margin: 26px 0 6px }
+h3 { font-size: 15px; margin: 18px 0 4px }
+ul { margin: 6px 0; padding-left: 20px }
+li { margin: 5px 0 }
+a { color: var(--accent) }
+code, pre { font: 13px/1.5 ui-monospace, Menlo, monospace }
+code { background: var(--raised); padding: 1px 4px; border-radius: 3px; overflow-wrap: anywhere }
+pre { background: var(--raised); padding: 12px; border-radius: 6px; margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere }
+kbd { font: 600 13px system-ui; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 1px 6px; background: var(--raised); white-space: nowrap }
+table { border-collapse: collapse; margin: 10px 0 }
+th, td { text-align: left; vertical-align: top; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--border) }
+.note { color: var(--faint); font-size: 13px }
+details { border-top: 1px solid var(--border) }
+details:last-of-type { border-bottom: 1px solid var(--border) }
+summary { cursor: pointer; padding: 7px 0 }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+button { background: none; border: 0; color: var(--soft); font: inherit; cursor: pointer }
+#platform { margin-left: auto; white-space: nowrap }
+#back { display: none; padding: 0 0 10px }
+@media (max-width: 760px) {
+  #list { width: 100%; border: 0 }
+  #card { padding: 12px 16px 60px }
+  body.reading #list, body:not(.reading) #card { display: none }
+  #back { display: block }
+}
+</style>
+<header><b>attn product map</b><input id="find" type="search" placeholder="Find a feature, key, command or trap" aria-label="Find"><button id="platform"></button></header>
+<main><nav id="list" aria-label="Features"></nav><article id="card" tabindex="0"></article></main>
+<script>
+const map = /*MAP*/null;
+const at = id => document.getElementById(id);
+const escaped = text => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const marks = {
+  mac: { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '↵', up: '↑', down: '↓', left: '←', right: '→' },
+  linux: { mod: 'Ctrl', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl', enter: 'Enter', up: '↑', down: '↓', left: '←', right: '→' },
+};
+let platform = /Linux/.test(navigator.platform) ? 'linux' : 'mac';
+const chords = platform => new Map(map[platform].map(b => [b.action, b.chord]).reverse());
+const bound = { mac: chords('mac'), linux: chords('linux') };
+const pretty = (platform, chord) => chord.split(' ').map(press => press.split('+')
+  .map(part => marks[platform][part] || (part.length === 1 ? part.toUpperCase() : part))
+  .join(platform === 'mac' ? '' : '+')).join(' ');
+const keysOf = id => {
+  if (!bound.mac.has(id) && !bound.linux.has(id)) return '';
+  const chord = bound[platform].get(id);
+  return `<kbd title="${id}">${escaped(chord ? pretty(platform, chord) : 'no key')}</kbd>`;
+};
+
+const inline = text => text.split(/(`[^`]+`)/).map(part => part.length > 2 && part[0] === '`'
+  ? keysOf(part.slice(1, -1)) || `<code>${escaped(part.slice(1, -1))}</code>`
+  : escaped(part)).join('')
+  .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+  .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (whole, words, target) => {
+    const id = target.replace(/\.md.*$/, '');
+    return map.features.some(f => f.id === id) ? `<a href="#${id}">${words.replace(/\.md$/, '')}</a>` : words;
+  });
+
+function rendered(markdown) {
+  const html = [];
+  let paragraph = [], depth = 0, code = null, table = [];
+  const cells = (row, tag) => `<tr>${row.split('|').slice(1, -1).map(cell => `<${tag}>${inline(cell.trim())}</${tag}>`).join('')}</tr>`;
+  const flush = () => {
+    if (table.length) html.push(`<table>${cells(table[0], 'th')}${table.slice(2).map(row => cells(row, 'td')).join('')}</table>`);
+    table = [];
+    if (paragraph.length) html.push(`<p>${inline(paragraph.join(' '))}</p>`);
+    paragraph = [];
+  };
+  const level = to => { for (; depth < to; depth++) html.push('<ul>'); for (; depth > to; depth--) html.push('</ul>'); };
+  for (const line of markdown.split('\n')) {
+    if (line.startsWith('```')) {
+      if (code) { html.push(`<pre>${escaped(code.join('\n'))}</pre>`); code = null; } else { flush(); level(0); code = []; }
+      continue;
+    }
+    if (code) { code.push(line); continue; }
+    if (line.startsWith('|')) { if (!table.length) { flush(); level(0); } table.push(line); continue; }
+    const heading = line.match(/^(#+) (.*)/), item = line.match(/^( *)- (.*)/);
+    if (heading) {
+      flush(); level(0);
+      const size = Math.min(heading[1].length, 3);
+      html.push(`<h${size}>${inline(heading[2])}</h${size}>`);
+    } else if (item) {
+      flush(); level(1 + Math.floor(item[1].length / 2));
+      html.push(`<li>${inline(item[2])}</li>`);
+    } else if (!line.trim()) { flush(); level(0); }
+    else if (depth) html.push(html.pop().replace(/<\/li>$/, ` ${inline(line.trim())}</li>`));
+    else paragraph.push(line);
+  }
+  flush(); level(0);
+  return html.join('');
+}
+
+function checksOf(feature) {
+  if (!feature.checks) return '<p class="note">Not a card yet: this is the feature\'s file as it is, with its recipe in prose.</p>';
+  const [setup, ...parts] = feature.checks.split(/^drive "(.+)"\n/m);
+  const rows = parts.filter((_, i) => i % 2 === 0).map((name, i) => [name, parts[i * 2 + 1]]);
+  const row = ([name, body]) => `<details><summary>${escaped(name)}</summary><pre>${escaped(body.replace(/^ {2}/gm, '').trim())}</pre></details>`;
+  return `<h2>What the checks prove</h2><p class="note">Run them on an instance with <code>drive ${feature.id}</code>.</p>${rows.map(row).join('')}${row(['Setup', setup])}`;
+}
+
+const listed = [];
+let area = '';
+for (const line of map.index.split('\n')) {
+  const heading = line.match(/^### (.*)/), entry = line.match(/^- \[(.+?)\]\((.+?)\.md\) \(\w+\): (.*)/);
+  if (heading) area = heading[1];
+  const feature = entry && map.features.find(f => f.id === entry[2]);
+  if (feature) listed.push({ ...feature, area, name: entry[1], line: entry[3], words: `${entry[1]} ${entry[3]} ${feature.text} ${feature.checks}`.toLowerCase() });
+}
+
+let current = listed[0];
+function drawList() {
+  const wanted = at('find').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const named = f => wanted.every(word => f.name.toLowerCase().includes(word));
+  const found = listed.filter(f => wanted.every(word => f.words.includes(word)));
+  if (wanted.length) found.sort((a, b) => named(b) - named(a));
+  let shown = '';
+  at('list').innerHTML = found.map(f => {
+    const heading = !wanted.length && f.area !== shown ? `<h2>${escaped(shown = f.area)}</h2>` : '';
+    return `${heading}<a href="#${f.id}"${f === current ? ' aria-current="page"' : ''}>${escaped(f.name)}<small>${escaped(f.line)}</small></a>`;
+  }).join('') || '<h2>Nothing matches</h2>';
+}
+function draw() {
+  const asked = listed.find(f => f.id === location.hash.slice(1));
+  document.body.classList.toggle('reading', !!asked);
+  current = asked || current;
+  drawList();
+  at('platform').textContent = platform === 'mac' ? 'macOS keys' : 'Linux keys';
+  at('card').innerHTML = `<button id="back">‹ All features</button>${rendered(current.text)}${checksOf(current)}`;
+  at('card').scrollTop = 0;
+  at('back').onclick = () => { location.hash = ''; };
+}
+at('find').oninput = () => { document.body.classList.remove('reading'); drawList(); };
+at('platform').onclick = () => { platform = platform === 'mac' ? 'linux' : 'mac'; draw(); };
+addEventListener('hashchange', draw);
+draw();
+</script>
+</html>

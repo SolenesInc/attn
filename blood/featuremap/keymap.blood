@@ -1,0 +1,90 @@
+namespace featuremap
+
+const ACTIONS_SOURCE: str = "native/crates/attn-app/src/action.rs"
+const KEYMAP_SOURCE: str = "native/crates/attn-app/src/keymap.rs"
+
+@derive(std.Json)
+struct Binding {
+    action: str
+    chord: str
+}
+
+struct Keymap {
+    mac: Vec<Binding>
+    linux: Vec<Binding>
+}
+
+priv struct Source {
+    path: str
+    text: str
+}
+
+priv fn section(source: Source, heading: str, end: str) -> Vec<str> fails { Refusal } {
+    let start = source.text.find(heading) catch {
+        std.NotFound => fail Refusal { why: "${source.path} has no `${heading.trim()}`" }
+    }
+    let rows: Vec<str> = []
+    for line in source.text[start..source.text.len()].lines() {
+        if line == end {
+            break
+        }
+        rows.push(line.trim().clone())
+    }
+    rows
+}
+
+priv fn action_ids(text: str) -> Map<str, str> fails { Refusal } {
+    let ids: Map<str, str> = Map.new()
+    for row in section(Source { path: ACTIONS_SOURCE, text: text.clone() }, "\nactions! {", "}")? {
+        let parts = row.split(" = \"")
+        if parts.len() == 2 {
+            let id = parts[1].split("\"")
+            ids.insert(parts[0].clone(), id[0].clone())
+        }
+    }
+    ids
+}
+
+priv fn bindings(text: str, heading: str, ids: Map<str, str>) -> Vec<Binding> fails { Refusal } {
+    let found: Vec<Binding> = []
+    for row in section(Source { path: KEYMAP_SOURCE, text: text.clone() }, heading, "];")? {
+        if !row.starts_with("(Action::") {
+            continue
+        }
+        let parts = row.split(", \"")
+        if parts.len() != 2 || !row.ends_with("\"),") {
+            fail Refusal { why: "$KEYMAP_SOURCE has a row this tool cannot read: $row" }
+        }
+        let variant = parts[0].replace("(Action::", "")
+        let .Some(action) = ids.lookup(variant) else {
+            fail Refusal { why: "$KEYMAP_SOURCE binds $variant, and $ACTIONS_SOURCE gives it no id" }
+        }
+        let chord = parts[1].replace("\"),", "").replace("\\\\", "\\")
+        found.push(Binding { action, chord })
+    }
+    if found.is_empty() {
+        fail Refusal { why: "$KEYMAP_SOURCE has no bindings under `$heading`" }
+    }
+    found
+}
+
+fn Keymap.parse(actions: str, keymap: str) -> Keymap fails { Refusal } {
+    let ids = action_ids(actions)?
+    Keymap {
+        mac: bindings(keymap, "const MAC: &[(Action, &str)]", ids)?,
+        linux: bindings(keymap, "const LINUX: &[(Action, &str)]", ids)?,
+    }
+}
+
+fn Keymap.read() -> Keymap needs { std.sys.Fs } fails { Refusal, std.Malformed, std.sys.IoError } {
+    Keymap.parse(std.sys.Fs.read_text(ACTIONS_SOURCE)?, std.sys.Fs.read_text(KEYMAP_SOURCE)?)?
+}
+
+fn chord_of(bindings: Vec<Binding>, action: str) -> Option<str> {
+    for binding in bindings {
+        if binding.action == action {
+            return .Some(binding.chord.clone())
+        }
+    }
+    .None
+}

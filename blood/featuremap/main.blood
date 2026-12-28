@@ -1,0 +1,28 @@
+namespace featuremap
+
+const MAP: str = ".agents/skills/drive-attn"
+
+priv const USAGE: str = "usage: featuremap drive <feature>... [--only WORDS] | featuremap page <file.html>"
+
+priv fn refuse(problem: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("featuremap: $problem")
+    2
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let args = std.os.args()
+    try {
+        if args.len() > 1 && args[0] == "drive" {
+            return drive(drive_request(args.slice(1, args.len()))?)?
+        }
+        if args.len() == 2 && args[0] == "page" {
+            std.sys.Fs.write_atomic(args[1], page()?)?
+            return 0
+        }
+        refuse(USAGE)
+    } catch {
+        Refusal { why } => refuse(why),
+        std.sys.IoError { path, kind } => refuse("$path: ${kind.message()}"),
+        std.Malformed => refuse("a file of the map is not UTF-8"),
+    }
+}

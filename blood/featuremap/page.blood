@@ -1,0 +1,44 @@
+namespace featuremap
+
+@derive(std.Json)
+struct PageFeature {
+    id: str
+    text: str
+    checks: str
+}
+
+@derive(std.Json)
+struct PageData {
+    index: str
+    features: Vec<PageFeature>
+    mac: Vec<Binding>
+    linux: Vec<Binding>
+}
+
+fn page() -> str needs { std.sys.Fs } fails { Refusal, std.Malformed, std.sys.IoError } {
+    let keymap = Keymap.read()?
+    let folder = "$MAP/features"
+    let names = [entry.name.clone() for entry in std.sys.Fs.list(folder)?]
+    names.sort()
+    let features: Vec<PageFeature> = []
+    for name in names {
+        if !name.ends_with(".md") || name == "README.md" {
+            continue
+        }
+        let id = name[0..name.len() - 3].clone()
+        let checks_path = "$folder/$id.drive"
+        features.push(PageFeature {
+            text: std.sys.Fs.read_text("$folder/$name")?,
+            checks: if std.sys.Fs.exists(checks_path)? { std.sys.Fs.read_text(checks_path)? } else { "" },
+            id,
+        })
+    }
+    let data = PageData {
+        index: std.sys.Fs.read_text("$folder/README.md")?,
+        features,
+        mac: keymap.mac,
+        linux: keymap.linux,
+    }
+    let template = std.sys.Fs.read_text("blood/featuremap/page.html")?
+    template.replace("/*MAP*/null", std.json.encode(data).replace("<", "\\u003c"))
+}

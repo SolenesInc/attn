@@ -1,0 +1,117 @@
+namespace featuremap
+
+priv const ACTIONS: str = "\nactions! {\n    UiActionMenu = \"ui.actionMenu\", App, \"Open agents\";\n    SessionRefreshPrs = \"session.refreshPRs\", Sessions, \"Refresh\";\n}\n"
+priv const TABLES: str = "const MAC: &[(Action, &str)] = &[\n    (Action::UiActionMenu, \"mod+k\"),\n    (Action::SessionRefreshPrs, \"mod+\\\\\"),\n];\nconst LINUX: &[(Action, &str)] = &[\n    (Action::UiActionMenu, \"mod+shift+k\"),\n];\n"
+
+priv const STAND_INS: str = r#"
+: > "$LOG"
+wsctl() { echo "wsctl $*" >> "$LOG"; }
+bridge() { echo "bridge $*" >> "$LOG"; }
+fake_attn() {
+  echo "attn $*" >> "$LOG"
+  case "$*" in
+    "settings get flow") echo desktop ;;
+    "greet") echo "hello" ;;
+  esac
+}
+"#
+
+priv const CHECKS: str = r#"attn_cli=fake_attn
+closes s-1
+
+drive "It's greeted"
+  setting flow queue
+  setting flow rail
+  attn greet
+  prints "hello"
+
+drive "A wrong claim"
+  attn greet
+  prints "goodbye"
+  attn never-reached
+
+drive "A misspelled word"
+  shwos palette
+
+drive "A key"
+  key ui.actionMenu
+"#
+
+priv fn why_not(text: str) -> str {
+    try {
+        let _ = DriveFile.parse("a.drive", text)?
+        "accepted"
+    } catch {
+        Refusal { why } => why,
+    }
+}
+
+priv struct Ran {
+    status: std.sys.Exit
+    printed: str
+    log: str
+}
+
+priv fn ran(checks: str, only: str) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Refusal, std.Malformed, std.sys.IoError } {
+    let path = std.r#test.TempDir.keep(std.r#test.TempDir.with_prefix("featuremap")?)
+    std.sys.write_text("$path/env", "LOG=$path/log\n$STAND_INS")?
+    let command = std.sys.command("bash")
+    command.args = ["-c", script("greeter", "$path/env", DriveFile.parse("greeter.drive", checks)?, Keymap.parse(ACTIONS, TABLES)?, only)?]
+    let output = std.sys.Process.run_status(command)?
+    Ran { status: output.status, printed: output.stdout.clone(), log: std.sys.Fs.read_text("$path/log")? }
+}
+
+test "each check passes or fails by itself, and the run puts back what it changed" {
+    provide { std.sys.Host } {
+        let run = ran(CHECKS, "")?
+        assert run.status == .Code { code: 1 }
+        assert run.printed.contains("✓ It's greeted")
+        assert run.printed.contains("✗ A wrong claim")
+        assert run.printed.contains("✗ A misspelled word")
+        assert run.printed.contains("✓ A key")
+        assert !run.log.contains("never-reached")
+        assert run.log.contains("attn settings set flow desktop\n")
+        assert run.log.contains("wsctl rm-session --id s-1\n")
+        assert run.log.contains("\"mod+k\"") || run.log.contains("\"mod+shift+k\"")
+    }
+}
+
+test "--only runs the checks with those words" {
+    provide { std.sys.Host } {
+        let run = ran(CHECKS, "GREETED")?
+        assert run.status == .Code { code: 0 }
+        assert !run.printed.contains("A wrong claim")
+    }
+}
+
+test "a setup that stops runs no check" {
+    provide { std.sys.Host } {
+        let run = ran("closes s-1\nfalse\n\ndrive \"never\"\n  true\n", "")?
+        assert run.status == .Code { code: 2 }
+        assert !run.printed.contains("never")
+        assert run.log.contains("wsctl rm-session --id s-1\n")
+    }
+}
+
+test "a drive file that checks nothing is refused by its line" {
+    assert why_not("W=1\n") == "a.drive has no `drive \"what holds\"` line"
+    assert why_not("drive \"a\"\n\ndrive \"b\"\n  true\n") == "a.drive: nothing follows `drive \"a\"`"
+    assert why_not("W=1\ndrive opens it\n") == "a.drive:2: write a check as `drive \"what holds\"` alone on its line"
+}
+
+test "each platform's table gives an action its key" {
+    let keymap = Keymap.parse(ACTIONS, TABLES)?
+    assert chord_of(keymap.mac, "ui.actionMenu") == .Some("mod+k")
+    assert chord_of(keymap.linux, "ui.actionMenu") == .Some("mod+shift+k")
+    assert chord_of(keymap.mac, "session.refreshPRs") == .Some("mod+\\")
+    assert chord_of(keymap.linux, "session.refreshPRs").is_none()
+}
+
+test "main refuses a request it cannot run" {
+    provide { std.sys.Env.Test, std.sys.MemFs, std.sys.Process.Test, std.sys.Stdio.Capture } {
+        std.sys.Env.Test.push_arg("drive")
+        std.sys.Env.Test.push_arg("inbox")
+        assert main() == 2
+        assert std.sys.Stdio.Capture.stderr_text()? == "featuremap: no instance: start the command with `. /tmp/drive-attn-<name>.env &&`\n"
+    }
+}

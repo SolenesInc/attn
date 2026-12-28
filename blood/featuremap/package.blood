@@ -1,0 +1,6 @@
+Package {
+    name: "featuremap"
+    version: "0.1.0"
+    entry: "featuremap.main"
+    caps: [.Env, .Fs, .Process, .Stdio]
+}

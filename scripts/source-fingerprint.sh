@@ -78,9 +78,9 @@ should_exclude_path() {
   local relative_path="$1"
   # Only app + daemon source is tracked, and the guide pages the daemon binary
   # embeds. Everything else — other docs, tests, the scenario harness under app/,
-  # scripts, and CI config — can change without invalidating the packaged app
-  # bundle, so skipping those paths keeps iteration fast. native/ counts only
-  # for the native app's build.
+  # scripts, maintainer skills, Blood tools and CI config — can change without
+  # invalidating the packaged app bundle, so skipping those paths keeps
+  # iteration fast. native/ counts only for the native app's build.
   case "${relative_path}" in
     native/*) [[ "${app}" == native ]] && return 1 || return 0 ;;
     internal/prompts/content/*) return 1 ;;
@@ -90,6 +90,7 @@ should_exclude_path() {
     docs/guide/*.go|docs/guide/tutorials/*|docs/guide/reference/*|docs/guide/diagrams/*.txt) return 1 ;;
     docs/*)                         return 0 ;;
     scripts/*)                      return 0 ;;
+    .agents/*|blood/*)              return 0 ;;
     .github/*)                      return 0 ;;
     *.md)                           return 0 ;;
     *.test.ts|*.test.tsx|*.test.js|*.test.mjs|*.test.jsx) return 0 ;;

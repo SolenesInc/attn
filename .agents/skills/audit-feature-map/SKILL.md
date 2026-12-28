@@ -62,7 +62,7 @@ answers.
 
 ### 1. Check the index
 
-Read `features/README.md` and list the feature files next to it. Fix the
+Read `features/README.md` and list the feature `.md` files next to it. Fix the
 index where it lists a file that doesn't exist, misses a file, or lists a file
 twice.
 
@@ -72,19 +72,20 @@ Start one subagent per feature file, all at the same time. Each subagent only
 reads. It never drives an instance and never edits a file. Tell each subagent
 to:
 
-1. Read its feature file and the "Feature entry contract" section of
-   `features/README.md`.
+1. Read its feature file, its `.drive` file when it has one, and the section
+   of `features/README.md` on the form it is in.
 2. Read attn's source to learn how people and agents reach the feature today.
 3. Check that every shortcut id, palette id, `attn` command, path and scenario
    id the file names still exists.
 4. Return a short summary of the feature, the ways in with their source files,
-   anything in the file that looks out of date (with the source that shows
-   it), and one recipe for driving the feature live.
+   and anything in the file that looks out of date (with the source that shows
+   it). For a card, add the ways in that neither a check nor "By hand" drives.
+   For the older form, add one recipe for driving the feature live.
 
 ### 3. Combine the results
 
-Check that every feature file got a summary back. Where several recipes need
-the same setup, combine the recipes so you set up once. Check the out-of-date
+Check that every feature file got a summary back. Where several recipes of the
+older form need the same setup, combine the recipes so you set up once. Check the out-of-date
 claims the subagents raised, but don't re-check the parts they found correct.
 
 Then look for ways into features that no map file lists yet. Find the
@@ -106,6 +107,9 @@ yourself, one after another, on one instance, as drive-attn describes. Build
 with `make build build-pty-host`, and name the instance
 `audit-$(date +%y%m%d%H%M)`.
 
+Run `drive <id>` for each feature with a `.drive` file, then its "By hand"
+steps. Follow the recipe of each other feature.
+
 Three rules hold for the whole step:
 
 - **Check the instance before trusting it.** Run drive-attn's doctor before
@@ -125,10 +129,8 @@ blocked.
 
 Don't commit anything until you have finished driving. `bridge` refuses to
 drive an app whose source fingerprint changed since the app was built, and a
-commit changes the fingerprint. Editing feature files does not change the
-fingerprint, so edit them without committing. Editing drive-attn's `scripts/`
-does change the fingerprint. After you edit the scripts, rebuild and launch
-again.
+commit changes the fingerprint. Editing the files you may change here does not,
+so edit them without committing.
 
 Some features can't be driven in a given run. Mark such a feature
 unreachable and write down what it needs that the run lacks, and what you
@@ -155,10 +157,10 @@ commit that changed the behavior, its seed, `docs/guide` and the glossary.
 Then sort each finding:
 
 - **The map is wrong**: the map describes the feature wrongly or leaves out a
-  way in. Fix the feature file.
-- **drive-attn can't drive it**: attn works, but the instructions or scripts
-  can't reach the feature. Fix the instructions or scripts, and when you add a
-  script, say in `SKILL.md` how to run the script.
+  way in. Fix the feature file, and its `.drive` file when it has one.
+- **drive-attn can't drive it**: attn works, but the instructions, checks or
+  scripts can't reach the feature. Fix them, and when you add a script, say in
+  `SKILL.md` how to run it.
 - **attn has a bug**: attn doesn't do what it is meant to. Search for an
   existing seed with `attn seed search <words>`. Add a note to the existing
   seed, or plant a new seed with `--discovered-from <stake>`. Use one seed per
@@ -168,7 +170,7 @@ Then sort each finding:
   asks the same question, name that stake in your note instead of asking
   again. Carry on with the other findings while the ask is open.
 
-Never make a recipe weaker so that the recipe passes.
+Never make a recipe or a check weaker so that it passes.
 
 ### 6. Finish
 

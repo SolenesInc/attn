@@ -1,0 +1,230 @@
+app
+W=$(folder)
+A=$(agent pal-a "$W")
+B=$(agent pal-b "$W")
+go_to() {
+  key ui.actionMenu
+  text "$1"
+  key enter
+  onscreen "$2"
+}
+
+drive "The agent key opens a list of agents and tiles, Chief first"
+  key ui.actionMenu
+  named palette.dialog "Agents"
+  shows "palette.row.agent:$A"
+  shows "palette.row.agent:$B"
+  above "palette.row.member:chief" "palette.row.agent:$A"
+  marked palette.row.member:chief
+  key escape
+  hides palette
+
+drive "Typing narrows the list, and Enter goes to the agent"
+  go_to pal-a "$A"
+  key ui.actionMenu
+  text "pal-b"
+  named palette.count "1 of *"
+  key enter
+  hides palette
+  onscreen "$B"
+
+drive "The start of an agent's id finds it, in its short and its full form"
+  SHORT=$(./attn agent list 2> /dev/null | awk '$2 == "pal-b" {print $1}')
+  for typed in "$SHORT" "${SHORT#ag-}" "${B:0:8}" "$B"; do
+    key ui.actionMenu
+    text "$typed"
+    named palette.count "1 of *"
+    marked "palette.row.agent:$B"
+    key escape
+    hides palette
+  done
+  key ui.actionMenu
+  text "${B:0:3}"
+  named palette.count "0 of *"
+  key escape
+
+drive "A tile is found by its title"
+  TITLE="Palette tile $RANDOM"
+  attn seed plant "$TITLE"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  attn open "$SEED"
+  go_to pal-b "$B"
+  key ui.actionMenu
+  text "$TITLE"
+  named palette.count "1 of *"
+  key enter
+  hides palette
+  state desktops "any(.[]; .active_pane_id == \"tile-seed-$SEED\")"
+  key terminal.close
+  state desktops "all(.[]; .active_pane_id != \"tile-seed-$SEED\")"
+
+drive "Typing > switches to commands, and Backspace switches back"
+  key ui.actionMenu
+  text ">"
+  named palette.dialog "Commands"
+  key backspace
+  named palette.dialog "Agents"
+  key escape
+  hides palette
+
+drive "A command runs from the agent list"
+  key ui.actionMenu
+  text ">keyboard shortcuts"
+  marked palette.row.command:keyboard-shortcuts
+  key enter
+  shows shortcuts-dialog
+  key escape
+  hides shortcuts-dialog
+
+drive "The command key and the title bar button open the same list"
+  key ui.commandPalette
+  named palette.dialog "Commands"
+  key escape
+  hides palette
+  press titlebar.commands
+  named palette.dialog "Commands"
+  key escape
+  hides palette
+
+drive "The other key switches lists and keeps the text, and the same key closes"
+  key ui.commandPalette
+  text "pal-a"
+  key ui.actionMenu
+  named palette.dialog "Agents"
+  named palette.count "1 of *"
+  key ui.actionMenu
+  hides palette
+
+drive "Arrows move the highlighted row"
+  key ui.actionMenu
+  text "pal-"
+  marked "palette.row.agent:$A"
+  key down
+  marked "palette.row.agent:$B"
+  key up
+  marked "palette.row.agent:$A"
+  key escape
+  hides palette
+
+drive "Rename from the palette refuses more than 48 characters"
+  C=$(agent pal-c "$W")
+  go_to pal-c "$C"
+  key ui.actionMenu
+  text ">rename"
+  key enter
+  shows session.rename.field
+  text "$(printf 'x%.0s' {1..49})"
+  key enter
+  shows session.rename.refused
+  key mod+a
+  text "renamed"
+  key enter
+  becomes "renamed" session "$C" .label
+
+drive "The commands about the agent on screen come first, then the ones the user picked"
+  go_to pal-b "$B"
+  key ui.commandPalette
+  text "what's new"
+  marked palette.row.command:whats-new
+  key enter
+  shows whats-new-dialog
+  key escape
+  hides whats-new-dialog
+  key ui.commandPalette
+  above palette.row.command:reload-active-session palette.row.command:whats-new
+  above palette.row.command:whats-new palette.row.command:new-agent
+  relaunch
+  go_to pal-b "$B"
+  key ui.commandPalette
+  above palette.row.command:whats-new palette.row.command:new-agent
+  key escape
+  hides palette
+
+drive "Priority from the command list is set and cleared"
+  go_to pal-b "$B"
+  for priority in true null; do
+    key ui.commandPalette
+    text "priority"
+    marked palette.row.command:toggle-session-priority
+    key enter
+    becomes "$priority" session "$B" .priority
+  done
+
+drive "In attention queue flow the bar's pill and the agent list key open the agents"
+  setting queue_mode_enabled true
+  key session.toggleSidebar
+  named queue-bar.pill "* waiting · *"
+  press queue-bar.pill
+  named palette.dialog "Agents"
+  key escape
+  hides palette
+  key sidebar.agentList
+  named palette.dialog "Agents"
+  key escape
+  hides palette
+  key session.toggleSidebar
+  shows sidebar
+
+drive "Priority, snooze and settle act on the highlighted agent and leave the palette open"
+  C=$(agent pal-c "$W")
+  setting queue_mode_enabled true
+  key ui.actionMenu
+  text "pal-c"
+  named palette.hint.3 "* settle"
+  named palette.hint.4 "* snooze"
+  key session.priority
+  becomes true session "$C" .priority
+  key session.priority
+  becomes null session "$C" .priority
+  key session.snooze
+  named palette.dialog "Snooze pal-c"
+  key escape
+  named palette.dialog "Agents"
+  key session.snooze
+  key enter
+  named "palette.row.agent:$C.status" "snoozed"
+  marked "palette.row.agent:$C"
+  becomes "20" session "$C" .turn_snoozed_until
+  key enter
+  onscreen "$C"
+  key ui.commandPalette
+  text "unsnooze"
+  key enter
+  becomes null session "$C" .turn_snoozed_until
+  key ui.actionMenu
+  text "pal-c"
+  named "palette.row.agent:$C.status" "waiting"
+  key session.settle
+  named "palette.row.agent:$C.status" "idle"
+  key escape
+  hides palette
+
+drive "In desktop flow snooze does nothing in the palette"
+  setting queue_mode_enabled false
+  key ui.actionMenu
+  text "pal-a"
+  key session.snooze
+  named palette.dialog "Agents"
+  key escape
+  hides palette
+
+drive "A setting is flipped from the command list"
+  setting auto_settle_enabled false
+  key ui.commandPalette
+  text "auto-settle"
+  key enter
+  becomes true ./attn settings get auto_settle_enabled
+
+drive "The palette keys do nothing while another dialog is open"
+  key ui.actionMenu
+  shows palette
+  key escape
+  hides palette
+  key ui.showShortcuts
+  shows shortcuts-dialog
+  key ui.actionMenu
+  key ui.commandPalette
+  hides palette
+  shows shortcuts-dialog
+  key escape
+  hides shortcuts-dialog

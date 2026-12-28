@@ -1,0 +1,109 @@
+W=$(folder)
+cat > "$W/.attn-mock-agent.json" <<'J'
+{"version": 1, "turns": [
+  {"includes": "unread items", "actions": [{"type": "attn", "args": ["agent", "inbox"]}]},
+  {"includes": "status", "actions": [{"type": "capture", "name": "msg", "pattern": "status (\\S+)"}, {"type": "attn", "args": ["agent", "msg-status", "{{msg}}"]}]},
+  {"includes": "tell", "actions": [{"type": "capture", "name": "to", "pattern": "tell (\\S+)"}, {"type": "attn", "args": ["agent", "msg", "{{to}}", "hello from the sender"]}]},
+  {"includes": "tend", "actions": [{"type": "capture", "name": "seed", "pattern": "(s-[a-z0-9]+)"}, {"type": "attn", "args": ["seed", "tend", "{{seed}}"]}]}
+]}
+J
+MESSAGE_ID='[0-9a-f]{8}-[0-9a-f-]{27}'
+A=$(agent inbox-a "$W")
+B=$(agent inbox-b "$W")
+
+drive "An agent messages another, the ring makes it read, and the sender sees that"
+  say "$A" "tell inbox-b"
+  sees "$A" "notified: notified inbox-b"
+  M=$(id_in "$MESSAGE_ID")
+  sees "$B" "📬"
+  sees "$B" "📨 from inbox-a, another agent: hello from the sender"
+  becomes "read: message $M to session" ./attn agent msg-status "$M" --session "$A"
+  say "$A" "status $M"
+  sees "$A" "read: message"
+
+drive "A read message can be read again, and then the inbox is empty"
+  settle "$B"
+  attn agent msg inbox-b "read me twice" --source-session "$A" --json
+  M=$(id_in "$MESSAGE_ID")
+  sees "$B" "read me twice"
+  attn agent inbox "$M" --session "$B"
+  prints "read me twice"
+  attn agent inbox --session "$B"
+  prints "inbox empty"
+  attn agent inbox --session "$B" --json
+  prints '"remaining": 0'
+
+drive "A person's shell must say which session it sends as"
+  attn agent msg inbox-b "from the shell"
+  exits 2
+  prints "no sender: this shell is not an attn session"
+  settle "$B"
+  attn agent msg inbox-b "from the shell" --source-session "$A"
+  prints "notified"
+  sees "$B" "from the shell"
+
+drive "The same text twice in 10 seconds is refused, and so is a message to oneself"
+  attn agent msg inbox-b "said twice" --source-session "$A"
+  attn agent msg inbox-b "said twice" --source-session "$A"
+  exits 1
+  prints "refused: you already sent that exact text"
+  attn agent msg inbox-a "me" --source-session "$A"
+  exits 1
+  prints "refused: that is this session"
+
+drive "A session is found by its name in any case, and two with one name are refused"
+  R=$(shell review-desk)
+  shell Twin
+  shell twin
+  attn agent msg Review-Desk "by name" --source-session "$A"
+  prints "queued"
+  attn agent inbox --session "$R"
+  prints "by name"
+  attn agent msg twin "x" --source-session "$A"
+  exits 1
+  prints "names 2 live sessions"
+  prints '"Twin" (shell'
+  prints '"twin" (shell'
+  attn agent msg inbox-b "x" --source-session review-desk
+  exits 1
+  prints 'the sender "review-desk" is not a session'
+
+drive "Mail for a seed waits for its next tender"
+  attn seed plant "Inbox drive"
+  S=$(id_in 's-[a-z0-9]{6}')
+  attn agent msg "$S" "for whoever tends it" --source-session "$A"
+  prints "waits for its next tender"
+  M=$(id_in "$MESSAGE_ID")
+  say "$B" "tend $S"
+  sees "$B" "for whoever tends it"
+  becomes "read: message" ./attn agent msg-status "$M" --session "$A"
+
+drive "Unsent typing does not hold back a Claude's ring"
+  T=$(agent inbox-typing "$W")
+  types "$T" "hold on"
+  sees "$T" "hold on"
+  attn agent msg inbox-typing "after typing" --source-session "$A"
+  prints "notified"
+  sees "$T" "after typing"
+
+drive "Unsent typing holds back the ring of an agent that attn types into"
+  T=$(agent inbox-codex "$W" codex)
+  types "$T" "hold on"
+  sees "$T" "hold on"
+  attn agent msg inbox-codex "after typing" --source-session "$A"
+  prints "the user typed in the target moments ago"
+  attn agent peek "$T"
+  lacks "📬"
+
+drive "A limited read says how many are left"
+  M=$(shell mail-shell)
+  attn agent msg mail-shell "first" --source-session "$B" --json
+  prints '"status": "queued"'
+  attn agent msg mail-shell "second" --source-session "$B"
+  attn agent inbox --session "$M" --limit 1
+  prints "first"
+  prints "1 more unread"
+  attn agent inbox --session "$M" --limit 1 --json
+  prints "second"
+  attn agent inbox --session "$M"
+  prints "inbox empty"

@@ -10,6 +10,9 @@ selection=$(./attn instance-env "$name")
 eval "$selection"
 mock_github_port=$(./attn instance resolve --field mockGitHubPort)
 tool_home=$(mktemp -d /tmp/drive-attn-toolhome.XXXX)
+for tool in wsctl featuremap; do
+  ./scripts/blood build "$tool.main" --release -o "$tool_home/$tool" >&2
+done
 mock_agent=$root/app/scripts/real-app-harness/mockAgent.mjs
 mock_acp_codex_agent=$root/app/scripts/real-app-harness/mockAcpCodexAgent.mjs
 mock_claude_chat=$root/app/scripts/real-app-harness/mockClaudeChat.mjs
@@ -27,8 +30,9 @@ export ATTN_AGY_CHAT_EXECUTABLE='$tool_home/absent/agy' ATTN_OPENCODE_CHAT_EXECU
 $pty_host_export
 export ATTN_MOCK_GH_URL=http://127.0.0.1:$mock_github_port ATTN_MOCK_GH_TOKEN=test-token ATTN_MOCK_GH_HOST=mock.github.local
 DRIVE_ENV=$env_file
-wsctl() { ./scripts/blood run wsctl.main -- "\$@"; }
-bridge() { pnpm --silent --dir app run real-app:bridge-cli -- "\$@"; }
+wsctl() { '$tool_home/wsctl' "\$@"; }
+drive() { '$tool_home/featuremap' drive "\$@"; }
+bridge() { node app/scripts/real-app-harness/ui-automation-cli.mjs "\$@"; }
 [ "\$ATTN_INSTANCE" = $name ] || { echo "drive-attn: $env_file does not select instance $name" >&2; return 1; }
 EOF
 echo "$env_file"

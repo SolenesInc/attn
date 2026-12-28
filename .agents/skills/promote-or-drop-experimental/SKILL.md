@@ -112,7 +112,7 @@ assumes off.
 | Tests | Go wire and stack tests, the app's wire tests including `native/crates/attn-app/tests/wire/settings.rs`, and `app/scripts/real-app-harness` scenarios and `scenarioCatalog.mjs`, and `app/scripts/onboarding-rehearsal` |
 
 Removing a feature with its own files means deleting those files, the scenarios
-that only cover it, and its feature map file.
+that only cover it, and its feature map files, `<id>.md` and `<id>.drive`.
 
 ## Find code the removal left unused
 
@@ -130,7 +130,7 @@ compiler catches the first layer only, so keep going until a pass finds nothing:
 
 ## Verify
 
-Run the feature's entries in its `drive-attn` file on a named instance, with a
+Run the feature's `drive-attn` checks, or its recipe, on a named instance, with a
 database copied from real data or one that holds a stored value for the key.
 Show these results in your report:
 

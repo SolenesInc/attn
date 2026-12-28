@@ -1,6 +1,6 @@
 ---
 name: drive-attn
-description: Drive attn's CLI, daemon and app on a non-production instance the way people and agents use them. Use to check a change to attn live before calling it done, or to find every way into a feature (keys, palette, CLI, the prompts agents read, triggers) with its driving recipe, contexts and tests.
+description: Drive attn's CLI, daemon and app on a non-production instance the way people and agents use them. Use to check a change to attn live before calling it done, to run a feature's checks, or to find every way into a feature (keys, palette, CLI, the prompts agents read, triggers), how it differs by context, and its traps.
 ---
 
 # Drive attn
@@ -52,7 +52,8 @@ harness homes. Keep a list of every name you start. Clean each name as
 inherited session/caller/analytics env vars, points harness executables at the
 mock agents (or absent scratch paths so real logins never run), turns headless
 tasks and keychain off, wires mock GitHub, sets `ATTN_TOOL_HOME` and
-`ATTN_SCRATCH_TOOL_HOME=1`, and defines `wsctl`, `bridge`, and `DRIVE_ENV`
+`ATTN_SCRATCH_TOOL_HOME=1`, builds the Blood tools into it, and defines
+`drive`, `wsctl`, `bridge`, and `DRIVE_ENV`
 (read the script for exact exports). A real `claude` or `codex` still uses your
 own home unless wrapped as in [features/agent-tools.md](features/agent-tools.md)
 and signed in via [Sign in to real accounts](#sign-in-to-real-accounts).
@@ -60,7 +61,7 @@ Recipes append session-scoped variables to `$DRIVE_ENV`
 ([features/README.md](features/README.md)); re-running `write-env.sh` starts
 the file over.
 
-On a Linux host, run `pnpm --dir app install` once first, because `bridge` imports `ws` from `app/node_modules` and fails with `ERR_MODULE_NOT_FOUND` without it. The app needs an X display. Start your own X server with a PID you capture, `{ Xvfb :97 -noreset -screen 0 2560x1440x24 & echo $! > /tmp/xvfb-<name>.pid; }`, and append `export DISPLAY=:97` to the env file, so the app survives between commands. On a host with a live Wayland session, append `unset WAYLAND_DISPLAY XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE` as well. Without it, `bridge --launch` opens the app on the person's own screen and prints `Window placement failed: Linux input driver found no mapped app window`. Check `bridge native_windows` lists `main` before you drive. Stop the X server at the end with the captured PID. A command that reaches the app can also run inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'` instead, as the feature files say.
+On a Linux host, run `pnpm --dir app install` once first, because `bridge` imports `ws` from `app/node_modules` and fails with `ERR_MODULE_NOT_FOUND` without it. The app needs an X display. Start your own X server with a PID you capture, `{ Xvfb :97 -noreset -screen 0 2560x1440x24 & echo $! > /tmp/xvfb-<name>.pid; }`, and append `export DISPLAY=:97` to the env file, so the app survives between commands. Give each app its own X server: when two apps share one, the app behind stops drawing and every wait ends in `to stop moving`. On a host with a live Wayland session, append `unset WAYLAND_DISPLAY XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE` as well. Without it, `bridge --launch` opens the app on the person's own screen and prints `Window placement failed: Linux input driver found no mapped app window`. Check `bridge native_windows` lists `main` before you drive. Stop the X server at the end with the captured PID. A command that reaches the app can also run inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'` instead, as the feature files say.
 
 Daemon only, for CLI and protocol work:
 
@@ -270,8 +271,31 @@ Keep proof in your own folder or on your stake, which cleaning leaves alone.
 ## The feature map
 
 Read `features/README.md`, which holds the driving conventions, then
-`features/<id>.md` for the feature you changed. Each feature file lists the
-feature's ways in, a recipe that drives the ways in, the contexts that apply
-to the feature, and where the feature's tests live. Drive every way in that
-the file lists before you call a change done. When you find a way in, a trap
-or a test that the file lacks, fix the file in the same change.
+`features/<id>.md` for the feature you changed. A feature with a
+`features/<id>.drive` file has checks that run its ways in:
+
+```bash
+. /tmp/drive-attn-<name>.env && drive palette                    # every check of the feature
+. /tmp/drive-attn-<name>.env && drive palette --only "rename"    # the checks with that text in their name
+```
+
+The checks launch nothing. A feature that people reach in the app needs the full
+app of [Launch](#launch) running, and the others need the daemon. Each check
+prints ✓ or ✗ with its time, and a failed one prints what it saw. The command
+exits 1 when a check failed, and 2 when the checks could not run. It closes the
+sessions, puts back the settings and removes the folders that it made. The checks are the first
+part of your proof. Then drive what your change does that no check covers, and
+the steps under "By hand" that your change touches.
+
+A feature without checks lists its ways in and a recipe in prose. Drive every
+way in that the file lists before you call a change done.
+
+When you find a way in, a trap or a test that the file lacks, fix the file in
+the same change. When your change alters what a check proves, change the check.
+
+To read the whole map as one page, with search and with keys in place of action
+ids:
+
+```bash
+./scripts/blood run featuremap.main -- page /tmp/attn-map.html
+```
