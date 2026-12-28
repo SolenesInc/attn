@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: SDK parity two-asks-reverse-order race",
+  "at": "2026-12-28T11:39:45.942Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52275338289"
+}
