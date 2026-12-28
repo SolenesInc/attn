@@ -15,15 +15,16 @@ use attn_protocol::{
     CrewHandoffsGetResultMessage, CrewMember, DelegationChoice, DelegationFallback,
     DelegationPreferences, DelegationPreferencesResultMessage, DelegationRole, DelegationSelection,
     Desktop, DesktopPane, DesktopTileContentMessage, DirectoryEntry, DraftSaveResultMessage,
-    FileActivity, FsIndexResultMessage, GardenBed, GetCommandUsageResultMessage,
-    GetRepoInfoResultMessage, Harness, HarnessModel, HarnessModelsResultMessage,
-    InitialStateMessage, InstallCodexUpdateResultMessage, LaunchDesktopResultMessage,
-    LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity, MachineDisk, MachineReading,
-    MachineVitals, MachinesReadResultMessage, ModuleScreen, ModuleSourceEvent, Notification,
-    NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView, PhoneLink,
-    PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage, RecentLocation,
-    RecentLocationsResultMessage, RecordCommandUsageResultMessage, RefreshPRsResultMessage,
-    RepoInfo, RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
+    FileActivity, FsIndexResultMessage, GardenBed, GardenSearchHit, GardenSearchRange,
+    GardenSearchResultMessage, GetCommandUsageResultMessage, GetRepoInfoResultMessage, Harness,
+    HarnessModel, HarnessModelsResultMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
+    LaunchDesktopResultMessage, LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity,
+    MachineDisk, MachineReading, MachineVitals, MachinesReadResultMessage, ModuleScreen,
+    ModuleSourceEvent, Notification, NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR,
+    PartyView, PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage,
+    RecentFilesResultMessage, RecentLocation, RecentLocationsResultMessage,
+    RecordCommandUsageResultMessage, RefreshPRsResultMessage, RepoInfo,
+    RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
     ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
     ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
     ReviewRow, ReviewStop, Seed, SeedCheck, SeedContinuation, SeedDocument,
@@ -2404,6 +2405,7 @@ fn garden_world_beside(
 ) -> World {
     let daemon = scripted().state(initial(dark, tile, seeds.clone()));
     answers(&daemon);
+    answer_search(&daemon, seeds.clone());
     let known = seeds;
     daemon.on("seed_document_get", move |r: &Request| {
         let notes = if r["seed_id"] == "s-one" {
@@ -2448,24 +2450,74 @@ fn garden_world_beside(
     world
 }
 
+fn answer_search(daemon: &Daemon, seeds: Vec<Seed>) {
+    daemon.on("garden_search", move |r: &Request| {
+        let term = r["terms"][0].as_str().unwrap_or_default();
+        let hits: Vec<GardenSearchHit> = seeds
+            .iter()
+            .filter_map(|seed| search_hit(seed, term))
+            .collect();
+        message(GardenSearchResultMessage {
+            request_id: r["request_id"].as_str().unwrap_or_default().into(),
+            success: true,
+            total: hits.len() as i64,
+            hits,
+            ..GardenSearchResultMessage::new()
+        })
+    });
+}
+
+fn search_hit(seed: &Seed, term: &str) -> Option<GardenSearchHit> {
+    let find = |text: &str| text.to_ascii_lowercase().find(term);
+    let range = |at: usize| {
+        Some(vec![GardenSearchRange {
+            start: at as i64,
+            end: (at + term.len()) as i64,
+        }])
+    };
+    let in_title = find(&seed.title);
+    let line = seed.body.lines().find(|line| find(line).is_some());
+    if in_title.is_none() && line.is_none() {
+        return None;
+    }
+    Some(GardenSearchHit {
+        seed: seed.clone(),
+        r#where: if in_title.is_some() { "title" } else { "body" }.into(),
+        id_hit: false,
+        title_ranges: in_title.and_then(range),
+        snippet: line.map(str::to_owned),
+        snippet_ranges: line.and_then(find).and_then(range),
+        plot_title: None,
+    })
+}
+
+fn open_dock_on_all(world: &mut World) {
+    press(world, Action::BoardOpen);
+    click(world, Target::key("garden.dock.lens"));
+}
+
+fn open_garden_on_all(world: &mut World) {
+    press(world, Action::BoardOpen);
+    click(world, Target::role("button").name("Expand the garden"));
+    click(world, Target::key("garden.lens.all"));
+}
+
 fn garden(dark: bool) {
     let mut world = with_document(dark);
-    press(&mut world, Action::BoardOpen);
-    click(&mut world, Target::role("button").name("Expand the garden"));
+    open_garden_on_all(&mut world);
     click(&mut world, Target::key("garden.row.s-plot"));
     snap(&mut world, "garden", dark);
 }
 
 fn garden_dock(dark: bool) {
     let mut world = with_document(dark);
-    press(&mut world, Action::BoardOpen);
+    open_dock_on_all(&mut world);
     snap(&mut world, "garden-dock", dark);
 }
 
 fn garden_seed(dark: bool) {
     let mut world = with_document(dark);
-    press(&mut world, Action::BoardOpen);
-    click(&mut world, Target::role("button").name("Expand the garden"));
+    open_garden_on_all(&mut world);
     click(&mut world, Target::key("garden.row.s-plot"));
     click(&mut world, Target::key("garden.row.s-one"));
     snap(&mut world, "garden-seed", dark);
@@ -2473,7 +2525,7 @@ fn garden_seed(dark: bool) {
 
 fn garden_dock_seed(dark: bool) {
     let mut world = with_document(dark);
-    press(&mut world, Action::BoardOpen);
+    open_dock_on_all(&mut world);
     click(&mut world, Target::key("garden.row.s-plot"));
     click(&mut world, Target::key("garden.row.s-one"));
     snap(&mut world, "garden-dock-seed", dark);
@@ -2494,7 +2546,7 @@ fn garden_dock_empty(dark: bool) {
 
 fn garden_dock_plot(dark: bool) {
     let mut world = with_document(dark);
-    press(&mut world, Action::BoardOpen);
+    open_dock_on_all(&mut world);
     click(&mut world, Target::key("garden.row.s-plot"));
     snap(&mut world, "garden-dock-plot", dark);
 }
@@ -2763,8 +2815,7 @@ fn garden_seed_resume_unreachable(dark: bool) {
         ..SeedContinuation::default()
     });
     let mut world = garden_world(dark, seeds);
-    press(&mut world, Action::BoardOpen);
-    world.gesture(|app| app.click(Target::role("button").name("Expand the garden")));
+    open_garden_on_all(&mut world);
     world.gesture(|app| app.click(Target::key("garden.row.s-plot")));
     world.gesture(|app| app.click(Target::key("garden.row.s-one")));
     for _ in 0..80 {
@@ -2804,13 +2855,16 @@ fn garden_dock_search_full(dark: bool) {
 }
 
 fn garden_dock_search(dark: bool) {
-    let mut world = with_document(dark);
-    press(&mut world, Action::BoardOpen);
-    click(&mut world, Target::key("garden.search.field"));
-    world.gesture(|app| app.type_text("row"));
-    snap(&mut world, "garden-dock-search", dark);
-    world.gesture(|app| app.type_text(" is:"));
-    snap(&mut world, "garden-dock-search-filter", dark);
+    for (name, query) in [
+        ("garden-dock-search", "row"),
+        ("garden-dock-search-filter", "row is:"),
+    ] {
+        let mut world = with_document(dark);
+        press(&mut world, Action::BoardOpen);
+        click(&mut world, Target::key("garden.search.field"));
+        world.gesture(|app| app.type_text(query));
+        snap(&mut world, name, dark);
+    }
 }
 
 fn body_answers() -> Vec<Seed> {
