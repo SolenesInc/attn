@@ -1,6 +1,7 @@
 use std::fs::{File as Handle, Metadata, OpenOptions};
 use std::io::ErrorKind;
 use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
+use std::path::Path;
 
 use attn_foundation::{config, filetypes};
 use attn_rt::CancelCtx;
@@ -69,12 +70,23 @@ fn open_resolved(fs: &Fs, path: &str, resolved: &str) -> Result<Local, Error> {
         path: path.to_owned(),
         media_type: filetypes::media_type(name).to_owned(),
         name: name.to_owned(),
+        resolved: resolved.to_owned(),
+        last_link: last_link(fs, path),
         ..Info::default()
     };
     if link.is_symlink() {
         resolved.clone_into(&mut info.leads_to);
     }
     open_here(fs, resolved, info)
+}
+
+fn last_link(fs: &Fs, path: &str) -> String {
+    let mut steps = Path::new(path).ancestors();
+    let link = steps.find(|step| {
+        let info = fs.symlink_metadata(step);
+        info.is_ok_and(|info| info.is_symlink())
+    });
+    link.map_or(String::new(), |link| link.to_string_lossy().into_owned())
 }
 
 pub(super) fn is_inside(fs: &Fs, folder: &str, parent: &str) -> Result<bool, String> {

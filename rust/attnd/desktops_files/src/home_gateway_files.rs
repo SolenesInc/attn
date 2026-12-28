@@ -305,9 +305,11 @@ impl Daemon {
         };
         let opened = self.open_addressed(ctx, profile, file.address(), Some(&owner));
         let opened = opened.await?;
-        let leads_to = &opened.file.info().leads_to;
-        self.refuse_link_to_hidden(profile, session, leads_to)
-            .await?;
+        if opened.kept.is_none() {
+            let info = opened.file.info();
+            self.refuse_link_outside(profile, session, path, info)
+                .await?;
+        }
         Ok(opened)
     }
 

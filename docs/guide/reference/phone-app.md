@@ -296,8 +296,11 @@ computer needs an update.
 ## Open a session's files
 
 Tap **Files** at the top of an agent's terminal, or the folder at the top of a
-chat, to list the files that the agent edited, opened or sent with attn, or
-named in what it wrote. The latest come first. Tap one to open it.
+chat, to list the files that the agent edited, opened or sent with attn, and
+those that its chat or its terminal named. For a terminal, that is every path in
+the last 1000 rows, also one that you typed or a command printed. The latest come
+first, and a path in a terminal counts from when the phone first found it. Tap a
+file to open it.
 
 A tap on the path of a listed file also opens it, in the terminal and in a
 chat's messages, also when the path goes on over two rows.
@@ -306,15 +309,17 @@ A comment on a file goes to the agent whose list you opened it from, or to the
 crew member that the agent runs. It works as [on a note](#comment-on-a-note),
 with these differences:
 
-- In attn on your computer, only Markdown files show the comment. The agent gets
-  a comment on any other file as a message, and the phone says that only the
-  agent has it.
+- In attn on your computer, only a Markdown file on that computer shows the
+  comment. For any other file, also one of an agent on another machine, the agent
+  gets the comment as a message, and the phone says that only the agent has it.
 - **Queue** names each file with a comment that waits.
 - An agent that you closed takes no more comments, and its files no longer open.
 
 The list holds only files on the agent's own machine that are still there.
-Hidden files, and files in another profile's Notebook, stay out. A file that the
-agent named in a chat before you updated attn is not in the list.
+Hidden files, files in another profile's Notebook, and links that lead out of the
+agent's folder stay out. Of the files from
+before you updated attn, it holds those that the agent edited and those that its
+terminal still shows.
 
 The phone cannot edit, move or delete a file. The list needs a recent attn on
 the computer, and says when the computer needs an update.

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -69,6 +71,29 @@ func (p *chatPhone) openFile(shownBy homegateway.HomeGatewayFileShownBy, target 
 	return opened, content, ""
 }
 
+func (p *chatPhone) filesOf(session string) []string {
+	p.t.Helper()
+	request := uuid.NewString()
+	p.socket.Send(homegateway.HomeGatewaySessionFiles{Cmd: "session_files", RequestID: request, SessionID: session})
+	var listed homegateway.HomeGatewaySessionFilesResult
+	p.take("the session's files", func(message []byte) bool {
+		var result homegateway.HomeGatewaySessionFilesResult
+		if json.Unmarshal(message, &result) != nil || result.Event != "session_files_result" || result.RequestID != request {
+			return false
+		}
+		listed = result
+		return true
+	})
+	if listed.Error != nil {
+		p.t.Fatal(*listed.Error)
+	}
+	var paths []string
+	for _, file := range listed.Files {
+		paths = append(paths, file.Path)
+	}
+	return paths
+}
+
 func TestAPhoneOpensAFileOfAnOutpostsChatAndOnlyItsKeptCopyWhileTheOutpostIsAway(t *testing.T) {
 	t.Setenv("ATTN_TEST_CLOUD_URL", "")
 	cloud := testworld.StartCloud(t)
@@ -88,6 +113,43 @@ func TestAPhoneOpensAFileOfAnOutpostsChatAndOnlyItsKeptCopyWhileTheOutpostIsAway
 	testworld.AwaitSessionSince(pair.App, mark, chat, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	phone := pairChatPhone(t, pair.App, cloud)
 	said := phone.lastSaid(chat)
+
+	if listed := phone.filesOf(chat); !slices.Equal(listed, []string{report}) {
+		t.Fatalf("the files of the outpost's chat are %q, want %q", listed, report)
+	}
+	asSession := homegateway.HomeGatewayFileShownBy{SessionID: &chat}
+	if _, content, refusal := phone.openFile(asSession, report); content != "first" {
+		t.Fatalf("the listed file reads %q (%s), want the file on the outpost", content, refusal)
+	}
+	theirs := t.TempDir()
+	away := filepath.Join(theirs, "report.txt")
+	writeAskFile(t, away, "theirs")
+	if err := os.Remove(report); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(away, report); err != nil {
+		t.Fatal(err)
+	}
+	if _, content, refusal := phone.openFile(asSession, report); !strings.Contains(refusal, "is a link to a file") {
+		t.Errorf("a link out of the outpost's folder reads %q (%s), want a refusal", content, refusal)
+	}
+	if err := os.Remove(report); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(theirs, filepath.Join(shop, "data")); err != nil {
+		t.Fatal(err)
+	}
+	mark = len(pair.App.Log())
+	sendToChat(t, pair.App, chat, "data", "See data/report.txt.")
+	answering := testworld.AwaitSessionSince(pair.App, mark, chat, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	testworld.AwaitStateAfter(pair.App, answering, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	through := filepath.Join(shop, "data", "report.txt")
+	if listed := phone.filesOf(chat); !slices.Contains(listed, through) {
+		t.Fatalf("the files of the outpost's chat are %q, want also %q", listed, through)
+	}
+	if _, content, refusal := phone.openFile(asSession, through); !strings.Contains(refusal, "is a link to a file") {
+		t.Errorf("a linked folder out of the outpost's folder reads %q (%s), want a refusal", content, refusal)
+	}
 
 	writeAskFile(t, report, "changed")
 	if opened, content, refusal := phone.openFile(said, "report.txt"); content != "changed" || opened.CopyMadeAt != nil {

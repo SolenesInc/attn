@@ -82,11 +82,16 @@ func TestAPhoneListsAndOpensTheFilesThatASessionShowedAndNoOthers(t *testing.T) 
 		t.Fatal(err)
 	}
 	long := "docs/a-plan-with-a-name-that-a-narrow-box-breaks.md"
-	for _, name := range []string{"shown.md", "src/main.go", long, "users-own.md", "unsaid.txt", ".env", "private/.keys/key.txt"} {
+	for _, name := range []string{"shown.md", "src/main.go", long, "users-own.md", "unsaid.txt", "sent.md", ".env", "private/.keys/key.txt"} {
 		writeFileAt(t, filepath.Join(shop, name), []byte("# "+name+"\n\nOne line.\n"))
 	}
-	for link, to := range map[string]string{"harmless.txt": ".env", "folder": "private/.keys"} {
-		if err := os.Symlink(filepath.Join(shop, to), filepath.Join(shop, link)); err != nil {
+	away := t.TempDir()
+	writeFileAt(t, filepath.Join(away, "taxes.csv"), []byte("theirs"))
+	for link, to := range map[string]string{
+		"harmless.txt": filepath.Join(shop, ".env"), "folder": filepath.Join(shop, "private/.keys"), "alias.md": filepath.Join(shop, "shown.md"),
+		"report.csv": filepath.Join(away, "taxes.csv"), "data": away,
+	} {
+		if err := os.Symlink(to, filepath.Join(shop, link)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -103,6 +108,9 @@ func TestAPhoneListsAndOpensTheFilesThatASessionShowedAndNoOthers(t *testing.T) 
 	if err := cli.RunCommand("open", id, command.OpenArgs{Path: filepath.Join(shop, "shown.md")}, &protocol.OpenResult{}); err != nil {
 		t.Fatal(err)
 	}
+	if err := cli.OpenSentFiles(id, []string{filepath.Join(shop, "sent.md")}); err != nil {
+		t.Fatal(err)
+	}
 	var appended protocol.JournalAppendResult
 	if err := cli.RunCommand("journal append", id, map[string]any{"text": "Read the shop."}, &appended); err != nil {
 		t.Fatal(err)
@@ -114,18 +122,29 @@ func TestAPhoneListsAndOpensTheFilesThatASessionShowedAndNoOthers(t *testing.T) 
 	mark := len(app.Log())
 	agent.Input("go on")
 	agent.Prompted()
-	agent.Reply("I read src/main.go:12, .env, harmless.txt, folder/key.txt, gone.txt and " + theirs + ".\n" +
+	agent.Reply("I read src/main.go:12, .env, harmless.txt, folder/key.txt, report.csv, data/taxes.csv, alias.md, gone.txt and " + theirs + ".\n" +
 		"  docs/a-plan-with-a-name-that\n  -a-narrow-box-breaks.md\n<!-- attn:state=idle -->")
 	awaitIdle(app, mark, id)
 
 	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
 	files := map[string]homegateway.HomeGatewaySessionFileUse{
+		"sent.md":     homegateway.HomeGatewaySessionFileUseShown,
 		"shown.md":    homegateway.HomeGatewaySessionFileUseShown,
 		journal:       homegateway.HomeGatewaySessionFileUseEdited,
 		"src/main.go": homegateway.HomeGatewaySessionFileUseNamed,
+		"alias.md":    homegateway.HomeGatewaySessionFileUseNamed,
 		long:          homegateway.HomeGatewaySessionFileUseNamed,
 	}
 	requireFilesOf(t, phone, session, files)
+	var latest []string
+	for _, file := range phone.listsFilesOf(session).Files {
+		if file.How != homegateway.HomeGatewaySessionFileUseNamed {
+			latest = append(latest, file.Path)
+		}
+	}
+	if want := []string{filepath.Join(shop, journal), filepath.Join(shop, "sent.md"), filepath.Join(shop, "shown.md")}; !slices.Equal(latest, want) {
+		t.Errorf("the session's own files are listed as %q, want the latest first: %q", latest, want)
+	}
 	for name := range files {
 		path := filepath.Join(shop, name)
 		file := phone.opensFile(shownBySession(session), path)
@@ -138,7 +157,7 @@ func TestAPhoneListsAndOpensTheFilesThatASessionShowedAndNoOthers(t *testing.T) 
 		}
 		requireReads(t, phone, file, content)
 	}
-	for _, name := range []string{"unsaid.txt", "users-own.md", ".env", "harmless.txt", "folder/key.txt", "docs/../src/main.go"} {
+	for _, name := range []string{"unsaid.txt", "users-own.md", ".env", "harmless.txt", "folder/key.txt", "report.csv", "data/taxes.csv", "docs/../src/main.go"} {
 		phone.refusedFile("a file that the session does not show a phone", shownBySession(session), shop+"/"+name)
 	}
 	if why := phone.refusedFile("a note of another profile", shownBySession(session), theirs); !strings.Contains(why, "another profile's Notebook") {
@@ -165,6 +184,7 @@ func TestAPhonesCommentOnASessionsFileReachesThatSession(t *testing.T) {
 	plan, notes := filepath.Join(shop, "plan.md"), filepath.Join(shop, "notes.txt")
 	writeFileAt(t, plan, []byte("# Plan\r\n\r\nRetry twice.\r\n"))
 	writeFileAt(t, notes, []byte("One line.\n"))
+	writeFileAt(t, filepath.Join(shop, "other.md"), []byte("Not shown.\n"))
 	session := w.Spawn(app, fakeagent.Claude, shop)
 	agent := w.Launched(session)
 	id := protocol.SessionID(session)
@@ -211,7 +231,7 @@ func TestAPhonesCommentOnASessionsFileReachesThatSession(t *testing.T) {
 	if content, err := os.ReadFile(plan); err != nil || string(content) != "# Plan\r\n\r\nRetry twice.\r\n" || !after.ModTime().Equal(before.ModTime()) {
 		t.Fatalf("a comment changed the file to %q (%v)", content, err)
 	}
-	if refused := phone.commentsOnSessionFile(session, "c-3", filepath.Join(shop, "other.md"), "Which?", ""); refused.Error == nil {
+	if refused := phone.commentsOnSessionFile(session, "c-3", filepath.Join(shop, "other.md"), "Which?", ""); refused.Error == nil || !strings.Contains(*refused.Error, "has not shown or named") {
 		t.Fatalf("a comment on a file that the session has not shown was taken: %+v", refused)
 	}
 	if err := cli.Unregister(id); err != nil {
@@ -234,11 +254,20 @@ func TestAPhoneListsTheFilesThatAChatNamesAndCommentsOnALinkedOne(t *testing.T) 
 	for _, name := range []string{"linked.md", "docs/written.md", "typed.txt"} {
 		writeFileAt(t, filepath.Join(shop, name), []byte(name))
 	}
+	away := filepath.Join(t.TempDir(), "away.txt")
+	writeFileAt(t, away, []byte("theirs"))
+	if err := os.Symlink(away, filepath.Join(shop, "out.txt")); err != nil {
+		t.Fatal(err)
+	}
+	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
 	mark := len(app.Log())
 	requireTalked(t, "first", talkToChat(app, "first", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "first", SessionID: protocol.SessionID(session), Text: "read typed.txt"}))
-	w.HeadlessTask().Answer("See [it](linked.md) and `docs/written.md`.")
+	w.HeadlessTask().Answer("See [it](linked.md), [that](out.txt) and `docs/written.md`.")
 	turnEnded(app, session, mark)
-	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+	requireFilesOf(t, phone, session, map[string]homegateway.HomeGatewaySessionFileUse{
+		"linked.md":       homegateway.HomeGatewaySessionFileUseNamed,
+		"docs/written.md": homegateway.HomeGatewaySessionFileUseNamed,
+	})
 	var said string
 	for _, row := range phone.readChat(homegateway.HomeGatewayChatRows{SessionID: session}).Rows {
 		if row.Tag == "assistant" {
@@ -249,12 +278,14 @@ func TestAPhoneListsTheFilesThatAChatNamesAndCommentsOnALinkedOne(t *testing.T) 
 	if protocol.Deref(linked.SessionPath) != filepath.Join(shop, "linked.md") {
 		t.Fatalf("a linked file opened with session_path %q", protocol.Deref(linked.SessionPath))
 	}
+	if out := phone.opensFile(shownByMessage(session, said), "out.txt"); out.SessionPath != nil {
+		t.Errorf("a linked file outside the session's folder takes comments as %q", *out.SessionPath)
+	}
+	if refused := phone.commentsOnSessionFile(session, "c-0", filepath.Join(shop, "out.txt"), "Whose?", ""); refused.Error == nil {
+		t.Errorf("a comment on a link out of the session's folder was taken: %+v", refused)
+	}
 	if on := phone.commentsOnSessionFile(session, "c-1", *linked.SessionPath, "Good.", ""); on.Error != nil || !on.IsOnFile {
 		t.Fatalf("a comment on a linked file = %+v (error %q)", on, protocol.Deref(on.Error))
 	}
 	w.HeadlessTask().Answer("Thanks.")
-	requireFilesOf(t, phone, session, map[string]homegateway.HomeGatewaySessionFileUse{
-		"linked.md":       homegateway.HomeGatewaySessionFileUseNamed,
-		"docs/written.md": homegateway.HomeGatewaySessionFileUseNamed,
-	})
 }

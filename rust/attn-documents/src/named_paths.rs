@@ -107,17 +107,24 @@ pub fn named_paths(text: &str, directory: &str, home: &str, limit: usize) -> Vec
     found
 }
 
-/// Whether a step of the path below `folders` starts with a dot. Outside all of them, every step counts.
-pub fn is_hidden(path: &str, folders: &[String]) -> bool {
-    let below = folders.iter().filter(|folder| !folder.is_empty());
-    let below = below
+/// The part of the path below the closest of the folders that it is in, from its slash on.
+fn below<'a>(path: &'a str, folders: &[String]) -> Option<&'a str> {
+    let folders = folders.iter().filter(|folder| !folder.is_empty());
+    folders
         .filter_map(|folder| {
             let rest = path.strip_prefix(folder.trim_end_matches('/'))?;
             rest.starts_with('/').then_some(rest)
         })
-        .min_by_key(|rest| rest.len());
-    below
-        .unwrap_or(path)
-        .split('/')
-        .any(|step| step.starts_with('.'))
+        .min_by_key(|rest| rest.len())
+}
+
+/// Whether the path is below one of the folders.
+pub fn is_within(path: &str, folders: &[String]) -> bool {
+    below(path, folders).is_some()
+}
+
+/// Whether a step of the path below `folders` starts with a dot. Outside all of them, every step counts.
+pub fn is_hidden(path: &str, folders: &[String]) -> bool {
+    let steps = below(path, folders).unwrap_or(path);
+    steps.split('/').any(|step| step.starts_with('.'))
 }

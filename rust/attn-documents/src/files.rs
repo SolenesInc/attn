@@ -73,6 +73,12 @@ pub struct Info {
     pub text: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub leads_to: String,
+    /// The path with every link followed. Empty from an attn that does not say it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub resolved: String,
+    /// The longest part of the path that is itself a link.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub last_link: String,
 }
 
 /// Refuses a path that names no file attn can read. The machine whose files it looked at fills in `machine`.

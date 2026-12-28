@@ -4,11 +4,14 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use attn_documents::files::Error;
-use attn_documents::named_paths::{is_hidden, named_paths};
+use attn_documents::files::{Error, Info};
+use attn_documents::named_paths::{is_hidden, is_within, named_paths};
 use attn_foundation::config;
 use attn_links::homegateway::*;
-use attn_protocol::{FindMissingFilesMessage, MissingFiles, TerminalReadTextMessage, TerminalText};
+use attn_protocol::{
+    FindMissingFilesMessage, MissingFiles, MonitorLastAssistantMessage, MonitorLastAssistantResult,
+    TerminalReadTextMessage, TerminalText,
+};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, files};
 use attn_store::{SessionFile, SessionFileUse};
@@ -29,6 +32,7 @@ const READ_TIME: Duration = Duration::from_secs(3);
 
 const NOT_SHOWN: &str = "this session has not shown or named that file";
 const HIDDEN: &str = "a phone opens no hidden files";
+const LEADS_OUT: &str = "this path is a link to a file that the session has not shown or named";
 
 /// Where a session of the phone's profile works.
 pub struct Workplace {
@@ -78,6 +82,21 @@ fn file_for_phone(file: SessionFile) -> HomeGatewaySessionFile {
         how: how.into(),
         at: file.at.into(),
     }
+}
+
+/// Why a phone does not get the file that a path on the home leads to. A folder's own place may be behind a link, such as
+/// macOS's /tmp.
+fn refusal_of(fs: &files::Fs, path: &str, folders: &[String]) -> Option<&'static str> {
+    let resolved = canonicalize_for_comparison(fs, path);
+    if is_hidden(path, folders) || is_hidden(&resolved, folders) {
+        return Some(HIDDEN);
+    }
+    let is_link = || {
+        let info = fs.symlink_metadata(path);
+        info.is_ok_and(|info| info.is_symlink())
+    };
+    let leads_out = !is_within(&resolved, folders) && (is_within(path, folders) || is_link());
+    leads_out.then_some(LEADS_OUT)
 }
 
 #[methods]
@@ -137,21 +156,32 @@ impl Daemon {
         })
     }
 
-    /// Keeps the files that the session's terminal names now, before they leave its scrollback.
-    async fn record_files_on_screen(self: &Arc<Self>, ctx: &CancelCtx, place: &Workplace) {
-        let terminal = self.primary_terminal(&place.session).await;
+    /// What the session shows now: the last rows of its terminal, or its chat's last reply.
+    async fn text_on_screen(self: &Arc<Self>, ctx: &CancelCtx, session: &str) -> Option<String> {
+        let terminal = self.primary_terminal(session).await;
         if terminal.is_empty() {
-            return;
+            let last = MonitorLastAssistantMessage {
+                session_id: session.into(),
+                ..MonitorLastAssistantMessage::new()
+            };
+            let last: Result<MonitorLastAssistantResult, PartError> = self.call(ctx, last).await;
+            return last.ok().map(|last| last.text);
         }
-        let (soon, _done) = ctx.with_timeout(READ_TIME);
         let read = TerminalReadTextMessage {
             terminal_id: terminal,
             mode: "scrollback".into(),
             lines: READ_ROWS,
             ..TerminalReadTextMessage::new()
         };
-        let read: Result<TerminalText, PartError> = self.call(&soon, read).await;
-        let Ok(TerminalText { text, .. }) = read else {
+        let read: Result<TerminalText, PartError> = self.call(ctx, read).await;
+        read.ok().map(|read| read.text)
+    }
+
+    /// Keeps the files that the session names on its screen, before they leave a terminal's scrollback, and before the
+    /// report of a chat's reply that has just ended is here.
+    async fn record_files_on_screen(self: &Arc<Self>, ctx: &CancelCtx, place: &Workplace) {
+        let (soon, _done) = ctx.with_timeout(READ_TIME);
+        let Some(text) = self.text_on_screen(&soon, &place.session).await else {
             return;
         };
         let (folder, is_here) = (place.folder.clone(), place.host.is_empty());
@@ -210,7 +240,7 @@ impl Daemon {
         let shown = files::outside(move |fs| {
             listed.retain(|file| {
                 fs.metadata(&file.path).is_ok_and(|info| info.is_file())
-                    && !is_hidden(&canonicalize_for_comparison(fs, &file.path), &folders)
+                    && refusal_of(fs, &file.path, &folders).is_none()
                     && !others.hold(fs, &file.path)
             });
             listed
@@ -230,8 +260,8 @@ impl Daemon {
         if !is_shown.map_err(|err| err.to_string())? {
             return Err(NOT_SHOWN.into());
         }
-        if self.is_hidden_in(&place, path).await {
-            return Err(HIDDEN.into());
+        if let Some(refusal) = self.refusal_in(&place, path).await {
+            return Err(refusal.into());
         }
         if place.host.is_empty() {
             self.refuse_other_profiles_notebook(profile, path).await?;
@@ -242,28 +272,44 @@ impl Daemon {
         })
     }
 
-    async fn is_hidden_in(&self, place: &Workplace, path: &str) -> bool {
-        if is_hidden(path, &place.folders) {
-            return true;
-        }
+    async fn refusal_in(&self, place: &Workplace, path: &str) -> Option<&'static str> {
         if !place.host.is_empty() {
-            return false;
+            return is_hidden(path, &place.folders).then_some(HIDDEN);
         }
-        let path = path.to_owned();
-        let resolved = files::outside(move |fs| canonicalize_for_comparison(fs, &path));
-        is_hidden(&resolved.await, &place.folders)
+        let (path, folders) = (path.to_owned(), place.folders.clone());
+        files::outside(move |fs| refusal_of(fs, &path, &folders)).await
     }
 
-    /// Refuses a file of a session that turned out to be a link to a hidden one.
-    pub async fn refuse_link_to_hidden(
+    /// Refuses an open file of a session whose path turned out to lead to a hidden file, or out of the session's folder.
+    pub async fn refuse_link_outside(
         &self,
         profile: &str,
         session: &str,
-        leads_to: &str,
+        path: &str,
+        info: &Info,
     ) -> Result<(), Error> {
         let place = self.workplace(profile, session).await?;
-        match !leads_to.is_empty() && is_hidden(leads_to, &place.folders) {
-            true => Err(Error::Other(HIDDEN.into())),
+        if info.resolved.is_empty() {
+            if place.host.is_empty() {
+                return Ok(());
+            }
+            let name = self.outpost_name(&place.host).await;
+            let why = format!(
+                "{name} runs an attn that cannot say where a path leads; update attn on {name}"
+            );
+            return Err(why.into());
+        }
+        let folders = &place.folders;
+        let is_in_folder = is_within(path, folders);
+        let is_linked = is_within(&info.last_link, folders) || info.last_link == path;
+        if is_in_folder && !is_linked {
+            return Ok(());
+        }
+        if is_hidden(&info.resolved, folders) {
+            return Err(Error::Other(HIDDEN.into()));
+        }
+        match is_linked && !is_within(&info.resolved, folders) {
+            true => Err(Error::Other(LEADS_OUT.into())),
             false => Ok(()),
         }
     }
@@ -277,7 +323,7 @@ impl Daemon {
         path: &str,
     ) -> Option<String> {
         let place = self.workplace(profile, session).await.ok()?;
-        if self.is_hidden_in(&place, path).await {
+        if self.refusal_in(&place, path).await.is_some() {
             return None;
         }
         let machine = self.machine_for(&place.host).id().to_owned();

@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadGhosttyFromBytes, type Ghostty } from './ghostty/index'
-import { lineText, linkNear, textLines } from './screenText'
+import { fileUnderTap } from '../sessionFiles'
+import { lineText, linkNear, rowsNear, textLines } from './screenText'
 
 const wasmPath = fileURLToPath(new URL('../../vendor/ghostty-vt/ghostty-vt.wasm', import.meta.url))
 
@@ -70,5 +71,32 @@ describe('the link under a tap', () => {
 
   it('finds a URL that has scrolled into history', () => {
     expect(tap(`${url}\r\na\r\nb\r\nc\r\nd`, 0, 4, { rows: 3 })).toBe(url)
+  })
+})
+
+describe('the listed file under a tap', () => {
+  const plan = '/shop/docs/a-long-plan-name.md'
+  const listed = { folder: '/shop', files: [{ path: plan }] }
+  const opens = (output: string, row: number, col: number, size?: { cols?: number; rows?: number }) => {
+    const terminal = shown(output, size)
+    const rows = terminal.getScrollbackLength() + terminal.rows
+    return fileUnderTap(listed, rowsNear(textLines(terminal, 0, rows), terminal.cols, row, col))
+  }
+
+  it.each<[string, string, number, number, string | null]>([
+    ['the start of a path', 'in docs/a-long-plan-name.md ok', 0, 4, plan],
+    ['the rest of it, wrapped by the terminal', 'in docs/a-long-plan-name.md ok', 1, 2, plan],
+    ['the word after the wrapped path', 'in docs/a-long-plan-name.md ok', 1, 9, null],
+    ['a path that the program broke', '| docs/a-long-p |\r\n| lan-name.md   |', 1, 4, plan],
+    ['a path after wide characters', '漢字 docs/a-long-plan-name.md', 0, 5, plan],
+    ['the row under a path', 'docs/a-long-plan-name.md\r\n', 2, 2, plan],
+    ['a word under a path', 'docs/a-long-plan-name.md\r\nold.md', 2, 2, null],
+    ['two rows under a path', 'docs/a-long-plan-name.md\r\n\r\n', 3, 2, null],
+  ])('%s', (_name, output, row, col, path) => {
+    expect(opens(output, row, col)).toBe(path)
+  })
+
+  it('finds a path that has scrolled into history', () => {
+    expect(opens('docs/a-long-plan-name.md\r\na\r\nb\r\nc\r\nd', 1, 1, { rows: 3 })).toBe(plan)
   })
 })

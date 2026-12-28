@@ -106,13 +106,17 @@ export const linkNear = (
 // A path that a program broke itself goes on over at most this many lines to each side of a tap.
 const brokenLines = 4
 
+/** What a tap may have meant: the row that it hit, or the one above or below when it hit no words. */
 export const rowsNear = (lines: ReadonlyArray<TextLine>, cols: number, row: number, col: number): Tapped => {
   const tapped = lines.findLastIndex((line) => line.row <= row)
   const first = Math.max(0, tapped - brokenLines)
   const near = lines.slice(first, tapped + brokenLines + 1)
+  const line = lines[tapped]
+  const words = line?.cells.slice((row - line.row) * cols, (row - line.row + 1) * cols) ?? []
+  const isBlank = words.slice(col).every(({ text }) => text.trim() === '')
   return {
     rows: near.map(lineText),
-    spots: rowsMeant(row).flatMap((meant) => {
+    spots: (isBlank ? rowsMeant(row) : [row]).flatMap((meant) => {
       const index = near.findLastIndex((line) => line.row <= meant)
       const line = near[index]
       const cell = line === undefined ? -1 : (meant - line.row) * cols + col
