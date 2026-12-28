@@ -45,6 +45,12 @@ impl Daemon {
         dispatches.bot_of_worker(session, &profile, &bots).cloned()
     }
 
+    /// The seed that a bot started the worker for. None for a session that is no worker.
+    pub async fn seed_of_worker(&self, session: &str) -> Option<String> {
+        self.bot_of_worker(session).await?;
+        self.dispatches().await.crowns.get(session).cloned()
+    }
+
     /// The chat that hears of a bot's worker: the one that started it, or the bot's own when that is closed.
     pub async fn chat_above_worker(&self, worker: &str) -> Option<SessionID> {
         let bot = self.bot_of_worker(worker).await?;

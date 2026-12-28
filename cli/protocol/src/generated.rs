@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "562673311095";
+pub const PROTOCOL_VERSION: &str = "37540ba807bb";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -25459,9 +25459,11 @@ pub struct SessionLedgerEntry {
     pub turn_snoozed_until: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage: Option<SessionUsage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worker_seed: Option<String>,
 }
 
-read_object!(SessionLedgerEntry requires [0, 6, 9, 11, 12, 13, 19, 20, 22] reads [0 "agent" agent required, 1 "branch" branch plain, 2 "close_reason" close_reason plain, 3 "closed_at" closed_at plain, 4 "closed_by" closed_by plain, 5 "conversation_pinned_at" conversation_pinned_at plain, 6 "directory" directory required, 7 "hidden" hidden plain, 8 "host" host plain, 9 "id" id required, 10 "is_worktree" is_worktree plain, 11 "kind" kind required, 12 "label" label required, 13 "last_seen" last_seen required, 14 "main_repo" main_repo plain, 15 "member_key" member_key plain, 16 "member_name" member_name plain, 17 "priority" priority plain, 18 "profile_deleted" profile_deleted plain, 19 "profile_id" profile_id required, 20 "profile_name" profile_name required, 21 "repository" repository plain, 22 "state" state required, 23 "turn_snoozed_until" turn_snoozed_until plain, 24 "usage" usage plain]);
+read_object!(SessionLedgerEntry requires [0, 6, 9, 11, 12, 13, 19, 20, 22] reads [0 "agent" agent required, 1 "branch" branch plain, 2 "close_reason" close_reason plain, 3 "closed_at" closed_at plain, 4 "closed_by" closed_by plain, 5 "conversation_pinned_at" conversation_pinned_at plain, 6 "directory" directory required, 7 "hidden" hidden plain, 8 "host" host plain, 9 "id" id required, 10 "is_worktree" is_worktree plain, 11 "kind" kind required, 12 "label" label required, 13 "last_seen" last_seen required, 14 "main_repo" main_repo plain, 15 "member_key" member_key plain, 16 "member_name" member_name plain, 17 "priority" priority plain, 18 "profile_deleted" profile_deleted plain, 19 "profile_id" profile_id required, 20 "profile_name" profile_name required, 21 "repository" repository plain, 22 "state" state required, 23 "turn_snoozed_until" turn_snoozed_until plain, 24 "usage" usage plain, 25 "worker_seed" worker_seed plain]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SessionLedgerFacet {
     pub count: i64,
@@ -26061,6 +26063,8 @@ pub struct SessionReopen {
     pub actions: Vec<SessionReopenAction>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branch_state: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversation_gone: Option<bool>,
     pub directory_state: String,
     pub profile_deleted: bool,
     pub profile_id: String,
@@ -26071,7 +26075,7 @@ pub struct SessionReopen {
     pub warning: Option<String>,
 }
 
-read_object!(SessionReopen requires [0, 2, 3, 4, 6] reads [0 "actions" actions many, 1 "branch_state" branch_state plain, 2 "directory_state" directory_state required, 3 "profile_deleted" profile_deleted required, 4 "profile_id" profile_id required, 5 "reason" reason plain, 6 "reopenable" reopenable required, 7 "warning" warning plain]);
+read_object!(SessionReopen requires [0, 3, 4, 5, 7] reads [0 "actions" actions many, 1 "branch_state" branch_state plain, 2 "conversation_gone" conversation_gone plain, 3 "directory_state" directory_state required, 4 "profile_deleted" profile_deleted required, 5 "profile_id" profile_id required, 6 "reason" reason plain, 7 "reopenable" reopenable required, 8 "warning" warning plain]);
 pub type SessionReopenAction = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SessionReopenEntry {
@@ -26205,6 +26209,8 @@ pub struct SessionShowResultMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub event: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reopen: Option<SessionReopen>,
     pub request_id: String,
     pub success: bool,
 }
@@ -26215,13 +26221,14 @@ impl Default for SessionShowResultMessage {
             entry: Default::default(),
             error: Default::default(),
             event: "session_show_result".to_string(),
+            reopen: Default::default(),
             request_id: Default::default(),
             success: Default::default(),
         }
     }
 }
 
-read_object!(SessionShowResultMessage requires [2, 3, 4] reads [0 "entry" entry plain, 1 "error" error plain, 2 "event" event required, 3 "request_id" request_id required, 4 "success" success required]);
+read_object!(SessionShowResultMessage requires [2, 4, 5] reads [0 "entry" entry plain, 1 "error" error plain, 2 "event" event required, 3 "reopen" reopen plain, 4 "request_id" request_id required, 5 "success" success required]);
 
 impl SessionShowResultMessage {
     #[must_use]

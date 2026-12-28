@@ -121,6 +121,7 @@ impl SessionReopenVerdict {
             reason: said(&self.reason),
             warning: said(&self.warning),
             branch_state: said(&self.branch_state),
+            conversation_gone: self.conversation_gone.then_some(true),
         }
     }
 
