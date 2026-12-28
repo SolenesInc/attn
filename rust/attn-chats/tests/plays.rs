@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use play::storm::Storm;
 use play::{
     Stage, Step, accounts, attnx, background, closing, daemon, failed_start, given_up,
-    harness_table, left, program, recorded, stops, unkept,
+    harness_table, left, program, recorded, silent, stops, unkept,
 };
 
 #[tokio::test(flavor = "multi_thread")]
@@ -866,6 +866,19 @@ macro_rules! failed_starts {
 }
 
 failed_starts! { claude pi attnx }
+
+macro_rules! silent_agents {
+    ($($harness:ident)*) => {mod a_silent_agent_is_given_up_in_a_chat_of {$(
+        #[tokio::test(flavor = "multi_thread")]
+        async fn $harness() {
+            let mut stage = super::Stage::new(stringify!($harness), None);
+            super::silent::play(&mut stage).await;
+            stage.end().await;
+        }
+    )*}};
+}
+
+silent_agents! { claude pi attnx }
 
 /// Sessions in which chance picks what the person, the program and the clock do. They reach what no recording does.
 macro_rules! random_sessions {
