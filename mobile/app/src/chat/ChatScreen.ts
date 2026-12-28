@@ -1090,7 +1090,7 @@ export const ChatScreen = Native.component({
             : shown.send(Owner, AppMessage.ReturnedWords({ ...props, returned })).run(showCaret)
         if (wentOn) return given.send(Owner, AppMessage.WentOn(props))
         if (comesBack) return given.send(Owner, AppMessage.LookedAt({ ...props, look: null }))
-        const rested = view.state?.status === 'idle' && before?.state?.status !== 'idle'
+        const rested = view.state?.status === 'idle' && (cameLive || before?.state?.status !== 'idle')
         return rested && draft.look !== null ? given.send(Owner, AppMessage.RestedAtPlace(props)) : given
       }
       case 'ReachedDay':

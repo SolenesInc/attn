@@ -9,6 +9,7 @@ use serde::de::DeserializeOwned;
 
 use super::place::{Away, act, counted};
 use super::sheet;
+use super::state_line::is_live;
 use super::talk::{self, talk_of};
 use crate::State;
 use crate::requests::{Answer, Failure};
@@ -112,15 +113,29 @@ pub(super) fn read_change(
 }
 
 /// Asks what would happen to the files at the place that the screen shows, unless that is known
-/// or the agent still changes them.
+/// or the agent still changes them. An answer that did not come before the chat stopped being
+/// live is asked for again once it is.
 pub(super) fn ask(state: &mut State, session: &str, tx: &mut Tx) {
-    let idle = (state.facts.chats.get(session)).is_some_and(|chat| talk::idle(chat));
-    let connected = state.facts.connection == attn_client::Connection::Connected;
+    let chat = state.facts.chats.get(session);
+    let live = chat.is_some_and(|chat| is_live(&state.facts, chat));
+    let idle = chat.is_some_and(|chat| talk::idle(chat));
     let request = state.next_request_id();
-    let away = talk_of(state, session).away.as_mut();
-    let Some(away) = away.filter(|away| idle && connected && away.files.is_none()) else {
+    let Some(away) = talk_of(state, session).away.as_mut() else {
         return;
     };
+    if !live
+        && away
+            .files
+            .as_ref()
+            .is_some_and(|files| files.changes().is_none())
+    {
+        away.files = None;
+        talk::changed(state);
+        return;
+    }
+    if !live || !idle || away.files.is_some() {
+        return;
+    }
     away.files = Some(Files::Coming(request.clone()));
     let of = Of::Place(away.place());
     let (asked_in, asked) = (session.to_owned(), request.clone());

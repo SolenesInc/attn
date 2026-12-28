@@ -2069,6 +2069,24 @@ describe('a chat as a tree', () => {
     ),
   )
 
+  it.effect('asks for the files of a place again once the chat’s outpost is back', () =>
+    chatWith((w) =>
+      Effect.gen(function* () {
+        yield* choosesQuotes(w, { ...latest, status: { _tag: 'Away', reason: 'the bridge closed' } })
+        yield* w.replyTo(filesAsked(w), {
+          event: 'chat_rows_result',
+          success: false,
+          error: 'Studio is away',
+        })
+        yield* sees(w, 'Files stay: Studio is away')
+        yield* w.showChat(atQuotes)
+        yield* w.replyTo(filesAsked(w), changed('a.txt', 'b.txt'))
+        yield* sees(w, '2 files')
+        yield* lacks(w, 'Files stay')
+      }),
+    ),
+  )
+
   it.effect('shows no going back in a chat whose home does not say where it is', () =>
     chatWith(
       (w) =>

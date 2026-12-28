@@ -179,9 +179,13 @@ fn live_line(
     )
 }
 
+/// Whether what the app holds of the chat follows its owner, which also answers reads.
+pub(super) fn is_live(facts: &Facts, chat: &Chat) -> bool {
+    facts.connection == Connection::Connected && *chat.live() == Live::Watching
+}
+
 pub(super) fn offline_banner(pane: &str, chat: &Chat, facts: &Facts, t: &Tokens) -> Option<El> {
-    let live = facts.connection == Connection::Connected && *chat.live() == Live::Watching;
-    if live {
+    if is_live(facts, chat) {
         return None;
     }
     let why = match chat.live() {

@@ -580,7 +580,7 @@ fn outpost(reach: &str) -> OutpostInfo {
     }
 }
 
-fn outposts(world: &mut World, reach: &str) {
+pub(super) fn outposts(world: &mut World, reach: &str) {
     world.daemon.emit(OutpostsUpdatedMessage {
         outposts: vec![outpost(reach)],
         ..OutpostsUpdatedMessage::new()
@@ -588,7 +588,7 @@ fn outposts(world: &mut World, reach: &str) {
     world.settle();
 }
 
-fn ended(world: &mut World, reason: &str, outpost: Option<&str>) {
+pub(super) fn ended(world: &mut World, reason: &str, outpost: Option<&str>) {
     world.daemon.emit(CourierEndedEvent {
         courier: COURIER.into(),
         reason: reason.into(),

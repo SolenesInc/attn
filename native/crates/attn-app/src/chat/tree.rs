@@ -14,6 +14,7 @@ use rune_kit::ScrollBar;
 use serde_json::Value;
 
 use super::place::{self, latest, state_number};
+use super::state_line::is_live;
 use super::talk::{self, composer_key, talk_of};
 use super::{Tile, Tiles};
 use crate::State;
@@ -248,7 +249,7 @@ pub(super) fn follow(state: &mut State, session: &str, tx: &mut Tx) {
         working: !talk::idle(chat),
         model: (chat.state()).and_then(|state| state.pointer("/model/harness").cloned()),
     });
-    let connected = state.facts.connection == attn_client::Connection::Connected;
+    let live = is_live(&state.facts, chat);
     let request = state.next_request_id();
     let Some(tile) = state.window.desk.chats.tiles.get_mut(session) else {
         return;
@@ -257,7 +258,11 @@ pub(super) fn follow(state: &mut State, session: &str, tx: &mut Tx) {
         tile.tree = Reading::default();
         return;
     }
-    if tile.tree.of == of || !connected {
+    if !live {
+        tile.tree.of = None;
+        return;
+    }
+    if tile.tree.of == of {
         return;
     }
     tile.tree.of = of;

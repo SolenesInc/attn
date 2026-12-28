@@ -2,6 +2,7 @@ use attn_testkit::{Answer, Daemon, Target, World};
 use rune::Key;
 use serde_json::{Value, json};
 
+use super::chat::{ended, outposts};
 use super::chat_drafts::pop_out;
 use super::chat_pictures::{attached, composed, paste, png, taken};
 use super::chat_tile::{
@@ -436,6 +437,51 @@ fn the_files_of_a_place_are_read_again_after_a_lost_connection() {
     world.reconnect();
     holds(&mut world, 1, "c1", (rows_at(8), stands(8, "idle")));
     assert!(says(&world, "3 files") && says(&world, "stay as they are now"));
+}
+
+fn unreachable() -> Answer {
+    Answer::Reply(json!({"event": "chat_rows_result", "success": false,
+                         "error": "Studio is unreachable; this needs it now"}))
+}
+
+fn loses_its_outpost(world: &mut World) {
+    ended(world, "the bridge to Studio closed", Some("studio"));
+    outposts(world, "unreachable");
+}
+
+#[test]
+fn a_chat_opened_as_its_outpost_went_away_has_its_tree_once_the_outpost_is_back() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_tree", [unreachable(), Answer::Rows(tree(true))]);
+    let mut world = opened(daemon);
+    loses_its_outpost(&mut world);
+    click(&mut world, BRANCHES);
+    assert!(!has(&world, &format!("{TREE}.5")));
+
+    outposts(&mut world, "reachable");
+    assert!(has(&world, &format!("{TREE}.5")));
+}
+
+#[test]
+fn the_files_of_a_place_are_asked_for_again_once_the_outpost_is_back() {
+    let daemon = Daemon::scripted();
+    let answers = [
+        unreachable(),
+        Answer::Rows(files(3)),
+        Answer::Rows(files(2)),
+    ];
+    daemon.answer_in_turn("chat_point_files", answers);
+    let mut world = opened(daemon);
+    looks_at(&mut world, 5);
+    loses_its_outpost(&mut world);
+    outposts(&mut world, "reachable");
+    assert!(says(&world, "3 files") && says(&world, "stay as they are now"));
+
+    loses_its_outpost(&mut world);
+    click(&mut world, &format!("{TREE}.3"));
+    assert_eq!(world.daemon.sent_of("chat_point_files").len(), 2);
+    outposts(&mut world, "reachable");
+    assert!(says(&world, "2 files"));
 }
 
 #[test]
