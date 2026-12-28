@@ -1777,6 +1777,7 @@ fn machines_world(
         let mut docked = row(vec![pane("a"), tile.clone()]);
         docked["ratio"] = json!(0.6);
         desktops[0].tree_json = if alone.is_some() { tile } else { docked }.to_string();
+        desktops[0].active_pane_id = "machines".into();
     }
     if let Some(sessions) = state.sessions.as_mut() {
         sessions.extend(FLOWING.iter().map(|a| Session {
