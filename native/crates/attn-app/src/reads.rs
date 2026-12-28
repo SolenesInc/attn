@@ -5,7 +5,7 @@
 //! anomalyco/rune#12017 asks for the fix in Rune, and with it this file and its clippy bans can go.
 #![allow(clippy::disallowed_methods)]
 
-use rune::{ElementInfo, Picked, ScrollPos, ShownLink, StateAccess, Tx};
+use rune::{ElementInfo, Picked, ScrollAnchor, ScrollPos, ShownLink, StateAccess, Tx};
 
 use crate::State;
 
@@ -48,6 +48,14 @@ pub(crate) trait Reads {
         &mut self,
         view: impl Into<String>,
         answer: impl FnOnce(Option<ScrollPos>, &mut Tx) + 'static,
+    );
+
+    /// The first `limit` rows in view of the virtual list keyed `list`.
+    fn top_rows(
+        &mut self,
+        list: impl Into<String>,
+        limit: usize,
+        answer: impl FnOnce(Vec<ScrollAnchor>, &mut Tx) + 'static,
     );
 }
 
@@ -130,6 +138,19 @@ impl Reads for Tx {
         self.read_scroll_offset_erased(view, move |_: StateAccess<'_>, at, tx| {
             tx.clock = asked;
             answer(at, tx);
+        });
+    }
+
+    fn top_rows(
+        &mut self,
+        list: impl Into<String>,
+        limit: usize,
+        answer: impl FnOnce(Vec<ScrollAnchor>, &mut Tx) + 'static,
+    ) {
+        let asked = self.clock;
+        self.read_anchors_erased(list, limit, move |_: StateAccess<'_>, rows, tx| {
+            tx.clock = asked;
+            answer(rows, tx);
         });
     }
 }

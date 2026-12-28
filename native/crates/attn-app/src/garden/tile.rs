@@ -65,7 +65,7 @@ pub(crate) fn panel_body(ask: &str, id: &str, reads: &Reads, t: &Tokens) -> El {
     page(go, id, reads, None, t)
 }
 
-const PANEL_VIEW: &str = "asks.panel.seed.viewport";
+pub(crate) const PANEL_VIEW: &str = "asks.panel.seed.viewport";
 
 fn page(
     go: Go,

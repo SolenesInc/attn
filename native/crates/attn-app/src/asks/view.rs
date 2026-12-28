@@ -30,7 +30,7 @@ use crate::uploads::{File, TILE};
 pub(super) const SNOOZE: &str = "asks.snooze";
 const OPEN_SEED: &str = "asks.open-seed";
 const LIST: &str = "asks.list";
-const ASK_VIEW: &str = "asks.ask";
+pub(crate) const ASK_VIEW: &str = "asks.ask";
 
 /// The list rail's width and the reading column's measure, as the person chose them from the
 /// asks sheet's third prototype. The answers and a list's code run to the measure, and lines of
@@ -239,6 +239,7 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
             let reading = Sheet::new("asks.reading", Line::plain(&item.ask.subject))
                 .head(header(state, item, t))
                 .article(ASK_VIEW, Line::plain(&item.ask.subject))
+                .watched(|ask| crate::places::keeps_place(ask, ASK_VIEW).scroll_anchor())
                 .measure(measure)
                 .push_all(blocks)
                 .footer(footer(state, item, items.len() > 1, has_commands, t))
@@ -273,6 +274,7 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .top_floor(floor)
                 .keeps_room(rows)
                 .article(ASK_VIEW, Line::plain(&item.ask.subject))
+                .watched(|ask| crate::places::keeps_place(ask, ASK_VIEW).scroll_anchor())
                 .push(Block::custom("asks.header.block", header(state, item, t)))
                 .push_all(blocks)
                 .footer(footer(state, item, items.len() > 1, has_commands, t))

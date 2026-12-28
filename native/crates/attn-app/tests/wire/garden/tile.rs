@@ -656,3 +656,90 @@ fn find_in_a_seed_tile_gives_the_keyboard_back_to_the_agent() {
         assert!(world.runtime_is_at_rest());
     }
 }
+
+#[test]
+fn a_seed_is_where_it_was_left_in_the_first_frame_that_shows_it_again() {
+    const VIEW: &str = "seed-tile.t.viewport";
+    let planned = |above: &str| {
+        let body: String = (0..80)
+            .map(|n| format!("Paragraph {n} of a long plan.\n\n"))
+            .collect();
+        with(cache(), |s| s.body = format!("{above}{body}"))
+    };
+    let notes: Vec<String> = (0..40).map(|n| format!("n{n}")).collect();
+    let away = || Desktop {
+        id: "work/desktop_2".into(),
+        name: "Desktop 2".into(),
+        shortcut_slot: Some(2),
+        order_key: "2".into(),
+        ..desktop(row(vec![pane("a")]), 1)
+    };
+    let to = |current: &str| ProfileArrangementChangedMessage {
+        profile: Profile {
+            current_desktop_id: current.into(),
+            ..profile()
+        },
+        desktops: vec![
+            desktop(row(vec![pane("a"), seed_tile("s-cache1")]), 1),
+            away(),
+        ],
+        ..ProfileArrangementChangedMessage::new()
+    };
+    let top = |world: &World, starts: &str| {
+        let elements = world.runtime().elements();
+        let shown = || elements.iter().filter(|e| !e.exiting);
+        let view = shown()
+            .find(|e| e.key.as_deref() == Some(VIEW))
+            .expect("the seed");
+        let inside = format!("{}/", view.path);
+        shown()
+            .filter(|e| e.path.starts_with(&inside) && e.rect[1] + e.rect[3] > view.rect[1] + 0.5)
+            .filter_map(|e| Some((e.text.clone()?, e.rect[1] - view.rect[1])))
+            .filter(|(words, _)| words.starts_with(starts))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .expect("what the page shows")
+    };
+    for (case, y, starts) in [("its plan", 900.0, "Paragraph"), ("its log", 4600.0, "n")] {
+        let said = notes.clone();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(planned("")));
+        let read = seen.clone();
+        let mut world = start("s-cache1", vec![planned("")], move |r| {
+            let notes: Vec<&str> = said.iter().map(String::as_str).collect();
+            document(r, read.lock().unwrap().clone(), Vec::new(), &notes)
+        });
+        world.settle();
+        world.gesture(|d| {
+            d.update(move |_, tx| {
+                tx.instant();
+                tx.scroll_to_y(VIEW, y);
+            })
+        });
+        world.advance(std::time::Duration::from_secs(2));
+        let was = top(&world, starts);
+        assert!(was.1 < 80.0, "{case}: {was:?}");
+
+        world.daemon.emit(to("work/desktop_2"));
+        world.settle();
+        assert_eq!(world.screen().scrolled(Target::key(VIEW)), None, "{case}");
+        world.deliver_one_frame(to(DESKTOP));
+        assert_eq!(top(&world, starts), was, "{case}: the first frame");
+        world.settle();
+        world.advance(std::time::Duration::from_secs(2));
+        assert_eq!(top(&world, starts), was, "{case}: at rest");
+        assert!(world.runtime_is_at_rest(), "{case}");
+
+        world.daemon.emit(to("work/desktop_2"));
+        world.settle();
+        let longer = with(planned("Added above.\n\nAnd this too.\n\n"), |s| s.rev = 2);
+        *seen.lock().unwrap() = longer.clone();
+        world.daemon.emit(attn_protocol::GardenSeedsChangedMessage {
+            profile_id: PROFILE.into(),
+            seeds: vec![longer],
+            ..attn_protocol::GardenSeedsChangedMessage::new()
+        });
+        world.settle();
+        world.daemon.emit(to(DESKTOP));
+        world.settle();
+        assert_eq!(top(&world, starts), was, "{case}: text above grew");
+    }
+}

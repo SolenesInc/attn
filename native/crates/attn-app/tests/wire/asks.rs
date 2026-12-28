@@ -3619,3 +3619,38 @@ fn other_satisfies_neq_and_numeric_out_of_range_blocks_send_until_fixed() {
     rest_but_for_ages(&mut world);
     assert!(world.runtime_rests_for(Duration::from_secs(15)));
 }
+
+#[test]
+fn an_ask_is_where_it_was_left_when_its_reader_comes_back_to_it() {
+    let long = |id: &str, minutes: i64| {
+        let body: String = (0..80)
+            .map(|n| format!("Paragraph {n} of a long ask.\n\n"))
+            .collect();
+        ask(id, "api", id, minutes, vec![prose(&body)])
+    };
+    let asks = vec![long("a-one", 30), long("a-two", 20)];
+    let mut world = start(asks, vec![api_working()]);
+    open_sheet(&mut world);
+    let at = |world: &World| world.screen().scrolled(Target::key("asks.ask"));
+    let first = shown(&world).expect("an ask");
+    world.gesture(|d| {
+        d.update(|_, tx| {
+            tx.instant();
+            tx.scroll_to_y("asks.ask", 900.0);
+        })
+    });
+    world.advance(Duration::from_secs(2));
+    assert_eq!(at(&world), Some(900.0));
+
+    let other = if first == "a-one" { "a-two" } else { "a-one" };
+    for ask in [other, first.as_str()] {
+        world.gesture(|d| d.click(Target::key(format!("asks.row.{ask}"))));
+        world.settle();
+        assert_eq!(shown(&world).as_deref(), Some(ask));
+    }
+    assert_eq!(at(&world), Some(900.0), "after another ask");
+    open_sheet(&mut world);
+    assert_eq!(at(&world), None);
+    open_sheet(&mut world);
+    assert_eq!(at(&world), Some(900.0), "after the sheet closed");
+}

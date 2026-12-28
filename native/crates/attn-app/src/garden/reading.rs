@@ -1,5 +1,7 @@
 use std::rc::Rc;
+use std::sync::Arc;
 
+use attn_protocol::Seed;
 use attn_ui::Tokens;
 use rune::{El, Key, KeyEvent, Tx};
 
@@ -58,6 +60,30 @@ fn garden_doc(state: &State, wide: bool) -> Option<Doc> {
         headings_in: super::sheet::plan_key("garden", &here),
         sections: super::sheet::section_headings("garden"),
     })
+}
+
+/// The seed the garden reads, the view it scrolls in, and what its plan is keyed.
+pub(crate) fn read_here(state: &State) -> Option<(String, String, String)> {
+    let garden = &state.window.garden;
+    if super::mode(state) == super::Mode::Closed {
+        return None;
+    }
+    let seed = garden.trail.last()?.clone();
+    let view = if view::columns(state) {
+        READER
+    } else {
+        VIEWPORT
+    };
+    Some((seed, view.to_owned(), "garden.plan".to_owned()))
+}
+
+/// The seed as it reads, and whether all of its page is here.
+pub(crate) fn read_seed(state: &State, id: &str) -> Option<(Arc<Seed>, bool)> {
+    let reading = state.window.garden.readings.get(id);
+    let held = super::seeds(state).iter().find(|s| s.id == id).cloned();
+    let read = reading.and_then(|r| r.document.as_ref());
+    let seed = held.or_else(|| read.map(|document| Arc::new(document.seed.clone())))?;
+    Some((seed, read.is_some()))
 }
 
 pub(super) fn find_bar(

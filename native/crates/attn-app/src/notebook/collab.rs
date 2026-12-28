@@ -138,6 +138,14 @@ pub(crate) fn hide_popovers(state: &mut State, id: &SurfaceId, owner: Option<(St
     }
 }
 
+pub(super) fn stop_waiting(state: &mut State, id: &SurfaceId) {
+    if let Some(ui) = state.notebook.collab.get_mut(id) {
+        ui.menu_open = false;
+        ui.busy = false;
+        ui.publishing = false;
+    }
+}
+
 pub(crate) fn on_detached(state: &mut State, id: &SurfaceId) {
     if let Some(ui) = state.notebook.collab.get_mut(id) {
         ui.rail_open_narrow = false;

@@ -1320,7 +1320,8 @@ fn results(state: &State, place: &Place, t: &Tokens) -> El {
 }
 
 pub(super) fn scroll(key: &str, content: El, t: &Tokens) -> El {
-    col()
+    crate::places::keeps_place(col(), key)
+        .scroll_anchor()
         .key(key.to_owned())
         .w_full()
         .grow(1.0)
@@ -1552,7 +1553,8 @@ fn reader_pane(state: &State, place: &Place, page: Reader, t: &Tokens) -> El {
     let bar = (place.here()).and_then(|here| {
         reading::find_bar(&state.readings, reading::READER, (&here.id, &here.body), t)
     });
-    col()
+    crate::places::keeps_place(col(), reading::READER)
+        .scroll_anchor()
         .key(reading::READER)
         .focusable(true)
         .on_press_within(|_: &mut State, tx: &mut Tx| {

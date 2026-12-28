@@ -1,4 +1,5 @@
 pub(crate) mod agent;
+mod aside;
 mod block_docs;
 pub(crate) mod collab;
 pub(crate) mod convert;
@@ -31,7 +32,8 @@ pub(crate) use root_picker::{
 pub(crate) use view::{fullscreen, tile_body};
 
 use io::{Place, write};
-use model::{Doc, Home, Site, Surface, SurfaceId};
+pub(crate) use model::SurfaceId;
+use model::{Doc, Home, Site, Surface};
 pub(crate) use params::Params;
 
 use crate::State;
@@ -681,6 +683,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     changed |= bring_forward(state, tx);
     changed |= follow_watches(state, tx);
     changed |= follow_notebook(state, tx);
+    changed |= aside::give_back(state, tx);
     changed |= land_carets(state, tx);
     changed |= enter_text(state, tx);
     let ids: Vec<SurfaceId> = state
@@ -702,12 +705,35 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     changed
 }
 
+pub(crate) struct ReadHere {
+    pub(crate) document: String,
+    pub(crate) view: String,
+    pub(crate) editor: Option<String>,
+    pub(crate) edition: u64,
+}
+
+pub(crate) fn read_here(state: &State, id: &SurfaceId) -> Option<ReadHere> {
+    let surface = state.notebook.surface(id)?;
+    let open = surface.open()?;
+    let folder = surface.root.as_deref().or(surface.notebook.as_deref());
+    let on = surface.host.as_deref().unwrap_or_default();
+    Some(ReadHere {
+        document: format!("{on}:{}/{}", folder.unwrap_or_default(), open.path),
+        view: view::key(id, "scroll"),
+        editor: matches!(open.draft, model::Draft::Note(_)).then(|| view::key(id, "editor")),
+        edition: surface.edition,
+    })
+}
+
 pub(crate) fn tile_loading(state: &State, tile: &str) -> bool {
     (state.notebook.tiles.get(tile))
         .is_none_or(|surface| matches!(surface.doc, Doc::Loading { shown: None, .. }))
 }
 
 fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
+    if !state.notebook.aside.is_empty() {
+        aside::forget_closed(state);
+    }
     let drawn = crate::desktop::drawn_desktop(state);
     let may_show = drawn.is_some_and(|d| {
         d.leaves()
@@ -759,7 +785,8 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
                 shared.tile_owners.remove(&tile)
             }
         };
-        let Some(surface) = state.notebook.tiles.remove(&tile) else {
+        let document = read_here(state, &leaving_sid).map(|read| read.document);
+        let Some(mut surface) = state.notebook.tiles.remove(&tile) else {
             let sid = SurfaceId::Tile(tile);
             agent::forget(state, &sid, tx);
             collab::forget(state, &sid);
@@ -767,6 +794,13 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         };
         let keep_agent = tile_exists_same_file(state, &tile, &surface, owner.as_ref());
         let sid = SurfaceId::Tile(tile.clone());
+        let profile_left =
+            (owner.as_ref()).is_some_and(|(profile, _)| *profile != state.facts.profiles.selected);
+        if (keep_agent || profile_left)
+            && let (Some(owner), Some(document)) = (owner.clone(), document)
+        {
+            aside::put(state, owner, &tile, document, &mut surface);
+        }
         if !keep_agent {
             agent::forget(state, &sid, tx);
             collab::forget(state, &sid);
@@ -839,6 +873,8 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         let mut surface = Surface::new(params.root.clone(), notebook_root(state), changes);
         surface.host.clone_from(&host);
         surface.pinned = pinned;
+        surface.returning = (drawn_owner.clone().filter(|_| !in_panel))
+            .and_then(|owner| state.notebook.aside.remove(&(owner, tile.clone())));
         let returning = state.notebook.shelf.take_newest(
             &tile,
             host.as_deref(),
@@ -878,13 +914,21 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
             .notebook
             .agents
             .get(&id)
-            .is_some_and(|a| a.comment.is_some() && a.owner.as_ref() == drawn_owner.as_ref())
-            && crate::desktop::drawn_desktop(state).is_some_and(|d| d.active_pane_id == tile)
+            .is_some_and(|a| a.owner.as_ref() == drawn_owner.as_ref())
         {
-            tx.focus_when_shown_and_reveal(view::key(&id, "comment.field"), false);
+            focus_comment(state, &tile, tx);
         }
     }
     changed
+}
+
+fn focus_comment(state: &State, tile: &str, tx: &mut Tx) {
+    let id = SurfaceId::Tile(tile.to_owned());
+    if (state.notebook.agents.get(&id)).is_some_and(|agent| agent.comment.is_some())
+        && crate::desktop::drawn_desktop(state).is_some_and(|d| d.active_pane_id == tile)
+    {
+        tx.focus_when_shown(view::key(&id, "comment.field"), false);
+    }
 }
 
 fn tile_exists_same_file(
@@ -2300,6 +2344,11 @@ fn reveal_line(state: &mut State, key: &str, line: Option<usize>, tx: &mut Tx) {
     {
         field.focused = true;
         tx.focus(key.to_owned(), false);
+    }
+    if line.is_some()
+        && let Some(id) = surface_of_editor(key)
+    {
+        crate::places::sent(state, view::key(&id, "scroll"));
     }
     if let (Some(line), Some(editor)) = (line, editor_of_mut(state, key)) {
         let line = line - 1;

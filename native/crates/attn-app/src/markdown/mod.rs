@@ -605,6 +605,21 @@ fn read_as(source: &str) -> Markdown {
         .scroll_wide(true)
 }
 
+/// The top-level blocks of `source` as [`reader`] keys them, each with the bytes it is written in.
+pub(crate) fn block_sources(source: &str) -> Vec<(String, std::ops::Range<usize>)> {
+    let headings = anchors::heading_keys(source);
+    let rendered = read_as(source).rendered();
+    (rendered.block_sources().iter().enumerate())
+        .map(|(at, range)| {
+            let heading = headings.iter().find(|(start, _)| *start == range.start);
+            (
+                heading.map_or_else(|| format!("b{at}"), |(_, key)| key.clone()),
+                range.clone(),
+            )
+        })
+        .collect()
+}
+
 pub(crate) fn with_copy(
     card: El,
     frame: &CodeFrame<'_>,

@@ -784,7 +784,7 @@ fn page(
             let scroll_y = surface.scroll_y.clone();
             let outside_key = key(id, "editor");
             let scroll = attn_ui::system::hears_press_outside(
-                col().key(key(id, "scroll")),
+                crate::places::keeps_place(col(), &key(id, "scroll")).key(key(id, "scroll")),
                 move |state: &mut State, tx: &mut Tx| {
                     super::editor::press_outside(state, &outside_key, super::editor_of_mut, tx);
                 },
@@ -815,7 +815,7 @@ fn page(
             let (padding, _) = crate::markdown::card_fit(avail_w, f32::INFINITY);
             let card = UiSurface::document(editor, padding, t);
             let scroll_y = surface.scroll_y.clone();
-            let scroll = col()
+            let scroll = crate::places::keeps_place(col(), &key(id, "scroll"))
                 .key(key(id, "scroll"))
                 .role("article")
                 .label(note_title(&open.path))
@@ -838,6 +838,10 @@ fn page(
         }
         Draft::Field(_) => sheet
             .article(key(id, "scroll"), note_title(&open.path))
+            .watched({
+                let view = key(id, "scroll");
+                move |text| crate::places::keeps_place(text, &view)
+            })
             .push(Block::custom(key(id, "editor.block"), editor).wide()),
     };
     sheet.footer(Block::custom(

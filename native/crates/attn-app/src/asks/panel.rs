@@ -603,6 +603,17 @@ pub(crate) fn shown_markdown(state: &State) -> Option<(Option<String>, String, S
     }
 }
 
+/// The view a file opened beside the ask scrolls in, and which file it is.
+pub(crate) fn shown_document(state: &State) -> Option<(&'static str, String)> {
+    let panels = &state.window.asks.panels;
+    let Reference::Markdown { host, path } = panels.of(&shown_ask(state)?)?.shown()? else {
+        return None;
+    };
+    let read = panels.reads.get(&(host.clone(), path.clone()))?;
+    let host = host.as_deref().unwrap_or_default();
+    matches!(read, Read::Text { .. }).then(|| (VIEW, format!("{host}:{path}")))
+}
+
 pub(crate) fn open_artifact(
     state: &mut State,
     ask: &str,
@@ -1767,7 +1778,8 @@ fn markdown(
                 .measured(VIEW, &crate::markdown::Shows::Panel, w, tx)
         })
         .child(
-            col()
+            crate::places::keeps_place(col(), VIEW)
+                .scroll_anchor()
                 .key(VIEW)
                 .role("document")
                 .label(path.to_owned())

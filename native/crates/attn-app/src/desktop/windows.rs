@@ -675,14 +675,16 @@ fn report_frame(state: &State) {
     });
 }
 
-pub fn on_quit(state: &mut State, _: &mut Tx) {
+pub fn on_quit(state: &mut State, tx: &mut Tx) {
     report_frame(state);
+    crate::places::quit(state, tx);
     if let Some(tile) = &mut state.window.tile {
         tile.quitting = true;
     }
 }
 
-pub fn on_close(state: &mut State, _: &mut Tx) {
+pub fn on_close(state: &mut State, tx: &mut Tx) {
+    crate::places::quit(state, tx);
     let Some(tile) = &state.window.tile else {
         return;
     };

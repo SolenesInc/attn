@@ -31,6 +31,7 @@ pub struct Sheet {
     opens: Opens,
     least: f32,
     article: Option<(String, String)>,
+    watched: Option<Box<dyn FnOnce(El) -> El>>,
     measure: Option<f32>,
     body_key: Option<String>,
     blocks: Vec<Block>,
@@ -62,6 +63,7 @@ impl Sheet {
             opens: Opens::AtStart,
             least: 0.0,
             article: None,
+            watched: None,
             measure: None,
             body_key: None,
             blocks: Vec::new(),
@@ -162,6 +164,12 @@ impl Sheet {
     /// read as an article named `label`.
     pub fn article(mut self, key: impl Into<String>, label: impl Into<String>) -> Self {
         self.article = Some((key.into(), label.into()));
+        self
+    }
+
+    /// What the app adds to the scrolling [`Sheet::article`], such as what hears it scroll.
+    pub fn watched(mut self, watch: impl FnOnce(El) -> El + 'static) -> Self {
+        self.watched = Some(Box::new(watch));
         self
     }
 
@@ -363,6 +371,10 @@ impl Sheet {
                             .clone()
                             .unwrap_or_else(|| format!("{key}.body")),
                     ),
+                };
+                let body = match self.watched {
+                    Some(watch) => watch(body),
+                    None => body,
                 };
                 let body = scrolling(body.w_full().child(blocks), self.opens, t);
                 if self.fits.is_some() {

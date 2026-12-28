@@ -71,6 +71,7 @@ mod outpost;
 mod outpost_updates;
 mod palette;
 mod picker;
+mod places;
 mod presence;
 mod profile_switcher;
 pub mod prompts;
@@ -186,6 +187,7 @@ pub struct State {
     pub(crate) scripts: scripts::Scripts,
     pub opener: opener::Opener,
     pub notebook: notebook::Notebook,
+    places: places::Places,
     leaving_docs: attndoc::leaving::LeavingDocs,
     pub(crate) browser: browser::Browsers,
     capture: Option<Arc<dyn quick_capture::Window>>,
@@ -411,6 +413,7 @@ pub fn bind(
                 state.module_pastes.moved(&state.facts.moved_tiles);
                 files::player::moved(state);
                 sidebar::tab_folds::moved(state);
+                places::moved(state);
             }
             desktop::keep_away_active(state);
             if moved {
@@ -710,6 +713,7 @@ pub(crate) fn sync_shared_domains(state: &mut State, now: f64) -> bool {
 }
 
 fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
+    places::before_poll(state, tx);
     let synced_domains = sync_shared_domains(state, now);
     let typing = keys::keyboard_terminal(state, tx);
     let recounted = state.terminals.drain(typing.as_deref(), tx);
@@ -836,10 +840,12 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let scripted = scripts::follow(state, now, &vis, tx);
     let acted = tile_agent::follow(state, now, tx);
     state.terminals.ask_for_frame(tx);
+    places::follow(state, now, tx);
     pre_changed || lost_keyboard || scripted || acted || browsed_pages || pictured || launch_tiles
 }
 
 fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
+    places::before_poll(state, tx);
     let synced_domains = sync_shared_domains(state, now);
     let typing = keys::keyboard_terminal(state, tx);
     let recounted = state.terminals.drain(typing.as_deref(), tx);
@@ -864,6 +870,7 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         let drafted = (!state.drafts.is_idle() && markdown::drafts::follow(state, now, tx))
             | markdown::annotating::expire(state, now)
             | markdown::sending::expire(state, now);
+        places::follow(state, now, tx);
         return recounted
             || told
             || followed
@@ -943,6 +950,7 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let scripted = scripts::follow(state, now, &vis, tx);
     let acted = tile_agent::follow(state, now, tx);
     state.terminals.ask_for_frame(tx);
+    places::follow(state, now, tx);
     pre_changed || lost_keyboard || scripted || acted || browsed_pages || pictured || launch_tiles
 }
 
@@ -1019,6 +1027,7 @@ impl State {
 
 fn quit(state: &mut State, tx: &mut Tx) {
     frame::save(state, tx);
+    places::quit(state, tx);
     browser::quit();
     instance::remove_app_pid();
     frame_recorder::stop();

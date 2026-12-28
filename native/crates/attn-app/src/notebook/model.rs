@@ -30,6 +30,7 @@ pub struct Notebook {
     pub(crate) block_docs: super::block_docs::BlockDocs,
     pub(crate) agents: BTreeMap<SurfaceId, super::agent::Agent>,
     pub(crate) collab: BTreeMap<SurfaceId, super::collab::CollabUi>,
+    pub(crate) aside: BTreeMap<(super::aside::Owner, String), super::aside::Aside>,
     pub(crate) closed_input: TextEdit,
     pub(crate) next_local_refine: u64,
     next_write: u64,
@@ -51,6 +52,8 @@ pub(crate) struct Surface {
     pub(crate) scroll_y: std::rc::Rc<std::cell::Cell<f32>>,
     pub(crate) tree: Tree,
     pub(crate) doc: Doc,
+    pub(crate) edition: u64,
+    pub(crate) returning: Option<super::aside::Aside>,
     pub(crate) backlinks: Backlinks,
     pub(crate) folds: Folds,
     pub(crate) changes: u64,
@@ -254,6 +257,8 @@ impl Surface {
             scroll_y: std::rc::Rc::new(std::cell::Cell::new(0.0)),
             tree: Tree::default(),
             doc: Doc::Empty,
+            edition: 0,
+            returning: None,
             backlinks: Backlinks::None,
             folds: Folds::default(),
             changes,
@@ -279,6 +284,7 @@ impl Surface {
             now.gutter = was.gutter;
         }
         self.doc = Doc::Open(Box::new(open));
+        self.edition += 1;
     }
 
     pub(crate) fn open_mut(&mut self) -> Option<&mut Open> {

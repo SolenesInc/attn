@@ -7,7 +7,7 @@ pub(crate) mod panel;
 mod place;
 pub(crate) mod proposals;
 mod saving;
-mod view;
+pub(crate) mod view;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
