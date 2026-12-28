@@ -25,6 +25,7 @@ pub(crate) use crate::fork_offer::{DaemonMethods as _, ForkOffersMethods as _};
 pub(crate) use crate::harness_events::{DaemonMethods as _, HarnessEventsMethods as _};
 pub(crate) use crate::harness_executable::DaemonMethods as _;
 pub(crate) use crate::harnesses::{DaemonMethods as _, HarnessesMethods as _};
+pub(crate) use crate::kept_chat_logs::DaemonMethods as _;
 pub(crate) use crate::launch::DaemonMethods as _;
 pub(crate) use crate::launch_context::DaemonMethods as _;
 pub(crate) use crate::launch_request::DaemonMethods as _;

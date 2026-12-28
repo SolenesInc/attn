@@ -5,6 +5,7 @@ use attn_foundation::who::Party;
 use attn_git::checkout_coordinator::canonical;
 use attn_git::git::{Client, Operation};
 use attn_git::{Error, Result, disk};
+use attn_harness::harness::{CHAT_LOG_GONE, Kind};
 use attn_protocol::{Command, ReopenInspectMessage, SessionLedgerEntry};
 use attn_rt::golang::quote;
 use attn_rt::{CancelCtx, files};
@@ -97,6 +98,14 @@ impl Daemon {
                 "profile {profile} was deleted; this session cannot reopen in another profile"
             );
             return Ok(verdict);
+        }
+        if entry.kind == Kind::Chat.as_str() {
+            let kept = self.store.chat_log_is_kept(id).await;
+            if !kept.map_err(|err| Error::new(err.to_string()))? {
+                verdict.reason = CHAT_LOG_GONE.into();
+                verdict.conversation_gone = true;
+                return Ok(verdict);
+            }
         }
         let host = entry.host.clone().unwrap_or_default();
         let asked = ReopenInspectMessage {

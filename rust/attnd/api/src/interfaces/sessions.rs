@@ -63,6 +63,7 @@ pub trait SessionsInterface {
     async fn adopt_adapter_terminal(&self, owner: &str, terminal: &str);
     async fn forget_adapter_terminal(&self, terminal: &str);
     async fn sweep_adapter_terminals(&self);
+    async fn queue_kept_chat_logs_prune(&self);
     async fn adopt_live_terminal(self: &Arc<Self>, id: &str, live: LiveTerminal) -> Adoption;
     async fn conversation_moved(
         self: &Arc<Self>,
@@ -312,6 +313,7 @@ pub trait SessionsInterface {
     async fn is_session_launching(&self, id: &str) -> bool;
     async fn settle_launch_phase_after_run(&self, id: &str);
     async fn lock_session_lifecycle(&self, id: &str) -> SessionLease;
+    async fn lock_session_to_reopen(&self, id: &str) -> SessionLease;
     async fn sync_session_monitor_liveness(&self, id: &str, recoverable: bool);
     fn session_close_under_way(&self, id: &str) -> bool;
     async fn outlast_session_close(&self, id: &str) -> bool;

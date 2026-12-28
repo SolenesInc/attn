@@ -287,6 +287,7 @@ impl Daemon {
         }
         let teardown = self.begin_session_close(&bot.session_id, closed, None);
         self.finish_session_close(teardown.await?).await;
+        self.queue_kept_chat_logs_prune().await;
         Ok(bot)
     }
 

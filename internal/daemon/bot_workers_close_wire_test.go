@@ -1,7 +1,11 @@
 package daemon_test
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -105,20 +109,6 @@ func TestAFinishedWorkerClosesOnlyAfterItsBotReadTheResultAndComesBackForEachMes
 				})
 			}
 		})
-	}
-}
-
-func TestAFinishedWorkerInAChatStaysOpenForItsBot(t *testing.T) {
-	b := newWorkerWorld(t)
-	bot := string(b.bot.SessionID)
-	worker, seed := b.sent(fakeagent.Claude, bot, "Migrate the first table", protocol.SessionKindChat)
-	moveDelegationSeed(t, b.cli, worker, seed, "harvest", "The first table is migrated.")
-	testworld.AwaitSession(b.app, worker, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	b.settle()
-	readInbox(t, b.cli, bot, 0)
-	b.advance(2 * attentionStopWait)
-	if !b.open(worker) {
-		t.Error("the worker's chat closed, and its conversation with it")
 	}
 }
 
@@ -262,5 +252,58 @@ func TestRemovingABotClosesItsWorkersAndNoOtherDelegate(t *testing.T) {
 	}
 	if !b.open(other) {
 		t.Error("a delegate that no bot started closed with the bot")
+	}
+}
+
+// forgetEveryCopy deletes the harness's files of a conversation and the copy that attn keeps.
+func forgetEveryCopy(t *testing.T, root, conversation string) {
+	t.Helper()
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil || !strings.Contains(entry.Name(), conversation) {
+			return err
+		}
+		if err := os.RemoveAll(path); err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestABotsMessageToAWorkerWhoseConversationIsGoneIsRefusedAndNotKept(t *testing.T) {
+	for _, harness := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
+		t.Run(string(harness), func(t *testing.T) {
+			b := newWorkerWorld(t)
+			launched := b.NextLaunch()
+			worker, seed := b.sent(harness, string(b.bot.SessionID), "Migrate the first table", protocol.SessionKindTerminal)
+			first := launched()
+			first.Prompted()
+			first.Reply("I am ready. <!-- attn:state=idle -->")
+			b.settle()
+			if closed := outcomeOf(b.app, protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(worker), RequestID: protocol.Ptr("close-1")}, "close-1"); closed.Outcome != protocol.CommandOutcomeOk {
+				t.Fatalf("closing the worker = %+v", closed)
+			}
+			awaitClosed(b.app, worker)
+			b.settle()
+			forgetEveryCopy(t, b.Dir, first.ConversationID)
+
+			for _, target := range []string{worker, seed} {
+				sent, err := b.cli.AgentMsg(target, b.bot.SessionID, "also add an index")
+				if err != nil || sent.Status != protocol.AgentMsgStatusRefused || !strings.Contains(sent.Detail, "is no longer in "+string(harness)+"'s storage") {
+					t.Errorf("the bot's message to %s = %+v, %v; want it refused because the conversation is gone", target, sent, err)
+				}
+			}
+			if reopened := reopenOverTheWebSocket(b.app, worker); reopened.Success {
+				t.Error("the user opened the worker without its conversation")
+			}
+		})
 	}
 }

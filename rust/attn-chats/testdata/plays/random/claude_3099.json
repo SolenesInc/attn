@@ -202,7 +202,7 @@
   },
   {
     "did": "{\"do\":\"check\"}",
-    "gives": "[false,\"a chat's log goes when the chat closes\",false,false]",
+    "gives": "[true,\"\",false,false]",
     "at": [
       19,
       29142

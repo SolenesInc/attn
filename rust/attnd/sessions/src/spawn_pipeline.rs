@@ -1147,7 +1147,9 @@ impl Daemon {
         plan: &SpawnPlan,
     ) -> Result<(), Error> {
         if req.chat() {
+            let resumed = plan.agent.as_ref().is_some_and(|agent| !agent.fresh_cost);
             let released = AgentLaunchCloseMessage {
+                keeps_log: Some(resumed).filter(|keeps| *keeps),
                 agent: Some(req.agent.clone()),
                 kind: Some(req.kind.as_str().into()),
                 profile: Some(req.profile.id.clone()),

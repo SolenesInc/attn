@@ -31,17 +31,7 @@ type workerWorld struct {
 func newWorkerWorld(t *testing.T, others ...fakeagent.Harness) *workerWorld {
 	t.Helper()
 	w := newTitlingWorld(t, append(others, fakeagent.Claude, fakeagent.Codex)...)
-	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
-		if task.JudgesATurn() {
-			verdict := "DONE"
-			if strings.Contains(task.Prompt, "Which column") {
-				verdict = "WAITING"
-			}
-			task.Answer(`{"verdict":"` + verdict + `"}`)
-			return
-		}
-		task.Answer("Done.")
-	})
+	w.AnswerHeadlessTasks(answersAtOnce)
 	b := &workerWorld{world: w, t: t, cwd: w.Path("shop"), answered: map[string]int64{}}
 	if err := os.MkdirAll(b.cwd, 0o755); err != nil {
 		t.Fatal(err)
@@ -50,6 +40,18 @@ func newWorkerWorld(t *testing.T, others ...fakeagent.Harness) *workerWorld {
 	b.app, b.cli, b.bot = idleBot(t, w, fakeagent.Claude)
 	b.shows(string(b.bot.SessionID))
 	return b
+}
+
+func answersAtOnce(task *fakeagent.HeadlessTask) {
+	if task.JudgesATurn() {
+		verdict := "DONE"
+		if strings.Contains(task.Prompt, "Which column") {
+			verdict = "WAITING"
+		}
+		task.Answer(`{"verdict":"` + verdict + `"}`)
+		return
+	}
+	task.Answer("Done.")
 }
 
 func (b *workerWorld) starts(dispatcher, task string, kind protocol.SessionKind) string {

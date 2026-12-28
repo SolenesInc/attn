@@ -25,6 +25,7 @@ impl Daemon {
         }
         Availability {
             reason: self.gone_conversation_reason(agent, resume_id).await,
+            gone: !resume_id.is_empty(),
             ..Availability::default()
         }
     }

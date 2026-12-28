@@ -245,6 +245,9 @@ type AgentLaunchCloseMessage struct {
 	// Driver corresponds to the JSON schema field "driver".
 	Driver *string `json:"driver,omitempty,omitzero"`
 
+	// KeepsLog corresponds to the JSON schema field "keeps_log".
+	KeepsLog *bool `json:"keeps_log,omitempty,omitzero"`
+
 	// Kind corresponds to the JSON schema field "kind".
 	Kind *SessionKind `json:"kind,omitempty,omitzero"`
 
@@ -15731,6 +15734,9 @@ type ReopenInspectMessage struct {
 }
 
 type ReopenInspection struct {
+	// ConversationGone corresponds to the JSON schema field "conversation_gone".
+	ConversationGone bool `json:"conversation_gone"`
+
 	// RecreatePath corresponds to the JSON schema field "recreate_path".
 	RecreatePath string `json:"recreate_path"`
 

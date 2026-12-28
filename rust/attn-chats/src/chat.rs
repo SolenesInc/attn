@@ -80,7 +80,7 @@ use attn_rt::golang::quote;
 use attn_rt::{BoxFuture, CancelCtx, files, pausepoint, random};
 use parking_lot::Mutex as ShortMutex;
 use tokio::sync::futures::Notified;
-use tokio::sync::{Mutex, Notify, oneshot};
+use tokio::sync::{Mutex, Notify, oneshot, watch};
 
 use crate::points;
 use beside::{Beside, GOT_MESSAGE, STOPPED};
@@ -124,6 +124,8 @@ pub struct Chat {
     beside: Beside,
     /// Told when something is asked of the chat, for a loop that waits because the log or the agent failed.
     asked: Notify,
+    /// True once the chat has closed and its harness holds it no more.
+    gone: watch::Sender<bool>,
 }
 
 #[derive(Default)]
@@ -133,6 +135,8 @@ struct State {
     again: bool,
     serve_stored: bool,
     closing: bool,
+    /// The log stays when the chat closes, because the chat may come back.
+    keeps_log: bool,
     idle: bool,
     stop_asked: u64,
     stop_sent: u64,
@@ -593,7 +597,7 @@ impl Chat {
     }
 
     async fn agent_ended(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent) {
-        let (again, serves, closing) = {
+        let (again, serves, closing, keeps_log) = {
             let mut state = self.state.lock().await;
             if state.runs(agent) {
                 (state.agent, state.idle) = (None, false);
@@ -603,12 +607,17 @@ impl Chat {
             let serve_stored = std::mem::take(&mut state.serve_stored);
             let waits = self.beside.outlives(&agent.id, ending);
             let again = std::mem::take(&mut state.again) || waits;
-            (again, ending || serve_stored, state.closing)
+            (
+                again,
+                ending || serve_stored,
+                state.closing,
+                state.keeps_log,
+            )
         };
         crashpoint::at(points::CHAT_AGENT_ENDED).await;
         pausepoint::at(points::CHAT_AGENT_ENDED).await;
         if closing {
-            self.remove(ctx).await;
+            self.let_go(ctx, keeps_log).await;
         } else if again {
             self.serve_question(ctx).await;
         } else {
@@ -785,26 +794,55 @@ impl Chat {
         Ok(())
     }
 
-    async fn close(self: &Arc<Self>) {
+    async fn close(self: &Arc<Self>, keeps_log: bool) {
         let agent = {
             let mut state = self.state.lock().await;
+            state.keeps_log = keeps_log && (state.keeps_log || !state.closing);
             state.closing = true;
             state.stop_compact_timer();
             state.agent.clone()
         };
         match agent {
             Some(agent) => self.stop_agent(&agent).await,
-            None => self.remove(self.host().life().ctx()).await,
+            None => self.let_go(self.host().life().ctx(), keeps_log).await,
         }
     }
 
-    async fn remove(self: &Arc<Self>, ctx: &CancelCtx) {
+    /// Waits until a chat that closes and keeps its log has let go, so that another can take it up again. False for any
+    /// other.
+    async fn has_gone(&self, ctx: &CancelCtx) -> Result<bool, Error> {
+        let comes_back = {
+            let state = self.state.lock().await;
+            state.closing && state.keeps_log
+        };
+        if !comes_back {
+            return Ok(false);
+        }
+        let mut gone = self.gone.subscribe();
+        ctx.wait(gone.wait_for(|gone| *gone)).await??;
+        Ok(true)
+    }
+
+    async fn let_go(self: &Arc<Self>, ctx: &CancelCtx, keeps_log: bool) {
         self.disarm_compact_timer().await;
         self.settle_rings_on_remove().await;
         self.forget_all_allowed();
         if let Ok(head) = self.log.head().await {
             self.remove_journal(&head.journal.host).await;
         }
+        match keeps_log {
+            true => {
+                if let Err(err) = self.log.rest().await {
+                    self.logf(&format!("close its session: {err}"));
+                }
+            }
+            false => self.remove(ctx).await,
+        }
+        self.h.forget(self).await;
+        self.gone.send_replace(true);
+    }
+
+    async fn remove(&self, ctx: &CancelCtx) {
         self.forget_files(ctx).await;
         if let Err(err) = remove_folder(&self.folder()).await {
             self.logf(&format!("remove its files: {err}"));
@@ -812,10 +850,9 @@ impl Chat {
         if let Err(err) = self.store.remove(&self.id).await {
             self.logf(&format!("remove its log: {err}"));
         }
-        self.h.forget(self).await;
     }
 
-    /// Where a mapper keeps files of the chat that are not in its log. It goes when the chat closes.
+    /// Where a mapper keeps files of the chat that are not in its log. It goes with the log.
     pub fn folder(&self) -> String {
         join(&[self.host().data_dir(), "chats", &self.id])
     }

@@ -68,16 +68,28 @@ struct Entry {
     phase: SessionPhase,
     phase_known: bool,
     launch: Option<Launch>,
-    closes: Closes,
+    closes: UnderWay,
     tearing_down: Option<CancellationToken>,
-    releasing: usize,
+    releases: UnderWay,
 }
 
-/// The closes that have the session or wait for it, and the token that says when the last of them has let go.
+/// How many of one kind of work the session has under way, and the token that says when the last has ended.
 #[derive(Default)]
-struct Closes {
+struct UnderWay {
     count: usize,
     settled: CancellationToken,
+}
+
+impl UnderWay {
+    /// The token to cancel when the last has ended.
+    fn end_one(&mut self) -> Option<CancellationToken> {
+        self.count -= 1;
+        (self.count == 0).then(|| std::mem::take(&mut self.settled))
+    }
+
+    fn settling(&self) -> Option<CancellationToken> {
+        (self.count > 0).then(|| self.settled.clone())
+    }
 }
 
 struct Launch {
@@ -93,7 +105,7 @@ impl Entry {
         self.launch.is_none()
             && self.closes.count == 0
             && self.tearing_down.is_none()
-            && self.releasing == 0
+            && self.releases.count == 0
             && self.phase == Closed
     }
 
@@ -228,9 +240,13 @@ pub struct Releasing {
 
 impl Drop for Releasing {
     fn drop(&mut self) {
-        self.entries
+        let settled = self
+            .entries
             .lock()
-            .change(&self.id, |entry| entry.releasing -= 1);
+            .change(&self.id, |entry| entry.releases.end_one());
+        if let Some(settled) = settled {
+            settled.cancel();
+        }
     }
 }
 
@@ -242,11 +258,10 @@ pub struct CloseUnderWay {
 
 impl Drop for CloseUnderWay {
     fn drop(&mut self) {
-        let settled = self.entries.lock().change(&self.id, |entry| {
-            entry.closes.count -= 1;
-            let last = entry.closes.count == 0;
-            last.then(|| std::mem::take(&mut entry.closes.settled))
-        });
+        let settled = self
+            .entries
+            .lock()
+            .change(&self.id, |entry| entry.closes.end_one());
         if let Some(settled) = settled {
             settled.cancel();
         }
@@ -478,8 +493,7 @@ impl SessionLifecycles {
     /// Says when the record of a session that is closing is closed, or stays open. None when no close is under way.
     pub fn close_under_way(&self, id: &str) -> Option<CancellationToken> {
         let entries = self.entries.lock();
-        let closes = &entries.by_id.get(id)?.closes;
-        (closes.count > 0).then(|| closes.settled.clone())
+        entries.by_id.get(id)?.closes.settling()
     }
 
     /// The caller holds the session's lease.
@@ -541,17 +555,19 @@ impl SessionLifecycles {
     }
 
     pub fn begin_release(&self, id: &str) -> Releasing {
-        self.entries.lock().change(id, |entry| entry.releasing += 1);
+        self.entries
+            .lock()
+            .change(id, |entry| entry.releases.count += 1);
         Releasing {
             entries: self.entries.clone(),
             id: id.into(),
         }
     }
 
-    pub fn release_in_flight(&self, id: &str) -> bool {
+    /// Says when the conversation of a closed session is given back. None when that is not under way.
+    pub fn release_under_way(&self, id: &str) -> Option<CancellationToken> {
         let entries = self.entries.lock();
-        let entry = entries.by_id.get(id);
-        entry.is_some_and(|entry| entry.releasing > 0)
+        entries.by_id.get(id)?.releases.settling()
     }
 }
 

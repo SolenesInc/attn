@@ -95,6 +95,7 @@ const (
 	SessionSnoozeArrived           = "session-snooze-arrived"
 	SessionTeardownPrepared        = "session-teardown-prepared"
 	SessionCloseAwaited            = "session-close-awaited"
+	SessionReleaseAwaited          = "session-release-awaited"
 	SessionTeardownKilling         = "session-teardown-killing"
 	AgentCloseDrained              = "agent-close-drained"
 	SessionCloseReleasing          = "session-close-releasing"

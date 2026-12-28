@@ -1434,6 +1434,7 @@ impl Player {
                     session: session.into(),
                     profile: profile.into(),
                     released: text(step, "released").into(),
+                    keeps_log: false,
                 };
                 adapter.end(&ctx, ending).await;
             }

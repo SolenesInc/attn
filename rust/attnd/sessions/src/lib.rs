@@ -14,6 +14,7 @@ mod harness_executable;
 mod harnesses;
 mod hooks;
 mod inject_test_session;
+mod kept_chat_logs;
 pub mod launch;
 mod launch_context;
 mod launch_request;
@@ -100,6 +101,7 @@ pub fn register(f: &mut Features) {
     hooks::register(f);
     fork_offer::register(f);
     inject_test_session::register(f);
+    kept_chat_logs::register(f);
     launch::register(f);
     launch_watch::register(f);
     server_adopt::register(f);

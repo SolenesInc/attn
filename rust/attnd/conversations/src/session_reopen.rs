@@ -95,6 +95,7 @@ pub struct SessionReopenVerdict {
     pub saved: Option<Box<SavedCheckout>>,
     /// What attn does with the worktree now, for which the reopen has to wait.
     pub pending: String,
+    pub conversation_gone: bool,
 }
 
 fn text(value: &Option<String>) -> &str {
@@ -132,6 +133,7 @@ impl SessionReopenVerdict {
         self.reason = machine.reason.unwrap_or_default();
         self.warning = machine.warning.unwrap_or_default();
         self.recreate_path = inspected.recreate_path;
+        self.conversation_gone = inspected.conversation_gone;
         self.inspection = BranchInspection {
             remote: inspected.remote,
             stale_registration: inspected.stale_registration,
@@ -317,8 +319,9 @@ impl Daemon {
         verdict: &mut SessionReopenVerdict,
         has_launch_intent: bool,
     ) -> Result<()> {
+        let missing = verdict.directory.missing();
         let conversation = self
-            .reopen_conversation(verdict, &verdict.directory, has_launch_intent)
+            .reopen_conversation(verdict, missing, has_launch_intent)
             .await;
         match verdict.directory_state.as_str() {
             DIRECTORY_PRESENT => match conversation {
@@ -543,8 +546,8 @@ impl Daemon {
     /// Whether the conversation can go on, and why not.
     pub async fn reopen_conversation(
         &self,
-        verdict: &SessionReopenVerdict,
-        directory: &Verdict,
+        verdict: &mut SessionReopenVerdict,
+        dir_missing: bool,
         has_launch_intent: bool,
     ) -> std::result::Result<(), String> {
         let id = &verdict.session_id;
@@ -564,11 +567,12 @@ impl Daemon {
             session: verdict.execution.session_id.clone(),
             id: verdict.resume.clone(),
             dir: verdict.execution.cwd.clone(),
-            dir_missing: directory.missing(),
+            dir_missing,
             ..ConversationRef::default()
         };
         let kind = Kind::read(&verdict.kind).unwrap_or(Kind::Terminal);
         let found = self.conversation_resumable(conversation, kind).await;
+        verdict.conversation_gone = found.gone;
         match found.resumable {
             true => Ok(()),
             false => Err(found.reason),

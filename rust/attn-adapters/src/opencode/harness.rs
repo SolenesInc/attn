@@ -659,6 +659,7 @@ impl ConversationStore for OpenCode {
                     Err(err) => Availability {
                         reason: err.to_string(),
                         check_failed: !is(&err, Known::NotFound),
+                        gone: is(&err, Known::NotFound),
                         ..Availability::default()
                     },
                 };

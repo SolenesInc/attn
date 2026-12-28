@@ -73,6 +73,7 @@ pub trait ConversationsInterface {
         host: &str,
         directory: &str,
     ) -> GitResult<Admission>;
+    async fn lost_conversation(self: &Arc<Self>, id: &str) -> Option<String>;
     async fn reopen_session(
         self: &Arc<Self>,
         id: &str,

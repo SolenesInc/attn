@@ -91,6 +91,7 @@ impl Daemon {
         let verdict = verdict.await?;
         Ok(ReopenInspection {
             verdict: verdict.wire(),
+            conversation_gone: verdict.conversation_gone,
             recreate_path: verdict.recreate_path,
             remote: verdict.inspection.remote,
             stale_registration: verdict.inspection.stale_registration,
@@ -155,7 +156,7 @@ impl Daemon {
             cwd: cwd.into(),
             ..CheckoutInspection::default()
         }));
-        let conversation = self.reopen_conversation(verdict, &verdict.directory, has_launch_intent);
+        let conversation = self.reopen_conversation(verdict, true, has_launch_intent);
         if let Err(why) = conversation.await {
             verdict.reason = why;
             return;
@@ -318,8 +319,8 @@ impl Daemon {
         let cwd = reopen_directory_inside_worktree(&path, &verdict.execution, root_allowed);
         verdict.execution.cwd = cwd.await?;
         let cwd = saved_here(&verdict.execution.cwd, "this machine just put it back");
-        let directory = Verdict::local(cwd).await;
-        if let Err(why) = self.reopen_conversation(&verdict, &directory, true).await {
+        let missing = Verdict::local(cwd).await.missing();
+        if let Err(why) = self.reopen_conversation(&mut verdict, missing, true).await {
             let failed = format!("cannot reopen after restoring the worktree: {why}");
             return Err(Error::new(failed).into());
         }

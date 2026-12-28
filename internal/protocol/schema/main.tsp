@@ -4627,6 +4627,7 @@ model ReopenInspectMessage {
 }
 model ReopenInspection {
   verdict: SessionReopen;
+  conversation_gone: boolean;
   recreate_path: string;
   remote: string;
   stale_registration: boolean;
@@ -5609,6 +5610,7 @@ model AgentLaunchCloseMessage {
   signal?: string;
   profile?: string;
   conversation?: string;
+  keeps_log?: boolean;  // released: the log of a chat stays, because the chat may come back
   copy?: CopyRow[];
 }
 model AgentLaunchCloseResult {

@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -165,6 +166,51 @@ func TestAMessageThatFindsItsWorkerBackAndRunningSaysThatItTookIt(t *testing.T) 
 				t.Errorf("the message that its worker took meanwhile = %+v, want it notified", sent)
 			}
 		})
+	}
+}
+
+func TestAChatWorkerOnAnOutpostComesBackThereWithItsRows(t *testing.T) {
+	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.Start()
+	outpost.AnswerHeadlessTasks(answersAtOnce)
+	awaitOutpostInSync(pair.App, pair.Host)
+	app, cli := pair.App, home.Client()
+	bot := newBotOn(t, app, cli, fakeagent.Claude)
+	cwd := outpost.Path("shop")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	request := delegateFrom(string(bot.SessionID), cwd, "Migrate the first table", fakeagent.Claude)
+	request.Host, request.Kind = protocol.Ptr(pair.Host), protocol.Ptr(protocol.SessionKindChat)
+	delegated, err := cli.Delegate(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker := string(delegated.SessionID)
+	answers := func(screen string, after int64) int64 {
+		shown := watchChat(t, app, worker, screen, nil)
+		answer := shown.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Entry > after })
+		shown.awaitState(statusIs(protocol.ChatStatusIdle))
+		return answer.Entry
+	}
+	rows := func() []string {
+		return rowTexts(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: delegated.SessionID}).Rows)
+	}
+	first := answers("before", 0)
+	before := rows()
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: delegated.SessionID})
+	awaitClosed(app, worker)
+
+	if sent, err := cli.AgentMsg(worker, bot.SessionID, "also add an index"); err != nil || sent.Status == protocol.AgentMsgStatusRefused {
+		t.Fatalf("the bot's message = %+v, %v; want it taken", sent, err)
+	}
+	answers("after", first)
+	if after := rows(); len(after) <= len(before) || !slices.Equal(after[:len(before)], before) {
+		t.Errorf("the worker came back with the rows %q, want %q and what it did since", after, before)
+	}
+	if heard := inboxContents(readInbox(t, cli, worker, 0).Items); heard != "also add an index" {
+		t.Errorf("the worker reads %q, want the bot's message", heard)
 	}
 }
 

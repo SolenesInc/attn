@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use attn_harness::harness::Kind;
 use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_protocol::Session;
 use attn_rt::pausepoint;
@@ -187,7 +188,20 @@ impl Daemon {
     }
 
     pub fn session_release_in_flight(&self, id: &str) -> bool {
-        self.sessions.lifecycles().release_in_flight(id)
+        self.sessions.lifecycles().release_under_way(id).is_some()
+    }
+
+    /// The lease of a caller that opens a closed session again. A chat has first to let go of what its close ends, or that
+    /// would end the chat that comes back.
+    pub async fn lock_session_to_reopen(&self, id: &str) -> SessionLease {
+        let entry = self.store.session_ledger_entry(id).await;
+        if entry.is_some_and(|entry| entry.kind == Kind::Chat.as_str())
+            && let Some(released) = self.sessions.lifecycles().release_under_way(id)
+        {
+            pausepoint::at(pausepoints::SESSION_RELEASE_AWAITED).await;
+            released.cancelled().await;
+        }
+        self.lock_session_lifecycle(id).await
     }
 
     pub fn session_teardown_in_flight(&self, id: &str) -> bool {

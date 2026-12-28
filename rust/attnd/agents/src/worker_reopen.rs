@@ -90,6 +90,15 @@ impl Daemon {
         of_sender.then(|| Address::session(session))
     }
 
+    /// Why nobody can bring the closed worker at that address back.
+    pub async fn lost_worker(self: &Arc<Self>, at: &Address) -> Option<String> {
+        let worker = at.as_session()?;
+        if self.store.session(worker).await.is_some() {
+            return None;
+        }
+        self.lost_conversation(worker).await
+    }
+
     /// None when nothing in the mailbox opens a worker again.
     pub async fn reopen_worker_for_mail(
         self: &Arc<Self>,

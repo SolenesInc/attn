@@ -5,7 +5,6 @@ use std::time::SystemTime;
 
 use attn_foundation::{setting, who};
 use attn_harness::attention::{LogEntry, LogKind, Seed, Verdict};
-use attn_harness::harness::Kind;
 use attn_protocol::SessionAttention;
 use attn_rt::BoxFuture;
 use attn_session_monitor::View;
@@ -233,8 +232,7 @@ impl Daemon {
         (true, closed)
     }
 
-    /// False when the session's machine does not answer. A worker in a chat stays open, because its chat log goes when it
-    /// closes and the bot may still write to it.
+    /// False when the session's machine does not answer.
     pub(super) async fn close_finished_delegate(
         self: &Arc<Self>,
         entry: &LogEntry,
@@ -249,11 +247,7 @@ impl Daemon {
             &stake.slug
         };
         let reason = format!("its seed {named} was {}", stake.status);
-        let closes = match worker {
-            true => self.kind_of(session).await == Kind::Terminal,
-            false => self.on(&setting::ATTENTION_SUPERVISOR),
-        };
-        if !closes {
+        if !worker && !self.on(&setting::ATTENTION_SUPERVISOR) {
             self.record_verdict(entry, verdict).await;
             self.logf(&format!(
                 "attention: session={session} would close it: {reason}"

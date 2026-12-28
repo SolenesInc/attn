@@ -151,6 +151,7 @@ impl Daemon {
                     session: m.session_id,
                     profile: m.profile.unwrap_or_default(),
                     released: m.conversation.unwrap_or_default(),
+                    keeps_log: m.keeps_log.unwrap_or_default(),
                 };
                 adapter.end(self.life.ctx(), ending).await;
             }

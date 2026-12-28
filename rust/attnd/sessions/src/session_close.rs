@@ -21,6 +21,7 @@ use tokio_util::sync::CancellationToken;
 use crate::agent_close_machine as machine;
 use crate::agent_close_machine::{decode_run, encode_cursor, phase_of};
 use crate::prelude::*;
+use crate::session_lifetime::is_chat;
 use attnd_base::daemon::facts::{
     ASK_CLOSED, BOT_CHANGED, PROFILE_ARRANGEMENT_CHANGED, SESSION_CLOSED, SESSION_TERMINATED,
     SESSION_UNREGISTERED,
@@ -384,6 +385,7 @@ impl Daemon {
         let Some((release, session)) = releasing else {
             return Ok(());
         };
+        let keeps_log = closure.as_ref().is_some_and(|closure| closure.keeps_log);
         let mut released = closure.map(|closure| closure.released_conversation);
         let d = self.clone();
         self.life.go("linkAfterSessionClose", async move {
@@ -400,6 +402,7 @@ impl Daemon {
                 kind: Some(session.kind),
                 profile: Some(session.profile_id),
                 conversation: Some(if held { String::new() } else { conversation }),
+                keeps_log: Some(keeps_log).filter(|keeps| *keeps),
                 ..phase_of(&session.id, machine::RELEASED)
             };
             if let Err(err) = d.agent_close_call(asked).await {
@@ -418,6 +421,12 @@ impl Daemon {
     ) -> Result<Option<SessionClosure>, StoreError> {
         closed.bot_removed = BOT_CHANGED.into();
         let session = self.store.session(id).await;
+        if let Some(session) = &session
+            && is_chat(session)
+        {
+            let bot = self.bot_of_worker(id).await;
+            closed.keeps_log_for = bot.map(|bot| bot.id).unwrap_or_default();
+        }
         if let Some(session) = session.as_ref().filter(|row| row.agent == SHELL) {
             let titled = self.session_terminal_title(id);
             closed.fallback_label =
@@ -467,7 +476,10 @@ impl Daemon {
         self.sessions.fork_offers.end(id);
         let mut unregistered = None;
         if let Some(session) = closing {
-            self.forget_session_pictures(session).await;
+            let keeps_log = closure.as_ref().is_some_and(|closure| closure.keeps_log);
+            if !keeps_log {
+                self.forget_session_pictures(session).await;
+            }
             unregistered = Some(self.session_for_broadcast(session.clone()).await);
         }
         let pending = self

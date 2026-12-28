@@ -37,4 +37,6 @@ pub struct Ending {
     pub session: SessionID,
     pub profile: String,
     pub released: String,
+    /// The log of a chat stays, because the chat may come back.
+    pub keeps_log: bool,
 }

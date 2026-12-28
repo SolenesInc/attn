@@ -146,6 +146,9 @@ impl Harness {
     }
 }
 
+/// Why a closed chat cannot come back.
+pub const CHAT_LOG_GONE: &str = "a chat's log goes when the chat closes";
+
 pub const PLUGIN_CONFIG_CHANGED_KEY: &str = "plugins.mcp";
 
 /// Runs one harness in one kind of session: everything attn asks of it there. The methods from `keeper` on give the
@@ -541,6 +544,8 @@ pub struct Availability {
     pub reason: String,
     pub check_failed: bool,
     pub outpost_lost: bool,
+    /// The conversation is deleted, so no resume will ever pick it up.
+    pub gone: bool,
 }
 
 /// An account a harness answers through, as people know it.

@@ -510,6 +510,7 @@ impl Daemon {
                     session: id,
                     profile: String::new(),
                     released: order.released.clone(),
+                    keeps_log: false,
                 };
                 h.end(ctx, ending).await;
                 Ok(Value::Null)

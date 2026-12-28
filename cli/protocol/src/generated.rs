@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "f128bdd85ab3";
+pub const PROTOCOL_VERSION: &str = "a52fd3a893c9";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -275,6 +275,8 @@ pub struct AgentLaunchCloseMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub driver: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub keeps_log: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<SessionKind>,
     pub phase: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -294,6 +296,7 @@ impl Default for AgentLaunchCloseMessage {
             conversation: Default::default(),
             copy: Default::default(),
             driver: Default::default(),
+            keeps_log: Default::default(),
             kind: Default::default(),
             phase: Default::default(),
             profile: Default::default(),
@@ -304,7 +307,7 @@ impl Default for AgentLaunchCloseMessage {
     }
 }
 
-read_object!(AgentLaunchCloseMessage requires [1, 6, 8] reads [0 "agent" agent plain, 1 "cmd" cmd required, 2 "conversation" conversation plain, 3 "copy" copy many_or_none, 4 "driver" driver plain, 5 "kind" kind plain, 6 "phase" phase required, 7 "profile" profile plain, 8 "session_id" session_id required, 9 "signal" signal plain, 10 "terminal_id" terminal_id plain]);
+read_object!(AgentLaunchCloseMessage requires [1, 7, 9] reads [0 "agent" agent plain, 1 "cmd" cmd required, 2 "conversation" conversation plain, 3 "copy" copy many_or_none, 4 "driver" driver plain, 5 "keeps_log" keeps_log plain, 6 "kind" kind plain, 7 "phase" phase required, 8 "profile" profile plain, 9 "session_id" session_id required, 10 "signal" signal plain, 11 "terminal_id" terminal_id plain]);
 
 impl AgentLaunchCloseMessage {
     #[must_use]
@@ -20990,13 +20993,14 @@ impl Command for ReopenInspectMessage {
 }
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ReopenInspection {
+    pub conversation_gone: bool,
     pub recreate_path: String,
     pub remote: String,
     pub stale_registration: bool,
     pub verdict: SessionReopen,
 }
 
-read_object!(ReopenInspection requires [0, 1, 2, 3] reads [0 "recreate_path" recreate_path required, 1 "remote" remote required, 2 "stale_registration" stale_registration required, 3 "verdict" verdict required]);
+read_object!(ReopenInspection requires [0, 1, 2, 3, 4] reads [0 "conversation_gone" conversation_gone required, 1 "recreate_path" recreate_path required, 2 "remote" remote required, 3 "stale_registration" stale_registration required, 4 "verdict" verdict required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ReopenTarget {
     pub agent: String,

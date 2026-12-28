@@ -5,7 +5,7 @@ use std::sync::Arc;
 use attn_foundation::command::Caller;
 use attn_garden::crew::HANDOFFS_DIR_NAME;
 use attn_git::worktree_maintenance::CLEANUP_PREEMPTED;
-use attn_harness::harness::ConversationRef;
+use attn_harness::harness::{ConversationRef, Kind};
 use attn_protocol::{
     KeptConversationCrewLetter, KeptConversationForgetMessage, KeptConversationForgetResult,
     KeptConversationKeepMessage, KeptConversationListMessage, KeptConversationListResult,
@@ -368,8 +368,13 @@ impl Daemon {
                 ..ConversationRef::default()
             };
             let kind = self.kind_of(&session).await;
-            let available = self.conversation_resumable(conversation, kind);
-            if resume_id.is_empty() || !available.await.resumable {
+            let keepable = kind != Kind::Chat
+                && !resume_id.is_empty()
+                && self
+                    .conversation_resumable(conversation, kind)
+                    .await
+                    .resumable;
+            if !keepable {
                 return Err(format!(
                     "nothing left to keep: {agent} no longer has conversation {resume_id} and attn has no copy"
                 ));

@@ -115,12 +115,13 @@ Open the delegate's tile and talk to the delegate, like any agent. When you're
 done, close the delegate like any agent. Open a bot's worker from
 [the ledger](sessions.md#the-ledger) first.
 
-A bot's worker that runs in a terminal closes by itself: some time after its
-seed is harvested or withered, and only once the agent that started it, or the
-bot when that agent has closed, has read the news. Its
-session waits in the ledger, and a message from the bot opens it again with its
-conversation, without a tile. A worker that runs as a chat stays open, because a
-closed chat can't be resumed. Removing the bot closes all its workers.
+A bot's worker closes by itself: some time after its seed is harvested or
+withered, and only once the agent that started it, or the bot when that agent
+has closed, has read the result. Its session waits in the ledger, and a message
+from the bot opens it again with its conversation, without a tile. Attn keeps the
+conversation of a worker that runs as a chat for 30 days after each close, or
+until you remove the bot. Attn refuses a message to a worker whose conversation
+is gone. Removing the bot closes all its workers.
 
 The agent that delegated work gets updates as the delegate works, so the agent
 can follow along. The agent can stop following with `attn seed unwatch`.

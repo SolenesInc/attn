@@ -8,10 +8,10 @@ use attn_harness::chatlog::{
     InputChange,
 };
 use attn_harness::harness::{
-    AdapterFacts, AgentTools, Approval, AssistantWindow, Availability, BackTo, Card, Conversation,
-    ConversationRef, ConversationStore, Custody, Ending, FilesOf, Health, Host, ID, Input, Kind,
-    LaunchConversation, LaunchRequest, Lifetime, NoChat, NoteOf, Outcome, Planned, RecoverPoint,
-    Reporter, RowsQuery, SessionID, Turn, TurnEvent, TurnUse, Voice,
+    AdapterFacts, AgentTools, Approval, AssistantWindow, Availability, BackTo, CHAT_LOG_GONE, Card,
+    Conversation, ConversationRef, ConversationStore, Custody, Ending, FilesOf, Health, Host, ID,
+    Input, Kind, LaunchConversation, LaunchRequest, Lifetime, NoChat, NoteOf, Outcome, Planned,
+    RecoverPoint, Reporter, RowsQuery, SessionID, Turn, TurnEvent, TurnUse, Voice,
 };
 use attn_harness::timeline::{self, Harnesses, Query};
 use attn_harness::{Error, RawJson, cause};
@@ -26,7 +26,7 @@ use attn_rt::golang::json;
 use attn_transcript::transcript::{EventPage, PageOptions};
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex as ShortMutex;
-use tokio::sync::{Mutex, Notify, oneshot};
+use tokio::sync::{Mutex, Notify, oneshot, watch};
 
 use super::beside::{Beside, GOT_MESSAGE};
 use super::connections::Gate;
@@ -237,7 +237,10 @@ impl Harness {
         if off.is_err() && !req.keeps_failed_start {
             return off;
         }
-        let chat = self.chat(&req.session).await?;
+        let mut chat = self.chat(&req.session).await?;
+        if chat.has_gone(ctx).await? {
+            chat = self.chat(&req.session).await?;
+        }
         let sessions = self.host().sessions();
         sessions
             .begin_launch(&req.session, "", chat.epoch(), "")
@@ -307,6 +310,7 @@ impl Harness {
             start_refused: ShortMutex::default(),
             beside: Beside::default(),
             asked: Notify::new(),
+            gone: watch::Sender::default(),
         });
         chats.insert(session.into(), chat.clone());
         Ok(chat)
@@ -349,7 +353,7 @@ impl Harness {
         if let Err(err) = chat.recover(ctx).await {
             chat.logf(&format!("find its agent to end it: {err}"));
         }
-        chat.close().await;
+        chat.close(ending.keeps_log).await;
     }
 
     pub async fn recover(&self, ctx: &CancelCtx, point: RecoverPoint) {
@@ -1018,18 +1022,41 @@ impl Conversation for ChatConversation {
     }
 }
 
+impl Harness {
+    async fn has_log(&self, session: &str) -> Availability {
+        let read = async { (self.0.deps.log)().await?.chat(session).head().await };
+        match read.await {
+            Ok(head) if head.position > 0 => Availability {
+                resumable: true,
+                ..Availability::default()
+            },
+            Ok(_) => Availability {
+                reason: CHAT_LOG_GONE.into(),
+                gone: true,
+                ..Availability::default()
+            },
+            Err(err) => Availability {
+                reason: format!("read the log of chat {session}: {err}"),
+                check_failed: true,
+                ..Availability::default()
+            },
+        }
+    }
+}
+
 impl ConversationStore for Harness {
     fn check<'a>(
         &'a self,
         _ctx: &'a CancelCtx,
         refs: &'a [ConversationRef],
     ) -> BoxFuture<'a, HashMap<ConversationRef, Availability>> {
-        let gone = Availability {
-            reason: "a chat's log goes when the chat closes".into(),
-            ..Availability::default()
-        };
-        let checked = refs.iter().map(|asked| (asked.clone(), gone.clone()));
-        Box::pin(std::future::ready(checked.collect()))
+        Box::pin(async move {
+            let mut checked = HashMap::new();
+            for asked in refs {
+                checked.insert(asked.clone(), self.has_log(&asked.session).await);
+            }
+            checked
+        })
     }
 
     fn prepare<'a>(

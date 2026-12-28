@@ -262,6 +262,7 @@ impl Daemon {
                         session: id.into(),
                         profile: agent.profile.clone(),
                         released: String::new(),
+                        keeps_log: !agent.fresh_cost,
                     };
                     let adapter = self.harnesses().adapter_of(&options.agent, agent.kind);
                     adapter.end(self.life.ctx(), ending).await;

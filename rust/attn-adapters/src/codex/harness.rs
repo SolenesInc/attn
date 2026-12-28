@@ -303,6 +303,7 @@ impl Adapter for CodexHarness {
                 session,
                 profile,
                 released,
+                keeps_log: _,
             } = ending;
             self.shared
                 .session_closed(&session, &profile, &released)

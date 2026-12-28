@@ -70,6 +70,8 @@ pub struct SessionClose {
     pub bot_removed: String,
     /// The delegation that started the session ends by itself, with a better reason than that the agent was closed.
     pub delegation_knows_why: bool,
+    /// The bot that may still write to the chat that closes, so that its log stays. Empty for none.
+    pub keeps_log_for: String,
 }
 
 /// What went with a session that closed.
@@ -78,6 +80,7 @@ pub struct SessionClosure {
     pub asks: Vec<String>,
     /// The conversation that no open session has any more, or empty.
     pub released_conversation: String,
+    pub keeps_log: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -502,6 +505,13 @@ impl Files<'_> {
         bus::append_facts_for_ids(tx, closed_ask_fact, &asks, clock.wall())
             .doing(part("ask facts"))?;
         remove_session_bot(tx, id, &closed.bot_removed, clock.wall()).doing(part("bot"))?;
+        if !closed.keeps_log_for.is_empty() {
+            tx.exec(
+                "INSERT OR REPLACE INTO kept_chat_logs (session_id, bot_id) VALUES (?, ?)",
+                [id, &closed.keeps_log_for],
+            )
+            .doing(part("kept log"))?;
+        }
         let emptied = stamp_empty_desktops(tx, &unplaced_at).doing(closing)?;
         Ok(Some((asks, emptied)))
     }
@@ -552,6 +562,7 @@ impl Store {
             Ok(Some(SessionClosure {
                 asks,
                 released_conversation,
+                keeps_log: !closed.keeps_log_for.is_empty(),
             }))
         };
         self.0.locked(close).await
@@ -589,6 +600,47 @@ impl Store {
             tx.commit().doing(reopening)
         };
         self.0.locked(reopen).await
+    }
+
+    /// The closed chats whose kept log nobody can use any more: their bot is gone, or they closed before that time.
+    pub async fn spent_chat_logs(&self, before: SystemTime) -> Result<Vec<SessionID>> {
+        let before = golang::rfc3339_nano(before);
+        let read = move |files: &Files| {
+            files
+                .home()
+                .column(
+                    "SELECT k.session_id FROM kept_chat_logs k JOIN sessions s ON s.id = k.session_id
+		WHERE s.closed_at <> '' AND (s.closed_at < ? OR NOT EXISTS (SELECT 1 FROM bots b WHERE b.id = k.bot_id))",
+                    [&before],
+                )
+                .doing(|| "read the kept chat logs")
+        };
+        self.0.read(read).await
+    }
+
+    pub async fn chat_log_is_kept(&self, id: &str) -> Result<bool> {
+        let id = id.to_string();
+        let read = move |files: &Files| {
+            let sql = "SELECT session_id FROM kept_chat_logs WHERE session_id = ?";
+            let kept: Vec<String> = files
+                .home()
+                .column(sql, [&id])
+                .doing(|| format!("read whether the log of chat {id} is kept"))?;
+            Ok(!kept.is_empty())
+        };
+        self.0.read(read).await
+    }
+
+    pub async fn forget_kept_chat_log(&self, id: &str) -> Result<()> {
+        let id = id.to_string();
+        let forget = move |files: &mut Files| {
+            files
+                .home()
+                .exec("DELETE FROM kept_chat_logs WHERE session_id = ?", [&id])
+                .doing(|| format!("forget the kept log of chat {id}"))?;
+            Ok(())
+        };
+        self.0.locked(forget).await
     }
 
     /// False for a session that nobody knows.

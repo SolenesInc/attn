@@ -150,6 +150,8 @@ pub const SESSION_TEARDOWN_PREPARED: &str = "session-teardown-prepared";
 
 pub const SESSION_CLOSE_AWAITED: &str = "session-close-awaited";
 
+pub const SESSION_RELEASE_AWAITED: &str = "session-release-awaited";
+
 pub const SESSION_TEARDOWN_KILLING: &str = "session-teardown-killing";
 
 pub const SESSION_TEARDOWN_FINISHED: &str = "session-teardown-finished";

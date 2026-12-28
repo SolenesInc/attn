@@ -204,6 +204,9 @@ impl Daemon {
         {
             return Then::answer(&refused(format!("{} is retired", retired.name)));
         }
+        if let Some(lost) = self.lost_worker(&address).await {
+            return Then::answer(&refused(lost));
+        }
         let mut result = AgentMsgResult::default();
         if let Some(target) = self.inbox_holder(&address).await {
             result.target_session_id = target.id.clone();

@@ -128,6 +128,19 @@ impl Daemon {
         Ok(outcome.result)
     }
 
+    /// Why the closed session never comes back, or None when its conversation is there or when nobody can tell now.
+    pub async fn lost_conversation(self: &Arc<Self>, id: &str) -> Option<String> {
+        self.await_harness_of(id).await;
+        let entry = self.store.session_ledger_entry(id).await?;
+        let verdict = self.resolve_reopen(&CancelCtx::background(), &entry).await;
+        let verdict = Box::new(verdict.ok()?);
+        if !verdict.conversation_gone {
+            return None;
+        }
+        let action = REOPEN.into();
+        Some(ReopenRefused { verdict, action }.to_string())
+    }
+
     async fn await_harness_of(&self, id: &str) {
         let entry = self.store.session_ledger_entry(id).await;
         if let Some(entry) = entry.filter(|entry| text(&entry.host).is_empty()) {
@@ -146,7 +159,7 @@ impl Daemon {
         if id.is_empty() {
             return Err("session_id is required".into());
         }
-        let _lease = self.lock_session_lifecycle(id).await;
+        let _lease = self.lock_session_to_reopen(id).await;
         let entry = self.store.session_ledger_entry(id).await.ok_or_else(|| {
             format!(
                 "no ledger row for session {id} on this daemon; a session that ran before the ledger, or on another daemon, is not here. Its seed may still hand the work over from its saved dispatch"
@@ -259,7 +272,7 @@ impl Daemon {
         let id = plan.session.clone();
         self.await_harness_of(&id).await;
         let reopening = async {
-            let _lease = self.lock_session_lifecycle(&id).await;
+            let _lease = self.lock_session_to_reopen(&id).await;
             self.reopen_session_runtime_locked(protection, plan).await
         };
         let mut reopened = self.resume_as_member(&id, Box::pin(reopening)).await?;
