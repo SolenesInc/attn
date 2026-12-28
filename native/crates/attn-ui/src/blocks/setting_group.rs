@@ -12,10 +12,11 @@ pub struct SettingGroup {
     key: String,
     title: Option<Said>,
     label: String,
+    region: Option<String>,
     aside: Option<Said>,
     description: Said,
     controls: Vec<El>,
-    list: Option<String>,
+    list: Option<(Option<String>, String)>,
     rows: Vec<SettingItem>,
 }
 
@@ -28,6 +29,7 @@ impl SettingGroup {
             key: key.into(),
             title: Some(title),
             label,
+            region: None,
             aside: None,
             description: Said::default(),
             controls: Vec::new(),
@@ -43,12 +45,19 @@ impl SettingGroup {
             key: key.into(),
             title: None,
             label: label.into(),
+            region: None,
             aside: None,
             description: Said::default(),
             controls: Vec::new(),
             list: None,
             rows: Vec::new(),
         }
+    }
+
+    /// Marks the group as a landmark region named `label` instead of a generic group.
+    pub fn region(mut self, label: impl Into<String>) -> Self {
+        self.region = Some(label.into());
+        self
     }
 
     /// A quiet word beside the heading, such as how many switches in the group are on.
@@ -69,9 +78,15 @@ impl SettingGroup {
         self
     }
 
-    /// Assistive tools find the card's rows as a list named `name`.
+    /// Assistive tools find the card's rows as a list named `name`, keyed `{key}.list`.
     pub fn list(mut self, name: impl Into<String>) -> Self {
-        self.list = Some(name.into());
+        self.list = Some((None, name.into()));
+        self
+    }
+
+    /// Assistive tools find the card's rows as a list named `name`, keyed `key`.
+    pub fn list_keyed(mut self, key: impl Into<String>, name: impl Into<String>) -> Self {
+        self.list = Some((Some(key.into()), name.into()));
         self
     }
 
@@ -138,9 +153,9 @@ impl SettingGroup {
 
         let as_list = self.list.is_some();
         let mut card = col().w_full().fill(t.bg_elevated).border(1.0, t.border);
-        if let Some(list_name) = self.list {
+        if let Some((explicit_key, list_name)) = self.list {
             card = card
-                .key(format!("{}.list", self.key))
+                .key(explicit_key.unwrap_or_else(|| format!("{}.list", self.key)))
                 .role("list")
                 .label(list_name);
         }
@@ -154,10 +169,14 @@ impl SettingGroup {
             card = card.child(row);
         }
         let card = door::corner(card, Radius::Card);
+        let (role, label) = match self.region {
+            Some(region) => ("region", region),
+            None => ("group", group_label),
+        };
         let group = col()
             .key(self.key)
-            .role("group")
-            .label(group_label)
+            .role(role)
+            .label(label)
             .w_full()
             .children(head)
             .child(card);
@@ -167,6 +186,7 @@ impl SettingGroup {
 
 struct ItemRow {
     lead: Option<El>,
+    title_el: Option<El>,
     subtitle: Option<(Option<String>, El)>,
     actions: Vec<El>,
 }
@@ -184,15 +204,22 @@ enum RowKind {
     Empty {
         control: Option<El>,
     },
+    Block {
+        block: Block,
+    },
+    Stacked {
+        block: Block,
+    },
 }
 
 /// One row inside a [`SettingGroup`] card: a setting with its control (switch, choice, number,
-/// text), a read-only fact, a list item with actions, or an empty-state note.
+/// text), a read-only fact, a list item with actions, an empty-state note, or a full-width block.
 pub struct SettingItem {
     key: String,
     title: Said,
     copy: Said,
     note: Option<El>,
+    dimmed: bool,
     kind: RowKind,
     under: Vec<Block>,
     panel: Vec<Block>,
@@ -210,6 +237,7 @@ impl SettingItem {
             title: title.into(),
             copy: Said::default(),
             note: None,
+            dimmed: false,
             kind: RowKind::Setting {
                 control: control.into(),
             },
@@ -229,6 +257,7 @@ impl SettingItem {
             title: label.into(),
             copy: Said::default(),
             note: None,
+            dimmed: false,
             kind: RowKind::Fact {
                 value: value.into(),
                 kind: Type::Body,
@@ -250,6 +279,7 @@ impl SettingItem {
             title: label.into(),
             copy: Said::default(),
             note: None,
+            dimmed: false,
             kind: RowKind::Fact {
                 value: value.into(),
                 kind: Type::Mono,
@@ -267,8 +297,10 @@ impl SettingItem {
             title: title.into(),
             copy: Said::default(),
             note: None,
+            dimmed: false,
             kind: RowKind::Item(Box::new(ItemRow {
                 lead: None,
+                title_el: None,
                 subtitle: None,
                 actions: Vec::new(),
             })),
@@ -284,10 +316,53 @@ impl SettingItem {
             title: said.into(),
             copy: Said::default(),
             note: None,
+            dimmed: false,
             kind: RowKind::Empty { control: None },
             under: Vec::new(),
             panel: Vec::new(),
         }
+    }
+
+    /// A full-width block inside the group card, such as a notice, table, or disclosure.
+    pub fn block(key: impl Into<String>, block: Block) -> SettingItem {
+        SettingItem {
+            key: key.into(),
+            title: Said::default(),
+            copy: Said::default(),
+            note: None,
+            dimmed: false,
+            kind: RowKind::Block { block },
+            under: Vec::new(),
+            panel: Vec::new(),
+        }
+    }
+
+    /// A titled full-width block inside the group card, such as color scheme swatches under a label.
+    pub fn stacked(key: impl Into<String>, title: impl Into<Said>, block: Block) -> SettingItem {
+        SettingItem {
+            key: key.into(),
+            title: title.into(),
+            copy: Said::default(),
+            note: None,
+            dimmed: false,
+            kind: RowKind::Stacked { block },
+            under: Vec::new(),
+            panel: Vec::new(),
+        }
+    }
+
+    /// Draws the row dimmed and inert, for controls governed by a switch that is off.
+    pub fn dimmed(mut self, dimmed: bool) -> Self {
+        self.dimmed = dimmed;
+        self
+    }
+
+    /// Replaces a list item's title element while keeping the item's accessible name.
+    pub fn title_el(mut self, el: El) -> Self {
+        if let RowKind::Item(item) = &mut self.kind {
+            item.title_el = Some(el);
+        }
+        self
     }
 
     /// A short line under the row's title explaining a consequence or constraint.
@@ -453,6 +528,7 @@ impl SettingItem {
             RowKind::Item(item) => {
                 let ItemRow {
                     lead,
+                    title_el,
                     subtitle,
                     actions,
                 } = *item;
@@ -462,8 +538,10 @@ impl SettingItem {
                     Some(k) => el.key(k),
                     None => el.key(sub_key),
                 });
+                let title = title_el
+                    .unwrap_or_else(|| words(self.title, Type::Name, t.text_primary).wrap());
                 let words_col = door::gap(col().grow(1.0).min_w(0.0), Space::S2)
-                    .child(words(self.title, Type::Name, t.text_primary).wrap())
+                    .child(title)
                     .children(sub_el);
                 let left = match lead {
                     Some(lead) => door::gap(
@@ -531,6 +609,30 @@ impl SettingItem {
                 );
                 col().w_full().child(line)
             }
+            RowKind::Block { block } => {
+                let mut row = col().key(self.key).w_full().child(block.el);
+                if as_list {
+                    row = row.role("listitem");
+                }
+                row
+            }
+            RowKind::Stacked { block } => {
+                let name = self.title.text();
+                let head = door::gap(col().w_full(), Space::S4)
+                    .child(words(self.title, Type::Name, t.text_primary).wrap())
+                    .children(
+                        (!self.copy.is_empty())
+                            .then(|| words(self.copy, Type::Small, t.text_secondary).wrap()),
+                    )
+                    .children(self.note);
+                let role = if as_list { "listitem" } else { "group" };
+                door::gap(
+                    col().key(self.key).role(role).label(name).w_full(),
+                    Space::S8,
+                )
+                .child(head)
+                .child(block.el)
+            }
         };
         if !under.is_empty() {
             container = container.child(door::above(spaced(under, inner_gap, None), Space::S8));
@@ -548,7 +650,12 @@ impl SettingItem {
             );
             container = container.child(door::above(box_el, Space::S12));
         }
-        door::inset(container, Space::S16, Space::S12)
+        let inset = door::inset(container, Space::S16, Space::S12);
+        if self.dimmed {
+            crate::system::dim(inset)
+        } else {
+            inset
+        }
     }
 }
 

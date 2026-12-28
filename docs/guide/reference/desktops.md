@@ -176,9 +176,9 @@ editor has a selection collapses it first; a second Esc blurs the editor back
 to document reading.
 
 In markdown files, notes, seeds, asks and reviews, tables, pictures, diagrams
-and code blocks take the whole tile. To hold them to a width, pick **Table,
-diagram, picture and code width** in **Settings → Appearance**: Narrow, Medium,
-Wide or Full, or type a width from 320 to 4000 points.
+and code blocks take the whole tile. To hold them to a width, pick **Wide
+blocks** in **Settings → Appearance**: Narrow, Medium, Wide or Full, or type a
+width from 320 to 4000 points.
 `attn settings set document_block_width medium` does the same. It applies at
 once, while you read and while you edit. These blocks are never narrower than
 the text, and a small picture keeps its own size.
@@ -391,6 +391,14 @@ Drag the entry of a column that is off screen. The entries of columns on screen 
 - Drop a tile beside an off-screen entry to bring the two together: the tile moves to that side of the entry's column, both come on screen, and the tile takes focus. When a dragged width of either one keeps the two apart, that width is cleared. When two tiles at the narrowest width do not fit side by side, the tile shows alone and a message gives the numbers. On a count, the tile goes to that end of the row: before its first column or after its last. A stacked tile leaves its stack and becomes a column of its own.
 
 Esc cancels any of these drags.
+
+## Appearance
+
+Adjust text size and on-screen ID labels in **Settings → Appearance**:
+
+- **Text size — App** (`uiScale`): scales text across the whole interface, including terminals, from 70% to 150% (`0.7` to `1.5`, default `1`). You can also adjust it with Cmd+= and Cmd+- (Ctrl+Shift+= and Ctrl+Shift+- on Linux). Press **Reset** to return to 100%.
+- **Text size — The garden** (`gardenScale`): scales seeds, plots, and their logs independently of the rest of the app. It matches the app size until you change it. Press **Match app** to follow the app size again.
+- **ID labels** (`id_labels`): controls how agent and seed IDs on screen look while you hold Cmd+L (Ctrl+Shift+L on Linux). **Lantern** (`lantern`, default) highlights each ID and lists them all in a corner. **Name in place** (`name`) writes each name over its ID.
 
 ## Profiles
 

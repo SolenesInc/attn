@@ -290,6 +290,7 @@ fn interval_row(state: &State, part: &'static str, label: &str, t: &Tokens) -> S
         FieldState::failed_if(refused),
         Some("seconds"),
         mark,
+        None,
         t,
     );
     let mut row = SettingItem::new(format!("{key}.row"), label.to_owned(), control);

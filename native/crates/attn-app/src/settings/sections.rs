@@ -89,8 +89,8 @@ pub(crate) const GROUPS: &[Group] = &[
             item(
                 Section::General,
                 "Appearance",
-                "Theme, color scheme, text size, id labels, layout widths, the overview and vim keys, for the app and for the garden.",
-                "theme appearance dark light system color colour scheme catppuccin mocha frappe macchiato latte tokyo night custom colors overrides reset font size text scale zoom garden id labels hint lantern name in place layout tile look islands flush rounded gaps narrowest tile width columns sidebar width overview hold keys walk vim keys reading scroll hjkl motion lists arrows delegation chain overview",
+                "",
+                "theme appearance app dark light system color colour scheme catppuccin mocha frappe macchiato latte tokyo night custom colors overrides reset font size text scale zoom garden documents wide blocks tables diagrams pictures code width widths points narrow medium wide full id labels hint lantern name in place layout tile look islands flush rounded gaps narrowest tile width columns sidebar width overview hold keys walk vim keys reading scroll hjkl motion lists arrows delegation chain",
             ),
             item(
                 Section::Desktop,
@@ -101,8 +101,8 @@ pub(crate) const GROUPS: &[Group] = &[
             item(
                 Section::Hygiene,
                 "Attention queue",
-                "When a turn settles itself, which notifications stay out of the queue, whether hidden sessions, crew members and the Chief join it, which repositories and authors never reach it, and when the desktop app plays sounds.",
-                "muted repositories repos authors hide unmute hygiene auto-settle settle turn countdown sidebar attention queue quiet notifications show hidden sessions shared codex crew member chief put the crew in the queue sound sounds desktop audio chime cue alert volume pack subtle crisp system focus blurred approval error ask delegate",
+                "",
+                "muted repositories repos authors hide unmute hygiene auto-settle settle settles turn countdown sidebar attention queue quiet notifications show hidden sessions shared codex crew member members chief put the crew in the queue sound sounds desktop audio plays chime cue alert volume pack subtle crisp system focus blurred approval error ask delegate",
             ),
         ],
     },
