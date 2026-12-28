@@ -1,0 +1,210 @@
+namespace buildahead
+
+priv const LOOK_EVERY_NS: u64 = 5_000_000_000
+priv const ASK_FOR_MAIN_EVERY_NS: u64 = 60_000_000_000
+priv const TIME_TO_END_NS: u64 = 2_000_000_000
+
+priv const NS_PER_SECOND: u64 = 1_000_000_000
+
+@derive(Copy)
+priv enum buildahead.Ended { Finished, DidNotCompile, NotFetched, Stopped { why: Why }, ToldToStop }
+
+priv struct buildahead.Tried {
+    commit: str,
+    outcome: Main,
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let args = std.os.args()
+    if args.is_empty() || args[0] == "--help" || args[0] == "-h" {
+        say(USAGE)
+        return if args.is_empty() { 2 } else { 0 }
+    }
+    try {
+        follow(Options.parse(args)?)?
+        0
+    } catch {
+        Failure { why } => {
+            std.sys.Stdio.eprintln("buildahead: $why")
+            1
+        },
+        std.sys.IoError { path, .. } => {
+            std.sys.Stdio.eprintln("buildahead: the system refused $path")
+            1
+        },
+    }
+}
+
+priv fn follow(options: Options) needs { std.sys.Host } fails { Failure, std.sys.IoError } {
+    std.sys.Fs.make_dir_all(options.folder)?
+    let told = std.sys.Signals.open([.Int, .Term])?
+    defer close_signals(move told)
+    let watch = Watch.start(options.folder)?
+    let newest: Option<str> = .None
+    let asked_at: Option<u64> = .None
+    let tried: Option<Tried> = .None
+    let said: Option<Why> = .None
+    loop {
+        if is_time_to_ask(asked_at) {
+            newest = newest_main(options.repository)
+            asked_at = .Some(std.sys.Clock.now())
+        }
+        let machine = watch.look()?
+        match decide(machine, state_of(newest, tried), false, watch.quiet_seconds()) {
+            .Start { jobs } => {
+                let commit = newest.clone() ?? ""
+                say("building main at ${short(commit)} with $jobs jobs")
+                let started = std.sys.Clock.now()
+                let ended = build(options, commit, jobs, told, mut watch)?
+                said = .None
+                match ended {
+                    .Finished => {
+                        say("main at ${short(commit)} is ready after ${seconds_since(started)} s")
+                        tried = .Some(Tried { commit, outcome: .Built })
+                        asked_at = .None
+                    },
+                    .DidNotCompile => {
+                        tried = .Some(Tried { commit, outcome: .DidNotCompile })
+                        asked_at = .None
+                    },
+                    .NotFetched => newest = .None,
+                    .Stopped { why } => said = .Some(why),
+                    .ToldToStop => return,
+                }
+            },
+            .Wait { why } => if said != .Some(why) {
+                say("waiting: ${reason(why, machine)}")
+                said = .Some(why)
+                if why is .LittleDisk { empty_the_build_folders(options)? }
+            },
+            .GoOn | .Stop { .. } => {},
+        }
+        if std.sys.Signals.wait(told, .Some(LOOK_EVERY_NS))? is .Some(_) {
+            say("told to stop")
+            return
+        }
+    }
+}
+
+priv fn build(options: Options, commit: str, jobs: u64, told: std.sys.SignalWatcher, mut watch: Watch) -> Ended needs { std.sys.Host } fails { Failure, std.sys.IoError } {
+    let log = "${options.folder}/build.log"
+    let looked_at = std.sys.Clock.now()
+    for step in steps(options, commit) {
+        let started = std.sys.Clock.now()
+        let spawning = std.sys.SpawnOptions.piped()
+        spawning.stdin = .Null
+        spawning.stdout = .File { path: log.clone() }
+        spawning.stderr = .File { path: log.clone() }
+        let child = std.sys.spawn_io(command_of(step, options, jobs), spawning)?
+        let exit = loop {
+            let waited = child.wait_within(NS_PER_SECOND) catch {
+                e => {
+                    child.abort()
+                    fail e
+                },
+            }
+            if (std.sys.Signals.try_recv(told) ?? .None) is .Some(_) {
+                end(move child)
+                say("told to stop, so ${step.name} ends")
+                return .ToldToStop
+            }
+            if waited is .Some(exit) { break exit }
+            if std.sys.Clock.now() - looked_at < LOOK_EVERY_NS { continue }
+            looked_at = std.sys.Clock.now()
+            let machine = watch.look() catch {
+                e => {
+                    child.abort()
+                    fail e
+                },
+            }
+            if decide(machine, .New, true, 0.0) is .Stop { why } {
+                end(move child)
+                say("stopped ${step.name} after ${seconds_since(started)} s: ${reason(why, machine)}")
+                return .Stopped { why }
+            }
+        }
+        child.abort()
+        let output = std.sys.Fs.read_text(log) ?? ""
+        if !(exit is .Code { code: 0 }) {
+            say("${step.name} failed after ${seconds_since(started)} s, and $log ends with:\n${last_lines(output, 20)}")
+            return if step.program { .DidNotCompile } else { .NotFetched }
+        }
+        if step.program {
+            say("${step.name} is ready after ${seconds_since(started)} s")
+        } else if !output.trim().is_empty() {
+            say(output.trim())
+        }
+    }
+    .Finished
+}
+
+priv fn empty_the_build_folders(options: Options) needs { std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let command = command_of(make_room(0), options, 1)
+    command.stdout = .Capture
+    let output = std.sys.Process.run_status(command)?
+    say("${output.stdout}${output.stderr}".trim())
+}
+
+priv fn end(move child: std.sys.IoChild) needs { std.sys.Process } {
+    std.sys.Process.run_status(std.sys.argv_command(["kill", "-TERM", "--", "-${child.pid()}"])) catch { std.sys.IoError { .. } => return child.abort() }
+    child.wait_within(TIME_TO_END_NS) ?? .None
+    child.abort()
+}
+
+priv fn newest_main(repository: str) -> Option<str> needs { std.sys.Process, std.sys.Stdio } {
+    let line = output_of(["git", "ls-remote", "--exit-code", repository.clone(), "refs/heads/main"]) catch {
+        Failure { why } => {
+            say("could not ask for main: $why")
+            return .None
+        },
+    }
+    .Some(std.text.split_whitespace(line)[0].clone())
+}
+
+priv fn state_of(newest: Option<str>, tried: Option<Tried>) -> Main {
+    let .Some(commit) = newest else { return .NotKnown }
+    if tried is .Some(last) && last.commit == commit { last.outcome } else { .New }
+}
+
+priv fn is_time_to_ask(asked_at: Option<u64>) -> bool needs { std.sys.Clock } {
+    if asked_at is .Some(at) { std.sys.Clock.now() - at >= ASK_FOR_MAIN_EVERY_NS } else { true }
+}
+
+priv fn reason(why: Why, machine: Machine) -> str {
+    match why {
+        .OthersWork => "others use ${tenths(machine.others_cores)} cores, and a build starts after ${tenths(QUIET_SECONDS)} s under ${tenths(QUIET_CORES)}",
+        .LittleMemory => "${tenths(machine.free_memory_gb)} GB of memory are free",
+        .LittleDisk => "${tenths(machine.free_disk_gb)} GB of disk are free",
+        .MainNotKnown => "main could not be fetched, and the next try is in a minute",
+        .MainIsBuilt => "main has nothing new",
+        .MainDidNotCompile => "main did not compile, so this waits for its next commit",
+    }
+}
+
+priv fn tenths(x: f64) -> str {
+    let text = ""
+    std.text.push_f64_trimmed(mut text, x, 1)
+    text
+}
+
+priv fn short(commit: str) -> str {
+    commit[..std.num.min(commit.len(), 10)].clone()
+}
+
+priv fn seconds_since(at: u64) -> u64 needs { std.sys.Clock } {
+    (std.sys.Clock.now() - at) / NS_PER_SECOND
+}
+
+priv fn last_lines(text: str, count: u64) -> str {
+    let lines = text.trim().lines()
+    let from = lines.len() - std.num.min(count, lines.len())
+    std.text.join(lines.slice(from, lines.len()), "\n")
+}
+
+priv fn say(line: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out("$line\n") ?? ()
+}
+
+priv fn close_signals(move told: std.sys.SignalWatcher) needs { std.sys.Signals } {
+    told.close() ?? ()
+}

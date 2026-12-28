@@ -1,0 +1,132 @@
+namespace buildahead
+
+@derive(Copy)
+pub struct buildahead.Work {
+    done_us: u64,
+    stolen_us: u64,
+}
+
+@derive(Copy)
+priv struct buildahead.Counted {
+    machine: Work,
+    own_us: u64,
+    at_ns: u64,
+}
+
+pub struct buildahead.Watch {
+    priv cgroup: str,
+    priv folder: str,
+    priv cores: u64,
+    priv counted: Counted,
+    priv quiet_seconds: f64,
+}
+
+pub fn Watch.start(folder: str) -> Watch needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Failure } {
+    let cgroup = own_cgroup()?
+    let stat = read("/proc/stat")?
+    let cores = stat.lines().filter({ line => line.starts_with("cpu") && !line.starts_with("cpu ") }).len()
+    Watch { cgroup: cgroup.clone(), folder: folder.clone(), cores, counted: count(cgroup)?, quiet_seconds: 0.0 }
+}
+
+pub fn Watch.look(mut watch: Watch) -> Machine needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Failure } {
+    let now = count(watch.cgroup)?
+    let passed_us = std.num.max((now.at_ns - watch.counted.at_ns) / 1000, 1)
+    let machine = Work {
+        done_us: since(watch.counted.machine.done_us, now.machine.done_us),
+        stolen_us: since(watch.counted.machine.stolen_us, now.machine.stolen_us),
+    }
+    let others_cores = work_of_others_us(machine, since(watch.counted.own_us, now.own_us)) / passed_us.to_f64()
+    watch.counted = now
+    watch.quiet_seconds = if others_cores < QUIET_CORES { watch.quiet_seconds + passed_us.to_f64() / 1_000_000.0 } else { 0.0 }
+    Machine {
+        cores: watch.cores,
+        others_cores,
+        free_memory_gb: number_after(read("/proc/meminfo")?, "MemAvailable:")?.to_f64() / 1_048_576.0,
+        free_disk_gb: free_disk_gb(watch.folder)?,
+    }
+}
+
+pub fn Watch.quiet_seconds(watch: Watch) -> f64 {
+    watch.quiet_seconds
+}
+
+priv fn own_cgroup() -> str needs { std.sys.Fs, std.sys.Process } fails { Failure } {
+    let line = read("/proc/self/cgroup")?.trim().clone()
+    if !line.starts_with("0::/") { fail failure("this machine has no unified cgroups (v2), so the builder cannot tell its own work from that of others") }
+    let cgroup = "/sys/fs/cgroup${line[3..]}"
+    let own = "${std.sys.Process.pid()}"
+    let others = read("$cgroup/cgroup.procs")?.lines().filter({ pid => !pid.is_empty() && pid != own }).len()
+    if others > 0 { fail failure("$others other processes share the builder's cgroup, so it would take their work for its own: start it as a systemd service or with systemd-run --user --scope") }
+    cgroup
+}
+
+priv fn count(cgroup: str) -> Counted needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    Counted {
+        machine: work_in(read("/proc/stat")?)?,
+        own_us: number_after(read("$cgroup/cpu.stat")?, "usage_usec")?,
+        at_ns: std.sys.Clock.now(),
+    }
+}
+
+priv const US_PER_TICK: u64 = 10_000
+priv const WORKING_USER: u64 = 1
+priv const WORKING_NICE: u64 = 2
+priv const WORKING_SYSTEM: u64 = 3
+priv const WORKING_IRQ: u64 = 6
+priv const WORKING_SOFTIRQ: u64 = 7
+priv const STOLEN: u64 = 8
+
+pub fn buildahead.work_in(stat: str) -> Work fails { Failure } {
+    let columns = std.text.split_whitespace(stat.lines()[0])
+    if columns.len() < 9 { fail failure("/proc/stat has another shape than expected") }
+    let done: u64 = 0
+    for column in [WORKING_USER, WORKING_NICE, WORKING_SYSTEM, WORKING_IRQ, WORKING_SOFTIRQ] { done += ticks_in(columns, column)? }
+    Work { done_us: done * US_PER_TICK, stolen_us: ticks_in(columns, STOLEN)? * US_PER_TICK }
+}
+
+priv fn ticks_in(columns: Vec<str>, column: u64) -> u64 fails { Failure } {
+    std.num.parse_u64(columns[column]) catch { _ => fail failure("/proc/stat has no number in column $column") }
+}
+
+pub fn buildahead.work_of_others_us(machine: Work, own_with_stolen_us: u64) -> f64 {
+    let with_stolen_us = machine.done_us + machine.stolen_us
+    if own_with_stolen_us >= with_stolen_us { return 0.0 }
+    let share_done = machine.done_us.to_f64() / with_stolen_us.to_f64()
+    (with_stolen_us - own_with_stolen_us).to_f64() * share_done
+}
+
+priv fn since(before: u64, now: u64) -> u64 {
+    now - std.num.min(before, now)
+}
+
+priv fn number_after(text: str, name: str) -> u64 fails { Failure } {
+    for line in text.lines() {
+        let words = std.text.split_whitespace(line)
+        if words.len() >= 2 && words[0] == name {
+            return std.num.parse_u64(words[1]) catch { _ => fail failure("$name has no number") }
+        }
+    }
+    fail failure("the kernel gives no $name")
+}
+
+priv fn free_disk_gb(folder: str) -> f64 needs { std.sys.Process } fails { Failure } {
+    let words = std.text.split_whitespace(output_of(["stat", "--file-system", "--format", "%a %S", folder.clone()])?)
+    let blocks = std.num.parse_f64(words[0]) catch { _ => fail failure("stat gives no free blocks for $folder") }
+    let size = std.num.parse_f64(words[1]) catch { _ => fail failure("stat gives no block size for $folder") }
+    blocks * size / 1_073_741_824.0
+}
+
+pub fn buildahead.output_of(argv: Vec<str>) -> str needs { std.sys.Process } fails { Failure } {
+    let command = std.sys.argv_command(argv)
+    command.stdout = .Capture
+    command.timeout_ns = 30_000_000_000
+    let output = std.sys.Process.run(command) catch {
+        std.sys.IoError { .. } => fail failure("${argv[0]} did not run or took over 30 s"),
+        std.sys.Nonzero { output } => fail failure("${argv[0]}: ${output.stderr.trim()}"),
+    }
+    output.stdout.trim().clone()
+}
+
+priv fn read(path: str) -> str needs { std.sys.Fs } fails { Failure } {
+    std.sys.Fs.read_text(path) catch { _ => fail failure("cannot read $path") }
+}

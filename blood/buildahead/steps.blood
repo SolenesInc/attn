@@ -1,0 +1,89 @@
+namespace buildahead
+
+pub struct buildahead.Step {
+    name: str,
+    script: str,
+    args: Vec<str>,
+    program: bool,
+}
+
+priv const MAKE_ROOM: str = r#"
+    mkdir -p cache/attn/rust-builds
+    used=$(du -sk --exclude=./cache/attn/rust-builds . | cut -f1)
+    if ((used > $1 * 1048576)); then
+      echo "emptied the clone and the build folders, which took $((used / 1048576)) GB"
+      rm -rf clone cargo rustup go
+      find cache -mindepth 1 -maxdepth 1 ! -name attn -exec rm -rf {} +
+      find cache/attn -mindepth 1 -maxdepth 1 ! -name rust-builds -exec rm -rf {} +
+    fi
+    rm -rf tmp
+    mkdir tmp
+"#
+
+priv const CHECK_OUT: str = r#"
+    mkdir -p clone
+    cd clone
+    git init --quiet
+    rm -f .git/*.lock
+    git -c gc.auto=0 -c maintenance.auto=false fetch --quiet --depth 1 --no-tags "$1" "$2"
+    git checkout --quiet --force --detach FETCH_HEAD
+"#
+
+priv const PROVIDE: str = r#"
+    cd clone
+    store=scripts/lib/rust-build-store.sh
+    ! command -v rustup >/dev/null || rustup --quiet set auto-self-update disable
+    bash "$store" ensure-toolchain "$1"
+    if [[ $1 == attn-pty-host ]]; then
+      case $2 in aarch64-*) arch=arm64 ;; *) arch=amd64 ;; esac
+      case $2 in *-apple-darwin) os=darwin ;; *) os=linux ;; esac
+      GHOSTTY_VT_GOOS=$os GHOSTTY_VT_GOARCH=$arch scripts/build-libghostty-vt.sh
+    fi
+    exec bash "$store" provide "$1" --target "$2"
+"#
+
+pub fn buildahead.make_room(most_gb: u64) -> Step {
+    Step { name: "making room", script: MAKE_ROOM.clone(), args: ["$most_gb"], program: false }
+}
+
+pub fn buildahead.steps(options: Options, commit: str) -> Vec<Step> {
+    let steps: Vec<Step> = [
+        make_room(options.build_limit_gb),
+        Step { name: "fetching main", script: CHECK_OUT.clone(), args: [options.repository.clone(), commit.clone()], program: false },
+    ]
+    for program in options.programs {
+        steps.push(Step {
+            name: "${program.recipe} for ${program.triple}",
+            script: PROVIDE.clone(),
+            args: [program.recipe.clone(), program.triple.clone()],
+            program: true,
+        })
+    }
+    steps
+}
+
+pub fn buildahead.command_of(step: Step, options: Options, jobs: u64) -> std.sys.Command needs { std.sys.Env } {
+    let folder = options.folder.clone()
+    let ours: Vec<(str, str)> = [
+        ("XDG_CACHE_HOME", "$folder/cache"),
+        ("CARGO_HOME", "$folder/cargo"),
+        ("RUSTUP_HOME", "$folder/rustup"),
+        ("GOPATH", "$folder/go"),
+        ("GOFLAGS", "-modcacherw -p=$jobs"),
+        ("TMPDIR", "$folder/tmp"),
+        ("CARGO_BUILD_JOBS", "$jobs"),
+        ("ATTN_BUILD_STORE_LIMIT_GB", "${options.store_limit_gb}"),
+        ("GIT_TERMINAL_PROMPT", "0"),
+    ]
+    let env: Vec<str> = []
+    for (name, value) in std.sys.Env.vars() {
+        if !ours.view_of().any({ our => our.0 == name }) { env.push("$name=$value") }
+    }
+    for (name, value) in ours { env.push("$name=$value") }
+    let argv: Vec<str> = ["bash", "-euo", "pipefail", "-c", step.script.clone(), "buildahead"]
+    for arg in step.args { argv.push(arg.clone()) }
+    let command = std.sys.argv_command(argv)
+    command.cwd = folder.clone()
+    command.env = .Some(env)
+    command
+}

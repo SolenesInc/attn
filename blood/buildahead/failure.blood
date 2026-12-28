@@ -1,0 +1,10 @@
+namespace buildahead
+
+@derive(std.Eq, std.Show)
+pub struct buildahead.Failure {
+    why: str,
+}
+
+pub fn buildahead.failure(move why: str) -> Failure {
+    Failure { why }
+}
