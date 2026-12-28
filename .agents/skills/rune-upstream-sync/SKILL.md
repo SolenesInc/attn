@@ -334,6 +334,12 @@ measured or tried.
   fork's `main` while you waited, follow the recovery case above.
 
 After the sync's row lands, note upstream's `dev` commit, the fork's `main`,
-attn's landed commit, and the row on your stake. Remove the Rune worktree with
-`git -C ~/projects/rune worktree remove ~/projects/rune--sync-<yyyy-mm-dd>`
-and the attn worktree the same way.
+attn's landed commit, and the row on your stake. Then remove what this sync made
+on every machine it used, once no build runs in it:
+
+- the Rune worktree, with
+  `git -C ~/projects/rune worktree remove ~/projects/rune--sync-<yyyy-mm-dd>`,
+  and each attn worktree the same way, which takes its `native/target` along
+- its build folders outside a worktree, such as one named in `CARGO_TARGET_DIR`
+- the instance the gates and scenarios ran on, with
+  `./attn instance clean <instance>`
