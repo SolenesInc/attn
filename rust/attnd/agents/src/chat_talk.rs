@@ -228,9 +228,6 @@ impl Daemon {
         m: &ChatSendMessage,
     ) -> Result<(), PartError> {
         let goes = m.place.is_some();
-        if goes {
-            self.require_go_back()?;
-        }
         let note = m.note.clone().filter(|note| !note.trim().is_empty());
         if note.is_some() && !goes {
             return Err("a summary goes only with a message that takes the chat back".into());

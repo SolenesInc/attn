@@ -481,7 +481,7 @@
   },
   {
     "did": "{\"do\":\"timeline\"}",
-    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"state\":{\"model\":{\"harness\":\"claude\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"state\":{\"branches\":0,\"model\":{\"harness\":\"claude\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"place\":0,\"status\":\"idle\",\"writesNotes\":true}}}],true]",
     "at": [
       42,
       9925

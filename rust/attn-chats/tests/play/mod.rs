@@ -689,10 +689,9 @@ impl Stage {
         self.dies_at = Some(point);
     }
 
-    /// Has the chat go back, and compares where it can. The other plays were recorded without those places.
-    pub fn goes_back(&mut self) {
+    /// Compares where the chat can go back to. The other plays were recorded without those places.
+    pub fn with_places(&mut self) {
         self.compares_places = true;
-        self.change_world(&json!({"settings": {"chat_go_back_enabled": "true"}}));
     }
 
     /// Has the daemon stop in order in each step that gets there.

@@ -391,19 +391,24 @@ func TestEachPlaceKeepsItsFilesAndABranchTakesThemBackWhenAsked(t *testing.T) {
 }
 
 func TestAPlaceNeverKeepsTheFilesOfAnotherBranch(t *testing.T) {
-	_, g, folder := chatInACheckout(t)
-	setSetting(t, g.app, "chat_go_back_enabled", "false")
+	w, g, folder := chatInACheckout(t)
+	if err := w.InjectSession("other", "other", folder.path("lib"), "claude"); err != nil {
+		t.Fatal(err)
+	}
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
 	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
 	folder.write("a", "a, by the second run\n")
-	setSetting(t, g.app, "chat_go_back_enabled", "true")
+	closeSession(t, w.Client(), "other", "done")
+	testworld.Await(g.app, protocol.EventSessionUnregistered, func(e protocol.WebSocketEvent) bool {
+		return e.Session != nil && e.Session.ID == "other"
+	})
 
 	first := g.place("first")
 	g.says(g.from("first", "another way"), "three")
 	g.says(protocol.ChatSendMessage{Text: "on we go"}, "four")
 	files := protocol.ChatPointFilesMessage{Cmd: protocol.CmdChatPointFiles, RequestID: "files-1", SessionID: g.session, Place: &first}
 	if page, failure := testworld.ChatPage(g.app, "files-1", files); failure == "" {
-		t.Fatalf("the first message has the files %s, want none, because attn kept no copy when the chat moved on from it", page)
+		t.Fatalf("the first message has the files %s, want none, because the chat moved on from it beside another agent", page)
 	}
 	if got := fileTexts(g.filesOf(new(g.place("another way")), nil)); got != "0 changes, +0 -0, 0 commits: " {
 		t.Fatalf("the message after it has the files %q, want those of now", got)

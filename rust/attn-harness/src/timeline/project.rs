@@ -24,8 +24,6 @@ pub struct Options {
     pub work: String,
     pub over: bool,
     pub live: bool,
-    /// Whether messages tell of the branches of the chat.
-    pub branches: bool,
     pub(super) run: RunStart,
     /// In a bot's own chat a person sees what they wrote and what the bot shows them, and none of its work.
     pub(super) bots_own: bool,
@@ -199,7 +197,7 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
         };
         match &*entry.data {
             Data::User(said) => {
-                let start = said.branch.as_ref().filter(|_| options.branches);
+                let start = said.branch.as_ref();
                 let restored = start.and_then(|start| {
                     let files = start.files.as_ref()?;
                     Some(ChatRestored {
@@ -219,7 +217,7 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                     pictures: some_of(&said.pictures),
                     ask: optional(&said.ask),
                     at: nonzero(said.at),
-                    versions: some_of(&entry.versions).filter(|_| options.branches),
+                    versions: some_of(&entry.versions),
                     restored,
                     note: start.and_then(|start| optional(&start.note)),
                     ..ChatUserRow::default()

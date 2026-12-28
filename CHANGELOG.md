@@ -19,6 +19,11 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   your latest notes, your folders and a search by name. Links between notes open
   on the phone. Update attn on the computer too. See
   [The phone app](docs/guide/reference/phone-app.md#read-the-notebook).
+- **Go on from any message of a chat.** Edit a message you sent, or pick an
+  earlier one in the chat's tree, and send. The turns you leave stay as a branch
+  that you can read and, with most agents, go on in. You can give the agent a
+  summary of them and take your files back to that point. See
+  [Branches](docs/guide/reference/sessions.md#branches).
 - **Automations that run a shell command.** An automation can run shell lines on
   a schedule or by hand, with no agent, such as a weekly `brew upgrade`. Choose
   **Shell command** under **Runs** in the form, or write `command` in the YAML.

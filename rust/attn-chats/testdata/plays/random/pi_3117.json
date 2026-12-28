@@ -1594,7 +1594,7 @@
     ]
   },
   {
-    "did": "{\"do\":\"setting\",\"key\":\"chat_go_back_enabled\"}",
+    "did": "{\"do\":\"setting\",\"key\":\"color_scheme\"}",
     "at": [
       132,
       2241

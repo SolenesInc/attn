@@ -38,7 +38,6 @@ func newChatWorker(t *testing.T, harness fakeagent.Harness) *chatWorker {
 func (b *workerWorld) chatBelow(harness fakeagent.Harness, dispatcher string) *chatWorker {
 	t := b.t
 	t.Helper()
-	setSetting(t, b.app, "chat_go_back_enabled", "true")
 	c := &chatWorker{workerWorld: b, folder: newCheckoutFolder(t, b.cwd), harness: harness, claudeReads: make(chan fakeagent.HeadlessTask, 64)}
 	b.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 		if !task.JudgesATurn() && filepath.Base(task.Dir) == filepath.Base(b.cwd) {

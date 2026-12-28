@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_adapters::chatdef::{self, Definition};
-use attn_foundation::setting::{self, CHAT_AGENTS_ENABLED, CHAT_GO_BACK_ENABLED, YOUR_NAME};
+use attn_foundation::setting::{self, CHAT_AGENTS_ENABLED, YOUR_NAME};
 use attn_harness::chatlog::{
     self, Author, Batch, CannotGoBack, CannotGoOn, CompactTrigger, Failure, FailureKind,
     InputChange,
@@ -32,7 +32,6 @@ use super::beside::{Beside, GOT_MESSAGE};
 use super::connections::Gate;
 use super::{Chat, Connections, Mapper, Reported, attn_author, from_attn, rests};
 
-const NO_BRANCHES: CannotGoBack = CannotGoBack("this chat has no branches");
 const STAYS_THERE: CannotGoBack = CannotGoBack(
     "The chat is at this message already. A summary and the files go only with a message that goes on from another one.",
 );
@@ -74,8 +73,6 @@ struct Parts {
     connections: Option<Connections>,
     /// Held while a chat's log is first read, so that a chat is loaded once.
     chats: Mutex<HashMap<SessionID, Arc<Chat>>>,
-    /// Whether chats may go back, as a timeline reads it while it cannot wait.
-    go_back_on: ShortMutex<bool>,
 }
 
 impl Harness {
@@ -93,7 +90,6 @@ impl Harness {
             mappers,
             connections,
             chats: Mutex::default(),
-            go_back_on: ShortMutex::default(),
         }))
     }
 
@@ -174,22 +170,6 @@ impl Harness {
         Author {
             name: name.unwrap_or_else(|| login.clone()),
             id: login,
-        }
-    }
-
-    async fn read_go_back(&self) {
-        let on = setting::parse_bool(&self.host().setting(&CHAT_GO_BACK_ENABLED).await);
-        *self.0.go_back_on.lock() = on;
-    }
-
-    pub(super) async fn going_back_is_on(&self) -> bool {
-        self.read_go_back().await;
-        self.def().way_back().is_some() && *self.0.go_back_on.lock()
-    }
-
-    pub(super) async fn read_timeline_setting(&self, changed: &str) {
-        if changed == CHAT_GO_BACK_ENABLED.key {
-            self.read_go_back().await;
         }
     }
 
@@ -410,7 +390,6 @@ impl Harness {
 
     pub async fn timeline(&self, session: &str) -> Result<courier::Source, Error> {
         let chat = self.held_chat(session).await?;
-        self.read_go_back().await;
         let h = self.clone();
         let compact_threshold = move |id: &str, model: &str, window: i64| {
             if id == h.id()
@@ -428,12 +407,9 @@ impl Harness {
                 modes: modes.map(str::to_string).collect(),
             })
         };
-        let h = self.clone();
-        let shows_branches = move || *h.0.go_back_on.lock();
         let harnesses = Harnesses {
             compact_threshold: Some(Arc::new(compact_threshold)),
             permission: Some(Arc::new(permission)),
-            shows_branches: Some(Arc::new(shows_branches)),
             writes_notes: Some(Arc::new(|id| Some(chatdef::of(id)?.answers_beside))),
         };
         Ok(timeline::source(chat.log.clone(), session, harnesses))
@@ -441,7 +417,6 @@ impl Harness {
 
     pub async fn rows(&self, session: &str, query: RowsQuery) -> Result<RawJson, Error> {
         let chat = self.held_chat(session).await?;
-        self.read_go_back().await;
         let log = match query.place {
             Some(place) => {
                 let branch = chat.store.branch(session, place).await?;
@@ -455,7 +430,6 @@ impl Harness {
             limit: query.limit.unwrap_or_default(),
             work: query.work.unwrap_or_default(),
             waiting: query.waiting,
-            branches: *self.0.go_back_on.lock(),
         };
         let page = timeline::read_rows(&log, query).await?;
         Ok(RawJson::new(json(&page)?))
@@ -474,7 +448,6 @@ impl Harness {
 
     pub async fn tree(&self, session: &str) -> Result<ChatTree, Error> {
         let chat = self.held_chat(session).await?;
-        self.require_branches().await?;
         let places = chat.log.tree().await?.into_iter();
         let places = places.map(|place| ChatTreePlace {
             entry: place.entry,
@@ -492,14 +465,6 @@ impl Harness {
         })
     }
 
-    pub(super) async fn require_branches(&self) -> Result<(), Error> {
-        self.read_go_back().await;
-        match *self.0.go_back_on.lock() {
-            true => Ok(()),
-            false => Err(NO_BRANCHES.into()),
-        }
-    }
-
     pub async fn point_files(
         &self,
         ctx: &CancelCtx,
@@ -507,7 +472,6 @@ impl Harness {
         of: FilesOf,
     ) -> Result<ChatPointFiles, Error> {
         let chat = self.held_chat(session).await?;
-        self.require_branches().await?;
         chat.moves(ctx, of).await
     }
 
@@ -519,7 +483,6 @@ impl Harness {
         path: &str,
     ) -> Result<ChatFileDiff, Error> {
         let chat = self.held_chat(session).await?;
-        self.require_branches().await?;
         chat.file_diff(ctx, of, path).await
     }
 
@@ -663,9 +626,6 @@ impl ChatConversation {
             Some(from) if !self.knows(&chat, &input).await? => {
                 if let Some(refused) = self.refused(ctx, &chat, &input).await? {
                     return Ok(refused);
-                }
-                if let Err(err) = self.h.require_branches().await {
-                    return Ok(rejected(&err));
                 }
                 if from.place != chat.log.place().await? {
                     return self.go_on(ctx, &chat, from, input).await;

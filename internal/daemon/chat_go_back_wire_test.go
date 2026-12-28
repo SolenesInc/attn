@@ -13,25 +13,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestGoingBackInAChatIsRefusedByItsSettingsNameWhileThatIsOff(t *testing.T) {
-	fake := chatFakes()[0]
-	w := newWorld(t, fake.harness)
-	app := w.App()
-	session := protocol.SessionID(fake.idle(t, w, app))
-	for request, message := range map[string]any{
-		"back-1": protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "back-1", SessionID: session, Text: "another way", Place: new(0)},
-		"note-1": protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: "note-1", SessionID: session},
-	} {
-		if r := talkToChat(app, request, message); r.Success || !strings.Contains(testworld.Refusal(r), "chat_go_back_enabled") {
-			t.Errorf("%s with the setting off answered %+v, want a refusal that names chat_go_back_enabled", request, r)
-		}
-	}
-	files := protocol.ChatPointFilesMessage{Cmd: protocol.CmdChatPointFiles, RequestID: "files-1", SessionID: session, Place: new(0)}
-	if page, failure := testworld.ChatPage(app, "files-1", files); !strings.Contains(failure, "chat_go_back_enabled") {
-		t.Errorf("the files of a place with the setting off answered %s %q, want a refusal that names chat_go_back_enabled", page, failure)
-	}
-}
-
 // claudeRunner is what a test needs of a world or a stack to answer a Claude chat's turns.
 type claudeRunner interface {
 	HeadlessTask() *fakeagent.HeadlessTask
@@ -48,7 +29,6 @@ type goingBack struct {
 
 func newGoingBack(t *testing.T, w claudeRunner, app *testworld.Peer, session string) *goingBack {
 	t.Helper()
-	setSetting(t, app, "chat_go_back_enabled", "true")
 	return &goingBack{t: t, w: w, app: app, session: protocol.SessionID(session)}
 }
 

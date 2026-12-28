@@ -199,7 +199,6 @@ func TestASummaryWaitsWithTheWordsForAnAgentThatCouldNotStart(t *testing.T) {
 func TestAChatSaysWhetherItsAgentWritesSummariesAlsoAfterItSwitches(t *testing.T) {
 	w := newWorld(t, fakeagent.Agy, fakeagent.Codex)
 	app := w.App()
-	setSetting(t, app, "chat_go_back_enabled", "true")
 	session := acpChat(t, w, app, fakeagent.Agy, "find the flaky test")
 	screen := watchChat(t, app, session, "screen-1", nil)
 	says := func(writes bool) func(protocol.ChatState) bool {

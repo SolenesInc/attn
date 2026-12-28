@@ -13991,8 +13991,7 @@ model ChatState {
   // What a Stop sent now would stop; absent when nothing runs.
   stopTarget?: ChatStopTarget;
   // The place that the live branch ends with, 0 before the first message.
-  // Present only in a chat with branches, which chat_tree reads, and which
-  // chat_send goes on in from any place.
+  // chat_tree reads the other places, and chat_send goes on from any of them.
   place?: safeint;
   // How many places nothing follows.
   branches?: int32;

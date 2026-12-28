@@ -6,7 +6,6 @@ fn a_pi_chat_goes_back_while_pi_rewrites_its_session_map() {
     let mut w = World::new(&[PI]);
     let app = w.app();
     let chat = w.pi_chat(&app);
-    app.set("chat_go_back_enabled", "true");
     let mut rested = queried_session(&w.client(), &chat);
     for words in ["first", "second"] {
         app.say_to_chat(&chat, words);

@@ -87,7 +87,7 @@
   },
   {
     "did": "{\"do\":\"timeline\"}",
-    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"entry\":1,\"event\":\"reset\",\"id\":\"reset/<agent1>\",\"text\":\"Claude Code could not resume its conversation, so the next prompt starts a new one\"}],\"state\":{\"model\":{\"harness\":\"claude\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"entry\":1,\"event\":\"reset\",\"id\":\"reset/<agent1>\",\"text\":\"Claude Code could not resume its conversation, so the next prompt starts a new one\"}],\"state\":{\"branches\":0,\"model\":{\"harness\":\"claude\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"place\":0,\"status\":\"idle\",\"writesNotes\":true}}}],true]",
     "at": [
       9,
       3343

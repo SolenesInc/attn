@@ -2,8 +2,6 @@
 
 use std::sync::Arc;
 
-use attn_foundation::setting;
-use attn_foundation::setting::CHAT_GO_BACK_ENABLED;
 use attn_harness::harness::FilesOf;
 use attn_protocol::{
     ChatFileDiff, ChatFileDiffMessage, ChatNoteMessage, ChatNoteResult, ChatPointFiles,
@@ -34,20 +32,11 @@ fn files_of(place: Option<i64>, restored: Option<i64>) -> Result<FilesOf, PartEr
 
 #[methods]
 impl Daemon {
-    pub(super) fn require_go_back(&self) -> Result<(), PartError> {
-        if setting::parse_bool(&self.setting(&CHAT_GO_BACK_ENABLED)) {
-            return Ok(());
-        }
-        let key = &CHAT_GO_BACK_ENABLED.key;
-        Err(format!("going back in a chat is off: turn on {key}").into())
-    }
-
     async fn note_chat_turns(
         self: Arc<Self>,
         ctx: CancelCtx,
         m: ChatNoteMessage,
     ) -> Result<ChatNoteResult, PartError> {
-        self.require_go_back()?;
         let chat = self.chat_of(&m.session_id).await?;
         let note = chat.note(&ctx, &m.session_id, m.place).await?;
         Ok(ChatNoteResult { note })
@@ -58,7 +47,6 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatPointFilesMessage,
     ) -> Result<ChatPointFiles, PartError> {
-        self.require_go_back()?;
         let chat = self.chat_of(&m.session_id).await?;
         let of = files_of(m.place, m.restored)?;
         chat.point_files(&ctx, &m.session_id, of).await
@@ -69,7 +57,6 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatTreeMessage,
     ) -> Result<ChatTree, PartError> {
-        self.require_go_back()?;
         let chat = self.chat_of(&m.session_id).await?;
         chat.tree(&ctx, &m.session_id).await
     }
@@ -79,7 +66,6 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatFileDiffMessage,
     ) -> Result<ChatFileDiff, PartError> {
-        self.require_go_back()?;
         let chat = self.chat_of(&m.session_id).await?;
         let of = files_of(m.place, m.restored)?;
         chat.file_diff(&ctx, &m.session_id, of, &m.path).await

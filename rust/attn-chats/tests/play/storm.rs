@@ -247,7 +247,7 @@ impl Storm {
                 stage.follow().await;
             }
             _ => {
-                let key = *self.one(&["chat_go_back_enabled", "your_name"]);
+                let key = *self.one(&["color_scheme", "your_name"]);
                 let value = *self.one(&["", "true", "false", "Grace"]);
                 stage.set(key, value).await;
             }

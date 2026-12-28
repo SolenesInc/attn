@@ -5,7 +5,6 @@ CHATS=
 setting chat_agents_enabled true
 setting new_session_agent claude
 setting your_name Ada
-setting chat_go_back_enabled true
 cat > "$W/agy.mjs" <<E
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';

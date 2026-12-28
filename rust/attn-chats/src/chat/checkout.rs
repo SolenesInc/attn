@@ -123,7 +123,7 @@ impl Chat {
 
     /// Keeps the files as they are when the chat first moves on from the place that its live branch ends with.
     pub(super) async fn keep_files_of_place(&self, ctx: &CancelCtx) {
-        if !self.h.going_back_is_on().await {
+        if self.h.def().way_back().is_none() {
             return;
         }
         let Ok(root) = self.checkout(ctx).await else {

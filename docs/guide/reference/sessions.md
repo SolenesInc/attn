@@ -157,6 +157,28 @@ Configure chat defaults and compaction in **Settings → Chat** (shown while **C
   visible, while Claude continues from the summary. It skips chats with a
   waiting message, approval, or background task.
 
+### Branches
+
+You can go on from any earlier message of a chat. The turns you leave stay in
+the chat as a branch of their own, and the agent knows only the branch you go on
+in.
+
+- **Edit a message.** Rest the pointer on a message you sent and choose
+  **Edit**, or press Esc twice in the composer to edit your last one. Sending it
+  begins a new branch. The arrows on the message step between its versions.
+- **See every branch.** The tree button at the right end of the chat's header
+  shows your messages by branch. Once a chat has more than one branch, Esc twice
+  opens the tree too. Pick a message to read it, and send from there to go on.
+- **Take something along.** Where the agent can write one, **Add a summary**
+  tells it what happened in the turns you leave.
+- **Take the files back.** Your files stay as they are unless you choose
+  **Restore**, which returns them to how they were at that message when you
+  send. This needs a Git checkout that no other agent works in.
+
+Codex and agy drop the turns you leave, so you can read such a branch but not go
+on in it. The panel over the composer says why. The phone app has the same tree
+and the same choices.
+
 ## Durability
 
 Restarting the app doesn't interrupt your agents. Restarting the daemon doesn't

@@ -242,7 +242,6 @@ impl Harness {
     }
 
     pub async fn setting_changed(&self, key: &str) {
-        self.read_timeline_setting(key).await;
         let compact_changed = key == CHAT_IDLE_COMPACTION.key;
         let executable = CHAT_EXECUTABLE.named(self.id());
         let desired_changed = key == executable.key;

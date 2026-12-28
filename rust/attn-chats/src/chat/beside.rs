@@ -158,7 +158,6 @@ impl Harness {
             let name = &self.def().harness.display_name;
             return Err(format!("a {name} chat writes no summary").into());
         }
-        self.require_branches().await?;
         let asking = ctx.clone();
         let asked = self.to_the_end(|_| async move { chat.ask_for_note(&asking, place).await });
         let answered = ctx.wait(asked.await?).await?;

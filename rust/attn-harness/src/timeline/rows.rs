@@ -14,7 +14,6 @@ pub struct Query {
     pub work: String,
     /// Asks only for the calls that wait on the person's answer.
     pub waiting: bool,
-    pub branches: bool,
 }
 
 pub async fn read_rows(chat: &Chat, query: Query) -> Result<Page, Error> {
@@ -24,7 +23,6 @@ pub async fn read_rows(chat: &Chat, query: Query) -> Result<Page, Error> {
     let (mut over, mut hides, mut tail) = run_at(chat, query.to).await?;
     over |= chat.is_branch();
     let bots_own = tail.bots_own;
-    let branches = query.branches;
     if query.from != 0 {
         let entries = span(chat, query.from, query.to).await?;
         if !query.work.is_empty() && hides == Hiding::All {
@@ -38,7 +36,6 @@ pub async fn read_rows(chat: &Chat, query: Query) -> Result<Page, Error> {
             hides,
             tail,
             work: query.work,
-            branches,
         };
         return Ok(Page {
             rows: rows(&entries, &options),
@@ -56,7 +53,6 @@ pub async fn read_rows(chat: &Chat, query: Query) -> Result<Page, Error> {
             bots_own,
             hides,
             tail: std::mem::take(&mut tail),
-            branches,
             ..Options::default()
         };
         found.splice(0..0, rows(run, &options));

@@ -36,12 +36,8 @@ pub type Permission = Arc<dyn Fn(&str, &str) -> Option<ChatPermission> + Send + 
 pub struct Harnesses {
     pub compact_threshold: Option<CompactThreshold>,
     pub permission: Option<Permission>,
-    /// Whether a chat shows its branches.
-    pub shows_branches: Option<ShowsBranches>,
     pub writes_notes: Option<WritesNotes>,
 }
-
-pub type ShowsBranches = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// From a harness to whether its agent writes about the turns that a chat leaves. None for a harness that attn does not know.
 pub type WritesNotes = Arc<dyn Fn(&str) -> Option<bool> + Send + Sync>;
@@ -290,12 +286,6 @@ impl View {
         }
     }
 
-    /// Where the live branch ends, in a chat that shows its branches.
-    fn branches(&self) -> Option<TreeAt> {
-        let shows = self.harnesses.shows_branches.as_ref()?;
-        shows().then_some(self.tree)
-    }
-
     /// Whether another harness than that runs the chat, when both are known.
     fn left(&self, harness: &str) -> bool {
         let active = self.active_harness();
@@ -384,7 +374,6 @@ impl View {
             run: self.window_run.clone(),
             bots_own: self.desired.bot,
             hides: Hiding::of(&self.run.speech),
-            branches: self.branches().is_some(),
             ..Options::default()
         };
         Ok(Timeline {
@@ -405,8 +394,8 @@ impl View {
             bot: truthy(self.desired.bot),
             contextWindow: nonzero(self.size),
             compactThreshold: nonzero(self.compacts_at),
-            place: self.branches().map(|tree| tree.place),
-            branches: self.branches().map(|tree| tree.branches),
+            place: Some(self.tree.place),
+            branches: Some(self.tree.branches),
             ..ChatState::default()
         };
         let mut stops = None;
@@ -427,9 +416,7 @@ impl View {
             conversation: self.conversation.clone(),
             entry,
         });
-        if state.place.is_some()
-            && let Some(writes) = &self.harnesses.writes_notes
-        {
+        if let Some(writes) = &self.harnesses.writes_notes {
             state.writesNotes = writes(self.active_harness());
         }
         if let Some(permission) = &self.harnesses.permission {

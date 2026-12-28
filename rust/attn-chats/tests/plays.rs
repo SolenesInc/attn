@@ -254,7 +254,7 @@ callers_leave! {
 }
 
 plays! {
-    super::Stage::goes_back =>
+    super::Stage::with_places =>
     branch "claude" claude("branch");
     branch_after_a_stop "claude" claude("branch-after-a-stop");
     branch_twice "claude" claude("branch-twice");

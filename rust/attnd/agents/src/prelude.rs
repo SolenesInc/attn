@@ -22,7 +22,6 @@ pub(crate) use crate::agent_turn::DaemonMethods as _;
 pub(crate) use crate::approval_rules::DaemonMethods as _;
 pub(crate) use crate::attn_stack::DaemonMethods as _;
 pub(crate) use crate::chat_agents::DaemonMethods as _;
-pub(crate) use crate::chat_go_back::DaemonMethods as _;
 pub(crate) use crate::chat_switch::DaemonMethods as _;
 pub(crate) use crate::chat_talk::DaemonMethods as _;
 pub(crate) use crate::chat_watch::DaemonMethods as _;
