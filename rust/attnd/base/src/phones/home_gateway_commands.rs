@@ -159,6 +159,8 @@ unread! {
     chat_result_unread: HomeGatewayChatResult { request_id: request };
     chat_draft_save_unread: HomeGatewayChatDraftSaveResult { request_id: request };
     crew_start_unread: HomeGatewayCrewStartResult { request_id: request, crew_member: member };
+    file_comment_unread: HomeGatewayFileCommentResult { request_id: request };
+    file_comments_unread: HomeGatewayFileCommentsResult { request_id: request };
     file_unread: HomeGatewayFileError { request_id: request }, message;
     notebook_unread: HomeGatewayNotebookResult { request_id: request };
     pairing_revoke_unread: HomeGatewayPairingRevokeResult { request_id: request };

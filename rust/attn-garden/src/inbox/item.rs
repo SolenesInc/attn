@@ -10,11 +10,13 @@ pub const NOTICE: &str = "maintenance_prompt";
 pub const AUTOMATION_MESSAGE: &str = "automation";
 pub const SURFACE_ANSWERS: &str = "surface_answers";
 pub const ARTIFACT_COMMENTS: &str = "artifact_comments";
+pub const FILE_COMMENT: &str = "file_comment";
 
 /// Whether an item carries what the user said.
 pub fn users_voice(kind: &str, peer: Option<&Message>) -> bool {
     match kind {
-        ASK_ANSWER | QUICK_CAPTURE | AUTHORIZATION | SURFACE_ANSWERS | ARTIFACT_COMMENTS => true,
+        ASK_ANSWER | QUICK_CAPTURE | AUTHORIZATION | SURFACE_ANSWERS | ARTIFACT_COMMENTS
+        | FILE_COMMENT => true,
         PEER_MESSAGE => peer.is_some_and(|message| message.as_user),
         _ => false,
     }

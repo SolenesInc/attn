@@ -36,6 +36,7 @@ mod fs;
 mod fs_index;
 mod fs_watch;
 mod home_desktop;
+mod home_gateway_file_comments;
 mod home_gateway_files;
 mod home_gateway_notebook;
 mod notebooks_of_others;
@@ -123,6 +124,7 @@ pub fn register(f: &mut Features) {
     fs_watch::register(f);
     home_desktop::register(f);
     home_gateway_files::register(f);
+    home_gateway_file_comments::register(f);
     home_gateway_notebook::register(f);
     review::register(f);
     tile_commands::register(f);

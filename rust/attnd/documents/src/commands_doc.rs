@@ -23,6 +23,7 @@ use crate::live_doc::decode_live_doc_row;
 use crate::live_docs::collab_includes;
 use crate::prelude::*;
 use attnd_base::documents::commands_doc::AgentEditPolicy;
+use attnd_base::documents::file_comments::Participant;
 use attnd_base::documents::live_doc::{DAEMON_CLIENT, new_id};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -129,7 +130,7 @@ fn stored_collab(row: &LiveDocCollab) -> Option<Collab> {
     current.filter(|collab: &Collab| collab.active)
 }
 
-fn unique_passage(text: &str, needle: &str, display: &str) -> Result<usize, DocError> {
+pub fn unique_passage(text: &str, needle: &str, display: &str) -> Result<usize, DocError> {
     let Some(start) = text.find(needle) else {
         return Err(DocError::refused(
             CODE_PASSAGE_NOT_FOUND,
@@ -148,10 +149,10 @@ fn unique_passage(text: &str, needle: &str, display: &str) -> Result<usize, DocE
 
 #[methods]
 impl Actor {
-    fn admits(&self, profile_id: &str, session: &str, path: &str) -> Result<&Collab, DocError> {
+    fn admits(&self, who: &Participant, path: &str) -> Result<&Collab, DocError> {
         let collab = self.document.collab.as_ref();
         collab
-            .filter(|collab| collab_includes(collab, profile_id, session))
+            .filter(|collab| collab_includes(collab, who))
             .ok_or_else(|| not_collaborator(path))
     }
 
@@ -277,7 +278,7 @@ impl Daemon {
         self: &Arc<Self>,
         caller: &Caller,
         path: &str,
-    ) -> Result<(DocBacking, String), DocError> {
+    ) -> Result<(DocBacking, Participant), DocError> {
         let session_id = caller.session.trim();
         if session_id.is_empty() {
             return Err(not_collaborator(path));
@@ -287,21 +288,28 @@ impl Daemon {
         let Some(session) = session else {
             return Err(not_collaborator(path));
         };
-        let profile_id = session.profile_id;
+        let member = self.crew_member_bound_to_session(session_id).await;
+        let member = member.and_then(|member| member.key);
+        let who = Participant {
+            profile_id: session.profile_id,
+            session_id: session_id.to_owned(),
+            member: member.map_or_else(String::new, |key| key.as_str().to_owned()),
+        };
+        let profile_id = &who.profile_id;
         let host = self.outpost(session.host.as_deref().unwrap_or_default());
         let directory = self.caller_directory(caller).await;
-        let named = self.resolve_doc_backing(&profile_id, &host, path, &directory);
+        let named = self.resolve_doc_backing(profile_id, &host, path, &directory);
         if let Ok(backing) = named.await {
             let collab = self.active_doc_collab(&backing).await;
-            if collab.is_some_and(|collab| collab_includes(&collab, &profile_id, session_id)) {
-                return Ok((backing, profile_id));
+            if collab.is_some_and(|collab| collab_includes(&collab, &who)) {
+                return Ok((backing, who));
             }
         }
         self.hydrate_collabs().await;
         let live = &self.open_documents.live;
-        let mut matches = live.find_collabs_for_session(&profile_id, session_id, path);
+        let mut matches = live.find_collabs_for_session(&who, path);
         match (matches.pop(), matches.is_empty()) {
-            (Some(only), true) => Ok((only, profile_id)),
+            (Some(only), true) => Ok((only, who)),
             (Some(_), false) => Err(DocError::Failed(format!(
                 "{path} matches multiple active Collab documents for this session"
             ))),
@@ -348,18 +356,14 @@ impl Daemon {
                 quote(&args.mode)
             )));
         }
-        let (backing, profile_id) = self.resolve_caller_collab_doc(caller, &args.path).await?;
+        let (backing, who) = self.resolve_caller_collab_doc(caller, &args.path).await?;
         let author = self.session_author(&caller.session).await;
         let default_policy = self.agent_edit_policy();
         let dry_run = args.dry_run;
-        let (display, profile, session) = (
-            backing.display(),
-            profile_id.clone(),
-            caller.session.clone(),
-        );
+        let (display, profile_id) = (backing.display(), who.profile_id.clone());
         let changed = self.change_live_doc_for_agent(&backing, true, !dry_run, move |actor| {
             Box::pin(async move {
-                let collab = actor.admits(&profile, &session, &args.path)?;
+                let collab = actor.admits(&who, &args.path)?;
                 let agreed = AgentEditPolicy::parse(&collab.policy).unwrap_or(default_policy);
                 let expected = args.stamp.trim();
                 if !expected.is_empty() {
@@ -435,7 +439,7 @@ impl Daemon {
                 )));
             }
         };
-        let (backing, profile_id) = self.resolve_caller_collab_doc(caller, &args.path).await?;
+        let (backing, who) = self.resolve_caller_collab_doc(caller, &args.path).await?;
         let author = self.session_author(&caller.session).await;
         let message = ThreadMessage {
             id: new_id(),
@@ -444,11 +448,10 @@ impl Daemon {
             created_at: self.clock.wall().into(),
             pending: false,
         };
-        let session = caller.session.clone();
         let display = backing.display();
         let changed = self.change_live_doc_for_agent(&backing, true, false, move |actor| {
             Box::pin(async move {
-                actor.admits(&profile_id, &session, &args.path)?;
+                actor.admits(&who, &args.path)?;
                 let quoted = &args.quote;
                 let start = match quoted.is_empty() {
                     true => 0,
@@ -497,7 +500,7 @@ impl Daemon {
         if text.is_empty() {
             return Err(DocError::usage("{text} is required"));
         }
-        let (backing, profile_id) = self.resolve_caller_collab_doc(caller, &args.path).await?;
+        let (backing, who) = self.resolve_caller_collab_doc(caller, &args.path).await?;
         let message = ThreadMessage {
             id: new_id(),
             author: self.session_author(&caller.session).await,
@@ -505,11 +508,10 @@ impl Daemon {
             created_at: self.clock.wall().into(),
             pending: false,
         };
-        let session = caller.session.clone();
         let display = backing.display();
         let changed = self.change_live_doc_for_agent(&backing, true, false, move |actor| {
             Box::pin(async move {
-                actor.admits(&profile_id, &session, &args.path)?;
+                actor.admits(&who, &args.path)?;
                 let threads = &actor.document.threads;
                 let at = threads.iter().position(|thread| thread.id == thread_id);
                 let is_shown = |at: &usize| {
@@ -553,12 +555,11 @@ impl Daemon {
         caller: &Caller,
         args: DocThreadsArgs,
     ) -> Result<DocThreadsResult, DocError> {
-        let (backing, profile_id) = self.resolve_caller_collab_doc(caller, &args.path).await?;
+        let (backing, who) = self.resolve_caller_collab_doc(caller, &args.path).await?;
         let shown = ShownThreads {
             path: backing.display(),
             asked: args.path.clone(),
-            profile_id,
-            session: caller.session.clone(),
+            who,
             include_resolved: args.include_resolved,
         };
         let asked = shown.clone();
@@ -586,8 +587,7 @@ impl Daemon {
 struct ShownThreads {
     path: String,
     asked: String,
-    profile_id: String,
-    session: String,
+    who: Participant,
     include_resolved: bool,
 }
 
@@ -599,7 +599,7 @@ impl ShownThreads {
     ) -> Result<DocThreadsResult, DocError> {
         let collab = document.collab.as_ref();
         let collab = collab
-            .filter(|collab| collab_includes(collab, &self.profile_id, &self.session))
+            .filter(|collab| collab_includes(collab, &self.who))
             .ok_or_else(|| not_collaborator(&self.asked))?;
         let threads = document.threads.iter();
         let threads = threads

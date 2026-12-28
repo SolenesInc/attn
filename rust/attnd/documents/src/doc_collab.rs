@@ -3,6 +3,7 @@ use std::fmt::Write;
 use std::sync::Arc;
 
 use attn_documents::livedoc::{Author, AuthorKind, Collab, Thread, ThreadKind, ThreadMessage};
+use attn_foundation::who::{MemberKey, Party};
 use attn_protocol::{
     DocCollabChangedMessage, DocCollabGetMessage, DocCollabResultMessage, DocCollabSetMessage,
     DocThreadActMessage, DocThreadActResultMessage,
@@ -202,7 +203,12 @@ impl Daemon {
                 return Err(format!("session {session} is not open in this profile"));
             }
             seen.insert(session);
-            collaborators.push(self.session_author(session).await);
+            let mut author = self.session_author(session).await;
+            let member = self.crew_member_bound_to_session(session).await;
+            if let Some(key) = member.and_then(|member| member.key) {
+                author.member = key.as_str().to_owned();
+            }
+            collaborators.push(author);
         }
         if collaborators.is_empty() {
             return Err("invite at least one session to start collab".to_owned());
@@ -551,7 +557,11 @@ impl Daemon {
         let payload = self.doc_thread_batch(&drafts).await;
         let (mut delivered, mut last_error) = (0, None);
         for author in &drafts.collaborators {
-            let session = &author.session_id;
+            let now_in = match MemberKey::parse(&author.member) {
+                Ok(member) => self.live_session_of(&Party::member(member)).await,
+                Err(_) => None,
+            };
+            let session = now_in.as_deref().unwrap_or(&author.session_id);
             let Ok(owner) = self.store.session_profile_id(session).await else {
                 continue;
             };

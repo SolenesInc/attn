@@ -1149,6 +1149,7 @@ version = "0.0.0"
 dependencies = [
  "attn-documents",
  "attn-foundation",
+ "attn-garden",
  "attn-harness",
  "attn-links",
  "attn-network",

@@ -3,6 +3,7 @@ pub mod block_docs;
 pub mod commands_doc;
 pub mod doc_backing;
 pub mod doc_collab;
+pub mod file_comments;
 pub mod live_doc;
 pub mod live_docs;
 pub mod notebook;

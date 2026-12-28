@@ -9,6 +9,7 @@ use attn_rt::golang::filepath;
 use attn_rt::golang::text::to_lower;
 
 use crate::prelude::*;
+use attnd_base::documents::file_comments::Participant;
 use attnd_base::documents::live_docs::{Holder, Opening};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -209,17 +210,12 @@ impl LiveDocs {
         (collab, registry.collab_generation)
     }
 
-    pub fn find_collabs_for_session(
-        &self,
-        profile_id: &str,
-        session_id: &str,
-        path: &str,
-    ) -> Vec<DocBacking> {
+    pub fn find_collabs_for_session(&self, who: &Participant, path: &str) -> Vec<DocBacking> {
         let path = filepath::clean(path.trim());
         let registry = self.registry.lock();
         let entries = registry.collabs.values();
         entries
-            .filter(|entry| collab_includes(&entry.collab, profile_id, session_id))
+            .filter(|entry| collab_includes(&entry.collab, who))
             .map(|entry| &entry.backing)
             .filter(|backing| {
                 backing.path() == path || backing.host().is_empty() && backing.display() == path
@@ -231,12 +227,14 @@ impl LiveDocs {
 
 pub const LEFT_PROFILE: &str = "this client left the profile of the document";
 
-pub fn collab_includes(collab: &Collab, profile_id: &str, session_id: &str) -> bool {
-    let of_session = |author: &Author| author.session_id == session_id;
+pub fn collab_includes(collab: &Collab, who: &Participant) -> bool {
+    let is_them = |author: &Author| {
+        author.session_id == who.session_id || !who.member.is_empty() && author.member == who.member
+    };
     collab.active
-        && !session_id.is_empty()
-        && collab.profile_id == profile_id
-        && collab.collaborators.iter().any(of_session)
+        && !who.session_id.is_empty()
+        && collab.profile_id == who.profile_id
+        && collab.collaborators.iter().any(is_them)
 }
 
 fn is_under(path: &str, dir: &str) -> bool {

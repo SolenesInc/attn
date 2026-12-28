@@ -2260,6 +2260,196 @@
     ],
     "type": "object"
   },
+  "HomeGatewayFileCommentCommand": {
+    "properties": {
+      "cmd": {
+        "const": "file_comment",
+        "type": "string"
+      },
+      "id": {
+        "type": "string"
+      },
+      "is_passage_unique": {
+        "type": "boolean"
+      },
+      "passage": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "shown_by": {
+        "$ref": "HomeGatewayFileShownBy.json"
+      },
+      "target": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "id",
+      "shown_by",
+      "target",
+      "text"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayFileCommentMessage": {
+    "properties": {
+      "at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "by": {
+        "type": "string"
+      },
+      "id": {
+        "type": "string"
+      },
+      "is_user": {
+        "type": "boolean"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "by",
+      "is_user",
+      "text",
+      "at"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayFileCommentResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "file_comment_result",
+        "type": "string"
+      },
+      "is_on_file": {
+        "type": "boolean"
+      },
+      "is_on_passage": {
+        "type": "boolean"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "sent_to": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "sent_to",
+      "is_on_passage",
+      "is_on_file"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayFileCommentThread": {
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "is_passage_gone": {
+        "type": "boolean"
+      },
+      "is_resolved": {
+        "type": "boolean"
+      },
+      "messages": {
+        "items": {
+          "$ref": "HomeGatewayFileCommentMessage.json"
+        },
+        "type": "array"
+      },
+      "quote": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "quote",
+      "is_passage_gone",
+      "is_resolved",
+      "messages"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayFileComments": {
+    "properties": {
+      "cmd": {
+        "const": "file_comments",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "shown_by": {
+        "$ref": "HomeGatewayFileShownBy.json"
+      },
+      "target": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "shown_by",
+      "target"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayFileCommentsResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "file_comments_result",
+        "type": "string"
+      },
+      "goes_to": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "no_receiver": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "threads": {
+        "items": {
+          "$ref": "HomeGatewayFileCommentThread.json"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "threads",
+      "goes_to"
+    ],
+    "type": "object"
+  },
   "HomeGatewayFileError": {
     "properties": {
       "event": {

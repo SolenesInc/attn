@@ -126,6 +126,8 @@ var oldPhoneSteps = []oldPhoneStep{
 	{47, `{"cmd":"notebook_notes","words":"nothing-is-named-this","request_id":"notebook-notes"}`, []string{"notebook_result"}},
 	{47, `{"cmd":"file_open","shown_by":{"notebook":""},"target":"missing.md","request_id":"notebook-file"}`, []string{"file_error"}},
 	{47, `{"cmd":"file_open","shown_by":{"notebook":""},"target":"start.md","request_id":"notebook-note"}`, []string{"file_opened"}},
+	{48, `{"cmd":"file_comment","id":"comment-1","shown_by":{"notebook":""},"target":"start.md","text":"Say why.","passage":"# Start","is_passage_unique":true,"request_id":"file-comment"}`, []string{"file_comment_result"}},
+	{48, `{"cmd":"file_comments","shown_by":{"notebook":""},"target":"start.md","request_id":"file-comments"}`, []string{"file_comments_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 
@@ -153,6 +155,7 @@ func startOldPhoneConversation(t *testing.T) *oldPhoneConversation {
 	w := newCrewWorldBesideOthers(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	giveImportedMemberAHarness(t, cli, "keel")
+	setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
 	setSetting(t, app, "phone_access_enabled", "true")
 	setSetting(t, app, "asks_enabled", "true")
 	setSetting(t, app, "surfaces_enabled", "true")

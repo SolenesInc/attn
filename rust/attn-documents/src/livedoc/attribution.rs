@@ -22,6 +22,9 @@ pub struct Author {
     pub kind: AuthorKind,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub session_id: String,
+    /// The crew member that takes part, in whichever session it runs.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub member: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub harness: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]

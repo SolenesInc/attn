@@ -1338,6 +1338,120 @@ type HomeGatewayFileClose struct {
 	File string `json:"file"`
 }
 
+type HomeGatewayFileCommentCommand struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// IsPassageUnique corresponds to the JSON schema field "is_passage_unique".
+	IsPassageUnique *bool `json:"is_passage_unique,omitempty,omitzero"`
+
+	// Passage corresponds to the JSON schema field "passage".
+	Passage *string `json:"passage,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// ShownBy corresponds to the JSON schema field "shown_by".
+	ShownBy HomeGatewayFileShownBy `json:"shown_by"`
+
+	// Target corresponds to the JSON schema field "target".
+	Target string `json:"target"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type HomeGatewayFileCommentMessage struct {
+	// At corresponds to the JSON schema field "at".
+	At time.Time `json:"at"`
+
+	// By corresponds to the JSON schema field "by".
+	By string `json:"by"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// IsUser corresponds to the JSON schema field "is_user".
+	IsUser bool `json:"is_user"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type HomeGatewayFileCommentResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// IsOnFile corresponds to the JSON schema field "is_on_file".
+	IsOnFile bool `json:"is_on_file"`
+
+	// IsOnPassage corresponds to the JSON schema field "is_on_passage".
+	IsOnPassage bool `json:"is_on_passage"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SentTo corresponds to the JSON schema field "sent_to".
+	SentTo []string `json:"sent_to"`
+}
+
+type HomeGatewayFileCommentThread struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// IsPassageGone corresponds to the JSON schema field "is_passage_gone".
+	IsPassageGone bool `json:"is_passage_gone"`
+
+	// IsResolved corresponds to the JSON schema field "is_resolved".
+	IsResolved bool `json:"is_resolved"`
+
+	// Messages corresponds to the JSON schema field "messages".
+	Messages []HomeGatewayFileCommentMessage `json:"messages"`
+
+	// Quote corresponds to the JSON schema field "quote".
+	Quote string `json:"quote"`
+}
+
+type HomeGatewayFileComments struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// ShownBy corresponds to the JSON schema field "shown_by".
+	ShownBy HomeGatewayFileShownBy `json:"shown_by"`
+
+	// Target corresponds to the JSON schema field "target".
+	Target string `json:"target"`
+}
+
+type HomeGatewayFileCommentsResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// GoesTo corresponds to the JSON schema field "goes_to".
+	GoesTo []string `json:"goes_to"`
+
+	// NoReceiver corresponds to the JSON schema field "no_receiver".
+	NoReceiver *string `json:"no_receiver,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Threads corresponds to the JSON schema field "threads".
+	Threads []HomeGatewayFileCommentThread `json:"threads"`
+}
+
 type HomeGatewayFileError struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`

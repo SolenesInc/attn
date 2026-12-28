@@ -15,7 +15,8 @@ use attn_garden::garden::{
     WAIT_WAKE_KEY, Wait, WaitEnd, WaitRequest, closed, parent_of, parse_wait, trim_reason,
 };
 use attn_garden::inbox::{
-    ARTIFACT_COMMENTS, ASK_ANSWER, Item, NOTICE, PEER_MESSAGE, SEED_UPDATE, SURFACE_ANSWERS,
+    ARTIFACT_COMMENTS, ASK_ANSWER, FILE_COMMENT, Item, NOTICE, PEER_MESSAGE, SEED_UPDATE,
+    SURFACE_ANSWERS,
 };
 use attn_git::prreadiness::Mode;
 use attn_protocol::go_values::{
@@ -538,6 +539,7 @@ impl Daemon {
             }
             SURFACE_ANSWERS => (WAIT_END_ANSWER, format!("the answers to {source}")),
             ARTIFACT_COMMENTS => (WAIT_END_ANSWER, format!("the comments on {source}")),
+            FILE_COMMENT => (WAIT_END_ANSWER, format!("the comment on {source}")),
             _ if notice && notice_kind == Some(DELEGATE_CHECK_NOTICE) => (
                 WAIT_END_MESSAGE,
                 "the supervisor's check on a delegate".into(),

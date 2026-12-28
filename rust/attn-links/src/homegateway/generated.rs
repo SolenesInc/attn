@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 47;
+pub const API_VERSION: i64 = 48;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -986,6 +986,69 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayFileCommentCommand {
+        pub cmd: String,
+        pub id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub is_passage_unique: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub passage: Option<String>,
+        pub request_id: String,
+        pub shown_by: HomeGatewayFileShownBy,
+        pub target: String,
+        pub text: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayFileCommentMessage {
+        pub at: Time,
+        pub by: String,
+        pub id: String,
+        pub is_user: bool,
+        pub text: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayFileCommentResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub is_on_file: bool,
+        pub is_on_passage: bool,
+        pub request_id: String,
+        pub sent_to: Vec<String>,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayFileCommentThread {
+        pub id: String,
+        pub is_passage_gone: bool,
+        pub is_resolved: bool,
+        pub messages: Vec<HomeGatewayFileCommentMessage>,
+        pub quote: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayFileComments {
+        pub cmd: String,
+        pub request_id: String,
+        pub shown_by: HomeGatewayFileShownBy,
+        pub target: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayFileCommentsResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub goes_to: Vec<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub no_receiver: Option<String>,
+        pub request_id: String,
+        pub threads: Vec<HomeGatewayFileCommentThread>,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayFileError {
         pub event: String,
         pub message: String,
@@ -1879,6 +1942,12 @@ gojson::to_json!(HomeGatewayDataChange);
 gojson::to_json!(HomeGatewayDelegationRole);
 gojson::to_json!(HomeGatewayFileChunk);
 gojson::to_json!(HomeGatewayFileClose);
+gojson::to_json!(HomeGatewayFileCommentCommand);
+gojson::to_json!(HomeGatewayFileCommentMessage);
+gojson::to_json!(HomeGatewayFileCommentResult);
+gojson::to_json!(HomeGatewayFileCommentThread);
+gojson::to_json!(HomeGatewayFileComments);
+gojson::to_json!(HomeGatewayFileCommentsResult);
 gojson::to_json!(HomeGatewayFileError);
 gojson::to_json!(HomeGatewayFileOpen);
 gojson::to_json!(HomeGatewayFileOpened);
@@ -2543,6 +2612,50 @@ impl HomeGatewayFileClose {
         HomeGatewayFileClose {
             cmd: HomeGatewayFileClose::CMD.into(),
             ..HomeGatewayFileClose::default()
+        }
+    }
+}
+
+impl HomeGatewayFileCommentCommand {
+    pub const CMD: &'static str = "file_comment";
+
+    pub fn new() -> HomeGatewayFileCommentCommand {
+        HomeGatewayFileCommentCommand {
+            cmd: HomeGatewayFileCommentCommand::CMD.into(),
+            ..HomeGatewayFileCommentCommand::default()
+        }
+    }
+}
+
+impl HomeGatewayFileCommentResult {
+    pub const EVENT: &'static str = "file_comment_result";
+
+    pub fn new() -> HomeGatewayFileCommentResult {
+        HomeGatewayFileCommentResult {
+            event: HomeGatewayFileCommentResult::EVENT.into(),
+            ..HomeGatewayFileCommentResult::default()
+        }
+    }
+}
+
+impl HomeGatewayFileComments {
+    pub const CMD: &'static str = "file_comments";
+
+    pub fn new() -> HomeGatewayFileComments {
+        HomeGatewayFileComments {
+            cmd: HomeGatewayFileComments::CMD.into(),
+            ..HomeGatewayFileComments::default()
+        }
+    }
+}
+
+impl HomeGatewayFileCommentsResult {
+    pub const EVENT: &'static str = "file_comments_result";
+
+    pub fn new() -> HomeGatewayFileCommentsResult {
+        HomeGatewayFileCommentsResult {
+            event: HomeGatewayFileCommentsResult::EVENT.into(),
+            ..HomeGatewayFileCommentsResult::default()
         }
     }
 }

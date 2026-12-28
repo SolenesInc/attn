@@ -48,10 +48,12 @@ using TypeSpec.JsonSchema;
 // chat_file_diff reads how one file changes.
 // Since api 47, the phone reads its profile's Notebook with notebook_folder and
 // notebook_notes, and opens a file there, or what a note links, with file_open.
+// Since api 48, the person comments on a file with file_comment and reads its
+// comments with file_comments.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 47;
+const HOME_GATEWAY_API_VERSION = 48;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -1141,6 +1143,77 @@ model HomeGatewayNotebookResult {
   request_id: string;
   entries: HomeGatewayNotebookEntry[];
   more: boolean;
+  error?: string;
+}
+
+// Since api 48: the person's comment on a file, which shown_by and target name
+// as file_open does. A note of the Notebook is named by its own path, with an
+// empty notebook. id names the comment for good: the home keeps one comment for
+// each id, so a phone that got no answer sends the same message again. passage
+// is the part of the file that the comment is about, as the file has it, and
+// absent for the whole file. is_passage_unique says that the phone read the
+// whole file and that it holds the passage once. The home answers with
+// file_comment_result.
+model HomeGatewayFileCommentCommand {
+  cmd: "file_comment";
+  request_id: string;
+  id: string;
+  shown_by: HomeGatewayFileShownBy;
+  target: string;
+  text: string;
+  passage?: string;
+  is_passage_unique?: boolean;
+}
+
+// sent_to names the agents that get the comment. is_on_passage says that the
+// comment stands at its passage. Otherwise it is about the whole file and quotes
+// the passage, if it has one. is_on_file is false when the home cannot keep
+// comments on such a file, so only the agents have it. error is absent on
+// success. With an error, the comment reached nobody.
+model HomeGatewayFileCommentResult {
+  event: "file_comment_result";
+  request_id: string;
+  sent_to: string[];
+  is_on_passage: boolean;
+  is_on_file: boolean;
+  error?: string;
+}
+
+// Since api 48: reads the comments on a file, named as in file_comment. The home
+// answers with file_comments_result.
+model HomeGatewayFileComments {
+  cmd: "file_comments";
+  request_id: string;
+  shown_by: HomeGatewayFileShownBy;
+  target: string;
+}
+
+model HomeGatewayFileCommentMessage {
+  id: string;
+  by: string;
+  is_user: boolean;
+  text: string;
+  at: utcDateTime;
+}
+
+// quote is the passage, empty for the whole file. is_passage_gone says that the
+// file no longer holds it.
+model HomeGatewayFileCommentThread {
+  id: string;
+  quote: string;
+  is_passage_gone: boolean;
+  is_resolved: boolean;
+  messages: HomeGatewayFileCommentMessage[];
+}
+
+// goes_to names the agents that a comment would reach now. Without one,
+// no_receiver says why nobody can get it. error is absent on success.
+model HomeGatewayFileCommentsResult {
+  event: "file_comments_result";
+  request_id: string;
+  threads: HomeGatewayFileCommentThread[];
+  goes_to: string[];
+  no_receiver?: string;
   error?: string;
 }
 

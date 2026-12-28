@@ -2,13 +2,14 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use attn_documents::attndoc::{BlockOp, Doc};
-use attn_documents::livedoc::Author;
+use attn_documents::livedoc::{Author, Thread};
 use attn_foundation::command::{Caller, HandlerError};
 use attn_links::bridge::Conn;
 use attn_protocol::{OutpostNotebook, SetSettingMessage};
 use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
 
+use attnd_base::documents::file_comments::{CommentReceiver, Commented, FileComment};
 use attnd_base::documents::live_docs::{Holder, Opening};
 use attnd_base::garden::file_transfers::Receipt;
 use attnd_macros::interface;
@@ -50,6 +51,25 @@ pub trait DocumentsInterface {
     async fn notify_live_doc_key(&self, key: &str, content: &str);
     async fn notify_open_local_live_docs(&self, root: &str, rels: &[String]);
     async fn session_author(&self, id: &str) -> Author;
+    async fn note_comment_receiver(&self, profile_id: &str) -> Result<CommentReceiver, String>;
+    async fn comment_receivers(
+        self: &Arc<Self>,
+        profile_id: &str,
+        path: &str,
+        receiver: &CommentReceiver,
+    ) -> Vec<String>;
+    async fn comment_on_file(
+        self: &Arc<Self>,
+        profile_id: &str,
+        path: &str,
+        receiver: CommentReceiver,
+        comment: FileComment,
+    ) -> Result<Commented, String>;
+    async fn file_comment_threads(
+        self: &Arc<Self>,
+        profile_id: &str,
+        path: &str,
+    ) -> Result<Vec<Thread>, String>;
     async fn live_doc_edited(self: &Arc<Self>, session: &str, path: &str);
     async fn notebook_root(&self, profile_id: &str) -> Result<String, String>;
     async fn profile_notebook_root(&self, profile_id: &str) -> String;

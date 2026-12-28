@@ -1,8 +1,9 @@
 //! The methods that this crate and those below it give to types of other crates.
 
 pub(crate) use attnd_api::interfaces::{
-    daemon::DaemonInterface as _, desktops_files::DesktopsFilesInterface as _,
-    garden::GardenInterface as _, machines::MachinesInterface as _, monitor::MonitorInterface as _,
+    agents::AgentsInterface as _, crew::CrewInterface as _, daemon::DaemonInterface as _,
+    desktops_files::DesktopsFilesInterface as _, garden::GardenInterface as _,
+    machines::MachinesInterface as _, monitor::MonitorInterface as _,
     plugins::PluginsInterface as _, sessions::SessionsInterface as _,
 };
 pub(crate) use attnd_api::prelude::*;
@@ -16,6 +17,7 @@ pub(crate) use crate::commands_doc::{AgentEditPolicyMethods as _, DaemonMethods 
 pub(crate) use crate::commands_journal::DaemonMethods as _;
 pub(crate) use crate::doc_backing::{DaemonMethods as _, DocBackingMethods as _};
 pub(crate) use crate::doc_collab::DaemonMethods as _;
+pub(crate) use crate::file_comments::DaemonMethods as _;
 pub(crate) use crate::live_doc::{ActorMethods as _, LiveDocMethods as _};
 pub(crate) use crate::live_doc_commands::DaemonMethods as _;
 pub(crate) use crate::live_docs::{DaemonMethods as _, LiveDocsMethods as _};

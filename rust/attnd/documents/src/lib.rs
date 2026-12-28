@@ -7,6 +7,7 @@ mod commands_doc;
 mod commands_journal;
 mod doc_backing;
 mod doc_collab;
+mod file_comments;
 mod live_doc;
 mod live_doc_commands;
 mod live_docs;
