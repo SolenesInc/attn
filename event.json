@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: backup announced before old backups were pruned",
+  "at": "2026-12-28T18:06:21.962Z",
+  "fixesBug": "96beb5b9c055e15cfdc9b501cac971d5b48fc74e"
+}
