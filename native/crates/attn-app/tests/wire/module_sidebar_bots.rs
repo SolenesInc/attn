@@ -2,9 +2,9 @@
 //! screen that replaces it.
 
 use attn_protocol::{
-    Ask, AsksUpdatedMessage, AutomationState, AutomationStatesMessage, Bot, BotLineMention,
-    BotsUpdatedMessage, GardenSeedsChangedMessage, InitialStateMessage, Seed, Session,
-    SessionRegisteredMessage, SessionStateChangedMessage, SettingsUpdatedMessage,
+    Ask, AsksUpdatedMessage, AutomationState, AutomationStatesMessage, BotsUpdatedMessage,
+    InitialStateMessage, Session, SessionRegisteredMessage, SessionStateChangedMessage,
+    SettingsUpdatedMessage,
 };
 use attn_testkit::tree::row;
 use attn_testkit::{Answer, Node, Target, World};
@@ -22,7 +22,6 @@ use super::module_sidebar_actions::{MODULE_SCREEN, click, has, sent, started, st
 use super::modules::the_sessions_module;
 use super::queue::{one_desktop, plain, turn};
 use super::sidebar::session;
-use super::terminal_ids::{MAPPER, SEED, mapped, mapper, resolves};
 
 const SIDEBARS: [&str; 2] = ["", MODULE_SCREEN];
 const FIELD: &str = "sidebar.bots.name";
@@ -86,14 +85,6 @@ fn in_each_sidebar(initial: fn() -> InitialStateMessage, drive: impl Fn(&mut Wor
         };
         drive(&mut world, place);
     }
-}
-
-fn said_by_row(world: &World, bot: &str, part: &str) -> Option<String> {
-    let key = format!("sidebar.bot.{bot}.{part}");
-    let list = Target::key("sidebar.bots.list");
-    let mut nodes = world.screen().descendants(list).into_iter();
-    let part = nodes.find(|node| node.key.as_deref().is_some_and(|k| k.ends_with(&key)));
-    part.and_then(|node| node.name)
 }
 
 #[test]
@@ -405,7 +396,7 @@ fn a_bot_whose_agent_did_not_start_opens_on_why_and_its_row_waits_for_the_user_u
         let keyboard = world.screen().focused().and_then(|node| node.key);
         assert_eq!(keyboard.as_deref(), Some("tile.p-bot.chat.composer"));
         let read = reads(world, "Quill").unwrap_or_default();
-        assert!(read.ends_with("waiting_input"), "{place}: {read}");
+        assert!(read.contains("waiting input"), "{place}: {read}");
 
         click(world, "tile.p-bot.chat.retry");
         press_chord(world, "mod+enter");
@@ -535,112 +526,77 @@ fn bots_stand_in_attns_order_and_the_arrows_and_enter_open_one() {
     });
 }
 
-fn bots_and_a_seed() -> InitialStateMessage {
-    let mut initial = bots();
-    initial.seeds = Some(vec![mapped()]);
-    initial.seeds_total = Some(1);
-    initial
-}
-
-/// Ledger says `line`, in which each of `names` is where its words start, its kind and its id.
-fn says(world: &mut World, line: &str, names: &[(i64, &str, &str)]) {
-    let mut said = bots().bots.unwrap_or_default();
-    let names = names.iter().map(|(at, kind, id)| BotLineMention {
-        at: *at,
-        kind: (*kind).into(),
-        id: (*id).into(),
-    });
-    said[1] = Bot {
-        description: Some("Tracks expenses".into()),
-        last_line: (!line.is_empty()).then(|| line.to_owned()),
-        last_line_mentions: Some(names.collect()),
-        ..said[1].clone()
-    };
-    world.daemon.emit(BotsUpdatedMessage {
-        profile_id: "work".into(),
-        bots: said,
-        ..BotsUpdatedMessage::new()
-    });
-    world.settle();
-}
-
-/// The marks in Ledger's line, left to right.
-fn marks(world: &World) -> Vec<String> {
-    let its_own = |node: &Node| {
-        node.key
-            .as_deref()
-            .is_some_and(|key| key.ends_with(".state"))
-    };
-    (world.screen())
-        .descendants(Target::role("list-item").name("Open Ledger"))
-        .into_iter()
-        .filter(|node| node.role == "image" && !its_own(node))
-        .filter_map(|node| node.name)
-        .collect()
+/// What a screen reader says after the name of the bot's row.
+fn row_says(world: &World, name: &str) -> String {
+    let row = Target::role("list-item").name(format!("Open {name}"));
+    world.screen().get(row).value.unwrap_or_default()
 }
 
 #[test]
-fn a_bots_line_marks_each_thing_it_names_with_the_state_it_has_now() {
-    in_each_sidebar(bots_and_a_seed, |world, place| {
-        resolves(world, vec![mapper()]);
-        assert!(marks(world).is_empty(), "{place}");
+fn a_bots_row_says_whether_it_or_a_worker_works_and_what_waits_for_the_person() {
+    in_each_sidebar(bots, |world, place| {
+        let worker = |world: &mut World, state: &str| {
+            world.daemon.emit(SessionStateChangedMessage {
+                session: Session {
+                    worker_of: Some("ledger".into()),
+                    hidden: Some(true),
+                    ..session("s-worker", state)
+                },
+                ..SessionStateChangedMessage::new()
+            });
+            world.settle();
+        };
+        let asked = |world: &mut World, asks: Vec<Ask>| {
+            world.daemon.emit(AsksUpdatedMessage {
+                profile_id: "work".into(),
+                asks,
+                ..AsksUpdatedMessage::new()
+            });
+            world.settle();
+        };
+        let unread = |world: &mut World, count: Option<i64>| {
+            let mut told = bots().bots.unwrap_or_default();
+            told[1].unread = count;
+            world.daemon.emit(BotsUpdatedMessage {
+                profile_id: "work".into(),
+                bots: told,
+                ..BotsUpdatedMessage::new()
+            });
+            world.settle();
+        };
+        assert_eq!(row_says(world, "Ledger"), "idle", "{place}");
+        assert_eq!(row_says(world, "Scout"), "busy", "{place}");
 
-        let line = "Blå 🦐: Al, map, Bo, Cy, Di";
-        let at = |name: &str| line.find(name).unwrap() as i64;
-        let named = [
-            (at("Al"), "session", "s-scout"),
-            (at("map"), "seed", SEED),
-            (at("Bo"), "session", MAPPER),
-            (at("Cy"), "bot", "atlas"),
-            (at("Di"), "bot", "penny"),
-        ];
-        says(world, line, &named);
-        let states = ["working", "harvested seed", "closed", "idle"];
-        assert_eq!(marks(world), states, "{place}");
-        assert_eq!(rows(world)[1], "Open Ledger", "{place}");
-
-        world.daemon.emit(SessionStateChangedMessage {
-            session: bot_session("s-scout", "scout", "Scout", "waiting_input"),
-            ..SessionStateChangedMessage::new()
-        });
-        world.daemon.emit(GardenSeedsChangedMessage {
-            profile_id: "work".into(),
-            order: vec![SEED.into()],
-            seeds: vec![Seed {
-                status: "growing".into(),
-                ..mapped()
-            }],
-            total: 1,
-            ..GardenSeedsChangedMessage::new()
-        });
-        world.settle();
-        let states = ["waiting input", "growing seed", "closed", "idle"];
-        assert_eq!(marks(world), states, "{place}, once two of them moved");
-        assert!(
-            world.runtime_rests_for(std::time::Duration::from_secs(1)),
+        let background = "working in the background";
+        worker(world, "working");
+        assert_eq!(row_says(world, "Ledger"), background, "{place}");
+        unread(world, Some(1));
+        let with = |waits: &str| format!("{background}, {waits}");
+        assert_eq!(
+            row_says(world, "Ledger"),
+            with("1 unread message"),
             "{place}"
         );
-
-        says(world, line, &[(at("Al"), "seed", SEED)]);
-        assert_eq!(marks(world), ["growing seed"], "{place}, same words");
+        let question = ask("a-1", "s-worker", "Which one?", 1, cache_store().parts);
+        asked(world, vec![question]);
+        assert_eq!(
+            row_says(world, "Ledger"),
+            with("a question for you"),
+            "{place}"
+        );
+        worker(world, "waiting_input");
+        assert_eq!(row_says(world, "Ledger"), "a question for you", "{place}");
+        asked(world, vec![]);
+        assert_eq!(row_says(world, "Ledger"), "1 unread message", "{place}");
+        unread(world, Some(2));
+        assert_eq!(row_says(world, "Ledger"), "2 unread messages", "{place}");
+        unread(world, None);
+        assert_eq!(row_says(world, "Ledger"), "idle", "{place}");
     });
 }
 
 #[test]
-fn a_place_that_is_none_in_the_bots_line_gets_no_mark() {
-    in_each_sidebar(bots_and_a_seed, |world, place| {
-        let places = [-1, 2, 6, 7, 4000];
-        says(world, "På kö", &places.map(|at| (at, "seed", SEED)));
-        assert_eq!(marks(world), Vec::<String>::new(), "{place}");
-        says(world, "På kö", &[(4, "seed", SEED)]);
-        assert_eq!(marks(world), ["harvested seed"], "{place}");
-        says(world, "", &[(0, "seed", SEED)]);
-        assert_eq!(marks(world), Vec::<String>::new(), "{place}, described");
-    });
-}
-
-#[test]
-fn a_bots_row_counts_the_asks_it_brought_and_waits_until_they_are_answered() {
+fn a_bots_row_has_a_question_until_every_ask_it_brought_is_answered() {
     fn with_workers() -> InitialStateMessage {
         let mut initial = bots();
         let workers = ["ledger", "scout"].map(|of| Session {
@@ -659,45 +615,31 @@ fn a_bots_row_counts_the_asks_it_brought_and_waits_until_they_are_answered() {
                 ..AsksUpdatedMessage::new()
             });
             world.settle();
-            ["ledger", "scout"].map(|bot| {
-                let state = said_by_row(world, bot, "state").unwrap();
-                (state, said_by_row(world, bot, "ask"))
-            })
+            ["Ledger", "Scout"].map(|bot| row_says(world, bot))
         };
         let asked = |id: &str, by: &str| ask(id, by, "Which one?", 1, cache_store().parts);
         let passed = |id: &str, bot: &str| asked(id, &format!("s-worker-of-{bot}"));
         let its_own = asked("a-own", "s-ledger");
-        let said = |state: &str, asks: Option<&str>| (state.to_owned(), asks.map(str::to_owned));
 
         assert_eq!(
             shows(
                 world,
                 vec![passed("a-1", "ledger"), its_own, passed("a-2", "scout")]
             ),
-            [
-                said("waiting input", Some("2 open asks")),
-                said("working", Some("1 open ask"))
-            ],
+            ["a question for you", "busy, a question for you"],
             "{place}"
         );
         assert_eq!(
             shows(world, vec![passed("a-1", "ledger")]),
-            [
-                said("waiting input", Some("1 open ask")),
-                said("working", None)
-            ],
+            ["a question for you", "busy"],
             "{place}"
         );
-        assert_eq!(
-            shows(world, vec![]),
-            [said("idle", None), said("working", None)],
-            "{place}"
-        );
+        assert_eq!(shows(world, vec![]), ["idle", "busy"], "{place}");
     });
 }
 
 #[test]
-fn a_bots_row_counts_the_ask_of_a_routine_that_the_app_hears_of_last() {
+fn a_bots_row_has_the_question_of_a_routine_that_the_app_hears_of_last() {
     fn asked_by_a_routine() -> InitialStateMessage {
         let mut initial = bots();
         let rent = routine_chat("s-rent", 7, "Rent check", "waiting_input");
@@ -719,9 +661,17 @@ fn a_bots_row_counts_the_ask_of_a_routine_that_the_app_hears_of_last() {
             ..AutomationStatesMessage::new()
         });
         world.settle();
-        let said = ["state", "ask"].map(|part| said_by_row(world, "ledger", part));
-        let waits = ["waiting input", "1 open ask"].map(|words| Some(words.to_owned()));
-        assert_eq!(said, waits, "{place}");
+        assert_eq!(row_says(world, "Ledger"), "a question for you", "{place}");
+        world.daemon.emit(SessionStateChangedMessage {
+            session: routine_chat("s-rent", 7, "Rent check", "working"),
+            ..SessionStateChangedMessage::new()
+        });
+        world.settle();
+        assert_eq!(
+            row_says(world, "Ledger"),
+            "working in the background, a question for you",
+            "{place}"
+        );
     });
 }
 

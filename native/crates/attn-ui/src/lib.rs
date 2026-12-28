@@ -86,6 +86,8 @@ pub struct Tokens {
     pub state_approval: Color,
     pub state_scheduled: Color,
     pub state_unknown: Color,
+    /// The fill behind the number of messages the person has not seen.
+    pub unread: Color,
     /// The wash over what a find or filter matched.
     pub find: Color,
     /// What the person marked to comment on.

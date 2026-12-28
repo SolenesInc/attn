@@ -181,18 +181,17 @@ pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
         .filter_map(|s| queue::epoch_ms(s.turn_snoozed_until.as_deref()?))
         .filter(|&at| at > now_ms)
         .min();
+    let new_day = bots::next_change(&state.facts, now_ms);
+    let sooner = [run_snooze, new_day].into_iter().flatten().min();
     if !actions::queue_flow(state) {
-        return run_snooze;
+        return sooner;
     }
     let age = queue::bands(&state.facts, now_ms)
         .turns
         .iter()
         .filter_map(|row| queue::next_age_change(row.session.turn_opened_at.as_deref(), now_ms))
         .min();
-    match (age, run_snooze) {
-        (Some(a), Some(b)) => Some(a.min(b)),
-        (a, b) => a.or(b),
-    }
+    [age, sooner].into_iter().flatten().min()
 }
 
 pub fn rows_built() -> usize {
@@ -333,7 +332,7 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
             std::sync::Arc::as_ptr(&facts.bots) as usize,
             bots::enabled(facts),
             state.window.bots.reads(),
-            state.readings.ids.clone(),
+            crate::calendar::local_day(state.window.now_ms),
             facts.tile_contents.revision,
         ),
         (

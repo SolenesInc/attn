@@ -378,6 +378,10 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
                 ("session_id".to_owned(), Data::from(b.session_id.as_str())),
                 ("index".to_owned(), Data::Integer(index as i64)),
                 (
+                    "running".to_owned(),
+                    Data::Integer(crate::sidebar::bots::running_for(facts, b) as i64),
+                ),
+                (
                     "open_asks".to_owned(),
                     Data::Integer(crate::sidebar::bots::asks_brought(facts, b).len() as i64),
                 ),

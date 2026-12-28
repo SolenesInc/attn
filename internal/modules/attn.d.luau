@@ -89,6 +89,7 @@ export type Bot = {
 	last_line_at: string?, -- when the bot sent the message that last_line shows, such as 2026-12-28T19:09:00Z; absent without a last_line
 	unread: number?, -- how many of the bot's messages, open questions and failed routine runs came since the person last saw its chat or settled its turn; absent when there are none
 	index: number, -- sorts bots in the order attn's sidebar uses
+	running: number, -- how many workers and routines are running for it now, those that its workers started included
 	open_asks: number, -- how many asks of the bot, its routines and its workers wait for the user's answer
 }
 
@@ -867,15 +868,23 @@ declare ui: {
 		onStart: (() -> ())?, -- resting, which needs it: the person confirmed the start
 		[string]: any,
 	}) -> any, -- a crew member as attn's sidebar draws it. A first press on a resting member asks for a second, which runs onStart; the Chief starts at one press
-	monogram: (props: { name: string, size: string?, [string]: any }) -> any, -- a bot's mark, the first letter of its name in the colour attn gives that name: small, regular (when absent) or large
+	monogram: (props: {
+		name: string,
+		size: string?, -- small, regular (when absent) or large
+		busy: boolean?, -- draws the three hopping dots over its lower right corner
+		glow: boolean?, -- a soft light in the picture's colour breathes around it: something is running for the bot. It stands still for people who asked for less motion
+		on: string?, -- "panel", "well", "elevated" or "selected": what it lies on, so that the gap around the dots has the same colour
+		[string]: any,
+	}) -> any, -- a bot's picture, the first letter of its name in the colour attn gives that name
 	botRow: (props: {
 		key: string,
 		name: string,
 		subtitle: string?, -- the line under its name: its last_line, or its description
-		mentions: { BotLineMention }?, -- pass the bot's last_line_mentions when subtitle is its last_line, unchanged: attn draws each one's state before its name
-		state: string?, -- its session's state; idle when absent
-		asks: number?, -- its open_asks: above 0, the row shows their number and an idle bot in the colour of one that waits
-		unread: boolean?, -- its session's turn_owed
+		lastLineAt: string?, -- its last_line_at, when subtitle is its last_line: the time at the right of its name
+		state: string?, -- its session's state, "idle" when absent: "working" draws three hopping dots on its picture, and "waiting_input" draws the same "?" as asks does
+		running: number?, -- its running: above 0, its picture glows
+		asks: number?, -- its open_asks: above 0, the row shows a "?" at the right edge in place of the unread number
+		unread: number?, -- its unread: a number at the right edge; none when absent or 0
 		inView: boolean?, -- its chat is the one the person acts on
 		atCursor: boolean?, -- as in ui.listRow
 		[string]: any,

@@ -38,6 +38,20 @@ fn clock_in(local: &LocalTime, cycle: HourCycle, seconds: bool) -> String {
     }
 }
 
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+/// The clock for a time on the day of `now_ms`, and the day alone, such as `Mar 1`, for any other.
+pub fn clock_or_date(ms: i64, now_ms: i64, cycle: HourCycle) -> String {
+    if local_day(ms) == local_day(now_ms) {
+        return clock(ms, cycle);
+    }
+    let at = LocalTime::at(ms);
+    let month = MONTHS[(at.month as usize).saturating_sub(1) % 12];
+    format!("{month} {}", at.day)
+}
+
 pub const DAY_S: i64 = 86_400;
 
 /// The day `ms` is on, counted from 1970-01-01.

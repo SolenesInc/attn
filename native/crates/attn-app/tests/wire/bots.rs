@@ -561,11 +561,12 @@ fn a_change_of_profile_closes_the_bot_name_card_and_leaves_what_it_was_making_to
 }
 
 #[test]
-fn bot_rows_show_state_dots_unread_bold_and_block_normal_session_close() {
+fn bot_rows_say_busy_and_unread_and_block_normal_session_close() {
     let mut b_work = bot("inbox", "Inbox", "s-inbox");
     b_work.last_line = Some("Sorting 12 messages".into());
     let mut b_unread = bot("ledger", "Ledger", "s-ledger");
     b_unread.last_line = Some("March expenses totaled 412 EUR".into());
+    b_unread.unread = Some(1);
     let mut b_idle = bot("notes", "Notes", "s-notes");
     b_idle.description = Some("Meeting notes and recaps".into());
 
@@ -636,27 +637,17 @@ fn bot_rows_show_state_dots_unread_bold_and_block_normal_session_close() {
         .screen()
         .find(Target::key("sidebar.bot.inbox"))
         .expect("Inbox row");
-    assert_eq!(inbox.value.as_deref(), Some("working"));
+    assert_eq!(inbox.value.as_deref(), Some("busy"));
     let ledger = world
         .screen()
         .find(Target::key("sidebar.bot.ledger"))
         .expect("Ledger row");
-    assert_eq!(ledger.value.as_deref(), Some("unread, idle"));
+    assert_eq!(ledger.value.as_deref(), Some("1 unread message"));
     let notes = world
         .screen()
         .find(Target::key("sidebar.bot.notes"))
         .expect("Notes row");
     assert_eq!(notes.value.as_deref(), Some("selected, idle"));
-
-    for id in ["inbox", "ledger", "notes"] {
-        assert!(
-            world
-                .screen()
-                .find(Target::key(format!("sidebar.bot.{id}.state")))
-                .is_some(),
-            "bot {id} shows a state dot"
-        );
-    }
 
     // Trying to close the active bot chat via SessionClose is refused naming attn bot remove.
     world.gesture(|app| app.key(close_key()));
@@ -1656,4 +1647,58 @@ fn the_header_of_a_bots_chat_waits_while_a_question_that_the_bot_passed_on_is_op
         Some("waiting_input")
     );
     assert_eq!(header(&mut world, vec![]).as_deref(), Some("idle"));
+}
+
+#[test]
+fn three_dots_stand_where_a_bots_reply_will_come_until_its_first_words() {
+    let initial = with_bots(
+        InitialStateMessage {
+            selected_profile_id: Some("work".into()),
+            profiles: Some(vec![Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: "work/desktop_1".into(),
+                ..Profile::default()
+            }]),
+            desktops: Some(vec![bot_desktop("s-iris", "Iris", &[], 1)]),
+            sessions: Some(vec![bot_session("s-iris", "iris", "Iris", "working")]),
+            bots: Some(vec![bot("iris", "Iris", "s-iris")]),
+            ..InitialStateMessage::new()
+        },
+        true,
+    );
+    let mut world = World::start(Daemon::scripted().state(initial));
+    world.open_desktop();
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Who gets the letter?"},
+        {"_tag": "assistant", "id": "a1", "entry": 2, "text": "Mr Berg does."},
+        {"_tag": "user", "id": "u2", "entry": 3, "text": "And the invoice?"},
+        {"_tag": "assistant", "id": "a2", "entry": 4, "text": "You do."},
+    ]);
+    let mut seq = 0;
+    let mut dots = |rows: &[Value], status: &str| {
+        seq += 1;
+        world.daemon.deliver(
+            "wire-client/s-iris",
+            seq,
+            true,
+            &json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": rows, "state": {"status": status}}}]),
+        );
+        world.reduce_motion();
+        world.settle();
+        let side = 8.0 * world.runtime().env.scale;
+        let [_, top, _, high] = (world.screen())
+            .bounds(Target::key("tile.p-bot.chat"))
+            .expect("the chat stands somewhere")
+            .map(|pt| pt * world.runtime().env.scale);
+        (attn_testkit::drawn(world.runtime()).iter())
+            .filter(|drawn| drawn.rect[2..] == [side, side] && drawn.radii[0] > 0.0)
+            .filter(|drawn| (top..top + high).contains(&drawn.rect[1]))
+            .count()
+    };
+    let rows = rows.as_array().expect("rows");
+    assert_eq!(dots(&rows[..2], "idle"), 0);
+    assert_eq!(dots(&rows[..3], "working"), 3);
+    assert_eq!(dots(&rows[..4], "working"), 0);
+    assert_eq!(dots(&rows[..3], "idle"), 0);
 }

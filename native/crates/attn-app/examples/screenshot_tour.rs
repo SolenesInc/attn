@@ -10,7 +10,7 @@ use attn_protocol::{
     AskReference, AutomationDefinitionResultMessage, AutomationDefinitionSummary,
     AutomationDefinitionsResultMessage, AutomationProvenance, AutomationRunSummary,
     AutomationRunsResultMessage, AutomationSchedulePreviewResultMessage, AutomationState,
-    AutomationStateRun, AutomationStatesMessage, Bot, BotLineMention, BrowseDirectoryResultMessage,
+    AutomationStateRun, AutomationStatesMessage, Bot, BrowseDirectoryResultMessage,
     BusConsumerStatus, BusStatusResultMessage, CalloutShowRequestMessage, CalloutStep,
     CrewCharterDocument, CrewCharterGetResultMessage, CrewHandoffsGetResultMessage, CrewMember,
     DelegationChoice, DelegationFallback, DelegationPreferences,
@@ -9388,83 +9388,77 @@ fn built_in_screen(
     }
 }
 
-/// Bots whose lines name agents and seeds, in attn's own sidebar and in the Sessions module's.
+/// The rows of bots that are at rest, busy, run something, have news or ask, in attn's own sidebar
+/// and in the Sessions module's.
 fn sidebar_bot_marks(dark: bool, module: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
-    state.seeds = Some(vec![
-        seed("s-csvbug", "The CSV export bug", "planted", None),
-        seed("s-login7", "The login timeout fix", "growing", None),
-        seed("s-totals", "Row sums", "harvested", None),
-    ]);
-    state.seeds_total = Some(3);
-    let chat = |id: &str, state: &str, unread: bool| Session {
+    let chat = |id: &str, state: &str| Session {
         kind: "chat".into(),
         bot: Some(id.into()),
-        turn_owed: Some(unread),
         ..session(&format!("chat-{id}"), state)
     };
+    let worker = |id: &str, bot: &str| Session {
+        worker_of: Some(bot.into()),
+        hidden: Some(true),
+        ..session(id, "working")
+    };
     state.sessions.get_or_insert_default().extend([
-        chat("atlas", "idle", false),
-        chat("ledger", "working", false),
-        chat("scout", "idle", true),
-        chat("penny", "idle", false),
-        chat("wren", "idle", false),
+        chat("atlas", "idle"),
+        chat("ledger", "working"),
+        chat("scout", "idle"),
+        chat("juno", "waiting_input"),
+        chat("penny", "idle"),
+        chat("wren", "working"),
+        worker("w-scout", "scout"),
+        worker("w-wren", "wren"),
     ]);
-    let bot = |id: &str, name: &str, line: &str, named: &[(&str, &str, &str)]| Bot {
+    state.asks = Some(vec![asks_about_the_backups(
+        "chat-penny",
+        "May I permanently delete backups/2023?",
+        ["Keep them", "Delete them"],
+    )]);
+    let bot = |id: &str, name: &str, line: &str, at: &str, unread: i64| Bot {
         id: id.into(),
         profile_id: PROFILE.into(),
         name: name.into(),
         session_id: format!("chat-{id}"),
         last_line: Some(line.into()),
-        last_line_mentions: Some(
-            (named.iter())
-                .map(|(words, kind, id)| BotLineMention {
-                    at: line.find(words).expect("the line names it") as i64,
-                    kind: (*kind).into(),
-                    id: (*id).into(),
-                })
-                .collect(),
-        ),
+        last_line_at: Some(at.into()),
+        unread: Some(unread),
         ..Bot::default()
     };
+    let today = "2026-11-12T08:53:00Z";
     state.bots = Some(vec![
         bot(
             "atlas",
             "Atlas",
-            "Heron is on it and working now, under the login timeout fix.",
-            &[
-                ("Heron", "session", "s0"),
-                ("the login", "seed", "s-login7"),
-            ],
+            "The login timeout fix is on main.",
+            "2026-11-09T09:00:00Z",
+            0,
         ),
         bot(
             "ledger",
             "Ledger",
-            "Kestrel has a question about the December invoices",
-            &[("Kestrel", "session", "s1")],
+            "Reading the December invoices",
+            today,
+            0,
         ),
         bot(
             "scout",
             "Scout",
-            "Planted the CSV export bug, with a regression test as its done check.",
-            &[("the CSV", "seed", "s-csvbug")],
+            "I've started a worker on the export bug.",
+            today,
+            2,
         ),
+        bot("juno", "Juno", "Is 20:30 fine for Friday?", today, 1),
         bot(
             "penny",
             "Penny",
-            "Spotify renews on Saturday for 119 kr.",
-            &[],
+            "Asked you: Delete the 2023 backups?",
+            today,
+            1,
         ),
-        bot(
-            "wren",
-            "Wren",
-            "Otter left, Row sums and Login next",
-            &[
-                ("Otter", "session", CLOSED_AGENT),
-                ("Row", "seed", "s-totals"),
-                ("Login", "seed", "s-login7"),
-            ],
-        ),
+        bot("wren", "Wren", "Three flats left to compare", today, 0),
     ]);
     let shown = &mut state.desktops.get_or_insert_default()[0].panes[0];
     shown.session_id = "chat-atlas".into();
@@ -9476,26 +9470,8 @@ fn sidebar_bot_marks(dark: bool, module: bool) {
     let mut in_module = settings.clone();
     in_module.insert("queue_mode_enabled".into(), "true".into());
     in_module.insert("sidebar.screen".into(), "sessions/sessions".into());
-    let daemon = scripted().state(state);
-    daemon.on("resolve_sessions", |r: &Request| {
-        message(ResolveSessionsResultMessage {
-            request_id: request_id(r),
-            success: true,
-            found: vec![ResolvedSession {
-                r#ref: CLOSED_AGENT.into(),
-                closed: SessionLedgerEntry {
-                    id: CLOSED_AGENT.into(),
-                    label: "Otter".into(),
-                    agent: "claude".into(),
-                    profile_id: PROFILE.into(),
-                    closed_at: Some("2026-11-12T06:00:00Z".into()),
-                    ..SessionLedgerEntry::default()
-                },
-            }],
-            ..ResolveSessionsResultMessage::new()
-        })
-    });
-    let mut world = start(daemon);
+    let mut world = start(scripted().state(state));
+    world.advance(std::time::Duration::from_millis(1400));
     let mut name = "sidebar-bot-marks";
     if module {
         name = "sidebar-bot-marks-module";
@@ -9651,10 +9627,14 @@ impl IrisChat {
     }
 
     fn open(self, dark: bool) -> World {
-        self.open_sized(dark, (1100.0, 640.0))
+        self.open_as(dark, "idle", (1100.0, 640.0))
     }
 
     fn open_sized(self, dark: bool, size: (f32, f32)) -> World {
+        self.open_as(dark, "idle", size)
+    }
+
+    fn open_as(self, dark: bool, status: &str, size: (f32, f32)) -> World {
         let mut state = initial(dark, pane("c"), vec![]);
         let (mut seeds, mut sessions): (Vec<Seed>, Vec<Session>) = self.workers.into_iter().unzip();
         if self.read {
@@ -9676,7 +9656,10 @@ impl IrisChat {
             kind: "chat".into(),
             bot: Some(id.into()),
             turn_settled_at: self.read.then(|| "2026-12-28T10:30:00Z".into()),
-            ..session(&format!("chat-{id}"), "idle")
+            ..session(
+                &format!("chat-{id}"),
+                if id == "iris" { status } else { "idle" },
+            )
         };
         sessions.extend([
             chat("atlas"),
@@ -9780,7 +9763,8 @@ impl IrisChat {
             ..bots.screens[0].clone()
         });
         world.daemon.emit(bots);
-        let mut state = chat_state("idle");
+        let mut state = chat_state(status);
+        state["since"] = json!(attn_testkit::WALL_START_MS - 12_000);
         state["model"]["harness"] = json!("claude");
         let courier = world.daemon.sent_of("chat_watch")[0]["courier"]
             .as_str()
@@ -10334,6 +10318,16 @@ fn bot_question_header(dark: bool) {
     click(&mut pressed, Target::key("tile.c.ask"));
     pressed.advance(std::time::Duration::from_millis(600));
     snap(&mut pressed, "bot-question-header-pressed", dark);
+}
+
+/// A bot that works on the person's message and has said nothing about it yet.
+fn bot_reply_to_come(dark: bool) {
+    let chat = iris_chat().hears("Who gets the letter about the tap?");
+    snap(
+        &mut chat.open_as(dark, "working", (1100.0, 640.0)),
+        "bot-reply-to-come",
+        dark,
+    );
 }
 
 /// The page of a bot's routine whose worker has not finished when the next times come.
@@ -14280,6 +14274,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
             bot_question_card_with_two_questions(dark)
         });
         scene("bot_question_header", || bot_question_header(dark));
+        scene("bot_reply_to_come", || bot_reply_to_come(dark));
         scene("bot_workers", || bot_workers(dark));
         scene("bot_routine_runs", || bot_routine_runs(dark));
         scene("bot_details", || bot_details(dark));

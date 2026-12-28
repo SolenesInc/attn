@@ -499,3 +499,11 @@ func TestAPhonesListTellsWhatABotIsForWhatItSaidAndHowMuchRunsForIt(t *testing.T
 	run.Answer("The rent is due.")
 	b.phoneShowsBot(phone, idle)
 }
+
+func TestAPhoneKnowsHowManyWorkersRunForABot(t *testing.T) {
+	b := sendWorker(t)
+	phone := b.cardPhoneOnItsBot()
+	phone.holds(1.0, "attn", "bots", b.bot.ID, "running")
+	b.run.Reply("Sorted. <!-- attn:state=idle -->")
+	phone.holds(0.0, "attn", "bots", b.bot.ID, "running")
+}

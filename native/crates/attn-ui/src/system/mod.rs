@@ -34,6 +34,7 @@ mod pager;
 mod press_area;
 mod radius;
 mod reading;
+mod round_mark;
 mod said;
 mod search_field;
 mod segmented;
@@ -111,6 +112,7 @@ pub use reading::{
     table_grid_bar, table_grid_cell, table_grid_cell_input, table_grid_cell_text, table_grid_frame,
     table_grid_row, table_raw_overlay, task_ring, written_as, written_mark,
 };
+pub use round_mark::round_mark;
 pub use said::{Part, Said};
 pub use search_field::{SEARCH_FLOOR, search_field};
 pub use segmented::{Segment, Segmented};

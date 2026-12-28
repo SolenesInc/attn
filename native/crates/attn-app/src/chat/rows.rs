@@ -5,8 +5,8 @@ use attn_ui::blocks::{
     CHAT_MEASURE, CallLine, CallMark, CallWhat, DiffSign, Kept, RowGap, USER_FOLD_HEIGHT,
     call_detail, call_diff_card, call_read_card, call_shell_card, call_tool_card, chat_answer,
     chat_card_row, chat_compaction, chat_from_line, chat_given, chat_measure, chat_notice,
-    chat_row, folded_body, person_said, spaced_row, thought_row, thought_said, within_work,
-    work_line, work_rail,
+    chat_reply_dots, chat_row, folded_body, person_said, spaced_row, thought_row, thought_said,
+    within_work, work_line, work_rail,
 };
 use attn_ui::system::{Button, Look, Part, Said, Size, Type, words};
 use attn_ui::{GlyphButton, Tokens, glyph};
@@ -15,6 +15,7 @@ use rune::{El, Tx, col, memo};
 use rune_kit::Markdown;
 use serde_json::Value;
 
+use super::REPLY_DOTS;
 use super::failed_run::failure;
 use super::place::{self, Standing};
 use crate::State;
@@ -65,7 +66,7 @@ pub(super) fn build(
         return rune::el();
     };
     let Some(item) = tile.items.get(i) else {
-        return rune::el();
+        return chat_reply_dots(format!("tile.{pane}.chat.{REPLY_DOTS}"), t);
     };
     if item.row.kind() == Some(RowKind::Card) {
         let selected = tile.row() == Some(item.key.as_str());

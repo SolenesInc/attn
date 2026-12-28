@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use attn_ui::blocks::{
-    ActivePill, AgentFace, AgentState, BotRow, ChiefSetup, DesktopChip, DesktopMark, MentionMark,
-    MonogramSize, MoreDesktops, RestingDoes, RestingPill, SetupPill, chip_strip,
+    ActivePill, AgentFace, AgentState, AtWork, BotRow, ChiefSetup, DesktopChip, DesktopMark,
+    MonogramSize, MoreDesktops, RestingDoes, RestingPill, SetupPill, chip_strip, monogram_at_work,
 };
 use attn_ui::system::GroupHead;
 use attn_ui::{Glyph, Tokens};
@@ -180,36 +180,44 @@ fn crew_pill<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     })
 }
 
-/// A script's `ui.monogram({ name, size })`: the first letter of a bot's name on the colour attn
-/// gives that name.
+/// A script's `ui.monogram({ name, size, busy, glow, on })`: the first letter of a bot's name on the
+/// colour attn gives that name, with the busy dots on its corner while `busy`, and a light round it
+/// while `glow`.
 fn monogram(doors: SharedDoors) -> HostNode {
     attn_part("monogram", &["size"], move |args| {
         let name = args.string("name").ok_or("needs its name")?;
         let size = MonogramSize::named(args.string("size").unwrap_or("regular"))
             .ok_or("size is small, regular or large")?;
-        let mark = attn_ui::blocks::monogram(name, size, &tokens(args, &doors));
+        let t = tokens(args, &doors);
+        let ground = crate::agents::ground(args, &t)?;
+        let at_work = AtWork {
+            busy: args.flag("busy"),
+            running: args.flag("glow"),
+        };
+        let mark = monogram_at_work(name, size, at_work, ground, &t);
         Ok(match args.string("key") {
             Some(key) => mark.key(doors.borrow().part(key)),
             None => mark,
         })
     })
-    .props(|n| matches!(n, "name" | "size"))
+    .props(|n| matches!(n, "name" | "size" | "busy" | "glow" | "on"))
 }
 
-/// A script's `ui.botRow({ key, name, subtitle, mentions, state, asks, unread, inView, atCursor })`: a bot as
-/// attn's sidebar shows it, a row of a `ui.list` whose `onOpen` opens the bot.
+/// A script's `ui.botRow({ key, name, subtitle, lastLineAt, state, running, asks, unread, inView,
+/// atCursor })`: a bot as attn's sidebar shows it, a row of a `ui.list` whose `onOpen` opens the bot.
 fn bot_row(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     attn_part("botRow", &[], move |args| {
         let row = BotRow {
             key: doors.borrow().part(&key_of(args)?),
             name: args.string("name").ok_or("needs its name")?,
             subtitle: args.string("subtitle").filter(|said| !said.is_empty()),
-            mentions: mentions(args, &screen)?,
+            time: args.string("lastLineAt").map(|at| screen.clock_or_date(at)),
             state: args
                 .string("state")
                 .map_or(AgentState::Idle, AgentState::parse),
+            running: crate::agents::count(args, "running")?,
             asks: crate::agents::count(args, "asks")?,
-            unread: args.flag("unread"),
+            unread: crate::agents::count(args, "unread")?,
             in_view: args.flag("inView"),
             at_cursor: args.flag("atCursor"),
             in_list: true,
@@ -225,38 +233,15 @@ fn bot_row(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             "key"
                 | "name"
                 | "subtitle"
-                | "mentions"
+                | "lastLineAt"
                 | "state"
+                | "running"
                 | "asks"
                 | "unread"
                 | "inView"
                 | "atCursor"
         )
     })
-}
-
-fn mentions(args: &NodeArgs, screen: &Screen) -> Result<Vec<(i64, MentionMark)>, String> {
-    const SHAPE: &str = "mentions is a bot's last_line_mentions: a list of { at, kind, id }";
-    let named = match args.data("mentions") {
-        None | Some(Data::Nil) => return Ok(Vec::new()),
-        Some(Data::List(named)) => named,
-        Some(Data::Map(none)) if none.is_empty() => return Ok(Vec::new()),
-        Some(_) => return Err(SHAPE.into()),
-    };
-    let mut marks = Vec::new();
-    for mention in named {
-        let Data::Map(mention) = mention else {
-            return Err(SHAPE.into());
-        };
-        let word = |field: &str| mention.get(field).and_then(Data::as_str);
-        let (Some(Data::Integer(at)), Some(kind), Some(id)) =
-            (mention.get("at"), word("kind"), word("id"))
-        else {
-            return Err(SHAPE.into());
-        };
-        marks.extend(screen.mention(kind, id).map(|mark| (*at, mark)));
-    }
-    Ok(marks)
 }
 
 /// A script's `ui.desktopChip({ key, id, name, slot, ... })`: a desktop as its number, where a

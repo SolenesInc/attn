@@ -398,6 +398,7 @@ pub(super) fn derive_ui_from_seed(seed: &SeedPalette, dark: bool, base: &Tokens)
         state_approval: rgb(state_approval),
         state_scheduled: rgb(state_scheduled),
         state_unknown: rgb(state_unknown),
+        unread: base.unread,
         find: rgb(find),
         annotation: rgb(annotation),
         settle: rgb(settle),
