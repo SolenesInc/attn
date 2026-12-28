@@ -94,7 +94,7 @@ var (
 		When(Enabled(claudeCodePeerTools), Use("session.claude-code-peer-tools", "content/everyone/claude-code-peer-tools.md")),
 		Use("session.agent-trust", "content/agents/agent-trust.md"),
 		Choose(Enabled(chatSession), Compose(), Use("session.file-paths", "content/everyone/session/file-paths.md")),
-		Choose(Enabled(botChat), Use("session.bot-workers", "content/bots/bot-workers.md", Bind("folder", Input(botFolder))), delegationBoundary))
+		Choose(Enabled(botChat), Use("session.bot-workers", "content/bot-chats/bot-workers.md", Bind("folder", Input(botFolder))), delegationBoundary))
 	quickCaptureGuidance = Use("session.quick-capture-guidance", "content/crew/quick-capture.md")
 	crewCleared          = toolsOr(Use("crew.cleared-tools", "content/crew/cleared-tools.md"), Use("crew.cleared", "content/crew/cleared.md"))
 	gardenRules          = gardenRulesWith(forSurface, Join(" ", namingAgents, Choose(Enabled(chatSession), linkRule, terminalMention)))
@@ -123,19 +123,19 @@ var session = Recipient{
 			Compose(
 				When(Present(botName), Compose(
 					Use("session.bot-tools", "content/bots/bot-tools.md",
-						Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)), Bind("card", When(Enabled(botChat), Use("session.bot-ask-card", "content/bots/bot-ask-card.md"))),
-						Bind("what_shows", Choose(Enabled(botChat), Use("session.bot-shows-sent", "content/bots/bot-shows-sent.md"), Use("session.bot-shows-all", "content/bots/bot-shows-all.md")))),
+						Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)), Bind("card", When(Enabled(botChat), Use("session.bot-ask-card", "content/bot-chats/bot-ask-card.md"))),
+						Bind("what_shows", Choose(Enabled(botChat), Use("session.bot-shows-sent", "content/bot-chats/bot-shows-sent.md"), Use("session.bot-shows-all", "content/bot-routines/bot-shows-all.md")))),
 					When(Enabled(botInstructionsCleared), Use("session.bot-instructions-cleared", "content/bots/bot-instructions-cleared.md")),
 					Choose(Present(botInstructions),
 						Use("session.bot-instructions", "content/bots/bot-instructions.md", Bind("instructions", Input(botInstructions))),
-						When(Enabled(botChat), Use("session.bot-interview-tools", "content/bots/bot-interview-tools.md", Bind("id", Input(botID)), Bind("folder", Input(botFolder))))),
+						When(Enabled(botChat), Use("session.bot-interview-tools", "content/bot-chats/bot-interview-tools.md", Bind("id", Input(botID)), Bind("folder", Input(botFolder))))),
 				)),
 				When(Present(crewPriming), Compose(crewCleared, Input(crewPriming), quickCaptureGuidance)),
 				launchAttnMap,
 				When(Present(intentMap), Input(intentMap)),
 				agentGuidance,
 				When(Enabled(gardenAvailable), Choose(Enabled(botChat),
-					Use("session.bot-seeds-agents-bots", "content/bots/bot-seeds-agents-bots.md", Bind("link_rule", linkRule)),
+					Use("session.bot-seeds-agents-bots", "content/bot-chats/bot-seeds-agents-bots.md", Bind("link_rule", linkRule)),
 					Compose(
 						gardenRules,
 						cliTeaching(gardenCLI, "seed"),

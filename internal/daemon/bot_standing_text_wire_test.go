@@ -21,25 +21,19 @@ func approvedText(t *testing.T, name string) string {
 	return strings.TrimSuffix(string(approved), "\n")
 }
 
-// botText is one of the approved texts that only a bot reads.
-func botText(t *testing.T, name string) string {
-	t.Helper()
-	return approvedText(t, "bots/bot-"+name)
-}
-
 func standingText(t *testing.T, form string, b protocol.Bot) string {
 	t.Helper()
-	return standingTextWith(t, form, b, botText(t, "ask-card"), "shows-sent")
+	return standingTextWith(t, form, b, approvedText(t, "bot-chats/bot-ask-card"), "bot-chats/bot-shows-sent")
 }
 
 func routineStandingText(t *testing.T, b protocol.Bot) string {
 	t.Helper()
-	return standingTextWith(t, "tools", b, "", "shows-all")
+	return standingTextWith(t, "bots/bot-tools", b, "", "bot-routines/bot-shows-all")
 }
 
 func standingTextWith(t *testing.T, form string, b protocol.Bot, card, shows string) string {
 	t.Helper()
-	return strings.TrimSpace(strings.NewReplacer("{{card}}", card, "{{what_shows}}", botText(t, shows), "{{name}}", b.Name, "{{id}}", b.ID, "{{folder}}", b.Folder).Replace(botText(t, form)))
+	return strings.TrimSpace(strings.NewReplacer("{{card}}", card, "{{what_shows}}", approvedText(t, shows), "{{name}}", b.Name, "{{id}}", b.ID, "{{folder}}", b.Folder).Replace(approvedText(t, form)))
 }
 
 // botReads is what the bot's agent has read of attn's text once it took a message. A harness that
@@ -69,7 +63,7 @@ func TestABotReadsHowToInterviewTheUserOnlyWhileItHasNoInstructions(t *testing.T
 		t.Run(string(h), func(t *testing.T) {
 			w := newWorld(t, h)
 			app, cli, ledger := idleBot(t, w, h)
-			session, interview := string(ledger.SessionID), standingText(t, "interview-tools", ledger)
+			session, interview := string(ledger.SessionID), standingText(t, "bot-chats/bot-interview-tools", ledger)
 			if read := botReads(t, w, app, h, session, "words-1", acpNew); !strings.Contains(read, interview) {
 				t.Fatalf("a new bot's agent reads %q, want how to interview the user", read)
 			}
@@ -105,8 +99,8 @@ func TestOnlyABotsOwnChatReadsItsOwnRulesForAsksAndSeedsInPlaceOfAttnsRulesForEv
 			t.Errorf("%s runs in a chat and reads %q, want the rule for links %q once and not %q", who, read, linked, bySlug)
 		}
 		for _, rules := range []struct{ own, everyAgent string }{
-			{botText(t, "ask-card"), "## Asking the user"},
-			{strings.ReplaceAll(botText(t, "seeds-agents-bots"), "{{link_rule}}", linked), "## The garden"},
+			{approvedText(t, "bot-chats/bot-ask-card"), "## Asking the user"},
+			{strings.ReplaceAll(approvedText(t, "bot-chats/bot-seeds-agents-bots"), "{{link_rule}}", linked), "## The garden"},
 		} {
 			if strings.Contains(read, rules.own) != own || strings.Contains(read, rules.everyAgent) == own {
 				t.Errorf("%s reads %q, want the bot's own rules %q: %v, and attn's %q: %v", who, read, rules.own, own, rules.everyAgent, !own)
@@ -139,14 +133,14 @@ func TestEveryBotReadsTheStandingTextWithItsOwnNameIDAndFolderAndARenamedBotRead
 			}
 			runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Answer in rhymes.")})
 
-			if read := botReads(t, w, app, h, session, "words-1", opening); !strings.Contains(read, standingText(t, "tools", ledger)) || !strings.Contains(read, "Answer in rhymes.") {
+			if read := botReads(t, w, app, h, session, "words-1", opening); !strings.Contains(read, standingText(t, "bots/bot-tools", ledger)) || !strings.Contains(read, "Answer in rhymes.") {
 				t.Fatalf("the bot's agent reads %q, want the standing text with its name, id and folder, and its instructions", read)
 			} else if strings.Contains(read, "attn session rename") {
 				t.Fatalf("the bot's agent reads %q, want no line that asks it to rename its session, which renames the bot", read)
 			}
 			atlas := runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Name: "Atlas"})
 			read := botReads(t, w, app, h, session, "words-2", acpResume)
-			if !strings.Contains(read, standingText(t, "tools", atlas)) || strings.Contains(read, "You are Ledger") || !strings.Contains(read, "Answer in rhymes.") || atlas.InstructionsVersion != 1 {
+			if !strings.Contains(read, standingText(t, "bots/bot-tools", atlas)) || strings.Contains(read, "You are Ledger") || !strings.Contains(read, "Answer in rhymes.") || atlas.InstructionsVersion != 1 {
 				t.Fatalf("after the rename the bot's agent reads %q, want the standing text with Atlas and the same instructions", read)
 			}
 		})

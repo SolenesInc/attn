@@ -20,7 +20,9 @@ Choose the folder of a text in `internal/prompts/content/` by who reads it:
 
 | Folder | Who reads it |
 |---|---|
-| `bots/` | A bot, in its chat and in its routines |
+| `bots/` | A bot, in its own chat and in its routines' chats |
+| `bot-chats/` | A bot in its own chat, and not in a routine's |
+| `bot-routines/` | A bot in a routine's chat, and not in its own |
 | `bot-workers/` | An agent that a bot started |
 | `agents/` | Any other agent |
 | `everyone/` | All of them: only facts, such as how to run a command or how to write a link |

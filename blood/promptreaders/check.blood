@@ -62,7 +62,7 @@ fn findings(catalog: Catalog, known: Vec<Pair>, on_main: Option<Vec<Pair>>) -> F
     found
 }
 
-priv const ADVICE: str = "Do not reword the text to suit this reader. Give the reader a text of its own:\n  - other-agent and crew-member: a text in agents/.\n  - bot-chat and bot-routine: a text in bots/, chosen on bot_name or bot_chat in internal/prompts/session.go.\n  - bot-worker, in its opening: a text in bot-workers/, chosen on bot in internal/prompts/origins.go.\n  - bot-worker, at launch: not possible yet, because attn does not know at launch that an agent is a worker of a bot. Bring it to the user.\n  - any reader, in a guide of references/: not possible yet, because every agent gets the same guides. Bring it to the user.\n  Do not move a text with a rule to everyone/ to pass this check: that folder is only for facts that hold for all."
+priv const ADVICE: str = "Do not reword the text to suit this reader. Give the reader a text of its own:\n  - other-agent and crew-member: a text in agents/.\n  - bot-chat and bot-routine: a text in bots/ when both get it, chosen on bot_name in internal/prompts/session.go.\n  - bot-chat alone: a text in bot-chats/, chosen on bot_chat there.\n  - bot-routine alone: a text in bot-routines/, the other side of bot_chat.\n  - bot-worker, in its opening: a text in bot-workers/, chosen on bot in internal/prompts/origins.go.\n  - bot-worker, at launch: not possible yet, because attn does not know at launch that an agent is a worker of a bot. Bring it to the user.\n  - any reader, in a guide of references/: not possible yet, because every agent gets the same guides. Bring it to the user.\n  Do not move a text with a rule to everyone/ to pass this check: that folder is only for facts that hold for all."
 
 /// The findings in words, or nothing when there are none.
 fn Findings.report(found: Findings) -> str {
@@ -77,7 +77,7 @@ fn Findings.report(found: Findings) -> str {
         mut out,
         found.in_no_folder,
         { pair => "${pair.reader} gets ${pair.text}, which is in no folder that names its readers." },
-        "Move it below bots/, bot-workers/, agents/, everyone/ or crew/ in internal/prompts/content. cmd/prompt-editor/authoring.md says how to choose.",
+        "Move it below bots/, bot-chats/, bot-routines/, bot-workers/, agents/, everyone/ or crew/ in internal/prompts/content. cmd/prompt-editor/authoring.md says how to choose.",
     )
     section(
         mut out,
@@ -109,6 +109,8 @@ priv fn section(mut out: str, pairs: Vec<Pair>, line: Pair -> str, advice: str) 
 priv fn meant_for(folder: str) -> str {
     match folder {
         "bots" => "meant for bots alone",
+        "bot-chats" => "meant for a bot's own chat alone",
+        "bot-routines" => "meant for a bot's routines alone",
         "bot-workers" => "meant for the workers of bots alone",
         "crew" => "meant for the crew alone",
         _ => "not meant for bots or their workers",

@@ -38,8 +38,15 @@ test "a text of bots may not reach other agents" {
     assert lines(found.not_meant) == "bot-worker bots/bot-tools.md; crew-member bots/bot-tools.md; other-agent bots/bot-tools.md"
 }
 
+test "a text of a bot's own chat may not reach its routines, nor the other way round" {
+    let to_both = all_of([text("bot-chats/bot-workers.md"), text("bot-routines/workers.md")])
+    let found = findings(launching(switched("bot_name", to_both, text("everyone/a.md")))?, pairs_of(GUIDE_CASES)?, .None)
+    assert lines(found.not_meant) == "bot-chat bot-routines/workers.md; bot-routine bot-chats/bot-workers.md"
+    assert found.report().contains("bot-routine gets bot-chats/bot-workers.md, which is meant for a bot's own chat alone.")
+}
+
 test "a reader gets only the side of a switch that holds for it" {
-    let body = switched("bot_chat", text("bots/bot-workers.md"), text("agents/delegation-boundary.md"))
+    let body = switched("bot_chat", text("bot-chats/bot-workers.md"), text("agents/delegation-boundary.md"))
     let found = findings(launching(body)?, pairs_of(GUIDE_CASES)?, .None)
     assert lines(found.not_meant) == "bot-routine agents/delegation-boundary.md; bot-worker agents/delegation-boundary.md"
 }
@@ -77,11 +84,11 @@ test "a switch or an event that the check goes by is missed when it is gone" {
 test "a changed text comes with its readers and with what bots get instead" {
     let body = all_of([
         text("agents/agent-trust.md"),
-        switched("bot_chat", text("bots/bot-workers.md"), text("agents/delegation-boundary.md")),
+        switched("bot_chat", text("bot-chats/bot-workers.md"), text("agents/delegation-boundary.md")),
     ])
     let told = who_reads(launching(body)?, ["agents/delegation-boundary.md", "agents/agent-trust.md", "session/inbox-item.md"])
     assert told.contains("agents/delegation-boundary.md: read by bot-routine, bot-worker, crew-member, other-agent.")
-    assert told.contains("bot-chat gets bots/bot-workers.md instead.")
+    assert told.contains("bot-chat gets bot-chats/bot-workers.md instead.")
     assert told.contains("bot-chat, bot-routine, bot-worker still get this text for other agents")
     assert told.contains("session/inbox-item.md: no agent gets it")
 }

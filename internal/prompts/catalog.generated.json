@@ -84,7 +84,7 @@
                                 {
                                   "kind": "text",
                                   "id": "session.bot-ask-card",
-                                  "source": "content/bots/bot-ask-card.md"
+                                  "source": "content/bot-chats/bot-ask-card.md"
                                 }
                               ]
                             }
@@ -105,12 +105,12 @@
                                 {
                                   "kind": "text",
                                   "id": "session.bot-shows-sent",
-                                  "source": "content/bots/bot-shows-sent.md"
+                                  "source": "content/bot-chats/bot-shows-sent.md"
                                 },
                                 {
                                   "kind": "text",
                                   "id": "session.bot-shows-all",
-                                  "source": "content/bots/bot-shows-all.md"
+                                  "source": "content/bot-routines/bot-shows-all.md"
                                 }
                               ]
                             }
@@ -180,7 +180,7 @@
                               {
                                 "kind": "text",
                                 "id": "session.bot-interview-tools",
-                                "source": "content/bots/bot-interview-tools.md",
+                                "source": "content/bot-chats/bot-interview-tools.md",
                                 "bindings": [
                                   {
                                     "name": "id",
@@ -509,7 +509,7 @@
                       {
                         "kind": "text",
                         "id": "session.bot-workers",
-                        "source": "content/bots/bot-workers.md",
+                        "source": "content/bot-chats/bot-workers.md",
                         "bindings": [
                           {
                             "name": "folder",
@@ -587,7 +587,7 @@
                       {
                         "kind": "text",
                         "id": "session.bot-seeds-agents-bots",
-                        "source": "content/bots/bot-seeds-agents-bots.md",
+                        "source": "content/bot-chats/bot-seeds-agents-bots.md",
                         "bindings": [
                           {
                             "name": "link_rule",
@@ -13752,5 +13752,5 @@
       ]
     }
   ],
-  "definitions_hash": "044795f658847381b952730746c903a3cf9f0e2b519f73968191e137a8dc8fc3"
+  "definitions_hash": "1c0f59a15a1ca7b2e5e443320e6eae45ebd2dffcb9867871dfb445b2d86e5ea9"
 }

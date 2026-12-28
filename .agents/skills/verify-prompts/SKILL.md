@@ -35,10 +35,11 @@ the four-question Cut Test. Read it first. This skill does not repeat it.
 5. When a text in `internal/prompts/content/`, a guide or a command's help
    changed, read what the other kinds of reader get on the same subject. The
    report from step 1 names the readers of each changed text. Bots read
-   `bots/`, their workers read `bot-workers/`, and both also read the texts of
-   `agents/` that `internal/prompts/known-readers.txt` lists for them. Read
-   `bots/` and `bot-workers/` whole, because they are short. For a change in
-   one of those two, search `agents/` and its `references/` for the subject.
+   `bots/`, with `bot-chats/` in their own chat and `bot-routines/` in a
+   routine's. Their workers read `bot-workers/`. All of them also read the
+   texts of `agents/` that `internal/prompts/known-readers.txt` lists for them.
+   Read those four folders whole, because they are short. For a change in one
+   of them, search `agents/` and its `references/` for the subject.
 
 ## Judge each change
 

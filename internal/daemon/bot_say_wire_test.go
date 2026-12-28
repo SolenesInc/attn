@@ -375,7 +375,7 @@ func TestABotsAgentReadsAboutSayIsOfferedItAndIsShownByIt(t *testing.T) {
 	session := string(b.bot.SessionID)
 	mark := sendToChat(t, b.app, session, "words-1", "pay the rent")
 	task := b.HeadlessTask()
-	if !strings.Contains(task.Instructions, botText(t, "shows-sent")) {
+	if !strings.Contains(task.Instructions, approvedText(t, "bot-chats/bot-shows-sent")) {
 		t.Errorf("the bot's agent reads %q, want the bullet about `say`", task.Instructions)
 	}
 	agent := launchedAs(t, b.world, b.bot.SessionID, task)

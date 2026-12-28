@@ -11,7 +11,7 @@ import (
 
 func workersSection(t *testing.T, b protocol.Bot) string {
 	t.Helper()
-	return strings.ReplaceAll(botText(t, "workers"), "{{folder}}", b.Folder)
+	return strings.ReplaceAll(approvedText(t, "bot-chats/bot-workers"), "{{folder}}", b.Folder)
 }
 
 func workerIdentity(t *testing.T, b protocol.Bot) string {

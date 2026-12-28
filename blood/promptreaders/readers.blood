@@ -9,42 +9,42 @@ struct Switch {
 struct Reader {
     name: str
     fixed: Vec<Switch>
-    own: str
+    own: Vec<str>
     delegated: bool
 }
 
-fn folders() -> Vec<str> { ["bots", "bot-workers", "agents", "everyone", "crew"] }
+fn folders() -> Vec<str> { ["bots", "bot-chats", "bot-routines", "bot-workers", "agents", "everyone", "crew"] }
 
 fn readers() -> Vec<Reader> {
     [
         Reader {
             name: "bot-chat"
             fixed: [on("bot_name"), on("bot_chat"), on("chat_session"), off("crew_priming")]
-            own: "bots"
+            own: ["bots", "bot-chats"]
             delegated: false
         },
         Reader {
             name: "bot-routine"
             fixed: [on("bot_name"), off("bot_chat"), on("chat_session"), off("crew_priming")]
-            own: "bots"
+            own: ["bots", "bot-routines"]
             delegated: false
         },
         Reader {
             name: "bot-worker"
             fixed: [off("bot_name"), off("bot_chat"), off("crew_priming"), on("bot")]
-            own: "bot-workers"
+            own: ["bot-workers"]
             delegated: true
         },
         Reader {
             name: "crew-member"
             fixed: [off("bot_name"), off("bot_chat"), on("crew_priming")]
-            own: "crew"
+            own: ["crew"]
             delegated: false
         },
         Reader {
             name: "other-agent"
             fixed: [off("bot_name"), off("bot_chat"), off("crew_priming"), off("bot")]
-            own: "agents"
+            own: ["agents"]
             delegated: true
         },
     ]
@@ -60,7 +60,7 @@ priv fn off(field: str) -> Switch {
 
 /// Whether a text in this folder is meant for the reader.
 fn Reader.may_get(reader: Reader, folder: str) -> bool {
-    folder == "everyone" || folder == reader.own || (folder == "agents" && reader.name == "crew-member")
+    folder == "everyone" || reader.own.contains(folder) || (folder == "agents" && reader.name == "crew-member")
 }
 
 const LAUNCH: str = "session/launch"

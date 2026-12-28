@@ -44,19 +44,19 @@ fn who_reads(catalog: Catalog, changed: Vec<str>) -> str {
         let instead = ""
         for i in 0..readers.len() {
             let reader = readers[i].name.clone()
-            let is_bots = readers[i].own == "bots" || readers[i].own == "bot-workers"
+            let is_bots = readers[i].own.contains("bots") || readers[i].own.contains("bot-workers")
             if gets[i].contains(text) {
                 names.push(reader.clone())
                 if is_bots { borrowing.push(move reader) }
             } else if is_bots {
                 let own: Vec<str> = []
                 for choice in choices {
-                    if choice.one == text && folder_of(choice.other) == readers[i].own && gets[i].contains(choice.other) && !own.contains(choice.other) {
+                    if choice.one == text && readers[i].own.contains(folder_of(choice.other)) && gets[i].contains(choice.other) && !own.contains(choice.other) {
                         own.push(choice.other.clone())
                     }
                 }
                 if own.is_empty() {
-                    instead.push("    $reader does not get it, and nothing takes its place there. Compare it with the texts in ${readers[i].own}/.\n")
+                    instead.push("    $reader does not get it, and nothing takes its place there. Compare it with the texts in ${std.text.join(readers[i].own, "/ and ")}/.\n")
                 } else {
                     instead.push("    $reader gets ${std.text.join(own, ", ")} instead.\n")
                 }
