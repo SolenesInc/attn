@@ -35,6 +35,7 @@ import {
 import { phoneKeysFromSecrets, randomPhoneKeySecrets, type PhoneKeys } from 'attn-phone-core/phoneKeys'
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
+import type { RecentUse } from 'attn-phone-core/share'
 import type { CardOf, CardShown } from 'attn-phone-core/moduleCards'
 import { KeptComment } from './model'
 import * as native from './native'
@@ -137,6 +138,8 @@ const pairingsKey = 'pairings'
 const keysKey = 'device-keys'
 // Read by the notification services without the app: { [key id]: { key, pairing } }, both base64url.
 const pushKeysKey = 'push-keys'
+const sharePairingsKey = 'share-pairings'
+const shareRecentKey = 'share-recent'
 type StoredPushKeys = Record<string, { readonly key: string; readonly pairing: string }>
 
 export const inlineReplyTaskKey = 'AttnInlineReply'
@@ -580,11 +583,27 @@ export class Phone extends Context.Service<
           Effect.catch((error) => Effect.logError('attn could not remove old files from this phone', error)),
         )
 
+      const tellShareExtension = async (key: string, value: () => unknown) => {
+        if (keychain.setPairings === undefined) return
+        try {
+          await keychain.set(key, JSON.stringify(await value()))
+        } catch (error) {
+          console.error(`attn could not tell its share sheet about ${key}`, error)
+        }
+      }
+      const openedNow = (pairing: string, used: string) =>
+        void tellShareExtension(shareRecentKey, async () => {
+          const before = JSON.parse((await keychain.get(shareRecentKey)) ?? '[]') as ReadonlyArray<RecentUse>
+          const others = before.filter((one) => one.pairing !== pairing || one.used !== used)
+          return [{ pairing, used }, ...others].slice(0, 10)
+        })
+
       const savePairings = (pairings: ReadonlyArray<Pairing>) =>
         Effect.tryPromise({
           try: async () => {
             const stored = JSON.stringify(pairings)
             await (keychain.setPairings ? keychain.setPairings(stored) : keychain.set(pairingsKey, stored))
+            await tellShareExtension(sharePairingsKey, () => pairings)
             await forgetPushKeysOutside(pairings)
           },
           catch: phoneError,
@@ -593,7 +612,11 @@ export class Phone extends Context.Service<
       return {
         loadPairings: Effect.gen(function* () {
           const { pairings, merged } = yield* Effect.tryPromise({
-            try: () => readStoredPairings(keychain),
+            try: async () => {
+              const stored = await readStoredPairings(keychain)
+              await tellShareExtension(sharePairingsKey, () => stored.pairings)
+              return stored
+            },
             catch: phoneError,
           })
           yield* merged ? savePairings(pairings) : forgetOldFiles(pairings)
@@ -870,6 +893,7 @@ export class Phone extends Context.Service<
             Promise.resolve(native.push()?.reconcile?.(homeId, profileId, activeIds)),
           ).pipe(Effect.asVoid, Effect.ignore),
         attachTerminal: (pairingId, terminalId, request, sink) => {
+          openedNow(pairingId, terminalId)
           const attachment: Attachment = { pairingId, terminalId, request, sink, open: null }
           attachments.add(attachment)
           const link = links.get(pairingId)
@@ -921,6 +945,7 @@ export class Phone extends Context.Service<
                   const chat = newChat(sessionId, () => Queue.offerUnsafe(queue, chat.view()))
                   const following: Following = { pairingId, chat, close: null }
                   followings.add(following)
+                  openedNow(pairingId, sessionId)
                   Queue.offerUnsafe(queue, chat.view())
                   const link = links.get(pairingId)
                   if (link !== undefined) followOn(link, following)

@@ -26,6 +26,7 @@
   },
   "include": [
     "src",
+    "share-extension",
     "metro.config.ts",
     "vitest.config.ts",
     "node_modules/@effect/ui-native/src/internal/reactNative.d.ts"

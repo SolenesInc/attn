@@ -13,6 +13,15 @@ app). Platform-free code lives in `../core`.
   claiming the app's Keychain group). Both look up the key in `attn-keychain`'s
   `push-keys` entry, which `src/Phone.ts` writes from `welcome` and prunes on
   unpair.
+- The share sheet (`share-extension/`, `plugins/withShareExtension.cjs`) is a
+  process of its own with about 120 MB and no React Native. Its Swift UI runs
+  `share-extension/link.ts` in JavaScriptCore, which has no Web API but those in
+  `globals.ts`. `core/src/share.ts` orders the agents, sends and resumes. It
+  shares only the app's Keychain group, where `src/Phone.ts` keeps
+  `share-pairings` and `share-recent` for it. Prebuild bundles its script, so
+  run `pnpm run prebuild --platform ios` after a change to it.
+- A new app extension needs its App ID registered by hand in Apple's developer
+  portal before its first TestFlight upload, or every upload fails at signing.
 - Expo's permissions manager is not configured here, so `attn-push` requests
   `POST_NOTIFICATIONS` through React Native's `PermissionAwareActivity`.
 - The app installs Expo modules without Expo's JS (`installedModule` in
@@ -184,8 +193,8 @@ uploads for team `VMGP8G85TK`.
   `abandoned`, a word that GitHub's docs leave out.
   `scripts/testflight-retry.sh` then starts the workflow again, and the workflow
   alerts Discord when it gives up.
-- **App record:** `codes.attn.mobile` + `codes.attn.mobile.NotificationService`.
-  `409 Upload limit reached` clears after 24 h.
+- **App record:** `codes.attn.mobile`, `codes.attn.mobile.NotificationService`
+  and `codes.attn.mobile.Share`. `409 Upload limit reached` clears after 24 h.
 
 ## App Distribution
 

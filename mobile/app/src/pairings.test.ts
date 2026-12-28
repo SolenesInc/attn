@@ -18,13 +18,16 @@ const iPhoneStorage = (stored: { defaults?: ReadonlyArray<Pairing>; keychain?: R
   const storage = {
     defaults: stored.defaults === undefined ? null : JSON.stringify(stored.defaults),
     keychain: stored.keychain === undefined ? null : JSON.stringify(stored.keychain),
+    shareSheet: null as string | null,
   }
   vi.stubGlobal('expo', {
     modules: {
       AttnCrypto: {},
       AttnKeychain: {
         get: async (key: string) => (key === 'pairings' ? storage.keychain : null),
-        set: async () => {},
+        set: async (key: string, value: string) => {
+          if (key === 'share-pairings') storage.shareSheet = value
+        },
         getPairings: async () => [storage.defaults, storage.keychain].filter((list) => list !== null),
         setPairings: async (value: string) => {
           storage.defaults = value
@@ -75,6 +78,20 @@ describe('an iPhone keeps its pairings across every TestFlight build installed o
       )
 
       assert.deepStrictEqual(pairings, [pairing('b', 'Default')])
+    }),
+  )
+
+  it.effect('tells the share sheet, which cannot read them itself, the homes it is paired with now', () =>
+    Effect.gen(function* () {
+      const storage = iPhoneStorage({ defaults: [pairing('a', 'Default'), pairing('b', 'Default')] })
+      yield* withPhone((phone) =>
+        Effect.gen(function* () {
+          const pairings = yield* phone.loadPairings
+          assert.deepStrictEqual(JSON.parse(storage.shareSheet ?? 'null'), pairings)
+          yield* phone.savePairings([pairing('b', 'Default')])
+        }),
+      )
+      assert.deepStrictEqual(JSON.parse(storage.shareSheet ?? 'null'), [pairing('b', 'Default')])
     }),
   )
 })

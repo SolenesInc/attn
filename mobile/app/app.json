@@ -26,6 +26,10 @@
       },
       "appleTeamId": "VMGP8G85TK"
     },
-    "plugins": ["./plugins/withMinSdk.cjs", "./plugins/withNotificationService.cjs"]
+    "plugins": [
+      "./plugins/withMinSdk.cjs",
+      "./plugins/withNotificationService.cjs",
+      "./plugins/withShareExtension.cjs"
+    ]
   }
 }

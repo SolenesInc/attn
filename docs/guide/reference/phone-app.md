@@ -77,6 +77,28 @@ stays in the section and shows **offline**.
 A computer that runs an older attn sends no crew data, so the phone lists its
 members with its other agents and shows no members between sessions.
 
+## Share to an agent from another app
+
+On an iPhone or iPad, you can send a picture, a PDF, text, a link or another
+file to an agent straight from the app that shows it.
+
+1. In the other app, tap **Share**, then **attn**. If attn is not in the row of
+   apps, tap **More** and turn it on.
+2. Pick the agent. The Chief comes first, then the agents you used last. A
+   member between sessions wakes up for what you send.
+3. Add a note if you want, and tap **Send**.
+
+The agent gets a message with your note and a command that saves each file on
+the computer it runs on. A file can have up to 50 MB, and one share up to 20
+files. attn turns an iPhone photo (HEIC) and other pictures that agents rarely
+read, such as TIFF, into a JPEG, and halves the sides of a photo above 4096
+pixels until it fits. A drawing in PNG and every other file go as they are.
+
+If your computer sleeps or the connection drops, the sheet says that nothing was
+sent and offers **Try again**. Nothing goes out later by itself.
+
+Android has no share sheet for attn yet.
+
 ## Read and drive a chat
 
 An agent that you started as a chat opens on the phone as a conversation, not a
