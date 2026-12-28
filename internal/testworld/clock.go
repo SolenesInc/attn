@@ -3,6 +3,7 @@ package testworld
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -98,7 +99,10 @@ func (s *Stack) AwaitJobsSettled() {
 	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 	defer cancel()
 	if busy, ok := s.clock.AwaitIdle(ctx); !ok {
-		s.T.Fatalf("AwaitJobsSettled: still busy after %s: %v", fakeagent.HangGuard, busy)
+		asking, stop := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+		defer stop()
+		holders := strings.Join(s.clock.Holders(asking), "\n  ")
+		s.T.Fatalf("AwaitJobsSettled: still busy after %s: %v\nheld by:\n  %s", fakeagent.HangGuard, busy, holders)
 	}
 }
 

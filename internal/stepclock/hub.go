@@ -64,6 +64,7 @@ type peer struct {
 	busy       bool
 	unanswered map[string][]chan struct{}
 	readings   []chan time.Time
+	holders    []chan []string
 	done       chan struct{}
 	err        error
 }
@@ -150,6 +151,9 @@ func (h *Hub) admit(p *peer) {
 			p.err = err
 			return
 		}
+		if holders, ok := strings.CutPrefix(line, "holders "); ok && h.tellHolders(p, holders) {
+			continue
+		}
 		fields := strings.Fields(line)
 		if !h.apply(p, fields) {
 			p.err = fmt.Errorf("process %d sent %q", p.pid, strings.TrimSpace(line))
@@ -229,6 +233,53 @@ func (h *Hub) read(p *peer, now time.Time) bool {
 	p.readings[0] <- now
 	p.readings = p.readings[1:]
 	return true
+}
+
+func (h *Hub) tellHolders(p *peer, told string) bool {
+	var holders []string
+	if err := json.Unmarshal([]byte(told), &holders); err != nil {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(p.holders) == 0 {
+		return false
+	}
+	p.holders[0] <- holders
+	p.holders = p.holders[1:]
+	return true
+}
+
+// Holders names what holds each busy process: the line of the daemon that took the hold, and for how long. It asks only
+// the daemon, which is the one process that reports busy.
+func (h *Hub) Holders(ctx context.Context) []string {
+	asked := make(map[*peer]chan []string)
+	h.mu.Lock()
+	for p := range h.peers {
+		if p.busy && !h.stopped[p.pid] {
+			asked[p] = make(chan []string, 1)
+			p.holders = append(p.holders, asked[p])
+		}
+	}
+	h.mu.Unlock()
+	var holders []string
+	for p, told := range asked {
+		if _, err := fmt.Fprintln(p.conn, "holders"); err != nil {
+			holders = append(holders, fmt.Sprintf("process %d could not be asked: %v", p.pid, err))
+			continue
+		}
+		select {
+		case names := <-told:
+			for _, name := range names {
+				holders = append(holders, fmt.Sprintf("process %d: %s", p.pid, name))
+			}
+		case <-p.done:
+			holders = append(holders, fmt.Sprintf("process %d left before it told what holds it", p.pid))
+		case <-ctx.Done():
+			holders = append(holders, fmt.Sprintf("process %d did not tell what holds it", p.pid))
+		}
+	}
+	return holders
 }
 
 // Wall is real time moved by the steps so far, as Clock.Wall is in every process on the hub.
