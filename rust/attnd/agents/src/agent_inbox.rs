@@ -65,6 +65,9 @@ impl Daemon {
             true => self.agent_inbox_batch(&recipient.id, limit).await?,
             false => self.agent_inbox_entry(&recipient, message).await?,
         };
+        if read.marked_read {
+            self.recheck_workers_read_by(&recipient.id);
+        }
         if args.render {
             read.result.text = Some(inbox_text(&read.result));
         }

@@ -421,6 +421,33 @@ impl Store {
             .await
     }
 
+    /// When the session last read news of the seed or a message from the sender.
+    pub async fn news_read_at(
+        &self,
+        read_by: &SessionID,
+        seed: &str,
+        sender: &Actor,
+    ) -> Result<Option<SystemTime>> {
+        let (read_by, seed, sender) = (read_by.to_string(), seed.to_string(), sender.clone());
+        self.0
+            .read(move |files| {
+                let read: Option<String> = files
+                    .home()
+                    .value(
+                        "SELECT MAX(read_at) FROM (
+		SELECT read_at FROM inbox_items WHERE kind=? AND source_id=? AND read_by=?
+		UNION ALL
+		SELECT i.read_at FROM peer_messages p JOIN inbox_items i ON i.kind=? AND i.source_id=p.id
+		WHERE p.sender=? AND i.read_by=?
+	)",
+                        params![SEED_UPDATE, seed, read_by, PEER_MESSAGE, sender, read_by],
+                    )
+                    .doing(|| format!("read when {read_by} last read of seed {seed}"))?;
+                Ok(read.as_deref().and_then(golang::parse_rfc3339))
+            })
+            .await
+    }
+
     /// Marks the oldest mail as read, but what the user said stays for the composer. Updates of a seed that is taken
     /// are taken with it, past the limit.
     pub async fn read_inbox(

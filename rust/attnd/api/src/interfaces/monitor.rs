@@ -33,6 +33,7 @@ pub trait MonitorInterface {
     fn reset_session_activity(&self, session: &str);
     async fn session_runtime_view(&self, session: &str) -> Option<View>;
     async fn runtime_view(self: &Arc<Self>, session: &str) -> View;
+    fn recheck_workers_read_by(self: &Arc<Self>, session: &str);
     fn generates_activity(&self, session: &Session) -> bool;
     fn decorate_session_attention(&self, session: &mut Session);
     async fn settle_closes_finished(

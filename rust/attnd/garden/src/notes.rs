@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_foundation::who::{Actor, Address};
@@ -236,7 +237,7 @@ impl Daemon {
         Ok(note_wire(&self.parties_now().await, &note, at))
     }
 
-    pub async fn seed_notes_read(&self, asked: &NotesAsked) -> Result<SeedNotesResult> {
+    pub async fn seed_notes_read(self: &Arc<Self>, asked: &NotesAsked) -> Result<SeedNotesResult> {
         let notes = self.seed_notes(asked).await.map_err(failure("notes"))?;
         self.consume_seed_bell(&asked.reader, &asked.seed_id).await;
         Ok(notes)
@@ -453,7 +454,7 @@ impl Daemon {
     }
 
     /// Marks what a session was told of a seed as read, because it has just read the seed.
-    pub async fn consume_seed_bell(&self, session: &str, seed_id: &str) {
+    pub async fn consume_seed_bell(self: &Arc<Self>, session: &str, seed_id: &str) {
         let session = session.trim();
         if session.is_empty() {
             return;
@@ -467,6 +468,9 @@ impl Daemon {
             }
         };
         self.end_waits_on_read_deliveries(&seed_mail).await;
+        if !consumed.is_empty() {
+            self.recheck_workers_read_by(session);
+        }
         for address in &consumed {
             self.kick_inbox(address);
         }

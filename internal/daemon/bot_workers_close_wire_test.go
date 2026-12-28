@@ -112,6 +112,137 @@ func TestAFinishedWorkerClosesOnlyAfterItsBotReadTheResultAndComesBackForEachMes
 	}
 }
 
+// finishes has the worker harvest its seed and stop, and the bot read the result.
+func (b *workerWorld) finishes(worker, seed string, agent *fakeagent.Run) {
+	b.t.Helper()
+	agent.Prompted()
+	moveDelegationSeed(b.t, b.cli, worker, seed, "harvest", "The table is migrated.")
+	agent.Reply("The table is migrated. <!-- attn:state=idle -->")
+	b.answersIn(string(b.bot.SessionID))
+	readInbox(b.t, b.cli, string(b.bot.SessionID), 0)
+	b.settle()
+}
+
+// hearsFor keeps the bot at work: every ten minutes it gets a message, answers and reads its inbox.
+func (b *workerWorld) hearsFor(minutes int) {
+	b.t.Helper()
+	bot := string(b.bot.SessionID)
+	for range minutes / 10 {
+		b.advance(10 * time.Minute)
+		sendAgentMessage(b.t, b.cli, b.userShell(), bot, fmt.Sprintf("message at %s", b.now()))
+		b.answersIn(bot)
+		readInbox(b.t, b.cli, bot, 0)
+		b.settle()
+	}
+}
+
+func TestABusyBotsFinishedWorkersCloseFifteenMinutesAfterTheirResultsWereRead(t *testing.T) {
+	for _, kind := range []protocol.SessionKind{protocol.SessionKindTerminal, protocol.SessionKindChat} {
+		t.Run(string(kind), func(t *testing.T) {
+			b := newWorkerWorld(t)
+			b.AnswerHeadlessTasks(answersAtOnce)
+			bot := string(b.bot.SessionID)
+			var worker string
+			if kind == protocol.SessionKindTerminal {
+				launched := b.NextLaunch()
+				var seed string
+				worker, seed = b.sent(fakeagent.Claude, bot, "Migrate the first table", kind)
+				b.finishes(worker, seed, launched())
+			} else {
+				var seed string
+				worker, seed = b.sent(fakeagent.Claude, bot, "Migrate the first table", kind)
+				b.answersIn(worker)
+				moveDelegationSeed(t, b.cli, worker, seed, "harvest", "The table is migrated.")
+				b.answersIn(bot)
+				readInbox(t, b.cli, bot, 0)
+				b.settle()
+			}
+			b.hearsFor(10)
+			if !b.open(worker) {
+				t.Fatal("the worker closed ten minutes after its bot read the result")
+			}
+			b.hearsFor(10)
+			if b.open(worker) {
+				t.Error("the worker is still open twenty minutes after its busy bot read the result")
+			}
+		})
+	}
+}
+
+func TestEachWorkerOfABusyBotClosesByItsOwnResult(t *testing.T) {
+	b := newWorkerWorld(t)
+	bot := string(b.bot.SessionID)
+	launched := b.NextLaunch()
+	first, firstSeed := b.sent(fakeagent.Claude, bot, "Migrate the first table", protocol.SessionKindTerminal)
+	firstAgent := launched()
+	launched = b.NextLaunch()
+	second, secondSeed := b.sent(fakeagent.Claude, bot, "Migrate the second table", protocol.SessionKindTerminal)
+	secondAgent := launched()
+
+	b.finishes(first, firstSeed, firstAgent)
+	b.hearsFor(10)
+	b.finishes(second, secondSeed, secondAgent)
+	b.hearsFor(10)
+	if b.open(first) || !b.open(second) {
+		t.Fatalf("twenty minutes after the first result and ten after the second, open = %v and %v; want only the second", b.open(first), b.open(second))
+	}
+	b.hearsFor(10)
+	if b.open(second) {
+		t.Error("the second worker is still open twenty minutes after its result was read")
+	}
+}
+
+func TestAResultReadLateGivesItsBotFifteenMinutesEvenAfterARestart(t *testing.T) {
+	b := newWorkerWorld(t)
+	bot := string(b.bot.SessionID)
+	launched := b.NextLaunch()
+	worker, seed := b.sent(fakeagent.Claude, bot, "Migrate the first table", protocol.SessionKindTerminal)
+	agent := launched()
+	agent.Prompted()
+	moveDelegationSeed(t, b.cli, worker, seed, "harvest", "The table is migrated.")
+	agent.Reply("The table is migrated. <!-- attn:state=idle -->")
+	b.answersIn(bot)
+	b.advance(2 * attentionStopWait)
+	readInbox(t, b.cli, bot, 0)
+	b.advance(10 * time.Minute)
+	if !b.open(worker) {
+		t.Fatal("the worker closed ten minutes after its bot read the result")
+	}
+	b.restart()
+	b.app = b.App()
+	b.settle()
+	if !b.open(worker) {
+		t.Fatal("the restart closed the worker")
+	}
+	b.advance(5 * time.Minute)
+	if b.open(worker) {
+		t.Error("the worker is still open fifteen minutes after its bot read the result")
+	}
+}
+
+func TestAFinishedWorkerWithMailStaysOpenUntilItReadIt(t *testing.T) {
+	b := newWorkerWorld(t)
+	launched := b.NextLaunch()
+	worker, seed := b.sent(fakeagent.Claude, string(b.bot.SessionID), "Migrate the first table", protocol.SessionKindTerminal)
+	agent := launched()
+	b.finishes(worker, seed, agent)
+	b.writes(worker, "also add an index")
+	for range 3 {
+		agent.DeliveredPrompt()
+		agent.Reply("I look later. <!-- attn:state=idle -->")
+		b.advance(5 * time.Minute)
+	}
+	b.advance(2 * attentionStopWait)
+	if !b.open(worker) {
+		t.Fatal("the worker closed with the bot's message unread")
+	}
+	readInbox(t, b.cli, worker, 0)
+	b.settle()
+	if b.open(worker) {
+		t.Error("the worker is still open, though everything was read")
+	}
+}
+
 func TestAResultTheBotReadBeforeARestartClosesItsWorkerAfterIt(t *testing.T) {
 	b := newWorkerWorld(t)
 	launched := b.NextLaunch()

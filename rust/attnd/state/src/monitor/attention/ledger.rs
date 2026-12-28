@@ -22,6 +22,8 @@ pub struct Kept {
     pub started_at: Option<SystemTime>,
     pub loaded: bool,
     pub stops: HashMap<SessionID, Armed>,
+    /// For each agent that read of finished workers, when the first of them may close.
+    pub read_rests: HashMap<SessionID, ReadRest>,
     pub elapsed: HashMap<SessionID, ElapsedCheckpoint>,
     pub judged: HashMap<SessionID, Judged>,
     pub surfaced: HashMap<SessionID, SurfacedTurn>,
@@ -41,6 +43,12 @@ pub struct Armed {
     pub id: EntryId,
     #[allow(dead_code, reason = "dropping it stops the timer")]
     pub timer: FuncTimer,
+}
+
+pub struct ReadRest {
+    #[allow(dead_code, reason = "dropping it stops the timer")]
+    pub timer: FuncTimer,
+    pub due: SystemTime,
 }
 
 pub struct ElapsedCheckpoint {

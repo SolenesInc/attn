@@ -62,7 +62,7 @@ struct Row {
 }
 
 /// Points of the facts eval (facts_dataset_v4.jsonl, by id), rewritten without transcript text.
-fn rows() -> [Row; 8] {
+fn rows() -> [Row; 11] {
     use Recipient::{Dispatcher, Nobody};
     [
         Row {
@@ -160,13 +160,52 @@ fn rows() -> [Row; 8] {
             },
         },
         Row {
+            point: "a worker whose bot read its result 14 min ago",
+            rule: "result_just_read",
+            kind: Kind::Quiet,
+            label: None,
+            facts: Facts {
+                done_worker: Some(DoneWorker {
+                    read_for: Some(age(14 * 60)),
+                    ..DoneWorker::default()
+                }),
+                ..delegated(Dispatcher, "s-5de49a", 1)
+            },
+        },
+        Row {
+            point: "a worker whose bot read its result 15 min ago",
+            rule: "delegate_finished",
+            kind: Kind::Finished,
+            label: Some(Label::Finished),
+            facts: Facts {
+                done_worker: Some(DoneWorker {
+                    read_for: Some(age(15 * 60)),
+                    ..DoneWorker::default()
+                }),
+                ..delegated(Dispatcher, "s-5de49a", 1)
+            },
+        },
+        Row {
+            point: "a worker that has mail to read",
+            rule: "mail_waits",
+            kind: Kind::Quiet,
+            label: None,
+            facts: Facts {
+                done_worker: Some(DoneWorker {
+                    mail_waits: true,
+                    ..DoneWorker::default()
+                }),
+                ..delegated(Dispatcher, "s-5de49a", 1)
+            },
+        },
+        Row {
             point: "a worker whose bot has not read its result",
             rule: "result_unread",
             kind: Kind::Quiet,
             label: None,
             facts: Facts {
                 done_worker: Some(DoneWorker {
-                    unread_by: Some("b0a1".into()),
+                    unread: true,
                     ..DoneWorker::default()
                 }),
                 ..delegated(Dispatcher, "s-5de49a", 1)

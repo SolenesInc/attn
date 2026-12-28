@@ -20,9 +20,13 @@ use crate::attention::ledger::{
 use crate::prelude::*;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
-use attnd_state::monitor::attention::ledger::{Armed, ElapsedCheckpoint, FollowUp, Judged};
+use attnd_state::monitor::attention::ledger::{
+    Armed, ElapsedCheckpoint, FollowUp, Judged, ReadRest,
+};
 
 const STOP_TIMER: &str = "attention_stop";
+
+const READ_REST_TIMER: &str = "attention_read_rest";
 
 const ELAPSED_TIMER: &str = "attention_elapsed";
 
@@ -479,6 +483,7 @@ impl Daemon {
         let on = self.on(&setting::ATTENTION_SUPERVISOR);
         let judged = judged.filter(|judged| judged.suppresses(checkpoint, &view, &facts, &key, on));
         if judged.is_some() {
+            self.arm_read_rest(&facts, now);
             self.clear_deferred(session, checkpoint);
             return false;
         }
@@ -505,6 +510,7 @@ impl Daemon {
             self.defer_attention(session, checkpoint).await;
             return false;
         }
+        self.arm_read_rest(&facts, now);
         self.clear_deferred(session, checkpoint);
         if rests(&current.state.state)
             && !attention::closes_agent(&entry.decider)
@@ -551,6 +557,43 @@ impl Daemon {
                 })
             });
         kept.stops.insert(session.clone(), Armed { id, timer });
+    }
+
+    /// One timer serves all the workers that the same agent read of.
+    fn arm_read_rest(self: &Arc<Self>, facts: &Facts, now: SystemTime) {
+        let reader = facts.done_worker.as_ref();
+        let reader = reader.and_then(|worker| worker.reader.clone());
+        let (Some(reader), Some(left)) = (reader, attention::read_rest_left(facts)) else {
+            return;
+        };
+        let due = now + left;
+        let mut kept = self.monitors.attention.kept.lock();
+        let armed = kept.read_rests.get(&reader);
+        if armed.is_some_and(|armed| armed.due <= due) {
+            return;
+        }
+        let (d, read_by) = (self.clone(), reader.clone());
+        let rested = move || -> BoxFuture<()> {
+            Box::pin(async move {
+                d.monitors.attention.kept.lock().read_rests.remove(&read_by);
+                d.recheck_workers_read_by(&read_by);
+            })
+        };
+        let timer = self
+            .life
+            .after_func_at(&self.clock, READ_REST_TIMER, due, rested);
+        kept.read_rests.insert(reader, ReadRest { timer, due });
+    }
+
+    /// Looks again at the finished workers that stayed open until the session read its mail.
+    pub fn recheck_workers_read_by(self: &Arc<Self>, session: &str) {
+        if !self.role.active() {
+            return;
+        }
+        let kept = self.monitors.attention.kept.lock();
+        let waiting = kept.workers_waiting_for_reader(session);
+        drop(kept);
+        self.look_again("attentionMailRead", waiting);
     }
 
     async fn session_subjects(self: &Arc<Self>, record: &Session) -> Vec<String> {

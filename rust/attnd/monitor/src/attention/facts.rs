@@ -20,6 +20,7 @@ use attn_protocol::{
 };
 use attn_rt::{CancelCtx, golang};
 use attn_session_monitor::{BackgroundTask, TurnStamps, View};
+use attn_store::InboxDelivery;
 use futures_util::future::BoxFuture;
 
 use crate::attention::ledger::{last_heard_from, turn_owed};
@@ -171,8 +172,9 @@ impl Daemon {
                 .is_some_and(|stake| closed(&stake.status));
             if done && self.bot_of_worker(id).await.is_some() {
                 facts.done_worker = Some(DoneWorker {
-                    unread_by: self.result_unread_by(id, &stake, &dispatch).await,
+                    mail_waits: self.has_unread_mail(id).await,
                     background_untold: !signals.reports_background_tasks,
+                    ..self.result_read(id, &stake, &dispatch, now).await
                 });
             }
         }
@@ -304,37 +306,64 @@ impl Daemon {
         Some(bot.session_id)
     }
 
-    /// The agent that hears of a worker, while something that the worker or its seed told it is unread.
-    async fn result_unread_by(
+    /// Who hears of a worker, and whether they read all that the worker and its seed told them. What cannot be read counts
+    /// as unread.
+    async fn result_read(
         self: &Arc<Self>,
         worker: &str,
         stake: &str,
         dispatch: &Execution,
-    ) -> Option<SessionID> {
-        let overseer = self.overseer_of(worker, stake, dispatch).await?;
-        let unread = async {
-            drop(self.lock_garden_roles().await);
-            let addresses = self.inbox_addresses_of(&overseer).await?;
-            let unread = self.store.unread_inbox_deliveries(addresses).await?;
-            Ok::<_, HandlerError>(unread)
+        now: SystemTime,
+    ) -> DoneWorker {
+        let Some(reader) = self.overseer_of(worker, stake, dispatch).await else {
+            return DoneWorker::default();
         };
-        let unread = match unread.await {
-            Ok(unread) => unread,
-            Err(err) => {
-                self.logf(&format!(
-                    "attention facts: what {overseer} has not read of {worker}: {err}"
-                ));
-                return Some(overseer);
-            }
+        let told_by = Party::session(worker);
+        let reading = async {
+            let unread = self.unread_mail(&reader).await?;
+            let told = unread.iter().any(|delivery| {
+                let item = &delivery.item.item;
+                let sender = delivery.peer.as_ref().and_then(|peer| peer.sender.as_ref());
+                item.kind == SEED_UPDATE && item.source == stake
+                    || sender.and_then(Actor::party).as_ref() == Some(&told_by)
+            });
+            let read_at = self
+                .store
+                .news_read_at(&reader, stake, &told_by.actor())
+                .await?;
+            Ok::<_, HandlerError>((told, read_at))
         };
-        let told = unread.iter().any(|delivery| {
-            let item = &delivery.item.item;
-            let sender = delivery.peer.as_ref().and_then(|peer| peer.sender.as_ref());
-            let sender = sender.and_then(Actor::party);
-            item.kind == SEED_UPDATE && item.source == stake
-                || sender.is_some_and(|sender| sender.as_session() == Some(worker))
+        let (unread, read_at) = reading.await.unwrap_or_else(|err| {
+            self.logf(&format!(
+                "attention facts: what {reader} has read of {worker}: {err}"
+            ));
+            (true, None)
         });
-        told.then_some(overseer)
+        DoneWorker {
+            reader: Some(reader),
+            unread,
+            read_for: read_at.map(|at| age_of(at, now)),
+            ..DoneWorker::default()
+        }
+    }
+
+    async fn has_unread_mail(self: &Arc<Self>, session: &str) -> bool {
+        match self.unread_mail(session).await {
+            Ok(unread) => !unread.is_empty(),
+            Err(err) => {
+                self.logf(&format!("attention facts: unread mail of {session}: {err}"));
+                true
+            }
+        }
+    }
+
+    async fn unread_mail(
+        self: &Arc<Self>,
+        session: &str,
+    ) -> Result<Vec<InboxDelivery>, HandlerError> {
+        drop(self.lock_garden_roles().await);
+        let addresses = self.inbox_addresses_of(session).await?;
+        Ok(self.store.unread_inbox_deliveries(addresses).await?)
     }
 
     pub(super) async fn attention_tended_seeds(self: &Arc<Self>, session: &Session) -> Vec<String> {

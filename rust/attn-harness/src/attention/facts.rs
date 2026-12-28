@@ -105,6 +105,9 @@ impl Facts {
         if let Some(automation) = &mut facts.automation {
             automation.next_run_in = None;
         }
+        if let Some(worker) = &mut facts.done_worker {
+            worker.read_for = None;
+        }
         for wake in &mut facts.wakes {
             (wake.due_in, wake.waited) = (None, None);
         }
@@ -256,9 +259,16 @@ pub struct Delegate {
 /// A bot's worker whose stake is done.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct DoneWorker {
-    /// The agent above it that has yet to read what came of the work.
+    /// The agent above it, which hears what came of the work.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub unread_by: Option<SessionID>,
+    pub reader: Option<SessionID>,
+    /// The reader has yet to read some of it.
+    pub unread: bool,
+    /// How long ago the reader read the last of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_for: Option<Age>,
+    /// The worker has mail that it did not read.
+    pub mail_waits: bool,
     /// Its harness never tells what the agent left running.
     pub background_untold: bool,
 }

@@ -83,7 +83,7 @@ pub(super) fn subjects(facts: &Facts) -> Vec<String> {
     let woken = facts.wakes.iter().map(|wake| &wake.seed);
     subjects.extend(woken.filter(|seed| !seed.is_empty()).cloned());
     let reader = facts.done_worker.iter();
-    subjects.extend(reader.filter_map(|worker| worker.unread_by.clone()));
+    subjects.extend(reader.filter_map(|worker| worker.reader.clone()));
     for delegate in &facts.delegates {
         subjects.push(delegate.session.clone());
         if !delegate.stake.is_empty() {
@@ -213,6 +213,17 @@ impl Kept {
                     .any(|subject| judged.subjects.contains(subject))
         });
         touched.map(|(watcher, _)| watcher.clone()).collect()
+    }
+
+    /// The finished workers that stayed open until the session read its mail.
+    pub fn workers_waiting_for_reader(&self, reader: &str) -> Vec<SessionID> {
+        let waiting = self.judged.iter().filter(|(worker, judged)| {
+            let hears = |subject: &String| subject == reader;
+            attention::waits_for_a_reader(&judged.verdict.decider)
+                && !self.stops.contains_key(*worker)
+                && (*worker == reader || judged.subjects.iter().any(hears))
+        });
+        waiting.map(|(worker, _)| worker.clone()).collect()
     }
 
     pub fn judged_on(&self, subject: &str) -> Vec<SessionID> {

@@ -5,8 +5,8 @@ pub(crate) use attnd_api::interfaces::{
     conversations::ConversationsInterface as _, crew::CrewInterface as _,
     daemon::DaemonInterface as _, delegation::DelegationInterface as _,
     desktops_files::DesktopsFilesInterface as _, documents::DocumentsInterface as _,
-    machines::MachinesInterface as _, repositories::RepositoriesInterface as _,
-    sessions::SessionsInterface as _,
+    machines::MachinesInterface as _, monitor::MonitorInterface as _,
+    repositories::RepositoriesInterface as _, sessions::SessionsInterface as _,
 };
 pub(crate) use attnd_api::prelude::*;
 

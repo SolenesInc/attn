@@ -79,6 +79,10 @@ names! {
 // ran past 20 min (stuck_working.md), where the first elapsed checkpoint looks at them.
 const YOUNG_BACKGROUND_TASK: Duration = Duration::from_mins(20);
 
+// As long as an agent rests after a stop before attn judges it: most messages to an agent come within that time
+// (quiet-stop-report.md on s-95qsxv).
+const READ_REST: Duration = Duration::from_mins(15);
+
 struct Rule {
     decider: &'static str,
     kind: Kind,
@@ -91,9 +95,13 @@ const RULE_DELEGATE_FINISHED: &str = "rule:delegate_finished";
 
 const RULE_RESULT_UNREAD: &str = "rule:result_unread";
 
+const RULE_RESULT_JUST_READ: &str = "rule:result_just_read";
+
+const RULE_MAIL_WAITS: &str = "rule:mail_waits";
+
 const RULE_WAKE_REGISTERED: &str = "rule:wake_registered";
 
-const RULES: [Rule; 7] = [
+const RULES: [Rule; 9] = [
     Rule {
         decider: "rule:tool_open",
         kind: Kind::Open,
@@ -121,6 +129,20 @@ const RULES: [Rule; 7] = [
         label: None,
         reason: "the stake is done, and the agent above has not read the result yet",
         holds: result_unread,
+    },
+    Rule {
+        decider: RULE_MAIL_WAITS,
+        kind: Kind::Quiet,
+        label: None,
+        reason: "the stake is done, and the agent has mail to read",
+        holds: mail_waits,
+    },
+    Rule {
+        decider: RULE_RESULT_JUST_READ,
+        kind: Kind::Quiet,
+        label: None,
+        reason: "the stake is done, and the agent above read the result under 15 min ago",
+        holds: |facts| read_rest_left(facts).is_some(),
     },
     Rule {
         decider: RULE_DELEGATE_FINISHED,
@@ -161,7 +183,20 @@ pub fn closes_agent(decider: &str) -> bool {
 
 /// Whether the session was quiet only for something that has ended since.
 pub fn quiet_reason_ended(decider: &str, facts: &Facts) -> bool {
-    [RULE_WAKE_REGISTERED, RULE_RESULT_UNREAD].contains(&decider) && rules(facts).decider != decider
+    let ends = decider == RULE_WAKE_REGISTERED || waits_for_a_reader(decider);
+    ends && rules(facts).decider != decider
+}
+
+/// Whether the session was quiet only until mail is read, its own or what came of its work.
+pub fn waits_for_a_reader(decider: &str) -> bool {
+    [RULE_RESULT_UNREAD, RULE_RESULT_JUST_READ, RULE_MAIL_WAITS].contains(&decider)
+}
+
+/// How long a finished worker still stays open after its result was read.
+pub fn read_rest_left(facts: &Facts) -> Option<Duration> {
+    let read_for = facts.done_worker.as_ref()?.read_for?.0;
+    let left = READ_REST.checked_sub(read_for)?;
+    (!left.is_zero()).then_some(left)
 }
 
 pub fn has_open_ask(facts: &Facts) -> bool {
@@ -180,7 +215,12 @@ pub fn session_active(state: &str) -> bool {
 
 fn result_unread(facts: &Facts) -> bool {
     let worker = facts.done_worker.as_ref();
-    worker.is_some_and(|worker| worker.unread_by.is_some())
+    worker.is_some_and(|worker| worker.unread)
+}
+
+fn mail_waits(facts: &Facts) -> bool {
+    let worker = facts.done_worker.as_ref();
+    worker.is_some_and(|worker| worker.mail_waits)
 }
 
 fn delegate_finished(facts: &Facts) -> bool {
