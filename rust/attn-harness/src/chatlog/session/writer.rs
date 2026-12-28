@@ -1,3 +1,4 @@
+use attn_foundation::launchmodel::LaunchModel;
 use attn_rt::golang::quote;
 
 use super::super::entry::SENT_ALONE;
@@ -49,6 +50,11 @@ impl Kept {
             let expected = batch.desired_expected_gen;
             if expected.is_some_and(|expected| head.desired_gen != expected) {
                 return Err(conflict(""));
+            }
+            if batch.leaving.is_some() && head.picked_before.is_none() {
+                head.picked_before = Some(head.desired.clone());
+            } else if batch.stays {
+                head.picked_before = None;
             }
             if replace(&mut head.desired, desired) {
                 head.desired_gen += 1;
@@ -604,12 +610,20 @@ impl Kept {
             }
         };
         let head = &mut self.small.head;
+        let before = head.picked_before.take();
         let picked = &head.desired.harness;
-        if !picked.is_empty() && picked != harness && applied.harness == harness {
-            head.desired.harness = harness.into();
-            head.desired.model.clone_from(&applied.model);
-            head.desired.effort.clone_from(&applied.effort);
-            head.desired_gen += 1;
+        if !picked.is_empty() && picked != harness {
+            let before = before.filter(|before| before.harness == harness);
+            let before = before.map(|before| (before.model, before.effort));
+            let ran = (applied.harness == harness).then(|| {
+                let model = LaunchModel::recorded(&applied.model);
+                (model, applied.effort.clone())
+            });
+            if let Some((model, effort)) = before.or(ran) {
+                head.desired.harness = harness.into();
+                (head.desired.model, head.desired.effort) = (model, effort);
+                head.desired_gen += 1;
+            }
         }
         head.harness = harness.into();
         head.agent_session = session;

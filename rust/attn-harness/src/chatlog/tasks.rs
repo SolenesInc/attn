@@ -2,7 +2,7 @@
 //! the work of a step runs on the daemon's own threads.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -225,14 +225,16 @@ pub(super) struct Shelf {
     /// The log while the kernel can settle a task. A settlement runs inside a commit, where it cannot wait for the log: who
     /// has the log can wait for that commit.
     lent: RefCell<Option<OwnedMutexGuard<Kept>>>,
+    /// The tasks that the kernel can settle before anything of them runs again. The log stays lent for all of them.
+    lent_for: RefCell<HashSet<TaskId>>,
     /// The tasks that have not ended, once they were read.
     live: RefCell<Option<Vec<(TaskId, Asked)>>>,
     /// Who asked for each of them in this process. Whatever drives the session runs the tasks of all.
     asked_by: RefCell<Vec<(Asked, Arc<dyn AgentWork>)>>,
     failed: RefCell<HashMap<TaskId, Error>>,
     over: RefCell<Option<String>>,
-    /// Whether the last session left a task that no drive of this one has taken up. The kernel can settle it before any step runs.
-    has_left_to_settle: Cell<bool>,
+    /// The tasks that the last session left and no drive of this one has taken up. The kernel can settle them before any step runs.
+    left_to_settle: RefCell<Vec<TaskId>>,
     hands: RefCell<Option<Rc<Hands>>>,
     /// How many wait for work of the hands.
     waiting: Cell<usize>,
@@ -249,25 +251,39 @@ impl Shelf {
         Shelf {
             kept,
             lent: RefCell::default(),
+            lent_for: RefCell::default(),
             live: RefCell::default(),
             asked_by: RefCell::default(),
             failed: RefCell::default(),
             over: RefCell::default(),
-            has_left_to_settle: Cell::default(),
+            left_to_settle: RefCell::default(),
             hands: RefCell::default(),
             waiting: Cell::default(),
             drain: Drain::default(),
         }
     }
 
-    async fn lend(&self) {
+    async fn lend(&self, tasks: impl IntoIterator<Item = TaskId>) {
         if self.lent.borrow().is_none() {
             let kept = self.kept.clone().lock_owned().await;
             self.lent.replace(Some(kept));
         }
+        self.lent_for.borrow_mut().extend(tasks);
     }
 
-    fn take_back(&self) {
+    fn take_back(&self, task: TaskId) {
+        self.lent_for.borrow_mut().remove(&task);
+        self.give_back(self.lent.take());
+    }
+
+    fn give_back(&self, kept: Option<OwnedMutexGuard<Kept>>) {
+        if !self.lent_for.borrow().is_empty() {
+            self.lent.replace(kept);
+        }
+    }
+
+    fn take_all_back(&self) {
+        self.lent_for.take();
         self.lent.take();
     }
 
@@ -304,9 +320,10 @@ impl Shelf {
         self.over.borrow().clone()
     }
 
-    fn can_settle(&self) -> bool {
+    fn live_settling(&self) -> Vec<TaskId> {
         let live = self.live.borrow();
-        live.iter().flatten().any(|(_, asked)| asked.settles())
+        let settling = live.iter().flatten().filter(|(_, asked)| asked.settles());
+        settling.map(|(id, _)| *id).collect()
     }
 
     /// Finds the tasks that the last session left.
@@ -327,7 +344,7 @@ impl Shelf {
             }
         }
         self.live.replace(Some(live));
-        self.has_left_to_settle.set(self.can_settle());
+        self.left_to_settle.replace(self.live_settling());
         Ok(())
     }
 
@@ -631,7 +648,7 @@ impl Task for AgentTask {
         let drains = matches!(run.input(), Asked::Drain { .. });
         let settles = run.input().settles();
         if settles {
-            self.0.shelf.take_back();
+            self.0.shelf.take_back(run.id());
         }
         let done = match drains {
             true => self.drain(run, at).await,
@@ -649,7 +666,7 @@ impl Task for AgentTask {
         let error = TaskError::new(err.to_string());
         self.0.shelf.failed.borrow_mut().insert(run.id(), err);
         if settles {
-            self.0.shelf.lend().await;
+            self.0.shelf.lend([run.id()]).await;
             return Err(error);
         }
         let failed = Step::Failed {
@@ -678,7 +695,9 @@ impl Task for AgentTask {
         if !asked.settles() {
             return Ok(());
         }
-        let lent = self.0.shelf.lent.take();
+        let shelf = &self.0.shelf;
+        shelf.lent_for.borrow_mut().remove(&task.id);
+        let lent = shelf.lent.take();
         let mut kept = lent.ok_or_else(|| refused("the chat's log is in use".into()))?;
         let at = clock::process().now();
         let at = at.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
@@ -694,10 +713,9 @@ impl Task for AgentTask {
                 Asked::Start { .. } | Asked::Stop { .. } => Ok((kept.head(), false)),
             }
         });
-        settled
-            .await
-            .map(drop)
-            .map_err(|err| refused(err.to_string()))
+        let settled = settled.await;
+        shelf.give_back(Some(kept));
+        settled.map(drop).map_err(|err| refused(err.to_string()))
     }
 }
 
@@ -708,7 +726,7 @@ impl Drives {
         let task = AgentTask(self.clone());
         let runner = Runner::new(session.clone(), Tasks::default().with(task));
         let driven = panics::catch_in(runner.drive()).await;
-        shelf.take_back();
+        shelf.take_all_back();
         let why = match driven {
             Ok(Ok(_)) => return self.checkpoints.run_when_due().await,
             Ok(Err(err)) => err.to_string(),
@@ -732,9 +750,11 @@ impl Drives {
             None => shelf.live_tasks(false),
         };
         let needs_drive = shelf.needs_drive();
-        let may_settle = needs_drive && shelf.has_left_to_settle.take();
-        if may_settle {
-            shelf.lend().await;
+        if needs_drive {
+            let left = shelf.left_to_settle.take();
+            if !left.is_empty() {
+                shelf.lend(left).await;
+            }
         }
         Ok(Begun {
             tasks,

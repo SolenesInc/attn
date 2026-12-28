@@ -63,6 +63,27 @@ impl Harness {
     }
 }
 
+impl Harness {
+    /// Takes a chat back that no other harness took over, and reports that.
+    async fn goes_on_with(&self, session: &str) -> Result<(), Error> {
+        let chat = self.chat(session).await?;
+        let has_it = self.host().sessions().get(session).await;
+        let stays = has_it.is_none_or(|session| session.agent == *self.id());
+        let head = {
+            let state = chat.state.lock().await;
+            let head = chat.log.head().await?;
+            if stays && !state.closing && head.leaving_for.is_none() {
+                chat.hold(&head).await?;
+            }
+            chat.log.head().await?
+        };
+        if head.open_journal().is_none() {
+            chat.report(&head, false, true, false).await;
+        }
+        Ok(())
+    }
+}
+
 impl Chat {
     pub(super) async fn switched(&self, who: &str, from: Option<&Model>, to: &Model) -> String {
         let to = self.route_name(to).await;
@@ -155,6 +176,7 @@ impl Chat {
         }
         let head = self.log.head().await?;
         if self.leaves_for(&head).is_some() {
+            self.go_back(ctx).await?;
             return self.park(&mut state).await;
         }
         if self.hold(&head).await? {
@@ -217,10 +239,8 @@ impl Chat {
                 return;
             };
             chat.logf(&format!("switch to {}: {err}", to.harness));
-            if let Ok(head) = chat.log.head().await
-                && head.open_journal().is_none()
-            {
-                chat.report(&head, false, true, false).await;
+            if let Err(err) = chat.h.goes_on_with(&chat.id).await {
+                chat.logf(&format!("go on after a switch that failed: {err}"));
             }
         });
     }
@@ -240,11 +260,12 @@ impl Chat {
         };
         let clock = self.host().clock();
         let (within, _deadline) = clock.with_timeout(ctx, CHAT_SWITCH_TIMER, SWITCH_TRIPWIRE);
-        let left = self.host().events().left(&within, &self.id, to.clone());
-        let switched = within
-            .wait(left)
-            .await
-            .unwrap_or_else(|end| Err(end.into()));
+        let mut left = self.host().events().left(ctx, &self.id, to.clone());
+        let switched = match within.wait(&mut left).await {
+            Ok(switched) => switched,
+            Err(_) if !self.log.head().await?.harness.is_empty() => left.await,
+            Err(end) => Err(end.into()),
+        };
         let Err(err) = switched else {
             return Ok(());
         };
@@ -252,7 +273,8 @@ impl Chat {
             return Err(err);
         }
         let head = self.log.head().await?;
-        if head.leaving_for.as_ref().is_some_and(|waits| *waits != to) {
+        if !head.harness.is_empty() || head.leaving_for.as_ref() != Some(&to) {
+            self.logf(&format!("switch to {}: {err}", to.harness));
             return Ok(());
         }
         let has_it = self.host().sessions().get(&self.id).await;

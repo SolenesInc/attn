@@ -46,19 +46,21 @@ enum Reached {
 impl Chat {
     /// Takes the chat to another place when an input waits for that, and says whether one did. The chat has no
     /// agent, and the caller has the state. What cannot be done gives the input's words back to the person.
-    pub(super) async fn go_back(self: &Arc<Self>) -> Result<bool, Error> {
+    pub(super) async fn go_back(self: &Arc<Self>, ctx: &CancelCtx) -> Result<bool, Error> {
         loop {
             let head = self.log.head().await?;
             if head.harness != *self.h.id() {
                 return Ok(false);
             }
             if !head.undoes.is_empty() {
+                self.outlast(ctx, &head).await?;
                 self.run_go_back(&head.undoes).await?;
                 continue;
             }
             let Some(input) = self.log.going_back().await? else {
                 return Ok(false);
             };
+            self.outlast(ctx, &head).await?;
             self.run_go_back(&input.id).await?;
             if self.log.head().await?.undoes.is_empty() {
                 return Ok(true);

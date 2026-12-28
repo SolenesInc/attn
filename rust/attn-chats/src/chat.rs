@@ -441,7 +441,7 @@ impl Chat {
             }
             return Ok(());
         }
-        let turned = self.go_back().await?;
+        let turned = self.go_back(ctx).await?;
         if turned && extra.inputs.is_empty() && self.log.stored().await?.is_empty() {
             return Ok(());
         }

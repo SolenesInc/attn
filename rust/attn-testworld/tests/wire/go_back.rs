@@ -109,3 +109,21 @@ fn a_pi_whose_session_was_cut_has_all_its_turns_again_before_it_goes_on() {
     assert_eq!(read.text, "go on");
     assert_eq!(read.remembers, TALKED);
 }
+
+#[test]
+fn a_pi_whose_session_was_cut_has_all_its_turns_again_after_the_chat_was_with_another() {
+    let mut w = World::new(&[PI, OPENCODE]);
+    let chat = chat_that_talked(&mut w, PI);
+    give_up_going_back(&mut w, &chat);
+    w.restart_crashing_at("chat-switch-leaving");
+    w.app().send_harness_pick(&chat, OPENCODE);
+    w.await_crash();
+    w.start();
+    let app = w.app();
+    w.settle();
+    assert_eq!(queried_session(&w.client(), &chat).agent, OPENCODE);
+    app.pick_harness(&chat, PI);
+    w.settle();
+    says(&w, &app, &chat, "go on");
+    assert_eq!(w.last_chat_prompt().remembers, TALKED);
+}

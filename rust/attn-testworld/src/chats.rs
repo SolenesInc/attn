@@ -435,13 +435,13 @@ impl App {
         });
     }
 
+    /// Picks a harness without waiting for the daemon's answer.
+    pub fn send_harness_pick(&self, chat: &str, harness: &str) {
+        self.send(&pick_of(chat, harness));
+    }
+
     pub fn pick_harness(&self, chat: &str, harness: &str) {
-        let pick = ChatModelMessage {
-            request_id: request_id("pick"),
-            session_id: chat.into(),
-            harness: Some(harness.into()),
-            ..ChatModelMessage::new()
-        };
+        let pick = pick_of(chat, harness);
         let answers = |result: &ChatResultMessage| result.request_id == pick.request_id;
         let picked = self.request(&pick, "chat_result", answers);
         assert!(picked.success, "pick {harness}: {:?}", picked.failure);
@@ -459,6 +459,15 @@ impl App {
         let page: Rows = self.page(&asked, &request);
         let rows = page.rows.iter().filter(|row| row.kind != "turn");
         rows.map(Row::shown).collect()
+    }
+}
+
+fn pick_of(chat: &str, harness: &str) -> ChatModelMessage {
+    ChatModelMessage {
+        request_id: request_id("pick"),
+        session_id: chat.into(),
+        harness: Some(harness.into()),
+        ..ChatModelMessage::new()
     }
 }
 

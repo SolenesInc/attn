@@ -252,6 +252,9 @@ pub struct Head {
     pub out_seq: i64,
     pub harness: harness::ID,
     pub leaving_for: Option<Choice>,
+    /// What was picked before the chat was to leave, until a harness has it.
+    #[serde(skip_serializing_if = "is_default")]
+    pub picked_before: Option<Desired>,
     pub owed: Option<i64>,
     pub desired: Desired,
     pub desired_gen: i64,

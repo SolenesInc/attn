@@ -64,8 +64,8 @@ where
         Box::pin(async { panic!("nothing stops an agent") })
     }
 
-    fn switch(self: Arc<Self>, _: String, _: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
-        Box::pin(async { panic!("nothing switches the chat") })
+    fn switch(self: Arc<Self>, _: String, step: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
+        Box::pin((self.0)(step))
     }
 
     fn go_back(
@@ -252,6 +252,34 @@ async fn a_step_that_takes_each_daemon_with_it_ends_its_run_and_not_that_of_a_ch
     d.drain(at(10), one).await.unwrap();
     assert_eq!(said(&d).await, "0 10 ");
     assert!(end_of(&d).await.is_none());
+}
+
+#[tokio::test]
+async fn a_step_that_took_each_daemon_with_it_ends_its_run_also_when_a_switch_went_the_same_way() {
+    let (mut folder, mut log) = new_log();
+    answering(&log, "c").await;
+    for _ in 0..RESTART_LIMIT {
+        let began = Arc::new(Semaphore::new(0));
+        let dies = steps({
+            let began = began.clone();
+            move |_| {
+                began.add_permits(1);
+                std::future::pending()
+            }
+        });
+        let (left, reads) = (log.chat("c"), log.chat("c"));
+        let switches = dies.clone();
+        tokio::spawn(async move { left.switch("codex", "pi", switches).await });
+        began.acquire().await.unwrap().forget();
+        tokio::spawn(async move { reads.drain(at(0), dies).await });
+        began.acquire().await.unwrap().forget();
+        folder = killed(folder.path());
+        log = opened(folder.path());
+    }
+    let chat = log.chat("c");
+    let never = steps(async |_| panic!("both were given up"));
+    chat.drain(at(0), never).await.unwrap_err();
+    has_failed(&chat, "cut off").await;
 }
 
 #[tokio::test]
