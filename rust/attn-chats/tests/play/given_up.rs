@@ -11,8 +11,9 @@ use attn_harness::harness::Turn;
 use attn_ptyhost::harnesshost::journal_path;
 use rusqlite::Connection;
 use serde_json::{Value, json};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
+use tokio::task::JoinHandle;
 
 use super::attnx::{Attnx, offers};
 use super::daemon::INSTANCE;
@@ -320,6 +321,50 @@ pub async fn on_daemons_that_stop_while_its_agent_works(stage: &mut Stage) {
     assert_eq!(play.stage.started(), 1, "the chat got a second attnx");
 }
 
+/// Answers what the daemon asks on the connection as a host does that cannot do it.
+async fn refuse(connection: UnixStream) {
+    let (asks, mut answers) = connection.into_split();
+    let mut asks = BufReader::new(asks).lines();
+    while let Ok(Some(asked)) = asks.next_line().await {
+        let asked: Value = serde_json::from_str(&asked).unwrap();
+        let why = json!({"code": "io_error", "message": "the agent cannot be stopped"});
+        let refused = json!({"type": "res", "id": asked["id"], "ok": false, "error": why});
+        if answers
+            .write_all(format!("{refused}\n").as_bytes())
+            .await
+            .is_err()
+        {
+            break;
+        }
+    }
+}
+
+/// Stands in for the host that has the play's agent and refuses all that the daemon asks, until it is dropped.
+struct RefusingHost {
+    socket: String,
+    serves: JoinHandle<()>,
+}
+
+impl RefusingHost {
+    fn instead_of(socket: String) -> RefusingHost {
+        std::fs::rename(&socket, format!("{socket}.away")).unwrap();
+        let host = UnixListener::bind(&socket).unwrap();
+        let serves = tokio::spawn(async move {
+            while let Ok((connection, _)) = host.accept().await {
+                tokio::spawn(refuse(connection));
+            }
+        });
+        RefusingHost { socket, serves }
+    }
+}
+
+impl Drop for RefusingHost {
+    fn drop(&mut self) {
+        self.serves.abort();
+        std::fs::rename(format!("{}.away", self.socket), &self.socket).unwrap();
+    }
+}
+
 /// The socket of the host that has the play's agent.
 fn socket_of(stage: &Stage) -> String {
     let hosts = format!("{}/data/harness-hosts/{INSTANCE}/hosts", stage.root);
@@ -338,9 +383,7 @@ pub async fn on_a_host_that_refuses_to_stop_its_agent(stage: &mut Stage) {
     play.attnx.end("answered");
     play.until("the run never ended", |play| play.rows("end") == 1)
         .await;
-    let socket = socket_of(play.stage);
-    let away = format!("{socket}.away");
-    std::fs::rename(&socket, &away).unwrap();
+    let refuses = RefusingHost::instead_of(socket_of(play.stage));
     play.stage.change_world(&json!({"tools": false}));
     let world = play.stage.world.clone();
     let put = json!({"do": "put", "harness": "attnx", "world": world});
@@ -353,7 +396,7 @@ pub async fn on_a_host_that_refuses_to_stop_its_agent(stage: &mut Stage) {
         log.any(|line| line.contains("stop agent"))
     })
     .await;
-    std::fs::rename(&away, &socket).unwrap();
+    drop(refuses);
     play.deliver(false).await;
     play.until("the next message never went to an attnx", |play| {
         let mut programs = play.stage.programs.iter();
@@ -396,9 +439,7 @@ pub async fn on_a_daemon_that_dies_before_it_ends_its_agent(stage: &mut Stage) {
     play.attnx.end("answered");
     play.until("the run never ended", |play| play.rows("end") == 1)
         .await;
-    let socket = socket_of(play.stage);
-    let away = format!("{socket}.away");
-    std::fs::rename(&socket, &away).unwrap();
+    let refuses = RefusingHost::instead_of(socket_of(play.stage));
     let reload = json!({"do": "launch", "harness": "attnx", "reason": "reload"});
     play.stage.tell(reload).await;
     play.until("nothing stopped the attnx", |play| {
@@ -407,7 +448,7 @@ pub async fn on_a_daemon_that_dies_before_it_ends_its_agent(stage: &mut Stage) {
     })
     .await;
     play.stage.kill().await;
-    std::fs::rename(&away, &socket).unwrap();
+    drop(refuses);
     play.stage.again(None).await;
     play.until("no attnx followed the one that ended", |play| {
         play.stage.started() == 2
@@ -583,8 +624,8 @@ pub async fn on_a_model_that_fails(stage: &mut Stage) {
     .await;
 }
 
-/// A chat that rests, whose host has refused to stop its agent. Gives the host's socket and where it is meanwhile.
-async fn refused_a_stop(play: &mut Play<'_>) -> (String, String) {
+/// A chat that rests, whose host has refused to stop its agent, and refuses all else until it is dropped.
+async fn refused_a_stop(play: &mut Play<'_>) -> RefusingHost {
     play.deliver(false).await;
     play.until("the run never began", |play| play.attnx.works())
         .await;
@@ -592,9 +633,7 @@ async fn refused_a_stop(play: &mut Play<'_>) -> (String, String) {
     play.attnx.end("answered");
     play.until("the run never ended", |play| play.rows("end") == 1)
         .await;
-    let socket = socket_of(play.stage);
-    let away = format!("{socket}.away");
-    std::fs::rename(&socket, &away).unwrap();
+    let refuses = RefusingHost::instead_of(socket_of(play.stage));
     play.stage.change_world(&json!({"tools": false}));
     let world = play.stage.world.clone();
     let put = json!({"do": "put", "harness": "attnx", "world": world});
@@ -607,13 +646,13 @@ async fn refused_a_stop(play: &mut Play<'_>) -> (String, String) {
         log.any(|line| line.contains("stop agent"))
     })
     .await;
-    (socket, away)
+    refuses
 }
 
 pub async fn on_a_host_that_goes_on_refusing_to_stop_its_agent(stage: &mut Stage) {
     stage.sees_rests = true;
     let mut play = Play::launched(stage).await;
-    let (socket, away) = refused_a_stop(&mut play).await;
+    let refuses = refused_a_stop(&mut play).await;
     let position = play.stage.position();
     assert!(play.stage.rests(position).await, "the daemon ended");
     play.stage.holds_steps = true;
@@ -627,7 +666,7 @@ pub async fn on_a_host_that_goes_on_refusing_to_stop_its_agent(stage: &mut Stage
     let position = play.stage.position();
     assert!(play.stage.rests(position).await, "the daemon ended");
     assert_eq!(last_turn(play.stage), FAILED, "{:?}", play.stage.step.said);
-    std::fs::rename(&away, &socket).unwrap();
+    drop(refuses);
     play.deliver(false).await;
     play.until("the next message never went to an attnx", |play| {
         let mut programs = play.stage.programs.iter();
@@ -636,8 +675,8 @@ pub async fn on_a_host_that_goes_on_refusing_to_stop_its_agent(stage: &mut Stage
     .await;
 }
 
-/// Has the play answer in the host's place, and waits until the daemon asks it to stop the agent as told. The stop is
-/// refused once the connection is dropped. Gives it, the host's socket and where that is meanwhile.
+/// Has the play answer in the host's place, and waits until the daemon asks it to stop the agent as told. Gives
+/// the connection to refuse that on, the host's socket and where that is meanwhile.
 async fn holds_a_stop(play: &mut Play<'_>, told: Value) -> (UnixStream, String, String) {
     let socket = socket_of(play.stage);
     let away = format!("{socket}.away");
@@ -677,7 +716,7 @@ pub async fn on_a_host_that_refuses_to_stop_an_agent_that_ended(stage: &mut Stag
     play.exits().await;
     play.until("nobody saw the attnx end", |play| play.has_no_agent())
         .await;
-    drop(stop);
+    refuse(stop).await;
     play.until("no other attnx began to work", |play| play.attnx.works())
         .await;
     let failed = turns(play.stage).any(|turn| Some(turn) == FAILED);
@@ -708,7 +747,7 @@ pub async fn on_a_host_that_refuses_a_stop_as_the_run_ends(stage: &mut Stage) {
     })
     .await;
     std::fs::remove_file(&socket).unwrap();
-    drop(stop);
+    refuse(stop).await;
     play.until("the message never failed", |play| {
         play.stored() == 0 && last_turn(play.stage) == FAILED
     })
