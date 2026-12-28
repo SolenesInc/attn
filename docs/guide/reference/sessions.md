@@ -182,9 +182,9 @@ Configure chat defaults and compaction in **Settings → Chat** (shown while **C
 
 ### Branches
 
-You can go on from any earlier message of a chat. The turns you leave stay in
-the chat as a branch of their own, and the agent knows only the branch you go on
-in.
+You can go on from any earlier message of a chat, except in the chat of a bot or
+of its routine, which has no branches. The turns you leave stay in the chat as a
+branch of their own, and the agent knows only the branch you go on in.
 
 - **Edit a message.** Rest the pointer on a message you sent and choose
   **Edit**, or press Esc twice in the composer to edit your last one. Sending it

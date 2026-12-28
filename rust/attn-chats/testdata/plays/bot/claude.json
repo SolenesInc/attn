@@ -792,7 +792,7 @@
   },
   {
     "did": "{\"do\":\"timeline\"}",
-    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"state\":{\"branches\":0,\"place\":0,\"status\":\"idle\"}}}],true]",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"state\":{\"status\":\"idle\"}}}],true]",
     "at": [
       0,
       0

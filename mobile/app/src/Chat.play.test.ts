@@ -2095,6 +2095,7 @@ describe('a chat as a tree', () => {
           yield* w.expect(button('Show the tree')).toBeAbsent()
           yield* w.expect(button('Edit message')).toBeAbsent()
           yield* w.expect(testId('chat-versions')).toBeAbsent()
+          yield* w.expect(testId('chat-departure')).toBeAbsent()
         }),
       chatOf([...first, ...third]),
     ),

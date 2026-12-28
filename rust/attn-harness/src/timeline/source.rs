@@ -37,6 +37,8 @@ pub struct Harnesses {
     pub compact_threshold: Option<CompactThreshold>,
     pub permission: Option<Permission>,
     pub writes_notes: Option<WritesNotes>,
+    /// Whether the state leaves out all that an app goes back in the chat with.
+    pub hides_branches: bool,
 }
 
 /// From a harness to whether its agent writes about the turns that a chat leaves. None for a harness that attn does not know.
@@ -394,8 +396,6 @@ impl View {
             bot: truthy(self.desired.bot),
             contextWindow: nonzero(self.size),
             compactThreshold: nonzero(self.compacts_at),
-            place: Some(self.tree.place),
-            branches: Some(self.tree.branches),
             ..ChatState::default()
         };
         let mut stops = None;
@@ -416,8 +416,12 @@ impl View {
             conversation: self.conversation.clone(),
             entry,
         });
-        if let Some(writes) = &self.harnesses.writes_notes {
-            state.writesNotes = writes(self.active_harness());
+        if !self.harnesses.hides_branches {
+            state.place = Some(self.tree.place);
+            state.branches = Some(self.tree.branches);
+            if let Some(writes) = &self.harnesses.writes_notes {
+                state.writesNotes = writes(self.active_harness());
+            }
         }
         if let Some(permission) = &self.harnesses.permission {
             state.permission = permission(self.active_harness(), &self.desired.permission_mode);

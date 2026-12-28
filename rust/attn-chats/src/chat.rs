@@ -1260,6 +1260,12 @@ impl Chat {
         session.is_some_and(|session| session.bot.is_some())
     }
 
+    /// Whether the chat can go on from an earlier message. A bot's own chat and those of its routines only go on from their end.
+    async fn keeps_branches(&self) -> bool {
+        let session = self.host().sessions().get(&self.id).await;
+        session.is_none_or(|session| session.bot.is_none() && session.routine.is_none())
+    }
+
     /// The number of the stop that the agent has not been told of, or 0.
     async fn stopping(&self) -> u64 {
         let state = self.state.lock().await;

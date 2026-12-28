@@ -8,8 +8,8 @@ use std::thread;
 
 use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
-    ChatResultMessage, ChatSendMessage, ChatTree, ChatTreeMessage, SetSettingMessage,
-    SettingsUpdatedMessage,
+    ChatResultMessage, ChatSendMessage, ChatTree, ChatTreeMessage, ChatTreePlace,
+    SetSettingMessage, SettingsUpdatedMessage,
 };
 use rusqlite::Connection;
 
@@ -184,18 +184,22 @@ impl App {
         self.request(&setting, "settings_updated", set)
     }
 
-    /// The place in the chat of the person's message with the words.
-    pub fn place_in_chat(&self, chat: &str, words: &str) -> i64 {
-        let request = format!("tree-{words}");
+    /// The messages of the chat that others can go on from, on every branch.
+    pub fn places_in_chat(&self, chat: &str) -> Vec<ChatTreePlace> {
+        let request = request_id("tree");
         self.send(&ChatTreeMessage {
             request_id: request.clone(),
             session_id: chat.into(),
             ..ChatTreeMessage::default()
         });
-        let tree: ChatTree = self.await_page(&request);
-        let mut places = tree.places.iter();
-        let said = places.find(|place| place.said == words);
-        said.unwrap_or_else(|| panic!("nobody said {words:?} in {tree:?}"))
+        self.await_page::<ChatTree>(&request).places
+    }
+
+    /// The place in the chat of the person's message with the words.
+    pub fn place_in_chat(&self, chat: &str, words: &str) -> i64 {
+        let places = self.places_in_chat(chat);
+        let said = places.iter().find(|place| place.said == words);
+        said.unwrap_or_else(|| panic!("nobody said {words:?} in {places:?}"))
             .entry
     }
 
@@ -205,8 +209,13 @@ impl App {
 
     /// Says words that go on from an earlier message of the chat, and from its newest when `place` is none.
     pub fn say_from(&self, chat: &str, place: Option<i64>, words: &str) {
-        static SAID: AtomicU32 = AtomicU32::new(0);
-        let request = format!("words-{}", SAID.fetch_add(1, Ordering::Relaxed));
+        let sent = self.try_say_from(chat, place, words);
+        assert!(sent.success, "say {words:?}: {:?}", sent.failure);
+    }
+
+    /// The daemon's answer to words that it may refuse.
+    pub fn try_say_from(&self, chat: &str, place: Option<i64>, words: &str) -> ChatResultMessage {
+        let request = request_id("words");
         let send = ChatSendMessage {
             request_id: request.clone(),
             session_id: chat.into(),
@@ -215,9 +224,13 @@ impl App {
             ..ChatSendMessage::new()
         };
         let answers = |result: &ChatResultMessage| result.request_id == request;
-        let sent = self.request(&send, "chat_result", answers);
-        assert!(sent.success, "say {words:?}: {:?}", sent.failure);
+        self.request(&send, "chat_result", answers)
     }
+}
+
+fn request_id(kind: &str) -> String {
+    static ASKED: AtomicU32 = AtomicU32::new(0);
+    format!("{kind}-{}", ASKED.fetch_add(1, Ordering::Relaxed))
 }
 
 fn run(database: &Path, change: &str) {

@@ -154,7 +154,7 @@ const Message = (h: H, shown: Shown, row: ChatUserRow) => {
   const full = shown.opened.has(fullKey(row.id))
   const pictures = row.pictures ?? []
   return h.view.style({ alignItems: 'flex-end', paddingBottom: 8 }).children(
-    Departure(h, palette, row, tree),
+    shown.state?.place === undefined ? null : Departure(h, palette, row, tree),
     row.author?.id === 'attn'
       ? h.text
           .prop('testID', 'chat-author')

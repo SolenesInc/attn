@@ -319,6 +319,7 @@ fn or<T: ToString>(answer: Answered<T>) -> String {
 fn screen(chat: &Chat) -> Source {
     let harnesses = Harnesses {
         writes_notes: None,
+        hides_branches: false,
         compact_threshold: Some(Arc::new(|id, model, size| {
             size - (id.len() + model.len()) as i64
         })),

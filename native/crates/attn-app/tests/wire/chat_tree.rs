@@ -403,6 +403,35 @@ fn escape_twice_opens_the_tree_or_edits_the_last_message_of_a_chat_with_one_bran
 }
 
 #[test]
+fn a_bots_chat_has_no_edit_no_tree_and_no_versions_and_escape_twice_changes_nothing() {
+    let daemon = Daemon::scripted();
+    daemon.on("attachment_get", |_| Vec::<Value>::new());
+    let mut session = chat_session(None);
+    session.bot = Some("ledger".into());
+    let mut world = start_as(daemon, session);
+    let state = json!({"status": "idle", "tokens": 1200, "bot": true,
+                       "model": {"harness": "codex", "model": "gpt"}});
+    holds(&mut world, 1, "c1", (rows_at(8), state));
+    assert!(says(&world, "Add a benchmark"));
+    let goes_back = |world: &World| {
+        ["tile.c.chat.edit.8", "tile.c.chat.version.next.8", BRANCHES]
+            .into_iter()
+            .filter(|key| has(world, key))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(goes_back(&world), Vec::<&str>::new());
+    assert!(!says(&world, "New branch"));
+
+    click(&mut world, COMPOSER);
+    types(&mut world, "Half a thought");
+    press(&mut world, Key::Escape);
+    press(&mut world, Key::Escape);
+    assert_eq!(composed(&world), "Half a thought");
+    assert!(!has(&world, TREE) && !has(&world, PANEL));
+    assert_eq!(world.daemon.sent_of("chat_tree"), Vec::<Value>::new());
+}
+
+#[test]
 fn a_choice_to_restore_goes_with_a_message_sent_before_the_files_are_read_again() {
     let daemon = Daemon::scripted();
     daemon.answer_in_turn(

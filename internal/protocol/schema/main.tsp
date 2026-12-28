@@ -14054,6 +14054,8 @@ model ChatState {
   stopTarget?: ChatStopTarget;
   // The place that the live branch ends with, 0 before the first message.
   // chat_tree reads the other places, and chat_send goes on from any of them.
+  // Absent, with branches and writesNotes, in the chat of a bot or of its
+  // routine, which only goes on from its end.
   place?: safeint;
   // How many places nothing follows.
   branches?: int32;

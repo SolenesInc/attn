@@ -411,6 +411,7 @@ impl Harness {
             compact_threshold: Some(Arc::new(compact_threshold)),
             permission: Some(Arc::new(permission)),
             writes_notes: Some(Arc::new(|id| Some(chatdef::of(id)?.answers_beside))),
+            hides_branches: !chat.keeps_branches().await,
         };
         Ok(timeline::source(chat.log.clone(), session, harnesses))
     }
@@ -420,7 +421,7 @@ impl Harness {
         let log = match query.place {
             Some(place) => {
                 let branch = chat.store.branch(session, place).await?;
-                branch.ok_or_else(|| format!("this chat has no place {place}"))?
+                branch.ok_or_else(|| no_place(place))?
             }
             None => chat.log.clone(),
         };
@@ -519,6 +520,10 @@ impl Harness {
         chat.clear_start_refusal();
         Ok(())
     }
+}
+
+fn no_place(place: i64) -> String {
+    format!("this chat has no place {place}")
 }
 
 fn more_than_none(count: i64) -> Option<i64> {
@@ -707,6 +712,9 @@ impl ChatConversation {
         from: GoOnFrom,
         input: Input,
     ) -> Result<Custody, Error> {
+        if !chat.keeps_branches().await {
+            return Ok(rejected(&no_place(from.place).into()));
+        }
         if let Err(err) = chat.log.require_way(from.place).await {
             return Ok(rejected(&for_the_person(err)));
         }
