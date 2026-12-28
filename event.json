@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: routine-card daemon tests read only question cards",
+  "at": "2026-12-28T18:05:54.190Z",
+  "fixesBug": "871809238c1550fa800853d388883445d42bf33b"
+}
