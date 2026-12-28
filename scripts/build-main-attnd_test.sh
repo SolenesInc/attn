@@ -12,6 +12,7 @@ fail() { echo "$1" >&2; cat "$XDG_CACHE_HOME/attn/main-clone.log" >&2 || true; e
 mkdir -p "$HOME/.local/share/mbx/bin"
 cat >"$HOME/.local/share/mbx/bin/cargo" <<'EOF'
 #!/usr/bin/env bash
+[ -n "${MBX_SHARED_INCREMENTAL-}" ] || { echo "cargo $* $(cat version) in ${PWD#"$XDG_CACHE_HOME/attn/"} library:$(cat ../library)" >>"$BUILT"; exit; }
 echo "${PWD##*/} $1 $(cat version) shared:$MBX_SHARED_INCREMENTAL as the gate:${MBX_INCREMENTAL-}${MBX_SHARE_OUT_DIR-}${MBX_SHARE_WORKSPACE_ROOT-}" >>"$SHARED"
 EOF
 chmod +x "$HOME/.local/share/mbx/bin/cargo"
@@ -32,9 +33,9 @@ cat >scripts/lib/rust-build-store.sh <<'EOF'
 echo "$* $(cat rust/version) in ${PWD##*/} in place:${ATTN_RUST_ATTND_IN_PLACE##*/} $ATTN_RUST_ATTND_PROFILE nice:$(nice) for memory:$(cat /proc/self/oom_score_adj)" >>"$BUILT"
 [ -z "${NEVER_ENDS:-}" ] || { echo $$ >"$BUILDING"; cat "$NEVER_ENDS"; }
 EOF
-printf 'check-rust:\n\t@echo "check-rust $$(cat rust/version) in $${PWD##*/}" >>"$$BUILT"\n' >Makefile
+printf 'check-rust:\n\t@echo "check-rust $$(cat rust/version) in $${PWD##*/}" >>"$$BUILT"\ncheck-native:\n\t@echo "check-native $$(cat native/version) in $${PWD##*/}" >>"$$BUILT"\n' >Makefile
 touch rust/Cargo.toml native/Cargo.toml
-printf '#!/bin/sh\n' >scripts/build-libghostty-vt.sh
+printf '#!/bin/sh\necho built >library\n' >scripts/build-libghostty-vt.sh
 chmod +x scripts/build-libghostty-vt.sh
 land() {
   echo "$1" | tee rust/version >native/version
@@ -55,7 +56,9 @@ land two
 echo unpushed >rust/version
 echo >"$work/push"
 wait "$first" "$second" || fail 'a build failed'
-[ "$(LC_ALL=C sort -u "$BUILT")" = 'check-rust two in gate-clone-clippy-mbx
+[ "$(LC_ALL=C sort -u "$BUILT")" = 'cargo test --no-run --tests --workspace two in gate-clone-app-tests-mbx/native library:built
+check-native two in gate-clone-app-clippy-mbx
+check-rust two in gate-clone-clippy-mbx
 provide rust-attnd two in gate-clone-tests-mbx in place:gate-clone-tests-mbx debug nice:19 for memory:1000' ] || fail "after the push this was built: $(cat "$BUILT")"
 [ "$(cut -d' ' -f1-3 "$SHARED" | LC_ALL=C sort -u | tr '\n' ';')" = 'native clippy two;native test two;rust build two;rust check two;' ] && ! grep -v ' shared:1 as the gate:$' "$SHARED" || fail "after the push this was shared: $(cat "$SHARED")"
 
@@ -70,7 +73,7 @@ exec 3<>"$BUILT"
 git config core.hooksPath "$PWD/.githooks"
 git worktree add -q --detach "$work/worktree"
 exec 4<"$BUILT" 3>&-
-for program in 'provide rust-attnd' check-rust; do
+for program in 'provide rust-attnd' check-rust 'cargo test --no-run --tests --workspace' check-native; do
   read -r built <&4 || built='none, it ended'
   [[ "$built" == "$program three "* ]] || fail "a new worktree started this build: $built"
 done
@@ -119,7 +122,9 @@ background=""
 
 : >"$BUILT"
 scripts/build-main-attnd || fail 'a clone that a gate uses is not a success'
-[ "$(cat "$BUILT")" = 'check-rust four in gate-clone-clippy-mbx' ] || fail "beside a gate, after a build that was stopped, this was built: $(cat "$BUILT")"
+[ "$(cat "$BUILT")" = 'check-rust four in gate-clone-clippy-mbx
+cargo test --no-run --tests --workspace four in gate-clone-app-tests-mbx/native library:built
+check-native four in gate-clone-app-clippy-mbx' ] || fail "beside a gate, after a build that was stopped, this was built: $(cat "$BUILT")"
 echo >&7
 echo >&7
 wait "$first" "$second" || fail 'the background build disturbed a gate'

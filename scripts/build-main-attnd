@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # usage: scripts/build-main-attnd [<process id of land>]
-# Builds the newest main once and ends. It compiles the debug attnd and the clippy of make check-rust in the clones that the
-# gates of this machine use, so the next gate compiles only what its landing changes, and without a Rust change it finds attnd
-# in the build store. Then it compiles main in a clone of its own, from which a new worktree takes the crates and the app's.
+# Builds the newest main once and ends. In the clones that the gates of this machine use, it compiles the debug attnd and the
+# tests of the app and runs make check-rust and make check-native. So the next gate compiles only what its landing changes,
+# and without a Rust change it finds attnd in the build store. Then it compiles main in a clone of its own, from which a new
+# worktree takes the crates and the app's.
 # A gate that passed starts it with its land, whose end it waits for, because that is after the push. .githooks/post-checkout
 # starts it without one, and then it builds only when main has moved. It runs at idle priority. It leaves out a clone that a
 # gate uses, and a gate that wants a clone in which it builds stops all of it, see scripts/lib/gate-clone.sh. The next start
@@ -62,6 +63,8 @@ unset TMPDIR
 
 build_main_in_a_free_gate_clone tests "$main_at" env ATTN_RUST_ATTND_PROFILE=debug bash scripts/lib/rust-build-store.sh provide rust-attnd
 build_main_in_a_free_gate_clone clippy "$main_at" make check-rust
+build_main_in_a_free_gate_clone app-tests "$main_at" bash -c 'scripts/build-libghostty-vt.sh && cd native && cargo test --no-run --tests --workspace'
+build_main_in_a_free_gate_clone app-clippy "$main_at" make check-native
 switch_clone "$clone" "$main_at" refs/heads/main
 keep_targets_up_to "$target_limit_gb" "$clone"
 cd "$clone"
