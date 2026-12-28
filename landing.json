@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "35ba04fd63c5e53c6f98a6f0960aa8141c9d793d",
+  "head": "55d9f4ccfe5264ab7b49d62c0f5279948720af6e",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 183.969,
+    "ranOn": "655e700b8c1d32d6864bf82049998d6245af6345"
+  },
+  "acknowledgedFlake": {
+    "test": "TestOnlyABotsOwnChatReadsToStartWorkersUnaskedInPlaceOfTheDelegationRulesOfEveryAgent",
+    "owner": "e37770f197"
+  },
+  "noMediaReason": "nothing on screen changes; the note has a table",
+  "recordings": []
+}
