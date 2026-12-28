@@ -637,7 +637,12 @@ impl<'a> Prose<'a> {
     }
 
     fn line(&self, source: &str) -> (String, bool, impl FnOnce(El) -> El + 'static) {
-        let line = Line::of(source, |text| mentions::links(text, self.names, self.ids));
+        self.drawn(Line::of(source, |text| {
+            mentions::links(text, self.names, self.ids)
+        }))
+    }
+
+    fn drawn(&self, line: Line) -> (String, bool, impl FnOnce(El) -> El + 'static) {
         let (t, ids, at) = (*self.t, self.ids.clone(), self.at.clone());
         let document = self.document();
         let (words, linked) = (line.text.clone(), line.has_links());
@@ -1093,8 +1098,16 @@ fn article(
         blocks.push(follows(state, &ask.id, re, &prose, t));
     }
     let opening = super::opening(state, ask);
-    if brief && let Some(subject) = opening.subject.filter(|_| super::subject_adds(ask)) {
-        let (subject, _, marked) = prose.line(subject);
+    let subject = opening.subject.filter(|_| super::subject_adds(ask));
+    let routine = super::routine_asking(&state.facts, ask);
+    if brief && (subject.is_some() || routine.is_some()) {
+        let line = Line::of(subject.unwrap_or_default(), |text| {
+            mentions::links(text, prose.names, prose.ids)
+        });
+        let (subject, _, marked) = prose.drawn(match routine {
+            Some(routine) => line.after(routine),
+            None => line,
+        });
         blocks.push(Block::custom(
             "asks.subject.block",
             marked(

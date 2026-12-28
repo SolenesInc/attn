@@ -9665,6 +9665,13 @@ impl IrisChat {
             chat("atlas"),
             chat("iris"),
             chat("fern"),
+            Session {
+                kind: "chat".into(),
+                label: "Monday tidy-up".into(),
+                routine: Some(7),
+                hidden: Some(true),
+                ..session("chat-tidy", "idle")
+            },
             session("s0", "idle"),
         ]);
         state.sessions = Some(sessions);
@@ -9959,6 +9966,28 @@ fn bot_question_card(dark: bool) {
         ..chat
     };
     snap(&mut chat.open(dark), "bot-question-card", dark);
+    let asked = asks_about_the_backups(
+        "chat-tidy",
+        "May I permanently delete backups/2023?",
+        ["Keep them", "Delete them"],
+    );
+    let chat = iris_chat()
+        .hears("Which backups are old enough to clear out?")
+        .says("The ones from 2023. The Monday tidy-up looks at them this morning and asks before it deletes anything.")
+        .card(
+            "question",
+            json!({"ask": "a-backups"}),
+            "Asked you: Delete the 2023 backups?",
+        );
+    let chat = IrisChat {
+        asks: vec![asked],
+        ..chat
+    };
+    snap(
+        &mut chat.open(dark),
+        "bot-question-card-from-a-routine",
+        dark,
+    );
 }
 
 fn home_desktop(dark: bool) {
