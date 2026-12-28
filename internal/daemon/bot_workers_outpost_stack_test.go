@@ -54,20 +54,23 @@ type closableWorker struct {
 }
 
 // newClosableWorker calls arm before the daemon at home starts.
-func newClosableWorker(t *testing.T, onOutpost bool, arm func(home *testworld.Stack)) *closableWorker {
+func newClosableWorker(t *testing.T, onOutpost bool, arm func(home, runsOn *testworld.Stack)) *closableWorker {
 	t.Helper()
 	w := &closableWorker{t: t, home: testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))}
-	arm(w.home)
-	var host *string
+	w.runsOn = w.home
 	if onOutpost {
 		w.runsOn = testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	}
+	arm(w.home, w.runsOn)
+	var host *string
+	if onOutpost {
 		pair := testworld.PrepareOutpostPair(t, w.home, w.runsOn)
 		pair.Start()
 		awaitOutpostInSync(pair.App, pair.Host)
 		w.app, host = pair.App, protocol.Ptr(pair.Host)
 	} else {
 		w.home.Start()
-		w.runsOn, w.app = w.home, w.home.App()
+		w.app = w.home.App()
 	}
 	w.bot = newBotOn(t, w.app, w.home.Client(), fakeagent.Claude)
 	cwd := w.runsOn.Path("shop")
@@ -126,7 +129,7 @@ func TestAMessageToAWorkerThatIsClosingReachesTheProgramThatComesAfter(t *testin
 		t.Run(tc.name, func(t *testing.T) {
 			var closing *testworld.Pause
 			var awaited <-chan struct{}
-			w := newClosableWorker(t, tc.outpost, func(home *testworld.Stack) {
+			w := newClosableWorker(t, tc.outpost, func(home, _ *testworld.Stack) {
 				closing, awaited = home.PauseAt(pausepoint.SessionTeardownPrepared), home.PassesOf(pausepoint.SessionCloseAwaited)
 			})
 			target := w.worker
@@ -153,7 +156,7 @@ func TestAMessageThatFindsItsWorkerBackAndRunningSaysThatItTookIt(t *testing.T) 
 	for _, onOutpost := range []bool{false, true} {
 		t.Run(fmt.Sprintf("outpost %v", onOutpost), func(t *testing.T) {
 			var saved *testworld.Pause
-			w := newClosableWorker(t, onOutpost, func(home *testworld.Stack) { saved = home.PauseAt(pausepoint.PeerMessageSaved) })
+			w := newClosableWorker(t, onOutpost, func(home, _ *testworld.Stack) { saved = home.PauseAt(pausepoint.PeerMessageSaved) })
 			w.closes()
 			awaitClosed(w.app, w.worker)
 			answered := w.writes(w.worker, "also add an index")
@@ -215,17 +218,16 @@ func TestAChatWorkerOnAnOutpostComesBackThereWithItsRows(t *testing.T) {
 }
 
 func TestACloseThatLosesItsOutpostLeavesTheMessageToTheWorkerThatStillRunsThere(t *testing.T) {
-	var closing *testworld.Pause
+	var draining *testworld.Pause
 	var awaited <-chan struct{}
-	w := newClosableWorker(t, true, func(home *testworld.Stack) {
-		closing, awaited = home.PauseAt(pausepoint.SessionTeardownPrepared), home.PassesOf(pausepoint.SessionCloseAwaited)
+	w := newClosableWorker(t, true, func(home, runsOn *testworld.Stack) {
+		draining, awaited = runsOn.PauseAt(pausepoint.AgentCloseDrained), home.PassesOf(pausepoint.SessionCloseAwaited)
 	})
 	w.closes()
-	closing.Await()
+	draining.Await()
 	answered := w.writes(w.worker, "also add an index")
 	<-awaited
 	w.runsOn.Kill()
-	closing.Release()
 	if sent := <-answered; !strings.Contains(sent.Detail, "which is unreachable; it rings when") {
 		t.Errorf("the message to the worker whose outpost is gone = %+v, want it to wait for the outpost", sent)
 	}
@@ -240,7 +242,7 @@ func TestACloseThatLosesItsOutpostLeavesTheMessageToTheWorkerThatStillRunsThere(
 
 func TestAMessageAfterARestartThatCutTheCloseOpensTheWorkerAgain(t *testing.T) {
 	var closing *testworld.Pause
-	w := newClosableWorker(t, false, func(home *testworld.Stack) { closing = home.PauseAt(pausepoint.SessionTeardownPrepared) })
+	w := newClosableWorker(t, false, func(home, _ *testworld.Stack) { closing = home.PauseAt(pausepoint.SessionTeardownPrepared) })
 	w.closes()
 	closing.Await()
 	w.home.Kill()
@@ -253,7 +255,7 @@ func TestAMessageAfterARestartThatCutTheCloseOpensTheWorkerAgain(t *testing.T) {
 func TestAMessageThatTheUsersCloseOvertakesIsNotCalledTaken(t *testing.T) {
 	var saved, closing *testworld.Pause
 	var awaited <-chan struct{}
-	w := newClosableWorker(t, false, func(home *testworld.Stack) {
+	w := newClosableWorker(t, false, func(home, _ *testworld.Stack) {
 		saved, closing = home.PauseAt(pausepoint.PeerMessageSaved), home.PauseAt(pausepoint.SessionTeardownPrepared)
 		awaited = home.PassesOf(pausepoint.SessionCloseAwaited)
 	})
@@ -270,7 +272,7 @@ func TestAMessageThatTheUsersCloseOvertakesIsNotCalledTaken(t *testing.T) {
 }
 
 func TestAClosedWorkerOnAnOutpostComesBackThereForItsBotsMessage(t *testing.T) {
-	w := newClosableWorker(t, true, func(*testworld.Stack) {})
+	w := newClosableWorker(t, true, func(_, _ *testworld.Stack) {})
 	w.closes()
 	awaitClosed(w.app, w.worker)
 
