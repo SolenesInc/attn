@@ -120,17 +120,18 @@ on the same file it waits forever. Mind the other
 1. Merge the fork's `main` into the branch, as
    [Change Rune and move the pin](../../../docs/internal/rune-fork.md#change-rune-and-move-the-pin)
    asks: run `git fetch origin && git merge origin/main`, resolve, and push.
-2. Run the fork's own workflow on the branch, on Linux and macOS, and wait for
-   it:
+2. When the branch is finished, run the fork's own workflow on it once, on Linux
+   and macOS, and go on with the next sections while it runs:
 
    ```sh
    gh workflow run fork-tests.yml --repo SolenesInc/rune --ref sync-<yyyy-mm-dd>
    gh run list --repo SolenesInc/rune --workflow fork-tests.yml --branch sync-<yyyy-mm-dd> --limit 1
-   gh run watch --repo SolenesInc/rune --exit-status <run-id>
    ```
 
-   When GitHub gives the macOS job no runner, note on your stake when the wait
-   starts and ends. Those hours are the row's "hours waiting for a Mac".
+   Note on your stake how long the Linux and macOS jobs take. When one takes
+   more than 20 minutes, tell the Chief, with its slowest step. When GitHub gives
+   the macOS job no runner, note on your stake when the wait starts and ends.
+   Those hours are the row's "hours waiting for a Mac".
 3. For each failing test, find out whether it fails at upstream's `dev` alone,
    on the same platform. Make a branch `probe-upstream-<dev commit>` from
    upstream's `dev` commit with one commit: a
@@ -145,7 +146,9 @@ on the same file it waits forever. Mind the other
    - It passes there: the merge broke it. Fix it. Count it in "red tests the
      merge caused".
 
-   Push each change to the branch and run the workflow again until it passes.
+   Fix from the log of the run and check each fix with the named tests that
+   failed. Run the workflow again only when every fix is pushed, never to see
+   whether it passes this time.
 4. Run the listed tests again, on both platforms:
 
    ```sh
@@ -200,10 +203,11 @@ holds the sync, every fix's pin carries it too. `rune-bump` fast-forwards
    says, with `git fetch origin refs/rune-sync/<yyyy-mm-dd>` in place of
    `git fetch origin main`. Run them once per sync. If the Mac is asleep,
    count the wait in "hours waiting for a Mac".
-3. Run the Mac scenarios against the same install, from `app/`:
+3. Run the Mac scenarios that cover what the merge touched, by name, against
+   the same install, from `app/`. Never run the whole matrix:
 
    ```sh
-   ATTN_HARNESS_INSTANCE=<instance> node scripts/real-app-harness/run-serial-matrix.mjs
+   ATTN_HARNESS_INSTANCE=<instance> node scripts/real-app-harness/<scenario>.mjs
    ```
 
    No other check sees what macOS draws itself, such as a browser tile's page.
