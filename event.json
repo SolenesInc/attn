@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: daemon tests fail after prompt text move",
+  "at": "2026-12-28T16:19:33.986Z",
+  "fixesBug": "1a433f3c9a97d7f482970e57062b32a1dd0cd294"
+}
