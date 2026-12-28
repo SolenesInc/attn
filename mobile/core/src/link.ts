@@ -51,6 +51,7 @@ export const homeCardsApi = 40
 export const homeSlugsApi = 41
 export const homeTreeApi = 46
 export const homeNotebookApi = 47
+export const homeCommentsApi = 48
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 
@@ -499,6 +500,8 @@ const openSocket = (
       case 'file_opened':
       case 'file_error':
       case 'notebook_result':
+      case 'file_comment_result':
+      case 'file_comments_result':
       case 'artifact_chunk':
       case 'artifact_error':
       case 'artifact_comment_result':

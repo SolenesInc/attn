@@ -53,6 +53,7 @@ import { TestClock } from 'effect/testing'
 import { AppNoDeps, appLayers } from './App'
 import type { DraftCopy } from 'attn-phone-core/chat/draft'
 import { composerKey } from './chatDrafts'
+import type { KeptComment } from './model'
 import { OnScreen } from './onScreen'
 import { AppRoute } from './routes'
 import { islandName } from './terminal/Island'
@@ -498,6 +499,7 @@ type Options = {
   readonly pairingsLoad?: 'answered' | 'pending'
   readonly platform?: 'android' | 'ios'
   readonly drafts?: ReadonlyArray<DraftCopy>
+  readonly comments?: ReadonlyArray<KeptComment>
 }
 
 const sendingFailure = (message: string) => new PhoneError({ message })
@@ -507,6 +509,7 @@ const makeWorld = (options: Options) =>
     let stored: ReadonlyArray<Pairing> = options.pairings ?? []
     const saves: Array<ReadonlyArray<Pairing>> = []
     let saveFailure: string | null = null
+    const comments = new Map((options.comments ?? []).map((comment) => [comment.id, comment]))
     const drafts = new Map((options.drafts ?? []).map((copy) => [composerKey(copy), copy]))
     const calls: Array<Call> = []
     const sent: Array<{ readonly pairingId: string; readonly command: HomeCommand }> = []
@@ -665,6 +668,12 @@ const makeWorld = (options: Options) =>
           if (copy !== null) drafts.set(composerKey(open), copy)
         }),
       keptDrafts: () => Effect.sync(() => [...drafts.values()]),
+      keepComment: (_, id, comment) =>
+        Effect.sync(() => {
+          comments.delete(id)
+          if (comment !== null) comments.set(id, comment)
+        }),
+      keptComments: () => Effect.sync(() => [...comments.values()]),
       forgetOldFiles: (pairings) => Effect.sync(() => void filesKeptFor.push(pairings.map(({ id }) => id))),
       copy: (text) => pending((answer) => ({ kind: 'copy', text, ...answer })),
       timing: (reps) => pending((answer) => ({ kind: 'timing', reps, ...answer })),
@@ -1070,6 +1079,7 @@ const makeWorld = (options: Options) =>
         ).pipe(Effect.andThen(settle)),
       chats: () => chats,
       drafts: () => [...drafts.values()],
+      comments: () => [...comments.values()],
       endScrolls: () => endScrolls.count,
       showChat: (view: ChatView) =>
         Effect.andThen(

@@ -69,6 +69,11 @@ export type MarkdownContext = {
   readonly openMention: ((seedId: string) => AppMessage) | null
   readonly files: ReadonlyMap<string, Place>
   readonly press: (href: string) => AppMessage
+  /** Lets a tap choose a block, which goes by its place in the text. */
+  readonly passages?: {
+    readonly press: (from: number, to: number) => AppMessage
+    readonly isChosen: (from: number, to: number) => boolean
+  }
   readonly commands: {
     readonly place: (address: string) => Place | null
     readonly copied: (text: string) => { readonly failure: string | null } | null
@@ -487,6 +492,29 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
     ]
   }
 
+  const choosable = (key: string, node: Nodes, shown: ReadonlyArray<Block>): ReadonlyArray<Block> => {
+    const { passages } = context
+    const from = node.position?.start.offset
+    const to = node.position?.end.offset
+    if (passages === undefined || from === undefined || to === undefined || shown.length === 0) return shown
+    return [
+      Pressable(h, { onPress: passages.press(from, to) })
+        .key(key)
+        .prop('testID', passages.isChosen(from, to) ? 'passage-chosen' : 'passage')
+        .prop('accessible', false)
+        .style({
+          gap: 10,
+          marginHorizontal: -6,
+          paddingHorizontal: 6,
+          marginVertical: -3,
+          paddingVertical: 3,
+          borderRadius: 6,
+          backgroundColor: passages.isChosen(from, to) ? `${palette.accent}30` : 'transparent',
+        })
+        .children(...shown),
+    ]
+  }
+
   const wideTable = (key: string, node: Table): Block => {
     const columns = Math.max(...node.children.map((row) => row.children.length))
     return h.scroll
@@ -527,6 +555,16 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
     'children' in node ? node.children.flatMap((child, index) => block(child, `${key}/${index}`)) : []
 
   const block = (node: RootContent, key: string): ReadonlyArray<Block> => {
+    const shown = plainBlock(node, key)
+    const isPassage =
+      node.type === 'paragraph' ||
+      node.type === 'heading' ||
+      node.type === 'table' ||
+      (node.type === 'code' && node.lang !== 'mermaid')
+    return isPassage ? choosable(key, node, shown) : shown
+  }
+
+  const plainBlock = (node: RootContent, key: string): ReadonlyArray<Block> => {
     switch (node.type) {
       case 'paragraph':
         return paragraph(key, node)

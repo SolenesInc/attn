@@ -271,7 +271,84 @@ export const SurfaceWork = Schema.Struct({
 })
 export type SurfaceWork = typeof SurfaceWork.Type
 
+/**
+ * A file as the phone names it: the link, and the ask, chat message, seed, surface or note that shows it. `notebook` is
+ * empty when the target is a path that the Notebook listed.
+ */
+export const FileNamed = Schema.Struct({
+  pairingId: Schema.String,
+  target: Schema.String,
+  askId: Schema.optional(Schema.String),
+  sessionId: Schema.optional(Schema.String),
+  entryId: Schema.optional(Schema.String),
+  seedId: Schema.optional(Schema.String),
+  surfaceId: Schema.optional(Schema.String),
+  notebook: Schema.optional(Schema.String),
+})
+export type FileNamed = typeof FileNamed.Type
+
+/** A part of a note that the person chose, by its place in the text below the frontmatter. */
+export const Passage = Schema.Struct({
+  from: Schema.Finite,
+  to: Schema.Finite,
+  text: Schema.String,
+  /** Whether the phone read the whole file, with this text in it once. */
+  isUnique: Schema.Boolean,
+})
+export type Passage = typeof Passage.Type
+
+export const CommentDraft = Schema.Struct({ text: Schema.String, passage: Schema.NullOr(Passage) })
+export type CommentDraft = typeof CommentDraft.Type
+
+/** A comment that the person sent, as this phone keeps it until the home has it. */
+export const KeptComment = Schema.Struct({
+  kind: Schema.Literal('comment'),
+  id: Schema.String,
+  file: FileNamed,
+  text: Schema.String,
+  passage: Schema.NullOr(Passage),
+  at: Schema.Finite,
+  /** Why the home did not take it, or empty while it waits. */
+  refusal: Schema.String,
+})
+export type KeptComment = typeof KeptComment.Type
+
+/** Where the last comment on a file went. `count` tells a new answer from the one before. */
+export const CommentAnswer = Schema.Struct({ count: Schema.Finite, said: Schema.String })
+export type CommentAnswer = typeof CommentAnswer.Type
+
+export const FileComments = Schema.Struct({
+  threads: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      quote: Schema.String,
+      isPassageGone: Schema.Boolean,
+      isResolved: Schema.Boolean,
+      messages: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          by: Schema.String,
+          isUser: Schema.Boolean,
+          text: Schema.String,
+          at: Schema.Finite,
+        }),
+      ),
+    }),
+  ),
+  goesTo: Schema.Array(Schema.String),
+  /** Why nobody can get a comment, or empty. */
+  noReceiver: Schema.String,
+  /** Why the home did not read them, or empty. */
+  error: Schema.String,
+})
+export type FileComments = typeof FileComments.Type
+
 export const OwnerModel = Schema.Struct({
+  /** What the person typed about a file and did not send, by the file. */
+  commentDrafts: Schema.Record(Schema.String, CommentDraft),
+  /** The comments that no home has confirmed, in the order in which the person sent them. */
+  comments: Schema.Array(KeptComment),
+  commentAnswers: Schema.Record(Schema.String, CommentAnswer),
   composers: Schema.Record(Schema.String, Composer),
   chatDrafts: Schema.Record(Schema.String, ChatDraft),
   dark: Schema.Boolean,
@@ -311,22 +388,6 @@ export const OwnerModel = Schema.Struct({
 })
 export type OwnerModel = typeof OwnerModel.Type
 
-/**
- * A file as the phone names it: the link, and the ask, chat message, seed, surface or note that shows it. `notebook` is
- * empty when the target is a path that the Notebook listed.
- */
-export const FileNamed = Schema.Struct({
-  pairingId: Schema.String,
-  target: Schema.String,
-  askId: Schema.optional(Schema.String),
-  sessionId: Schema.optional(Schema.String),
-  entryId: Schema.optional(Schema.String),
-  seedId: Schema.optional(Schema.String),
-  surfaceId: Schema.optional(Schema.String),
-  notebook: Schema.optional(Schema.String),
-})
-export type FileNamed = typeof FileNamed.Type
-
 export const NotebookEntry = Schema.Struct({
   path: Schema.String,
   isFolder: Schema.Boolean,
@@ -365,6 +426,7 @@ const ownerCases = {
   SucceededLoadPairings: {
     pairings: Schema.Array(Pairing),
     drafts: Schema.Array(DraftCopy),
+    comments: Schema.Array(KeptComment),
   },
   FailedLoadPairings: { message: Schema.String },
   SucceededSavePairings: {},
@@ -534,6 +596,16 @@ const ownerCases = {
   SucceededPushPrefs: { pairingId: Schema.String },
   FailedPushPrefs: { pairingId: Schema.String, message: Schema.String },
   ChoseNotebook: { pairingId: Schema.String },
+  ChangedComment: { file: FileNamed, value: Schema.String },
+  ChosePassage: { file: FileNamed, passage: Schema.NullOr(Passage) },
+  SubmittedComment: { file: FileNamed, id: Schema.String },
+  AnsweredComment: {
+    id: Schema.String,
+    outcome: Schema.Literals(['sent', 'refused', 'lost']),
+    said: Schema.String,
+  },
+  PressedRetryComment: { id: Schema.String },
+  PressedDiscardComment: { id: Schema.String },
   ShowedSeeds: { visuals: Schema.Array(SeedVisuals) },
   SucceededLookUp: { pairingId: Schema.String, answers: Schema.Record(Schema.String, LookedUp) },
   FailedLookUp: { pairingId: Schema.String, ids: Schema.Array(Schema.String) },
@@ -565,6 +637,10 @@ const screenCases = {
   FoundNotes: { listing: NotebookListing },
   ChangedNoteSearch: { value: Schema.String },
   PressedRetryNotebook: {},
+  PressedPassage: { from: Schema.Finite, to: Schema.Finite },
+  ReadComments: { comments: FileComments },
+  PressedComments: {},
+  PressedCloseComments: {},
   PressedSurface: Surfaced,
   ChangedSurface: { change: ShownSurface },
   PressedInSurface: { id: Schema.String },

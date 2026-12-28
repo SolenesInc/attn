@@ -36,9 +36,11 @@ import { phoneKeysFromSecrets, randomPhoneKeySecrets, type PhoneKeys } from 'att
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
 import type { CardOf, CardShown } from 'attn-phone-core/moduleCards'
+import { KeptComment } from './model'
 import * as native from './native'
 import { tileCards, type CardAnswer } from './tileCards'
 import {
+  commentPath,
   draftPath,
   fileKeptMs,
   folderOf,
@@ -127,6 +129,8 @@ type Following = {
 export type DraftOf = Pick<DraftCopy, 'pairingId' | 'sessionId'>
 
 const StoredDraft = Schema.fromJsonString(DraftCopy)
+const StoredComment = Schema.fromJsonString(KeptComment)
+const holdsComment = (stored: string) => stored.startsWith('{"kind":"comment"')
 
 const StoredPairings = Schema.fromJsonString(Schema.Array(Pairing))
 const pairingsKey = 'pairings'
@@ -397,6 +401,9 @@ export class Phone extends Context.Service<
     /** Puts a draft on this phone's storage, or removes it once its home has it. */
     readonly keepDraft: (open: DraftOf, copy: DraftCopy | null) => Effect.Effect<void>
     readonly keptDrafts: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<ReadonlyArray<DraftCopy>>
+    /** Keeps a comment on this phone's storage until its home has it, or removes it. */
+    readonly keepComment: (pairingId: string, id: string, comment: KeptComment | null) => Effect.Effect<void>
+    readonly keptComments: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<ReadonlyArray<KeptComment>>
     readonly forgetOldFiles: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<void>
     readonly copy: (text: string) => Effect.Effect<void, PhoneError>
     readonly timing: (reps: number) => Effect.Effect<string, PhoneError>
@@ -727,7 +734,12 @@ export class Phone extends Context.Service<
             Effect.catch((error) => Effect.logError('attn could not keep a draft on this phone', error)),
           ),
         keptDrafts: (pairings) =>
-          Effect.try(() => native.files().drafts()).pipe(
+          Effect.try(() =>
+            native
+              .files()
+              .drafts()
+              .filter((stored) => !holdsComment(stored)),
+          ).pipe(
             Effect.flatMap(
               Effect.forEach((stored) =>
                 Schema.decodeEffect(StoredDraft)(stored).pipe(
@@ -741,6 +753,33 @@ export class Phone extends Context.Service<
             Effect.map((drafts) => drafts.flat()),
             Effect.catch((error) =>
               Effect.as(Effect.logError('attn could not read the drafts on this phone', error), []),
+            ),
+          ),
+        keepComment: (pairingId, id, comment) =>
+          Effect.try(() =>
+            native
+              .files()
+              .keepDraft(commentPath(pairingId, id), comment === null ? null : JSON.stringify(comment)),
+          ).pipe(
+            Effect.catch((error) => Effect.logError('attn could not keep a comment on this phone', error)),
+          ),
+        keptComments: (pairings) =>
+          Effect.try(() => native.files().drafts().filter(holdsComment)).pipe(
+            Effect.flatMap(
+              Effect.forEach((stored) =>
+                Schema.decodeEffect(StoredComment)(stored).pipe(
+                  Effect.map((comment) =>
+                    pairings.some(({ id }) => id === comment.file.pairingId) ? [comment] : [],
+                  ),
+                  Effect.catch((error) =>
+                    Effect.as(Effect.logError('attn could not read a comment on this phone', error), []),
+                  ),
+                ),
+              ),
+            ),
+            Effect.map((comments) => comments.flat().toSorted((a, b) => a.at - b.at)),
+            Effect.catch((error) =>
+              Effect.as(Effect.logError('attn could not read the comments on this phone', error), []),
             ),
           ),
         forgetOldFiles,

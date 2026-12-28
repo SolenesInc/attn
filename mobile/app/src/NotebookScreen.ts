@@ -335,6 +335,40 @@ const Search = (h: H, palette: Palette, words: string) =>
     })
     .on('input', ({ value }) => AppMessage.ChangedNoteSearch({ value }))
 
+const Unsent = (h: H, owner: OwnerModel, palette: Palette, home: Home) => {
+  const { id, homeName } = home.pairing
+  const unsent = owner.comments.filter(
+    ({ file, refusal }) =>
+      file.pairingId === id && file.notebook !== undefined && (refusal !== '' || home.status !== 'online'),
+  )
+  return unsent.length === 0
+    ? null
+    : h.view
+        .key('unsent')
+        .style({ gap: 10, marginHorizontal: 4 })
+        .children(
+          ...unsent.map(({ id: comment, file, refusal }) =>
+            Pressable(h, { onPress: AppMessage.PressedFile(file), props: { pressedStyle: { opacity: 0.5 } } })
+              .key(comment)
+              .prop('testID', 'notebook-unsent')
+              .prop('accessibilityRole', 'button')
+              .children(
+                h.text
+                  .style({
+                    fontSize: 14,
+                    lineHeight: 20,
+                    color: refusal === '' ? palette.muted : palette.error,
+                  })
+                  .children(
+                    refusal === ''
+                      ? `A comment on ${noteName(file.target)} is sent when ${homeName} is back.`
+                      : `A comment on ${noteName(file.target)} was not sent. Open the note to send it again.`,
+                  ),
+              ),
+          ),
+        )
+}
+
 export const Notebook = Native.component({
   name: 'Notebook',
   model: Schema.Struct({
@@ -448,6 +482,7 @@ export const Notebook = Native.component({
             Choices(h, owner, palette, id),
             Search(h, palette, model.words),
             away === null ? null : Line(h, palette.muted, away).key('away').prop('testID', 'notebook-away'),
+            Unsent(h, owner, palette, home),
           ),
         Items(h, owner, id, items, pageScroll(h).prop('testID', 'notebook'), notes),
       ),

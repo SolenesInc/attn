@@ -44,6 +44,9 @@ export const draftPath = ({
   readonly sessionId: string
 }) => `${folderOf(pairingId)}/${hashed(sessionId)}.json`
 
+export const commentPath = (pairingId: string, id: string) =>
+  `${folderOf(pairingId)}/comment-${hashed(id)}.json`
+
 const openedFile = (opened: HomeGatewayFileOpened): OpenedFile => ({
   name: opened.name,
   kind: opened.kind,

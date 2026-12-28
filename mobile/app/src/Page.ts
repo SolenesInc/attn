@@ -61,12 +61,12 @@ export const PairHint = (h: H, owner: OwnerModel, palette: Palette) =>
 
 export const carries = (owner: OwnerModel) => owner.seedVisuals.some(({ carrying }) => carrying === true)
 
-export const pageScroll = (h: H) =>
+export const pageScroll = (h: H, adjustsForKeyboard = true) =>
   h.scroll
     .style({ flex: 1 })
     .prop('contentContainerStyle', { paddingHorizontal: 16, paddingBottom: 24 })
     .prop('keyboardShouldPersistTaps', 'handled')
-    .prop('automaticallyAdjustKeyboardInsets', true)
+    .prop('automaticallyAdjustKeyboardInsets', adjustsForKeyboard)
 
 export type Heading =
   | { readonly title: string; readonly note?: { readonly text: string; readonly color: string } }
@@ -109,15 +109,16 @@ export const Page = <R>(
   owner: OwnerModel,
   heading: Heading,
   body: Native.NoTextInput<AppMessage, R>,
+  foot: Native.ViewElement<AppMessage, any, Native.ViewEvents, 'view'> | null = null,
 ) => {
   const palette = paletteOf(owner)
-  const scrollAdjustsForKeyboard = owner.os === 'ios'
+  const scrollAdjustsForKeyboard = owner.os === 'ios' && foot === null
   return KeyboardAvoidingView(h, {
     props: { enabled: !scrollAdjustsForKeyboard },
     view: (avoiding) =>
       avoiding
         .root(h.view.style({ flex: 1, backgroundColor: palette.page }))
-        .children(Header(h, palette, heading), body),
+        .children(Header(h, palette, heading), body, foot),
   })
 }
 

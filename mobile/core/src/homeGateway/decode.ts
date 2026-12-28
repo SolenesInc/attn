@@ -40,6 +40,8 @@ import {
   type HomeGatewayChatRowsResult,
   type HomeGatewayCourierEnded,
   type HomeGatewayCrewStartResult,
+  type HomeGatewayFileCommentResult,
+  type HomeGatewayFileCommentsResult,
   type HomeGatewayFileError,
   type HomeGatewayFileOpened,
   type HomeGatewayGarden,
@@ -95,6 +97,8 @@ export type HomeGatewayEvent =
   | HomeGatewayFileOpened
   | HomeGatewayFileError
   | HomeGatewayNotebookResult
+  | HomeGatewayFileCommentResult
+  | HomeGatewayFileCommentsResult
   | HomeGatewayArtifactChunk
   | HomeGatewayArtifactError
   | HomeGatewayArtifactChanged
@@ -340,6 +344,10 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayFileError(frame)
     case 'notebook_result':
       return Convert.toHomeGatewayNotebookResult(frame)
+    case 'file_comment_result':
+      return Convert.toHomeGatewayFileCommentResult(frame)
+    case 'file_comments_result':
+      return Convert.toHomeGatewayFileCommentsResult(frame)
     case 'artifact_chunk':
       return Convert.toHomeGatewayArtifactChunk(frame)
     case 'artifact_error':

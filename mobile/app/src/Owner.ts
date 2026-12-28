@@ -94,6 +94,8 @@ import {
   SeedVisuals,
   ownerTags,
   type ChatDraft,
+  type CommentDraft,
+  type FileNamed,
   type Composer,
   type DiagramState,
   type HomeChatDraft,
@@ -107,7 +109,34 @@ import {
 import { ImageRefusedError, Phone, type PushEvent } from './Phone'
 import { PushToken, pushHomeKey, type PushHome } from 'attn-phone-core/push'
 
+import {
+  answeredComment,
+  commentsOn,
+  discardedComment,
+  emptyComment,
+  fileKey,
+  retriedComment,
+  submittedComment,
+  waitingComments,
+} from './fileComments'
+
 export const replyFailure = (event: string) => `the home answered ${event}`
+
+const withComment = (
+  model: OwnerModel,
+  file: FileNamed,
+  change: (draft: CommentDraft) => CommentDraft,
+): OwnerModel => {
+  const key = fileKey(file)
+  const answer = model.commentAnswers[key]
+  return {
+    ...model,
+    commentDrafts: { ...model.commentDrafts, [key]: change(model.commentDrafts[key] ?? emptyComment) },
+    commentAnswers: answer
+      ? { ...model.commentAnswers, [key]: { ...answer, said: '' } }
+      : model.commentAnswers,
+  }
+}
 
 export class LoadPairings extends Command.Service<LoadPairings>()('attn/LoadPairings', {
   success: OwnerMessage,
@@ -118,7 +147,11 @@ export class LoadPairings extends Command.Service<LoadPairings>()('attn/LoadPair
       return () =>
         phone.loadPairings.pipe(
           Effect.flatMap((pairings) =>
-            Effect.map(phone.keptDrafts(pairings), (drafts) => ({ pairings, drafts })),
+            Effect.all({
+              pairings: Effect.succeed(pairings),
+              drafts: phone.keptDrafts(pairings),
+              comments: phone.keptComments(pairings),
+            }),
           ),
           Effect.match({
             onSuccess: (loaded) => OwnerMessage.SucceededLoadPairings(loaded),
@@ -1009,6 +1042,9 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
     gardenChanges: withKey(model.gardenChanges, pairingId, null),
     composers: withoutPrefix(model.composers, composerKey({ pairingId, sessionId: '' })),
     chatDrafts: withoutPrefix(model.chatDrafts, composerKey({ pairingId, sessionId: '' })),
+    commentDrafts: withoutPrefix(model.commentDrafts, commentsOn(pairingId)),
+    comments: model.comments.filter(({ file }) => file.pairingId !== pairingId),
+    commentAnswers: withoutPrefix(model.commentAnswers, commentsOn(pairingId)),
     drafts: withoutPrefix(model.drafts, askKey(pairingId, '')),
     answering: withoutPrefix(model.answering, askKey(pairingId, '')),
   }
@@ -1542,6 +1578,9 @@ export const initialModel: OwnerModel = {
   images: {},
   diagrams: {},
   notebookOf: null,
+  commentDrafts: {},
+  comments: [],
+  commentAnswers: {},
   surfaces: {},
   surfaceRuns: 0,
   seedNotes: {},
@@ -1574,8 +1613,8 @@ export const Owner = Native.component({
 }).make({
   init: ($) => $.set(initialModel).run(LoadPairings.make(), detectPlatform),
   update: {
-    SucceededLoadPairings: ($, { pairings, drafts }) =>
-      $.evolve({ loaded: true, homes: pairings.map(newHome), chatDrafts: restoredDrafts(drafts) }),
+    SucceededLoadPairings: ($, { pairings, drafts, comments }) =>
+      $.evolve({ loaded: true, homes: pairings.map(newHome), chatDrafts: restoredDrafts(drafts), comments }),
     FailedLoadPairings: ($, { message }) =>
       $.evolve({ loaded: true, unreadablePairings: `attn could not read this phone’s pairings: ${message}` }),
     SucceededSavePairings: ($) => $.model,
@@ -1647,6 +1686,7 @@ export const Owner = Native.component({
         ...(home && $.model.pushToken ? registerWith([home.pairing], $.model.pushToken) : []),
         ...unconfirmed.map(({ open, sending }) => sendWords(open, sending)),
         ...files.asks,
+        ...waitingComments({ ...$.model, homes }, pairingId),
       )
     },
     ReceivedPushPrefs: ($, { pairingId, pushPrefs }) =>
@@ -1991,6 +2031,25 @@ export const Owner = Native.component({
     FailedAddNote: ($, { key, message }) =>
       withNote($.model, key, (note) => ({ ...note, sending: false, error: `Not added: ${message}` })),
     ChoseNotebook: ($, { pairingId }) => $.evolve({ notebookOf: pairingId }),
+    ChangedComment: ($, { file, value }) =>
+      withComment($.model, file, (draft) => ({ ...draft, text: value })),
+    ChosePassage: ($, { file, passage }) => withComment($.model, file, (draft) => ({ ...draft, passage })),
+    SubmittedComment: ($, { file, id }) => {
+      const out = submittedComment($.model, file, id)
+      return $.set(out.model).run(...out.commands)
+    },
+    AnsweredComment: ($, answer) => {
+      const out = answeredComment($.model, answer)
+      return $.set(out.model).run(...out.commands)
+    },
+    PressedRetryComment: ($, { id }) => {
+      const out = retriedComment($.model, id)
+      return $.set(out.model).run(...out.commands)
+    },
+    PressedDiscardComment: ($, { id }) => {
+      const out = discardedComment($.model, id)
+      return $.set(out.model).run(...out.commands)
+    },
     ShowedSeeds: ($, { visuals }) => {
       const markdowns = shownMarkdowns($.model.homes, visuals)
       keepParsed(markdowns)

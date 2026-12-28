@@ -1169,7 +1169,8 @@ model HomeGatewayFileCommentCommand {
 // comment stands at its passage. Otherwise it is about the whole file and quotes
 // the passage, if it has one. is_on_file is false when the home cannot keep
 // comments on such a file, so only the agents have it. error is absent on
-// success. With an error, the comment reached nobody.
+// success. With an error, the phone sends the comment again under the same id,
+// or gives it up. The comment may already stand on the note.
 model HomeGatewayFileCommentResult {
   event: "file_comment_result";
   request_id: string;
