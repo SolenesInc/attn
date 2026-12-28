@@ -669,6 +669,7 @@ fn draw<S: 'static>(
     };
     let mut renderer = Renderer::new(&gpu.device, format);
     renderer.set_srgb_blend(rt.srgb_blend());
+    renderer.set_retain_cpu_for_handover(true);
     renderer.attach_text(&mut rt.text.atlas);
     rt.text.atlas.invalidate();
     let target = Offscreen::with_format(&gpu.device, size.0, size.1, format);
@@ -2855,16 +2856,13 @@ fn garden_dock_search_full(dark: bool) {
 }
 
 fn garden_dock_search(dark: bool) {
-    for (name, query) in [
-        ("garden-dock-search", "row"),
-        ("garden-dock-search-filter", "row is:"),
-    ] {
-        let mut world = with_document(dark);
-        press(&mut world, Action::BoardOpen);
-        click(&mut world, Target::key("garden.search.field"));
-        world.gesture(|app| app.type_text(query));
-        snap(&mut world, name, dark);
-    }
+    let mut world = with_document(dark);
+    press(&mut world, Action::BoardOpen);
+    click(&mut world, Target::key("garden.search.field"));
+    world.gesture(|app| app.type_text("row"));
+    snap(&mut world, "garden-dock-search", dark);
+    world.gesture(|app| app.type_text(" is:"));
+    snap(&mut world, "garden-dock-search-filter", dark);
 }
 
 fn body_answers() -> Vec<Seed> {
@@ -5325,10 +5323,9 @@ fn notebook_file(dark: bool) {
 /// that is missing, and an HTML comment.
 const NOTE: &str = "---\ntype: note\n---\n# Notebook\n\nThis folder is the journal attn writes on your behalf, and the knowledge it keeps.\n\n- `journal/` holds one `log.md` per day.\n- `knowledge/` holds a note per area, each with a `type`.\n\nLink to [an area note](knowledge/area.md) — not wikilinks.\n\n<!-- okf_version: 0.1 -->\n";
 
-fn live_snapshot(req: &Request, text: &str) -> Value {
-    let doc = format!("doc:{}", req["path"].as_str().unwrap_or(""));
-    json!({ "event": "live_doc_snapshot", "success": true, "doc": doc, "path": req["path"],
-        "client": "c1", "rev": 0, "document": { "text": text } })
+fn file_read(req: &Request, text: &str) -> Value {
+    json!({ "event": "fs_read_result", "success": true,
+        "result": { "path": req["path"], "content": text, "hash": "h1" } })
 }
 
 fn notebook_daemon(dark: bool, tile: Option<Value>) -> Daemon {
@@ -5364,7 +5361,7 @@ fn notebook_daemon(dark: bool, tile: Option<Value>) -> Daemon {
             };
             json!({ "event": "fs_list_result", "success": true, "entries": entries })
         })
-        .on("live_doc_open", |req: &Request| live_snapshot(req, NOTE))
+        .on("fs_read", |req: &Request| file_read(req, NOTE))
         .on("fs_exists_many", |req: &Request| {
             let results: Vec<Value> = req["paths"]
                 .as_array()
@@ -5563,9 +5560,7 @@ fn manuscript_daemon(dark: bool, tile: Option<Value>) -> Daemon {
             };
             json!({ "event": "fs_list_result", "success": true, "entries": entries })
         })
-        .on("live_doc_open", |req: &Request| {
-            live_snapshot(req, MANUSCRIPT)
-        })
+        .on("fs_read", |req: &Request| file_read(req, MANUSCRIPT))
         .on("fs_index", |_: &Request| {
             json!({ "event": "fs_index_result", "success": true, "root": "/home/me/notebook",
                 "files": ["design/attention-supervisor.md", "design/desktops.md",
@@ -5605,7 +5600,7 @@ fn notebook_manuscript(dark: bool) {
     let line = |starts| manuscript_line("notebook", manuscript_line_of(starts));
     click(&mut world, line("## How a session"));
     snap(&mut world, "notebook-manuscript", dark);
-    click(&mut world, line("    sort."));
+    click(&mut world, line("```go"));
     snap(&mut world, "notebook-manuscript-code", dark);
     click(&mut world, line("> The queue"));
     snap(&mut world, "notebook-manuscript-quote", dark);
@@ -11049,7 +11044,14 @@ fn annotated_document(dark: bool) -> World {
 fn annotation_selected(dark: bool) -> World {
     let mut world = annotated_document(dark);
     world.gesture(|app| {
-        app.update(|_, tx| tx.select_text("tile.m.document.md/b1".to_owned(), 2..44))
+        app.click(Target::key("notebook.tile.m.editor.line.2"));
+        app.press("home");
+        for _ in 0..2 {
+            app.press("right");
+        }
+        for _ in 2..44 {
+            app.press("shift+right");
+        }
     });
     world.settle();
     world
@@ -11057,7 +11059,10 @@ fn annotation_selected(dark: bool) -> World {
 
 fn annotation_composing(dark: bool) -> World {
     let mut world = annotation_selected(dark);
-    click(&mut world, Target::key("tile.m.document.toolbar.comment"));
+    click(
+        &mut world,
+        Target::key("notebook.tile.m.editor.comment-chip"),
+    );
     world.gesture(|app| app.type_text("Name the blocks it skips."));
     world.settle();
     world
