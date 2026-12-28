@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: stale terminal snapshot marks a working agent stuck",
+  "at": "2026-12-28T22:55:20.958Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52373890177",
+  "repairs": "28156dac57"
+}
