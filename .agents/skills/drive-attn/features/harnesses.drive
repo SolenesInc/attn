@@ -155,10 +155,6 @@ answers() { rows '.rows[] | select(._tag == "assistant") | .text'; }
 row() { rows "[.rows[] | select(._tag == \"$1\" and .text == \"$2\")] | last | .$3"; }
 copies() { echo "copies: $(git -C "$1" for-each-ref refs/attn/chats | wc -l)"; }
 request() { run wsctl request --event chat_result --json "$(jq -nc --arg id "$CHAT" --argjson more "$1" '{request_id: "drive", session_id: $id} + $more')"; }
-branching() {
-  [ "${ATTN_CHATS_IN_SESSIONS:-}" = 1 ] || _fail "export ATTN_CHATS_IN_SESSIONS=1 in the env file, and start the daemon again"
-  chat "$@"
-}
 edit() {
   hover "chat.$CHAT.$(row user "$1" id)"
   press "$T.edit.$(row user "$1" entry)"
@@ -616,7 +612,7 @@ drive "An agent that does not start leaves a card, and Retry goes on once it can
   shows "$F.error"
 
 drive "An edited message begins a branch, and the one that was left stays and goes on"
-  branching branches "$W"
+  chat branches "$W"
   for words in one two three; do
     tell "$words"
     says "you said: $words"
@@ -654,7 +650,7 @@ drive "An edited message begins a branch, and the one that was left stays and go
   omits "$T" "you said: two again"
 
 drive "Escape twice edits the last message of a chat with one branch, and opens the tree of one with more"
-  branching branch-keys "$W"
+  chat branch-keys "$W"
   for words in one two; do
     tell "$words"
     says "you said: $words"
@@ -680,7 +676,7 @@ drive "Escape twice edits the last message of a chat with one branch, and opens 
   hides "$T.tree"
 
 drive "While a run works every branch can be read, and the composer only stops it"
-  branching branch-working "$W"
+  chat branch-working "$W"
   tell one
   says "you said: one"
   ONE=$(row user one entry)
@@ -706,7 +702,7 @@ drive "Files go back with a branch when asked, except in a folder that another a
   echo before > "$G/tracked"
   git -C "$G" add .
   git -C "$G" -c user.name=ada -c user.email=ada@example.com commit -qm start
-  branching files "$G"
+  chat files "$G"
   tell one
   says "you said: one"
   tell two
@@ -783,7 +779,7 @@ drive "A dropped file goes to the agent as its path"
   says "$W/notes.txt"
 
 drive "A summary that the agent does not write says so and leaves the place open"
-  branching summary "$W"
+  chat summary "$W"
   tell one
   says "you said: one"
   edit one

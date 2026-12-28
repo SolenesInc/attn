@@ -49,7 +49,6 @@ Bring your own harness: attn runs Claude Code, Codex and other coding agents as 
 - A chat from `wsctl add-session --chat` starts on YOLO, which draws no cards. Pick Accept edits first.
 - A card takes keys only while the composer lacks the keyboard. When the card is not wholly in sight, `Return` first scrolls to it, and the next press answers.
 - A message sent while a call waits refuses that call. When a file of the message is still on its way, the message is not sent, and a notice says so.
-- A chat has branches only when its daemon started with `ATTN_CHATS_IN_SESSIONS=1`. Export it in the env file first, or the checks about branches fail and say so.
 - Finished calls fold into one row, so read them with `wsctl chat-rows`. The mock agents offer no slash commands.
 - The mock Claude never says what became of a steer. One that arrives just after its turn ended leaves the chat working for good, so wait for each answer before you send more.
 - A plugin that never connects shows "starting" for 60 seconds, then attn restarts it. An update or reload of one is refused after the same wait. A plugin that exits is refused at once.
