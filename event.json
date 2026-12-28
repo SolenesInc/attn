@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Pi session map read once while pi-acp rewrites it gives up a go-back",
+  "at": "2026-12-28T13:46:23.902Z",
+  "fixesBug": "932f186000d717a49455c931e32160be612967c0"
+}
