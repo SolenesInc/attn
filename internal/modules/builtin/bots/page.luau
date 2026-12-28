@@ -4,11 +4,13 @@ local store = require("@attn/store")
 local from_attn = store.of("attn")
 local attn = require("@attn/attn")
 local routines = require("./routines")
+local worker_list = require("./worker_list")
 
 local TABS = {
 	{ id = "profile", label = "Profile" },
 	{ id = "instructions", label = "Instructions" },
 	{ id = "routines", label = "Routines" },
+	{ id = "workers", label = "Workers" },
 }
 
 local function trim(s: string): string
@@ -513,6 +515,7 @@ return {
 		local body = if tab == "instructions"
 			then render_instructions(bot)
 			elseif tab == "routines" then routines.render(bot)
+			elseif tab == "workers" then worker_list.render(bot)
 			else render_profile(bot)
 
 		return ui.col({ key = "page", grow = 1, minH = 0, fill = "tile" }, {

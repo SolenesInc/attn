@@ -88,9 +88,9 @@ end
 
 local function drawn(kind: Kind, still: boolean): any
 	if kind == "working" then
-		return ui.dot({ state = "working" })
+		return if still then ui.dot({ state = "working" }) else ui.busyDots({ key = "busy" })
 	elseif kind == "asks" then
-		return if still then ui.dot({ state = "waiting_input" }) else ui.askMark({ count = 1 })
+		return if still then ui.dot({ state = "waiting_input" }) else ui.askMark({ count = 1, bot = true })
 	elseif kind == "done" then
 		return ui.icon("check", { size = "small", color = "text-3" })
 	end
@@ -99,7 +99,7 @@ end
 
 -- The mark before the title of a worker or of a group. still is for the workers of a group, whose own mark moves.
 local function mark(kind: Kind, still: boolean?): any
-	return ui.row({ role = "img", label = LABELS[kind], w = 18, h = 20, center = true }, { drawn(kind, still == true) })
+	return ui.row({ role = "img", label = LABELS[kind], w = 20, h = 20, center = true }, { drawn(kind, still == true) })
 end
 
 local function group_kind(all: { Worker }): Kind
