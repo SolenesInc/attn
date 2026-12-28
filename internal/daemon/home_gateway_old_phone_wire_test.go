@@ -128,6 +128,8 @@ var oldPhoneSteps = []oldPhoneStep{
 	{47, `{"cmd":"file_open","shown_by":{"notebook":""},"target":"start.md","request_id":"notebook-note"}`, []string{"file_opened"}},
 	{48, `{"cmd":"file_comment","id":"comment-1","shown_by":{"notebook":""},"target":"start.md","text":"Say why.","passage":"# Start","is_passage_unique":true,"request_id":"file-comment"}`, []string{"file_comment_result"}},
 	{48, `{"cmd":"file_comments","shown_by":{"notebook":""},"target":"start.md","request_id":"file-comments"}`, []string{"file_comments_result"}},
+	{49, `{"cmd":"session_files","session_id":"$session","request_id":"session-files"}`, []string{"session_files_result"}},
+	{49, `{"cmd":"file_open","shown_by":{"session_id":"$session"},"target":"/missing.md","request_id":"session-file"}`, []string{"file_error"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 

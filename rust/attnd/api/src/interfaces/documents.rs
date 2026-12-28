@@ -9,6 +9,7 @@ use attn_protocol::{OutpostNotebook, SetSettingMessage};
 use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
 
+use attnd_base::desktops_files::file_copies::LinkedFile;
 use attnd_base::documents::file_comments::{CommentReceiver, Commented, FileComment};
 use attnd_base::documents::live_docs::{Holder, Opening};
 use attnd_base::garden::file_transfers::Receipt;
@@ -52,23 +53,24 @@ pub trait DocumentsInterface {
     async fn notify_open_local_live_docs(&self, root: &str, rels: &[String]);
     async fn session_author(&self, id: &str) -> Author;
     async fn note_comment_receiver(&self, profile_id: &str) -> Result<CommentReceiver, String>;
+    async fn session_comment_receiver(&self, session: &str) -> CommentReceiver;
     async fn comment_receivers(
         self: &Arc<Self>,
         profile_id: &str,
-        path: &str,
+        file: &LinkedFile,
         receiver: &CommentReceiver,
     ) -> Vec<String>;
     async fn comment_on_file(
         self: &Arc<Self>,
         profile_id: &str,
-        path: &str,
+        file: &LinkedFile,
         receiver: CommentReceiver,
         comment: FileComment,
     ) -> Result<Commented, String>;
     async fn file_comment_threads(
         self: &Arc<Self>,
         profile_id: &str,
-        path: &str,
+        file: &LinkedFile,
     ) -> Result<Vec<Thread>, String>;
     async fn live_doc_edited(self: &Arc<Self>, session: &str, path: &str);
     async fn notebook_root(&self, profile_id: &str) -> Result<String, String>;

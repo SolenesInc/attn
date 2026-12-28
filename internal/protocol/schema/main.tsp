@@ -7129,11 +7129,13 @@ model FileOpenMessage {
 
 // The machine that runs a chat tells the home which files a message of the
 // chat's agent links, once the message ended, so the home keeps copies of them.
+// named are the files there that the message links or writes the path of.
 @extension("x-on", #{ home: true })
 model FilesLinkedMessage {
   cmd: "files_linked";
   session_id: SessionID;
   paths: string[];
+  named?: string[];
 }
 
 // The home asks the machine that runs a chat for the path behind a link that a

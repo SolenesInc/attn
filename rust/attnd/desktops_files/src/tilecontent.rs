@@ -21,7 +21,7 @@ use attn_rt::files::outside;
 use attn_rt::golang::filepath;
 use attn_rt::receive::{From, Holds, Recovery, Refusal, Rules, SocketCaller, within_profile};
 use attn_rt::{CancelCtx, gojson, golang};
-use attn_store::{FILE_ACTIVITY_OPENED, FileActivity, StoreError};
+use attn_store::{FILE_ACTIVITY_OPENED, FileActivity, SessionFileUse, StoreError};
 use serde::Serialize;
 
 use crate::prelude::*;
@@ -476,10 +476,12 @@ impl Daemon {
         let asked = caller_file("path", &args.path);
         let (path, found) = self.caller_path(&ctx, &caller, asked).await?;
         let host = self.origin_host(&ctx);
+        let now = self.clock.wall();
         if self.on(&TILE_CALLS_ENABLED) {
             let (session, profile) = (&caller.session, &caller.profile);
             let opening = self.open_in_chosen_tile(&ctx, &host, &path, session, profile);
             if opening.await.map_err(|err| format!("open: {err}"))? {
+                self.record_shown_file(session, &host, &path, now).await;
                 return Then::answer(&OpenResult {
                     opened: filepath::clean(&path),
                     problems: None,
@@ -489,6 +491,10 @@ impl Daemon {
         let opening =
             self.open_markdown_tile(&host, &path, &caller.session, false, &caller.profile);
         let opened = opening.await;
+        if opened.is_ok() {
+            self.record_shown_file(&caller.session, &host, &path, now)
+                .await;
+        }
         let opened = opened.map_err(|err| format!("open_markdown: {err}").into());
         Then::answer(&OpenResult {
             opened: filepath::clean(&path),
@@ -650,6 +656,7 @@ impl Daemon {
         profile: &str,
     ) {
         let host = self.session_place(session).await.outpost().to_owned();
+        self.record_shown_file(session, &host, path, at).await;
         if self.open_sent_files_enabled() {
             let opening = self.open_markdown_tile(&host, path, session, false, profile);
             match opening.await {
@@ -664,6 +671,16 @@ impl Daemon {
         }
         let sent = self.sent_file_activity(session, &host, path, at, profile);
         self.store.record_file_activity(sent.await).await;
+    }
+
+    /// Remembers a file that the session itself opened for the user or sent.
+    pub async fn record_shown_file(&self, session: &str, host: &str, path: &str, at: SystemTime) {
+        let machine = self.machine_for(host).id().to_owned();
+        let paths = vec![filepath::clean(path)];
+        let shown = SessionFileUse::Shown;
+        self.store
+            .record_session_files(session, &machine, paths, shown, at)
+            .await;
     }
 
     pub async fn sent_file_activity(

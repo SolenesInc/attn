@@ -8,6 +8,7 @@ use rusqlite::{OptionalExtension, params};
 
 use crate::error::Result;
 use crate::files::Files;
+use crate::session_files::SessionFileUse;
 use crate::sql::Sql;
 use crate::store::Store;
 
@@ -101,6 +102,10 @@ impl Files<'_> {
             session_id,
             at,
         } = activity;
+        if source == FILE_ACTIVITY_EDITED && !session_id.is_empty() {
+            let edited = std::slice::from_ref(path);
+            self.record_session_files(session_id, host, edited, SessionFileUse::Edited, *at)?;
+        }
         let mut at = parse_rfc3339(&golang::rfc3339(*at)).unwrap_or(*at);
         let mut session = Some(session_id).filter(|id| !id.is_empty());
         let mut score = 1.0;

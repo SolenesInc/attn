@@ -1515,6 +1515,9 @@ type HomeGatewayFileOpened struct {
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 
+	// SessionPath corresponds to the JSON schema field "session_path".
+	SessionPath *string `json:"session_path,omitempty,omitzero"`
+
 	// Version corresponds to the JSON schema field "version".
 	Version string `json:"version"`
 }
@@ -2461,6 +2464,55 @@ type HomeGatewaySession struct {
 
 	// WaitingSince corresponds to the JSON schema field "waiting_since".
 	WaitingSince *time.Time `json:"waiting_since,omitempty,omitzero"`
+}
+
+type HomeGatewaySessionFile struct {
+	// At corresponds to the JSON schema field "at".
+	At time.Time `json:"at"`
+
+	// How corresponds to the JSON schema field "how".
+	How HomeGatewaySessionFileUse `json:"how"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type HomeGatewaySessionFileUse string
+
+const HomeGatewaySessionFileUseEdited HomeGatewaySessionFileUse = "edited"
+const HomeGatewaySessionFileUseNamed HomeGatewaySessionFileUse = "named"
+const HomeGatewaySessionFileUseShown HomeGatewaySessionFileUse = "shown"
+const HomeGatewaySessionFileUseUnknown HomeGatewaySessionFileUse = "unknown"
+
+type HomeGatewaySessionFiles struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
+type HomeGatewaySessionFilesResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files []HomeGatewaySessionFile `json:"files"`
+
+	// Folder corresponds to the JSON schema field "folder".
+	Folder string `json:"folder"`
+
+	// More corresponds to the JSON schema field "more".
+	More bool `json:"more"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
 }
 
 type HomeGatewaySessionKind string

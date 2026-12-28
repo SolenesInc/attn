@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "348c3c9d23d9";
+pub const PROTOCOL_VERSION: &str = "a1c5bf0775a5";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -11692,6 +11692,8 @@ impl Command for FilesEditedMessage {
 #[derive(Debug, Clone, Serialize)]
 pub struct FilesLinkedMessage {
     pub cmd: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named: Option<Vec<String>>,
     pub paths: Vec<String>,
     pub session_id: SessionID,
 }
@@ -11700,13 +11702,14 @@ impl Default for FilesLinkedMessage {
     fn default() -> Self {
         Self {
             cmd: "files_linked".to_string(),
+            named: Default::default(),
             paths: Default::default(),
             session_id: Default::default(),
         }
     }
 }
 
-read_object!(FilesLinkedMessage requires [0, 1, 2] reads [0 "cmd" cmd required, 1 "paths" paths many, 2 "session_id" session_id required]);
+read_object!(FilesLinkedMessage requires [0, 2, 3] reads [0 "cmd" cmd required, 1 "named" named many_or_none, 2 "paths" paths many, 3 "session_id" session_id required]);
 
 impl FilesLinkedMessage {
     #[must_use]

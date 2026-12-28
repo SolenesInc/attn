@@ -27,6 +27,7 @@ pub(crate) use crate::files::DaemonMethods as _;
 pub(crate) use crate::fs::DaemonMethods as _;
 pub(crate) use crate::fs_watch::DaemonMethods as _;
 pub(crate) use crate::home_gateway_notebook::DaemonMethods as _;
+pub(crate) use crate::home_gateway_session_files::DaemonMethods as _;
 pub(crate) use crate::notebooks_of_others::DaemonMethods as _;
 pub(crate) use crate::review::DaemonMethods as _;
 pub(crate) use crate::tile_commands::{DaemonMethods as _, PlacedTileMethods as _};

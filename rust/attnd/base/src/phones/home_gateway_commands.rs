@@ -170,6 +170,7 @@ unread! {
     seed_get_unread: HomeGatewaySeedError { request_id: request }, message;
     seed_lookup_unread: HomeGatewaySeedLookupResult { request_id: request };
     seed_result_unread: HomeGatewaySeedResult { request_id: request, seed_id: seed };
+    session_files_unread: HomeGatewaySessionFilesResult { request_id: request };
     submit_prompt_unread: SubmitResult { request_id: request }, message;
     surface_action_unread: HomeGatewaySurfaceActionResult { request_id: request };
     terminal_command_unread: TerminalError { terminal_id: terminal }, message;

@@ -83,6 +83,7 @@ mod sent_phone_pushes;
 mod session_claims;
 mod session_context_cap;
 mod session_exit_screens;
+mod session_files;
 mod session_focus;
 mod session_labels;
 mod session_launches;
@@ -204,6 +205,7 @@ pub use seed_waits::{SeedChange, SeedChangeEffects, SeedWait, WaitEnding};
 pub use sent_phone_pushes::SentPhonePush;
 pub use session_claims::SessionClaim;
 pub use session_exit_screens::SessionExitScreen;
+pub use session_files::{SessionFile, SessionFileUse};
 pub use session_labels::{
     SESSION_NAME_RUNES, SessionLabels, default_session_label, session_label_is_placeholder,
 };

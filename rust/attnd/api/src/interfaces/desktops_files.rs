@@ -158,6 +158,7 @@ pub trait DesktopsFilesInterface {
         at: SystemTime,
         profile: &str,
     );
+    async fn record_shown_file(&self, session: &str, host: &str, path: &str, at: SystemTime);
     async fn sent_file_activity(
         &self,
         session: &str,

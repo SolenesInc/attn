@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 48;
+pub const API_VERSION: i64 = 49;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -137,6 +137,12 @@ pub type HomeGatewaySeedWaitAction = String;
 pub const HOME_GATEWAY_SEED_WAIT_ACTION_WAKE_NOW: &str = "wake_now";
 pub const HOME_GATEWAY_SEED_WAIT_ACTION_CANCEL: &str = "cancel";
 pub const HOME_GATEWAY_SEED_WAIT_ACTION_UNKNOWN: &str = "unknown";
+
+pub type HomeGatewaySessionFileUse = String;
+pub const HOME_GATEWAY_SESSION_FILE_USE_EDITED: &str = "edited";
+pub const HOME_GATEWAY_SESSION_FILE_USE_SHOWN: &str = "shown";
+pub const HOME_GATEWAY_SESSION_FILE_USE_NAMED: &str = "named";
+pub const HOME_GATEWAY_SESSION_FILE_USE_UNKNOWN: &str = "unknown";
 
 pub type HomeGatewaySessionKind = String;
 pub const HOME_GATEWAY_SESSION_KIND_TERMINAL: &str = "terminal";
@@ -1076,6 +1082,8 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub notebook_path: Option<String>,
         pub request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub session_path: Option<String>,
         pub version: String,
     }
 
@@ -1638,6 +1646,31 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewaySessionFile {
+        pub at: Time,
+        pub how: HomeGatewaySessionFileUse,
+        pub path: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewaySessionFiles {
+        pub cmd: String,
+        pub request_id: String,
+        pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewaySessionFilesResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub files: Vec<HomeGatewaySessionFile>,
+        pub folder: String,
+        pub more: bool,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewaySessions {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub crew_between_sessions: Vec<HomeGatewayCrewMemberBetweenSessions>,
@@ -2007,6 +2040,9 @@ gojson::to_json!(HomeGatewaySeedResult);
 gojson::to_json!(HomeGatewaySeedWait);
 gojson::to_json!(HomeGatewaySeedWaitEndCommand);
 gojson::to_json!(HomeGatewaySession);
+gojson::to_json!(HomeGatewaySessionFile);
+gojson::to_json!(HomeGatewaySessionFiles);
+gojson::to_json!(HomeGatewaySessionFilesResult);
 gojson::to_json!(HomeGatewaySessions);
 gojson::to_json!(HomeGatewaySessionsClosed);
 gojson::to_json!(HomeGatewaySessionsClosedResult);
@@ -3094,6 +3130,28 @@ impl HomeGatewaySeedWaitEndCommand {
         HomeGatewaySeedWaitEndCommand {
             cmd: HomeGatewaySeedWaitEndCommand::CMD.into(),
             ..HomeGatewaySeedWaitEndCommand::default()
+        }
+    }
+}
+
+impl HomeGatewaySessionFiles {
+    pub const CMD: &'static str = "session_files";
+
+    pub fn new() -> HomeGatewaySessionFiles {
+        HomeGatewaySessionFiles {
+            cmd: HomeGatewaySessionFiles::CMD.into(),
+            ..HomeGatewaySessionFiles::default()
+        }
+    }
+}
+
+impl HomeGatewaySessionFilesResult {
+    pub const EVENT: &'static str = "session_files_result";
+
+    pub fn new() -> HomeGatewaySessionFilesResult {
+        HomeGatewaySessionFilesResult {
+            event: HomeGatewaySessionFilesResult::EVENT.into(),
+            ..HomeGatewaySessionFilesResult::default()
         }
     }
 }

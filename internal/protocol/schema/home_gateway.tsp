@@ -50,10 +50,13 @@ using TypeSpec.JsonSchema;
 // notebook_notes, and opens a file there, or what a note links, with file_open.
 // Since api 48, the person comments on a file with file_comment and reads its
 // comments with file_comments.
+// Since api 49, session_files lists the files that a session showed or named,
+// and file_open, file_comment and file_comments name one of them by its session
+// and its path.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 48;
+const HOME_GATEWAY_API_VERSION = 49;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -1082,6 +1085,9 @@ model HomeGatewayFileOpened {
   copy_made_at?: utcDateTime;
   // Since api 47: the file's path in the Notebook, when it was opened there.
   notebook_path?: string;
+  // Since api 49: the file's path among session_files of the session that showed
+  // it, by which comments name it.
+  session_path?: string;
 }
 
 // Reads length bytes of an opened file from offset: at least 1, and no more than
@@ -1142,6 +1148,41 @@ model HomeGatewayNotebookResult {
   event: "notebook_result";
   request_id: string;
   entries: HomeGatewayNotebookEntry[];
+  more: boolean;
+  error?: string;
+}
+
+// Since api 49: lists the files that an open session edited, opened, sent or
+// named, those on its own machine that are still there, without hidden files and
+// other profiles' Notebooks. file_open takes each of them with session_id alone
+// and its path as target. The home answers with session_files_result.
+model HomeGatewaySessionFiles {
+  cmd: "session_files";
+  request_id: string;
+  session_id: string;
+}
+
+enum HomeGatewaySessionFileUse {
+  edited,
+  shown,
+  named,
+  use_unknown: "unknown",
+}
+
+model HomeGatewaySessionFile {
+  path: string;
+  how: HomeGatewaySessionFileUse;
+  at: utcDateTime;
+}
+
+// The files come with the latest first. folder is where the session works:
+// relative paths in what it writes are from there. more says that the home left
+// files out. error is absent on success.
+model HomeGatewaySessionFilesResult {
+  event: "session_files_result";
+  request_id: string;
+  folder: string;
+  files: HomeGatewaySessionFile[];
   more: boolean;
   error?: string;
 }

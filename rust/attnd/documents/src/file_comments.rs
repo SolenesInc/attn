@@ -11,6 +11,7 @@ use attn_protocol::go_values::STATE_PENDING_APPROVAL;
 use crate::commands_doc::{new_thread_id, unique_passage};
 use crate::live_doc::decode_live_doc_row;
 use crate::prelude::*;
+use attnd_base::desktops_files::file_copies::LinkedFile;
 use attnd_base::documents::file_comments::{CommentReceiver, Commented, FileComment};
 use attnd_base::documents::live_doc::DAEMON_CLIENT;
 use attnd_macros::methods;
@@ -130,15 +131,25 @@ impl Daemon {
         Ok(CommentReceiver { party, name })
     }
 
-    /// Whom a comment on the file at a path of the profile reaches: the receiver first, then each session that its Collab
+    /// A session gets the comments on its files itself, as the crew member that it runs when it runs one.
+    pub async fn session_comment_receiver(&self, session: &str) -> CommentReceiver {
+        let party = self.party_of_session(session).await;
+        let name = self.addressee_name(&party.clone().address()).await;
+        CommentReceiver {
+            party,
+            name: name.unwrap_or_else(|| "the session".to_owned()),
+        }
+    }
+
+    /// Whom a comment on a file of the profile reaches: the receiver first, then each session that its Collab
     /// invited.
     pub async fn comment_receivers(
         self: &Arc<Self>,
         profile_id: &str,
-        path: &str,
+        file: &LinkedFile,
         receiver: &CommentReceiver,
     ) -> Vec<String> {
-        let collab = match self.commented_backing(profile_id, path).await {
+        let collab = match self.commented_backing(profile_id, file).await {
             Some(backing) => self.active_doc_collab(&backing).await,
             None => None,
         };
@@ -150,13 +161,17 @@ impl Daemon {
         names
     }
 
+    /// The document that keeps the threads on a file. None for one that attn shows no threads on, or on an outpost.
     async fn commented_backing(
         self: &Arc<Self>,
         profile_id: &str,
-        path: &str,
+        file: &LinkedFile,
     ) -> Option<DocBacking> {
-        let backing = self.resolve_doc_backing(profile_id, "", path, "").await;
-        backing.ok().filter(|_| !is_attndoc_path(path))
+        if !file.host.is_empty() || is_attndoc_path(&file.path) {
+            return None;
+        }
+        let backing = self.resolve_doc_backing(profile_id, "", &file.path, "");
+        backing.await.ok()
     }
 
     async fn addresses_of(
@@ -184,7 +199,7 @@ impl Daemon {
     pub async fn comment_on_file(
         self: &Arc<Self>,
         profile_id: &str,
-        path: &str,
+        file: &LinkedFile,
         receiver: CommentReceiver,
         mut comment: FileComment,
     ) -> Result<Commented, String> {
@@ -197,7 +212,7 @@ impl Daemon {
                 "a comment needs an id of 1 to {MAX_COMMENT_ID} bytes"
             ));
         }
-        let placed = match self.commented_backing(profile_id, path).await {
+        let placed = match self.commented_backing(profile_id, file).await {
             None => None,
             Some(backing) => {
                 let placed = self
@@ -208,7 +223,7 @@ impl Daemon {
         };
         let (shown, thread, collab) = match &placed {
             Some((backing, placed)) => (backing.path(), Some(&placed.thread), Some(&placed.collab)),
-            None => (path.to_owned(), None, None),
+            None => (file.path.clone(), None, None),
         };
         let text = comment_text(&shown, &comment, thread);
         let mut sent_to = Vec::new();
@@ -291,13 +306,13 @@ impl Daemon {
         Ok(placed)
     }
 
-    /// The threads on the file at a path of the profile, without what the user has not sent.
+    /// The threads on a file of the profile, without what the user has not sent.
     pub async fn file_comment_threads(
         self: &Arc<Self>,
         profile_id: &str,
-        path: &str,
+        file: &LinkedFile,
     ) -> Result<Vec<Thread>, String> {
-        let Some(backing) = self.commented_backing(profile_id, path).await else {
+        let Some(backing) = self.commented_backing(profile_id, file).await else {
             return Ok(Vec::new());
         };
         let profile = profile_id.to_owned();
@@ -339,7 +354,7 @@ fn comment_text(path: &str, comment: &FileComment, thread: Option<&Thread>) -> S
     let words = &comment.text;
     let answer = match thread {
         Some(thread) => format!(
-            "Answer on the note with `doc_reply`, with this path and the thread id {}. Propose a change to its text with `doc_edit`.",
+            "Answer on the file with `doc_reply`, with this path and the thread id {}. Propose a change to its text with `doc_edit`.",
             thread.id
         ),
         None => "Answer in this chat: comments on this file show only here.".to_owned(),

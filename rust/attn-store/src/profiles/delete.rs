@@ -55,8 +55,9 @@ const PROFILE_OWNED_TABLES: [&str; 26] = [
     "vents",
 ];
 
-const SESSION_TABLES: [&str; 9] = [
+const SESSION_TABLES: [&str; 10] = [
     "session_exit_screens",
+    "session_files",
     "session_focus",
     "session_launches",
     "session_pull_requests",

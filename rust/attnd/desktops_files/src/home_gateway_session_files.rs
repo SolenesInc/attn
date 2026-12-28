@@ -1,0 +1,290 @@
+//! The files that a session showed or named, as a phone lists and opens them.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::Duration;
+
+use attn_documents::files::Error;
+use attn_documents::named_paths::{is_hidden, named_paths};
+use attn_foundation::config;
+use attn_links::homegateway::*;
+use attn_protocol::{FindMissingFilesMessage, MissingFiles, TerminalReadTextMessage, TerminalText};
+use attn_rt::receive::PartError;
+use attn_rt::{CancelCtx, files};
+use attn_store::{SessionFile, SessionFileUse};
+
+use crate::prelude::*;
+use attnd_base::daemon::settings_registry::canonicalize_for_comparison;
+use attnd_base::desktops_files::file_copies::LinkedFile;
+use attnd_base::phones::home_gateway_commands::session_files_unread;
+use attnd_macros::methods;
+use attnd_state::daemon::Daemon;
+use attnd_state::daemon::features::Features;
+
+const LISTED: usize = 200;
+/// The rows of a session's terminal, and the paths in them, that one list looks at.
+const READ_ROWS: i64 = 1000;
+const LOOKED_UP: usize = 400;
+const READ_TIME: Duration = Duration::from_secs(3);
+
+const NOT_SHOWN: &str = "this session has not shown or named that file";
+const HIDDEN: &str = "a phone opens no hidden files";
+
+/// Where a session of the phone's profile works.
+pub struct Workplace {
+    session: String,
+    /// The outpost that it runs on, or empty for the home.
+    host: String,
+    folder: String,
+    /// The folders below which a step of a path that starts with a dot is hidden.
+    folders: Vec<String>,
+}
+
+pub fn register(f: &mut Features) {
+    f.gateway(
+        "session_files",
+        session_files_unread,
+        |d, conn, asked: HomeGatewaySessionFiles| async move {
+            let life = d.life.clone();
+            life.go("homeGatewaySessionFiles", async move {
+                let listed = d.list_session_files(&conn.ctx, &conn.phone.profile_id, &asked);
+                let result = match listed.await {
+                    Ok(result) => result,
+                    Err(err) => HomeGatewaySessionFilesResult {
+                        error: Some(err),
+                        ..HomeGatewaySessionFilesResult::new()
+                    },
+                };
+                let _ = conn
+                    .send(&HomeGatewaySessionFilesResult {
+                        request_id: asked.request_id,
+                        ..result
+                    })
+                    .await;
+            });
+            Ok(())
+        },
+    );
+}
+
+fn file_for_phone(file: SessionFile) -> HomeGatewaySessionFile {
+    let how = match file.how {
+        SessionFileUse::Edited => HOME_GATEWAY_SESSION_FILE_USE_EDITED,
+        SessionFileUse::Shown => HOME_GATEWAY_SESSION_FILE_USE_SHOWN,
+        SessionFileUse::Named => HOME_GATEWAY_SESSION_FILE_USE_NAMED,
+    };
+    HomeGatewaySessionFile {
+        path: file.path,
+        how: how.into(),
+        at: file.at.into(),
+    }
+}
+
+#[methods]
+impl Daemon {
+    async fn workplace(&self, profile: &str, session: &str) -> Result<Workplace, String> {
+        let Some(shown) = self.store.for_profile(profile).session(session).await else {
+            return Err("this session is closed, or is not one of this pairing's profile".into());
+        };
+        let host = self.session_place(session).await.outpost().to_owned();
+        let folder = match host.is_empty() {
+            true => self.local_directory(&shown).await,
+            false => shown.directory,
+        };
+        let mut folders = vec![folder.clone()];
+        if host.is_empty() {
+            folders.push(self.notebook_root(profile).await?);
+            let named = folders.clone();
+            let resolved = files::outside(move |fs| {
+                let resolve = |folder: &String| canonicalize_for_comparison(fs, folder);
+                named.iter().map(resolve).collect::<Vec<_>>()
+            });
+            folders.extend(resolved.await);
+        }
+        Ok(Workplace {
+            session: session.to_owned(),
+            host,
+            folder,
+            folders,
+        })
+    }
+
+    async fn list_session_files(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        profile: &str,
+        asked: &HomeGatewaySessionFiles,
+    ) -> Result<HomeGatewaySessionFilesResult, String> {
+        let place = self.workplace(profile, &asked.session_id).await?;
+        self.record_files_on_screen(ctx, &place).await;
+        let listed = self.store.session_files(&place.session).await;
+        let listed = listed.map_err(|err| err.to_string())?;
+        let mut shown = self.shown_to_phone(profile, &place, listed).await;
+        let mut more = shown.len() > LISTED;
+        if !place.host.is_empty() {
+            shown.truncate(LISTED);
+            let paths = shown.iter().map(|file| file.path.clone()).collect();
+            if let Ok(missing) = self.missing_on(ctx, &place.host, paths).await {
+                shown.retain(|file| !missing.contains(&file.path));
+            }
+        }
+        more &= !shown.is_empty();
+        Ok(HomeGatewaySessionFilesResult {
+            folder: place.folder,
+            files: shown.into_iter().take(LISTED).map(file_for_phone).collect(),
+            more,
+            ..HomeGatewaySessionFilesResult::new()
+        })
+    }
+
+    /// Keeps the files that the session's terminal names now, before they leave its scrollback.
+    async fn record_files_on_screen(self: &Arc<Self>, ctx: &CancelCtx, place: &Workplace) {
+        let terminal = self.primary_terminal(&place.session).await;
+        if terminal.is_empty() {
+            return;
+        }
+        let (soon, _done) = ctx.with_timeout(READ_TIME);
+        let read = TerminalReadTextMessage {
+            terminal_id: terminal.into(),
+            mode: "scrollback".into(),
+            lines: READ_ROWS,
+            ..TerminalReadTextMessage::new()
+        };
+        let read: Result<TerminalText, PartError> = self.call(&soon, read).await;
+        let Ok(TerminalText { text, .. }) = read else {
+            return;
+        };
+        let (folder, is_here) = (place.folder.clone(), place.host.is_empty());
+        let named = files::outside(move |fs| {
+            let home = config::user_home_dir().filter(|_| is_here);
+            let mut named = named_paths(&text, &folder, &home.unwrap_or_default(), LOOKED_UP);
+            if is_here {
+                named.retain(|path| fs.metadata(path).is_ok_and(|info| info.is_file()));
+            }
+            named
+        });
+        let mut named = named.await;
+        if !is_here {
+            let Ok(missing) = self.missing_on(&soon, &place.host, named.clone()).await else {
+                return;
+            };
+            named.retain(|path| !missing.contains(path));
+        }
+        let machine = self.machine_for(&place.host).id().to_owned();
+        let (session, now) = (&place.session, self.clock.wall());
+        let record =
+            self.store
+                .record_session_files(session, &machine, named, SessionFileUse::Named, now);
+        record.await;
+    }
+
+    async fn missing_on(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        host: &str,
+        paths: Vec<String>,
+    ) -> Result<HashSet<String>, PartError> {
+        let (soon, _done) = ctx.with_timeout(READ_TIME);
+        let ask = FindMissingFilesMessage {
+            host: Some(host.to_owned()),
+            paths,
+            ..FindMissingFilesMessage::default()
+        };
+        let found: MissingFiles = self.call(&soon, ask).await?;
+        Ok(found.missing.into_iter().collect())
+    }
+
+    /// Those of a session's files that a phone may open. On the home, only those that are there.
+    async fn shown_to_phone(
+        &self,
+        profile: &str,
+        place: &Workplace,
+        mut listed: Vec<SessionFile>,
+    ) -> Vec<SessionFile> {
+        let folders = place.folders.clone();
+        listed.retain(|file| !is_hidden(&file.path, &folders));
+        if !place.host.is_empty() {
+            return listed;
+        }
+        let others = self.notebooks_of_others(profile).await;
+        let shown = files::outside(move |fs| {
+            listed.retain(|file| {
+                fs.metadata(&file.path).is_ok_and(|info| info.is_file())
+                    && !is_hidden(&canonicalize_for_comparison(fs, &file.path), &folders)
+                    && !others.hold(fs, &file.path)
+            });
+            listed
+        });
+        shown.await
+    }
+
+    /// The file at a path that a session of the profile showed or named, or why a phone does not get it.
+    pub async fn session_file(
+        &self,
+        profile: &str,
+        session: &str,
+        path: &str,
+    ) -> Result<LinkedFile, String> {
+        let place = self.workplace(profile, session).await?;
+        let is_shown = self.store.has_session_file(session, path).await;
+        if !is_shown.map_err(|err| err.to_string())? {
+            return Err(NOT_SHOWN.into());
+        }
+        if self.is_hidden_in(&place, path).await {
+            return Err(HIDDEN.into());
+        }
+        if place.host.is_empty() {
+            self.refuse_other_profiles_notebook(profile, path).await?;
+        }
+        Ok(LinkedFile {
+            host: place.host,
+            path: path.to_owned(),
+        })
+    }
+
+    async fn is_hidden_in(&self, place: &Workplace, path: &str) -> bool {
+        if is_hidden(path, &place.folders) {
+            return true;
+        }
+        if !place.host.is_empty() {
+            return false;
+        }
+        let path = path.to_owned();
+        let resolved = files::outside(move |fs| canonicalize_for_comparison(fs, &path));
+        is_hidden(&resolved.await, &place.folders)
+    }
+
+    /// Refuses a file of a session that turned out to be a link to a hidden one.
+    pub async fn refuse_link_to_hidden(
+        &self,
+        profile: &str,
+        session: &str,
+        leads_to: &str,
+    ) -> Result<(), Error> {
+        let place = self.workplace(profile, session).await?;
+        match !leads_to.is_empty() && is_hidden(leads_to, &place.folders) {
+            true => Err(Error::Other(HIDDEN.into())),
+            false => Ok(()),
+        }
+    }
+
+    /// Keeps the file of a link that a phone followed in a chat, so that comments can name it by its path. None for a file
+    /// that a phone gets by no other way than that link.
+    pub async fn keep_followed_link(
+        &self,
+        profile: &str,
+        session: &str,
+        path: &str,
+    ) -> Option<String> {
+        let place = self.workplace(profile, session).await.ok()?;
+        if self.is_hidden_in(&place, path).await {
+            return None;
+        }
+        let machine = self.machine_for(&place.host).id().to_owned();
+        let (paths, now) = (vec![path.to_owned()], self.clock.wall());
+        self.store
+            .record_session_files(session, &machine, paths, SessionFileUse::Named, now)
+            .await;
+        Some(path.to_owned())
+    }
+}

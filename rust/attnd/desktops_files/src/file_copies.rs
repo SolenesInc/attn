@@ -5,12 +5,14 @@ use std::sync::Arc;
 use attn_asks::ask::link_targets;
 use attn_documents::files as held;
 use attn_documents::files::{Address, Error, Kept, Key, Viewer};
+use attn_documents::named_paths::named_paths;
+use attn_foundation::config;
 use attn_protocol::{AskReference, FileOwner, FilesLinkedMessage};
 use attn_rt::golang::url::path_unescape;
 use attn_rt::golang::{filepath, text};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, files, pausepoint};
-use attn_store::{Ask, Kind};
+use attn_store::{Ask, Kind, SessionFileUse};
 
 use crate::prelude::*;
 use attnd_base::daemon::facts::{ASK_AMENDED, ASK_OPENED};
@@ -24,6 +26,9 @@ use attnd_state::daemon::steps::Step;
 
 /// The kind of an ask's reference that names a file.
 pub(super) const LINKS_A_FILE: &str = "file";
+
+/// The paths of one message that are looked for on the disk.
+const WRITTEN_PATHS: usize = 200;
 
 #[methods]
 impl LinkedFile {
@@ -266,17 +271,19 @@ impl Daemon {
         self.look_for_copy(&key, path).await
     }
 
-    /// Tells the home which files a message of a chat links, so that it keeps copies of them.
+    /// Tells the home which files a message of a chat links, so that it keeps copies of them, and which it names.
     pub async fn report_linked_files(self: &Arc<Self>, session: &str, message: &str) {
-        let message = message.to_owned();
-        let targets = files::run(move |_| link_targets(&message)).await;
-        if targets.is_empty() {
-            return;
-        }
         let directory = match self.store.session(session).await {
             Some(session) => self.local_directory(&session).await,
             None => String::new(),
         };
+        let (message, folder) = (message.to_owned(), directory.clone());
+        let read = files::run(move |_| {
+            let home = config::user_home_dir().unwrap_or_default();
+            let written = named_paths(&message, &folder, &home, WRITTEN_PATHS);
+            (link_targets(&message), written)
+        });
+        let (targets, mut named) = read.await;
         let mut paths: Vec<String> = Vec::new();
         for target in targets {
             if let Some(path) = chat_link_path(&directory, &target)
@@ -285,10 +292,17 @@ impl Daemon {
                 paths.push(path);
             }
         }
-        if !paths.is_empty() {
+        named.extend(paths.iter().cloned());
+        let named = files::outside(move |fs| {
+            named.retain(|path| fs.metadata(path).is_ok_and(|info| info.is_file()));
+            named
+        });
+        let named = named.await;
+        if !paths.is_empty() || !named.is_empty() {
             let linked = FilesLinkedMessage {
                 session_id: session.into(),
                 paths,
+                named: Some(named),
                 ..FilesLinkedMessage::default()
             };
             self.enqueue_home_report(linked, None);
@@ -307,6 +321,14 @@ impl Daemon {
             let refusal =
                 format!("session {session} does not run on the machine that reports its files");
             return Err(refusal.into());
+        }
+        let machine = self.machine_for(&host).id().to_owned();
+        let (named, now) = (msg.named.unwrap_or_default(), self.clock.wall());
+        self.store
+            .record_session_files(&session, &machine, named, SessionFileUse::Named, now)
+            .await;
+        if msg.paths.is_empty() {
+            return Ok(Nothing {});
         }
         let profile = self.store.session_profile_id(&session).await?;
         let linked = msg.paths.into_iter().map(|path| LinkedFile {

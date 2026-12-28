@@ -7,6 +7,7 @@ use attn_links::homegateway::*;
 use attn_rt::golang::filepath;
 
 use crate::prelude::*;
+use attnd_base::desktops_files::file_copies::LinkedFile;
 use attnd_base::documents::file_comments::{CommentReceiver, FileComment};
 use attnd_base::phones::home_gateway_commands::{file_comment_unread, file_comments_unread};
 use attnd_macros::methods;
@@ -15,7 +16,7 @@ use attnd_state::daemon::features::Features;
 
 /// A file that the user can comment on, and who gets the comment or why nobody does.
 pub struct Commentable {
-    path: String,
+    file: LinkedFile,
     receiver: Result<CommentReceiver, String>,
 }
 
@@ -91,6 +92,13 @@ fn thread_for_phone(thread: Thread) -> HomeGatewayFileCommentThread {
     }
 }
 
+fn session_alone(session: &str) -> HomeGatewayFileShownBy {
+    HomeGatewayFileShownBy {
+        session_id: Some(session.to_owned()),
+        ..HomeGatewayFileShownBy::default()
+    }
+}
+
 #[methods]
 impl Daemon {
     async fn commentable(
@@ -99,19 +107,31 @@ impl Daemon {
         shown_by: &HomeGatewayFileShownBy,
         target: &str,
     ) -> Result<Commentable, String> {
+        if let Some(session) = &shown_by.session_id
+            && *shown_by == session_alone(session)
+        {
+            return Ok(Commentable {
+                file: self.session_file(profile, session, target).await?,
+                receiver: Ok(self.session_comment_receiver(session).await),
+            });
+        }
         let only_a_note = HomeGatewayFileShownBy {
             notebook: Some(String::new()),
             ..HomeGatewayFileShownBy::default()
         };
         if *shown_by != only_a_note {
-            return Err("this home takes comments on the notes of the Notebook only".to_owned());
+            let takes = "this home takes comments on the notes of the Notebook and the files of a session only";
+            return Err(takes.to_owned());
         }
         let address = self.notebook_link(profile, "", target).await;
         let note = address.map_err(|err| err.to_string())?.notebook_file;
         let note = note.ok_or("the Notebook holds no such note")?;
         let root = self.notebook_root(profile).await?;
         Ok(Commentable {
-            path: filepath::join(&[&root, &note.path]),
+            file: LinkedFile {
+                host: String::new(),
+                path: filepath::join(&[&root, &note.path]),
+            },
             receiver: self.note_comment_receiver(profile).await,
         })
     }
@@ -122,14 +142,14 @@ impl Daemon {
         asked: HomeGatewayFileCommentCommand,
     ) -> Result<HomeGatewayFileCommentResult, String> {
         let on = self.commentable(profile, &asked.shown_by, &asked.target);
-        let Commentable { path, receiver } = on.await?;
+        let Commentable { file, receiver } = on.await?;
         let comment = FileComment {
             id: asked.id,
             text: asked.text,
             passage: asked.passage.unwrap_or_default(),
             is_passage_unique: asked.is_passage_unique.unwrap_or_default(),
         };
-        let commented = self.comment_on_file(profile, &path, receiver?, comment);
+        let commented = self.comment_on_file(profile, &file, receiver?, comment);
         let commented = commented.await?;
         Ok(HomeGatewayFileCommentResult {
             sent_to: commented.sent_to,
@@ -145,11 +165,11 @@ impl Daemon {
         asked: HomeGatewayFileComments,
     ) -> Result<HomeGatewayFileCommentsResult, String> {
         let on = self.commentable(profile, &asked.shown_by, &asked.target);
-        let Commentable { path, receiver } = on.await?;
-        let threads = self.file_comment_threads(profile, &path).await?;
+        let Commentable { file, receiver } = on.await?;
+        let threads = self.file_comment_threads(profile, &file).await?;
         let (goes_to, no_receiver) = match receiver {
             Ok(receiver) => (
-                self.comment_receivers(profile, &path, &receiver).await,
+                self.comment_receivers(profile, &file, &receiver).await,
                 None,
             ),
             Err(why) => (Vec::new(), Some(why)),

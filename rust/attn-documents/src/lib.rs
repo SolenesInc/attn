@@ -7,4 +7,5 @@ pub mod document;
 pub mod files;
 pub mod fsdoc;
 pub mod livedoc;
+pub mod named_paths;
 pub mod notebook;

@@ -2537,6 +2537,9 @@
       "request_id": {
         "type": "string"
       },
+      "session_path": {
+        "type": "string"
+      },
       "version": {
         "type": "string"
       }
@@ -4122,6 +4125,89 @@
       "agent",
       "state",
       "offline"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySessionFile": {
+    "properties": {
+      "at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "how": {
+        "$ref": "HomeGatewaySessionFileUse.json"
+      },
+      "path": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "path",
+      "how",
+      "at"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySessionFileUse": {
+    "enum": [
+      "edited",
+      "shown",
+      "named",
+      "unknown"
+    ],
+    "type": "string"
+  },
+  "HomeGatewaySessionFiles": {
+    "properties": {
+      "cmd": {
+        "const": "session_files",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySessionFilesResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "session_files_result",
+        "type": "string"
+      },
+      "files": {
+        "items": {
+          "$ref": "HomeGatewaySessionFile.json"
+        },
+        "type": "array"
+      },
+      "folder": {
+        "type": "string"
+      },
+      "more": {
+        "type": "boolean"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "folder",
+      "files",
+      "more"
     ],
     "type": "object"
   },

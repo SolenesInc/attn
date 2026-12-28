@@ -163,6 +163,14 @@ impl Daemon {
             (file, kind) = self.phone_sized_picture(&conn.ctx, file).await?;
         }
         let info = file.info().clone();
+        let session_path = match (&asked.shown_by.session_id, &asked.shown_by.entry_id) {
+            (Some(session), Some(_)) if kept.is_none() => {
+                let profile = &conn.phone.profile_id;
+                self.keep_followed_link(profile, session, &info.path).await
+            }
+            (Some(_), None) => Some(asked.target.clone()),
+            _ => None,
+        };
         Ok(HomeGatewayFileOpened {
             request_id: asked.request_id.clone(),
             file: conn.files.add(file),
@@ -175,6 +183,7 @@ impl Daemon {
                 (Some(_), Address::NotebookFile { path, .. }) => Some(path),
                 _ => None,
             },
+            session_path,
             copy_made_at: kept.map(|kept| {
                 let made = golang::parse_rfc3339(&kept.made);
                 made.unwrap_or_else(golang::zero_time).into()
@@ -208,6 +217,10 @@ impl Daemon {
                 let opened = self.open_chat_link(&conn.ctx, profile, session, entry, target);
                 return opened.await;
             }
+            (None, Some(session), None, None, None, None) => {
+                let opened = self.open_session_file(&conn.ctx, profile, session, target);
+                return opened.await;
+            }
             (None, None, Some(seed), None, None, None) => {
                 let seed = self.home_gateway_profile_seed(conn, seed).await;
                 let seed = seed.map_err(refused)?.id;
@@ -228,7 +241,7 @@ impl Daemon {
                 self.notebook_link(profile, note, target).await?
             }
             _ => {
-                let why = "file_open names one ask, one message of a chat, one seed, one surface, one module, or the Notebook";
+                let why = "file_open names one ask, one session, one seed, one surface, one module, or the Notebook";
                 return Err(Error::Other(why.into()));
             }
         };
@@ -276,6 +289,26 @@ impl Daemon {
         let address = LinkedFile::of(held).address();
         self.open_addressed(ctx, profile, address, Some(&owner))
             .await
+    }
+
+    async fn open_session_file(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        profile: &str,
+        session: &str,
+        path: &str,
+    ) -> Result<OpenFile, Error> {
+        let file = self.session_file(profile, session, path).await?;
+        let owner = FileOwner {
+            session_id: Some(session.into()),
+            ..FileOwner::default()
+        };
+        let opened = self.open_addressed(ctx, profile, file.address(), Some(&owner));
+        let opened = opened.await?;
+        let leads_to = &opened.file.info().leads_to;
+        self.refuse_link_to_hidden(profile, session, leads_to)
+            .await?;
+        Ok(opened)
     }
 
     async fn open_chat_link(

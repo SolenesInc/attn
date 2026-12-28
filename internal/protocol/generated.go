@@ -8943,6 +8943,9 @@ type FilesLinkedMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// Named corresponds to the JSON schema field "named".
+	Named []string `json:"named,omitempty,omitzero"`
+
 	// Paths corresponds to the JSON schema field "paths".
 	Paths []string `json:"paths"`
 

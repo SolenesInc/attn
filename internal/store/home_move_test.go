@@ -97,6 +97,7 @@ func TestEverySchemaTableIsClassifiedForHomeMove(t *testing.T) {
 		"seed_waits":                        true,
 		"sent_phone_pushes":                 true,
 		"session_exit_screens":              true,
+		"session_files":                     true,
 		"session_focus":                     true,
 		"session_launches":                  true,
 		"session_pull_requests":             true,

@@ -166,6 +166,8 @@ impl Daemon {
         let host = self.session_host(session).await;
         let at = |report: &FileReport| report.at.unwrap_or_else(attn_rt::golang::zero_time);
         for (path, report) in away {
+            self.record_shown_file(session, &host, path, at(report))
+                .await;
             let activity = self
                 .sent_file_activity(session, &host, path, at(report), "")
                 .await;
