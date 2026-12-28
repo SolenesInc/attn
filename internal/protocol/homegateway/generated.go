@@ -2575,6 +2575,102 @@ type HomeGatewaySessionsClosedResult struct {
 	RequestID string `json:"request_id"`
 }
 
+type HomeGatewayShareDiscard struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// FileIds corresponds to the JSON schema field "file_ids".
+	FileIds []string `json:"file_ids"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayShareDiscardResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayShareFile struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// DataBase64 corresponds to the JSON schema field "data_base64".
+	DataBase64 string `json:"data_base64"`
+
+	// FileID corresponds to the JSON schema field "file_id".
+	FileID string `json:"file_id"`
+
+	// IsLast corresponds to the JSON schema field "is_last".
+	IsLast bool `json:"is_last"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Offset corresponds to the JSON schema field "offset".
+	Offset int `json:"offset"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// ShareID corresponds to the JSON schema field "share_id".
+	ShareID string `json:"share_id"`
+}
+
+type HomeGatewayShareFileResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// NextOffset corresponds to the JSON schema field "next_offset".
+	NextOffset int `json:"next_offset"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayShareSend struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// CrewMember corresponds to the JSON schema field "crew_member".
+	CrewMember *string `json:"crew_member,omitempty,omitzero"`
+
+	// FileIds corresponds to the JSON schema field "file_ids".
+	FileIds []string `json:"file_ids"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID *string `json:"session_id,omitempty,omitzero"`
+
+	// ShareID corresponds to the JSON schema field "share_id".
+	ShareID string `json:"share_id"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type HomeGatewayShareSendResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
 type HomeGatewaySurfaceAction struct {
 	// Action corresponds to the JSON schema field "action".
 	Action string `json:"action"`

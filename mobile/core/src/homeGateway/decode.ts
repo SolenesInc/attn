@@ -60,6 +60,9 @@ import {
   type HomeGatewaySeedDetail,
   type HomeGatewaySeedChanged,
   type HomeGatewaySessionFilesResult,
+  type HomeGatewayShareDiscardResult,
+  type HomeGatewayShareFileResult,
+  type HomeGatewayShareSendResult,
   type HomeGatewaySeedError,
   type HomeGatewaySeedLookupResult,
   type HomeGatewaySeedResult,
@@ -102,6 +105,9 @@ export type HomeGatewayEvent =
   | HomeGatewayFileCommentResult
   | HomeGatewayFileCommentsResult
   | HomeGatewaySessionFilesResult
+  | HomeGatewayShareDiscardResult
+  | HomeGatewayShareFileResult
+  | HomeGatewayShareSendResult
   | HomeGatewayArtifactChunk
   | HomeGatewayArtifactError
   | HomeGatewayArtifactChanged
@@ -353,6 +359,12 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayFileCommentResult(frame)
     case 'file_comments_result':
       return Convert.toHomeGatewayFileCommentsResult(frame)
+    case 'share_file_result':
+      return Convert.toHomeGatewayShareFileResult(frame)
+    case 'share_send_result':
+      return Convert.toHomeGatewayShareSendResult(frame)
+    case 'share_discard_result':
+      return Convert.toHomeGatewayShareDiscardResult(frame)
     case 'session_files_result':
       return Convert.toHomeGatewaySessionFilesResult(
         JSON.stringify({

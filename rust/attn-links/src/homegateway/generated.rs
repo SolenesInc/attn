@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 50;
+pub const API_VERSION: i64 = 51;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -1699,6 +1699,63 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayShareDiscard {
+        pub cmd: String,
+        pub file_ids: Vec<String>,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayShareDiscardResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayShareFile {
+        pub cmd: String,
+        pub data_base64: String,
+        pub file_id: String,
+        pub is_last: bool,
+        pub name: String,
+        pub offset: i64,
+        pub request_id: String,
+        pub share_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayShareFileResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub next_offset: i64,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayShareSend {
+        pub cmd: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub crew_member: Option<String>,
+        pub file_ids: Vec<String>,
+        pub request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub session_id: Option<String>,
+        pub share_id: String,
+        pub text: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayShareSendResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewaySurfaceAction {
         pub action: String,
         pub args: BTreeMap<String, Value>,
@@ -2050,6 +2107,12 @@ gojson::to_json!(HomeGatewaySessionFilesResult);
 gojson::to_json!(HomeGatewaySessions);
 gojson::to_json!(HomeGatewaySessionsClosed);
 gojson::to_json!(HomeGatewaySessionsClosedResult);
+gojson::to_json!(HomeGatewayShareDiscard);
+gojson::to_json!(HomeGatewayShareDiscardResult);
+gojson::to_json!(HomeGatewayShareFile);
+gojson::to_json!(HomeGatewayShareFileResult);
+gojson::to_json!(HomeGatewayShareSend);
+gojson::to_json!(HomeGatewayShareSendResult);
 gojson::to_json!(HomeGatewaySurfaceAction);
 gojson::to_json!(HomeGatewaySurfaceActionResult);
 gojson::to_json!(HomeGatewaySurfaceChanged);
@@ -3189,6 +3252,72 @@ impl HomeGatewaySessionsClosedResult {
         HomeGatewaySessionsClosedResult {
             event: HomeGatewaySessionsClosedResult::EVENT.into(),
             ..HomeGatewaySessionsClosedResult::default()
+        }
+    }
+}
+
+impl HomeGatewayShareDiscard {
+    pub const CMD: &'static str = "share_discard";
+
+    pub fn new() -> HomeGatewayShareDiscard {
+        HomeGatewayShareDiscard {
+            cmd: HomeGatewayShareDiscard::CMD.into(),
+            ..HomeGatewayShareDiscard::default()
+        }
+    }
+}
+
+impl HomeGatewayShareDiscardResult {
+    pub const EVENT: &'static str = "share_discard_result";
+
+    pub fn new() -> HomeGatewayShareDiscardResult {
+        HomeGatewayShareDiscardResult {
+            event: HomeGatewayShareDiscardResult::EVENT.into(),
+            ..HomeGatewayShareDiscardResult::default()
+        }
+    }
+}
+
+impl HomeGatewayShareFile {
+    pub const CMD: &'static str = "share_file";
+
+    pub fn new() -> HomeGatewayShareFile {
+        HomeGatewayShareFile {
+            cmd: HomeGatewayShareFile::CMD.into(),
+            ..HomeGatewayShareFile::default()
+        }
+    }
+}
+
+impl HomeGatewayShareFileResult {
+    pub const EVENT: &'static str = "share_file_result";
+
+    pub fn new() -> HomeGatewayShareFileResult {
+        HomeGatewayShareFileResult {
+            event: HomeGatewayShareFileResult::EVENT.into(),
+            ..HomeGatewayShareFileResult::default()
+        }
+    }
+}
+
+impl HomeGatewayShareSend {
+    pub const CMD: &'static str = "share_send";
+
+    pub fn new() -> HomeGatewayShareSend {
+        HomeGatewayShareSend {
+            cmd: HomeGatewayShareSend::CMD.into(),
+            ..HomeGatewayShareSend::default()
+        }
+    }
+}
+
+impl HomeGatewayShareSendResult {
+    pub const EVENT: &'static str = "share_send_result";
+
+    pub fn new() -> HomeGatewayShareSendResult {
+        HomeGatewayShareSendResult {
+            event: HomeGatewayShareSendResult::EVENT.into(),
+            ..HomeGatewayShareSendResult::default()
         }
     }
 }

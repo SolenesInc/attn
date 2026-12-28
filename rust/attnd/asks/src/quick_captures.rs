@@ -410,7 +410,7 @@ impl Daemon {
         }
     }
 
-    async fn send_quick_capture(
+    pub async fn send_quick_capture(
         self: &Arc<Self>,
         profile: &str,
         m: QuickCaptureSendMessage,

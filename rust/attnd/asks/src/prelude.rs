@@ -19,6 +19,7 @@ pub(crate) use crate::asking::DaemonMethods as _;
 pub(crate) use crate::attachments::DaemonMethods as _;
 pub(crate) use crate::drafts::DaemonMethods as _;
 pub(crate) use crate::projections::DaemonMethods as _;
+pub(crate) use crate::quick_captures::DaemonMethods as _;
 pub(crate) use crate::reach::DaemonMethods as _;
 pub(crate) use crate::reading::DaemonMethods as _;
 pub(crate) use crate::seed_asks::DaemonMethods as _;

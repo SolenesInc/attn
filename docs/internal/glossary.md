@@ -303,8 +303,8 @@ ring                    a prompt that delivers an agent's unread items: the
                         of the rest, like a push notification
 quick capture           a quick message (with optional attachments) the user
                         sends from outside attn: to chief or crew with a global
-                        shortcut, or to any session through a paired sender;
-                        like macOS Quick Note
+                        shortcut, or to any session through a paired sender
+                        or a phone's share sheet; like macOS Quick Note
 client                  an external program the user paired with one profile in
 │                       the app; like an OAuth client
 ├─ paired sender        a client allowed to send quick captures as the user

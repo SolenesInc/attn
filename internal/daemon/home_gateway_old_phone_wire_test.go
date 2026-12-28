@@ -130,6 +130,9 @@ var oldPhoneSteps = []oldPhoneStep{
 	{48, `{"cmd":"file_comments","shown_by":{"notebook":""},"target":"start.md","request_id":"file-comments"}`, []string{"file_comments_result"}},
 	{49, `{"cmd":"session_files","session_id":"$session","request_id":"session-files"}`, []string{"session_files_result"}},
 	{49, `{"cmd":"file_open","shown_by":{"session_id":"$session"},"target":"/missing.md","request_id":"session-file"}`, []string{"file_error"}},
+	{51, `{"cmd":"share_file","share_id":"6f9619ff-8b86-4d01-b42d-00cf4fc964ff","file_id":"6f9619ff-8b86-4d01-b42d-00cf4fc964fe","name":"Sketch.txt","offset":0,"data_base64":"YSBza2V0Y2g=","is_last":true,"request_id":"share-file"}`, []string{"share_file_result"}},
+	{51, `{"cmd":"share_send","share_id":"6f9619ff-8b86-4d01-b42d-00cf4fc964ff","session_id":"$session","text":"Build this.","file_ids":["6f9619ff-8b86-4d01-b42d-00cf4fc964fe"],"request_id":"share-send"}`, []string{"share_send_result"}},
+	{51, `{"cmd":"share_discard","file_ids":[],"request_id":"share-discard"}`, []string{"share_discard_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 

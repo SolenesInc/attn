@@ -4315,6 +4315,171 @@
     ],
     "type": "object"
   },
+  "HomeGatewayShareDiscard": {
+    "properties": {
+      "cmd": {
+        "const": "share_discard",
+        "type": "string"
+      },
+      "file_ids": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "file_ids"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayShareDiscardResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "share_discard_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayShareFile": {
+    "properties": {
+      "cmd": {
+        "const": "share_file",
+        "type": "string"
+      },
+      "data_base64": {
+        "type": "string"
+      },
+      "file_id": {
+        "type": "string"
+      },
+      "is_last": {
+        "type": "boolean"
+      },
+      "name": {
+        "type": "string"
+      },
+      "offset": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "share_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "share_id",
+      "file_id",
+      "name",
+      "offset",
+      "data_base64",
+      "is_last"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayShareFileResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "share_file_result",
+        "type": "string"
+      },
+      "next_offset": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "next_offset"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayShareSend": {
+    "properties": {
+      "cmd": {
+        "const": "share_send",
+        "type": "string"
+      },
+      "crew_member": {
+        "type": "string"
+      },
+      "file_ids": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      },
+      "share_id": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "share_id",
+      "text",
+      "file_ids"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayShareSendResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "share_send_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
+    ],
+    "type": "object"
+  },
   "HomeGatewaySurfaceAction": {
     "$defs": {
       "RecordUnknown": {

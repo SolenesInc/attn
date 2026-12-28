@@ -10,6 +10,7 @@ mod attachments;
 mod commands_ask;
 mod commands_worker;
 mod drafts;
+mod phone_shares;
 mod prelude;
 mod projections;
 mod quick_captures;
@@ -47,6 +48,7 @@ pub fn register(f: &mut Features) {
     commands_ask::register(f);
     commands_worker::register(f);
     drafts::register(f);
+    phone_shares::register(f);
     projections::register(f);
     quick_captures::register(f);
     reach::register(f);

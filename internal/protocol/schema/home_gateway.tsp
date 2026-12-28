@@ -55,10 +55,12 @@ using TypeSpec.JsonSchema;
 // and its path.
 // Since api 50, a session that is a bot's chat has the bot's unread messages and
 // the time of its last one.
+// Since api 51, the phone sends an agent files from other apps with share_file,
+// share_send and share_discard.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 50;
+const HOME_GATEWAY_API_VERSION = 51;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -1672,6 +1674,65 @@ model SubmitResult {
   delivered: boolean;
   // Why the text was not delivered.
   message?: string;
+}
+
+// Since api 51: one chunk of a file that the phone is about to share, from
+// offset. share_id and file_id are UUIDs that the phone makes. A chunk that the
+// home already has is taken again, and offset may not leave a gap. is_last marks
+// the last chunk. The home answers with share_file_result.
+model HomeGatewayShareFile {
+  cmd: "share_file";
+  request_id: string;
+  share_id: string;
+  file_id: string;
+  name: string;
+  offset: int32;
+  data_base64: string;
+  is_last: boolean;
+}
+
+// next_offset is how much of the file the home has. error is absent on success.
+model HomeGatewayShareFileResult {
+  event: "share_file_result";
+  request_id: string;
+  next_offset: int32;
+  error?: string;
+}
+
+// Since api 51: sends text and files as the user's message, once for each
+// share_id. It goes to a crew member, who starts when it has no session, or to a
+// session; the phone names exactly one. Each of file_ids is a file whose last
+// chunk the home has. The home answers with share_send_result.
+model HomeGatewayShareSend {
+  cmd: "share_send";
+  request_id: string;
+  share_id: string;
+  crew_member?: string;
+  session_id?: string;
+  text: string;
+  file_ids: string[];
+}
+
+// error is absent once the home keeps the message, also while its agent cannot
+// take it yet.
+model HomeGatewayShareSendResult {
+  event: "share_send_result";
+  request_id: string;
+  error?: string;
+}
+
+// Since api 51: forgets the files of a share that the user gave up. The home
+// answers with share_discard_result.
+model HomeGatewayShareDiscard {
+  cmd: "share_discard";
+  request_id: string;
+  file_ids: string[];
+}
+
+model HomeGatewayShareDiscardResult {
+  event: "share_discard_result";
+  request_id: string;
+  error?: string;
 }
 
 // The visible screen as ANSI, base64-encoded. The phone resets its terminal

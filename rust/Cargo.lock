@@ -876,6 +876,7 @@ dependencies = [
  "attn-foundation",
  "attn-garden",
  "attn-harness",
+ "attn-links",
  "attn-machine",
  "attn-modules",
  "attn-protocol",

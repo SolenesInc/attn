@@ -1,6 +1,6 @@
 // To parse this data:
 //
-//   import { Convert, HomeGatewayActionOutcome, HomeGatewayApprovalRule, HomeGatewayApprovalRuleRevoke, HomeGatewayApprovalRuleScope, HomeGatewayApprovalRules, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerArtifact, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskCommandBlock, HomeGatewayAskCommandOpen, HomeGatewayAskCommandOpenResult, HomeGatewayAskCommandRun, HomeGatewayAskCommandRunState, HomeGatewayAskDefault, HomeGatewayAskDismissCommand, HomeGatewayAskDismissResult, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayAttnData, HomeGatewayCardConfirm, HomeGatewayCardOpens, HomeGatewayCardScreen, HomeGatewayCardSource, HomeGatewayCardUnwatch, HomeGatewayCardWatch, HomeGatewayChatApprovalChoice, HomeGatewayChatApprove, HomeGatewayChatApproveResult, HomeGatewayChatBringBack, HomeGatewayChatContinue, HomeGatewayChatDraft, HomeGatewayChatDraftChanged, HomeGatewayChatDraftPicture, HomeGatewayChatDraftSave, HomeGatewayChatDraftSaveResult, HomeGatewayChatDrafts, HomeGatewayChatFailure, HomeGatewayChatFailureKind, HomeGatewayChatFailureStep, HomeGatewayChatFileDiff, HomeGatewayChatNote, HomeGatewayChatPicture, HomeGatewayChatPictureChunk, HomeGatewayChatPictureError, HomeGatewayChatPointFiles, HomeGatewayChatResult, HomeGatewayChatRows, HomeGatewayChatRowsResult, HomeGatewayChatStop, HomeGatewayChatStopTarget, HomeGatewayChatTree, HomeGatewayChatWatch, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCourierACK, HomeGatewayCourierClose, HomeGatewayCourierEnded, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayDataChange, HomeGatewayDelegationRole, HomeGatewayFileChunk, HomeGatewayFileClose, HomeGatewayFileCommentCommand, HomeGatewayFileCommentMessage, HomeGatewayFileCommentResult, HomeGatewayFileCommentThread, HomeGatewayFileComments, HomeGatewayFileCommentsResult, HomeGatewayFileError, HomeGatewayFileKind, HomeGatewayFileOpen, HomeGatewayFileOpened, HomeGatewayFileShownBy, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayModule, HomeGatewayModuleChanged, HomeGatewayModuleDataIn, HomeGatewayModuleLocalData, HomeGatewayModuleResult, HomeGatewayModuleRun, HomeGatewayModuleScreen, HomeGatewayModuleSources, HomeGatewayModuleWrite, HomeGatewayNotebookEntry, HomeGatewayNotebookFolder, HomeGatewayNotebookNotes, HomeGatewayNotebookResult, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPointFiles, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushNotify, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayPushRules, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedBlockToggle, HomeGatewaySeedBodyChunk, HomeGatewaySeedBodyFormat, HomeGatewaySeedBodyGet, HomeGatewaySeedBodyMismatch, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedLookup, HomeGatewaySeedLookupResult, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionFile, HomeGatewaySessionFileUse, HomeGatewaySessionFiles, HomeGatewaySessionFilesResult, HomeGatewaySessionKind, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewaySessionsClosed, HomeGatewaySessionsClosedResult, HomeGatewaySurfaceAction, HomeGatewaySurfaceActionResult, HomeGatewaySurfaceChanged, HomeGatewaySurfaceClose, HomeGatewaySurfaceOpen, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
+//   import { Convert, HomeGatewayActionOutcome, HomeGatewayApprovalRule, HomeGatewayApprovalRuleRevoke, HomeGatewayApprovalRuleScope, HomeGatewayApprovalRules, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerArtifact, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskCommandBlock, HomeGatewayAskCommandOpen, HomeGatewayAskCommandOpenResult, HomeGatewayAskCommandRun, HomeGatewayAskCommandRunState, HomeGatewayAskDefault, HomeGatewayAskDismissCommand, HomeGatewayAskDismissResult, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayAttnData, HomeGatewayCardConfirm, HomeGatewayCardOpens, HomeGatewayCardScreen, HomeGatewayCardSource, HomeGatewayCardUnwatch, HomeGatewayCardWatch, HomeGatewayChatApprovalChoice, HomeGatewayChatApprove, HomeGatewayChatApproveResult, HomeGatewayChatBringBack, HomeGatewayChatContinue, HomeGatewayChatDraft, HomeGatewayChatDraftChanged, HomeGatewayChatDraftPicture, HomeGatewayChatDraftSave, HomeGatewayChatDraftSaveResult, HomeGatewayChatDrafts, HomeGatewayChatFailure, HomeGatewayChatFailureKind, HomeGatewayChatFailureStep, HomeGatewayChatFileDiff, HomeGatewayChatNote, HomeGatewayChatPicture, HomeGatewayChatPictureChunk, HomeGatewayChatPictureError, HomeGatewayChatPointFiles, HomeGatewayChatResult, HomeGatewayChatRows, HomeGatewayChatRowsResult, HomeGatewayChatStop, HomeGatewayChatStopTarget, HomeGatewayChatTree, HomeGatewayChatWatch, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCourierACK, HomeGatewayCourierClose, HomeGatewayCourierEnded, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayDataChange, HomeGatewayDelegationRole, HomeGatewayFileChunk, HomeGatewayFileClose, HomeGatewayFileCommentCommand, HomeGatewayFileCommentMessage, HomeGatewayFileCommentResult, HomeGatewayFileCommentThread, HomeGatewayFileComments, HomeGatewayFileCommentsResult, HomeGatewayFileError, HomeGatewayFileKind, HomeGatewayFileOpen, HomeGatewayFileOpened, HomeGatewayFileShownBy, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayModule, HomeGatewayModuleChanged, HomeGatewayModuleDataIn, HomeGatewayModuleLocalData, HomeGatewayModuleResult, HomeGatewayModuleRun, HomeGatewayModuleScreen, HomeGatewayModuleSources, HomeGatewayModuleWrite, HomeGatewayNotebookEntry, HomeGatewayNotebookFolder, HomeGatewayNotebookNotes, HomeGatewayNotebookResult, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPointFiles, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushNotify, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayPushRules, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedBlockToggle, HomeGatewaySeedBodyChunk, HomeGatewaySeedBodyFormat, HomeGatewaySeedBodyGet, HomeGatewaySeedBodyMismatch, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedLookup, HomeGatewaySeedLookupResult, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionFile, HomeGatewaySessionFileUse, HomeGatewaySessionFiles, HomeGatewaySessionFilesResult, HomeGatewaySessionKind, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewaySessionsClosed, HomeGatewaySessionsClosedResult, HomeGatewayShareDiscard, HomeGatewayShareDiscardResult, HomeGatewayShareFile, HomeGatewayShareFileResult, HomeGatewayShareSend, HomeGatewayShareSendResult, HomeGatewaySurfaceAction, HomeGatewaySurfaceActionResult, HomeGatewaySurfaceChanged, HomeGatewaySurfaceClose, HomeGatewaySurfaceOpen, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
 //
 //   const homeGatewayActionOutcome = Convert.toHomeGatewayActionOutcome(json);
 //   const homeGatewayApprovalRule = Convert.toHomeGatewayApprovalRule(json);
@@ -178,6 +178,12 @@
 //   const homeGatewaySessions = Convert.toHomeGatewaySessions(json);
 //   const homeGatewaySessionsClosed = Convert.toHomeGatewaySessionsClosed(json);
 //   const homeGatewaySessionsClosedResult = Convert.toHomeGatewaySessionsClosedResult(json);
+//   const homeGatewayShareDiscard = Convert.toHomeGatewayShareDiscard(json);
+//   const homeGatewayShareDiscardResult = Convert.toHomeGatewayShareDiscardResult(json);
+//   const homeGatewayShareFile = Convert.toHomeGatewayShareFile(json);
+//   const homeGatewayShareFileResult = Convert.toHomeGatewayShareFileResult(json);
+//   const homeGatewayShareSend = Convert.toHomeGatewayShareSend(json);
+//   const homeGatewayShareSendResult = Convert.toHomeGatewayShareSendResult(json);
 //   const homeGatewaySurfaceAction = Convert.toHomeGatewaySurfaceAction(json);
 //   const homeGatewaySurfaceActionResult = Convert.toHomeGatewaySurfaceActionResult(json);
 //   const homeGatewaySurfaceChanged = Convert.toHomeGatewaySurfaceChanged(json);
@@ -2606,6 +2612,82 @@ export enum HomeGatewaySessionsClosedResultEvent {
     SessionsClosedResult = "sessions_closed_result",
 }
 
+export interface HomeGatewayShareDiscard {
+    cmd:        HomeGatewayShareDiscardCmd;
+    file_ids:   string[];
+    request_id: string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayShareDiscardCmd {
+    ShareDiscard = "share_discard",
+}
+
+export interface HomeGatewayShareDiscardResult {
+    error?:     string;
+    event:      HomeGatewayShareDiscardResultEvent;
+    request_id: string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayShareDiscardResultEvent {
+    ShareDiscardResult = "share_discard_result",
+}
+
+export interface HomeGatewayShareFile {
+    cmd:         HomeGatewayShareFileCmd;
+    data_base64: string;
+    file_id:     string;
+    is_last:     boolean;
+    name:        string;
+    offset:      number;
+    request_id:  string;
+    share_id:    string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayShareFileCmd {
+    ShareFile = "share_file",
+}
+
+export interface HomeGatewayShareFileResult {
+    error?:      string;
+    event:       HomeGatewayShareFileResultEvent;
+    next_offset: number;
+    request_id:  string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayShareFileResultEvent {
+    ShareFileResult = "share_file_result",
+}
+
+export interface HomeGatewayShareSend {
+    cmd:          HomeGatewayShareSendCmd;
+    crew_member?: string;
+    file_ids:     string[];
+    request_id:   string;
+    session_id?:  string;
+    share_id:     string;
+    text:         string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayShareSendCmd {
+    ShareSend = "share_send",
+}
+
+export interface HomeGatewayShareSendResult {
+    error?:     string;
+    event:      HomeGatewayShareSendResultEvent;
+    request_id: string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayShareSendResultEvent {
+    ShareSendResult = "share_send_result",
+}
+
 export interface HomeGatewaySurfaceAction {
     action:     string;
     args:       { [key: string]: any };
@@ -4279,6 +4361,54 @@ export class Convert {
 
     public static homeGatewaySessionsClosedResultToJson(value: HomeGatewaySessionsClosedResult): string {
         return JSON.stringify(uncast(value, r("HomeGatewaySessionsClosedResult")), null, 2);
+    }
+
+    public static toHomeGatewayShareDiscard(json: string): HomeGatewayShareDiscard {
+        return cast(JSON.parse(json), r("HomeGatewayShareDiscard"));
+    }
+
+    public static homeGatewayShareDiscardToJson(value: HomeGatewayShareDiscard): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayShareDiscard")), null, 2);
+    }
+
+    public static toHomeGatewayShareDiscardResult(json: string): HomeGatewayShareDiscardResult {
+        return cast(JSON.parse(json), r("HomeGatewayShareDiscardResult"));
+    }
+
+    public static homeGatewayShareDiscardResultToJson(value: HomeGatewayShareDiscardResult): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayShareDiscardResult")), null, 2);
+    }
+
+    public static toHomeGatewayShareFile(json: string): HomeGatewayShareFile {
+        return cast(JSON.parse(json), r("HomeGatewayShareFile"));
+    }
+
+    public static homeGatewayShareFileToJson(value: HomeGatewayShareFile): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayShareFile")), null, 2);
+    }
+
+    public static toHomeGatewayShareFileResult(json: string): HomeGatewayShareFileResult {
+        return cast(JSON.parse(json), r("HomeGatewayShareFileResult"));
+    }
+
+    public static homeGatewayShareFileResultToJson(value: HomeGatewayShareFileResult): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayShareFileResult")), null, 2);
+    }
+
+    public static toHomeGatewayShareSend(json: string): HomeGatewayShareSend {
+        return cast(JSON.parse(json), r("HomeGatewayShareSend"));
+    }
+
+    public static homeGatewayShareSendToJson(value: HomeGatewayShareSend): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayShareSend")), null, 2);
+    }
+
+    public static toHomeGatewayShareSendResult(json: string): HomeGatewayShareSendResult {
+        return cast(JSON.parse(json), r("HomeGatewayShareSendResult"));
+    }
+
+    public static homeGatewayShareSendResultToJson(value: HomeGatewayShareSendResult): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayShareSendResult")), null, 2);
     }
 
     public static toHomeGatewaySurfaceAction(json: string): HomeGatewaySurfaceAction {
@@ -6015,6 +6145,46 @@ const typeMap: any = {
         { json: "event", js: "event", typ: r("HomeGatewaySessionsClosedResultEvent") },
         { json: "request_id", js: "request_id", typ: "" },
     ], "any"),
+    "HomeGatewayShareDiscard": o([
+        { json: "cmd", js: "cmd", typ: r("HomeGatewayShareDiscardCmd") },
+        { json: "file_ids", js: "file_ids", typ: a("") },
+        { json: "request_id", js: "request_id", typ: "" },
+    ], "any"),
+    "HomeGatewayShareDiscardResult": o([
+        { json: "error", js: "error", typ: u(undefined, "") },
+        { json: "event", js: "event", typ: r("HomeGatewayShareDiscardResultEvent") },
+        { json: "request_id", js: "request_id", typ: "" },
+    ], "any"),
+    "HomeGatewayShareFile": o([
+        { json: "cmd", js: "cmd", typ: r("HomeGatewayShareFileCmd") },
+        { json: "data_base64", js: "data_base64", typ: "" },
+        { json: "file_id", js: "file_id", typ: "" },
+        { json: "is_last", js: "is_last", typ: true },
+        { json: "name", js: "name", typ: "" },
+        { json: "offset", js: "offset", typ: 0 },
+        { json: "request_id", js: "request_id", typ: "" },
+        { json: "share_id", js: "share_id", typ: "" },
+    ], "any"),
+    "HomeGatewayShareFileResult": o([
+        { json: "error", js: "error", typ: u(undefined, "") },
+        { json: "event", js: "event", typ: r("HomeGatewayShareFileResultEvent") },
+        { json: "next_offset", js: "next_offset", typ: 0 },
+        { json: "request_id", js: "request_id", typ: "" },
+    ], "any"),
+    "HomeGatewayShareSend": o([
+        { json: "cmd", js: "cmd", typ: r("HomeGatewayShareSendCmd") },
+        { json: "crew_member", js: "crew_member", typ: u(undefined, "") },
+        { json: "file_ids", js: "file_ids", typ: a("") },
+        { json: "request_id", js: "request_id", typ: "" },
+        { json: "session_id", js: "session_id", typ: u(undefined, "") },
+        { json: "share_id", js: "share_id", typ: "" },
+        { json: "text", js: "text", typ: "" },
+    ], "any"),
+    "HomeGatewayShareSendResult": o([
+        { json: "error", js: "error", typ: u(undefined, "") },
+        { json: "event", js: "event", typ: r("HomeGatewayShareSendResultEvent") },
+        { json: "request_id", js: "request_id", typ: "" },
+    ], "any"),
     "HomeGatewaySurfaceAction": o([
         { json: "action", js: "action", typ: "" },
         { json: "args", js: "args", typ: m("any") },
@@ -6635,6 +6805,24 @@ const typeMap: any = {
     ],
     "HomeGatewaySessionsClosedResultEvent": [
         "sessions_closed_result",
+    ],
+    "HomeGatewayShareDiscardCmd": [
+        "share_discard",
+    ],
+    "HomeGatewayShareDiscardResultEvent": [
+        "share_discard_result",
+    ],
+    "HomeGatewayShareFileCmd": [
+        "share_file",
+    ],
+    "HomeGatewayShareFileResultEvent": [
+        "share_file_result",
+    ],
+    "HomeGatewayShareSendCmd": [
+        "share_send",
+    ],
+    "HomeGatewayShareSendResultEvent": [
+        "share_send_result",
     ],
     "HomeGatewaySurfaceActionCmd": [
         "surface_action",
