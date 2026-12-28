@@ -139,7 +139,7 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,4,14,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,7,14,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
       "chat chat: position=15 | journal_offset=531 | journal_state.core.ended=true | journal_state.core.input_closed=true | journal_state.core.rev=5 | journal_ended=<host>/<agent2> | journal_state.core.calls= | journal_state.core.lifecycle.startup.due=",
@@ -203,7 +203,7 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,4,20,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,7,20,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
       "chat chat: position=21 | journal_offset=531 | journal_state.core.ended=true | journal_state.core.input_closed=true | journal_state.core.rev=5 | journal_ended=<host>/<agent3> | journal_state.core.calls= | journal_state.core.lifecycle.startup.due=",

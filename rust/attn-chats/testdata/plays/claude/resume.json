@@ -293,7 +293,7 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,4,30,false,false,false,\"\",null,0,null,false]",
+      "[\"turn\",\"chat\",true,7,30,false,false,false,\"\",null,0,null,false]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/32672\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]"
     ],
     "rows": [

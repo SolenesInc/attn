@@ -27,7 +27,7 @@ use super::notices::WireSlashCommand;
 use super::state::{Model, Saved};
 use crate::approval::{self, Decision, Port};
 use crate::chat::{
-    Exit, Received, STOP_UNSENT, Step, call_id, end_id, not_started, passed_to, unsent,
+    Exit, Received, STOP_UNSENT, Step, call_id, end_id, has_work, not_started, passed_to, unsent,
 };
 use crate::points;
 
@@ -648,6 +648,7 @@ impl<'a> Fx<'a> {
 
     fn give_back(&mut self, end: &End) {
         let stored = std::mem::take(&mut self.stored);
+        self.m.turn.turned |= has_work(&stored);
         let (inputs, entries) = unsent(&stored, end, self.at());
         for input in inputs {
             self.st.input(input);
