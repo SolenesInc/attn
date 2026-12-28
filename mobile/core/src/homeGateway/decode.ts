@@ -44,6 +44,7 @@ import {
   type HomeGatewayFileOpened,
   type HomeGatewayGarden,
   type HomeGatewayGardenSeeds,
+  type HomeGatewayNotebookResult,
   type HomeGatewayPairingRevokeResult,
   type HomeGatewayPong,
   type HomeGatewayPushBellClearResult,
@@ -93,6 +94,7 @@ export type HomeGatewayEvent =
   | HomeGatewayAskCommandOpenResult
   | HomeGatewayFileOpened
   | HomeGatewayFileError
+  | HomeGatewayNotebookResult
   | HomeGatewayArtifactChunk
   | HomeGatewayArtifactError
   | HomeGatewayArtifactChanged
@@ -336,6 +338,8 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       )
     case 'file_error':
       return Convert.toHomeGatewayFileError(frame)
+    case 'notebook_result':
+      return Convert.toHomeGatewayNotebookResult(frame)
     case 'artifact_chunk':
       return Convert.toHomeGatewayArtifactChunk(frame)
     case 'artifact_error':

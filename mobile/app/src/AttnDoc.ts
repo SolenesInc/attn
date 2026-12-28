@@ -30,6 +30,8 @@ export type AttnDocContext = {
   readonly diagram: (code: string) => DiagramState
   readonly mention: ShowMention
   readonly press: (href: string) => AppMessage
+  /** Opens the note that a chip names by its path in the Notebook. */
+  readonly openNote?: (path: string) => AppMessage
   readonly toggleOpen: (blockId: string, defaultCollapsed: boolean) => boolean
   readonly optimisticTodo: (blockId: string) => boolean | null
   readonly togglingTodo: boolean
@@ -233,23 +235,24 @@ const markArgString = (mark: Mark, index: number): string | null => {
   return typeof value === 'string' ? value : null
 }
 
-type ParsedSeedAttnDoc = {
+type ParsedAttnDoc = {
   readonly parsed: ParseResult
   readonly diagrams: ReadonlyArray<string>
 }
 
-const seedDocCache = new WeakMap<SeedDetail, ParsedSeedAttnDoc>()
+const seedDocCache = new WeakMap<SeedDetail, ParsedAttnDoc>()
 const seedIndexCache = new WeakMap<ReadonlyArray<GardenSeed>, ReadonlyMap<string, GardenSeed>>()
 
-export const parsedSeedAttnDoc = (detail: SeedDetail): ParsedSeedAttnDoc | null => {
+const readAttnDoc = (json: string): ParsedAttnDoc => {
+  const parsed = parseAttnDocTolerant(json)
+  return { parsed, diagrams: parsed.ok ? mermaidCodesOfDoc(parsed.doc) : [] }
+}
+
+export const parsedSeedAttnDoc = (detail: SeedDetail): ParsedAttnDoc | null => {
   if (detail.bodyDocJson === null) return null
   const cached = seedDocCache.get(detail)
   if (cached !== undefined) return cached
-  const parsed = parseAttnDocTolerant(detail.bodyDocJson)
-  const entry: ParsedSeedAttnDoc = {
-    parsed,
-    diagrams: parsed.ok ? mermaidCodesOfDoc(parsed.doc) : [],
-  }
+  const entry = readAttnDoc(detail.bodyDocJson)
   seedDocCache.set(detail, entry)
   return entry
 }
@@ -264,10 +267,19 @@ const seedIndexOf = (seeds: ReadonlyArray<GardenSeed>): ReadonlyMap<string, Gard
 }
 
 export const AttnDoc = (h: H, context: AttnDocContext, detail: SeedDetail) => {
-  const { palette, dark } = context
   const entry = parsedSeedAttnDoc(detail)
-  if (entry === null) return null
-  const { parsed } = entry
+  return entry === null ? null : AttnDocBody(h, context, entry.parsed)
+}
+
+let lastNote: { readonly text: string; readonly entry: ParsedAttnDoc } | null = null
+
+export const parsedAttnDocText = (text: string): ParsedAttnDoc => {
+  if (lastNote?.text !== text) lastNote = { text, entry: readAttnDoc(text) }
+  return lastNote.entry
+}
+
+export const AttnDocBody = (h: H, context: AttnDocContext, parsed: ParseResult) => {
+  const { palette, dark } = context
   if (!parsed.ok) {
     const message =
       parsed.reason === 'unsupported_version'
@@ -384,6 +396,18 @@ export const AttnDoc = (h: H, context: AttnDocContext, detail: SeedDetail) => {
           .prop('accessibilityHint', target)
           .style({ color: palette.accent, textDecorationLine: 'underline' })
           .on('press', () => AppMessage.PressedLink({ url: target }))
+          .children(fallback)
+      }
+
+      const { openNote } = context
+      if (chipMark.tag === 'doc' && !crossProfile && target !== '' && openNote !== undefined) {
+        return h.text
+          .key(key)
+          .prop('testID', 'attndoc-chip')
+          .prop('accessibilityRole', 'link')
+          .prop('accessibilityLabel', fallback)
+          .style({ color: palette.accent, textDecorationLine: 'underline' })
+          .on('press', () => openNote(target))
           .children(fallback)
       }
 

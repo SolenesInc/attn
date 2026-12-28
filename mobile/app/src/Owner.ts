@@ -1541,6 +1541,7 @@ export const initialModel: OwnerModel = {
   answering: {},
   images: {},
   diagrams: {},
+  notebookOf: null,
   surfaces: {},
   surfaceRuns: 0,
   seedNotes: {},
@@ -1989,6 +1990,7 @@ export const Owner = Native.component({
     },
     FailedAddNote: ($, { key, message }) =>
       withNote($.model, key, (note) => ({ ...note, sending: false, error: `Not added: ${message}` })),
+    ChoseNotebook: ($, { pairingId }) => $.evolve({ notebookOf: pairingId }),
     ShowedSeeds: ($, { visuals }) => {
       const markdowns = shownMarkdowns($.model.homes, visuals)
       keepParsed(markdowns)

@@ -290,6 +290,8 @@ export const OwnerModel = Schema.Struct({
   answering: Schema.Record(Schema.String, AnswerState),
   images: Schema.Record(Schema.String, ImageState),
   diagrams: Schema.Record(Schema.String, DiagramState),
+  /** The pairing whose Notebook the phone shows, or null for the first one. */
+  notebookOf: Schema.NullOr(Schema.String),
   surfaces: Schema.Record(Schema.String, SurfaceWork),
   /** How many surface actions ran since the app started, which numbers each run. */
   surfaceRuns: Schema.Finite,
@@ -309,7 +311,10 @@ export const OwnerModel = Schema.Struct({
 })
 export type OwnerModel = typeof OwnerModel.Type
 
-/** A file as the phone names it: the link, and the ask, chat message, seed or surface that shows it. */
+/**
+ * A file as the phone names it: the link, and the ask, chat message, seed, surface or note that shows it. `notebook` is
+ * empty when the target is a path that the Notebook listed.
+ */
 export const FileNamed = Schema.Struct({
   pairingId: Schema.String,
   target: Schema.String,
@@ -318,8 +323,27 @@ export const FileNamed = Schema.Struct({
   entryId: Schema.optional(Schema.String),
   seedId: Schema.optional(Schema.String),
   surfaceId: Schema.optional(Schema.String),
+  notebook: Schema.optional(Schema.String),
 })
 export type FileNamed = typeof FileNamed.Type
+
+export const NotebookEntry = Schema.Struct({
+  path: Schema.String,
+  isFolder: Schema.Boolean,
+  title: Schema.String,
+  changedAt: Schema.NullOr(Schema.Finite),
+})
+export type NotebookEntry = typeof NotebookEntry.Type
+
+/** What the home answered when the phone asked for a folder, or for the notes that hold some words. */
+export const NotebookListing = Schema.Struct({
+  pairingId: Schema.String,
+  asked: Schema.String,
+  entries: Schema.Array(NotebookEntry),
+  more: Schema.Boolean,
+  error: Schema.String,
+})
+export type NotebookListing = typeof NotebookListing.Type
 
 const Seeded = { pairingId: Schema.String, seedId: Schema.String }
 const Asked = { pairingId: Schema.String, askId: Schema.String }
@@ -509,6 +533,7 @@ const ownerCases = {
   },
   SucceededPushPrefs: { pairingId: Schema.String },
   FailedPushPrefs: { pairingId: Schema.String, message: Schema.String },
+  ChoseNotebook: { pairingId: Schema.String },
   ShowedSeeds: { visuals: Schema.Array(SeedVisuals) },
   SucceededLookUp: { pairingId: Schema.String, answers: Schema.Record(Schema.String, LookedUp) },
   FailedLookUp: { pairingId: Schema.String, ids: Schema.Array(Schema.String) },
@@ -523,6 +548,7 @@ const ownerCases = {
 const screenCases = {
   PressedQueueTab: {},
   PressedGardenTab: {},
+  PressedNotebookTab: {},
   PressedPairingsTab: {},
   PressedBack: {},
   StartedZoomSwipe: {},
@@ -534,6 +560,11 @@ const screenCases = {
   PressedNotifications: { pairingId: Schema.String },
   PressedSeed: Seeded,
   PressedFile: FileNamed.fields,
+  PressedNotebookFolder: { pairingId: Schema.String, folder: Schema.String },
+  ListedNotebookFolder: { listing: NotebookListing },
+  FoundNotes: { listing: NotebookListing },
+  ChangedNoteSearch: { value: Schema.String },
+  PressedRetryNotebook: {},
   PressedSurface: Surfaced,
   ChangedSurface: { change: ShownSurface },
   PressedInSurface: { id: Schema.String },

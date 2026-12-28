@@ -122,6 +122,10 @@ var oldPhoneSteps = []oldPhoneStep{
 	{46, `{"cmd":"chat_note","session_id":"$session","back_to":0,"place":0,"request_id":"note-place"}`, []string{"chat_result"}},
 	{46, `{"cmd":"chat_point_files","session_id":"$session","back_to":0,"place":0,"request_id":"files-place"}`, []string{"chat_rows_result"}},
 	{46, `{"cmd":"chat_file_diff","session_id":"$session","place":0,"path":"a","request_id":"diff-place"}`, []string{"chat_rows_result"}},
+	{47, `{"cmd":"notebook_folder","folder":"","request_id":"notebook-folder"}`, []string{"notebook_result"}},
+	{47, `{"cmd":"notebook_notes","words":"nothing-is-named-this","request_id":"notebook-notes"}`, []string{"notebook_result"}},
+	{47, `{"cmd":"file_open","shown_by":{"notebook":""},"target":"missing.md","request_id":"notebook-file"}`, []string{"file_error"}},
+	{47, `{"cmd":"file_open","shown_by":{"notebook":""},"target":"start.md","request_id":"notebook-note"}`, []string{"file_opened"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 
@@ -168,6 +172,7 @@ func startOldPhoneConversation(t *testing.T) *oldPhoneConversation {
 	if err != nil {
 		t.Fatalf("seed: %v", err)
 	}
+	writeFileAt(t, filepath.Join(w.Dir, "notebook", "start.md"), []byte("# Start\n"))
 	run := filepath.Join(t.TempDir(), "run.txt")
 	writeFileAt(t, run, []byte("it ran"))
 	if _, err := cli.SeedFileTransfer(protocol.SessionID(session), planted.ID, "copy", run, "", "", nil); err != nil {

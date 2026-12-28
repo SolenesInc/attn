@@ -50,6 +50,7 @@ export const homeSurfacesApi = 39
 export const homeCardsApi = 40
 export const homeSlugsApi = 41
 export const homeTreeApi = 46
+export const homeNotebookApi = 47
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 
@@ -497,6 +498,7 @@ const openSocket = (
       case 'chat_picture_error':
       case 'file_opened':
       case 'file_error':
+      case 'notebook_result':
       case 'artifact_chunk':
       case 'artifact_error':
       case 'artifact_comment_result':

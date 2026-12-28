@@ -8,6 +8,11 @@ export const AppRoute = Route.union({
   Queue: Route.make('/'),
   Pairings: Route.make('/pairings'),
   Garden: Route.make('/garden'),
+  Notebook: Route.make('/notebook'),
+  NotebookFolder: Route.make('/notebook/:pairingId', {
+    params: { pairingId: Schema.String },
+    search: { folder: Schema.String },
+  }),
   Timing: Route.make('/timing'),
   Ask: Route.make('/ask/:pairingId/:askId', { params: { pairingId: Schema.String, askId: Schema.String } }),
   Seed: Route.make('/seed/:pairingId/:seedId', {
@@ -31,6 +36,7 @@ export const AppRoute = Route.union({
       entryId: Schema.optional(Schema.String),
       seedId: Schema.optional(Schema.String),
       surfaceId: Schema.optional(Schema.String),
+      notebook: Schema.optional(Schema.String),
     },
   }),
   Surface: Route.make('/surface/:pairingId/:surfaceId', {
@@ -43,7 +49,7 @@ export const AppRoute = Route.union({
 })
 export type AppRoute = typeof AppRoute.Type
 
-export type TabRoot = Extract<AppRoute, { readonly _tag: 'Queue' | 'Pairings' | 'Garden' }>
+export type TabRoot = Extract<AppRoute, { readonly _tag: 'Queue' | 'Pairings' | 'Garden' | 'Notebook' }>
 
 export const open = (route: AppRoute) => Router.push(AppRoute, route).pipe(Command.asNoop)
 
@@ -86,6 +92,8 @@ export const navigationOf = (message: AppMessage) => {
       return showRoot(AppRoute.Queue())
     case 'PressedGardenTab':
       return showRoot(AppRoute.Garden())
+    case 'PressedNotebookTab':
+      return showRoot(AppRoute.Notebook())
     case 'PressedPairingsTab':
       return showRoot(AppRoute.Pairings())
     case 'PressedBack':
@@ -104,6 +112,13 @@ export const navigationOf = (message: AppMessage) => {
       const { _tag, pairingId, ...search } = message
       return open(AppRoute.File({ params: { pairingId }, search }))
     }
+    case 'PressedNotebookFolder':
+      return open(
+        AppRoute.NotebookFolder({
+          params: { pairingId: message.pairingId },
+          search: { folder: message.folder },
+        }),
+      )
     case 'PressedSurface':
       return open(
         AppRoute.Surface({ params: { pairingId: message.pairingId, surfaceId: message.surfaceId } }),

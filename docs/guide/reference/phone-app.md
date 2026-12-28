@@ -2,7 +2,8 @@
 
 The attn phone app shows your agents on an iPhone or an Android phone: your crew, the queue of agents
 waiting for you and the ones working, the agents waiting on their own work, and
-the Garden, where you read seeds, add notes and move them. The phone reaches your computer through Attn Cloud, which relays
+the Garden, where you read seeds, add notes and move them. It also opens the
+notes in your Notebook. The phone reaches your computer through Attn Cloud, which relays
 end-to-end encrypted traffic it cannot read. Phone access is experimental and
 off by default.
 
@@ -242,6 +243,24 @@ When the phone cannot reach a profile, the Garden says so at the top, and does
 not call a Garden it has not received empty. The profile's seeds stay in the
 list as they were at the last connection, greyed and labelled offline,
 unreachable or connecting, until the home sends its Garden again.
+
+## Read the Notebook
+
+The **Notebook** tab shows the notes and files in the paired profile's Notebook.
+It lists the ten notes that changed last, then the folders and files.
+
+- To find a note, type part of its name, title or folder in **Search notes by
+  name**. The search does not read the text inside notes.
+- Tap a folder to list it, or a note or file to open it. Links to other notes
+  open on the phone, and **Back** returns through the notes you came from.
+- A picture in a note shows as a link with its name. Tap it to see the picture.
+- With several profiles paired, choose the profile at the top.
+
+You can only read here. To edit, move or delete a note, use your computer.
+Hidden files, and anything outside the profile's Notebook, stay on the computer.
+
+The computer must be connected to list or open a note. If it runs an older attn,
+the tab says that attn on it needs an update.
 
 ## Remove a pairing
 

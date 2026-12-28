@@ -9,6 +9,10 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 ## [2026-12-28]
 
 ### Added
+- **Read your Notebook on the phone.** The phone app has a **Notebook** tab with
+  your latest notes, your folders and a search by name. Links between notes open
+  on the phone. Update attn on the computer too. See
+  [The phone app](docs/guide/reference/phone-app.md#read-the-notebook).
 - **Automations that run a shell command.** An automation can run shell lines on
   a schedule or by hand, with no agent, such as a weekly `brew upgrade`. Choose
   **Shell command** under **Runs** in the form, or write `command` in the YAML.

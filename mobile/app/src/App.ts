@@ -52,6 +52,7 @@ import {
   StartCrewMember,
   hideKeyboard,
 } from './Owner'
+import { FindNotes, ListNotebookFolder, Notebook, NotebookFolder } from './NotebookScreen'
 import { paletteOf } from './Page'
 import { Pairings } from './PairingsScreen'
 import { Phone } from './Phone'
@@ -72,6 +73,9 @@ const Tab = (h: H, palette: Palette, label: string, on: boolean, onPress: AppMes
     .style({ flex: 1, paddingVertical: 12, alignItems: 'center' })
     .children(
       h.text
+        .prop('numberOfLines', 1)
+        .prop('adjustsFontSizeToFit', true)
+        .prop('maxFontSizeMultiplier', 1.2)
         .style({ fontSize: 15, fontWeight: '600', color: on ? palette.accent : palette.muted })
         .children(label),
     )
@@ -92,7 +96,7 @@ const TabBarSurfacePastBottomEdge = (h: H, palette: Palette) =>
 
 const TabBar = Native.component({
   name: 'TabBar',
-  props: Schema.Struct({ tab: Schema.Literals(['Queue', 'Garden', 'Pairings']) }),
+  props: Schema.Struct({ tab: Schema.Literals(['Queue', 'Garden', 'Notebook', 'Pairings']) }),
   model: Schema.Null,
   message: AppMessage,
   reads: { owner: Owner },
@@ -116,6 +120,7 @@ const TabBar = Native.component({
         TabBarSurfacePastBottomEdge(h, palette),
         Tab(h, palette, 'Queue', tab === 'Queue', AppMessage.PressedQueueTab()),
         Tab(h, palette, 'Garden', tab === 'Garden', AppMessage.PressedGardenTab()),
+        Tab(h, palette, 'Notebook', tab === 'Notebook', AppMessage.PressedNotebookTab()),
         Tab(h, palette, 'Pairings', tab === 'Pairings', AppMessage.PressedPairingsTab()),
       )
   },
@@ -163,6 +168,8 @@ const ScreenOf = (s: Native.H<never>, stack: NativeRouter.Stack<AppRoute>, entry
     Queue: () => Queue(s, {}),
     Pairings: () => Pairings(s, {}),
     Garden: () => Garden(s, {}),
+    Notebook: () => Notebook(s, {}),
+    NotebookFolder: ({ params, search }) => NotebookFolder(s, { props: { ...params, ...search } }),
     Timing: () => Timing(s, {}),
     Ask: ({ params }) => Ask(s, { props: params }),
     Seed: ({ params }) => Seed(s, { props: { ...params, under } }),
@@ -178,7 +185,7 @@ const ScreenOf = (s: Native.H<never>, stack: NativeRouter.Stack<AppRoute>, entry
 
 const rootOf = (stack: NativeRouter.Stack<AppRoute>): TabRoot['_tag'] => {
   const root = stack[0]?.route._tag
-  return root === 'Garden' || root === 'Pairings' ? root : 'Queue'
+  return root === 'Garden' || root === 'Notebook' || root === 'Pairings' ? root : 'Queue'
 }
 
 const topOf = (stack: NativeRouter.Stack<AppRoute>) => stack.at(-1)?.route._tag
@@ -261,6 +268,8 @@ export const appLayers = Layer.mergeAll(
   FeedCard.layer,
   LoadPicture.layer,
   LoadArtifact.layer,
+  ListNotebookFolder.layer,
+  FindNotes.layer,
   ReadFile.layer,
   ShowFile.layer,
   ShareFile.layer,

@@ -6,12 +6,13 @@ import { shownBySurface } from 'attn-phone-core/moduleCards'
 import { isFileLink } from 'attn-phone-core/files'
 import { clockTime, dayName, sameDay } from 'attn-phone-core/chat/words'
 import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
-import { homeFilesApi } from 'attn-phone-core/link'
+import { homeFilesApi, homeNotebookApi } from 'attn-phone-core/link'
 import { addressedIds } from 'attn-phone-core/mentions'
 import { Effect, Schema, Stream } from 'effect'
+import { AttnDocBody, parsedAttnDocText } from './AttnDoc'
 import { textBlocks } from './longText'
 import { AppMessage, FileNamed, isOwnerMessage, type OwnerModel } from './model'
-import { Markdown, plainContext } from './Markdown'
+import { Markdown, plainContext, pressLink } from './Markdown'
 import { mentionedIn, mentionsShown } from './mentions'
 import { monospace } from './monospace'
 import { Owner } from './Owner'
@@ -35,14 +36,14 @@ type FileState = typeof FileState.Type
 const ShownArgs = { path: Schema.String, mediaType: Schema.String }
 
 export class ReadFile extends Command.Service<ReadFile>()('attn/ReadFile', {
-  args: { path: Schema.String },
+  args: { path: Schema.String, atMost: Schema.Finite },
   success: AppMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
-      return ({ path }) =>
-        phone.readFile(path, shownTextBytes).pipe(
+      return ({ path, atMost }) =>
+        phone.readFile(path, atMost).pipe(
           Effect.match({
             onSuccess: (text) => AppMessage.ReadFileText({ text }),
             onFailure: ({ message }) => AppMessage.NotedOnFile({ note: message }),
@@ -110,7 +111,8 @@ const readsText = ({ kind }: SavedFile) =>
   kind === HomeGatewayFileKind.Markdown || kind === HomeGatewayFileKind.Text
 
 const onceSaved = (os: string, file: SavedFile) => {
-  if (readsText(file)) return [ReadFile.make({ path: file.path })]
+  if (readsText(file))
+    return [ReadFile.make({ path: file.path, atMost: isAttnDoc(file) ? file.bytes : shownTextBytes })]
   return file.kind === HomeGatewayFileKind.Video || file.kind === HomeGatewayFileKind.PDF
     ? [show(os, file)]
     : []
@@ -128,7 +130,7 @@ const heard = (news: FileNews): AppMessage => {
 }
 
 const fileNews = (named: FileNamed, attempt: number) => {
-  const { pairingId, target, askId, sessionId, entryId, seedId, surfaceId } = named
+  const { pairingId, target, askId, sessionId, entryId, seedId, surfaceId, notebook } = named
   return Subscription.make('file', [JSON.stringify(named), attempt], () =>
     Stream.unwrap(
       Effect.map(Phone, (phone) =>
@@ -140,6 +142,7 @@ const fileNews = (named: FileNamed, attempt: number) => {
             ...(entryId === undefined ? {} : { entry_id: entryId }),
             ...(seedId === undefined ? {} : { seed_id: seedId }),
             ...(surfaceId === undefined ? {} : shownBySurface(surfaceId)),
+            ...(notebook === undefined ? {} : { notebook }),
           },
         }),
       ),
@@ -150,15 +153,37 @@ const fileNews = (named: FileNamed, attempt: number) => {
 const homeOf = (owner: OwnerModel, pairingId: string) =>
   owner.homes.find((home) => home.pairing.id === pairingId)
 
-const servedBy = (owner: OwnerModel, pairingId: string) => {
-  const home = homeOf(owner, pairingId)
-  return home?.status === 'online' && home.api >= homeFilesApi
+const apiFor = ({ notebook }: FileNamed) => (notebook === undefined ? homeFilesApi : homeNotebookApi)
+
+const servedBy = (owner: OwnerModel, named: FileNamed) => {
+  const home = homeOf(owner, named.pairingId)
+  return home?.status === 'online' && home.api >= apiFor(named)
 }
 
 export const sizeText = (bytes: number): string => {
   if (bytes < 1000) return `${bytes} B`
   if (bytes < 999_500) return `${Math.round(bytes / 1000)} KB`
   return `${(bytes / 1_000_000).toFixed(1)} MB`
+}
+
+const isAttnDoc = ({ name }: OpenedFile) => /\.attndoc$/i.test(name)
+
+/** The YAML above a note's text, and the text. */
+export const splitFrontmatter = (text: string): { readonly above: string; readonly body: string } => {
+  const found = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)
+  return found === null ? { above: '', body: text } : { above: found[1]!, body: text.slice(found[0].length) }
+}
+
+const visualsOf = (state: FileState, pairingId: string) => {
+  const text = state.status === 'saved' ? state.text : null
+  const none = { markdowns: [], diagrams: [], mentioned: [], ages: true }
+  if (state.status !== 'saved' || text === null) return none
+  const mentioned = () => mentionedIn(pairingId, addressedIds(text))
+  if (isAttnDoc(state.file))
+    return { ...none, diagrams: [...parsedAttnDocText(text).diagrams], mentioned: mentioned() }
+  return state.file.kind === HomeGatewayFileKind.Markdown
+    ? { ...none, markdowns: [splitFrontmatter(text).body], mentioned: mentioned() }
+    : none
 }
 
 const Said = (h: H, palette: Palette, text: string) =>
@@ -195,8 +220,81 @@ const showLabel = (file: SavedFile) => {
   }
 }
 
-const Shown = (h: H, owner: OwnerModel, pairingId: string, file: SavedFile, text: string | null) => {
+type Blocks = Readonly<Record<string, boolean>>
+
+const Doc = (h: H, owner: OwnerModel, pairingId: string, file: SavedFile, text: string, toggled: Blocks) => {
+  const home = homeOf(owner, pairingId)
+  return h.view.prop('testID', 'file-attndoc').children(
+    AttnDocBody(
+      h,
+      {
+        palette: paletteOf(owner),
+        dark: owner.dark,
+        pairingId,
+        profileId: home?.pairing.profileId ?? '',
+        live: false,
+        canToggleTodo: false,
+        seeds: home?.garden ?? [],
+        diagram: diagramShown(owner),
+        mention: mentionsShown(owner, pairingId),
+        press: pressIn(pairingId, file),
+        ...(file.notebookPath === undefined
+          ? {}
+          : { openNote: (target: string) => AppMessage.PressedFile({ pairingId, target, notebook: '' }) }),
+        toggleOpen: (blockId, defaultCollapsed) => toggled[blockId] ?? !defaultCollapsed,
+        optimisticTodo: () => null,
+        togglingTodo: false,
+      },
+      parsedAttnDocText(text).parsed,
+    ),
+  )
+}
+
+const pressIn = (pairingId: string, { notebookPath }: SavedFile) =>
+  notebookPath === undefined
+    ? (url: string) => AppMessage.PressedLink({ url })
+    : pressLink({ pairingId, notebook: notebookPath })
+
+const MarkdownFile = (h: H, owner: OwnerModel, pairingId: string, file: SavedFile, text: string) => {
   const palette = paletteOf(owner)
+  const { above, body } = splitFrontmatter(text)
+  return h.view
+    .prop('testID', 'file-markdown')
+    .style({ gap: 14 })
+    .children(
+      above.trim() === ''
+        ? null
+        : h.text
+            .prop('testID', 'file-frontmatter')
+            .prop('selectable', true)
+            .style({
+              ...monospace,
+              fontSize: 12,
+              lineHeight: 17,
+              color: palette.muted,
+              borderLeftWidth: 2,
+              borderLeftColor: palette.line,
+              paddingLeft: 10,
+            })
+            .children(above),
+      Markdown(
+        h,
+        plainContext(palette, diagramShown(owner), mentionsShown(owner, pairingId), pressIn(pairingId, file)),
+        body,
+      ),
+    )
+}
+
+const Shown = (
+  h: H,
+  owner: OwnerModel,
+  pairingId: string,
+  file: SavedFile,
+  text: string | null,
+  toggled: Blocks,
+) => {
+  const palette = paletteOf(owner)
+  if (isAttnDoc(file)) return text === null ? null : Doc(h, owner, pairingId, file, text, toggled)
   switch (file.kind) {
     case HomeGatewayFileKind.Picture:
       return Image(h, { source: { uri: file.uri }, resizeMethod: 'resize' })
@@ -205,13 +303,7 @@ const Shown = (h: H, owner: OwnerModel, pairingId: string, file: SavedFile, text
         .prop('accessibilityLabel', file.name)
         .style({ width: '100%', height: 420, resizeMode: 'contain' })
     case HomeGatewayFileKind.Markdown:
-      return text === null
-        ? null
-        : h.view
-            .prop('testID', 'file-markdown')
-            .children(
-              Markdown(h, plainContext(palette, diagramShown(owner), mentionsShown(owner, pairingId)), text),
-            )
+      return text === null ? null : MarkdownFile(h, owner, pairingId, file, text)
     case HomeGatewayFileKind.Text:
       return text === null
         ? null
@@ -239,11 +331,12 @@ const Saved = (
   file: SavedFile,
   text: string | null,
   note: string,
+  toggled: Blocks,
 ) => {
   const palette = paletteOf(owner)
   const label = showLabel(file)
   const made = file.copyMadeAt
-  const cut = text !== null && file.bytes > shownTextBytes
+  const cut = text !== null && file.bytes > shownTextBytes && !isAttnDoc(file)
   return h.view
     .prop('testID', 'file-saved')
     .style({ gap: 14 })
@@ -265,7 +358,7 @@ const Saved = (
           )
         : null,
       readsText(file) && text === null && note === '' ? Said(h, palette, 'Opening…') : null,
-      Shown(h, owner, pairingId, file, text),
+      Shown(h, owner, pairingId, file, text, toggled),
       QuietButton(h, palette, 'Share…', AppMessage.PressedShareFile()),
       Said(
         h,
@@ -281,7 +374,7 @@ const Waiting = (h: H, owner: OwnerModel, named: FileNamed, state: FileState) =>
   if (home === undefined)
     return Alert(h, palette, 'This phone is no longer paired with the home of this file.')
   const { homeName } = home.pairing
-  if (home.api > 0 && home.api < homeFilesApi)
+  if (home.api > 0 && home.api < apiFor(named))
     return Alert(
       h,
       palette,
@@ -313,6 +406,9 @@ const Waiting = (h: H, owner: OwnerModel, named: FileNamed, state: FileState) =>
     )
 }
 
+const notePath = (state: FileState) =>
+  state.status === 'saved' || state.status === 'receiving' ? state.file.notebookPath : undefined
+
 const lastPart = (target: string) => {
   const path = target.replace(/[?#].*$/, '').replace(/(:[0-9]{1,7}){1,2}$/, '')
   const name = path.slice(path.lastIndexOf('/') + 1)
@@ -331,6 +427,7 @@ export const FileScreen = Native.component({
     served: Schema.Boolean,
     attempt: Schema.Finite,
     note: Schema.String,
+    toggled: Schema.Record(Schema.String, Schema.Boolean),
     zoom: Schema.NullOr(Schema.Struct({ kind: Schema.Literal('diagram'), svg: Schema.String })),
     zoomWidth: Schema.NullOr(Schema.Finite),
   }),
@@ -339,16 +436,7 @@ export const FileScreen = Native.component({
     owner: {
       owner: Owner,
       onChange: () => AppMessage.ChangedOwner(),
-      report: ({ state }, { pairingId }) => {
-        const markdown =
-          state.status === 'saved' && state.file.kind === HomeGatewayFileKind.Markdown ? state.text : null
-        return {
-          markdowns: markdown === null ? [] : [markdown],
-          diagrams: [],
-          mentioned: markdown === null ? [] : mentionedIn(pairingId, addressedIds(markdown)),
-          ages: true,
-        }
-      },
+      report: ({ state }, { pairingId }) => visualsOf(state, pairingId),
     },
   },
 }).make({
@@ -358,6 +446,7 @@ export const FileScreen = Native.component({
       served: false,
       attempt: 0,
       note: '',
+      toggled: {},
       zoom: null,
       zoomWidth: null,
     }).run(mounted),
@@ -367,7 +456,7 @@ export const FileScreen = Native.component({
     switch (message._tag) {
       case 'Mounted':
       case 'ChangedOwner': {
-        const served = servedBy($.reads.owner, $.props.pairingId)
+        const served = servedBy($.reads.owner, $.props)
         if (served === $.model.served) return $.model
         return served && state.status === 'failed' && !state.refused
           ? $.evolve({ served, state: { status: 'opening' }, attempt: (attempt) => attempt + 1 })
@@ -395,7 +484,13 @@ export const FileScreen = Native.component({
               ShareFile.make({ path: state.file.path, mediaType: state.file.mediaType }),
             )
           : $.model
+      case 'PressedToggleAttnDocBlock': {
+        const wasOpen = $.model.toggled[message.blockId] ?? !message.defaultCollapsed
+        return $.evolve({ toggled: (toggled) => ({ ...toggled, [message.blockId]: !wasOpen }) })
+      }
       case 'PressedLink':
+        if (message.url.startsWith('#'))
+          return $.evolve({ note: 'This link leads to another part of this note. Scroll to it here.' })
         return isFileLink(message.url)
           ? $.evolve({
               note: 'A phone opens the files that an ask, a chat or a seed links. Follow this link on your computer.',
@@ -419,7 +514,7 @@ export const FileScreen = Native.component({
       fileNews(props, model.attempt),
     model.zoom !== null && zoomWidths,
   ],
-  view: (h, { state, note, zoom, zoomWidth }) => {
+  view: (h, { state, note, toggled, zoom, zoomWidth }) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)
     const name =
@@ -434,12 +529,17 @@ export const FileScreen = Native.component({
             .prop('testID', 'file-screen')
             .style({ gap: 14 })
             .children(
-              h.text
-                .prop('accessibilityRole', 'header')
-                .style({ fontSize: 20, fontWeight: '700', color: palette.text })
-                .children(name),
+              h.props.notebook === undefined
+                ? h.text
+                    .prop('accessibilityRole', 'header')
+                    .style({ fontSize: 20, fontWeight: '700', color: palette.text })
+                    .children(name)
+                : h.text
+                    .prop('accessibilityRole', 'header')
+                    .style({ fontSize: 13, color: palette.muted })
+                    .children(notePath(state) ?? lastPart(h.props.target)),
               state.status === 'saved'
-                ? Saved(h, owner, h.props.pairingId, state.file, state.text, note)
+                ? Saved(h, owner, h.props.pairingId, state.file, state.text, note, toggled)
                 : Waiting(h, owner, h.props, state),
             ),
         ),

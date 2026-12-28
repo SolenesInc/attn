@@ -19,6 +19,8 @@ export const OpenedFile = Schema.Struct({
   mediaType: Schema.String,
   bytes: Schema.Finite,
   copyMadeAt: Schema.NullOr(Schema.Finite),
+  /** The file's path in the Notebook, when it was opened there. */
+  notebookPath: Schema.optionalKey(Schema.String),
 })
 export type OpenedFile = typeof OpenedFile.Type
 
@@ -48,6 +50,7 @@ const openedFile = (opened: HomeGatewayFileOpened): OpenedFile => ({
   mediaType: opened.media_type,
   bytes: opened.bytes,
   copyMadeAt: opened.copy_made_at?.getTime() ?? null,
+  ...(opened.notebook_path === undefined ? {} : { notebookPath: opened.notebook_path }),
 })
 
 const savedName = ({ name, media_type }: HomeGatewayFileOpened) => {
