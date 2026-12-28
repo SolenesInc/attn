@@ -2153,7 +2153,7 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
         &mut world,
         2,
         false,
-        json!([{"_tag": "change", "ops": [["s", ["state", "model"], {"harness": "opencode", "model": "gpt-5.5"}]]}]),
+        json!([{"_tag": "change", "ops": [["s", ["state", "model"], {"harness": "opencode", "model": "openai/gpt-5.5"}]]}]),
     );
     let chip = model_chip(&world);
     assert!(
@@ -2596,7 +2596,7 @@ fn working_footer_keeps_steer_beside_stop_guards_post_stop_click_paste_focuses_a
         true,
         timeline(
             rows(),
-            json!({"status": "working", "model": {"harness": "opencode", "model": "gpt-5.5", "effort": "low"}}),
+            json!({"status": "working", "model": {"harness": "opencode", "model": "openai/gpt-5.5", "effort": "low"}}),
         ),
     );
 

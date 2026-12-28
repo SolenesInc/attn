@@ -2762,18 +2762,9 @@ pub(crate) fn model_target(session: &str) -> RouteTarget {
 }
 
 fn running_model(state: &State, session: &str) -> Option<String> {
-    let (host, agent) = machine_and_picked_harness(state, session)?;
     let model = state.facts.chats.get(session)?.state()?.get("model")?;
-    let ours = model.get("harness").and_then(Value::as_str) == Some(agent.as_str());
-    let Some(asked) = model.get("model").and_then(Value::as_str) else {
-        return Some(String::new());
-    };
-    Some(
-        models(state, &host, &agent)
-            .iter()
-            .find(|m| ours && m.tier_name.as_deref() == Some(asked))
-            .map_or_else(|| asked.to_owned(), |m| m.id.clone()),
-    )
+    let id = model.get("model").and_then(Value::as_str);
+    Some(id.unwrap_or_default().to_owned())
 }
 
 fn machine_and_picked_harness(state: &State, session: &str) -> Option<(String, String)> {
@@ -2793,18 +2784,6 @@ fn machine_and_agent(state: &State, session: &str) -> Option<(String, String)> {
         session.host.clone().unwrap_or_default(),
         session.agent.clone(),
     ))
-}
-
-fn models<'a>(state: &'a State, host: &str, agent: &str) -> &'a [attn_protocol::HarnessModel] {
-    let discovery = (state.facts.harnesses.iter())
-        .any(|h| h.id == agent && h.chat.as_ref().is_some_and(|a| a.options.discovery));
-    crate::settings::discovered_models(
-        state,
-        host,
-        agent,
-        crate::harness::catalog::CHAT_KIND,
-        discovery,
-    )
 }
 
 pub(super) fn discover(state: &mut State, sessions: &[String], tx: &mut Tx) {
