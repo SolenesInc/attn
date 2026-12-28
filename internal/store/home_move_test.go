@@ -62,6 +62,7 @@ func TestEverySchemaTableIsClassifiedForHomeMove(t *testing.T) {
 		"inbox_doorbells":                   true,
 		"inbox_items":                       true,
 		"jobs":                              true,
+		"kept_chat_logs":                    true,
 		"kept_conversation_pins":            true,
 		"kept_conversations":                true,
 		"launch_desktops":                   true,
