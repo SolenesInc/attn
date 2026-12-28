@@ -1,8 +1,10 @@
 # Rune
 
 `native/` builds on Rune, the UI library in `anomalyco/rune`. It pins one commit
-of Rune's `dev` branch, unchanged, and takes it from `SolenesInc/rune`, attn's
-copy on GitHub, so attn still builds if upstream rewrites its history. The
+of Rune's `dev` branch, unchanged except for a
+[fix that cannot wait](#when-rune-and-attn-do-not-fit), and takes it from
+`SolenesInc/rune`, attn's copy on GitHub, so attn still builds if upstream
+rewrites its history. The
 `rune-upstream-sync` skill moves the pin every week, and
 [Rune syncs](rune-syncs.md) records what each move cost and gave.
 

@@ -58,7 +58,6 @@ The attention supervisor judges agents that rest quietly and opens an attention 
 - The mock agent reads its inbox faster than a real agent does, so the note about a quiet run can be missing from what the mock agent prints. The run is still quiet.
 - `attn turn` works only for the agent that calls it. Run from a shell outside attn, `attn turn` fails with `session : no monitor runs it`, so drive it through the mock agent.
 - `brout.listen` defaults to `127.0.0.1:7979`, where a brout process the user runs may already be listening. Set `brout.listen` to `127.0.0.1:0` before you add a routing entry, and read the actual address from `brout.state`. attn serves that address only while the routing list has an entry.
-- Known fault: pressing a sidebar key, such as `sidebar.agentList`, while a settled agent's tile is still sliding away can leave that tile frozen over the sidebar and Home.
 
 ## By hand
 

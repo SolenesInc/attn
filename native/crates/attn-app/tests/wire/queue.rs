@@ -733,6 +733,11 @@ pub(super) fn sent_ids(world: &World, cmd: &str) -> Vec<String> {
 
 /// The daemon shows `session` on desktop d1, as it does once the app asked it to.
 pub(super) fn daemon_shows(world: &mut World, sessions: &[&Session], session: &str) {
+    world.daemon.emit(showing(sessions, session));
+    world.settle();
+}
+
+fn showing(sessions: &[&Session], session: &str) -> ProfileArrangementChangedMessage {
     let panes: Vec<_> = sessions
         .iter()
         .enumerate()
@@ -743,7 +748,7 @@ pub(super) fn daemon_shows(world: &mut World, sessions: &[&Session], session: &s
         "p{}",
         sessions.iter().position(|s| s.id == session).unwrap()
     );
-    world.daemon.emit(ProfileArrangementChangedMessage {
+    ProfileArrangementChangedMessage {
         profile: Profile {
             id: "work".into(),
             name: "Work".into(),
@@ -752,8 +757,7 @@ pub(super) fn daemon_shows(world: &mut World, sessions: &[&Session], session: &s
         },
         desktops: vec![d1],
         ..ProfileArrangementChangedMessage::new()
-    });
-    world.settle();
+    }
 }
 
 pub(super) fn tile_close_succeeded(world: &mut World, closed_session: Option<&str>) {
@@ -771,11 +775,15 @@ pub(super) fn tile_close_succeeded(world: &mut World, closed_session: Option<&st
 }
 
 pub(super) fn changes(world: &mut World, session: Session) {
-    world.daemon.emit(SessionStateChangedMessage {
+    world.daemon.emit(changed(session));
+    world.settle();
+}
+
+fn changed(session: Session) -> SessionStateChangedMessage {
+    SessionStateChangedMessage {
         session,
         ..SessionStateChangedMessage::new()
-    });
-    world.settle();
+    }
 }
 
 fn settled(id: &str) -> Session {
@@ -842,6 +850,35 @@ fn when_the_turn_on_screen_closes_the_window_moves_to_the_next_turn_then_home_to
         ["a", "b", "a"],
         "home follows the next turn to open"
     );
+}
+
+#[test]
+fn a_tile_that_still_slides_away_when_the_last_turn_closes_leaves_nothing_over_home() {
+    let (a, b) = (turn("a", 30), turn("b", 20));
+    let mut world =
+        World::start(Daemon::scripted().state(queue(one_desktop(vec![a.clone(), b.clone()]))));
+    world.gesture(|app| app.click(Target::key("queue-turn.a")));
+    changes(&mut world, settled("a"));
+    let left = |world: &World| {
+        world
+            .runtime()
+            .presented("tile.p0")
+            .map(|(rect, _)| rect[0])
+    };
+    let stood = left(&world).expect("the tile of a is on screen");
+
+    world.deliver_one_frame(showing(&[&a, &b], "b"));
+    world.play(Duration::from_millis(80));
+    world.gesture_in_motion(|app| app.key(chord(Action::SessionSettle)));
+    assert!(
+        left(&world).is_some_and(|now| now < stood),
+        "the tile of a slides away"
+    );
+    world.deliver_one_frame(changed(settled("b")));
+    world.play(Duration::from_secs(1));
+
+    assert!(world.runtime().presented("home.area").is_some());
+    assert_eq!(left(&world), None, "the tile of a is gone");
 }
 
 #[test]

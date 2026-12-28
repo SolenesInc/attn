@@ -764,6 +764,23 @@ impl World {
         self.main_frame(0.0);
     }
 
+    /// Runs a user action while something moves and draws the frame that takes it: unlike
+    /// [`Self::gesture`], the motion goes on.
+    pub fn gesture_in_motion(&mut self, f: impl FnOnce(&mut Driver)) {
+        self.computer.heard_input();
+        f(&mut Driver {
+            runtime: &mut self.runtime,
+        });
+        self.main_frame(0.0);
+    }
+
+    /// Plays `by` of the window's motion at 60 frames a second and lands none of it.
+    pub fn play(&mut self, by: Duration) {
+        for _ in 0..(by.as_secs_f64() * 60.0).round() as usize {
+            self.main_frame(1.0 / 60.0);
+        }
+    }
+
     /// Hears what the daemon sent as a covered window does: it polls, and the view waits for the
     /// frame that uncovers it.
     pub fn wake_covered(&mut self) {
