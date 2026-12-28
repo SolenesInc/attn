@@ -146,6 +146,7 @@ struct Drawn {
     body: Body,
     edition: u64,
     ready: bool,
+    laid: bool,
     offset: Option<f32>,
     moved: bool,
     reading: bool,
@@ -371,12 +372,13 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) {
         if let Some(before) = before {
             d.offset = before.offset;
             d.moved = before.moved && !(rested && page(before));
-            if before.edition == d.edition || before.moved || before.reading {
+            let settled = before.edition == d.edition || before.moved || before.reading;
+            if before.laid && settled {
                 continue;
             }
         }
-        if !sent.contains(&d.view) {
-            land(state, d, before.is_some(), tx);
+        if d.laid && !sent.contains(&d.view) {
+            land(state, d, before.is_some_and(|before| before.laid), tx);
         }
     }
     state.places.drawn = next;
@@ -481,6 +483,9 @@ fn shown(state: &State) -> Vec<Drawn> {
                 _ => {}
             }
         }
+        for tile in &mut shown {
+            tile.laid = vis.has_area;
+        }
     }
     if state.window.tile.is_some() {
         return shown;
@@ -533,6 +538,7 @@ fn page(
         body: Body::Page { plan },
         edition,
         ready: true,
+        laid: true,
         offset: None,
         moved: false,
         reading: false,

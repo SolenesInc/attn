@@ -284,6 +284,15 @@ fn a_document_is_where_it_was_left_after_attn_restarts() {
     assert_eq!(top_line(&world, "m"), was, "the first frame");
     world.settle();
     assert_eq!(top_line(&world, "m"), was, "at rest");
+    world.advance(Duration::from_secs(2));
+    drop(world);
+
+    let mut world = World::start_sized_with_prefs(daemon(), (1600.0, 900.0), prefs());
+    world.daemon.emit(content("m", &paragraphs()));
+    world.settle();
+    world.open_desktop();
+    world.settle();
+    assert_eq!(top_line(&world, "m"), was, "read before its desktop opened");
 }
 
 #[test]
