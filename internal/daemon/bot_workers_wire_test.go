@@ -359,16 +359,17 @@ func TestASearchFindsTheSeedsOfTheAgentsThatABotOrAnAgentStartedTheLastCreatedFi
 
 	for _, tc := range []struct {
 		name, above string
-		terms       []string
+		terms, ids  []string
 		want        []string
 	}{
-		{"the bot's", b.bot.ID, nil, []string{last, below, first}},
-		{"the worker's own", worker, nil, []string{below}},
-		{"the bot's with a word", b.bot.ID, []string{"trip"}, []string{last}},
-		{"those of a bot that is gone", "bot-gone", nil, nil},
+		{"the bot's", b.bot.ID, nil, nil, []string{last, below, first}},
+		{"the worker's own", worker, nil, nil, []string{below}},
+		{"the bot's with a word", b.bot.ID, []string{"trip"}, nil, []string{last}},
+		{"those of a bot that is gone", "bot-gone", nil, nil, nil},
+		{"the named ones of the worker", worker, nil, []string{below, last, "s-gone"}, []string{below}},
 	} {
 		found := testworld.Request(b.app, protocol.GardenSearchMessage{
-			Cmd: protocol.CmdGardenSearch, RequestID: tc.name, Is: []string{"any"}, WorkerOf: protocol.Ptr(tc.above), Terms: tc.terms,
+			Cmd: protocol.CmdGardenSearch, RequestID: tc.name, Is: []string{"any"}, WorkerOf: protocol.Ptr(tc.above), Terms: tc.terms, Ids: tc.ids,
 		}, protocol.EventGardenSearchResult, func(m protocol.GardenSearchResultMessage) bool { return m.RequestID == tc.name })
 		var got []string
 		for _, hit := range found.Hits {

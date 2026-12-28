@@ -235,6 +235,7 @@ export type Seed = {
 	reason: string?, -- why it was harvested or withered
 	answers: { SeedAnswer }?, -- the answers to its agent's asks, oldest first
 	created_at: string,
+	closed_at: string?, -- when it was harvested or withered; nil while it is open
 	result: SeedResult?, -- for a closed seed of a plot that the screen's subject names; nil until attn has looked
 }
 
@@ -281,6 +282,7 @@ export type SeedsAsk = {
 	search: string?, -- words each seed must match in its title, body, pulse, log, id, or tender's name. Best match first. Blank counts as absent
 	closed: boolean?, -- true: only harvested and withered seeds; false: only the others; absent: all
 	worker_of: string?, -- bot id or session id: only seeds of agents started by that bot or session, directly or through others
+	ids: { string }?, -- only seeds with these ids, of those that the other fields let through. An id that the profile does not have is left out
 	first: number?, -- how many seeds to read, 1 to 200, 50 when absent
 }
 

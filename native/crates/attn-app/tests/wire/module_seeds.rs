@@ -21,7 +21,7 @@ local store = require("@attn/store")
 local read = store.of("attn").read
 local asks = {
 	{ closed = true, first = 2 },
-	{ closed = true, first = 2, search = "  tap  letter " , worker_of = "iris" },
+	{ closed = true, first = 2, search = "  tap  letter " , worker_of = "iris", ids = { "s-Tap", "s-gone" } },
 }
 local at = 1
 local function said(found)
@@ -34,14 +34,21 @@ local function said(found)
 	end
 	return `{#titles} of {found.total}: {table.concat(titles, ", ")}{if found.error then "! " .. found.error else ""}`
 end
+local function closed_at(found)
+	local first = found and found.seeds[1]
+	return if first then first.closed_at or "open" else "none"
+end
 local function refused(reader, ask)
 	local ok, why = pcall(reader.seeds, ask)
 	return if ok then "taken" else tostring(why)
 end
 return {
 	render = function()
+		local found = read.seeds(asks[at])
 		return ui.col({ grow = 1 }, {
-			ui.text(said(read.seeds(asks[at])), { key = "found" }),
+			ui.text(said(found), { key = "found" }),
+			ui.text(closed_at(found), { key = "closed" }),
+			ui.text(refused(read, { ids = { true } }), { key = "ids" }),
 			ui.text(refused(store.read, {}), { key = "own" }),
 			ui.text(refused(read, { first = 201 }), { key = "many" }),
 			ui.text(refused(read, { bed = "x" }), { key = "unknown" }),
@@ -131,6 +138,7 @@ impl Reading {
                 title: (*title).into(),
                 status: "harvested".into(),
                 reason: Some("done".into()),
+                state_changed_at: "2026-11-02T08:00:00Z".into(),
                 ..Seed::default()
             },
             ..GardenSearchHit::default()
@@ -178,6 +186,7 @@ fn a_screen_reads_the_seeds_that_fit_and_keeps_the_former_ones_until_a_changed_a
     );
     reading.answers(&first, Ok((&["Tap", "Trip"], 7)));
     assert_eq!(reading.says("found"), "2 of 7: Tap (done), Trip (done)");
+    assert_eq!(reading.says("closed"), "2026-11-02T08:00:00Z");
     reading.asks_nothing("once the seeds are there");
 
     reading.press("next");
@@ -185,6 +194,7 @@ fn a_screen_reads_the_seeds_that_fit_and_keeps_the_former_ones_until_a_changed_a
     let second = reading.takes();
     assert_eq!(second["terms"], json!(["tap", "letter"]));
     assert_eq!(second["worker_of"], "iris");
+    assert_eq!(second["ids"], json!(["s-Tap", "s-gone"]));
     reading.answers(&second, Ok((&["Tap"], 1)));
     assert_eq!(reading.says("found"), "1 of 1: Tap (done)");
 }
@@ -223,10 +233,11 @@ fn a_wrong_read_of_the_garden_says_what_is_wrong() {
     let mut reading = Reading::open();
     for (key, want) in [
         ("own", "Call store.of(\"attn\").read.seeds"),
+        ("ids", "ids is not a list of text"),
         ("many", "first must be from 1 to 200, got 201"),
         (
             "unknown",
-            "unknown field \"bed\". Use only search, closed, worker_of, or first",
+            "unknown field \"bed\". Use only search, closed, worker_of, ids, or first",
         ),
     ] {
         let said = reading.says(key);

@@ -10,7 +10,7 @@ use crate::store::Path;
 /// The most seeds one ask can have.
 const MOST: i64 = 200;
 const DEFAULT: i64 = 50;
-const FIELDS: [&str; 4] = ["search", "closed", "worker_of", "first"];
+const FIELDS: [&str; 5] = ["search", "closed", "worker_of", "ids", "first"];
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SeedsAsk {
@@ -18,6 +18,7 @@ pub struct SeedsAsk {
     pub search: String,
     pub closed: Option<bool>,
     pub worker_of: Option<String>,
+    pub ids: Option<Vec<String>>,
     pub first: i64,
 }
 
@@ -31,7 +32,7 @@ impl SeedsAsk {
             if !known.is_some_and(|name| FIELDS.contains(&&*name)) {
                 let name = name.to_string()?;
                 return Err(wrong(format!(
-                    "unknown field \"{name}\". Use only search, closed, worker_of, or first"
+                    "unknown field \"{name}\". Use only search, closed, worker_of, ids, or first"
                 )));
             }
         }
@@ -44,6 +45,14 @@ impl SeedsAsk {
             Value::Nil => None,
             Value::Boolean(closed) => Some(closed),
             _ => return Err(wrong("closed is not true or false".into())),
+        };
+        let ids = match ask.raw_get::<Value>("ids")? {
+            Value::Nil => None,
+            Value::Table(ids) => {
+                let ids: mlua::Result<Vec<String>> = ids.sequence_values().collect();
+                Some(ids.map_err(|_| wrong("ids is not a list of text".into()))?)
+            }
+            _ => return Err(wrong("ids is not a list of text".into())),
         };
         let first = match ask.raw_get::<Value>("first")? {
             Value::Nil => DEFAULT,
@@ -61,6 +70,7 @@ impl SeedsAsk {
             search: search.split_whitespace().collect::<Vec<_>>().join(" "),
             closed,
             worker_of: text("worker_of")?,
+            ids,
             first,
         })
     }
@@ -69,7 +79,13 @@ impl SeedsAsk {
     pub fn key(&self) -> String {
         format!(
             "{:?}",
-            (&self.search, self.closed, &self.worker_of, self.first)
+            (
+                &self.search,
+                self.closed,
+                &self.worker_of,
+                &self.ids,
+                self.first
+            )
         )
     }
 
