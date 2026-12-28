@@ -4,14 +4,13 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_rt::clock::FuncTimer;
-use attn_rt::{
-    BoxFuture, CancelCtx, Clock, CtxError, Hold, Lifetime, files, golang, panics, random,
-};
-use tokio::sync::Notify;
+use attn_rt::{BoxFuture, CancelCtx, Clock, CtxError, Hold, Lifetime, files, golang, panics};
+use tokio::sync::{Notify, oneshot};
 
 use super::cron::{CRON_KEY, PendingArm, not_armed};
 use super::cron_panics::CronPanics;
-use super::{CommitGuard, Error, Failure, Job, State, Store};
+use super::transitions::{attempt_limit, cron_ended, ended, recovered, refused, retried, started};
+use super::{CommitGuard, Error, Failure, Job, NewJob, State, Store, Which};
 
 pub const MAX_ATTEMPTS: i64 = 5;
 pub const BACKOFF_BASE: Duration = Duration::from_mins(1);
@@ -88,6 +87,7 @@ pub(super) struct Registry {
     pub start_error: Option<String>,
     runs: HashMap<String, Arc<ActiveRun>>,
     inflight: HashMap<String, usize>,
+    followers: HashMap<String, oneshot::Sender<Job>>,
 }
 
 struct ActiveRun {
@@ -122,6 +122,33 @@ struct Turn {
 #[derive(Clone)]
 pub struct Runner(Option<Queue>);
 
+/// A job that somebody waits for.
+pub struct Followed {
+    told: oneshot::Receiver<Job>,
+    of: Option<(Queue, String)>,
+}
+
+impl Followed {
+    /// For where no queue runs.
+    pub fn nothing() -> Followed {
+        let (_, told) = oneshot::channel();
+        Followed { told, of: None }
+    }
+
+    /// The job as its first run left it. None when nobody can tell, such as when the queue stopped before that.
+    pub async fn ended(mut self) -> Option<Job> {
+        (&mut self.told).await.ok()
+    }
+}
+
+impl Drop for Followed {
+    fn drop(&mut self) {
+        if let Some((queue, id)) = &self.of {
+            queue.state.lock().followers.remove(id);
+        }
+    }
+}
+
 /// A clone for a task that goes on by itself.
 #[derive(Clone)]
 pub(super) struct Queue(Arc<Inner>);
@@ -142,8 +169,6 @@ pub(super) struct Inner {
     clock: Clock,
     life: Lifetime,
     pub state: parking_lot::Mutex<Registry>,
-    /// Makes a read and the save that rests on it one step, and lets a job's queued state be told before it runs.
-    io: tokio::sync::Mutex<()>,
     signals: parking_lot::Mutex<Signals>,
     woken: Notify,
     /// Ends when the runner stops, and then no job starts.
@@ -164,7 +189,6 @@ impl Runner {
                 clock: options.clock,
                 life: Lifetime::new(),
                 state: parking_lot::Mutex::default(),
-                io: tokio::sync::Mutex::default(),
                 signals: parking_lot::Mutex::default(),
                 woken: Notify::new(),
                 done: CancelCtx::background(),
@@ -252,6 +276,30 @@ impl Runner {
             .await?
     }
 
+    /// Looks at the queue now, for whoever saved a job in it together with a change of its own.
+    pub fn wake(&self) {
+        if let Some(queue) = &self.0 {
+            queue.nudge();
+        }
+    }
+
+    /// Follows a job to the end of its first run. Call it before the job is saved.
+    pub fn follow(&self, id: &str) -> Followed {
+        let Some(queue) = &self.0 else {
+            return Followed::nothing();
+        };
+        let (tell, told) = oneshot::channel();
+        let mut state = queue.state.lock();
+        if queue.done.err().is_none() {
+            state.followers.insert(id.into(), tell);
+        }
+        drop(state);
+        Followed {
+            told,
+            of: Some((queue.clone(), id.into())),
+        }
+    }
+
     /// Queues a job that failed for good or waits for its next try. None when there is no such job.
     pub async fn retry(&self, id: &str) -> Result<Option<Job>, Error> {
         let id = id.to_string();
@@ -278,11 +326,7 @@ impl Runner {
         }
         let (kind, unique_key) = (kind.to_string(), unique_key.to_string());
         let removed = self.whole(|queue| async move {
-            let existing = {
-                let _io = queue.io.lock().await;
-                queue.store.load_by_key(&kind, &unique_key).await
-            };
-            match existing {
+            match queue.store.load_by_key(&kind, &unique_key).await {
                 Ok(Some(existing)) => queue.remove(&existing.id).await,
                 Ok(None) => {}
                 Err(err) => (queue.log)(format!("jobs: remove {kind}/{unique_key}: {err}")),
@@ -327,19 +371,15 @@ impl Runner {
     ) -> Result<(), Error> {
         let (kind, unique_key) = (kind.to_string(), unique_key.to_string());
         let updated = self.whole(|queue| async move {
-            let id = {
-                let _io = queue.io.lock().await;
-                let Some(mut job) = queue.store.load_by_key(&kind, &unique_key).await? else {
-                    return Ok(());
-                };
-                let Some(payload) = update(&job.payload)? else {
-                    return Ok(());
-                };
-                job.payload = payload;
-                queue.store.save(&job).await?;
-                job.id
+            let change = move |job: Option<Job>| {
+                let Some(job) = job else { return Ok(None) };
+                let payload = update(&job.payload)?;
+                Ok(payload.map(|payload| Job { payload, ..job }))
             };
-            queue.notify_work_change(&kind, &id).await;
+            let entry = Which::key(&kind, &unique_key);
+            if let Some(job) = queue.store.change(entry, Box::new(change)).await? {
+                queue.notify_work_change(&kind, &job.id).await;
+            }
             Ok::<(), String>(())
         });
         Ok(updated.await??)
@@ -404,77 +444,22 @@ impl Inner {
             return Err(not_armed(kind, why));
         }
         let now = self.now();
-        let delay = if options.run_now {
-            Duration::ZERO
-        } else {
-            options.delay
-        };
-
-        let _io = self.io.lock().await;
-        let mut existing = None;
-        if !options.unique_key.is_empty() {
-            existing = self.store.load_by_key(kind, &options.unique_key).await?;
-        }
-        let mut job = match existing {
-            None => Job {
-                id: random_uuid(),
-                kind: kind.into(),
-                unique_key: options.unique_key,
-                priority: 0,
-                payload: String::new(),
-                result: String::new(),
-                state: State::Queued,
-                attempts: 0,
-                max_attempts: 0,
-                scheduled_at: now,
-                last_error: String::new(),
-                last_diagnostic: String::new(),
-                created_at: now,
-                updated_at: now,
-                requeued: false,
-                commit_guard: Arc::default(),
-            },
-            Some(running) if running.state == State::Running => Job {
-                requeued: true,
-                ..running
-            },
-            Some(existing) => Job {
-                result: String::new(),
-                ..queued_anew(existing)
-            },
-        };
-        job.scheduled_at = now + delay;
-        job.updated_at = now;
-        if !options.payload.is_empty() {
-            job.payload = options.payload;
-        }
-        if options.priority != 0 {
-            job.priority = options.priority;
-        }
-        if options.max_attempts != 0 {
-            job.max_attempts = options.max_attempts;
-        }
-        self.store.save(&job).await?;
+        let asked = NewJob::new(kind, options);
+        let entry = asked.entry();
+        let change = move |existing| Ok(Some(asked.over(existing, now)));
+        let saved = self.store.change(entry, Box::new(change)).await?;
+        let job = saved.expect("asking for a job always saves it");
         self.notify_work_change(kind, &job.id).await;
         self.nudge();
         Ok(job)
     }
 
     async fn retry(&self, id: &str) -> Result<Option<Job>, String> {
-        let _io = self.io.lock().await;
-        let Some(existing) = self.store.load(id).await? else {
-            return Ok(None);
-        };
-        if !matches!(existing.state, State::Failed | State::Dead) {
-            return Ok(Some(existing));
-        }
         let now = self.now();
-        let job = Job {
-            scheduled_at: now,
-            updated_at: now,
-            ..queued_anew(existing)
+        let change = move |job: Option<Job>| Ok(job.and_then(|job| retried(job, now)));
+        let Some(job) = self.store.change(Which::id(id), Box::new(change)).await? else {
+            return self.store.load(id).await;
         };
-        self.store.save(&job).await?;
         self.notify_change(&job.id).await;
         self.nudge();
         Ok(Some(job))
@@ -492,22 +477,17 @@ impl Inner {
 
     async fn remove(&self, id: &str) {
         self.cancel(id).await;
-        let deleted = {
-            let _io = self.io.lock().await;
-            self.store.delete(id).await
-        };
-        match deleted {
-            Ok(()) => self.notify_change(id).await,
+        match self.store.delete(id).await {
+            Ok(()) => {
+                self.state.lock().followers.remove(id);
+                self.notify_change(id).await;
+            }
             Err(err) => (self.log)(format!("jobs: remove {id}: {err}")),
         }
     }
 
     async fn trim(&self) -> usize {
-        let trimmed = {
-            let _io = self.io.lock().await;
-            self.store.trim_done(self.now() - RETENTION).await
-        };
-        match trimmed {
+        match self.store.trim_done(self.now() - RETENTION).await {
             Ok(count) => {
                 if count > 0 {
                     let kept = golang::duration_string(RETENTION);
@@ -595,111 +575,108 @@ impl Inner {
     }
 
     /// Saves how a job ended. The caller still counts it as running.
-    async fn finish(&self, id: &str, outcome: Result<String, Failure>) {
-        let io = self.io.lock().await;
-        let mut job = match self.store.load(id).await {
+    async fn finish(&self, id: &str, kind: &str, outcome: Result<String, Failure>) {
+        if let Some(interval) = self.cron_interval(kind) {
+            return self.finish_cron(id, kind, interval, outcome).await;
+        }
+        let now = self.now();
+        let failure = outcome.as_ref().err().cloned();
+        let change = move |job: Option<Job>| Ok(job.map(|job| ended(job, outcome, now)));
+        let job = match self.store.change(Which::id(id), Box::new(change)).await {
             Ok(Some(job)) => job,
-            Ok(None) => return,
-            Err(err) => {
-                (self.log)(format!("jobs: reload {id} before finish: {err}"));
+            unsaved => {
+                if let Err(err) = unsaved {
+                    (self.log)(format!("jobs: save how {id} ({kind}) ended: {err}"));
+                }
+                self.state.lock().followers.remove(id);
                 return;
             }
         };
-        let (result, failure) = match outcome {
-            Ok(result) => (result, None),
-            Err(failure) => (String::new(), Some(failure)),
-        };
-        if let Some(interval) = self.cron_interval(&job.kind) {
-            job.result = result;
-            if failure.is_none() {
-                self.forget_cron_panics(&job.kind).await;
-            }
-            self.rearm_cron(job, interval, failure.as_ref()).await;
-            return;
+        if let Some(failure) = &failure {
+            self.log_failure(&job, failure);
         }
-        let requeue = job.requeued;
-        match &failure {
-            Some(failure) if !requeue => job = self.record_failure(job, failure).await,
-            _ => {
-                job.updated_at = self.now();
-                job.last_error = failure.as_ref().map(Failure::to_string).unwrap_or_default();
-                job.last_diagnostic = failure.as_ref().map_or("", Failure::diagnostic).into();
-                if failure.is_none() {
-                    job.result = result;
-                    job.state = State::Done;
-                }
-                if requeue {
-                    job.state = State::Queued;
-                    job.requeued = false;
-                    job.attempts = 0;
-                }
-                if let Err(err) = self.store.save(&job).await {
-                    let state = if failure.is_some() {
-                        "requeued-after-failure"
-                    } else {
-                        "done"
-                    };
-                    (self.log)(format!("jobs: persist {state} state for {id}: {err}"));
-                    return;
-                }
-            }
-        }
-        drop(io);
         self.notify_change(id).await;
+        self.tell_follower(&job);
         if job.state == State::Dead {
             self.notify_terminal_failure(job).await;
         } else if failure.is_none() {
             self.notify_success(job).await;
         }
-        if requeue {
-            self.nudge();
+    }
+
+    fn tell_follower(&self, job: &Job) {
+        let follower = self.state.lock().followers.remove(&job.id);
+        if let Some(follower) = follower {
+            let _ = follower.send(job.clone());
         }
     }
 
-    /// The caller holds the queue's lock.
-    async fn record_failure(&self, mut job: Job, cause: &Failure) -> Job {
-        let now = self.now();
-        let limit = attempt_limit(&job);
-        job.last_error = cause.to_string();
-        job.last_diagnostic = cause.diagnostic().into();
-        job.updated_at = now;
+    fn log_failure(&self, job: &Job, cause: &Failure) {
         let what = format!("jobs: {} ({})", job.id, job.kind);
+        let next = golang::rfc3339(job.scheduled_at);
         let attempts = job.attempts;
-        if attempts >= limit {
-            job.state = State::Dead;
-            job.scheduled_at = now;
-            (self.log)(format!("{what} dead after {attempts} attempts: {cause}"));
-        } else {
-            job.state = State::Failed;
-            job.scheduled_at = now + backoff(attempts);
-            let next = golang::rfc3339(job.scheduled_at);
-            (self.log)(format!(
-                "{what} failed (attempt {attempts}/{limit}), retry at {next}: {cause}"
-            ));
-        }
-        if let Err(err) = self.store.save(&job).await {
-            let id = &job.id;
-            (self.log)(format!("jobs: persist failure state for {id}: {err}"));
-        }
-        job
+        let limit = attempt_limit(job);
+        (self.log)(match job.state {
+            State::Dead => format!("{what} dead after {attempts} attempts: {cause}"),
+            State::Failed => {
+                format!("{what} failed (attempt {attempts}/{limit}), retry at {next}: {cause}")
+            }
+            _ if cause.is_not_now() => format!("{what} not now, again at {next}: {cause}"),
+            _ => format!("{what} failed and was asked for again, next at {next}: {cause}"),
+        });
     }
 
-    /// The caller holds the queue's lock.
-    async fn record_permanent_failure(&self, mut job: Job, cause: &Error) -> Job {
+    async fn finish_cron(
+        &self,
+        id: &str,
+        kind: &str,
+        interval: Duration,
+        outcome: Result<String, Failure>,
+    ) {
         let now = self.now();
-        job.state = State::Dead;
-        job.last_error = cause.to_string();
-        job.last_diagnostic = String::new();
-        job.scheduled_at = now;
-        job.updated_at = now;
-        let (id, kind) = (&job.id, &job.kind);
-        (self.log)(format!(
-            "jobs: {id} ({kind}) dead, cannot be retried: {cause}"
-        ));
-        if let Err(err) = self.store.save(&job).await {
-            (self.log)(format!("jobs: persist permanent failure for {id}: {err}"));
+        let failure = outcome.as_ref().err().cloned();
+        if failure.is_none() {
+            self.forget_cron_panics(kind).await;
         }
-        job
+        let change =
+            move |job: Option<Job>| Ok(job.map(|job| cron_ended(job, outcome, interval, now)));
+        match self.store.change(Which::id(id), Box::new(change)).await {
+            Ok(Some(job)) => {
+                if let Some(failure) = failure {
+                    let next = golang::rfc3339(job.scheduled_at);
+                    (self.log)(format!(
+                        "jobs: cron {kind} failed, next fire at {next}: {failure}"
+                    ));
+                }
+            }
+            Ok(None) => {}
+            Err(err) => (self.log)(format!(
+                "jobs: CRON {kind} DID NOT RE-ARM: {err} — it will not fire again until the daemon restarts"
+            )),
+        }
+    }
+
+    async fn record_permanent_failure(&self, id: &str, cause: &Error) -> Option<Job> {
+        let (now, why) = (self.now(), cause.to_string());
+        let change = move |job: Option<Job>| {
+            let waiting = job.filter(|job| matches!(job.state, State::Queued | State::Failed));
+            Ok(waiting.map(|job| refused(job, why, now)))
+        };
+        match self.store.change(Which::id(id), Box::new(change)).await {
+            Ok(Some(job)) => {
+                let kind = &job.kind;
+                (self.log)(format!(
+                    "jobs: {id} ({kind}) dead, cannot be retried: {cause}"
+                ));
+                self.tell_follower(&job);
+                Some(job)
+            }
+            Ok(None) => None,
+            Err(err) => {
+                (self.log)(format!("jobs: persist permanent failure for {id}: {err}"));
+                None
+            }
+        }
     }
 
     /// Whether the kind may run one more job, which then counts as running.
@@ -711,8 +688,9 @@ impl Inner {
         let Some(entry) = state.handlers.get(&job.kind).cloned() else {
             return Err(Error::UnknownKind(job.kind.clone()));
         };
+        let ending = state.runs.contains_key(&job.id);
         let inflight = state.inflight.entry(job.kind.clone()).or_default();
-        if *inflight >= entry.limit {
+        if ending || *inflight >= entry.limit {
             return Ok(None);
         }
         *inflight += 1;
@@ -733,33 +711,70 @@ impl Inner {
         }
     }
 
-    /// Counts the job whose panic stopped the daemon as failed, before the jobs that merely ran then are queued again.
-    async fn count_panicked_job(&self, same_build: bool) {
+    /// Queues the jobs that ran when the daemon went away. Only the one whose panic stopped it has used an attempt.
+    async fn recover(&self, same_build: bool) {
         let dir = self.data_dir.clone();
         let panicked = files::run(move |fs| panics::read(fs, dir.as_ref())).await;
-        match panicked {
-            Ok(None) => return,
-            Ok(Some(panicked)) => match self.store.load(&panicked.job).await {
-                Ok(Some(job)) if job.state == State::Running => {
-                    if same_build && self.cron_interval(&job.kind).is_some() {
-                        self.count_cron_panic(&job.kind, &panicked.error).await;
-                    }
-                    let failure = Failure::from(panicked.error);
-                    self.finish(&panicked.job, Err(failure)).await;
+        let panicked = panicked.unwrap_or_else(|err| {
+            (self.log)(format!("jobs: read which job a panic stopped: {err}"));
+            None
+        });
+        let forget = panicked.is_some();
+        if let Some(panicked) = &panicked
+            && same_build
+        {
+            self.count_panic_of_cron(&panicked.job, &panicked.error)
+                .await;
+        }
+        let crons: HashMap<String, Duration> = {
+            let state = self.state.lock();
+            let crons = state.handlers.iter();
+            crons
+                .filter_map(|(kind, entry)| Some((kind.clone(), entry.interval?)))
+                .collect()
+        };
+        let (now, log) = (self.now(), self.log.clone());
+        let recover = move |job: Job| match &panicked {
+            Some(panicked) if panicked.job == job.id => {
+                let (id, error) = (&job.id, &panicked.error);
+                log(format!(
+                    "jobs: {id} ({}) stopped the daemon: {error}",
+                    job.kind
+                ));
+                let failed = Err(Failure::from(error.clone()));
+                match crons.get(&job.kind) {
+                    Some(interval) => cron_ended(job, failed, *interval, now),
+                    None => ended(job, failed, now),
                 }
-                Ok(_) => {}
-                Err(err) => {
-                    let id = panicked.job;
-                    (self.log)(format!("jobs: load {id}, which a panic stopped: {err}"));
-                    return;
-                }
-            },
-            Err(err) => (self.log)(format!("jobs: read which job a panic stopped: {err}")),
+            }
+            _ => recovered(job, now),
+        };
+        match self.store.change_running(Box::new(recover)).await {
+            Ok(0) => {}
+            Ok(count) => (self.log)(format!("jobs: recovered {count} orphan running job(s)")),
+            Err(err) => {
+                return (self.log)(format!("jobs: recover orphan running jobs: {err}"));
+            }
+        }
+        if !forget {
+            return;
         }
         let dir = self.data_dir.clone();
         let cleared = files::run(move |fs| panics::clear(fs, dir.as_ref())).await;
         if let Err(err) = cleared {
             (self.log)(format!("jobs: forget which job a panic stopped: {err}"));
+        }
+    }
+
+    async fn count_panic_of_cron(&self, id: &str, error: &str) {
+        match self.store.load(id).await {
+            Ok(Some(job))
+                if job.state == State::Running && self.cron_interval(&job.kind).is_some() =>
+            {
+                self.count_cron_panic(&job.kind, error).await;
+            }
+            Ok(_) => {}
+            Err(err) => (self.log)(format!("jobs: load {id}, which a panic stopped: {err}")),
         }
     }
 
@@ -777,6 +792,7 @@ impl Inner {
             (self.log)(format!("jobs: the stop still waits for: {running}"));
         };
         self.life.wait(still).await;
+        self.state.lock().followers.clear();
         if let Some(token) = turn.token.take() {
             self.store.release_lock(token).await;
         }
@@ -799,16 +815,7 @@ impl Queue {
         turn.token = Some(token?);
 
         let same_build = self.read_cron_panics().await;
-        self.count_panicked_job(same_build).await;
-        let recovered = {
-            let _io = self.io.lock().await;
-            self.store.recover_orphans(self.now()).await
-        };
-        match recovered {
-            Ok(0) => {}
-            Ok(count) => (self.log)(format!("jobs: recovered {count} orphan running job(s)")),
-            Err(err) => (self.log)(format!("jobs: recover orphan running jobs: {err}")),
-        }
+        self.recover(same_build).await;
         self.arm_cron().await;
 
         let mut signals = self.signals.lock();
@@ -877,7 +884,6 @@ impl Queue {
 
     /// Starts what may run now, and returns whether it changed anything.
     async fn dispatch(&self) -> Result<bool, String> {
-        let io = self.io.lock().await;
         let now = self.now();
         let eligible = self.store.eligible(now, ELIGIBLE_PAGE).await?;
         if eligible.len() >= ELIGIBLE_PAGE {
@@ -886,32 +892,32 @@ impl Queue {
             ));
         }
         let (mut launch, mut dead) = (Vec::new(), Vec::new());
-        for mut job in eligible {
-            if job.state == State::Failed && job.attempts >= attempt_limit(&job) {
+        for job in eligible {
+            if started(job.clone(), now).is_none() {
                 continue;
             }
             let (entry, run) = match self.claim(&job) {
                 Ok(Some(claimed)) => claimed,
                 Ok(None) => continue,
                 Err(unknown) => {
-                    dead.push(self.record_permanent_failure(job, &unknown).await);
+                    dead.extend(self.record_permanent_failure(&job.id, &unknown).await);
                     continue;
                 }
             };
-            job.state = State::Running;
-            job.attempts += 1;
-            job.requeued = false;
-            job.updated_at = now;
-            if let Err(err) = self.store.save(&job).await {
-                let id = &job.id;
-                (self.log)(format!("jobs: persist running state for {id}: {err}"));
-                self.give_back(&job);
-                run.over.cancel();
-                continue;
+            let start = move |job: Option<Job>| Ok(job.and_then(|job| started(job, now)));
+            let id = Which::id(&job.id);
+            match self.store.change(id, Box::new(start)).await {
+                Ok(Some(job)) => launch.push((job, entry, run)),
+                outcome => {
+                    if let Err(err) = outcome {
+                        let id = &job.id;
+                        (self.log)(format!("jobs: persist running state for {id}: {err}"));
+                    }
+                    self.give_back(&job);
+                    run.over.cancel();
+                }
             }
-            launch.push((job, entry, run));
         }
-        drop(io);
 
         let changed = !launch.is_empty() || !dead.is_empty();
         for job in &dead {
@@ -960,7 +966,7 @@ impl Queue {
             }
         };
         run.ctx.cancel();
-        self.finish(&job.id, outcome).await;
+        self.finish(&job.id, &job.kind, outcome).await;
         self.give_back(&job);
         run.over.cancel();
         self.nudge();
@@ -980,47 +986,7 @@ impl Queue {
     }
 }
 
-fn queued_anew(job: Job) -> Job {
-    Job {
-        state: State::Queued,
-        attempts: 0,
-        last_error: String::new(),
-        last_diagnostic: String::new(),
-        requeued: false,
-        ..job
-    }
-}
-
-fn attempt_limit(job: &Job) -> i64 {
-    if job.max_attempts > 0 {
-        job.max_attempts
-    } else {
-        MAX_ATTEMPTS
-    }
-}
-
-/// How long a job waits after that many attempts.
-pub(super) fn backoff(attempts: i64) -> Duration {
-    let doublings = u32::try_from(attempts - 1).unwrap_or_default().min(31);
-    BACKOFF_BASE.saturating_mul(1 << doublings).min(BACKOFF_CAP)
-}
-
 /// Past any job. 9999-01-01.
 fn far_future() -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(253_370_764_800)
-}
-
-fn random_uuid() -> String {
-    let mut bytes = random::bytes(16);
-    bytes[6] = bytes[6] & 0x0f | 0x40;
-    bytes[8] = bytes[8] & 0x3f | 0x80;
-    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-    let parts = [
-        &hex[..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..],
-    ];
-    parts.join("-")
 }

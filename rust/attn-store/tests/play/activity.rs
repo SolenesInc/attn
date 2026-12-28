@@ -5,6 +5,7 @@ use attn_foundation::who::Address;
 use attn_garden::inbox;
 use attn_git::prreadiness::{Cursor, Mode};
 use attn_machine::analytics::Record;
+use attn_machine::jobs::Which;
 use attn_protocol::{Attachment, AttachmentOwner};
 use attn_rt::golang::{self};
 use attn_store::{
@@ -201,13 +202,16 @@ async fn jobs(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<V
                 created_at: moment(&r, "CreatedAt"),
                 updated_at: moment(&r, "UpdatedAt"),
             };
-            store.upsert_job(record).await.and_then(told)
+            let which = Which::id(&record.id);
+            let saved = store.change_job(which, |_| Ok(Some(record))).await;
+            saved.and_then(|_| told(()))
         }
-        "GetJob" => store.job(&given.text()).await.map(found),
-        "GetJobByUniqueKey" => store
-            .job_by_unique_key(&given.text(), &given.text())
-            .await
-            .map(found),
+        "GetJob" => store.job(Which::Id(given.text())).await.map(found),
+        "GetJobByUniqueKey" => {
+            let (kind, unique_key) = (given.text(), given.text());
+            let found_by_key = store.job(Which::Key { kind, unique_key }).await;
+            found_by_key.map(found)
+        }
         "DeleteJob" => store.delete_job(&given.text()).await.and_then(told),
         "ListJobs" => store.jobs().await.map(list),
         "EligibleJobs" => {
@@ -225,7 +229,16 @@ async fn jobs(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<V
                 json!([next.map_or(Value::Null, time), known])
             })
         }
-        "RecoverRunningJobs" => store.recover_running_jobs(at(given)).await.and_then(told),
+        "RecoverRunningJobs" => {
+            let now = at(given);
+            let queued = move |job| JobRecord {
+                state: "queued".into(),
+                scheduled_at: now,
+                updated_at: now,
+                ..job
+            };
+            store.change_running_jobs(queued).await.and_then(told)
+        }
         "TrimDoneJobs" => store.trim_done_jobs(at(given)).await.and_then(told),
         _ => return None,
     })

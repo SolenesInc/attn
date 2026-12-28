@@ -17,8 +17,8 @@ use std::task::Poll;
 use std::time::{Duration, SystemTime};
 
 use attn_machine::jobs::{
-    DirLock, EnqueueOptions, Error, Failure, Handler, HandlerConfig, Job, Options, RETENTION,
-    Runner, State, Store, TRIM_INTERVAL, encode,
+    Change, DirLock, EnqueueOptions, Error, Failure, Handler, HandlerConfig, Job, NewJob, Options,
+    RETENTION, Runner, State, Store, TRIM_INTERVAL, Which, encode,
 };
 use attn_rt::files::here;
 use attn_rt::{BoxFuture, CancelCtx, Clock, golang, panics};
@@ -34,6 +34,16 @@ const HOUR: Duration = Duration::from_hours(1);
 struct Kept {
     jobs: BTreeMap<String, Job>,
     locked: bool,
+    /// What somebody else saves right after the queue's next read.
+    meanwhile: Option<Box<dyn FnOnce(&mut BTreeMap<String, Job>) + Send>>,
+}
+
+impl Kept {
+    fn was_read(&mut self) {
+        if let Some(save) = self.meanwhile.take() {
+            save(&mut self.jobs);
+        }
+    }
 }
 
 /// Outlives the runners that a test starts on it.
@@ -74,20 +84,24 @@ impl Store for Memory {
         self.with(|kept| kept.locked = false)
     }
 
-    fn recover_orphans(&self, now: SystemTime) -> BoxFuture<Result<usize, String>> {
+    fn change_running(
+        &self,
+        mut change: Box<dyn FnMut(Job) -> Job + Send>,
+    ) -> BoxFuture<Result<usize, String>> {
         self.with(|kept| {
             let running = kept.jobs.values_mut();
-            let orphans = running.filter(|job| job.state == State::Running);
-            let queued = orphans.map(|job| {
-                job.state = State::Queued;
-                job.scheduled_at = now;
-            });
-            Ok(queued.count())
+            let running = running.filter(|job| job.state == State::Running);
+            let changed = running.map(|job| *job = change(job.clone()));
+            Ok(changed.count())
         })
     }
 
     fn load(&self, id: &str) -> BoxFuture<Result<Option<Job>, String>> {
-        self.with(|kept| Ok(kept.jobs.get(id).cloned()))
+        self.with(|kept| {
+            let job = kept.jobs.get(id).cloned();
+            kept.was_read();
+            Ok(job)
+        })
     }
 
     fn load_by_key(&self, kind: &str, key: &str) -> BoxFuture<Result<Option<Job>, String>> {
@@ -99,10 +113,21 @@ impl Store for Memory {
         })
     }
 
-    fn save(&self, job: &Job) -> BoxFuture<Result<(), String>> {
+    fn change(&self, which: Which, change: Change) -> BoxFuture<Result<Option<Job>, String>> {
         self.with(|kept| {
-            kept.jobs.insert(job.id.clone(), job.clone());
-            Ok(())
+            let mut jobs = kept.jobs.values();
+            let now = jobs.find(|job| match &which {
+                Which::Id(id) => job.id == *id,
+                Which::Key { kind, unique_key } => {
+                    job.kind == *kind && job.unique_key == *unique_key
+                }
+            });
+            let changed = change(now.cloned())?;
+            if let Some(job) = &changed {
+                kept.jobs.insert(job.id.clone(), job.clone());
+            }
+            kept.was_read();
+            Ok(changed)
         })
     }
 
@@ -124,6 +149,7 @@ impl Store for Memory {
             let mut due: Vec<Job> = due.cloned().collect();
             due.sort_by_key(|job| (-job.priority, job.scheduled_at));
             due.truncate(limit);
+            kept.was_read();
             Ok(due)
         })
     }
@@ -256,6 +282,50 @@ async fn a_unique_job_enqueued_while_it_runs_runs_once_more() {
     clock.settled().await;
     assert_eq!(job(&runner, &first.id).await.state, State::Done);
     assert!(starts.try_recv().is_err(), "a third pass");
+    runner.stop().await;
+}
+
+fn asked(payload: &str) -> EnqueueOptions {
+    EnqueueOptions {
+        unique_key: "all".into(),
+        ..named(payload, 0, Duration::ZERO)
+    }
+}
+
+/// Another transaction asks for the job again right after the queue's next read.
+fn ask_meanwhile(store: &Memory, clock: &Clock, payload: &str) {
+    let (asked, now) = (NewJob::new("keep", asked(payload)), clock.now());
+    store.0.lock().meanwhile = Some(Box::new(move |jobs| {
+        let entry = jobs.values().next().cloned();
+        let entry = asked.over(entry, now);
+        jobs.insert(entry.id.clone(), entry);
+    }));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_that_another_change_saved_while_the_job_starts_or_ends_is_not_lost() {
+    let mut clock = step_clock().await;
+    let store = Memory::default();
+    let runner = runner(&store, clock.clock());
+    let (told, mut ran) = mpsc::unbounded_channel();
+    let (kept, now) = (store.clone(), clock.clock());
+    let keep = handler(move |_, job| {
+        let payload: String = job.decode_payload().unwrap();
+        if payload == "at the start" {
+            ask_meanwhile(&kept, &now, "at the end");
+        }
+        told.send(payload).unwrap();
+        async { Ok(String::new()) }
+    });
+    runner.register("keep", keep).unwrap();
+    runner.enqueue("keep", asked("first")).await.unwrap();
+    ask_meanwhile(&store, &clock.clock(), "at the start");
+    runner.start().await.unwrap();
+    clock.settled().await;
+    runner.wake();
+    clock.settled().await;
+    let ran: Vec<String> = std::iter::from_fn(|| ran.try_recv().ok()).collect();
+    assert_eq!(ran, ["at the start", "at the end"]);
     runner.stop().await;
 }
 
@@ -492,6 +562,7 @@ async fn a_start_counts_the_job_whose_panic_stopped_the_daemon_and_queues_the_ot
         r#"{{"job":"{}","error":"jobs: handler panic: oh"}}"#,
         ids[0]
     );
+    let panicked_again = panicked.clone();
     fs::write(&record, panicked).unwrap();
 
     let after = runner_in(&store, clock.clock(), data_dir);
@@ -504,6 +575,149 @@ async fn a_start_counts_the_job_whose_panic_stopped_the_daemon_and_queues_the_ot
     assert_eq!(job(&after, &ids[1]).await.state, State::Done);
     assert!(!record.exists());
     after.stop().await;
+
+    fs::write(&record, panicked_again).unwrap();
+    let stopped_before_it_forgot = runner_in(&store, clock.clock(), data_dir);
+    stopped_before_it_forgot
+        .register("work", nothing())
+        .unwrap();
+    stopped_before_it_forgot.start().await.unwrap();
+    clock.settled().await;
+    let panicked = job(&stopped_before_it_forgot, &ids[0]).await;
+    assert_eq!((panicked.state, panicked.attempts), (State::Failed, 1));
+    stopped_before_it_forgot.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_follows_a_job_hears_of_its_first_run_or_that_the_queue_stopped() {
+    let mut clock = step_clock().await;
+    let store = Memory::default();
+    let runner = runner(&store, clock.clock());
+    runner.register("good", nothing()).unwrap();
+    runner.register("bad", failing("boom")).unwrap();
+    runner.start().await.unwrap();
+    clock.settled().await;
+    let now = clock.clock().now();
+    let save = |kind: &str, delay| {
+        let job = NewJob::new(kind, named("", 0, delay));
+        let followed = runner.follow(&job.id);
+        let job = job.over(None, now);
+        store.0.lock().jobs.insert(job.id.clone(), job);
+        runner.wake();
+        followed
+    };
+    for (kind, state) in [
+        ("good", State::Done),
+        ("bad", State::Failed),
+        ("unknown", State::Dead),
+    ] {
+        let ended = soon("its first run", save(kind, Duration::ZERO).ended()).await;
+        assert_eq!(ended.unwrap().state, state, "{kind}");
+    }
+    let waiting = save("good", HOUR);
+    runner.stop().await;
+    assert!(soon("the stop", waiting.ended()).await.is_none());
+    let late = save("good", Duration::ZERO);
+    assert!(soon("no queue", late.ended()).await.is_none());
+}
+
+/// A start of the daemon that is stopped while the job runs: the store is copied then, as a kill leaves it.
+async fn stopped_while_it_runs(store: &Memory, clock: Clock, data_dir: &str) -> Memory {
+    let runner = runner_in(store, clock, data_dir);
+    let (copied, mut copies) = mpsc::unbounded_channel();
+    let running = store.clone();
+    let work = handler(move |_, _| {
+        let kept = Kept {
+            jobs: running.0.lock().jobs.clone(),
+            ..Kept::default()
+        };
+        copied.send(Memory(Arc::new(Mutex::new(kept)))).unwrap();
+        async { Ok(String::new()) }
+    });
+    runner.register("work", work).unwrap();
+    runner.start().await.unwrap();
+    let left = soon("the job", copies.recv()).await.unwrap();
+    runner.stop().await;
+    left
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_healthy_job_keeps_its_attempts_over_more_restarts_than_its_limit() {
+    let mut clock = step_clock().await;
+    let mut store = Memory::default();
+    let before = runner(&store, Clock::default());
+    before.register("work", nothing()).unwrap();
+    let queued = before.enqueue("work", EnqueueOptions::default()).await;
+    let id = queued.unwrap().id;
+    store.change(&id, |job| (job.state, job.attempts) = (State::Running, 1));
+    for _ in 0..7 {
+        store = stopped_while_it_runs(&store, clock.clock(), "/nonexistent").await;
+    }
+
+    let after = runner(&store, clock.clock());
+    after.register("work", failing("boom")).unwrap();
+    after.start().await.unwrap();
+    clock.settled().await;
+    let failed = job(&after, &id).await;
+    assert_eq!((failed.state, failed.attempts), (State::Failed, 1));
+    after.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_asked_for_again_before_a_stop_starts_over() {
+    let mut clock = step_clock().await;
+    let store = Memory::default();
+    let before = runner(&store, Clock::default());
+    before.register("work", nothing()).unwrap();
+    let queued = before.enqueue("work", EnqueueOptions::default()).await;
+    let id = queued.unwrap().id;
+    store.change(&id, |job| {
+        (job.state, job.attempts, job.requeued) = (State::Running, 4, true);
+    });
+    let after = runner(&store, clock.clock());
+    after.register("work", failing("boom")).unwrap();
+    after.start().await.unwrap();
+    clock.settled().await;
+    let failed = job(&after, &id).await;
+    assert_eq!((failed.state, failed.attempts), (State::Failed, 1));
+    after.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_that_says_not_now_is_tried_a_minute_later_and_keeps_its_attempts() {
+    let mut clock = step_clock().await;
+    let runner = runner(&Memory::default(), clock.clock());
+    let away = Arc::new(AtomicUsize::new(7));
+    let left = away.clone();
+    let visit = handler(move |_, _| {
+        let away = left.load(Ordering::Relaxed) > 0;
+        if away {
+            left.fetch_sub(1, Ordering::Relaxed);
+        }
+        async move {
+            match away {
+                true => Err(Failure::not_now("the home is away")),
+                false => Err("boom".into()),
+            }
+        }
+    });
+    runner.register("visit", visit).unwrap();
+    runner.start().await.unwrap();
+    let queued = runner.enqueue("visit", EnqueueOptions::default()).await;
+    let id = queued.unwrap().id;
+    for _ in 0..7 {
+        clock.settled().await;
+        let waiting = job(&runner, &id).await;
+        assert_eq!((waiting.state, waiting.attempts), (State::Queued, 0));
+        assert_eq!(waiting.last_error, "the home is away");
+        assert_eq!(waiting.scheduled_at, clock.clock().now() + MINUTE);
+        clock.armed("jobs-poll").await;
+        clock.advance(MINUTE).await;
+    }
+    clock.settled().await;
+    let failed = job(&runner, &id).await;
+    assert_eq!((failed.state, failed.attempts), (State::Failed, 1));
+    runner.stop().await;
 }
 
 /// Stops the process on a panic, as the daemon does, without a core dump for the machine to report.

@@ -2,8 +2,9 @@ use std::time::{Duration, SystemTime};
 
 use attn_rt::golang;
 
-use super::runner::{Handler, HandlerConfig, Inner, backoff};
-use super::{EnqueueOptions, Error, Failure, Job, Runner, State};
+use super::runner::{Handler, HandlerConfig, Inner};
+use super::transitions::backoff;
+use super::{EnqueueOptions, Error, Job, NewJob, Runner, State, Which};
 
 pub const CRON_KEY: &str = "cron";
 
@@ -77,19 +78,18 @@ impl Inner {
     /// Its entry stays, dead, and arming the kind again revives it.
     async fn leave_cron_off(&self, kind: &str, why: String) {
         (self.log)(format!("jobs: CRON {kind} IS LEFT OFF: {why}"));
-        let left = match self.store.load_by_key(kind, CRON_KEY).await {
-            Ok(Some(entry)) if !entry.state.terminal() => {
-                let entry = Job {
-                    state: State::Dead,
-                    updated_at: self.now(),
-                    last_error: why,
-                    ..entry
-                };
-                self.store.save(&entry).await
-            }
-            found => found.map(|_| ()),
+        let now = self.now();
+        let leave = move |entry: Option<Job>| {
+            let entry = entry.filter(|entry| !entry.state.terminal());
+            Ok(entry.map(|entry| Job {
+                state: State::Dead,
+                updated_at: now,
+                last_error: why,
+                ..entry
+            }))
         };
-        if let Err(err) = left {
+        let entry = Which::key(kind, CRON_KEY);
+        if let Err(err) = self.store.change(entry, Box::new(leave)).await {
             (self.log)(format!("jobs: leave cron {kind} off: {err}"));
         }
     }
@@ -109,37 +109,40 @@ impl Inner {
     }
 
     async fn write_cron_entry(&self, kind: &str, interval: Duration) -> Result<(), String> {
-        let existing = self.store.load_by_key(kind, CRON_KEY).await;
-        let existing = existing.map_err(|err| format!("read cron entry: {err}"))?;
-        match existing {
-            Some(existing) if !existing.state.terminal() => {
-                let wait = existing.scheduled_at.duration_since(self.now());
-                let wait = wait.unwrap_or_default();
-                if wait <= interval {
-                    return Ok(());
+        let (now, log, name) = (self.now(), self.log.clone(), kind.to_string());
+        let arm = move |existing: Option<Job>| {
+            match &existing {
+                Some(existing) if !existing.state.terminal() => {
+                    let wait = existing.scheduled_at.duration_since(now);
+                    let wait = wait.unwrap_or_default();
+                    if wait <= interval {
+                        return Ok(None);
+                    }
+                    log(format!(
+                        "jobs: cron {name} was armed for {} out, past its {} interval; pulling it in",
+                        golang::duration_string(golang::round(wait, Duration::from_secs(1))),
+                        golang::duration_string(interval)
+                    ));
                 }
-                (self.log)(format!(
-                    "jobs: cron {kind} was armed for {} out, past its {} interval; pulling it in",
-                    golang::duration_string(golang::round(wait, Duration::from_secs(1))),
-                    golang::duration_string(interval)
-                ));
+                Some(existing) => log(format!(
+                    "jobs: cron entry for {name} was {} ({}); reviving it",
+                    existing.state.as_str(),
+                    existing.last_error
+                )),
+                None => {}
             }
-            Some(existing) => (self.log)(format!(
-                "jobs: cron entry for {kind} was {} ({}); reviving it",
-                existing.state.as_str(),
-                existing.last_error
-            )),
-            None => {}
-        }
-        let options = EnqueueOptions {
-            unique_key: CRON_KEY.into(),
-            delay: interval,
-            ..EnqueueOptions::default()
+            let options = EnqueueOptions {
+                unique_key: CRON_KEY.into(),
+                delay: interval,
+                ..EnqueueOptions::default()
+            };
+            Ok(Some(NewJob::new(&name, options).over(existing, now)))
         };
-        let enqueued = self.enqueue(kind, options).await;
-        enqueued
+        let entry = Which::key(kind, CRON_KEY);
+        let armed = self.store.change(entry, Box::new(arm)).await;
+        armed
             .map(|_| ())
-            .map_err(|err| format!("enqueue cron entry: {err}"))
+            .map_err(|err| format!("write cron entry: {err}"))
     }
 
     fn defer_cron_arm(&self, kind: String, interval: Duration, cause: String) {
@@ -188,38 +191,5 @@ impl Inner {
             "arming it has failed {} time(s), last: {}",
             pending.attempts, pending.last_error
         ))
-    }
-
-    /// The caller holds the queue's lock.
-    pub(super) async fn rearm_cron(
-        &self,
-        mut job: Job,
-        interval: Duration,
-        failure: Option<&Failure>,
-    ) {
-        let now = self.now();
-        let mut next = now + interval;
-        if job.requeued {
-            next = next.min(job.scheduled_at);
-        }
-        job.state = State::Queued;
-        job.attempts = 0;
-        job.requeued = false;
-        job.scheduled_at = next;
-        job.updated_at = now;
-        job.last_error = failure.map(Failure::to_string).unwrap_or_default();
-        job.last_diagnostic = failure.map_or("", Failure::diagnostic).into();
-        let kind = &job.kind;
-        if let Some(failure) = failure {
-            let next = golang::rfc3339(next);
-            (self.log)(format!(
-                "jobs: cron {kind} failed, next fire at {next}: {failure}"
-            ));
-        }
-        if let Err(err) = self.store.save(&job).await {
-            (self.log)(format!(
-                "jobs: CRON {kind} DID NOT RE-ARM: {err} — it will not fire again until the daemon restarts"
-            ));
-        }
     }
 }

@@ -9,6 +9,7 @@ mod job;
 mod lock;
 mod runner;
 mod store;
+mod transitions;
 
 pub use commit_guard::{CommitGuard, Committing};
 pub use cron::CRON_KEY;
@@ -16,7 +17,8 @@ pub use failure::Failure;
 pub use job::{Job, State, encode};
 pub use lock::DirLock;
 pub use runner::*;
-pub use store::Store;
+pub use store::{Change, Store, Which};
+pub use transitions::NewJob;
 
 /// Why the runner refused or failed.
 #[derive(Clone, Debug, PartialEq, Eq)]

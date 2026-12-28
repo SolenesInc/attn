@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use attn_machine::jobs::{self, DirLock, Job, State};
+use attn_machine::jobs::{self, Change, DirLock, Job, State, Which};
 use attn_rt::{BoxFuture, files};
 use parking_lot::Mutex;
 
@@ -122,13 +122,9 @@ impl jobs::Store for JobStore {
         })
     }
 
-    fn recover_orphans(&self, now: SystemTime) -> BoxFuture<std::result::Result<usize, String>> {
-        self.call(move |store| async move { store.recover_running_jobs(now).await })
-    }
-
     fn load(&self, id: &str) -> BoxFuture<std::result::Result<Option<Job>, String>> {
-        let id = id.to_string();
-        self.call(move |store| async move { Ok(store.job(&id).await?.map(record_to_job)) })
+        let which = Which::id(id);
+        self.call(move |store| async move { Ok(store.job(which).await?.map(record_to_job)) })
     }
 
     fn load_by_key(
@@ -136,16 +132,32 @@ impl jobs::Store for JobStore {
         kind: &str,
         unique_key: &str,
     ) -> BoxFuture<std::result::Result<Option<Job>, String>> {
-        let (kind, unique_key) = (kind.to_string(), unique_key.to_string());
+        let which = Which::key(kind, unique_key);
+        self.call(move |store| async move { Ok(store.job(which).await?.map(record_to_job)) })
+    }
+
+    fn change(
+        &self,
+        which: Which,
+        change: Change,
+    ) -> BoxFuture<std::result::Result<Option<Job>, String>> {
         self.call(move |store| async move {
-            let found = store.job_by_unique_key(&kind, &unique_key).await?;
-            Ok(found.map(record_to_job))
+            let change = |found: Option<JobRecord>| {
+                let changed = change(found.map(record_to_job))?;
+                Ok(changed.as_ref().map(job_to_record))
+            };
+            Ok(store.change_job(which, change).await?.map(record_to_job))
         })
     }
 
-    fn save(&self, job: &Job) -> BoxFuture<std::result::Result<(), String>> {
-        let record = job_to_record(job);
-        self.call(move |store| async move { store.upsert_job(record).await })
+    fn change_running(
+        &self,
+        mut change: Box<dyn FnMut(Job) -> Job + Send>,
+    ) -> BoxFuture<std::result::Result<usize, String>> {
+        self.call(move |store| async move {
+            let change = move |job| job_to_record(&change(record_to_job(job)));
+            store.change_running_jobs(change).await
+        })
     }
 
     fn delete(&self, id: &str) -> BoxFuture<std::result::Result<(), String>> {

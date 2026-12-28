@@ -1,9 +1,10 @@
 use std::time::SystemTime;
 
+use attn_machine::jobs::Which;
 use attn_rt::golang;
 use rusqlite::{Connection, OptionalExtension, Params, params};
 
-use crate::error::{Doing, Result};
+use crate::error::{Doing, Result, StoreError};
 use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::parse_store_time;
@@ -114,6 +115,38 @@ fn collect_job_rows(
         .doing(|| format!("store: scan job ({what})"))
 }
 
+/// None for an empty key.
+fn find_job(conn: &Connection, which: &Which) -> Result<Option<JobRecord>> {
+    let found = match which {
+        Which::Id(id) => {
+            let query = format!("SELECT {JOB_COLUMNS} FROM jobs WHERE id = ?");
+            conn.one(&query, [id], job_row)
+        }
+        Which::Key { unique_key, .. } if unique_key.is_empty() => return Ok(None),
+        Which::Key { kind, unique_key } => {
+            let query = format!("SELECT {JOB_COLUMNS} FROM jobs WHERE kind = ? AND unique_key = ?");
+            conn.one(&query, [kind, unique_key], job_row)
+        }
+    };
+    found.optional().doing(|| match which {
+        Which::Id(id) => format!("store: get job {id}"),
+        Which::Key { kind, unique_key } => format!("store: get job {kind}/{unique_key}"),
+    })
+}
+
+/// Saves what the change makes of a job, or leaves it for None. The caller's transaction holds both.
+pub(crate) fn change_job(
+    conn: &Connection,
+    which: &Which,
+    change: impl FnOnce(Option<JobRecord>) -> std::result::Result<Option<JobRecord>, String>,
+) -> Result<Option<JobRecord>> {
+    let changed = change(find_job(conn, which)?).map_err(StoreError::new)?;
+    if let Some(changed) = &changed {
+        upsert_job(conn, changed)?;
+    }
+    Ok(changed)
+}
+
 fn of_kinds(kinds: Option<&[String]>) -> Result<(&'static str, Option<String>)> {
     let Some(kinds) = kinds else {
         return Ok(("", None));
@@ -123,41 +156,46 @@ fn of_kinds(kinds: Option<&[String]>) -> Result<(&'static str, Option<String>)> 
 }
 
 impl Store {
-    pub async fn upsert_job(&self, rec: JobRecord) -> Result<()> {
+    pub async fn job(&self, which: Which) -> Result<Option<JobRecord>> {
         self.0
-            .unlocked_write(move |files| upsert_job(files.home(), &rec))
+            .unlocked_read(move |home| find_job(home, &which))
             .await
     }
 
-    pub async fn job(&self, id: &str) -> Result<Option<JobRecord>> {
-        let id = id.to_string();
+    /// Reads a job and saves what the change makes of it in one transaction. None when the change leaves it.
+    pub async fn change_job(
+        &self,
+        which: Which,
+        change: impl FnOnce(Option<JobRecord>) -> std::result::Result<Option<JobRecord>, String>
+        + Send
+        + 'static,
+    ) -> Result<Option<JobRecord>> {
         self.0
-            .unlocked_read(move |home| {
-                let query = format!("SELECT {JOB_COLUMNS} FROM jobs WHERE id = ?");
-                let found = home.one(&query, [&id], job_row).optional();
-                found.doing(|| format!("store: get job {id}"))
+            .unlocked_write(move |files| {
+                let tx = files.begin()?;
+                let changed = change_job(&tx, &which, change)?;
+                tx.commit()?;
+                Ok(changed)
             })
             .await
     }
 
-    /// None for an empty key.
-    pub async fn job_by_unique_key(
+    /// Changes every running job in one transaction, and returns how many.
+    pub async fn change_running_jobs(
         &self,
-        kind: &str,
-        unique_key: &str,
-    ) -> Result<Option<JobRecord>> {
-        if unique_key.is_empty() {
-            return Ok(None);
-        }
-        let (kind, unique_key) = (kind.to_string(), unique_key.to_string());
+        mut change: impl FnMut(JobRecord) -> JobRecord + Send + 'static,
+    ) -> Result<usize> {
         self.0
-            .unlocked_read(move |home| {
-                let query =
-                    format!("SELECT {JOB_COLUMNS} FROM jobs WHERE kind = ? AND unique_key = ?");
-                let found = home.one(&query, [&kind, &unique_key], job_row);
-                found
-                    .optional()
-                    .doing(|| format!("store: get job {kind}/{unique_key}"))
+            .unlocked_write(move |files| {
+                let tx = files.begin()?;
+                let query = format!("SELECT {JOB_COLUMNS} FROM jobs WHERE state = 'running'");
+                let running = collect_job_rows(&tx, &query, [], "running jobs")?;
+                let count = running.len();
+                for job in running {
+                    upsert_job(&tx, &change(job))?;
+                }
+                tx.commit()?;
+                Ok(count)
             })
             .await
     }
@@ -219,18 +257,6 @@ impl Store {
                     home.value(&query, rusqlite::params_from_iter(names));
                 let next = next.doing(|| "store: next scheduled job")?;
                 Ok(next.map(|next| stored_time(&next)))
-            })
-            .await
-    }
-
-    /// Queues the jobs that ran when the daemon went away, and returns how many.
-    pub async fn recover_running_jobs(&self, now: SystemTime) -> Result<usize> {
-        self.0
-            .unlocked_write(move |files| {
-                let at = golang::sortable(now);
-                let query = "UPDATE jobs SET state='queued', scheduled_at=?, updated_at=? WHERE state='running'";
-                let recovered = files.home().exec(query, [&at, &at]);
-                recovered.doing(|| "store: recover running jobs")
             })
             .await
     }

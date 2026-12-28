@@ -7,9 +7,22 @@ const TRUNCATED: &str = "\n…(diagnostic truncated)…\n";
 pub struct Failure {
     cause: String,
     diagnostic: String,
+    not_now: bool,
 }
 
 impl Failure {
+    /// The job could not run yet, such as while the home is away. It is tried again soon, and the try does not count.
+    pub fn not_now(cause: impl Into<String>) -> Failure {
+        Failure {
+            not_now: true,
+            ..Failure::from(cause.into())
+        }
+    }
+
+    pub fn is_not_now(&self) -> bool {
+        self.not_now
+    }
+
     #[must_use]
     pub fn with_diagnostic(mut self, diagnostic: &str) -> Failure {
         let diagnostic = bound(diagnostic);
@@ -37,6 +50,7 @@ impl From<String> for Failure {
         Failure {
             cause,
             diagnostic: String::new(),
+            not_now: false,
         }
     }
 }
