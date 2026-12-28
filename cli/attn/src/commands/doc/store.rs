@@ -1,5 +1,5 @@
 use crate::client::SendError;
-use crate::commands::support::client;
+use crate::commands::support::{client, has_help_flag};
 use crate::commands::{
     Run, Stop, USAGE_UNKNOWN_COMMAND, USAGE_UNKNOWN_FLAG, print_json, print_reply_field,
     print_stdout,
@@ -157,7 +157,12 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         }
     };
     run.path = format!("doc {verb}");
-    action(run, &args[1..])
+    let rest = &args[1..];
+    if has_help_flag(rest) {
+        print_stdout(&help());
+        return Ok(());
+    }
+    action(run, rest)
 }
 
 fn target<'a>(verb: &str, args: &'a [String]) -> Result<(&'a str, &'a str, &'a [String]), Stop> {
@@ -166,6 +171,18 @@ fn target<'a>(verb: &str, args: &'a [String]) -> Result<(&'a str, &'a str, &'a [
         return Err(Stop(2));
     }
     Ok((&args[0], &args[1], &args[2..]))
+}
+
+fn refuse_extra(run: &mut Run<'_>, verb: &str, extra: &[String]) -> Result<(), Stop> {
+    let Some(argument) = extra.first() else {
+        return Ok(());
+    };
+    let quoted = quote(argument.as_bytes());
+    if argument.starts_with('-') {
+        run.usage_error = Some(USAGE_UNKNOWN_FLAG);
+        return Err(fail(verb, format!("unknown flag {quoted}")));
+    }
+    Err(fail(verb, format!("unexpected argument {quoted}")))
 }
 
 fn define(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
@@ -205,7 +222,8 @@ fn define(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
 }
 
 fn undefine(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
-    let (namespace, collection, _) = target("undefine", args)?;
+    let (namespace, collection, extra) = target("undefine", args)?;
+    refuse_extra(run, "undefine", extra)?;
     let mut message = DocUndefineMessage::new();
     message.namespace = namespace.to_string();
     message.collection = collection.to_string();
@@ -262,9 +280,10 @@ fn collections(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
 fn put(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let (namespace, collection, rest) = target("put", args)?;
     let (rest, expected_rev) = take_expect("put", rest, true)?;
-    let [id, body, ..] = rest.as_slice() else {
+    let [id, body, extra @ ..] = rest.as_slice() else {
         return Err(fail("put", "needs <id> and a JSON body (or - for stdin)"));
     };
+    refuse_extra(run, "put", extra)?;
     let body = if body == "-" {
         let mut raw = Vec::new();
         std::io::stdin()
@@ -386,9 +405,10 @@ fn get(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
 fn delete(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let (namespace, collection, rest) = target("delete", args)?;
     let (rest, expected_rev) = take_expect("delete", rest, false)?;
-    let Some(id) = rest.first() else {
+    let [id, extra @ ..] = rest.as_slice() else {
         return Err(fail("delete", "needs <id>"));
     };
+    refuse_extra(run, "delete", extra)?;
     let mut message = DocDeleteMessage::new();
     message.namespace = namespace.to_string();
     message.collection = collection.to_string();
