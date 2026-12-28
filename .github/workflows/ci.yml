@@ -31,6 +31,8 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
+    # At most 0.6 min in a job that passed, 2026-12-28 (run 52248542511).
+    timeout-minutes: 10
     outputs:
       full: ${{ steps.full.outputs.full }}
       carried: ${{ steps.select.outputs.carried }}
@@ -192,6 +194,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.script_tests != 'carried'
     runs-on: ubuntu-24.04
+    # At most 2 min in a job that passed, 2026-12-28 (run 52053314187).
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-toolchains
@@ -212,6 +216,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.generated != 'carried'
     runs-on: ubuntu-24.04
+    # At most 14 min in a job that passed, 2026-12-28 (run 52179537366).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -260,6 +266,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.daemon != 'carried'
     runs-on: ubuntu-24.04
+    # At most 4 min in a job that passed, 2026-12-28 (run 52027591813).
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -324,6 +332,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.daemon != 'carried' || needs.changes.outputs.rust != 'carried' || needs.changes.outputs.app_acceptance != 'carried'
     runs-on: ubuntu-24.04
+    # At most 16 min in a job that passed, 2026-12-28 (run 52049864052).
+    timeout-minutes: 45
     env:
       # Set for the whole job, because rust-cache keys by it. 2026-12-27, four cores of landing-runner, every crate of attn
       # compiled: 175 s and 375 MB, against 187 s and 685 MB with line tables, which strip removes from the shared attnd.
@@ -339,6 +349,8 @@ jobs:
     needs: [changes, daemon-build]
     if: needs.changes.outputs.daemon != 'carried'
     runs-on: ubuntu-24.04
+    # At most 22 min in a job that passed, 2026-12-28 (run 51968216655).
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -534,6 +546,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.js_tools != 'carried'
     runs-on: ubuntu-24.04-arm
+    # At most 2 min in a job that passed, 2026-12-28 (run 52307598136).
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -592,6 +606,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mobile != 'carried'
     runs-on: ubuntu-24.04-arm
+    # At most 1.1 min in a job that passed, 2026-12-28 (run 52248542511).
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: mobile
@@ -884,6 +900,8 @@ jobs:
       actions: read
       contents: read
     runs-on: ubuntu-24.04
+    # At most 0.5 min in a job that passed, 2026-12-28 (run 52229497016).
+    timeout-minutes: 10
     env:
       NEEDS_JSON: ${{ toJSON(needs) }}
       JOB_GROUPS: >-
@@ -1002,6 +1020,8 @@ jobs:
       group: branch-health-${{ github.ref_name }}-${{ needs.changes.outputs.full == 'true' && 'ci-full-run' || 'acceptance' }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
+    # At most 0.3 min in a job that passed, 2026-12-28 (run 52301841694).
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 

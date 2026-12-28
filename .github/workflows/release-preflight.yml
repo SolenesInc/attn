@@ -25,6 +25,8 @@ jobs:
     permissions:
       contents: read
     runs-on: ${{ matrix.runs_on }}
+    # At most 25 min in a job that passed, 2026-12-28 (run 52039549252).
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

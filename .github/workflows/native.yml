@@ -15,6 +15,8 @@ jobs:
   native:
     name: ${{ inputs.os }} (${{ matrix.do }})
     runs-on: ${{ inputs.os }}
+    # At most 23 min on Linux and 41 on macos-15 in a job that passed, 2026-12-28 (runs 51744290440, 51742372168).
+    timeout-minutes: ${{ inputs.os == 'macos-15' && 100 || 45 }}
     strategy:
       fail-fast: false
       matrix:

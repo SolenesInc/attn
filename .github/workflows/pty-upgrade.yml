@@ -20,6 +20,8 @@ jobs:
   pty-upgrade:
     name: ${{ inputs.os }}
     runs-on: ${{ inputs.os }}
+    # At most 15 min on Linux and 53 on macos-15 in a job that passed, 2026-12-28 (runs 52059352323, 51966106436).
+    timeout-minutes: ${{ inputs.os == 'macos-15' && 120 || 45 }}
     steps:
       - uses: actions/checkout@v4
         with:
