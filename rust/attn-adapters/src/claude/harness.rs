@@ -20,7 +20,7 @@ use futures_util::future::{BoxFuture, ready};
 use super::claudemod::{CLAUDE_MOD_NOT_CONNECTED, ClaudeMod};
 use super::cli::resume_session_id_from_transcript_path;
 use super::mod_link::ClaudeConversation;
-use super::models::DiscoveredCli;
+use super::models::{DiscoveredCli, runs_model};
 use super::trust::{claude_config_path, trust_claude_folder};
 use crate::marks;
 
@@ -118,6 +118,10 @@ fn resumable() -> Resumable {
 impl Adapter for ClaudeHarness {
     fn facts(&self) -> AdapterFacts {
         facts()
+    }
+
+    fn runs_model(&self, reported: &str, listed: &str) -> bool {
+        runs_model(reported, listed)
     }
 
     fn health<'a>(&'a self, _: &'a CancelCtx) -> BoxFuture<'a, Health> {

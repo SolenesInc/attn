@@ -234,19 +234,6 @@ impl App {
         assert!(picked.success, "pick {model}: {:?}", picked.failure);
     }
 
-    /// Ends the chat's agent, so that what the chat says next starts another.
-    pub fn reload_chat(&self, chat: &str) {
-        let reload = ReloadSessionMessage {
-            id: chat.into(),
-            cols: 80,
-            rows: 24,
-            ..ReloadSessionMessage::new()
-        };
-        let answers = |result: &ReloadSessionResultMessage| result.id == *chat;
-        let reloaded = self.request(&reload, "reload_session_result", answers);
-        assert!(reloaded.success, "reload the chat: {:?}", reloaded.error);
-    }
-
     /// Says words that go on from an earlier message of the chat, and from its newest when `place` is none.
     pub fn say_from(&self, chat: &str, place: Option<i64>, words: &str) {
         let sent = self.try_say_from(chat, place, words);

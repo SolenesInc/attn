@@ -11,8 +11,9 @@ use attn_protocol::go_values::{
 };
 use attn_protocol::{
     BackgroundTask, BackgroundTaskStartedMessage, FilesEditedMessage, HookCompactionMessage,
-    HookNotificationMessage, HookStopFailureMessage, HookTurn, OpenSentFilesMessage,
-    PullRequestCreatedMessage, SetSessionResumeIDMessage, StateMessage, StopMessage,
+    HookModelSwitchedMessage, HookNotificationMessage, HookStopFailureMessage, HookTurn,
+    OpenSentFilesMessage, PullRequestCreatedMessage, SetSessionResumeIDMessage, StateMessage,
+    StopMessage,
 };
 use detect::Tools;
 use input::{HookInput, text};
@@ -24,6 +25,7 @@ pub const COMMANDS: &[&str] = &[
     "_hook-notification",
     "_hook-stop-failure",
     "_hook-compact",
+    "_hook-model-switch",
     "_hook-state",
     "_hook-todo",
     "_hook-tool-use",
@@ -41,6 +43,11 @@ pub struct Notification {
 pub struct StopFailure {
     pub error_type: String,
     pub message: Option<String>,
+}
+
+pub struct ModelSwitch {
+    pub model: String,
+    pub requested: Option<String>,
 }
 
 pub trait HookHarness: Sync {
@@ -67,6 +74,10 @@ pub trait HookHarness: Sync {
     }
 
     fn compaction_trigger(&self, _input: &HookInput<'_>) -> Option<String> {
+        None
+    }
+
+    fn model_switch(&self, _input: &HookInput<'_>) -> Option<ModelSwitch> {
         None
     }
 
@@ -179,6 +190,7 @@ impl Hook<'_> {
             "_hook-notification" => self.notification(),
             "_hook-stop-failure" => self.stop_failure(),
             "_hook-compact" => self.compact(),
+            "_hook-model-switch" => self.model_switch(),
             "_hook-state" => self.state(),
             "_hook-tool-use" => self.tool_use(),
             _ => Ok(()),
@@ -359,6 +371,25 @@ impl Hook<'_> {
         self.client(&id)
             .send(&message)
             .map_err(|error| failed("recording compaction", error))
+    }
+
+    fn model_switch(&mut self) -> Result<(), Failure> {
+        let id = self.terminal_arg_or_env(2);
+        if id.is_empty() {
+            return Err(usage("_hook-model-switch [session_id]"));
+        }
+        let stdin = read_stdin();
+        let input = HookInput::parse(&stdin);
+        let Some(switch) = first(|h| h.model_switch(&input)) else {
+            return Ok(());
+        };
+        let mut message = HookModelSwitchedMessage::new();
+        message.id.clone_from(&id);
+        message.to_model = switch.model;
+        message.requested_model = switch.requested;
+        self.client(&id)
+            .send(&message)
+            .map_err(|error| failed("recording model switch", error))
     }
 
     fn tool_use(&mut self) -> Result<(), Failure> {

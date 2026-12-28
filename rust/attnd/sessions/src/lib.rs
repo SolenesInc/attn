@@ -20,6 +20,7 @@ mod launch_context;
 mod launch_model;
 mod launch_request;
 mod launch_watch;
+mod model_switch;
 mod prelude;
 mod projections;
 mod recent_files;
@@ -105,6 +106,7 @@ pub fn register(f: &mut Features) {
     kept_chat_logs::register(f);
     launch::register(f);
     launch_watch::register(f);
+    model_switch::register(f);
     server_adopt::register(f);
     session_close::register(f);
     session_exit::register(f);

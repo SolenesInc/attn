@@ -7,7 +7,8 @@ use attn_foundation::protocol::{CourierFrame, FRAME_CHAT_ROWS, RequestFrame};
 use attn_machine::courier::inflate;
 use attn_protocol::{
     AttachResultMessage, AttachSessionMessage, BusStatusGetMessage, ClientHelloMessage, Desktop,
-    InitialStateMessage, Profile, PtyInputMessage, Session,
+    InitialStateMessage, Profile, PtyInputMessage, ReloadSessionMessage,
+    ReloadSessionResultMessage, Session,
 };
 use jiff::Timestamp;
 use parking_lot::Mutex;
@@ -254,6 +255,19 @@ impl App {
                 result.id == terminal
             });
         assert!(attached.success, "attach {terminal}: {:?}", attached.error);
+    }
+
+    /// Ends the session's agent. A terminal starts another at once, and a chat does with what it says next.
+    pub fn reload(&self, session: &str) {
+        let reload = ReloadSessionMessage {
+            id: session.into(),
+            cols: 100,
+            rows: 30,
+            ..ReloadSessionMessage::new()
+        };
+        let answers = |result: &ReloadSessionResultMessage| result.id == session;
+        let reloaded = self.request(&reload, "reload_session_result", answers);
+        assert!(reloaded.success, "reload: {:?}", reloaded.error);
     }
 
     pub fn selected_profile(&self) -> String {

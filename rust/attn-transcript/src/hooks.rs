@@ -72,6 +72,7 @@ pub fn generate(
         ("StopFailure", "*", "_hook-stop-failure", ""),
         ("PreCompact", "*", "_hook-compact", " start"),
         ("PostCompact", "*", "_hook-compact", " end"),
+        ("PostModelSwitch", "*", "_hook-model-switch", ""),
         ("PermissionRequest", "*", "_hook-state", pending),
         ("PostToolUse", "*", "_hook-tool-use", ""),
     ];

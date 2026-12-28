@@ -914,6 +914,17 @@ model HookCompactionMessage {
   trigger?: string;
 }
 
+// The model that an agent's terminal runs after a switch made inside it, from
+// Claude's `PostModelSwitch`. to_model is the exact version, without a variant such
+// as `[1m]`; requested_model is what the user named, which can carry one.
+@extension("x-on", #{ home: true })
+model HookModelSwitchedMessage {
+  cmd: "hook_model_switched";
+  id: TerminalID;
+  to_model: string;
+  requested_model?: string;
+}
+
 // A path-bearing hook observed the provider-owned conversation currently hosted
 // by one stable attn session. The identity and exact live path are stored as one
 // durable binding; a pathless observation cannot replace it.

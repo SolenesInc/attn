@@ -10784,6 +10784,20 @@ type HookCompactionMessage struct {
 	Trigger *string `json:"trigger,omitempty,omitzero"`
 }
 
+type HookModelSwitchedMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID TerminalID `json:"id"`
+
+	// RequestedModel corresponds to the JSON schema field "requested_model".
+	RequestedModel *string `json:"requested_model,omitempty,omitzero"`
+
+	// ToModel corresponds to the JSON schema field "to_model".
+	ToModel string `json:"to_model"`
+}
+
 type HookNotificationMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`

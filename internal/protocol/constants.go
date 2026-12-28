@@ -187,6 +187,7 @@ const (
 	CmdHookNotification           = "hook_notification"
 	CmdHookStopFailure            = "hook_stop_failure"
 	CmdHookCompaction             = "hook_compaction"
+	CmdHookModelSwitched          = "hook_model_switched"
 	CmdSetSessionResumeID         = "set_session_resume_id"
 	CmdSessionList                = "session_list"
 	CmdUpdateStatus               = "update_status"

@@ -142,7 +142,7 @@ fn a_chat_keeps_its_model_when_a_new_agent_names_its_own_before_it_has_opened_a_
     screen.await_row(|row| is_said(row, "forgotten"));
     screen.await_state(|state| state.status == "idle");
 
-    app.reload_chat(&chat);
+    app.reload(&chat);
     app.say_to_chat(&chat, "model");
     let mut screen = app.watch_chat(&chat);
     let on_picked = format!("on {} at ", picked.id);

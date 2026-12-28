@@ -170,6 +170,11 @@ pub trait Adapter: Send + Sync {
         refresh: bool,
     ) -> BoxFuture<'a, Result<Models, Error>>;
 
+    /// Whether the harness, saying that it runs the reported model, can mean the listed one.
+    fn runs_model(&self, reported: &str, listed: &str) -> bool {
+        reported == listed
+    }
+
     /// Decides, at the home and before anything starts, where the launch's conversation runs.
     fn plan(&self, req: &LaunchRequest) -> Result<Planned, Error>;
 

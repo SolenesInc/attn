@@ -131,6 +131,7 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("home_paths", &[(Locator::Home, "")]),
     ("home_update_notice", &[(Locator::Machine, "host")]),
     ("hook_compaction", &[(Locator::Here, "")]),
+    ("hook_model_switched", &[(Locator::Home, "")]),
     ("hook_notification", &[(Locator::Here, "")]),
     ("hook_stop_failure", &[(Locator::Here, "")]),
     ("inbox_ring_settle", &[(Locator::Home, "")]),

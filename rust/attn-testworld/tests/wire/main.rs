@@ -30,6 +30,7 @@ mod setting_values;
 mod settings;
 mod snooze;
 mod stopped_documents;
+mod terminal_model;
 mod uninstalled_plugins;
 mod unknown_arguments;
 mod unused_chat;

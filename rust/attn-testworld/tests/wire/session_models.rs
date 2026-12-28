@@ -6,8 +6,7 @@ use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
     AutomationDefinitionSummary, AutomationRunSummary, Bot, ChatModelMessage, ChatResultMessage,
     CrewHandoffResult, CrewStartResult, DelegateResult, DocumentRefineMessage,
-    DocumentRefineResultMessage, ReloadSessionMessage, ReloadSessionResultMessage, Routine,
-    SessionReopenMessage, SessionReopenResultMessage,
+    DocumentRefineResultMessage, Routine, SessionReopenMessage, SessionReopenResultMessage,
 };
 use attn_testworld::{App, CLAUDE, CODEX, Client, Run, World, queried_session, register_sessions};
 use serde_json::{Value, json};
@@ -132,18 +131,6 @@ impl Start<'_> {
     }
 }
 
-fn reload(app: &App, session: &str) {
-    let ask = ReloadSessionMessage {
-        id: session.into(),
-        cols: 100,
-        rows: 30,
-        ..ReloadSessionMessage::default()
-    };
-    let answers = |told: &ReloadSessionResultMessage| told.id == session;
-    let told = app.request(&ask, "reload_session_result", answers);
-    assert!(told.success, "{:?}", told.error);
-}
-
 fn reopen(app: &App, session: &str) {
     let ask = SessionReopenMessage {
         session_id: session.into(),
@@ -187,7 +174,7 @@ fn every_way_to_start_a_session_runs_the_exact_model_that_the_session_shows() {
 
     let table: [(&str, &dyn Fn() -> Shown); 11] = [
         ("a reload", &|| {
-            reload(&app, &kept);
+            app.reload(&kept);
             Shown::Terminal(kept.clone())
         }),
         ("a reopened session", &|| {
@@ -275,7 +262,7 @@ fn a_session_goes_on_with_its_model_after_the_harness_stops_listing_it() {
         "a new session started on a model that is gone"
     );
 
-    reload(&app, &kept);
+    app.reload(&kept);
     assert_eq!(w.launched(&kept).flag("--model"), Some(OTHER));
     assert_eq!(queried_session(&cli, &kept).model.as_deref(), Some(OTHER));
 }

@@ -183,9 +183,19 @@ the vision check and the model call spare. Rules for adding claims:
   `[2.1.358]`.
 - Interactive menus (`/model`, `/resume`, `/config`, `/permissions`, Esc-Esc
   rewind) emit no OSC 7501 and run no hooks `[2.1.303]`, except that a
-  switch with `/model` runs `PreModelSwitch` and `PostModelSwitch`. Their
-  `to_model` is the exact version, also for a name such as `opus`
-  `[2.1.358]`. attn registers neither, so the switch does not reach it.
+  switch with `/model` runs `PreModelSwitch` and `PostModelSwitch`
+  `[2.1.358]`.
+- **Model switch in a terminal:** attn registers `PostModelSwitch` and records
+  the model that the session goes on with. `to_model` is the exact version,
+  also for a name such as `opus`, and never carries a variant such as `[1m]`.
+  `requested_model` carries it for a typed name and for a pick in the picker
+  `[2.1.358]`. A switch to the model that already runs, or one that fails, runs
+  no hook.
+- **Unknown hook name:** Claude Code opens a blocking "Settings Warning" dialog
+  at start, and the other hooks work once the user continues
+  `[2.1.354, 2.1.358]`. `PostModelSwitch` came in 2.1.251 (Claude's changelog),
+  so a terminal on an older version opens the dialog at each start. attn does
+  not check the version.
 
 ### Idle auto-compaction
 

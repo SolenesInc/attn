@@ -197,6 +197,9 @@ func (c *claude) submit(prompt string) error {
 	if strings.TrimSpace(prompt) == "/branch" {
 		return c.branch()
 	}
+	if model, ok := strings.CutPrefix(strings.TrimSpace(prompt), "/model "); ok {
+		return c.switchModel(strings.TrimSpace(model))
+	}
 	c.mod.turnStarted()
 	c.term.title(claudeBusyTitle)
 	c.reportStatus("state=working")
@@ -216,6 +219,20 @@ func (c *claude) clear() error {
 		return err
 	}
 	return c.hooks.run("SessionStart", "clear", c.hookInput("SessionStart", map[string]any{"source": "clear"}))
+}
+
+// switchModel goes over to a model as Claude Code 2.1.358's /model does: PostModelSwitch runs only for another model, and
+// to_model leaves out the variant that requested_model can name.
+func (c *claude) switchModel(requested string) error {
+	from, to := reportedByClaude(c.model), reportedByClaude(requested)
+	if listed := slices.IndexFunc(ClaudeModels, func(m ClaudeModel) bool { return m.Value == requested }); listed >= 0 {
+		to = reportedByClaude(ClaudeModels[listed].ResolvedModel)
+	}
+	c.model = requested
+	if to == from {
+		return nil
+	}
+	return c.hooks.run("PostModelSwitch", "", c.hookInput("PostModelSwitch", map[string]any{"from_model": from, "to_model": to, "requested_model": requested, "source": "command"}))
 }
 
 // branch moves to a new conversation holding a copy of this one's transcript, as real Claude's /branch does:

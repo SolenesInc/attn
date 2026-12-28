@@ -149,6 +149,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"home_paths":                     {Placement{LocatorHome, ""}},
 		"home_update_notice":             {Placement{LocatorMachine, "host"}},
 		"hook_compaction":                {Placement{LocatorHere, ""}},
+		"hook_model_switched":            {Placement{LocatorHome, ""}},
 		"hook_notification":              {Placement{LocatorHere, ""}},
 		"hook_stop_failure":              {Placement{LocatorHere, ""}},
 		"inbox_ring_settle":              {Placement{LocatorHome, ""}},
@@ -1778,6 +1779,18 @@ func (m HookCompactionMessage) Placement() Placement {
 }
 
 func (m HookCompactionMessage) Locate() string {
+	return ""
+}
+
+func (HookModelSwitchedMessage) CommandName() string {
+	return "hook_model_switched"
+}
+
+func (m HookModelSwitchedMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m HookModelSwitchedMessage) Locate() string {
 	return ""
 }
 

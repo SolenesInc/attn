@@ -723,6 +723,47 @@ impl Store {
         self.0.locked(set).await
     }
 
+    /// Records the model that a terminal session runs now. Says whether it was another one.
+    pub async fn set_terminal_model(
+        &self,
+        id: &str,
+        model: LaunchModel,
+        facts: Vec<Event>,
+    ) -> Result<bool> {
+        let id = id.to_string();
+        let set = move |files: &mut Files| {
+            let tx = files.begin()?;
+            let stored: Option<String> = tx
+                .one(
+                    "SELECT launch_intent FROM sessions
+		WHERE id = ? AND kind != 'chat' AND launch_intent != '' AND closed_at = ''",
+                    [&id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let Some(stored) = stored else {
+                return Ok(false);
+            };
+            let mut intent: LaunchIntent = gojson::parse(stored.as_bytes())
+                .doing(|| format!("session {id}'s launch intent"))?;
+            if intent.model == model {
+                return Ok(false);
+            }
+            if !intent.unattended_launch.is_zero() {
+                intent.unattended_launch.model = model.id().into();
+            }
+            intent.model = model;
+            tx.exec(
+                "UPDATE sessions SET launch_intent = ? WHERE id = ?",
+                [&golang::json(&intent)?, &id],
+            )?;
+            bus::append(&tx, &facts, files.store.clock.wall())?;
+            tx.commit()?;
+            Ok(true)
+        };
+        self.0.locked(set).await
+    }
+
     /// Another conversation takes the transcript of the last one with it.
     pub async fn set_resume_session_id(&self, id: &str, resume_session_id: &str) {
         let failed = format!("SetResumeSessionID: failed for session {id}");
