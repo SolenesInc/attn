@@ -21,6 +21,7 @@ const PAGE: &str = include_str!("../../../../../internal/modules/builtin/bots/pa
 const CHANGE: &str = include_str!("../../../../../internal/modules/builtin/bots/change.luau");
 const QUESTION: &str = include_str!("../../../../../internal/modules/builtin/bots/question.luau");
 const WORKERS: &str = include_str!("../../../../../internal/modules/builtin/bots/workers.luau");
+const WORKER: &str = include_str!("../../../../../internal/modules/builtin/bots/worker.luau");
 const DIFF: &str = include_str!("../../../../../internal/modules/builtin/bots/diff.luau");
 const ROUTINES: &str = include_str!("../../../../../internal/modules/builtin/bots/routines.luau");
 const WHEN: &str = include_str!("../../../../../internal/modules/builtin/bots/when.luau");
@@ -37,6 +38,7 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
             ("change.luau".to_owned(), CHANGE.to_owned()),
             ("question.luau".to_owned(), QUESTION.to_owned()),
             ("workers.luau".to_owned(), WORKERS.to_owned()),
+            ("worker.luau".to_owned(), WORKER.to_owned()),
             ("diff.luau".to_owned(), DIFF.to_owned()),
             ("routines.luau".to_owned(), ROUTINES.to_owned()),
             ("when.luau".to_owned(), WHEN.to_owned()),
