@@ -146,6 +146,17 @@ one forever from there.
   Right-click a block to choose Copy output, Filter block output, or a scroll to
   the block's top or bottom.
 
+## Chats
+
+Configure chat defaults and compaction in **Settings → Chat** (shown while **Chat agents**, `chat_agents_enabled`, is on):
+
+- **Autocompact idle Claude chats** (`chat_idle_compaction`): on by default.
+  When a Claude chat of 200,000 tokens or more sits idle, Attn has Claude
+  summarize it 2 minutes before Claude's cached copy expires, so your next
+  message does not resend the whole chat uncached. Earlier messages stay
+  visible, while Claude continues from the summary. It skips chats with a
+  waiting message, approval, or background task.
+
 ## Durability
 
 Restarting the app doesn't interrupt your agents. Restarting the daemon doesn't

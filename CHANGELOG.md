@@ -30,6 +30,13 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   set in under the browser's row and joined to it by a line, and the tab you see
   is marked.
 
+### Changed
+- **Long Claude and Codex chats compact on their own.** While a long Claude chat
+  sits idle, Attn has Claude summarize it so your next message costs less.
+  Earlier messages stay visible, and you can turn off **Autocompact idle Claude
+  chats** in Settings → Chat. Every Codex chat now compacts in the background at
+  85% of its context window.
+
 ## [2026-12-27]
 
 ### Added

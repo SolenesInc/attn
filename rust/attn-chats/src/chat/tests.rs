@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::catchup::cut_output;
-use super::idle::{IdleFacts, idle_compaction, return_compaction};
+use super::idle::{IdleFacts, idle_compaction};
 use super::spent::spent_by;
 use super::{JournalEvent, at_millis, parse_journal_line};
 
@@ -24,7 +24,6 @@ struct Values {
 struct Idle {
     chat: usize,
     r#in: i64,
-    on_return: bool,
 }
 
 #[derive(Debug, Default, PartialEq, Deserialize)]
@@ -59,7 +58,7 @@ static GO: LazyLock<Values> =
 
 const NOW: i64 = 1_798_100_000_000;
 
-fn idle_chats(mut each: impl FnMut(IdleFacts, &str)) {
+fn idle_chats(mut each: impl FnMut(IdleFacts)) {
     let expiries = [
         0,
         -1,
@@ -84,26 +83,23 @@ fn idle_chats(mut each: impl FnMut(IdleFacts, &str)) {
             for (idle, compacted) in [(true, false), (true, true), (false, false), (false, true)] {
                 for (model, of_end) in [("a", "a"), ("a", "b"), ("", "b"), ("a", "")] {
                     for expires in expiries {
-                        for mode in ["before_cache_expires", "on_return", "never", ""] {
-                            let context = Context {
-                                used,
-                                size: 1_000_000,
-                            };
-                            let end = End {
-                                outcome: Outcome::from(outcome.to_string()),
-                                model: of_end.into(),
-                                cache_expires_at: NOW + expires,
-                                context: (used >= 0).then_some(context),
-                                ..End::default()
-                            };
-                            let facts = IdleFacts {
-                                end,
-                                compacted,
-                                idle,
-                                model: model.into(),
-                            };
-                            each(facts, mode);
-                        }
+                        let context = Context {
+                            used,
+                            size: 1_000_000,
+                        };
+                        let end = End {
+                            outcome: Outcome::from(outcome.to_string()),
+                            model: of_end.into(),
+                            cache_expires_at: NOW + expires,
+                            context: (used >= 0).then_some(context),
+                            ..End::default()
+                        };
+                        each(IdleFacts {
+                            end,
+                            compacted,
+                            idle,
+                            model: model.into(),
+                        });
                     }
                 }
             }
@@ -114,16 +110,10 @@ fn idle_chats(mut each: impl FnMut(IdleFacts, &str)) {
 #[test]
 fn a_chat_is_compacted_when_go_compacts_it() {
     let (now, mut chat, mut compacted) = (at_millis(NOW), 0, Vec::new());
-    idle_chats(|facts, mode| {
-        let after = idle_compaction(&facts, mode, now)
-            .map_or(-1, |at| at.duration_since(now).unwrap().as_millis() as i64);
-        let on_return = return_compaction(&facts, mode, now);
-        if after >= 0 || on_return {
-            compacted.push(Idle {
-                chat,
-                r#in: after,
-                on_return,
-            });
+    idle_chats(|facts| {
+        if let Some(at) = idle_compaction(&facts, now) {
+            let after = at.duration_since(now).unwrap().as_millis() as i64;
+            compacted.push(Idle { chat, r#in: after });
         }
         chat += 1;
     });

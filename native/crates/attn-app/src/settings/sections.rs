@@ -121,7 +121,7 @@ pub(crate) const GROUPS: &[Group] = &[
                     Section::Chat,
                     "Chat",
                     "What new chats start on, and the agents on each machine that run in a chat.",
-                    "chat chats new chat start on default agent harness model effort your name user connect providers key sign in sign out download update remove account installed program executable",
+                    "chat chats new chat start on default agent harness model effort your name user connect providers key sign in sign out download update remove account installed program executable autocompact compaction idle quiet claude cache",
                 ),
             ),
             part_of(
@@ -152,7 +152,7 @@ pub(crate) const GROUPS: &[Group] = &[
                 Section::BackgroundAgents,
                 "Background agents",
                 "The agents that summarize session activity and coordinate work.",
-                "chief model effort headless context cap session activity summary refresh compaction idle quiet claude cache",
+                "chief model effort headless context cap session activity summary refresh compaction",
             ),
             item(
                 Section::Delegation,

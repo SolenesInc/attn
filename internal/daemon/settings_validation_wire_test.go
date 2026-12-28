@@ -43,15 +43,10 @@ func TestTheDaemonAcceptsOnlyValidSettingValues(t *testing.T) {
 		{"asks_button_motion", "arrival", true},
 		{"asks_button_motion", "remind", true},
 		{"asks_button_motion", "loud", false},
-		{"chat_idle_compaction_enabled", "true", true},
-		{"chat_idle_compaction_enabled", "false", true},
-		{"chat_idle_compaction_enabled", "", true},
-		{"chat_idle_compaction_enabled", "maybe", false},
-		{"chat_idle_compaction", "before_cache_expires", true},
-		{"chat_idle_compaction", "on_return", true},
-		{"chat_idle_compaction", "never", true},
+		{"chat_idle_compaction", "true", true},
+		{"chat_idle_compaction", "false", true},
 		{"chat_idle_compaction", "", true},
-		{"chat_idle_compaction", "always", false},
+		{"chat_idle_compaction", "on_return", false},
 		{"launcher_lists", "clis_first", true},
 		{"launcher_lists", "chats_first", true},
 		{"launcher_lists", "clis", true},
@@ -142,11 +137,8 @@ func TestTheDaemonAcceptsOnlyValidSettingValues(t *testing.T) {
 	if app.Initial.Settings["desktop_audio_enabled"] != "" && app.Initial.Settings["desktop_audio_enabled"] != "false" {
 		t.Errorf("initial desktop_audio_enabled = %q, want off by default", app.Initial.Settings["desktop_audio_enabled"])
 	}
-	if app.Initial.Settings["chat_idle_compaction"] != "before_cache_expires" {
-		t.Errorf("initial chat_idle_compaction = %q, want before_cache_expires", app.Initial.Settings["chat_idle_compaction"])
-	}
-	if app.Initial.Settings["chat_idle_compaction_enabled"] != "" && app.Initial.Settings["chat_idle_compaction_enabled"] != "false" {
-		t.Errorf("initial chat_idle_compaction_enabled = %q, want off by default", app.Initial.Settings["chat_idle_compaction_enabled"])
+	if app.Initial.Settings["chat_idle_compaction"] != "true" {
+		t.Errorf("initial chat_idle_compaction = %q, want on by default", app.Initial.Settings["chat_idle_compaction"])
 	}
 }
 
