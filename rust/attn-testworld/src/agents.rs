@@ -3,6 +3,7 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::thread;
 
@@ -10,6 +11,7 @@ use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::chats::PI;
 use crate::clock::{CLAUDE_MOD_POLL_HOLD, Clock, TRANSCRIPT_POLL};
 use crate::door::{Door, send_line};
 use crate::watched::Watched;
@@ -326,6 +328,9 @@ pub fn install(bin: &Path, program: &Path, attn: Option<&Path>, harnesses: &[&st
     for name in PROGRAMS {
         link(program, name);
     }
+    if harnesses.contains(&PI) {
+        link(&node_behind_any_version_manager(), "node");
+    }
     let trusted = |folder: &PathBuf| {
         let folder = folder.to_str().unwrap().to_string();
         (folder, json!({"hasTrustDialogAccepted": true}))
@@ -333,6 +338,15 @@ pub fn install(bin: &Path, program: &Path, attn: Option<&Path>, harnesses: &[&st
     let projects: serde_json::Map<_, _> = dirs.trusted.iter().map(trusted).collect();
     let claude = json!({"projects": projects}).to_string();
     fs::write(dirs.tool_home.join(".claude.json"), claude).unwrap();
+}
+
+fn node_behind_any_version_manager() -> PathBuf {
+    let asked = Command::new("node")
+        .args(["-p", "process.execPath"])
+        .output()
+        .expect("the stand-in Pi needs Node.js on PATH");
+    assert!(asked.status.success(), "{asked:?}");
+    PathBuf::from(String::from_utf8(asked.stdout).unwrap().trim_end())
 }
 
 pub struct Dirs {
