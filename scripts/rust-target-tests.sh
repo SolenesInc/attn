@@ -32,25 +32,32 @@ ATTN_RUST_CLI_PROFILE="${ATTN_RUST_CLI_PROFILE:-debug}" bash scripts/rust-cli.sh
 bash scripts/build-libghostty-vt.sh
 bash scripts/build-attnd-linked.sh
 (cd rust && cargo build --locked -p attn-terminals --example backend_driver -p attn-links --example bridge_driver)
-# With its debug info attnd is 645 MB, and the update tests held 7.1 GB of its copies in memory (2026-12-25).
-[ "$(uname)" = Darwin ] || strip "$work/bin/attnd" "$work/bin/attn"
+# With its debug info attnd is 645 MB, 566 on a Mac, and the update tests held 7.1 GB of its copies in memory (2026-12-25).
+strip "$work/bin/attnd" "$work/bin/attn"
 export ATTN_E2E_BIN="$work/bin/attn" ATTN_TERMINALS_DRIVER="$PWD/rust/target/debug/examples/backend_driver" ATTN_LINKS_DRIVER="$PWD/rust/target/debug/examples/bridge_driver" ATTN_TEST_HISTORY_DIR="$work/history"
 
 # Two lanes that link the same new set of variants at once can fail, so both get this one.
 ATTN_TEST_PTY_HOST_VARIANTS="$(bash scripts/lib/rust-build-store.sh provide-variants "$PWD/pty-host/test-variants")"
 export ATTN_TEST_PTY_HOST_VARIANTS
 
-packages=()
-while IFS= read -r package; do packages+=("$package"); done < <(awk '!seen[$1]++ { print $1 }' "$work/tests")
-# A package runs its tests one after another on about one core. On macos-15, which has three, 500 names at a time in one
-# lane took up to 711 s of test-go.sh's 1,200 s (2026-12-26, run 51980815711).
+# On macos-15 the 220 tests of ./cmd/attnd in part 2/2 took 637 s in one lane, three at a time. In two lanes they took
+# 730 s, and five failed. Those of ./internal/daemon run one after another, 1,851 s in one lane and 979 s in two (runs
+# 51980815711 and 52285878953). A batch must end within test-go.sh's 1,200 s; 277 tests of ./cmd/attnd took 715 (run
+# 51937615912).
 lanes=2
-names_at_a_time=350
+names_at_a_time=200
+while IFS= read -r package; do
+  awk -v package="$package" '$1 == package { print $2 }' "$work/tests" | xargs -n "$names_at_a_time" | sed "s|^|$package |"
+done < <(awk '!seen[$1]++ { print $1 }' "$work/tests") >"$work/batches"
 run_lane() {
-  local names failed=0
-  while IFS= read -r names; do
-    ./scripts/test-go.sh --packages -count 1 "${@:2}" -run "^(${names// /|})\$" "${packages[@]}" </dev/null || failed=1
-  done < <(awk -v lanes="$lanes" -v lane="$1" 'NR % lanes == lane { print $2 }' "$work/tests" | xargs -r -n "$names_at_a_time")
+  local lane="$1" batch=0 failed=0 package names
+  shift
+  while read -r package names; do
+    batch=$((batch + 1))
+    [ "$lane" = 0 ] || [ "$package" != ./cmd/attnd ] || continue
+    mkdir "$work/batch-$batch" 2>/dev/null || continue
+    ./scripts/test-go.sh --packages -count 1 "$@" -run "^(${names// /|})\$" "$package" </dev/null || failed=1
+  done <"$work/batches"
   return "$failed"
 }
 pids=()

@@ -131,18 +131,18 @@ start_test_binary_build() {
   fi
 }
 
-# With its debug info attnd is 645 MB, and the update tests held 7.1 GB of its copies in memory (2026-12-25).
+# With its debug info attnd is 645 MB, 566 on a Mac, and the update tests held 7.1 GB of its copies in memory (2026-12-25).
 provide_attnd() {
   local built
   built="$(ATTN_RUST_ATTND_PROFILE="${ATTN_RUST_ATTND_PROFILE:-debug}" bash "$root/scripts/lib/rust-build-store.sh" provide rust-attnd)" || return 1
   cp "$built" "$test_root/attnd"
-  [ "$(uname)" = Darwin ] || strip "$test_root/attnd"
+  strip "$test_root/attnd"
 }
 
 # After a change in cli/ the release form took 80 to 101 s; the debug one takes 21 s from nothing (2026-12-27).
 provide_attn() {
   ATTN_RUST_CLI_PROFILE="${ATTN_RUST_CLI_PROFILE:-debug}" bash "$root/scripts/rust-cli.sh" build --out "$test_root/attn" || return 1
-  [ "$(uname)" = Darwin ] || strip "$test_root/attn"
+  strip "$test_root/attn"
 }
 
 start_attn_binaries_build() {

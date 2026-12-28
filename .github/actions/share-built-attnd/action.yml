@@ -40,9 +40,8 @@ runs:
         CARGO_INCREMENTAL: ${{ runner.os == 'Linux' && (github.event_name == 'push' || steps.state.outputs.cache-matched-key != '') && '1' || '0' }}
       run: |
         attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd)"
-        # On Linux ci.yml builds it without debug info. Its symbols go here, once for every job that takes it. On macOS
-        # they stay in the object files.
-        [ "$RUNNER_OS" = macOS ] || strip "$attnd"
+        # Its symbols go here, once for every job that takes it: 300 MB instead of 566 on macOS (2026-12-28).
+        strip "$attnd"
         ls -l "$attnd"
         echo "path=$attnd" >> "$GITHUB_OUTPUT"
         echo "key=$(basename "$(dirname "$attnd")")" >> "$GITHUB_OUTPUT"
