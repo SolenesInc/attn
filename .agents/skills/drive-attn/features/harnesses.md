@@ -27,7 +27,7 @@ attn runs Claude Code, Codex, and other coding agents as they are, with your own
 - **States:** [agent-state.md](agent-state.md) describes how each harness reports what its agent does.
 - **Slash commands:** typing `/` at the start of a word opens the harness's slash commands. Claude Code, Codex, and Pi mark which commands are skills.
 - **Background tasks:** a Claude chat's commands and subagents, and an Attnx chat's commands, show over the composer after the turn ends. The agent reads working meanwhile, unless attn judges it waits on the user.
-- **Failed run:** the card says what is wrong, such as "Account is out of credit", with a button for each next step. While the card is out of sight, a bar over the composer says the same. At the newest message, `⌘↩` takes the first step. The sidebar shows the chat as failed until it goes on, even after `/compact`. A stopped run ends on a line, with Continue.
+- **Failed run:** the card says what is wrong, such as "Account is out of credit", with a button per next step. While it is out of sight, a bar over the composer says the same. At the newest message, `⌘↩` takes the first step. The sidebar shows the chat as failed until it goes on, even after `/compact`. A stopped run ends on a line, with Continue.
 - **Live line:** while a chat works, the line over the composer stands in for its calls. A call stays in the timeline while it waits, or when it was refused, was cancelled, made a rule, or holds a subagent's calls.
 - **Rules:** a session rule counts in its chat alone, while an "Always" rule applies to the profile.
 - **Stash and prompt history:** the stash belongs to the profile, so a chat can take a message stashed by another chat, even a closed one. Prompt history keeps text alone.

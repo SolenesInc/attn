@@ -410,6 +410,29 @@ fn a_chat_with_no_model_says_to_choose_one() {
 }
 
 #[test]
+fn a_model_that_a_harness_refuses_unnamed_is_told_in_attns_words() {
+    let mut world = start_as(
+        with_two_providers("ready"),
+        failed_session("model_not_offered"),
+    );
+    let end = ended(failure("model_not_offered", "", "HTTP 404: the raw error"));
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(json!([said(), end]), on_north()),
+    );
+    assert_eq!(
+        named(&world, &format!("{CARD}.title")).as_deref(),
+        Some("This model is not available")
+    );
+    assert_eq!(
+        named(&world, &format!("{CARD}.error")).as_deref(),
+        Some("HTTP 404: the raw error")
+    );
+}
+
+#[test]
 fn another_model_of_a_provider_that_is_signed_out_does_not_help_and_another_harness_does() {
     let mut world = start_as(
         with_north("ready", signed_out()),

@@ -63,7 +63,6 @@ async fn newest_end(
         ended: None,
         went_on: false,
     };
-    let mut in_run = false;
     backward(log, |entry| {
         match (&*entry.data, &newest.ended) {
             (_, Some(_)) if !shown => return ControlFlow::Break(()),
@@ -71,14 +70,11 @@ async fn newest_end(
                 if notice.event == NoticeEvent::CONTINUED {
                     return ControlFlow::Break(());
                 }
-                if notice.compacts_on_request() && !in_run {
+                if notice.compacts_on_request() {
                     newest.ended = None;
                 }
             }
-            (Data::User(_) | Data::Attn(_) | Data::End(_), Some(_)) => {
-                return ControlFlow::Break(());
-            }
-            (_, Some(_)) => in_run = true,
+            (_, Some(_)) => return ControlFlow::Break(()),
             (Data::End(end), None) if !passes(end) => {
                 newest.ended = Some((entry.clone(), end.clone()));
                 if end.outcome != Outcome::ANSWERED {
@@ -189,6 +185,28 @@ async fn since_end(log: &Log, mut visit: impl FnMut(&Entry) -> bool) -> Result<(
 }
 
 impl LastRun {
+    /// Leaves out the rings of a run whose prompt was never read: the inbox gets them back and rings again.
+    pub async fn leave_rings(&mut self, log: &Log) -> Result<(), Error> {
+        let ended = self.end.as_ref();
+        if ended.is_none_or(|ended| ended.end.stop_reason != STOP_UNSENT) {
+            return Ok(());
+        }
+        let mut kept = Vec::new();
+        for data in self.prompt.drain(..) {
+            let id = match &*data {
+                Data::User(user) => &user.input,
+                Data::Attn(attn) => &attn.input,
+                _ => continue,
+            };
+            let inputs = log.inputs_with_prefix(id).await?;
+            if !(inputs.iter()).any(|input| input.id == *id && input.ring.is_some()) {
+                kept.push(data);
+            }
+        }
+        self.prompt = kept;
+        Ok(())
+    }
+
     /// The prompt of a run whose agent never read it, to go to the agent again.
     pub fn resend(&self, id: &str) -> Vec<Input> {
         let inputs = self.prompt.iter().enumerate().map(|(i, data)| {

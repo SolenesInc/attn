@@ -8,7 +8,7 @@ commands.
 ## Sub-features
 
 - `bot-rows`: the sidebar's Bots section, one row per bot with the first line of its last message and that message's time. Three dots hop over its picture while the bot is busy, and a light breathes around it while a worker or routine runs for it. A blue number counts its unread messages, and a pink "?" is there instead while a question waits.
-- `bot-make`: make a bot from the sidebar's inline box or `attn bot new`. A bot whose agent does not start is made all the same: its chat opens with the card "<bot> did not start", and `attn bot new` answers with the reason in `start_error`. An error from before the bot exists, such as a taken name, shows in the box and makes nothing.
+- `bot-make`: make a bot from the sidebar's inline box or `attn bot new`. A bot whose agent does not start is made all the same: its chat opens with the card "Agent did not start", and `attn bot new` answers with the reason in `start_error`. An error from before the bot exists, such as a taken name, shows in the box and makes nothing.
 - `bot-waits`: after a new bot or a message did not start, the row has a dot in the failed colour. After a routine's run did not start, it has the "?". Either stays through a restart, until an agent of the bot starts. A routine's start does not clear it while the bot chat ends in a failure, or when the bot waits for an answer to its question.
 - `bot-edit`: rename a bot, or change its description, instructions or model.
 - `bot-change`: each change of a bot's description or instructions is a numbered version, shown as a card in its chat with the changed lines. Revert brings back the text from before the newest change.

@@ -759,13 +759,13 @@ impl ChatConversation {
             chat.clear_start_refusal();
         }
         let batch = Batch {
-            inputs: vec![InputChange::Take(Box::new(chatlog::Input {
+            inputs: vec![InputChange::TakeFirst(vec![chatlog::Input {
                 id: input.id,
                 author: attn_author(),
                 turn: TurnUse::Queue,
                 compact: CompactTrigger::REQUEST,
                 ..chatlog::Input::default()
-            }))],
+            }])],
             stopped_at: the_persons.then_some(0),
             ..Batch::default()
         };
@@ -787,10 +787,13 @@ impl Chat {
         let allowed: Vec<_> = batch
             .inputs
             .iter()
-            .filter_map(|change| match change {
-                InputChange::Take(input) if send_anyway => Some(input.id.clone()),
-                _ => None,
+            .filter(|_| send_anyway)
+            .flat_map(|change| match change {
+                InputChange::Take(input) => std::slice::from_ref(&**input),
+                InputChange::TakeFirst(inputs) => inputs,
+                _ => &[],
             })
+            .map(|input| input.id.clone())
             .collect();
         self.allow(&allowed);
         if let Err(why) = self.commit(ctx, batch).await {

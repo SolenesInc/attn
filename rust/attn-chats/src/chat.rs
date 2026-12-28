@@ -1685,12 +1685,12 @@ impl Chat {
     }
 
     async fn show_not_started(self: &Arc<Self>, failure: Failure) -> Result<(), Error> {
-        let stored = self.log.stored().await?;
+        let stored = self.log.due().await?;
         let has_agent = self.log.head().await?.open_journal().is_some();
-        let open = run_open(&self.log).await?;
-        if open && has_agent {
+        if has_agent && self.run_working(self.host().life().ctx()).await? {
             return Ok(());
         }
+        let open = run_open(&self.log).await?;
         let compaction = match has_agent {
             true => None,
             false => open_compaction(&self.log).await?,
@@ -1815,7 +1815,8 @@ impl Chat {
             }
             return self.serve(ctx).await;
         }
-        let run = last_run(&self.log, true).await?;
+        let mut run = last_run(&self.log, true).await?;
+        run.leave_rings(&self.log).await?;
         let Some(ended) = run
             .end
             .as_ref()
@@ -1857,11 +1858,8 @@ impl Chat {
             }],
         };
         let allowed: Vec<String> = inputs.iter().map(|input| input.id.clone()).collect();
-        let taken = inputs
-            .into_iter()
-            .map(|input| InputChange::Take(Box::new(input)));
         let batch = Batch {
-            inputs: taken.collect(),
+            inputs: vec![InputChange::TakeFirst(inputs)],
             entries: vec![notice],
             stopped_at: Some(0),
             ..Batch::default()

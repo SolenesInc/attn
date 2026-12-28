@@ -387,6 +387,9 @@ pub enum InputChange {
     /// Takes back the prompt that this input began, with every input it carried.
     MarkUnsent(String),
     SettleRing(String),
+    /// Takes the inputs of a failure's next step ahead of the stored ones that wait behind the failure, which have no run left to
+    /// interrupt. With no failure they queue as others do.
+    TakeFirst(Vec<Input>),
     /// Notes that the go-back of this input begins, and where the harness keeps the turns that it sets aside, if it does.
     Keep {
         id: String,

@@ -17,6 +17,7 @@ pub(super) const TYPICAL_CARD: f32 = 135.0;
 
 pub(super) const NOT_STARTED: &str = "Agent did not start";
 const KEY_REJECTED: &str = "Your API key was rejected";
+const CHOOSE_MODEL: &str = "Choose a model for this chat";
 
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
 enum Step {
@@ -296,9 +297,9 @@ fn worded(
             false,
         ),
         "model_not_offered" => (
-            match told.model.is_empty() && !told.details.is_empty() {
-                true => told.details.to_owned(),
-                false => "This model is not available".to_owned(),
+            match told.details {
+                CHOOSE_MODEL => CHOOSE_MODEL.to_owned(),
+                _ => "This model is not available".to_owned(),
             },
             vec![Step::ChooseModel],
             false,
@@ -316,7 +317,11 @@ fn worded(
             vec![Step::Retry],
             true,
         ),
-        "agent_silent" => ("Agent is not answering".to_owned(), vec![Step::Retry], true),
+        "agent_silent" => (
+            "Agent stopped responding".to_owned(),
+            vec![Step::Retry],
+            true,
+        ),
         "not_started" => (
             NOT_STARTED.to_owned(),
             match set_up {

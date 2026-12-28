@@ -4,12 +4,14 @@ use super::super::entry::SENT_ALONE;
 use super::super::go_back::Side;
 use super::super::{
     Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, Data, Desired, End,
-    Ending, Head, Hold, InputChange, InputState, Kind, Mark as JournalMark, NEWEST, NotRunning,
-    Notice, NoticeEvent, Outcome, PersonWrote, Result, Wait, applied_in_session, conflict,
-    optional_text, replace, sent_alone_end,
+    Ending, Head, Hold, Input, InputChange, InputState, Kind, Mark as JournalMark, NEWEST,
+    NotRunning, Notice, NoticeEvent, Outcome, PersonWrote, Result, Wait, applied_in_session,
+    conflict, optional_text, replace, sent_alone_end,
 };
-use super::{Held, InputRow, Kept, Mark, Parked, Placed, Said, SessionRef, Stored, lines_of};
-use crate::harness::Choice;
+use super::{
+    Held, InputPlace, InputRow, Kept, Mark, Parked, Placed, Said, SessionRef, Stored, lines_of,
+};
+use crate::harness::{Choice, TurnUse};
 
 impl Kept {
     /// The position of the change that runs.
@@ -39,6 +41,7 @@ impl Kept {
         if head.open_journal().is_none() && batch.entries.iter().any(shows_no_start) {
             head.ending = None;
         }
+        let waited = head.waits_after_failure;
         if goes_on_after_failure(&batch) {
             head.waits_after_failure = false;
         }
@@ -80,7 +83,7 @@ impl Kept {
             self.entry_change(change).await?;
         }
         for change in batch.inputs {
-            changed |= self.input_change(change).await?;
+            changed |= self.input_change(change, waited).await?;
         }
         if let Some(journal) = batch.journal {
             if journal.host != self.small.head.journal.host {
@@ -305,25 +308,46 @@ impl Kept {
         }
     }
 
-    async fn input_change(&mut self, change: InputChange) -> Result<bool> {
+    fn next_input_seq(&self) -> i64 {
+        let seqs = self.inputs.now.values().map(|input| input.seq);
+        seqs.max().unwrap_or_default() + 1
+    }
+
+    fn take(&mut self, mut input: Input) -> Result<bool> {
+        if self.inputs.now.contains_key(&input.id) {
+            return Ok(false);
+        }
+        if let Some(to) = &input.go_back {
+            self.may_go_back(to)?;
+        }
+        input.state = InputState::STORED;
+        self.set_input(InputRow {
+            seq: self.next_input_seq(),
+            ring_settled: input.ring.is_none(),
+            input,
+            ..InputRow::default()
+        });
+        Ok(true)
+    }
+
+    async fn input_change(&mut self, change: InputChange, waited: bool) -> Result<bool> {
         match change {
-            InputChange::Take(input) => {
-                if self.inputs.now.contains_key(&input.id) {
-                    return Ok(false);
+            InputChange::Take(input) => self.take(*input),
+            InputChange::TakeFirst(inputs) => {
+                let waiting = |_: &str, at: &InputPlace| waited && at.state == InputState::STORED;
+                let waiting = self.inputs_where(waiting).await?;
+                let mut took = false;
+                for input in inputs {
+                    took |= self.take(input)?;
                 }
-                if let Some(to) = &input.go_back {
-                    self.may_go_back(to)?;
+                for mut row in waiting {
+                    row.seq = self.next_input_seq();
+                    if row.input.turn == TurnUse::Interrupt {
+                        row.input.turn = TurnUse::Queue;
+                    }
+                    self.set_input(row);
                 }
-                let seqs = self.inputs.now.values().map(|input| input.seq);
-                let mut input = *input;
-                input.state = InputState::STORED;
-                self.set_input(InputRow {
-                    seq: seqs.max().unwrap_or_default() + 1,
-                    ring_settled: input.ring.is_none(),
-                    input,
-                    ..InputRow::default()
-                });
-                Ok(true)
+                Ok(took)
             }
             InputChange::Move(to) => {
                 let known = [InputState::SENT, InputState::WITHDRAWN, InputState::UNSENT];
@@ -543,7 +567,6 @@ impl Kept {
         };
         let head = &mut self.small.head;
         head.harness = harness.into();
-        head.waits_after_failure = false;
         head.agent_session = session;
         head.agent_config = config;
         head.leaving_for = None;
@@ -620,6 +643,7 @@ fn shows_no_start(change: &Change) -> bool {
 
 fn goes_on_after_failure(batch: &Batch) -> bool {
     let continues = |change: &Change| matches!(change, Change::Add(Add { data: Data::Notice(notice), .. }) if notice.event == NoticeEvent::CONTINUED);
-    let takes = |change: &InputChange| matches!(change, InputChange::Take(_));
+    let takes =
+        |change: &InputChange| matches!(change, InputChange::Take(_) | InputChange::TakeFirst(_));
     batch.inputs.iter().any(takes) || batch.entries.iter().any(continues)
 }

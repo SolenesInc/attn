@@ -232,6 +232,13 @@ impl Attnx {
         }
     }
 
+    /// Compacts the conversation, and goes on with the turn that it did so in.
+    pub(super) fn compacted(&mut self) {
+        let id = self.compacting.take().expect("nothing compacts");
+        let item = json!({"kind": "compaction", "reason": "manual", "end": "compacted", "before": 272_008, "after": 20_000});
+        self.commit(vec![(id, item)]);
+    }
+
     pub(super) fn end(&mut self, how: &str) {
         if let Some(id) = self.compacting.take() {
             let item = json!({"kind": "compaction", "reason": "manual", "end": "aborted"});

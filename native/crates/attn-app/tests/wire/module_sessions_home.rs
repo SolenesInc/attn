@@ -4,7 +4,7 @@ use attn_app::Action;
 use attn_protocol::{
     ActorView, GardenSeedsUpdatedMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
     OpenSeedResultMessage, PartyView, ProfileArrangementChangedMessage, Seed, SeedContinuation,
-    SeedWaitCondition, SeedWaitView, Session, WakeCheck,
+    SeedWaitCondition, SeedWaitView, Session, SessionStateChangedMessage, WakeCheck,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -647,4 +647,48 @@ fn homes_sessions_screen_lists_an_idle_bot_as_waiting_while_a_question_that_it_b
 
     super::asks::update_asks(&mut world, vec![]);
     says_in_order(&world, &["IDLE", "Ledger", "Scout", "web"]);
+}
+
+#[test]
+fn a_bot_whose_run_failed_shows_as_failed_beside_an_open_question_whichever_came_first() {
+    let ledger = |failure: Option<&str>| Session {
+        failure: failure.map(Into::into),
+        ..bot_session("s-ledger", "ledger", "Ledger", "idle")
+    };
+    let mut state = with_bots(
+        queue(one_desktop(vec![ledger(None), session("web", "idle")])),
+        true,
+    );
+    state.bots = Some(vec![bot("ledger", "Ledger", "s-ledger")]);
+    let mut world = opened_with(state, vec![]);
+    let asks = |world: &mut World, open: bool| {
+        let which = super::asks::cache_store().parts;
+        let asked = super::asks::ask("a-1", "s-ledger", "Which one?", 1, which);
+        super::asks::update_asks(world, Vec::from_iter(open.then_some(asked)));
+    };
+    let fails = |world: &mut World, failure: Option<&str>| {
+        world.daemon.emit(SessionStateChangedMessage {
+            session: ledger(failure),
+            ..SessionStateChangedMessage::new()
+        });
+        world.settle();
+    };
+    let row = |world: &World| world.screen().get(Target::key("sidebar.bot.ledger")).value;
+
+    asks(&mut world, true);
+    says_in_order(&world, &["WAITING FOR INPUT", "Ledger", "IDLE", "web"]);
+    assert_eq!(row(&world).as_deref(), Some("a question for you"));
+    fails(&mut world, Some("no_credit"));
+    says_in_order(&world, &["FAILED", "Ledger", "IDLE", "web"]);
+    assert_eq!(row(&world).as_deref(), Some("failed, a question for you"));
+    fails(&mut world, None);
+    says_in_order(&world, &["WAITING FOR INPUT", "Ledger", "IDLE", "web"]);
+
+    asks(&mut world, false);
+    fails(&mut world, Some("no_credit"));
+    says_in_order(&world, &["FAILED", "Ledger", "IDLE", "web"]);
+    assert_eq!(row(&world).as_deref(), Some("failed"));
+    asks(&mut world, true);
+    says_in_order(&world, &["FAILED", "Ledger", "IDLE", "web"]);
+    assert_eq!(row(&world).as_deref(), Some("failed, a question for you"));
 }

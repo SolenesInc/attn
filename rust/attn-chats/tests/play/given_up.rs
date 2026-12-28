@@ -278,12 +278,18 @@ pub async fn on_a_journal_it_cannot_read_until_told_to_continue(stage: &mut Stag
     play.ends_as_failed("bad journal line").await;
     let goes_on = json!({"do": "continue", "harness": "attnx"});
     play.stage.tell(goes_on).await;
-    play.until("continuing the chat did not send what waited", |play| {
+    let reads = |play: &Play<'_>, what: &str| {
         let programs = play.stage.programs.get(1);
-        programs.is_some_and(|program| {
-            let reads = program.reads.concat();
-            reads.contains("input-2") && reads.contains("continue/")
-        })
+        programs.is_some_and(|program| program.reads.concat().contains(what))
+    };
+    play.until("the chat never went on", |play| {
+        play.attnx.works() && reads(play, "continue/")
+    })
+    .await;
+    assert!(!reads(&play, "input-2"));
+    play.attnx.end("answered");
+    play.until("continuing the chat did not send what waited", |play| {
+        reads(play, "input-2")
     })
     .await;
     assert_eq!(play.stage.started(), 2);
@@ -978,10 +984,15 @@ fn refused_stops(stage: &Stage) -> usize {
 /// is meanwhile. With ends, the run ends that way first, in a step that is not yet told of.
 async fn waits_beside_a_run(play: &mut Play<'_>, ends: Option<&str>) -> (String, String) {
     says(play, "the first", false).await;
+    waits_beside_what_goes_on(play, ends).await
+}
+
+async fn waits_beside_what_goes_on(play: &mut Play<'_>, ends: Option<&str>) -> (String, String) {
     play.until("the run never began", |play| play.attnx.works())
         .await;
     let position = play.stage.position();
     assert!(play.stage.rests(position).await, "the daemon ended");
+    let ended = play.rows("end");
     let resume = json!({"do": "launch", "harness": "attnx", "reason": "resume"});
     let (stop, socket, away) = holds_a_stop(play, resume).await;
     says(play, "the second", false).await;
@@ -1003,7 +1014,9 @@ async fn waits_beside_a_run(play: &mut Play<'_>, ends: Option<&str>) -> (String,
         refused_stops(play.stage) > 0
     })
     .await;
-    assert_eq!((play.stored(), play.rows("end")), (1, 0));
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
+    assert_eq!((play.stored(), play.rows("end")), (1, ended));
     assert_eq!(last_turn(play.stage), RUNNING, "{:?}", play.stage.step.said);
     (socket, away)
 }
@@ -1065,14 +1078,178 @@ async fn on_a_host_that_refuses_a_stop_before_the_run(stage: &mut Stage, ended: 
         })
         .await;
         assert_eq!(times_sent(&play, "the second"), 0);
-        play.continues().await;
-        play.until("the run never went on", |play| {
-            play.stage.started() == 2 && play.attnx.works()
-        })
-        .await;
-        play.attnx.end("answered");
+        return goes_on_before_what_waited(&mut play).await;
     }
     sends_what_waited(&mut play).await;
+}
+
+/// The person continues the chat: the agent goes on with the run that failed, and then gets what waited behind it.
+async fn goes_on_before_what_waited(play: &mut Play<'_>) {
+    let before = texts_of(&play.stage.programs).len();
+    let goes_on = |play: &Play<'_>| {
+        let sent = texts_of(&play.stage.programs).split_off(before);
+        sent.first()
+            .is_some_and(|text| text.starts_with("Your last turn failed"))
+    };
+    play.continues().await;
+    play.until("the chat never went on", |play| {
+        play.attnx.works() && texts_of(&play.stage.programs).len() > before
+    })
+    .await;
+    assert!(goes_on(play), "{:?}", texts_of(&play.stage.programs));
+    play.attnx.end("answered");
+    sends_what_waited(play).await;
+}
+
+/// The run fails for a reason of its own, and the host refuses again.
+pub async fn on_a_host_that_refuses_a_stop_before_and_after_the_run_fails(stage: &mut Stage) {
+    stage.sees_rests = true;
+    let mut play = Play::launched(stage).await;
+    let (socket, away) = waits_beside_a_run(&mut play, None).await;
+    std::fs::rename(&away, &socket).unwrap();
+    let refused = refused_stops(play.stage);
+    let refuses = RefusingHost::instead_of(socket);
+    play.ends("modelError").await;
+    play.until("the host never refused again", |play| {
+        play.rows("end") == 1 && refused_stops(play.stage) > refused
+    })
+    .await;
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
+    assert_eq!((play.stored(), play.rows("end")), (1, 1));
+    assert_eq!(last_failure(play.stage), Some("unknown".into()));
+    drop(refuses);
+    goes_on_before_what_waited(&mut play).await;
+}
+
+/// The agent compacts the chat because the person asked, and a message waits for it.
+async fn waits_beside_a_compaction(stage: &mut Stage, has_compacted: bool) {
+    stage.sees_rests = true;
+    let mut play = Play::launched(stage).await;
+    play.deliver(false).await;
+    play.until("the run never began", |play| play.attnx.works())
+        .await;
+    play.attnx.end("answered");
+    play.until("the run never ended", |play| last_turn(play.stage) == ENDED)
+        .await;
+    play.inputs += 1;
+    let compact =
+        json!({"do": "compact", "harness": "attnx", "input": format!("input-{}", play.inputs)});
+    play.stage.tell(compact).await;
+    if has_compacted {
+        play.until("the compaction never began", |play| play.attnx.works())
+            .await;
+        play.attnx.compacted();
+    }
+    let (socket, away) = waits_beside_what_goes_on(&mut play, None).await;
+    std::fs::rename(&away, &socket).unwrap();
+    play.attnx.end(match has_compacted {
+        true => "compacted",
+        false => "nothingToCompact",
+    });
+    sends_what_waited(&mut play).await;
+}
+
+pub async fn on_a_host_that_refuses_a_stop_beside_a_compaction(stage: &mut Stage) {
+    waits_beside_a_compaction(stage, false).await;
+}
+
+/// The agent has compacted the chat, and its turn has not ended yet.
+pub async fn on_a_host_that_refuses_a_stop_after_a_compaction(stage: &mut Stage) {
+    waits_beside_a_compaction(stage, true).await;
+}
+
+/// The run fails before the agent hears of the second message, which was sent that way and waits.
+async fn fails_as_a_message_waits<'a>(stage: &'a mut Stage, how: Value) -> Play<'a> {
+    stage.sees_rests = true;
+    let mut play = Play::launched(stage).await;
+    says(&mut play, "the first", false).await;
+    play.until("the run never began", |play| play.attnx.works())
+        .await;
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
+    play.stage.holds_steps = true;
+    play.ends("modelError").await;
+    play.until("no step saw the end", |play| {
+        !play.stage.held_steps.is_empty()
+    })
+    .await;
+    sends(&mut play, "the second", how).await;
+    play.until("the message never waited", |play| play.stored() == 1)
+        .await;
+    play.stage.lets_steps_go().await;
+    play.stage.holds_steps = false;
+    play.until("the run never failed", |play| {
+        last_turn(play.stage) == FAILED
+    })
+    .await;
+    play
+}
+
+pub async fn on_a_run_that_fails_before_a_message_interrupts_it(stage: &mut Stage) {
+    let mut play = fails_as_a_message_waits(stage, json!({"turn": "interrupt"})).await;
+    goes_on_before_what_waited(&mut play).await;
+}
+
+/// The person compacts the chat that failed, which a message waits behind.
+async fn compacts_before_what_waits(stage: &mut Stage, how: Value) {
+    let mut play = fails_as_a_message_waits(stage, how).await;
+    play.inputs += 1;
+    let compact =
+        json!({"do": "compact", "harness": "attnx", "input": format!("input-{}", play.inputs)});
+    play.stage.tell(compact).await;
+    play.until("nothing went to the agent", |play| play.attnx.works())
+        .await;
+    assert_eq!((times_sent(&play, "the second"), play.stored()), (0, 1));
+    play.attnx.compacted();
+    play.attnx.end("compacted");
+    sends_what_waited(&mut play).await;
+}
+
+pub async fn on_a_run_that_fails_and_a_compaction(stage: &mut Stage) {
+    compacts_before_what_waits(stage, json!({"afterTurn": true})).await;
+}
+
+pub async fn on_a_run_that_fails_before_an_interrupt_and_a_compaction(stage: &mut Stage) {
+    compacts_before_what_waits(stage, json!({"turn": "interrupt"})).await;
+}
+
+/// The person takes the chat that failed to another harness, and attn restarts before they continue it.
+pub async fn on_a_run_that_fails_and_a_switch_and_a_restart(stage: &mut Stage) {
+    let mut play = fails_as_a_message_waits(stage, json!({"afterTurn": true})).await;
+    let started = play.stage.started();
+    let to = json!({"harness": "opencode"});
+    play.stage
+        .tell(json!({"do": "leave", "harness": "attnx", "to": to}))
+        .await;
+    play.until("the chat never left", |play| {
+        play.stage
+            .step
+            .said
+            .iter()
+            .any(|said| said.contains("left"))
+    })
+    .await;
+    play.stage.change_world(&json!({"agent": "opencode"}));
+    let takes = json!({"do": "model", "harness": "opencode"});
+    play.stage.tell(takes).await;
+    play.stage.harness = "opencode".into();
+    play.stage.kill().await;
+    play.is_found("idle").await;
+    play.until("the chat is not shown as failed", |play| {
+        last_turn(play.stage) == FAILED
+    })
+    .await;
+    assert_eq!((play.stored(), play.stage.started()), (1, started));
+    let goes_on = json!({"do": "continue", "harness": "opencode"});
+    play.stage.tell(goes_on).await;
+    play.until("Retry started no agent", |play| {
+        play.stage.started() > started
+    })
+    .await;
+    let last = "SELECT id FROM input WHERE state = 'stored' ORDER BY seq DESC LIMIT 1";
+    let last: String = play.db().query_row(last, [], |row| row.get(0)).unwrap();
+    assert_eq!((play.stored(), &last[..]), (2, "input-2"));
 }
 
 pub async fn on_a_host_that_refuses_a_stop_before_the_run_ends(stage: &mut Stage) {
@@ -1191,9 +1368,15 @@ fn holds_the_host(stage: &mut Stage, daemon: usize) -> String {
 }
 
 async fn says(play: &mut Play<'_>, text: &str, after_turn: bool) {
+    sends(play, text, json!({"afterTurn": after_turn})).await;
+}
+
+async fn sends(play: &mut Play<'_>, text: &str, how: Value) {
     play.inputs += 1;
     let input = format!("input-{}", play.inputs);
-    let deliver = json!({"do": "deliver", "harness": "attnx", "input": input, "text": text, "afterTurn": after_turn});
+    let mut deliver = json!({"do": "deliver", "harness": "attnx", "input": input, "text": text});
+    let how = how.as_object().unwrap().clone();
+    deliver.as_object_mut().unwrap().extend(how);
     play.stage.send(deliver).await;
 }
 
@@ -1241,8 +1424,8 @@ async fn sends_again(play: &mut Play<'_>, texts: &[&str]) {
     assert_eq!(play.stored(), 0);
 }
 
-/// The agent ends before it reads the first message, and two others wait.
-async fn fails_on_an_agent_that_ends_before_it_reads(stage: &mut Stage, restarts: bool) {
+/// The agent ends before it reads the first message, and others wait, each with how it was sent.
+async fn fails_unread<'a>(stage: &'a mut Stage, waiting: &[(&str, Value)]) -> Play<'a> {
     stage.sees_rests = true;
     let mut play = Play::launched(stage).await;
     says(&mut play, "the first", false).await;
@@ -1253,10 +1436,10 @@ async fn fails_on_an_agent_that_ends_before_it_reads(stage: &mut Stage, restarts
                 continue;
             }
             if play.inputs == 1 {
-                for text in ["the second", "the third"] {
-                    says(&mut play, text, true).await;
+                for (text, how) in waiting {
+                    sends(&mut play, text, how.clone()).await;
                 }
-                while play.stored() < 2 {
+                while play.stored() < waiting.len() as i64 {
                     next(play.stage, "the messages never waited").await;
                 }
             }
@@ -1265,10 +1448,33 @@ async fn fails_on_an_agent_that_ends_before_it_reads(stage: &mut Stage, restarts
         play.flush().await;
         next(play.stage, "the messages never failed").await;
     }
+    play
+}
+
+async fn fails_on_an_agent_that_ends_before_it_reads(stage: &mut Stage, restarts: bool) {
+    let after_turn = json!({"afterTurn": true});
+    let waiting = [
+        ("the second", after_turn.clone()),
+        ("the third", after_turn),
+    ];
+    let mut play = fails_unread(stage, &waiting).await;
     if restarts {
         is_found_failed_again(&mut play).await;
     }
     sends_again(&mut play, &["the first", "the second", "the third"]).await;
+}
+
+/// The inbox gets a ring back that no agent read, and rings again by itself.
+pub async fn on_an_agent_that_ends_before_it_reads_with_a_ring(stage: &mut Stage) {
+    let from = json!({"kind": "session", "name": "Ada"});
+    let ring = json!({"address": "other", "profile_id": "p", "stamp": "s-1", "notified": true});
+    let how = json!({"voice": "attn", "afterTurn": true, "from": from, "ring": ring});
+    let mut play = fails_unread(stage, &[("a ring", how)]).await;
+    sends_again(&mut play, &["the first"]).await;
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
+    let sent = texts_of(&play.stage.programs);
+    assert!(!sent.contains(&"a ring".to_string()), "{sent:?}");
 }
 
 pub async fn on_an_agent_that_ends_before_it_reads(stage: &mut Stage) {
