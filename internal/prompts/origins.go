@@ -27,6 +27,9 @@ var (
 		toolsOr(Use("delegation.seed-checks-tools", "content/delegation/seed-checks-tools.md", Bind("check_ids", Input(checkIDs))),
 			Use("delegation.seed-checks", "content/delegation/seed-checks.md", Bind("check_ids", Input(checkIDs)))),
 		Use("delegation.seed-no-checks", "content/delegation/seed-no-checks.md"))
+	workerBot           = TextField("bot", "The bot whose worker the delegate is, by its name; blank for any other delegate.")
+	workerBotFolder     = TextField("folder", "That bot's bot folder.")
+	workerIdentity      = When(Present(workerBot), Use("delegation.worker", "content/delegation/worker.md", Bind("bot", Input(workerBot)), Bind("folder", Input(workerBotFolder))))
 	seedContract        = toolsOr(seedContractText("delegation.seed-tools", "content/delegation/seed-tools.md"), seedContractText("delegation.seed", "content/delegation/seed.md"))
 	authorization       = TextField("authorization", "The task's authorization as stored on the seed: how far the user lets the task go.")
 	authorizationSetter = TextField("set_by", "Name of the session, crew member or MCP client that set the authorization; blank when the user set it in the app.")
@@ -106,7 +109,7 @@ func originRecipients() []Recipient {
 			On("handover", "opening_message", "Existing seed assigned to a new agent.", leafOpening(seedContract)),
 			On("handover-brief", "message_fragment", "Seed reference for a handover opening.", seedContract),
 			On("opening", "opening_message", "Delegation identity and seed reference.", leafOpening(seedContract)),
-			On("brief", "message_fragment", "Seed reference for the delegated opening.", seedContract),
+			On("brief", "message_fragment", "Seed reference for the delegated opening, under who the delegate works for when it is a bot's worker.", Compose(workerIdentity, seedContract)),
 			On("started", "cli_output", "attn delegate, after the agent started.", Use("delegation.started", "content/delegation/started.md")),
 			On("failed", "inbox_content", "A delegation the session started failed after attn accepted it and before it had a seed; a notice to that session.", Use("delegation.failed", "content/delegation/failed.md", Bind("request_id", Input(requestID)), Bind("failure", Input(failure)))),
 			On("failed-note", "seed_note", "A delegation failed after attn accepted it; a ringing note on its seed, which reaches the dispatcher through the seed's watch and its plot.", Use("delegation.failed-note", "content/delegation/failed-note.md", Bind("request_id", Input(requestID)), Bind("failure", Input(failure)), Bind("redelegate", Input(redelegate)))),

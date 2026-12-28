@@ -67,9 +67,16 @@ impl Daemon {
         of_bot.map(|session| session.id).collect()
     }
 
-    /// Whether what the session starts is a worker: it is a bot's own chat, or a worker itself.
+    /// The bot whose workers the session starts: it is that bot's own chat, or a worker of it.
+    pub async fn bot_it_starts_workers_for(&self, session: &str) -> Option<Bot> {
+        match self.bot_of_session(session).await {
+            Some(bot) => Some(bot),
+            None => self.bot_of_worker(session).await,
+        }
+    }
+
     pub async fn starts_workers(&self, session: &str) -> bool {
-        self.bot_of_session(session).await.is_some() || self.bot_of_worker(session).await.is_some()
+        self.bot_it_starts_workers_for(session).await.is_some()
     }
 
     /// Names on each session the bot whose worker it is. A worker with no tile hides.

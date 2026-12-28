@@ -496,35 +496,67 @@
                     ]
                   },
                   {
-                    "kind": "text",
-                    "id": "delegation.boundary",
-                    "source": "content/delegation-boundary.md",
-                    "bindings": [
+                    "kind": "choose",
+                    "condition": {
+                      "field": {
+                        "name": "bot_chat",
+                        "kind": "flag",
+                        "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
+                      },
+                      "test": "enabled"
+                    },
+                    "children": [
                       {
-                        "name": "read_reference",
-                        "node": {
-                          "kind": "choose",
-                          "condition": {
-                            "field": {
-                              "name": "agent_tools",
-                              "kind": "flag",
-                              "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                            },
-                            "test": "enabled"
-                          },
-                          "children": [
-                            {
-                              "kind": "text",
-                              "id": "delegation.boundary-tools",
-                              "source": "content/delegation-boundary/tools.md"
-                            },
-                            {
-                              "kind": "text",
-                              "id": "delegation.boundary-cli",
-                              "source": "content/delegation-boundary/cli.md"
+                        "kind": "text",
+                        "id": "session.bot-workers",
+                        "source": "content/session/bot-workers.md",
+                        "bindings": [
+                          {
+                            "name": "folder",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "bot_folder",
+                                "kind": "text",
+                                "description": "That bot's bot folder.",
+                                "trim_space": true
+                              }
                             }
-                          ]
-                        }
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "text",
+                        "id": "delegation.boundary",
+                        "source": "content/delegation-boundary.md",
+                        "bindings": [
+                          {
+                            "name": "read_reference",
+                            "node": {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "agent_tools",
+                                  "kind": "flag",
+                                  "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "text",
+                                  "id": "delegation.boundary-tools",
+                                  "source": "content/delegation-boundary/tools.md"
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "delegation.boundary-cli",
+                                  "source": "content/delegation-boundary/cli.md"
+                                }
+                              ]
+                            }
+                          }
+                        ]
                       }
                     ]
                   }
@@ -4884,213 +4916,260 @@
         {
           "id": "brief",
           "delivery": "message_fragment",
-          "description": "Seed reference for the delegated opening.",
+          "description": "Seed reference for the delegated opening, under who the delegate works for when it is a bot's worker.",
           "body": {
-            "kind": "choose",
-            "condition": {
-              "field": {
-                "name": "agent_tools",
-                "kind": "flag",
-                "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-              },
-              "test": "enabled"
-            },
+            "kind": "compose",
             "children": [
               {
-                "kind": "text",
-                "id": "delegation.seed-tools",
-                "source": "content/delegation/seed-tools.md",
-                "bindings": [
-                  {
-                    "name": "seed_id",
-                    "node": {
-                      "kind": "input",
-                      "field": {
-                        "name": "seed_id",
-                        "kind": "text",
-                        "description": "The session's stake, if it has one."
-                      }
-                    }
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "bot",
+                    "kind": "text",
+                    "description": "The bot whose worker the delegate is, by its name; blank for any other delegate."
                   },
+                  "test": "present"
+                },
+                "children": [
                   {
-                    "name": "seed_title",
-                    "node": {
-                      "kind": "input",
-                      "field": {
-                        "name": "seed_title",
-                        "kind": "text",
-                        "description": "Title of the session's stake."
-                      }
-                    }
-                  },
-                  {
-                    "name": "completion",
-                    "node": {
-                      "kind": "choose",
-                      "condition": {
-                        "field": {
-                          "name": "check_ids",
-                          "kind": "text",
-                          "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
-                        },
-                        "test": "present"
-                      },
-                      "children": [
-                        {
-                          "kind": "choose",
-                          "condition": {
-                            "field": {
-                              "name": "agent_tools",
-                              "kind": "flag",
-                              "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                            },
-                            "test": "enabled"
-                          },
-                          "children": [
-                            {
-                              "kind": "text",
-                              "id": "delegation.seed-checks-tools",
-                              "source": "content/delegation/seed-checks-tools.md",
-                              "bindings": [
-                                {
-                                  "name": "check_ids",
-                                  "node": {
-                                    "kind": "input",
-                                    "field": {
-                                      "name": "check_ids",
-                                      "kind": "text",
-                                      "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
-                                    }
-                                  }
-                                }
-                              ]
-                            },
-                            {
-                              "kind": "text",
-                              "id": "delegation.seed-checks",
-                              "source": "content/delegation/seed-checks.md",
-                              "bindings": [
-                                {
-                                  "name": "check_ids",
-                                  "node": {
-                                    "kind": "input",
-                                    "field": {
-                                      "name": "check_ids",
-                                      "kind": "text",
-                                      "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
-                                    }
-                                  }
-                                }
-                              ]
-                            }
-                          ]
-                        },
-                        {
-                          "kind": "text",
-                          "id": "delegation.seed-no-checks",
-                          "source": "content/delegation/seed-no-checks.md"
+                    "kind": "text",
+                    "id": "delegation.worker",
+                    "source": "content/delegation/worker.md",
+                    "bindings": [
+                      {
+                        "name": "bot",
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "bot",
+                            "kind": "text",
+                            "description": "The bot whose worker the delegate is, by its name; blank for any other delegate."
+                          }
                         }
-                      ]
-                    }
+                      },
+                      {
+                        "name": "folder",
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "folder",
+                            "kind": "text",
+                            "description": "That bot's bot folder."
+                          }
+                        }
+                      }
+                    ]
                   }
                 ]
               },
               {
-                "kind": "text",
-                "id": "delegation.seed",
-                "source": "content/delegation/seed.md",
-                "bindings": [
+                "kind": "choose",
+                "condition": {
+                  "field": {
+                    "name": "agent_tools",
+                    "kind": "flag",
+                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
                   {
-                    "name": "seed_id",
-                    "node": {
-                      "kind": "input",
-                      "field": {
+                    "kind": "text",
+                    "id": "delegation.seed-tools",
+                    "source": "content/delegation/seed-tools.md",
+                    "bindings": [
+                      {
                         "name": "seed_id",
-                        "kind": "text",
-                        "description": "The session's stake, if it has one."
-                      }
-                    }
-                  },
-                  {
-                    "name": "seed_title",
-                    "node": {
-                      "kind": "input",
-                      "field": {
-                        "name": "seed_title",
-                        "kind": "text",
-                        "description": "Title of the session's stake."
-                      }
-                    }
-                  },
-                  {
-                    "name": "completion",
-                    "node": {
-                      "kind": "choose",
-                      "condition": {
-                        "field": {
-                          "name": "check_ids",
-                          "kind": "text",
-                          "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
-                        },
-                        "test": "present"
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "seed_id",
+                            "kind": "text",
+                            "description": "The session's stake, if it has one."
+                          }
+                        }
                       },
-                      "children": [
-                        {
+                      {
+                        "name": "seed_title",
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "seed_title",
+                            "kind": "text",
+                            "description": "Title of the session's stake."
+                          }
+                        }
+                      },
+                      {
+                        "name": "completion",
+                        "node": {
                           "kind": "choose",
                           "condition": {
                             "field": {
-                              "name": "agent_tools",
-                              "kind": "flag",
-                              "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                              "name": "check_ids",
+                              "kind": "text",
+                              "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
                             },
-                            "test": "enabled"
+                            "test": "present"
                           },
                           "children": [
                             {
-                              "kind": "text",
-                              "id": "delegation.seed-checks-tools",
-                              "source": "content/delegation/seed-checks-tools.md",
-                              "bindings": [
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "agent_tools",
+                                  "kind": "flag",
+                                  "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
                                 {
-                                  "name": "check_ids",
-                                  "node": {
-                                    "kind": "input",
-                                    "field": {
+                                  "kind": "text",
+                                  "id": "delegation.seed-checks-tools",
+                                  "source": "content/delegation/seed-checks-tools.md",
+                                  "bindings": [
+                                    {
                                       "name": "check_ids",
-                                      "kind": "text",
-                                      "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "check_ids",
+                                          "kind": "text",
+                                          "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
+                                        }
+                                      }
                                     }
-                                  }
+                                  ]
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "delegation.seed-checks",
+                                  "source": "content/delegation/seed-checks.md",
+                                  "bindings": [
+                                    {
+                                      "name": "check_ids",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "check_ids",
+                                          "kind": "text",
+                                          "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
+                                        }
+                                      }
+                                    }
+                                  ]
                                 }
                               ]
                             },
                             {
                               "kind": "text",
-                              "id": "delegation.seed-checks",
-                              "source": "content/delegation/seed-checks.md",
-                              "bindings": [
-                                {
-                                  "name": "check_ids",
-                                  "node": {
-                                    "kind": "input",
-                                    "field": {
-                                      "name": "check_ids",
-                                      "kind": "text",
-                                      "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
-                                    }
-                                  }
-                                }
-                              ]
+                              "id": "delegation.seed-no-checks",
+                              "source": "content/delegation/seed-no-checks.md"
                             }
                           ]
-                        },
-                        {
-                          "kind": "text",
-                          "id": "delegation.seed-no-checks",
-                          "source": "content/delegation/seed-no-checks.md"
                         }
-                      ]
-                    }
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "text",
+                    "id": "delegation.seed",
+                    "source": "content/delegation/seed.md",
+                    "bindings": [
+                      {
+                        "name": "seed_id",
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "seed_id",
+                            "kind": "text",
+                            "description": "The session's stake, if it has one."
+                          }
+                        }
+                      },
+                      {
+                        "name": "seed_title",
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "seed_title",
+                            "kind": "text",
+                            "description": "Title of the session's stake."
+                          }
+                        }
+                      },
+                      {
+                        "name": "completion",
+                        "node": {
+                          "kind": "choose",
+                          "condition": {
+                            "field": {
+                              "name": "check_ids",
+                              "kind": "text",
+                              "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
+                            },
+                            "test": "present"
+                          },
+                          "children": [
+                            {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "agent_tools",
+                                  "kind": "flag",
+                                  "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "text",
+                                  "id": "delegation.seed-checks-tools",
+                                  "source": "content/delegation/seed-checks-tools.md",
+                                  "bindings": [
+                                    {
+                                      "name": "check_ids",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "check_ids",
+                                          "kind": "text",
+                                          "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "delegation.seed-checks",
+                                  "source": "content/delegation/seed-checks.md",
+                                  "bindings": [
+                                    {
+                                      "name": "check_ids",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "check_ids",
+                                          "kind": "text",
+                                          "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "text",
+                              "id": "delegation.seed-no-checks",
+                              "source": "content/delegation/seed-no-checks.md"
+                            }
+                          ]
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -13673,5 +13752,5 @@
       ]
     }
   ],
-  "definitions_hash": "0782ceede6af0c275c2f51e838daae0a6cfe2639b50995e8861149859d44390a"
+  "definitions_hash": "74526ef921d301201bdd8193ad30690c36b240917b4eca88ce555e92c6f1746c"
 }

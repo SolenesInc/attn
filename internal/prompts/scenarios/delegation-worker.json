@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "id": "delegation-worker",
+  "description": "A bot's worker: who it works for, then its seed reference.",
+  "recipient": "delegation",
+  "event": "brief",
+  "values": {
+    "agent_tools": "true",
+    "bot": "Ledger",
+    "folder": "/home/ana/Notebook/bots/ledger",
+    "seed_id": "s-example",
+    "seed_title": "Compare the insurance offers",
+    "check_ids": ""
+  }
+}

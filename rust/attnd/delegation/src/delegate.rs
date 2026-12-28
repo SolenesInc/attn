@@ -1136,11 +1136,18 @@ impl Daemon {
     ) -> Result<String, HandlerError> {
         let checks = self.seed_check_ids(&start.profile_id, seed_id).await?;
         let tools = self.carries_agent_tools(&worker.agent, worker.kind).await;
+        let bot = self.bot_it_starts_workers_for(launch.source()).await;
+        let (bot, folder) = match &bot {
+            Some(bot) => (&*bot.name, self.bot_folder(bot).await),
+            None => Default::default(),
+        };
         let values = [
             ("seed_id", seed_id),
             ("seed_title", &start.seed_title),
             ("check_ids", &checks),
             ("agent_tools", if tools { "true" } else { "false" }),
+            ("bot", bot),
+            ("folder", &folder),
         ];
         let mut opening = render_text("delegation", "brief", &values);
         if !terms.guidance.is_empty() {
