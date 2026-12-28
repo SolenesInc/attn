@@ -921,6 +921,11 @@ fn laid_out(
     let tiles = placed.leaves.iter().filter_map(|(id, rect)| {
         let leaf = leaves.iter().find(|l| l.id == *id)?;
         let tile = super::nudge::apply(tile(leaf, cx), cx.nudged, &leaf.id);
+        let tile = if slides(&leaf.kind) {
+            tile
+        } else {
+            tile.keep_own_exit()
+        };
         let enters = was.filter(|was| !was.shows(id));
         let tile = match enters {
             Some(_) if slide != 0.0 && slides(&leaf.kind) => tile.transition(

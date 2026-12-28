@@ -66,6 +66,7 @@ impl ShownRow {
             .w(0.0)
             .h(0.0)
             .transition(Transition::none())
+            .keep_own_exit()
             .on_layout_tx(move |state: &mut State, _, tx: &mut Tx| {
                 let desk = &mut state.window.desk;
                 if desk.shown_row.as_ref() == Some(&self) {
