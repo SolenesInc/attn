@@ -56,6 +56,12 @@ pub(crate) fn card_fit(area: Option<u32>, widest: f32) -> (f32, Option<f32>) {
     (padding, Some(text.max(0.0)))
 }
 
+pub(crate) fn bare_fit(area: Option<u32>) -> (f32, Option<f32>) {
+    let padding = document_inset(area.unwrap_or_default() as f32);
+    let text = area.map(|area| (area as f32 - 2.0 * padding).max(0.0));
+    (padding, text)
+}
+
 pub(crate) fn body(
     (tile, held): (&str, bool),
     title: &str,

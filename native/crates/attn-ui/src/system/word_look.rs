@@ -30,7 +30,7 @@ pub fn word_look(
                 look = look.with_span(span);
             }
         }
-        if words.in_quote() && words.color() != words.style().base_text_color() {
+        if words.in_quote() {
             let italic = |r: Range<usize>| Span::new(r.start, r.end).italic();
             look = look.with_spans(besides(words, text, &[Style::Code]).into_iter().map(italic));
         }

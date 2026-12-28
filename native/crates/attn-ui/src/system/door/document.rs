@@ -399,6 +399,7 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
         .code_block_text(code.color(Syntax::Variable))
         .syntax_theme(code)
         .quote(t.accent.alpha(0.5), RAIL, QUOTE_PAD, t.text_secondary)
+        .alert_colors(alert_inks(t))
         .quote_margin(pt(Space::S16), pt(Space::S16))
         .rule(t.border.alpha(0.3))
         .rule_margin(pt(Space::S32), pt(Space::S32))
@@ -430,6 +431,28 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
             Color::TRANSPARENT,
             t.text_secondary.alpha(0.5),
         )
+}
+
+/// GitHub's own colours for a note, a tip, an important point, a warning and a caution.
+fn alert_inks(t: &Tokens) -> [Color; 5] {
+    let inks = if t.dark {
+        [
+            [0x44, 0x93, 0xf8],
+            [0x3f, 0xb9, 0x50],
+            [0xab, 0x7d, 0xf8],
+            [0xd2, 0x99, 0x22],
+            [0xf8, 0x51, 0x49],
+        ]
+    } else {
+        [
+            [0x09, 0x69, 0xda],
+            [0x1a, 0x7f, 0x37],
+            [0x82, 0x50, 0xdf],
+            [0x9a, 0x67, 0x00],
+            [0xcf, 0x22, 0x2e],
+        ]
+    };
+    inks.map(crate::colors::rgb)
 }
 
 /// A diagram node's card as it shows on the panel a diagram sits on. A colour the diagram's

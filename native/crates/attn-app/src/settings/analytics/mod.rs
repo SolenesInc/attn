@@ -101,7 +101,7 @@ pub(super) fn arrive(state: &mut State, tx: &mut Tx) {
         ..Analytics::default()
     };
     read_status(state, tx);
-    tx.focus_and_reveal(view::PAGE, false);
+    tx.focus(view::PAGE, false);
 }
 
 fn sharing(state: &State) -> bool {
@@ -236,7 +236,7 @@ fn current(items: &[Item], selected: Option<&str>) -> usize {
 fn select(state: &mut State, key: String, tx: &mut Tx) {
     page_of(state).selected = Some(key);
     if !tx.focused().is_some_and(|key| key.starts_with("item")) {
-        tx.focus_and_reveal(view::PAGE, false);
+        tx.focus(view::PAGE, false);
     }
     reveal(state, tx);
 }

@@ -7736,6 +7736,49 @@ fn asks_commands(dark: bool) {
     snap(&mut world, "asks-commands", dark);
 }
 
+fn asks_alerts_and_folds(dark: bool) {
+    let markdown = "\
+> [!NOTE]
+> The export runs at `02:00` and takes four minutes.
+
+> [!WARNING]
+> Two hosts still run the old build.
+
+> A plain quote, with a [link](https://example.com).
+
+<details>
+<summary>What the export writes</summary>
+
+One file for each day, named after it.
+
+</details>
+
+<details open>
+<summary>Which hosts are behind</summary>
+
+- `studio`
+- `attic`
+
+</details>
+";
+    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
+    state.asks = Some(vec![Ask {
+        id: "a-alerts".into(),
+        session_id: "s1".into(),
+        subject: "Nightly export".into(),
+        base_dir: "/repo".into(),
+        created_at: "2026-11-17T09:00:00Z".into(),
+        parts: vec![AskPart {
+            markdown: Some(markdown.into()),
+            ..AskPart::default()
+        }],
+        ..Ask::default()
+    }]);
+    let mut world = start(scripted().state(state));
+    press(&mut world, Action::DockAsks);
+    snap(&mut world, "asks-alerts-and-folds", dark);
+}
+
 fn asks_reopened(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     if let Some(settings) = state.settings.as_mut() {
@@ -13609,6 +13652,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("asks", || asks(dark));
         scene("asks_diagram", || asks_diagram(dark));
         scene("asks_commands", || asks_commands(dark));
+        scene("asks_alerts_and_folds", || asks_alerts_and_folds(dark));
         scene("asks_reopened", || asks_reopened(dark));
         scene("asks_empty", || asks_empty(dark));
         scene("asks_choices", || asks_choices(dark));
