@@ -71,7 +71,10 @@ async fn agrees(harness: &str, name: &str, play: impl AsyncFn(&mut Stage)) {
 /// within each kind.
 fn is_same(got: &Step, want: &Step) -> bool {
     if !got.did.contains("\"interrupt\"") {
-        return got == want;
+        return match got.said.iter().any(|said| said == "the daemon died") {
+            true => beside_programs(got) == beside_programs(want),
+            false => got == want,
+        };
     }
     let by_kind = |step: &Step| {
         let mut step = step.clone();
@@ -80,6 +83,14 @@ fn is_same(got: &Step, want: &Step) -> bool {
         step
     };
     by_kind(got) == by_kind(want)
+}
+
+/// A daemon that starts has a harness ask its program for its models and account while it takes up the chat, so what it
+/// asks and what the chat reports keep their order only among themselves.
+fn beside_programs(step: &Step) -> Step {
+    let mut step = step.clone();
+    step.said.sort_by_key(|said| said.starts_with("[\"run\""));
+    step
 }
 
 fn compared(steps: Vec<Step>, values: &Path) -> Option<String> {
