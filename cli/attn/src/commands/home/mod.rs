@@ -1,7 +1,9 @@
 mod help_generated;
 mod table_generated;
 
-use super::support::{client, format_bytes, parse_interspersed, parse_or_exit};
+use super::support::{
+    client, format_bytes, has_help_flag, parse_at_most, parse_interspersed, parse_or_exit,
+};
 use super::{Run, Stop, print_json, print_stdout};
 use crate::client::{Reply, SendError};
 use crate::command::{self, Command, Family, Parsed};
@@ -19,21 +21,20 @@ use std::io::IsTerminal;
 struct Home;
 
 pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
-    match args.first().map(String::as_str) {
-        Some("move") => {
-            run.path = "home move".to_string();
-            move_home(run, &args[1..])
-        }
-        Some("status") => {
-            run.path = "home status".to_string();
-            status(run, &args[1..])
-        }
-        Some("rollback") => {
-            run.path = "home rollback".to_string();
-            rollback(run, &args[1..])
-        }
-        _ => command::run_group(run, &Home, args),
+    let verb = args.first().map_or("", String::as_str);
+    let action: fn(&mut Run<'_>, &[String]) -> Result<(), Stop> = match verb {
+        "move" => move_home,
+        "status" => status,
+        "rollback" => rollback,
+        _ => return command::run_group(run, &Home, args),
+    };
+    run.path = format!("home {verb}");
+    let rest = &args[1..];
+    if has_help_flag(rest) {
+        print_stdout(help_generated::help(verb));
+        return Ok(());
     }
+    action(run, rest)
 }
 
 impl Family for Home {
@@ -244,7 +245,7 @@ fn status(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
 
 fn rollback(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let mut flags = FlagSet::new("home rollback", &[json_flag()]);
-    parse_or_exit(run, &mut flags, args)?;
+    parse_at_most(run, &mut flags, args, 0)?;
     let answer = call(run, &HomeMoveRollbackMessage::new())?;
     report(&flags, &answer)
 }

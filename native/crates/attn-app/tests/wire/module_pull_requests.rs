@@ -536,7 +536,7 @@ fn pr_approve_runs_directly_from_shipped_builtin_and_asks_confirmation_from_edit
     super::keys::press(&mut world, &attn_app::Action::UiActionMenu);
     world.settle();
     assert!(
-        world.screen().find(Target::key("palette.dialog")).is_none()
+        (world.runtime().elements().iter()).all(|e| e.key.as_deref() != Some("palette.dialog"))
             && world
                 .screen()
                 .find(Target::key("module.confirm-dialog"))

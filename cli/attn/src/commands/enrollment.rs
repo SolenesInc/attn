@@ -1,4 +1,4 @@
-use super::support::{client, parse_or_exit};
+use super::support::{client, has_help_flag, parse_at_most, parse_or_exit};
 use super::{Run, Stop, USAGE_UNKNOWN_COMMAND, print_json, print_stdout};
 use crate::paths::{dir, join, os_error_text};
 use attn::go::flag::{Flag, FlagDefault, FlagSet};
@@ -59,11 +59,11 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let Some(verb) = args.first().map(String::as_str) else {
         return status(run, &[]);
     };
+    if verb == "help" || has_help_flag(args) {
+        print_stdout(HELP);
+        return Ok(());
+    }
     match verb {
-        "-h" | "--help" | "help" => {
-            print_stdout(HELP);
-            Ok(())
-        }
         "status" => {
             run.path = "enrollment status".to_string();
             status(run, &args[1..])
@@ -626,7 +626,7 @@ fn leave(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
             },
         ],
     );
-    parse_or_exit(run, &mut flags, args)?;
+    parse_at_most(run, &mut flags, args, 0)?;
     let home = flags.string("home").to_string();
     if !home.is_empty() && !valid_home_id(&home) && !valid_daemon_id(&home) {
         eprintln!(

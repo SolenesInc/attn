@@ -1,5 +1,5 @@
 use crate::client::SendError;
-use crate::commands::support::{client, has_help_flag};
+use crate::commands::support::{client, has_help_flag, refuse_extra};
 use crate::commands::{
     Run, Stop, USAGE_UNKNOWN_COMMAND, USAGE_UNKNOWN_FLAG, print_json, print_reply_field,
     print_stdout,
@@ -173,18 +173,6 @@ fn target<'a>(verb: &str, args: &'a [String]) -> Result<(&'a str, &'a str, &'a [
     Ok((&args[0], &args[1], &args[2..]))
 }
 
-fn refuse_extra(run: &mut Run<'_>, verb: &str, extra: &[String]) -> Result<(), Stop> {
-    let Some(argument) = extra.first() else {
-        return Ok(());
-    };
-    let quoted = quote(argument.as_bytes());
-    if argument.starts_with('-') {
-        run.usage_error = Some(USAGE_UNKNOWN_FLAG);
-        return Err(fail(verb, format!("unknown flag {quoted}")));
-    }
-    Err(fail(verb, format!("unexpected argument {quoted}")))
-}
-
 fn define(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let (namespace, collection, rest) = target("define", args)?;
     let mut fields = Vec::with_capacity(rest.len());
@@ -223,7 +211,7 @@ fn define(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
 
 fn undefine(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let (namespace, collection, extra) = target("undefine", args)?;
-    refuse_extra(run, "undefine", extra)?;
+    refuse_extra(run, extra)?;
     let mut message = DocUndefineMessage::new();
     message.namespace = namespace.to_string();
     message.collection = collection.to_string();
@@ -283,7 +271,7 @@ fn put(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let [id, body, extra @ ..] = rest.as_slice() else {
         return Err(fail("put", "needs <id> and a JSON body (or - for stdin)"));
     };
-    refuse_extra(run, "put", extra)?;
+    refuse_extra(run, extra)?;
     let body = if body == "-" {
         let mut raw = Vec::new();
         std::io::stdin()
@@ -408,7 +396,7 @@ fn delete(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let [id, extra @ ..] = rest.as_slice() else {
         return Err(fail("delete", "needs <id>"));
     };
-    refuse_extra(run, "delete", extra)?;
+    refuse_extra(run, extra)?;
     let mut message = DocDeleteMessage::new();
     message.namespace = namespace.to_string();
     message.collection = collection.to_string();

@@ -15,7 +15,7 @@ use attn_rt::{clock, files, golang};
 use attn_schema::{OpenStore, backup, migrations, mirror_db, open_upgraded_store};
 use attn_store::{KeptConversation, Opened, Options, Store};
 
-use crate::analytics::{UNKNOWN_COMMAND, exit, record_usage_error, set_command_path};
+use crate::analytics::{UNKNOWN_COMMAND, UNKNOWN_FLAG, exit, record_usage_error, set_command_path};
 use crate::is_help_arg;
 use attnd_base::commands::db::Restored;
 use attnd_base::commands::{block_on, disk};
@@ -58,7 +58,7 @@ pub fn run(args: &[String]) {
             if rest.iter().any(|arg| is_help_arg(arg)) {
                 return outprint!("{HELP}");
             }
-            restore(rest.first().map_or("latest", String::as_str));
+            restore(restore_source(rest));
         }
         [word, ..] if !is_help_arg(word) => {
             record_usage_error("db", UNKNOWN_COMMAND);
@@ -68,6 +68,26 @@ pub fn run(args: &[String]) {
         }
         _ => outprint!("{HELP}"),
     }
+}
+
+fn restore_source(args: &[String]) -> &str {
+    let (source, extra) = match args {
+        [source, extra @ ..] if !source.starts_with('-') => (source.as_str(), extra),
+        extra => ("latest", extra),
+    };
+    let Some(argument) = extra.first() else {
+        return source;
+    };
+    if argument.starts_with('-') {
+        record_usage_error("db restore", UNKNOWN_FLAG);
+        errprintln!("db restore: unknown flag {}", golang::quote(argument));
+    } else {
+        errprintln!(
+            "db restore: unexpected argument {}",
+            golang::quote(argument)
+        );
+    }
+    exit(2);
 }
 
 /// What `--check-schema` runs.

@@ -1,6 +1,7 @@
-use super::{Run, Stop};
+use super::{Run, Stop, USAGE_UNKNOWN_FLAG};
 use crate::client::{Client, SendError};
 use attn::go::flag::{Flag, FlagDefault, FlagError, FlagSet};
+use attn::go::quote::quote;
 use attn_protocol::CallerSessionMessage;
 use std::fmt::Write as _;
 use std::fs::File;
@@ -110,13 +111,38 @@ pub fn parse_or_exit(
     flags: &mut FlagSet<'_>,
     args: &[String],
 ) -> Result<(), Stop> {
-    match parse_flags(run, flags, args) {
-        Ok(()) => Ok(()),
-        Err(error) => {
-            eprint!("{}", flags.output());
-            Err(Stop(u8::from(error != FlagError::Help) * 2))
-        }
-    }
+    parse_flags(run, flags, args).map_err(|error| flag_stop(flags, &error))
+}
+
+fn flag_stop(flags: &FlagSet<'_>, error: &FlagError) -> Stop {
+    eprint!("{}", flags.output());
+    Stop(u8::from(*error != FlagError::Help) * 2)
+}
+
+pub fn parse_at_most(
+    run: &mut Run<'_>,
+    flags: &mut FlagSet<'_>,
+    args: &[String],
+    count: usize,
+) -> Result<Vec<String>, Stop> {
+    let positionals =
+        parse_interspersed(run, flags, args).map_err(|error| flag_stop(flags, &error))?;
+    refuse_extra(run, positionals.get(count..).unwrap_or_default())?;
+    Ok(positionals)
+}
+
+pub fn refuse_extra(run: &mut Run<'_>, extra: &[String]) -> Result<(), Stop> {
+    let Some(argument) = extra.first() else {
+        return Ok(());
+    };
+    let kind = if argument.starts_with('-') {
+        run.usage_error = Some(USAGE_UNKNOWN_FLAG);
+        "unknown flag"
+    } else {
+        "unexpected argument"
+    };
+    eprintln!("{}: {kind} {}", run.path, quote(argument.as_bytes()));
+    Err(Stop(1))
 }
 
 pub fn or_dash(value: &str) -> String {

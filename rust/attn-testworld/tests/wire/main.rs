@@ -28,4 +28,5 @@ mod settings;
 mod snooze;
 mod stopped_documents;
 mod uninstalled_plugins;
+mod unknown_arguments;
 mod unused_chat;

@@ -276,6 +276,7 @@ impl World {
     pub fn attn(&self, args: &[&str], input: &str) -> Ran {
         let mut attn = Command::new(&PROGRAMS.attn)
             .args(args)
+            .current_dir(self.home())
             .env_clear()
             .envs(self.vars.iter().cloned())
             .stdin(Stdio::piped())

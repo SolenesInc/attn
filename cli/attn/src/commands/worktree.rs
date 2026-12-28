@@ -1,4 +1,4 @@
-use super::support::{client, format_bytes, parse_or_exit};
+use super::support::{client, format_bytes, has_help_flag, parse_at_most, parse_or_exit};
 use super::{Run, Stop, USAGE_UNKNOWN_COMMAND, absolute, print_reply_field, print_stdout};
 use crate::client::SendError;
 use crate::paths::base;
@@ -59,6 +59,10 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         eprint!("{USAGE}");
         return Err(Stop(1));
     };
+    if verb == "help" || has_help_flag(args) {
+        print_stdout(USAGE);
+        return Ok(());
+    }
     let rest = &args[1..];
     if matches!(
         verb,
@@ -82,12 +86,8 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         "restore" => restore(run, rest),
         "discard" => discard(run, rest),
         "log" => log(run, rest),
-        "refresh" => refresh(run),
+        "refresh" => refresh(run, rest),
         "preview" => preview(run, rest),
-        "-h" | "--help" | "help" => {
-            print_stdout(USAGE);
-            Ok(())
-        }
         _ => {
             run.usage_error = Some(USAGE_UNKNOWN_COMMAND);
             eprint!("unknown worktree command: {verb}\n\n{USAGE}");
@@ -160,6 +160,22 @@ fn query_flags(run: &mut Run<'_>, name: &str, args: &[String]) -> Result<Query, 
 fn path_argument(value: &str) -> String {
     let trimmed = value.trim();
     absolute(trimmed).unwrap_or_else(|_| trimmed.to_string())
+}
+
+fn worktree_path(
+    run: &mut Run<'_>,
+    flags: &mut FlagSet<'_>,
+    args: &[String],
+    usage: &str,
+) -> Result<String, Stop> {
+    let positionals = parse_at_most(run, flags, args, 1)?;
+    match positionals.first() {
+        Some(path) if !path.trim().is_empty() => Ok(path_argument(path)),
+        _ => {
+            eprintln!("usage: attn worktree {usage}");
+            Err(Stop(1))
+        }
+    }
 }
 
 fn omitted_line(shown: usize, omitted: i64) -> String {
@@ -387,13 +403,11 @@ fn sweep_label(worktree: &Worktree) -> String {
 }
 
 fn keep(run: &mut Run<'_>, args: &[String], keep: bool) -> Result<(), Stop> {
-    let Some(path) = args.first().filter(|path| !path.trim().is_empty()) else {
-        let verb = if keep { "keep" } else { "unkeep" };
-        eprintln!("usage: attn worktree {verb} <path>");
-        return Err(Stop(1));
-    };
+    let verb = if keep { "keep" } else { "unkeep" };
+    let name = format!("worktree {verb}");
+    let mut flags = FlagSet::new(&name, &[]);
     let mut message = WorktreeKeepMessage::new();
-    message.path = path_argument(path);
+    message.path = worktree_path(run, &mut flags, args, &format!("{verb} <path>"))?;
     message.keep = keep;
     super::warn_if_stale(run.paths);
     let reply = client(run)
@@ -432,12 +446,8 @@ fn delete(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
             PROFILE_FLAG,
         ],
     );
-    parse_or_exit(run, &mut flags, args)?;
-    let Some(first) = flags.args().first() else {
-        eprintln!("usage: attn worktree delete [--save-changes <token>] [--close-sessions] <path>");
-        return Err(Stop(1));
-    };
-    let path = path_argument(first);
+    let usage = "delete [--save-changes <token>] [--close-sessions] <path>";
+    let path = worktree_path(run, &mut flags, args, usage)?;
     let mut message = DeleteWorktreeMessage::new();
     message.path.clone_from(&path);
     message.profile = profile_of(&flags);
@@ -514,13 +524,9 @@ fn render_unsaved(path: &str, unsaved: &WorktreeUnsavedPreview, closing: bool) -
 
 fn restore(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let mut flags = FlagSet::new("worktree restore", &[GENERATION_FLAG, PROFILE_FLAG]);
-    parse_or_exit(run, &mut flags, args)?;
-    let Some(first) = flags.args().first() else {
-        eprintln!("usage: attn worktree restore [--generation <id>] <path>");
-        return Err(Stop(1));
-    };
+    let usage = "restore [--generation <id>] <path>";
     let mut message = WorktreeRestoreMessage::new();
-    message.path = path_argument(first);
+    message.path = worktree_path(run, &mut flags, args, usage)?;
     message.generation = generation_of(&flags);
     message.profile = profile_of(&flags);
     super::warn_if_stale(run.paths);
@@ -556,12 +562,8 @@ fn discard(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
             PROFILE_FLAG,
         ],
     );
-    parse_or_exit(run, &mut flags, args)?;
-    let Some(first) = flags.args().first() else {
-        eprintln!("usage: attn worktree discard [--confirm <token>] [--generation <id>] <path>");
-        return Err(Stop(1));
-    };
-    let path = path_argument(first);
+    let usage = "discard [--confirm <token>] [--generation <id>] <path>";
+    let path = worktree_path(run, &mut flags, args, usage)?;
     let mut message = WorktreeDiscardMessage::new();
     message.path.clone_from(&path);
     message.generation = generation_of(&flags);
@@ -696,7 +698,8 @@ fn log(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     Ok(())
 }
 
-fn refresh(run: &mut Run<'_>) -> Result<(), Stop> {
+fn refresh(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
+    parse_at_most(run, &mut FlagSet::new("worktree refresh", &[]), args, 0)?;
     super::warn_if_stale(run.paths);
     let reply = client(run)
         .call_field(
