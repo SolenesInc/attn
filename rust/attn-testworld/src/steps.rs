@@ -59,7 +59,8 @@ pub fn branches(repo: &Path) -> Vec<String> {
     listed.lines().map(String::from).collect()
 }
 
-fn git(repo: &Path, args: &[&str]) -> String {
+/// Runs git as the person, and answers what it printed.
+pub fn git(repo: &Path, args: &[&str]) -> String {
     let mut git = Command::new("git");
     git.env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap());

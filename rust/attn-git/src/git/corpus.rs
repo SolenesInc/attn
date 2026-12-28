@@ -505,7 +505,7 @@ impl Run {
             "forget" => done(client.forget_missing_worktree(ctx, a[0], a[1]).await)?,
             "finish" => done(client.finish_worktree_checkout(ctx, a[0]).await)?,
             "fromPoint" => {
-                let made = client.create_worktree_from_point(ctx, a[0], a[1], a[2], a[3]);
+                let made = client.create_worktree_from_point(ctx, a[0], a[1], a[2], a[3], "");
                 done(made.await)?
             }
             "detached" => {
@@ -523,11 +523,11 @@ impl Run {
             }
             "fromBranch" => done(
                 client
-                    .create_worktree_from_branch(ctx, a[0], a[1], a[2])
+                    .create_worktree_from_branch(ctx, a[0], a[1], a[2], "")
                     .await,
             )?,
             "fromRemote" => {
-                let made = client.create_worktree_from_remote_branch(ctx, a[0], a[1], a[2]);
+                let made = client.create_worktree_from_remote_branch(ctx, a[0], a[1], a[2], "");
                 json!(made.await?)
             }
             "deleteWorktree" => done(

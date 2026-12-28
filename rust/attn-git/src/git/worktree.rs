@@ -23,7 +23,21 @@ fn add_failed(failed: Failed) -> Error {
     Error::new(format!("git worktree add failed: {}", text(&failed.output)))
 }
 
+/// Git locks the worktree with the reason before it writes anything else there. An empty reason leaves it unlocked.
+fn add_locked(reason: &str) -> Vec<&str> {
+    let mut args = vec!["worktree", "add"];
+    if !reason.is_empty() {
+        args.extend(["--lock", "--reason", reason]);
+    }
+    args
+}
+
 impl Client {
+    pub async fn unlock_worktree(&self, ctx: &CancelCtx, path: &str) -> Result<()> {
+        let args = ["worktree", "unlock", path];
+        self.no_output(ctx, Operation::Worktree, path, &args).await
+    }
+
     pub async fn observe_worktrees(
         &self,
         ctx: &CancelCtx,
@@ -82,9 +96,11 @@ impl Client {
         branch: &str,
         path: &str,
         starting_from: &str,
+        lock: &str,
     ) -> Result<()> {
         let path = canonical(path).await;
-        let mut args = vec!["worktree", "add", "-b", branch, &path];
+        let mut args = add_locked(lock);
+        args.extend(["-b", branch, &path]);
         if !starting_from.is_empty() {
             args.push(starting_from);
         }
@@ -219,9 +235,12 @@ impl Client {
         repo_dir: &str,
         branch: &str,
         path: &str,
+        lock: &str,
     ) -> Result<()> {
         let resolved = self.resolve_repo_dir(ctx, repo_dir).await?;
-        let args = ["worktree", "add", &expand_path(path), branch];
+        let path = expand_path(path);
+        let mut args = add_locked(lock);
+        args.extend([&path, branch]);
         self.combined(ctx, Operation::Worktree, &resolved, &args)
             .await
             .map_err(add_failed)?;
@@ -235,13 +254,15 @@ impl Client {
         repo_dir: &str,
         remote_branch: &str,
         path: &str,
+        lock: &str,
     ) -> Result<String> {
         let local_branch = remote_branch
             .split_once('/')
             .map_or(remote_branch, |(_, branch)| branch);
         let resolved = self.resolve_repo_dir(ctx, repo_dir).await?;
         let path = expand_path(path);
-        let args = ["worktree", "add", &path, "-b", local_branch, remote_branch];
+        let mut args = add_locked(lock);
+        args.extend([&path, "-b", local_branch, remote_branch]);
         self.combined(ctx, Operation::Worktree, &resolved, &args)
             .await
             .map_err(add_failed)?;

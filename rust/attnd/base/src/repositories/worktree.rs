@@ -25,4 +25,6 @@ pub struct WorktreeRequest {
     /// "" for the usual folder.
     pub requested_path: String,
     pub recovering: bool,
+    /// Why git locks the worktree while it is made. "" leaves it unlocked.
+    pub lock: String,
 }

@@ -42,6 +42,7 @@ impl WorktreeLaunch<'_> {
             fetch: self.found_repository,
             requested_path: String::new(),
             recovering: self.resumes,
+            lock: String::new(),
         }
     }
 

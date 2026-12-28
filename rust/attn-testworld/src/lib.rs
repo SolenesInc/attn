@@ -36,6 +36,7 @@ pub use modules::{FailingModuleData, can_be_run};
 pub use pauses::{Held, Pause};
 pub use providers::HeldUsage;
 pub use steps::{
-    await_successor, branches, git_repository, queried_session, register_sessions, snooze_until,
+    await_successor, branches, git, git_repository, queried_session, register_sessions,
+    snooze_until,
 };
 pub use world::{Ran, World};

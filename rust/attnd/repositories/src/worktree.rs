@@ -533,7 +533,14 @@ impl Daemon {
                         let from = &asked.starting_from;
                         self.fetch_starting_point(&ctx, &client, repo, from).await;
                         client
-                            .create_worktree_from_point(&ctx, repo, &asked.branch, at, from)
+                            .create_worktree_from_point(
+                                &ctx,
+                                repo,
+                                &asked.branch,
+                                at,
+                                from,
+                                &asked.lock,
+                            )
                             .await
                     },
                 );
@@ -634,13 +641,13 @@ impl Daemon {
         client.prune_worktrees(ctx, repo).await?;
         if !branch.starts_with("origin/") {
             return client
-                .create_worktree_from_branch(ctx, repo, branch, path)
+                .create_worktree_from_branch(ctx, repo, branch, path, &asked.lock)
                 .await;
         }
         if asked.fetch {
             self.fetch_starting_point(ctx, client, repo, branch).await;
         }
-        let made = client.create_worktree_from_remote_branch(ctx, repo, branch, path);
+        let made = client.create_worktree_from_remote_branch(ctx, repo, branch, path, &asked.lock);
         made.await.map(drop)
     }
 

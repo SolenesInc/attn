@@ -274,11 +274,11 @@ async fn add_reopened_worktree(
     let (from, path) = (&plan.starting_from, &plan.path);
     if plan.fetched {
         return client
-            .create_worktree_from_remote_branch(ctx, repository, from, path)
+            .create_worktree_from_remote_branch(ctx, repository, from, path, "")
             .await;
     }
     client
-        .create_worktree_from_branch(ctx, repository, from, path)
+        .create_worktree_from_branch(ctx, repository, from, path, "")
         .await?;
     Ok(plan.branch.clone())
 }

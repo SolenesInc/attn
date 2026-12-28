@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use attn_adapters::plugin::registration::{AFTER_CREATE, BEFORE_CREATE};
+use attn_foundation::crashpoint;
 use attn_git::checkout_coordinator::{CheckoutKey, LeaseKind, canonical};
 use attn_git::git::{DELEGATION_OWNER_FILE, Operation, generate_worktree_path};
 use attn_git::git_executor::{GitTask, GitTaskKind};
@@ -16,6 +17,7 @@ use attn_rt::golang::{filepath, quote};
 use attn_rt::{CancelCtx, files};
 
 use crate::prelude::*;
+use attnd_base::pausepoints::DELEGATION_WORKTREE_MADE;
 use attnd_base::plugins::worktree::AfterCreate;
 use attnd_base::repositories::worktree::WorktreeRequest;
 use attnd_macros::methods;
@@ -23,6 +25,9 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 pub const DELEGATION: GitTask = GitTask::interactive(GitTaskKind::Delegation);
+
+/// Where git keeps why a worktree is locked.
+const LOCK_FILE: &str = "locked";
 
 const UNCLAIMED: &str = "ownership cannot be proven";
 
@@ -64,6 +69,11 @@ pub fn register(f: &mut Features) {
     );
 }
 
+/// Proves whose worktree it is from its first moment until it has the owner's marker.
+fn creation_lock(owner: &DelegationWorktreeOwner) -> String {
+    format!("attn is making it for {}", owner.token)
+}
+
 fn text(value: Option<String>) -> String {
     value.unwrap_or_default()
 }
@@ -71,9 +81,14 @@ fn text(value: Option<String>) -> String {
 #[methods]
 impl Daemon {
     async fn delegation_worktree_owner_path(&self, worktree: &str) -> Result<String> {
-        let args = ["rev-parse", "--git-path", DELEGATION_OWNER_FILE];
-        let ctx = &CancelCtx::background();
         let context = "resolve delegation worktree owner marker";
+        self.worktree_git_path(worktree, DELEGATION_OWNER_FILE, context)
+            .await
+    }
+
+    async fn worktree_git_path(&self, worktree: &str, file: &str, context: &str) -> Result<String> {
+        let args = ["rev-parse", "--git-path", file];
+        let ctx = &CancelCtx::background();
         let named = self
             .git_output(ctx, DELEGATION, Operation::Metadata, worktree, &args)
             .await
@@ -100,6 +115,33 @@ impl Daemon {
             disk::close(written.map_err(failed)?, &path).map_err(failed)
         })
         .await
+    }
+
+    async fn is_locked_as(&self, worktree: &str, lock: &str) -> bool {
+        if lock.is_empty() {
+            return false;
+        }
+        let context = "resolve worktree lock";
+        let Ok(path) = self.worktree_git_path(worktree, LOCK_FILE, context).await else {
+            return false;
+        };
+        let reason = files::outside(move |fs| disk::read_text(fs, &path)).await;
+        reason.is_ok_and(|reason| reason.trim() == lock)
+    }
+
+    async fn unlock_made_worktree(&self, worktree: &str, lock: &str) {
+        if !self.is_locked_as(worktree, lock).await {
+            return;
+        }
+        let ctx = &CancelCtx::background();
+        let task = GitTask::interactive(GitTaskKind::WorktreeMutation);
+        let git = &self.repositories.git;
+        let unlocked = git.run(ctx, task, |ctx, client| async move {
+            client.unlock_worktree(&ctx, worktree).await
+        });
+        if let Err(err) = unlocked.await {
+            self.logf(&format!("worktree {worktree} stays locked: {err}"));
+        }
     }
 
     pub async fn verify_delegation_worktree_owner(
@@ -178,23 +220,50 @@ impl Daemon {
         let main_repo = self.resolve_worktree_repository(ctx, repo).await?;
         request.main_repo = main_repo.clone();
         request.recovering = owner.as_ref().is_some_and(|owner| owner.recovering);
+        request.lock = owner.as_ref().map(creation_lock).unwrap_or_default();
         let wanted = request.local_branch().to_string();
-        let key = CheckoutKey::of(&request.path().await, &main_repo, &wanted);
+        let planned = request.path().await;
+        let key = CheckoutKey::of(&planned, &main_repo, &wanted);
         let checkouts = &self.repositories.checkouts;
         let mut lease = checkouts
             .acquire_exclusive(ctx, key, LeaseKind::Creating)
             .await?;
         let adopted = match &owner {
-            Some(owner) => self
-                .adopt_owned_worktree_claimed(
-                    ctx,
-                    &main_repo,
-                    &wanted,
-                    &request.requested_path,
-                    owner,
-                )
-                .await
-                .map_err(NotAdopted::into_error)?,
+            Some(owner) => {
+                let adopted = self
+                    .adopt_owned_worktree_claimed(
+                        ctx,
+                        &main_repo,
+                        &wanted,
+                        &request.requested_path,
+                        owner,
+                    )
+                    .await;
+                match adopted {
+                    Err(NotAdopted::Unclaimed(_))
+                        if self.is_locked_as(&planned, &request.lock).await =>
+                    {
+                        let finished = self
+                            .finish_cut_checkout_claimed(
+                                ctx,
+                                Some(&lease),
+                                &main_repo,
+                                &wanted,
+                                &planned,
+                            )
+                            .await;
+                        if finished.is_err() {
+                            self.unlock_made_worktree(&planned, &request.lock).await;
+                        }
+                        finished?;
+                        let setup = self.setup_of_new_worktree("");
+                        self.register_created_worktree(&main_repo, &planned, &wanted, Some(setup))
+                            .await;
+                        Some(planned.clone())
+                    }
+                    adopted => adopted.map_err(NotAdopted::into_error)?,
+                }
+            }
             None => None,
         };
         let (path, branch, put_back) = match adopted {
@@ -204,13 +273,20 @@ impl Daemon {
                     .await?;
                 let made = self
                     .make_worktree_claimed(protection, &request, &mut lease)
-                    .await?;
+                    .await;
+                if made.is_err() {
+                    self.unlock_made_worktree(&planned, &request.lock).await;
+                }
+                let made = made?;
+                crashpoint::at(DELEGATION_WORKTREE_MADE).await;
                 (canonical(&made.path).await, made.branch, made.put_back)
             }
         };
         let claimed = self
             .claim_worktree(ctx, &path, &wanted, &request.requested_path, owner.as_ref())
-            .await?;
+            .await;
+        self.unlock_made_worktree(&path, &request.lock).await;
+        let claimed = claimed?;
         (result.path, result.branch) = (path.clone(), claimed);
         if put_back {
             return Ok(());

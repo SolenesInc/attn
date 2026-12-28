@@ -10,6 +10,7 @@ mod connections;
 mod continuing_automations;
 mod converted_chat;
 mod crew_after_stop;
+mod delegations;
 mod desktop_order;
 mod document_store;
 mod dropped_launches;

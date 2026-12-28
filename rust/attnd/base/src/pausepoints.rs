@@ -275,6 +275,8 @@ pub const DELEGATION_SPAWNING: &str = "delegation-spawning";
 
 pub const DELEGATION_FAILING: &str = "delegation-failing";
 
+pub const DELEGATION_WORKTREE_MADE: &str = "delegation-worktree-made";
+
 pub const CODEX_SERVER_EXIT_HANDLED: &str = "codex-server-exit-handled";
 
 pub const CODEX_INITIAL_RESTART_READ: &str = "codex-initial-restart-read";

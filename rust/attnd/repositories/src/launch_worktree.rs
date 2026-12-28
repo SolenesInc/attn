@@ -5,7 +5,7 @@ use std::sync::Arc;
 use attn_adapters::plugin::registration::{AFTER_CREATE, BEFORE_CREATE, CREATE_PROVIDER};
 use attn_foundation::crashpoint;
 use attn_git::checkout_coordinator::{
-    CheckoutKey, LeaseKind, canonical, checkout_mutation, path_at_or_below,
+    CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
 };
 use attn_git::git_executor::{GitLane, GitTask, GitTaskKind};
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
@@ -380,19 +380,8 @@ impl Daemon {
     ) -> Result<String> {
         let path = launch.worktree.planned.clone();
         let (repo, branch) = (&request.main_repo, request.local_branch());
-        let there = self.read_worktree_from_git(ctx, &path).await;
-        if there.is_none_or(|wt| wt.branch.trim() != branch) {
-            return Err(Error::new(format!(
-                "the checkout of {branch} at {path} was cut short before git registered it; remove {path} and retry"
-            )));
-        }
-        let key = CheckoutKey::of(&path, repo, branch);
-        let task = GitTask::interactive(GitTaskKind::WorktreeMutation);
-        let (git, lease, at) = (&self.repositories.git, launch.lease.as_ref(), &path[..]);
-        let finished = checkout_mutation(git, ctx, lease, &key, task, |ctx, client| async move {
-            client.finish_worktree_checkout(&ctx, at).await
-        });
-        finished.await?;
+        self.finish_cut_checkout_claimed(ctx, launch.lease.as_ref(), repo, branch, &path)
+            .await?;
         if !launch.worktree.branch_existed && launch.worktree.branch_made_at.is_empty() {
             let made = self.made_branch_commit(ctx, launch.session, repo, branch);
             launch.worktree.branch_made_at = made.await;
@@ -406,6 +395,29 @@ impl Daemon {
         self.register_created_worktree(repo, &path, branch, Some(setup))
             .await;
         Ok(path)
+    }
+
+    pub async fn finish_cut_checkout_claimed(
+        &self,
+        ctx: &CancelCtx,
+        lease: Option<&CheckoutLease>,
+        repo: &str,
+        branch: &str,
+        path: &str,
+    ) -> Result<()> {
+        let there = self.read_worktree_from_git(ctx, path).await;
+        if there.is_none_or(|wt| wt.branch.trim() != branch) {
+            return Err(Error::new(format!(
+                "the checkout of {branch} at {path} was cut short before git registered it; remove {path} and retry"
+            )));
+        }
+        let key = CheckoutKey::of(path, repo, branch);
+        let task = GitTask::interactive(GitTaskKind::WorktreeMutation);
+        let git = &self.repositories.git;
+        let finished = checkout_mutation(git, ctx, lease, &key, task, |ctx, client| async move {
+            client.finish_worktree_checkout(&ctx, path).await
+        });
+        finished.await
     }
 
     async fn make_remote_launch_worktree(
