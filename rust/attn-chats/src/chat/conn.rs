@@ -691,6 +691,9 @@ impl Conn {
         let (committing, committed) = commit_points(self.chat.h.def().protocol);
         pausepoint::at(committing).await;
         crashpoint::at(committing).await;
+        if let Some(stopping) = ctx.err() {
+            return Err(stopping.into());
+        }
         let stops = batch.ending.is_some() && !ended;
         let next = journaled.unwrap_or(task.from.offset);
         let allowed = self.chat.allowed_in(&batch);
