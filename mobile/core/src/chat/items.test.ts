@@ -83,6 +83,7 @@ const named = (item: ChatItem) => {
       return `answer ${item.key}${item.settled ? '' : ', unsettled'}`
     case 'working':
     case 'workEnd':
+    case 'replyComes':
       return item.kind
     case 'day':
       return `day ${new Date(item.at).getDate()}`
@@ -221,16 +222,59 @@ describe('a bot’s own chat', () => {
 
   it('shows a turn that runs with its messages, and a call that waits, where the home places them', () => {
     const rows = [user('u'), says('b'), call('c', { status: 'running' })]
-    expect(lines(bot(rows, { status: 'working' }))).toEqual(['user u', 'working', 'answer b', 'step c'])
+    expect(lines(bot(rows, { status: 'working' }))).toEqual(['user u', 'answer b', 'step c', 'replyComes'])
+  })
+
+  const comes: ReadonlyArray<readonly [string, Shown, boolean]> = [
+    ['before its first words', bot([user('u')], { status: 'working' }), true],
+    [
+      'while it calls tools before its first words',
+      bot([user('u'), call('c', { status: 'running' })], { status: 'working' }),
+      true,
+    ],
+    ['while it works on after its first words', bot([user('u'), says('a')], { status: 'working' }), true],
+    ['not once it rests after its words', bot([user('u'), says('a'), turn('t')]), false],
+    [
+      'not in the turn that attn starts after the one of the user',
+      bot([user('u'), says('a'), turn('t'), says('b')], { status: 'working' }),
+      false,
+    ],
+    [
+      'when a message of the user waits during a turn that attn started',
+      {
+        ...bot([says('a'), turn('t'), says('b')]),
+        state: { status: 'working', bot: true, inbox: [{ text: 'And the plumber?' }] } as ChatState,
+      },
+      true,
+    ],
+    [
+      'when the user writes during a turn that attn started',
+      bot([says('a'), turn('t'), says('b'), user('v')], { status: 'working' }),
+      true,
+    ],
+    ['not while it rests', bot([user('u')]), false],
+    ['not for work the user did not ask for', bot([says('a'), turn('t')], { status: 'working' }), false],
+    [
+      'not while an approval waits',
+      {
+        ...bot([user('u'), call('c', { status: 'waiting' })], { status: 'working' }),
+        waiting: { calls: [call('c', { status: 'waiting' })] as Shown['waiting']['calls'], known: true },
+      },
+      false,
+    ],
+    ['not in a chat of another agent', chat([user('u')], { status: 'working' }), false],
+  ]
+  it.each(comes)('shows that a reply comes %s', (_, shown, expected) => {
+    expect(lines(shown).includes('replyComes')).toBe(expected)
   })
 
   it('leaves a message unsettled only while its words stream', () => {
     const streams = { ...(says('b') as object), streaming: true } as ChatRow
     expect(lines(bot([user('u'), says('a'), streams], { status: 'working' }))).toEqual([
       'user u',
-      'working',
       'answer a',
       'answer b, unsettled',
+      'replyComes',
     ])
   })
 })

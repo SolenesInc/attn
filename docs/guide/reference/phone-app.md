@@ -58,9 +58,27 @@ The app merges every pairing into one queue.
 4. Point the camera at the QR code. The app returns to **Queue** and lists the
    profile's agents.
 
+## Talk to your bots
+
+Your bots stand by name in the **Bots** section at the top of the **Queue** tab,
+and in no other section of agents. A row shows what the bot said last, or what it
+is for while it has said nothing, and the time of that message.
+
+- **Three dots** on the picture: the bot itself is busy.
+- **A glow** around the picture: a worker or a routine runs for the bot.
+- **A number**: messages you have not read.
+- **A pink ?**: the bot, or an agent that works for it, waits for your answer.
+
+Tap the row to open the bot's chat. While a question waits, its **?** also shows
+at the top of the chat: tap it to go to the oldest question, whose border lights
+up. Answer it right there. A bot's question in the **Asks** section, and its
+notification, open the chat at the question too. Opening the chat clears the
+number, on your computer too. The computer needs an attn that is at least as new as the
+phone's for the glow, the last message and the **?** at the top of the chat.
+
 ## Talk to your crew
 
-The **Crew** section comes first in the **Queue** tab, above your asks and every
+The **Crew** section comes after your bots in the **Queue** tab, above your asks and every
 other agent, with the Chief first. A member keeps its row whatever it is doing:
 the row shows its state, and a member that is waiting for you still counts in the
 waiting number at the top. With several profiles paired, each row names its home

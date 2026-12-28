@@ -120,6 +120,11 @@ export const session = (
   pushBell: null,
   turnOwed: false,
   bot: null,
+  description: null,
+  lastLine: null,
+  lastLineAt: null,
+  unread: 0,
+  running: 0,
 })
 
 export const seed = (id: string, title: string, fields: Partial<GardenSeed> = {}): GardenSeed => ({
@@ -276,6 +281,11 @@ const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
   ...(session.crewMemberIconPng === null ? {} : { crew_member_icon_png: session.crewMemberIconPng }),
   ...(session.chief ? { chief: true } : {}),
   ...(session.bot === null ? {} : { bot: session.bot }),
+  ...(session.description === null ? {} : { description: session.description }),
+  ...(session.lastLine === null ? {} : { last_line: session.lastLine }),
+  ...(session.lastLineAt === null ? {} : { last_line_at: date(session.lastLineAt) }),
+  ...(session.unread === 0 ? {} : { unread: session.unread }),
+  ...(session.running === 0 ? {} : { running: session.running }),
   ...(session.delegationRole === null
     ? {}
     : {
@@ -367,6 +377,7 @@ const gatewayAsk = (ask: PhoneAsk): HomeGatewayAsk => ({
   ...(ask.seedSlug === null ? {} : { seed_slug: ask.seedSlug }),
   ...(ask.seedTitle === null ? {} : { seed_title: ask.seedTitle }),
   ...(ask.crewMember === null ? {} : { crew_member: ask.crewMember }),
+  ...(ask.bot === null ? {} : { bot: ask.bot }),
   ...(ask.chief ? { chief: true } : {}),
   ...(ask.stranded ? { stranded: true } : {}),
   ...(ask.re === null

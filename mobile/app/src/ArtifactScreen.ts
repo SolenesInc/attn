@@ -564,6 +564,7 @@ export const Artifact = Native.component({
       sending: answering?.status === 'sending',
       error: answering?.status === 'failed' ? answering.message : '',
       followsOpen: false,
+      ownWords: false,
       unsent: row ? unsentIn(owner, pairingId, row.ask) : [],
       offered: answerable ? model.offered : null,
     }

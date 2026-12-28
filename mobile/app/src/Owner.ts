@@ -54,6 +54,7 @@ import {
   KnownPushBellScope,
   KnownPushLevel,
   PushRules,
+  chatOfBot,
   crewRowKey,
   defaultPushPrefs,
   fromHomeGatewayCrewMemberBetweenSessions,
@@ -87,7 +88,7 @@ import {
   typedInto,
   withMessagesAhead,
 } from './chatDrafts'
-import { AppRoute, showRoot } from './routes'
+import { AppRoute, askInChat, showRoot } from './routes'
 import {
   OwnerMessage,
   OwnerModel,
@@ -1080,15 +1081,21 @@ const startsStillBetweenSessions = (
 }
 
 const askRowsOf = (home: Home): ReadonlyArray<AskRow> =>
-  home.asks.map((ask) => ({
-    key: askKey(home.pairing.id, ask.id),
-    ask,
-    pairing: home.pairing,
-    from: askFrom(ask, home.sessions.find((session) => session.id === ask.sessionId)?.title),
-    live: home.status === 'online',
-    toChief: ask.stranded && hasChief(home),
-    dismisses: home.api >= homeAskDismissApi,
-  }))
+  home.asks.map((ask) => {
+    const chat = chatOfBot(home, ask.bot)
+    const asker = home.sessions.find((session) => session.id === ask.sessionId)?.title
+    return {
+      key: askKey(home.pairing.id, ask.id),
+      ask,
+      pairing: home.pairing,
+      from:
+        chat === undefined ? askFrom(ask, asker) : [ask.seedTitle, chat.title].filter(Boolean).join(' · '),
+      botChat: chat?.id ?? null,
+      live: home.status === 'online',
+      toChief: ask.stranded && hasChief(home),
+      dismisses: home.api >= homeAskDismissApi,
+    }
+  })
 
 export const askRows = (homes: ReadonlyArray<Home>): ReadonlyArray<AskRow> =>
   homes
@@ -1544,6 +1551,7 @@ const ticks = (model: OwnerModel) =>
       home.sessions.some(
         (session) =>
           session.waitingSince !== null ||
+          session.lastLineAt !== null ||
           (session.pushBell !== null &&
             session.pushBell.until !== null &&
             (model.now <= 0 || session.pushBell.until > model.now)),
@@ -2155,17 +2163,21 @@ export const Owner = Native.component({
       $.evolve({ pushRefusals: (refusals) => withKey(refusals, homeKey, null) }),
     FailedPush: ($, { homeKey, message }) =>
       $.evolve({ pushRefusals: (refusals) => ({ ...refusals, [homeKey]: message }) }),
-    TappedNotification: ($, { pairingId, sessionId, askId, call }) =>
-      $.run(
+    TappedNotification: ($, { pairingId, sessionId, askId, call }) => {
+      const botChat = askRowOf($.model, pairingId, askId)?.botChat ?? null
+      return $.run(
         showRoot(
           AppRoute.Queue(),
-          askId !== ''
-            ? AppRoute.Ask({ params: { pairingId, askId } })
-            : sessionId !== ''
-              ? AppRoute.Session({ params: { pairingId, sessionId }, search: call === '' ? {} : { call } })
-              : null,
+          botChat !== null
+            ? askInChat(pairingId, botChat, askId)
+            : askId !== ''
+              ? AppRoute.Ask({ params: { pairingId, askId } })
+              : sessionId !== ''
+                ? AppRoute.Session({ params: { pairingId, sessionId }, search: call === '' ? {} : { call } })
+                : null,
         ),
-      ),
+      )
+    },
     ChangedComposer: ($, { pairingId, sessionId, value }) =>
       $.evolve({
         composers: (composers) =>

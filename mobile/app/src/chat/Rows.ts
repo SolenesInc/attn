@@ -1,4 +1,4 @@
-import { Pressable } from '@effect/ui-native/kit'
+import { Animation, Pressable } from '@effect/ui-native/kit'
 import { linkedSurfaces, parseMarkdown, type Parsed } from 'attn-phone-core/asks/markdown'
 import type { ChatItem } from 'attn-phone-core/chat/items'
 import { foldKey, isCompaction } from 'attn-phone-core/chat/items'
@@ -31,8 +31,10 @@ import type { ChatTree } from 'attn-phone-core/chat/tree'
 import type { MentionIndex } from 'attn-phone-core/mentions'
 import type { ListedFiles } from 'attn-phone-core/sessionFiles'
 import { ParsedMarkdown, plainContext, pressLink, type MarkdownContext, type MarkdownLook } from '../Markdown'
+import { Ask } from '../AskScreen'
 import { Surface } from '../Surface'
-import { Card } from './Card'
+import { HoppingDots } from '../Bots'
+import { Card, askOfCard, cardSpace } from './Card'
 import type { ShowMention } from '../mentions'
 import { AppMessage, type HeldRule, type OpenSession } from '../model'
 import { monospace } from '../monospace'
@@ -61,6 +63,10 @@ export type Shown = {
   readonly pictures: PictureStates
   readonly held: Readonly<Record<string, ReadonlyArray<HeldRule>>>
   readonly revokes: Readonly<Record<string, Revoke>>
+  /** The bot's questions that the home tells of, which the phone draws to answer in place. */
+  readonly questions: ReadonlySet<string>
+  /** The question whose card lights up, and which time it does. */
+  readonly lit: { readonly ask: string; readonly time: number; readonly still: boolean } | null
   /** Absent where the user cannot look at another place, such as while a message is on its way. */
   readonly tree: ChatTree | undefined
 }
@@ -638,6 +644,31 @@ const leastMessage = ({ text, pictures = [] }: ChatUserRow) =>
   (pictures.length === 0 ? 0 : Math.max(...pictures.map((picture) => sentSize(picture).height)) + 8) +
   64
 
+const replyDotsHeight = 40
+
+export const litFor = 1_900
+const fadesAfter = 855
+const fadesOut = Animation.timing({ duration: litFor - fadesAfter, delay: fadesAfter })
+
+/** Lights up the border of a card that the user was brought to. */
+const CardLight = (h: H, palette: ChatPalette, { time, still }: NonNullable<Shown['lit']>) => {
+  const light = h.view
+    .key(`light/${time}`)
+    .prop('testID', 'card-light')
+    .prop('pointerEvents', 'none')
+    .style({
+      position: 'absolute',
+      left: -2,
+      right: -2,
+      top: -2,
+      bottom: cardSpace - 2,
+      borderWidth: 3,
+      borderRadius: 12,
+      borderColor: palette.waiting,
+    })
+  return still ? light : Animation.style(light, { opacity: 0 }, fadesOut, { opacity: 1 })
+}
+
 export const leastHeight = (item: ChatItem): number => {
   switch (item.kind) {
     case 'day':
@@ -671,6 +702,8 @@ export const leastHeight = (item: ChatItem): number => {
       return 30
     case 'turnEnd':
       return 0
+    case 'replyComes':
+      return replyDotsHeight
   }
 }
 
@@ -707,12 +740,20 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
         .children(item.row.text)
     case 'compaction':
       return Compaction(h, palette, item.row, item.inTurn)
-    case 'card':
-      return Card(h, {
-        key: item.row.id,
-        props: { pairingId: shown.open.pairingId, row: item.row },
-        onEmit: () => AppMessage.TookCardKeyboard(),
-      })
+    case 'card': {
+      const { pairingId } = shown.open
+      const askId = askOfCard(item.row)
+      return h.view.children(
+        askId !== undefined && shown.questions.has(askId)
+          ? Ask(h, { key: askId, props: { pairingId, askId, place: 'card' } })
+          : Card(h, {
+              key: item.row.id,
+              props: { pairingId, row: item.row },
+              onEmit: () => AppMessage.TookCardKeyboard(),
+            }),
+        shown.lit !== null && askId === shown.lit.ask ? CardLight(h, palette, shown.lit) : null,
+      )
+    }
     case 'working':
       return WorkingLine(h, shown)
     case 'worked':
@@ -767,6 +808,13 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
         )
     case 'end':
       return Ended(h, shown, item.row)
+    case 'replyComes':
+      return h.view
+        .prop('testID', 'chat-reply-comes')
+        .prop('accessible', true)
+        .prop('accessibilityLabel', 'Working')
+        .style({ height: replyDotsHeight, justifyContent: 'center', alignItems: 'flex-start' })
+        .children(HoppingDots(h, { dot: 9, gap: 6, hop: 5.5 }, palette.muted))
     case 'turnEnd':
       return h.view.style({ height: next === undefined ? 0 : 26 })
   }

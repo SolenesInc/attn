@@ -43,6 +43,11 @@ export const dark: Palette = {
 
 export type ChatPalette = Palette & {
   readonly onAccent: string
+  readonly onWaiting: string
+  readonly unread: string
+  /** The ground of the busy dots on a bot's picture. */
+  readonly busy: string
+  readonly glow: number
   readonly idle: string
   readonly approvalFill: string
   readonly added: string
@@ -68,6 +73,10 @@ export const chatLight: ChatPalette = {
   working: '#006d80',
   error: '#b8263a',
   onAccent: '#ffffff',
+  onWaiting: '#ffffff',
+  unread: '#1f6bea',
+  busy: '#5b5b57',
+  glow: 0.55,
   idle: '#52515a',
   approvalFill: '#9e6d00',
   added: '#1a7846',
@@ -95,6 +104,10 @@ export const chatDark: ChatPalette = {
   working: '#2ee6f6',
   error: '#ff7a62',
   onAccent: '#0d1420',
+  onWaiting: '#16060f',
+  unread: '#3d84f7',
+  busy: '#4a4a48',
+  glow: 0.85,
   idle: '#a8a8b2',
   approvalFill: '#ffc93a',
   added: '#3ee69a',

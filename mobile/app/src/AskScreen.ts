@@ -76,14 +76,17 @@ import {
 import { keepsPlace } from './readingPlace'
 import {
   AppRoute,
+  askInChat,
   mounted,
   navigationOf,
   openArtifact,
   opensBeside,
+  replacedBy,
   showRoot,
   type ListPlace,
 } from './routes'
 import { artifactLink } from './artifactPage'
+import { cardSpace } from './chat/Card'
 import { Surface } from './Surface'
 import { Phone } from './Phone'
 import {
@@ -108,6 +111,8 @@ export type AskRow = {
   readonly ask: PhoneAsk
   readonly pairing: Pairing
   readonly from: string
+  /** The bot's chat that holds the card of this ask. */
+  readonly botChat: string | null
   readonly live: boolean
   readonly toChief: boolean
   readonly dismisses: boolean
@@ -119,6 +124,8 @@ export type OpenAsk = {
   readonly sending: boolean
   readonly error: string
   readonly followsOpen: boolean
+  /** Whether the user asked for the fields of a question that a card shows by its choices alone. */
+  readonly ownWords: boolean
   /** The titles of the linked surfaces that hold answers the person has not sent. */
   readonly unsent: ReadonlyArray<string>
   readonly offered?: { readonly question: string; readonly proposal: Proposal } | null
@@ -144,6 +151,7 @@ const Proposed = (
     ).prop('testID', 'ask-proposal')
   const written = question.kind === 'text' || question.kind === 'number'
   const mine = replacedAnswer(answer)
+  if (mine === null && !(takenProposal(answer) !== null && written)) return null
   return h.view.children(
     takenProposal(answer) !== null && written
       ? h.text
@@ -163,7 +171,10 @@ const Proposed = (
 }
 
 export const AskEntry = (h: H, palette: Palette, row: AskRow, age: string, place: ListPlace) => {
-  const press = AppMessage.PressedAsk({ pairingId: row.pairing.id, askId: row.ask.id })
+  const press =
+    row.botChat === null
+      ? AppMessage.PressedAsk({ pairingId: row.pairing.id, askId: row.ask.id })
+      : AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: row.botChat, ask: row.ask.id })
   return Row(h, palette, row.key, press, 'ask-entry', opensBeside(press, place))
     .prop('accessibilityLabel', plainInline(row.ask.subject))
     .children(
@@ -181,6 +192,8 @@ const Muted = (h: H, palette: Palette, text: string) =>
 
 type Asked = { readonly pairingId: string; readonly askId: string }
 
+const pill = { paddingVertical: 9, paddingHorizontal: 16, borderRadius: 20 } as const
+
 const Choices = (
   h: H,
   palette: Palette,
@@ -190,12 +203,13 @@ const Choices = (
   answer: Answer,
   oneTap: boolean,
   sending: boolean,
+  brief: boolean,
 ) => {
   const role = question.kind === 'one' ? 'radio' : 'checkbox'
   return h.view
     .prop('accessibilityRole', question.kind === 'one' ? 'radiogroup' : 'none')
     .prop('accessibilityLabel', plainInline(question.prompt))
-    .style({ gap: 8 })
+    .style(brief ? { flexDirection: 'row', flexWrap: 'wrap', gap: 8 } : { gap: 8 })
     .children(
       ...question.choices.map((choice) => {
         const picked = answer.picked.includes(choice.label)
@@ -218,22 +232,23 @@ const Choices = (
           .style({
             flexDirection: 'row',
             gap: 10,
-            padding: 12,
-            borderRadius: 10,
             borderWidth: 1,
             borderColor: picked ? palette.accent : palette.line,
             backgroundColor: palette.surface,
+            ...(brief ? pill : { padding: 12, borderRadius: 10 }),
           })
           .children(
-            h.text
-              .prop('importantForAccessibility', 'no')
-              .style({ fontSize: 16, color: picked ? palette.accent : palette.muted })
-              .children(question.kind === 'one' ? (picked ? '◉' : '○') : picked ? '☑' : '☐'),
-            Main(h)
+            brief
+              ? null
+              : h.text
+                  .prop('importantForAccessibility', 'no')
+                  .style({ fontSize: 16, color: picked ? palette.accent : palette.muted })
+                  .children(question.kind === 'one' ? (picked ? '◉' : '○') : picked ? '☑' : '☐'),
+            (brief ? h.view.style({ flexShrink: 1 }) : Main(h))
               .style({ gap: 2 })
               .children(
                 h.text
-                  .style({ fontSize: 15, fontWeight: '600', color: palette.text })
+                  .style({ fontSize: 15, fontWeight: brief ? '400' : '600', color: palette.text })
                   .children(
                     ...InlineMarkdown(h, context, choice.label, { fontSize: 15 }),
                     proposed
@@ -256,14 +271,24 @@ const Choices = (
             oneTap && picked && sending ? Muted(h, palette, 'Sending…') : null,
           )
       }),
-      Field(h, palette, {
-        label: `Other answer to ${plainInline(question.prompt)}`,
-        placeholder: 'Other…',
-        value: answer.other,
-        disabled: sending,
-        lines: 1,
-        onInput: (value) => AppMessage.UpdatedOther({ ...asked, key: question.key, value }),
-      }),
+      brief
+        ? Pressable(h, {
+            onPress: AppMessage.PressedOwnWords(),
+            props: { disabled: sending, pressedStyle: { opacity: 0.6 } },
+          })
+            .key('own words')
+            .prop('accessibilityRole', 'button')
+            .prop('accessibilityLabel', `Other answer to ${plainInline(question.prompt)}`)
+            .style({ borderWidth: 1, borderColor: palette.line, ...pill })
+            .children(h.text.style({ fontSize: 15, color: palette.muted }).children('Other…'))
+        : Field(h, palette, {
+            label: `Other answer to ${plainInline(question.prompt)}`,
+            placeholder: 'Other…',
+            value: answer.other,
+            disabled: sending,
+            lines: 1,
+            onInput: (value) => AppMessage.UpdatedOther({ ...asked, key: question.key, value }),
+          }),
     )
 }
 
@@ -368,21 +393,26 @@ const QuestionCard = (
   ask: PhoneAsk,
   from: string,
   question: Question,
-  index: number,
+  index: number | null,
   open: OpenAsk,
   now: number,
+  inCard: boolean,
+  brief: boolean,
 ) => {
   const answer = open.draft.answers[question.key] ?? emptyAnswer(question.key)
   const replied = ask.reply?.answers.find((reply) => reply.key === question.key)
   return h.view
     .key(`q/${question.key}`)
     .prop('testID', `ask-question-${question.key}`)
-    .style({ gap: 10, padding: 14, borderRadius: 12, backgroundColor: palette.surface })
+    .style({
+      gap: 10,
+      ...(inCard ? {} : { padding: 14, borderRadius: 12, backgroundColor: palette.surface }),
+    })
     .children(
       h.text
         .style({ fontSize: 16, fontWeight: '600', color: palette.text, lineHeight: 22 })
         .children(
-          h.text.style({ color: palette.muted }).children(`${index}  `),
+          index === null ? null : h.text.style({ color: palette.muted }).children(`${index}  `),
           ...InlineMarkdown(h, context, question.prompt, { fontSize: 16, lineHeight: 22 }),
         ),
       question.context ? Markdown(h, context, question.context) : null,
@@ -411,10 +441,22 @@ const QuestionCard = (
                     palette,
                     'This phone app does not know this kind of question yet; answer it on your computer.',
                   )
-                : Choices(h, palette, asked, context, question, answer, answersInOneTap(ask), open.sending),
+                : Choices(
+                    h,
+                    palette,
+                    asked,
+                    context,
+                    question,
+                    answer,
+                    answersInOneTap(ask),
+                    open.sending,
+                    brief,
+                  ),
       ask.reply ? null : Proposed(h, palette, asked, question, answer, open.offered),
     )
 }
+
+const agoOf = (age: string) => (age === 'now' ? 'just now' : `${age} ago`)
 
 const Follows = (
   h: H,
@@ -428,7 +470,7 @@ const Follows = (
   const answered =
     re.answeredAt === null
       ? 'not answered'
-      : `${re.answeredBy ?? 'you'} answered ${age(re.answeredAt, now)} ago`
+      : `${re.answeredBy ?? 'you'} answered ${agoOf(age(re.answeredAt, now))}`
   const line =
     re.subject === null ? `Follows ${re.askId}` : `Follows ${plainInline(re.subject)} · ${answered}`
   return h.view
@@ -456,7 +498,7 @@ export const AskScreen = (
   open: OpenAsk,
   now: number,
   age: (since: number, now: number) => string,
-  shows: 'whole ask' | 'questions' = 'whole ask',
+  shows: 'whole ask' | 'questions' | 'card' = 'whole ask',
 ) => {
   const row = open.row
   if (!row) {
@@ -470,8 +512,18 @@ export const AskScreen = (
       )
   }
   const { ask } = row
+  const questions = ask.parts.flatMap(({ question }) => (question ? [question] : []))
+  const alone = shows === 'card' && questions.length === 1 ? questions[0]! : null
+  const brief =
+    shows === 'card' &&
+    answersInOneTap(ask) &&
+    !open.ownWords &&
+    open.unsent.length === 0 &&
+    open.draft.note === '' &&
+    Object.values(open.draft.answers).every(({ other }) => other === '')
+  const subjectSize = shows === 'card' ? 17 : 22
   const asked = { pairingId: row.pairing.id, askId: ask.id }
-  const first = shows === 'whole ask' && !ask.tooLarge && ask.parts[0]?.markdown
+  const first = shows !== 'questions' && !ask.tooLarge && ask.parts[0]?.markdown
   const omit = first ? redundantTitle(ask.subject, first, context.mentions) : null
   const numbering = numberedCommands(row)
   const active = activeQuestions(
@@ -506,7 +558,20 @@ export const AskScreen = (
           if (!active.has(part.question.key)) return []
           return [
             ...surfacesIn(part.question.context),
-            QuestionCard(h, palette, asked, context, ask, row.from, part.question, ++index, open, now),
+            QuestionCard(
+              h,
+              palette,
+              asked,
+              context,
+              ask,
+              row.from,
+              part.question,
+              alone ? null : ++index,
+              open,
+              now,
+              shows === 'card',
+              brief,
+            ),
           ]
         }
         if (shows === 'questions') return []
@@ -521,7 +586,7 @@ export const AskScreen = (
                 .key(`part/${partIndex}`)
                 .prop('testID', 'ask-amendment')
                 .style({ gap: 6, borderLeftWidth: 3, borderLeftColor: palette.accent, paddingLeft: 10 })
-                .children(Muted(h, palette, `Updated ${age(part.amendedAt, now)} ago`), prose),
+                .children(Muted(h, palette, `Updated ${agoOf(age(part.amendedAt, now))}`), prose),
           ...surfacesIn(markdown),
         ]
       })
@@ -529,16 +594,21 @@ export const AskScreen = (
     .prop('testID', 'ask-screen')
     .style({ gap: 14, paddingTop: 4 })
     .children(
-      ask.re && shows === 'whole ask'
+      shows === 'card' && ask.seedTitle ? Muted(h, palette, ask.seedTitle) : null,
+      ask.re && shows !== 'questions'
         ? Follows(h, palette, context, ask.re, open.followsOpen, now, age)
         : null,
-      omit === 'subject'
+      omit === 'subject' || (alone && plainInline(alone.prompt) === plainInline(ask.subject))
         ? null
         : h.text
             .prop('accessibilityRole', 'header')
             .prop('accessibilityLabel', plainInline(ask.subject))
-            .style({ fontSize: 22, fontWeight: '700', color: palette.text })
-            .children(...InlineMarkdown(h, context, ask.subject, { fontSize: 22 })),
+            .style({
+              fontSize: subjectSize,
+              fontWeight: shows === 'card' ? '600' : '700',
+              color: palette.text,
+            })
+            .children(...InlineMarkdown(h, context, ask.subject, { fontSize: subjectSize })),
       shows === 'whole ask'
         ? Muted(h, palette, `${row.from} · ${where(row.pairing)} · ${age(ask.createdAt, now)}`)
         : null,
@@ -567,20 +637,22 @@ export const AskScreen = (
               Muted(
                 h,
                 palette,
-                `${ask.reply.dismissed ? 'Dismissed' : 'Answered'} ${age(ask.reply.answeredAt, now)} ago`,
+                `${ask.reply.dismissed ? 'Dismissed' : 'Answered'} ${agoOf(age(ask.reply.answeredAt, now))}`,
               ),
             )
-        : ask.tooLarge
+        : ask.tooLarge || (brief && !open.error && row.live)
           ? null
           : h.view.style({ gap: 10 }).children(
-              Field(h, palette, {
-                label: 'Note',
-                placeholder: 'Note (optional)',
-                value: open.draft.note,
-                disabled: open.sending,
-                lines: 2,
-                onInput: (value) => AppMessage.UpdatedAnswerNote({ ...asked, value }),
-              }),
+              brief
+                ? null
+                : Field(h, palette, {
+                    label: 'Note',
+                    placeholder: 'Note (optional)',
+                    value: open.draft.note,
+                    disabled: open.sending,
+                    lines: 2,
+                    onInput: (value) => AppMessage.UpdatedAnswerNote({ ...asked, value }),
+                  }),
               open.error ? Alert(h, palette, open.error) : null,
               row.live ? null : Muted(h, palette, `${row.pairing.homeName} is not connected.`),
               !open.sending && recommendedAnswers(ask, open.draft).length > 1
@@ -591,7 +663,7 @@ export const AskScreen = (
                     AppMessage.PressedAcceptRecommended(asked),
                   ).prop('testID', 'ask-accept-recommended')
                 : null,
-              shows === 'whole ask' ? AskSend(h, palette, open) : null,
+              shows === 'questions' || brief ? null : AskSend(h, palette, open),
             ),
     )
 }
@@ -778,9 +850,14 @@ const refreshMentions = (owner: OwnerModel, asked: Asked, mentions: Mentions) =>
 
 export const Ask = Native.component({
   name: 'Ask',
-  props: Schema.Struct({ pairingId: Schema.String, askId: Schema.String }),
+  props: Schema.Struct({
+    pairingId: Schema.String,
+    askId: Schema.String,
+    place: Schema.Literals(['page', 'card']),
+  }),
   model: Schema.Struct({
     followsOpen: Schema.Boolean,
+    ownWords: Schema.Boolean,
     copied: Schema.NullOr(Copied),
     zoom: Schema.NullOr(Zoom),
     zoomWidth: Schema.NullOr(Schema.Finite),
@@ -809,6 +886,7 @@ export const Ask = Native.component({
   init: ($) =>
     $.set({
       followsOpen: false,
+      ownWords: false,
       copied: null,
       zoom: null,
       zoomWidth: null,
@@ -822,6 +900,10 @@ export const Ask = Native.component({
     const owner = $.reads.owner
     const asked = $.props
     const key = askKey(asked.pairingId, asked.askId)
+    const row = askRowOf(owner, asked.pairingId, asked.askId)
+    const botChat = asked.place === 'page' && row?.ask.reply === null ? row.botChat : null
+    if (botChat !== null && (message._tag === 'Mounted' || message._tag === 'ChangedOwner'))
+      return $.run(replacedBy(askInChat(asked.pairingId, botChat, asked.askId)))
     switch (message._tag) {
       case 'PressedLink': {
         const artifact = artifactLink(message.url)
@@ -850,7 +932,10 @@ export const Ask = Native.component({
           seenGarden: garden,
           sending: status === 'sending',
           ...(refreshed ? { mentions: refreshed.mentions } : {}),
-        }).run(...(refreshed ? [refreshed.fetch] : []), ...(answered ? [showRoot(AppRoute.Queue())] : []))
+        }).run(
+          ...(refreshed ? [refreshed.fetch] : []),
+          ...(answered && asked.place === 'page' ? [showRoot(AppRoute.Queue())] : []),
+        )
       }
       case 'SucceededGetAskSeedMentions':
         return message.version === $.model.mentions.version
@@ -866,6 +951,8 @@ export const Ask = Native.component({
       }
       case 'PressedFollows':
         return $.evolve({ followsOpen: (open) => !open })
+      case 'PressedOwnWords':
+        return $.evolve({ ownWords: true })
       case 'PressedCopy':
         return $.evolve({ copied: null }).run(CopyText.make({ text: message.text }))
       case 'SucceededCopyText':
@@ -882,10 +969,44 @@ export const Ask = Native.component({
   view: (h, model) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)
-    const { pairingId, askId } = h.props
+    const { pairingId, askId, place } = h.props
     const row = askRowOf(owner, pairingId, askId)
     const key = askKey(pairingId, askId)
     const answering = answeringOf(owner, key)
+    const shown = AskScreen(
+      h,
+      palette,
+      row
+        ? askContext(owner, model.copied, model.mentions.list, palette, row)
+        : plainContext(palette, diagramShown(owner), mentionsShown(owner, pairingId)),
+      {
+        row,
+        draft: draftOf(owner, key),
+        sending: answering?.status === 'sending',
+        error: answering?.status === 'failed' ? answering.message : model.mentions.error,
+        followsOpen: model.followsOpen,
+        ownWords: model.ownWords,
+        unsent: row ? unsentIn(owner, pairingId, row.ask) : [],
+      },
+      owner.now,
+      waitedFor,
+      place === 'card' ? 'card' : 'whole ask',
+    )
+    const zoomed = ZoomView(h, owner, model.zoom, model.zoomWidth)
+    if (place === 'card')
+      return h.view
+        .prop('testID', 'chat-question')
+        .style({
+          marginBottom: cardSpace,
+          paddingHorizontal: 14,
+          paddingTop: 12,
+          paddingBottom: 14,
+          borderWidth: 1,
+          borderColor: palette.line,
+          borderRadius: 14,
+          backgroundColor: palette.surface,
+        })
+        .children(shown, zoomed)
     return h.view.style({ flex: 1 }).children(
       Page(
         h,
@@ -893,28 +1014,9 @@ export const Ask = Native.component({
         { back: '‹ Queue' },
         keepsPlace(pageScroll(h), `ask/${pairingId}/${askId}`)
           .prop('scrollEnabled', !carries(owner))
-          .children(
-            PushNotes(h, owner, palette),
-            AskScreen(
-              h,
-              palette,
-              row
-                ? askContext(owner, model.copied, model.mentions.list, palette, row)
-                : plainContext(palette, diagramShown(owner), mentionsShown(owner, pairingId)),
-              {
-                row,
-                draft: draftOf(owner, key),
-                sending: answering?.status === 'sending',
-                error: answering?.status === 'failed' ? answering.message : model.mentions.error,
-                followsOpen: model.followsOpen,
-                unsent: row ? unsentIn(owner, pairingId, row.ask) : [],
-              },
-              owner.now,
-              waitedFor,
-            ),
-          ),
+          .children(PushNotes(h, owner, palette), shown),
       ),
-      ZoomView(h, owner, model.zoom, model.zoomWidth),
+      zoomed,
     )
   },
 })

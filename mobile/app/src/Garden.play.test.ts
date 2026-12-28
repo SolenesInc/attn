@@ -739,6 +739,7 @@ describe('the queue shows asks and waits beside the agents', () => {
           seedSlug: null,
           seedTitle: null,
           crewMember: 'keel',
+          bot: null,
           chief: false,
           stranded: false,
           re: null,

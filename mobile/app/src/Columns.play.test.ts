@@ -30,6 +30,7 @@ const ask = (id: string, subject: string): PhoneAsk => ({
   seedSlug: '',
   seedTitle: '',
   crewMember: null,
+  bot: null,
   chief: false,
   stranded: false,
   re: null,
