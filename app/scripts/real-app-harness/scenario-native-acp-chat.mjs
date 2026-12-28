@@ -159,7 +159,7 @@ try {
     await driver.pressKey('Enter');
     await driver.waitFor({ role: 'label', name: 'on gpt-6.2-astra at default' });
     const rowNames = nodes(await driver.tree()).map((node) => node.name ?? '');
-    runner.assert(rowNames.some((name) => name.endsWith(' switched from Claude Code · claude-haiku-5-5 · high to Codex · gpt-6.2-astra')), 'a dim row marks the switch', rowNames.filter((name) => name.includes('switched')));
+    runner.assert(rowNames.some((name) => name.endsWith(' switched from Claude Code · Haiku 5.5 · high to Codex · GPT-6.2 Astra')), 'a dim row marks the switch', rowNames.filter((name) => name.includes('switched')));
     runner.assert(rowNames.includes('on claude-haiku-5-5 at high'), 'the rows from before the switch stay', null);
     await driver.atRest();
     await driver.screenshot(path.join(runner.runDir, 'native-acp-chat-switched.png'));
