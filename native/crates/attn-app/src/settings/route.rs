@@ -1,4 +1,6 @@
-use attn_protocol::HarnessModel;
+pub(crate) mod providers;
+
+use attn_protocol::{ChatConnection, HarnessModel, ModelPrice};
 use attn_ui::Frame;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Refusal, Stack};
@@ -616,7 +618,7 @@ enum Setup {
 impl Setup {
     fn said(self) -> &'static str {
         match self {
-            Setup::SignIn => "Sign in",
+            Setup::SignIn => "Connect",
             Setup::Download => "Download",
         }
     }
@@ -685,7 +687,12 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
             name: h.name.clone(),
             mark: Some(crate::harness::logo::of(state, &h.id)),
             group: Some(if h.chat { "Chat" } else { "Terminal" }.to_owned()),
-            setup: setup_of(card),
+            setup: if h.chat && !providers::connections(state, &harness_at(rules, &h.id)).is_empty()
+            {
+                None
+            } else {
+                setup_of(card)
+            },
             disabled: rules.require_available && !h.available,
             note: (!h.available).then_some("Unavailable on this daemon"),
             only: rules.only(h),
@@ -862,6 +869,9 @@ fn stored_source(state: &State, rules: &Rules, value: &Route, rows: &[SourceRow]
 #[derive(Clone)]
 struct ModelRow {
     id: String,
+    provider: String,
+    more: bool,
+    price: Option<ModelPrice>,
     model: String,
     label: String,
     hint: String,
@@ -945,6 +955,9 @@ fn shown<'a>(
                 let stands_for_alias = !route.model.is_empty() && m.id == stored_runs;
                 ModelRow {
                     id: m.id.clone(),
+                    provider: m.provider.clone(),
+                    price: m.price.clone(),
+                    more: m.more == Some(true),
                     model: if runs_by_default && writes_default {
                         String::new()
                     } else if stands_for_alias {
@@ -969,6 +982,9 @@ fn shown<'a>(
             None if provider.is_some() && source != stored => continue,
             None => ModelRow {
                 id: route.model.clone(),
+                provider: String::new(),
+                price: None,
+                more: false,
                 model: route.model.clone(),
                 label: option.label,
                 hint: if view.discovered.loading {
@@ -1043,16 +1059,45 @@ struct Typed {
     refused: bool,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+enum Mark {
+    Model(String),
+    More(String),
+}
+
+enum Choice {
+    Model(usize),
+    More(String, usize),
+}
+
+impl Choice {
+    fn mark(&self, rows: &[ModelRow]) -> Mark {
+        match self {
+            Choice::Model(i) => Mark::Model(rows[*i].id.clone()),
+            Choice::More(group, _) => Mark::More(group.clone()),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+enum Hit {
+    Model(Source, String, String),
+    Connect(Source, String),
+    Typed,
+}
+
 struct Found {
-    source: Source,
-    source_name: String,
+    hit: Hit,
+    label: String,
+    aside: String,
     mark: Option<rune::IconSource>,
-    row: ModelRow,
+    act: Act,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Column {
     Sources,
+    Providers,
     Models,
     Efforts,
     Setup,
@@ -1067,9 +1112,11 @@ pub(crate) struct Picker {
     kind: Option<&'static str>,
     column: Column,
     source: Option<Source>,
-    model: Option<String>,
+    provider: Option<String>,
+    model: Option<Mark>,
+    unfolded: Vec<(Source, String)>,
     effort: Option<String>,
-    found: usize,
+    found: Option<Hit>,
     moved: bool,
     keys_in: String,
 }
@@ -1094,6 +1141,9 @@ struct Open<'a> {
     sources: Vec<SourceRow>,
     stored: Source,
     source: Source,
+    connections: &'a [ChatConnection],
+    connection: Option<&'a ChatConnection>,
+    choices: Vec<Choice>,
     shown: Shown<'a>,
     model: Option<usize>,
     efforts: Vec<String>,
@@ -1121,8 +1171,19 @@ impl Open<'_> {
             && matches!(self.sources[0].source, Source::Harness(_)))
     }
 
-    fn results(&self) -> usize {
-        self.found.len() + usize::from(self.typed.is_some())
+    fn hit(&self, i: usize) -> Option<Hit> {
+        self.found
+            .get(i)
+            .map(|f| f.hit.clone())
+            .or_else(|| self.typed.as_ref().map(|_| Hit::Typed))
+    }
+
+    fn result(&self) -> Option<usize> {
+        let marked = self.p.found.as_ref()?;
+        if *marked == Hit::Typed {
+            return self.typed.as_ref().map(|_| self.found.len());
+        }
+        self.found.iter().position(|f| &f.hit == marked)
     }
 
     fn column(&self) -> Column {
@@ -1132,10 +1193,13 @@ impl Open<'_> {
                 _ => Column::Setup,
             };
         }
-        let models = self.source != Source::None && !self.shown.rows.is_empty();
+        let models = self.source != Source::None && !self.choices.is_empty();
         match self.p.column {
+            Column::Sources if self.shows_sources() => Column::Sources,
+            Column::Providers if self.connection.is_some() => Column::Providers,
             Column::Efforts if models && !self.efforts.is_empty() => Column::Efforts,
-            Column::Efforts | Column::Models | Column::Setup if models => Column::Models,
+            _ if models => Column::Models,
+            _ if self.connection.is_some() => Column::Providers,
             _ => Column::Sources,
         }
     }
@@ -1159,20 +1223,28 @@ impl Open<'_> {
     }
 
     fn row(&self) -> Option<&ModelRow> {
-        self.model.map(|i| &self.shown.rows[i])
+        match self.choices.get(self.model?)? {
+            Choice::Model(i) => Some(&self.shown.rows[*i]),
+            Choice::More(..) => None,
+        }
     }
 
     fn active(&self) -> Option<String> {
         if self.searching() {
-            return (self.results() > 0).then(|| found_key(self.p.found));
+            return self.result().map(found_key);
         }
         match self.column() {
             Column::Sources => Some(self.source.key()),
+            Column::Providers => self.connection.map(provider_key),
             Column::Models => self.model.map(model_key),
             Column::Efforts => self.effort.map(effort_key),
             Column::Setup => None,
         }
     }
+}
+
+fn provider_key(c: &ChatConnection) -> String {
+    format!("{PICKER}.provider.{}", c.id)
 }
 
 fn model_key(i: usize) -> String {
@@ -1238,11 +1310,7 @@ fn read<'a>(state: &'a State, p: &'a Picker, rules: &'a Rules, value: Route) -> 
         (p.target.read)(state, &p.target.id).is_some_and(|(stored, _)| stored.kind == value.kind);
     let sources = sources(state, rules, &value);
     let stored = stored_source(state, rules, &value, &sources);
-    let source = p
-        .source
-        .clone()
-        .filter(|s| sources.iter().any(|r| r.source == *s))
-        .unwrap_or_else(|| stored.clone());
+    let source = p.source.clone().unwrap_or_else(|| stored.clone());
     let (found, typed) = search(
         state,
         rules,
@@ -1252,27 +1320,40 @@ fn read<'a>(state: &'a State, p: &'a Picker, rules: &'a Rules, value: Route) -> 
         &p.query.text,
     );
     let shown = shown(state, rules, &value, (&source, &stored));
-    let set_up = p.column == Column::Setup;
-    let model = p
-        .model
-        .as_ref()
-        .and_then(|id| shown.rows.iter().position(|r| r.id == *id))
-        .or_else(|| {
-            (!set_up)
-                .then(|| shown.rows.iter().position(|r| r.chosen))
-                .flatten()
+    let connections = providers::for_source(state, rules, &source);
+    let connection = providers::selected(connections, shown.view.selected, p.provider.as_deref());
+    let choices = match connection {
+        Some(c) => providers::choices(p, &source, c, &shown.rows),
+        None if connections.is_empty() => (0..shown.rows.len()).map(Choice::Model).collect(),
+        None => Vec::new(),
+    };
+    let model = if let Some(mark) = &p.model {
+        choices.iter().position(|choice| match (choice, mark) {
+            (Choice::Model(i), Mark::Model(id)) => {
+                shown.rows[*i].enabled && shown.rows[*i].id == *id
+            }
+            (Choice::More(group, _), Mark::More(id)) => group == id,
+            _ => false,
         })
-        .or_else(|| {
-            shown
-                .rows
-                .iter()
-                .position(|r| r.runs_by_default && r.enabled)
-        })
-        .or_else(|| shown.rows.iter().position(|r| r.enabled))
-        .or((!shown.rows.is_empty()).then_some(0));
-    let efforts = model.map_or_else(Vec::new, |i| efforts(&shown.rows[i], &value));
-    let effort = model.and_then(|i| {
-        let row = &shown.rows[i];
+    } else if connection.is_some() {
+        choices
+            .iter()
+            .position(|choice| matches!(choice, Choice::Model(i) if shown.rows[*i].chosen))
+    } else {
+        let rows = &shown.rows;
+        (p.column != Column::Setup)
+            .then(|| rows.iter().position(|r| r.chosen))
+            .flatten()
+            .or_else(|| rows.iter().position(|r| r.runs_by_default && r.enabled))
+            .or_else(|| rows.iter().position(|r| r.enabled))
+            .or((!rows.is_empty()).then_some(0))
+    };
+    let marked = model.and_then(|i| match choices.get(i)? {
+        Choice::Model(row) => Some(&shown.rows[*row]),
+        _ => None,
+    });
+    let efforts = marked.map_or_else(Vec::new, |r| efforts(r, &value));
+    let effort = marked.and_then(|row| {
         let want = p.effort.clone().unwrap_or_else(|| {
             if value.harness == source.harness() && row.efforts.contains(&value.effort)
                 || row.chosen
@@ -1297,6 +1378,9 @@ fn read<'a>(state: &'a State, p: &'a Picker, rules: &'a Rules, value: Route) -> 
         stored,
         source,
         shown,
+        choices,
+        connections,
+        connection,
         model,
         efforts,
         effort,
@@ -1320,26 +1404,72 @@ fn search(
     }
     let terms: Vec<&str> = lowered.split_whitespace().collect();
     let mut found = Vec::new();
+    let mut connect = Vec::new();
     for source in sources {
         if source.disabled || source.setup.is_some() || source.source == Source::None {
             continue;
         }
         let shown = shown(state, rules, value, (&source.source, stored));
+        let connections = providers::for_source(state, rules, &source.source);
+        let mut matches = vec![0; connections.len()];
         for row in shown.rows {
-            if row.id.is_empty() || !row.enabled {
+            if row.id.is_empty() {
                 continue;
             }
-            let words = format!("{} {} {}", row.label, row.id, source.name).to_lowercase();
-            if terms.iter().all(|term| words.contains(term)) {
-                found.push(Found {
-                    source: source.source.clone(),
-                    source_name: source.name.clone(),
-                    mark: source.mark.clone(),
-                    row,
-                });
+            let mut aside = source.name.clone();
+            let c = providers::serving(connections, &row.provider);
+            if !connections.is_empty() && c.is_none() {
+                continue;
             }
+            if let Some(c) = c {
+                aside = providers::pays(c, &row.provider).unwrap_or(&c.name).into();
+                if let Some(price) = &row.price
+                    && providers::payer(c, &row.provider).is_some_and(|p| p.per_token)
+                {
+                    aside.push_str(&format!(" · {}", providers::price(price)));
+                }
+            }
+            let words = format!("{} {} {} {aside}", row.label, row.id, source.name).to_lowercase();
+            if !terms.iter().all(|term| words.contains(term)) {
+                continue;
+            }
+            if let Some(c) = c
+                && c.state != "connected"
+            {
+                if let Some(i) = connections.iter().position(|p| p.id == c.id) {
+                    matches[i] += 1;
+                }
+                continue;
+            }
+            if !row.enabled || c.is_some_and(|c| providers::pays(c, &row.provider).is_none()) {
+                continue;
+            }
+            found.push(Found {
+                act: Act::Write(pick_of(&source.source, &row, value, rules)),
+                hit: Hit::Model(source.source.clone(), row.provider, row.id),
+                label: row.label,
+                aside,
+                mark: source.mark.clone(),
+            });
+        }
+        for (c, count) in connections.iter().zip(matches) {
+            if count == 0 {
+                continue;
+            }
+            connect.push(Found {
+                hit: Hit::Connect(source.source.clone(), c.id.clone()),
+                label: format!("Connect {}", c.name),
+                aside: if count == 1 {
+                    "1 model matches".into()
+                } else {
+                    format!("{count} models match")
+                },
+                mark: source.mark.clone(),
+                act: Act::Provider(source.source.clone(), c.id.clone()),
+            });
         }
     }
+    found.extend(connect);
     let typed = match highlighted {
         Source::Harness(_) | Source::Provider { .. } if found.is_empty() => rules
             .harnesses
@@ -1754,7 +1884,9 @@ fn open_at(
         source: None,
         model: None,
         effort: None,
-        found: 0,
+        found: None,
+        provider: None,
+        unfolded: Vec::new(),
         moved: false,
         keys_in: FILTER.to_owned(),
     });
@@ -1764,6 +1896,7 @@ fn open_at(
         let column = match row {
             Some(r) if r.disabled || r.source == Source::None => Column::Sources,
             Some(r) if r.setup.is_some() => Column::Setup,
+            Some(_) if o.connection.is_some() && o.model.is_none() => Column::Providers,
             Some(_) => Column::Models,
             None => Column::Sources,
         };
@@ -1892,7 +2025,10 @@ fn leave_setup(state: &mut State, tx: &mut Tx) {
     sync_focus(state, tx);
 }
 
+#[derive(Clone)]
 enum Act {
+    Provider(Source, String),
+    Expand(String),
     Write(Route),
     Enter(Source),
     SetUp(Source),
@@ -1901,12 +2037,13 @@ enum Act {
 
 fn act_of(o: &Open) -> Act {
     if o.searching() {
-        return match o.found.get(o.p.found) {
-            Some(found) => Act::Write(pick_of(&found.source, &found.row, &o.value, o.rules)),
-            None => match &o.typed {
+        return match o.result() {
+            Some(i) if i < o.found.len() => o.found[i].act.clone(),
+            Some(_) => match &o.typed {
                 Some(typed) if !typed.refused => Act::Write(typed.route.clone()),
                 _ => Act::Nothing,
             },
+            None => Act::Nothing,
         };
     }
     if o.setup().is_some() {
@@ -1921,6 +2058,15 @@ fn act_of(o: &Open) -> Act {
             Some(row) if row.alone => Act::Write(alone(&row.source)),
             Some(row) => Act::Enter(row.source.clone()),
         },
+        Column::Providers => match o.connection {
+            Some(c) => Act::Provider(o.source.clone(), c.id.clone()),
+            None => Act::Nothing,
+        },
+        Column::Models
+            if let Some(Choice::More(group, _)) = o.model.and_then(|i| o.choices.get(i)) =>
+        {
+            Act::Expand(group.clone())
+        }
         Column::Models => match o.row() {
             Some(row) if row.enabled => Act::Write(pick_of(&o.source, row, &o.value, o.rules)),
             _ => Act::Nothing,
@@ -1951,18 +2097,80 @@ fn run(state: &mut State, act: Act, tx: &mut Tx) {
         Act::Write(route) => write(state, route, tx),
         Act::Enter(source) => enter(state, source, tx),
         Act::SetUp(source) => set_up(state, &source, tx),
+        Act::Provider(source, id) => provider(state, source, id, true, tx),
+        Act::Expand(group) => expand(state, group, tx),
         Act::Nothing => {}
     }
 }
 
+fn expand(state: &mut State, group: String, tx: &mut Tx) {
+    let Some((source, at)) = with_open(state, |o| {
+        (
+            o.source.clone(),
+            o.choices
+                .iter()
+                .position(|c| matches!(c,Choice::More(g,_) if g==&group)),
+        )
+    }) else {
+        return;
+    };
+    if let Some(p) = picker_mut(state) {
+        p.unfolded.push((source, group));
+        p.column = Column::Models;
+    }
+    let next = with_open(state, |o| {
+        o.choices.get(at?).map(|choice| choice.mark(&o.shown.rows))
+    })
+    .flatten();
+    if let Some(p) = picker_mut(state) {
+        p.model = next;
+        p.effort = None;
+    }
+    sync_focus(state, tx);
+}
+
+fn provider(state: &mut State, source: Source, id: String, enter: bool, tx: &mut Tx) {
+    if let Some(p) = picker_mut(state) {
+        p.query = TextEdit::default();
+        p.found = None;
+        p.column = Column::Providers;
+        p.source = Some(source);
+        p.provider = Some(id);
+        p.model = None;
+        p.effort = None;
+    }
+    if enter {
+        let mark = with_open(state, |o| {
+            o.choices
+                .get(o.model.unwrap_or(0))
+                .map(|choice| choice.mark(&o.shown.rows))
+        })
+        .flatten();
+        if let Some(p) = picker_mut(state) {
+            p.model = mark;
+            p.column = Column::Models;
+        }
+    }
+    sync_focus(state, tx);
+}
+
 fn enter(state: &mut State, source: Source, tx: &mut Tx) {
+    let multi = with_open(state, |o| {
+        !providers::for_source(state, o.rules, &source).is_empty()
+    })
+    .unwrap_or_default();
     if let Some(p) = picker_mut(state) {
         if p.source.as_ref() != Some(&source) {
+            p.provider = None;
             p.model = None;
             p.effort = None;
         }
         p.source = Some(source);
-        p.column = Column::Models;
+        p.column = if multi {
+            Column::Providers
+        } else {
+            Column::Models
+        };
     }
     follow_kind(state, tx);
     sync_focus(state, tx);
@@ -1984,7 +2192,7 @@ fn follow_kind(state: &mut State, tx: &mut Tx) {
 fn switch_kind(state: &mut State, kind: &'static str, tx: &mut Tx) {
     let Some(p) = picker_mut(state) else { return };
     p.kind = Some(kind);
-    p.found = 0;
+    p.found = None;
     let elsewhere = with_open(state, |o| {
         (o.source != Source::None && o.rules.kind_of(o.source.harness()) != Some(kind)).then(|| {
             (o.rules.harnesses.iter())
@@ -1996,6 +2204,7 @@ fn switch_kind(state: &mut State, kind: &'static str, tx: &mut Tx) {
     .flatten();
     if let (Some(source), Some(p)) = (elsewhere, picker_mut(state)) {
         p.source = Some(source);
+        p.provider = None;
         p.model = None;
         p.effort = None;
         p.column = Column::Sources;
@@ -2007,6 +2216,7 @@ fn switch_kind(state: &mut State, kind: &'static str, tx: &mut Tx) {
 fn browse(state: &mut State, source: Source, tx: &mut Tx) {
     if let Some(p) = picker_mut(state) {
         p.source = Some(source);
+        p.provider = None;
         p.model = None;
         p.effort = None;
     }
@@ -2027,14 +2237,15 @@ fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
         Step::Clear => {
             if let Some(p) = picker_mut(state) {
                 p.query = TextEdit::default();
-                p.found = 0;
+                p.found = None;
             }
         }
         Step::Act(act) => run(state, act, tx),
         Step::Browse(source) => browse(state, source, tx),
+        Step::Provider(source, id) => provider(state, source, id, false, tx),
         Step::Found(i) => {
             if let Some(p) = picker_mut(state) {
-                p.found = i;
+                p.found = Some(i);
             }
         }
         Step::Column(column) => {
@@ -2072,10 +2283,11 @@ enum Step {
     Clear,
     Act(Act),
     Browse(Source),
-    Found(usize),
+    Provider(Source, String),
+    Found(Hit),
     Column(Column),
     Kind(&'static str),
-    Model(String),
+    Model(Mark),
     Effort(String),
 }
 
@@ -2119,20 +2331,31 @@ fn keyed(o: &Open, key: &KeyEvent) -> Step {
         if by == 0 {
             return Step::Ignore;
         }
-        let last = o.results().saturating_sub(1) as isize;
-        return Step::Found((o.p.found as isize + by).clamp(0, last) as usize);
+        let last = o.found.len().saturating_sub(1) as isize;
+        let next = o.result().map_or(if by > 0 { 0 } else { last }, |i| {
+            (i as isize + by).clamp(0, last)
+        });
+        return o.hit(next as usize).map_or(Step::Ignore, Step::Found);
     }
     match (&key.key, o.column()) {
         (Key::Up | Key::Down, Column::Sources) => {
             source_step(o, by).map_or(Step::Ignore, Step::Browse)
         }
+        (Key::Up | Key::Down, Column::Providers) => {
+            let at = o
+                .connections
+                .iter()
+                .position(|c| Some(&c.id) == o.connection.map(|c| &c.id))
+                .unwrap_or_default();
+            let next = at.saturating_add_signed(by).min(o.connections.len() - 1);
+            Step::Provider(o.source.clone(), o.connections[next].id.clone())
+        }
         (Key::Up | Key::Down, Column::Models) => {
-            let rows = &o.shown.rows;
-            let at = o.model.unwrap_or(0) as isize;
-            match rows.get((at + by).clamp(0, rows.len() as isize - 1) as usize) {
-                Some(row) => Step::Model(row.id.clone()),
-                None => Step::Ignore,
-            }
+            let last = o.choices.len() - 1;
+            let next = o.model.map_or(if by > 0 { 0 } else { last }, |i| {
+                i.saturating_add_signed(by).min(last)
+            });
+            Step::Model(o.choices[next].mark(&o.shown.rows))
         }
         (Key::Up | Key::Down, Column::Efforts) => {
             let at = o.effort.unwrap_or(0) as isize;
@@ -2146,10 +2369,14 @@ fn keyed(o: &Open, key: &KeyEvent) -> Step {
         }
         (Key::Left, Column::Setup) => Step::LeaveSetup,
         (Key::Left, Column::Efforts) => Step::Column(Column::Models),
+        (Key::Left, Column::Models) if o.connection.is_some() => Step::Column(Column::Providers),
+        (Key::Left, Column::Providers) if o.shows_sources() => Step::Column(Column::Sources),
+        (Key::Right, Column::Providers) => Step::Act(act_of(o)),
         (Key::Left, Column::Models) if o.shows_sources() => Step::Column(Column::Sources),
         (Key::Right, Column::Sources) => match o.source_row() {
             Some(row) if row.disabled || row.source == Source::None => Step::Ignore,
             Some(row) if row.setup.is_some() => Step::Column(Column::Setup),
+            Some(_) if o.connection.is_some() => Step::Column(Column::Providers),
             Some(_) => Step::Column(Column::Models),
             None => Step::Ignore,
         },
@@ -2160,6 +2387,10 @@ fn keyed(o: &Open, key: &KeyEvent) -> Step {
 
 /// The picker's width, as the a3 prototype draws it: three columns beside each other.
 const PICKER_WIDTH: f32 = 660.0;
+// Layout 1 of the connection picker, with full agent names or with icons alone.
+const WITH_PROVIDERS: f32 = 846.0;
+const WITH_ICONS: f32 = 715.0;
+const PROVIDERS_WIDTH: f32 = WITH_PROVIDERS - PICKER_WIDTH;
 /// The sources column, as the prototype draws it: "Claude Code" and its Sign in action.
 const SOURCES_WIDTH: f32 = 196.0;
 /// The efforts column, as the prototype draws it: "Default · medium" whole.
@@ -2173,12 +2404,24 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
         return;
     };
     let o = read(state, p, &rules, value);
+    let narrow = state
+        .window
+        .desk
+        .window_w
+        .is_some_and(|w| w < WITH_PROVIDERS);
+    let width = if o.connections.is_empty() {
+        PICKER_WIDTH
+    } else if narrow {
+        WITH_ICONS
+    } else {
+        WITH_PROVIDERS
+    };
     let surface = Frame::menu(t).draw_holding(
         col()
             .key(PICKER)
             .role("dialog")
             .label("Choose a model")
-            .w(PICKER_WIDTH)
+            .w(width)
             .on_layout_tx(|state: &mut State, _, tx: &mut Tx| {
                 if let Some(p) = picker_mut(state)
                     && std::mem::take(&mut p.moved)
@@ -2191,7 +2434,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
             .child(search_row(state, &o, t))
             .children(kind_row(&o, t))
             .child(
-                system::ring_scroll_beside_bar(columns(state, &o, scale, t))
+                system::ring_scroll_beside_bar(columns(state, &o, scale, narrow, t))
                     .scroll(rune::ScrollSpec {
                         stick_bottom: false,
                     })
@@ -2229,10 +2472,13 @@ fn search_row(state: &State, o: &Open, t: &Tokens) -> El {
             .label("Search models")
             .placeholder("Search models")
             .active_descendant(o.active())
-            .on_edit(|state: &mut State| {
-                let p = picker_mut(state).expect("the picker is open while its search shows");
-                p.found = 0;
-                &mut p.query
+            .on_edit(|state: &mut State| &mut picker_mut(state).unwrap().query)
+            .on_change(|state: &mut State, tx: &mut Tx| {
+                let hit = with_open(state, |o| o.hit(0)).flatten();
+                if let Some(p) = picker_mut(state) {
+                    p.found = hit;
+                }
+                tx.scroll_into_view(found_key(0));
             })
             .on_key(on_key),
     )
@@ -2295,20 +2541,29 @@ fn stand_over_chip_unless_whole(state: &mut State, whole: bool) {
     }
 }
 
-fn columns(state: &State, o: &Open, scale: f32, t: &Tokens) -> El {
+fn columns(state: &State, o: &Open, scale: f32, narrow: bool, t: &Tokens) -> El {
     let mut line = row().w_full().h(COLUMNS_TALL).items_stretch();
-    if o.shows_sources() {
-        line = line.child(
-            column_box(format!("{PICKER}.sources"), "Source", source_rows(o, t))
-                .w(SOURCES_WIDTH)
-                .border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle),
-        );
-    }
     if o.searching() {
         return line.child(
             column_box(format!("{PICKER}.found"), "Models found", found_rows(o, t))
                 .grow(1.0)
                 .min_w(0.0),
+        );
+    }
+    if o.shows_sources() {
+        let icons = narrow && !o.connections.is_empty();
+        line = line.child(
+            column_box(
+                format!("{PICKER}.sources"),
+                "Source",
+                source_rows(o, icons, t),
+            )
+            .w(if icons {
+                SOURCES_WIDTH - (WITH_PROVIDERS - WITH_ICONS)
+            } else {
+                SOURCES_WIDTH
+            })
+            .border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle),
         );
     }
     if o.source == Source::None {
@@ -2321,7 +2576,18 @@ fn columns(state: &State, o: &Open, scale: f32, t: &Tokens) -> El {
     if let Some(provider) = o.setting_up() {
         return line.child(setup_pane(state, o, &provider, scale, t));
     }
-    let mut models = model_rows(o, t);
+    if !o.connections.is_empty() {
+        line = line.child(
+            column_box(
+                format!("{PICKER}.providers"),
+                "Provider",
+                provider_rows(o, state.window.now_ms, t),
+            )
+            .w(PROVIDERS_WIDTH)
+            .border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle),
+        );
+    }
+    let mut models = model_rows(o, state.window.now_ms, t);
     models.extend(unconfirmed_sign_in(state, o, t));
     line = line.child(
         column_box(format!("{PICKER}.models"), "Model", models)
@@ -2415,7 +2681,7 @@ fn option(key: String, name: &str, here: bool, lit: bool, chosen: bool, t: &Toke
     }
 }
 
-fn source_rows(o: &Open, t: &Tokens) -> Vec<El> {
+fn source_rows(o: &Open, icons: bool, t: &Tokens) -> Vec<El> {
     let focused = !o.searching() && o.column() == Column::Sources;
     let stored = (!o.value.harness.is_empty() || o.rules.allow_none).then_some(&o.stored);
     let mut previous = None;
@@ -2445,7 +2711,20 @@ fn source_rows(o: &Open, t: &Tokens) -> Vec<El> {
                 t.text_primary,
             ));
         }
-        if let Some(setup) = r.setup {
+        if icons && r.mark.is_some() {
+            item = ListRow::new(r.source.key(), &r.name)
+                .role("option")
+                .unfocusable()
+                .cursor(highlighted && focused)
+                .selected(highlighted)
+                .disabled(r.disabled)
+                .help(&r.name)
+                .title_el(system::icon(
+                    r.mark.clone().unwrap(),
+                    IconSize::Regular,
+                    t.text_primary,
+                ));
+        } else if let Some(setup) = r.setup {
             item = item.aside(
                 words(setup.said(), Type::Small, t.accent).key(format!("{}.setup", r.source.key())),
             );
@@ -2480,37 +2759,117 @@ fn source_rows(o: &Open, t: &Tokens) -> Vec<El> {
     rows
 }
 
-fn model_rows(o: &Open, t: &Tokens) -> Vec<El> {
-    let focused = o.column() == Column::Models;
-    let mut rows: Vec<El> = o
-        .shown
-        .rows
+fn provider_rows(o: &Open, now: i64, t: &Tokens) -> Vec<El> {
+    o.connections
         .iter()
-        .enumerate()
-        .map(|(i, r)| {
-            let highlighted = o.model == Some(i);
-            let mut item = option(
-                model_key(i),
-                &r.label,
-                highlighted && focused,
-                highlighted,
-                o.saved && r.chosen,
+        .map(|c| {
+            let (word, warning) = providers::status(c, now);
+            let ink = if warning {
+                t.warning
+            } else if c.state == "connected" {
+                t.text_secondary
+            } else {
+                t.accent
+            };
+            let selected = o.connection.is_some_and(|here| here.id == c.id);
+            let act = Act::Provider(o.source.clone(), c.id.clone());
+            option(
+                provider_key(c),
+                &c.name,
+                selected && o.column() == Column::Providers,
+                selected,
+                false,
                 t,
             )
-            .disabled(!r.enabled);
-            if !r.hint.is_empty() {
-                item = item
-                    .aside(words(r.hint.clone(), Type::Small, t.text_tertiary))
-                    .description(r.hint.clone());
-            }
-            if r.enabled {
-                let next = pick_of(&o.source, r, &o.value, o.rules);
-                item = item
-                    .on_press(move |state: &mut State, tx: &mut Tx| write(state, next.clone(), tx));
-            }
-            item.build(t)
+            .aside(words(word.clone(), Type::Small, ink).key(format!("{}.status", provider_key(c))))
+            .description(word)
+            .on_press(move |state: &mut State, tx: &mut Tx| run(state, act.clone(), tx))
+            .build(t)
         })
-        .collect();
+        .collect()
+}
+
+fn model_rows(o: &Open, now: i64, t: &Tokens) -> Vec<El> {
+    let focused = o.column() == Column::Models;
+    let mut rows = Vec::new();
+    let mut group = None;
+    for (i, choice) in o.choices.iter().enumerate() {
+        if let Some(c) = o.connection {
+            let next = providers::choice_group(o, c, choice);
+            if group != Some(next)
+                && let Some((name, detail)) = providers::heading(c, next, now)
+            {
+                rows.push(
+                    Inline::tight()
+                        .w_full()
+                        .items_center()
+                        .child(
+                            words(name, Type::Label, t.text_secondary)
+                                .key(format!("{PICKER}.group.{next}")),
+                        )
+                        .child(
+                            words(detail, Type::Small, t.text_tertiary)
+                                .key(format!("{PICKER}.group.{next}.detail"))
+                                .min_w(0.0)
+                                .shrink()
+                                .wrap(),
+                        ),
+                );
+            }
+            group = Some(next);
+        }
+        let highlighted = o.model == Some(i);
+        match choice {
+            Choice::More(group, count) => {
+                let act = Act::Expand(group.clone());
+                rows.push(
+                    option(
+                        model_key(i),
+                        &format!("More models ({count})"),
+                        highlighted && focused,
+                        highlighted,
+                        false,
+                        t,
+                    )
+                    .on_press(move |state: &mut State, tx: &mut Tx| run(state, act.clone(), tx))
+                    .build(t),
+                );
+            }
+            Choice::Model(at) => {
+                let r = &o.shown.rows[*at];
+                let mut item = option(
+                    model_key(i),
+                    &r.label,
+                    highlighted && focused,
+                    highlighted,
+                    o.saved && r.chosen,
+                    t,
+                )
+                .disabled(!r.enabled);
+                if !r.hint.is_empty() {
+                    item = item
+                        .aside(words(r.hint.clone(), Type::Small, t.text_tertiary))
+                        .description(r.hint.clone());
+                } else if let Some(price) = &r.price
+                    && o.connection
+                        .and_then(|c| providers::payer(c, &r.provider))
+                        .is_some_and(|p| p.per_token)
+                {
+                    let price = providers::price(price);
+                    item = item
+                        .aside(words(price.clone(), Type::Small, t.text_secondary))
+                        .description(price);
+                }
+                if r.enabled {
+                    let next = pick_of(&o.source, r, &o.value, o.rules);
+                    item = item.on_press(move |state: &mut State, tx: &mut Tx| {
+                        write(state, next.clone(), tx)
+                    });
+                }
+                rows.push(item.build(t));
+            }
+        }
+    }
     let view = &o.shown.view;
     if view.discovered.loading && view.discovered.catalog.is_none() {
         rows.push(
@@ -2560,15 +2919,16 @@ fn effort_rows(o: &Open, t: &Tokens) -> Vec<El> {
 }
 
 fn found_rows(o: &Open, t: &Tokens) -> Vec<El> {
+    let marked = o.result();
     let mut rows: Vec<El> = o
         .found
         .iter()
         .enumerate()
         .map(|(i, f)| {
-            let next = pick_of(&f.source, &f.row, &o.value, o.rules);
-            let mut item = option(found_key(i), &f.row.label, o.p.found == i, false, false, t)
-                .aside(words(f.source_name.clone(), Type::Small, t.text_tertiary))
-                .description(f.source_name.clone());
+            let act = f.act.clone();
+            let mut item = option(found_key(i), &f.label, marked == Some(i), false, false, t)
+                .aside(words(f.aside.clone(), Type::Small, t.text_tertiary))
+                .description(f.aside.clone());
             if let Some(mark) = &f.mark {
                 item = item.lead(system::icon(
                     mark.clone(),
@@ -2576,7 +2936,7 @@ fn found_rows(o: &Open, t: &Tokens) -> Vec<El> {
                     t.text_primary,
                 ));
             }
-            item.on_press(move |state: &mut State, tx: &mut Tx| write(state, next.clone(), tx))
+            item.on_press(move |state: &mut State, tx: &mut Tx| run(state, act.clone(), tx))
                 .build(t)
         })
         .collect();
@@ -2585,7 +2945,7 @@ fn found_rows(o: &Open, t: &Tokens) -> Vec<El> {
         let mut item = option(
             found_key(o.found.len()),
             &format!("Use “{}”", typed.route.model),
-            o.p.found == o.found.len(),
+            marked == Some(o.found.len()),
             false,
             false,
             t,
