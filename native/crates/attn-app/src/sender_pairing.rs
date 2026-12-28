@@ -18,6 +18,12 @@ pub(crate) struct SenderPairing {
     refused: Option<String>,
 }
 
+impl SenderPairing {
+    pub(crate) fn is_shown(&self) -> bool {
+        self.shown.is_some()
+    }
+}
+
 fn waiting(state: &State) -> Option<&SenderPairingRequest> {
     state
         .window

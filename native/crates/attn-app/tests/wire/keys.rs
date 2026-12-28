@@ -932,6 +932,27 @@ fn every_overlay_that_captures_navigation_holds_the_app_shortcuts_but_not_quit()
 }
 
 #[test]
+fn quit_works_while_a_program_waits_to_be_paired() {
+    let mut world = counting();
+    world.daemon.emit(attn_protocol::SendersUpdatedMessage {
+        request: Some(attn_protocol::SenderPairingRequest {
+            id: "pair-1".into(),
+            name: "deploy-bot".into(),
+            kind: None,
+            code: "4821".into(),
+            requested_at: "2026-11-02T10:00:00Z".into(),
+        }),
+        ..attn_protocol::SendersUpdatedMessage::new()
+    });
+    world.settle();
+
+    press(&mut world, &Action::BoardOpen);
+    assert_eq!(shortcut_records(&world), [""; 0]);
+    press(&mut world, &Action::AppQuit);
+    assert_eq!(shortcut_records(&world), ["app.quit"]);
+}
+
+#[test]
 fn the_palette_holds_every_app_shortcut_but_the_ones_it_keeps() {
     let kept = [
         Action::AppQuit,

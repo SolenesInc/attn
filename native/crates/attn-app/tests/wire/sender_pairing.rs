@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use attn_app::Action;
 use attn_protocol::{
     InitialStateMessage, Profile, ProfileArrangementChangedMessage, SenderPairDecideResultMessage,
     SenderPairingRequest, SendersUpdatedMessage,
@@ -147,6 +148,11 @@ fn asks_about_a_waiting_program_with_its_code_keyboard_first_allows_it_with_the_
         dialog(&world).is_some(),
         "a click outside leaves it waiting"
     );
+    super::keys::press(&mut world, &Action::UiCommandPalette);
+    assert!(
+        dialog(&world).is_some(),
+        "a shortcut leaves the request waiting"
+    );
 
     press(&mut world, Key::Tab);
     assert_eq!(focused(&world).as_deref(), Some("sender-pairing.allow"));
@@ -165,6 +171,10 @@ fn asks_about_a_waiting_program_with_its_code_keyboard_first_allows_it_with_the_
     world.daemon.emit(SendersUpdatedMessage::new());
     world.settle();
     assert_eq!(dialog(&world), None);
+    assert!(
+        world.screen().find(Target::key("palette.dialog")).is_none(),
+        "the palette opened behind the request that held the keyboard"
+    );
 
     *waiting.lock().unwrap() = Some(deploy_bot());
     world.reconnect();

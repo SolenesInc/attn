@@ -305,8 +305,13 @@ fn merge_asks_first_squashes_on_yes_and_takes_the_pr_off_after_its_check() {
     assert!(world.daemon.sent_of("merge_pr").is_empty());
 
     click(&mut world, "home.pr.a1.merge");
+    super::keys::press(&mut world, &Action::UiCommandPalette);
     click(&mut world, "home.prs.merge.confirm");
     assert!(!has(&world, MERGE));
+    assert!(
+        !has(&world, "palette.dialog"),
+        "the palette opened behind the confirmation that held the keyboard"
+    );
     let sent = world.daemon.sent_of("merge_pr");
     assert_eq!(sent.len(), 1);
     assert_eq!(

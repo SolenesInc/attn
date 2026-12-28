@@ -166,7 +166,13 @@ fn heard_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> 
     let disarmed = escape && (crate::sidebar::crew::disarm(state) | state.scripts.disarm());
     let ctx = context(state, tx, tx.text_focused());
     if ctx.modal {
-        return matches!(state.keymap.resolve(ev, tx, &ctx), Press::Held(_)) || disarmed;
+        return match state.keymap.resolve(ev, tx, &ctx) {
+            Press::Held(Action::AppQuit) if question_waits(state) => {
+                run_shortcut(state, Action::AppQuit, tx)
+            }
+            Press::Held(_) => true,
+            _ => disarmed,
+        };
     }
     if escape
         && state
@@ -803,8 +809,13 @@ pub(crate) fn on_field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> boo
     }
 }
 
+fn question_waits(state: &State) -> bool {
+    state.window.sender_pairing.is_shown() || state.window.ephemeral.merging.is_some()
+}
+
 fn modal(state: &State) -> bool {
-    state.window.ephemeral.focus.has_modal_overlay()
+    question_waits(state)
+        || state.window.ephemeral.focus.has_modal_overlay()
         || matches!(
             state.window.layer(),
             Some(Layer::NewSession | Layer::CloseDesktop | Layer::RemoveBot | Layer::SharedCodex)
