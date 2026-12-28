@@ -3456,40 +3456,47 @@ fn connection_chord() -> &'static str {
 }
 
 fn footer(state: &State, o: &Open, t: &Tokens) -> El {
-    let chat = o
-        .sources
-        .iter()
-        .all(|r| matches!(r.source, Source::Provider { .. }));
+    let searching = o.searching();
     let in_shell = o.column() == Column::Setup
         && (o.setting_up().as_ref())
             .and_then(|p| state.window.accounts.card(p))
             .is_some_and(|card| matches!(card, Card::Shell { .. }));
-    let hints = if o.column() == Column::Pane && !pane::signing(state, o) {
-        vec![
-            Hint::keys("", "⇥", " next"),
-            Hint::keys("", "↵", " press"),
-            Hint::keys("", "esc", " back").at_end(),
-        ]
-    } else if in_shell || pane::signing(state, o) {
+    let in_pane = !searching && o.column() == Column::Pane;
+    let hints = if in_shell || in_pane && pane::signing(state, o) {
         vec![
             Hint::keys("", "↑↓ ↵", " in the terminal"),
             Hint::keys("", "←", " cancel"),
             Hint::keys("", "esc", if in_shell { " close" } else { " back" }).at_end(),
         ]
-    } else {
+    } else if in_pane {
         vec![
-            Hint::keys("", "↑↓ ←→", " move"),
-            Hint::keys("", "↵", " choose"),
-            if o.connection.is_some() {
-                Hint::keys("", connection_chord(), " connection")
-            } else {
-                Hint::keys("", "⌘↑↓", if chat { " provider" } else { " agent" })
-            },
+            Hint::keys("", "⇥", " next"),
+            Hint::keys("", "↵", " press"),
+            Hint::keys("", "esc", " back").at_end(),
         ]
-        .into_iter()
-        .chain((o.rules.switches_kind).then(|| Hint::keys("", "⇥", " terminal or chat")))
-        .chain([Hint::keys("", "esc", " close").at_end()])
-        .collect()
+    } else {
+        let mut hints = vec![
+            Hint::keys("", if searching { "↑↓" } else { "↑↓ ←→" }, " move"),
+            Hint::keys("", "↵", " choose"),
+        ];
+        if o.connection.is_none() {
+            let chat = o
+                .sources
+                .iter()
+                .all(|r| matches!(r.source, Source::Provider { .. }));
+            hints.push(Hint::keys(
+                "",
+                "⌘↑↓",
+                if chat { " provider" } else { " agent" },
+            ));
+        } else if !searching {
+            hints.push(Hint::keys("", connection_chord(), " connection"));
+        }
+        if o.rules.switches_kind {
+            hints.push(Hint::keys("", "⇥", " terminal or chat"));
+        }
+        hints.push(Hint::keys("", "esc", if searching { " back" } else { " close" }).at_end());
+        hints
     };
     attn_ui::finder::footer(t, PICKER, hints).border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle)
 }

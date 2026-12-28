@@ -554,6 +554,16 @@ fn m2_enter_picks_the_marked_result_when_one_comes_above_it() {
     assert_eq!(models_picked(&world), [json!("openai/a1")]);
 }
 
+fn hints(world: &World) -> String {
+    world
+        .screen()
+        .descendants(Target::key("settings.route-picker.footer"))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
 #[test]
 fn a_marked_result_that_disappears_leaves_enter_with_nothing_to_choose() {
     let mut world = picker(&["a", "b", "c"]);
@@ -565,6 +575,14 @@ fn a_marked_result_that_disappears_leaves_enter_with_nothing_to_choose() {
     press(&mut world, Key::Enter);
     assert!(shows(&world, FILTER));
     assert!(models_picked(&world).is_empty());
+    let search = hints(&world);
+    assert!(search.contains("esc back"), "{search}");
+    assert!(!search.contains("connection"), "{search}");
+    press(&mut world, Key::Escape);
+    assert!(shows(&world, FILTER));
+    assert!(hints(&world).contains("connection"));
+    press_chord(&mut world, "mod+e");
+    assert!(shows(&world, PANE));
 }
 
 #[test]
