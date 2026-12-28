@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: a message overtaken by the close of a worker read as notified",
+  "at": "2026-12-28T18:16:56.576Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52341472033",
+  "repairs": "31384b461e"
+}
