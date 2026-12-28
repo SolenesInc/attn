@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A chat that pauses on a storage failure stays shown as working",
+  "at": "2026-12-28T01:17:25.506Z",
+  "detail": "report_paused (rust/attn-chats/src/chat.rs, about lines 942-958) sends Turn::Failed with the same epoch and seq (reported.position) that Chat::report already sent with Running or Approval. attn-session-monitor takes a link turn only when its seq is higher than the last one, so it always discards the Failed, and the chat stays shown as working or waiting for approval. The fallback added by 1f81ee0ea6 never takes effect.\n\nTrigger: Chat::pause, that is (a) a storage failure in Chat::run (chatlog.db, or the kernel session under ATTN_CHATS_IN_SESSIONS=1), or (b) five cut-offs where Conn::give_up itself fails (end_agent or the log write). The plain five-cut-off path, where give_up succeeds and commits at P+1, is not affected.\n\nNothing else clears it while the storage failure lasts: the next message cannot advance the position, the resolver skips chats that own their state, and after a daemon restart report_paused returns early (reported is fresh) while attn.db keeps the old state.\n\nMeasured at 60cdc88f8f with scratch tests (not committed): the real monitor accepts working at seq 5 and refuses idle at seq 5 (same for pending_approval at 6); given_up.rs's storage-failure and failed-give_up cases both emit Running seq 7 and then Failed seq 7.\n\nA fix needs: a Failed that attn-session-monitor accepts without colliding with the next real chatlog commit at position+1, and a named test that goes through the real monitor (tests/play/daemon.rs uses a fake Events sink, which is why this passed).\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attn-chats/src/chat.rs",
+    "line": 942
+  },
+  "culprit": "1f81ee0ea61901e3e5ea7886100bb8bf1f810343"
+}
