@@ -69,7 +69,7 @@ fn holds(world: &mut World, n: i64, conversation: &str, (rows, state): (Vec<Valu
 }
 
 fn stands(place: i64, status: &str) -> Value {
-    json!({"status": status, "tokens": 1200, "place": place, "branches": 2,
+    json!({"status": status, "tokens": 1200, "place": place, "branches": 2, "writesNotes": true,
            "model": {"harness": "codex", "model": "gpt"}})
 }
 
@@ -500,4 +500,20 @@ fn a_chat_that_moves_to_its_own_window_stays_at_its_place_with_the_choice_about_
         (&sent["place"], &sent["restore_files"]),
         (&json!(5), &json!(true))
     );
+}
+
+#[test]
+fn a_summary_is_offered_only_while_the_agent_of_the_chat_writes_them() {
+    let mut world = opened(Daemon::scripted());
+    click(&mut world, "tile.c.chat.edit.8");
+    let ask = format!("{SUMMARY}.ask");
+    assert!(has(&world, &ask));
+
+    let mut cannot = stands(8, "idle");
+    cannot["writesNotes"] = json!(false);
+    holds(&mut world, 2, "c1", (rows_at(8), cannot));
+    assert!(says(&world, "The agent forgets") && !has(&world, &ask));
+
+    holds(&mut world, 3, "c1", (rows_at(8), stands(8, "idle")));
+    assert!(has(&world, &ask));
 }

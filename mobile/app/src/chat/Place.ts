@@ -126,7 +126,7 @@ const SummaryLine = (
   open: OpenSession,
   { summary }: Look,
   forgotten: number,
-  works: boolean,
+  { works, writesNotes }: { readonly works: boolean; readonly writesNotes: boolean },
 ) => {
   if (forgotten === 0) return null
   if (summary?._tag === 'Coming')
@@ -172,9 +172,11 @@ const SummaryLine = (
       : lineText(h, palette)
           .style({ flex: 1 })
           .children('The agent forgets ', strong(h, palette, countedMessages(forgotten))),
-    WordButton(h, { color: palette.text, fill: palette.sunken, disabled: works }, 'Summarize', () =>
-      AppMessage.PressedSummarize({ ...open, requestId: crypto.randomUUID() }),
-    ),
+    writesNotes
+      ? WordButton(h, { color: palette.text, fill: palette.sunken, disabled: works }, 'Summarize', () =>
+          AppMessage.PressedSummarize({ ...open, requestId: crypto.randomUUID() }),
+        )
+      : null,
   )
 }
 
@@ -220,7 +222,11 @@ export const PlacePanel = (
   palette: ChatPalette,
   open: OpenSession,
   { look, goesOn, whyNot, forgotten, title }: Standing,
-  { works, brief }: { readonly works: boolean; readonly brief: boolean },
+  {
+    works,
+    writesNotes,
+    brief,
+  }: { readonly works: boolean; readonly writesNotes: boolean; readonly brief: boolean },
 ) =>
   h.view
     .key('place')
@@ -256,7 +262,7 @@ export const PlacePanel = (
             })
             .children(whyNot),
       brief || !goesOn ? null : FilesLine(h, palette, open, look),
-      brief || !goesOn ? null : SummaryLine(h, palette, open, look, forgotten, works),
+      brief || !goesOn ? null : SummaryLine(h, palette, open, look, forgotten, { works, writesNotes }),
     )
 
 const Told = (h: H, palette: ChatPalette, key: string, label: string, onPress: AppMessage) =>

@@ -173,7 +173,7 @@ impl Daemon {
         m: SessionPlaceMessage,
     ) -> Result<SessionPlaceResult, Error> {
         let (session, rings) = (m.session_id.clone(), m.ring.is_some());
-        let _switching = match m.back_to.or(m.place) {
+        let _switching = match m.place {
             Some(_) => Some(
                 ctx.wait(self.chats.switching.lock(session.to_string()))
                     .await?,

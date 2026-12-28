@@ -117,7 +117,6 @@ const (
 	CmdCourierClose               = "courier_close"
 	CmdChatRows                   = "chat_rows"
 	CmdChatSend                   = "chat_send"
-	CmdChatBringBack              = "chat_bring_back"
 	CmdChatNote                   = "chat_note"
 	CmdChatPointFiles             = "chat_point_files"
 	CmdChatTree                   = "chat_tree"

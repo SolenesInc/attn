@@ -8,9 +8,9 @@ use attn_harness::chatlog::{
     InputChange,
 };
 use attn_harness::harness::{
-    AdapterFacts, AgentTools, Approval, AssistantWindow, Availability, BackTo, CHAT_LOG_GONE, Card,
-    Conversation, ConversationRef, ConversationStore, Custody, Ending, FilesOf, Health, Host, ID,
-    Input, Kind, LaunchConversation, LaunchRequest, Lifetime, NoChat, OldClient, Outcome, Planned,
+    AdapterFacts, AgentTools, Approval, AssistantWindow, Availability, CHAT_LOG_GONE, Card,
+    Conversation, ConversationRef, ConversationStore, Custody, Ending, FilesOf, GoOnFrom, Health,
+    Host, ID, Input, Kind, LaunchConversation, LaunchRequest, Lifetime, NoChat, Outcome, Planned,
     RecoverPoint, Reporter, RowsQuery, SessionID, Turn, TurnEvent, TurnUse, Voice,
 };
 use attn_harness::timeline::{self, Harnesses, Query};
@@ -425,6 +425,7 @@ impl Harness {
             compact_threshold: Some(Arc::new(compact_threshold)),
             permission: Some(Arc::new(permission)),
             shows_branches: Some(Arc::new(shows_branches)),
+            writes_notes: Some(Arc::new(|id| Some(chatdef::of(id)?.answers_beside))),
         };
         Ok(timeline::source(chat.log.clone(), session, harnesses))
     }
@@ -649,19 +650,18 @@ impl ChatConversation {
 
     async fn try_deliver(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
         let chat = self.h.held_chat(&self.session).await?;
-        match input.back_to.clone() {
-            Some(to) if !to.is_place => return Ok(rejected(&OldClient.into())),
-            Some(to) if !self.knows(&chat, &input).await? => {
+        match input.go_on_from.clone() {
+            Some(from) if !self.knows(&chat, &input).await? => {
                 if let Some(refused) = self.refused(ctx, &chat, &input).await? {
                     return Ok(refused);
                 }
                 if let Err(err) = self.h.require_branches().await {
                     return Ok(rejected(&err));
                 }
-                if to.entry != chat.log.place().await? {
-                    return self.go_on(ctx, &chat, to, input).await;
+                if from.place != chat.log.place().await? {
+                    return self.go_on(ctx, &chat, from, input).await;
                 }
-                if to.restore_files || !to.note.is_empty() {
+                if from.restore_files || !from.note.is_empty() {
                     return Ok(rejected(&STAYS_THERE.into()));
                 }
             }
@@ -746,23 +746,23 @@ impl ChatConversation {
         &self,
         ctx: &CancelCtx,
         chat: &Arc<Chat>,
-        to: BackTo,
+        from: GoOnFrom,
         input: Input,
     ) -> Result<Custody, Error> {
-        if let Err(err) = chat.log.require_way(to.entry).await {
+        if let Err(err) = chat.log.require_way(from.place).await {
             return Ok(rejected(&for_the_person(err)));
         }
-        if to.restore_files
-            && let Err(err) = chat.preview_files(ctx, to.entry).await
+        if from.restore_files
+            && let Err(err) = chat.preview_files(ctx, from.place).await
         {
             return Ok(rejected(&err));
         }
         chat.clear_start_refusal();
         let asked = chatlog::GoBack {
-            to: to.entry,
-            request_id: to.request_id,
-            note: to.note,
-            files: to.restore_files,
+            to: from.place,
+            request_id: from.request_id,
+            note: from.note,
+            files: from.restore_files,
             ..chatlog::GoBack::default()
         };
         let input = chatlog::Input {

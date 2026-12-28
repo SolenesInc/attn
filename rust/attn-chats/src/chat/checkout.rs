@@ -268,7 +268,7 @@ impl Chat {
             removed: files.iter().map(|file| file.removed).sum(),
             left_out: sides.left_out,
             commits: Some(sides.commits),
-            files: Some(files),
+            files,
         })
     }
 

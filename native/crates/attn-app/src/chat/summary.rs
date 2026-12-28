@@ -47,7 +47,7 @@ fn ask(state: &mut State, (pane, session): (&str, &str), tx: &mut Tx) {
     let message = ChatNoteMessage {
         request_id: request.clone(),
         session_id: session.to_owned(),
-        place: Some(away.place()),
+        place: away.place(),
         ..ChatNoteMessage::new()
     };
     talk::changed(state);
@@ -121,14 +121,19 @@ pub(super) fn line(
         };
         El::from(button.build(t)).key(format!("{key}.ask"))
     };
+    let writes = chat.state().and_then(|s| s.get("writesNotes")?.as_bool());
+    let offer = || match writes {
+        Some(true) => vec![add()],
+        _ => Vec::new(),
+    };
     let (said, acts) = match &away.summary {
         None => {
             let said = format!("The agent forgets {messages}");
-            (chat_place_words(None, said, t), vec![add()])
+            (chat_place_words(None, said, t), offer())
         }
         Some(Summary::Failed(why)) => {
             let said = format!("No summary: {why}");
-            (chat_place_words(None, said, t).role("status"), vec![add()])
+            (chat_place_words(None, said, t).role("status"), offer())
         }
         Some(Summary::Coming(_)) => {
             let said = format!("Summarizing {messages}…");

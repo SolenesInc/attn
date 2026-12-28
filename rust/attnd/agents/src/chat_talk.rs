@@ -9,10 +9,9 @@ use attn_harness::Named;
 use attn_harness::harness::{Approval, ApprovalChoice, Choice, Kind};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
-    ChatApproveMessage, ChatBringBackMessage, ChatContinueMessage, ChatFileDiffMessage,
-    ChatModelMessage, ChatNoteMessage, ChatNoteResult, ChatPermissionModeMessage, ChatPointFiles,
-    ChatPointFilesMessage, ChatSendMessage, ChatStopMessage, ChatTreeMessage, Command,
-    SpawnSessionMessage,
+    ChatApproveMessage, ChatContinueMessage, ChatFileDiffMessage, ChatModelMessage,
+    ChatNoteMessage, ChatNoteResult, ChatPermissionModeMessage, ChatPointFilesMessage,
+    ChatSendMessage, ChatStopMessage, ChatTreeMessage, Command, SpawnSessionMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -42,7 +41,7 @@ pub trait ToChat: Command + DeserializeOwned + Serialize + Send + Sync + 'static
 }
 
 macro_rules! to_chat {
-    ($($message:ty $(, page if $is_page:expr)?;)*) => {$(
+    ($($message:ty $(, $page:ident)?;)*) => {$(
         impl ToChat for $message {
             fn session(&self) -> &str {
                 &self.session_id
@@ -53,26 +52,25 @@ macro_rules! to_chat {
             }
 
             fn is_page(&self) -> bool {
-                to_chat!(@page self $(, $is_page)?)
+                to_chat!(@page self $(, $page)?)
             }
         }
     )*};
     (@page $m:ident) => { false };
-    (@page $m:ident, $is_page:expr) => { ($is_page as fn(&Self) -> bool)($m) };
+    (@page $m:ident, page) => { true };
 }
 
 to_chat! {
     ChatApproveMessage;
-    ChatBringBackMessage;
     ChatContinueMessage;
-    ChatFileDiffMessage, page if |_| true;
+    ChatFileDiffMessage, page;
     ChatModelMessage;
     ChatNoteMessage;
     ChatPermissionModeMessage;
-    ChatPointFilesMessage, page if |m| m.place.or(m.restored).is_some();
+    ChatPointFilesMessage, page;
     ChatSendMessage;
     ChatStopMessage;
-    ChatTreeMessage, page if |_| true;
+    ChatTreeMessage, page;
 }
 
 fn app<M: ToChat, F: Future<Output = ()> + Send + 'static>(
@@ -107,7 +105,6 @@ pub fn register(f: &mut Features) {
     app(f, Daemon::receive_chat_point_files);
     app(f, Daemon::receive_chat_tree);
     app(f, Daemon::receive_chat_file_diff);
-    app(f, Daemon::receive_to_chat::<ChatBringBackMessage>);
     app(f, Daemon::receive_to_chat::<ChatStopMessage>);
     app(f, Daemon::receive_to_chat::<ChatContinueMessage>);
     app(f, Daemon::receive_to_chat::<ChatModelMessage>);
@@ -154,7 +151,6 @@ fn harness_id(agent: &str) -> String {
 #[derive(Default)]
 pub struct Answer {
     pub note: Option<String>,
-    pub files: Option<ChatPointFiles>,
 }
 
 #[methods]
@@ -172,10 +168,7 @@ impl Daemon {
         let asked = m.clone();
         let written = async {
             let ChatNoteResult { note } = self.call(self.life.ctx(), asked).await?;
-            Ok(Answer {
-                note: Some(note),
-                ..Answer::default()
-            })
+            Ok(Answer { note: Some(note) })
         };
         self.in_chat_profile(&from, &m, written).await;
     }
@@ -189,18 +182,7 @@ impl Daemon {
     }
 
     async fn receive_chat_point_files(self: Arc<Self>, from: From<Self>, m: ChatPointFilesMessage) {
-        if m.is_page() {
-            return self.show_chat_page(&from, PageAsked::Files(m)).await;
-        }
-        let asked = m.clone();
-        let read = async {
-            let files = self.call(self.life.ctx(), asked).await?;
-            Ok(Answer {
-                files: Some(files),
-                ..Answer::default()
-            })
-        };
-        self.in_chat_profile(&from, &m, read).await;
+        self.show_chat_page(&from, PageAsked::Files(m)).await;
     }
 
     async fn receive_chat_approve(self: Arc<Self>, from: From<Self>, m: ChatApproveMessage) {
@@ -244,7 +226,6 @@ impl Daemon {
         };
         let mut result = chat_result(m.request(), done);
         result.note = answer.note;
-        result.files = answer.files;
         self.send_to_client(&from.client, &result);
     }
 
@@ -254,12 +235,9 @@ impl Daemon {
         profile: &str,
         m: &ChatSendMessage,
     ) -> Result<(), PartError> {
-        let goes = m.back_to.is_some() || m.place.is_some();
+        let goes = m.place.is_some();
         if goes {
             self.require_go_back()?;
-        }
-        if m.back_to.is_some() && m.place.is_some() {
-            return Err("a message names back_to or place, not both".into());
         }
         let note = m.note.clone().filter(|note| !note.trim().is_empty());
         if note.is_some() && !goes {
@@ -274,9 +252,6 @@ impl Daemon {
         if compacts && !ids.is_empty() {
             return Err("/compact takes no pictures".into());
         }
-        if compacts && m.back_to.is_some() {
-            return Err("/compact cannot replace a message".into());
-        }
         if compacts && m.place.is_some() {
             return Err("/compact goes on only from where the chat is".into());
         }
@@ -286,7 +261,6 @@ impl Daemon {
         };
         delivery.send_anyway = m.send_anyway.unwrap_or_default();
         delivery.after_turn = !compacts && m.after_turn.unwrap_or_default();
-        delivery.back_to = m.back_to;
         delivery.place = m.place;
         delivery.note = note.unwrap_or_default();
         delivery.restore_files = restore_files;

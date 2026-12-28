@@ -17,7 +17,7 @@ import (
 // presses asks for a summary of the turns after the message that says words, or of all when that is empty.
 func (g *goingBack) presses(request, words string) {
 	g.t.Helper()
-	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: request, SessionID: g.session, Place: g.from(words, "").Place})
+	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: request, SessionID: g.session, Place: *g.from(words, "").Place})
 }
 
 // moves picks a model of another harness, and returns once that harness has the chat. attn writes no summary before that.
@@ -194,4 +194,21 @@ func TestASummaryWaitsWithTheWordsForAnAgentThatCouldNotStart(t *testing.T) {
 		t.Fatalf("once it started Claude read %q, want the summary and then the words", task.Prompt)
 	}
 	task.Answer("three")
+}
+
+func TestAChatSaysWhetherItsAgentWritesSummariesAlsoAfterItSwitches(t *testing.T) {
+	w := newWorld(t, fakeagent.Agy, fakeagent.Codex)
+	app := w.App()
+	setSetting(t, app, "chat_go_back_enabled", "true")
+	session := acpChat(t, w, app, fakeagent.Agy, "find the flaky test")
+	screen := watchChat(t, app, session, "screen-1", nil)
+	says := func(writes bool) func(protocol.ChatState) bool {
+		return func(s protocol.ChatState) bool {
+			return s.Place != nil && s.WritesNotes != nil && *s.WritesNotes == writes
+		}
+	}
+	screen.awaitState(says(false))
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" })
+	switchTo(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra")
+	screen.awaitState(says(true))
 }

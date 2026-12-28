@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 use attn_harness::chatlog::Failure;
-use attn_harness::harness::{BackTo, Input, Outcome, STOP_HOLD, TurnStarts, TurnUse, Voice};
+use attn_harness::harness::{GoOnFrom, Input, Outcome, STOP_HOLD, TurnStarts, TurnUse, Voice};
 use attn_harness::sessionstate::Reason;
 use attn_protocol::go_values::{STATE_PENDING_APPROVAL, STATE_WORKING};
 use attn_protocol::{
@@ -92,8 +92,6 @@ pub struct Delivery {
     pub bypass_initial_gate: bool,
     pub compact: bool,
     pub after_turn: bool,
-    /// The entry of the user's message that the text replaces, once the chat went back to before it.
-    pub back_to: Option<i64>,
     /// The place that the text follows, in a chat with branches.
     pub place: Option<i64>,
     /// The files go back too then.
@@ -212,9 +210,8 @@ impl Delivery {
             ring: self.ring.clone(),
             turn: self.turn,
             after_turn: self.after_turn,
-            back_to: self.back_to.or(self.place).map(|entry| BackTo {
-                entry,
-                is_place: self.back_to.is_none(),
+            go_on_from: self.place.map(|place| GoOnFrom {
+                place,
                 request_id: self.id.key().into(),
                 note: self.note.clone(),
                 restore_files: self.restore_files,

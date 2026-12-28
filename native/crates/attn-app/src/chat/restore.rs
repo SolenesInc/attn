@@ -149,8 +149,8 @@ pub(super) fn ask(state: &mut State, session: &str, tx: &mut Tx) {
 
 /// The files by their count, or the only one by its name.
 pub(super) fn named(files: &ChatPointFiles) -> String {
-    match files.files.as_deref() {
-        Some([file]) => file
+    match &files.files[..] {
+        [file] => file
             .path
             .rsplit('/')
             .next()

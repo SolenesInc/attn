@@ -134,12 +134,12 @@ impl Chat {
     async fn ask_for_note(
         self: &Arc<Self>,
         ctx: &CancelCtx,
-        back_to: i64,
+        place: i64,
     ) -> Result<oneshot::Receiver<Result<String, String>>, Error> {
         if self.run_working(ctx).await? || !self.log.stored().await?.is_empty() {
             return Err(WORKING.into());
         }
-        let question = note_question(&self.log.leaving(back_to).await.map_err(for_the_person)?);
+        let question = note_question(&self.log.leaving(place).await.map_err(for_the_person)?);
         let unseen = match self.log.head().await?.owed {
             Some(owed) => catch_up(&self.log, owed, false).await?,
             None => String::new(),

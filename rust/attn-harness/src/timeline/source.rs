@@ -38,9 +38,13 @@ pub struct Harnesses {
     pub permission: Option<Permission>,
     /// Whether a chat shows its branches.
     pub shows_branches: Option<ShowsBranches>,
+    pub writes_notes: Option<WritesNotes>,
 }
 
 pub type ShowsBranches = Arc<dyn Fn() -> bool + Send + Sync>;
+
+/// From a harness to whether its agent writes about the turns that a chat leaves. None for a harness that attn does not know.
+pub type WritesNotes = Arc<dyn Fn(&str) -> Option<bool> + Send + Sync>;
 
 /// The chat's timeline as a stream of loads. The context ends the wait for more of the log. A read that has begun runs to
 /// its end.
@@ -423,6 +427,11 @@ impl View {
             conversation: self.conversation.clone(),
             entry,
         });
+        if state.place.is_some()
+            && let Some(writes) = &self.harnesses.writes_notes
+        {
+            state.writesNotes = writes(self.active_harness());
+        }
         if let Some(permission) = &self.harnesses.permission {
             state.permission = permission(self.active_harness(), &self.desired.permission_mode);
         }

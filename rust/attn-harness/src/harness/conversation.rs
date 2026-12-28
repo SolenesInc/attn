@@ -73,12 +73,10 @@ pub enum TurnUse {
     Interrupt,
 }
 
-/// Where a chat goes before it takes an input.
+/// Where a chat goes on from with an input.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct BackTo {
-    /// The user's message that the input replaces, or the place that it follows.
-    pub entry: i64,
-    pub is_place: bool,
+pub struct GoOnFrom {
+    pub place: i64,
     /// What the person's client calls the input.
     pub request_id: String,
     /// What the agent is told about the turns that leave.
@@ -104,7 +102,7 @@ pub struct Input {
     pub turn: TurnUse,
     /// The person asked for these words to wait for the running turn's end.
     pub after_turn: bool,
-    pub back_to: Option<BackTo>,
+    pub go_on_from: Option<GoOnFrom>,
     pub send_anyway: bool,
     pub pending_approval: bool,
     pub asked_in_turn: bool,

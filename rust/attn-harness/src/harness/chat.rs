@@ -210,7 +210,6 @@ pub struct RowsQuery {
 }
 
 errors! {
-    OldClient = "This chat keeps every branch now. Update attn on this device to go back to an earlier message.";
     StopTargetOver = "what this Stop was for already ended; nothing was stopped";
 }
 

@@ -231,7 +231,6 @@ export interface ChatUserRow {
     readonly ask?:      string;
     readonly at?:       number;
     readonly author?:   Author;
-    readonly back?:     Back;
     readonly entry:     number;
     readonly id:        string;
     readonly note?:     string;
@@ -244,34 +243,11 @@ export interface ChatUserRow {
 
 export type ChatUserRowTag = "user";
 
-export interface Back {
-    readonly brings_back: boolean;
-    readonly note:        boolean;
-    [property: string]: unknown;
-}
-
 export interface Restored {
     readonly after:   number;
     readonly changes: number;
     [property: string]: unknown;
 }
-
-export interface ChatWentBackRow {
-    readonly _tag:        ChatWentBackRowTag;
-    readonly at?:         number;
-    readonly brings_back: boolean;
-    readonly entry:       number;
-    readonly files?:      number;
-    readonly id:          string;
-    readonly note?:       string;
-    readonly requestId?:  string;
-    readonly said?:       string;
-    readonly turns:       number;
-    readonly withdrawn?:  ChatWithdrawnInput[];
-    [property: string]: unknown;
-}
-
-export type ChatWentBackRowTag = "went_back";
 
 export interface ChatWorkRow {
     readonly _tag:  ChatWorkRowTag;
@@ -304,6 +280,7 @@ export interface ChatState {
     readonly status:            ChatStateStatus;
     readonly stopTarget?:       StopTarget;
     readonly tokens?:           number;
+    readonly writesNotes?:      boolean;
     [property: string]: unknown;
 }
 

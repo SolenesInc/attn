@@ -1716,7 +1716,7 @@ describe('a chat as a tree', () => {
   const versions = [3, 5]
   const second = [asked('u2', quotes, { entry: 3, versions }), said('a2', 'Slower.'), settled('t2')]
   const third = [asked('u3', faster, { entry: 5, versions }), said('a3', 'Still slow.'), settled('t3')]
-  const state = { status: 'idle' as const, place: 5, branches: 2 }
+  const state = { status: 'idle' as const, place: 5, branches: 2, writesNotes: true }
   const latest = chatOf([...first, ...third], { state, tree })
   const lookedAt = (place: number, rows: ReadonlyArray<ChatRow>, from = latest): ChatView => ({
     ...from,
@@ -2026,6 +2026,21 @@ describe('a chat as a tree', () => {
           yield* w.expect(field).toExist()
         }),
       readOnly,
+    ),
+  )
+
+  const writesNone = chatOf(latest.rows, { state: { ...state, writesNotes: false }, tree })
+  it.effect('offers a summary only while the agent writes them', () =>
+    chatWith(
+      (w) =>
+        Effect.gen(function* () {
+          yield* choosesQuotes(w, writesNone)
+          yield* sees(w, 'The agent forgets')
+          yield* w.expect(summarize).toBeAbsent()
+          yield* w.showChat(atQuotes)
+          yield* w.expect(summarize).toExist()
+        }),
+      writesNone,
     ),
   )
 

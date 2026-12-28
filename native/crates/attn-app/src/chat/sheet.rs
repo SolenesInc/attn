@@ -108,7 +108,7 @@ impl Listed {
     }
 
     fn all(&self) -> &[ChatPointFile] {
-        (self.held().and_then(|files| files.files.as_deref())).unwrap_or(&[])
+        self.held().map_or(&[], |files| &files.files)
     }
 
     fn lines(&self) -> Vec<Line> {

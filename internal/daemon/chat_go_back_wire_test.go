@@ -20,7 +20,7 @@ func TestGoingBackInAChatIsRefusedByItsSettingsNameWhileThatIsOff(t *testing.T) 
 	session := protocol.SessionID(fake.idle(t, w, app))
 	for request, message := range map[string]any{
 		"back-1": protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "back-1", SessionID: session, Text: "another way", Place: new(0)},
-		"note-1": protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: "note-1", SessionID: session, Place: new(0)},
+		"note-1": protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: "note-1", SessionID: session},
 	} {
 		if r := talkToChat(app, request, message); r.Success || !strings.Contains(testworld.Refusal(r), "chat_go_back_enabled") {
 			t.Errorf("%s with the setting off answered %+v, want a refusal that names chat_go_back_enabled", request, r)

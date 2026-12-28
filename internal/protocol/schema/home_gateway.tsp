@@ -36,8 +36,8 @@ using TypeSpec.JsonSchema;
 // Since api 40, the phone draws a module's chat cards, with card_watch,
 // card_unwatch, module_write and module_run.
 // Since api 41, seed_lookup also takes seeds by their slugs.
-// Since api 42, a chat goes back: submit_prompt takes back_to, chat_rows takes
-// aside, and chat_bring_back returns the turns that left.
+// Since api 42, a chat goes back. Until api 46 it did so with back_to, aside and
+// chat_bring_back, which the home now answers with why the phone must update.
 // Since api 43, going back can keep a summary: chat_note asks the agent for it,
 // and submit_prompt takes it as note.
 // Since api 44, the files can go back too: chat_point_files says what that would
@@ -385,8 +385,7 @@ model HomeGatewayChatRows {
   limit?: int32;
   work?: string;
   waiting?: boolean;
-  // Since api 42: the rows of the turns that this go-back set aside, by the
-  // entry of its ChatWentBackRow; from, to, limit and work then read within them.
+  // Api 42 to 45. The home refuses it.
   aside?: safeint;
   // Since api 46: the rows from the start of the chat to the end of this place;
   // from, to, limit and work then read within them.
@@ -432,8 +431,7 @@ model HomeGatewayChatContinue {
   session_id: string;
 }
 
-// Since api 42: returns the turns that a go-back set aside, and sets aside
-// those since. go_back is the entry of its ChatWentBackRow.
+// Api 42 to 45. The home refuses it.
 model HomeGatewayChatBringBack {
   cmd: "chat_bring_back";
   request_id: string;
@@ -442,7 +440,8 @@ model HomeGatewayChatBringBack {
 }
 
 // Since api 43: the chat's agent writes a note of the turns that leave when the
-// chat goes back to back_to. chat_result carries it.
+// chat goes on from a place. chat_result carries it. The home refuses it without
+// place.
 model HomeGatewayChatNote {
   cmd: "chat_note";
   request_id: string;
@@ -454,10 +453,9 @@ model HomeGatewayChatNote {
   place?: safeint;
 }
 
-// Since api 44: asks what going back to back_to with restore_files would do to
-// the files now. chat_result answers with files, or with why they cannot go back.
-// With place or restored, chat_rows' binary frame answers instead, with a
-// deflated ChatPointFiles as its page, or chat_rows_result.
+// Since api 44: asks what submit_prompt with restore_files would do to the files
+// now. chat_rows' binary frame answers, with a deflated ChatPointFiles as its
+// page, or chat_rows_result. Without place and restored, chat_result refuses it.
 model HomeGatewayChatPointFiles {
   cmd: "chat_point_files";
   // 1 to 255 bytes beside place or restored.
@@ -1485,16 +1483,15 @@ model SubmitPrompt {
   // Since api 35: the ids of pictures of this chat that go with the text, in
   // order. The text may be empty beside them.
   pictures?: string[];
-  // Since api 42: the entry of the ChatUserRow that the text replaces. It and
-  // everything after it leave the chat, and the run that works stops.
+  // Api 42 to 45. The home refuses it without place.
   back_to?: safeint;
   // Since api 46: the place of a chat with branches that the text follows, 0 for
   // the start.
   place?: safeint;
-  // Since api 43: with back_to or place, what the agent gets of the turns that
+  // Since api 43: with place, what the agent gets of the turns that
   // leave.
   note?: string;
-  // Since api 44: with back_to or place, the files go back too.
+  // Since api 44: with place, the files go back too.
   restore_files?: boolean;
 }
 

@@ -1525,7 +1525,11 @@ export const ChatScreen = Native.component({
                       ? 'Send'
                       : composerAction(local.view, saysSomething(words), look !== null),
                   place: standing && {
-                    panel: PlacePanel(h, palette, open, standing, { works: state?.status !== 'idle', brief }),
+                    panel: PlacePanel(h, palette, open, standing, {
+                      works: state?.status !== 'idle',
+                      writesNotes: state?.writesNotes === true,
+                      brief,
+                    }),
                     goesOn: standing.goesOn,
                   },
                   latest: state?.place ?? null,

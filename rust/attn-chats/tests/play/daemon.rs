@@ -432,12 +432,11 @@ impl Daemon {
                 Ok(Value::Null)
             }
             "deliver" | "compact" => {
-                let back_to = match &order.place {
-                    Some(input) => Some(BackTo {
-                        entry: place_entry(log, &chat, &id, input).await?,
-                        is_place: true,
+                let go_on_from = match &order.place {
+                    Some(input) => Some(GoOnFrom {
+                        place: place_entry(log, &chat, &id, input).await?,
                         request_id: order.input.clone(),
-                        ..BackTo::default()
+                        ..GoOnFrom::default()
                     }),
                     None => None,
                 };
@@ -463,7 +462,7 @@ impl Daemon {
                     pending_approval: order.pending_approval,
                     asked_in_turn: order.in_turn,
                     bot_instructions: None,
-                    back_to,
+                    go_on_from,
                 };
                 let conversation = h.conversation(&SessionFacts::new(id, "", Kind::Chat));
                 let took = match &order.what[..] {

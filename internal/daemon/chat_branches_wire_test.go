@@ -133,9 +133,6 @@ func TestAClaudeChatKeepsEveryBranchAndGoesOnInAnyOfThem(t *testing.T) {
 	if protocol.Deref(state.Place) != g.place("from the start") {
 		t.Fatalf("the state is %+v, want the newest message as its place", state)
 	}
-
-	back := protocol.ChatSendMessage{Text: "again", BackTo: new(int(entries["first"]))}
-	requireRefused(t, "a client that does not know branches", g.send(back), "This chat keeps every branch now. Update attn on this device to go back to an earlier message.")
 }
 
 func TestABranchBeginsOnlyWhileNothingRuns(t *testing.T) {
@@ -245,7 +242,7 @@ func TestASummaryOfTheBranchThatIsLeftGoesWithTheMessageThatLeavesIt(t *testing.
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
 	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
 	g.says(protocol.ChatSendMessage{Text: "third"}, "three")
-	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: "note-1", SessionID: g.session, Place: new(g.place("first"))})
+	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: "note-1", SessionID: g.session, Place: g.place("first")})
 	question := g.questioned()
 	if !strings.Contains(question.Prompt, "my last 2 messages") {
 		t.Fatalf("Claude was asked %q, want the two messages that the branch leaves", question.Prompt)
@@ -269,8 +266,6 @@ func TestASummaryOfTheBranchThatIsLeftGoesWithTheMessageThatLeavesIt(t *testing.
 	}
 	g.says(g.from("third", "and now?"), "five")
 	g.says(g.from("another way", "on we go"), "six")
-	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: "note-2", SessionID: g.session, BackTo: new(g.place("first"))})
-	g.requireNoSummary("note-2", "This chat keeps every branch now. Update attn on this device to go back to an earlier message.")
 	stays := protocol.ChatSendMessage{Text: "more", Place: new(g.place("on we go")), Note: new("nothing left")}
 	if r := g.send(stays); r.Success {
 		t.Fatal("a summary went with a message that leaves nothing")
