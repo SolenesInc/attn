@@ -1,8 +1,11 @@
 use std::any::Any;
 use std::cell::{Cell, RefCell};
+use std::future::poll_fn;
 use std::io;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+use std::pin::pin;
+use std::task::Poll;
 
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +37,16 @@ pub fn catch<T>(call: impl FnOnce() -> T) -> Result<T, String> {
     let caught = panic::catch_unwind(AssertUnwindSafe(call));
     CATCHING.with(|n| n.set(n.get() - 1));
     caught.map_err(|payload| message(payload.as_ref()))
+}
+
+/// `catch` for work that waits.
+pub async fn catch_in<T>(work: impl Future<Output = T>) -> Result<T, String> {
+    let mut work = pin!(work);
+    poll_fn(|cx| match catch(|| work.as_mut().poll(cx)) {
+        Ok(polled) => polled.map(Ok),
+        Err(why) => Poll::Ready(Err(why)),
+    })
+    .await
 }
 
 /// Runs a job's work so that a panic in it is written down as that job's before the daemon stops.

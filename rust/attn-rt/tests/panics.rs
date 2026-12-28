@@ -28,6 +28,17 @@ fn child() {
                 .await;
                 assert_eq!(caught, Err("the icon does not parse".to_string()));
             }
+            "future catches" => {
+                let caught: Result<(), String> = panics::as_job("j-6".into(), async {
+                    panics::catch_in(async {
+                        tokio::task::yield_now().await;
+                        panic!("the step does not know the line")
+                    })
+                    .await
+                })
+                .await;
+                assert_eq!(caught, Err("the step does not know the line".to_string()));
+            }
             "database panics" => {
                 let db = files::here(|fs| {
                     attn_rt::Database::open(fs, &Path::new(&dir).join("t.db"), 1, |_| Ok(false))
@@ -133,10 +144,12 @@ fn a_job_that_panics_in_work_that_runs_elsewhere_for_it_is_written_down_as_that_
 
 #[test]
 fn a_panic_that_catch_catches_inside_a_job_is_its_error_and_leaves_no_record() {
-    let dir = tempfile::tempdir().unwrap();
-    let status = run_child("job catches", dir.path());
-    assert!(status.success(), "{status}");
-    assert_eq!(panicked(dir.path()), None);
+    for mode in ["job catches", "future catches"] {
+        let dir = tempfile::tempdir().unwrap();
+        let status = run_child(mode, dir.path());
+        assert!(status.success(), "{mode}: {status}");
+        assert_eq!(panicked(dir.path()), None, "{mode}");
+    }
 }
 
 #[test]
