@@ -73,8 +73,8 @@ fi
 rust_version="$(awk -F '"' '/^channel =/ {print $2}' "$root/rust-toolchain.toml")"
 rustup toolchain install "$rust_version" --profile minimal
 rustup default "$rust_version"
-mbx_version="2.6.0-fork.7"
-mbx_sha="2ade2720acd805f9e26b9c0a72a99a7560e3c5cba00c3660399e4fe5408955c9"
+mbx_version="2.6.0-fork.8"
+mbx_sha="fc0f304929a75d183be53b9945db30e893193a897bbe92a493d28a4133416b6e"
 if [[ "$(uname -m)" == x86_64 ]]; then
   if [[ ! -x "$tools/mbx-$mbx_version/mbx" ]]; then
     temp="$(mktemp -d)"
