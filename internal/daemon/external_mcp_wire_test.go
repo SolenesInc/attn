@@ -231,40 +231,47 @@ func postExternalMCP(t *testing.T, w *world, host, origin, bearer string, body [
 	return resp.StatusCode, resp.Header, string(out)
 }
 
-func externalCatalog(t *testing.T) (ext, nonExt []struct {
-	Command string `json:"command"`
-	Name    string `json:"name"`
-	Effect  string `json:"effect"`
-}) {
+type catalogEntry struct {
+	Command   string         `json:"command"`
+	Name      string         `json:"name"`
+	Effect    string         `json:"effect"`
+	External  bool           `json:"external"`
+	Signature string         `json:"signature"`
+	Args      map[string]any `json:"args"`
+}
+
+type sharedToolName struct{ hidden, external catalogEntry }
+
+func externalCatalog(t *testing.T) (ext, nonExt []catalogEntry, shared []sharedToolName) {
 	t.Helper()
 	raw, err := os.ReadFile("agent_tools_generated.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var parsed struct {
-		Tools []struct {
-			Command  string `json:"command"`
-			Name     string `json:"name"`
-			Effect   string `json:"effect"`
-			External bool   `json:"external"`
-		} `json:"tools"`
+		Tools []catalogEntry `json:"tools"`
 	}
 	if err := json.Unmarshal(raw, &parsed); err != nil {
 		t.Fatal(err)
 	}
-	for _, item := range parsed.Tools {
-		entry := struct {
-			Command string `json:"command"`
-			Name    string `json:"name"`
-			Effect  string `json:"effect"`
-		}{item.Command, item.Name, item.Effect}
-		if item.External {
+	external := map[string]catalogEntry{}
+	for _, entry := range parsed.Tools {
+		if entry.External {
 			ext = append(ext, entry)
+			external[entry.Name] = entry
+		}
+	}
+	for _, entry := range parsed.Tools {
+		if entry.External {
+			continue
+		}
+		if namesake, taken := external[entry.Name]; taken {
+			shared = append(shared, sharedToolName{hidden: entry, external: namesake})
 		} else {
 			nonExt = append(nonExt, entry)
 		}
 	}
-	return ext, nonExt
+	return ext, nonExt, shared
 }
 
 func TestExternalMCPHTTPAndTokenBoundaries(t *testing.T) {
@@ -542,7 +549,7 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 
 	homeClient := pairMCPClientInApp(t, w, app, home, "Home MCP")
 	ext := externalCaller(w, homeClient.Token)
-	extTools, nonExtTools := externalCatalog(t)
+	extTools, nonExtTools, sharedNames := externalCatalog(t)
 
 	t.Run("default deny for every non-external command", func(t *testing.T) {
 		session, err := ext.connect(t)
@@ -616,6 +623,27 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 			}
 			if strings.Contains(skillMap, "- "+entry.Name+"(") {
 				t.Errorf("skill() map listed non-external command %s", entry.Name)
+			}
+		}
+
+		for _, c := range sharedNames {
+			taught := resultText(callSkill(map[string]any{"command": c.external.Name}))
+			if !strings.Contains(taught, c.external.Signature) || strings.Contains(taught, c.hidden.Signature) {
+				t.Errorf("skill({command: %q}) answered %q, want the external %s and not %s", c.external.Name, taught, c.external.Signature, c.hidden.Signature)
+			}
+			found, failed := ext.script(t, "attn_read", fmt.Sprintf("return search({query: %q, limit: 20}).items.filter(item => item.name === %q).map(item => item.signature)", c.external.Name, c.external.Name))
+			said, _ := scriptAnswer(t, found)
+			var signatures []string
+			if failed || json.Unmarshal([]byte(said), &signatures) != nil || !slices.Equal(signatures, []string{c.external.Signature}) {
+				t.Errorf("search() for %s found %q, want only %s", c.external.Name, found, c.external.Signature)
+			}
+			hiddenArgs := map[string]string{}
+			for arg := range c.hidden.Args {
+				hiddenArgs[strings.TrimSuffix(arg, "?")] = "x"
+			}
+			args, _ := json.Marshal(hiddenArgs)
+			if text, failed := ext.script(t, "attn_do", fmt.Sprintf("return %s(%s)", c.hidden.Name, args)); !failed || !strings.Contains(text, "usage: ") {
+				t.Errorf("%s with the arguments of the hidden %q answered failed=%t %q, want its arguments refused", c.hidden.Name, c.hidden.Command, failed, text)
 			}
 		}
 	})
