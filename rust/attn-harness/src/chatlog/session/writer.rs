@@ -1,13 +1,14 @@
 use attn_rt::golang::quote;
 
 use super::super::entry::SENT_ALONE;
+use super::super::go_back::Side;
 use super::super::{
     Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, Data, Desired, End, Head,
     Hold, InputChange, InputState, Kind, Mark as JournalMark, NEWEST, NotRunning, Notice,
     NoticeEvent, Outcome, PersonWrote, Result, Wait, applied_in_session, conflict, optional_text,
     replace, sent_alone_end,
 };
-use super::{Held, InputRow, Kept, LIVE, Mark, Parked, Placed, SessionRef, Stored};
+use super::{Held, InputRow, Kept, Mark, Parked, Placed, Said, SessionRef, Stored, lines_of};
 use crate::harness::Choice;
 
 impl Kept {
@@ -142,7 +143,7 @@ impl Kept {
     }
 
     async fn running(&self, entry: i64) -> Result<()> {
-        match self.timeline.run_start(LIVE, NEWEST) {
+        match self.timeline.run_start(&self.live(), NEWEST) {
             Some((open, _)) if open == entry => return Ok(()),
             Some(_) => return Err(NotRunning.into()),
             None => {}
@@ -156,31 +157,37 @@ impl Kept {
         }
     }
 
-    pub(super) fn add_at(&mut self, seq: i64, add: Add) -> Result<()> {
+    fn add(&mut self, add: Add) -> Result<()> {
         if self.timeline.at(&add.id).is_some() {
             return Err(conflict(format!("entry {} exists", quote(&add.id))));
+        }
+        let seq = self.timeline.last_seq() + 1;
+        let live = self.live();
+        if add.data.kind() == Kind::User && self.timeline.run_start(&live, NEWEST).is_none() {
+            self.timeline.begin_place(seq, self.live_place());
         }
         let placed = Placed {
             id: add.id.as_str().into(),
             kind: add.data.kind(),
             changed: self.next(),
-            aside: LIVE,
+            conversation: self.small.tree.live,
             stored: Stored::Nowhere,
+            shown_from: None,
+            lines: lines_of(&add.data),
+            said: Said::of(&add.data),
         };
         self.timeline.put(seq, placed);
         self.new_data.insert(add.id, add.data);
         Ok(())
     }
 
-    fn add(&mut self, add: Add) -> Result<()> {
-        self.add_at(self.timeline.last_seq() + 1, add)
-    }
-
-    pub(super) fn set(&mut self, id: String, data: Data) {
+    fn set(&mut self, id: String, data: Data) {
         if let Some((seq, placed)) = self.timeline.at(&id) {
             let changed = self.next();
             let placed = Placed {
                 changed,
+                lines: lines_of(&data),
+                said: Said::of(&data),
                 ..placed.clone()
             };
             self.timeline.put(seq, placed);
@@ -192,7 +199,7 @@ impl Kept {
         match change {
             Change::Send { key, said } => self.send(&key, said),
             Change::Place { id, card } => {
-                let run = self.timeline.run_start(LIVE, NEWEST);
+                let run = self.timeline.run_start(&self.live(), NEWEST);
                 let run = run.map(|(_, placed)| placed.id.to_string());
                 let run = run.unwrap_or_default();
                 self.add(Add {
@@ -203,7 +210,7 @@ impl Kept {
             Change::Add(mut add) => {
                 if let Data::End(end) = &mut add.data
                     && end.outcome == Outcome::ANSWERED
-                    && self.speech_before(LIVE, NEWEST).await?.silent()
+                    && self.speech_before(Side::Live, NEWEST).await?.silent()
                 {
                     end.outcome = Outcome::NO_REPLY;
                 }
@@ -234,7 +241,7 @@ impl Kept {
     }
 
     fn send(&mut self, key: &str, said: Assistant) -> Result<()> {
-        if self.timeline.run_start(LIVE, NEWEST).is_some() {
+        if self.timeline.run_start(&self.live(), NEWEST).is_some() {
             return self.add(Add {
                 id: format!("say/{key}"),
                 data: Data::Assistant(said),
@@ -257,12 +264,12 @@ impl Kept {
     }
 
     async fn note(&mut self, notice: Notice) -> Result<()> {
-        let Some((_, run)) = self.timeline.run_start(LIVE, NEWEST) else {
+        let Some((_, run)) = self.timeline.run_start(&self.live(), NEWEST) else {
             return Err(NotRunning.into());
         };
         let id = format!("{}/{}", notice.event, run.id);
         if notice.event == NoticeEvent::HIDDEN {
-            let speech = self.speech_before(LIVE, NEWEST).await?;
+            let speech = self.speech_before(Side::Live, NEWEST).await?;
             if speech.wrote {
                 return Err(PersonWrote.into());
             }
@@ -367,6 +374,15 @@ impl Kept {
                 self.set_input(row);
                 Ok(true)
             }
+            InputChange::KeepRestored { id, kept } => {
+                let mut row = self.input(&id).await?;
+                if let Some(to) = &mut row.input.go_back {
+                    to.restored = true;
+                    self.keep_restored(to.to, kept)?;
+                }
+                self.set_input(row);
+                Ok(true)
+            }
         }
     }
 
@@ -461,11 +477,12 @@ impl Kept {
         if head.agent_session.is_empty() {
             return false;
         }
+        let live = self.live();
         let row = match place.entry.is_empty() {
-            true => self.timeline.before(LIVE, NEWEST).next(),
+            true => self.timeline.before(&live, NEWEST).next(),
             false => self.timeline.at(&place.entry),
         };
-        let Some((_, row)) = row.filter(|(_, row)| row.aside == LIVE) else {
+        let Some((_, row)) = row.filter(|(seq, row)| live.shows(*seq, row)) else {
             return false;
         };
         let mut applied = applied_in_session(head);

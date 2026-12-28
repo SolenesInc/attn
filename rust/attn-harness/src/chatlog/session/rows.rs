@@ -43,6 +43,8 @@ impl Kept {
                 "turned_at": head.turned_at,
             }));
         }
+        let branches = &small.tree.branches;
+        let number = |branch| branches.keys().position(|id| *id == branch);
         for (seq, placed) in &self.timeline.rows {
             let data = self.data_of(placed).await?;
             all.entry("entry").or_default().push(json!({
@@ -52,7 +54,7 @@ impl Kept {
                 "kind": placed.kind.to_string(),
                 "data": data.text()?,
                 "changed": placed.changed,
-                "aside": placed.aside,
+                "aside": number(placed.conversation),
             }));
         }
         let mut inputs = Vec::new();
@@ -131,17 +133,20 @@ impl Kept {
                 "applied": text_or_empty(&mark.applied)?,
             }));
         }
-        for aside in &small.asides {
-            all.entry("aside_session").or_default().push(json!({
+        for (id, branch) in branches.iter().filter(|_| branches.len() > 1) {
+            let left = branch.left.clone().unwrap_or_default();
+            all.entry("branch").or_default().push(json!({
                 "chat": chat,
-                "go_back": aside.go_back,
-                "harness": aside.harness,
-                "session": aside.parked.session,
-                "config": aside.parked.config,
-                "seen": aside.parked.seen,
-                "applied": text_or_empty(&aside.parked.applied)?,
-                "open_from": optional_text(aside.open_from.as_ref())?,
-                "held_chat": i64::from(aside.held_chat),
+                "id": number(*id),
+                "live": i64::from(*id == small.tree.live),
+                "from": branch.fork.and_then(|fork| fork.from).and_then(number),
+                "place": branch.fork.map(|fork| fork.place),
+                "row": branch.fork.map(|fork| fork.row),
+                "harness": left.harness,
+                "session": left.session,
+                "open_from": optional_text(left.open_from.as_ref())?,
+                "copy": optional_text(left.copy.as_ref())?,
+                "is_gone": i64::from(left.is_gone),
             }));
         }
         let row = |row| match row {

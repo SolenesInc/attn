@@ -26,7 +26,11 @@ impl Chat {
         if head.harness != *self.h.id() {
             return Ok(false);
         }
-        if let Err(err) = self.turn_back(ctx, &input, &asked, &head).await {
+        let turned = match self.log.has_tree() {
+            true => self.go_to_place(ctx, &input, &asked).await,
+            false => self.turn_back(ctx, &input, &asked, &head).await,
+        };
+        if let Err(err) = turned {
             if ctx.err().is_some() {
                 return Err(err);
             }
@@ -97,15 +101,106 @@ impl Chat {
             true => None,
             false => self.mapper().keep(ctx, session).await?,
         };
+        let id = input.id.clone();
+        self.note_kept(InputChange::Keep { id, kept }).await
+    }
+
+    async fn note_kept(&self, kept: InputChange) -> Result<(), Error> {
         let batch = Batch {
-            inputs: vec![InputChange::Keep {
-                id: input.id.clone(),
-                kept,
-            }],
+            inputs: vec![kept],
             ..Batch::default()
         };
         self.log.commit(batch).await?;
         Ok(())
+    }
+
+    /// Makes the branch live that the input goes on from, or begins one there.
+    async fn go_to_place(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        input: &Input,
+        asked: &GoBack,
+    ) -> Result<(), Error> {
+        let mut way = self.log.way(asked.to).await?;
+        let mut kept = asked.kept.clone();
+        if !asked.begun {
+            if let Some(session) = &way.keeps {
+                kept = self.mapper().keep(ctx, session).await?;
+            }
+            let id = input.id.clone();
+            let kept = kept.clone();
+            self.note_kept(InputChange::Keep { id, kept }).await?;
+        }
+        self.keep_files_of_place(ctx).await;
+        let Moved { files, told } = self.move_files(ctx, input, asked).await?;
+        let restores = way.restores.take_if(|_| !asked.restored);
+        let mut restored = None;
+        let turned = async {
+            if let Some(copy) = restores {
+                let copy = self.mapper().restore(ctx, copy, asked.begun).await?;
+                restored = Some(copy);
+            }
+            let open = match &way.cuts {
+                Some(cut) => {
+                    if let Some(copy) = &restored {
+                        self.keep_restored(ctx, input, copy).await?;
+                    }
+                    let mut mapper = self.mapper();
+                    let cut = mapper.cut(ctx, &cut.session, &cut.at, asked.begun);
+                    Some(cut.await?)
+                }
+                None => restored.clone(),
+            };
+            pausepoint::at(points::CHAT_GOING_BACK).await;
+            crashpoint::at(points::CHAT_GOING_BACK).await;
+            let ready = Ready {
+                open,
+                files: files.clone(),
+                told_files: told,
+            };
+            let turned = self.log.turn(&input.id, self.h.id(), ready, self.now());
+            turned.await
+        }
+        .await;
+        let turned = match turned {
+            Err(err) if ctx.err().is_none() => {
+                let returned = async {
+                    if let Some(copy) = restored.as_ref().filter(|_| way.cuts.is_none()) {
+                        self.keep_restored(ctx, input, copy).await?;
+                    }
+                    match kept.filter(|kept| !kept.at.is_empty()) {
+                        Some(kept) => self.mapper().restore(ctx, kept, true).await.map(drop),
+                        None => Ok(()),
+                    }
+                };
+                if let Err(err) = returned.await {
+                    self.logf(&format!("return the live branch to its session: {err}"));
+                }
+                return Err(match &files {
+                    Some(files) => self.return_files(ctx, input, files, err).await,
+                    None => err,
+                });
+            }
+            turned => turned?,
+        };
+        if let Some(turned) = turned {
+            pausepoint::at(points::CHAT_WENT_BACK).await;
+            crashpoint::at(points::CHAT_WENT_BACK).await;
+            self.remove_journal(&turned.left.host).await;
+        }
+        Ok(())
+    }
+
+    /// Keeps the turns of the branch that the chat goes on from, which are in their session again.
+    async fn keep_restored(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        input: &Input,
+        restored: &SessionRef,
+    ) -> Result<(), Error> {
+        let kept = self.mapper().keep(ctx, &restored.session).await?;
+        let id = input.id.clone();
+        self.note_kept(InputChange::KeepRestored { id, kept }).await
     }
 
     async fn cut_before(
@@ -143,7 +238,10 @@ impl Chat {
         });
         let notice = Notice {
             event: NoticeEvent::INTERRUPTED,
-            text: format!("The chat did not go back: {why}"),
+            text: match self.log.has_tree() {
+                true => format!("The chat did not go on from there: {why}"),
+                false => format!("The chat did not go back: {why}"),
+            },
             author: Some(input.author.clone()),
             request_id: asked.request_id.clone(),
             withdrawn: withdrawn.into_iter().collect(),

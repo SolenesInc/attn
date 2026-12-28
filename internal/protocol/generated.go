@@ -3776,6 +3776,37 @@ const ChatFailureStepSignIn ChatFailureStep = "sign_in"
 const ChatFailureStepSwitchModel ChatFailureStep = "switch_model"
 const ChatFailureStepWait ChatFailureStep = "wait"
 
+type ChatFileDiff struct {
+	// Binary corresponds to the JSON schema field "binary".
+	Binary *bool `json:"binary,omitempty,omitzero"`
+
+	// Patch corresponds to the JSON schema field "patch".
+	Patch *string `json:"patch,omitempty,omitzero"`
+
+	// TooLong corresponds to the JSON schema field "too_long".
+	TooLong *bool `json:"too_long,omitempty,omitzero"`
+}
+
+type ChatFileDiffMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Place corresponds to the JSON schema field "place".
+	Place *int `json:"place,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Restored corresponds to the JSON schema field "restored".
+	Restored *int `json:"restored,omitempty,omitzero"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
 type ChatFrom struct {
 	// ID corresponds to the JSON schema field "id".
 	ID *string `json:"id,omitempty,omitzero"`
@@ -3934,10 +3965,13 @@ type ChatModelSelection struct {
 
 type ChatNoteMessage struct {
 	// BackTo corresponds to the JSON schema field "back_to".
-	BackTo int `json:"back_to"`
+	BackTo *int `json:"back_to,omitempty,omitzero"`
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// Place corresponds to the JSON schema field "place".
+	Place *int `json:"place,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -4086,12 +4120,37 @@ type ChatPlaceResult struct {
 	ID string `json:"id"`
 }
 
+type ChatPointFile struct {
+	// Added corresponds to the JSON schema field "added".
+	Added int `json:"added"`
+
+	// How corresponds to the JSON schema field "how".
+	How *ChatPointFileChange `json:"how,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Removed corresponds to the JSON schema field "removed".
+	Removed int `json:"removed"`
+}
+
+type ChatPointFileChange string
+
+const ChatPointFileChangeComesBack ChatPointFileChange = "comes_back"
+const ChatPointFileChangeGoesAway ChatPointFileChange = "goes_away"
+
 type ChatPointFiles struct {
 	// Added corresponds to the JSON schema field "added".
 	Added int `json:"added"`
 
 	// Changes corresponds to the JSON schema field "changes".
 	Changes int `json:"changes"`
+
+	// Commits corresponds to the JSON schema field "commits".
+	Commits *int `json:"commits,omitempty,omitzero"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files []ChatPointFile `json:"files,omitempty,omitzero"`
 
 	// LeftOut corresponds to the JSON schema field "left_out".
 	LeftOut int `json:"left_out"`
@@ -4102,13 +4161,19 @@ type ChatPointFiles struct {
 
 type ChatPointFilesMessage struct {
 	// BackTo corresponds to the JSON schema field "back_to".
-	BackTo int `json:"back_to"`
+	BackTo *int `json:"back_to,omitempty,omitzero"`
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// Place corresponds to the JSON schema field "place".
+	Place *int `json:"place,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// Restored corresponds to the JSON schema field "restored".
+	Restored *int `json:"restored,omitempty,omitzero"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
@@ -4282,6 +4347,14 @@ type ChatRemoveMessage struct {
 	RequestID string `json:"request_id"`
 }
 
+type ChatRestored struct {
+	// After corresponds to the JSON schema field "after".
+	After int `json:"after"`
+
+	// Changes corresponds to the JSON schema field "changes".
+	Changes int `json:"changes"`
+}
+
 type ChatResultMessage struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
@@ -4317,6 +4390,9 @@ type ChatRowsMessage struct {
 
 	// Limit corresponds to the JSON schema field "limit".
 	Limit *int `json:"limit,omitempty,omitzero"`
+
+	// Place corresponds to the JSON schema field "place".
+	Place *int `json:"place,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -4375,6 +4451,9 @@ type ChatSendMessage struct {
 
 	// Pictures corresponds to the JSON schema field "pictures".
 	Pictures []string `json:"pictures,omitempty,omitzero"`
+
+	// Place corresponds to the JSON schema field "place".
+	Place *int `json:"place,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -4542,6 +4621,9 @@ type ChatState struct {
 	// Bot corresponds to the JSON schema field "bot".
 	Bot *bool `json:"bot,omitempty,omitzero"`
 
+	// Branches corresponds to the JSON schema field "branches".
+	Branches *int `json:"branches,omitempty,omitzero"`
+
 	// Commands corresponds to the JSON schema field "commands".
 	Commands []ChatSlashCommand `json:"commands,omitempty,omitzero"`
 
@@ -4565,6 +4647,9 @@ type ChatState struct {
 
 	// Permission corresponds to the JSON schema field "permission".
 	Permission *ChatPermission `json:"permission,omitempty,omitzero"`
+
+	// Place corresponds to the JSON schema field "place".
+	Place *int `json:"place,omitempty,omitzero"`
 
 	// Silent corresponds to the JSON schema field "silent".
 	Silent *bool `json:"silent,omitempty,omitzero"`
@@ -4651,6 +4736,51 @@ const ChatToolKindPlan ChatToolKind = "plan"
 const ChatToolKindRead ChatToolKind = "read"
 const ChatToolKindSearch ChatToolKind = "search"
 
+type ChatTree struct {
+	// Places corresponds to the JSON schema field "places".
+	Places []ChatTreePlace `json:"places"`
+}
+
+type ChatTreeMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
+type ChatTreePlace struct {
+	// Added corresponds to the JSON schema field "added".
+	Added *int `json:"added,omitempty,omitzero"`
+
+	// After corresponds to the JSON schema field "after".
+	After int `json:"after"`
+
+	// At corresponds to the JSON schema field "at".
+	At *int `json:"at,omitempty,omitzero"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry int `json:"entry"`
+
+	// GoesOn corresponds to the JSON schema field "goes_on".
+	GoesOn bool `json:"goes_on"`
+
+	// Pictures corresponds to the JSON schema field "pictures".
+	Pictures *int `json:"pictures,omitempty,omitzero"`
+
+	// Removed corresponds to the JSON schema field "removed".
+	Removed *int `json:"removed,omitempty,omitzero"`
+
+	// Said corresponds to the JSON schema field "said".
+	Said string `json:"said"`
+
+	// WhyNot corresponds to the JSON schema field "why_not".
+	WhyNot *string `json:"why_not,omitempty,omitzero"`
+}
+
 type ChatTurnRow struct {
 	// Tag corresponds to the JSON schema field "_tag".
 	Tag string `json:"_tag"`
@@ -4690,11 +4820,20 @@ type ChatUserRow struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
+	// Note corresponds to the JSON schema field "note".
+	Note *string `json:"note,omitempty,omitzero"`
+
 	// Pictures corresponds to the JSON schema field "pictures".
 	Pictures []ChatPicture `json:"pictures,omitempty,omitzero"`
 
+	// Restored corresponds to the JSON schema field "restored".
+	Restored *ChatRestored `json:"restored,omitempty,omitzero"`
+
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
+
+	// Versions corresponds to the JSON schema field "versions".
+	Versions []int `json:"versions,omitempty,omitzero"`
 }
 
 type ChatWatchMessage struct {
@@ -19854,6 +19993,9 @@ type SessionPlaceMessage struct {
 
 	// Pictures corresponds to the JSON schema field "pictures".
 	Pictures []SessionPlacePicture `json:"pictures,omitempty,omitzero"`
+
+	// Place corresponds to the JSON schema field "place".
+	Place *int `json:"place,omitempty,omitzero"`
 
 	// RestoreFiles corresponds to the JSON schema field "restore_files".
 	RestoreFiles *bool `json:"restore_files,omitempty,omitzero"`

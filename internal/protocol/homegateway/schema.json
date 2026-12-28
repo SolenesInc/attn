@@ -1667,6 +1667,36 @@
     ],
     "type": "string"
   },
+  "HomeGatewayChatFileDiff": {
+    "properties": {
+      "cmd": {
+        "const": "chat_file_diff",
+        "type": "string"
+      },
+      "path": {
+        "type": "string"
+      },
+      "place": {
+        "type": "integer"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "restored": {
+        "type": "integer"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id",
+      "path"
+    ],
+    "type": "object"
+  },
   "HomeGatewayChatNote": {
     "properties": {
       "back_to": {
@@ -1675,6 +1705,9 @@
       "cmd": {
         "const": "chat_note",
         "type": "string"
+      },
+      "place": {
+        "type": "integer"
       },
       "request_id": {
         "type": "string"
@@ -1786,8 +1819,14 @@
         "const": "chat_point_files",
         "type": "string"
       },
+      "place": {
+        "type": "integer"
+      },
       "request_id": {
         "type": "string"
+      },
+      "restored": {
+        "type": "integer"
       },
       "session_id": {
         "type": "string"
@@ -1852,6 +1891,9 @@
       "limit": {
         "maximum": 2147483647,
         "minimum": -2147483648,
+        "type": "integer"
+      },
+      "place": {
         "type": "integer"
       },
       "request_id": {
@@ -1935,6 +1977,26 @@
     "required": [
       "conversation",
       "entry"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatTree": {
+    "properties": {
+      "cmd": {
+        "const": "chat_tree",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id"
     ],
     "type": "object"
   },
@@ -4173,6 +4235,9 @@
           "type": "string"
         },
         "type": "array"
+      },
+      "place": {
+        "type": "integer"
       },
       "request_id": {
         "type": "string"

@@ -9,9 +9,10 @@ use attn_harness::Named;
 use attn_harness::harness::{Approval, ApprovalChoice, Choice, Kind};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
-    ChatApproveMessage, ChatBringBackMessage, ChatContinueMessage, ChatModelMessage,
-    ChatNoteMessage, ChatNoteResult, ChatPermissionModeMessage, ChatPointFiles,
-    ChatPointFilesMessage, ChatSendMessage, ChatStopMessage, Command, SpawnSessionMessage,
+    ChatApproveMessage, ChatBringBackMessage, ChatContinueMessage, ChatFileDiffMessage,
+    ChatModelMessage, ChatNoteMessage, ChatNoteResult, ChatPermissionModeMessage, ChatPointFiles,
+    ChatPointFilesMessage, ChatSendMessage, ChatStopMessage, ChatTreeMessage, Command,
+    SpawnSessionMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -23,6 +24,7 @@ use serde::de::DeserializeOwned;
 
 use crate::approval_rules::chat_result;
 use crate::prelude::*;
+use attnd_base::agents::chat_page::PageAsked;
 use attnd_base::asks::one_of;
 use attnd_base::daemon::route::Nothing;
 use attnd_macros::methods;
@@ -35,10 +37,12 @@ const COMPACT: &str = "/compact";
 pub trait ToChat: Command + DeserializeOwned + Serialize + Send + Sync + 'static {
     fn session(&self) -> &str;
     fn request(&self) -> &str;
+    /// Whether a page answers it, or chat_rows_result when it is refused.
+    fn is_page(&self) -> bool;
 }
 
 macro_rules! to_chat {
-    ($($message:ty),*) => {$(
+    ($($message:ty $(, page if $is_page:expr)?;)*) => {$(
         impl ToChat for $message {
             fn session(&self) -> &str {
                 &self.session_id
@@ -47,21 +51,29 @@ macro_rules! to_chat {
             fn request(&self) -> &str {
                 &self.request_id
             }
+
+            fn is_page(&self) -> bool {
+                to_chat!(@page self $(, $is_page)?)
+            }
         }
     )*};
+    (@page $m:ident) => { false };
+    (@page $m:ident, $is_page:expr) => { ($is_page as fn(&Self) -> bool)($m) };
 }
 
-to_chat!(
-    ChatApproveMessage,
-    ChatBringBackMessage,
-    ChatContinueMessage,
-    ChatModelMessage,
-    ChatNoteMessage,
-    ChatPermissionModeMessage,
-    ChatPointFilesMessage,
-    ChatSendMessage,
-    ChatStopMessage
-);
+to_chat! {
+    ChatApproveMessage;
+    ChatBringBackMessage;
+    ChatContinueMessage;
+    ChatFileDiffMessage, page if |_| true;
+    ChatModelMessage;
+    ChatNoteMessage;
+    ChatPermissionModeMessage;
+    ChatPointFilesMessage, page if |m| m.place.or(m.restored).is_some();
+    ChatSendMessage;
+    ChatStopMessage;
+    ChatTreeMessage, page if |_| true;
+}
 
 fn app<M: ToChat, F: Future<Output = ()> + Send + 'static>(
     f: &mut Features,
@@ -76,6 +88,10 @@ fn app<M: ToChat, F: Future<Output = ()> + Send + 'static>(
         Recovery::Served,
         Rules {
             refuses: Some(|d, client, m: &M, refusal| {
+                if m.is_page() {
+                    let request = Some(m.request().into());
+                    return d.refuse_rows(client, &request, refusal.reason().into());
+                }
                 let refused = Err(refusal.reason().into());
                 d.send_to_client(client, &chat_result(m.request(), refused));
             }),
@@ -89,6 +105,8 @@ pub fn register(f: &mut Features) {
     app(f, Daemon::receive_chat_approve);
     app(f, Daemon::receive_chat_note);
     app(f, Daemon::receive_chat_point_files);
+    app(f, Daemon::receive_chat_tree);
+    app(f, Daemon::receive_chat_file_diff);
     app(f, Daemon::receive_to_chat::<ChatBringBackMessage>);
     app(f, Daemon::receive_to_chat::<ChatStopMessage>);
     app(f, Daemon::receive_to_chat::<ChatContinueMessage>);
@@ -162,7 +180,18 @@ impl Daemon {
         self.in_chat_profile(&from, &m, written).await;
     }
 
+    async fn receive_chat_tree(self: Arc<Self>, from: From<Self>, m: ChatTreeMessage) {
+        self.show_chat_page(&from, PageAsked::Tree(m)).await;
+    }
+
+    async fn receive_chat_file_diff(self: Arc<Self>, from: From<Self>, m: ChatFileDiffMessage) {
+        self.show_chat_page(&from, PageAsked::FileDiff(m)).await;
+    }
+
     async fn receive_chat_point_files(self: Arc<Self>, from: From<Self>, m: ChatPointFilesMessage) {
+        if m.is_page() {
+            return self.show_chat_page(&from, PageAsked::Files(m)).await;
+        }
         let asked = m.clone();
         let read = async {
             let files = self.call(self.life.ctx(), asked).await?;
@@ -225,15 +254,19 @@ impl Daemon {
         profile: &str,
         m: &ChatSendMessage,
     ) -> Result<(), PartError> {
-        if m.back_to.is_some() {
+        let goes = m.back_to.is_some() || m.place.is_some();
+        if goes {
             self.require_go_back()?;
         }
+        if m.back_to.is_some() && m.place.is_some() {
+            return Err("a message names back_to or place, not both".into());
+        }
         let note = m.note.clone().filter(|note| !note.trim().is_empty());
-        if note.is_some() && m.back_to.is_none() {
+        if note.is_some() && !goes {
             return Err("a summary goes only with a message that takes the chat back".into());
         }
         let restore_files = m.restore_files.unwrap_or_default();
-        if restore_files && m.back_to.is_none() {
+        if restore_files && !goes {
             return Err("files go back only with a message that takes the chat back".into());
         }
         let ids = m.pictures.as_deref().unwrap_or_default();
@@ -244,6 +277,9 @@ impl Daemon {
         if compacts && m.back_to.is_some() {
             return Err("/compact cannot replace a message".into());
         }
+        if compacts && m.place.is_some() {
+            return Err("/compact goes on only from where the chat is".into());
+        }
         let mut delivery = match compacts {
             true => Delivery::chat_compact(&m.request_id),
             false => Delivery::composed(&m.request_id, &m.text),
@@ -251,6 +287,7 @@ impl Daemon {
         delivery.send_anyway = m.send_anyway.unwrap_or_default();
         delivery.after_turn = !compacts && m.after_turn.unwrap_or_default();
         delivery.back_to = m.back_to;
+        delivery.place = m.place;
         delivery.note = note.unwrap_or_default();
         delivery.restore_files = restore_files;
         delivery.pictures = self.chat_pictures(profile, &m.session_id, ids).await?;

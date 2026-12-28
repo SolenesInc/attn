@@ -18,7 +18,7 @@ import (
 // presses asks for a summary of the turns from the message that says words on.
 func (g *goingBack) presses(request, words string) {
 	g.t.Helper()
-	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: request, SessionID: g.session, BackTo: int(g.find(words).Entry)})
+	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: request, SessionID: g.session, BackTo: new(int(g.find(words).Entry))})
 }
 
 // moves picks a model of another harness, and returns once that harness has the chat. attn writes no summary before that.

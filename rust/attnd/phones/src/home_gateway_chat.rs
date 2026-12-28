@@ -7,8 +7,8 @@ use attn_foundation::command::HandlerError;
 use attn_links::homegateway::*;
 use attn_protocol::{
     ApprovalRule, ChatApproveMessage, ChatBringBackMessage, ChatContinueMessage, ChatFailure,
-    ChatNoteMessage, ChatNoteResult, ChatPointFiles, ChatPointFilesMessage, ChatRowsMessage,
-    ChatStopMessage, ChatStopTarget, ChatWatchMessage, Command,
+    ChatFileDiffMessage, ChatNoteMessage, ChatNoteResult, ChatPointFiles, ChatPointFilesMessage,
+    ChatRowsMessage, ChatStopMessage, ChatStopTarget, ChatTreeMessage, ChatWatchMessage, Command,
 };
 use attn_rt::files;
 use attn_rt::golang::parse_rfc3339;
@@ -21,6 +21,7 @@ use serde::de::DeserializeOwned;
 use crate::home_gateway_asks::image_chunk;
 use crate::prelude::*;
 use attnd_api::agents::chat_watch::{ack_courier_of, close_courier_of};
+use attnd_base::agents::chat_page::PageAsked;
 use attnd_base::conversations::chat_failure::failure_of;
 use attnd_base::daemon::route::Nothing;
 use attnd_base::phones::home_gateway_commands::{
@@ -78,9 +79,60 @@ pub fn register(f: &mut Features) {
         Ok(())
     });
     f.gateway("chat_rows", chat_rows_unread, |d, conn, asked| async move {
-        d.home_gateway_chat_rows(&conn, asked);
+        let HomeGatewayChatRows { request_id, .. } = asked;
+        let rows = ChatRowsMessage {
+            session_id: asked.session_id,
+            request_id: Some(request_id),
+            from: asked.from,
+            to: asked.to,
+            limit: asked.limit,
+            work: asked.work,
+            waiting: asked.waiting,
+            aside: asked.aside,
+            place: asked.place,
+            ..ChatRowsMessage::new()
+        };
+        d.home_gateway_chat_page(&conn, PageAsked::Rows(rows));
         Ok(())
     });
+    f.gateway("chat_tree", chat_rows_unread, |d, conn, asked| async move {
+        let HomeGatewayChatTree {
+            request_id,
+            session_id,
+            ..
+        } = asked;
+        let tree = ChatTreeMessage {
+            request_id,
+            session_id,
+            ..ChatTreeMessage::new()
+        };
+        d.home_gateway_chat_page(&conn, PageAsked::Tree(tree));
+        Ok(())
+    });
+    f.gateway(
+        "chat_file_diff",
+        chat_rows_unread,
+        |d, conn, asked| async move {
+            let HomeGatewayChatFileDiff {
+                request_id,
+                session_id,
+                place,
+                restored,
+                path,
+                ..
+            } = asked;
+            let diff = ChatFileDiffMessage {
+                request_id,
+                session_id,
+                place,
+                restored,
+                path,
+                ..ChatFileDiffMessage::new()
+            };
+            d.home_gateway_chat_page(&conn, PageAsked::FileDiff(diff));
+            Ok(())
+        },
+    );
     f.gateway(
         "chat_stop",
         chat_result_unread,
@@ -150,12 +202,14 @@ pub fn register(f: &mut Features) {
                 request_id,
                 session_id,
                 back_to,
+                place,
                 ..
             } = asked;
             let note = ChatNoteMessage {
                 request_id: request_id.clone(),
                 session_id: session_id.clone(),
-                back_to,
+                back_to: place.is_none().then_some(back_to),
+                place,
                 ..ChatNoteMessage::new()
             };
             let written = |request_id, wrote: ChatNoteResult| HomeGatewayChatResult {
@@ -175,14 +229,23 @@ pub fn register(f: &mut Features) {
                 request_id,
                 session_id,
                 back_to,
+                place,
+                restored,
                 ..
             } = asked;
+            let is_page = place.or(restored).is_some();
             let point = ChatPointFilesMessage {
                 request_id: request_id.clone(),
                 session_id: session_id.clone(),
-                back_to,
+                back_to: (!is_page).then_some(back_to),
+                place,
+                restored,
                 ..ChatPointFilesMessage::new()
             };
+            if is_page {
+                d.home_gateway_chat_page(&conn, PageAsked::Files(point));
+                return Ok(());
+            }
             let would = |request_id, files: ChatPointFiles| HomeGatewayChatResult {
                 request_id,
                 files: Some(HomeGatewayPointFiles {
@@ -300,7 +363,7 @@ fn chat_result(
 
 #[methods]
 impl Daemon {
-    fn home_gateway_chat_rows(self: &Arc<Self>, conn: &Arc<PhoneConn>, asked: HomeGatewayChatRows) {
+    fn home_gateway_chat_page(self: &Arc<Self>, conn: &Arc<PhoneConn>, asked: PageAsked) {
         let refuse = |d: &Daemon, conn: &PhoneConn, request_id: String, error: String| {
             let refused = HomeGatewayChatRowsResult {
                 request_id,
@@ -309,25 +372,15 @@ impl Daemon {
             };
             d.queue_for_phone(conn, &refused);
         };
-        let request = asked.request_id;
+        let request = asked.request().to_string();
         if request.is_empty() {
-            return refuse(self, conn, request, "chat_rows needs a request_id".into());
+            let command = asked.command();
+            return refuse(self, conn, request, format!("{command} needs a request_id"));
         }
-        let rows = ChatRowsMessage {
-            session_id: asked.session_id,
-            request_id: Some(request.clone()),
-            from: asked.from,
-            to: asked.to,
-            limit: asked.limit,
-            work: asked.work,
-            waiting: asked.waiting,
-            aside: asked.aside,
-            ..ChatRowsMessage::new()
-        };
         let (d, conn) = (self.clone(), conn.clone());
-        self.life.go("chatRows", async move {
+        self.life.go("chatPage", async move {
             let profile = &conn.phone.profile_id;
-            match d.framed_chat_rows(&conn.ctx, profile, rows).await {
+            match d.framed_chat_page(&conn.ctx, profile, asked).await {
                 Ok(Some(frame)) => conn.chat_queue.add(frame),
                 Ok(None) => {}
                 Err(err) => refuse(&d, &conn, request, err.to_string()),

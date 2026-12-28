@@ -11,6 +11,7 @@ use parking_lot::Mutex as ShortMutex;
 use tokio::sync::{Notify, oneshot};
 
 use super::catchup::catch_up;
+use super::harness::for_the_person;
 use super::{Chat, Harness};
 
 pub(super) const NEWER_QUESTION: &str = "another summary was asked for";
@@ -138,7 +139,7 @@ impl Chat {
         if self.run_working(ctx).await? || !self.log.stored().await?.is_empty() {
             return Err(WORKING.into());
         }
-        let question = note_question(&self.log.leaving(back_to).await?);
+        let question = note_question(&self.log.leaving(back_to).await.map_err(for_the_person)?);
         let unseen = match self.log.head().await?.owed {
             Some(owed) => catch_up(&self.log, owed, false).await?,
             None => String::new(),

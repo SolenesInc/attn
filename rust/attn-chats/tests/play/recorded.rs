@@ -19,6 +19,8 @@ enum Cue {
     Sent(String, String),
     /// The next message that a person sends takes the chat back to the message of this input.
     GoesBack(String),
+    /// The next message that a person sends goes on from the message of this input.
+    GoesOn(String),
     Interrupted,
     /// attn answered a call that waited.
     Decided(&'static str),
@@ -99,6 +101,7 @@ fn stream_json(event: &Value) -> Option<Cue> {
         "does" => Cue::Does(event["does"].clone()),
         "answers" => Cue::Answers(event.clone()),
         "goes_back" => Cue::GoesBack(text(&event["to"])),
+        "goes_on" => Cue::GoesOn(text(&event["from"])),
         _ => return None,
     })
 }
@@ -113,6 +116,7 @@ fn json_rpc(line: &str) -> Option<Cue> {
         ("!", _) if message["goes_back"].is_string() => {
             Some(Cue::GoesBack(text(&message["goes_back"])))
         }
+        ("!", _) if message["goes_on"].is_string() => Some(Cue::GoesOn(text(&message["goes_on"]))),
         ("!", _) => Some(Cue::Answers(message)),
         ("<", _) => Some(Cue::Said(said.into())),
         (">", Some("session/prompt")) => Some(Cue::Sent(text_of(&message["params"]["prompt"]), id)),
@@ -340,7 +344,7 @@ pub async fn play(stage: &mut Stage, path: &Path, mut storm: Option<Storm>) {
     let mut inputs = 0;
     let mut early = 0;
     let mut programs = 0;
-    let mut back_to = None;
+    let mut goes: Option<(&str, String)> = None;
     if let Some(Cue::Does(what)) = cues.front()
         && what["put"].is_object()
     {
@@ -389,15 +393,16 @@ pub async fn play(stage: &mut Stage, path: &Path, mut storm: Option<Storm>) {
                         .await;
                 }
             }
-            Cue::GoesBack(to) => back_to = Some(to),
+            Cue::GoesBack(to) => goes = Some(("backTo", to)),
+            Cue::GoesOn(from) => goes = Some(("place", from)),
             Cue::Sent(text, id) => {
                 if early > 0 {
                     early -= 1;
                 } else {
                     inputs += 1;
-                    deliver(stage, inputs, &text, back_to.as_deref()).await;
+                    deliver(stage, inputs, &text, goes.as_ref()).await;
                 }
-                if back_to.take().is_some() {
+                if goes.take().is_some() {
                     programs = stage.started();
                     ids.clear();
                 }
@@ -449,10 +454,10 @@ pub async fn play(stage: &mut Stage, path: &Path, mut storm: Option<Storm>) {
     stage.order(json!({"do": "lastReply", "limit": 4000})).await;
 }
 
-async fn deliver(stage: &mut Stage, n: usize, text: &str, back_to: Option<&str>) {
+async fn deliver(stage: &mut Stage, n: usize, text: &str, goes: Option<&(&str, String)>) {
     let mut order = json!({"do": "deliver", "input": format!("input-{n}"), "text": text});
-    if let Some(to) = back_to {
-        order["backTo"] = to.into();
+    if let Some((how, to)) = goes {
+        order[*how] = to.as_str().into();
     }
     stage.order(order).await;
 }

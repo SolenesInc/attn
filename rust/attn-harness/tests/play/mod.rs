@@ -200,6 +200,7 @@ fn input_change(asked: InputChangeAsked) -> InputChange {
             ask: input.ask,
             shown: input.shown,
             go_back: None,
+            branch: None,
         })),
         InputChangeAsked::Move(to) => InputChange::Move(Move {
             id: to.id,
@@ -317,6 +318,7 @@ fn or<T: ToString>(answer: Answered<T>) -> String {
 fn screen(chat: &Chat) -> Source {
     let harnesses = Harnesses {
         goes_back: None,
+        shows_branches: None,
         compact_threshold: Some(Arc::new(|id, model, size| {
             size - (id.len() + model.len()) as i64
         })),
@@ -422,6 +424,7 @@ async fn play(scenario: &str, in_sessions: bool) -> String {
                     limit: asked.limit,
                     work: asked.work,
                     waiting: asked.waiting,
+                    branches: false,
                 };
                 or(read_rows(&chat, query)
                     .await

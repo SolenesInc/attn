@@ -277,11 +277,21 @@ in_sessions! {
     tool_call "tool_call" "claude" claude("tool-call"), |_| {};
     a_new_daemon_after_each_step "tool_call-restarts" "claude" claude("tool-call"), |stage| stage.restarts = true;
     another_harness "switch-restarts" "opencode" acp("switch"), |stage| stage.restarts = true;
-    go_back_during_a_run "go_back_during_a_run" "claude" claude("go-back-during-a-run"), super::Stage::goes_back;
-    go_back_past_a_switch "go_back_past_a_switch-restarts" "codex" acp("go-back-past-a-switch"), |stage| {
-        stage.goes_back();
-        stage.restarts = true;
-    };
+}
+
+/// A chat in a session keeps every branch. The values are its own, as a log without sessions has no branches.
+fn branches(stage: &mut Stage) {
+    stage.in_sessions = true;
+    stage.goes_back();
+}
+
+plays! {
+    super::branches =>
+    branch "claude" claude("branch");
+    branch_after_a_stop "claude" claude("branch-after-a-stop");
+    branch_twice "claude" claude("branch-twice");
+    branch_returns "claude" claude("branch-returns");
+    branch_past_a_switch "codex" acp("branch-past-a-switch");
 }
 
 macro_rules! ends {

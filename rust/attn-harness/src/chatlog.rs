@@ -21,7 +21,8 @@ pub use call_input::CallInput;
 pub use entry::*;
 pub use failure::*;
 pub use go_back::{
-    CannotGoBack, GoBack, Leaving, Place, Point, Ready, SessionMark, SessionRef, Turned,
+    BranchStart, CannotGoBack, CannotGoOn, GoBack, Leaving, Place, Point, Ready, SessionMark,
+    SessionRef, TreeAt, TreePlace, Turned, Way,
 };
 pub use kernel::rows_in_session;
 pub use migrate::migrations;
@@ -51,7 +52,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{oneshot, watch};
 
-use go_back::{LIVE, going_back, input_known, may_go_back, on_side, point, point_named, replaced};
+use go_back::{Side, going_back, input_known, may_go_back, on_side, point, point_named, replaced};
 
 use kernel::Kernel;
 use session::Kept;
@@ -189,7 +190,7 @@ impl Log {
             log: self.0.clone(),
             id: id.into(),
             seen,
-            side: LIVE,
+            side: Side::Live,
         }
     }
 
@@ -264,8 +265,7 @@ pub struct Chat {
     log: Arc<Shared>,
     id: Arc<str>,
     seen: Seen,
-    /// The go-back whose turns it reads, or LIVE.
-    side: i64,
+    side: Side,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -483,6 +483,12 @@ pub enum InputChange {
         id: String,
         kept: Option<SessionRef>,
     },
+    /// Notes that the harness has the turns that this input goes on from in their session again, and where it kept them there
+    /// for their own branch.
+    KeepRestored {
+        id: String,
+        kept: Option<SessionRef>,
+    },
 }
 
 /// Takes an input to its end state.
@@ -517,6 +523,8 @@ pub struct Input {
     pub shown: String,
     /// The chat goes back before an agent gets the input.
     pub go_back: Option<GoBack>,
+    /// Set once the chat went to another place for the input.
+    pub branch: Option<BranchStart>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -558,6 +566,8 @@ pub struct Read {
     pub applied_agent_runs: bool,
     pub background: Vec<BackgroundTask>,
     pub turned_at: i64,
+    /// None for a chat without a tree.
+    pub tree: Option<TreeAt>,
 }
 
 /// The batch contradicts the log. The words say how, or nothing.
@@ -1008,6 +1018,7 @@ impl Chat {
                     data: Arc::new(data),
                     point: point_named(text(row, 5)?),
                     replaced: text(row, 6)?,
+                    versions: Vec::new(),
                 });
             }
             Ok(Read {
@@ -1018,6 +1029,7 @@ impl Chat {
                 applied: head.applied,
                 background: head.background,
                 turned_at: head.turned_at,
+                tree: None,
             })
         };
         self.read(read).await
@@ -1166,7 +1178,7 @@ fn run_start_args(chat: &str, before: i64) -> Vec<Value> {
 fn run_start<T>(
     tx: &Transaction,
     chat: &str,
-    side: i64,
+    side: Side,
     before: i64,
     columns: &str,
     read: impl FnOnce(&Row) -> rusqlite::Result<T>,
@@ -1306,7 +1318,7 @@ fn journal_state(tx: &Transaction, chat: &str) -> rusqlite::Result<Vec<u8>> {
 fn speech_before(
     tx: &Transaction,
     chat: &str,
-    side: i64,
+    side: Side,
     before: i64,
     touched: &BTreeMap<String, Data>,
 ) -> Result<Speech> {
@@ -1357,6 +1369,7 @@ fn inputs_where(
             shown: text(row, 11)?,
             bot_instructions: row.get(12)?,
             go_back: from_text(&text(row, 13)?, "where an input goes back to")?,
+            branch: None,
         });
     }
     Ok(inputs)
@@ -1733,7 +1746,9 @@ impl Writer<'_> {
         match change {
             Change::Send { key, said } => self.send(&key, said, applied),
             Change::Place { id, card } => {
-                let run = run_start(self.tx, self.chat, LIVE, NEWEST, "id", |row| text(row, 0))?;
+                let run = run_start(self.tx, self.chat, Side::Live, NEWEST, "id", |row| {
+                    text(row, 0)
+                })?;
                 let run = run.unwrap_or_default();
                 self.add(Add {
                     id,
@@ -1743,7 +1758,8 @@ impl Writer<'_> {
             Change::Add(mut add) => {
                 if let Data::End(end) = &mut add.data
                     && end.outcome == Outcome::ANSWERED
-                    && speech_before(self.tx, self.chat, LIVE, NEWEST, &self.touched)?.silent()
+                    && speech_before(self.tx, self.chat, Side::Live, NEWEST, &self.touched)?
+                        .silent()
                 {
                     end.outcome = Outcome::NO_REPLY;
                 }
@@ -1774,7 +1790,9 @@ impl Writer<'_> {
     }
 
     fn send(&mut self, key: &str, said: Assistant, applied: &Applied) -> Result<()> {
-        let open = run_start(self.tx, self.chat, LIVE, NEWEST, "id", |row| text(row, 0))?;
+        let open = run_start(self.tx, self.chat, Side::Live, NEWEST, "id", |row| {
+            text(row, 0)
+        })?;
         if open.is_some() {
             return self.add(Add {
                 id: format!("say/{key}"),
@@ -1798,12 +1816,14 @@ impl Writer<'_> {
     }
 
     fn note(&mut self, notice: Notice, applied: &Applied) -> Result<()> {
-        let Some(run) = run_start(self.tx, self.chat, LIVE, NEWEST, "id", |row| text(row, 0))?
+        let Some(run) = run_start(self.tx, self.chat, Side::Live, NEWEST, "id", |row| {
+            text(row, 0)
+        })?
         else {
             return Err(NotRunning.into());
         };
         if notice.event == NoticeEvent::HIDDEN {
-            let speech = speech_before(self.tx, self.chat, LIVE, NEWEST, &self.touched)?;
+            let speech = speech_before(self.tx, self.chat, Side::Live, NEWEST, &self.touched)?;
             if speech.wrote {
                 return Err(PersonWrote.into());
             }
@@ -1821,7 +1841,7 @@ impl Writer<'_> {
     }
 
     fn running(&self, entry: i64) -> Result<()> {
-        match run_start(self.tx, self.chat, LIVE, NEWEST, "seq", |row| {
+        match run_start(self.tx, self.chat, Side::Live, NEWEST, "seq", |row| {
             row.get::<_, i64>(0)
         })? {
             Some(open) if open == entry => return Ok(()),
@@ -1954,6 +1974,7 @@ impl Writer<'_> {
                 )?;
                 Ok(kept > 0)
             }
+            InputChange::KeepRestored { .. } => Ok(false),
         }
     }
 

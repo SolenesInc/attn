@@ -15,8 +15,8 @@ use attn_links::bridge::CourierHold;
 use attn_machine::courier::Screen;
 use attn_protocol::{
     AgentTurnAction, AgentTurnOutcome, ApprovalRuleRevokeMessage, AttachmentGetMessage,
-    ChatApproveMessage, ChatModelMessage, ChatRowsMessage, ChatSendMessage, ChatWatchMessage,
-    Session, SessionID, SpawnSessionMessage,
+    ChatApproveMessage, ChatModelMessage, ChatSendMessage, ChatWatchMessage, Session, SessionID,
+    SpawnSessionMessage,
 };
 use attn_ptyhost::harnesshost::Hosts;
 use attn_rt::CancelCtx;
@@ -25,6 +25,7 @@ use attn_store::SeedWait;
 
 use attnd_base::agents::agent_peek::NoPeek;
 use attnd_base::agents::agent_tools::AgentCall;
+use attnd_base::agents::chat_page::PageAsked;
 use attnd_base::agents::chat_watch::NotCarried;
 use attnd_base::agents::inbox_delivery::{Recipient, Result as InboxDeliveryResult};
 use attnd_base::daemon::route::Nothing;
@@ -111,11 +112,11 @@ pub trait AgentsInterface {
         m: &ChatWatchMessage,
         screen: Screen,
     ) -> Result<Arc<dyn CourierHold>, NotCarried>;
-    async fn framed_chat_rows(
+    async fn framed_chat_page(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         profile: &str,
-        m: ChatRowsMessage,
+        asked: PageAsked,
     ) -> Result<Option<Vec<u8>>, PartError>;
     async fn chat_profile_for(&self, profile: &str, session: &str) -> Result<(), NoChat>;
     async fn chat_of(&self, id: &str) -> Result<Arc<dyn ChatAdapter>, NoChat>;

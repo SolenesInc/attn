@@ -234,8 +234,11 @@ export interface ChatUserRow {
     readonly back?:     Back;
     readonly entry:     number;
     readonly id:        string;
+    readonly note?:     string;
     readonly pictures?: ChatPicture[];
+    readonly restored?: Restored;
     readonly text:      string;
+    readonly versions?: number[];
     [property: string]: unknown;
 }
 
@@ -244,6 +247,12 @@ export type ChatUserRowTag = "user";
 export interface Back {
     readonly brings_back: boolean;
     readonly note:        boolean;
+    [property: string]: unknown;
+}
+
+export interface Restored {
+    readonly after:   number;
+    readonly changes: number;
     [property: string]: unknown;
 }
 
@@ -280,6 +289,7 @@ export type ChatWorkRowTag = "work";
 export interface ChatState {
     readonly background?:       ChatBackgroundTask[];
     readonly bot?:              boolean;
+    readonly branches?:         number;
     readonly commands?:         ChatSlashCommand[];
     readonly compaction?:       Compaction;
     readonly compactThreshold?: number;
@@ -288,6 +298,7 @@ export interface ChatState {
     readonly inbox?:            ChatQueuedInput[];
     readonly model?:            Model;
     readonly permission?:       Permission;
+    readonly place?:            number;
     readonly silent?:           boolean;
     readonly since?:            number;
     readonly status:            ChatStateStatus;

@@ -6,18 +6,20 @@ use std::sync::atomic::Ordering;
 
 use attn_foundation::protocol::{FRAME_CHAT_ROWS, MAX_FRAME_ID, RequestFrame};
 use attn_links::bridge::{CourierHold, CourierRequest};
-use attn_machine::courier::Screen;
+use attn_machine::courier::{Screen, deflate};
 use attn_protocol::{
-    ChatRowsMessage, ChatRowsResultMessage, ChatWatchMessage, Command, CourierAckMessage,
-    CourierCloseMessage, SessionID,
+    ChatFileDiff, ChatPointFiles, ChatRowsMessage, ChatRowsResultMessage, ChatTree,
+    ChatWatchMessage, Command, CourierAckMessage, CourierCloseMessage, SessionID,
 };
 use attn_rt::receive::{
     Arrival, Beside, From, Holds, PartError, Recovery, Rules, everyone, within_profile,
 };
 use attn_rt::{CancelCtx, pausepoint};
+use serde::Serialize;
 
 use crate::prelude::*;
 use attnd_api::agents::chat_watch::{ack_courier_of, close_courier_of};
+use attnd_base::agents::chat_page::PageAsked;
 use attnd_base::agents::chat_watch::{LEFT_PROFILE, NotCarried};
 use attnd_base::agents::courier::ChatRows;
 use attnd_base::pausepoints;
@@ -176,7 +178,12 @@ impl Daemon {
         close_courier_of(&from.client, m.courier).await;
     }
 
-    fn refuse_rows(&self, client: &Arc<WsClient>, request: &Option<String>, error: String) {
+    pub(crate) fn refuse_rows(
+        &self,
+        client: &Arc<WsClient>,
+        request: &Option<String>,
+        error: String,
+    ) {
         self.send_to_client(
             client,
             &ChatRowsResultMessage {
@@ -189,7 +196,22 @@ impl Daemon {
 
     async fn show_chat_rows(self: Arc<Self>, from: From<Self>, m: ChatRowsMessage) {
         let request = m.request_id.clone();
-        match self.framed_chat_rows(&from.ctx, &from.profile, m).await {
+        match self
+            .framed_chat_page(&from.ctx, &from.profile, PageAsked::Rows(m))
+            .await
+        {
+            Ok(Some(frame)) => {
+                self.send_outbound(&from.client, Outbound::Binary(frame));
+            }
+            Ok(None) => {}
+            Err(err) => self.refuse_rows(&from.client, &request, err.to_string()),
+        }
+    }
+
+    /// Answers a read whose request always has an id.
+    pub(crate) async fn show_chat_page(self: &Arc<Self>, from: &From<Self>, asked: PageAsked) {
+        let request = Some(asked.request().to_string());
+        match self.framed_chat_page(&from.ctx, &from.profile, asked).await {
             Ok(Some(frame)) => {
                 self.send_outbound(&from.client, Outbound::Binary(frame));
             }
@@ -199,24 +221,46 @@ impl Daemon {
     }
 
     /// None when the viewer has left the profile meanwhile.
-    pub async fn framed_chat_rows(
+    pub async fn framed_chat_page(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         profile: &str,
-        m: ChatRowsMessage,
+        asked: PageAsked,
     ) -> Result<Option<Vec<u8>>, PartError> {
-        let request_id = m.request_id.clone().unwrap_or_default();
+        let request_id = asked.request().to_string();
         if request_id.len() > MAX_FRAME_ID {
-            return Err(format!("a chat_rows request id is at most {MAX_FRAME_ID} bytes").into());
+            let command = asked.command();
+            return Err(format!("a {command} request id is at most {MAX_FRAME_ID} bytes").into());
         }
-        self.chat_profile_for(profile, &m.session_id).await?;
-        let rows: Result<ChatRows, PartError> = self.call(ctx, m).await;
+        self.chat_profile_for(profile, asked.session()).await?;
+        let page = self.read_chat_page(ctx, asked).await;
         pausepoint::at(pausepoints::CHAT_ROWS_READ).await;
         if ctx.err().is_some() {
             return Ok(None);
         }
-        let body = &rows?.page[..];
+        let body = &page?[..];
         let frame = RequestFrame { request_id, body };
         Ok(Some(frame.encode(FRAME_CHAT_ROWS)?))
     }
+
+    async fn read_chat_page(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        asked: PageAsked,
+    ) -> Result<Vec<u8>, PartError> {
+        match asked {
+            PageAsked::Rows(m) => {
+                let rows: ChatRows = self.call(ctx, m).await?;
+                Ok(rows.page)
+            }
+            PageAsked::Tree(m) => deflated::<ChatTree>(&self.call(ctx, m).await?),
+            PageAsked::Files(m) => deflated::<ChatPointFiles>(&self.call(ctx, m).await?),
+            PageAsked::FileDiff(m) => deflated::<ChatFileDiff>(&self.call(ctx, m).await?),
+        }
+    }
+}
+
+fn deflated<T: Serialize>(page: &T) -> Result<Vec<u8>, PartError> {
+    let page = serde_json::to_vec(page).map_err(|err| err.to_string())?;
+    Ok(deflate(&page))
 }

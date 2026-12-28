@@ -432,6 +432,56 @@ impl Client {
         Ok(parse_changes(&out))
     }
 
+    /// The changes from one tree to the other by path: a file that moved is one that goes and one that comes.
+    pub async fn path_changes(
+        &self,
+        ctx: &CancelCtx,
+        root: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<FileChange>> {
+        let args = [
+            "diff-tree",
+            "-r",
+            "-z",
+            "--no-renames",
+            "--no-ext-diff",
+            "--raw",
+            "--numstat",
+            from,
+            to,
+        ];
+        let out = self.ask(ctx, Operation::Diff, root, &args).await?;
+        Ok(parse_changes(&out))
+    }
+
+    /// The change of one file from one tree to the other, as a unified diff.
+    pub async fn path_diff(
+        &self,
+        ctx: &CancelCtx,
+        root: &str,
+        from: &str,
+        to: &str,
+        path: &str,
+    ) -> Result<BString> {
+        let args = [
+            "--literal-pathspecs",
+            "diff-tree",
+            "-r",
+            "-p",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--no-commit-id",
+            from,
+            to,
+            "--",
+            path,
+        ];
+        Ok(self.ask(ctx, Operation::Diff, root, &args).await?.into())
+    }
+
     pub async fn worktree_changes(
         &self,
         ctx: &CancelCtx,

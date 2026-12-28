@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 45;
+pub const API_VERSION: i64 = 46;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -765,9 +765,23 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatFileDiff {
+        pub cmd: String,
+        pub path: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub place: Option<i64>,
+        pub request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub restored: Option<i64>,
+        pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayChatNote {
         pub back_to: i64,
         pub cmd: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub place: Option<i64>,
         pub request_id: String,
         pub session_id: String,
     }
@@ -802,7 +816,11 @@ gojson::from_json! {
     pub struct HomeGatewayChatPointFiles {
         pub back_to: i64,
         pub cmd: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub place: Option<i64>,
         pub request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub restored: Option<i64>,
         pub session_id: String,
     }
 
@@ -831,6 +849,8 @@ gojson::from_json! {
         pub from: Option<i64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub limit: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub place: Option<i64>,
         pub request_id: String,
         pub session_id: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -860,6 +880,13 @@ gojson::from_json! {
     pub struct HomeGatewayChatStopTarget {
         pub conversation: String,
         pub entry: i64,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatTree {
+        pub cmd: String,
+        pub request_id: String,
+        pub session_id: String,
     }
 
     #[derive(Clone, PartialEq, Serialize)]
@@ -1637,6 +1664,8 @@ gojson::from_json! {
         pub note: Option<String>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub pictures: Vec<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub place: Option<i64>,
         pub request_id: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub restore_files: Option<bool>,
@@ -1788,6 +1817,7 @@ gojson::to_json!(HomeGatewayChatDraftSave);
 gojson::to_json!(HomeGatewayChatDraftSaveResult);
 gojson::to_json!(HomeGatewayChatDrafts);
 gojson::to_json!(HomeGatewayChatFailure);
+gojson::to_json!(HomeGatewayChatFileDiff);
 gojson::to_json!(HomeGatewayChatNote);
 gojson::to_json!(HomeGatewayChatPicture);
 gojson::to_json!(HomeGatewayChatPictureChunk);
@@ -1798,6 +1828,7 @@ gojson::to_json!(HomeGatewayChatRows);
 gojson::to_json!(HomeGatewayChatRowsResult);
 gojson::to_json!(HomeGatewayChatStop);
 gojson::to_json!(HomeGatewayChatStopTarget);
+gojson::to_json!(HomeGatewayChatTree);
 gojson::to_json!(HomeGatewayChatWatch);
 gojson::to_json!(HomeGatewayCheckTally);
 gojson::to_json!(HomeGatewayCourierAck);
@@ -2265,6 +2296,17 @@ impl HomeGatewayChatDrafts {
     }
 }
 
+impl HomeGatewayChatFileDiff {
+    pub const CMD: &'static str = "chat_file_diff";
+
+    pub fn new() -> HomeGatewayChatFileDiff {
+        HomeGatewayChatFileDiff {
+            cmd: HomeGatewayChatFileDiff::CMD.into(),
+            ..HomeGatewayChatFileDiff::default()
+        }
+    }
+}
+
 impl HomeGatewayChatNote {
     pub const CMD: &'static str = "chat_note";
 
@@ -2360,6 +2402,17 @@ impl HomeGatewayChatStop {
         HomeGatewayChatStop {
             cmd: HomeGatewayChatStop::CMD.into(),
             ..HomeGatewayChatStop::default()
+        }
+    }
+}
+
+impl HomeGatewayChatTree {
+    pub const CMD: &'static str = "chat_tree";
+
+    pub fn new() -> HomeGatewayChatTree {
+        HomeGatewayChatTree {
+            cmd: HomeGatewayChatTree::CMD.into(),
+            ..HomeGatewayChatTree::default()
         }
     }
 }

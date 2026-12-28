@@ -6,7 +6,7 @@ use attn_rt::golang::quote;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use super::{CallInput, Failure, FailureKind, Point};
+use super::{BranchStart, CallInput, Failure, FailureKind, Point};
 use crate::names::{names, stored_names};
 use crate::{Error, RawJson, harness};
 
@@ -130,6 +130,8 @@ pub struct Entry {
     pub point: Point,
     /// How the message began that a go-back replaced, for the entry of the go-back.
     pub replaced: String,
+    /// For a message of the user, every message that follows the same place, this one among them, when there are others.
+    pub versions: Vec<i64>,
 }
 
 /// Starts the ids of a message that the bot sent while no run was open, and of the end that makes it a run of its own.
@@ -167,6 +169,8 @@ pub struct User {
     pub at: i64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<ChatPicture>,
+    #[serde(skip_serializing_if = "is_default")]
+    pub branch: Option<BranchStart>,
 }
 
 /// What attn handed the agent, which no person wrote.

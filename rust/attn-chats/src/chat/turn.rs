@@ -57,6 +57,7 @@ pub(crate) fn entry_of(add: &Add) -> Entry {
         data: Arc::new(add.data.clone()),
         point: Point::default(),
         replaced: String::new(),
+        versions: Vec::new(),
     }
 }
 
@@ -78,6 +79,7 @@ pub(super) fn handed(input: &Input, held: bool, at: i64) -> Add {
             shown: input.shown.clone(),
             at,
             pictures: input.pictures.clone(),
+            branch: input.branch.clone(),
         }),
     };
     let id = [HANDED_ENTRY, &input.id].concat();

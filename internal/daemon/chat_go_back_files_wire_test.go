@@ -139,7 +139,7 @@ func chatInACheckout(t *testing.T) (*world, *goingBack, checkoutFolder) {
 
 func (g *goingBack) pointFiles(request string, entry int64) protocol.ChatResultMessage {
 	g.t.Helper()
-	return talkToChat(g.app, request, protocol.ChatPointFilesMessage{Cmd: protocol.CmdChatPointFiles, RequestID: request, SessionID: g.session, BackTo: int(entry)})
+	return talkToChat(g.app, request, protocol.ChatPointFilesMessage{Cmd: protocol.CmdChatPointFiles, RequestID: request, SessionID: g.session, BackTo: new(int(entry))})
 }
 
 func requireRefused(t *testing.T, what string, r protocol.ChatResultMessage, why string) {

@@ -463,6 +463,32 @@
    {}
   ]
  },
+ "chat_file_diff": {
+  "Call": [
+   {
+    "cmd": "",
+    "path": "",
+    "request_id": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "place": -7,
+    "request_id": "a <b> & é\u2028",
+    "restored": -7,
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "binary": true,
+    "patch": "a <b> & é\u2028",
+    "too_long": true
+   }
+  ]
+ },
  "chat_install": {
   "Call": [
    {
@@ -569,7 +595,6 @@
  "chat_note": {
   "Call": [
    {
-    "back_to": 0,
     "cmd": "",
     "request_id": "",
     "session_id": ""
@@ -577,6 +602,7 @@
    {
     "back_to": -7,
     "cmd": "a <b> & é\u2028",
+    "place": -7,
     "request_id": "a <b> & é\u2028",
     "session_id": "a <b> & é\u2028"
    }
@@ -642,7 +668,6 @@
  "chat_point_files": {
   "Call": [
    {
-    "back_to": 0,
     "cmd": "",
     "request_id": "",
     "session_id": ""
@@ -650,7 +675,9 @@
    {
     "back_to": -7,
     "cmd": "a <b> & é\u2028",
+    "place": -7,
     "request_id": "a <b> & é\u2028",
+    "restored": -7,
     "session_id": "a <b> & é\u2028"
    }
   ],
@@ -664,6 +691,15 @@
    {
     "added": -7,
     "changes": -7,
+    "commits": -7,
+    "files": [
+     {
+      "added": -7,
+      "how": "goes_away",
+      "path": "a <b> & é\u2028",
+      "removed": -7
+     }
+    ],
     "left_out": -7,
     "removed": -7
    }
@@ -799,6 +835,7 @@
     "cmd": "a <b> & é\u2028",
     "from": -7,
     "limit": -7,
+    "place": -7,
     "request_id": "a <b> & é\u2028",
     "session_id": "a <b> & é\u2028",
     "to": -7,
@@ -1234,6 +1271,40 @@
   "Answer": [
    {},
    {}
+  ]
+ },
+ "chat_tree": {
+  "Call": [
+   {
+    "cmd": "",
+    "request_id": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "places": null
+   },
+   {
+    "places": [
+     {
+      "added": -7,
+      "after": -7,
+      "at": -7,
+      "entry": -7,
+      "goes_on": true,
+      "pictures": -7,
+      "removed": -7,
+      "said": "a <b> & é\u2028",
+      "why_not": "a <b> & é\u2028"
+     }
+    ]
+   }
   ]
  },
  "checkout_inspect": {
@@ -6574,6 +6645,7 @@
       "width": -7
      }
     ],
+    "place": -7,
     "ring": {
      "address": "a <b> & é\u2028",
      "addresses": [

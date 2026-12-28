@@ -4,6 +4,7 @@ pub mod agent_script;
 pub mod agent_tools;
 pub mod attn_stack;
 pub mod chat_agents;
+pub mod chat_page;
 pub mod chat_watch;
 pub mod courier;
 pub mod external_mcp;

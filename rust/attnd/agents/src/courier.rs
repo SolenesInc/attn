@@ -109,6 +109,7 @@ impl Daemon {
             work: m.work,
             waiting: m.waiting.unwrap_or_default(),
             aside: m.aside,
+            place: m.place,
         };
         let page = chat.rows(&ctx, &m.session_id, query).await?;
         Ok(ChatRows {

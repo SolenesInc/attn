@@ -19,7 +19,7 @@ use super::{
 use crate::Error;
 use crate::chatlog::{
     self, Applied, BackgroundTask, Chat, CompactTrigger, Data, Desired, End, Entry, Input, Notice,
-    NoticeEvent, Outcome, Read, SlashCommands, Usage,
+    NoticeEvent, Outcome, Read, SlashCommands, TreeAt, Usage,
 };
 use crate::harness::TurnUse;
 
@@ -41,7 +41,11 @@ pub struct Harnesses {
     pub compact_threshold: Option<CompactThreshold>,
     pub permission: Option<Permission>,
     pub goes_back: Option<GoesBackOf>,
+    /// Whether a chat with branches shows them.
+    pub shows_branches: Option<ShowsBranches>,
 }
+
+pub type ShowsBranches = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// The chat's timeline as a stream of loads. The context ends the wait for more of the log. A read that has begun runs to
 /// its end.
@@ -127,6 +131,7 @@ struct View {
     applied: Applied,
     applied_agent_runs: bool,
     background: Vec<BackgroundTask>,
+    tree: Option<TreeAt>,
     commands_harness: String,
     commands: Arc<[ChatSlashCommand]>,
 }
@@ -150,6 +155,7 @@ impl View {
             applied: newest.applied,
             applied_agent_runs: newest.applied_agent_runs,
             background: newest.background,
+            tree: newest.tree,
             ..View::default()
         };
         if view.turned_at != 0 {
@@ -290,6 +296,12 @@ impl View {
         goes_back(self.active_harness())
     }
 
+    /// Where the live branch ends, in a chat that shows its branches.
+    fn branches(&self) -> Option<TreeAt> {
+        let shows = self.harnesses.shows_branches.as_ref()?;
+        self.tree.filter(|_| shows())
+    }
+
     /// Whether another harness than that runs the chat, when both are known.
     fn left(&self, harness: &str) -> bool {
         let active = self.active_harness();
@@ -328,6 +340,7 @@ impl View {
         self.applied = read.applied;
         self.applied_agent_runs = read.applied_agent_runs;
         self.background = read.background;
+        self.tree = read.tree;
         if self.left(&self.commands_harness) {
             self.apply_commands(&SlashCommands::default());
         }
@@ -378,6 +391,7 @@ impl View {
             bots_own: self.desired.bot,
             hides: Hiding::of(&self.run.speech),
             goes_back: self.goes_back(),
+            branches: self.branches().is_some(),
             ..Options::default()
         };
         Ok(Timeline {
@@ -398,6 +412,8 @@ impl View {
             bot: truthy(self.desired.bot),
             contextWindow: nonzero(self.size),
             compactThreshold: nonzero(self.compacts_at),
+            place: self.branches().map(|tree| tree.place),
+            branches: self.branches().map(|tree| tree.branches),
             ..ChatState::default()
         };
         let mut stops = None;

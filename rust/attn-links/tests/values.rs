@@ -249,7 +249,8 @@ fn a_phones_messages_are_read_and_written_as_in_go() {
         HomeGatewayCardUnwatch HomeGatewayCardWatch HomeGatewayChatApprove
         HomeGatewayChatApproveResult HomeGatewayChatBringBack HomeGatewayChatContinue HomeGatewayChatDraft
         HomeGatewayChatDraftChanged HomeGatewayChatDraftPicture HomeGatewayChatDraftSave
-        HomeGatewayChatDraftSaveResult HomeGatewayChatDrafts HomeGatewayChatNote HomeGatewayChatPicture
+        HomeGatewayChatDraftSaveResult HomeGatewayChatDrafts HomeGatewayChatFileDiff HomeGatewayChatNote
+        HomeGatewayChatPicture HomeGatewayChatTree
         HomeGatewayChatPictureChunk HomeGatewayChatPictureError HomeGatewayChatPointFiles HomeGatewayChatResult
         HomeGatewayChatRows HomeGatewayChatRowsResult HomeGatewayChatStop HomeGatewayChatStopTarget
         HomeGatewayChatWatch HomeGatewayCheckTally HomeGatewayCourierAck HomeGatewayCourierClose

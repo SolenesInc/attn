@@ -64,7 +64,7 @@ pub(super) fn ask(state: &mut State, session: &str, tx: &mut Tx) {
     let message = ChatPointFilesMessage {
         request_id: request.clone(),
         session_id: session.to_owned(),
-        back_to: staged.point().entry(),
+        back_to: Some(staged.point().entry()),
         ..ChatPointFilesMessage::new()
     };
     let (asked_in, asked) = (session.to_owned(), request.clone());

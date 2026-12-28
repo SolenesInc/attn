@@ -58,24 +58,31 @@ func (p *testPhone) courierEnded(id string) homegateway.HomeGatewayCourierEnded 
 func (p *testPhone) readChat(command homegateway.HomeGatewayChatRows) chatRowsPage {
 	p.t.Helper()
 	command.Cmd, command.RequestID = "chat_rows", uuid.NewString()
+	var page chatRowsPage
+	p.readPage(command, command.RequestID, &page)
+	return page
+}
+
+// readPage sends a read of a chat and decodes the page that answers it.
+func (p *testPhone) readPage(command any, request string, page any) {
+	p.t.Helper()
 	p.send(command)
 	guard := time.NewTimer(fakeagent.HangGuard)
 	defer guard.Stop()
 	for {
 		select {
 		case frame := <-p.chatPages:
-			if frame.RequestID != command.RequestID {
+			if frame.RequestID != request {
 				continue
 			}
 			raw, err := courier.Inflate(frame.Page)
 			if err != nil {
 				p.t.Fatalf("a page of %d bytes does not inflate: %v", len(frame.Page), err)
 			}
-			var page chatRowsPage
-			if err := json.Unmarshal(raw, &page); err != nil {
-				p.t.Fatalf("chat_rows page: %v: %s", err, raw)
+			if err := json.Unmarshal(raw, page); err != nil {
+				p.t.Fatalf("the page of %T: %v: %s", command, err, raw)
 			}
-			return page
+			return
 		case <-guard.C:
 			p.t.Fatalf("the home answered %+v with no page for fakeagent.HangGuard=%s", command, fakeagent.HangGuard)
 		}

@@ -120,6 +120,8 @@ const (
 	CmdChatBringBack              = "chat_bring_back"
 	CmdChatNote                   = "chat_note"
 	CmdChatPointFiles             = "chat_point_files"
+	CmdChatTree                   = "chat_tree"
+	CmdChatFileDiff               = "chat_file_diff"
 	CmdChatStop                   = "chat_stop"
 	CmdChatApprove                = "chat_approve"
 	CmdApprovalRules              = "approval_rules"

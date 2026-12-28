@@ -307,6 +307,7 @@ impl Daemon {
                 pictures: Some(asked.pictures.clone()).filter(|pictures| !pictures.is_empty()),
                 after_turn: asked.after_turn,
                 back_to: asked.back_to,
+                place: asked.place,
                 note: asked.note.clone(),
                 restore_files: asked.restore_files,
                 ..ChatSendMessage::new()

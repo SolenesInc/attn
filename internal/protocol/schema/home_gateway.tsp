@@ -43,10 +43,13 @@ using TypeSpec.JsonSchema;
 // Since api 44, the files can go back too: chat_point_files says what that would
 // do, and submit_prompt takes restore_files.
 // Since api 45, chat_result and the end rows of a chat carry a failure.
+// Since api 46, a chat keeps every branch: chat_tree reads its places, and
+// submit_prompt, chat_rows, chat_note and chat_point_files take place.
+// chat_file_diff reads how one file changes.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 45;
+const HOME_GATEWAY_API_VERSION = 46;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -385,6 +388,18 @@ model HomeGatewayChatRows {
   // Since api 42: the rows of the turns that this go-back set aside, by the
   // entry of its ChatWentBackRow; from, to, limit and work then read within them.
   aside?: safeint;
+  // Since api 46: the rows from the start of the chat to the end of this place;
+  // from, to, limit and work then read within them.
+  place?: safeint;
+}
+
+// Since api 46: reads the places of a chat with branches. chat_rows' binary
+// frame answers, with a deflated ChatTree as its page, or chat_rows_result.
+model HomeGatewayChatTree {
+  cmd: "chat_tree";
+  // 1 to 255 bytes.
+  request_id: string;
+  session_id: string;
 }
 
 // A chat_rows read that failed, and why.
@@ -432,16 +447,41 @@ model HomeGatewayChatNote {
   cmd: "chat_note";
   request_id: string;
   session_id: string;
+  // Not read beside place.
   back_to: safeint;
+  // Since api 46: the note is about the turns of the live branch that the
+  // branch to this place does not have.
+  place?: safeint;
 }
 
 // Since api 44: asks what going back to back_to with restore_files would do to
 // the files now. chat_result answers with files, or with why they cannot go back.
+// With place or restored, chat_rows' binary frame answers instead, with a
+// deflated ChatPointFiles as its page, or chat_rows_result.
 model HomeGatewayChatPointFiles {
   cmd: "chat_point_files";
+  // 1 to 255 bytes beside place or restored.
   request_id: string;
   session_id: string;
+  // Not read beside place or restored.
   back_to: safeint;
+  // Since api 46: the place that submit_prompt would name.
+  place?: safeint;
+  // Since api 46: the entry of a ChatUserRow with restored: what its message did.
+  restored?: safeint;
+}
+
+// Since api 46: reads how one file of chat_point_files' answer changes, with one
+// of place and restored as there. chat_rows' binary frame answers, with a
+// deflated ChatFileDiff as its page, or chat_rows_result.
+model HomeGatewayChatFileDiff {
+  cmd: "chat_file_diff";
+  // 1 to 255 bytes.
+  request_id: string;
+  session_id: string;
+  place?: safeint;
+  restored?: safeint;
+  path: string;
 }
 model HomeGatewayPointFiles {
   // How many files would change, be made or be removed.
@@ -1448,9 +1488,13 @@ model SubmitPrompt {
   // Since api 42: the entry of the ChatUserRow that the text replaces. It and
   // everything after it leave the chat, and the run that works stops.
   back_to?: safeint;
-  // Since api 43: with back_to, what the agent gets of the turns that leave.
+  // Since api 46: the place of a chat with branches that the text follows, 0 for
+  // the start.
+  place?: safeint;
+  // Since api 43: with back_to or place, what the agent gets of the turns that
+  // leave.
   note?: string;
-  // Since api 44: with back_to, the files go back too.
+  // Since api 44: with back_to or place, the files go back too.
   restore_files?: boolean;
 }
 

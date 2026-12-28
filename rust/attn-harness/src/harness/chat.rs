@@ -1,7 +1,7 @@
 use std::fmt;
 
 use attn_machine::courier;
-use attn_protocol::{ChatPointFiles, ChatStopTarget};
+use attn_protocol::{ChatFileDiff, ChatPointFiles, ChatStopTarget, ChatTree};
 use attn_rt::CancelCtx;
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
@@ -71,8 +71,15 @@ pub trait ChatPart: Send + Sync {
         go_back: i64,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
-    /// Has the chat's agent write about the turns that would leave if the chat went back to that entry, beside the chat,
-    /// which shows and keeps nothing of it.
+    /// Every place that the chat can go on from or show.
+    fn tree<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+    ) -> BoxFuture<'a, Result<ChatTree, Error>>;
+
+    /// Has the chat's agent write about the turns that would leave if the chat went back to that entry, or on from that place
+    /// in a chat with branches, beside the chat, which shows and keeps nothing of it.
     fn note<'a>(
         &'a self,
         ctx: &'a CancelCtx,
@@ -80,13 +87,22 @@ pub trait ChatPart: Send + Sync {
         back_to: i64,
     ) -> BoxFuture<'a, Result<String, Error>>;
 
-    /// What going back to that message with the files would do to them, or why they cannot go back.
+    /// What that does to the files, or why they cannot go back.
     fn point_files<'a>(
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
-        point: i64,
+        of: FilesOf,
     ) -> BoxFuture<'a, Result<ChatPointFiles, Error>>;
+
+    /// How that changes one of the files.
+    fn file_diff<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        of: FilesOf,
+        path: &'a str,
+    ) -> BoxFuture<'a, Result<ChatFileDiff, Error>>;
 
     /// Gives the model that was chosen.
     fn model<'a>(
@@ -145,6 +161,17 @@ pub trait ChatPart: Send + Sync {
     ) -> BoxFuture<'a, Result<String, Error>>;
 }
 
+/// What moves the files of a chat's checkout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilesOf {
+    /// Going back to before this message would.
+    Message(i64),
+    /// Going on from this place would.
+    Place(i64),
+    /// This message did, when it began a branch.
+    Restored(i64),
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Card {
     pub key: String,
@@ -192,6 +219,8 @@ pub struct RowsQuery {
     pub waiting: bool,
     /// Reads the turns that this go-back set aside.
     pub aside: Option<i64>,
+    /// Reads the branch up to the end of this place.
+    pub place: Option<i64>,
 }
 
 errors! {

@@ -113,6 +113,8 @@ struct Order {
     after_turn: bool,
     /// The input that was the message to go back to.
     back_to: Option<String>,
+    /// The input that was the message to go on from or to read up to.
+    place: Option<String>,
     /// The input that took the chat back, whose turns return or are read.
     went_back: Option<String>,
     pending_approval: bool,
@@ -307,6 +309,24 @@ async fn message_entry(chat: &chatlog::Chat, input: &str) -> Result<i64, Error> 
     Ok(message.seq)
 }
 
+async fn place_entry(
+    log: &chatlog::Log,
+    chat: &chatlog::Chat,
+    id: &str,
+    input: &str,
+) -> Result<i64, Error> {
+    for place in chat.tree().await? {
+        let branch = log.branch(id, place.entry).await?.unwrap();
+        if message_entry(&branch, input)
+            .await
+            .is_ok_and(|entry| entry == place.entry)
+        {
+            return Ok(place.entry);
+        }
+    }
+    Err(format!("no place of {input} is in the chat").into())
+}
+
 async fn went_back_entry(chat: &chatlog::Chat, input: &str) -> Result<i64, Error> {
     let entry = chat.entry(&format!("back/{input}")).await?;
     let entry = entry.ok_or_else(|| format!("{input} did not take the chat back"))?;
@@ -433,7 +453,15 @@ impl Daemon {
                         request_id: order.input.clone(),
                         ..BackTo::default()
                     }),
-                    None => None,
+                    None => match &order.place {
+                        Some(input) => Some(BackTo {
+                            entry: place_entry(log, &chat, &id, input).await?,
+                            is_place: true,
+                            request_id: order.input.clone(),
+                            ..BackTo::default()
+                        }),
+                        None => None,
+                    },
                 };
                 let input = Input {
                     id: order.input.clone(),
@@ -526,6 +554,10 @@ impl Daemon {
                     Some(input) => Some(went_back_entry(&chat, input).await?),
                     None => None,
                 };
+                let place = match &order.place {
+                    Some(input) => Some(place_entry(log, &chat, &id, input).await?),
+                    None => None,
+                };
                 let query = RowsQuery {
                     from: order.rows_from,
                     to: order.rows_to,
@@ -533,10 +565,12 @@ impl Daemon {
                     work: order.work.clone(),
                     waiting: order.waiting,
                     aside,
+                    place,
                 };
                 let rows = h.rows(ctx, &id, query).await?;
                 Ok(serde_json::from_str(rows.text())?)
             }
+            "tree" => Ok(as_json(&h.tree(ctx, &id).await?)),
             "timeline" => {
                 let mut source = h.timeline(ctx, &id).await?;
                 let load = source(ctx.clone()).await?;

@@ -4,8 +4,10 @@ use std::sync::Arc;
 
 use attn_foundation::setting;
 use attn_foundation::setting::CHAT_GO_BACK_ENABLED;
+use attn_harness::harness::FilesOf;
 use attn_protocol::{
-    ChatBringBackMessage, ChatNoteMessage, ChatNoteResult, ChatPointFiles, ChatPointFilesMessage,
+    ChatBringBackMessage, ChatFileDiff, ChatFileDiffMessage, ChatNoteMessage, ChatNoteResult,
+    ChatPointFiles, ChatPointFilesMessage, ChatTree, ChatTreeMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
@@ -20,6 +22,21 @@ pub fn register(f: &mut Features) {
     f.commands.machine(false, Daemon::bring_chat_back);
     f.commands.machine(false, Daemon::note_chat_turns);
     f.commands.machine(false, Daemon::chat_point_files);
+    f.commands.machine(true, Daemon::chat_tree);
+    f.commands.machine(true, Daemon::chat_file_diff);
+}
+
+const NAMES_NO_MESSAGE: &str = "name a message or a place of the chat";
+
+fn files_of(
+    message: Option<i64>,
+    place: Option<i64>,
+    restored: Option<i64>,
+) -> Result<FilesOf, PartError> {
+    let of = place.map(FilesOf::Place);
+    let of = of.or(restored.map(FilesOf::Restored));
+    let of = of.or(message.map(FilesOf::Message));
+    of.ok_or_else(|| NAMES_NO_MESSAGE.into())
 }
 
 #[methods]
@@ -53,7 +70,8 @@ impl Daemon {
     ) -> Result<ChatNoteResult, PartError> {
         self.require_go_back()?;
         let chat = self.chat_of(&m.session_id).await?;
-        let note = chat.note(&ctx, &m.session_id, m.back_to).await?;
+        let of = m.place.or(m.back_to).ok_or(NAMES_NO_MESSAGE)?;
+        let note = chat.note(&ctx, &m.session_id, of).await?;
         Ok(ChatNoteResult { note })
     }
 
@@ -64,6 +82,28 @@ impl Daemon {
     ) -> Result<ChatPointFiles, PartError> {
         self.require_go_back()?;
         let chat = self.chat_of(&m.session_id).await?;
-        chat.point_files(&ctx, &m.session_id, m.back_to).await
+        let of = files_of(m.back_to, m.place, m.restored)?;
+        chat.point_files(&ctx, &m.session_id, of).await
+    }
+
+    async fn chat_tree(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: ChatTreeMessage,
+    ) -> Result<ChatTree, PartError> {
+        self.require_go_back()?;
+        let chat = self.chat_of(&m.session_id).await?;
+        chat.tree(&ctx, &m.session_id).await
+    }
+
+    async fn chat_file_diff(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: ChatFileDiffMessage,
+    ) -> Result<ChatFileDiff, PartError> {
+        self.require_go_back()?;
+        let chat = self.chat_of(&m.session_id).await?;
+        let of = files_of(None, m.place, m.restored)?;
+        chat.file_diff(&ctx, &m.session_id, of, &m.path).await
     }
 }

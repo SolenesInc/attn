@@ -60,7 +60,7 @@ fn ask(state: &mut State, (pane, session): (&str, &str), tx: &mut Tx) {
     let message = ChatNoteMessage {
         request_id: request.clone(),
         session_id: session.to_owned(),
-        back_to: staged.point().entry(),
+        back_to: Some(staged.point().entry()),
         ..ChatNoteMessage::new()
     };
     talk::changed(state);

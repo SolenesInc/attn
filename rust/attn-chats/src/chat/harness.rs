@@ -4,11 +4,12 @@ use std::sync::Arc;
 use attn_adapters::chatdef::{self, Definition};
 use attn_foundation::setting::{self, CHAT_AGENTS_ENABLED, CHAT_GO_BACK_ENABLED, YOUR_NAME};
 use attn_harness::chatlog::{
-    self, Author, Batch, CannotGoBack, CompactTrigger, Failure, FailureKind, Head, InputChange,
+    self, Author, Batch, CannotGoBack, CannotGoOn, CompactTrigger, Failure, FailureKind, Head,
+    InputChange,
 };
 use attn_harness::harness::{
     AdapterFacts, AgentTools, Approval, AssistantWindow, Availability, BackTo, Card, Conversation,
-    ConversationRef, ConversationStore, Custody, Ending, Health, Host, ID, Input, Kind,
+    ConversationRef, ConversationStore, Custody, Ending, FilesOf, Health, Host, ID, Input, Kind,
     LaunchConversation, LaunchRequest, Lifetime, NoChat, Outcome, Planned, RecoverPoint, Reporter,
     RowsQuery, SessionID, Turn, TurnEvent, TurnUse, Voice,
 };
@@ -16,7 +17,8 @@ use attn_harness::timeline::{self, Harnesses, Query};
 use attn_harness::{Error, RawJson, cause};
 use attn_machine::courier;
 use attn_protocol::{
-    ChatFrom, ChatPermission, ChatPointFiles, ChatStopTarget, TranscriptActivityResult,
+    ChatFileDiff, ChatFrom, ChatPermission, ChatPointFiles, ChatStopTarget, ChatTree,
+    ChatTreePlace, TranscriptActivityResult,
 };
 use attn_ptyhost::harnesshost::Hosts;
 use attn_rt::CancelCtx;
@@ -29,6 +31,14 @@ use tokio::sync::{Mutex, Notify, oneshot};
 use super::beside::{Beside, GOT_MESSAGE};
 use super::connections::Gate;
 use super::{Chat, Connections, Mapper, Reported, attn_author, from_attn, rests};
+
+const NO_BRANCHES: CannotGoBack = CannotGoBack("this chat has no branches");
+const STAYS_THERE: CannotGoBack = CannotGoBack(
+    "The chat is at this message already. A summary and the files go only with a message that goes on from another one.",
+);
+const OLD_CLIENT: CannotGoBack = CannotGoBack(
+    "This chat keeps every branch now. Update attn on this device to go back to an earlier message.",
+);
 
 /// The entry that shows that a chat's first agent did not start.
 const FIRST_START: &str = "end/start";
@@ -421,24 +431,32 @@ impl Harness {
         };
         let h = self.clone();
         let goes_back = move |id: &str| h.goes_back(id);
+        let h = self.clone();
+        let shows_branches = move || *h.0.go_back_on.lock();
         let harnesses = Harnesses {
             compact_threshold: Some(Arc::new(compact_threshold)),
             permission: Some(Arc::new(permission)),
             goes_back: Some(Arc::new(goes_back)),
+            shows_branches: Some(Arc::new(shows_branches)),
         };
         Ok(timeline::source(chat.log.clone(), session, harnesses))
     }
 
     pub async fn rows(&self, session: &str, query: RowsQuery) -> Result<RawJson, Error> {
         let chat = self.held_chat(session).await?;
-        let (log, goes_back) = match query.aside {
-            Some(go_back) => {
+        self.read_go_back().await;
+        let (log, goes_back) = match (query.aside, query.place) {
+            (Some(go_back), _) => {
                 let deck = chat.store.deck(session, go_back).await?;
                 let none = || format!("this chat has no go-back {go_back}");
                 (deck.ok_or_else(none)?, None)
             }
-            None => {
-                self.read_go_back().await;
+            (None, Some(place)) => {
+                let branch = chat.store.branch(session, place).await?;
+                let none = || format!("this chat has no place {place}");
+                (branch.ok_or_else(none)?, None)
+            }
+            (None, None) => {
                 let head = chat.log.head().await?;
                 (chat.log.clone(), self.goes_back(active_harness(&head)))
             }
@@ -450,6 +468,7 @@ impl Harness {
             work: query.work.unwrap_or_default(),
             waiting: query.waiting,
             goes_back,
+            branches: *self.0.go_back_on.lock(),
         };
         let page = timeline::read_rows(&log, query).await?;
         Ok(RawJson::new(json(&page)?))
@@ -474,6 +493,9 @@ impl Harness {
         go_back: i64,
     ) -> Result<(), Error> {
         let chat = self.held_chat(session).await?;
+        if chat.log.has_tree() {
+            return Err(OLD_CLIENT.into());
+        }
         if self.def().goes_back.is_none() {
             return Err(self.cannot_go_back());
         }
@@ -493,13 +515,45 @@ impl Harness {
         chat.keep_go_back(ctx, input).await
     }
 
+    pub async fn tree(&self, session: &str) -> Result<ChatTree, Error> {
+        let chat = self.held_chat(session).await?;
+        self.require_branches(&chat).await?;
+        let places = chat.log.tree().await?.into_iter();
+        let places = places.map(|place| ChatTreePlace {
+            entry: place.entry,
+            after: place.after,
+            said: place.said,
+            pictures: more_than_none(place.pictures),
+            added: more_than_none(place.added),
+            removed: more_than_none(place.removed),
+            at: more_than_none(place.at),
+            goes_on: place.why_not.is_none(),
+            why_not: place.why_not.as_ref().map(why_not),
+        });
+        Ok(ChatTree {
+            places: places.collect(),
+        })
+    }
+
+    async fn require_branches(&self, chat: &Chat) -> Result<(), Error> {
+        self.read_go_back().await;
+        match chat.log.has_tree() && *self.0.go_back_on.lock() {
+            true => Ok(()),
+            false => Err(NO_BRANCHES.into()),
+        }
+    }
+
     pub async fn point_files(
         &self,
         ctx: &CancelCtx,
         session: &str,
-        point: i64,
+        of: FilesOf,
     ) -> Result<ChatPointFiles, Error> {
         let chat = self.held_chat(session).await?;
+        let FilesOf::Message(point) = of else {
+            self.require_branches(&chat).await?;
+            return chat.moves(ctx, of).await;
+        };
         self.require_way_back(&chat, point).await?;
         let preview = chat.preview_files(ctx, point).await?;
         let files = preview.restored;
@@ -508,10 +562,26 @@ impl Harness {
             added: preview.added,
             removed: preview.removed,
             left_out: (files.left_out.len() + files.kept.len()) as i64,
+            ..ChatPointFiles::default()
         })
     }
 
+    pub async fn file_diff(
+        &self,
+        ctx: &CancelCtx,
+        session: &str,
+        of: FilesOf,
+        path: &str,
+    ) -> Result<ChatFileDiff, Error> {
+        let chat = self.held_chat(session).await?;
+        self.require_branches(&chat).await?;
+        chat.file_diff(ctx, of, path).await
+    }
+
     async fn require_way_back(&self, chat: &Chat, point: i64) -> Result<(), Error> {
+        if chat.log.has_tree() {
+            return Err(OLD_CLIENT.into());
+        }
         let is_marked = matches!(chat.log.mark_before(point).await, Ok(Some(_)));
         match self.def().goes_back.is_some() || is_marked {
             true => Ok(()),
@@ -556,6 +626,39 @@ impl Harness {
         chat.log.commit(batch).await?;
         chat.clear_start_refusal();
         Ok(())
+    }
+}
+
+fn more_than_none(count: i64) -> Option<i64> {
+    (count != 0).then_some(count)
+}
+
+/// Why the chat can only show a place, for the person.
+fn why_not(why: &CannotGoOn) -> String {
+    let name = |id: &ID| match chatdef::of(id) {
+        Some(def) => def.harness.display_name.clone(),
+        None => id.clone(),
+    };
+    match why {
+        CannotGoOn::Unmarked => {
+            "No agent can go on from this message, so you can only read it.".into()
+        }
+        CannotGoOn::Ran(by) => {
+            let by = name(by);
+            format!("{by} ran this branch. Switch the chat to {by} to go on from here.")
+        }
+        CannotGoOn::Gone(by) => {
+            let by = name(by);
+            format!("{by} no longer holds this branch, so you can only read it.")
+        }
+    }
+}
+
+/// Says to the person what the log says to its callers.
+pub(super) fn for_the_person(err: Error) -> Error {
+    match cause::<CannotGoOn>(&*err) {
+        Some(why) => why_not(why).into(),
+        None => err,
     }
 }
 
@@ -633,10 +736,26 @@ impl ChatConversation {
     }
 
     async fn try_deliver(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
-        if let Some(to) = input.back_to.clone() {
-            return self.go_back(ctx, to, input).await;
-        }
         let chat = self.h.held_chat(&self.session).await?;
+        match input.back_to.clone() {
+            Some(to) if !to.is_place => return self.go_back(ctx, &chat, to, input).await,
+            Some(to) if !self.knows(&chat, &input).await? => {
+                if let Some(refused) = self.refused(ctx, &chat, &input).await? {
+                    return Ok(refused);
+                }
+                if let Err(err) = self.h.require_branches(&chat).await {
+                    return Ok(rejected(&err));
+                }
+                if to.entry != chat.log.place().await? {
+                    return self.go_on(ctx, &chat, to, input).await;
+                }
+                if to.restore_files || !to.note.is_empty() {
+                    return Ok(rejected(&STAYS_THERE.into()));
+                }
+            }
+            Some(_) => return Ok(self.taken(TurnUse::Queue)),
+            None => {}
+        }
         if let Some(refused) = self.refused(ctx, &chat, &input).await? {
             return Ok(refused);
         }
@@ -704,11 +823,46 @@ impl ChatConversation {
         Ok(self.taken(took))
     }
 
-    async fn go_back(&self, ctx: &CancelCtx, to: BackTo, input: Input) -> Result<Custody, Error> {
-        let chat = self.h.held_chat(&self.session).await?;
-        if let Err(err) = self.h.require_way_back(&chat, to.entry).await {
+    /// Whether the chat took the input before.
+    async fn knows(&self, chat: &Chat, input: &Input) -> Result<bool, Error> {
+        let mut known = chat.log.inputs_with_prefix(&input.id).await?.into_iter();
+        Ok(known.any(|known| known.id == input.id))
+    }
+
+    async fn go_back(
+        &self,
+        ctx: &CancelCtx,
+        chat: &Arc<Chat>,
+        to: BackTo,
+        input: Input,
+    ) -> Result<Custody, Error> {
+        if let Err(err) = self.h.require_way_back(chat, to.entry).await {
             return Ok(rejected(&err));
         }
+        self.leave_for(ctx, chat, to, input).await
+    }
+
+    /// Goes on from a place that the live branch does not end with.
+    async fn go_on(
+        &self,
+        ctx: &CancelCtx,
+        chat: &Arc<Chat>,
+        to: BackTo,
+        input: Input,
+    ) -> Result<Custody, Error> {
+        if let Err(err) = chat.log.require_way(to.entry).await {
+            return Ok(rejected(&for_the_person(err)));
+        }
+        self.leave_for(ctx, chat, to, input).await
+    }
+
+    async fn leave_for(
+        &self,
+        ctx: &CancelCtx,
+        chat: &Arc<Chat>,
+        to: BackTo,
+        input: Input,
+    ) -> Result<Custody, Error> {
         if to.restore_files
             && let Err(err) = chat.preview_files(ctx, to.entry).await
         {
@@ -733,7 +887,7 @@ impl ChatConversation {
             go_back: Some(asked),
             ..chatlog::Input::default()
         };
-        match chat.keep_go_back(ctx, input).await {
+        match chat.keep_go_back(ctx, input).await.map_err(for_the_person) {
             Err(err) if cause::<CannotGoBack>(&*err).is_some() => Ok(rejected(&err)),
             kept => kept.map(|()| self.taken(TurnUse::Queue)),
         }

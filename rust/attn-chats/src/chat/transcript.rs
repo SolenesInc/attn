@@ -17,6 +17,7 @@ use attn_transcript::transcript::{
 };
 use serde::Serialize;
 
+use super::catchup::told_note;
 use super::{Harness, PAGE_SIZE, at_millis, passed_to, written};
 
 /// Takes the newest entries of the chat.
@@ -249,6 +250,11 @@ fn entry_events(log: &Log, entry: &Entry, newest: bool, over: bool) -> (Vec<Even
     let mut open = false;
     match &*entry.data {
         Data::User(user) => {
+            let note = user.branch.as_ref().map(|start| &start.note);
+            if let Some(note) = note.filter(|note| !note.is_empty()) {
+                let text = told_note(note, true);
+                events.push(of_role("attn", event(EventKind::Attn, user.at, text)));
+            }
             let text = written(log, &user.text, &user.pictures);
             events.push(of_role("user", event(EventKind::User, user.at, text)));
         }

@@ -116,6 +116,12 @@ var oldPhoneSteps = []oldPhoneStep{
 	{43, `{"cmd":"submit_prompt","session_id":"$session","text":"Again.","back_to":1,"note":"It was tried.","request_id":"submit-note"}`, []string{"submit_result"}},
 	{44, `{"cmd":"chat_point_files","session_id":"$session","back_to":1,"request_id":"files"}`, []string{"chat_result"}},
 	{44, `{"cmd":"submit_prompt","session_id":"$session","text":"Once more.","back_to":1,"restore_files":true,"request_id":"submit-files"}`, []string{"submit_result"}},
+	{46, `{"cmd":"chat_tree","session_id":"$session","request_id":"tree"}`, []string{"chat_rows_result"}},
+	{46, `{"cmd":"submit_prompt","session_id":"$session","text":"From there.","place":0,"request_id":"submit-place"}`, []string{"submit_result"}},
+	{46, `{"cmd":"chat_rows","session_id":"$session","from":1,"place":1,"request_id":"rows-place"}`, []string{"chat_rows_result"}},
+	{46, `{"cmd":"chat_note","session_id":"$session","back_to":0,"place":0,"request_id":"note-place"}`, []string{"chat_result"}},
+	{46, `{"cmd":"chat_point_files","session_id":"$session","back_to":0,"place":0,"request_id":"files-place"}`, []string{"chat_rows_result"}},
+	{46, `{"cmd":"chat_file_diff","session_id":"$session","place":0,"path":"a","request_id":"diff-place"}`, []string{"chat_rows_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 

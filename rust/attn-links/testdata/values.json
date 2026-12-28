@@ -1005,8 +1005,12 @@
    "{\"drafts\":[{\"generation\":-7,\"pictures\":[{\"height\":-7,\"id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"width\":-7}],\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}],\"event\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
    "{\"drafts\":[],\"event\":\"\"}"
   ],
+  "HomeGatewayChatFileDiff": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"path\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"place\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"restored\":-7,\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"path\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
+  ],
   "HomeGatewayChatNote": [
-   "{\"back_to\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"back_to\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"place\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
    "{\"back_to\":0,\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
   ],
   "HomeGatewayChatPicture": [
@@ -1022,7 +1026,7 @@
    "{\"event\":\"\",\"message\":\"\",\"request_id\":\"\"}"
   ],
   "HomeGatewayChatPointFiles": [
-   "{\"back_to\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"back_to\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"place\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"restored\":-7,\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
    "{\"back_to\":0,\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
   ],
   "HomeGatewayChatResult": [
@@ -1030,7 +1034,7 @@
    "{\"event\":\"\",\"request_id\":\"\"}"
   ],
   "HomeGatewayChatRows": [
-   "{\"aside\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"from\":-7,\"limit\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"to\":-7,\"waiting\":true,\"work\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"aside\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"from\":-7,\"limit\":-7,\"place\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"to\":-7,\"waiting\":true,\"work\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
    "{\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
   ],
   "HomeGatewayChatRowsResult": [
@@ -1044,6 +1048,10 @@
   "HomeGatewayChatStopTarget": [
    "{\"conversation\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"entry\":-7}",
    "{\"conversation\":\"\",\"entry\":0}"
+  ],
+  "HomeGatewayChatTree": [
+   "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\"}"
   ],
   "HomeGatewayChatWatch": [
    "{\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"courier\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"resume\":-7,\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
@@ -1362,7 +1370,7 @@
    "{\"api\":0,\"event\":\"\",\"home_name\":\"\",\"profile\":{\"id\":\"\",\"name\":\"\"}}"
   ],
   "SubmitPrompt": [
-   "{\"after_turn\":true,\"back_to\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"note\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"pictures\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"restore_files\":true,\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
+   "{\"after_turn\":true,\"back_to\":-7,\"cmd\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"note\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"pictures\":[\"a \\u003cb\\u003e \\u0026 é\\u2028\"],\"place\":-7,\"request_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"restore_files\":true,\"session_id\":\"a \\u003cb\\u003e \\u0026 é\\u2028\",\"text\":\"a \\u003cb\\u003e \\u0026 é\\u2028\"}",
    "{\"cmd\":\"\",\"request_id\":\"\",\"session_id\":\"\",\"text\":\"\"}"
   ],
   "SubmitResult": [

@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use attn_protocol::{
     ChatAssistantRow, ChatAttnRow, ChatAuthor, ChatBack, ChatCallApproval, ChatCallRow, ChatEndRow,
-    ChatNoticeRow, ChatRateLimit, ChatReasoningRow, ChatTurnRow, ChatUserRow, ChatWentBackRow,
-    ChatWithdrawnInput, ChatWorkRow,
+    ChatNoticeRow, ChatRateLimit, ChatReasoningRow, ChatRestored, ChatTurnRow, ChatUserRow,
+    ChatWentBackRow, ChatWithdrawnInput, ChatWorkRow,
 };
 use serde::Serialize;
 use serde_json::value::{RawValue, to_raw_value};
@@ -26,6 +26,8 @@ pub struct Options {
     pub live: bool,
     /// None for turns that no person can go back to or bring back from here.
     pub goes_back: Option<GoesBack>,
+    /// Whether messages tell of the branches of the chat.
+    pub branches: bool,
     pub(super) run: RunStart,
     /// In a bot's own chat a person sees what they wrote and what the bot shows them, and none of its work.
     pub(super) bots_own: bool,
@@ -199,6 +201,14 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
         };
         match &*entry.data {
             Data::User(said) => {
+                let start = said.branch.as_ref().filter(|_| options.branches);
+                let restored = start.and_then(|start| {
+                    let files = start.files.as_ref()?;
+                    Some(ChatRestored {
+                        changes: files.changed,
+                        after: start.after,
+                    })
+                });
                 let text = match said.shown.is_empty() {
                     true => &said.text,
                     false => &said.shown,
@@ -215,6 +225,9 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                         .goes_back
                         .as_ref()
                         .and_then(|of| of.offer(&entry.point)),
+                    versions: some_of(&entry.versions).filter(|_| options.branches),
+                    restored,
+                    note: start.and_then(|start| optional(&start.note)),
                     ..ChatUserRow::default()
                 });
                 placed.message = true;

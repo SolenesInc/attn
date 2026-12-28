@@ -26,6 +26,13 @@ static EMPTY: LazyLock<Vec<u8>> = LazyLock::new(|| {
         db.execute_batch(&fs::read_to_string(file).unwrap())
             .unwrap();
     }
+    db.execute_batch(
+        "CREATE TABLE branch (
+            chat TEXT, id INTEGER, live INTEGER, \"from\" INTEGER, place INTEGER, row INTEGER, harness TEXT,
+            session TEXT, open_from INTEGER, copy TEXT, is_gone INTEGER
+        )",
+    )
+    .unwrap();
     drop(db);
     fs::read(path).unwrap()
 });
@@ -35,7 +42,11 @@ fn insert(db: &Connection, table: &str, row: &KeptRow) {
     let places = vec!["?"; names.len()].join(", ");
     let sql = format!(
         "INSERT INTO {table} ({}) VALUES ({places})",
-        names.join(", ")
+        names
+            .iter()
+            .map(|name| format!("\"{name}\""))
+            .collect::<Vec<_>>()
+            .join(", ")
     );
     let is_blob = |name: &str| {
         let kind = "SELECT type = 'BLOB' FROM pragma_table_info(?) WHERE name = ?";

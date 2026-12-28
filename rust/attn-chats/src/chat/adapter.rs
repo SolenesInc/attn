@@ -3,12 +3,12 @@ use std::sync::Arc;
 
 use attn_harness::harness::{
     Accounts, Adapter, AdapterFacts, Approval, Card, ChatPart, Choice, Command, Conversation,
-    ConversationStore, Ending, Health, LaunchRequest, Models, Planned, RecoverPoint, RowsQuery,
-    SessionFacts, TerminalEvent,
+    ConversationStore, Ending, FilesOf, Health, LaunchRequest, Models, Planned, RecoverPoint,
+    RowsQuery, SessionFacts, TerminalEvent,
 };
 use attn_harness::{Error, RawJson};
 use attn_machine::courier;
-use attn_protocol::{ChatPointFiles, ChatStopTarget};
+use attn_protocol::{ChatFileDiff, ChatPointFiles, ChatStopTarget, ChatTree};
 use attn_rt::CancelCtx;
 use futures_util::future::BoxFuture;
 
@@ -204,6 +204,14 @@ impl ChatPart for Chats {
         })
     }
 
+    fn tree<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        session: &'a str,
+    ) -> BoxFuture<'a, Result<ChatTree, Error>> {
+        Box::pin(async move { self.0.chats().tree(session).await })
+    }
+
     fn note<'a>(
         &'a self,
         ctx: &'a CancelCtx,
@@ -217,9 +225,19 @@ impl ChatPart for Chats {
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
-        point: i64,
+        of: FilesOf,
     ) -> BoxFuture<'a, Result<ChatPointFiles, Error>> {
-        Box::pin(async move { self.0.chats().point_files(ctx, session, point).await })
+        Box::pin(async move { self.0.chats().point_files(ctx, session, of).await })
+    }
+
+    fn file_diff<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        of: FilesOf,
+        path: &'a str,
+    ) -> BoxFuture<'a, Result<ChatFileDiff, Error>> {
+        Box::pin(async move { self.0.chats().file_diff(ctx, session, of, path).await })
     }
 
     fn model<'a>(

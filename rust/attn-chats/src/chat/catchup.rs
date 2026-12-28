@@ -137,7 +137,12 @@ fn told(log: &Log, data: &Data) -> String {
     match data {
         Data::User(user) => {
             let text = written(log, &user.text, &user.pictures);
-            format!("<user>\n{text}\n</user>")
+            let said = format!("<user>\n{text}\n</user>");
+            let start = user.branch.as_ref().filter(|start| !start.note.is_empty());
+            match start {
+                Some(start) => [told_note(&start.note, true), said].join("\n\n"),
+                None => said,
+            }
         }
         Data::Attn(attn) => {
             let (from, text) = (quote(&attn.from.name), &attn.text);
@@ -169,17 +174,23 @@ fn told(log: &Log, data: &Data) -> String {
             format!("<card screen={screen}>\n{}\n</card>", card.text)
         }
         Data::Notice(notice) => match &notice.went_back {
-            Some(went) if !went.note.is_empty() => told_note(&went.note),
+            Some(went) if !went.note.is_empty() => told_note(&went.note, false),
             _ => String::new(),
         },
         _ => String::new(),
     }
 }
 
-/// What an agent is told where the chat went back with a note.
-pub(super) fn told_note(note: &str) -> String {
+/// What an agent is told where the chat went back with a note, or where a branch goes on with one.
+pub(super) fn told_note(note: &str, on_branch: bool) -> String {
+    let why = match on_branch {
+        true => "The user left other turns of this chat to go on from here, so those turns",
+        false => {
+            "The user went back to an earlier message in this chat, so the turns that followed it"
+        }
+    };
     format!(
-        "The user went back to an earlier message in this chat, so the turns that followed it are not in your context. This is a summary of them. It is context, not a request.\n\n<summary>\n{note}\n</summary>"
+        "{why} are not in your context. This is a summary of them. It is context, not a request.\n\n<summary>\n{note}\n</summary>"
     )
 }
 

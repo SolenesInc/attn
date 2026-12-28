@@ -5,7 +5,7 @@
 
 mod reads;
 mod rows;
-mod turns;
+mod tree;
 mod writer;
 
 pub use rows::{Row as KeptRow, Rows as KeptRows};
@@ -13,18 +13,20 @@ pub use rows::{Row as KeptRow, Rows as KeptRows};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use attn_rt::gojson::is_default;
 use attn_rt::golang::quote;
 use attnx_kernel::{
-    Document, DocumentQuery, EntryId, EntryQuery, History, LatestFork, NewEntry, Place, Point,
-    ROOT_CONVERSATION, ScanOrder, Scope, Session, SessionError, delta,
+    ConversationId, Document, DocumentQuery, EntryId, EntryQuery, History, LatestFork, NewEntry,
+    Place, Point, ROOT_CONVERSATION, ScanOrder, Scope, Session, SessionError, delta,
 };
 use serde::{Deserialize, Serialize};
 
-use super::go_back::{LIVE, SessionRef};
+use super::go_back::SessionRef;
 use super::kernel::Holders;
 use super::{Applied, ApprovalChoice, Data, Head, Input, InputState, Kind, Result, Wait, conflict};
 use crate::Named;
 use crate::harness::{self, BotTold};
+use tree::{Fork, Line, Said, Tree};
 
 /// Changes of a document until it is stored whole again. An answer of 10,000 lines wrote 653 MB with 16, 298 with 64, 207 with
 /// 256 and 228 with 1,024 (oma, 2026-12-28).
@@ -68,7 +70,7 @@ documents! {
     WaitsDoc(BTreeMap<i64, Wait>) = "chat.waits", (), |()| None;
     HoldsDoc(Vec<Held>) = "chat.holds", (), |()| None;
     ParkedDoc(BTreeMap<harness::ID, Parked>) = "chat.parked", (), |()| None;
-    AsidesDoc(Vec<Aside>) = "chat.asides", (), |()| None;
+    TreeDoc(Tree) = "chat.tree", (), |()| None;
     /// By the id of the row that it marks.
     MarkDoc(Mark) = "chat.mark", String, Some;
     /// A row of the timeline that is no entry yet, by its id.
@@ -83,7 +85,9 @@ struct Row {
     id: String,
     kind: String,
     changed: i64,
-    aside: i64,
+    /// The lines that a call added and removed.
+    #[serde(default, skip_serializing_if = "is_default")]
+    lines: (i64, i64),
     data: String,
     /// The text of the data that grows. It is apart from the rest so that only what it grew by is stored.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -93,6 +97,7 @@ struct Row {
 impl Row {
     fn holds(&mut self, mut data: Data) -> Result<()> {
         self.kind = data.kind().to_string();
+        self.lines = lines_of(&data);
         self.text = data.grows().map(std::mem::take).unwrap_or_default();
         self.data = data.text()?;
         Ok(())
@@ -103,6 +108,16 @@ impl Row {
         let mut data = read.map_err(|err| format!("entry {}: {err}", quote(&self.id)))?;
         data.append(&self.text);
         Ok(data)
+    }
+}
+
+fn lines_of(data: &Data) -> (i64, i64) {
+    match data {
+        Data::Call(call) => {
+            let diff = call.diff.as_ref();
+            diff.map_or((0, 0), |diff| (diff.added, diff.removed))
+        }
+        _ => (0, 0),
     }
 }
 
@@ -127,22 +142,12 @@ struct Held {
 }
 
 /// The session of a harness that does not hold the chat now.
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Parked {
     session: String,
     config: String,
     seen: i64,
     applied: Applied,
-}
-
-/// A session that knows turns which a go-back set aside.
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
-struct Aside {
-    go_back: i64,
-    harness: harness::ID,
-    parked: Parked,
-    open_from: Option<SessionRef>,
-    held_chat: bool,
 }
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -161,14 +166,14 @@ struct Small {
     waits: BTreeMap<i64, Wait>,
     holds: Vec<Held>,
     parked: BTreeMap<harness::ID, Parked>,
-    asides: Vec<Aside>,
+    tree: Rc<Tree>,
 }
 
 impl Small {
     fn agent_sessions(&self) -> BTreeSet<String> {
         let parked = self.parked.values();
-        let parked = parked.chain(self.asides.iter().map(|aside| &aside.parked));
         let sessions = parked.map(|parked| &parked.session);
+        let sessions = sessions.chain(self.tree.agent_sessions());
         let sessions = sessions.chain([&self.head.agent_session]);
         sessions.filter(|id| !id.is_empty()).cloned().collect()
     }
@@ -187,8 +192,13 @@ struct Placed {
     id: Rc<str>,
     kind: Kind,
     changed: i64,
-    aside: i64,
+    conversation: ConversationId,
     stored: Stored,
+    /// Its oldest form that is an entry, from which on a fork shows it.
+    shown_from: Option<EntryId>,
+    lines: (i64, i64),
+    /// Of a message of the user.
+    said: Option<Rc<Said>>,
 }
 
 /// Every row by its place, by its id and by its last change.
@@ -200,6 +210,10 @@ struct Timeline {
     /// The rows that are in documents.
     open: BTreeSet<Rc<str>>,
     before: Vec<(Rc<str>, Option<(i64, Placed)>)>,
+    /// The place that each place of the chat follows, 0 for the start.
+    after: BTreeMap<i64, i64>,
+    /// The other way around, the oldest first.
+    next: BTreeMap<i64, Vec<i64>>,
 }
 
 impl Timeline {
@@ -235,9 +249,11 @@ impl Timeline {
 
     fn undo(&mut self) {
         while let Some((id, before)) = self.before.pop() {
-            self.take(&id);
-            if let Some((seq, placed)) = before {
-                self.insert(seq, placed);
+            let taken = self.take(&id);
+            match (before, taken) {
+                (Some((seq, placed)), _) => self.insert(seq, placed),
+                (None, Some((seq, _))) => self.forget_place(seq),
+                (None, None) => {}
             }
         }
     }
@@ -246,29 +262,29 @@ impl Timeline {
         self.rows.last_key_value().map_or(0, |(seq, _)| *seq)
     }
 
-    /// The rows of a side before that place, the newest first.
-    fn before(&self, side: i64, before: i64) -> impl Iterator<Item = (i64, &Placed)> {
+    /// The rows of a branch before that one, the newest first.
+    fn before(&self, line: &Line, before: i64) -> impl Iterator<Item = (i64, &Placed)> {
         let rows = self.rows.range(..before).rev();
         let rows = rows.map(|(seq, placed)| (*seq, placed));
-        rows.filter(move |(_, placed)| placed.aside == side)
+        rows.filter(move |(seq, placed)| line.shows(*seq, placed))
     }
 
-    /// The rows of a side after that place, the oldest first.
-    fn after(&self, side: i64, after: i64) -> impl Iterator<Item = (i64, &Placed)> {
+    /// The rows of a branch after that one, the oldest first.
+    fn after(&self, line: &Line, after: i64) -> impl Iterator<Item = (i64, &Placed)> {
         let rows = self.rows.range(after.saturating_add(1)..);
         let rows = rows.map(|(seq, placed)| (*seq, placed));
-        rows.filter(move |(_, placed)| placed.aside == side)
+        rows.filter(move |(seq, placed)| line.shows(*seq, placed))
     }
 
-    fn last_end(&self, side: i64, before: i64) -> i64 {
-        let mut rows = self.before(side, before);
+    fn last_end(&self, line: &Line, before: i64) -> i64 {
+        let mut rows = self.before(line, before);
         let end = rows.find(|(_, placed)| placed.kind == Kind::End);
         end.map_or(0, |(seq, _)| seq)
     }
 
     /// What the run open at that place has so far, the oldest first.
-    fn run(&self, side: i64, before: i64) -> Vec<(i64, &Placed)> {
-        let rows = self.before(side, before);
+    fn run(&self, line: &Line, before: i64) -> Vec<(i64, &Placed)> {
+        let rows = self.before(line, before);
         let mut run: Vec<_> = rows
             .take_while(|(_, placed)| placed.kind != Kind::End)
             .collect();
@@ -276,8 +292,8 @@ impl Timeline {
         run
     }
 
-    fn run_start(&self, side: i64, before: i64) -> Option<(i64, &Placed)> {
-        let run = self.run(side, before).into_iter();
+    fn run_start(&self, line: &Line, before: i64) -> Option<(i64, &Placed)> {
+        let run = self.run(line, before).into_iter();
         run.into_iter()
             .find(|(_, placed)| super::RUN_KINDS.contains(&placed.kind))
     }
@@ -355,6 +371,10 @@ pub(super) struct Kept {
     /// What the change that runs gave rows and inputs.
     new_data: BTreeMap<String, Data>,
     new_inputs: BTreeMap<String, InputRow>,
+    /// The branch that the change makes live, until the kernel gives it a name.
+    new_branch: Option<Fork>,
+    /// The change leaves the live branch, so that no row of it stays open.
+    leaves: bool,
 }
 
 // pi-durable reads as many at a time.
@@ -378,54 +398,70 @@ impl Kept {
                 .await?
                 .unwrap_or_default()
                 .kept,
-            asides: one
-                .snapshot::<AsidesDoc>(())
-                .await?
-                .unwrap_or_default()
-                .kept,
+            tree: Rc::new(one.snapshot::<TreeDoc>(()).await?.unwrap_or_default().kept),
         };
         let mut timeline = Timeline::default();
-        let mut place = |row: &Row, stored| -> Result<()> {
+        let mut place = |row: &Row, conversation, stored| -> Result<()> {
             let id: Rc<str> = row.id.as_str().into();
-            timeline.take(&id);
+            let older = timeline.take(&id).and_then(|(_, older)| older.shown_from);
             let kind = Kind::read(&row.kind)
                 .ok_or_else(|| format!("unknown entry kind {}", quote(&row.kind)))?;
-            let (changed, aside) = (row.changed, row.aside);
+            let shown_from = older.or(match stored {
+                Stored::Entry(entry) => Some(entry),
+                _ => None,
+            });
+            let said = match kind {
+                Kind::User => Said::of(&row.data()?),
+                _ => None,
+            };
             timeline.insert(
                 row.seq,
                 Placed {
                     id,
                     kind,
-                    changed,
-                    aside,
+                    changed: row.changed,
+                    conversation,
                     stored,
+                    shown_from,
+                    lines: row.lines,
+                    said,
                 },
             );
             Ok(())
         };
-        let query = EntryQuery {
-            conversation: ROOT_CONVERSATION,
-            oldest: None,
-            newest: None,
-            order: Some(ScanOrder::Ascending),
-        };
-        let mut cursor = None;
-        loop {
-            let page = session.read(|records| records.scan_entries(query, PAGE, cursor));
-            let page = page.await?;
-            for entry in page.items {
-                let row = serde_json::from_value(entry.data.unwrap_or_default())?;
-                place(&row, Stored::Entry(entry.id))?;
+        for conversation in small.tree.branches.keys().copied() {
+            let query = EntryQuery {
+                conversation,
+                oldest: None,
+                newest: None,
+                order: Some(ScanOrder::Descending),
+            };
+            let (mut own, mut cursor) = (Vec::new(), None);
+            'reading: loop {
+                let page = session.read(|records| records.scan_entries(query, PAGE, cursor));
+                let page = page.await?;
+                for entry in page.items {
+                    if entry.conversation_id != conversation {
+                        break 'reading;
+                    }
+                    own.push(entry);
+                }
+                cursor = page.next;
+                if cursor.is_none() {
+                    break;
+                }
             }
-            cursor = page.next;
-            if cursor.is_none() {
-                break;
+            for entry in own.into_iter().rev() {
+                let row = serde_json::from_value(entry.data.unwrap_or_default())?;
+                place(&row, conversation, Stored::Entry(entry.id))?;
             }
         }
+        let live = small.tree.live;
         each::<RowDoc>(&session, |_, RowDoc { kept: row }| {
-            place(&row, Stored::Document)
+            place(&row, live, Stored::Document)
         })
         .await?;
+        timeline.find_places(&small.tree);
         let mut marks = BTreeMap::new();
         each::<MarkDoc>(&session, |id, MarkDoc { kept: mark }| {
             marks.insert(id, mark);
@@ -455,6 +491,8 @@ impl Kept {
             },
             new_data: BTreeMap::new(),
             new_inputs: BTreeMap::new(),
+            new_branch: None,
+            leaves: false,
         })
     }
 
@@ -484,6 +522,8 @@ impl Kept {
         self.inputs.before.clear();
         self.new_data.clear();
         self.new_inputs.clear();
+        self.new_branch = None;
+        self.leaves = false;
         done
     }
 
@@ -493,13 +533,13 @@ impl Kept {
         let mut ended = ended.filter(|(_, placed)| placed.kind == Kind::End);
         let ended = ended.next().map_or(0, |(seq, _)| *seq);
         let changed = self.timeline.before.iter().map(|(id, _)| id.clone());
-        let has_ended = |id: &&Rc<str>| self.timeline.places[*id] <= ended;
+        let has_ended = |id: &&Rc<str>| self.leaves || self.timeline.places[*id] <= ended;
         let closing = self.timeline.open.iter().filter(has_ended).cloned();
         let ids: BTreeSet<Rc<str>> = changed.chain(closing).collect();
         let mut rows = Vec::with_capacity(ids.len());
         for id in ids {
             let (seq, placed) = self.timeline.at(&id).expect("a touched row has a place");
-            let (changed, aside, stored) = (placed.changed, placed.aside, placed.stored);
+            let (changed, stored) = (placed.changed, placed.stored);
             let mut row = match self.new_data.remove(&*id) {
                 Some(data) => {
                     let mut row = Row {
@@ -511,8 +551,9 @@ impl Kept {
                 }
                 None => self.stored_row(&id, stored).await?,
             };
-            (row.seq, row.changed, row.aside) = (seq, changed, aside);
-            rows.push((row, seq <= ended || matches!(stored, Stored::Entry(_))));
+            (row.seq, row.changed) = (seq, changed);
+            let is_final = self.leaves || seq <= ended || matches!(stored, Stored::Entry(_));
+            rows.push((row, is_final));
         }
         rows.sort_by_key(|(row, _)| row.seq);
         Ok(rows)
@@ -525,7 +566,8 @@ impl Kept {
         let small = &self.small;
         let marks: Vec<_> = self.marks.before.keys().cloned().collect();
         let (marked, new_inputs) = (&self.marks.now, std::mem::take(&mut self.new_inputs));
-        let open = &self.timeline.open;
+        let (open, timeline) = (&self.timeline.open, &self.timeline);
+        let new_branch = self.new_branch.take();
         let commit = async |tx: &mut attnx_kernel::Tx<'_>| {
             macro_rules! keep {
                 ($part:ident in $doc:ident) => {
@@ -540,7 +582,13 @@ impl Kept {
             keep!(waits in WaitsDoc);
             keep!(holds in HoldsDoc);
             keep!(parked in ParkedDoc);
-            keep!(asides in AsidesDoc);
+            let mut tree = small.tree.clone();
+            if let Some(fork) = new_branch {
+                Rc::make_mut(&mut tree).grow(tx, timeline, fork).await?;
+            }
+            if tree != was.tree {
+                tx.doc::<TreeDoc>((), TreeDoc::default).await?.kept = Tree::clone(&tree);
+            }
             for id in marks {
                 match marked.get(&id) {
                     Some(mark) => {
@@ -555,6 +603,7 @@ impl Kept {
             let mut stored = Vec::with_capacity(rows.len());
             for (row, is_final) in rows {
                 let id = row.id.clone();
+                let conversation = timeline.at(&id).map(|(_, placed)| placed.conversation);
                 if !is_final {
                     tx.doc::<RowDoc>(id.clone(), RowDoc::default).await?.kept = row;
                     stored.push((id, Stored::Document));
@@ -570,15 +619,21 @@ impl Kept {
                     })?),
                     ..NewEntry::default()
                 };
-                let entry = tx.append_entry(ROOT_CONVERSATION, entry).await?;
+                let entry = tx
+                    .append_entry(conversation.unwrap_or(tree.live), entry)
+                    .await?;
                 stored.push((id, Stored::Entry(entry)));
             }
-            Ok::<_, SessionError>(stored)
+            Ok::<_, SessionError>((stored, tree))
         };
-        let stored = self.session.commit(commit).await?;
+        let (stored, tree) = self.session.commit(commit).await?;
+        self.small.tree = tree;
         for (id, stored) in stored {
             let (seq, mut placed) = self.timeline.take(&id).expect("a stored row has a place");
             placed.stored = stored;
+            if let Stored::Entry(entry) = stored {
+                placed.shown_from.get_or_insert(entry);
+            }
             self.timeline.insert(seq, placed);
         }
         Ok(())
@@ -607,7 +662,7 @@ impl Kept {
         }
     }
 
-    /// The data of a row on any side.
+    /// The data of a row on any branch.
     async fn load_data(&self, id: &str) -> Result<Data> {
         match self.timeline.at(id) {
             Some((_, placed)) => self.data_of(placed).await,

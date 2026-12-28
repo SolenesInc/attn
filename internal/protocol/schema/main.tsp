@@ -13128,9 +13128,11 @@ model SessionPlaceMessage {
   shown?: string;
   // The entry of the user's message that the text replaces, once the chat went back to before it.
   back_to?: safeint;
-  // Beside back_to: what the agent is told about the turns that leave.
+  // The place of the chat that the text follows, 0 for the start.
+  place?: safeint;
+  // Beside back_to or place: what the agent is told about the turns that leave.
   note?: string;
-  // Beside back_to: the files go back too.
+  // Beside back_to or place: the files go back too.
   restore_files?: boolean;
 }
 model SessionPlacePicture {
@@ -13389,6 +13391,47 @@ model ChatRowsMessage {
   // The rows of the turns that this go-back set aside, by the entry of its
   // ChatWentBackRow; from, to, limit and work then read within them.
   aside?: safeint;
+  // In a chat with branches: the rows from the start of the chat to the end of
+  // this place, as ChatTreePlace names it; from, to, limit and work then read
+  // within them. The branch does not become live. 0 reads what comes before the
+  // first message.
+  place?: safeint;
+}
+
+// Reads the places of a chat with branches. chat_rows' binary frame answers,
+// with a ChatTree as its page, or chat_rows_result says why there is none.
+@extension("x-on", #{ session: "session_id" })
+model ChatTreeMessage {
+  cmd: "chat_tree";
+  session_id: SessionID;
+  request_id: string;
+}
+model ChatTree {
+  // The oldest first. The start of the chat, place 0, is not among them.
+  places: ChatTreePlace[];
+}
+
+// A message of the user that began a run, with all that follows it up to the
+// next such message. A message that joined a run belongs to the place it came
+// in.
+model ChatTreePlace {
+  // Names the place, and is the entry of the message's ChatUserRow. It never
+  // changes.
+  entry: safeint;
+  // The place that it follows, 0 for the start of the chat.
+  after: safeint;
+  // How the message begins, at most 200 characters.
+  said: string;
+  pictures?: int32;
+  // The lines that its runs added and removed.
+  added?: int32;
+  removed?: int32;
+  // When the message was written, ms since the epoch.
+  at?: safeint;
+  // Whether chat_send can go on from the place.
+  goes_on: boolean;
+  // Why it cannot, for the person. It can still be read.
+  why_not?: string;
 }
 
 // A chat_rows read that failed, and why.
@@ -13465,8 +13508,23 @@ model ChatUserRow {
   ask?: string;
   // Present only while the chat can go back to this message.
   back?: ChatBack;
+  // The entries of all messages that follow the same place as this one, itself
+  // among them, the oldest first. Present only when there are others.
+  versions?: safeint[];
+  // The files went back with this message, to how they were at a place.
+  restored?: ChatRestored;
+  // What the agent was told, before this message, of the turns that it left.
+  note?: string;
   // When it was written, ms since the epoch.
   at?: safeint;
+}
+
+// chat_point_files and chat_file_diff tell with restored what changed.
+model ChatRestored {
+  // How many files changed.
+  changes: int32;
+  // The place that they went back to.
+  after: safeint;
 }
 
 // What going back to a message offers.
@@ -13905,6 +13963,12 @@ model ChatState {
   background?: ChatBackgroundTask[];
   // What a Stop sent now would stop; absent when nothing runs.
   stopTarget?: ChatStopTarget;
+  // The place that the live branch ends with, 0 before the first message.
+  // Present only in a chat with branches, which chat_tree reads, and which
+  // chat_send goes on in from any place.
+  place?: safeint;
+  // How many places nothing follows.
+  branches?: int32;
 }
 
 // One run of a chat, by the entry it began with, or a compaction outside a
@@ -13933,29 +13997,44 @@ model ChatSendMessage {
   after_turn?: boolean;
   send_anyway?: boolean;
   // The entry of the ChatUserRow that these words replace. It and everything
-  // after it leave the chat, and the run that works stops.
+  // after it leave the chat, and the run that works stops. Refused in a chat
+  // with branches.
   back_to?: safeint;
-  // Beside back_to: what the agent is told about the turns that leave, before
-  // the text.
+  // In a chat with branches: the place that these words follow, as
+  // ChatTreePlace names it, or 0 for the start. The end of a branch goes on, and
+  // after any other place a new branch begins; that branch is then the live one,
+  // and all others stay. Absent, or the live branch's own end: the words go on
+  // there. Refused while a run works or a message waits, and where the place
+  // does not go on.
+  place?: safeint;
+  // Beside back_to or place: what the agent is told about the turns that it
+  // leaves, before the text.
   note?: string;
   // Beside back_to: also returns the files of the chat's checkout to how they
-  // were before that message. Refused for the reasons that chat_point_files
-  // gives. When it fails after the send was taken, the chat does not go back:
-  // an interrupted row says why and returns the words.
+  // were before that message. Beside place: to how they were when the chat went
+  // on from that place. Refused for the reasons that chat_point_files gives.
+  // When it fails after the send was taken, the chat stays where it is: an
+  // interrupted row says why and returns the words.
   restore_files?: boolean;
 }
 
-// Asks what chat_send with back_to and restore_files would do to the files now.
-// It changes nothing. chat_result answers with files, or with why the files
-// cannot go back, such as another agent in the checkout or a message from
-// before attn kept the files.
+// Asks what chat_send with restore_files does to the files. It changes nothing.
+// It names one of back_to, place and restored. With back_to, chat_result
+// answers. With place or restored, chat_rows' binary frame does, with a
+// ChatPointFiles as its page, or chat_rows_result says why the files cannot go
+// back, such as another agent in the checkout or a message from before attn
+// kept the files.
 @extension("x-on", #{ session: "session_id" })
 model ChatPointFilesMessage {
   cmd: "chat_point_files";
   request_id: string;
   session_id: SessionID;
-  // The entry of the ChatUserRow that chat_send would name.
-  back_to: safeint;
+  // The entry of the ChatUserRow that chat_send would replace.
+  back_to?: safeint;
+  // The place that chat_send would name.
+  place?: safeint;
+  // The entry of a ChatUserRow with restored: what its message did.
+  restored?: safeint;
 }
 model ChatPointFiles {
   // How many files would change, be made or be removed.
@@ -13964,23 +14043,61 @@ model ChatPointFiles {
   added: int32;
   removed: int32;
   // How many files and folders stay as they are because attn kept no copy:
-  // they are too big, were ignored, or are repositories of their own.
+  // they are too big, were ignored, or are repositories of their own. 0 for
+  // restored.
   left_out: int32;
+  // Every file that changes. Absent with back_to.
+  files?: ChatPointFile[];
+  // How many commits HEAD has that it did not have at the place. They stay. 0
+  // for restored, and when HEAD does not descend from where it was.
+  commits?: int32;
+}
+model ChatPointFile {
+  path: string;
+  added: int32;
+  removed: int32;
+  // Absent for a file that is there before and after.
+  how?: ChatPointFileChange;
+}
+enum ChatPointFileChange { goes_away, comes_back }
+
+// Reads how one file of chat_point_files' answer changes. It names one of place
+// and restored, as there. chat_rows' binary frame answers, with a ChatFileDiff
+// as its page, or chat_rows_result says why there is none.
+@extension("x-on", #{ session: "session_id" })
+model ChatFileDiffMessage {
+  cmd: "chat_file_diff";
+  request_id: string;
+  session_id: SessionID;
+  place?: safeint;
+  restored?: safeint;
+  path: string;
+}
+model ChatFileDiff {
+  // Unified diff lines, each starting with a space, +, - or @@. Absent for a
+  // file that is binary or whose change is too long to show.
+  patch?: string;
+  binary?: boolean;
+  too_long?: boolean;
 }
 
-// Asks the chat's agent for a short note about the turns from back_to on, for
-// chat_send's note. The chat shows neither the question nor the answer.
-// chat_result answers with the note, or with why there is none. It is refused
-// while a run works, and where ChatBack says that no note can be written. A
-// chat writes one at a time: another chat_note, a message to the chat or a
-// Stop ends the one before it with an error.
+// Asks the chat's agent for a short note about the turns that chat_send would
+// leave, for its note. It names one of back_to and place. The chat shows neither
+// the question nor the answer. chat_result answers with the note, or with why
+// there is none. It is refused while a run works, and where the harness writes
+// none. A chat writes one at a time: another chat_note, a message to the chat or
+// a Stop ends the one before it with an error.
 @extension("x-on", #{ session: "session_id" })
 model ChatNoteMessage {
   cmd: "chat_note";
   request_id: string;
   session_id: SessionID;
-  // The entry of the ChatUserRow that chat_send would name.
-  back_to: safeint;
+  // The entry of the ChatUserRow that chat_send would replace: the note is
+  // about the turns from it on.
+  back_to?: safeint;
+  // The place that chat_send would name: the note is about the turns of the live
+  // branch that the branch to that place does not have.
+  place?: safeint;
 }
 model ChatNoteResult { note: string; }
 

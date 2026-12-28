@@ -73,10 +73,12 @@ pub enum TurnUse {
     Interrupt,
 }
 
-/// The user's message that an input replaces, once the chat went back to before it.
+/// Where a chat goes before it takes an input.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BackTo {
+    /// The user's message that the input replaces, or the place that it follows.
     pub entry: i64,
+    pub is_place: bool,
     /// What the person's client calls the input.
     pub request_id: String,
     /// What the agent is told about the turns that leave.

@@ -70,6 +70,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"chat_approve":                   {Placement{LocatorSession, "session_id"}},
 		"chat_bring_back":                {Placement{LocatorSession, "session_id"}},
 		"chat_continue":                  {Placement{LocatorSession, "session_id"}},
+		"chat_file_diff":                 {Placement{LocatorSession, "session_id"}},
 		"chat_install":                   {Placement{LocatorMachine, "host"}},
 		"chat_link_path":                 {Placement{LocatorSession, "session_id"}},
 		"chat_model":                     {Placement{LocatorSession, "session_id"}},
@@ -85,6 +86,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"chat_sign_out":                  {Placement{LocatorMachine, "host"}},
 		"chat_start":                     {Placement{LocatorMachine, "host"}},
 		"chat_stop":                      {Placement{LocatorSession, "session_id"}},
+		"chat_tree":                      {Placement{LocatorSession, "session_id"}},
 		"chat_watch":                     {Placement{LocatorSession, "session_id"}},
 		"checkout_inspect":               {Placement{LocatorMachine, "host"}},
 		"claude_mod_reach":               {Placement{LocatorSession, "session_id"}},
@@ -786,6 +788,18 @@ func (m ChatContinueMessage) Locate() string {
 	return string(m.SessionID)
 }
 
+func (ChatFileDiffMessage) CommandName() string {
+	return "chat_file_diff"
+}
+
+func (m ChatFileDiffMessage) Placement() Placement {
+	return Placement{LocatorSession, "session_id"}
+}
+
+func (m ChatFileDiffMessage) Locate() string {
+	return string(m.SessionID)
+}
+
 func (ChatInstallMessage) CommandName() string {
 	return "chat_install"
 }
@@ -963,6 +977,18 @@ func (m ChatStopMessage) Placement() Placement {
 }
 
 func (m ChatStopMessage) Locate() string {
+	return string(m.SessionID)
+}
+
+func (ChatTreeMessage) CommandName() string {
+	return "chat_tree"
+}
+
+func (m ChatTreeMessage) Placement() Placement {
+	return Placement{LocatorSession, "session_id"}
+}
+
+func (m ChatTreeMessage) Locate() string {
 	return string(m.SessionID)
 }
 

@@ -20,6 +20,8 @@ pub struct Restored {
     pub left_out: Vec<BString>,
     /// What differs but stays, because it is ignored, a repository of its own, or in the place of such a file.
     pub kept: Vec<BString>,
+    /// The tree of the files as they are after it.
+    pub tree: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -27,6 +29,8 @@ pub struct Preview {
     pub restored: Restored,
     pub added: i64,
     pub removed: i64,
+    /// The tree of the files as they are now.
+    pub now: String,
 }
 
 const SUBMODULE: &[u8] = b"160000";
@@ -176,6 +180,7 @@ impl Client {
             added: files.iter().map(|file| file.added).sum(),
             removed: files.iter().map(|file| file.removed).sum(),
             restored: plan.restored,
+            now: plan.now,
         })
     }
 
@@ -340,6 +345,7 @@ impl Client {
                 .filter(|path| !is_among(&left_out, path.as_bstr()))
                 .collect(),
             left_out,
+            tree: then.clone(),
         };
         Ok(Plan {
             now,

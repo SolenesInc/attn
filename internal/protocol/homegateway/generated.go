@@ -985,12 +985,35 @@ const HomeGatewayChatFailureStepSwitchModel HomeGatewayChatFailureStep = "switch
 const HomeGatewayChatFailureStepUnknown HomeGatewayChatFailureStep = "unknown"
 const HomeGatewayChatFailureStepWait HomeGatewayChatFailureStep = "wait"
 
+type HomeGatewayChatFileDiff struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Place corresponds to the JSON schema field "place".
+	Place *int `json:"place,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Restored corresponds to the JSON schema field "restored".
+	Restored *int `json:"restored,omitempty,omitzero"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
 type HomeGatewayChatNote struct {
 	// BackTo corresponds to the JSON schema field "back_to".
 	BackTo int `json:"back_to"`
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// Place corresponds to the JSON schema field "place".
+	Place *int `json:"place,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -1054,8 +1077,14 @@ type HomeGatewayChatPointFiles struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// Place corresponds to the JSON schema field "place".
+	Place *int `json:"place,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// Restored corresponds to the JSON schema field "restored".
+	Restored *int `json:"restored,omitempty,omitzero"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID string `json:"session_id"`
@@ -1096,6 +1125,9 @@ type HomeGatewayChatRows struct {
 
 	// Limit corresponds to the JSON schema field "limit".
 	Limit *int `json:"limit,omitempty,omitzero"`
+
+	// Place corresponds to the JSON schema field "place".
+	Place *int `json:"place,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -1144,6 +1176,17 @@ type HomeGatewayChatStopTarget struct {
 
 	// Entry corresponds to the JSON schema field "entry".
 	Entry int `json:"entry"`
+}
+
+type HomeGatewayChatTree struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
 }
 
 type HomeGatewayChatWatch struct {
@@ -2492,6 +2535,9 @@ type SubmitPrompt struct {
 
 	// Pictures corresponds to the JSON schema field "pictures".
 	Pictures []string `json:"pictures,omitempty,omitzero"`
+
+	// Place corresponds to the JSON schema field "place".
+	Place *int `json:"place,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`

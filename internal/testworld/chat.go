@@ -71,9 +71,14 @@ func ChatRows(p *Peer, msg protocol.ChatRowsMessage) (page json.RawMessage, fail
 	if msg.RequestID == nil {
 		msg.RequestID = protocol.Ptr(uuid.NewString())
 	}
-	request := *msg.RequestID
+	return ChatPage(p, *msg.RequestID, msg)
+}
+
+// ChatPage sends a read of a chat that a chat_rows frame answers, and awaits the page as ChatRows does.
+func ChatPage(p *Peer, request string, msg any) (page json.RawMessage, failure string) {
+	p.T.Helper()
 	p.Send(msg)
-	p.take("the answer to chat_rows "+request, func(f frame) (bool, error) {
+	p.take("the page that answers "+request, func(f frame) (bool, error) {
 		switch f.event {
 		case EventChatRowsFrame:
 			var rows protocol.ChatRowsFrame
