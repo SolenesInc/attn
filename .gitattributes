@@ -2,3 +2,5 @@
 internal/prompts/content/** whitespace=-blank-at-eof
 # Landings that overlap in time each add lines to these lists.
 scripts/rust-target-tests merge=union
+# Code of others, kept as they publish it.
+native/vendor/** -whitespace linguist-vendored

@@ -100,5 +100,5 @@ that script carries on with its next call.
 ## Build
 
 Scripts run in Luau's interpreter. `mlua` and `luau0-src` compile Luau's C++ sources, so a build
-needs a C++ compiler. `native/Cargo.toml` replaces `luau0-src` with the Rune fork's patched copy, whose
+needs a C++ compiler. `native/Cargo.toml` replaces `luau0-src` with the patched copy in `native/vendor`, whose
 long built-ins, such as `table.sort`, stop for the watchdog too.

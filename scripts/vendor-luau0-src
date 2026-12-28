@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Re-makes native/vendor/luau0-src: the luau0-src crate exactly as published on crates.io at <version>, plus
+# native/vendor/luau0-src.patch, which makes Luau's built-ins call the host's interrupt inside their loops,
+# as Luau's own pattern matching does (match in lstrlib.cpp), so attn's watchdog cuts a call
+# that would outlast its time limit instead of holding the thread to its end (VM/src/linterrupt.h):
+#   - table.sort (heap sort and the partition scans), table.concat, table.move (and the shifts of
+#     table.insert and table.remove), table.create's fill, table.find, table.maxn, and table.clone
+#     (luaH_cloneinterruptible; the VM's own table templates and lua_clonetable keep luaH_clone);
+#   - string.reverse, string.upper, string.lower, string.rep, string.split (both of its paths);
+#   - utf8.len, utf8.offset; buffer.fill, buffer.copy.
+# Left as published, each measured at a VM limited to 64 MB:
+#   - one copy of a value at memory speed: string.sub, string.format's %s, buffer.fromstring,
+#     tostring, readstring, writestring and create, and concatenation (1.6 to 5 ms for 16 to 32 MB);
+#   - pushes the C stack bounds to 1,000,000 values (mlua-sys's LUAI_MAXCSTACK): string.byte,
+#     utf8.codepoint, table.unpack (2.0 to 3.0 ms);
+#   - table.clear: stopped between two nodes it would leave a hash chain cut, and it ends in 3 ms
+#     for 2,000,000 elements;
+#   - table.foreach and table.foreachi, and table.sort with a comparison: each call into Luau reaches
+#     a safepoint;
+#   - table.find's path behind LuauTableFindImprovement (luaH_rawfind) runs only with that flag
+#     on, and nothing turns it on.
+# Cargo does not see a change to the C++ sources: touch native/vendor/luau0-src/src/lib.rs to rebuild.
+# Run it when mlua moves to another luau0-src, then run rune-luau's watchdog tests: a patch that no
+# longer applies fails here, and the changes go back in by hand.
+# Usage: scripts/vendor-luau0-src <version>     e.g. scripts/vendor-luau0-src 0.23.0+luau745
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+version="${1:?usage: scripts/vendor-luau0-src <version>}"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL "https://static.crates.io/crates/luau0-src/luau0-src-$version.crate" -o "$tmp/crate.tar.gz"
+tar -xzf "$tmp/crate.tar.gz" -C "$tmp"
+rm -rf native/vendor/luau0-src
+mv "$tmp/luau0-src-$version" native/vendor/luau0-src
+tr -d '\r' < native/vendor/luau0-src.patch | git apply --directory=native/vendor/luau0-src
+echo "native/vendor/luau0-src: luau0-src $version + native/vendor/luau0-src.patch"

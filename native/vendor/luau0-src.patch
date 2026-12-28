@@ -1,0 +1,538 @@
+diff --git a/luau/VM/src/lbuflib.cpp b/luau/VM/src/lbuflib.cpp
+index ee67cb9aa..95c514509 100644
+--- a/luau/VM/src/lbuflib.cpp
++++ b/luau/VM/src/lbuflib.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "lcommon.h"
+ #include "lbuffer.h"
++#include "linterrupt.h"
+ 
+ #if defined(LUAU_BIG_ENDIAN)
+ #include <endian.h>
+@@ -265,7 +266,7 @@ static int buffer_copy(lua_State* L)
+     if (isoutofbounds(toffset, tlen, unsigned(size)))
+         luaL_error(L, "buffer access out of bounds");
+ 
+-    memmove((char*)tbuf + toffset, (char*)sbuf + soffset, size);
++    luaI_memmove(L, (char*)tbuf + toffset, (char*)sbuf + soffset, size);
+     return 0;
+ }
+ 
+@@ -283,7 +284,7 @@ static int buffer_fill(lua_State* L)
+     if (isoutofbounds(offset, len, unsigned(size)))
+         luaL_error(L, "buffer access out of bounds");
+ 
+-    memset((char*)buf + offset, value & 0xff, size);
++    luaI_memset(L, (char*)buf + offset, value & 0xff, size);
+     return 0;
+ }
+ 
+diff --git a/luau/VM/src/linterrupt.h b/luau/VM/src/linterrupt.h
+new file mode 100644
+index 000000000..454854a13
+--- /dev/null
++++ b/luau/VM/src/linterrupt.h
+@@ -0,0 +1,89 @@
++// attn (native/vendor/luau0-src.patch): built-in loops that can outlast a script's time limit
++// call the host's interrupt, as match() in lstrlib.cpp does, so the host can stop them.
++#pragma once
++
++#include "lstate.h"
++
++#include <string.h>
++
++// The interrupt's gc argument from a built-in's loop: unlike a safepoint (-1), which comes every few
++// instructions and which a host samples, it comes about every 10 us of work, so a host can read its
++// clock at each one. rune-luau's watchdog does (crates/rune-luau/src/watchdog.rs).
++#define LUAI_INTERRUPTBUILTIN -2
++
++// Loop steps between two interrupts: elements in a table or result loop, bytes in a byte loop, and
++// bytes of one memcpy, memmove or memset. Each is about 10 us of the cheapest loop of its kind
++// (table.sort's comparisons, string.upper's bytes, buffer.fill's bytes) and more for the others,
++// up to 0.2 ms for string.split's pieces: on ai-sandbox (2026-12-05) a cut landed within that past
++// its limit, and the checks cost at most 15% of a call that runs to its end.
++#define LUAI_INTERRUPTITEMS 4096
++#define LUAI_INTERRUPTBYTES 16384
++#define LUAI_INTERRUPTCOPY 262144
++
++inline void luaI_interrupt(lua_State* L)
++{
++    void (*interrupt)(lua_State*, int) = L->global->cb.interrupt;
++
++    if (LUAU_UNLIKELY(!!interrupt))
++    {
++        // this interrupt is not yieldable
++        L->nCcalls++;
++        interrupt(L, LUAI_INTERRUPTBUILTIN);
++        L->nCcalls--;
++    }
++}
++
++inline void luaI_interruptitems(lua_State* L, size_t step)
++{
++    if ((step & (LUAI_INTERRUPTITEMS - 1)) == 0)
++        luaI_interrupt(L);
++}
++
++inline void luaI_interruptbytes(lua_State* L, size_t step)
++{
++    if ((step & (LUAI_INTERRUPTBYTES - 1)) == 0)
++        luaI_interrupt(L);
++}
++
++inline void luaI_memcpy(lua_State* L, void* dst, const void* src, size_t size)
++{
++    for (size_t done = 0; done < size; done += LUAI_INTERRUPTCOPY)
++    {
++        luaI_interrupt(L);
++        size_t chunk = size - done < LUAI_INTERRUPTCOPY ? size - done : LUAI_INTERRUPTCOPY;
++        memcpy((char*)dst + done, (const char*)src + done, chunk);
++    }
++}
++
++inline void luaI_memmove(lua_State* L, void* dst, const void* src, size_t size)
++{
++    if (dst <= src)
++    {
++        for (size_t done = 0; done < size; done += LUAI_INTERRUPTCOPY)
++        {
++            luaI_interrupt(L);
++            size_t chunk = size - done < LUAI_INTERRUPTCOPY ? size - done : LUAI_INTERRUPTCOPY;
++            memmove((char*)dst + done, (const char*)src + done, chunk);
++        }
++    }
++    else
++    {
++        for (size_t left = size; left > 0;)
++        {
++            luaI_interrupt(L);
++            size_t chunk = left < LUAI_INTERRUPTCOPY ? left : LUAI_INTERRUPTCOPY;
++            left -= chunk;
++            memmove((char*)dst + left, (const char*)src + left, chunk);
++        }
++    }
++}
++
++inline void luaI_memset(lua_State* L, void* dst, int value, size_t size)
++{
++    for (size_t done = 0; done < size; done += LUAI_INTERRUPTCOPY)
++    {
++        luaI_interrupt(L);
++        size_t chunk = size - done < LUAI_INTERRUPTCOPY ? size - done : LUAI_INTERRUPTCOPY;
++        memset((char*)dst + done, value, chunk);
++    }
++}
+diff --git a/luau/VM/src/lstrlib.cpp b/luau/VM/src/lstrlib.cpp
+index d1b8fb407..4138c65fa 100644
+--- a/luau/VM/src/lstrlib.cpp
++++ b/luau/VM/src/lstrlib.cpp
+@@ -3,6 +3,7 @@
+ #include "lualib.h"
+ 
+ #include "lstring.h"
++#include "linterrupt.h"
+ 
+ #include <ctype.h>
+ #include <string.h>
+@@ -53,8 +54,13 @@ static int str_reverse(lua_State* L)
+     const char* s = luaL_checklstring(L, 1, &l);
+     luaL_Strbuf b;
+     char* ptr = luaL_buffinitsize(L, &b, l);
+-    while (l--)
+-        *ptr++ = s[l];
++    while (l > 0)
++    {
++        luaI_interrupt(L);
++        size_t stop = l > LUAI_INTERRUPTBYTES ? l - LUAI_INTERRUPTBYTES : 0;
++        while (l > stop)
++            *ptr++ = s[--l];
++    }
+     luaL_pushresultsize(&b, ptr - b.p);
+     return 1;
+ }
+@@ -65,8 +71,13 @@ static int str_lower(lua_State* L)
+     const char* s = luaL_checklstring(L, 1, &l);
+     luaL_Strbuf b;
+     char* ptr = luaL_buffinitsize(L, &b, l);
+-    for (size_t i = 0; i < l; i++)
+-        *ptr++ = tolower(uchar(s[i]));
++    for (size_t chunk = 0; chunk < l; chunk += LUAI_INTERRUPTBYTES)
++    {
++        luaI_interrupt(L);
++        size_t stop = l - chunk > LUAI_INTERRUPTBYTES ? chunk + LUAI_INTERRUPTBYTES : l;
++        for (size_t i = chunk; i < stop; i++)
++            *ptr++ = tolower(uchar(s[i]));
++    }
+     luaL_pushresultsize(&b, l);
+     return 1;
+ }
+@@ -77,8 +88,13 @@ static int str_upper(lua_State* L)
+     const char* s = luaL_checklstring(L, 1, &l);
+     luaL_Strbuf b;
+     char* ptr = luaL_buffinitsize(L, &b, l);
+-    for (size_t i = 0; i < l; i++)
+-        *ptr++ = toupper(uchar(s[i]));
++    for (size_t chunk = 0; chunk < l; chunk += LUAI_INTERRUPTBYTES)
++    {
++        luaI_interrupt(L);
++        size_t stop = l - chunk > LUAI_INTERRUPTBYTES ? chunk + LUAI_INTERRUPTBYTES : l;
++        for (size_t i = chunk; i < stop; i++)
++            *ptr++ = toupper(uchar(s[i]));
++    }
+     luaL_pushresultsize(&b, l);
+     return 1;
+ }
+@@ -106,21 +122,21 @@ static int str_rep(lua_State* L)
+     size_t left = l * n;
+     size_t step = l;
+ 
+-    memcpy(ptr, s, l);
++    luaI_memcpy(L, ptr, s, l);
+     ptr += l;
+     left -= l;
+ 
+     // use the increasing 'pattern' inside our target buffer to fill the next part
+     while (step < left)
+     {
+-        memcpy(ptr, start, step);
++        luaI_memcpy(L, ptr, start, step);
+         ptr += step;
+         left -= step;
+         step <<= 1;
+     }
+ 
+     // fill tail
+-    memcpy(ptr, start, left);
++    luaI_memcpy(L, ptr, start, left);
+     ptr += left;
+ 
+     luaL_pushresultsize(&b, l * n);
+@@ -1202,6 +1218,7 @@ static int str_split(lua_State* L)
+ 
+             for (const char* iter = haystack; iter < end; iter++)
+             {
++                luaI_interruptitems(L, numMatches);
+                 lua_pushlstring(L, iter, 1);
+                 lua_rawseti(L, -2, ++numMatches);
+             }
+@@ -1216,12 +1233,16 @@ static int str_split(lua_State* L)
+ 
+             int count = 1;
+             for (const char* iter = haystack; (iter = (const char*)memchr(iter, sep, end - iter)) != NULL; iter++)
++            {
++                luaI_interruptitems(L, count);
+                 count++;
++            }
+ 
+             lua_createtable(L, count, 0);
+ 
+             for (const char* found; (found = (const char*)memchr(spanStart, sep, end - spanStart)) != NULL; spanStart = found + 1)
+             {
++                luaI_interruptitems(L, numMatches);
+                 lua_pushlstring(L, spanStart, found - spanStart);
+                 lua_rawseti(L, -2, ++numMatches);
+             }
+@@ -1239,6 +1260,7 @@ static int str_split(lua_State* L)
+ 
+                 for (const char* iter = haystack; iter <= last;)
+                 {
++                    luaI_interruptbytes(L, iter - haystack);
+                     // the first and the last characters are checked inline to avoid a memcmp call at most positions
+                     if (iter[0] == needle[0] && iter[needleLen - 1] == needle[needleLen - 1] && memcmp(iter, needle, needleLen) == 0)
+                     {
+@@ -1276,6 +1298,7 @@ static int str_split(lua_State* L)
+         // buffer.
+         for (const char* iter = begin; iter <= end - needleLen; iter++)
+         {
++            luaI_interruptbytes(L, iter - begin);
+             // Use of memcmp here instead of strncmp is so that we allow embedded
+             // nulls to be used in either of the haystack or the needle strings.
+             // Most Lua string APIs allow embedded nulls, and this should be no
+diff --git a/luau/VM/src/ltable.cpp b/luau/VM/src/ltable.cpp
+index 01d058d13..0610c20c0 100644
+--- a/luau/VM/src/ltable.cpp
++++ b/luau/VM/src/ltable.cpp
+@@ -31,6 +31,7 @@
+ #include "lmem.h"
+ #include "lnumutils.h"
+ #include "ltm.h"
++#include "linterrupt.h"
+ 
+ #include <string.h>
+ 
+@@ -1423,7 +1424,12 @@ int luaH_getn(LuaTable* t)
+     }
+ }
+ 
+-LuaTable* luaH_clone(lua_State* L, LuaTable* tt)
++static void copyplain(lua_State* L, void* dst, const void* src, size_t size)
++{
++    memcpy(dst, src, size);
++}
++
++static LuaTable* clonewith(lua_State* L, LuaTable* tt, void (*copy)(lua_State*, void*, const void*, size_t))
+ {
+     LuaTable* t = luaM_newgco(L, LuaTable, sizeof(LuaTable), L->activememcat, LUA_TTABLE);
+     luaC_init(L, t, LUA_TTABLE);
+@@ -1444,7 +1450,7 @@ LuaTable* luaH_clone(lua_State* L, LuaTable* tt)
+         maybesetaboundary(t, getaboundary(tt));
+         t->sizearray = tt->sizearray;
+ 
+-        memcpy(t->array, tt->array, t->sizearray * sizeof(TValue));
++        copy(L, t->array, tt->array, t->sizearray * sizeof(TValue));
+     }
+ 
+     if (tt->node != dummynode)
+@@ -1453,13 +1459,23 @@ LuaTable* luaH_clone(lua_State* L, LuaTable* tt)
+         t->node = luaM_newarray(L, size, LuaNode, t->memcat);
+         t->lsizenode = tt->lsizenode;
+         t->nodemask8 = tt->nodemask8;
+-        memcpy(t->node, tt->node, size * sizeof(LuaNode));
++        copy(L, t->node, tt->node, size * sizeof(LuaNode));
+         t->lastfree = tt->lastfree;
+     }
+ 
+     return t;
+ }
+ 
++LuaTable* luaH_clone(lua_State* L, LuaTable* tt)
++{
++    return clonewith(L, tt, copyplain);
++}
++
++LuaTable* luaH_cloneinterruptible(lua_State* L, LuaTable* tt)
++{
++    return clonewith(L, tt, luaI_memcpy);
++}
++
+ void luaH_clear(LuaTable* tt)
+ {
+     // clear array part
+diff --git a/luau/VM/src/ltable.h b/luau/VM/src/ltable.h
+index 1b1dd363b..53a96fbfa 100644
+--- a/luau/VM/src/ltable.h
++++ b/luau/VM/src/ltable.h
+@@ -31,6 +31,7 @@ LUAI_FUNC int luaH_next(lua_State* L, LuaTable* t, StkId key);
+ LUAI_FUNC int luaH_rawfind(LuaTable* t, int startpos, StkId value);
+ LUAI_FUNC int luaH_getn(LuaTable* t);
+ LUAI_FUNC LuaTable* luaH_clone(lua_State* L, LuaTable* tt);
++LUAI_FUNC LuaTable* luaH_cloneinterruptible(lua_State* L, LuaTable* tt);
+ LUAI_FUNC void luaH_clear(LuaTable* tt);
+ LUAI_FUNC void luaH_setreadonly(lua_State* L, LuaTable* t, bool readonly);
+ LUAI_FUNC int luaH_getreadonly(LuaTable* t);
+diff --git a/luau/VM/src/ltablib.cpp b/luau/VM/src/ltablib.cpp
+index 7eedb5046..266548b64 100644
+--- a/luau/VM/src/ltablib.cpp
++++ b/luau/VM/src/ltablib.cpp
+@@ -10,6 +10,7 @@
+ #include "lgc.h"
+ #include "ldebug.h"
+ #include "lvm.h"
++#include "linterrupt.h"
+ 
+ LUAU_DYNAMIC_FASTFLAGVARIABLE(LuauTableFindImprovement, false)
+ 
+@@ -59,12 +60,14 @@ static int maxn(lua_State* L)
+ 
+     for (int i = 0; i < t->sizearray; i++)
+     {
++        luaI_interruptitems(L, i);
+         if (!ttisnil(&t->array[i]))
+             max = i + 1;
+     }
+ 
+     for (int i = 0; i < sizenode(t); i++)
+     {
++        luaI_interruptitems(L, i);
+         LuaNode* n = gnode(t, i);
+ 
+         if (!ttisnil(gval(n)) && ttisnumber(gkey(n)))
+@@ -133,6 +136,11 @@ static void moveelements(lua_State* L, int srct, int dstt, int f, int e, int t,
+         {
+             for (int i = 0; i < n; ++i)
+             {
++                if ((i & (LUAI_INTERRUPTITEMS - 1)) == 0)
++                {
++                    luaC_barrierfast(L, dst);
++                    luaI_interrupt(L);
++                }
+                 TValue* s = &srcarray[f + i - 1];
+                 TValue* d = &dstarray[t + i - 1];
+                 setobj2t(L, d, s);
+@@ -142,6 +150,11 @@ static void moveelements(lua_State* L, int srct, int dstt, int f, int e, int t,
+         {
+             for (int i = n - 1; i >= 0; i--)
+             {
++                if ((i & (LUAI_INTERRUPTITEMS - 1)) == 0)
++                {
++                    luaC_barrierfast(L, dst);
++                    luaI_interrupt(L);
++                }
+                 TValue* s = &srcarray[(f + i) - 1];
+                 TValue* d = &dstarray[(t + i) - 1];
+                 setobj2t(L, d, s);
+@@ -163,6 +176,7 @@ static void moveelements(lua_State* L, int srct, int dstt, int f, int e, int t,
+         // collect integer key elements that are being moved
+         for (int iter = 0; (iter = lua_rawiter(L, srcta, iter)) != -1;)
+         {
++            luaI_interruptitems(L, iter);
+             int ikey = 0;
+             if (tovalidintkey(L, -2, f, e, &ikey))
+                 lua_rawseti(L, -3, ikey); // pops value
+@@ -175,6 +189,7 @@ static void moveelements(lua_State* L, int srct, int dstt, int f, int e, int t,
+         // clear the destination range
+         for (int iter = 0; (iter = lua_rawiter(L, dstta, iter)) != -1;)
+         {
++            luaI_interruptitems(L, iter);
+             int ikey = 0;
+             if (tovalidintkey(L, -2, t, te, &ikey))
+             {
+@@ -188,6 +203,7 @@ static void moveelements(lua_State* L, int srct, int dstt, int f, int e, int t,
+         // copy the elements from the temporary table to the destination table
+         for (int iter = 0; (iter = lua_rawiter(L, -1, iter)) != -1;)
+         {
++            luaI_interruptitems(L, iter);
+             int ikey = lua_tointeger(L, -2);
+             lua_rawseti(L, dstta, ikey - f + t);
+             lua_pop(L, 1);
+@@ -201,6 +217,7 @@ static void moveelements(lua_State* L, int srct, int dstt, int f, int e, int t,
+         {
+             for (int i = 0; i < n; ++i)
+             {
++                luaI_interruptitems(L, i);
+                 lua_rawgeti(L, srct, f + i);
+                 lua_rawseti(L, dstt, t + i);
+             }
+@@ -209,6 +226,7 @@ static void moveelements(lua_State* L, int srct, int dstt, int f, int e, int t,
+         {
+             for (int i = n - 1; i >= 0; i--)
+             {
++                luaI_interruptitems(L, i);
+                 lua_rawgeti(L, srct, f + i);
+                 lua_rawseti(L, dstt, t + i);
+             }
+@@ -332,6 +350,7 @@ static int tconcat(lua_State* L)
+     luaL_buffinit(L, &b);
+     for (; i < last; i++)
+     {
++        luaI_interruptitems(L, i);
+         addfield(L, &b, i, t);
+         if (lsep != 0)
+             luaL_addlstring(&b, sep, lsep);
+@@ -468,10 +487,14 @@ static void sort_heap(lua_State* L, LuaTable* t, int l, int u, SortPredicate pre
+     int count = u - l + 1;
+ 
+     for (int i = count / 2 - 1; i >= 0; --i)
++    {
++        luaI_interruptitems(L, i);
+         sort_siftheap(L, t, l, u, pred, i);
++    }
+ 
+     for (int i = count - 1; i > 0; --i)
+     {
++        luaI_interruptitems(L, i);
+         sort_swap(L, t, l, l + i);
+         sort_siftheap(L, t, l, l + i - 1, pred, 0);
+     }
+@@ -512,17 +535,20 @@ static void sort_rec(lua_State* L, LuaTable* t, int l, int u, int limit, SortPre
+             // repeat ++i until a[i] >= P
+             while (sort_less(L, t, ++i, p, pred))
+             {
++                luaI_interruptitems(L, i);
+                 if (i >= u)
+                     luaL_error(L, "invalid order function for sorting");
+             }
+             // repeat --j until a[j] <= P
+             while (sort_less(L, t, p, --j, pred))
+             {
++                luaI_interruptitems(L, j);
+                 if (j <= l)
+                     luaL_error(L, "invalid order function for sorting");
+             }
+             if (j < i)
+                 break;
++            luaI_interruptitems(L, i);
+             sort_swap(L, t, i, j);
+         }
+ 
+@@ -583,6 +609,7 @@ static int tcreate(lua_State* L)
+ 
+         for (int i = 0; i < size; ++i)
+         {
++            luaI_interruptitems(L, i);
+             TValue* e = &t->array[i];
+             setobj2t(L, e, v);
+         }
+@@ -644,6 +671,7 @@ static int tfind(lua_State* L)
+ 
+     for (int i = init;; ++i)
+     {
++        luaI_interruptitems(L, i);
+         const TValue* e = luaH_getnum(t, i);
+         if (ttisnil(e))
+             break;
+@@ -698,7 +726,7 @@ static int tclone(lua_State* L)
+     luaL_checktype(L, 1, LUA_TTABLE);
+     luaL_argcheck(L, !luaL_getmetafield(L, 1, "__metatable"), 1, "table has a protected metatable");
+ 
+-    LuaTable* tt = luaH_clone(L, hvalue(L->base));
++    LuaTable* tt = luaH_cloneinterruptible(L, hvalue(L->base));
+ 
+     TValue v;
+     sethvalue(L, &v, tt);
+diff --git a/luau/VM/src/lutf8lib.cpp b/luau/VM/src/lutf8lib.cpp
+index a45db259a..1bc60bb1f 100644
+--- a/luau/VM/src/lutf8lib.cpp
++++ b/luau/VM/src/lutf8lib.cpp
+@@ -3,6 +3,7 @@
+ #include "lualib.h"
+ 
+ #include "lcommon.h"
++#include "linterrupt.h"
+ 
+ #define MAXUNICODE 0x10FFFF
+ 
+@@ -70,15 +71,18 @@ static int utflen(lua_State* L)
+     luaL_argcheck(L, --posj < (int)len, 3, "final position out of string");
+     while (posi <= posj)
+     {
+-        const char* s1 = utf8_decode(s + posi, NULL);
+-        if (s1 == NULL)
+-        {                                 // conversion error?
+-            lua_pushnil(L);               // return nil ...
+-            lua_pushinteger(L, posi + 1); // ... and current position
+-            return 2;
++        luaI_interrupt(L);
++        for (int stop = n + LUAI_INTERRUPTITEMS; n < stop && posi <= posj; n++)
++        {
++            const char* s1 = utf8_decode(s + posi, NULL);
++            if (s1 == NULL)
++            {                                 // conversion error?
++                lua_pushnil(L);               // return nil ...
++                lua_pushinteger(L, posi + 1); // ... and current position
++                return 2;
++            }
++            posi = (int)(s1 - s);
+         }
+-        posi = (int)(s1 - s);
+-        n++;
+     }
+     lua_pushinteger(L, n);
+     return 1;
+@@ -210,6 +214,7 @@ static int byteoffset(lua_State* L)
+         {
+             while (n < 0 && posi > 0)
+             { // move back
++                luaI_interruptitems(L, n);
+                 do
+                 { // find beginning of previous character
+                     posi--;
+@@ -222,6 +227,7 @@ static int byteoffset(lua_State* L)
+             n--; // do not move for 1st character
+             while (n > 0 && posi < (int)len)
+             {
++                luaI_interruptitems(L, n);
+                 do
+                 { // find beginning of next character
+                     posi++;
