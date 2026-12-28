@@ -137,15 +137,22 @@ pub(crate) fn listed_at(host: &str, provider: ChatProvider) -> Value {
     })
 }
 
-pub(crate) fn unavailable(r: &Value) -> Value {
+fn without_account(status: &str, why: &str) -> ChatProvider {
     let mut account = provider(["none"; 3]);
-    account.status = "unavailable".into();
-    account.message = Some("Could not read the account".into());
+    account.status = status.into();
+    account.message = Some(why.into());
     account.sign_in.clear();
     for c in account.connections.iter_mut().flatten() {
         c.message = None;
     }
-    listed_at(r["host"].as_str().unwrap_or_default(), account)
+    account
+}
+
+pub(crate) fn unavailable(r: &Value) -> Value {
+    listed_at(
+        r["host"].as_str().unwrap_or_default(),
+        without_account("unavailable", "Could not read the account"),
+    )
 }
 
 fn refused() -> Value {
@@ -880,6 +887,56 @@ fn composed(world: &World) -> String {
         .get(Target::key(COMPOSER))
         .value
         .unwrap_or_default()
+}
+
+#[test]
+fn download_comes_before_the_connection_shortcut_and_leaves_the_message_unsent() {
+    let daemon = attnx();
+    daemon.on("chat_providers", |_| {
+        listed_at(
+            "",
+            ChatProvider {
+                can_install: Some(true),
+                version: Some("1.0.0".into()),
+                ..without_account("not_installed", "no attnx was found")
+            },
+        )
+    });
+    daemon.on("harness_models", |_| {
+        message(HarnessModelsResultMessage {
+            error: Some("no attnx was found. Refresh models after fixing the harness.".into()),
+            ..HarnessModelsResultMessage::new()
+        })
+    });
+    daemon.on("chat_install", |_| {
+        message(ChatInstallResultMessage {
+            agent: "attnx".into(),
+            success: true,
+            install: Some(ChatInstall {
+                provider: "attnx".into(),
+                phase: "succeeded".into(),
+                ..ChatInstall::default()
+            }),
+            provider: Some(ChatProvider {
+                can_remove: Some(true),
+                version: Some("1.0.0".into()),
+                ..provider(["none"; 3])
+            }),
+            ..ChatInstallResultMessage::new()
+        })
+    });
+    let mut world = chat(daemon, chat_session(None), "");
+    send_words(&mut world, "first question");
+    assert!(shows(&world, &part("install")));
+    assert!(!hints(&world).contains("connection"), "{}", hints(&world));
+    connected(&world.daemon, FIRST_MODELS, ["none"; 3]);
+    press(&mut world, Key::Enter);
+    assert_eq!(sent(&world, "chat_install")[0]["agent"], "attnx");
+    assert!(hints(&world).contains("connection"));
+    assert!(marked(&world).is_none());
+    press(&mut world, Key::Escape);
+    assert_eq!(composed(&world), "first question");
+    assert!(sent(&world, "chat_send").is_empty());
 }
 
 #[test]

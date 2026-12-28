@@ -1220,6 +1220,10 @@ impl Open<'_> {
         self.source_row().and_then(|r| r.setup)
     }
 
+    fn can_toggle_connection(&self) -> bool {
+        self.connection.is_some() && !self.searching() && self.setup().is_none()
+    }
+
     fn unmarked(&self) -> bool {
         self.p.purpose == Purpose::Send
             && self.shown.view.selected.is_none()
@@ -2528,10 +2532,7 @@ fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
     if key.is_command('e')
         && !key.mods.shift
         && !key.mods.alt
-        && with_open(state, |o| {
-            o.connection.is_some() && !o.searching() && o.setup().is_none()
-        })
-        .unwrap_or_default()
+        && with_open(state, |o| o.can_toggle_connection()).unwrap_or_default()
     {
         pane::toggle(state, tx);
         return true;
@@ -3489,7 +3490,7 @@ fn footer(state: &State, o: &Open, t: &Tokens) -> El {
                 "⌘↑↓",
                 if chat { " provider" } else { " agent" },
             ));
-        } else if !searching {
+        } else if o.can_toggle_connection() {
             hints.push(Hint::keys("", connection_chord(), " connection"));
         }
         if o.rules.switches_kind {
