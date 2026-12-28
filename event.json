@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Pi session map read once while pi-acp rewrites it gives up a go-back",
+  "at": "2026-12-28T13:46:19.283Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52287105047",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "65b5ef8cad0c5d5a38a310b74a14429e49b69d37"
+}
