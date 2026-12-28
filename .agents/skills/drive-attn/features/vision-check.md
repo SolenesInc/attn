@@ -10,7 +10,7 @@ Vision check asks a model one question about an image and prints the answer. It 
 - **Harnesses:** `attn vision-check` always asks Claude Code, whatever harness the agent runs on. Because of that, an agent on another harness still needs Claude Code installed and signed in on its machine.
 - **Which Claude Code:** the command uses the first `claude` on `PATH`. If none is on `PATH`, it checks `~/.npm-global/bin/claude` and then `~/.local/bin/claude`. It ignores the program that Settings names for Claude Code.
 - **Outposts:** the command runs on the machine where it is called and reads the image from that machine's disk. It uses no daemon, so it also works when no daemon is running or the home is unreachable.
-- **Cost:** each run is one model call that the user's Claude Code account pays for. The model is a Claude Sonnet unless `--model` names another model. attn does not record the call, so **Settings → Costs** does not show it.
+- **Cost:** each run is one model call that the user's Claude Code account pays for. The model is the first standard model that Claude Code lists, unless `--model` names another by its exact id. attn does not record the call, so **Settings → Costs** does not show it.
 - **Limit:** the image can be at most 4,500,000 bytes once encoded as base64, which is 3,375,000 bytes on disk.
 
 ## Traps

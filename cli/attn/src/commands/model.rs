@@ -49,7 +49,7 @@ The request:
 
 The answer is one JSON line on stdout with exit 0:
 
-  {"harness":"claude","model":"sonnet","text":"...","model_ms":1180}
+  {"harness":"claude","model":"claude-sonnet-5-6","text":"...","model_ms":1180}
 
 model_ms is the model's own time, absent when the harness does not report it.
 When the call runs and fails, or passes limit_ms, the line has error instead
