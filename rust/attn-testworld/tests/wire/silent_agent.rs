@@ -140,7 +140,6 @@ fn words_for_another_place_come_back_when_the_agent_does_not_end() {
     let mut w = World::new(&[CODEX]);
     let app = w.app();
     let chat = w.codex_chat(&app);
-    app.set("chat_go_back_enabled", "true");
     says(&w, &app, &chat, "first");
     says(&w, &app, &chat, "second");
     let stopping = w.pause_at("chat-agent-stopping");

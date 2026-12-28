@@ -18,7 +18,6 @@ pub fn says(w: &World, app: &App, chat: &str, words: &str) {
 fn chat_that_talked(w: &mut World, harness: &str) -> String {
     let app = w.app();
     let chat = w.chat_on(harness, "", &app);
-    app.set("chat_go_back_enabled", "true");
     says(w, &app, &chat, "first");
     says(w, &app, &chat, "second");
     chat
