@@ -10660,7 +10660,7 @@ fn chat_live_calls(dark: bool) {
         {"_tag": "reasoning", "id": "t5", "entry": 5, "text": "`parse_line` pops the last token before it checks for a newline, so a file that ends without one loses a word. The caller in `lexer.rs` may rely on that.\n\nI should read it before changing anything."},
         ran("c6", 6, "Find every caller of parse_line", "rg -n 'parse_line' native/crates", "done"),
         chat_call("c7", "read", "Read", "src/lexer.rs", "done"),
-        {"_tag": "reasoning", "id": "t8", "entry": 8, "text": "Nothing relies on it. The fix is to drop the `pop`, then run the tests."},
+        {"_tag": "reasoning", "id": "t8", "entry": 8, "text": "**Confirming that nothing relies on `parse_line`**\n\nThe fix is to drop the `pop`, then run the tests."},
         chat_call("c8", "edit", "Edit", "src/parser.rs", "done"),
         tests,
         ran("c10", 13, "Run the one failing test with its output", "cargo test -p parser trailing_newline", "running"),

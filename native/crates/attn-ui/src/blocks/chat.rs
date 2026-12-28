@@ -552,7 +552,7 @@ pub fn thought_row(
     open: bool,
     streaming: bool,
     lead: String,
-    preview: Option<String>,
+    preview: Option<Said>,
     body: Option<El>,
     t: &Tokens,
 ) -> El {

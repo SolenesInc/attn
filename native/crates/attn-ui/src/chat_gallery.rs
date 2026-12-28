@@ -251,7 +251,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                     false,
                     false,
                     "Thought · 3s".to_owned(),
-                    Some("Checking parser bounds before editing src/parser.rs".to_owned()),
+                    Some("Checking parser bounds before editing src/parser.rs".into()),
                     None,
                     &t,
                 ),

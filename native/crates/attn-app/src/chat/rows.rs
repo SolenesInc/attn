@@ -10,6 +10,7 @@ use attn_ui::blocks::{
 };
 use attn_ui::system::{Button, Look, Part, Said, Size, Type, words};
 use attn_ui::{GlyphButton, Tokens, glyph};
+use pulldown_cmark::{Event, Parser, TagEnd};
 use rune::{El, Tx, col, memo};
 use rune_kit::Markdown;
 use serde_json::Value;
@@ -542,7 +543,7 @@ fn reasoning(ctx: &RowCtx<'_>, value: &Value, t: &Tokens) -> El {
     if !folded_in && !streaming && !thought.is_empty() {
         return match open {
             true => note_markdown(ctx, thought, false, t.text_secondary, t),
-            false => thought_said(first_paragraph(thought), t),
+            false => thought_said(first_block(thought), t),
         };
     }
     let lead = if streaming {
@@ -552,33 +553,48 @@ fn reasoning(ctx: &RowCtx<'_>, value: &Value, t: &Tokens) -> El {
     } else {
         "Thought".to_owned()
     };
-    let preview = thought
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .map(str::to_owned);
+    let preview = (!thought.is_empty()).then(|| first_block(thought));
     let show_body = (open || streaming) && !thought.is_empty();
     let body = show_body.then(|| note_markdown(ctx, thought, streaming, t.text_secondary, t));
     thought_row(open, streaming, lead, preview, body, t)
 }
 
-fn first_paragraph(thought: &str) -> Said {
-    let mut lines = thought.lines().map(str::trim);
-    let mut paragraph = lines
-        .by_ref()
-        .take_while(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-    if lines.next().is_some() {
-        paragraph.push_str(" …");
+fn first_block(thought: &str) -> Said {
+    let mut parts: Vec<Part> = Vec::new();
+    let mut events = Parser::new(thought);
+    for event in events.by_ref() {
+        match event {
+            Event::Code(code) => parts.push(Part::Code(code.into_string())),
+            Event::Text(said) | Event::Html(said) | Event::InlineHtml(said) => {
+                parts.push(Part::Text(said.replace('\n', " ")));
+            }
+            Event::SoftBreak | Event::HardBreak => parts.push(Part::Text(" ".to_owned())),
+            Event::Start(tag) if is_inline(tag.to_end()) => {}
+            Event::End(tag) if is_inline(tag) => {}
+            _ if parts.is_empty() => {}
+            _ => break,
+        }
     }
-    let pieces: Vec<&str> = paragraph.split('`').collect();
-    let closed = pieces.len() % 2 == 1;
-    Said::parts(pieces.iter().enumerate().map(|(i, piece)| match i % 2 {
-        1 if closed || i + 1 < pieces.len() => Part::Code((*piece).to_owned()),
-        1 => Part::Text(format!("`{piece}")),
-        _ => Part::Text((*piece).to_owned()),
-    }))
+    if parts.is_empty() {
+        return Said::from(thought.to_owned());
+    }
+    let goes_on = events.any(|event| {
+        matches!(
+            event,
+            Event::Text(_) | Event::Code(_) | Event::Html(_) | Event::InlineHtml(_)
+        )
+    });
+    if goes_on {
+        parts.push(Part::Text(" …".to_owned()));
+    }
+    Said::parts(parts)
+}
+
+fn is_inline(tag: TagEnd) -> bool {
+    matches!(
+        tag,
+        TagEnd::Strong | TagEnd::Emphasis | TagEnd::Link | TagEnd::Image
+    )
 }
 
 fn said_markdown(ctx: &RowCtx<'_>, source: &str, t: &Tokens) -> El {
