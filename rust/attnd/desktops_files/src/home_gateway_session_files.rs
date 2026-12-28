@@ -301,7 +301,9 @@ impl Daemon {
         }
         let folders = &place.folders;
         let is_in_folder = is_within(path, folders);
-        let is_linked = is_within(&info.last_link, folders) || info.last_link == path;
+        let is_linked = is_within(&info.last_link, folders)
+            || info.last_link == path
+            || info.last_link == info.path;
         if is_in_folder && !is_linked {
             return Ok(());
         }

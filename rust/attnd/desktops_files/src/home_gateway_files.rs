@@ -305,7 +305,7 @@ impl Daemon {
         };
         let opened = self.open_addressed(ctx, profile, file.address(), Some(&owner));
         let opened = opened.await?;
-        if opened.kept.is_none() {
+        if matches!(opened.at, Address::Path { .. }) {
             let info = opened.file.info();
             self.refuse_link_outside(profile, session, path, info)
                 .await?;

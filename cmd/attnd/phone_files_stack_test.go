@@ -101,6 +101,7 @@ func TestAPhoneOpensAFileOfAnOutpostsChatAndOnlyItsKeptCopyWhileTheOutpostIsAway
 	pair := acpChatOutpostPair(t, func(p *testworld.OutpostPair) {
 		p.Home.Vars = append(p.Home.Vars, "ATTN_CLOUD_URL="+cloud.HomeURL)
 		kept = p.Home.EveryPassOf(pausepoint.FileCopyKept)
+		writeAskFile(t, filepath.Join(p.Home.Notebook, "plan.md"), "# Synced plan\n")
 	})
 	shop := t.TempDir()
 	chat := pair.Home.Spawn(pair.App, fakeagent.Codex, shop, inChat, onOutpost(pair))
@@ -139,16 +140,21 @@ func TestAPhoneOpensAFileOfAnOutpostsChatAndOnlyItsKeptCopyWhileTheOutpostIsAway
 	if err := os.Symlink(theirs, filepath.Join(shop, "data")); err != nil {
 		t.Fatal(err)
 	}
+	outpostNote := filepath.Join(outpostCopyPlacement(pair.Outpost, "notebook", pair.Home.Notebook), "plan.md")
 	mark = len(pair.App.Log())
-	sendToChat(t, pair.App, chat, "data", "See data/report.txt.")
+	sendToChat(t, pair.App, chat, "data", "See data/report.txt and "+outpostNote+".")
 	answering := testworld.AwaitSessionSince(pair.App, mark, chat, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	testworld.AwaitStateAfter(pair.App, answering, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	through := filepath.Join(shop, "data", "report.txt")
-	if listed := phone.filesOf(chat); !slices.Contains(listed, through) {
-		t.Fatalf("the files of the outpost's chat are %q, want also %q", listed, through)
+	listed := phone.filesOf(chat)
+	if !slices.Contains(listed, through) || !slices.Contains(listed, outpostNote) {
+		t.Fatalf("the files of the outpost's chat are %q, want also %q and %q", listed, through, outpostNote)
 	}
 	if _, content, refusal := phone.openFile(asSession, through); !strings.Contains(refusal, "is a link to a file") {
 		t.Errorf("a linked folder out of the outpost's folder reads %q (%s), want a refusal", content, refusal)
+	}
+	if _, content, refusal := phone.openFile(asSession, outpostNote); content != "# Synced plan\n" || refusal != "" {
+		t.Errorf("a synced Notebook file named by an outpost session reads %q (%s), want its content", content, refusal)
 	}
 
 	writeAskFile(t, report, "changed")
