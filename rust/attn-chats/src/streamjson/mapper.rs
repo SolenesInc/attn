@@ -91,9 +91,9 @@ impl Mapper {
         }
     }
 
-    /// The time in nanoseconds, as the contract core counts it.
+    /// The time in nanoseconds, on the clock that stamps the program's lines.
     pub(super) fn now(&self) -> i64 {
-        let now = self.chat.host().clock().now();
+        let now = self.chat.host().clock().wall();
         let since = now.duration_since(UNIX_EPOCH).unwrap_or_default();
         since.as_nanos() as i64
     }

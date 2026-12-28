@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use attn_adapters::chatdef::Protocol;
 use attn_foundation::crashpoint;
@@ -629,11 +628,9 @@ impl Conn {
         let Some(watch) = watch else {
             return Ok(None);
         };
-        let now = self.chat.host().clock();
-        let mut alarm = (self.wake != 0).then(|| {
-            let after = self.wake.saturating_sub(self.chat.now()).max(0);
-            now.new_timer(CHAT_WAKE_TIMER, Duration::from_millis(after as u64))
-        });
+        let clock = self.chat.host().clock();
+        let mut alarm = (self.wake != 0)
+            .then(|| clock.new_timer_at(CHAT_WAKE_TIMER, super::at_millis(self.wake)));
         let due = OptionFuture::from(alarm.as_mut().map(|alarm| alarm.fired()));
         let committed = async {
             if self.chat.log.wait(ctx, seen).await.is_err() {
@@ -661,7 +658,7 @@ impl Conn {
     }
 
     fn due(&self) -> bool {
-        self.wake != 0 && self.chat.now() >= self.wake
+        self.wake != 0 && super::millis_of(self.chat.host().clock().wall()) >= self.wake
     }
 
     async fn step(
