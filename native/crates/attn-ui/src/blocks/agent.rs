@@ -14,6 +14,8 @@ pub enum AgentState {
     Scheduled,
     Idle,
     Recoverable,
+    /// At rest after a run that failed.
+    Failed,
     Unknown,
 }
 
@@ -28,6 +30,7 @@ impl AgentState {
             "scheduled" => AgentState::Scheduled,
             "idle" => AgentState::Idle,
             "recoverable" => AgentState::Recoverable,
+            "failed" => AgentState::Failed,
             "unknown" => AgentState::Unknown,
             _ => return None,
         })
@@ -47,6 +50,7 @@ impl AgentState {
             AgentState::Scheduled => "scheduled",
             AgentState::Idle => "idle",
             AgentState::Recoverable => "recoverable",
+            AgentState::Failed => "failed",
             AgentState::Unknown => "unknown",
         }
     }
@@ -68,6 +72,7 @@ impl AgentState {
             AgentState::PendingApproval => MemberState::Approval,
             AgentState::Scheduled => MemberState::Scheduled,
             AgentState::Idle | AgentState::Recoverable => MemberState::Idle,
+            AgentState::Failed => MemberState::Failed,
             AgentState::Unknown => MemberState::Unknown,
         })
     }
@@ -122,7 +127,7 @@ pub fn agent_title(
     let needs_you = calls
         || matches!(
             state,
-            AgentState::WaitingInput | AgentState::PendingApproval
+            AgentState::WaitingInput | AgentState::PendingApproval | AgentState::Failed
         );
     if in_view || needs_you {
         (Type::Name, t.text_primary)

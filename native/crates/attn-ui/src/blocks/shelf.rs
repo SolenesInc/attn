@@ -16,6 +16,7 @@ pub enum MemberState {
     Waiting,
     Approval,
     Scheduled,
+    Failed,
     Unknown,
 }
 
@@ -27,6 +28,7 @@ impl MemberState {
             MemberState::Waiting => t.state_waiting,
             MemberState::Approval => t.state_approval,
             MemberState::Scheduled => t.state_scheduled,
+            MemberState::Failed => t.error,
             MemberState::Unknown => t.state_unknown,
         }
     }
@@ -44,7 +46,7 @@ impl ShelfMember {
     pub fn needs_user(&self) -> bool {
         matches!(
             self.state,
-            Some(MemberState::Waiting | MemberState::Approval)
+            Some(MemberState::Waiting | MemberState::Approval | MemberState::Failed)
         )
     }
 
@@ -288,7 +290,7 @@ fn draw_mark(
             .child(drawn(icon, CUT_ICON, behind))
     };
     match state {
-        Some(MemberState::Waiting) => cut_out(icon, MARK / 2.0),
+        Some(MemberState::Waiting | MemberState::Failed) => cut_out(icon, MARK / 2.0),
         Some(MemberState::Approval) => cut_out(icon, MARK_CORNER),
         Some(MemberState::Working) => {
             let wash = mix_srgb(rest_ground, ink.rest, WORKING_WASH);

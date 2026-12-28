@@ -437,15 +437,19 @@ impl Notice {
 
     /// Whether it tells only of the agent's own work, and of nothing a person asked for.
     pub(crate) fn is_work(&self) -> bool {
-        let asked = |compaction: &Compaction| compaction.trigger == CompactTrigger::REQUEST;
         let of_work = [
             NoticeEvent::BACKGROUND,
             NoticeEvent::COMPACTING,
             NoticeEvent::COMPACTED,
             NoticeEvent::COMPACTION_FAILED,
         ];
-        self.own_work
-            || of_work.contains(&self.event) && !self.compaction.as_ref().is_some_and(asked)
+        self.own_work || of_work.contains(&self.event) && !self.compacts_on_request()
+    }
+
+    /// Whether it tells of the compaction of a /compact.
+    pub fn compacts_on_request(&self) -> bool {
+        let compaction = self.compaction.as_ref();
+        compaction.is_some_and(|compaction| compaction.trigger == CompactTrigger::REQUEST)
     }
 
     pub fn quiet(&self) -> bool {

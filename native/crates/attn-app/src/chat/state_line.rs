@@ -2,7 +2,7 @@ use attn_client::{Chat, Connection, Facts, Live};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
     BackgroundTask, LiveCalls, LiveMark, chat_background_line, chat_background_list,
-    chat_live_card, chat_live_line, chat_meter, chat_offline_banner,
+    chat_failure_bar, chat_live_card, chat_live_line, chat_meter,
 };
 use rune::{El, col};
 use serde_json::Value;
@@ -125,7 +125,7 @@ fn live_line(
     (now_ms, still): (i64, bool),
     t: &Tokens,
 ) -> Option<El> {
-    let state = chat.state().filter(|_| super::talk::working(chat))?;
+    let state = chat.state().filter(|_| tile.works(chat))?;
     let busy = |doing: &str| match state.get("since").and_then(Value::as_f64) {
         Some(since) => format!("{doing} for {}", elapsed(now_ms - since as i64)),
         None => doing.to_owned(),
@@ -185,7 +185,7 @@ pub(super) fn is_live(facts: &Facts, chat: &Chat) -> bool {
     facts.connection == Connection::Connected && *chat.live() == Live::Watching
 }
 
-pub(super) fn offline_banner(pane: &str, chat: &Chat, facts: &Facts, t: &Tokens) -> Option<El> {
+pub(super) fn offline_bar(pane: &str, chat: &Chat, facts: &Facts, t: &Tokens) -> Option<El> {
     if is_live(facts, chat) {
         return None;
     }
@@ -197,9 +197,11 @@ pub(super) fn offline_banner(pane: &str, chat: &Chat, facts: &Facts, t: &Tokens)
         ),
         Live::Watching | Live::Closed => "Not live: showing what this app held".to_owned(),
     };
-    Some(chat_offline_banner(
+    Some(chat_failure_bar(
         format!("tile.{pane}.chat.live"),
         why,
+        (None, None),
+        Vec::new(),
         t,
     ))
 }
@@ -261,7 +263,7 @@ fn working_next_change(state: &State, now_ms: i64, window_visible: bool) -> Opti
             .facts
             .chats
             .get(session)
-            .filter(|chat| !super::approval::waits(tile) && super::talk::working(chat))
+            .filter(|chat| !super::approval::waits(tile) && tile.works(chat))
             .and_then(|chat| chat.state())
             .filter(|chat_state| {
                 let compacts =

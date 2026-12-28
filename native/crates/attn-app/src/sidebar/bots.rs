@@ -92,7 +92,7 @@ pub(crate) fn running_for(facts: &Facts, bot: &Bot) -> usize {
 /// The state that attn shows for the session. The chat of a bot that brought the user an ask waits.
 pub(crate) fn shown_state(facts: &Facts, session: &Session) -> AgentState {
     let asks = bot_for_session(facts, session).map_or(0, |bot| asks_brought(facts, bot).len());
-    AgentState::parse(&session.state).asking(asks)
+    super::model::agent_state(session).asking(asks)
 }
 
 pub(super) fn chat_of_a_bot(session: &Session) -> bool {
@@ -108,7 +108,7 @@ pub(crate) fn bot_for_session<'a>(facts: &'a Facts, session: &Session) -> Option
 }
 
 /// The bot whose agent runs in the chat `session`: its own chat, or one of its routines'.
-pub(crate) fn bot_running_in<'a>(facts: &'a Facts, session: &Session) -> Option<&'a Bot> {
+fn bot_running_in<'a>(facts: &'a Facts, session: &Session) -> Option<&'a Bot> {
     let of_routine = || {
         let routine = session.routine.filter(|_| enabled(facts))?;
         let bot_id = facts.automations.get(&routine)?.bot.as_deref()?;
@@ -604,7 +604,7 @@ fn bot_row(
             attn_ui::calendar::clock_or_date(at, state.window.now_ms, calendar::hour_cycle())
         }),
         state: session
-            .map(|s| AgentState::parse(&s.state))
+            .map(crate::sidebar::model::agent_state)
             .unwrap_or(AgentState::Idle),
         running: running_for(&state.facts, bot),
         asks: asks_brought(&state.facts, bot).len(),

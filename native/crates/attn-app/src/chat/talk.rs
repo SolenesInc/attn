@@ -32,7 +32,6 @@ use crate::harness::catalog::CHAT_KIND;
 use crate::markdown::images;
 use crate::requests::{Answer, Failure, Refused};
 use crate::settings::catalogs;
-use crate::settings::route::ChipWords;
 use crate::settings::route::providers::{self, Availability};
 use crate::settings::{Route, RouteHarness, RouteTarget, Rules};
 use crate::sync_queue::PendingMutations;
@@ -581,13 +580,32 @@ fn apply_slash_command(state: &mut State, pane: &str, session: &str, name: &str,
     tx.focus_and_reveal(composer_key(pane), false);
 }
 
-/// The end of the last run, while Continue would take it up again.
-pub(super) fn ended_unanswered(chat: &Chat) -> Option<&Row> {
-    chat.rows()
-        .rev()
-        .find(|row| row.kind() != Some(RowKind::Card))
-        .filter(|row| idle(chat) && row.kind() == Some(RowKind::End))
-        .map(|row| &**row)
+/// Whether the person stopped the last run, so that Continue would take it up again.
+fn was_stopped(chat: &Chat) -> bool {
+    let stopped = |row: &Row| {
+        row.kind() == Some(RowKind::End)
+            && row.value().get("outcome").and_then(Value::as_str) == Some("interrupted")
+    };
+    let newest = chat.rows().rev().find(|row| !leaves_a_run_ended(row));
+    idle(chat) && newest.is_some_and(|row| stopped(row))
+}
+
+/// Whether `row` tells of something beside the chat's runs, such as another model.
+fn leaves_a_run_ended(row: &Row) -> bool {
+    match row.kind() {
+        Some(RowKind::Card) => true,
+        Some(RowKind::Notice) => !matches!(
+            row.value().get("event").and_then(Value::as_str),
+            Some("continued" | "reset" | "went_back")
+        ),
+        _ => false,
+    }
+}
+
+pub(super) fn compacted_since_it_ended(chat: &Chat) -> bool {
+    (chat.rows().rev())
+        .take_while(|row| row.kind() != Some(RowKind::End))
+        .any(|row| row.value().get("event").and_then(Value::as_str) == Some("compacted"))
 }
 
 pub(super) fn talk_of<'a>(state: &'a mut State, session: &str) -> &'a mut Talk {
@@ -923,6 +941,20 @@ fn send_click(state: &mut State, session: &str, tx: &mut Tx) {
     send(state, session, tx);
 }
 
+/// Tries a failed run again. attn asks the agent anew instead of trusting what it last heard of it,
+/// because the person may have put it right outside attn.
+pub(super) fn retry(state: &mut State, session: &str, tx: &mut Tx) {
+    if stop_guarded(state, session) {
+        return;
+    }
+    if crate::accounts::waits(state, session)
+        && let Some(harness) = crate::accounts::of_chat(&state.facts, session)
+    {
+        crate::accounts::list(state, harness, true, tx);
+    }
+    go_on(state, session, tx);
+}
+
 pub(super) fn continue_click(state: &mut State, session: &str, tx: &mut Tx) {
     if stop_guarded(state, session) {
         return;
@@ -993,7 +1025,7 @@ fn answered(
     tx: &mut Tx,
 ) {
     let failure = |field| match &answer {
-        Answer::Reply(reply) => super::failed_run::failure(&reply.body, field),
+        Answer::Reply(reply) => super::failure::said(&reply.body, field),
         _ => "",
     };
     let kind = failure("kind");
@@ -1283,9 +1315,12 @@ pub(super) fn compact(state: &mut State, session: &str, tx: &mut Tx) {
 }
 
 fn continue_run(state: &mut State, session: &str, tx: &mut Tx) {
-    if set_up(state, session, tx) {
-        return;
+    if !set_up(state, session, tx) {
+        go_on(state, session, tx);
     }
+}
+
+fn go_on(state: &mut State, session: &str, tx: &mut Tx) {
     let session = session.to_owned();
     state.act(
         |request_id| ChatContinueMessage {
@@ -1419,7 +1454,7 @@ pub(super) fn dock(
     chat: &Chat,
     talk: &Talk,
     (tiles, stash, pictures): (&Tiles, &[StashEntry], &crate::markdown::images::Pictures),
-    (chip, offline, live, meter): (Option<&ChipWords>, Option<El>, Option<El>, Option<El>),
+    (chip, bar, live, meter): (Option<&super::Chip>, Option<El>, Option<El>, Option<El>),
     (panel, bot_name): (Option<El>, Option<&str>),
     t: &Tokens,
 ) -> El {
@@ -1449,6 +1484,7 @@ pub(super) fn dock(
     let stash_drawer = stash_menu_open.map(|menu| stash_menu_view(pane, session, menu, stash, t));
     let tile = tiles.tiles.get(session);
     let waits = tile.is_some_and(super::approval::waits);
+    let stands = chip.is_some_and(|chip| chip.failure.is_some());
     let mut queued = Vec::new();
     let row_key = |i: usize| format!("tile.{pane}.chat.queue_tray.{i}");
     let thumbnail = |id: &str| super::pictures::thumbnail(session, id, pictures);
@@ -1456,9 +1492,10 @@ pub(super) fn dock(
         queued.push(Waiting {
             key: row_key(queued.len()),
             said,
-            standing: match steers {
-                true => WaitingAs::Steering,
-                false => WaitingAs::Queued,
+            standing: match (stands, steers) {
+                (true, _) => WaitingAs::Held,
+                (false, true) => WaitingAs::Steering,
+                (false, false) => WaitingAs::Queued,
             },
             act: None,
         });
@@ -1482,7 +1519,7 @@ pub(super) fn dock(
     }
     let queue_tray = (!queued.is_empty())
         .then(|| chat_queue_tray(format!("tile.{pane}.chat.queue_tray"), queued, t));
-    let model = chip.map(|said| {
+    let model = chip.and_then(|chip| chip.words.as_ref()).map(|said| {
         El::from(crate::settings::route::chat_chip(
             said,
             model_target(session),
@@ -1500,7 +1537,7 @@ pub(super) fn dock(
         .as_ref()
         .is_some_and(|m| m.pane == pane && m.session == session);
     let permission = super::permission::chip((pane, session), chat, permission_open, t);
-    let acts = composer_actions((pane, session), chat, talk, tile, t);
+    let acts = composer_actions((pane, session), chat, talk, (tile, stands), t);
     let card = chat_composer_card(
         super::pictures::tray(
             (pane, session),
@@ -1518,7 +1555,7 @@ pub(super) fn dock(
     )
     .key(format!("tile.{pane}.chat.composer.card"));
     let offer = chip
-        .and_then(|c| c.said().offer_start.as_ref())
+        .and_then(|chip| chip.words.as_ref()?.said().offer_start.as_ref())
         .map(|name| {
             let session = session.to_owned();
             attn_ui::blocks::Inline::loose()
@@ -1544,10 +1581,10 @@ pub(super) fn dock(
                     .key(format!("tile.{pane}.chat.start-on")),
                 )
         });
-    let parts = offline
+    let parts = live
         .into_iter()
         .chain(offer)
-        .chain(live)
+        .chain(bar)
         .chain(slash_drawer)
         .chain(shoulder)
         .chain(stash_drawer)
@@ -2058,7 +2095,7 @@ pub(super) fn chord_label(spec: &str) -> String {
     chord(spec).label_on(attn_ui::platform())
 }
 
-fn is_away(state: &State, session: &str) -> bool {
+pub(super) fn is_away(state: &State, session: &str) -> bool {
     let talk = state.window.desk.chats.talks.get(session);
     talk.and_then(Talk::showing).is_some()
 }
@@ -2112,11 +2149,15 @@ pub(super) fn run_scoped(
             super::toggle_background(state, session);
             true
         }
-        crate::keymap::ScopedCommand::ChatContinue
-            if ended_unanswered(chat).is_some() && !is_away(state, session) =>
-        {
-            continue_run(state, session, tx);
-            true
+        crate::keymap::ScopedCommand::ChatContinue if !is_away(state, session) => {
+            let stopped = was_stopped(chat);
+            if super::failure::take_first(state, (pane, session), tx) {
+                return true;
+            }
+            if stopped {
+                continue_run(state, session, tx);
+            }
+            stopped
         }
         _ => false,
     }
@@ -2571,11 +2612,9 @@ fn composer_keys(
             if place::back_to_latest(state, (pane, session), tx) {
                 return true;
             }
-            let is_working = state
-                .facts
-                .chats
-                .get(session)
-                .is_some_and(|chat| working(chat));
+            let chat = state.facts.chats.get(session);
+            let tile = state.window.desk.chats.tiles.get(session);
+            let is_working = chat.zip(tile).is_some_and(|(chat, tile)| tile.works(chat));
             if is_working {
                 stop(state, session, tx);
             } else if !super::tree::close(state, (pane, session), tx)
@@ -2595,10 +2634,11 @@ fn composer_actions(
     (pane, session): (&str, &str),
     chat: &Chat,
     talk: &Talk,
-    tile: Option<&Tile>,
+    (tile, stands): (Option<&Tile>, bool),
     t: &Tokens,
 ) -> Vec<El> {
     let waits = tile.is_some_and(super::approval::waits);
+    let works = tile.map_or(working(chat), |tile| tile.works(chat));
     let has_message = !talk.draft.text.trim().is_empty();
     let act = |glyph: &'static rune::Icon,
                label: &'static str,
@@ -2612,7 +2652,7 @@ fn composer_actions(
             .on_press(move |state: &mut State, tx: &mut Tx| run(state, &session, tx))
     };
     if talk.away.is_some() {
-        if working(chat) {
+        if works {
             return vec![act(
                 &icon::STOP_SOLID,
                 "Stop",
@@ -2641,7 +2681,7 @@ fn composer_actions(
         }];
     }
     let mut acts = Vec::new();
-    if working(chat) {
+    if works {
         let (glyph, label, hint, tone) = if waits {
             (
                 &icon::ARROW_UP,
@@ -2668,7 +2708,7 @@ fn composer_actions(
             stop,
         ));
     } else {
-        if ended_unanswered(chat).is_some() {
+        if !stands && was_stopped(chat) {
             acts.push(act(
                 &icon::PLAY,
                 "Continue",
@@ -2784,6 +2824,22 @@ fn machine_and_agent(state: &State, session: &str) -> Option<(String, String)> {
         session.host.clone().unwrap_or_default(),
         session.agent.clone(),
     ))
+}
+
+pub(super) fn models<'a>(
+    state: &'a State,
+    host: &str,
+    agent: &str,
+) -> &'a [attn_protocol::HarnessModel] {
+    let discovery = (state.facts.harnesses.iter())
+        .any(|h| h.id == agent && h.chat.as_ref().is_some_and(|a| a.options.discovery));
+    crate::settings::discovered_models(
+        state,
+        host,
+        agent,
+        crate::harness::catalog::CHAT_KIND,
+        discovery,
+    )
 }
 
 pub(super) fn discover(state: &mut State, sessions: &[String], tx: &mut Tx) {

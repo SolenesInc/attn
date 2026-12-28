@@ -15,9 +15,10 @@ const ACTIVITY_INTERVAL_MIN_S: i64 = 30;
 const ACTIVITY_INTERVALS: &str = "activity.intervals";
 
 /// The state groups of the Sessions card, in the order it lists them.
-const STATE_GROUPS: [(AgentState, &str, &str); 8] = [
+const STATE_GROUPS: [(AgentState, &str, &str); 9] = [
     (AgentState::WaitingInput, "waiting", "Waiting for input"),
     (AgentState::PendingApproval, "pending", "Pending approval"),
+    (AgentState::Failed, "failed", "Failed"),
     (AgentState::Launching, "launching", "Launching"),
     (AgentState::Working, "working", "Working"),
     (AgentState::Scheduled, "scheduled", "Scheduled"),

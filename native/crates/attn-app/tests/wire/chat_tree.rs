@@ -1,3 +1,4 @@
+use attn_protocol::{Session, SessionStateChangedMessage};
 use attn_testkit::{Answer, Daemon, Target, World};
 use rune::Key;
 use serde_json::{Value, json};
@@ -591,4 +592,43 @@ fn a_summary_is_offered_only_while_the_agent_of_the_chat_writes_them() {
 
     holds(&mut world, 3, "c1", (rows_at(8), stands(8, "idle")));
     assert!(has(&world, &ask));
+}
+
+#[test]
+fn a_failure_stays_in_sight_at_another_place_and_its_key_sends_from_there() {
+    const BAR: &str = "tile.c.chat.failure";
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let mut world = opened(daemon);
+    let mut rows = rows_at(8);
+    rows.push(
+        json!({"_tag": "end", "id": "end", "entry": 10, "outcome": "failed",
+                     "failure": {"kind": "overloaded", "text": "", "details": "", "steps": []}}),
+    );
+    holds(&mut world, 2, "c1", (rows, stands(8, "idle")));
+    world.daemon.emit(SessionStateChangedMessage {
+        session: Session {
+            state: "idle".into(),
+            failure: Some("overloaded".into()),
+            ..chat_session(None)
+        },
+        ..SessionStateChangedMessage::new()
+    });
+    world.settle();
+    assert!(!has(&world, BAR), "the card tells of it");
+
+    looks_at(&mut world, 5);
+    assert!(has(&world, BAR) && has(&world, PANEL), "{}", world.screen());
+    let [_, bar, ..] = world.rect(BAR);
+    let [_, panel, ..] = world.rect(PANEL);
+    assert!(bar < panel, "the bar stands over the panel");
+    press(&mut world, Key::Enter);
+    types(&mut world, "Now in here");
+    press_chord(&mut world, "mod+enter");
+    assert!(world.daemon.sent_of("chat_continue").is_empty());
+    assert_eq!(sends(&world)[0]["place"], json!(5));
+
+    click(&mut world, &format!("{BAR}.retry"));
+    assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
+    draft_saves(&mut world);
 }

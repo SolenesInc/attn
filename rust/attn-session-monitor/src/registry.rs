@@ -737,6 +737,7 @@ impl Locked<'_> {
             state: launch.state,
             since: launch.state_since,
             updated: launch.state_updated,
+            failure: launch.failure,
             ..StateView::default()
         };
         self.follow_state_for_overtime();

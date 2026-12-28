@@ -11,7 +11,8 @@ use crate::State;
 use crate::visibility::SurfaceVisibility;
 
 /// Records the rows of the chat of `session` in view, and when a card comes into view or
-/// leaves it, lets attn start the card's script or drop it.
+/// leaves it, lets attn start the card's script or drop it. True when the tile draws anew: a card
+/// moved, or the end of a failed run, whose bar shows while its row is out of view.
 pub(super) fn seen(state: &mut State, session: &str, range: Range<usize>) -> bool {
     let Some(tile) = state.window.desk.chats.tiles.get_mut(session) else {
         return false;
@@ -19,16 +20,21 @@ pub(super) fn seen(state: &mut State, session: &str, range: Range<usize>) -> boo
     if tile.seen == range {
         return false;
     }
-    let cards_moved = (tile.seen.clone().chain(range.clone())).any(|i| {
-        tile.items
-            .get(i)
-            .is_some_and(|item| item.row.kind() == Some(RowKind::Card))
-    });
+    let moved = |shows: fn(&Row) -> bool| {
+        (tile.seen.clone().chain(range.clone()))
+            .filter(|i| tile.seen.contains(i) != range.contains(i))
+            .any(|i| tile.items.get(i).is_some_and(|item| shows(&item.row)))
+    };
+    let cards_moved = moved(|row| row.kind() == Some(RowKind::Card));
+    let failure_moved = moved(super::failure::ends_on_card);
     tile.seen = range;
+    if failure_moved {
+        state.window.desk.chats.revision += 1;
+    }
     if cards_moved {
         crate::markdown::keys::follow(state);
     }
-    cards_moved
+    cards_moved || failure_moved
 }
 
 /// The card `row`, the `i`th row of the chat of `session`: its module's screen while the row

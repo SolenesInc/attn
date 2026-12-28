@@ -22,7 +22,7 @@
     "did": "{\"do\":\"launch\",\"keepsFailedStart\":true,\"model\":\"openai/gpt-6.1-terra\",\"reason\":\"start\",\"text\":\"Say hello.\"}",
     "said": [
       "[\"begin\",\"chat\",\"\",\"\"]",
-      "[\"turn\",\"chat\",true,7,2,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,7,2,false,false,false,\"\",null,0,null,false,\"not_started\"]"
     ],
     "rows": [
       "new table=chat | id=chat | position=2 | desired.harness=attnx | desired.instructions_version=1 | desired.model=openai/gpt-6.1-terra | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1",
@@ -123,10 +123,35 @@
     ]
   },
   {
+    "did": "exit 0 ",
+    "read": [
+      "ended"
+    ],
+    "rows": [
+      "chat chat: position=8 | journal_offset=270 | journal_ended=<host>/<agent1>"
+    ],
+    "at": [
+      8,
+      270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      8,
+      270
+    ]
+  },
+  {
     "did": "nothing more",
     "at": [
-      7,
-      252
+      8,
+      270
     ]
   }
 ]

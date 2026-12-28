@@ -258,7 +258,8 @@
      }
     ]
    },
-   "NotificationStop": true
+   "NotificationStop": true,
+   "Failure": "rate_limited"
   },
   "InstallWorkflowSkill": true,
   "RequireWorkflowSkill": true,

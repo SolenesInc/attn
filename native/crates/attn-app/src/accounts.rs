@@ -500,6 +500,11 @@ pub(crate) fn cancel_install(state: &mut State, harness: Harness, tx: &mut Tx) {
 
 pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
     for session in shown {
+        let failed_with = crate::chat::failure::failed_with(&state.facts, session)
+            .filter(|harness| !state.window.accounts.listed.contains_key(harness));
+        if let Some(harness) = failed_with {
+            list(state, harness, false, tx);
+        }
         let Some(harness) = of_chat(&state.facts, session) else {
             continue;
         };
@@ -569,7 +574,7 @@ fn signed_out_row(state: &State, session: &str) -> Option<String> {
     let row = state.facts.chats.get(session)?.rows().next_back()?;
     let value = row.value();
     (row.kind() == Some(attn_client::RowKind::End)
-        && crate::chat::failed_run::failure(value, "kind") == "signed_out")
+        && crate::chat::failure::said(value, "kind") == "signed_out")
         .then(|| row.id().to_owned())
 }
 

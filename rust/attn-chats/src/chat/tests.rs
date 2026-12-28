@@ -2,12 +2,15 @@
 
 use std::sync::{Arc, LazyLock};
 
-use attn_harness::chatlog::{Context, Data, End, Entry, Outcome};
+use attn_harness::chatlog::{Context, Data, End, Entry, FailureKind, Outcome};
+use attn_harness::harness::Voice;
+use attn_protocol::{ChatConnection, ChatLimit, HarnessModel};
 use attn_transcript::sessioncost::Observation;
 use serde::Deserialize;
 use serde_json::Value;
 
 use super::catchup::cut_output;
+use super::connections::Snapshot;
 use super::idle::{IdleFacts, idle_compaction};
 use super::spent::spent_by;
 use super::{JournalEvent, at_millis, parse_journal_line};
@@ -197,4 +200,45 @@ fn a_calls_output_is_cut_where_go_cuts_it() {
         assert_eq!(cut.len(), go.bytes);
         assert!(cut.ends_with(&go.end), "{} times {}", go.times, go.part);
     }
+}
+
+#[test]
+fn a_refusal_names_the_limit_as_every_harness_does_and_a_key_only_a_provider_can_refuse() {
+    let refusal = |state: &str, limit: &str| {
+        let connection = ChatConnection {
+            name: "North".into(),
+            serves: vec!["north".into()],
+            state: state.into(),
+            limits: Some(vec![ChatLimit {
+                name: limit.into(),
+                serves: vec!["north".into()],
+                percent: 100,
+                resets_at: 20,
+            }]),
+            ..ChatConnection::default()
+        };
+        let model = HarnessModel {
+            id: "north/a".into(),
+            provider: "north".into(),
+            ..HarnessModel::default()
+        };
+        let snapshot = Snapshot {
+            connections: vec![connection],
+            models: vec![model],
+        };
+        let refused = snapshot.refusal("north/a", 10, false, Voice::User).unwrap();
+        (refused.kind, refused.limit)
+    };
+    for (name, words) in [
+        ("5-hour", "Five-hour limit"),
+        ("weekly", "Weekly limit"),
+        ("monthly", "Monthly limit"),
+        ("", ""),
+    ] {
+        let named = (FailureKind::RateLimited, words.to_owned());
+        assert_eq!(refusal("connected", name), named);
+    }
+    assert_eq!(refusal("none", "").0, FailureKind::SignedOut);
+    assert_eq!(refusal("ended", "").0, FailureKind::SignedOut);
+    assert_eq!(refusal("refused", "").0, FailureKind::KeyRefused);
 }

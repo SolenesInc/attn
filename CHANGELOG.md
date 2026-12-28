@@ -30,6 +30,11 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   path in the terminal or the chat. A comment on the file goes to that agent.
   Update attn on the computer too. See
   [The phone app](docs/guide/reference/phone-app.md#open-a-sessions-files).
+- **A chat that failed says why, and what helps.** A card says what is wrong, such
+  as "Account is out of credit", and has a button for each next step: sign in,
+  replace the key, choose another model, compact or retry. When you scroll away
+  from it, the same line stands above the message field. Messages you send
+  meanwhile show as waiting, and the agent has a failed mark in the sidebar.
 - **Comment on a note from the phone.** Tap a paragraph, a heading, a list item
   or a table, or nothing for the whole note, and send. The profile's Chief gets
   the comment, it stands on the note on your computer too, and the replies show

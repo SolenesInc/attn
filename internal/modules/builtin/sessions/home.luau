@@ -13,7 +13,7 @@ local UNDO = "↩"
 local FOLLOW = "Take me to the next agent that needs you"
 local INK: { [string]: string } = {
 	working = "working", waiting_input = "waiting", pending_approval = "approval", scheduled = "scheduled",
-	launching = "text-3", idle = "idle", recoverable = "idle",
+	failed = "error", launching = "text-3", idle = "idle", recoverable = "idle",
 }
 local WAKES: { [string]: string } = { open_session = "rings its open session", member = "starts a session for it" }
 

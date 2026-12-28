@@ -10,6 +10,14 @@ fn rests(session: &Session) -> bool {
     session.state == STATE_IDLE
 }
 
+fn rests_on_a_storage_failure(session: &Session) -> bool {
+    rests(session) && session.failure.as_deref() == Some("storage_failed")
+}
+
+fn rests_well(session: &Session) -> bool {
+    rests(session) && session.failure.is_none()
+}
+
 pub fn at_work(w: &World, app: &App) -> (String, Gate, Session) {
     let chat = w.codex_chat(app);
     let gate = Gate::new(w, "gate");
@@ -23,7 +31,7 @@ pub fn at_work(w: &World, app: &App) -> (String, Gate, Session) {
 fn answers_again(app: &App, chat: &str, failed: &Session) {
     app.say_to_chat(chat, "and now?");
     let working = app.await_state_after(failed, works);
-    app.await_state_after(&working, rests);
+    app.await_state_after(&working, rests_well);
 }
 
 #[test]
@@ -33,7 +41,7 @@ fn a_chat_whose_log_cannot_be_written_shows_its_run_as_failed_until_it_works_aga
     let (chat, gate, working) = at_work(&w, &app);
     let disk = w.fail_chat_log(&chat);
     gate.open();
-    let failed = app.await_state_after(&working, rests);
+    let failed = app.await_state_after(&working, rests_on_a_storage_failure);
 
     disk.mend();
     answers_again(&app, &chat, &failed);
@@ -59,19 +67,41 @@ fn a_chat_whose_log_fails_shows_its_run_as_failed_right_after_a_restart() {
     gate.open();
     w.start();
     let app = w.app();
-    app.await_shown(&chat, rests);
+    app.await_shown(&chat, rests_on_a_storage_failure);
 
     w.restart();
     let app = w.app();
     w.settle();
     let failed = queried_session(&w.client(), &chat);
-    assert_eq!(failed.state, STATE_IDLE, "after a second restart");
+    assert!(
+        rests_on_a_storage_failure(&failed),
+        "after a second restart: {failed:?}"
+    );
 
     disk.mend();
     w.restart();
     let app_after = w.app();
     drop(app);
-    app_after.await_shown_after(&failed, rests);
+    app_after.await_shown_after(&failed, rests_well);
+}
+
+#[test]
+fn a_chat_that_failed_with_the_disk_goes_on_with_retry_after_a_restart() {
+    let mut w = World::new(&[CODEX]);
+    let app = w.app();
+    let (chat, gate, _) = at_work(&w, &app);
+    w.stop();
+    let disk = w.fail_chat_log(&chat);
+    gate.open();
+    w.start();
+    w.app().await_shown(&chat, rests_on_a_storage_failure);
+    w.restart();
+    let app = w.app();
+    let failed = app.await_shown(&chat, rests_on_a_storage_failure);
+
+    disk.mend();
+    app.continue_chat(&chat);
+    app.await_state_after(&failed, rests_well);
 }
 
 #[test]
@@ -82,5 +112,5 @@ fn a_chat_whose_log_cannot_be_read_shows_its_run_as_failed_right_after_a_restart
     w.stop();
     w.ruin_chat_log(&chat);
     w.start();
-    w.app().await_shown(&chat, rests);
+    w.app().await_shown(&chat, rests_on_a_storage_failure);
 }

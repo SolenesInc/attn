@@ -703,7 +703,17 @@ impl Conn {
         if let Some(stopping) = ctx.err() {
             return Err(stopping.into());
         }
-        let stops = batch.ending.is_some() && !ended;
+        let run_ended = |change: &Change| {
+            matches!(
+                change,
+                Change::Add(Add {
+                    data: Data::End(_),
+                    ..
+                })
+            )
+        };
+        let was_to_stop = step.head.ending.is_some() && batch.entries.iter().any(run_ended);
+        let stops = (batch.ending.is_some() || was_to_stop) && !ended;
         let next = journaled.unwrap_or(task.from.offset);
         let allowed = self.chat.allowed_in(&batch);
         let head = task.commit(batch, Some(next)).await.map_err(|err| {

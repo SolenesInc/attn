@@ -16,6 +16,8 @@ pub const MINIMAP_GUTTER: f32 = 48.0;
 pub const USER_FOLD_HEIGHT: f32 = 176.0;
 
 const PERSON_SHARE: f32 = 0.8;
+/// The card in the look approved on s-1t1f3d.
+const FAILURE_CARD_W: f32 = 640.0;
 const CALL_LINE: f32 = 24.0;
 const RING_TURN: f64 = 1.2;
 const RING_FPS: f32 = 30.0;
@@ -188,32 +190,26 @@ pub fn chat_compaction(said: String, at: Option<String>, ink: rune::Color, t: &T
 }
 
 /// A start that failed before a later one worked, as one line that `press` opens to its error:
-/// a cross, `who` in bold with "did not start", and the mark that the line opens. The line is
+/// a cross, the sentence, and the mark that the line opens. The line is
 /// keyed `{key}.fold`, and the error `{key}.error`.
 pub fn chat_failed_start<S: 'static>(
     key: &str,
-    who: &str,
+    sentence: &str,
     error: Option<String>,
     open: bool,
     t: &Tokens,
     press: impl Fn(&mut S) + 'static,
 ) -> El {
-    let said = row()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .a11y_hidden()
-        .child(
-            words(who.to_owned(), Type::Name, t.text_primary)
-                .truncate()
-                .shrink()
-                .min_w(0.0),
-        )
-        .child(words(" did not start", Type::Body, t.text_secondary).single_line());
+    let said = row().grow(1.0).shrink().min_w(0.0).a11y_hidden().child(
+        words(sentence.to_owned(), Type::Name, t.text_primary)
+            .truncate()
+            .shrink()
+            .min_w(0.0),
+    );
     let line = door::gap(row().w_full().items_center().min_w(0.0), Space::S4)
         .key(format!("{key}.fold"))
         .role("button")
-        .label(format!("{who} did not start"))
+        .label(sentence.to_owned())
         .expanded(open)
         .focusable(true)
         .min_h(CALL_LINE)
@@ -501,35 +497,6 @@ fn live_section(head: El, below: Option<El>, open: Option<bool>, t: &Tokens) -> 
             .expanded(open),
         None => section,
     }
-}
-
-/// Compact offline / connection banner placed inside the composer dock only when not live.
-pub fn chat_offline_banner(key: impl Into<String>, why: String, t: &Tokens) -> El {
-    let key = key.into();
-    let line = door::gap(
-        door::inset(
-            row()
-                .w_full()
-                .items_center()
-                .min_w(0.0)
-                .fill(t.warning.alpha(0.08))
-                .border(1.0, t.warning.alpha(0.3)),
-            Space::S12,
-            Space::S6,
-        ),
-        Space::S8,
-    )
-    .child(icon(&crate::icon::NEEDS_YOU, IconSize::Small, t.warning))
-    .child(
-        words(why.clone(), Type::Small, t.warning)
-            .key(key)
-            .label(why)
-            .single_line()
-            .truncate()
-            .grow(1.0)
-            .min_w(0.0),
-    );
-    door::corner(line, Radius::Control)
 }
 
 /// Floating pill pinned near the bottom of the timeline when scrolled away from the latest row.
@@ -1257,6 +1224,113 @@ pub enum WaitingAs {
     Steering,
     Queued,
     Sending,
+    /// Nobody works on the chat, so the message stays until something goes on with it.
+    Held,
+}
+
+/// Room for the longest sentence on two lines. In less, the steps go under it.
+const FAILURE_SENTENCE_W: f32 = 200.0;
+
+/// Why a chat stands still, above its composer: the sentence, what opens the raw error, and the
+/// next steps on one line, with the error under them while it is open.
+pub fn chat_failure_bar(
+    key: impl Into<String>,
+    sentence: String,
+    (details, error): (Option<El>, Option<(String, String)>),
+    steps: Vec<El>,
+    t: &Tokens,
+) -> El {
+    let key = key.into();
+    let said = door::gap(
+        row()
+            .items_center()
+            .min_w(FAILURE_SENTENCE_W)
+            .grow(1.0)
+            .shrink(),
+        Space::S8,
+    )
+    .child(icon(&crate::icon::FAILED, IconSize::Small, t.error))
+    .child(
+        words(sentence, Type::Name, t.text_primary)
+            .key(format!("{key}.says"))
+            .wrap()
+            .shrink()
+            .min_w(0.0),
+    );
+    let line = door::gaps(
+        row().w_full().flex_wrap().items_center(),
+        Space::S8,
+        Space::S8,
+    )
+    .child(said)
+    .child(
+        door::gaps(
+            row().flex_wrap().items_center().max_w_full(),
+            Space::S8,
+            Space::S8,
+        )
+        .children(details)
+        .children(steps),
+    );
+    let bar = door::gap(
+        door::inset(
+            col()
+                .key(key)
+                .role("status")
+                .w_full()
+                .fill(t.error.alpha(0.08))
+                .border(1.0, t.error.alpha(0.35)),
+            Space::S12,
+            Space::S8,
+        ),
+        Space::S8,
+    )
+    .child(line)
+    .children(error.map(|(key, error)| error_box(key, error, t)));
+    door::corner(bar, Radius::Card)
+}
+
+/// Why a run failed, in the timeline: the heading, what the provider or attn said, and the next
+/// steps.
+pub fn chat_failure_card(
+    key: impl Into<String>,
+    heading: String,
+    error: Option<(String, String)>,
+    steps: Vec<El>,
+    t: &Tokens,
+) -> El {
+    let key = key.into();
+    let foot = (!steps.is_empty()).then(|| {
+        door::gaps(
+            row().w_full().flex_wrap().items_center(),
+            Space::S8,
+            Space::S8,
+        )
+        .children(steps)
+    });
+    let card = door::gap(
+        door::inset(
+            col()
+                .key(format!("{key}.card"))
+                .role("group")
+                .label(heading.clone())
+                .w_full()
+                .max_w(FAILURE_CARD_W)
+                .fill(t.bg_panel)
+                .border(1.0, t.border),
+            Space::S16,
+            Space::S16,
+        ),
+        Space::S12,
+    )
+    .child(
+        words(heading, Type::Heading, t.text_primary)
+            .key(format!("{key}.title"))
+            .wrap(),
+    )
+    .children(error.map(|(key, error)| error_box(key, error, t)))
+    .children(foot);
+    door::corner(card, Radius::Card)
 }
 
 /// A picture or file in a line of words, as the composer draws it.
@@ -1307,14 +1381,19 @@ pub struct Waiting {
 
 pub fn chat_queue_tray(key: impl Into<String>, items: Vec<Waiting>, t: &Tokens) -> El {
     let rows = items.into_iter().map(|item| {
-        let (glyph, says) = match item.standing {
-            WaitingAs::Steering => (&crate::icon::STEER, "Steering"),
-            WaitingAs::Queued => (&crate::icon::QUEUE_ADD, "Queued"),
-            WaitingAs::Sending => (&crate::icon::ARROW_UP, "Sending"),
+        let drawn = |mark| icon(mark, IconSize::Small, t.text_tertiary);
+        let (mark, says) = match item.standing {
+            WaitingAs::Steering => (drawn(&crate::icon::STEER), "Steering"),
+            WaitingAs::Queued => (drawn(&crate::icon::QUEUE_ADD), "Queued"),
+            WaitingAs::Sending => (drawn(&crate::icon::ARROW_UP), "Sending"),
+            WaitingAs::Held => (
+                glyph(crate::glyph::CLOCK, IconSize::Small, t.text_tertiary),
+                "Waiting",
+            ),
         };
         door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
             .key(item.key)
-            .child(icon(glyph, IconSize::Small, t.text_tertiary))
+            .child(mark)
             .child(words(says, Type::Tag, t.text_tertiary).single_line())
             .child(chipped_line(item.said, t.text_secondary, t).shrink())
             .children(item.act)

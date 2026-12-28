@@ -20,7 +20,8 @@ mod approval;
 mod cards;
 mod composer_md;
 mod drafts;
-pub(crate) mod failed_run;
+mod failed_run;
+pub(crate) mod failure;
 mod files;
 mod minimap;
 mod permission;
@@ -113,7 +114,7 @@ pub(crate) type Reads<'a> = (
     u64,
     Option<i64>,
     bool,
-    (u64, u64, Vec<ChipSaid>),
+    (u64, u64, Vec<(Option<ChipSaid>, Option<failure::Failure>)>),
     Option<(&'a str, Vec<rune::edit::Caret>)>,
 );
 
@@ -130,8 +131,8 @@ pub(crate) fn reads(state: &State) -> Reads<'_> {
             state.window.accounts.revision,
             state.logos.revision(),
             chips(state)
-                .iter()
-                .map(|(_, chip)| chip.said().clone())
+                .into_iter()
+                .map(|chip| (chip.words.map(|words| words.said().clone()), chip.failure))
                 .collect(),
         ),
         chats
@@ -148,6 +149,8 @@ struct Tile {
     items: Vec<Item>,
     answers_shown: HashSet<String>,
     cards_draw: BTreeMap<String, bool>,
+    /// attn could not save the chat, so what its log says of a working run may be over.
+    failed: bool,
     live: LiveCalls,
     generation: u64,
     open: HashSet<String>,
@@ -189,10 +192,13 @@ struct LiveCalls {
 }
 
 impl LiveCalls {
-    fn of(chat: &Chat, open: bool) -> LiveCalls {
+    fn of(chat: &Chat, works: bool, open: bool) -> LiveCalls {
         let mut live = LiveCalls {
             open,
-            from: live_from(chat),
+            from: match works {
+                true => live_from(chat),
+                false => chat.shown().count(),
+            },
             ..LiveCalls::default()
         };
         for row in chat.shown().skip(live.from) {
@@ -213,7 +219,7 @@ impl LiveCalls {
 
 /// Where the rows since a working chat's last message start.
 fn live_from(chat: &Chat) -> usize {
-    if !talk::working(chat) || chat.looked().is_some() {
+    if chat.looked().is_some() {
         return chat.shown().count();
     }
     chat.shown()
@@ -389,18 +395,26 @@ impl Tile {
         session: &str,
         chat: Option<&Arc<Chat>>,
         answers_shown: HashSet<String>,
+        failed: bool,
     ) -> bool {
         let same = match (&self.chat, chat) {
             (Some(held), Some(chat)) => Arc::ptr_eq(held, chat),
             (None, None) => true,
             _ => false,
-        } && self.answers_shown == answers_shown;
+        } && self.answers_shown == answers_shown
+            && self.failed == failed;
         if !same {
+            self.failed = failed;
             self.answers_shown = answers_shown;
             self.chat = chat.cloned();
             self.read(session);
         }
         !same
+    }
+
+    /// Whether the tile shows that the chat works.
+    pub(super) fn works(&self, chat: &Chat) -> bool {
+        !self.failed && talk::working(chat)
     }
 
     pub(super) fn row(&self) -> Option<&str> {
@@ -428,7 +442,11 @@ impl Tile {
             return;
         };
         let chat = &*chat;
-        let live = LiveCalls::of(chat, self.open.contains(&live_key(session)));
+        let live = LiveCalls::of(
+            chat,
+            self.works(chat),
+            self.open.contains(&live_key(session)),
+        );
         let held: HashMap<&str, &Item> = self
             .items
             .iter()
@@ -549,7 +567,7 @@ fn typical(item: &Item) -> f32 {
         _ if item.left_behind => 24.0,
         Some(RowKind::User) => 36.0,
         Some(RowKind::Assistant) => 45.0,
-        Some(RowKind::End) if failed_run::ends_on_card(&item.row) => failed_run::TYPICAL_CARD,
+        Some(RowKind::End) if failure::ends_on_card(&item.row) => failure::TYPICAL_CARD,
         Some(RowKind::Attn | RowKind::Call | RowKind::Work | RowKind::Reasoning) => 24.0,
         _ => TYPICAL_LINE,
     }
@@ -705,7 +723,8 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
                 &mut tile.cards_draw,
             )
         });
-        if tile.follow(&session, chat, answers_shown) {
+        let failed = failure::kind_of(&state.facts, &session).is_some();
+        if tile.follow(&session, chat, answers_shown, failed) {
             chats.revision += 1;
         }
         let landed = chat.and_then(|chat| match chat.looked() {
@@ -865,7 +884,7 @@ fn list_key(pane: &str) -> String {
 pub(crate) fn body(
     tiles: &Tiles,
     (holder, session, held): (&Holder, &str, bool),
-    (facts, chip): (&attn_client::Facts, Option<&ChipWords>),
+    (facts, chip): (&attn_client::Facts, Option<&Chip>),
     pictures: &crate::markdown::images::Pictures,
     (now_ms, still): (i64, bool),
     t: &Tokens,
@@ -970,7 +989,8 @@ pub(crate) fn body(
                     )
                 }))
         });
-    let failed_start = failed_run::alone(facts, chat, (pane, session), t);
+    let failure = chip.and_then(|chip| chip.failure.as_ref());
+    let failed_start = failure.and_then(|failure| failure.alone(chat, (pane, session), tiles, t));
     let unread = (chat.looked().filter(|looked| looked.failed())).map(|looked| {
         let (session, place) = (session.to_owned(), looked.place());
         let again = place::act(
@@ -986,6 +1006,7 @@ pub(crate) fn body(
         chat_unread("This branch could not be read.".to_owned(), again, t)
     });
     let failed_start = unread.or(failed_start);
+    let card_shown = failed_start.is_some() || failure.is_some_and(|failure| failure.in_view(tile));
     let (in_place_of_rows, below_rows) = match tile.items.is_empty() {
         true => (failed_start.or(empty_bot), None),
         false => (failed_start, empty_bot),
@@ -1041,7 +1062,10 @@ pub(crate) fn body(
         .child(in_place_of_rows.unwrap_or(rows))
         .children(minimap_layer)
         .children(scroll_pill);
-    let offline = state_line::offline_banner(pane, chat, facts, t);
+    let bar = state_line::offline_bar(pane, chat, facts, t).or_else(|| {
+        let failure = failure.filter(|_| !card_shown)?;
+        Some(failure.bar((pane, session), failure.is_open(tile, session), t))
+    });
     let meter = state_line::context_meter(pane, chat, t);
     let bot_name = bot.map(|b| b.name.as_str());
     let chat_column = col()
@@ -1057,7 +1081,7 @@ pub(crate) fn body(
             chat,
             talk,
             (tiles, tiles.stash_of(&facts.profiles.selected), pictures),
-            (chip, offline, live_card, meter),
+            (chip, bar, live_card, meter),
             (
                 place::panel(facts, tiles, (pane, session), chat, talk, t),
                 bot_name,
@@ -1091,13 +1115,20 @@ pub(crate) fn opening(state: &State, session: &str) -> bool {
         .is_none_or(|chat| !chat.held() && !matches!(chat.live(), Live::Ended(_)))
 }
 
-pub(crate) type Chip = (String, ChipWords);
+/// What a chat's composer shows that is worked out from more than the chat: the words of its
+/// model, and the failure the chat stands on.
+pub(crate) struct Chip {
+    pub(crate) session: String,
+    words: Option<ChipWords>,
+    failure: Option<failure::Failure>,
+}
 
 pub(crate) fn chips(state: &State) -> Vec<Chip> {
     (state.window.desk.chats.tiles.keys())
-        .filter_map(|session| {
-            let said = crate::settings::route::chip_words_of(state, &talk::model_target(session))?;
-            Some((session.clone(), said))
+        .map(|session| Chip {
+            session: session.clone(),
+            words: crate::settings::route::chip_words_of(state, &talk::model_target(session)),
+            failure: failure::standing(state, session),
         })
         .collect()
 }
@@ -1453,11 +1484,8 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 place::escaped(state, (&pane, &session), false, tx);
                 return true;
             }
-            let working = state
-                .facts
-                .chats
-                .get(&session)
-                .is_some_and(|c| talk::working(c));
+            let chat = state.facts.chats.get(&session);
+            let working = chat.is_some_and(|chat| tile.works(chat));
             if working {
                 talk::stop(state, &session, tx);
                 return true;

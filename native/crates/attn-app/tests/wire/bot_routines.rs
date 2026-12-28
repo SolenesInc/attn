@@ -6,7 +6,7 @@ use attn_protocol::{
     Ask, AskAnswerResultMessage, AutomationDefinitionSummary, AutomationDefinitionsResultMessage,
     AutomationState, AutomationStateRun, AutomationStatesMessage, AutomationVersion,
     AutomationVersionsMessage, AutomationsChangedMessage, InitialStateMessage, ModuleScreen,
-    ModuleSourceEvent, Profile,
+    ModuleSourceEvent, Profile, Session, SessionStateChangedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, message};
@@ -954,21 +954,28 @@ fn a_message_whose_agent_did_not_start_shows_why_on_a_card_and_goes_out_again_al
         "failure": super::chat_tile::failure("not_started", "The agent did not start.", "open /home/ana/agent-key: permission denied")});
     let made = change(3, "made", 1, "Made the routine Morning check-in");
     let mut world = start(&home, json!([said, failed, made]));
+    world.daemon.emit(SessionStateChangedMessage {
+        session: Session {
+            failure: Some("not_started".into()),
+            ..bot_session("s-ledger", "ledger", "Ledger", "idle")
+        },
+        ..SessionStateChangedMessage::new()
+    });
     world.settle_until("the card draws", |world| !offers(world, 3).is_empty());
 
     let failed = "tile.p-bot.chat.failed.end/u1";
-    let named = |part: &str| {
+    let named = |world: &World, part: &str| {
         let key = Target::key(format!("{failed}.{part}"));
         world.screen().get(key).name.unwrap_or_default()
     };
-    assert_eq!(named("card"), "Ledger did not start");
-    assert_eq!(named("step"), "Start the Codex conversation, failed");
+    assert_eq!(named(&world, "card"), "Agent did not start");
+    click(&mut world, &format!("{failed}.details"));
     assert_eq!(
-        named("error"),
+        named(&world, "error"),
         "open /home/ana/agent-key: permission denied"
     );
 
-    click(&mut world, "tile.p-bot.chat.retry");
+    click(&mut world, &format!("{failed}.retry"));
     assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
     world.gesture(|app| app.press("mod+enter"));
     world.settle();
@@ -1055,7 +1062,7 @@ fn a_routines_chat_whose_agent_did_not_start_names_the_bot() {
     );
     let title = "tile.p-run.chat.failed.end/p1.title";
     world.settle_until("the card draws", |world| has(world, title));
-    assert_eq!(says(&world, title).as_deref(), Some("Ledger did not start"));
+    assert_eq!(says(&world, title).as_deref(), Some("Agent did not start"));
 }
 
 #[test]

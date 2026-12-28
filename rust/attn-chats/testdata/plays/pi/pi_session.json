@@ -151,7 +151,7 @@
   {
     "did": "write {\"error\":{\"code\":-32603,\"message\":\"Internal error: OpenAI API error (400): {\\\"type\\\":\\\"invalid_request_error\\\",\\\"code\\\":\\\"model_not_found\\\",\\\"message\\\":\\\"",
     "said": [
-      "[\"turn\",\"chat\",true,7,19,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,7,19,false,false,false,\"\",null,0,null,false,\"unknown\"]"
     ],
     "rows": [
       "chat chat: position=19 | journal_offset=22321",

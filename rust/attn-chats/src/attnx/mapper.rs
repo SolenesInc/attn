@@ -17,7 +17,8 @@ use super::state::{Config, Offered, Saved, Sending, Steering};
 use super::wire::{Command, Message, Mode, ModelRef, PROTOCOL_VERSION};
 use crate::chat::{
     self, Chat, Compaction, Convergence, Drift, Exit, Got, PumpOptions, Pumping, ReconcilePlan,
-    Spawn, Spawning, Step, Tail, TailOptions, Turn, Watching, is_open, not_started, pump, unsent,
+    Spawn, Spawning, Step, Tail, TailOptions, Turn, Watching, given_back, is_open, not_started,
+    pump, unsent,
 };
 use crate::{approval, points};
 
@@ -562,6 +563,10 @@ impl Fx<'_> {
                     self.st.input(InputChange::MarkUnsent(request));
                 }
             }
+            if end.stop_reason == refused.stop_reason {
+                let (inputs, entries) = given_back(&self.stored, &refused, self.at());
+                self.gave_back(inputs, entries, &refused);
+            }
             self.end_run(format!("end/{}", self.st.agent.id), end);
         }
         self.s.sending.clear();
@@ -576,6 +581,10 @@ impl Fx<'_> {
 
     fn give_back(&mut self, refused: &End) {
         let (inputs, entries) = unsent(&self.stored, refused, self.at());
+        self.gave_back(inputs, entries, refused);
+    }
+
+    fn gave_back(&mut self, inputs: Vec<InputChange>, entries: Vec<Change>, refused: &End) {
         inputs.into_iter().for_each(|input| self.st.input(input));
         entries.into_iter().for_each(|entry| self.st.change(entry));
         self.refuse_compactions(&refused.why());

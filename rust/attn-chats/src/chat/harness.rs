@@ -223,8 +223,7 @@ impl Harness {
                     let failure = Failure::from_error(&why, FailureKind::NotStarted);
                     chat.show_not_started(failure).await?;
                 }
-                chat.report_started(&head).await;
-                return Ok(());
+                return chat.report_started().await;
             }
         }
         let mut first = Batch::default();
@@ -356,6 +355,7 @@ impl Harness {
             epoch: session.into(),
             seq: turn,
             detail: why.to_string(),
+            failure: Some(Failure::from_error(why, FailureKind::AttnFailed).kind),
             ..TurnEvent::default()
         };
         let host = self.host();

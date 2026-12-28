@@ -71,6 +71,9 @@ pub struct StateView {
     pub reason: String,
     /// The run that ended said nothing to the person.
     pub silent: bool,
+    /// The kind of the failure that the newest run ended with, or empty.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub failure: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -477,6 +480,7 @@ impl Locked<'_> {
             }
             self.last_model_request_at = self.last_model_request_at.max(request);
             silent = driver.silent;
+            self.state.failure.clone_from(&driver.failure);
         }
         if !cause.resolved() {
             self.unseen_run = None;
@@ -492,6 +496,7 @@ impl Locked<'_> {
             updated: Some(now),
             reason: self.reason.clone(),
             silent,
+            failure: std::mem::take(&mut self.state.failure),
             ..StateView::default()
         };
         true

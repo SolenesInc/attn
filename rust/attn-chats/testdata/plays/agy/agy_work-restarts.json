@@ -2253,7 +2253,7 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,4,171,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,7,171,false,false,false,\"\",null,0,null,false,\"agent_exited\"]"
     ],
     "rows": [
       "chat chat: position=171 | journal_offset=4024 | journal_ended=<host>/<agent2>",
@@ -2268,7 +2268,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"restore\",\"chat\"]"
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,7,171,false,false,false,\"\",null,0,null,true,\"agent_exited\"]"
     ],
     "at": [
       171,

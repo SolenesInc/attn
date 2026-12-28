@@ -30,6 +30,8 @@ pub struct LinkTurn {
     pub seq: u64,
     /// The run that ended said nothing to the person, so its stop opens no turn.
     pub silent: bool,
+    /// The kind of the failure that the run ended with, or empty.
+    pub failure: String,
 }
 
 #[derive(Clone, Debug)]

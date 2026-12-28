@@ -168,7 +168,7 @@ local agents = from_attn.list("sessions", {
 			local name = rules.name_of(s, read)
 			return ui.listRow({
 				key = s.id, title = name, label = "Open " .. name, atCursor = at.selected,
-				lead = { dot = s.state, offline = rules.offline(s, read) },
+				lead = { dot = rules.state(s), offline = rules.offline(s, read) },
 			})
 		end
 		return row.agent(s, read, at, does)
@@ -250,7 +250,7 @@ local bots = from_attn.list("bots", {
 		local s = read.value("sessions", b.session_id)
 		return ui.botRow({
 			key = "sidebar.bot." .. b.id, name = b.name, subtitle = b.last_line or b.description,
-			state = if s then s.state else "idle", running = b.running, asks = b.open_asks,
+			state = if s then rules.state(s) else "idle", running = b.running, asks = b.open_asks,
 			lastLineAt = if b.last_line then b.last_line_at else nil, unread = b.unread,
 			inView = s ~= nil and rules.active(s, read), atCursor = at.selected,
 		})
@@ -392,7 +392,7 @@ end
 local function active_pill(key: string, name: string, s, m: any?)
 	local read = from_attn.read
 	return ui.crewPill({
-		key = key, kind = "active", member = m and m.id, id = s.id, name = name, chief = m and m.chief, harness = s.agent, state = s.state,
+		key = key, kind = "active", member = m and m.id, id = s.id, name = name, chief = m and m.chief, harness = s.agent, state = rules.state(s),
 		offline = rules.offline(s, read), says = row.says(s, read), help = rules.harness(s, read), asks = rules.asks(s, read),
 		closing = m and m.phase == "closing", current = rules.active(s, read),
 		onPress = function()

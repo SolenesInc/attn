@@ -122,6 +122,7 @@ pub struct Launch {
     pub judged_through: Option<SystemTime>,
     pub background: Background,
     pub notification_stop: bool,
+    pub failure: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

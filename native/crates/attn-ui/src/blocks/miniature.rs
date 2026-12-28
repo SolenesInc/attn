@@ -39,6 +39,7 @@ impl MemberState {
         match self {
             MemberState::Waiting => Some("waits"),
             MemberState::Approval => Some("approve?"),
+            MemberState::Failed => Some("failed"),
             _ => None,
         }
     }

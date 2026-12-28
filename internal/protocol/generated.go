@@ -3952,11 +3952,9 @@ const ChatFailureStepCompact ChatFailureStep = "compact"
 const ChatFailureStepConnect ChatFailureStep = "connect"
 const ChatFailureStepDetails ChatFailureStep = "details"
 const ChatFailureStepInstall ChatFailureStep = "install"
-const ChatFailureStepRestart ChatFailureStep = "restart"
 const ChatFailureStepRetry ChatFailureStep = "retry"
 const ChatFailureStepSignIn ChatFailureStep = "sign_in"
 const ChatFailureStepSwitchModel ChatFailureStep = "switch_model"
-const ChatFailureStepWait ChatFailureStep = "wait"
 
 type ChatFileDiff struct {
 	// Binary corresponds to the JSON schema field "binary".
@@ -19565,6 +19563,9 @@ type Session struct {
 	// DispatcherSessionID corresponds to the JSON schema field
 	// "dispatcher_session_id".
 	DispatcherSessionID *SessionID `json:"dispatcher_session_id,omitempty,omitzero"`
+
+	// Failure corresponds to the JSON schema field "failure".
+	Failure *ChatFailureKind `json:"failure,omitempty,omitzero"`
 
 	// ForkOffer corresponds to the JSON schema field "fork_offer".
 	ForkOffer *SessionID `json:"fork_offer,omitempty,omitzero"`

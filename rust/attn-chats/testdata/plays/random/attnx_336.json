@@ -92,14 +92,14 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,7,9,false,false,false,\"\",null,0,null,false]",
+      "[\"turn\",\"chat\",true,7,9,false,false,false,\"\",null,0,null,false,\"not_started\"]",
       "[\"compaction\",\"chat\",\"input-2\",1,\"attn could not start the agent: attnx ended with 137\",false]"
     ],
     "rows": [
       "chat chat: position=9 | journal_offset=433 | journal_state.refused=true | journal_ended=<host>/<agent1>",
       "new table=entry | chat=chat | seq=1 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=go on | changed=9",
-      "new table=entry | chat=chat | seq=2 | id=end/input-1 | kind=end | data.at=<time> | data.failure.details=attnx ended with 137 | data.failure.kind=not_started | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=9",
-      "new table=entry | chat=chat | seq=3 | id=n/unsent/c/input-2 | kind=notice | data.at=<time> | data.compaction.message=attn could not start the agent: attnx ended with 137 | data.compaction.trigger=request | data.event=compaction_failed | data.text= | changed=9",
+      "new table=entry | chat=chat | seq=2 | id=n/unsent/c/input-2 | kind=notice | data.at=<time> | data.compaction.message=attn could not start the agent: attnx ended with 137 | data.compaction.trigger=request | data.event=compaction_failed | data.text= | changed=9",
+      "new table=entry | chat=chat | seq=3 | id=end/input-1 | kind=end | data.at=<time> | data.failure.details=attnx ended with 137 | data.failure.kind=not_started | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=9",
       "input chat input-1: state=unsent",
       "input chat input-2: state=unsent"
     ],
@@ -219,7 +219,7 @@
     ],
     "said": [
       "[\"models\",\"attnx\",\"chat\",\"\"]",
-      "[\"turn\",\"chat\",true,7,21,false,false,false,\"\",null,0,null,false]",
+      "[\"turn\",\"chat\",true,7,21,false,false,false,\"\",null,0,null,false,\"signed_out\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
@@ -301,7 +301,7 @@
   },
   {
     "did": "{\"do\":\"page\",\"forward\":true,\"limit\":4,\"text\":\"the\"}",
-    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:8:0\"}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:8:0\"}",
     "at": [
       24,
       2576

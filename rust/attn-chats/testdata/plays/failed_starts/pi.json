@@ -18,7 +18,7 @@
     "did": "{\"do\":\"launch\",\"keepsFailedStart\":true,\"reason\":\"start\",\"text\":\"Say hello.\"}",
     "said": [
       "[\"begin\",\"chat\",\"\",\"\"]",
-      "[\"turn\",\"chat\",true,7,2,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,7,2,false,false,false,\"\",null,0,null,false,\"not_started\"]"
     ],
     "rows": [
       "new table=chat | id=chat | position=2 | desired.harness=pi | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1",
@@ -48,7 +48,7 @@
     "did": "{\"do\":\"continue\"}",
     "err": "no pi was found",
     "said": [
-      "[\"turn\",\"chat\",true,7,4,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,7,4,false,false,false,\"\",null,0,null,false,\"not_started\"]"
     ],
     "rows": [
       "chat chat: position=4 | harness=pi",
@@ -63,7 +63,7 @@
     "did": "{\"do\":\"launch\",\"keepsFailedStart\":true,\"reason\":\"start\",\"text\":\"Say hello.\"}",
     "said": [
       "[\"begin\",\"chat\",\"\",\"\"]",
-      "[\"turn\",\"chat\",true,7,5,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,7,5,false,false,false,\"\",null,0,null,false,\"not_started\"]"
     ],
     "rows": [
       "chat chat: position=5",
@@ -125,10 +125,34 @@
     ]
   },
   {
+    "did": "exit 0 ",
+    "read": [
+      "ended"
+    ],
+    "rows": [
+      "chat chat: position=10 | journal_offset=324 | journal_ended=<host>/<agent1>",
+      "gone waiting chat 1"
+    ],
+    "at": [
+      10,
+      324
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      10,
+      324
+    ]
+  },
+  {
     "did": "nothing more",
     "at": [
-      9,
-      306
+      10,
+      324
     ]
   }
 ]

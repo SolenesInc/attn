@@ -12,14 +12,14 @@ fn allows(status: &str) -> bool {
     matches!(status, "allowed" | "allowed_warning")
 }
 
+/// A failure names a limit by its period only.
 fn name_of(limit: &str) -> &'static str {
     match limit {
         "five_hour" => "Five-hour limit",
-        "seven_day" | "seven_day_overage_included" => "Weekly limit",
-        "seven_day_opus" => "Weekly Opus limit",
-        "seven_day_sonnet" => "Weekly Sonnet limit",
-        "overage" => "Extra usage limit",
-        _ => "Usage limit",
+        "seven_day" | "seven_day_overage_included" | "seven_day_opus" | "seven_day_sonnet" => {
+            "Weekly limit"
+        }
+        _ => "",
     }
 }
 

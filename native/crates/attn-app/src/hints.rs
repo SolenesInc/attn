@@ -680,7 +680,7 @@ fn id_label(state: &State, target: &Subject) -> Option<Said> {
             if let Some(session) = facts.sessions.iter().find(|s| s.id == *id) {
                 let needs =
                     crate::desktop::agent_card::Needs::of(session, facts, state.window.now_ms);
-                let standing = AgentState::parse(&session.state);
+                let standing = crate::sidebar::model::agent_state(session);
                 let (said, ink) = match needs {
                     Some(needs) => (needs.said(), Ink::Needs(needs)),
                     None => (standing.spoken().to_owned(), Ink::Agent(standing)),

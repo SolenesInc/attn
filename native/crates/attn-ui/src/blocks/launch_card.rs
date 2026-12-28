@@ -1,7 +1,7 @@
 use rune::{El, ScrollSpec, col, el, row};
 use rune_kit::ScrollBar;
 
-use super::checklist::{Checklist, error_box};
+use super::checklist::Checklist;
 use super::prose::Prose;
 use super::surface::Surface;
 use crate::Tokens;
@@ -13,15 +13,13 @@ const MEASURE: f32 = 560.0;
 /// How far down a tall tile the card stands at most, so it reads as the tile's own.
 const DROP: f32 = 160.0;
 
-/// A start that has not shown its terminal yet, or a run that failed, on one card: what it is and
-/// where, its steps or its error, and once it failed, the buttons that deal with it under them.
+/// A start that has not shown its terminal yet, on one card: what it is and where, its steps, and
+/// once it failed, the buttons that deal with it under them.
 pub struct LaunchCard {
     key: String,
     title: Said,
     place: Option<String>,
-    says: Option<String>,
     steps: Option<Checklist>,
-    error: Option<(String, String)>,
     actions: Vec<El>,
     close: Option<El>,
     note: Option<Prose>,
@@ -34,9 +32,7 @@ impl LaunchCard {
             key: key.into(),
             title: title.into(),
             place: None,
-            says: None,
             steps: None,
-            error: None,
             actions: Vec::new(),
             close: None,
             note: None,
@@ -49,20 +45,8 @@ impl LaunchCard {
         self
     }
 
-    /// What went wrong, as one sentence under the title, keyed `{key}.says`.
-    pub fn says(mut self, sentence: impl Into<String>) -> Self {
-        self.says = Some(sentence.into());
-        self
-    }
-
     pub fn steps(mut self, steps: Checklist) -> Self {
         self.steps = Some(steps);
-        self
-    }
-
-    /// Why it failed when no step of it did, in a well keyed `key`, read exactly as given.
-    pub fn error(mut self, key: impl Into<String>, error: impl Into<String>) -> Self {
-        self.error = Some((key.into(), error.into()));
         self
     }
 
@@ -95,22 +79,10 @@ impl LaunchCard {
             .children(
                 self.place
                     .map(|place| words(place, Type::Small, t.text_tertiary).wrap_anywhere()),
-            )
-            .children(self.says.map(|sentence| {
-                words(sentence, Type::Body, t.text_secondary)
-                    .key(format!("{}.says", self.key))
-                    .wrap()
-            }));
+            );
         let steps = self
             .steps
             .map(|steps| door::ruled_above(steps.build(t).el, Space::S16, t.border_subtle));
-        let error = self.error.map(|(key, error)| {
-            door::ruled_above(
-                col().w_full().child(error_box(key, error, t)),
-                Space::S16,
-                t.border_subtle,
-            )
-        });
         let foot = (!self.actions.is_empty() || self.close.is_some()).then(|| {
             let buttons = door::gaps(
                 row().w_full().flex_wrap().items_center(),
@@ -128,7 +100,6 @@ impl LaunchCard {
         let body = door::gap(col().w_full(), Space::S16)
             .child(head)
             .children(steps)
-            .children(error)
             .children(foot);
         Surface::card(
             door::inset(col().w_full(), Space::S24, Space::S24).child(body),

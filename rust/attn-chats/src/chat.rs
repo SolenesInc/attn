@@ -38,7 +38,7 @@ pub use calls::*;
 pub use catchup::*;
 pub use compaction::*;
 pub use conn::*;
-pub(crate) use connections::{Connections, Snapshot, UNSUBSCRIBED};
+pub(crate) use connections::{Connections, Snapshot, UNSUBSCRIBED, limit_in_words};
 pub use harness::*;
 pub use journal::*;
 pub use pictures::*;
@@ -70,8 +70,8 @@ use attn_harness::harness::{
     self as api, CHAT_IDLE_TIMER, CHAT_WAKE_TIMER, CompactionResult, Host, LaunchRequest, Left,
     Reporter, STOP_HOLD, SessionID, Stop, StopTargetOver, TurnEvent, TurnUse,
 };
-use attn_harness::{Error, cause, timeline};
-use attn_protocol::{ApprovalRule, ChatFrom, ChatStopTarget};
+use attn_harness::{Error, Named as _, cause, timeline};
+use attn_protocol::{ApprovalRule, ChatFrom, ChatStopTarget, Session};
 use attn_ptyhost::harnesshost;
 use attn_rt::clock::FuncTimer;
 use attn_rt::files::Fs;
@@ -88,7 +88,7 @@ use beside::{Beside, GOT_MESSAGE, STOPPED};
 use conn::{AgentWatch, cannot_be_told};
 use idle::CompactTimer;
 use model::from_model;
-use resume::{last_run, open_compaction, run_open};
+use resume::{failure_it_stands_on, last_run, open_compaction, run_open};
 use turn::handed;
 
 /// How long a chat's agent runs on with nothing to do before it stops. Receipt (2026-12-20): an idle Claude chat's Claude
@@ -166,6 +166,10 @@ struct Reported {
     waiting: bool,
     background: bool,
     compacting: bool,
+    /// The chat is shown as failed.
+    failed: bool,
+    /// The session waits for a report, whatever the log says.
+    is_awaited: bool,
 }
 
 /// What the start of an agent needs that the log does not have.
@@ -278,32 +282,42 @@ pub fn not_started(harness: &str, head: &Head, failure: Failure) -> End {
     }
 }
 
-/// Gives back each stored input, whose run ends as end says.
-pub fn unsent(stored: &[Input], end: &End, at: i64) -> (Vec<InputChange>, Vec<Change>) {
-    let mut entries = Vec::new();
-    let mut add = |id: String, data: Data| entries.push(Change::Add(Add { id, data }));
-    for input in stored {
-        if !input.compact.is_empty() {
-            let failed = Notice {
-                event: NoticeEvent::COMPACTION_FAILED,
-                compaction: Some(chatlog::Compaction {
-                    trigger: input.compact.clone(),
-                    message: end.why(),
-                    ..chatlog::Compaction::default()
-                }),
-                at,
-                ..Notice::default()
-            };
-            add(format!("n/unsent/c/{}", input.id), Data::Notice(failed));
-            continue;
+/// Gives back each stored input. Their messages are the prompt of the run that ends next.
+pub fn given_back(stored: &[Input], end: &End, at: i64) -> (Vec<InputChange>, Vec<Change>) {
+    let entries = stored.iter().map(|input| {
+        if input.compact.is_empty() {
+            return Change::Add(handed(input, false, at));
         }
-        let Add { id, data } = handed(input, false, at);
-        add(id, data);
-        let ended = End { at, ..end.clone() };
-        add(format!("end/{}", input.id), Data::End(ended));
-    }
+        let failed = Notice {
+            event: NoticeEvent::COMPACTION_FAILED,
+            compaction: Some(chatlog::Compaction {
+                trigger: input.compact.clone(),
+                message: end.why(),
+                ..chatlog::Compaction::default()
+            }),
+            at,
+            ..Notice::default()
+        };
+        Change::Add(Add {
+            id: format!("n/unsent/c/{}", input.id),
+            data: Data::Notice(failed),
+        })
+    });
     let inputs = stored.iter().map(|input| moved(input, InputState::UNSENT));
-    (inputs.collect(), entries)
+    (inputs.collect(), entries.collect())
+}
+
+/// Gives back each stored input. Their messages are one run, which ends as end says.
+pub fn unsent(stored: &[Input], end: &End, at: i64) -> (Vec<InputChange>, Vec<Change>) {
+    let (inputs, mut entries) = given_back(stored, end, at);
+    let mut messages = stored.iter().filter(|input| input.compact.is_empty());
+    if let Some(last) = messages.next_back() {
+        entries.push(Change::Add(Add {
+            id: format!("end/{}", last.id),
+            data: Data::End(End { at, ..end.clone() }),
+        }));
+    }
+    (inputs, entries)
 }
 
 fn moved(input: &Input, to: InputState) -> InputChange {
@@ -801,7 +815,7 @@ impl Chat {
         }
         self.beside.drop_question(&why.to_string());
         self.compaction(false).await;
-        self.report_paused(None, why).await;
+        self.report_paused(why).await;
         let _ = ctx.wait(asked).await;
         true
     }
@@ -881,15 +895,10 @@ impl Chat {
             };
             let agent = journal_of(&journal).map_or("", |(_, agent)| agent);
             chat.logf(&format!("stop agent {agent}: {err}"));
-            let read = match chat.log.head().await {
-                Ok(head) if head.open_journal() != Some(&journal) => return,
-                Ok(head) => Some(head.position),
-                Err(_) => None,
-            };
-            if chat.log.due().await.is_ok_and(|due| !due.is_empty()) {
-                chat.fail_to_start(&err).await;
-            } else {
-                chat.report_paused(read, &err).await;
+            match chat.log.head().await {
+                Ok(head) if head.open_journal() != Some(&journal) => {}
+                Ok(_) => chat.fail_to_start(&err).await,
+                Err(_) => chat.report_paused(&err).await,
             }
         });
     }
@@ -971,15 +980,14 @@ impl Chat {
     }
 
     async fn report_rested(&self) -> Result<(), Error> {
+        let head = self.log.head().await?;
         if self.has_agent().await {
             return Ok(());
         }
-        let head = self.log.head().await?;
         let turned = self.has_turned(&head).await;
-        if !turned && self.shown_state().await != "launching" {
-            return Ok(());
-        }
-        if !head.journal.host.is_empty() {
+        let shown = self.shown_state().await;
+        let rested = rests(&shown);
+        if rested || (turned || shown == "launching") && !head.journal.host.is_empty() {
             self.report(&head, false, turned, false).await;
         }
         Ok(())
@@ -1099,21 +1107,37 @@ impl Chat {
         if position <= 0 || reported.position > told_from {
             return;
         }
+        let awaited = std::mem::take(&mut reported.is_awaited);
         let background = !working && !waiting && !head.background.is_empty();
         let host = self.host();
         let first = reported.position == 0;
-        let shown = match first {
-            true => self.shown_state().await,
-            false => String::new(),
+        let session = match first {
+            true => host.sessions().get(&self.id).await.unwrap_or_default(),
+            false => Session::default(),
         };
-        if first && !working && !turned && !waiting && rests(&shown) {
+        let shown = session.state;
+        let at_rest = !working && !waiting;
+        let rested = first && at_rest && !turned && rests(&shown);
+        let read = match at_rest && (first || turned || awaited || reported.failed) {
+            true => failure_it_stands_on(&self.log).await,
+            false => Ok(None),
+        };
+        let is_shown = match &read {
+            Ok(failure) => session.failure.as_deref() == failure.map(|kind| kind.as_str()),
+            Err(_) => true,
+        };
+        let failure = read.unwrap_or_default();
+        if rested && is_shown && !awaited {
             (reported.position, reported.background) = (position, background);
+            reported.failed = session.failure.is_some();
             return;
         }
         let same = working == reported.working
             && waiting == reported.waiting
             && background == reported.background;
-        if !first && same && (position == reported.position || !turned) {
+        let recovered = at_rest && reported.failed && failure.is_none();
+        let stands = reported.failed && failure.is_some();
+        if !first && !awaited && same && !recovered && (position == reported.position || !turned) {
             return;
         }
         let background_ended = reported.background && !background && !turned;
@@ -1134,12 +1158,15 @@ impl Chat {
             waiting,
             background,
             turn: last.max(turn),
+            failed: failure.is_some(),
             ..*reported
         };
         let mut event = TurnEvent {
             turn: api::Turn::Ended,
             epoch: self.epoch().into(),
             seq: turn,
+            silent: (rested || recovered || stands || awaited) && !turned,
+            failure,
             ..TurnEvent::default()
         };
         if waiting {
@@ -1151,9 +1178,14 @@ impl Chat {
                 left: Some(Left::default()),
                 ..Stop::default()
             });
-        } else if turned || background {
-            self.tell_run_end(&mut event, &mut reported, head, turned)
-                .await;
+        } else {
+            if !rested && (turned || background) {
+                self.tell_run_end(&mut event, &mut reported, head, turned)
+                    .await;
+            }
+            if failure.is_some() {
+                (event.turn, event.stop) = (api::Turn::Failed, None);
+            }
         }
         let from = Reporter::Session(self.id.clone());
         host.events().turn(&from, host.clock().wall(), event).await;
@@ -1199,36 +1231,29 @@ impl Chat {
         }
     }
 
-    /// Reports the agent that started with nothing to do after one that did not start.
-    async fn report_started(&self, head: &Head) {
-        let mut reported = self.reported.lock().await;
-        if reported.working || head.position <= reported.position {
-            return;
-        }
-        reported.turn = next_turn(self.last_turn(&reported).await, head.position);
-        reported.position = head.position;
-        let event = TurnEvent {
-            turn: api::Turn::Ended,
-            epoch: self.epoch().into(),
-            seq: reported.turn,
-            silent: true,
-            ..TurnEvent::default()
+    /// Reports a chat that a launch or a start left with nothing to do. The session waits to hear of that, also when nothing
+    /// changed. While the agent works or no step has read of it yet, its next report is the one.
+    async fn report_started(&self) -> Result<(), Error> {
+        let has_agent = self.has_agent().await;
+        let at_rest = {
+            let mut reported = self.reported.lock().await;
+            reported.is_awaited = true;
+            !reported.working && !reported.waiting && (reported.position > 0 || !has_agent)
         };
-        let host = self.host();
-        let from = Reporter::Session(self.id.clone());
-        host.events().turn(&from, host.clock().wall(), event).await;
+        if at_rest {
+            let head = self.log.head().await?;
+            self.report(&head, false, false, false).await;
+        }
+        Ok(())
     }
 
-    /// Reports a run as failed that the log cannot say so of. What is known from the log as it was at a position is not
-    /// reported once something newer was. There is no position when the log cannot be read, and the agent is still the chat's.
-    async fn report_paused(&self, read: Option<i64>, why: &Error) {
+    /// Reports a run as failed that the log cannot say so of, because it cannot be read. The agent is still the chat's.
+    async fn report_paused(&self, why: &Error) {
         let mut reported = self.reported.lock().await;
-        if read.is_some_and(|read| reported.position > read) {
-            return;
-        }
         let told_of_work = reported.working || reported.waiting || reported.background;
         let first = reported.position == 0;
         if !told_of_work && (!first || rests(&self.shown_state().await)) {
+            reported.failed |= first;
             return;
         }
         let turn = next_turn(self.last_turn(&reported).await, reported.position);
@@ -1237,6 +1262,7 @@ impl Chat {
             working: false,
             waiting: false,
             background: false,
+            failed: true,
             ..*reported
         };
         self.h.report_failed(&self.id, turn, why).await;
@@ -1661,7 +1687,10 @@ impl Chat {
     async fn show_not_started(self: &Arc<Self>, failure: Failure) -> Result<(), Error> {
         let stored = self.log.stored().await?;
         let has_agent = self.log.head().await?.open_journal().is_some();
-        let open = !has_agent && run_open(&self.log).await?;
+        let open = run_open(&self.log).await?;
+        if open && has_agent {
+            return Ok(());
+        }
         let compaction = match has_agent {
             true => None,
             false => open_compaction(&self.log).await?,
@@ -1764,9 +1793,8 @@ impl Chat {
             stopped_at: Some(0),
             ..Batch::default()
         };
-        let head = self.continued(ctx, batch).await?;
-        self.report_started(&head).await;
-        Ok(())
+        self.continued(ctx, batch).await?;
+        self.report_started().await
     }
 
     async fn continued(&self, ctx: &CancelCtx, batch: Batch) -> Result<Head, Error> {
@@ -1781,7 +1809,11 @@ impl Chat {
 
     async fn resume(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
         if self.mapper().working(ctx).await? {
-            return Err("the chat is working".into());
+            let failed = self.reported.lock().await.failed;
+            if !failed && self.has_agent().await {
+                return Err("the chat is working".into());
+            }
+            return self.serve(ctx).await;
         }
         let run = last_run(&self.log, true).await?;
         let Some(ended) = run
@@ -1793,7 +1825,7 @@ impl Chat {
         };
         let head = self.log.head().await?;
         self.h
-            .check_model(ctx, &head.desired, false, api::Voice::User)
+            .check_model(ctx, &head.desired, true, api::Voice::User)
             .await?;
         let speech = self.log.speech_before(ended.seq).await?;
         let id = format!("{CONTINUING_INPUT}{}", ended.id);
@@ -1824,6 +1856,7 @@ impl Chat {
                 ..Input::default()
             }],
         };
+        let allowed: Vec<String> = inputs.iter().map(|input| input.id.clone()).collect();
         let taken = inputs
             .into_iter()
             .map(|input| InputChange::Take(Box::new(input)));
@@ -1833,7 +1866,11 @@ impl Chat {
             stopped_at: Some(0),
             ..Batch::default()
         };
-        self.continued(ctx, batch).await?;
+        self.allow(&allowed);
+        if let Err(why) = self.continued(ctx, batch).await {
+            self.forget_allowed(&allowed);
+            return Err(why);
+        }
         self.clear_start_refusal();
         self.serve(ctx).await
     }

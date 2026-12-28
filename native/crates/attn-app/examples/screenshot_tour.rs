@@ -12382,6 +12382,7 @@ fn chat_with_tree(dark: bool, width: f32, status: &str) -> World {
         agent: "codex".into(),
         label: "Chat about the importer".into(),
         branch: Some("importer".into()),
+        failure: (status == "failed").then(|| "overloaded".into()),
         ..session("chat", "idle")
     };
     state.sessions.get_or_insert_default().push(chat);
@@ -12419,12 +12420,19 @@ fn chat_with_tree(dark: bool, width: f32, status: &str) -> World {
         .as_str()
         .expect("a courier")
         .to_owned();
-    let mut chat = chat_state(status);
+    let mut rows = chat_rows_at(13);
+    if status == "failed" {
+        rows.push(
+            json!({"_tag": "end", "id": "e1", "entry": 16, "outcome": "failed",
+                   "failure": {"kind": "overloaded", "text": "", "details": "HTTP 529: overloaded_error", "steps": []}}),
+        );
+    }
+    let mut chat = chat_state(if status == "failed" { "idle" } else { status });
     chat["model"]["harness"] = json!("codex");
     chat["place"] = json!(13);
     chat["branches"] = json!(3);
     chat["writesNotes"] = json!(true);
-    let load = chat_timeline(json!(chat_rows_at(13)), chat);
+    let load = chat_timeline(json!(rows), chat);
     world.daemon.deliver(&courier, 1, true, &load);
     world.settle();
     world
@@ -12478,6 +12486,15 @@ fn chat_tree(dark: bool) {
         let mut world = at("working");
         looks(&mut world, 7);
         snap(&mut world, &format!("chat-tree-working-{width}"), dark);
+
+        let mut world = at("failed");
+        snap(&mut world, &format!("chat-tree-failed-{width}"), dark);
+        looks(&mut world, 7);
+        snap(
+            &mut world,
+            &format!("chat-tree-failed-looking-{width}"),
+            dark,
+        );
     }
 }
 

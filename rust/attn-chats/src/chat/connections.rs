@@ -91,9 +91,19 @@ fn not_connected(connection: &ChatConnection) -> FailureKind {
     if connection.state == UNSUBSCRIBED {
         return FailureKind::ModelNotOffered;
     }
-    match connection.sign_in.is_empty() || connection.state == "refused" {
+    match connection.state == "refused" {
         true => FailureKind::KeyRefused,
         false => FailureKind::SignedOut,
+    }
+}
+
+/// A failure names a limit the same way whichever harness reached it, as "Weekly limit".
+pub(crate) fn limit_in_words(name: &str) -> String {
+    let mut letters = name.chars();
+    match (name, letters.next()) {
+        ("5-hour", _) => "Five-hour limit".into(),
+        (_, Some(first)) => format!("{}{} limit", first.to_uppercase(), letters.as_str()),
+        (_, None) => String::new(),
     }
 }
 
@@ -146,7 +156,7 @@ impl Snapshot {
                 Voice::Attn => fact,
             };
             return Some(Failure {
-                limit: limit.name.clone(),
+                limit: limit_in_words(&limit.name),
                 resets_at: limit.resets_at,
                 ..Failure::new(FailureKind::RateLimited, why)
             });

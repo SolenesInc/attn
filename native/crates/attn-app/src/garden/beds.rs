@@ -188,7 +188,7 @@ pub(crate) fn live_session<'a>(
     sessions
         .iter()
         .find(|s| s.id == id)
-        .map(|s| (s, AgentState::parse(&s.state)))
+        .map(|s| (s, crate::sidebar::model::agent_state(s)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -243,7 +243,7 @@ impl<'a> AttentionIndex<'a> {
         let sessions = facts
             .sessions
             .iter()
-            .map(|s| (s.id.as_str(), (s, AgentState::parse(&s.state))))
+            .map(|s| (s.id.as_str(), (s, crate::sidebar::model::agent_state(s))))
             .collect();
         let mut ask_seeds = HashSet::new();
         let mut ask_sessions = HashSet::new();

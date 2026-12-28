@@ -8,7 +8,7 @@ use attn_protocol::{
     AttachResultMessage, ChatInstall, ChatInstallResultMessage, ChatProvider,
     ChatProvidersResultMessage, ChatSignIn, ChatSignInPlace, ChatSignInResultMessage, Desktop,
     OutpostInfo, OutpostsUpdatedMessage, Profile, ProfileArrangementChangedMessage, Session,
-    SessionRegisteredMessage, SettingsUpdatedMessage, TerminalBinding,
+    SessionRegisteredMessage, SessionStateChangedMessage, SettingsUpdatedMessage, TerminalBinding,
     TerminalBindingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World, key_event, message};
@@ -585,7 +585,7 @@ fn closing_the_chat_tile_cancels_its_sign_in_and_ends_the_shell() {
 }
 
 #[test]
-fn a_run_the_provider_signed_out_reads_the_account_again_and_continue_opens_the_setup() {
+fn a_run_the_provider_signed_out_reads_the_account_again_and_its_sign_in_opens_the_setup() {
     let daemon = Daemon::scripted();
     let mut world = opened(daemon, chat_session(None), "ready");
     world
@@ -594,13 +594,21 @@ fn a_run_the_provider_signed_out_reads_the_account_again_and_continue_opens_the_
     let ended = json!({"_tag": "end", "id": "e5", "entry": 5, "outcome": "failed",
                        "failure": super::chat_tile::failure("signed_out", "The agent is signed out.", "Please run /login")});
     change(&mut world, 2, json!([["s", ["rows", 3], ended]]));
+    world.daemon.emit(SessionStateChangedMessage {
+        session: Session {
+            failure: Some("signed_out".into()),
+            ..chat_session(None)
+        },
+        ..SessionStateChangedMessage::new()
+    });
+    world.settle();
     let listed = sent(&world, "chat_providers");
     assert_eq!(listed.last().unwrap()["refresh"], true, "{listed:?}");
     assert!(!shows(&world, CARD), "the setup waits for the person");
-    click(&mut world, "tile.c.chat.continue");
+    click(&mut world, "tile.c.chat.failed.e5.sign_in");
     assert!(
         sent(&world, "chat_continue").is_empty(),
-        "Continue waits for the account too"
+        "the run waits for the account"
     );
     assert_eq!(
         said(&world).as_deref(),

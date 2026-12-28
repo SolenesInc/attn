@@ -49,6 +49,7 @@ struct World {
     agent: String,
     dir: String,
     state: String,
+    failure: Option<String>,
     executable: String,
     settings: BTreeMap<String, String>,
     secrets: BTreeMap<String, String>,
@@ -957,6 +958,7 @@ impl HostSessions for Daemon {
             agent: world.agent,
             kind: Kind::Chat.as_str().into(),
             state: world.state,
+            failure: world.failure,
             bot: world.bot,
             ..Session::default()
         }))
@@ -1207,7 +1209,7 @@ impl Events for Daemon {
                 stop.extend([as_json(&left.running), json!(left.pending_cron)]);
             }
         }
-        self.say(json!([
+        let mut told = json!([
             "turn",
             named(from),
             at != UNIX_EPOCH,
@@ -1221,7 +1223,11 @@ impl Events for Daemon {
             event.completion,
             event.said,
             event.silent
-        ]));
+        ]);
+        if let Some(kind) = event.failure {
+            told.as_array_mut().unwrap().push(json!(kind));
+        }
+        self.say(told);
         soon(())
     }
 

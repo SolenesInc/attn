@@ -401,7 +401,7 @@ struct SessionSnapshot {
 
 impl SessionSnapshot {
     fn of(session: &Session, facts: &Facts, now_ms: i64, queue_mode: bool) -> SessionSnapshot {
-        let state = AgentState::parse(&session.state);
+        let state = crate::sidebar::model::agent_state(session);
         let is_shell = session.command_terminal == Some(true);
         let snoozed = queue::is_snoozed(session.turn_snoozed_until.as_deref(), now_ms);
         let offline = crate::outpost::offline(session, facts);
@@ -409,7 +409,7 @@ impl SessionSnapshot {
         let error = matches!(
             session.state_reason.as_deref(),
             Some("program_error" | "stop_failed")
-        ) || state == AgentState::Unknown
+        ) || matches!(state, AgentState::Unknown | AgentState::Failed)
             || session
                 .launch
                 .as_ref()

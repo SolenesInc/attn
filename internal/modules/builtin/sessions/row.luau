@@ -12,7 +12,7 @@ local function add(list: { any }, item: any)
 end
 
 local function says(s, read): string
-	return if rules.offline(s, read) then "offline" else rules.harness(s, read) .. " · " .. (SPOKEN[s.state] or s.state)
+	return if rules.offline(s, read) then "offline" else rules.harness(s, read) .. " · " .. (SPOKEN[rules.state(s)] or rules.state(s))
 end
 
 local function run_of(s)
@@ -50,7 +50,7 @@ local function agent(s, read, at, does)
 	local band = rules.band(s, read)
 	local can, away = rules.controls(s, read, band), rules.offline(s, read)
 	return ui.agentRow({
-		key = (PREFIX[band or "working"] or "queue-settled") .. "." .. s.id, id = s.id, name = rules.name_of(s, read), harness = s.agent, state = s.state, offline = away,
+		key = (PREFIX[band or "working"] or "queue-settled") .. "." .. s.id, id = s.id, name = rules.name_of(s, read), harness = s.agent, state = rules.state(s), offline = away,
 		says = says(s, read), help = rules.harness(s, read), priority = s.priority, asks = rules.asks(s, read),
 		slot = band ~= "run" and slot(s, read) or nil, trailing = trailing(s, read, band), run = band == "run" and run_of(s) or nil,
 		on = if band == "turn" then "well" else nil, inView = rules.active(s, read), atCursor = at.selected,

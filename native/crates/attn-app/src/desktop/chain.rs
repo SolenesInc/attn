@@ -20,7 +20,7 @@ use super::fit::{Level, Widths};
 use super::header_pop::{self, Pop, What};
 use super::role_icon::Mark;
 use crate::State;
-use crate::sidebar::model::{AgentState, display_name, harness_label};
+use crate::sidebar::model::{display_name, harness_label};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Trigger {
@@ -564,7 +564,7 @@ fn agent_row(
                 agent.card.name,
                 if current { " · current" } else { "" }
             );
-            let ink = AgentState::parse(&session.state).ink(t);
+            let ink = crate::sidebar::model::agent_state(session).ink(t);
             let id = session.id.clone();
             let row = ListRow::new(key.clone(), label)
                 .lead(dot(ink, DotShape::Filled, DotSize::Regular))

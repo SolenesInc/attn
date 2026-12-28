@@ -15,6 +15,15 @@ use super::tab_folds::TabFolds;
 /// Desktops 1 to 9 have their own shortcut slot; the rest number on from 10.
 const SHORTCUT_SLOTS: i64 = 9;
 
+pub fn agent_state(session: &Session) -> AgentState {
+    match AgentState::parse(&session.state) {
+        AgentState::Idle | AgentState::WaitingInput if session.failure.is_some() => {
+            AgentState::Failed
+        }
+        state => state,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AgentRow {
     pub id: String,

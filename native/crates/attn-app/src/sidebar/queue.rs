@@ -142,8 +142,11 @@ pub fn wanting(facts: &Facts) -> Vec<&Session> {
                 participates(s, crew_in_queue, bots_enabled) && s.turn_owed == Some(true)
             } else {
                 matches!(
-                    AgentState::parse(&s.state),
-                    AgentState::WaitingInput | AgentState::PendingApproval | AgentState::Unknown
+                    crate::sidebar::model::agent_state(s),
+                    AgentState::WaitingInput
+                        | AgentState::PendingApproval
+                        | AgentState::Failed
+                        | AgentState::Unknown
                 )
             }
         })
@@ -401,8 +404,6 @@ impl<'a> Bands<'a> {
     }
 }
 
-const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
 pub fn wake_time_short(until: Option<&str>, now_ms: i64) -> String {
     wake_time(until, now_ms, "tmrw", |at| {
         let local = rune::time::LocalTime::at(at);
@@ -437,7 +438,7 @@ fn wake_time(
         return format!("{tomorrow} {time}");
     }
     let days = (at.div_euclid(1000) + i64::from(local.offset)).div_euclid(86_400);
-    let weekday = WEEKDAYS[(days + 4).rem_euclid(7) as usize];
+    let weekday = crate::calendar::WEEKDAYS[(days + 4).rem_euclid(7) as usize];
     format!("{weekday} {time}")
 }
 

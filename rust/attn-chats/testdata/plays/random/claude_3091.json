@@ -517,7 +517,7 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,4,47,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,7,47,false,false,false,\"\",null,0,null,false,\"agent_exited\"]"
     ],
     "rows": [
       "chat chat: position=47 | journal_offset=43183 | journal_state.core.ended=true | journal_state.core.frames.ended=2 | journal_state.core.rev=14 | journal_ended=<host>/<agent1> | journal_state.core.frames.by_running= | journal_state.core.frames.open= | journal_state.tokens.at= | journal_state.tokens.cache_creation.ephemeral_1h_input_tokens= | journal_state.tokens.cache_creation_input_tokens= | journal_state.tokens.input_tokens= | journal_state.tokens.output_tokens=",
@@ -576,7 +576,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"restore\",\"chat\"]"
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,7,47,false,false,false,\"\",null,0,null,true,\"agent_exited\"]"
     ],
     "at": [
       47,
@@ -893,7 +894,7 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,7,76,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,7,76,false,false,false,\"\",null,0,null,false,\"attn_failed\"]"
     ],
     "rows": [
       "chat chat: position=76 | journal_ended=<host>/<agent2> | journal_state.core.begun= | journal_state.core.control.answer.account.apiKeySource= | journal_state.core.control.answer.account.apiProvider= | journal_state.core.control.answer.account.tokenSource= | journal_state.core.control.answer.agents= | journal_state.core.control.answer.analytics_disabled= | journal_state.core.control.answer.available_output_styles= | journal_state.core.control.answer.capabilities= | journal_state.core.control.answer.claude_code_version= | journal_state.core.control.answer.commands= | journal_state.core.control.answer.current_permission_mode= | journal_state.core.control.answer.fast_mode_disabled_reason= | journal_state.core.control.answer.fast_mode_state= | journal_state.core.control.answer.feedback_mode.kind= | journal_state.core.control.answer.hook_on_failure_supported= | journal_state.core.control.answer.hooks_when_unanswered_kept= | journal_state.core.control.answer.host_worded_ask_rules= | journal_state.core.control.answer.host_worded_asks= | journal_state.core.control.answer.ide_rc_auto_enable_gate= | journal_state.core.control.answer.mcp_servers_applied= | journal_state.core.control.answer.models= | journal_state.core.control.answer.other_hook_ask_outranks_host= | journal_state.core.control.answer.output_style= | journal_state.core.control.answer.pid= | journal_state.core.control.answer.remote_control_auto_connect_default= | journal_state.core.control.answer.remote_control_auto_enable= | journal_state.core.control.answer.remote_control_auto_on_by_default= | journal_state.core.control.answer.remote_control_available= | journal_state.core.control.answer.sandbox_enabled= | journal_state.core.control.answer.session_state= | journal_state.core.control.answer.user_output_styles_dir= | journal_state.core.control.answer.work_in_flight.background_tasks= | journal_state.core.control.answer.work_in_flight.busy= | journal_state.core.control.answer.work_in_flight.session_crons= | journal_state.core.control.answered= | journal_state.core.control.holds= | journal_state.core.control.request.appendSystemPrompt= | journal_state.core.control.request.mcpServers.attn.headers.Authorization= | journal_state.core.control.request.mcpServers.attn.type= | journal_state.core.control.request.mcpServers.attn.url= | journal_state.core.control.request.subtype= | journal_state.core.control.request.systemPromptSnapshot= | journal_state.core.frames.ended= | journal_state.core.interrupt.start= | journal_state.core.mcp.sent_servers= | journal_state.core.minted= | journal_state.core.rev= | journal_state.core.schema= | journal_state.core.seed= | journal_state.core.startup= | journal_state.core.waits_for_idle= | journal_state.model.id= | journal_state.schema= | journal_state.steering= | journal_state.stream.added= | journal_state.stream.entry= | journal_state.stream.kind= | journal_state.stream.message=",

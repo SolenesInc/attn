@@ -2138,7 +2138,7 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,4,159,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,7,159,false,false,false,\"\",null,0,null,false,\"agent_exited\"]"
     ],
     "rows": [
       "chat chat: position=159 | journal_offset=2779 | journal_ended=<host>/<agent2>",
@@ -2154,7 +2154,8 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]"
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,7,159,false,false,false,\"\",null,0,null,true,\"agent_exited\"]"
     ],
     "at": [
       159,

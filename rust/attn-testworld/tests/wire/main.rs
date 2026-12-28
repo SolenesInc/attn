@@ -16,6 +16,7 @@ mod desktop_order;
 mod document_store;
 mod dropped_launches;
 mod ended_sessions;
+mod failed_chat;
 mod garden_pages;
 mod late_terminal_state;
 mod model_saves;

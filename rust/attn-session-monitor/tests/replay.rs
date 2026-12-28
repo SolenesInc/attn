@@ -891,6 +891,7 @@ fn link_turn(value: &Value) -> LinkTurn {
         run: text(&value["Run"]),
         seq: number(&value["Seq"]) as u64,
         silent: yes(&value["Silent"]),
+        failure: text(&value["Failure"]),
     }
 }
 

@@ -14,7 +14,8 @@ use attn_rt::bus::log::EventLog;
 use attn_rt::docstore::{Change, DocumentsMemo, Schema, Write};
 use attn_rt::{CancelCtx, files};
 use attn_store::{
-    ChatHarness, DeleteProfileFacts, Kind, Succession, SuccessionFacts, trim_garden_receipts,
+    ChatHarness, DeleteProfileFacts, Kind, SessionRuntimeBundle, SessionRuntimeState, Succession,
+    SuccessionFacts, trim_garden_receipts,
 };
 use play::World;
 use serde_json::{Value, json};
@@ -108,6 +109,38 @@ async fn whoever_acts_on_a_closed_session_can_tell_that_it_is_closed() {
     let succeeded = store.commit_succession(succession, "t-1", facts).await;
     for refused in [added, switched, succeeded.map(drop)] {
         assert_eq!(refused.unwrap_err().kind(), Kind::SessionClosed);
+    }
+}
+
+#[tokio::test]
+async fn a_session_whose_chat_failed_says_so_when_it_is_read_again() {
+    let (_dir, world) = a_folder();
+    let store = &world.store;
+    let chat = Session {
+        id: "chat".into(),
+        agent: "claude".into(),
+        directory: "/".into(),
+        ..Session::default()
+    };
+    store.add_checked(chat, "Chat").await.unwrap();
+    for (saved, read) in [("rate_limited", Some("rate_limited")), ("", None)] {
+        let bundle = SessionRuntimeBundle {
+            runtime: Some(SessionRuntimeState {
+                state: "idle".into(),
+                failure: saved.into(),
+                ..SessionRuntimeState::default()
+            }),
+            ..SessionRuntimeBundle::default()
+        };
+        let now = std::time::SystemTime::now();
+        let saved = store.save_session_runtime_bundle("chat", bundle, Vec::new(), now, |_| {});
+        saved.await.unwrap();
+        let session = store
+            .sessions("")
+            .await
+            .into_iter()
+            .find(|s| s.id == "chat");
+        assert_eq!(session.unwrap().failure.as_deref(), read);
     }
 }
 

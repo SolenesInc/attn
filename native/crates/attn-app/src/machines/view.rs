@@ -18,7 +18,6 @@ use super::{Card, Health, Machines, Scope, Vitals, river};
 use crate::State;
 use crate::action::Action;
 use crate::keymap::Keymap;
-use crate::sidebar::model::AgentState;
 
 pub(crate) fn ink(health: &Health, t: &Tokens) -> Color {
     match health {
@@ -794,7 +793,7 @@ fn agent_details(pick: &Pick, id: &str, machines: &Machines, facts: &Facts, t: &
         let gone = words("This agent is not open here", Type::Small, t.text_tertiary);
         return details(key, gone, t);
     };
-    let standing = AgentState::parse(&session.state);
+    let standing = crate::sidebar::model::agent_state(session);
     let harness = crate::sidebar::model::harness_label(&facts.harnesses, &session.agent);
     let who = match session.delegation_role.as_ref() {
         Some(role) => format!("{harness} · {}", role.name),

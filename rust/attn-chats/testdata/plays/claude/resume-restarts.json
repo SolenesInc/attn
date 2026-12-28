@@ -546,7 +546,7 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,7,30,false,false,false,\"\",null,0,null,false]",
+      "[\"turn\",\"chat\",true,7,30,false,false,false,\"\",null,0,null,false,\"not_started\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/32672\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]"
     ],
     "rows": [
@@ -564,7 +564,8 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/32672\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]"
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/32672\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]",
+      "[\"turn\",\"chat\",true,7,31,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
       31,
@@ -583,7 +584,8 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/32672\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]"
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/32672\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]",
+      "[\"turn\",\"chat\",true,7,31,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
       31,
@@ -602,7 +604,8 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/32672\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]"
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/32672\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]",
+      "[\"turn\",\"chat\",true,7,31,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
       31,
@@ -621,7 +624,8 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/32672\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]"
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/32672\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]",
+      "[\"turn\",\"chat\",true,7,31,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
       31,
@@ -640,7 +644,8 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/32672\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]"
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/32672\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]",
+      "[\"turn\",\"chat\",true,7,31,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
       31,

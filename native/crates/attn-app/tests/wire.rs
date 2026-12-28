@@ -87,6 +87,7 @@ mod wire {
     mod chat_attn;
     mod chat_cards;
     mod chat_drafts;
+    mod chat_failure;
     mod chat_keyboard;
     mod chat_permission;
     mod chat_pictures;

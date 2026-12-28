@@ -125,6 +125,18 @@ pub(crate) fn clock_or_day(ms: i64, now_ms: i64) -> String {
     day_and_clock(ms)
 }
 
+pub(crate) const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/// The clock alone for a time on the day of `now_ms`, the weekday with it in the six days after,
+/// and the date with it for any other.
+pub(crate) fn clock_or_weekday(ms: i64, now_ms: i64) -> String {
+    let day = local_day(ms);
+    match day - local_day(now_ms) {
+        1..=6 => format!("{} {}", WEEKDAYS[weekday(day) as usize], clock(ms)),
+        _ => clock_or_day(ms, now_ms),
+    }
+}
+
 pub(crate) fn time_of_day(ms: i64) -> String {
     attn_ui::calendar::time_of_day(ms, hour_cycle())
 }

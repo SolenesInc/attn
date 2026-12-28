@@ -7,6 +7,7 @@ local SNOOZED = "snoozed"
 local GROUPS = {
 	{ section = "waiting_input", label = "Waiting for input" },
 	{ section = "pending_approval", label = "Pending approval" },
+	{ section = "failed", label = "Failed" },
 	{ section = "launching", label = "Launching" },
 	{ section = "working", label = "Working" },
 	{ section = "scheduled", label = "Scheduled" },

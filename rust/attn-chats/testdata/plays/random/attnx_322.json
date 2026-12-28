@@ -149,7 +149,7 @@
     ],
     "said": [
       "[\"models\",\"attnx\",\"chat\",\"\"]",
-      "[\"turn\",\"chat\",true,7,11,false,false,false,\"\",null,0,null,false]",
+      "[\"turn\",\"chat\",true,7,11,false,false,false,\"\",null,0,null,false,\"signed_out\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/2\",\"claude-opus-5-6\",\"1000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
@@ -204,7 +204,7 @@
   },
   {
     "did": "{\"do\":\"rows\",\"work\":\"w3\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent is signed out.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"}]}",
     "at": [
       12,
       1534
@@ -339,7 +339,7 @@
   },
   {
     "did": "{\"do\":\"rows\",\"limit\":2,\"rowsTo\":8}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent is signed out.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
     "at": [
       14,
       1534
@@ -355,7 +355,7 @@
   },
   {
     "did": "{\"do\":\"rows\",\"work\":\"w3\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent is signed out.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
     "at": [
       14,
       1534
@@ -363,7 +363,7 @@
   },
   {
     "did": "{\"do\":\"rows\",\"limit\":2,\"rowsFrom\":3}",
-    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent is signed out.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
     "at": [
       14,
       1534
@@ -379,7 +379,7 @@
   },
   {
     "did": "{\"do\":\"rows\",\"work\":\"w3\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent is signed out.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
     "at": [
       14,
       1534
@@ -407,7 +407,8 @@
       "[\"cron\",\"attnx_release_check\",21600000,true]",
       "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/2\",\"claude-opus-5-6\",\"1000 50 300 20 0 0 0.000000000\"]]]"
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/2\",\"claude-opus-5-6\",\"1000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,7,14,false,false,false,\"\",null,0,null,true,\"signed_out\"]"
     ],
     "at": [
       14,
@@ -496,7 +497,7 @@
   },
   {
     "did": "{\"do\":\"rows\",\"limit\":5}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent is signed out.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":5,\"id\":\"u/input-11\",\"text\":\"go on\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":6,\"id\":\"m/<agent2>/4.0\",\"text\":\"Hm.\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":5,\"id\":\"u/input-11\",\"text\":\"go on\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":6,\"id\":\"m/<agent2>/4.0\",\"text\":\"Hm.\"}]}",
     "at": [
       23,
       1490
@@ -512,7 +513,7 @@
   },
   {
     "did": "{\"do\":\"rows\",\"work\":\"w3\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent is signed out.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":5,\"id\":\"u/input-11\",\"text\":\"go on\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":6,\"id\":\"m/<agent2>/4.0\",\"text\":\"Hm.\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":5,\"id\":\"u/input-11\",\"text\":\"go on\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":6,\"id\":\"m/<agent2>/4.0\",\"text\":\"Hm.\"}]}",
     "at": [
       23,
       1490

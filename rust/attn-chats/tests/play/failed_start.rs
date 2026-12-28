@@ -33,4 +33,6 @@ pub async fn play(stage: &mut Stage) {
     stage.order(json!({"do": "continue"})).await;
     stage.order(json!({"do": "continue"})).await;
     stage.order(json!({"do": "rows"})).await;
+    stage.exit(0, "").await;
+    stage.restart().await;
 }

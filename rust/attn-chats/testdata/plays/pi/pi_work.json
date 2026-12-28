@@ -1413,7 +1413,7 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,4,126,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,7,126,false,false,false,\"\",null,0,null,false,\"agent_exited\"]"
     ],
     "rows": [
       "gone chat chat",

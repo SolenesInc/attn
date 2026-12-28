@@ -258,7 +258,8 @@ impl Changes {
         let moved = state.sequence != previous.state.sequence;
         let shown_with_state = *turn != previous.turn
             || *auto_settle != previous.auto_settle
-            || state.reason != previous.state.reason;
+            || state.reason != previous.state.reason
+            || state.failure != previous.state.failure;
         let shown = run_record.path != previous.run_record.path
             || (moved && !state.quiet && state.broadcast)
             || (!moved && shown_with_state)

@@ -31,11 +31,9 @@ names! {
     pub enum FailureStep {
         SignIn = "sign_in",
         Connect = "connect",
-        Wait = "wait",
         SwitchModel = "switch_model",
         ChooseModel = "choose_model",
         Compact = "compact",
-        Restart = "restart",
         Install = "install",
         Retry = "retry",
         Details = "details",
@@ -45,8 +43,8 @@ names! {
 impl FailureKind {
     pub fn sentence(self) -> &'static str {
         match self {
-            FailureKind::SignedOut => "The agent is signed out.",
-            FailureKind::KeyRefused => "There is no API key that the provider accepts.",
+            FailureKind::SignedOut => "The agent has no valid sign-in or key.",
+            FailureKind::KeyRefused => "The provider refused the API key.",
             FailureKind::NoCredit => "The account has no credit left.",
             FailureKind::RateLimited => "The agent reached a usage limit.",
             FailureKind::Overloaded => "The provider is overloaded.",
@@ -65,13 +63,13 @@ impl FailureKind {
         match self {
             FailureKind::SignedOut => &[FailureStep::SignIn],
             FailureKind::KeyRefused | FailureKind::NoCredit => &[FailureStep::Connect],
-            FailureKind::RateLimited => &[FailureStep::Wait, FailureStep::SwitchModel],
+            FailureKind::RateLimited => &[FailureStep::SwitchModel, FailureStep::Retry],
             FailureKind::Overloaded => &[FailureStep::Retry],
             FailureKind::ModelNotOffered => &[FailureStep::ChooseModel],
             FailureKind::ContextFull => &[FailureStep::Compact],
-            FailureKind::AgentSilent => &[FailureStep::Wait, FailureStep::Restart],
             FailureKind::NotStarted => &[FailureStep::Install, FailureStep::Retry],
             FailureKind::AgentExited
+            | FailureKind::AgentSilent
             | FailureKind::AttnFailed
             | FailureKind::StorageFailed
             | FailureKind::Unknown => &[FailureStep::Retry, FailureStep::Details],

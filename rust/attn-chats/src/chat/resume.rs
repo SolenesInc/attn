@@ -2,7 +2,9 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use attn_harness::Error;
-use attn_harness::chatlog::{Call, CallStatus, Chat as Log, Data, End, Entry, Input, Outcome};
+use attn_harness::chatlog::{
+    Call, CallStatus, Chat as Log, Data, End, Entry, FailureKind, Input, NoticeEvent, Outcome,
+};
 
 use super::{Compaction, PAGE_SIZE, STOP_UNSENT, attn_author};
 
@@ -44,17 +46,67 @@ async fn backward(
     }
 }
 
-/// Reads the newest run that ended, or with shown, the newest one that did not end with no reply.
-pub(super) async fn last_run(log: &Log, shown: bool) -> Result<LastRun, Error> {
-    let mut newest = None;
-    backward(log, |entry| match &*entry.data {
-        Data::End(end) if !(shown && end.outcome == Outcome::NO_REPLY) => {
-            newest = Some((entry.clone(), end.clone()));
-            ControlFlow::Break(())
+struct NewestEnd {
+    ended: Option<(Entry, End)>,
+    /// The person continued the chat after that end.
+    went_on: bool,
+}
+
+/// Finds the newest end that is not passed over. With shown, that is not the end of a /compact, which answers nothing and
+/// which its own notice tells apart.
+async fn newest_end(
+    log: &Log,
+    shown: bool,
+    passes: impl Fn(&End) -> bool,
+) -> Result<NewestEnd, Error> {
+    let mut newest = NewestEnd {
+        ended: None,
+        went_on: false,
+    };
+    let mut in_run = false;
+    backward(log, |entry| {
+        match (&*entry.data, &newest.ended) {
+            (_, Some(_)) if !shown => return ControlFlow::Break(()),
+            (Data::Notice(notice), Some(_)) => {
+                if notice.event == NoticeEvent::CONTINUED {
+                    return ControlFlow::Break(());
+                }
+                if notice.compacts_on_request() && !in_run {
+                    newest.ended = None;
+                }
+            }
+            (Data::User(_) | Data::Attn(_) | Data::End(_), Some(_)) => {
+                return ControlFlow::Break(());
+            }
+            (_, Some(_)) => in_run = true,
+            (Data::End(end), None) if !passes(end) => {
+                newest.ended = Some((entry.clone(), end.clone()));
+                if end.outcome != Outcome::ANSWERED {
+                    return ControlFlow::Break(());
+                }
+            }
+            (Data::Notice(notice), None) => {
+                newest.went_on |= notice.event == NoticeEvent::CONTINUED;
+            }
+            _ => {}
         }
-        _ => ControlFlow::Continue(()),
+        ControlFlow::Continue(())
     })
     .await?;
+    Ok(newest)
+}
+
+/// The failure that the chat's newest run ended with, unless the chat went on after it.
+pub(super) async fn failure_it_stands_on(log: &Log) -> Result<Option<FailureKind>, Error> {
+    let newest = newest_end(log, true, |_| false).await?;
+    let ended = newest.ended.filter(|_| !newest.went_on);
+    Ok(ended.and_then(|(_, end)| Some(end.failure?.kind)))
+}
+
+/// Reads the newest run that ended, or with shown, the newest one that did not end with no reply and was not a /compact.
+pub(super) async fn last_run(log: &Log, shown: bool) -> Result<LastRun, Error> {
+    let passes = |end: &End| shown && end.outcome == Outcome::NO_REPLY;
+    let newest = newest_end(log, shown, passes).await?.ended;
     let mut run = LastRun::default();
     let Some((entry, end)) = newest else {
         return Ok(run);

@@ -20,7 +20,6 @@ use super::layout::{
 use super::{Desk, actions, role_icon};
 use crate::State;
 use crate::action::Action;
-use crate::sidebar::AgentState;
 use crate::sidebar::bots::shown_state;
 
 /// How long the width label shows after fewer or more tiles.
@@ -78,15 +77,7 @@ fn state_of(facts: &attn_client::Facts, session: &attn_protocol::Session) -> Opt
     if session.agent == crate::harness::catalog::TERMINAL {
         return None;
     }
-    match shown_state(facts, session) {
-        AgentState::Launching => None,
-        AgentState::Working => Some(MemberState::Working),
-        AgentState::WaitingInput => Some(MemberState::Waiting),
-        AgentState::PendingApproval => Some(MemberState::Approval),
-        AgentState::Scheduled => Some(MemberState::Scheduled),
-        AgentState::Idle | AgentState::Recoverable => Some(MemberState::Idle),
-        AgentState::Unknown => Some(MemberState::Unknown),
-    }
+    shown_state(facts, session).ring()
 }
 
 fn icon_of(session: &attn_protocol::Session) -> Glyph {

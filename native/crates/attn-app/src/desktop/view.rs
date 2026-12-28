@@ -1104,7 +1104,7 @@ fn terminal_name(title: &str, session: Option<&Session>) -> String {
     match session {
         Some(session) => format!(
             "{title} · {}",
-            crate::sidebar::AgentState::parse(&session.state).spoken()
+            crate::sidebar::model::agent_state(session).spoken()
         ),
         None => title.to_owned(),
     }
@@ -1271,9 +1271,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             (&holder, &pane.session_id, read_here),
             (
                 cx.facts,
-                (cx.chips.iter())
-                    .find(|(session, _)| *session == pane.session_id)
-                    .map(|(_, said)| said),
+                (cx.chips.iter()).find(|chip| chip.session == pane.session_id),
             ),
             cx.pictures,
             (cx.now_ms, cx.still),

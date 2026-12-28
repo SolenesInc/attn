@@ -7,6 +7,7 @@ use futures_util::future::BoxFuture;
 
 use super::{Choice, Reach, SessionID, TerminalID, TurnUse};
 use crate::Error;
+use crate::chatlog::FailureKind;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Turn {
@@ -43,6 +44,8 @@ pub struct TurnEvent {
     pub said: Option<String>,
     /// The run ended with nothing for the person to read.
     pub silent: bool,
+    /// Why the run failed.
+    pub failure: Option<FailureKind>,
 }
 
 #[derive(Clone, Debug, Default)]

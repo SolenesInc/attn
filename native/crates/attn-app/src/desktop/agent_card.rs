@@ -86,7 +86,7 @@ impl Needs {
     pub(crate) fn of(session: &Session, facts: &Facts, now_ms: i64) -> Option<Needs> {
         let snoozed =
             crate::sidebar::queue::is_snoozed(session.turn_snoozed_until.as_deref(), now_ms);
-        if AgentState::parse(&session.state) == AgentState::PendingApproval {
+        if crate::sidebar::model::agent_state(session) == AgentState::PendingApproval {
             Some(Needs::Approval)
         } else if session.turn_owed == Some(true) && !snoozed {
             Some(Needs::Turn)
@@ -337,7 +337,7 @@ pub(super) fn who(key: Option<&str>, card: &Card<'_>, state: &State, t: &Tokens)
     let now_ms = state.window.now_ms;
     let (face, meta, said, ink): (El, Vec<El>, String, Color) = match card.link {
         Link::Live(session) => {
-            let standing = AgentState::parse(&session.state);
+            let standing = crate::sidebar::model::agent_state(session);
             let state_ink = standing.ink(t);
             let face = if crate::sidebar::logos(state) {
                 icon(

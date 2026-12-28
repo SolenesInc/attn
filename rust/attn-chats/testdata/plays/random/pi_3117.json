@@ -721,7 +721,7 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,4,67,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,7,67,false,false,false,\"\",null,0,null,false,\"agent_exited\"]"
     ],
     "rows": [
       "chat chat: position=67 | journal_offset=10490 | journal_ended=<host>/<agent1>",

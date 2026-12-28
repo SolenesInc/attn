@@ -154,7 +154,7 @@ export interface Failure {
 
 export type FailureKind = "signed_out" | "key_refused" | "no_credit" | "rate_limited" | "overloaded" | "model_not_offered" | "context_full" | "agent_exited" | "agent_silent" | "not_started" | "attn_failed" | "storage_failed" | "unknown";
 
-export type ChatFailureStep = "sign_in" | "connect" | "wait" | "switch_model" | "choose_model" | "compact" | "restart" | "install" | "retry" | "details";
+export type ChatFailureStep = "sign_in" | "connect" | "switch_model" | "choose_model" | "compact" | "install" | "retry" | "details";
 
 export type Outcome = "interrupted" | "failed" | "cut_short" | "no_reply";
 

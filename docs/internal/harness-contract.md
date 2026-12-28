@@ -51,21 +51,27 @@ it.
 A chat run that ends without success carries a *chat failure*, `Failure` in
 `rust/attn-harness/src/chatlog/failure.rs`. The log stores its kind, the raw
 details, the model by the id the chat chose it by, and the limit with its reset
-time. `FailureKind::sentence` and `FailureKind::steps` derive the rest, and are
-the only place with that wording.
+time. `FailureKind::sentence` and `FailureKind::steps` derive the wording for the
+phone and the CLI. The app words each kind itself, with the steps that help now,
+in `native/crates/attn-app/src/chat/failure.rs`.
 
 - The chat mapper names the kind, from what its protocol states: an error code,
   a stop reason, an HTTP status. It never reads the kind from the words of a
   message. A failure that the protocol gives no code for is `unknown`.
-- Generic code and the screens act on the kind and never on the harness. A
-  screen shows the sentence and the details of a kind it does not know.
+- Generic code and the screens act on the kind and never on the harness. For a
+  kind it does not know, the app says "Something went wrong" with the details
+  folded, and the phone shows the sentence it was sent.
+- The daemon alone decides whether a chat stands on a failure, and sends its kind
+  as `Session.failure`. A run that starts clears it, and it stands again
+  after a `/compact`, which answers nothing. A client shows it and never
+  works it out from the chat's rows.
 - While a harness asks its model again on its own, the mapper shows a notice
   and does not end the run.
 
 | Kind | When |
 |---|---|
-| `signed_out` | The harness has no sign-in, or it ended |
-| `key_refused` | No API key, or one the provider refuses |
+| `signed_out` | There is no sign-in or API key, the sign-in ended, or the harness says only that authentication failed, as Claude Code does for a refused key |
+| `key_refused` | The harness says that the provider refused the key |
 | `no_credit` | The account has no credit left |
 | `rate_limited` | A usage limit, with its reset time when known |
 | `overloaded` | The provider cannot serve the call now |
@@ -75,7 +81,7 @@ the only place with that wording.
 | `agent_silent` | The program runs and says nothing |
 | `not_started` | The program did not start |
 | `attn_failed` | attn could not go on with the chat |
-| `storage_failed` | attn could not write the chat log |
+| `storage_failed` | attn could not read or write the chat log |
 | `unknown` | Nothing above |
 
 A new kind goes in `FailureKind`, in `ChatFailureKind` of `main.tsp` and in

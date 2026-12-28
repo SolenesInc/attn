@@ -83,7 +83,7 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,7,7,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,7,7,false,false,false,\"\",null,0,null,false,\"not_started\"]"
     ],
     "rows": [
       "chat chat: position=8 | journal_offset=20695 | journal_state.core.ended=true | journal_state.core.input_closed=true | journal_state.core.rev=5 | journal_ended=<host>/<agent1> | journal_state.core.calls= | journal_state.core.lifecycle.startup.due=",
@@ -99,7 +99,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"restore\",\"chat\"]"
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,7,8,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
       8,
@@ -117,7 +118,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"restore\",\"chat\"]"
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,7,8,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
       8,
@@ -135,7 +137,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"restore\",\"chat\"]"
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,7,8,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
       8,
@@ -153,7 +156,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"restore\",\"chat\"]"
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,7,8,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
       8,
@@ -171,7 +175,8 @@
   {
     "did": "restart",
     "said": [
-      "[\"restore\",\"chat\"]"
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,7,8,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
       8,

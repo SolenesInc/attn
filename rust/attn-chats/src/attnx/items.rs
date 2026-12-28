@@ -434,8 +434,8 @@ impl Fx<'_> {
                 _ => FailureKind::Unknown,
             };
             if failed.kind == FailureKind::RateLimited {
-                failed.limit = "Usage limit".into();
                 failed.resets_at = resets_at.unwrap_or_default();
+                failed.limit = self.m.attnx.limit_resetting_at(failed.resets_at);
             }
         }
         let used = &item.usage;

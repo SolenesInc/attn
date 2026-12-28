@@ -1,6 +1,8 @@
 use std::ffi::CString;
 use std::fs::{self, File, OpenOptions};
+use std::io::{BufRead, BufReader, Write};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::channel;
@@ -8,16 +10,20 @@ use std::thread;
 
 use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
-    ChatModelMessage, ChatResultMessage, ChatSendMessage, ChatTree, ChatTreeMessage, ChatTreePlace,
-    SetSettingMessage, SettingsUpdatedMessage,
+    ChatContinueMessage, ChatModelMessage, ChatResultMessage, ChatSendMessage, ChatStopMessage,
+    ChatTree, ChatTreeMessage, ChatTreePlace, SetSettingMessage, SettingsUpdatedMessage,
 };
 use rusqlite::Connection;
+use serde::Serialize;
+use serde_json::{Value, json};
 
 use crate::watched::HANG_GUARD;
 use crate::{App, CLAUDE, World};
 
 pub const CODEX: &str = "codex";
 pub const PI: &str = "pi";
+const ATTNX: &str = "attnx";
+const GO_MODEL: &str = "opencode-go/deepseek-v4.1-flash";
 
 /// A run of the stand-in Codex chat that goes on once this opens.
 pub struct Gate(PathBuf);
@@ -96,7 +102,47 @@ impl FailingChatLog {
     }
 }
 
+/// Stand-ins for the hosts of the agents of chats, which refuse all that the daemon asks.
+#[must_use = "the hosts refuse until they are let go"]
+pub struct RefusingHosts(Vec<PathBuf>);
+
+impl RefusingHosts {
+    pub fn let_go(self) {
+        for socket in self.0 {
+            fs::rename(socket.with_extension("away"), socket).unwrap();
+        }
+    }
+}
+
+fn refuse(connection: UnixStream) {
+    let mut answers = connection.try_clone().unwrap();
+    for asked in BufReader::new(connection).lines().map_while(Result::ok) {
+        let asked: Value = serde_json::from_str(&asked).unwrap();
+        let why = json!({"code": "io_error", "message": "the agent cannot be stopped"});
+        let refused = json!({"type": "res", "id": asked["id"], "ok": false, "error": why});
+        if writeln!(answers, "{refused}").is_err() {
+            return;
+        }
+    }
+}
+
 impl World {
+    /// Has each host of a chat's agent refuse whatever is asked of it anew. What follows its agent already goes on.
+    pub fn refuse_for_chat_hosts(&self) -> RefusingHosts {
+        let hosts = fs::read_dir(self.data().join("harness-hosts")).unwrap();
+        let folders = hosts.map(|host| host.unwrap().path().join("sock"));
+        let folders = folders.filter(|folder| folder.exists());
+        let sockets = folders.flat_map(|folder| fs::read_dir(folder).unwrap());
+        let sockets: Vec<_> = sockets.map(|socket| socket.unwrap().path()).collect();
+        assert!(!sockets.is_empty(), "no chat has a host");
+        for socket in &sockets {
+            fs::rename(socket, socket.with_extension("away")).unwrap();
+            let host = UnixListener::bind(socket).unwrap();
+            thread::spawn(move || host.incoming().flatten().for_each(refuse));
+        }
+        RefusingHosts(sockets)
+    }
+
     /// A chat on the stand-in Codex that waits for its first words.
     pub fn codex_chat(&self, app: &App) -> String {
         self.chat_on(CODEX, "", app)
@@ -130,6 +176,19 @@ impl World {
         let chat = self.spawn(app, harness, &self.path("shop"), |m| {
             m.kind = Some("chat".into());
             m.model = Some(model.to_string()).filter(|model| !model.is_empty());
+        });
+        app.await_session(&chat, |s| s.state == STATE_IDLE);
+        chat
+    }
+
+    /// A chat on the stand-in Attnx, on a model of OpenCode Go, that waits for its first words.
+    pub fn attnx_chat(&self, app: &App) -> String {
+        app.set("chat_agents_enabled", "true");
+        app.set("attnx_chat_enabled", "true");
+        app.set("attnx.opencode_key", "sk-opencode");
+        let chat = self.spawn(app, ATTNX, &self.path("shop"), |m| {
+            m.kind = Some("chat".into());
+            m.model = Some(GO_MODEL.into());
         });
         app.await_session(&chat, |s| s.state == STATE_IDLE);
         chat
@@ -235,7 +294,26 @@ impl App {
         assert!(picked.success, "pick {model}: {:?}", picked.failure);
     }
 
-    /// Says words that go on from an earlier message of the chat, and from its newest when `place` is none.
+    /// Presses Retry, or Continue, in the chat.
+    pub fn continue_chat(&self, chat: &str) {
+        self.ask_chat("continue", |request_id| ChatContinueMessage {
+            request_id,
+            session_id: chat.into(),
+            ..ChatContinueMessage::new()
+        });
+    }
+
+    /// Stops the run of the chat.
+    pub fn stop_chat(&self, chat: &str) {
+        self.ask_chat("stop", |request_id| ChatStopMessage {
+            request_id,
+            session_id: chat.into(),
+            ..ChatStopMessage::new()
+        });
+    }
+
+    /// Says words that go on from an earlier message of the chat, from its start when `place` is 0, and from its newest
+    /// when `place` is none.
     pub fn say_from(&self, chat: &str, place: Option<i64>, words: &str) {
         let sent = self.try_say_from(chat, place, words);
         assert!(sent.success, "say {words:?}: {:?}", sent.failure);
@@ -251,16 +329,24 @@ impl App {
 
     /// The daemon's answer to words that it may refuse.
     pub fn try_say_from(&self, chat: &str, place: Option<i64>, words: &str) -> ChatResultMessage {
-        let request = request_id("words");
-        let send = ChatSendMessage {
-            request_id: request.clone(),
+        self.try_chat(|request_id| ChatSendMessage {
+            request_id,
             session_id: chat.into(),
             text: words.into(),
             place,
             ..ChatSendMessage::new()
-        };
+        })
+    }
+
+    fn ask_chat<T: Serialize>(&self, what: &str, message: impl FnOnce(String) -> T) {
+        let told = self.try_chat(message);
+        assert!(told.success, "{what}: {:?}", told.failure);
+    }
+
+    fn try_chat<T: Serialize>(&self, message: impl FnOnce(String) -> T) -> ChatResultMessage {
+        let request = request_id("chat");
         let answers = |result: &ChatResultMessage| result.request_id == request;
-        self.request(&send, "chat_result", answers)
+        self.request(&message(request.clone()), "chat_result", answers)
     }
 
     pub fn pick_model(&self, chat: &str, model: &str) {

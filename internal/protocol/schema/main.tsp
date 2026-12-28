@@ -248,6 +248,7 @@ model Session {
   state_updated_at: string;     // ISO timestamp, always set
   last_model_request_at?: string; // ISO timestamp of the newest positively observed model request. Unlike state_updated_at, evidence refreshes and classifications never move it.
   state_reason?: string;        // Why the resolver reached this state (e.g. "stuck", "classifier_verdict"); absent for states it does not own
+  failure?: ChatFailureKind;    // Why the newest run of this chat failed; absent once another run starts, and for a session that is no chat
   chief_of_staff?: boolean;     // True when this session holds the instance-wide coordinator role
   crew_member?: string;         // The crew member whose active binding this session is — "this session is trellis today". Stamped by the daemon at launch, judged live at broadcast, absent for every unbound session.
   crew_member_name?: string;    // That member's name, present with crew_member.
@@ -13969,7 +13970,7 @@ enum ChatFailureKind {
 
 // What a person can do about a failure.
 enum ChatFailureStep {
-  sign_in, connect, wait, switch_model, choose_model, compact, restart, install, retry, details,
+  sign_in, connect, switch_model, choose_model, compact, install, retry, details,
 }
 
 // Why an agent run, a chat task or a chat request ended without success. A

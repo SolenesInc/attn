@@ -1,0 +1,489 @@
+use attn_client::{Chat, Facts, Row, RowKind};
+use attn_protocol::ChatConnection;
+use attn_ui::Tokens;
+use attn_ui::blocks::{LaunchCard, chat_failure_bar, chat_failure_card};
+use attn_ui::system::{Button, Look, Size};
+use rune::{El, Tx};
+use serde_json::Value;
+
+use super::{Tile, Tiles, talk};
+use crate::State;
+use crate::accounts::{Card, Harness};
+use crate::keymap::{ScopedCommand, scoped_label};
+use crate::settings::route::providers;
+
+/// Measured with a one-line error and its buttons.
+pub(super) const TYPICAL_CARD: f32 = 135.0;
+
+pub(super) const NOT_STARTED: &str = "Agent did not start";
+const KEY_REJECTED: &str = "Your API key was rejected";
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+enum Step {
+    SignIn,
+    Connect,
+    ReplaceKey,
+    ChooseModel,
+    Compact,
+    Install,
+    Retry,
+}
+
+impl Step {
+    fn label(self) -> &'static str {
+        match self {
+            Step::SignIn => "Sign in",
+            Step::Connect => "Connect",
+            Step::ReplaceKey => "Replace key",
+            Step::ChooseModel => "Choose another model",
+            Step::Compact => "Compact",
+            Step::Install => "Install",
+            Step::Retry => "Retry",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Step::SignIn => "sign_in",
+            Step::Connect => "connect",
+            Step::ReplaceKey => "replace_key",
+            Step::ChooseModel => "choose_model",
+            Step::Compact => "compact",
+            Step::Install => "install",
+            Step::Retry => "retry",
+        }
+    }
+
+    fn take(self, state: &mut State, (pane, session): (&str, &str), tx: &mut Tx) {
+        match self {
+            Step::Retry => talk::retry(state, session, tx),
+            Step::Compact => talk::compact(state, session, tx),
+            Step::ChooseModel => {
+                crate::settings::open_route_picker(
+                    state,
+                    talk::model_target(session),
+                    talk::composer_key(pane),
+                    tx,
+                );
+            }
+            Step::SignIn | Step::Connect | Step::ReplaceKey | Step::Install => {
+                let harness = harness_of(state, session).unwrap_or_default();
+                crate::settings::open_route_picker_on(
+                    state,
+                    talk::model_target(session),
+                    &harness,
+                    Some(talk::composer_key(pane)),
+                    tx,
+                );
+            }
+        }
+    }
+}
+
+/// Why a run of a chat failed and what the person can do about it, worked out from the failure,
+/// the chat's model and the connections as they are now.
+#[derive(Clone, Hash)]
+pub(crate) struct Failure {
+    /// The end of the run that failed. None for a failure that the chat's log does not tell of.
+    row: Option<String>,
+    sentence: String,
+    details: Option<String>,
+    /// The card shows the details only once they are opened.
+    folds: bool,
+    /// Empty once the chat went on after the failure.
+    steps: Vec<Step>,
+    /// Whether the key of Continue takes the first step. At another place of the chat it sends.
+    keyed: bool,
+}
+
+struct Told<'a> {
+    kind: &'a str,
+    details: &'a str,
+    model: &'a str,
+    limit: &'a str,
+    resets_at: Option<i64>,
+}
+
+impl<'a> Told<'a> {
+    fn by(row: &'a Value) -> Told<'a> {
+        Told {
+            kind: said(row, "kind"),
+            details: said(row, "details"),
+            model: said(row, "model"),
+            limit: said(row, "limit"),
+            resets_at: row
+                .get("failure")
+                .and_then(|failure| failure.get("resets_at")?.as_i64()),
+        }
+    }
+}
+
+/// What the row's failure says as `field`, empty when it says nothing there.
+pub(crate) fn said<'a>(row: &'a Value, field: &str) -> &'a str {
+    row.get("failure")
+        .and_then(|failure| failure.get(field)?.as_str())
+        .unwrap_or_default()
+}
+
+/// Whether `row` ends a run on a card. A run the person stopped ends on a line.
+pub(super) fn ends_on_card(row: &Row) -> bool {
+    row.kind() == Some(RowKind::End)
+        && row.value().get("outcome").and_then(Value::as_str) != Some("interrupted")
+}
+
+fn harness_of(state: &State, session: &str) -> Option<String> {
+    let session = state.facts.sessions.iter().find(|s| s.id == session)?;
+    Some(session.agent.clone())
+}
+
+/// The connection that serves the model, in a harness that lists its connections.
+fn connection_for<'a>(
+    state: &'a State,
+    ran_by: &Harness,
+    model: &str,
+) -> Option<&'a ChatConnection> {
+    let models = talk::models(state, &ran_by.host, &ran_by.agent);
+    let provider = &models.iter().find(|known| known.id == model)?.provider;
+    providers::serving(providers::connections(state, ran_by), provider)
+}
+
+/// The harness of the newest run that failed, on the chat's machine.
+pub(crate) fn failed_with(facts: &Facts, session: &str) -> Option<Harness> {
+    let ran = failed_end(facts, session)?
+        .value()
+        .get("harness")?
+        .as_str()?;
+    let held = facts.sessions.iter().find(|s| s.id == session)?;
+    Some(Harness {
+        host: held.host.clone().unwrap_or_default(),
+        agent: ran.to_owned(),
+    })
+}
+
+/// The end that the session's failure tells of. The chat's log holds none when attn stopped following the chat.
+fn failed_end<'a>(facts: &'a Facts, session: &str) -> Option<&'a Row> {
+    let chat = facts.chats.get(session).filter(|chat| talk::idle(chat))?;
+    let kind = kind_of(facts, session)?;
+    let end = (chat.rows().rev()).find(|row| row.kind() == Some(RowKind::End))?;
+    (ends_on_card(end) && said(end.value(), "kind") == kind).then_some(&**end)
+}
+
+/// The failure that the chat stands on, which the daemon alone decides.
+pub(super) fn kind_of<'a>(facts: &'a Facts, session: &str) -> Option<&'a str> {
+    let held = facts.sessions.iter().find(|s| s.id == session)?;
+    held.failure.as_deref()
+}
+
+/// The failure that the row ends on, without steps unless the chat still stands on it.
+pub(super) fn of_row(state: &State, session: &str, row: &Row) -> Option<Failure> {
+    if !ends_on_card(row) {
+        return None;
+    }
+    let chat = state.facts.chats.get(session)?;
+    let stands = failed_end(&state.facts, session).is_some_and(|last| last.id() == row.id());
+    let ran = (row.value().get("harness").and_then(Value::as_str)).map(str::to_owned);
+    let mut failure = worded(state, session, chat, ran, &Told::by(row.value()))?;
+    failure.row = Some(row.id().to_owned());
+    if !stands {
+        failure.steps.clear();
+    }
+    Some(failure)
+}
+
+/// The failure that the chat stands on, in the words of the end that tells of it when there is one.
+pub(crate) fn standing(state: &State, session: &str) -> Option<Failure> {
+    let kind = kind_of(&state.facts, session)?;
+    if let Some(row) = failed_end(&state.facts, session) {
+        return of_row(state, session, row);
+    }
+    let chat = state.facts.chats.get(session)?;
+    let told = Told {
+        kind,
+        details: "",
+        model: "",
+        limit: "",
+        resets_at: None,
+    };
+    worded(state, session, chat, None, &told)
+}
+
+fn worded(
+    state: &State,
+    session: &str,
+    chat: &Chat,
+    ran: Option<String>,
+    told: &Told<'_>,
+) -> Option<Failure> {
+    let (facts, now_ms) = (&state.facts, state.window.now_ms);
+    let held = facts.sessions.iter().find(|s| s.id == session)?;
+    let ran = ran.unwrap_or_else(|| held.agent.clone());
+    let ran_by = Harness {
+        host: held.host.clone().unwrap_or_default(),
+        agent: ran.clone(),
+    };
+    let listed = state.window.accounts.listed(&ran_by);
+    let set_up = state.window.accounts.card(&ran_by);
+    let picked = |field: &str| {
+        (chat.state())
+            .and_then(|state| state.get("model")?.get(field)?.as_str())
+            .unwrap_or_default()
+    };
+    let chosen = picked("model");
+    let connected_to = |model: &str| connection_for(state, &ran_by, model);
+    let left_the_harness = !["", ran.as_str()].contains(&picked("harness"));
+    let connection = connected_to(match told.model {
+        "" if !left_the_harness => chosen,
+        model => model,
+    });
+    let connected = connection.map(|connection| connection.state == "connected");
+    let left = left_the_harness
+        || match told.kind {
+            "signed_out" | "key_refused" | "no_credit" => {
+                let now = connected_to(chosen).map(|connection| &connection.id);
+                now.is_some() && connection.is_some_and(|before| Some(&before.id) != now)
+            }
+            "model_not_offered" => !chosen.is_empty() && chosen != told.model,
+            _ => ![chosen, told.model].contains(&"") && chosen != told.model,
+        };
+    let limit_is_over = (told.resets_at).is_some_and(|seconds| seconds * 1000 <= now_ms);
+    let (sentence, mut steps, folds) = match told.kind {
+        "signed_out" => {
+            let state = connection.map(|connection| connection.state.as_str());
+            let signed_out = "You are not signed in";
+            let (sentence, steps) = match state {
+                Some("ended") => ("Your sign-in has ended", vec![Step::SignIn]),
+                Some("none") => ("The provider is not connected", vec![Step::Connect]),
+                Some("refused") => (KEY_REJECTED, vec![Step::ReplaceKey, Step::ChooseModel]),
+                None if set_up.is_some() => (signed_out, vec![Step::SignIn]),
+                None if listed.is_some_and(|listed| listed.status == "unconfirmed") => {
+                    (signed_out, vec![Step::Retry, Step::SignIn])
+                }
+                _ => (signed_out, vec![Step::Retry]),
+            };
+            (sentence.to_owned(), steps, false)
+        }
+        "key_refused" => (
+            KEY_REJECTED.to_owned(),
+            match connected {
+                Some(false) => vec![Step::ReplaceKey, Step::ChooseModel],
+                _ => vec![Step::Retry, Step::ChooseModel],
+            },
+            false,
+        ),
+        "no_credit" => (
+            "Account is out of credit".to_owned(),
+            vec![Step::ChooseModel, Step::Retry],
+            false,
+        ),
+        "rate_limited" => {
+            let limit = match told.limit {
+                "" => "Usage limit",
+                limit => limit,
+            };
+            let until = told.resets_at.map(|seconds| {
+                let at = crate::calendar::clock_or_weekday(seconds * 1000, now_ms);
+                format!(" until {at}")
+            });
+            (
+                format!("{limit} reached{}", until.unwrap_or_default()),
+                vec![Step::ChooseModel, Step::Retry],
+                false,
+            )
+        }
+        "overloaded" => (
+            "The provider is unavailable right now".to_owned(),
+            vec![Step::Retry, Step::ChooseModel],
+            false,
+        ),
+        "model_not_offered" => (
+            match told.model.is_empty() && !told.details.is_empty() {
+                true => told.details.to_owned(),
+                false => "This model is not available".to_owned(),
+            },
+            vec![Step::ChooseModel],
+            false,
+        ),
+        "context_full" => (
+            "This chat is too long for the model".to_owned(),
+            match talk::compacted_since_it_ended(chat) {
+                true => vec![Step::Retry],
+                false => vec![Step::Compact],
+            },
+            true,
+        ),
+        "agent_exited" => (
+            "Agent stopped unexpectedly".to_owned(),
+            vec![Step::Retry],
+            true,
+        ),
+        "agent_silent" => ("Agent is not answering".to_owned(), vec![Step::Retry], true),
+        "not_started" => (
+            NOT_STARTED.to_owned(),
+            match set_up {
+                Some(Card::NotInstalled { .. }) => vec![Step::Install, Step::Retry],
+                _ => vec![Step::Retry],
+            },
+            true,
+        ),
+        "attn_failed" => (
+            "attn ran into a problem".to_owned(),
+            vec![Step::Retry],
+            true,
+        ),
+        "storage_failed" => (
+            "attn could not read or save this chat".to_owned(),
+            vec![Step::Retry],
+            true,
+        ),
+        _ => ("Something went wrong".to_owned(), vec![Step::Retry], true),
+    };
+    if left || limit_is_over {
+        steps.retain(|step| match step {
+            Step::Retry | Step::SignIn | Step::Connect | Step::ReplaceKey => false,
+            Step::Install => !left_the_harness,
+            Step::ChooseModel | Step::Compact => true,
+        });
+        steps.insert(0, Step::Retry);
+    }
+    let details =
+        Some(told.details.to_owned()).filter(|details| !details.is_empty() && *details != sentence);
+    Some(Failure {
+        row: None,
+        sentence,
+        details,
+        folds,
+        steps,
+        keyed: !talk::is_away(state, session),
+    })
+}
+
+/// Takes the first step of the failure that the chat stands on. False when it stands on none.
+pub(super) fn take_first(state: &mut State, at: (&str, &str), tx: &mut Tx) -> bool {
+    let first = standing(state, at.1).and_then(|failure| failure.steps.first().copied());
+    if let Some(step) = first {
+        step.take(state, at, tx);
+    }
+    first.is_some()
+}
+
+fn open_or_fold(state: &mut State, session: &str, key: &str) {
+    let chats = &mut state.window.desk.chats;
+    chats.revision += 1;
+    let Some(tile) = chats.tiles.get_mut(session) else {
+        return;
+    };
+    if !tile.open.remove(key) {
+        tile.open.insert(key.to_owned());
+    }
+    tile.read(session);
+}
+
+impl Failure {
+    /// Whether the card of the failure is on screen in the chat's list. A list that has not been
+    /// laid out opens at its end, where the card is.
+    pub(super) fn in_view(&self, tile: &Tile) -> bool {
+        let at = |row: &String| tile.items.iter().rposition(|item| item.row.id() == row);
+        (self.row.as_ref().and_then(at))
+            .is_some_and(|at| tile.seen.is_empty() || tile.seen.contains(&at))
+    }
+
+    fn key(&self, pane: &str) -> String {
+        match &self.row {
+            Some(row) => format!("tile.{pane}.chat.failed.{row}"),
+            None => format!("tile.{pane}.chat.failed"),
+        }
+    }
+
+    fn open_key(&self, session: &str) -> String {
+        let row = self.row.as_deref().unwrap_or_default();
+        format!("chat.{session}.failure.{row}")
+    }
+
+    pub(super) fn is_open(&self, tile: &Tile, session: &str) -> bool {
+        tile.open.contains(&self.open_key(session))
+    }
+
+    fn steps(&self, (pane, session): (&str, &str), under: &str, t: &Tokens) -> Vec<El> {
+        (self.steps.iter().enumerate())
+            .map(|(i, &step)| {
+                let (at_pane, at_session) = (pane.to_owned(), session.to_owned());
+                let button = Button::new(step.label()).size(Size::Compact);
+                let button = button.look(match i {
+                    0 => Look::Primary,
+                    _ => Look::Plain,
+                });
+                let button = match i == 0 && self.keyed {
+                    true => button.keycap(scoped_label(
+                        ScopedCommand::ChatContinue,
+                        attn_ui::platform(),
+                    )),
+                    false => button,
+                };
+                let pressed = button.on_press(move |state: &mut State, tx: &mut Tx| {
+                    step.take(state, (&at_pane, &at_session), tx)
+                });
+                El::from(pressed.build(t)).key(format!("{under}.{}", step.key()))
+            })
+            .collect()
+    }
+
+    fn details(&self, session: &str, under: &str, open: bool, t: &Tokens) -> Option<El> {
+        self.details.as_ref()?;
+        let (session, key) = (session.to_owned(), self.open_key(session));
+        let label = match open {
+            true => "Hide details",
+            false => "Details",
+        };
+        let toggle = Button::new(label)
+            .look(Look::Quiet)
+            .size(Size::Compact)
+            .on_press(move |state: &mut State| open_or_fold(state, &session, &key))
+            .build(t);
+        Some(El::from(toggle).key(format!("{under}.details")))
+    }
+
+    fn error(&self, under: &str, open: bool) -> Option<(String, String)> {
+        let details = self.details.clone().filter(|_| open)?;
+        Some((format!("{under}.error"), details))
+    }
+
+    pub(super) fn card(&self, at: (&str, &str), open: bool, t: &Tokens) -> El {
+        let key = self.key(at.0);
+        let open = open || !self.folds;
+        let mut steps = self.steps(at, &key, t);
+        steps.extend(
+            (self.folds)
+                .then(|| self.details(at.1, &key, open, t))
+                .flatten(),
+        );
+        let error = self.error(&key, open);
+        chat_failure_card(key, self.sentence.clone(), error, steps, t)
+    }
+
+    pub(super) fn bar(&self, at: (&str, &str), open: bool, t: &Tokens) -> El {
+        let key = format!("tile.{}.chat.failure", at.0);
+        chat_failure_bar(
+            key.clone(),
+            self.sentence.clone(),
+            (self.details(at.1, &key, open, t), self.error(&key, open)),
+            self.steps(at, &key, t),
+            t,
+        )
+    }
+
+    /// The card of a failed start that is all the chat holds, high in the chat's place.
+    pub(super) fn alone(
+        &self,
+        chat: &Chat,
+        at: (&str, &str),
+        tiles: &Tiles,
+        t: &Tokens,
+    ) -> Option<El> {
+        let mut rows = chat.rows();
+        let (Some(row), None, true) = (rows.next(), rows.next(), chat.whole()) else {
+            return None;
+        };
+        let open = (tiles.tiles.get(at.1)).is_some_and(|tile| self.is_open(tile, at.1));
+        super::failed_run::did_not_start(row).then(|| LaunchCard::placed(self.card(at, open, t), t))
+    }
+}

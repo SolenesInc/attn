@@ -197,6 +197,7 @@ impl Daemon {
             run: epoch.clone(),
             seq: event.seq,
             silent: event.silent,
+            failure: failure_of(event),
         };
         let change = Change {
             request_started_at: (event.turn == Turn::Running).then_some(at),
@@ -228,6 +229,7 @@ impl Daemon {
             run: event.epoch.clone(),
             seq: event.seq,
             silent: false,
+            failure: failure_of(event),
         };
         let rested = match &monitor {
             Some(monitor) => {
@@ -352,4 +354,9 @@ impl Daemon {
             })),
         }
     }
+}
+
+fn failure_of(event: &TurnEvent) -> String {
+    let kind = event.failure.map(|kind| kind.to_string());
+    kind.unwrap_or_default()
 }

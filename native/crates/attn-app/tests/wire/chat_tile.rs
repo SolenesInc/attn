@@ -785,10 +785,7 @@ fn a_subagent_s_row_says_what_its_calls_did_and_unfolds_them_beside_the_notices_
         assert!(says(&world, notice), "the chat shows the notice {notice:?}");
     }
     assert!(
-        says(
-            &world,
-            "The run failed: Claude Code ended the run: Usage limit reached · Five-hour limit resets at "
-        ),
+        says(&world, "Five-hour limit reached until "),
         "{}",
         world.screen()
     );
@@ -831,7 +828,11 @@ fn a_run_that_failed_ends_on_a_card_whose_retry_continues_the_newest_and_a_stopp
     let exited = json!({"kind": "agent_exited", "text": "The agent stopped before it answered.", "steps": ["retry", "details"]});
     let said =
         |id: &str, entry: i64| json!({"_tag": "user", "id": id, "entry": entry, "text": "Go on"});
-    let mut world = start(Daemon::scripted());
+    let session = Session {
+        failure: Some("agent_exited".into()),
+        ..chat_session(None)
+    };
+    let mut world = start_as(Daemon::scripted(), session);
     let rows = json!([
         said("u1", 1),
         json!({"_tag": "end", "id": "e2", "entry": 2, "outcome": "interrupted"}),
@@ -863,28 +864,22 @@ fn a_run_that_failed_ends_on_a_card_whose_retry_continues_the_newest_and_a_stopp
     assert!(says(&world, "Stopped before it answered"));
     assert!(card(&world, "e2").is_none(), "{}", world.screen());
     for (id, sentence, details) in [
-        (
-            "e4",
-            "The account has no credit left.",
-            Some("the first error"),
-        ),
-        ("e6", "The agent stopped before it answered.", None),
+        ("e4", "Account is out of credit", Some("the first error")),
+        ("e6", "Agent stopped unexpectedly", None),
     ] {
         let drawn = card(&world, id).expect("a failed run draws its card");
-        assert_eq!(drawn.name.as_deref(), Some("The run failed"));
-        assert_eq!(part(&world, id, "says").as_deref(), Some(sentence));
+        assert_eq!(drawn.name.as_deref(), Some(sentence));
+        assert_eq!(part(&world, id, "title").as_deref(), Some(sentence));
         assert_eq!(part(&world, id, "error").as_deref(), details);
-        let step = Target::key(format!("tile.c.chat.failed.{id}.step"));
-        assert!(world.screen().find(step).is_none(), "{}", world.screen());
     }
     let retries = |world: &World, id: &str| {
         let within = Target::key(format!("tile.c.chat.failed.{id}.card"));
         (world.screen().descendants(within).iter())
-            .any(|node| node.key.as_deref() == Some("tile.c.chat.retry"))
+            .any(|node| node.key.as_deref() == Some(&format!("tile.c.chat.failed.{id}.retry")))
     };
     assert!(!retries(&world, "e4") && retries(&world, "e6"));
 
-    world.gesture(|app| app.click(Target::key("tile.c.chat.retry")));
+    world.gesture(|app| app.click(Target::key("tile.c.chat.failed.e6.retry")));
     world.settle();
     assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
     press_chord(&mut world, "mod+enter");
@@ -904,7 +899,7 @@ fn a_run_that_failed_ends_on_a_card_whose_retry_continues_the_newest_and_a_stopp
 }
 
 #[test]
-fn a_start_that_a_signed_out_agent_refused_shows_the_card_of_an_agent_that_did_not_start() {
+fn a_start_that_a_signed_out_agent_refused_says_who_is_signed_out() {
     let refused = json!({"_tag": "end", "id": "e2", "entry": 2, "outcome": "failed", "notStarted": true, "harness": "codex",
         "failure": failure("signed_out", "The agent is signed out.", "Authentication required")});
     let mut world = start(Daemon::scripted());
@@ -915,9 +910,7 @@ fn a_start_that_a_signed_out_agent_refused_shows_the_card_of_an_agent_that_did_n
         let key = Target::key(format!("tile.c.chat.failed.e2.{part}"));
         world.screen().get(key).name.unwrap_or_default()
     };
-    assert_eq!(named("card"), "Codex did not start");
-    assert_eq!(named("step"), "Start the Codex conversation, failed");
-    assert_eq!(named("says"), "The agent is signed out.");
+    assert_eq!(named("card"), "You are not signed in");
     assert_eq!(named("error"), "Authentication required");
 }
 
@@ -966,7 +959,7 @@ fn failed_starts_stay_whole_until_a_start_works_and_then_fold_to_lines_that_open
     emit(&mut world, 4, true, timeline(json!(rows), idle()));
     for id in ["e2", "e4", "e7"] {
         let line = world.screen().get(part(id, "fold"));
-        assert_eq!(line.name.as_deref(), Some("Codex did not start"));
+        assert_eq!(line.name.as_deref(), Some("Agent did not start"));
         assert!(line.is("collapsed") && world.screen().find(part(id, "card")).is_none());
         assert!(world.screen().find(part(id, "error")).is_none());
     }

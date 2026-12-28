@@ -16,7 +16,7 @@ use rune_kit::Markdown;
 use serde_json::Value;
 
 use super::REPLY_DOTS;
-use super::failed_run::failure;
+use super::failure::Failure;
 use super::place::{self, Standing};
 use crate::State;
 use crate::files::place::From;
@@ -135,8 +135,8 @@ pub(super) fn build(
         true => state.readings.ids.clone(),
         false => state.readings.ids.only_links(),
     };
-    let failed = (state.facts.chats.get(session))
-        .and_then(|chat| super::failed_run::of(&state.facts, session, chat, &item.row));
+    let failed = super::failure::of_row(state, session, &item.row);
+    let error_open = (failed.as_ref()).is_some_and(|failed| failed.is_open(tile, session));
     let drawn_pictures =
         (text(item.row.value(), "text").contains("![")).then_some(state.pictures.revision);
     let sent = match item.row.kind() {
@@ -155,7 +155,7 @@ pub(super) fn build(
         (tall, shown_whole, item.within.is_some()),
         standing.clone(),
         (card_selected, pick, can_go_yolo),
-        (made.clone(), failed.clone()),
+        (made.clone(), failed.clone(), error_open),
         (width_key, copied),
         (ids.clone(), drawn_pictures),
         doc,
@@ -200,7 +200,7 @@ pub(super) fn build(
                 pick,
                 can_go_yolo,
                 made: made.as_ref(),
-                failed: failed.as_ref(),
+                failed: failed.as_ref().map(|failed| (failed, error_open)),
                 standing: standing.as_ref(),
                 left_behind: item.left_behind,
                 reason: reason.as_ref(),
@@ -324,7 +324,7 @@ struct RowCtx<'a> {
     pick: Option<usize>,
     can_go_yolo: bool,
     made: Option<&'a super::approval::Made>,
-    failed: Option<&'a super::failed_run::FailedRun>,
+    failed: Option<(&'a Failure, bool)>,
     standing: Option<&'a Standing>,
     left_behind: bool,
     reason: Option<&'a rune::TextEdit>,
@@ -454,12 +454,12 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             None => chat_notice(text(value, "text"), t.text_tertiary),
         },
         Some(RowKind::End) => match ctx.failed {
-            Some(failed) if ctx.left_behind => {
+            Some(_) if ctx.left_behind => {
                 let at = (ctx.pane, ctx.session, ctx.key);
-                super::failed_run::line(failed, at, ctx.row, ctx.open, t).unwrap_or_else(rune::el)
+                super::failed_run::line(at, ctx.row, ctx.open, t)
             }
-            Some(failed) => super::failed_run::card(failed, (ctx.pane, ctx.session), ctx.row, t),
-            None => ended(value, t),
+            Some((failed, open)) => failed.card((ctx.pane, ctx.session), open, t),
+            None => chat_notice("Stopped before it answered", t.warning),
         },
         Some(RowKind::Card) | None => rune::el(),
     }
@@ -1223,39 +1223,4 @@ fn did(value: &Value) -> Vec<String> {
         ));
     }
     did
-}
-
-fn ended(value: &Value, t: &Tokens) -> El {
-    let said = match text(value, "outcome") {
-        "interrupted" => "Stopped before it answered".to_owned(),
-        _ => "The run failed".to_owned(),
-    };
-    let said = match (failure(value, "details"), failure(value, "text")) {
-        ("", "") => said,
-        ("", sentence) => format!("{said}: {sentence}"),
-        (details, _) => format!("{said}: {details}"),
-    };
-    let said = match limit_reset(value) {
-        Some(reset) => format!("{said} · {reset}"),
-        None => said,
-    };
-    chat_notice(said, t.warning)
-}
-
-/// When the usage limit that stopped a run resets, in the limit's own words.
-fn limit_reset(value: &Value) -> Option<String> {
-    if failure(value, "kind") != "rate_limited" {
-        return None;
-    }
-    let name = Some(failure(value, "limit"))
-        .filter(|name| !name.is_empty())
-        .unwrap_or("Usage limit");
-    let resets_at = (value.get("failure")).and_then(|failure| failure.get("resets_at"));
-    let Some(seconds) = resets_at.and_then(Value::as_i64) else {
-        return Some(format!("{name} reached"));
-    };
-    Some(format!(
-        "{name} resets at {}",
-        crate::calendar::day_and_clock(seconds * 1000)
-    ))
 }

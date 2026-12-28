@@ -1,6 +1,6 @@
 use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{ChatState, Session};
-use attn_testworld::{App, Gate, World};
+use attn_testworld::{App, Gate, World, queried_session};
 use serde_json::Value;
 
 use crate::connections::{OPEN_AI, enable_attnx, idle_attnx_chat};
@@ -54,6 +54,34 @@ fn a_steer_that_waits_as_an_attnx_run_fails_is_answered_once_the_next_words_are_
     screen.await_row(answers("you said: and the tests"));
     screen.await_row(answers("you said: and the docs"));
     rests(&app, &working);
+}
+
+#[test]
+fn a_message_waits_beside_a_run_whose_agent_cannot_be_ended_and_the_run_still_stops() {
+    let mut w = World::with_attnx_providers();
+    let (app, idle) = attnx_chat(&mut w);
+    let mut screen = app.watch_chat(&idle.id);
+    let gate = Gate::new(&w, "gate");
+    let working = works_on(&app, &idle, &gate.words());
+    w.await_chat_prompt(&gate.words());
+    w.settle();
+
+    let hosts = w.refuse_for_chat_hosts();
+    app.reload(&idle.id);
+    app.say_to_chat(&idle.id, "and the tests");
+    w.settle();
+    assert_eq!(waiting(&app.chat_state(&idle.id)), ["and the tests"]);
+    let shown = queried_session(&w.client(), &idle.id);
+    assert_eq!((&shown.state[..], &shown.failure), (STATE_WORKING, &None));
+
+    hosts.let_go();
+    app.stop_chat(&idle.id);
+    let stopped = screen.await_row(|row| !row["withdrawn"].is_null());
+    assert_eq!(stopped["withdrawn"][0]["text"], "and the tests");
+    let end = screen.await_row(|row| row["_tag"] == "end");
+    assert_eq!(end["outcome"], "interrupted", "{end}");
+    assert_eq!(rests(&app, &working).failure, None);
+    assert!(waiting(&app.chat_state(&idle.id)).is_empty());
 }
 
 #[test]

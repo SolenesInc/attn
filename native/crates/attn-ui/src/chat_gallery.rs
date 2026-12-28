@@ -3,18 +3,19 @@
 //! strip under them with its context meter, and
 //! the dock over its composer.
 
-use rune::{Cx, El, Playground, Story, col};
+use rune::{Cx, El, Playground, Story, col, row};
 
 use crate::blocks::{
     ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, ChatTreeLines, Chipped, DiffSign,
-    Kept, LiveCalls, LiveMark, RowGap, Setup, TreePlace, UserRun, Waiting, WaitingAs,
+    Kept, LiveCalls, LiveMark, RowGap, Setup, Stack, TreePlace, UserRun, Waiting, WaitingAs,
     approval_answers, approval_card, call_diff_card, chat_background_line, chat_compaction,
-    chat_composer_card, chat_dock, chat_failed_start, chat_field, chat_from_line, chat_icon_action,
-    chat_live_card, chat_live_line, chat_measure, chat_meter, chat_notice, chat_place_line,
-    chat_place_panel, chat_place_words, chat_queue_tray, chat_row, chat_rows, chat_stash_drawer,
-    chat_stash_row, chat_stash_shoulder, chat_summary_words, chat_tree, chat_tree_row,
-    chat_under_said, chat_version, chat_went_on, folded_body, minimap_preview, minimap_tick,
-    person_said, spaced_row, thought_row, thought_said, within_work, work_line, work_rail,
+    chat_composer_card, chat_dock, chat_failed_start, chat_failure_bar, chat_failure_card,
+    chat_field, chat_from_line, chat_icon_action, chat_live_card, chat_live_line, chat_measure,
+    chat_meter, chat_notice, chat_place_line, chat_place_panel, chat_place_words, chat_queue_tray,
+    chat_row, chat_rows, chat_stash_drawer, chat_stash_row, chat_stash_shoulder,
+    chat_summary_words, chat_tree, chat_tree_row, chat_under_said, chat_version, chat_went_on,
+    folded_body, minimap_preview, minimap_tick, person_said, spaced_row, thought_row, thought_said,
+    within_work, work_line, work_rail,
 };
 use crate::colors::scheme_for;
 use crate::glyph;
@@ -27,6 +28,7 @@ pub struct Chats {
     pub long: bool,
     pub width: Width,
     pub cut: bool,
+    pub details: bool,
     pub step: Step,
 }
 
@@ -63,6 +65,11 @@ impl Width {
 pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] = &[
     ("Blocks/Chat", &["chat.stage"], &["Cut"]),
     (
+        "Blocks/Chat failure",
+        &["failure.stage"],
+        &["Details", "Not live"],
+    ),
+    (
         "Blocks/Setup",
         &["setup.stage"],
         &["Download", "Downloading", "Terminal", "Checking", "Failed"],
@@ -91,7 +98,26 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
         s.long = true;
         s.step = Step::Failed;
     });
-    playground.story(setup).story(
+    let failure = Story::new("Blocks/Chat failure", Chats::default, failure)
+        .variant("Rest", |_| {})
+        .variant("Details", |s| s.details = true)
+        .variant("Not live", |s| s.cut = true)
+        .variant("Long", |s| {
+            s.long = true;
+            s.details = true;
+        })
+        .variant("Narrow", |s| s.width = Width::Narrow)
+        .variant("Narrow long", |s| {
+            s.width = Width::Narrow;
+            s.long = true;
+            s.details = true;
+        })
+        .variant("Smallest long", |s| {
+            s.width = Width::Smallest;
+            s.long = true;
+            s.details = true;
+        });
+    playground.story(setup).story(failure).story(
         Story::new("Blocks/Chat", Chats::default, chat)
             .variant("Rest", |_| {})
             .variant("Long", |s| s.long = true)
@@ -106,6 +132,73 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
                 s.long = true;
             }),
     )
+}
+
+/// A chat whose newest run failed, as its card at the end of the chat and as the bar above the
+/// composer, with a message that waits.
+fn failure(s: &Chats, cx: &mut Cx<Chats>) -> El {
+    let t = scheme_for(None).colors(cx.system_dark()).ui;
+    let sentence = match (s.cut, s.long) {
+        (true, _) => "Not live: studio can't be reached",
+        (false, false) => "Weekly limit reached until Thu 14:00",
+        (false, true) => LONG_SUBJECT,
+    };
+    let error = |key: &str| {
+        let why = "Claude Code ended the run: You have hit your limit".to_owned();
+        (key.to_owned(), why)
+    };
+    let button = |label: &'static str, key: &str, look: Look| {
+        let button = Button::new(label).look(look).size(Size::Compact);
+        El::from(button.build(&t)).key(key.to_owned())
+    };
+    let steps = |under: &str| match s.cut {
+        true => Vec::new(),
+        false => vec![
+            button(
+                "Choose another model",
+                &format!("{under}.choose_model"),
+                Look::Primary,
+            ),
+            button("Retry", &format!("{under}.retry"), Look::Plain),
+        ],
+    };
+    let details = (!s.cut).then(|| {
+        let label = if s.details { "Hide details" } else { "Details" };
+        button(label, "failure.bar.details", Look::Quiet)
+    });
+    let bar = chat_failure_bar(
+        "failure.bar",
+        sentence.to_owned(),
+        (details, s.details.then(|| error("failure.bar.error"))),
+        steps("failure.bar"),
+        &t,
+    );
+    let tray = chat_queue_tray(
+        "failure.queue_tray",
+        vec![Waiting {
+            key: "failure.queue_tray.0".to_owned(),
+            said: "Then run the tests".to_owned().into(),
+            standing: WaitingAs::Held,
+            act: None,
+        }],
+        &t,
+    );
+    let card = (!s.cut).then(|| {
+        chat_failure_card(
+            "failure",
+            sentence.to_owned(),
+            Some(error("failure.error")),
+            steps("failure"),
+            &t,
+        )
+    });
+    let stage = Stack::apart()
+        .key("failure.stage")
+        .w(s.width.points())
+        .fill(t.bg_tile)
+        .children(card)
+        .child(chat_dock("failure.dock", vec![bar, tray], &t));
+    row().items_start().child(stage)
 }
 
 fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
@@ -200,11 +293,14 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         ))
         .children(
             [("chat.start", false), ("chat.start.open", true)].map(|(key, open)| {
-                let who = if s.long { LONG_SUBJECT } else { "Quill" };
+                let sentence = match s.long {
+                    true => LONG_SUBJECT,
+                    false => "Agent did not start",
+                };
                 let why = "open /home/ana/agent-key: permission denied".to_owned();
                 spaced_row(
                     chat_row(
-                        chat_failed_start(key, who, Some(why), open, &t, |_: &mut Chats| {}),
+                        chat_failed_start(key, sentence, Some(why), open, &t, |_: &mut Chats| {}),
                         false,
                         &t,
                     ),

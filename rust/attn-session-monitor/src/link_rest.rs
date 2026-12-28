@@ -17,9 +17,12 @@ impl Monitor {
         classifies: bool,
     ) -> bool {
         let at = self.registry.host.clock().wall();
-        self.change_evidence(
+        let mut changed = false;
+        let rested = self.change_evidence(
             |_, locked| !locked.take_link_turn(turn) && !locked.restates_rest(turn),
             |e, locked| {
+                changed = locked.state.failure != turn.failure;
+                locked.state.failure.clone_from(&turn.failure);
                 e.terminal.last_movement = Some(at);
                 if running {
                     locked.link_rests = true;
@@ -44,8 +47,13 @@ impl Monitor {
                     e.conversation.background_ended_at = Some(at);
                 }
             },
-        )
-        .await
+        );
+        let rested = rested.await;
+        if changed {
+            let view = self.lock().view();
+            self.publish(view).await;
+        }
+        rested
     }
 }
 

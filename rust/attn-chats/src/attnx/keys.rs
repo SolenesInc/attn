@@ -1,5 +1,5 @@
 use super::check::Plan;
-use crate::chat::{UNSUBSCRIBED, at_millis, millis_of};
+use crate::chat::{UNSUBSCRIBED, at_millis, limit_in_words, millis_of};
 use attn_foundation::setting::{
     ATTNX_ANTHROPIC_KEY, ATTNX_OPEN_AI_KEY, ATTNX_OPEN_CODE_KEY, Setting,
 };
@@ -358,6 +358,13 @@ impl Attnx {
         !self.host.setting(provider.key).await.is_empty()
     }
 
+    /// The limit of the plan that resets then, as a failure names it, or nothing for one attn has not read.
+    pub(super) fn limit_resetting_at(&self, resets_at: i64) -> String {
+        let facts = self.standing.lock();
+        let reached = (facts.plan.limits.iter()).find(|limit| limit.resets_at == resets_at);
+        reached.map_or_else(String::new, |limit| limit_in_words(&limit.name))
+    }
+
     pub(super) async fn connections(&self, account: Option<&Account>) -> Vec<ChatConnection> {
         let facts = self.standing.lock().clone();
         let now = millis_of(self.host.clock().wall()) / 1000;
@@ -399,11 +406,8 @@ impl Attnx {
         }
         let runs = Provider::of(model);
         if let Some(provider) = runs.filter(|runs| !of.iter().any(|id| id == runs.id)) {
-            let kind = match provider.id == OPEN_AI {
-                true => FailureKind::SignedOut,
-                false => FailureKind::KeyRefused,
-            };
-            return Err(Failure::new(kind, cannot_answer(&account, [provider])).into());
+            let why = cannot_answer(&account, [provider]);
+            return Err(Failure::new(FailureKind::SignedOut, why).into());
         }
         if of.is_empty() {
             let why = cannot_answer(&account, &PROVIDERS);

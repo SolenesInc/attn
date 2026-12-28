@@ -1066,7 +1066,7 @@ fn asker_state(state: &State, item: &Item<'_>) -> Option<String> {
         return Some("waiting on you".into());
     }
     Some(
-        crate::sidebar::model::AgentState::parse(&holder.state)
+        crate::sidebar::model::agent_state(holder)
             .spoken()
             .to_owned(),
     )
