@@ -479,6 +479,7 @@ func closedNestedSession(t *testing.T, w *testworld.World, app *testworld.Peer, 
 	takeTurn(app, first, session)
 	closeSession(t, cli, session, "done for now")
 	awaitClosed(app, session)
+	first.AwaitGone()
 	return savedWorktree{repo: repo, worktree: worktree, cwd: cwd, branch: branch, session: session, conversation: first.ConversationID}
 }
 
