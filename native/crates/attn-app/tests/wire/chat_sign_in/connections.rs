@@ -1390,3 +1390,144 @@ fn start_new_chats_offers_only_the_last_pick_and_saves_it_only_when_asked() {
     assert_eq!(composed(&world), "waiting");
     assert!(sent(&world, "chat_send").is_empty());
 }
+
+fn refuse_send(world: &mut World, kind: &str) {
+    let request = world.daemon.sent_of("chat_send").remove(0);
+    world.daemon.reply_to(
+        &request,
+        attn_protocol::ChatResultMessage {
+            success: false,
+            failure: Some(attn_protocol::ChatFailure {
+                kind: kind.into(),
+                text: "Not sent".into(),
+                ..Default::default()
+            }),
+            ..attn_protocol::ChatResultMessage::new()
+        },
+    );
+    world.settle();
+}
+
+#[test]
+fn m9_a_refused_message_brings_back_the_one_that_waits_behind_it() {
+    let daemon = attnx();
+    offers(&daemon, &["a", "anthropic/claude"]);
+    daemon.on("chat_send", |_| ());
+    let mut world = chat(daemon, chat_session(None), "anthropic/claude");
+    send_words(&mut world, "first");
+    send_words(&mut world, "second");
+    world.gesture(|app| app.type_text("typing"));
+    world.settle();
+    world.daemon.on("chat_providers", |_| {
+        account(["ChatGPT plan", "refused", "none"])
+    });
+    refuse_send(&mut world, "key_refused");
+    assert_eq!(sent(&world, "chat_send").len(), 1);
+    assert_eq!(pane(&world, "name"), "Anthropic", "{}", world.screen());
+    assert_eq!(focused(&world).as_deref(), Some(FIELD));
+    press(&mut world, Key::Escape);
+    if shows(&world, FILTER) {
+        press(&mut world, Key::Escape);
+    }
+    assert_eq!(composed(&world), "first\n\nsecond\n\ntyping");
+}
+
+#[test]
+fn a_refusal_returns_the_pictures_and_files_still_uploading_before_the_new_draft() {
+    use crate::wire::{chat_pictures as pictures, dropped_files as files};
+    let daemon = attnx();
+    lab(&daemon, &["a", "b"]);
+    daemon.on("chat_send", |_| ());
+    daemon.on("attachment_put", |_| ());
+    daemon.on("file_bring", |_| ());
+    let mut world = chat(daemon, on_outpost(), "openai/a");
+    send_words(&mut world, "one");
+    send_words(&mut world, "two");
+    let shot = pictures::paste(&mut world, &pictures::png(40, 30));
+    world.gesture(|app| app.type_text("three"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    let path = world.data_dir().with_file_name("four.pdf");
+    std::fs::write(&path, b"%PDF-1.7").unwrap();
+    files::drop_on_chat(&mut world, &[path]);
+    world.gesture(|app| app.type_text("four"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    send_words(&mut world, "five");
+    world.gesture(|app| app.type_text("six"));
+    world.settle();
+    lab(&world.daemon, &["b"]);
+    refuse_send(&mut world, "model_not_offered");
+    let why = named(&world, "settings.route-picker.why").unwrap();
+    assert!(why.contains("no longer offered"), "{why}");
+    assert_eq!(marked(&world), None);
+    let put = world.daemon.sent_of("attachment_put").remove(0);
+    let bring = world.daemon.sent_of("file_bring").remove(0);
+    world.daemon.reply_to(&put, pictures::taken(&put));
+    files::arrived(&mut world, &bring, "/cache/1/four.pdf");
+    assert_eq!(sent(&world, "chat_send").len(), 1);
+    press(&mut world, Key::Escape);
+    assert_eq!(
+        composed(&world),
+        "one\n\ntwo\n\nPicture 1 three\n\nfour.pdf four\n\nfive\n\nsix"
+    );
+    assert_eq!(pictures::attached(&world), [shot.clone()]);
+    lab(&world.daemon, &["a", "b"]);
+    changed(&mut world);
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        pictures::sends(&world)[1],
+        (
+            "one\n\ntwo\n\n[Picture 1] three\n\n`/cache/1/four.pdf` four\n\nfive\n\nsix".into(),
+            vec![shot]
+        )
+    );
+}
+
+#[test]
+fn a_late_check_after_a_refusal_never_opens_the_picker_in_another_chat() {
+    let daemon = attnx();
+    offers(&daemon, &["a", "anthropic/claude"]);
+    daemon.on("chat_send", |_| ());
+    let mut model = idle();
+    model["model"] = json!({"harness":"attnx","model":"anthropic/claude"});
+    let mut world = waiting_on(daemon, model);
+    press(&mut world, Key::Enter);
+    world.daemon.on("chat_providers", |_| ());
+    refuse_send(&mut world, "key_refused");
+    let check = world.daemon.sent_of("chat_providers").pop().unwrap();
+    assert!(!shows(&world, FILTER));
+    click(
+        &mut world,
+        &format!("sidebar.session.{}", crate::wire::chat_tile::SESSION),
+    );
+    let after = focused(&world);
+    world
+        .daemon
+        .reply_to(&check, account(["ChatGPT plan", "refused", "none"]));
+    world.settle();
+    assert!(!shows(&world, FILTER));
+    assert_eq!(focused(&world), after);
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key(OTHER_COMPOSER))
+            .value
+            .as_deref(),
+        Some("words in d")
+    );
+}
+
+#[test]
+fn a_refusal_unrelated_to_the_model_returns_the_draft_without_a_connection_check() {
+    let daemon = attnx();
+    offers(&daemon, &["a"]);
+    daemon.on("chat_send", |_| ());
+    let mut world = chat(daemon, chat_session(None), "openai/a");
+    send_words(&mut world, "first");
+    let before = sent(&world, "chat_providers").len();
+    refuse_send(&mut world, "storage_failed");
+    assert_eq!(sent(&world, "chat_providers").len(), before);
+    assert!(!shows(&world, FILTER));
+    assert_eq!(composed(&world), "first");
+}

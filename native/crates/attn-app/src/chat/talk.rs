@@ -29,9 +29,12 @@ use super::point_files;
 use super::summary::Summary;
 use super::{Tile, Tiles, composer_md, files};
 use crate::State;
+use crate::accounts::Harness;
 use crate::draft_keeping::Kept;
+use crate::harness::catalog::CHAT_KIND;
 use crate::markdown::images;
 use crate::requests::{Answer, Failure, Refused};
+use crate::settings::catalogs;
 use crate::settings::route::ChipWords;
 use crate::settings::route::providers::{self, Availability};
 use crate::settings::{Route, RouteHarness, RouteTarget, Rules};
@@ -656,6 +659,7 @@ pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
 }
 
 fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
+    state.window.desk.chats.refused = None;
     if set_up(state, session, tx) {
         return;
     }
@@ -962,8 +966,9 @@ fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
     };
     let then = {
         let (session, request) = (session.to_owned(), request.clone());
+        let pick = picked(state, &session);
         move |state: &mut State, answer: Answer, tx: &mut Tx| {
-            answered(state, &session, &request, answer, tx)
+            answered(state, &session, &request, pick, answer, tx)
         }
     };
     let pictures: Vec<String> = (message.pictures.into_iter())
@@ -990,7 +995,18 @@ fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
     }
 }
 
-fn answered(state: &mut State, session: &str, request: &str, answer: Answer, tx: &mut Tx) {
+fn answered(
+    state: &mut State,
+    session: &str,
+    request: &str,
+    pick: Option<(Harness, String)>,
+    answer: Answer,
+    tx: &mut Tx,
+) {
+    let recheck = matches!(&answer, Answer::Reply(reply) if matches!(
+        super::failed_run::failure(&reply.body, "kind"),
+        "signed_out" | "key_refused" | "no_credit" | "rate_limited" | "model_not_offered"
+    ));
     let why = match answer.settled() {
         Err(Failure::Lost(_)) => {
             if let Some(talk) = state.window.desk.chats.talks.get_mut(session) {
@@ -1017,11 +1033,48 @@ fn answered(state: &mut State, session: &str, request: &str, answer: Answer, tx:
         return;
     };
     talk.went_back.retain(|sent| sent != request);
-    give_back(talk, [message]);
+    let queued = talk.pending_sends.take_queued();
+    let uploading = std::mem::take(&mut talk.awaiting_uploads);
+    give_back(
+        talk,
+        std::iter::once(message).chain(queued).chain(uploading),
+    );
     changed(state);
     point_files::ask(state, session, tx);
     (state.window).notify(format!("Could not send to the chat: {why}"), tx);
-    flush_sends(state, session, tx);
+    if recheck
+        && let Some((h, model)) = pick
+        && !providers::connections(state, &h).is_empty()
+    {
+        catalogs::reread(
+            state,
+            |host, agent, kind| host == h.host && agent == h.agent && kind == CHAT_KIND,
+            tx,
+        );
+        if super::active_chat_session(state).as_deref() == Some(session) {
+            state.window.desk.chats.refused = Some((session.to_owned(), h, model));
+            follow_refusal(state, tx);
+        }
+    }
+}
+
+pub(crate) fn follow_refusal(state: &mut State, tx: &mut Tx) {
+    let Some((session, h, model)) = &state.window.desk.chats.refused else {
+        return;
+    };
+    if state.facts.connection != attn_client::Connection::Connected
+        || !super::composer_focused(state, tx)
+        || super::active_chat_session(state).as_ref() != Some(session)
+        || !picked(state, session).is_some_and(|(current, id)| &current == h && &id == model)
+    {
+        state.window.desk.chats.refused = None;
+    } else if !state.window.accounts.reading(h)
+        && !catalogs::at(state, &h.host, false, &h.agent, CHAT_KIND, true).loading
+    {
+        let session = session.clone();
+        state.window.desk.chats.refused = None;
+        set_up(state, &session, tx);
+    }
 }
 
 pub(super) fn bring_back(state: &mut State, session: &str, go_back: i64, tx: &mut Tx) {
@@ -1190,12 +1243,18 @@ fn says_nothing_yet(state: &State, session: &str) -> bool {
     })
 }
 
+fn picked(state: &State, session: &str) -> Option<(Harness, String)> {
+    let (host, agent) = machine_and_picked_harness(state, session)?;
+    Some((
+        Harness { host, agent },
+        running_model(state, session).unwrap_or_default(),
+    ))
+}
+
 fn set_up(state: &mut State, session: &str, tx: &mut Tx) -> bool {
-    let Some((host, agent)) = machine_and_picked_harness(state, session) else {
+    let Some((harness, model)) = picked(state, session) else {
         return false;
     };
-    let harness = crate::accounts::Harness { host, agent };
-    let model = running_model(state, session).unwrap_or_default();
     match providers::availability(state, &harness, &model) {
         Some(Availability::Answer(..)) => return false,
         None if !crate::accounts::waits(state, session) => return false,
@@ -1296,6 +1355,7 @@ pub(super) fn follow_clock(state: &mut State, now_ms: i64) -> bool {
 }
 
 pub(super) fn follow(state: &mut State, tx: &mut Tx) {
+    follow_refusal(state, tx);
     let now_ms = state.wall_ms();
     state.window.now_ms = now_ms;
     let connected = state.facts.connection == attn_client::Connection::Connected;

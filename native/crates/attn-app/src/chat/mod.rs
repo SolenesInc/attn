@@ -39,7 +39,7 @@ pub(crate) use cards::{
 };
 pub(crate) use drafts::poll as keep_drafts;
 pub(crate) use state_line::{model_id, next_change};
-pub(crate) use talk::{Talk, composer_key, model_target, session_of_target};
+pub(crate) use talk::{Talk, composer_key, follow_refusal, model_target, session_of_target};
 
 const REMEMBERED_CAP: usize = 64;
 const TYPICAL_LINE: f32 = 15.0;
@@ -56,6 +56,7 @@ pub(crate) struct Tiles {
     tiles: HashMap<String, Tile>,
     remembered: VecDeque<(String, Remembered)>,
     talks: HashMap<String, talk::Talk>,
+    refused: Option<(String, crate::accounts::Harness, String)>,
     stashes: HashMap<String, Vec<talk::StashEntry>>,
     next_stash_id: u64,
     stash_menu: Option<talk::StashMenu>,

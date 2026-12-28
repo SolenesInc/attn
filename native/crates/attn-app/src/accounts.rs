@@ -131,6 +131,13 @@ impl Accounts {
         }
     }
 
+    pub(crate) fn reading(&self, harness: &Harness) -> bool {
+        matches!(
+            self.reads.get(harness),
+            Some(Read::Reading | Read::Again { .. })
+        )
+    }
+
     pub(crate) fn failure(&self, harness: &Harness) -> Option<&str> {
         self.failed.get(harness).map(String::as_str)
     }
@@ -286,6 +293,7 @@ fn read(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
                 .filter(|l| l.success)
                 .and_then(|l| l.provider)
             else {
+                crate::chat::follow_refusal(state, tx);
                 return;
             };
             crate::settings::route::account_arriving(state, &harness, &account);
@@ -301,6 +309,7 @@ fn read(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
                 state.tick(tx);
             }
             crate::settings::route::follow_choices(state, tx);
+            crate::chat::follow_refusal(state, tx);
             follow_ready(state, tx);
             crate::chat::set_up_new(state, tx);
         },

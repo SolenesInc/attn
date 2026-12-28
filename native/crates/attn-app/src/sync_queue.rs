@@ -76,6 +76,10 @@ impl<Op> PendingMutations<Op> {
         &self.queued
     }
 
+    pub(crate) fn take_queued(&mut self) -> VecDeque<Op> {
+        std::mem::take(&mut self.queued)
+    }
+
     pub(crate) fn last_error(&self) -> Option<&str> {
         self.last_error.as_deref()
     }

@@ -160,7 +160,14 @@ pub(crate) fn follow(state: &mut State, previous: &attn_client::Facts, tx: &mut 
                     && previous.harness_models_changed.get(key) != Some(count)
             })
     };
-    let keys: Vec<_> = catalogs
+    reread(state, changed, tx);
+}
+
+pub(crate) fn reread(state: &mut State, changed: impl Fn(&str, &str, &str) -> bool, tx: &mut Tx) {
+    let keys: Vec<_> = state
+        .window
+        .settings
+        .catalogs
         .entries
         .keys()
         .filter(|(host, agent, kind, _)| changed(host, agent, kind))
@@ -301,6 +308,7 @@ fn load(state: &mut State, key: Key, mode: Load, tx: &mut Tx) -> bool {
         }
         catalogs.revision += 1;
         super::route::follow_choices(state, tx);
+        crate::chat::follow_refusal(state, tx);
         crate::chief::setup::on_catalog_settled(state, tx);
     };
     let id = harness;

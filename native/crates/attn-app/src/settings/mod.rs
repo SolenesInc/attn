@@ -6,7 +6,7 @@ pub(crate) mod autosave;
 mod background;
 mod brout;
 mod bus;
-mod catalogs;
+pub(crate) mod catalogs;
 pub(crate) mod chat;
 mod chrome;
 mod costs;
