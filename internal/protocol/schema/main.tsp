@@ -14140,6 +14140,7 @@ model ChatPayer {
 model ChatConnection {
   id: string;
   name: string;
+  logo?: string;
   serves: string[];
   state: string;                       // none, connected, ended or refused
   payer?: string;

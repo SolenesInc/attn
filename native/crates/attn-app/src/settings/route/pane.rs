@@ -146,15 +146,11 @@ fn details(state: &State, c: &ChatConnection, place: &str) -> String {
                 format!("{}: {detail}", p.name)
             });
         }
-        if lines.is_empty() {
-            lines.push(c.payer.clone().unwrap_or_else(|| "Connected".into()));
-        }
     }
     lines.join("\n")
 }
 
 fn removal(state: &State, h: &Harness, c: &ChatConnection) -> String {
-    let mut lines = Vec::new();
     let machines = crate::machine::Machines::of(&state.facts);
     let mut places = Vec::new();
     for host in std::iter::once("").chain(state.facts.outposts.iter().map(|p| p.id.as_str())) {
@@ -169,62 +165,35 @@ fn removal(state: &State, h: &Harness, c: &ChatConnection) -> String {
             continue;
         }
         let place = machines.place((!host.is_empty()).then_some(host));
-        places.push(place.clone());
-        for session in state
-            .facts
-            .sessions
-            .iter()
-            .filter(|s| s.host.as_deref().unwrap_or_default() == host)
-        {
-            let Some(model) = state
-                .facts
-                .chats
-                .get(&session.id)
-                .and_then(|chat| chat.state())
-                .and_then(|s| s.get("model"))
-            else {
-                continue;
-            };
-            if model["harness"] != h.agent {
-                continue;
-            }
-            let Some(id) = model["model"].as_str() else {
-                continue;
-            };
-            if uses(state, &at, c, id) {
-                lines.push(format!("{} on {place}", session.label));
-            }
-        }
+        places.push(place);
     }
     let mut text = Vec::new();
     if !places.is_empty() {
+        let places = match places.as_slice() {
+            [a, b] => format!("{a} and {b}"),
+            _ => places.join(", "),
+        };
         text.push(format!(
-            "The key stops working in attn on {}.",
-            places.join(", ")
+            "The key stops working in attn on {places}. Chats on its models stop until you choose another model."
         ));
-    }
-    if !lines.is_empty() {
-        text.push(format!("Chats that stop: {}.", lines.join(", ")));
     }
     let settings = &state.facts.settings;
     if settings.get("new_chat_harness") == Some(&h.agent)
         && let Some(id) = settings.get("new_chat_model")
-        && uses(state, h, c, id)
+        && let Some(catalog) =
+            super::catalogs::at(state, &h.host, false, &h.agent, super::CHAT_KIND, true).catalog
+        && let Some(model) = catalog
+            .models
+            .iter()
+            .find(|m| &m.id == id && c.serves.contains(&m.provider))
     {
-        text.push(format!("New chats start on {id}."));
+        text.push(format!(
+            "New chats start on {}.",
+            super::display_name(model)
+        ));
     }
     text.push(format!("The key itself stays valid at {}.", c.name));
     text.join(" ")
-}
-
-fn uses(state: &State, h: &Harness, c: &ChatConnection, id: &str) -> bool {
-    super::catalogs::at(state, &h.host, false, &h.agent, super::CHAT_KIND, true)
-        .catalog
-        .is_some_and(|list| {
-            list.models
-                .iter()
-                .any(|m| m.id == id && c.serves.contains(&m.provider))
-        })
 }
 
 fn content(state: &State, o: &Open, c: &ChatConnection) -> Content {
@@ -293,8 +262,6 @@ fn content(state: &State, o: &Open, c: &ChatConnection) -> Content {
         actions.push((Action::Field, label));
         let save = if busy {
             format!("Asking {name}…")
-        } else if matches!(check, Some(Err(_))) {
-            "Ask again".into()
         } else if set {
             "Replace".into()
         } else {
@@ -820,8 +787,10 @@ fn connected(p: &mut Picker) {
         p.column = Column::Models;
         p.model = Some(Mark::Empty);
         p.effort = None;
-        if p.purpose == Purpose::Send {
-            p.purpose = Purpose::Choose;
+        if !matches!(p.purpose, Purpose::Choose { .. }) {
+            p.purpose = Purpose::Choose {
+                waiting: p.purpose == Purpose::Send,
+            };
         }
     }
 }

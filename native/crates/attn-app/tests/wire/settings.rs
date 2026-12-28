@@ -837,6 +837,10 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
         })
         .filter_map(|n| n.name)
         .collect();
+    assert_eq!(
+        named(&world, "settings.feature.attnx_chat_enabled").as_deref(),
+        Some("Attnx chats")
+    );
     let agents_total = FEATURES
         .iter()
         .filter(|f| f.stage == "experimental" && f.group == "Agents")

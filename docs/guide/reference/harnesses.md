@@ -46,8 +46,11 @@ choosing a model never sends them. Enter in the composer does.
 
 **⌘⇧M** (**Ctrl+Shift+M** on Linux) opens the picker. Arrow keys move
 between agents, providers, models, and efforts. Enter picks the model
-with the effort shown. Search lists matching models by payer. A provider that
-isn't connected appears once with the number of matches. **More models**
+with the marked effort. If no effort is marked, Enter leaves it unset.
+Press → from the model to choose a level.
+
+Search lists matching models by payer. A provider that isn't connected
+appears once with the number of matches. **More models**
 expands a group to show older models and variants.
 
 Each Attnx provider has its own connection:

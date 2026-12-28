@@ -1256,12 +1256,15 @@ fn an_agent_attn_downloaded_that_does_not_start_still_offers_update_and_remove()
 }
 
 fn with_providers(model: &str, away: Option<&'static [&'static str]>) -> World {
-    use crate::wire::chat_sign_in::connections::{account, lab, offers};
+    use crate::wire::chat_sign_in::connections::{lab, listed_at, offers, provider};
     let (daemon, stored) = home(&[
         ON,
         ("new_chat_harness", "attnx"),
         ("new_chat_model", model),
-        ("new_chat_effort", "high"),
+        (
+            "new_chat_effort",
+            if model.is_empty() { "" } else { "high" },
+        ),
     ]);
     serve(&daemon, &stored, vec![chat_harness("attnx", "Attnx")]);
     offers(&daemon, &["a", "anthropic/claude", "opencode-go/glm"]);
@@ -1277,9 +1280,9 @@ fn with_providers(model: &str, away: Option<&'static [&'static str]>) -> World {
         } else {
             "ChatGPT plan"
         };
-        let mut reply = account([first, "Anthropic key", "OpenCode Go"]);
-        reply["provider"]["version"] = serde_json::json!("0.1.7");
-        reply
+        let mut p = provider([first, "Anthropic key", "OpenCode Go"]);
+        p.version = Some("0.1.7".into());
+        listed_at(r["host"].as_str().unwrap_or_default(), p)
     });
     let mut world = World::start(daemon);
     outpost(&mut world, "reachable");
@@ -1290,15 +1293,43 @@ fn with_providers(model: &str, away: Option<&'static [&'static str]>) -> World {
 }
 
 #[test]
+fn start_on_never_assigns_the_first_effort_to_a_model_with_no_default() {
+    use crate::wire::chat_tile::press;
+    let mut world = with_providers("", Some(&["a"]));
+    open_route(&mut world, "New chats start on");
+    press(&mut world, rune::Key::Right);
+    assert_eq!(
+        world
+            .screen()
+            .active_option()
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("Model a")
+    );
+    press(&mut world, rune::Key::Enter);
+    assert_eq!(
+        writes(&world),
+        [("new_chat_model".to_owned(), "openai/a".to_owned())]
+    );
+    assert!(route_value(&world, START_ON).starts_with("Attnx › Model a · ChatGPT plan"));
+}
+
+#[test]
 fn start_on_keeps_the_stored_model_when_it_cannot_answer_and_names_a_different_payer_away() {
-    use crate::wire::chat_sign_in::connections::account;
+    use crate::wire::chat_sign_in::connections::{listed_at, provider};
     let mut world = with_providers("openai/a", Some(&["a"]));
     assert_eq!(
         route_value(&world, START_ON),
         "Attnx › Model a · high · ChatGPT plan · OpenAI key on studio"
     );
-    world.daemon.on("chat_providers", |_| {
-        account(["ended", "Anthropic key", "none"])
+    world.daemon.on("chat_providers", |r| {
+        let host = r["host"].as_str().unwrap_or_default();
+        let first = if host.is_empty() {
+            "ended"
+        } else {
+            "OpenAI key"
+        };
+        listed_at(host, provider([first, "Anthropic key", "OpenCode Go"]))
     });
     world.daemon.emit(HarnessModelsChangedMessage {
         harness: "attnx".into(),
@@ -1346,6 +1377,30 @@ fn start_on_names_an_outposts_payer_only_while_it_offers_the_exact_model() {
     let reads = sent(&world, "agent_catalog");
     assert!(reads.iter().all(|r| r.get("renew_models").is_none()));
     assert!(writes(&world).is_empty());
+}
+
+#[test]
+fn a_failed_account_read_in_chat_settings_keeps_providers_beside_the_problem() {
+    use crate::wire::chat_sign_in::connections::unavailable;
+    let mut world = with_providers("openai/a", Some(&["a"]));
+    world.daemon.on("chat_providers", unavailable);
+    world.daemon.emit(HarnessModelsChangedMessage {
+        harness: "attnx".into(),
+        kind: "chat".into(),
+        ..HarnessModelsChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        named(&world, "settings.chat.home.attnx.status").as_deref(),
+        Some("Could not read the account")
+    );
+    click(&mut world, "settings.chat.home.attnx.providers");
+    world.settle();
+    assert!(shows(&world, "settings.route-picker.account-error"));
+    assert!(
+        named(&world, "settings.route-picker.connection.said")
+            .is_some_and(|s| s.contains("ChatGPT plan"))
+    );
 }
 
 #[test]

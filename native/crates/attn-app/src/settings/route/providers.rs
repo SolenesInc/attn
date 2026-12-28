@@ -43,13 +43,6 @@ pub(crate) fn payer<'a>(c: &'a ChatConnection, provider: &str) -> Option<&'a Cha
     c.payers.as_ref()?.iter().find(|p| p.serves == provider)
 }
 
-pub(crate) fn pays<'a>(c: &'a ChatConnection, provider: &str) -> Option<&'a str> {
-    match &c.payers {
-        Some(_) => payer(c, provider).map(|p| p.label.as_str()),
-        None => c.payer.as_deref(),
-    }
-}
-
 pub(crate) fn limit<'a>(c: &'a ChatConnection, provider: &str, now: i64) -> Option<&'a ChatLimit> {
     limits(c, provider, now)
         .filter(|l| l.percent >= 100)
@@ -79,29 +72,18 @@ pub(super) fn used(l: &ChatLimit) -> String {
 }
 
 pub(super) fn mark(state: &State, c: &ChatConnection) -> rune::IconSource {
-    let logo = state
-        .facts
-        .harnesses
-        .iter()
-        .filter_map(|h| h.provider.as_ref())
-        .find(|p| p.id == c.id)
-        .and_then(|p| p.logo.as_deref());
-    crate::harness::logo::provider(state, logo)
+    crate::harness::logo::provider(state, c.logo.as_deref())
 }
 
 pub(crate) fn status(c: &ChatConnection, now: i64) -> (String, bool) {
-    match c.state.as_str() {
-        "ended" => ("Ended".into(), true),
-        "refused" => ("Refused".into(), true),
-        "connected" => {
-            if let Some(first) = c.payers.as_ref().and_then(|ps| ps.first()) {
-                if limit(c, &first.serves, now).is_some() {
-                    (format!("{} limit", first.short), true)
-                } else {
-                    (first.short.clone(), false)
-                }
+    match (c.state.as_str(), c.payers.iter().flatten().next()) {
+        ("ended", _) => ("Ended".into(), true),
+        ("refused", _) => ("Refused".into(), true),
+        ("connected", Some(first)) => {
+            if limit(c, &first.serves, now).is_some() {
+                (format!("{} limit", first.short), true)
             } else {
-                (c.payer.clone().unwrap_or_else(|| "Connected".into()), false)
+                (first.short.clone(), false)
             }
         }
         _ => ("Connect".into(), false),
@@ -120,9 +102,7 @@ pub(crate) fn price(price: &ModelPrice) -> String {
 }
 
 pub(super) fn heading(c: &ChatConnection, provider: &str, now: i64) -> Option<(String, String)> {
-    let Some(p) = payer(c, provider) else {
-        return c.payer.clone().map(|name| (name, String::new()));
-    };
+    let p = payer(c, provider)?;
     let detail = if p.per_token {
         "$ in / out per million".into()
     } else if let Some(l) = limit(c, provider, now) {
@@ -161,15 +141,13 @@ pub(super) fn choices(
     if c.state != "connected" {
         return list;
     }
-    let mut group = |prefix: Option<&str>| {
-        let serves = prefix.unwrap_or(&c.id);
+    for payer in c.payers.iter().flatten() {
+        let serves = &payer.serves;
         let folded = !p.unfolded.iter().any(|(s, g)| s == source && g == serves);
         let mut later = Vec::new();
         let mut expand = !folded;
         for (i, r) in rows.iter().enumerate() {
-            if !r.enabled
-                || !prefix.map_or_else(|| c.serves.contains(&r.provider), |s| s == r.provider)
-            {
+            if !r.enabled || &r.provider != serves {
                 continue;
             }
             if r.more {
@@ -182,23 +160,15 @@ pub(super) fn choices(
         if expand {
             list.extend(later);
         } else if !later.is_empty() {
-            list.push(Choice::More(serves.into(), later.len()));
+            list.push(Choice::More(serves.clone(), later.len()));
         }
-    };
-    if let Some(payers) = &c.payers {
-        for payer in payers {
-            group(Some(&payer.serves));
-        }
-    } else {
-        group(None);
     }
     list
 }
 
-pub(super) fn choice_group<'a>(o: &'a Open, c: &'a ChatConnection, choice: &'a Choice) -> &'a str {
+pub(super) fn choice_group<'a>(o: &'a Open, choice: &'a Choice) -> &'a str {
     match choice {
-        Choice::Model(i) if c.payers.is_some() => &o.shown.rows[*i].provider,
-        Choice::Model(_) => &c.id,
+        Choice::Model(i) => &o.shown.rows[*i].provider,
         Choice::More(group, _) => group,
     }
 }
@@ -207,8 +177,9 @@ pub(crate) enum Availability<'a> {
     Choose,
     Checking,
     Gone,
+    NotOnKey(&'a HarnessModel),
     Connect(&'a ChatConnection),
-    Answer(&'a ChatConnection, &'a HarnessModel),
+    Answer(&'a ChatConnection, &'a HarnessModel, &'a ChatPayer),
 }
 
 impl Availability<'_> {
@@ -217,6 +188,7 @@ impl Availability<'_> {
             Self::Choose => (String::new(), false),
             Self::Checking => ("checking models…".into(), false),
             Self::Gone => ("no longer offered".into(), true),
+            Self::NotOnKey(_) => ("not on this key".into(), true),
             Self::Connect(c) => (
                 match c.state.as_str() {
                     "refused" => "key refused",
@@ -226,12 +198,11 @@ impl Availability<'_> {
                 .into(),
                 true,
             ),
-            Self::Answer(c, m) => {
+            Self::Answer(c, m, payer) => {
                 if limit(c, &m.provider, now).is_some() {
-                    let short = payer(c, &m.provider).map_or("Plan", |p| p.short.as_str());
-                    return (format!("{short} limit"), true);
+                    return (format!("{} limit", payer.short), true);
                 }
-                (pays(c, &m.provider).unwrap_or(&c.name).into(), false)
+                (payer.label.clone(), false)
             }
         }
     }
@@ -266,11 +237,15 @@ pub(crate) fn availability<'a>(
     let Some(c) = serving(connections, &model.provider) else {
         return Some(Availability::Gone);
     };
-    Some(if c.state != "connected" {
-        Availability::Connect(c)
-    } else if model.access == "unsupported" || pays(c, &model.provider).is_none() {
+    if c.state != "connected" {
+        return Some(Availability::Connect(c));
+    }
+    let Some(payer) = payer(c, &model.provider) else {
+        return Some(Availability::NotOnKey(model));
+    };
+    Some(if model.access == "unsupported" {
         Availability::Gone
     } else {
-        Availability::Answer(c, model)
+        Availability::Answer(c, model, payer)
     })
 }

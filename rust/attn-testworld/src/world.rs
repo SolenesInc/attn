@@ -117,8 +117,7 @@ impl World {
     pub fn with_attnx_providers() -> World {
         let providers = Providers::serve();
         let url = providers.url();
-        let mut world =
-            World::start_with(&["attnx"], false, &[("ATTN_ATTNX_TEST_SERVER", &url)]);
+        let mut world = World::start_with(&["attnx"], false, &[("ATTN_ATTNX_TEST_SERVER", &url)]);
         world._providers = Some(providers);
         world
     }

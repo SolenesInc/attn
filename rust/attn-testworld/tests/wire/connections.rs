@@ -37,6 +37,29 @@ fn attnx_names_each_keys_start_and_which_models_the_plan_and_balance_pay_for() {
         reply.provider.unwrap().connections.unwrap()
     };
     let signed_out = connections();
+    for c in &signed_out[..2] {
+        let hash = c
+            .logo
+            .clone()
+            .unwrap_or_else(|| panic!("no mark for {}", c.id));
+        let ask = attn_protocol::HarnessLogoMessage {
+            hash,
+            request_id: c.id.clone(),
+            ..attn_protocol::HarnessLogoMessage::new()
+        };
+        let mark = app.request(
+            &ask,
+            "harness_logo_result",
+            |m: &attn_protocol::HarnessLogoResultMessage| m.request_id == ask.request_id,
+        );
+        assert!(
+            mark.success && mark.logo.is_some(),
+            "{}: {:?}",
+            c.id,
+            mark.error
+        );
+    }
+    assert_ne!(signed_out[0].logo, signed_out[1].logo);
     let starts: Vec<_> = signed_out
         .iter()
         .map(|c| (c.id.as_str(), c.key_starts.as_ref().unwrap()[0].as_str()))

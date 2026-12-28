@@ -110,12 +110,15 @@ pub(super) fn payers_away(state: &State, agent: &str, model: &str, home: &str) -
             host: host.into(),
             agent: agent.into(),
         };
-        if let Some(route::providers::Availability::Answer(c, m)) =
+        if let Some(route::providers::Availability::Answer(_, _, payer)) =
             route::providers::availability(state, &at, model)
-            && let Some(payer) = route::providers::pays(c, &m.provider)
-            && payer != home
+            && payer.label != home
         {
-            places.push_str(&format!(" · {payer} on {}", machines.place(Some(host))));
+            places.push_str(&format!(
+                " · {} on {}",
+                payer.label,
+                machines.place(Some(host))
+            ));
         }
     }
     places
@@ -322,22 +325,27 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
                 if status != "not_installed"
                     && !route::providers::connections(state, harness).is_empty() =>
             {
-                let connections = route::providers::connections(state, harness);
-                let summary = connections
-                    .iter()
-                    .map(|c| {
-                        let (mut status, warning) =
-                            route::providers::status(c, state.window.now_ms);
-                        if !warning
-                            && c.sign_in.is_empty()
-                            && let Some(p) = c.payers.iter().flatten().find(|p| !p.per_token)
-                        {
-                            status = p.name.clone();
-                        }
-                        format!("{}: {}", c.name, status)
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" · ");
+                let summary = if status == "unavailable" {
+                    listed
+                        .and_then(|p| p.message.clone())
+                        .unwrap_or_else(|| "Not available".to_owned())
+                } else {
+                    route::providers::connections(state, harness)
+                        .iter()
+                        .map(|c| {
+                            let (mut status, warning) =
+                                route::providers::status(c, state.window.now_ms);
+                            if !warning
+                                && c.sign_in.is_empty()
+                                && let Some(p) = c.payers.iter().flatten().find(|p| !p.per_token)
+                            {
+                                status = p.name.clone();
+                            }
+                            format!("{}: {}", c.name, status)
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" · ")
+                };
                 (
                     summary,
                     vec![(

@@ -3557,6 +3557,9 @@ type ChatConnection struct {
 	// Limits corresponds to the JSON schema field "limits".
 	Limits []ChatLimit `json:"limits,omitempty,omitzero"`
 
+	// Logo corresponds to the JSON schema field "logo".
+	Logo *string `json:"logo,omitempty,omitzero"`
+
 	// Message corresponds to the JSON schema field "message".
 	Message *string `json:"message,omitempty,omitzero"`
 

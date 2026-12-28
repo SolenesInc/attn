@@ -110,6 +110,19 @@ impl Provider {
         PROVIDERS.iter().find(|p| p.key.key == key)
     }
 
+    fn logo(&self) -> Option<String> {
+        let name = match self.id {
+            OPEN_AI => "codex",
+            "anthropic" => "claude",
+            id => id,
+        };
+        let provider = attn_adapters::chatdef::of(name)?
+            .harness
+            .provider
+            .as_ref()?;
+        Some(provider.logo.hash()).filter(|hash| !hash.is_empty())
+    }
+
     fn payers(&self, signed: bool, plan: &Plan) -> Vec<ChatPayer> {
         if signed && let Some(name) = self.sign_in_name {
             let label = format!("{name} plan");
@@ -229,6 +242,7 @@ impl Attnx {
             let mut connection = ChatConnection {
                 id: p.id.into(),
                 name: p.name.into(),
+                logo: p.logo(),
                 serves: p.serves.iter().copied().map(String::from).collect(),
                 key_set: Some(set),
                 key_setting: Some(p.key.key.to_string()),

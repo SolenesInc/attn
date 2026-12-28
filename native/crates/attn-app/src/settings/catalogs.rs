@@ -293,10 +293,7 @@ fn load(state: &mut State, key: Key, mode: Load, tx: &mut Tx) -> bool {
         if entry.generation != current {
             return;
         }
-        if let Some(mode) = entry.next.take() {
-            load(state, key, mode, tx);
-            return;
-        }
+        let again = entry.next.take();
         match found {
             Ok(catalog) => {
                 entry.catalog = Some(catalog);
@@ -307,6 +304,10 @@ fn load(state: &mut State, key: Key, mode: Load, tx: &mut Tx) -> bool {
             }
         }
         catalogs.revision += 1;
+        if let Some(mode) = again {
+            load(state, key, mode, tx);
+            return;
+        }
         super::route::follow_choices(state, tx);
         crate::chat::follow_refusal(state, tx);
         crate::chief::setup::on_catalog_settled(state, tx);

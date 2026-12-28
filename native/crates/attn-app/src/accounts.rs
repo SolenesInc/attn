@@ -40,9 +40,11 @@ pub(crate) struct Accounts {
     pub(crate) revision: u64,
 }
 
-enum Read {
-    Settled,
-    Reading { first: bool, again: Option<bool> },
+#[derive(Default)]
+struct Read {
+    answered: bool,
+    asking: bool,
+    again: Option<bool>,
 }
 
 enum Signing {
@@ -97,7 +99,14 @@ impl Accounts {
     }
 
     pub(crate) fn logos(&self) -> impl Iterator<Item = &str> {
-        (self.listed.values()).filter_map(|p| p.logo.as_deref())
+        self.listed.values().flat_map(|p| {
+            let connections = p
+                .connections
+                .iter()
+                .flatten()
+                .filter_map(|c| c.logo.as_deref());
+            p.logo.as_deref().into_iter().chain(connections)
+        })
     }
 
     pub(crate) fn card(&self, harness: &Harness) -> Option<Card<'_>> {
@@ -131,14 +140,11 @@ impl Accounts {
     }
 
     pub(crate) fn reading(&self, harness: &Harness) -> bool {
-        matches!(self.reads.get(harness), Some(Read::Reading { .. }))
+        self.reads.get(harness).is_some_and(|read| read.asking)
     }
 
     pub(crate) fn first_read(&self, harness: &Harness) -> bool {
-        matches!(
-            self.reads.get(harness),
-            Some(Read::Reading { first: true, .. })
-        )
+        self.reads.get(harness).is_some_and(|read| !read.answered)
     }
 
     pub(crate) fn failure(&self, harness: &Harness) -> Option<&str> {
@@ -261,13 +267,12 @@ fn read(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
     if state.facts.connection != attn_client::Connection::Connected {
         return;
     }
-    let reads = &mut accounts(state).reads;
-    if let Some(Read::Reading { again, .. }) = reads.get_mut(&harness) {
-        *again = Some(again.unwrap_or(false) || refresh);
+    let read = accounts(state).reads.entry(harness.clone()).or_default();
+    if read.asking {
+        read.again = Some(read.again.unwrap_or(false) || refresh);
         return;
     }
-    let first = !reads.contains_key(&harness);
-    reads.insert(harness.clone(), Read::Reading { first, again: None });
+    read.asking = true;
     let message = ChatProvidersMessage {
         request_id: state.next_request_id(),
         host: harness.host.clone(),
@@ -279,14 +284,13 @@ fn read(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
         message.request_id.clone(),
         &message,
         move |state: &mut State, answer: Answer, tx: &mut Tx| {
-            let previous = accounts(state).reads.insert(harness.clone(), Read::Settled);
-            if let Some(Read::Reading {
-                again: Some(probe), ..
-            }) = previous
-            {
+            let read = accounts(state).reads.get_mut(&harness).unwrap();
+            read.asking = false;
+            if let Some(probe) = read.again.take() {
                 self::read(state, harness, probe || refresh, tx);
                 return;
             }
+            read.answered |= matches!(answer, Answer::Reply(_));
             let Some(account) = (answer.parse::<ChatProvidersResultMessage>())
                 .filter(|l| l.success)
                 .and_then(|l| l.provider)
@@ -581,7 +585,7 @@ fn follow_ready(state: &mut State, tx: &mut Tx) {
         .filter(|(harness, account)| {
             account.status == "ready"
                 && !answers_without_its_sign_in(account)
-                && !accounts.signing.contains_key(*harness)
+                && !accounts.signing_out(harness)
         })
         .map(|(harness, _)| harness.clone())
         .collect();

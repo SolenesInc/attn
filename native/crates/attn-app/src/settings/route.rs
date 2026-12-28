@@ -1123,7 +1123,7 @@ enum Column {
 enum Purpose {
     Pick,
     Send,
-    Choose,
+    Choose { waiting: bool },
     Manage,
 }
 
@@ -1191,26 +1191,29 @@ impl Open<'_> {
         if self.searching() || self.connections.is_empty() {
             return None;
         }
-        if self.p.purpose == Purpose::Choose {
+        if matches!(self.p.purpose, Purpose::Choose { .. }) {
             return Some("Choose a model.".into());
         }
-        if self.p.purpose != Purpose::Send {
+        if self.p.purpose == Purpose::Manage {
             return None;
         }
-        if matches!(
-            providers::availability(
-                state,
-                &harness_at(self.rules, &self.value.harness),
-                &self.value.model
-            ),
-            Some(Availability::Gone)
+        match providers::availability(
+            state,
+            &harness_at(self.rules, &self.value.harness),
+            &self.value.model,
         ) {
-            return Some(format!(
+            Some(Availability::NotOnKey(model)) if !model.detail.is_empty() => {
+                Some(model.detail.clone())
+            }
+            Some(Availability::Gone) => Some(format!(
                 "{} is no longer offered. Choose another model.",
                 view(state, &self.value, self.rules).model_label
-            ));
+            )),
+            _ if self.p.purpose == Purpose::Send => {
+                Some("Choose a model to send your message.".into())
+            }
+            _ => None,
         }
-        Some("Choose a model to send your message.".into())
     }
 
     fn setup(&self) -> Option<Setup> {
@@ -1451,7 +1454,7 @@ fn read<'a>(state: &'a State, p: &'a Picker, rules: &'a Rules, value: Route) -> 
             .iter()
             .position(|e| *e == want)
             .or_else(|| efforts.iter().position(|e| *e == row.default_effort))
-            .or((!efforts.is_empty()).then_some(0))
+            .or((connection.is_none() && !efforts.is_empty()).then_some(0))
     });
     Open {
         p,
@@ -1500,19 +1503,26 @@ fn search(
             if row.id.is_empty() {
                 continue;
             }
-            let mut aside = source.name.clone();
             let c = providers::serving(connections, &row.provider);
             if !connections.is_empty() && c.is_none() {
                 continue;
             }
-            if let Some(c) = c {
-                aside = providers::pays(c, &row.provider).unwrap_or(&c.name).into();
-                if let Some(price) = &row.price
-                    && providers::payer(c, &row.provider).is_some_and(|p| p.per_token)
-                {
-                    aside.push_str(&format!(" · {}", providers::price(price)));
+            let aside = match c {
+                Some(c) if c.state != "connected" => c.name.clone(),
+                Some(c) => {
+                    let Some(payer) = providers::payer(c, &row.provider) else {
+                        continue;
+                    };
+                    if payer.per_token
+                        && let Some(price) = &row.price
+                    {
+                        format!("{} · {}", payer.label, providers::price(price))
+                    } else {
+                        payer.label.clone()
+                    }
                 }
-            }
+                None => source.name.clone(),
+            };
             let words = format!("{} {} {} {aside}", row.label, row.id, source.name).to_lowercase();
             if !terms.iter().all(|term| words.contains(term)) {
                 continue;
@@ -1525,7 +1535,7 @@ fn search(
                 }
                 continue;
             }
-            if !row.enabled || c.is_some_and(|c| providers::pays(c, &row.provider).is_none()) {
+            if !row.enabled {
                 continue;
             }
             found.push(Found {
@@ -1686,13 +1696,13 @@ fn chip_words(state: &State, value: &Route, rules: &Rules, target: &str) -> Chip
         .as_ref()
         .map_or_else(|| (String::new(), false), |p| p.words(state.window.now_ms));
     let mut offer_start = None;
-    if let Some(Availability::Answer(c, m)) = payment {
-        if start && let Some(home) = providers::pays(c, &m.provider) {
+    if let Some(Availability::Answer(_, m, home)) = payment {
+        if start {
             payer.push_str(&super::chat::payers_away(
                 state,
                 &view.effective,
                 &m.id,
-                home,
+                &home.label,
             ));
         } else if state
             .facts
@@ -2133,12 +2143,22 @@ pub(super) fn open_effort(state: &mut State, target: Target, opener: String, tx:
         return;
     }
     open(state, target, (None, Some(opener)), tx);
+    enter_efforts(state);
+    sync_focus(state, tx);
+}
+
+fn enter_efforts(state: &mut State) {
+    let level = with_open(state, |o| {
+        o.efforts.get(o.effort.unwrap_or_default()).cloned()
+    })
+    .flatten();
     if let Some(p) = picker_mut(state)
         && p.column == Column::Models
+        && let Some(level) = level
     {
         p.column = Column::Efforts;
+        p.effort = Some(level);
     }
-    sync_focus(state, tx);
 }
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
@@ -2166,7 +2186,7 @@ pub(crate) fn on_layer_changed(
 
 pub(crate) fn follow_choices(state: &mut State, tx: &mut Tx) {
     let Some(p) = picker(state) else { return };
-    if matches!(p.purpose, Purpose::Send | Purpose::Choose)
+    if matches!(p.purpose, Purpose::Send | Purpose::Choose { waiting: true })
         && let Some(id) = crate::chat::session_of_target(&p.target.id)
     {
         if crate::chat::active_chat_session(state).as_deref() != Some(id) {
@@ -2195,8 +2215,8 @@ pub(crate) fn follow_choices(state: &mut State, tx: &mut Tx) {
         let c = o.connection;
         let mark = o.model.map(|i| o.choices[i].mark(&o.shown.rows));
         let effort = o.effort.map(|i| o.efforts[i].clone());
-        let expand = o.row().filter(|r| r.more).and_then(|_| {
-            let group = providers::choice_group(o, c?, &o.choices[o.model?]);
+        let expand = o.row().filter(|r| c.is_some() && r.more).and_then(|_| {
+            let group = providers::choice_group(o, &o.choices[o.model?]);
             Some((o.source.clone(), group.to_owned()))
         });
         let known = c.is_some()
@@ -2540,6 +2560,7 @@ fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
                 p.found = Some(i);
             }
         }
+        Step::Column(Column::Efforts) => enter_efforts(state),
         Step::Column(column) => {
             if let Some(p) = picker_mut(state) {
                 p.column = column;
@@ -2637,12 +2658,15 @@ fn keyed(o: &Open, key: &KeyEvent) -> Step {
             source_step(o, by).map_or(Step::Ignore, Step::Browse)
         }
         (Key::Up | Key::Down, Column::Providers) => {
+            let last = o.connections.len() - 1;
+            let marked = o.connection.filter(|_| !o.unmarked());
             let at = o
                 .connections
                 .iter()
-                .position(|c| Some(&c.id) == o.connection.map(|c| &c.id))
-                .unwrap_or_default();
-            let next = at.saturating_add_signed(by).min(o.connections.len() - 1);
+                .position(|c| Some(&c.id) == marked.map(|m| &m.id));
+            let next = at.map_or(if by > 0 { 0 } else { last }, |i| {
+                i.saturating_add_signed(by).min(last)
+            });
             Step::Provider(o.source.clone(), o.connections[next].id.clone())
         }
         (Key::Up | Key::Down, Column::Models) => {
@@ -3158,7 +3182,7 @@ fn model_rows(o: &Open, now: i64, t: &Tokens) -> Vec<El> {
     let mut group = None;
     for (i, choice) in o.choices.iter().enumerate() {
         if let Some(c) = o.connection {
-            let next = providers::choice_group(o, c, choice);
+            let next = providers::choice_group(o, choice);
             if group != Some(next)
                 && let Some((name, detail)) = providers::heading(c, next, now)
             {
