@@ -658,3 +658,52 @@ fn a_place_deep_in_a_table_or_a_diagram_is_kept_through_a_profile_and_a_restart(
         }
     }
 }
+
+#[test]
+fn a_visit_in_a_narrower_window_does_not_move_the_place_a_reader_left() {
+    let chains: String = (0..8)
+        .map(|chain| {
+            let steps: Vec<String> = (0..7)
+                .map(|at| format!("c{chain}s{at}[Step {at} of {chain}]"))
+                .collect();
+            format!("  {}\n", steps.join(" --> "))
+        })
+        .collect();
+    let text: String = (0..30)
+        .map(|n| format!("Paragraph {n}.\n\n```mermaid\nflowchart LR\n{chains}```\n\n"))
+        .collect();
+    for (away, further) in [(SIDE, 260.0), (SIDE, 325.0), (AWAY, 325.0), (AWAY, 370.0)] {
+        let prefs = attn_app::whats_new::seen_prefs();
+        let mut world = World::start_sized_with_prefs(daemon(), (1300.0, 850.0), prefs);
+        world.daemon.emit(arrangement(HERE, alone()));
+        world.settle();
+        world.open_desktop();
+        world.daemon.emit(content("m", &text));
+        world.settle();
+        scroll_to(&mut world, SCROLL, 1500.0);
+        let near = scrolled(&world).unwrap();
+        scroll_to(&mut world, SCROLL, near + further);
+        world.advance(Duration::from_secs(2));
+        let was = top_line(&world, "m");
+        for width in [1000.0, 1300.0] {
+            go_among(
+                &mut world,
+                away,
+                if away == SIDE {
+                    desktops("side")
+                } else {
+                    alone()
+                },
+            );
+            world.resize((width, 850.0));
+            world.settle();
+            go_among(&mut world, HERE, alone());
+            world.daemon.emit(content("m", &text));
+            world.settle();
+            world.advance(Duration::from_secs(2));
+        }
+        let now = top_line(&world, "m");
+        let same = now.0 == was.0 && (now.1 - was.1).abs() < 0.1;
+        assert!(same, "{away}, {further}: {was:?} became {now:?}");
+    }
+}

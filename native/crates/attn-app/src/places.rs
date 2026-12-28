@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use attn_client::TileKey;
-use rune::{El, ElementInfo, ScrollAnchor, ScrollPos, Tx};
+use rune::{El, ElementInfo, ScrollAnchor, ScrollPos, ScrollSource, Tx};
 use serde::{Deserialize, Serialize};
 
 use crate::State;
@@ -149,6 +149,8 @@ struct Drawn {
     laid: bool,
     fitted: bool,
     asked: bool,
+    /// Until then its view scrolls because it lands, not because its reader moved.
+    lands_until: Option<f64>,
     offset: Option<f32>,
     moved: bool,
     reading: bool,
@@ -179,11 +181,12 @@ pub(crate) fn keeps_place(view: El, key: &str) -> El {
     let key = key.to_owned();
     view.on_scroll_offset_state(move |state: &mut State, at: ScrollPos, tx: &mut Tx| {
         tx.live_only();
-        scrolled(state, &key, at.offset[1], tx);
+        scrolled(state, &key, at, tx);
     })
 }
 
-fn scrolled(state: &mut State, view: &str, offset: f32, tx: &mut Tx) {
+fn scrolled(state: &mut State, view: &str, at: ScrollPos, tx: &mut Tx) {
+    let offset = at.offset[1];
     let places = &mut state.places;
     let Some(drawn) = places.drawn.iter_mut().find(|d| d.view == view) else {
         return;
@@ -192,6 +195,12 @@ fn scrolled(state: &mut State, view: &str, offset: f32, tx: &mut Tx) {
     let Some(by) = was.map(|was| (was - offset).abs()).filter(|by| *by > 0.0) else {
         return;
     };
+    if matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum) {
+        drawn.lands_until = None;
+    }
+    if drawn.lands_until.is_some_and(|until| tx.clock() < until) {
+        return;
+    }
     drawn.moved = true;
     if by < GLIDE_TAIL && places.rests_at.is_some() {
         return;
@@ -381,13 +390,14 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) {
         d.asked = sent.contains(&d.view) || (!landed && before.is_some_and(|b| b.asked));
         if let Some(before) = before {
             d.offset = before.offset;
+            d.lands_until = before.lands_until.filter(|_| !d.asked);
             d.moved = before.moved && !(rested && page(before));
             if landed && (before.edition == d.edition || before.moved || before.reading) {
                 continue;
             }
         }
-        if d.laid && !d.asked {
-            land(state, d, landed, tx);
+        if d.laid && !d.asked && land(state, d, landed, tx) {
+            d.lands_until = Some(now + REST_S);
         }
     }
     state.places.drawn = next;
@@ -429,19 +439,19 @@ pub(crate) fn quit(state: &mut State, tx: &mut Tx) {
     save(state, tx);
 }
 
-fn land(state: &State, drawn: &Drawn, again: bool, tx: &mut Tx) {
+fn land(state: &State, drawn: &Drawn, again: bool, tx: &mut Tx) -> bool {
     let kept = (state.shared.places.lock().unwrap()).of(&drawn.spot, &drawn.document);
     let Some(Place { top, into, .. }) = kept else {
-        return;
+        return false;
     };
     let landed = match (top, &drawn.body) {
         (Top::Line(mark), Body::Lines { editor: key }) => {
             let Some(editor) = crate::notebook::editor_of(state, key) else {
-                return;
+                return false;
             };
             let lines: Vec<Option<u32>> = editor.doc.lines().iter().map(|l| hash(l)).collect();
             if again && mark.holds(&lines) {
-                return;
+                return false;
             }
             (mark.find(&lines)).map(|at| (at, format!("{key}.line.{}", editor.doc.id(at.at()))))
         }
@@ -464,7 +474,9 @@ fn land(state: &State, drawn: &Drawn, again: bool, tx: &mut Tx) {
             Found::Near(_) => 0.0,
         };
         tx.scroll_to_anchor(ScrollAnchor { key, local_offset });
+        return true;
     }
+    false
 }
 
 fn shown(state: &State) -> Vec<Drawn> {
@@ -550,6 +562,7 @@ fn page(
         laid: true,
         fitted: true,
         asked: false,
+        lands_until: None,
         offset: None,
         moved: false,
         reading: false,
