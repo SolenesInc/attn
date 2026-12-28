@@ -9,7 +9,7 @@ import { Effect, Option } from 'effect'
 import { fieldWords } from '../chatDrafts'
 import { AppMessage, type ChatDraft, type OpenSession } from '../model'
 import { saysSomething } from '../Owner'
-import type { ChatPalette, H } from '../ui'
+import { readable, type ChatPalette, type H } from '../ui'
 import { Icon } from './Marks'
 import { DraftPictures, DraftPicturesTile, type PictureStates } from './Pictures'
 
@@ -174,6 +174,7 @@ export const Composer = (
       h.view
         .key('frame')
         .style({
+          ...readable,
           borderWidth: 1,
           borderColor: place ? palette.way : palette.line,
           borderRadius: place ? 20 : 25,

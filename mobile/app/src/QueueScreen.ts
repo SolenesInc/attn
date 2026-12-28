@@ -15,7 +15,7 @@ import { EndedWaitEntry, OpenWaitEntry } from './GardenScreen'
 import { AppMessage, isOwnerMessage, type CrewStart, type Forget, type OwnerModel } from './model'
 import { Owner, askRows } from './Owner'
 import { UnsentComments } from './CommentBar'
-import { navigationOf } from './routes'
+import { ListPlace, listNavigationOf, opensBeside } from './routes'
 import { Page, PairHint, PushNotes, pageScroll, paletteOf } from './Page'
 import { ForgetButtons, ForgetWarning } from './PairingsScreen'
 import { Icon, StateMark, chatWhere } from './chat/Marks'
@@ -88,15 +88,11 @@ const roleMarkOf = (session: QueueSession): RoleMark | null =>
     session.delegationRole,
   )
 
-const ChatEntry = (h: H, owner: OwnerModel, row: SessionRow) => {
+const ChatEntry = (h: H, owner: OwnerModel, row: SessionRow, place: ListPlace) => {
   const { session } = row
   const palette = owner.dark ? chatDark : chatLight
-  return Row(
-    h,
-    palette,
-    row.key,
-    AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: session.id }),
-  ).children(
+  const press = AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: session.id })
+  return Row(h, palette, row.key, press, undefined, opensBeside(press, place)).children(
     StateMark(h, palette, row.key, session.state, row.live),
     Main(h).children(
       MarkedTitle(
@@ -124,9 +120,16 @@ const ChatEntry = (h: H, owner: OwnerModel, row: SessionRow) => {
   )
 }
 
-const SessionEntry = (h: H, owner: OwnerModel, palette: Palette, row: SessionRow, title?: string) => {
+const SessionEntry = (
+  h: H,
+  owner: OwnerModel,
+  palette: Palette,
+  row: SessionRow,
+  place: ListPlace,
+  title?: string,
+) => {
   const { session } = row
-  if (session.kind === 'chat') return ChatEntry(h, owner, row)
+  if (session.kind === 'chat') return ChatEntry(h, owner, row, place)
   const failed = launchFailed(session)
   const color = !row.live
     ? palette.offline
@@ -139,12 +142,8 @@ const SessionEntry = (h: H, owner: OwnerModel, palette: Palette, row: SessionRow
           : session.state === 'working'
             ? palette.working
             : palette.muted
-  return Row(
-    h,
-    palette,
-    row.key,
-    AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: session.id }),
-  ).children(
+  const press = AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: session.id })
+  return Row(h, palette, row.key, press, undefined, opensBeside(press, place)).children(
     Main(h).children(
       MarkedTitle(
         h,
@@ -250,14 +249,14 @@ const waitsOf = (owner: OwnerModel) =>
     owner.now,
   )
 
-const QueueBody = (h: H, owner: OwnerModel, palette: Palette) => {
+const QueueBody = (h: H, owner: OwnerModel, palette: Palette, place: ListPlace) => {
   if (!owner.loaded) return h.view
   if (owner.homes.length === 0) return PairHint(h, owner, palette)
   const queue = buildQueue(owner.homes)
   const asks = askRows(owner.homes)
   const waits = waitsOf(owner)
   const sessions = (rows: ReadonlyArray<SessionRow>) =>
-    rows.map((row) => SessionEntry(h, owner, palette, row))
+    rows.map((row) => SessionEntry(h, owner, palette, row, place))
   const entries =
     queue.crew.length +
     asks.length +
@@ -282,6 +281,7 @@ const QueueBody = (h: H, owner: OwnerModel, palette: Palette) => {
               owner,
               palette,
               row,
+              place,
               row.session.crewMemberName ?? row.session.title ?? row.session.id,
             ),
       ),
@@ -290,7 +290,7 @@ const QueueBody = (h: H, owner: OwnerModel, palette: Palette) => {
       h,
       palette,
       'Asks',
-      asks.map((row) => AskEntry(h, palette, row, waitedFor(row.ask.createdAt, owner.now))),
+      asks.map((row) => AskEntry(h, palette, row, waitedFor(row.ask.createdAt, owner.now), place)),
     ),
     Section(h, palette, 'Your turn', sessions(queue.waiting)),
     Section(h, palette, 'Working', sessions(queue.working)),
@@ -299,13 +299,13 @@ const QueueBody = (h: H, owner: OwnerModel, palette: Palette) => {
       h,
       palette,
       'Waiting',
-      waits.open.map((row) => OpenWaitEntry(h, palette, row, owner.waitRequests[row.key], owner.now)),
+      waits.open.map((row) => OpenWaitEntry(h, palette, row, owner.waitRequests[row.key], owner.now, place)),
     ),
     Section(
       h,
       palette,
       'Ended today',
-      waits.ended.map((row) => EndedWaitEntry(h, palette, row, owner.now, waitedAgo)),
+      waits.ended.map((row) => EndedWaitEntry(h, palette, row, owner.now, waitedAgo, place)),
     ),
     Section(
       h,
@@ -314,7 +314,7 @@ const QueueBody = (h: H, owner: OwnerModel, palette: Palette) => {
       queue.offline.map((row) =>
         row.kind === 'home'
           ? HomeEntry(h, palette, row, owner.forgets[row.pairing.id])
-          : SessionEntry(h, owner, palette, row),
+          : SessionEntry(h, owner, palette, row, place),
       ),
     ),
   )
@@ -325,13 +325,14 @@ const waitingCount = (owner: OwnerModel) =>
 
 export const Queue = Native.component({
   name: 'Queue',
+  props: Schema.Struct({ place: ListPlace }),
   model: Schema.Null,
   message: AppMessage,
   reads: { owner: Owner },
 }).make({
   init: () => null,
   update: ($, message) => {
-    const go = navigationOf(message)
+    const go = listNavigationOf(message, $.props.place)
     return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
   },
   view: (h) => {
@@ -348,7 +349,7 @@ export const Queue = Native.component({
       pageScroll(h).children(
         PushNotes(h, owner, palette),
         UnsentComments(h, owner, palette, owner.homes, ({ notebook }) => notebook === undefined),
-        QueueBody(h, owner, palette),
+        QueueBody(h, owner, palette, h.props.place),
       ),
     )
   },

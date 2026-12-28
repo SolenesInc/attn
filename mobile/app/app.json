@@ -18,6 +18,7 @@
     },
     "ios": {
       "bundleIdentifier": "codes.attn.mobile",
+      "supportsTablet": true,
       "infoPlist": {
         "NSCameraUsageDescription": "attn scans the pairing code your computer shows.",
         "UIBackgroundModes": ["remote-notification"],

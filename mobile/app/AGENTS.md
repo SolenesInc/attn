@@ -76,14 +76,16 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
 - iOS WebKit turns a double tap into `dblclick` only when `document` has a
   `dblclick` listener (`web/terminal/terminal.ts`); a listener on the terminal
   element alone never fires.
-- `patches/` works around four Effect UI preview bugs (drop each once upstream
-  ships it). Three are invisible to the test host: `RCTVirtualText` zero-rect
-  hits on inline links, missing `text` prop echo preventing iOS multiline growth,
-  and unblurred removed inputs leaving the keyboard stuck open. The fourth is
-  `VirtualList` leaving a followed end when the content or the viewport changes
-  size; it now leaves only when a person scrolls up, which `Chat.play.test.ts`
-  covers. On Android a view command runs before the layout of its own frame, so
-  every scroll to the end waits a frame.
+- `patches/` adds `beside` to the kit's `StackSlide.slide`, which stands a wide
+  window's list at the left of what it opens, and works around four Effect UI
+  preview bugs (drop each once upstream ships it). Three are invisible to the
+  test host: `RCTVirtualText` zero-rect hits on inline links, missing `text`
+  prop echo preventing iOS multiline growth, and unblurred removed inputs
+  leaving the keyboard stuck open. The fourth is `VirtualList` leaving a
+  followed end when the content or the viewport changes size; it now leaves only
+  when a person scrolls up, which `Chat.play.test.ts` covers. On Android a view
+  command runs before the layout of its own frame, so every scroll to the end
+  waits a frame.
 - On Android, a button that starts disabled and draws no background has no native
   view, and loses its name and role when it is enabled. Give it
   `accessible`, as `src/chat/Composer.ts` does.
@@ -100,8 +102,15 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   children that React Native has placed.
 - iOS draws nothing for a text view that is thousands of rows tall.
   `textBlocks` in `src/longText.ts` cuts a file's text into views it can draw.
-- The app is portrait on iOS, except while `attn-files` plays a video:
-  `PlayerOrientation` in `modules/attn-files` then allows landscape.
+- The app is portrait on an iPhone, except while `attn-files` plays a video:
+  `PlayerOrientation` in `modules/attn-files` then allows landscape. An iPad
+  turns freely; the same class allows it, whatever `Info.plist` says.
+- Columns follow the window's width, never the device: `columnsIn` in
+  `src/columns.ts`. In a test, `w.window(width)` sets it, because the test host
+  lays nothing out.
+- `attn-window` adds the height of an iPad window's buttons to the safe area of
+  every screen. A `Modal` has a safe area of its own without them, so keep its
+  buttons at the right.
 - `attn-rounded-text` draws the rounded background behind inline code, which React
   Native text cannot. It rests on React Native's text effects, whose API is
   marked unstable: check inline code on both phones after a React Native upgrade.

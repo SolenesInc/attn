@@ -71,6 +71,7 @@ it on.
 - `phone-push-rules`: per-profile notification filters (`phone_push.roles` and `phone_push.asks_always`) choosing which agent roles notify and whether asks always push, editable in Settings → Phones and on the phone.
 - `phone-hold`: holds phone pushes while `phone_hold_at_computer` is on and you are active at a computer running attn, delivering any still-needed turns, approvals or asks once you step away or lock the screen.
 - `phone-back`: slides asks, seeds and sessions over Queue, Garden or Pairings while preserving scroll and form state, returning via `‹`, Android Back or an iOS left-edge swipe, and jumping to Queue on notification tap.
+- `phone-columns`: in a window at least 700 points wide, such as an iPad's, the tab's list stays at the left and what it opens stands beside it, with its row marked. A narrower window works as a phone. Turning the iPad or resizing its window keeps the open screen, the place in it and a half-written message. Test: `Columns.play.test.ts`.
 - `phone-composer`: a dictation- and autocorrect-ready prompt field under the phone terminal that keeps per-session drafts until delivered or forgotten, disabled when offline or without a terminal.
 
 ## How to get to it

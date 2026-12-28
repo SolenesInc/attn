@@ -89,6 +89,45 @@ export class ShowRoot extends Command.Service<ShowRoot>()('attn/ShowRoot', {
 export const showRoot = (root: TabRoot, top: AppRoute | null = null) =>
   ShowRoot.make({ root, top }).pipe(Command.asNoop)
 
+const openedBy = (message: AppMessage): AppRoute | undefined => {
+  switch (message._tag) {
+    case 'PressedAsk':
+      return AppRoute.Ask({ params: { pairingId: message.pairingId, askId: message.askId } })
+    case 'PressedRunCommand':
+      return AppRoute.AskCommand({
+        params: { pairingId: message.pairingId, askId: message.askId, index: String(message.index) },
+      })
+    case 'PressedSeed':
+      return AppRoute.Seed({ params: { pairingId: message.pairingId, seedId: message.seedId } })
+    case 'PressedFile': {
+      const { _tag, pairingId, ...search } = message
+      return AppRoute.File({ params: { pairingId }, search })
+    }
+    case 'PressedSessionFiles': {
+      const { pairingId, sessionId } = message
+      return AppRoute.SessionFiles({ params: { pairingId, sessionId } })
+    }
+    case 'PressedNotebookFolder':
+      return AppRoute.NotebookFolder({
+        params: { pairingId: message.pairingId },
+        search: { folder: message.folder },
+      })
+    case 'PressedSurface':
+      return AppRoute.Surface({ params: { pairingId: message.pairingId, surfaceId: message.surfaceId } })
+    case 'PressedNotifications':
+      return AppRoute.Notifications({ params: { pairingId: message.pairingId } })
+    case 'PressedApprovals':
+      return AppRoute.Approvals({ params: { pairingId: message.pairingId } })
+    case 'PressedSession':
+      return AppRoute.Session({
+        params: { pairingId: message.pairingId, sessionId: message.sessionId },
+        search: {},
+      })
+    default:
+      return undefined
+  }
+}
+
 export const navigationOf = (message: AppMessage) => {
   switch (message._tag) {
     case 'PressedQueueTab':
@@ -101,49 +140,63 @@ export const navigationOf = (message: AppMessage) => {
       return showRoot(AppRoute.Pairings())
     case 'PressedBack':
       return back
-    case 'PressedAsk':
-      return open(AppRoute.Ask({ params: { pairingId: message.pairingId, askId: message.askId } }))
-    case 'PressedRunCommand':
-      return open(
-        AppRoute.AskCommand({
-          params: { pairingId: message.pairingId, askId: message.askId, index: String(message.index) },
-        }),
-      )
-    case 'PressedSeed':
-      return open(AppRoute.Seed({ params: { pairingId: message.pairingId, seedId: message.seedId } }))
-    case 'PressedFile': {
-      const { _tag, pairingId, ...search } = message
-      return open(AppRoute.File({ params: { pairingId }, search }))
+    default: {
+      const route = openedBy(message)
+      return route && open(route)
     }
-    case 'PressedSessionFiles': {
-      const { pairingId, sessionId } = message
-      return open(AppRoute.SessionFiles({ params: { pairingId, sessionId } }))
-    }
-    case 'PressedNotebookFolder':
-      return open(
-        AppRoute.NotebookFolder({
-          params: { pairingId: message.pairingId },
-          search: { folder: message.folder },
-        }),
-      )
-    case 'PressedSurface':
-      return open(
-        AppRoute.Surface({ params: { pairingId: message.pairingId, surfaceId: message.surfaceId } }),
-      )
-    case 'PressedNotifications':
-      return open(AppRoute.Notifications({ params: { pairingId: message.pairingId } }))
-    case 'PressedApprovals':
-      return open(AppRoute.Approvals({ params: { pairingId: message.pairingId } }))
-    case 'PressedSession':
-      return open(
-        AppRoute.Session({
-          params: { pairingId: message.pairingId, sessionId: message.sessionId },
-          search: {},
-        }),
-      )
-    default:
-      return undefined
   }
+}
+
+export const isList = ({ _tag }: AppRoute): boolean =>
+  _tag === 'Queue' ||
+  _tag === 'Garden' ||
+  _tag === 'Notebook' ||
+  _tag === 'NotebookFolder' ||
+  _tag === 'Pairings'
+
+export const ListPlace = Schema.Struct({ index: Schema.Int, beside: Schema.Array(AppRoute) })
+export type ListPlace = typeof ListPlace.Type
+
+export class ShowFrom extends Command.Service<ShowFrom>()('attn/ShowFrom', {
+  args: { index: Schema.Int, routes: Schema.Array(AppRoute) },
+  success: Schema.Void,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      Router.Router,
+      (router) =>
+        ({ index, routes }) =>
+          Effect.gen(function* () {
+            const [first, ...rest] = routes
+            const stays = first === undefined ? index - 1 : index
+            while (router.location().index > stays) yield* router.back
+            if (first === undefined) return
+            yield* router.location().index === index ? router.replace(first) : router.push(first)
+            for (const route of rest) yield* router.push(route)
+          }),
+    ),
+  )
+}
+
+const showFrom = (index: number, routes: ReadonlyArray<AppRoute>) =>
+  ShowFrom.make({ index, routes }).pipe(Command.asNoop)
+
+export const listNavigationOf = (message: AppMessage, { index, beside }: ListPlace) => {
+  if (message._tag === 'PressedBack') return showFrom(index, beside)
+  const route = openedBy(message)
+  if (route === undefined) return navigationOf(message)
+  return showFrom(index + 1, isList(route) ? [route, ...beside] : [route])
+}
+
+const isSameScreen = (a: AppRoute, b: AppRoute): boolean =>
+  a._tag === 'Session' && b._tag === 'Session'
+    ? a.params.pairingId === b.params.pairingId && a.params.sessionId === b.params.sessionId
+    : AppRoute.print(a) === AppRoute.print(b)
+
+export const opensBeside = (message: AppMessage, place: ListPlace | undefined): boolean => {
+  const shown = place?.beside[0]
+  const route = openedBy(message)
+  return shown !== undefined && route !== undefined && isSameScreen(route, shown)
 }
 
 export const mounted = Command.make('attn/Mounted', {}, () => Effect.succeed(AppMessage.Mounted())).make({})

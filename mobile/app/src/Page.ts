@@ -12,7 +12,7 @@ import * as Subscription from '@effect/ui/Subscription'
 import { Effect, Stream } from 'effect'
 import { AppMessage, type DiagramState, type OwnerModel, type Zoom } from './model'
 import { pushHomeKey } from 'attn-phone-core/push'
-import { Empty, PrimaryButton, QuietButton, dark, light, type H, type Palette } from './ui'
+import { Empty, PrimaryButton, QuietButton, dark, light, readable, type H, type Palette } from './ui'
 import { galleryPage, webView, zoomPage } from './WebView'
 
 export const paletteOf = (owner: Pick<OwnerModel, 'dark'>): Palette => (owner.dark ? dark : light)
@@ -64,7 +64,7 @@ export const carries = (owner: OwnerModel) => owner.seedVisuals.some(({ carrying
 export const pageScroll = (h: H, adjustsForKeyboard = true) =>
   h.scroll
     .style({ flex: 1 })
-    .prop('contentContainerStyle', { paddingHorizontal: 16, paddingBottom: 24 })
+    .prop('contentContainerStyle', { ...readable, paddingHorizontal: 16, paddingBottom: 24 })
     .prop('keyboardShouldPersistTaps', 'handled')
     .prop('automaticallyAdjustKeyboardInsets', adjustsForKeyboard)
 

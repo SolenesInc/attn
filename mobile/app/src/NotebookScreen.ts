@@ -10,7 +10,7 @@ import { Page, PairHint, PushNotes, pageScroll, paletteOf } from './Page'
 import { Phone, type HomeCommand } from './Phone'
 import { UnsentComments } from './CommentBar'
 import { Grouped, ItemList, Words, absenceOf, type WordsItem } from './itemList'
-import { mounted, navigationOf } from './routes'
+import { ListPlace, listNavigationOf, mounted, opensBeside } from './routes'
 import { Chevron, Line, Main, Row, Side, Title, waitedFor, where, type H, type Palette } from './ui'
 
 const AskedArgs = { pairingId: Schema.String, asked: Schema.String }
@@ -158,7 +158,7 @@ const folderItems = (shown: NotebookListing | null, waits: string | null, headin
     lineInFolder,
   )
 
-const ItemView = (h: H, palette: Palette, pairingId: string, item: Item, now: number) => {
+const ItemView = (h: H, palette: Palette, pairingId: string, item: Item, now: number, place: ListPlace) => {
   switch (item.kind) {
     case 'entry': {
       const { entry, line, first, last } = item
@@ -166,7 +166,14 @@ const ItemView = (h: H, palette: Palette, pairingId: string, item: Item, now: nu
         ? AppMessage.PressedNotebookFolder({ pairingId, folder: entry.path })
         : AppMessage.PressedFile({ pairingId, target: entry.path, notebook: '' })
       return Grouped(h, palette, item.key, first, last).children(
-        Row(h, palette, item.key, press, entry.isFolder ? 'notebook-folder' : 'notebook-file').children(
+        Row(
+          h,
+          palette,
+          item.key,
+          press,
+          entry.isFolder ? 'notebook-folder' : 'notebook-file',
+          opensBeside(press, place),
+        ).children(
           Main(h).children(
             Title(h, palette, palette.text, titleOf(entry), false),
             line === '' ? null : Line(h, palette.muted, line).prop('numberOfLines', 1),
@@ -249,6 +256,7 @@ const Search = (h: H, palette: Palette, words: string) =>
 
 export const Notebook = Native.component({
   name: 'Notebook',
+  props: Schema.Struct({ place: ListPlace }),
   model: Schema.Struct({
     /** The pairing that the lists were last asked of while its home could answer. */
     servedOf: Schema.NullOr(Schema.String),
@@ -301,7 +309,7 @@ export const Notebook = Native.component({
           : next.run(FindNotes.make({ pairingId: served, asked: sought, typing: sought !== '' }))
       }
       default: {
-        const go = navigationOf(message)
+        const go = listNavigationOf(message, $.props.place)
         return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : model
       }
     }
@@ -365,7 +373,7 @@ export const Notebook = Native.component({
         ItemList(
           h,
           items,
-          (item) => ItemView(h, palette, id, item, owner.now),
+          (item) => ItemView(h, palette, id, item, owner.now, h.props.place),
           pageScroll(h).prop('testID', 'notebook'),
           notes,
         ),
@@ -384,7 +392,7 @@ const latest = (recent: NotebookListing): NotebookListing => ({
 
 export const NotebookFolder = Native.component({
   name: 'NotebookFolder',
-  props: Schema.Struct({ pairingId: Schema.String, folder: Schema.String }),
+  props: Schema.Struct({ pairingId: Schema.String, folder: Schema.String, place: ListPlace }),
   model: Schema.Struct({ served: Schema.Boolean, listed: Listed }),
   message: AppMessage,
   reads: {
@@ -407,7 +415,7 @@ export const NotebookFolder = Native.component({
       case 'ListedNotebookFolder':
         return $.evolve({ listed: message.listing })
       default: {
-        const go = navigationOf(message)
+        const go = listNavigationOf(message, $.props.place)
         return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
       }
     }
@@ -440,7 +448,7 @@ export const NotebookFolder = Native.component({
         ItemList(
           h,
           folderItems(listed, away === null ? 'Loading…' : null, null),
-          (item) => ItemView(h, palette, pairingId, item, owner.now),
+          (item) => ItemView(h, palette, pairingId, item, owner.now, h.props.place),
           pageScroll(h).prop('testID', 'notebook'),
           null,
         ),

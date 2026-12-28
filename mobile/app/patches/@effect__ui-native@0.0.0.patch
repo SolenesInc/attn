@@ -320,3 +320,346 @@ index 1946d78ef6ec8efe62266c913c6422d2b73c0952..9cb690c24b7bc5bd620c77f2f6feaf8d
  
  /**
   * Whether `x, y` is inside `rect` grown by the given points on each side,
+diff --git a/dist/kit/StackSlide.d.ts b/dist/kit/StackSlide.d.ts
+index 334d62524c7d3b1b8526deef68a9b5bc227e8581..adc43783457455be4393324f4671d9faa766c9ff 100644
+--- a/dist/kit/StackSlide.d.ts
++++ b/dist/kit/StackSlide.d.ts
+@@ -38,6 +38,25 @@ export interface SwipeBack<R = never> {
+     readonly attach: (h: Native.H<any>, element: Native.ViewElement<any, any, Native.ViewEvents, "view">, swipe: Swipe) => Native.ViewElement<any, any, Native.ViewEvents, "view">;
+     readonly "~requirements"?: ((_: never) => R) | undefined;
+ }
++/**
++ * Two columns: the first `count` entries are lists, and the last of them
++ * stays in view and takes touches at the left, `width` points wide and
++ * `bottom` points above the stack's bottom edge. The entries after them
++ * fill the rest. Only an entry that covers another one in the rest slides,
++ * and only such an entry takes a swipe-back.
++ *
++ * With no `beside`, every entry fills the stack. A change between the two
++ * keeps every screen mounted.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export interface Beside {
++    readonly count: number
++    readonly width: number
++    readonly bottom: number
++}
+ /**
+  * Slides screens on and off the top with `transition`, a spring like
+  * UIKit's by default. `swipeBack` adds a swipe that drags the top screen
+@@ -50,5 +69,7 @@ export interface SwipeBack<R = never> {
+ export declare const slide: <R = never>(options?: {
+     readonly transition?: Animation.Transition | undefined;
+     readonly swipeBack?: SwipeBack<R> | undefined;
++    /** Keeps the lists in view at the left. */
++    readonly beside?: Beside | undefined;
+ }) => StackTransition<R>;
+ //# sourceMappingURL=StackSlide.d.ts.map
+\ No newline at end of file
+diff --git a/dist/kit/StackSlide.js b/dist/kit/StackSlide.js
+index b98038ee96983c1f5f1befc2b5ed5df2162e6db2..2046ea821a136f7cda0622e6400e13ca71504435 100644
+--- a/dist/kit/StackSlide.js
++++ b/dist/kit/StackSlide.js
+@@ -59,13 +59,19 @@ let scopes = 0;
+ const under = -0.3;
+ // The popped screens still shown: in `shown`, and not in `entries`.
+ const leavingOf = (entries, shown) => shown.filter(e => !entries.some(entry => entry.id === e.id));
++// The popped screens that slide out. Beside a list, one that something
++// replaced, or that covered nothing, goes at once.
++const slidingOut = (entries, shown, beside) => beside !== undefined && (entries.length <= beside.count || isFresh(entries, shown)) ? [] : leavingOf(entries, shown);
++const isFresh = (entries, shown) => !shown.some(e => e.id === entries[entries.length - 1]?.id);
++const slidesIn = (index, beside) => beside === undefined || index > beside.count;
+ const Slide = /*#__PURE__*/Native.component({
+   name: "StackSlide",
+   props: Schema.Struct({
+     entries: Schema.Array(EntrySchema),
+     draw: DrawSchema,
+     transition: Schema.Any,
+-    swipe: Schema.Any
++    swipe: Schema.Any,
++    beside: Schema.Any
+   }),
+   model: Schema.Struct({
+     width: Schema.Number,
+@@ -93,14 +99,14 @@ const Slide = /*#__PURE__*/Native.component({
+     }),
+     Drew: $ => {
+       const {
++        beside,
+         entries
+       } = $.props;
+-      const top = entries[entries.length - 1];
+-      const fresh = !$.model.shown.some(e => e.id === top?.id);
++      const arrives = isFresh(entries, $.model.shown) && slidesIn(entries.length - 1, beside);
+       // With no width, a popped screen isn't drawn, so it has no slide to end.
+       return $.evolve({
+-        shown: () => $.model.width === 0 ? entries : [...entries, ...leavingOf(entries, $.model.shown)],
+-        settled: settled => $.model.width === 0 || settled && !fresh
++        shown: () => $.model.width === 0 ? entries : [...entries, ...slidingOut(entries, $.model.shown, beside)],
++        settled: settled => $.model.width === 0 || settled && !arrives
+       });
+     },
+     Ended: ($, {
+@@ -129,16 +135,28 @@ const Slide = /*#__PURE__*/Native.component({
+     } = h.props;
+     const transition = h.props.transition;
+     const swipe = h.props.swipe;
+-    const width = model.width;
++    const beside = h.props.beside;
++    const lists = beside?.count ?? 0;
++    const width = model.width - (beside?.width ?? 0);
++    const shift = beside === undefined ? under : 0;
+     const top = entries.length - 1;
+-    const leaving = width === 0 ? [] : leavingOf(entries, model.shown);
+-    const fresh = !model.shown.some(e => e.id === entries[top]?.id);
+-    const moving = !model.settled || fresh || leaving.length > 0;
++    const leaving = model.width === 0 ? [] : slidingOut(entries, model.shown, beside);
++    const arrives = isFresh(entries, model.shown) && slidesIn(top, beside);
++    const moving = !model.settled || arrives || leaving.length > 0;
++    const place = index => beside === undefined ? fill : index < lists ? {
++      ...fill,
++      right: Math.max(0, model.width - beside.width),
++      bottom: beside.bottom
++    } : {
++      ...fill,
++      left: beside.width
++    };
+     const name = entry => h.id(String(model.scope), entry?.id ?? "none");
+     const screen = (entry, index, gone) => {
+-      const x = gone ? width : index === top ? 0 : under * width;
+-      const shown = gone || index === top || index === top - 1 && moving;
+-      const element = pipe(h.view.key(String(entry.id)).style(fill), Animation.named(name(entry)),
++      const open = index === top || index === lists - 1;
++      const x = gone ? width : open ? 0 : shift * width;
++      const shown = gone || open || index === top - 1 && index >= lists && moving;
++      const element = pipe(h.view.key(String(entry.id)).style(place(index)), Animation.named(name(entry)),
+       // A top screen that mounts after the stack is measured was pushed.
+       Animation.style({
+         transform: [{
+@@ -146,7 +164,7 @@ const Slide = /*#__PURE__*/Native.component({
+         }]
+       }, transition, {
+         transform: [{
+-          translateX: width
++          translateX: slidesIn(index, beside) ? width : x
+         }]
+       }), Animation.style({
+         opacity: shown ? 1 : 0
+@@ -157,13 +175,13 @@ const Slide = /*#__PURE__*/Native.component({
+         props: {
+           entry,
+           index,
+-          covered: gone || index !== top,
++          covered: gone || !open,
+           fade: false,
+           depth: 2,
+           draw
+         }
+       }));
+-      if (swipe === undefined || gone || index !== top || top === 0) {
++      if (swipe === undefined || gone || index !== top || top <= lists) {
+         return element;
+       }
+       const below = name(entries[top - 1]);
+@@ -182,7 +200,7 @@ const Slide = /*#__PURE__*/Native.component({
+           }, then);
+           Animation.set(below, {
+             transform: [{
+-              translateX: under * (width - x)
++              translateX: shift * (width - x)
+             }]
+           }, then);
+         }
+@@ -227,7 +245,8 @@ export const slide = options => {
+         entries,
+         draw,
+         transition,
+-        swipe
++        swipe,
++        beside: options?.beside
+       }
+     }))
+   };
+diff --git a/src/kit/StackSlide.ts b/src/kit/StackSlide.ts
+index c796fc213cbbc90bf506afb4f995169fbe720991..485cdcfece7793e0975d7972729f1042dc33246d 100644
+--- a/src/kit/StackSlide.ts
++++ b/src/kit/StackSlide.ts
+@@ -88,6 +88,26 @@ export interface SwipeBack<R = never> {
+   readonly "~requirements"?: ((_: never) => R) | undefined
+ }
+ 
++/**
++ * Two columns: the first `count` entries are lists, and the last of them
++ * stays in view and takes touches at the left, `width` points wide and
++ * `bottom` points above the stack's bottom edge. The entries after them
++ * fill the rest. Only an entry that covers another one in the rest slides,
++ * and only such an entry takes a swipe-back.
++ *
++ * With no `beside`, every entry fills the stack. A change between the two
++ * keeps every screen mounted.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export interface Beside {
++  readonly count: number
++  readonly width: number
++  readonly bottom: number
++}
++
+ const Message = UiSchema.TaggedEnum({
+   Measured: { width: Schema.Number },
+   Drew: {},
+@@ -115,13 +135,34 @@ const leavingOf = (
+ ): ReadonlyArray<Entry> =>
+   shown.filter((e) => !entries.some((entry) => entry.id === e.id))
+ 
++// The popped screens that slide out. Beside a list, one that something
++// replaced, or that covered nothing, goes at once.
++const slidingOut = (
++  entries: ReadonlyArray<Entry>,
++  shown: ReadonlyArray<Entry>,
++  beside: Beside | undefined
++): ReadonlyArray<Entry> =>
++  beside !== undefined &&
++    (entries.length <= beside.count || isFresh(entries, shown))
++    ? []
++    : leavingOf(entries, shown)
++
++const isFresh = (
++  entries: ReadonlyArray<Entry>,
++  shown: ReadonlyArray<Entry>
++): boolean => !shown.some((e) => e.id === entries[entries.length - 1]?.id)
++
++const slidesIn = (index: number, beside: Beside | undefined): boolean =>
++  beside === undefined || index > beside.count
++
+ const Slide = Native.component({
+   name: "StackSlide",
+   props: Schema.Struct({
+     entries: Schema.Array(EntrySchema),
+     draw: DrawSchema,
+     transition: Schema.Any,
+-    swipe: Schema.Any
++    swipe: Schema.Any,
++    beside: Schema.Any
+   }),
+   model: Schema.Struct({
+     width: Schema.Number,
+@@ -145,15 +186,16 @@ const Slide = Native.component({
+     Measured: ($, { width }) => $.evolve({ width: () => width }),
+     Drew: ($) => {
+       const { entries } = $.props
+-      const top = entries[entries.length - 1]
+-      const fresh = !$.model.shown.some((e) => e.id === top?.id)
++      const beside = $.props.beside as Beside | undefined
++      const arrives = isFresh(entries, $.model.shown) &&
++        slidesIn(entries.length - 1, beside)
+       // With no width, a popped screen isn't drawn, so it has no slide to end.
+       return $.evolve({
+         shown: () =>
+           $.model.width === 0
+             ? entries
+-            : [...entries, ...leavingOf(entries, $.model.shown)],
+-        settled: (settled) => $.model.width === 0 || (settled && !fresh)
++            : [...entries, ...slidingOut(entries, $.model.shown, beside)],
++        settled: (settled) => $.model.width === 0 || (settled && !arrives)
+       })
+     },
+     Ended: ($, { id }) => {
+@@ -171,22 +213,39 @@ const Slide = Native.component({
+     const { draw, entries } = h.props
+     const transition = h.props.transition as Animation.Transition
+     const swipe = h.props.swipe as SwipeBack | undefined
+-    const width = model.width
++    const beside = h.props.beside as Beside | undefined
++    const lists = beside?.count ?? 0
++    const width = model.width - (beside?.width ?? 0)
++    const shift = beside === undefined ? under : 0
+     const top = entries.length - 1
+-    const leaving = width === 0 ? [] : leavingOf(entries, model.shown)
+-    const fresh = !model.shown.some((e) => e.id === entries[top]?.id)
+-    const moving = !model.settled || fresh || leaving.length > 0
++    const leaving = model.width === 0
++      ? []
++      : slidingOut(entries, model.shown, beside)
++    const arrives = isFresh(entries, model.shown) && slidesIn(top, beside)
++    const moving = !model.settled || arrives || leaving.length > 0
++    const place = (index: number) =>
++      beside === undefined
++        ? fill
++        : index < lists
++        ? {
++          ...fill,
++          right: Math.max(0, model.width - beside.width),
++          bottom: beside.bottom
++        }
++        : { ...fill, left: beside.width }
+     const name = (entry: Entry | undefined) =>
+       h.id(String(model.scope), entry?.id ?? "none")
+     const screen = (entry: Entry, index: number, gone: boolean) => {
+-      const x = gone ? width : index === top ? 0 : under * width
+-      const shown = gone || index === top || (index === top - 1 && moving)
++      const open = index === top || index === lists - 1
++      const x = gone ? width : open ? 0 : shift * width
++      const shown = gone || open ||
++        (index === top - 1 && index >= lists && moving)
+       const element = pipe(
+-        h.view.key(String(entry.id)).style(fill),
++        h.view.key(String(entry.id)).style(place(index)),
+         Animation.named(name(entry)),
+         // A top screen that mounts after the stack is measured was pushed.
+         Animation.style({ transform: [{ translateX: x }] }, transition, {
+-          transform: [{ translateX: width }]
++          transform: [{ translateX: slidesIn(index, beside) ? width : x }]
+         }),
+         Animation.style({ opacity: shown ? 1 : 0 }, Animation.immediate)
+       )
+@@ -197,14 +256,14 @@ const Slide = Native.component({
+             props: {
+               entry,
+               index,
+-              covered: gone || index !== top,
++              covered: gone || !open,
+               fade: false,
+               depth: 2,
+               draw
+             }
+           })
+         )
+-      if (swipe === undefined || gone || index !== top || top === 0) {
++      if (swipe === undefined || gone || index !== top || top <= lists) {
+         return element
+       }
+       const below = name(entries[top - 1])
+@@ -219,7 +278,7 @@ const Slide = Native.component({
+           Animation.set(self, { transform: [{ translateX: x }] }, then)
+           Animation.set(
+             below,
+-            { transform: [{ translateX: under * (width - x) }] },
++            { transform: [{ translateX: shift * (width - x) }] },
+             then
+           )
+         }
+@@ -251,6 +310,8 @@ const Slide = Native.component({
+ export const slide = <R = never>(options?: {
+   readonly transition?: Animation.Transition | undefined
+   readonly swipeBack?: SwipeBack<R> | undefined
++  /** Keeps the lists in view at the left. */
++  readonly beside?: Beside | undefined
+ }): StackTransition<R> => {
+   const transition = options?.transition ?? Animation.spring({
+     stiffness: 1000,
+@@ -264,7 +325,7 @@ export const slide = <R = never>(options?: {
+       h.view.style({ flex: 1 }).children(
+         Slide(h, {
+           key: "stack",
+-          props: { entries, draw, transition, swipe }
++          props: { entries, draw, transition, swipe, beside: options?.beside }
+         })
+       )
+   }

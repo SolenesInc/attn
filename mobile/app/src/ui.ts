@@ -114,6 +114,18 @@ export const chatDark: ChatPalette = {
   },
 }
 
+export const readable = { width: '100%', maxWidth: 752, alignSelf: 'center' } as const
+
+const leastPictureWidth = 480
+
+type Size = { readonly width: number; readonly height: number }
+
+export const pictureWidth = ({ width }: Size) =>
+  ({ width: '100%', maxWidth: width > 0 ? Math.max(width, leastPictureWidth) : '100%' }) as const
+
+export const pictureShape = ({ width, height }: Size) =>
+  ({ width: '100%', aspectRatio: width > 0 && height > 0 ? width / height : 1.6 }) as const
+
 export const where = (pairing: Pairing, host: string | null = null) =>
   [pairing.homeName, pairing.profileName, host].filter(Boolean).join(' · ')
 
@@ -146,10 +158,12 @@ export const Row = (
   key: string,
   onPress: AppMessage | undefined,
   testID = 'queue-entry',
-) =>
-  (onPress === undefined
-    ? h.view
-    : Pressable(h, { onPress, props: { pressedStyle: { backgroundColor: palette.line } } })
+  isOpen = false,
+) => {
+  const row = (
+    onPress === undefined
+      ? h.view
+      : Pressable(h, { onPress, props: { pressedStyle: { backgroundColor: palette.line } } })
   )
     .key(key)
     .prop('testID', testID)
@@ -163,6 +177,10 @@ export const Row = (
       borderBottomWidth: 1,
       borderBottomColor: palette.line,
     })
+  return isOpen
+    ? row.prop('accessibilityState', { selected: true }).style({ backgroundColor: palette.line })
+    : row
+}
 
 export const Title = (h: H, palette: Palette, color: string, text: string, chief: boolean) =>
   h.text

@@ -95,7 +95,15 @@ final class Player: AVPlayerViewController {
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
-    if isBeingDismissed { Player.showing -= 1 }
+    guard isBeingDismissed else { return }
+    Player.showing -= 1
+    turnBackUpright()
+  }
+
+  private func turnBackUpright() {
+    for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+      scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+    }
   }
 }
 
@@ -103,7 +111,8 @@ public class PlayerOrientation: ExpoAppDelegateSubscriber {
   public func application(
     _ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?
   ) -> UIInterfaceOrientationMask {
-    Player.showing > 0 ? .allButUpsideDown : .portrait
+    if UIDevice.current.userInterfaceIdiom == .pad { return .all }
+    return Player.showing > 0 ? .allButUpsideDown : .portrait
   }
 }
 

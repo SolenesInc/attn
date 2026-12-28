@@ -52,7 +52,7 @@ import { ZoomView, carries, zoomAfter, zoomWidths } from '../Page'
 import { Phone, PhoneError, type HomeCommand } from '../Phone'
 import { launchText } from '../QueueScreen'
 import { navigationOf } from '../routes'
-import { Title, chatDark, chatLight, type ChatPalette, type H } from '../ui'
+import { Title, chatDark, chatLight, readable, type ChatPalette, type H } from '../ui'
 import { days } from './Clocks'
 import { Composer, StopDialog, draftNote, showCaret, showStart } from './Composer'
 import { Icon, Spinner, StateMark, chatWhere, type ChatIcon } from './Marks'
@@ -880,6 +880,7 @@ const Feed = (h: H, shown: Shown, local: ChatLocal, view: ChatView, pills: boole
             .prop('keyboardShouldPersistTaps', 'handled')
             .prop('scrollEnabled', !carrying)
             .prop('contentContainerStyle', {
+              ...readable,
               paddingHorizontal: 16,
               paddingTop: 12,
               paddingBottom: pills ? 66 : 14,

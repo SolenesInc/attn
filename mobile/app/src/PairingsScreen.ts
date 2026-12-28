@@ -5,7 +5,7 @@ import { isPushPaused, type Home, type KnownPushLevel } from 'attn-phone-core/qu
 import { Schema } from 'effect'
 import { AppMessage, isOwnerMessage, type Forget, type OwnerModel } from './model'
 import { Owner } from './Owner'
-import { navigationOf } from './routes'
+import { ListPlace, listNavigationOf } from './routes'
 import { Page, PushNotes, Unreadable, pageScroll, paletteOf } from './Page'
 import { Line, Main, PrimaryButton, QuietButton, Title, where, type H, type Palette } from './ui'
 
@@ -218,13 +218,14 @@ const PairingsBody = (h: H, owner: OwnerModel, palette: Palette) => {
 
 export const Pairings = Native.component({
   name: 'Pairings',
+  props: Schema.Struct({ place: ListPlace }),
   model: Schema.Null,
   message: AppMessage,
   reads: { owner: Owner },
 }).make({
   init: () => null,
   update: ($, message) => {
-    const go = navigationOf(message)
+    const go = listNavigationOf(message, $.props.place)
     return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
   },
   view: (h) => {

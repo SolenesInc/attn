@@ -969,6 +969,11 @@ const makeWorld = (options: Options) =>
             .pipe(Effect.andThen(home(pairing).garden([]))),
         ),
       press: (locator: Locator.Locator) => Effect.andThen(play.fire(onScreen(locator), 'press', {}), animate),
+      window: (width: number) =>
+        Effect.andThen(
+          play.fire(testId('window'), 'layout', { layout: { x: 0, y: 0, width, height: 834 } }),
+          settle,
+        ),
       keyboardOpen: Effect.map(keyboard, (shown) => shown !== undefined),
       pressMidSlide: (locator: Locator.Locator) =>
         Effect.andThen(play.fire(onScreen(locator), 'press', {}), settle),

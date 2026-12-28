@@ -16,7 +16,7 @@ import { mentionOf } from 'attn-phone-core/mentions'
 import { type MentionFont, MentionWords, type ShowMention } from './mentions'
 import { AppMessage, type DiagramState } from './model'
 import { monospace } from './monospace'
-import type { H, Palette } from './ui'
+import { pictureShape, pictureWidth, type H, type Palette } from './ui'
 import { diagramPage, webView } from './WebView'
 
 export type AttnDocContext = {
@@ -507,8 +507,7 @@ export const AttnDocBody = (h: H, context: AttnDocContext, parsed: ParseResult) 
           .prop('accessibilityRole', 'imagebutton')
           .prop('accessibilityLabel', 'Open the diagram full screen')
           .style({
-            width: '100%',
-            aspectRatio: shown.width > 0 && shown.height > 0 ? shown.width / shown.height : 1.6,
+            ...pictureWidth(shown),
             backgroundColor: palette.surface,
             borderRadius: 8,
             overflow: 'hidden',
@@ -516,7 +515,7 @@ export const AttnDocBody = (h: H, context: AttnDocContext, parsed: ParseResult) 
           .children(
             h.view
               .prop('pointerEvents', 'none')
-              .style({ flex: 1 })
+              .style(pictureShape(shown))
               .children(
                 webView
                   .prop('html', diagramPage(shown.svg, palette.surface))

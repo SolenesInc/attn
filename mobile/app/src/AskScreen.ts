@@ -73,7 +73,16 @@ import {
   zoomAfter,
   zoomWidths,
 } from './Page'
-import { AppRoute, mounted, navigationOf, openArtifact, showRoot } from './routes'
+import { keepsPlace } from './readingPlace'
+import {
+  AppRoute,
+  mounted,
+  navigationOf,
+  openArtifact,
+  opensBeside,
+  showRoot,
+  type ListPlace,
+} from './routes'
 import { artifactLink } from './artifactPage'
 import { Surface } from './Surface'
 import { Phone } from './Phone'
@@ -153,14 +162,9 @@ const Proposed = (
   )
 }
 
-export const AskEntry = (h: H, palette: Palette, row: AskRow, age: string) =>
-  Row(
-    h,
-    palette,
-    row.key,
-    AppMessage.PressedAsk({ pairingId: row.pairing.id, askId: row.ask.id }),
-    'ask-entry',
-  )
+export const AskEntry = (h: H, palette: Palette, row: AskRow, age: string, place: ListPlace) => {
+  const press = AppMessage.PressedAsk({ pairingId: row.pairing.id, askId: row.ask.id })
+  return Row(h, palette, row.key, press, 'ask-entry', opensBeside(press, place))
     .prop('accessibilityLabel', plainInline(row.ask.subject))
     .children(
       Main(h).children(
@@ -170,6 +174,7 @@ export const AskEntry = (h: H, palette: Palette, row: AskRow, age: string) =>
       Side(h).children(h.text.style({ fontSize: 12, color: palette.muted }).children(age)),
       Chevron(h, palette),
     )
+}
 
 const Muted = (h: H, palette: Palette, text: string) =>
   h.text.style({ fontSize: 14, color: palette.muted }).children(text)
@@ -886,7 +891,7 @@ export const Ask = Native.component({
         h,
         owner,
         { back: '‹ Queue' },
-        pageScroll(h)
+        keepsPlace(pageScroll(h), `ask/${pairingId}/${askId}`)
           .prop('scrollEnabled', !carries(owner))
           .children(
             PushNotes(h, owner, palette),

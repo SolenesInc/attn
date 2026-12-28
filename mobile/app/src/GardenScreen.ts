@@ -58,7 +58,8 @@ import {
   zoomAfter,
   zoomWidths,
 } from './Page'
-import { AppRoute, mounted, navigationOf } from './routes'
+import { keepsPlace } from './readingPlace'
+import { AppRoute, ListPlace, listNavigationOf, mounted, navigationOf, opensBeside } from './routes'
 import { Phone } from './Phone'
 import {
   Alert,
@@ -145,8 +146,10 @@ const SeedEntry = (
   line: string,
   current: boolean,
   pairingId: string,
-) =>
-  Row(h, palette, key, AppMessage.PressedSeed({ pairingId, seedId: seed.id }), 'seed-entry')
+  place?: ListPlace,
+) => {
+  const press = AppMessage.PressedSeed({ pairingId, seedId: seed.id })
+  return Row(h, palette, key, press, 'seed-entry', opensBeside(press, place))
     .prop('accessibilityLabel', seed.title)
     .children(
       Main(h).children(
@@ -163,6 +166,7 @@ const SeedEntry = (
       ),
       Chevron(h, palette),
     )
+}
 
 const isCurrent = (home: GardenHome) => home.status === 'online' && home.seeds !== null
 
@@ -276,7 +280,7 @@ const gardenItems = (homes: ReadonlyArray<GardenHome>): ReadonlyArray<GardenItem
   return [...notices, ...(shown || !known ? [] : [{ kind: 'empty', key: 'empty' } as const]), ...sections]
 }
 
-const GardenItemView = (h: H, palette: Palette, item: GardenItem) => {
+const GardenItemView = (h: H, palette: Palette, item: GardenItem, place: ListPlace) => {
   switch (item.kind) {
     case 'notice':
       return h.view
@@ -318,7 +322,7 @@ const GardenItemView = (h: H, palette: Palette, item: GardenItem) => {
           borderBottomLeftRadius: item.last ? 12 : 0,
           borderBottomRightRadius: item.last ? 12 : 0,
         })
-        .children(SeedEntry(h, palette, item.key, item.seed, item.line, item.current, item.pairingId))
+        .children(SeedEntry(h, palette, item.key, item.seed, item.line, item.current, item.pairingId, place))
   }
 }
 
@@ -333,6 +337,7 @@ export const GardenList = (
   homes: ReadonlyArray<GardenHome>,
   scroll: Scroll,
   header: Content,
+  place: ListPlace,
 ) => {
   const items = gardenItems(homes)
   return VirtualList(h, {
@@ -343,7 +348,7 @@ export const GardenList = (
         .children(
           header,
           ...list.items.map((index) =>
-            list.item({ element: GardenItemView(h, palette, items[index]!), index }),
+            list.item({ element: GardenItemView(h, palette, items[index]!, place), index }),
           ),
         ),
   })
@@ -687,7 +692,10 @@ export const OpenWaitEntry = (
   row: WaitRow,
   request: WaitRequest | undefined,
   now: number,
+  place: ListPlace,
 ) => {
+  const press = AppMessage.PressedSeed({ pairingId: row.pairing.id, seedId: row.seed.id })
+  const isOpen = opensBeside(press, place)
   const { seed, wait } = row
   const risky = wait.atRisk !== null || wait.resumeBlocked !== null
   return h.view
@@ -698,13 +706,12 @@ export const OpenWaitEntry = (
       paddingHorizontal: 14,
       borderBottomWidth: 1,
       borderBottomColor: palette.line,
+      ...(isOpen ? { backgroundColor: palette.line } : {}),
     })
     .children(
-      Pressable(h, {
-        onPress: AppMessage.PressedSeed({ pairingId: row.pairing.id, seedId: seed.id }),
-        props: { pressedStyle: { opacity: 0.7 } },
-      })
+      Pressable(h, { onPress: press, props: { pressedStyle: { opacity: 0.7 } } })
         .prop('accessibilityRole', 'button')
+        .prop('accessibilityState', isOpen ? { selected: true } : {})
         .style({ flexDirection: 'row', alignItems: 'flex-start', gap: 12 })
         .children(
           Main(h).children(
@@ -740,16 +747,12 @@ export const EndedWaitEntry = (
   row: WaitRow,
   now: number,
   ago: (since: number, now: number) => string,
+  place: ListPlace,
 ) => {
   const { seed, wait } = row
+  const press = AppMessage.PressedSeed({ pairingId: row.pairing.id, seedId: seed.id })
   const ended = wait.ended!
-  return Row(
-    h,
-    palette,
-    row.key,
-    AppMessage.PressedSeed({ pairingId: row.pairing.id, seedId: seed.id }),
-    'wait-entry',
-  ).children(
+  return Row(h, palette, row.key, press, 'wait-entry', opensBeside(press, place)).children(
     Main(h).children(
       Title(h, palette, palette.muted, seed.title || seed.slug, false),
       Line(h, palette.muted, [waiterName(seed, wait), where(row.pairing)].filter(Boolean).join(' · ')),
@@ -763,7 +766,14 @@ export const EndedWaitEntry = (
   )
 }
 
-const GardenBody = (h: H, owner: OwnerModel, palette: Palette, scroll: Scroll, notes: Content) => {
+const GardenBody = (
+  h: H,
+  owner: OwnerModel,
+  palette: Palette,
+  scroll: Scroll,
+  notes: Content,
+  place: ListPlace,
+) => {
   if (!owner.loaded) return scroll.children(notes)
   if (owner.homes.length === 0) return scroll.children(notes, PairHint(h, owner, palette))
   return GardenList(
@@ -778,18 +788,20 @@ const GardenBody = (h: H, owner: OwnerModel, palette: Palette, scroll: Scroll, n
     })),
     scroll,
     notes,
+    place,
   )
 }
 
 export const Garden = Native.component({
   name: 'Garden',
+  props: Schema.Struct({ place: ListPlace }),
   model: Schema.Null,
   message: AppMessage,
   reads: { owner: Owner },
 }).make({
   init: () => null,
   update: ($, message) => {
-    const go = navigationOf(message)
+    const go = listNavigationOf(message, $.props.place)
     return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
   },
   view: (h) => {
@@ -799,7 +811,7 @@ export const Garden = Native.component({
       h,
       owner,
       { title: 'Garden' },
-      GardenBody(h, owner, palette, pageScroll(h), PushNotes(h, owner, palette)),
+      GardenBody(h, owner, palette, pageScroll(h), PushNotes(h, owner, palette), h.props.place),
     )
   },
 })
@@ -1198,7 +1210,7 @@ export const Seed = Native.component({
         h,
         owner,
         { back: backLabel(owner, model.under) },
-        pageScroll(h).children(
+        keepsPlace(pageScroll(h), `seed/${pairingId}/${h.props.seedId}`).children(
           PushNotes(h, owner, palette),
           home
             ? SeedScreen(

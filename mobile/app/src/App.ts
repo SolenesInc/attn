@@ -60,7 +60,8 @@ import { Phone } from './Phone'
 import { Queue } from './QueueScreen'
 import { ListSessionFiles } from './sessionFiles'
 import { SessionFiles } from './SessionFilesScreen'
-import { AppRoute, ShowRoot, navigationOf, type TabRoot } from './routes'
+import { columnsIn, followKept, type Columns } from './columns'
+import { AppRoute, ShowFrom, ShowRoot, isList, navigationOf, type ListPlace, type TabRoot } from './routes'
 import { Notifications } from './NotificationsScreen'
 import { RunTiming, Timing } from './TimingScreen'
 import { SendKey, Session } from './SessionScreen'
@@ -86,6 +87,8 @@ const Tab = (h: H, palette: Palette, label: string, on: boolean, onPress: AppMes
 // Past the tallest bottom inset: the 34 pt home indicator on a Face ID iPhone,
 // 48 dp of Android's three-button navigation.
 const bottomInsetReach = 200
+
+const swipeEdge = 50
 
 const TabBarSurfacePastBottomEdge = (h: H, palette: Palette) =>
   h.view.style({
@@ -161,18 +164,29 @@ const DiagramRenderers = Native.component({
   },
 })
 
-const RootMessage = UiSchema.TaggedEnum({ Navigated: { navigation: NativeRouter.Navigation(AppRoute) } })
+const RootMessage = UiSchema.TaggedEnum({
+  Navigated: { navigation: NativeRouter.Navigation(AppRoute) },
+  MeasuredWindow: { width: Schema.Finite },
+  MeasuredTabs: { height: Schema.Finite },
+})
 
 type Entry = NativeRouter.Stack<AppRoute>[number]
 
-const ScreenOf = (s: Native.H<never>, stack: NativeRouter.Stack<AppRoute>, entry: Entry) => {
-  const under = stack[stack.findIndex((candidate) => candidate.id === entry.id) - 1]?.route ?? null
+const ScreenOf = (
+  s: Native.H<never>,
+  stack: NativeRouter.Stack<AppRoute>,
+  beside: ReadonlyArray<AppRoute>,
+  entry: Entry,
+) => {
+  const index = stack.findIndex((candidate) => candidate.id === entry.id)
+  const under = stack[index - 1]?.route ?? null
+  const place: ListPlace = { index: Math.max(0, index), beside }
   return AppRoute.match(entry.route, {
-    Queue: () => Queue(s, {}),
-    Pairings: () => Pairings(s, {}),
-    Garden: () => Garden(s, {}),
-    Notebook: () => Notebook(s, {}),
-    NotebookFolder: ({ params, search }) => NotebookFolder(s, { props: { ...params, ...search } }),
+    Queue: () => Queue(s, { props: { place } }),
+    Pairings: () => Pairings(s, { props: { place } }),
+    Garden: () => Garden(s, { props: { place } }),
+    Notebook: () => Notebook(s, { props: { place } }),
+    NotebookFolder: ({ params, search }) => NotebookFolder(s, { props: { ...params, ...search, place } }),
     SessionFiles: ({ params }) => SessionFiles(s, { props: params }),
     Timing: () => Timing(s, {}),
     Ask: ({ params }) => Ask(s, { props: params }),
@@ -194,38 +208,112 @@ const rootOf = (stack: NativeRouter.Stack<AppRoute>): TabRoot['_tag'] => {
 
 const topOf = (stack: NativeRouter.Stack<AppRoute>) => stack.at(-1)?.route._tag
 
+const listsIn = (stack: NativeRouter.Stack<AppRoute>) => {
+  const first = stack.findIndex(({ route }) => !isList(route))
+  return first < 0 ? stack.length : first
+}
+
+const NothingOpen = (h: Native.H<any>, palette: Palette, { list }: Columns) =>
+  h.view
+    .key('nothing-open')
+    .prop('testID', 'nothing-open')
+    .style({
+      position: 'absolute',
+      top: 0,
+      bottom: 0,
+      left: list,
+      right: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 24,
+    })
+    .children(
+      h.text
+        .style({ fontSize: 15, color: palette.muted, textAlign: 'center' })
+        .children('Pick something in the list to open it here.'),
+    )
+
+const Divider = (h: Native.H<any>, palette: Palette, { list }: Columns) =>
+  h.view
+    .key('divider')
+    .prop('pointerEvents', 'none')
+    .style({
+      position: 'absolute',
+      top: 0,
+      bottom: -bottomInsetReach,
+      left: list - 1,
+      width: 1,
+      backgroundColor: palette.line,
+    })
+
 export const AppNoDeps = Native.component({
   name: 'App',
   props: Schema.Struct({ stack: NativeRouter.Stack(AppRoute) }),
-  model: NativeRouter.Stack(AppRoute),
+  model: Schema.Struct({
+    stack: NativeRouter.Stack(AppRoute),
+    left: NativeRouter.Stack(AppRoute),
+    width: Schema.Finite,
+    tabs: Schema.Finite,
+  }),
   message: RootMessage,
 }).make({
-  init: ($) => $.props.stack,
+  init: ($) => ({ stack: $.props.stack, left: [], width: 0, tabs: 0 }),
   update: {
     Navigated: ($, { navigation }) => {
-      const stack = NativeRouter.follow(AppRoute, $.model, navigation)
-      const topChanged = $.model.at(-1)?.id !== stack.at(-1)?.id
-      return topChanged ? $.set(stack).run(hideKeyboard) : $.set(stack)
+      const { model } = $
+      const { stack, left } = followKept(model, navigation, columnsIn(model.width) !== null)
+      const topChanged = model.stack.at(-1)?.id !== stack.at(-1)?.id
+      const next = $.evolve({ stack: () => stack, left: () => left })
+      return topChanged ? next.run(hideKeyboard) : next
     },
+    MeasuredWindow: ($, { width }) => $.evolve({ width: () => width }),
+    MeasuredTabs: ($, { height }) => $.evolve({ tabs: () => height }),
   },
   subscriptions: ({ model }) => [
-    NativeRouter.subscription(AppRoute, model, (navigation) => RootMessage.Navigated({ navigation })),
+    NativeRouter.subscription(AppRoute, model.stack, (navigation) => RootMessage.Navigated({ navigation })),
   ],
-  view: (h, stack) =>
+  view: (h, { stack, width, tabs }) =>
     Owner(h, {
       view: ({ dark: isDark }) => {
+        const palette = isDark ? dark : light
+        const columns = columnsIn(width)
+        const lists = listsIn(stack)
+        const beside = columns === null ? [] : stack.slice(lists).map(({ route }) => route)
         const top = topOf(stack)
-        const fullscreen = top === 'Session' || top === 'AskCommand' || top === 'Artifact'
+        const fullscreen =
+          columns === null && (top === 'Session' || top === 'AskCommand' || top === 'Artifact')
         return SafeArea(h)
-          .style({ flex: 1, backgroundColor: (isDark ? dark : light).page })
+          .style({ flex: 1, backgroundColor: palette.page })
           .children(
-            Stack(h, {
-              entries: stack,
-              screen: (s, entry) => ScreenOf(s, stack, entry),
-              transition: StackSlide.slide({ swipeBack: StackSwipe.swipeBack() }),
-            }).key(rootOf(stack)),
-            fullscreen ? null : TabBar(h, { props: { tab: rootOf(stack) } }),
-            fullscreen ? null : DiagramRenderers(h, {}),
+            h.view
+              .prop('testID', 'window')
+              .style({ flex: 1 })
+              .on('layout', ({ layout }) => RootMessage.MeasuredWindow({ width: layout.width }))
+              .children(
+                columns === null || beside.length > 0 ? null : NothingOpen(h, palette, columns),
+                Stack(h, {
+                  entries: stack,
+                  screen: (s, entry) => ScreenOf(s, stack, beside, entry),
+                  transition: StackSlide.slide({
+                    swipeBack: StackSwipe.swipeBack({ edge: swipeEdge + (columns?.list ?? 0) }),
+                    beside:
+                      columns === null ? undefined : { count: lists, width: columns.list, bottom: tabs },
+                  }),
+                }).key(rootOf(stack)),
+                columns === null ? null : Divider(h, palette, columns),
+                fullscreen
+                  ? null
+                  : h.view
+                      .key('tabs')
+                      .style(
+                        columns === null
+                          ? {}
+                          : { position: 'absolute', left: 0, bottom: 0, width: columns.list - 1 },
+                      )
+                      .on('layout', ({ layout }) => RootMessage.MeasuredTabs({ height: layout.height }))
+                      .children(TabBar(h, { props: { tab: rootOf(stack) } })),
+                fullscreen ? null : DiagramRenderers(h, { key: 'diagrams' }),
+              ),
           )
       },
     }),
@@ -233,6 +321,7 @@ export const AppNoDeps = Native.component({
 
 export const appLayers = Layer.mergeAll(
   ShowRoot.layer,
+  ShowFrom.layer,
   LoadPairings.layer,
   SavePairings.layer,
   ForgetOldFiles.layer,

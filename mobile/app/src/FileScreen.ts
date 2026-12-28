@@ -20,6 +20,7 @@ import { monospace } from './monospace'
 import { Owner } from './Owner'
 import { Page, ZoomView, diagramShown, pageScroll, paletteOf, zoomWidths } from './Page'
 import { Phone, type FileNews } from './Phone'
+import { keepsPlace } from './readingPlace'
 import { mounted, navigationOf } from './routes'
 import { OpenedFile, SavedFile } from './savedFiles'
 import { Alert, PrimaryButton, QuietButton, type H, type Palette } from './ui'
@@ -673,7 +674,7 @@ export const FileScreen = Native.component({
         h,
         owner,
         { back: '‹ Back' },
-        pageScroll(h, bar === null).children(
+        keepsPlace(pageScroll(h, bar === null), `file/${h.props.pairingId}/${h.props.target}`).children(
           h.view
             .prop('testID', 'file-screen')
             .style({ gap: 14 })

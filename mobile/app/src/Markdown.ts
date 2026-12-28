@@ -19,7 +19,7 @@ import { type KnownMention, type MentionFont, MentionWords, type ShowMention } f
 import { AppMessage, type DiagramState, type FileNamed } from './model'
 import { monospace } from './monospace'
 import { RoundedWords, roundedBackdrop, type RoundedLook } from './roundedText'
-import type { H, Palette } from './ui'
+import { pictureShape, pictureWidth, type H, type Palette } from './ui'
 import { diagramPage, webView } from './WebView'
 
 export type Place = { readonly machine: string; readonly path: string }
@@ -360,13 +360,13 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
           .key(key)
           .prop('accessibilityRole', 'imagebutton')
           .prop('accessibilityLabel', `Open ${alt || 'the image'} full screen`)
+          .style(pictureWidth(shown))
           .children(
             Image(h, { source: shown.still })
               .prop('accessibilityRole', 'image')
               .prop('accessibilityLabel', alt)
               .style({
-                width: '100%',
-                aspectRatio: shown.width > 0 && shown.height > 0 ? shown.width / shown.height : 1.6,
+                ...pictureShape(shown),
                 resizeMode: 'contain',
                 borderRadius: 8,
               })
@@ -409,8 +409,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
           .prop('accessibilityRole', 'imagebutton')
           .prop('accessibilityLabel', 'Open the diagram full screen')
           .style({
-            width: '100%',
-            aspectRatio: shown.width > 0 && shown.height > 0 ? shown.width / shown.height : 1.6,
+            ...pictureWidth(shown),
             backgroundColor: palette.surface,
             borderRadius: 8,
             overflow: 'hidden',
@@ -418,7 +417,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
           .children(
             h.view
               .prop('pointerEvents', 'none')
-              .style({ flex: 1 })
+              .style(pictureShape(shown))
               .children(
                 webView
                   .prop('html', diagramPage(shown.svg, palette.surface))
