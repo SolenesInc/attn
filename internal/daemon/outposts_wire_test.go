@@ -277,6 +277,7 @@ func TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges(t *testing.T) {
 		app := w.App()
 		recovered := w.PassesOf(pausepoint.OutpostRecoveryApplied)
 		updated := w.PassesOf(pausepoint.OutpostUpdateShown)
+		notebookFailed := w.PassesOf(pausepoint.NotebookErrorShown)
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			if len(m.Outposts) != 1 {
@@ -289,6 +290,7 @@ func TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges(t *testing.T) {
 		})
 		<-recovered
 		<-updated
+		<-notebookFailed
 		app.Sync()
 
 		mark := len(app.Log())

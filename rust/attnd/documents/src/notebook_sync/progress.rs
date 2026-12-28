@@ -4,10 +4,12 @@ use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
 use attn_protocol::OutpostNotebook;
+use attn_rt::pausepoint;
 
 use crate::prelude::*;
 use attnd_base::documents::notebook_sync::progress::Shown;
 use attnd_base::machines::ws_outposts;
+use attnd_base::pausepoints::NOTEBOOK_ERROR_SHOWN;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::documents::notebook_sync::state::{FolderReport, NotebookState};
@@ -248,7 +250,7 @@ impl Daemon {
         let Ok(rows) = self.store.list_outposts().await else {
             return;
         };
-        let (mut changed, mut moved) = (Vec::new(), false);
+        let (mut changed, mut moved, mut failed) = (Vec::new(), false, false);
         for row in rows.into_iter().filter(|row| !row.daemon_id.is_empty()) {
             let saved = self
                 .keep_completed_notebook_folders(&row.daemon_id, &row.name)
@@ -258,8 +260,12 @@ impl Daemon {
                 let error = format!("save first sync completion: {err}");
                 (info.state, info.error) = (ERROR.into(), Some(error));
             }
+            let is_error = info.state == ERROR;
             match self.machines.outposts.set_notebook(&row.id, info) {
-                Shown::Changed => changed.push(row.id),
+                Shown::Changed => {
+                    failed |= is_error;
+                    changed.push(row.id);
+                }
                 Shown::Progressed => moved = true,
                 Shown::Same => {}
             }
@@ -268,6 +274,9 @@ impl Daemon {
             self.project_snapshot(ws_outposts::EVENT).await;
         }
         self.tell_of_outposts(changed).await;
+        if failed {
+            pausepoint::at(NOTEBOOK_ERROR_SHOWN).await;
+        }
     }
 
     async fn keep_completed_notebook_folders(&self, peer: &str, name: &str) -> Result<(), String> {

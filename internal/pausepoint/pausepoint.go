@@ -160,6 +160,7 @@ const (
 	OutpostBridgeDialed            = "outpost-bridge-dialed"
 	NotebookStreamError            = "notebook-stream-error"
 	NotebookStreamErrorHandled     = "notebook-stream-error-handled"
+	NotebookErrorShown             = "notebook-error-shown"
 	BridgeConnectionClosed         = "bridge-connection-closed"
 	BridgeChannelOpening           = "bridge-channel-opening"
 	ForwardChannelOpening          = "forward-channel-opening"

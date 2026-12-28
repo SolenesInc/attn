@@ -317,6 +317,8 @@ pub const NOTEBOOK_STREAM_ERROR: &str = "notebook-stream-error";
 
 pub const NOTEBOOK_STREAM_ERROR_HANDLED: &str = "notebook-stream-error-handled";
 
+pub const NOTEBOOK_ERROR_SHOWN: &str = "notebook-error-shown";
+
 pub const BRIDGE_CONNECTION_CLOSED: &str = "bridge-connection-closed";
 
 pub const BRIDGE_CHANNEL_OPENING: &str = "bridge-channel-opening";
