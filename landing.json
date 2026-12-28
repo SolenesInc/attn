@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "9943c9585b9cf70e7eec2c90fe31ffcbb0947ea6",
+  "head": "e25159b0380703ae06569bda0d653888bbb3d5b5",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 169.28,
+    "ranOn": "75925f6739dcd2a5cef346f892d1d732d0ed5040"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAKeptAgentOpensItsTurnAfterAQuietOccurrenceWhenTheResultNeedsTheUser",
+    "owner": "s-vr0tjs"
+  },
+  "recordings": []
+}
