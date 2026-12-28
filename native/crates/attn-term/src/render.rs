@@ -230,10 +230,8 @@ impl Raster {
             };
             let size = run.font_size();
             let coords = run.normalized_coords();
-            let mut x = run.offset();
             for g in run.glyphs() {
-                let pen = [margin + x + g.x, baseline + g.y];
-                x += g.advance;
+                let pen = [margin + g.x, baseline + g.y - run.baseline()];
                 let mut scaler = self
                     .scx
                     .builder(font_ref)
@@ -1433,6 +1431,26 @@ mod tests {
                 "{text:?} drew .notdef"
             );
         }
+    }
+
+    #[test]
+    fn a_letter_draws_whole_and_stands_on_the_baseline() {
+        let mut raster = Raster::new(2.0, Metrics::of(FONT_SIZE), (1.0, 1.0));
+        let canvas = raster.raster("M", 0, false).expect("drawn");
+        let inked: Vec<usize> = canvas
+            .pixels
+            .chunks_exact(canvas.w as usize * 4)
+            .enumerate()
+            .filter(|(_, row)| row.iter().any(|&p| p > 127))
+            .map(|(y, _)| y)
+            .collect();
+        let (top, bottom) = (inked[0], inked[inked.len() - 1] + 1);
+        assert_eq!(bottom, raster.baseline as usize);
+        assert!(
+            (bottom - top) as f32 > FONT_SIZE * 2.0 * 0.6,
+            "M drew {} rows",
+            bottom - top
+        );
     }
 
     #[test]
