@@ -25,7 +25,7 @@ pub use go_back::{
     BranchStart, CannotGoBack, CannotGoOn, GoBack, Leaving, Place, Ready, SessionRef, TreeAt,
     TreePlace, Turned, Way,
 };
-pub use kernel::{SESSIONS_NAME, UNUSED_SESSION_TIMER, rows_in_session};
+pub use kernel::{SESSIONS_NAME, UNUSED_SESSION_CLOSED, UNUSED_SESSION_TIMER, rows_in_session};
 pub use pictures::*;
 pub use session::{KeptRow, KeptRows};
 pub use silence::*;
@@ -687,11 +687,6 @@ impl Chat {
 
     pub async fn outbox(&self) -> Result<Vec<Line>> {
         self.read(async move |kept| Ok(kept.outbox())).await
-    }
-
-    /// The chat has nothing to do. What asks for it next has it back.
-    pub async fn rest(&self) -> Result<()> {
-        self.log.kernel.close(&self.id).await
     }
 
     pub async fn waiting(&self) -> Result<Vec<Wait>> {

@@ -655,9 +655,6 @@ impl Chat {
             self.report(&head, false, true, false).await;
         }
         self.sync_compact_timer(ctx).await;
-        if let Err(err) = self.log.rest().await {
-            self.logf(&format!("close its session: {err}"));
-        }
     }
 
     async fn stop_agent(self: &Arc<Self>, agent: &Agent) {
@@ -830,13 +827,8 @@ impl Chat {
         if let Ok(head) = self.log.head().await {
             self.remove_journal(&head.journal.host).await;
         }
-        match keeps_log {
-            true => {
-                if let Err(err) = self.log.rest().await {
-                    self.logf(&format!("close its session: {err}"));
-                }
-            }
-            false => self.remove(ctx).await,
+        if !keeps_log {
+            self.remove(ctx).await;
         }
         self.h.forget(self).await;
         self.gone.send_replace(true);

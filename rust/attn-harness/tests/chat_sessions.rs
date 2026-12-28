@@ -148,22 +148,6 @@ async fn a_closed_log_has_no_session_open() {
     );
 }
 
-#[tokio::test]
-async fn a_chat_at_rest_has_no_session_open_and_goes_on_when_asked() {
-    let (folder, log) = new_log();
-    let chat = log.chat("c");
-    chat.commit(runs("1")).await.unwrap();
-    let before = entries(&chat).await;
-    let sessions = folder.path().join("chat-sessions");
-    let files = || fs::read_dir(&sessions).unwrap().count();
-    assert!(files() > 1);
-    chat.rest().await.unwrap();
-    assert_eq!(files(), 1);
-    assert_eq!(entries(&chat).await, before);
-    chat.commit(grows("1")).await.unwrap();
-    assert_eq!(entries(&chat).await[2].1, "more ");
-}
-
 /// Refuses what the SQL names on a database of the test's own. The guard lets it through again.
 fn refuses(file: &Path, what: &str) -> Connection {
     let db = Connection::open(file).unwrap();
@@ -286,8 +270,9 @@ async fn a_copy_of_the_chats_has_what_was_said_last_and_names_a_chat_that_it_lac
     let (folder, log) = new_log();
     for chat in ["c", "ruined"] {
         log.chat(chat).commit(runs_as("held")).await.unwrap();
-        log.chat(chat).rest().await.unwrap();
     }
+    log.close().await;
+    let log = opened(folder.path());
     log.chat("c").commit(runs("1")).await.unwrap();
     fs::write(folder.path().join("chat-sessions/ruined.db"), "ruined").unwrap();
 

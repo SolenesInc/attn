@@ -12,7 +12,7 @@ use attn_rt::bus::Logf;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
 use attn_rt::process::hand_back_freed_memory;
-use attn_rt::{clock, db};
+use attn_rt::{clock, db, pausepoint};
 use attnx_kernel::{Clock, Session, SessionError, Sql, SqlValue, SqliteStorage, StorageError};
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, LocalBoxFuture, ready};
@@ -239,11 +239,12 @@ pub(super) fn remove_session(fs: &Fs, path: &Path) -> std::io::Result<()> {
 /// again in 5 ms at 1,000 rows and 35 ms at 10,000 (oma, 2026-12-28).
 const OPEN_SESSIONS: usize = 16;
 
-/// 16 sessions of 10,000 rows with 2,000 messages each hold 91 MB. One that nothing asked for in this time closes, and a chat of 10,000 rows with
-/// 2,000 messages opens again in 58 ms (oma, 2026-12-28).
+/// A session that nothing asked for in this time closes. The time is chosen between two measured sides: 16 chats of 10,000 rows
+/// hold 91 MB, and one opens again in 21 to 58 ms (oma, 2026-12-28).
 const UNUSED_FOR: Duration = Duration::from_mins(10);
 
 pub const UNUSED_SESSION_TIMER: &str = "chat-session-unused";
+pub const UNUSED_SESSION_CLOSED: &str = "chat-session-unused-closed";
 
 /// SQLite's page cache of each session. Its own default of 2 MiB held 101 MB more in 64 sessions of 10,000 rows, and an answer that
 /// streams takes no less CPU with it (four pairs, oma, 2026-12-28).
@@ -442,7 +443,6 @@ enum Job {
         changes: bool,
         work: Work,
     },
-    Close(String, Answer<()>),
     Forget(String, Answer<Result<()>>),
     Holding(String, Answer<Vec<String>>),
     End(Answer<()>),
@@ -455,9 +455,8 @@ async fn serve(mut sessions: Sessions, mut jobs: mpsc::UnboundedReceiver<Job>) {
             job = jobs.recv() => job,
             () = sessions.oldest_is_unused() => {
                 sessions.close_oldest().await;
-                if sessions.open.is_empty() {
-                    hand_back_freed_memory();
-                }
+                hand_back_freed_memory();
+                pausepoint::at_blocking(UNUSED_SESSION_CLOSED);
                 continue;
             }
         };
@@ -468,12 +467,6 @@ async fn serve(mut sessions: Sessions, mut jobs: mpsc::UnboundedReceiver<Job>) {
                 changes,
                 work,
             } => sessions.work(&chat, changes, work).await,
-            Job::Close(chat, answer) => {
-                if let Some(open) = sessions.remove(&chat) {
-                    open.close().await;
-                }
-                let _ = answer.send(());
-            }
             Job::Forget(chat, answer) => {
                 let _ = answer.send(sessions.forget(&chat).await);
             }
@@ -590,11 +583,6 @@ impl Kernel {
             Ok(value)
         };
         self.work(chat, true, change).await
-    }
-
-    /// Gives back the memory of the chat's session until something asks for the chat.
-    pub(super) async fn close(&self, chat: &str) -> Result<()> {
-        self.ask(|answer| Job::Close(chat.into(), answer)).await
     }
 
     /// Deletes the chat's session.
