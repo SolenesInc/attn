@@ -132,6 +132,12 @@ pub(crate) enum FocusReturn {
     None,
 }
 
+/// Whether the element is as tall as all it holds, so that scrolling it into view moves what the
+/// person was reading.
+fn fills_past_its_view(key: &str) -> bool {
+    key == crate::sidebar::queue_view::LIST || crate::notebook::is_editor(key)
+}
+
 impl FocusReturn {
     pub(crate) fn from_tx(tx: &Tx) -> FocusReturn {
         match tx.focused() {
@@ -687,6 +693,7 @@ impl Window {
 
     pub(crate) fn apply_focus_return(&self, ret: FocusReturn, tx: &mut Tx) {
         match ret {
+            FocusReturn::Control { key, ring } if fills_past_its_view(&key) => tx.focus(key, ring),
             FocusReturn::Control { key, ring } => tx.focus_and_reveal(key, ring),
             FocusReturn::Blur => {
                 tx.blur();

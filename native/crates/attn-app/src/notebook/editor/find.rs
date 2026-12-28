@@ -219,7 +219,7 @@ pub(crate) fn close(state: &mut State, key: &str, access: super::view::Access, t
             tx.blur();
         } else {
             editor.focused = true;
-            tx.focus_and_reveal(key.to_owned(), false);
+            tx.focus(key.to_owned(), false);
         }
     }
     state.notebook.revision += 1;

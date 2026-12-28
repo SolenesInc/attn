@@ -472,7 +472,7 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
         surface
             .on_key(pinned_key)
             .modal_tx(true, |state: &mut State, tx: &mut Tx| {
-                header_pop::close_returning_focus(state, tx);
+                header_pop::close_pressed_outside(state, tx);
             })
             .modal_primary_repost(true)
             .modal_wheel_through(true)

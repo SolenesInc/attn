@@ -676,6 +676,7 @@ pub(crate) fn activate_pressed(state: &mut State, desktop: &str, leaf: &str, tx:
     if switched {
         crate::chat::stop_reading(state);
     }
+    super::header_pop::pressed_a_tile(state);
     hold_keyboard(state, desktop, leaf);
     crate::focus::enter_tile_pressed(state, leaf, tx);
     crate::focus::sync_tile_keyboard(state, tx);

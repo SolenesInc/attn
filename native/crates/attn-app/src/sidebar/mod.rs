@@ -7,7 +7,7 @@ pub(crate) mod crowding;
 pub(crate) mod dock;
 pub(crate) mod model;
 pub(crate) mod queue;
-mod queue_view;
+pub(crate) mod queue_view;
 pub(crate) mod rename;
 pub(crate) mod reorder;
 pub(crate) mod roles;

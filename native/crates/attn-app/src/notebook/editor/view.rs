@@ -668,7 +668,7 @@ fn line_row(
                     .on_press(move |state: &mut State, tx: &mut Tx| {
                         if let Some(editor) = access(state, &open_key) {
                             editor.open_block_at(i, Pos::new(i, 0));
-                            tx.focus_and_reveal(open_key.clone(), false);
+                            tx.focus(open_key.clone(), false);
                         }
                         crate::notebook::edited_editor(state, &open_key, tx);
                     }),
@@ -810,7 +810,7 @@ fn line_row(
                     if let Some(editor) = access(state, &key) {
                         let end = editor.doc.line(i).len();
                         editor.open_block_at(i, Pos::new(i, end));
-                        tx.focus_and_reveal(key.clone(), false);
+                        tx.focus(key.clone(), false);
                     }
                     crate::notebook::edited_editor(state, &key, tx);
                 });
@@ -1384,7 +1384,7 @@ fn text_row(
                         .unwrap_or(0);
                     editor.focused = true;
                     editor.move_to(Pos::new(i, col), false);
-                    tx.focus_and_reveal(editor_key.clone(), false);
+                    tx.focus(editor_key.clone(), false);
                 }
                 crate::notebook::edited_editor(state, &editor_key, tx);
             })
@@ -1569,7 +1569,7 @@ fn bind_row_drag(
             editor.sync_editing_block();
             editor.adopt_editing_block();
         }
-        tx.focus_and_reveal(key.clone(), false);
+        tx.focus(key.clone(), false);
         crate::notebook::edited_editor(state, &key, tx);
         if d.phase == Phase::Move && scroll.is_some_and(|scroll| scroll.at() != scrolled) {
             tx.drag_repeat_after(DRAG_ON);
@@ -1615,7 +1615,7 @@ fn edit_block_button(
         .on_press(move |state: &mut State, tx: &mut Tx| {
             if let Some(editor) = access(state, &key) {
                 editor.open_block_at(enter_line, Pos::new(enter_line, 0));
-                tx.focus_and_reveal(key.clone(), false);
+                tx.focus(key.clone(), false);
             }
             crate::notebook::edited_editor(state, &key, tx);
         })
@@ -1714,7 +1714,7 @@ fn markdown_block(
                         if let Some(cell) = editor.active_table_cell_key(&edit_key) {
                             tx.focus_when_shown_and_reveal(cell, false);
                         } else {
-                            tx.focus_and_reveal(edit_key.clone(), false);
+                            tx.focus(edit_key.clone(), false);
                         }
                     }
                     crate::notebook::edited_editor(state, &edit_key, tx);
@@ -1741,12 +1741,12 @@ fn markdown_block(
                     if let Some(cell) = editor.active_table_cell_key(&key) {
                         tx.focus_when_shown_and_reveal(cell, false);
                     } else {
-                        tx.focus_and_reveal(key.clone(), false);
+                        tx.focus(key.clone(), false);
                     }
                 } else {
                     editor.focused = true;
                     editor.move_to(Pos::new(enter_line, 0), false);
-                    tx.focus_and_reveal(key.clone(), false);
+                    tx.focus(key.clone(), false);
                 }
             }
             crate::notebook::edited_editor(state, &key, tx);
@@ -1965,7 +1965,7 @@ fn mermaid_block(
         .on_press(move |state: &mut State, tx: &mut Tx| {
             if let Some(editor) = access(state, &key) {
                 editor.open_block_at(block_start, Pos::new(enter, 0));
-                tx.focus_and_reveal(key.clone(), false);
+                tx.focus(key.clone(), false);
             }
             crate::notebook::edited_editor(state, &key, tx);
         });
@@ -2051,7 +2051,7 @@ fn image_row(
             .on_press(move |state: &mut State, tx: &mut Tx| {
                 if let Some(editor) = access(state, &key) {
                     editor.open_block_at(line, Pos::new(line, 0));
-                    tx.focus_and_reveal(key.clone(), false);
+                    tx.focus(key.clone(), false);
                 }
                 crate::notebook::edited_editor(state, &key, tx);
             })
@@ -2156,7 +2156,7 @@ fn front_matter_card(
     let open = move |state: &mut State, tx: &mut Tx| {
         if let Some(editor) = access(state, &key) {
             editor.open_block_at(0, Pos::new(1, 0));
-            tx.focus_and_reveal(key.clone(), false);
+            tx.focus(key.clone(), false);
         }
         crate::notebook::edited_editor(state, &key, tx);
     };

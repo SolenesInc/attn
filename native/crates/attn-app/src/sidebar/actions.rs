@@ -141,7 +141,7 @@ fn walk(state: &mut State, down: bool, tx: &mut Tx) -> bool {
     let row = rows[next].clone();
     state.window.agent_filter.focused = false;
     tx.scroll_into_view_in("sidebar.scroll", row.key.clone());
-    tx.focus_and_reveal(super::queue_view::LIST, true);
+    tx.focus(super::queue_view::LIST, true);
     state.window.queue_cursor = Some(row);
     true
 }

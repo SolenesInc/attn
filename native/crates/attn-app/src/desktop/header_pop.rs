@@ -228,6 +228,7 @@ pub(crate) struct HeaderPop {
     timer: Option<Timer>,
     pub(crate) picked: usize,
     under_pointer: Option<(Host, What)>,
+    unless_pressed: Option<crate::focus::FocusReturn>,
 }
 
 pub(crate) fn hovers(piece: El, leaf: &str, session: &str, what: What) -> El {
@@ -623,22 +624,43 @@ pub(crate) fn close(state: &mut State) {
 }
 
 pub(crate) fn close_returning_focus(state: &mut State, tx: &mut Tx) -> bool {
+    let pinned = state
+        .window
+        .desk
+        .header_pop
+        .open
+        .as_ref()
+        .is_some_and(|open| open.pinned);
+    close_and_return(state, tx);
+    pinned
+}
+
+/// Closes the card on a press outside it, which goes on to what is under it: the keyboard goes back
+/// to where Escape returns it, unless the press gives it to a tile or a control.
+pub(crate) fn close_pressed_outside(state: &mut State, tx: &mut Tx) {
+    state.window.desk.header_pop.unless_pressed = close_and_return(state, tx);
+}
+
+pub(crate) fn pressed_a_tile(state: &mut State) {
+    state.window.desk.header_pop.unless_pressed = None;
+}
+
+fn close_and_return(state: &mut State, tx: &mut Tx) -> Option<crate::focus::FocusReturn> {
     let pop = &mut state.window.desk.header_pop;
-    let pinned = pop.open.as_ref().is_some_and(|open| open.pinned);
     pop.timer = None;
     pop.open = None;
     let popped = state
         .window
         .pop_overlay(crate::focus::Overlay::HeaderPop, tx)
-        .is_some()
-        || state
-            .window
-            .pop_overlay(crate::focus::Overlay::HeaderPopInSheet, tx)
-            .is_some();
-    if !popped {
+        .or_else(|| {
+            state
+                .window
+                .pop_overlay(crate::focus::Overlay::HeaderPopInSheet, tx)
+        });
+    if popped.is_none() {
         clear_overlay(state);
     }
-    pinned
+    popped
 }
 
 pub(crate) fn is_on(state: &State, session: &str) -> bool {
@@ -739,6 +761,11 @@ fn is_covered(state: &State, pop: &Pop) -> bool {
 }
 
 pub(crate) fn follow_hosts(state: &mut State, tx: &mut Tx) -> bool {
+    if let Some(returns) = state.window.desk.header_pop.unless_pressed.take()
+        && tx.focused().is_none()
+    {
+        state.window.apply_focus_return(returns, tx);
+    }
     let pop = &state.window.desk.header_pop;
     let gone = |pop: &Pop| !stands(state, pop) || is_covered(state, pop);
     let timer_gone = matches!(&pop.timer, Some(Timer::Open(opening, ..)) if gone(opening));

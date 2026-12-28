@@ -1852,6 +1852,7 @@ fn cursor_walk_and_selection_keep_table_width_blank_lines_and_sibling_code_spans
 #[test]
 fn a_comment_box_shows_whole_beside_its_line_and_leaves_the_document_where_it_was() {
     const BOX: &str = "notebook.tile.m.comment";
+    const EDITOR: &str = "notebook.tile.m.editor";
     const FIELD: &str = "notebook.tile.m.comment.field";
     const SCROLL: &str = "notebook.tile.m.scroll";
     let path = "/repo/long.md";
@@ -1867,6 +1868,7 @@ fn a_comment_box_shows_whole_beside_its_line_and_leaves_the_document_where_it_wa
         ..attn_protocol::DesktopTileContentMessage::new()
     };
     let bounds = |world: &World, key: &str| world.screen().bounds(Target::key(key));
+    let focused = |world: &World| world.screen().focused().and_then(|n| n.key);
     let shows_whole = |world: &World, key: &str| {
         let [_, top, _, height] = bounds(world, key).unwrap_or_else(|| panic!("no {key}"));
         let [_, view_top, _, view_height] = bounds(world, SCROLL).expect("the document's view");
@@ -1900,6 +1902,7 @@ fn a_comment_box_shows_whole_beside_its_line_and_leaves_the_document_where_it_wa
             })
         });
         world.settle();
+        let shown = bounds(&world, &line_key);
         world.gesture(|d| {
             d.click(Target::key(line_key.as_str()));
             d.press("home");
@@ -1907,6 +1910,7 @@ fn a_comment_box_shows_whole_beside_its_line_and_leaves_the_document_where_it_wa
         });
         world.settle();
         let selected = bounds(&world, &line_key);
+        assert_eq!(selected, shown, "pressing its line: {case}");
 
         world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.comment-chip")));
         world.settle();
@@ -1944,6 +1948,13 @@ fn a_comment_box_shows_whole_beside_its_line_and_leaves_the_document_where_it_wa
         world.settle();
         assert!(bounds(&world, BOX).is_none(), "the box closes: {case}");
         assert_eq!(bounds(&world, &line_key), opened, "closing: {case}");
+        world.gesture(|d| d.press("mod+f"));
+        world.settle();
+        assert_ne!(focused(&world).as_deref(), Some(EDITOR), "find: {case}");
+        world.gesture(|d| d.press("escape"));
+        world.settle();
+        assert_eq!(focused(&world).as_deref(), Some(EDITOR), "find: {case}");
+        assert_eq!(bounds(&world, &line_key), opened, "find: {case}");
         world.advance(Duration::from_secs(1));
         assert!(world.runtime_is_at_rest(), "{case}");
     }

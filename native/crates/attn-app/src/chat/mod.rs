@@ -973,6 +973,7 @@ pub(crate) fn body(
                     read(state, &read_holder.pane);
                 }
             })
+            .on_background_press(|_: &mut State, tx: &mut Tx| tx.live_only())
             .on_pressing_change(move |state: &mut State, pressing: bool, tx: &mut Tx| {
                 set_pressing(state, &press_pane, pressing, tx);
             })
