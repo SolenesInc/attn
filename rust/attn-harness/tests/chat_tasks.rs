@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use attn_harness::Error;
 use attn_harness::chatlog::{
     Add, AgentWork, Assistant, Batch, Change, Chat, Data, End, FailureKind, Input, InputChange,
-    Log, Mark, Outcome, TaskStep, User, is_storage_failure,
+    Log, Mark, Next, Outcome, TaskStep, User, is_storage_failure,
 };
 use attn_rt::CancelCtx;
 use attn_rt::files::here;
@@ -62,6 +62,14 @@ where
 
     fn stop(self: Arc<Self>, _: String) -> BoxFuture<'static, Result<(), Error>> {
         Box::pin(async { panic!("nothing stops an agent") })
+    }
+
+    fn go_back(
+        self: Arc<Self>,
+        _: String,
+        step: TaskStep,
+    ) -> BoxFuture<'static, Result<(), Error>> {
+        Box::pin((self.0)(step))
     }
 }
 
@@ -149,7 +157,10 @@ async fn a_drain_goes_on_where_each_of_its_steps_stopped_reading() {
     let chat = answering(&log, "c").await;
     let reads = steps(async |step: TaskStep| {
         let from = step.from.offset;
-        let next = (from < 20).then_some(from + 10);
+        let next = match from < 20 {
+            true => Next::GoOn(from + 10),
+            false => Next::Done,
+        };
         step.commit(says(&format!("{from} "), from + 10), next)
             .await?;
         Ok(())
@@ -181,7 +192,7 @@ async fn a_step_that_panics_ends_its_own_run_while_another_chat_is_in_a_step() {
             async move {
                 began.notify_one();
                 goes_on.notified().await;
-                step.commit(says("done", 10), None).await?;
+                step.commit(says("done", 10), Next::Done).await?;
                 Ok(())
             }
         }
@@ -208,7 +219,7 @@ async fn a_step_that_takes_each_daemon_with_it_ends_its_run_and_not_that_of_a_ch
     let one = steps(async |step: TaskStep| {
         let text = format!("{} ", step.from.offset);
         let to = step.from.offset + 10;
-        step.commit(says(&text, to), None).await?;
+        step.commit(says(&text, to), Next::Done).await?;
         Ok(())
     });
     d.drain(at(0), one.clone()).await.unwrap();
@@ -253,7 +264,7 @@ async fn a_step_that_a_daemon_did_not_finish_is_done_again_from_where_the_last_o
                     second.notify_one();
                     std::future::pending::<()>().await;
                 }
-                step.commit(says("one ", 10), Some(10)).await?;
+                step.commit(says("one ", 10), Next::GoOn(10)).await?;
                 Ok(())
             }
         }
@@ -266,7 +277,7 @@ async fn a_step_that_a_daemon_did_not_finish_is_done_again_from_where_the_last_o
     let chat = log.chat("c");
     let goes_on = steps(async |step: TaskStep| {
         assert_eq!(step.from, at(10));
-        step.commit(says("two", 20), None).await?;
+        step.commit(says("two", 20), Next::Done).await?;
         Ok(())
     });
     chat.drain(at(0), goes_on).await.unwrap();
@@ -288,7 +299,7 @@ async fn a_storage_that_fails_in_a_step_is_not_tried_again_until_something_is_as
         move |step: TaskStep| {
             begun.fetch_add(1, Ordering::Relaxed);
             async move {
-                step.commit(says("done", 10), None).await?;
+                step.commit(says("done", 10), Next::Done).await?;
                 Ok(())
             }
         }
@@ -337,8 +348,11 @@ async fn a_long_turn_does_not_grow_the_log_of_its_chat_without_end() {
                     journal: Some(at(round + 1)),
                     ..Batch::default()
                 };
-                step.commit(batch, (round < rounds).then_some(round + 1))
-                    .await?;
+                let next = match round < rounds {
+                    true => Next::GoOn(round + 1),
+                    false => Next::Done,
+                };
+                step.commit(batch, next).await?;
                 Ok(())
             }
         }
@@ -371,7 +385,7 @@ async fn sessions_stay_open_for_their_steps_and_the_surplus_closes_as_the_steps_
             async move {
                 began.add_permits(1);
                 goes_on.acquire().await?.forget();
-                step.commit(says("done", 10), None).await?;
+                step.commit(says("done", 10), Next::Done).await?;
                 Ok(())
             }
         }
@@ -413,7 +427,7 @@ async fn a_session_whose_last_daemon_died_in_a_step_closes_once_that_step_is_don
     let chat = log.chat("c");
     let before = chat.head().await.unwrap().position;
     let one = steps(async |step: TaskStep| {
-        step.commit(says("done", 10), None).await?;
+        step.commit(says("done", 10), Next::Done).await?;
         Ok(())
     });
     chat.drain(at(0), one).await.unwrap();
@@ -439,7 +453,7 @@ fn a_line_each_time() -> Arc<dyn AgentWork> {
         async move {
             if !has_read.fetch_xor(true, Ordering::Relaxed) {
                 let to = step.from.offset + 10;
-                step.commit(says("line ", to), Some(to)).await?;
+                step.commit(says("line ", to), Next::GoOn(to)).await?;
             }
             Ok(())
         }
@@ -548,6 +562,10 @@ impl AgentWork for Stoppable {
     fn stop(self: Arc<Self>, _: String) -> BoxFuture<'static, Result<(), Error>> {
         Box::pin(async { Ok(()) })
     }
+
+    fn go_back(self: Arc<Self>, _: String, _: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
+        Box::pin(async { panic!("nothing goes back") })
+    }
 }
 
 #[tokio::test]
@@ -569,7 +587,7 @@ async fn a_chat_whose_agent_is_stopped_after_its_session_closed_in_a_run_goes_on
             async move {
                 let _stopped = is_stopped.acquire().await?;
                 if step.from.offset == 10 {
-                    step.commit(says("and on", 20), Some(20)).await?;
+                    step.commit(says("and on", 20), Next::GoOn(20)).await?;
                 }
                 Ok(())
             }

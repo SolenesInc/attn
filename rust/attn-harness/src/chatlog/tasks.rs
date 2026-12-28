@@ -43,27 +43,62 @@ pub trait AgentWork: Send + Sync {
 
     /// Has the host end the agent with that journal.
     fn stop(self: Arc<Self>, journal: String) -> BoxFuture<'static, Result<(), Error>>;
+
+    /// Takes the chat to the place that the input goes on from, or returns what a go-back that was given up left, one step in
+    /// each turn. An error, or a panic, leaves the chat where it is.
+    fn go_back(
+        self: Arc<Self>,
+        input: String,
+        turn: TaskStep,
+    ) -> BoxFuture<'static, Result<(), Error>>;
 }
 
 /// One step of a task. The next one begins once this one's work has ended.
 pub struct TaskStep {
     /// Where a drain reads on.
     pub from: Mark,
+    /// A daemon before this one began the step, and may have done all of it.
+    pub again: bool,
     commits: mpsc::UnboundedSender<Commit>,
 }
 
+/// What a task does after a commit.
+pub enum Next {
+    /// Its next turn has this in `from`.
+    GoOn(i64),
+    Done,
+    /// The task ends as failed, with why. The batch says so in the chat.
+    Failed(String),
+}
+
+enum Changes {
+    Batch(Box<Batch>),
+    Turn { input: String, harness: String },
+}
+
 struct Commit {
-    batch: Batch,
-    next: Option<i64>,
+    changes: Changes,
+    next: Next,
     answer: oneshot::Sender<Result<Head>>,
 }
 
 impl TaskStep {
-    /// Commits the batch together with the place in the journal that the next turn reads from. Without one the task is done.
-    pub async fn commit(self, batch: Batch, next: Option<i64>) -> Result<Head> {
+    /// Commits the batch together with what the task does next.
+    pub async fn commit(&self, batch: Batch, next: Next) -> Result<Head> {
+        self.store(Changes::Batch(Box::new(batch)), next).await
+    }
+
+    /// Makes the place that the input goes on from the live one, with what the input has ready. The task is done then.
+    pub async fn turn(&self, input: &str, harness: &str) -> Result<Head> {
+        let (input, harness) = (input.into(), harness.into());
+        self.store(Changes::Turn { input, harness }, Next::Done)
+            .await
+    }
+
+    async fn store(&self, changes: Changes, next: Next) -> Result<Head> {
         let (answer, answered) = oneshot::channel();
         let commit = Commit {
-            batch,
+            changes,
             next,
             answer,
         };
@@ -79,14 +114,20 @@ pub(super) enum Asked {
     Drain { journal: String, offset: i64 },
     Start { agent: String },
     Stop { journal: String },
+    GoBack { input: String },
 }
 
 impl Asked {
     fn journal(&self) -> &str {
         match self {
             Asked::Drain { journal, .. } | Asked::Stop { journal } => journal,
-            Asked::Start { .. } => "",
+            Asked::Start { .. } | Asked::GoBack { .. } => "",
         }
+    }
+
+    /// Whether the kernel settles it in the log when it cannot go on.
+    fn settles(&self) -> bool {
+        matches!(self, Asked::Drain { .. } | Asked::GoBack { .. })
     }
 
     /// Whether one task can do both.
@@ -160,15 +201,15 @@ impl Drain {
 /// A chat's log, for the work on it that comes from outside and for the tasks of its session.
 pub(super) struct Shelf {
     pub kept: Arc<Mutex<Kept>>,
-    /// The log while the kernel can settle a drain. A settlement runs inside a commit, where it cannot wait for the log: who
+    /// The log while the kernel can settle a task. A settlement runs inside a commit, where it cannot wait for the log: who
     /// has the log can wait for that commit.
     lent: RefCell<Option<OwnedMutexGuard<Kept>>>,
     /// The tasks that have not ended, once they were read.
     live: RefCell<Option<Vec<(TaskId, Asked)>>>,
     failed: RefCell<HashMap<TaskId, Error>>,
     over: RefCell<Option<String>>,
-    /// Whether the last session left a drain that no drive of this one has taken up. The kernel can settle it before any step runs.
-    has_left_drain: Cell<bool>,
+    /// Whether the last session left a task that no drive of this one has taken up. The kernel can settle it before any step runs.
+    has_left_to_settle: Cell<bool>,
     hands: RefCell<Option<Rc<Hands>>>,
     /// How many wait for work of the hands.
     waiting: Cell<usize>,
@@ -188,7 +229,7 @@ impl Shelf {
             live: RefCell::default(),
             failed: RefCell::default(),
             over: RefCell::default(),
-            has_left_drain: Cell::default(),
+            has_left_to_settle: Cell::default(),
             hands: RefCell::default(),
             waiting: Cell::default(),
             drain: Drain::default(),
@@ -239,6 +280,11 @@ impl Shelf {
         self.over.borrow().clone()
     }
 
+    fn can_settle(&self) -> bool {
+        let live = self.live.borrow();
+        live.iter().flatten().any(|(_, asked)| asked.settles())
+    }
+
     /// Finds the tasks that the last session left.
     async fn find_live(&self, session: &Session) -> Result<()> {
         if self.live.borrow().is_some() {
@@ -257,7 +303,7 @@ impl Shelf {
             }
         }
         self.live.replace(Some(live));
-        self.has_left_drain.set(self.has_live_drain());
+        self.has_left_to_settle.set(self.can_settle());
         Ok(())
     }
 
@@ -273,7 +319,7 @@ impl Shelf {
             .map(|(id, _)| *id)
     }
 
-    /// The starts and stops, which end by themselves. A drain is for the one that follows the agent to wait for.
+    /// The tasks that end by themselves. A drain is for the one that follows the agent to wait for.
     fn live_effects(&self) -> Vec<TaskId> {
         let live = self.live.borrow();
         let effects = live
@@ -385,18 +431,29 @@ impl AgentTask {
     /// True when the commit took the task on.
     async fn commit(&self, run: &Run<Self>, at: Reached, commit: Commit) -> bool {
         let Commit {
-            batch,
+            changes,
             next,
             answer,
         } = commit;
-        let step = next.map_or(Step::Done(()), |offset| {
-            Step::Go(Reached {
+        let step = match next {
+            Next::GoOn(offset) => Step::Go(Reached {
                 offset,
                 steps: at.steps + 1,
-            })
-        });
+            }),
+            Next::Done => Step::Done(()),
+            Next::Failed(why) => Step::Failed {
+                error: TaskError::new(why),
+                result: None,
+            },
+        };
         let mut kept = self.0.shelf.kept.lock().await;
-        let stored = kept.change_in(Stepping(run, step), async |kept| kept.commit(batch).await);
+        let stored = kept.change_in(Stepping(run, step), async |kept| match changes {
+            Changes::Batch(batch) => kept.commit(*batch).await,
+            Changes::Turn { input, harness } => {
+                let turned = kept.turn(&input, &harness).await?;
+                Ok((kept.head(), turned))
+            }
+        });
         let stored = stored.await;
         drop(kept);
         let position = stored.as_ref().ok().and_then(|(_, position)| *position);
@@ -445,11 +502,13 @@ impl AgentTask {
     /// True when the step was stored.
     async fn step(&self, run: &Run<Self>, at: Reached) -> Result<bool> {
         let (send, mut commits) = mpsc::unbounded_channel();
+        let again = run.record().restarts.is_some();
         let turn = move |journal: &str| TaskStep {
             from: Mark {
                 host: journal.into(),
                 offset: at.offset,
             },
+            again,
             commits: send,
         };
         let work = self.0.shelf.hands().work.clone();
@@ -460,6 +519,7 @@ impl AgentTask {
                 drop(turn);
                 work.stop(journal.clone())
             }
+            Asked::GoBack { input } => work.go_back(input.clone(), turn("")),
         };
         #[expect(
             clippy::disallowed_methods,
@@ -468,7 +528,9 @@ impl AgentTask {
         let mut work = Beside(self.0.runtime.spawn(panics::catch_in(work)));
         let (mut has_stepped, mut reached) = (false, at.offset);
         while let Some(commit) = commits.recv().await {
-            reached = commit.next.unwrap_or(reached);
+            if let Next::GoOn(offset) = commit.next {
+                reached = offset;
+            }
             has_stepped = self.commit(run, at, commit).await;
         }
         match (&mut work.0).await {
@@ -498,14 +560,15 @@ impl Task for AgentTask {
     fn start(asked: &Asked) -> Reached {
         let offset = match asked {
             Asked::Drain { offset, .. } => *offset,
-            Asked::Start { .. } | Asked::Stop { .. } => 0,
+            Asked::Start { .. } | Asked::Stop { .. } | Asked::GoBack { .. } => 0,
         };
         Reached { offset, steps: 0 }
     }
 
     async fn run(&self, run: &Run<Self>, at: Reached) -> Result<(), TaskError> {
         let drains = matches!(run.input(), Asked::Drain { .. });
-        if drains {
+        let settles = run.input().settles();
+        if settles {
             self.0.shelf.take_back();
         }
         let done = match drains {
@@ -523,7 +586,7 @@ impl Task for AgentTask {
         };
         let error = TaskError::new(err.to_string());
         self.0.shelf.failed.borrow_mut().insert(run.id(), err);
-        if drains {
+        if settles {
             self.0.shelf.lend().await;
             return Err(error);
         }
@@ -550,16 +613,20 @@ impl Task for AgentTask {
     ) -> Result<(), SessionError> {
         let refused = |why: String| SessionError::Rejected(why);
         let asked = Asked::deserialize(&task.input).map_err(|err| refused(err.to_string()))?;
-        let Asked::Drain { journal, .. } = asked else {
+        if !asked.settles() {
             return Ok(());
-        };
+        }
         let lent = self.0.shelf.lent.take();
         let mut kept = lent.ok_or_else(|| refused("the chat's log is in use".into()))?;
         let at = clock::process().now();
         let at = at.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
         let settled = kept.change_in(Settling(tx), async |kept| {
-            let at = at.as_millis() as i64;
-            kept.give_up(&journal, &error.message, at).await
+            let (at, why) = (at.as_millis() as i64, &error.message);
+            match &asked {
+                Asked::Drain { journal, .. } => kept.give_up(journal, why, at).await,
+                Asked::GoBack { input } => kept.give_up_go_back(input, why, at).await,
+                Asked::Start { .. } | Asked::Stop { .. } => Ok((kept.head(), false)),
+            }
         });
         settled
             .await
@@ -599,8 +666,8 @@ impl Drives {
             None => shelf.live_effects(),
         };
         let needs_drive = shelf.needs_drive();
-        let may_settle_drain = needs_drive && shelf.has_left_drain.take();
-        if may_settle_drain {
+        let may_settle = needs_drive && shelf.has_left_to_settle.take();
+        if may_settle {
             shelf.lend().await;
         }
         Ok(Begun {

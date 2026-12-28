@@ -39,6 +39,7 @@ pub use catchup::*;
 pub use compaction::*;
 pub use conn::*;
 pub(crate) use connections::{Connections, Snapshot, UNSUBSCRIBED, limit_in_words};
+pub(crate) use goback::Uncut;
 pub use harness::*;
 pub use journal::*;
 pub use pictures::*;
@@ -63,8 +64,8 @@ use attn_foundation::crashpoint;
 use attn_harness::chatlog::{
     self, Add, AgentWork, Answer, Approval, ApprovalChoice, ApprovalState, Author, BackgroundTask,
     Batch, CARD_ENTRY, CONTINUING_INPUT, Change, CompactTrigger, Conflict, Data, End, Ending,
-    Failure, FailureKind, Head, Input, InputChange, InputState, Mark, Move, NotRunning, Notice,
-    NoticeEvent, Outcome, TaskStep, Withdrawn, is_storage_failure, sent_alone_end,
+    Failure, FailureKind, Head, Input, InputChange, InputState, Mark, Move, Next, NotRunning,
+    Notice, NoticeEvent, Outcome, TaskStep, Withdrawn, is_storage_failure, sent_alone_end, stays,
 };
 use attn_harness::harness::{
     self as api, CHAT_IDLE_TIMER, CHAT_WAKE_TIMER, CompactionResult, Host, LaunchRequest, Left,
@@ -458,7 +459,7 @@ impl Chat {
             }
             return Ok(());
         }
-        let turned = self.go_back(ctx).await?;
+        let turned = self.go_back().await?;
         if turned && extra.inputs.is_empty() && self.log.stored().await?.is_empty() {
             return Ok(());
         }
@@ -817,7 +818,7 @@ impl Chat {
             ..starting.extra
         };
         *self.started.lock() = Some(agent);
-        step.commit(batch, None).await?;
+        step.commit(batch, Next::Done).await?;
         Ok(())
     }
 
@@ -925,10 +926,17 @@ impl Chat {
             let agent = journal_of(&journal).map_or("", |(_, agent)| agent);
             chat.logf(&format!("stop agent {agent}: {err}"));
             match chat.log.head().await {
-                Ok(head) if head.open_journal() != Some(&journal) => {}
-                Ok(_) => chat.fail_to_start(&err).await,
-                Err(_) => chat.report_paused(&err).await,
+                Ok(head) if head.open_journal() != Some(&journal) => return,
+                Ok(_) => {}
+                Err(_) => return chat.report_paused(&err).await,
             }
+            if let Ok(Some(input)) = chat.log.going_back().await {
+                let words = stays(&input, &err.to_string(), chat.now());
+                if let Err(err) = chat.log.commit(words).await {
+                    chat.logf(&format!("give back the words of its go-back: {err}"));
+                }
+            }
+            chat.fail_to_start(&err).await;
         });
     }
 
@@ -2072,6 +2080,13 @@ impl AgentWork for Chat {
             let ctx = self.host().life().ctx();
             self.unless_stopped(self.start_agent(ctx, agent, step))
                 .await
+        })
+    }
+
+    fn go_back(self: Arc<Self>, input: String, step: TaskStep) -> BoxFuture<Result<(), Error>> {
+        Box::pin(async move {
+            let ctx = self.host().life().ctx();
+            self.unless_stopped(self.step_back(ctx, &input, step)).await
         })
     }
 

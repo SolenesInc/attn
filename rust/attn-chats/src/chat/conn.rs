@@ -6,8 +6,8 @@ use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     self, Add, Applied, Author, BackgroundTask, Batch, Change, Data, Desired, Ending, Head, Hold,
-    Input, InputChange, InputState, MAX_BATCH_LINES, Mark, Outcome, Place, SessionRef, SettleModel,
-    TaskStep, Wait,
+    Input, InputChange, InputState, MAX_BATCH_LINES, Mark, Next, Outcome, Place, SessionRef,
+    SettleModel, TaskStep, Wait,
 };
 use attn_harness::harness::{self, CompactionResult, ModelCall, TurnUse};
 use attn_ptyhost::harnesshost::{self, Host, Watch, journal_path, read_exit};
@@ -612,7 +612,7 @@ impl Conn {
             journal_ended: self.agent.journal(),
             ..Batch::default()
         };
-        task.commit(batch, Some(offset)).await?;
+        task.commit(batch, Next::GoOn(offset)).await?;
         remove_folder(&self.agent.dir()).await
     }
 
@@ -735,7 +735,7 @@ impl Conn {
         let stops = (batch.ending.is_some() || was_to_stop) && !ended;
         let next = journaled.unwrap_or(task.from.offset);
         let allowed = self.chat.allowed_in(&batch);
-        let head = task.commit(batch, Some(next)).await.map_err(|err| {
+        let head = task.commit(batch, Next::GoOn(next)).await.map_err(|err| {
             let to = journaled.unwrap_or(-1);
             super::doing(format!("chat: commit journal to {to}"), err)
         })?;

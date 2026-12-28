@@ -25,6 +25,7 @@ mod dropped_launches;
 mod ended_sessions;
 mod failed_chat;
 mod garden_pages;
+mod go_back;
 mod late_terminal_state;
 mod model_saves;
 mod module_api;

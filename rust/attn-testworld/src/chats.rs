@@ -11,11 +11,12 @@ use std::thread;
 use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
     ChatContinueMessage, ChatDismissFailureMessage, ChatModelMessage, ChatResultMessage,
-    ChatSendMessage, ChatStopMessage, ChatTree, ChatTreeMessage, ChatTreePlace, SetSettingMessage,
+    ChatRowsMessage, ChatSendMessage, ChatStopMessage, ChatTree, ChatTreeMessage, ChatTreePlace,
+    SetSettingMessage,
     SettingsUpdatedMessage,
 };
 use rusqlite::Connection;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::watched::HANG_GUARD;
@@ -184,7 +185,7 @@ impl World {
         FileBeingRewritten::empty(self.home().join(".pi/pi-acp/session-map.json"))
     }
 
-    fn chat_on(&self, harness: &str, model: &str, app: &App) -> String {
+    pub fn chat_on(&self, harness: &str, model: &str, app: &App) -> String {
         app.set("chat_agents_enabled", "true");
         let chat = self.spawn(app, harness, &self.path("shop"), |m| {
             m.kind = Some("chat".into());
@@ -225,6 +226,18 @@ impl World {
             let _ = fs::remove_file(format!("{}{suffix}", log.display()));
         }
         fs::write(log, "no database ".repeat(1000)).unwrap();
+    }
+
+    /// How many sessions of the stand-in Codex and OpenCode have the words in them.
+    pub fn agent_sessions_with(&self, words: &str) -> usize {
+        let files = fs::read_dir(self.data().join("bin")).unwrap();
+        let files = files.map(|file| file.unwrap());
+        let sessions = files.filter(|file| {
+            let name = file.file_name();
+            name.to_str().unwrap().starts_with("acp-session-")
+        });
+        let said = sessions.map(|file| fs::read_to_string(file.path()).unwrap());
+        said.filter(|said| said.contains(words)).count()
     }
 
     fn chat_log(&self, chat: &str) -> PathBuf {
@@ -396,6 +409,68 @@ impl App {
             result.request_id == pick.request_id
         });
         assert!(picked.success, "pick {model}: {:?}", picked.failure);
+    }
+
+    /// Sends words without waiting for the daemon's answer.
+    pub fn send_to_chat(&self, chat: &str, words: &str) {
+        self.send(&words_for(chat, words));
+    }
+
+    /// Sends words that go on after the message that said `place`. It does not wait for the daemon's answer.
+    pub fn go_back_in_chat(&self, chat: &str, place: &str, words: &str) {
+        self.send(&ChatSendMessage {
+            place: Some(self.place_in_chat(chat, place)),
+            ..words_for(chat, words)
+        });
+    }
+
+    /// What the chat shows, as the kind of each row and its text. The notices that have words to give back end with them.
+    pub fn chat_shows(&self, chat: &str) -> Vec<String> {
+        let request = request_id("rows");
+        let asked = ChatRowsMessage {
+            request_id: Some(request.clone()),
+            session_id: chat.into(),
+            ..ChatRowsMessage::new()
+        };
+        let page: Rows = self.page(&asked, &request);
+        let rows = page.rows.iter().filter(|row| row.kind != "turn");
+        rows.map(Row::shown).collect()
+    }
+}
+
+#[derive(Deserialize)]
+struct Rows {
+    rows: Vec<Row>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Row {
+    #[serde(rename = "_tag")]
+    kind: String,
+    text: String,
+    withdrawn: Vec<Withdrawn>,
+}
+
+#[derive(Deserialize)]
+struct Withdrawn {
+    text: String,
+}
+
+impl Row {
+    fn shown(&self) -> String {
+        let given_back = self.withdrawn.iter().map(|words| &words.text);
+        let given_back: String = given_back.map(|words| format!(" [{words}]")).collect();
+        format!("{}: {}{given_back}", self.kind, self.text)
+    }
+}
+
+fn words_for(chat: &str, words: &str) -> ChatSendMessage {
+    ChatSendMessage {
+        request_id: request_id("words"),
+        session_id: chat.into(),
+        text: words.into(),
+        ..ChatSendMessage::new()
     }
 }
 

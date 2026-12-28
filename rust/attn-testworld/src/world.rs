@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use uuid::Uuid;
 
-use crate::agents::{self, Agents, ChatTurn, Dirs, Run, Transcript};
+use crate::agents::{self, Agents, ChatRead, ChatTurn, Dirs, Run, Transcript};
 use crate::app::App;
 use crate::client::Client;
 use crate::clock::Clock;
@@ -524,6 +524,11 @@ impl World {
 
     pub fn await_refused_open(&self) {
         self.agents.await_refused_open();
+    }
+
+    /// What the agent of a chat read last.
+    pub fn last_chat_prompt(&self) -> ChatRead {
+        self.agents.last_chat_prompt()
     }
 
     pub fn claude_transcript(&self, cwd: &Path, conversation: &str) -> Transcript {

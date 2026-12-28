@@ -1,7 +1,7 @@
 use attn_rt::golang::quote;
 
 use super::super::entry::SENT_ALONE;
-use super::super::go_back::Side;
+use super::super::go_back::{GoBack, Side};
 use super::super::{
     Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, Data, Desired, End,
     Ending, Head, Hold, Input, InputChange, InputState, Kind, Mark as JournalMark, NEWEST,
@@ -115,6 +115,12 @@ impl Kept {
             let head = &mut self.small.head;
             changed |= replace(&mut head.agent_session, String::new());
             changed |= replace(&mut head.open_from, None);
+        }
+        if !batch.lost_session.is_empty() {
+            changed |= self.lose(&batch.lost_session);
+        }
+        if batch.undone {
+            changed |= replace(&mut self.small.head.undoes, String::new());
         }
         if !batch.agent_session.is_empty() {
             let head = &mut self.small.head;
@@ -416,17 +422,8 @@ impl Kept {
                 Ok(true)
             }
             InputChange::Keep { id, kept } => {
-                let place = self.inputs.now.get(&id);
-                if !place.is_some_and(|at| at.goes_back && at.state == InputState::STORED) {
-                    return Ok(false);
-                }
-                let mut row = self.input(&id).await?;
-                if let Some(to) = &mut row.input.go_back {
-                    to.begun = true;
-                    to.kept = kept;
-                }
-                self.set_input(row);
-                Ok(true)
+                let keep = |to: &mut GoBack| (to.begun, to.kept) = (true, kept);
+                self.note_go_back(&id, keep).await
             }
             InputChange::KeepRestored { id, kept } => {
                 let mut row = self.input(&id).await?;
@@ -437,7 +434,26 @@ impl Kept {
                 self.set_input(row);
                 Ok(true)
             }
+            InputChange::Ready { id, ready } => {
+                self.note_go_back(&id, |to| to.ready = Some(ready)).await
+            }
+            InputChange::CouldNot { id, failed } => {
+                self.note_go_back(&id, |to| to.failed = Some(failed)).await
+            }
         }
+    }
+
+    async fn note_go_back(&mut self, id: &str, note: impl FnOnce(&mut GoBack)) -> Result<bool> {
+        let place = self.inputs.now.get(id);
+        if !place.is_some_and(|at| at.goes_back && at.state == InputState::STORED) {
+            return Ok(false);
+        }
+        let mut row = self.input(id).await?;
+        if let Some(to) = &mut row.input.go_back {
+            note(to);
+        }
+        self.set_input(row);
+        Ok(true)
     }
 
     /// The lines attn owes the agent, and the calls it waits for the agent to answer.
@@ -517,7 +533,7 @@ impl Kept {
     }
 
     /// The harness no longer has the session, so no mark in it can be opened.
-    fn forget_marks(&mut self, session: &str) {
+    pub(super) fn forget_marks(&mut self, session: &str) {
         let marks = self.marks.now.iter();
         let gone = marks.filter(|(_, mark)| mark.place.session == session);
         let gone: Vec<_> = gone.map(|(id, _)| id.clone()).collect();

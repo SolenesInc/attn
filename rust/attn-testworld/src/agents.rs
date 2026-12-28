@@ -62,12 +62,14 @@ struct State {
 /// What the agent of a chat read, by the stand-in's name for its kind.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
-struct ChatRead {
+pub struct ChatRead {
     method: String,
-    text: String,
+    pub text: String,
     env: Vec<String>,
     servers: Vec<Value>,
     instructions: String,
+    /// What the session had before a prompt, each with who said it.
+    pub remembers: Vec<String>,
 }
 
 const PROMPTS: [&str; 3] = ["session/prompt", "attnx submit", "attnx submit steer"];
@@ -266,6 +268,12 @@ impl Agents {
                 found.map(|read| read.text.clone())
             },
         )
+    }
+
+    pub fn last_chat_prompt(&self) -> ChatRead {
+        let is_prompt = |read: &&ChatRead| PROMPTS.contains(&read.method.as_str());
+        let last = |state: &mut State| state.chat_reads.iter().rev().find(is_prompt).cloned();
+        self.state.change(last).expect("a prompt")
     }
 
     /// Waits until each agent that boots has reported its launch. No other boots after the call.

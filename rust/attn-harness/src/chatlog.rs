@@ -23,17 +23,17 @@ pub use convert::{FILE_NAME, migrations};
 pub use entry::*;
 pub use failure::*;
 pub use go_back::{
-    BranchStart, CannotGoBack, CannotGoOn, GoBack, Leaving, Place, Ready, SessionRef, TreeAt,
-    TreePlace, Turned, Way,
+    BranchStart, CannotGoBack, CannotGoOn, CouldNot, GoBack, Leaving, Place, Ready, SessionRef,
+    TreeAt, TreePlace, Way,
 };
 pub use kernel::{
     SESSION_CHECKPOINTED, SESSIONS_NAME, UNUSED_SESSION_CLOSED, UNUSED_SESSION_TIMER,
     rows_in_session,
 };
 pub use pictures::*;
-pub use session::{KeptRow, KeptRows};
+pub use session::{KeptRow, KeptRows, starts_over, stays};
 pub use silence::*;
-pub use tasks::{AgentWork, TaskStep};
+pub use tasks::{AgentWork, Next, TaskStep};
 pub use texts::*;
 
 use std::collections::HashMap;
@@ -266,6 +266,10 @@ pub struct Head {
     pub ending: Option<Ending>,
     /// A run failed, so the stored inputs wait until something is asked of the chat.
     pub waits_after_failure: bool,
+    /// The input whose go-back was given up in the middle. The harness's session and the files can differ from the log until
+    /// they have returned, which comes before the next agent starts.
+    #[serde(skip_serializing_if = "is_default")]
+    pub undoes: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -344,6 +348,10 @@ pub struct Batch {
     pub running: Option<i64>,
     pub places: Vec<Place>,
     pub ending: Option<Ending>,
+    /// The harness's session with that id can lack turns that the log has, so nothing goes on in it.
+    pub lost_session: String,
+    /// The sessions and the files of a go-back that was given up have returned.
+    pub undone: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -403,6 +411,16 @@ pub enum InputChange {
     KeepRestored {
         id: String,
         kept: Option<SessionRef>,
+    },
+    /// Notes that the harness's sessions and the files are ready for the chat to go on from the place.
+    Ready {
+        id: String,
+        ready: Ready,
+    },
+    /// Notes that the go-back of this input failed, before anything returns.
+    CouldNot {
+        id: String,
+        failed: CouldNot,
     },
 }
 
@@ -578,8 +596,15 @@ impl Chat {
         self.run(Asked::Stop { journal }, work).await
     }
 
-    /// Goes on with the starts and stops that the last daemon left, and returns once they have ended, with the error of one that
-    /// failed. A drain that it left goes on when the chat drains next.
+    /// Has the work take the chat to the place that the input goes on from, or return what a go-back that was given up left. When
+    /// it fails, the log has why, and this gives the error.
+    pub async fn go_back(&self, input: &str, work: Arc<dyn AgentWork>) -> Result<()> {
+        let input = input.into();
+        self.run(Asked::GoBack { input }, work).await
+    }
+
+    /// Goes on with the tasks that the last daemon left, but for a drain, and returns once they have ended, with the error of one
+    /// that failed. A drain that it left goes on when the chat drains next.
     pub async fn finish(&self, work: Arc<dyn AgentWork>) -> Result<()> {
         self.run(None, work).await
     }

@@ -231,6 +231,8 @@ impl BatchAsked {
             passed: self.passed,
             places: Vec::new(),
             ending: None,
+            lost_session: String::new(),
+            undone: false,
             waits: self
                 .waits
                 .into_iter()
