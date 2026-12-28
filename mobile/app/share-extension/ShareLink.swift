@@ -152,7 +152,7 @@ final class ShareLink: NSObject, URLSessionWebSocketDelegate {
       timers.removeValue(forKey: id)?.cancel()
     }
     let openSocket: @convention(block) (Int, String) -> Void = { [unowned self] id, address in
-      guard let url = URL(string: address) else { return closed(id, 1006, "\(address) is no address") }
+      guard let url = URL(string: address) else { return socketEnded(id, 1006, "\(address) is no address") }
       let task = session.webSocketTask(with: url)
       task.taskDescription = String(id)
       sockets[id] = task
@@ -223,15 +223,15 @@ final class ShareLink: NSObject, URLSessionWebSocketDelegate {
     didCloseWith code: URLSessionWebSocketTask.CloseCode, reason: Data?
   ) {
     guard let id = task.taskDescription.flatMap(Int.init) else { return }
-    closed(id, code.rawValue, String(decoding: reason ?? Data(), as: UTF8.self))
+    socketEnded(id, code.rawValue, String(decoding: reason ?? Data(), as: UTF8.self))
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
     guard let id = task.taskDescription.flatMap(Int.init) else { return }
-    closed(id, 1006, error?.localizedDescription ?? "")
+    socketEnded(id, 1006, error?.localizedDescription ?? "")
   }
 
-  private func closed(_ id: Int, _ code: Int, _ reason: String) {
+  private func socketEnded(_ id: Int, _ code: Int, _ reason: String) {
     guard sockets.removeValue(forKey: id) != nil else { return }
     call("socketClosed", id, code, reason)
   }
