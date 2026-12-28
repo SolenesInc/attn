@@ -172,7 +172,7 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
               h,
               palette.muted,
               `${live ? (launchFailed(session) ? 'failed' : stateLabel[session.state]) : connecting ? 'connecting…' : 'offline'} · ${where(home.pairing, session.host)}`,
-            ),
+            ).prop('numberOfLines', 1),
           ),
           QuietButton(h, palette, 'Files', AppMessage.PressedSessionFiles(open)),
           bellButton,
