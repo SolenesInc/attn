@@ -1,5 +1,4 @@
 import * as Command from '@effect/ui/Command'
-import { writtenFor } from 'attn-phone-core/chat/goBack'
 import {
   DraftCopy,
   Words,
@@ -13,6 +12,7 @@ import {
   saysNothing,
   together,
 } from 'attn-phone-core/chat/draft'
+import { writtenFor } from 'attn-phone-core/chat/look'
 import type { Home } from 'attn-phone-core/queue'
 import { Effect, Schema } from 'effect'
 import {
@@ -101,10 +101,10 @@ export const emptyChatDraft: ChatDraft = {
   note: '',
   returned: 0,
   sending: null,
-  chosen: null,
-  goingBack: null,
+  look: null,
+  departed: null,
   stops: [],
-  goBacks: [],
+  departures: [],
   putAhead: null,
   kept: nothingKept,
 }
@@ -146,11 +146,11 @@ export const typedInto = (draft: ChatDraft, value: string): ChatDraft => {
     : { ...draft, text: value, returned: 0, putAhead: null }
 }
 
-/** What is in the field for the next send: the chosen message's words, or else the draft. */
-export const fieldWords = (draft: ChatDraft): Words => wordsOf(draft.chosen?.words ?? draft)
+/** What is in the field for the next send: the words of a new version, or else the draft. */
+export const fieldWords = (draft: ChatDraft): Words => wordsOf(draft.look?.edits?.words ?? draft)
 
 const copyOf = (open: OpenSession, draft: ChatDraft): DraftCopy | null => {
-  const words = draft.chosen?.edited ? together([draft, writtenFor(draft.chosen)]) : wordsOf(draft)
+  const words = draft.look?.edits?.changed ? together([draft, writtenFor(draft.look)]) : wordsOf(draft)
   return draft.sending === null && homeHas(draft.kept, words)
     ? null
     : {
@@ -166,7 +166,7 @@ const storageFollows = (open: OpenSession, before: ChatDraft, after: ChatDraft) 
     sameWords(before, after) &&
     before.sending === after.sending &&
     before.kept === after.kept &&
-    before.chosen === after.chosen
+    before.look === after.look
   const copy = untouched ? null : copyOf(open, after)
   return untouched || (copy === null && copyOf(open, before) === null)
     ? []
@@ -198,15 +198,15 @@ export const changedDraft = (
   const saves = moves && (going === 'now' || saysNothing(words))
   const generation = kept.generation + 1
   const after = saves ? { ...changed, kept: { ...kept, sent: words, saving: generation } } : changed
-  const { note, sending, stops, chosen, goingBack, goBacks } = after
+  const { note, sending, stops, look, departed, departures } = after
   const blank =
     saysNothing(words) &&
     note === '' &&
     sending === null &&
     stops.length === 0 &&
-    chosen === null &&
-    goingBack === null &&
-    goBacks.length === 0 &&
+    look === null &&
+    departed === null &&
+    departures.length === 0 &&
     after.kept.generation === 0 &&
     homeHas(after.kept, words)
   const { [key]: _, ...others } = chatDrafts

@@ -54,6 +54,10 @@ const phoneIcons: Record<string, { readonly width: string; readonly body: string
   },
   edit: { width: '1.8', body: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>' },
   execute: { width: '1.8', body: '<path d="M5 7l5 5-5 5M13 17h6"/>' },
+  tree: {
+    width: '1.8',
+    body: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M6 7c0 5 5 5 10 5"/>',
+  },
   search: { width: '1.8', body: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>' },
 }
 
@@ -64,8 +68,6 @@ const macChatIcons = {
   other: 'PLUG',
   reasoning: 'BRAIN',
   steer: 'STEER',
-  goBack: 'GO_BACK',
-  swap: 'SWAP',
   file: 'FILE',
 }
 

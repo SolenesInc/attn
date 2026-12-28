@@ -6,7 +6,7 @@ type Query = {
   readonly from?: number
   readonly to?: number
   readonly work?: string
-  readonly aside?: number
+  readonly place?: number
   readonly waiting?: boolean
 }
 
@@ -26,8 +26,9 @@ const endsRun = (row: Row) => row._tag === 'turn' || row._tag === 'end'
 export class FakeChat {
   log: ReadonlyArray<Row> = []
   readonly folds = new Map<string, ReadonlyArray<object>>()
-  /** The turns that each go-back set aside, by its entry. */
-  readonly asides = new Map<number, ReadonlyArray<object>>()
+  /** The branch to each place that is not in the live one. */
+  readonly branches = new Map<number, ReadonlyArray<Row>>()
+  places: ReadonlyArray<object> = []
   waiting: ReadonlyArray<object> = []
   holdPages = false
   readonly heldPages: Array<() => void> = []
@@ -62,7 +63,7 @@ export class FakeChat {
       .map(({ courier, applied }) => ({ courier, applied }))
   }
   get reads(): ReadonlyArray<Query> {
-    const asked = new Set(['from', 'to', 'work', 'waiting', 'aside'])
+    const asked = new Set(['from', 'to', 'work', 'waiting', 'place'])
     return this.commands('chat_rows').map((command) =>
       Object.fromEntries(Object.entries(command).filter(([field]) => asked.has(field))),
     )
@@ -102,18 +103,20 @@ export class FakeChat {
   }
 
   answers(socket: FakeSocket, message: Query & { readonly cmd: string; readonly [field: string]: unknown }) {
-    if (message.cmd !== 'chat_rows' || message['session_id'] !== this.sessionId) return
-    const page = deflateRawSync(text.encode(JSON.stringify(this.page(message))))
+    if (message['session_id'] !== this.sessionId) return
+    if (message.cmd !== 'chat_rows' && message.cmd !== 'chat_tree') return
+    const held = message.cmd === 'chat_tree' ? { places: this.places } : this.page(message)
+    const page = deflateRawSync(text.encode(JSON.stringify(held)))
     const reply = () => socket.toPhoneBytes(withId(0x04, String(message['request_id']), page))
     if (this.holdPages) this.heldPages.push(reply)
     else reply()
   }
 
-  private page({ from, to = Infinity, work, waiting, aside }: Query): object {
+  private page({ from, to = Infinity, work, waiting, place }: Query): object {
     if (waiting) return { rows: this.waiting }
     if (work !== undefined) return { rows: this.folds.get(work) ?? [] }
-    if (aside !== undefined) return { rows: this.asides.get(aside) ?? [] }
-    const through = this.log.filter((row) => lastEntry(row) <= to)
+    const log = place === undefined ? this.log : (this.branches.get(place) ?? [])
+    const through = log.filter((row) => lastEntry(row) <= to)
     if (from !== undefined) return { rows: through.filter((row) => lastEntry(row) >= from) }
     const ends = through.slice(0, -1).flatMap((row) => (endsRun(row) ? [lastEntry(row)] : []))
     const before = ends.at(-this.runsInAPage)

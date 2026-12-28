@@ -82,24 +82,32 @@ export const Composer = (
   open: OpenSession,
   draft: ChatDraft,
   options: {
-    readonly action: ComposerAction | 'Go back and send'
+    readonly action: ComposerAction
+    /** What stands over the field while the user looks at another place, and whether a message can follow it. */
+    readonly place: { readonly panel: any; readonly goesOn: boolean } | undefined
     readonly live: boolean
     readonly stops: boolean
     readonly hidden: boolean
+    readonly latest: number | null
     readonly fits: { readonly height: number; readonly tray: boolean }
     readonly pictures: PictureStates
   },
 ) => {
-  const { action } = options
+  const { action, place } = options
   const words = fieldWords(draft)
-  const goesBack = action === 'Go back and send'
+  const branches = place !== undefined && action !== 'Stop'
   const enabled =
     options.live &&
     (action === 'Stop'
       ? options.stops
-      : draft.sending === null && draft.chosen?.summary?._tag !== 'Coming' && saysSomething(words))
+      : draft.sending === null && draft.look?.summary?._tag !== 'Coming' && saysSomething(words))
   const submit = (afterTurn: boolean) => () =>
-    AppMessage.SubmittedChatDraft({ ...open, requestId: crypto.randomUUID(), afterTurn })
+    AppMessage.SubmittedChatDraft({
+      ...open,
+      requestId: crypto.randomUUID(),
+      afterTurn,
+      latest: options.latest,
+    })
   const holds = action === 'Steer'
   const button = Pressable(h, {
     onPress: action === 'Stop' ? AppMessage.PressedStopChat() : submit(false),
@@ -120,7 +128,7 @@ export const Composer = (
           borderRadius: 18,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: action === 'Stop' ? palette.text : goesBack ? palette.goBack : palette.accent,
+          backgroundColor: action === 'Stop' ? palette.text : branches ? palette.way : palette.accent,
           opacity: enabled ? 1 : 0.35,
         })
         .children(
@@ -128,9 +136,9 @@ export const Composer = (
             ? h.view.style({ width: 14, height: 14, borderRadius: 3, backgroundColor: palette.page })
             : Icon(
                 h,
-                goesBack ? 'goBack' : action === 'Send' ? 'send' : action === 'Steer' ? 'steer' : 'queue',
+                action === 'Send' ? 'send' : action === 'Steer' ? 'steer' : 'queue',
                 20,
-                goesBack ? palette.onGoBack : palette.onAccent,
+                branches ? palette.onWay : palette.onAccent,
               ),
         ),
     )
@@ -162,41 +170,58 @@ export const Composer = (
       display: options.hidden ? 'none' : 'flex',
     })
     .children(
-      draft.returned > 0 && draft.chosen === null ? Returned(h, palette, draft) : null,
+      draft.returned > 0 && !draft.look?.edits ? Returned(h, palette, draft) : null,
       h.view
-        .key('field')
+        .key('frame')
         .style({
-          flexDirection: 'row',
-          alignItems: 'flex-end',
-          minHeight: 50,
           borderWidth: 1,
-          borderColor: goesBack ? palette.goBack : palette.line,
-          borderRadius: 25,
+          borderColor: place ? palette.way : palette.line,
+          borderRadius: place ? 20 : 25,
           backgroundColor: palette.surface,
-          paddingVertical: 2,
-          paddingLeft: 16,
-          paddingRight: 2,
         })
         .children(
-          attached && !options.fits.tray ? DraftPicturesTile(h, palette, words.pictures) : null,
-          h.view
-            .key('words')
-            .style({ flex: 1 })
-            .children(
-              attached && options.fits.tray
-                ? DraftPictures(h, palette, open, options.pictures, words.pictures).key('pictures')
-                : null,
-              draft.putAhead === null || draft.chosen !== null
-                ? messageField
-                : messageField.on('selectionChange', ({ selection }) =>
-                    AppMessage.SelectedInChatDraft({ ...open, start: selection.start, end: selection.end }),
-                  ),
-            ),
-          holds && enabled
-            ? button
-                .prop('accessibilityActions', [{ name: 'longpress', label: 'Queue' }])
-                .on('accessibilityAction', submit(true))
-            : button,
+          (place?.panel ?? null) as any,
+          place?.goesOn === false && action !== 'Stop'
+            ? null
+            : h.view
+                .key('field')
+                .style({
+                  flexDirection: 'row',
+                  alignItems: 'flex-end',
+                  minHeight: 50,
+                  paddingVertical: 2,
+                  paddingLeft: 16,
+                  paddingRight: 2,
+                })
+                .children(
+                  attached && place?.goesOn !== false && !options.fits.tray
+                    ? DraftPicturesTile(h, palette, words.pictures)
+                    : null,
+                  h.view
+                    .key('words')
+                    .style({ flex: 1 })
+                    .children(
+                      attached && place?.goesOn !== false && options.fits.tray
+                        ? DraftPictures(h, palette, open, options.pictures, words.pictures).key('pictures')
+                        : null,
+                      place?.goesOn === false
+                        ? null
+                        : draft.putAhead === null || draft.look?.edits
+                          ? messageField
+                          : messageField.on('selectionChange', ({ selection }) =>
+                              AppMessage.SelectedInChatDraft({
+                                ...open,
+                                start: selection.start,
+                                end: selection.end,
+                              }),
+                            ),
+                    ),
+                  holds && enabled
+                    ? button
+                        .prop('accessibilityActions', [{ name: 'longpress', label: 'Queue' }])
+                        .on('accessibilityAction', submit(true))
+                    : button,
+                ),
         ),
     )
 }

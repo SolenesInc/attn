@@ -1,9 +1,11 @@
+import { deflateRawSync } from 'node:zlib'
 import { Locator, TestHost } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import type { DraftCopy } from 'attn-phone-core/chat/draft'
 import type { ChatView } from 'attn-phone-core/chat/chat'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import type { ChatCallRow } from 'attn-phone-core/chat/rows.generated'
+import { treeOf, type TreePlace } from 'attn-phone-core/chat/tree'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
@@ -1690,401 +1692,378 @@ describe('the approval rules of a home', () => {
   )
 })
 
-describe('going back in a chat', () => {
-  const homeGoesBack = 42
-  const back = { back: { brings_back: true } }
-  const here = 'Go back to here'
-  const first = [asked('u1', 'Find out why', back), said('a1', 'A margin.'), settled('t1')]
-  const second = [asked('u2', 'Teach it quotes', { entry: 3, ...back }), said('a2', 'Slower.'), settled('t2')]
-  const third = [asked('u3', 'Make it fast', { entry: 5, ...back }), said('a3', 'Still slow.'), settled('t3')]
-  const one = { conversation: 'one' }
-  const chat = chatOf([...first, ...second, ...third], one)
-  const line = (requestId: string, more: object = {}): ChatRow => ({
-    _tag: 'went_back',
-    id: `back/${requestId}`,
-    entry: 7,
-    turns: 2,
-    brings_back: true,
-    requestId,
+describe('a chat as a tree', () => {
+  const homeHasTrees = 46
+  const placeAt = (entry: number, after: number, text: string, more: object = {}): TreePlace => ({
+    entry,
+    after,
+    said: text,
+    pictures: 0,
+    added: 0,
+    removed: 0,
+    goesOn: true,
+    whyNot: '',
     ...more,
   })
-  const deck = testId('chat-leaving')
-  const cancel = button('Cancel')
-  const sends = button('Go back and send')
+  const quotes = 'Teach it quotes'
+  const faster = 'Make it faster'
+  const tree = treeOf([
+    placeAt(1, 0, 'Find out why'),
+    placeAt(3, 1, quotes),
+    placeAt(5, 1, faster, { added: 1200, removed: 3 }),
+  ])
+  const first = [asked('u1', 'Find out why'), said('a1', 'A margin.'), settled('t1')]
+  const versions = [3, 5]
+  const second = [asked('u2', quotes, { entry: 3, versions }), said('a2', 'Slower.'), settled('t2')]
+  const third = [asked('u3', faster, { entry: 5, versions }), said('a3', 'Still slow.'), settled('t3')]
+  const state = { status: 'idle' as const, place: 5, branches: 2 }
+  const latest = chatOf([...first, ...third], { state, tree })
+  const lookedAt = (place: number, rows: ReadonlyArray<ChatRow>, from = latest): ChatView => ({
+    ...from,
+    looked: { place, rows, older: { more: false, reading: false } },
+  })
+  const atQuotes = lookedAt(3, [...first, ...second])
+  const atFirst = lookedAt(1, first)
+  const branches = button('Show the tree, 2 branches')
+  const back = button('Back to latest')
+  const panelAt = testId('chat-place-panel')
+  const summarize = button('Summarize')
+  const inSheet = Locator.inside(testId('chat-sheet'), field)
+  const reply = (message: object) => ({
+    event: 'chat_rows_page',
+    page: new Uint8Array(deflateRawSync(JSON.stringify(message))),
+  })
+  const changed = (...paths: ReadonlyArray<string>) =>
+    reply({
+      changes: paths.length,
+      added: 2,
+      removed: 1,
+      left_out: 0,
+      files: paths.map((path) => ({ path, added: 2, removed: 1 })),
+    })
+  const filesAsked = (w: World) => w.home(personal).request('chat_point_files')
+  const told = (w: World) => w.chats()[0]!.told
 
-  const chatWith = <E>(body: (w: World) => Effect.Effect<void, E, any>, view = chat) =>
+  const chatWith = <E>(body: (w: World) => Effect.Effect<void, E, any>, view = latest) =>
     opened((w) =>
       Effect.gen(function* () {
-        yield* w.home(personal).welcome(homeGoesBack)
+        yield* w.home(personal).welcome(homeHasTrees)
         yield* shows(w, view)
         yield* body(w)
       }),
     )
-  const chooses = (w: World, at: number) => w.press(nth(button(here), at))
-  const brought = (w: World) => w.take('chat', ({ asked }) => asked === 'bringBack')
+  const choosesQuotes = (w: World, from = latest) =>
+    Effect.gen(function* () {
+      yield* w.press(branches)
+      yield* w.fire(testId('chat-tree-rows'), 'layout', { layout: { x: 0, y: 0, width: 390, height: 700 } })
+      yield* w.press(button(quotes))
+      yield* w.showChat(lookedAt(3, [...first, ...second], from))
+    })
+  const edits = (w: World) =>
+    Effect.gen(function* () {
+      yield* w.press(nth(button('Edit message'), 1))
+      yield* w.showChat(atFirst)
+    })
 
-  it.effect('folds the turns that leave under the message chosen, and unfolds them on cancel', () =>
+  it.effect('shows a place chosen in the tree without moving the chat, and comes back', () =>
     chatWith((w) =>
       Effect.gen(function* () {
         yield* w.type(field, 'My own draft')
-        yield* chooses(w, 1)
-        assert.strictEqual(yield* written(w), 'Teach it quotes')
-        yield* w.expect(deck).toExist()
-        yield* sees(w, '2 messages will leave')
-        yield* sees(w, ' · Teach it quotes')
-        yield* sees(w, 'A margin.')
-        yield* lacks(w, 'Slower.')
+        yield* choosesQuotes(w)
+        yield* w.expect(testId('chat-tree')).toBeAbsent()
+        assert.include(told(w), 'look 3')
+        yield* sees(w, 'Slower.')
         yield* lacks(w, 'Still slow.')
-        yield* w.type(field, 'Use the crate')
-        yield* w.expect(button(here)).toBeAbsent()
-        yield* w.press(cancel)
-        yield* w.expect(deck).toBeAbsent()
-        yield* w.expect(nth(button(here), 1)).toExist()
-        yield* sees(w, 'Still slow.')
+        yield* sees(w, 'Go on in this branch')
         assert.strictEqual(yield* written(w), 'My own draft')
-        yield* w.expect(button('Send')).toExist()
+        assert.lengthOf(w.sent('submit_prompt'), 0)
+        yield* w.press(back)
+        yield* w.showChat(latest)
+        assert.strictEqual(told(w).at(-1), 'look latest')
+        yield* sees(w, 'Still slow.')
+        yield* w.expect(panelAt).toBeAbsent()
+        assert.strictEqual(yield* written(w), 'My own draft')
       }),
     ),
   )
 
-  it.effect('goes back once when the answer is lost, and gives back what waited beside the own draft', () =>
+  it.effect('sends from another place once when the answer is lost, with its files and summary', () =>
     chatWith((w) =>
       Effect.gen(function* () {
-        yield* w.type(field, 'My own draft')
-        yield* chooses(w, 1)
+        yield* choosesQuotes(w)
+        const files = filesAsked(w)
+        assert.deepInclude(files.command, { place: 3 })
+        yield* w.replyTo(files, changed('src/list.txt'))
+        yield* sees(w, 'list.txt')
+        yield* w.press(button('Restore files'))
+        yield* w.press(summarize)
+        const note = w.home(personal).request('chat_note')
+        assert.deepInclude(note.command, { place: 3 })
         yield* w.type(field, 'Use the crate')
-        yield* w.press(sends)
+        assert.isTrue(yield* disabled(w, 'Send'))
+        yield* w.replyTo(note, { event: 'chat_result', note: 'It was slower.' })
+        yield* w.press(button('Edit the summary'))
+        yield* w.type(inSheet, ' It was slower, by half. ')
+        yield* w.press(button('Done'))
+        yield* w.press(button('Send'))
         const sent = submitted(w)
-        assert.deepInclude(sent.command, { text: 'Use the crate', back_to: 3 })
-        assert.notProperty(sent.command, 'after_turn')
-        assert.strictEqual(yield* written(w), 'My own draft')
-        yield* w.expect(role('progressbar', 'Going back, 2 messages will leave')).toExist()
-        yield* w.expect(cancel).toBeAbsent()
-        yield* w.expect(button(here)).toBeAbsent()
+        const takes = { place: 3, note: 'It was slower, by half.', restore_files: true }
+        assert.deepInclude(sent.command, { text: 'Use the crate', ...takes })
+        yield* w.expect(panelAt).toBeAbsent()
+        yield* sees(w, 'Slower.')
 
         yield* w.refuse(sent, 'the connection closed')
-        yield* w.home(personal).welcome(homeGoesBack)
+        yield* w.home(personal).welcome(homeHasTrees)
         const again = submitted(w)
         assert.deepStrictEqual([again.requestId, again.command], [sent.requestId, sent.command])
         yield* w.replyTo(again, { event: 'submit_result', delivered: true })
-        yield* w.expect(deck).toExist()
-
-        const went = line(sent.requestId!, { withdrawn: [{ author: victor, text: 'It waited' }] })
-        const after = chatOf([...first, went, asked('u4', 'Use the crate', { entry: 8, ...back })], {
-          conversation: 'two',
+        const row = asked('u4', 'Use the crate', {
+          entry: 7,
+          note: 'It was slower, by half.',
+          restored: { changes: 1, after: 3 },
         })
-        yield* w.showChat(after)
-        yield* w.showChat({ ...after })
-        yield* w.expect(deck).toBeAbsent()
-        assert.strictEqual(yield* written(w), 'It waited\n\nMy own draft')
-        yield* w.expect(button('Read 2 messages set aside')).toExist()
-        yield* w.home(personal).welcome(homeGoesBack)
+        yield* w.showChat(
+          chatOf([...first, ...second, row], { state: { ...state, place: 7, branches: 2 }, tree }),
+        )
+        yield* sees(w, 'Back in this branch')
+        yield* w.expect(button('1 file went back')).toExist()
+        yield* w.press(button('The agent got a summary'))
+        yield* sees(w, 'It was slower, by half.')
         assert.lengthOf(w.sent('submit_prompt'), 2)
       }),
     ),
   )
 
-  it.effect('puts the point and its words back when the home refuses, or the chat could not go back', () =>
+  it.effect('writes a new version of a message, and keeps the changed words when the user leaves it', () =>
     chatWith((w) =>
       Effect.gen(function* () {
         yield* w.type(field, 'My own draft')
-        yield* chooses(w, 1)
-        yield* w.type(field, 'Use the crate')
-        yield* w.press(sends)
+        yield* edits(w)
+        assert.include(told(w), 'look 1')
+        yield* sees(w, 'New version of “Make it faster”')
+        assert.strictEqual(yield* written(w), faster)
+        yield* w.type(field, 'Make it twice as fast')
+        assert.strictEqual(w.drafts()[0]?.words.text, 'My own draft\n\nMake it twice as fast')
+        yield* w.press(button('Send'))
+        assert.deepInclude(submitted(w).command, { text: 'Make it twice as fast', place: 1 })
+        assert.strictEqual(yield* written(w), 'My own draft')
+      }),
+    ),
+  )
+
+  it.effect('puts the changed words of a version in the draft when the user goes back to the latest', () =>
+    chatWith((w) =>
+      Effect.gen(function* () {
+        yield* edits(w)
+        yield* w.press(back)
+        assert.strictEqual(yield* written(w), '')
+        yield* w.showChat(latest)
+        yield* edits(w)
+        yield* w.type(field, 'Make it twice as fast')
+        yield* w.press(back)
+        assert.strictEqual(yield* written(w), 'Make it twice as fast')
+      }),
+    ),
+  )
+
+  it.effect('steps between the versions of a message to the newest message after each', () =>
+    chatWith(
+      (w) =>
+        Effect.gen(function* () {
+          yield* sees(w, '2/2')
+          assert.isTrue(yield* disabled(w, 'Next version'))
+          yield* w.press(button('Previous version'))
+          assert.include(told(w), 'look 4')
+        }),
+      chatOf([...first, ...third], {
+        state,
+        tree: treeOf([
+          placeAt(1, 0, 'Find out why'),
+          placeAt(3, 1, quotes),
+          placeAt(4, 3, 'And then'),
+          placeAt(5, 1, faster),
+        ]),
+      }),
+    ),
+  )
+
+  it.effect('looks at the place again with the words, summary and files of a send that did not go', () =>
+    chatWith((w) =>
+      Effect.gen(function* () {
+        yield* w.type(field, 'My own draft')
+        yield* edits(w)
+        yield* w.replyTo(filesAsked(w), changed('a.txt', 'b.txt'))
+        yield* w.press(button('Restore files'))
+        yield* w.type(field, 'Make it twice as fast')
+        yield* w.press(button('Send'))
         yield* w.replyTo(submitted(w), { event: 'submit_result', delivered: false, message: 'not now' })
         yield* sees(w, 'not now')
-        assert.strictEqual(yield* written(w), 'Use the crate')
-        yield* w.press(sends)
+        yield* sees(w, 'New version of “Make it faster”')
+        assert.strictEqual(yield* written(w), 'Make it twice as fast')
+        yield* w.replyTo(filesAsked(w), changed('a.txt', 'b.txt'))
+        yield* w.expect(button('Keep current files')).toExist()
+        yield* w.press(button('Send'))
         const sent = submitted(w)
-        assert.propertyVal(sent.command, 'back_to', 3)
+        assert.deepInclude(sent.command, { place: 1, restore_files: true })
         yield* w.replyTo(sent, { event: 'submit_result', delivered: true })
         const stayed: ChatRow = {
           _tag: 'notice',
           id: 'stayed',
           entry: 7,
           event: 'interrupted',
-          text: 'The chat did not go back',
+          text: 'The chat did not go on from there',
           author: victor,
           requestId: sent.requestId!,
-          withdrawn: [{ author: victor, text: 'Use the crate' }],
+          withdrawn: [{ author: victor, text: 'Make it twice as fast' }],
         }
-        yield* w.showChat(chatOf([...chat.rows, stayed], one))
-        yield* sees(w, 'The chat did not go back')
-        assert.strictEqual(yield* written(w), 'Use the crate')
-        yield* w.expect(sends).toExist()
-        yield* w.press(cancel)
-        assert.strictEqual(yield* written(w), 'My own draft')
+        yield* w.showChat(chatOf([...latest.rows, stayed], { state, tree }))
+        yield* sees(w, 'The chat did not go on from there')
+        assert.strictEqual(yield* written(w), 'Make it twice as fast')
+        yield* w.expect(panelAt).toExist()
+        yield* w.press(back)
+        assert.include(yield* written(w), 'My own draft')
       }),
     ),
   )
 
-  it.effect('keeps the words written for a message that another device took out of the chat', () =>
+  it.effect('keeps the place of a refused send after the chat went on elsewhere', () =>
     chatWith((w) =>
       Effect.gen(function* () {
-        const elsewhere = chatOf([...first, line('desktop')], { conversation: 'two' })
-        yield* chooses(w, 1)
+        yield* edits(w)
+        yield* w.type(field, 'Make it twice as fast')
+        const elsewhere = lookedAt(1, first, { ...latest, state: { ...latest.state!, place: 7 } })
         yield* w.showChat(elsewhere)
-        assert.strictEqual(yield* written(w), '')
-        yield* w.expect(deck).toBeAbsent()
-        yield* w.showChat(chat)
-        yield* chooses(w, 1)
-        yield* w.type(field, 'Use the crate')
-        yield* w.showChat(elsewhere)
-        assert.strictEqual(yield* written(w), 'Use the crate')
         yield* w.press(button('Send'))
-        assert.notProperty(submitted(w).command, 'back_to')
+        yield* w.showChat({ ...elsewhere })
+        yield* w.replyTo(submitted(w), { event: 'submit_result', delivered: false, message: 'not now' })
+        yield* sees(w, 'New version of “Make it faster”')
+        assert.strictEqual(yield* written(w), 'Make it twice as fast')
       }),
     ),
   )
 
-  it.effect('opens what was set aside to read, and brings it back once', () =>
-    chatWith(
-      (w) =>
-        Effect.gen(function* () {
-          yield* w.press(button('Read 2 messages set aside'))
-          assert.include(w.chats()[0]!.told, 'unfold back/x')
-          const unfolded = new Map([['back/x', { rows: second, reading: false }]])
-          yield* w.showChat(chatOf([...first, line('x')], { ...one, unfolded }))
-          yield* sees(w, 'Slower.')
-          assert.lengthOf(yield* w.all(button(here)), 1)
-          yield* w.press(button('Bring back 2 messages'))
-          yield* w.press(button('Bring back 2 messages'))
-          const call = brought(w)
-          assert.strictEqual(call.broughtBack?.goBack, 7)
-          assert.throws(() => brought(w))
-          yield* w.refuse(call, 'the connection closed')
-          yield* sees(w, 'Bring back may not have arrived: the connection closed')
-        }),
-      chatOf([...first, line('x')], one),
-    ),
-  )
-
-  it.effect('says that going back is final where the turns cannot return, and offers no Bring back', () =>
-    chatWith(
-      (w) =>
-        Effect.gen(function* () {
-          yield* w.expect(button('Go back to here. This is final')).toExist()
-          yield* w.expect(button('Read 2 messages set aside')).toExist()
-          yield* w.expect(button('Bring back 2 messages')).toBeAbsent()
-          yield* w.press(button('Go back to here. This is final'))
-          yield* sees(w, '1 message will leave for good')
-        }),
-      chatOf([asked('u', 'Go', { back: { brings_back: false } }), line('x', { brings_back: false })], one),
-    ),
-  )
-
-  const summed = { back: { brings_back: true, note: true } }
-  const summable = chatOf(
-    [...first, asked('u2', 'Teach it quotes', { entry: 3, ...summed }), said('a2', 'Slower.'), settled('t2')],
-    one,
-  )
-  const homeSummarizes = 43
-  const keep = button('Keep a summary')
-  const remove = button('Remove the summary')
-  const summaryField = Locator.inside(testId('chat-summary'), field)
-  const noted = (w: World) => w.home(personal).request('chat_note')
-  const choosesIn = <E>(
-    view: ReturnType<typeof chatOf>,
-    body: (w: World) => Effect.Effect<void, E, any>,
-    at = 1,
-  ) =>
-    chatWith(
-      (w) =>
-        Effect.gen(function* () {
-          yield* w.home(personal).welcome(homeSummarizes)
-          yield* chooses(w, at)
-          yield* body(w)
-        }),
-      view,
-    )
-
-  it.effect('sends the summary that was written on request and edited', () =>
-    choosesIn(summable, (w) =>
-      Effect.gen(function* () {
-        assert.lengthOf(w.sent('chat_note'), 0)
-        yield* w.press(keep)
-        const asks = noted(w)
-        assert.deepInclude(asks.command, { back_to: 3 })
-        yield* w.expect(keep).toBeAbsent()
-        assert.deepStrictEqual(yield* w.prop(sends, 'accessibilityState'), { disabled: true })
-        yield* w.replyTo(asks, { event: 'chat_result', note: 'It was slower.' })
-        yield* w.type(summaryField, ' It was slower, by half. ')
-        yield* w.press(sends)
-        const sent = submitted(w)
-        assert.deepInclude(sent.command, { back_to: 3, note: 'It was slower, by half.' })
-        yield* w.refuse(sent, 'the connection closed')
-        yield* w.home(personal).welcome(homeSummarizes)
-        const again = submitted(w)
-        assert.deepStrictEqual([again.requestId, again.command], [sent.requestId, sent.command])
-        yield* w.replyTo(again, { event: 'submit_result', delivered: false, message: 'not now' })
-        assert.strictEqual(yield* w.prop(summaryField, 'value'), 'It was slower, by half.')
-        yield* w.press(remove)
-        yield* w.expect(summaryField).toBeAbsent()
-        yield* w.press(sends)
-        assert.notProperty(submitted(w).command, 'note')
-      }),
-    ),
-  )
-
-  it.effect('says why no summary was written, and drops one that comes after it was removed', () =>
-    choosesIn(summable, (w) =>
-      Effect.gen(function* () {
-        yield* w.press(keep)
-        yield* w.replyTo(noted(w), { event: 'chat_result', error: 'the agent is busy' })
-        yield* sees(w, 'Could not write a summary: the agent is busy')
-        yield* w.press(keep)
-        const late = noted(w)
-        yield* w.press(remove)
-        yield* w.replyTo(late, { event: 'chat_result', note: 'Too late.' })
-        yield* w.expect(summaryField).toBeAbsent()
-        yield* w.expect(keep).toExist()
-      }),
-    ),
-  )
-
-  it.effect('offers a summary only where the chat can write one, and not while its agent works', () =>
-    Effect.gen(function* () {
-      yield* choosesIn(chatOf([...first], one), (w) => w.expect(keep).toBeAbsent(), 0)
-      yield* choosesIn(chatOf(summable.rows, { ...one, state: { status: 'working', since: now } }), (w) =>
-        Effect.gen(function* () {
-          yield* sees(w, 'once the agent stops working')
-          assert.deepStrictEqual(yield* w.prop(keep, 'accessibilityState'), { disabled: true })
-        }),
-      )
-      yield* chatWith((w) => Effect.andThen(chooses(w, 1), w.expect(keep).toBeAbsent()), summable)
-    }),
-  )
-
-  const homeTakesFiles = 44
-  const filesAsked = (w: World) => w.home(personal).request('chat_point_files')
-  const moved = { changes: 3, added: 2, removed: 10, left_out: 1 }
-  const choosesFiles = <E>(body: (w: World) => Effect.Effect<void, E, any>) =>
+  it.effect('says why files stay and no summary comes, and keeps the words of a refused send', () =>
     chatWith((w) =>
       Effect.gen(function* () {
-        yield* w.home(personal).welcome(homeTakesFiles)
-        yield* chooses(w, 1)
-        yield* body(w)
-      }),
-    )
-
-  it.effect('takes the files back only when chosen, and keeps the choice when the send did not go', () =>
-    choosesFiles((w) =>
-      Effect.gen(function* () {
-        const asks = filesAsked(w)
-        assert.deepInclude(asks.command, { back_to: 3 })
-        yield* w.replyTo(asks, { event: 'chat_result', files: moved })
-        yield* w.press(button('3 files stay'))
-        yield* sees(w, '1 more stay: attn kept no copy')
-        yield* w.expect(button('3 files go back')).toExist()
-        yield* w.press(sends)
-        const sent = submitted(w)
-        assert.deepInclude(sent.command, { back_to: 3, restore_files: true })
-        yield* w.replyTo(sent, { event: 'submit_result', delivered: false, message: 'not now' })
-        yield* w.expect(button('Files go back')).toExist()
-        yield* w.replyTo(filesAsked(w), { event: 'chat_result', files: { ...moved, changes: 1 } })
-        yield* w.press(button('1 file goes back'))
-        yield* w.press(sends)
-        assert.notProperty(submitted(w).command, 'restore_files')
-      }),
-    ),
-  )
-
-  const working = chatOf(chat.rows, { ...one, state: { status: 'working', since: now } })
-
-  it.effect('takes back the files that the agent still changes, and counts them when it stops', () =>
-    chatWith(
-      (w) =>
-        Effect.gen(function* () {
-          yield* w.home(personal).welcome(homeTakesFiles)
-          yield* chooses(w, 1)
-          yield* w.replyTo(filesAsked(w), { event: 'chat_result', files: { ...moved, changes: 0 } })
-          yield* w.press(button('Files stay'))
-          yield* w.press(sends)
-          const sent = submitted(w)
-          assert.deepInclude(sent.command, { back_to: 3, restore_files: true })
-          yield* w.replyTo(sent, { event: 'submit_result', delivered: false, message: 'not now' })
-          yield* w.replyTo(filesAsked(w), { event: 'chat_result', files: { ...moved, changes: 0 } })
-          yield* w.press(button('Files go back'))
-          yield* w.press(button('Files stay'))
-          yield* w.showChat(chat)
-          yield* w.replyTo(filesAsked(w), { event: 'chat_result', files: { ...moved, changes: 0 } })
-          yield* w.press(button('Files go back'))
-          yield* w.expect(button('Files stay')).toBeAbsent()
-          yield* w.showChat(working)
-          yield* w.showChat(chat)
-          yield* w.replyTo(filesAsked(w), { event: 'chat_result', files: moved })
-          yield* w.expect(button('3 files stay')).toExist()
-        }),
-      working,
-    ),
-  )
-
-  it.effect('says why the files stay, and does not take them back then', () =>
-    choosesFiles((w) =>
-      Effect.gen(function* () {
-        yield* w.refuse(filesAsked(w), 'the connection closed')
-        yield* w.expect(button('Files stay')).toBeAbsent()
-        yield* w.home(personal).welcome(homeTakesFiles)
-        yield* w.replyTo(filesAsked(w), { event: 'chat_result', files: moved })
-        yield* w.press(button('3 files stay'))
-        yield* w.press(sends)
-        yield* w.replyTo(submitted(w), { event: 'submit_result', delivered: false, message: 'not now' })
+        yield* choosesQuotes(w)
         const why = 'another agent works in this folder'
-        yield* w.replyTo(filesAsked(w), { event: 'chat_result', error: why })
-        yield* sees(w, why)
-        assert.isTrue(yield* disabled(w, 'Files stay'))
-        yield* w.press(sends)
-        assert.notProperty(submitted(w).command, 'restore_files')
+        yield* w.replyTo(filesAsked(w), { event: 'chat_rows_result', error: why })
+        yield* sees(w, `Files stay: ${why}`)
+        yield* w.press(summarize)
+        yield* w.replyTo(w.home(personal).request('chat_note'), {
+          event: 'chat_result',
+          error: 'the agent is busy',
+        })
+        yield* sees(w, 'No summary: the agent is busy')
+        yield* w.type(field, 'Use the crate')
+        yield* w.press(button('Send'))
+        const sent = submitted(w)
+        assert.deepInclude(sent.command, { place: 3 })
+        assert.notProperty(sent.command, 'restore_files')
+        assert.notProperty(sent.command, 'note')
+        yield* w.replyTo(sent, { event: 'submit_result', delivered: false, message: 'not now' })
+        assert.strictEqual(yield* written(w), 'Use the crate')
+        yield* sees(w, 'Go on in this branch')
+        yield* w.press(button('Send'))
+        yield* w.replyTo(submitted(w), { event: 'submit_result', delivered: true })
+        const crate = 'Use the crate'
+        yield* w.showChat(
+          chatOf([...first, ...second, asked('u4', crate, { entry: 7 })], {
+            state: { ...state, place: 7 },
+            tree: treeOf([...tree.places.values(), placeAt(7, 3, crate)]),
+          }),
+        )
+        yield* w.expect(panelAt).toBeAbsent()
+        yield* sees(w, 'Back in this branch')
       }),
     ),
   )
 
-  it.effect('offers no files where none changed, or where the home cannot take them back', () =>
-    Effect.gen(function* () {
-      yield* choosesFiles((w) =>
-        Effect.gen(function* () {
-          yield* w.replyTo(filesAsked(w), { event: 'chat_result', files: { ...moved, changes: 0 } })
-          yield* w.expect(Locator.text('0 files stay')).toBeAbsent()
-        }),
-      )
-      yield* choosesIn(chat, (w) => Effect.sync(() => assert.lengthOf(w.sent('chat_point_files'), 0)))
-    }),
-  )
-
-  it.effect('says how many files went back with the turns', () =>
-    chatWith(
-      (w) =>
-        Effect.gen(function* () {
-          yield* sees(w, 'and 3 files · Teach it quotes')
-          yield* w.expect(button('Bring back 2 messages and 3 files')).toExist()
-        }),
-      chatOf([...first, line('x', { said: 'Teach it quotes', files: 3 })], one),
-    ),
-  )
-
-  it.effect('shows the first words of what was set aside, and the summary the agent got', () =>
-    chatWith(
-      (w) =>
-        Effect.gen(function* () {
-          yield* sees(w, ' · Teach it quotes')
-          yield* sees(w, 'Claude Code got this summary')
-          yield* sees(w, 'It was slower.')
-          yield* w.expect(button('Show all')).toBeAbsent()
-        }),
-      chatOf([...first, line('x', { said: 'Teach it\nquotes', note: 'It was slower.' })], one),
-    ),
-  )
-
-  it.effect('offers no going back on a home that would send the words as an ordinary message', () =>
-    opened((w) =>
+  it.effect('finds a file among many in the sheet, and shows its change', () =>
+    chatWith((w) =>
       Effect.gen(function* () {
-        yield* w.home(personal).welcome(homeGoesBack - 1)
-        yield* shows(w, chatOf([...first, line('x')], one))
-        yield* sees(w, 'A margin.')
-        yield* w.expect(button(here)).toBeAbsent()
-        yield* w.expect(button('Read 2 messages set aside')).toBeAbsent()
-        yield* w.expect(button('Bring back 2 messages')).toBeAbsent()
+        yield* choosesQuotes(w)
+        const paths = Array.from({ length: 1200 }, (_, at) => `src/part${at % 12}/file${at}.ts`)
+        yield* w.replyTo(filesAsked(w), changed(...paths))
+        yield* w.press(button('1,200 files stay as they are now. Show the changes'))
+        yield* w.fire(testId('chat-changed-files'), 'layout', {
+          layout: { x: 0, y: 0, width: 390, height: 600 },
+        })
+        yield* w.expect(testId('chat-changed-file')).toBeAbsent()
+        yield* w.type(inSheet, 'file777.')
+        yield* w.press(button(/^src\/part9\/file777\.ts/))
+        const diff = w.home(personal).request('chat_file_diff')
+        assert.deepInclude(diff.command, { place: 3, path: 'src/part9/file777.ts' })
+        yield* w.replyTo(diff, reply({ patch: '@@ -1 +1 @@\n-slow\n+fast' }))
+        yield* sees(w, '-slow')
+        yield* w.type(inSheet, 'nowhere')
+        yield* sees(w, 'No file has that name.')
       }),
+    ),
+  )
+
+  const readOnly = chatOf(latest.rows, {
+    state,
+    tree: treeOf([
+      placeAt(1, 0, 'Find out why'),
+      placeAt(3, 1, quotes, {
+        goesOn: false,
+        whyNot: 'No agent can go on from this message, so you can only read it.',
+      }),
+      placeAt(5, 1, faster),
+    ]),
+  })
+  it.effect('only reads a branch that cannot go on', () =>
+    chatWith(
+      (w) =>
+        Effect.gen(function* () {
+          yield* choosesQuotes(w, readOnly)
+          yield* sees(w, 'Can’t go on from here')
+          yield* sees(w, 'No agent can go on from this message, so you can only read it.')
+          yield* w.expect(field).toBeAbsent()
+          yield* w.expect(summarize).toBeAbsent()
+          yield* w.press(back)
+          yield* w.expect(field).toExist()
+        }),
+      readOnly,
+    ),
+  )
+
+  const running = chatOf(latest.rows, {
+    state: { ...state, status: 'working', since: now, stopTarget: { conversation: 'one', entry: 5 } },
+    tree,
+  })
+  it.effect('stops the agent from another place, and counts the files again when it rests', () =>
+    chatWith(
+      (w) =>
+        Effect.gen(function* () {
+          yield* choosesQuotes(w, running)
+          yield* w.type(field, 'Use the crate')
+          yield* w.expect(button('Send')).toBeAbsent()
+          yield* lacks(w, 'Working')
+          yield* confirmStop(w)
+          assert.deepStrictEqual(stopSent(w).stopped?.target, { conversation: 'one', entry: 5 })
+          assert.isTrue(yield* disabled(w, 'Summarize'))
+          yield* w.replyTo(filesAsked(w), changed('a.txt'))
+          yield* w.showChat(atQuotes)
+          yield* w.replyTo(filesAsked(w), changed('a.txt', 'b.txt'))
+          yield* sees(w, '2 files')
+          yield* w.expect(button('Send')).toExist()
+        }),
+      running,
+    ),
+  )
+
+  it.effect('shows no going back in a chat whose home does not say where it is', () =>
+    chatWith(
+      (w) =>
+        Effect.gen(function* () {
+          yield* sees(w, 'Still slow.')
+          yield* w.expect(button(/Show the tree/)).toBeAbsent()
+          yield* w.expect(button('Edit message')).toBeAbsent()
+          yield* w.expect(testId('chat-versions')).toBeAbsent()
+        }),
+      chatOf([...first, ...third]),
     ),
   )
 })

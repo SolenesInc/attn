@@ -9,7 +9,6 @@ import type {
   ChatReasoningRow,
   ChatTurnRow,
   ChatUserRow,
-  ChatWentBackRow,
   ChatWorkRow,
 } from './rows.generated'
 
@@ -24,7 +23,6 @@ export type ChatRow =
   | ChatTurnRow
   | ChatEndRow
   | ChatCardRow
-  | ChatWentBackRow
 
 const rowTags: Readonly<Record<ChatRow['_tag'], true>> = {
   user: true,
@@ -37,7 +35,6 @@ const rowTags: Readonly<Record<ChatRow['_tag'], true>> = {
   turn: true,
   end: true,
   card: true,
-  went_back: true,
 }
 
 export type WireRow = ChatRow | { readonly _tag: 'unknown to this app'; readonly id: string }
@@ -69,21 +66,24 @@ export const lastEntry = (row: ChatRow): number | undefined => (row._tag === 'wo
 export const waits = (row: WireRow): row is ChatCallRow =>
   isShown(row) && row._tag === 'call' && row.approval?.state === 'waiting'
 
-export type FoldedRow = ChatWorkRow | ChatCallRow | ChatWentBackRow
+export type FoldedRow = ChatWorkRow | ChatCallRow
 
 export const holdsRows = (row: ChatRow): row is FoldedRow =>
-  row._tag === 'work' || row._tag === 'went_back' || (row._tag === 'call' && row.calls !== undefined)
+  row._tag === 'work' || (row._tag === 'call' && row.calls !== undefined)
 
 export const holdsEntry = (row: ChatRow, entry: number): boolean => {
-  if (!holdsRows(row) || row._tag === 'went_back') return false
+  if (!holdsRows(row)) return false
   const [from, to] = row._tag === 'work' ? [row.from, row.to] : [row.entry, row.to ?? row.entry]
   return from <= entry && entry <= to
 }
 
 export type Page = { readonly rows: ReadonlyArray<ChatRow>; readonly before: number | undefined }
 
+export const readJson = (deflated: Uint8Array): unknown =>
+  JSON.parse(new TextDecoder().decode(inflateSync(deflated)))
+
 export const readPage = (deflated: Uint8Array): Page => {
-  const page: unknown = JSON.parse(new TextDecoder().decode(inflateSync(deflated)))
+  const page = readJson(deflated)
   if (!isRecord(page)) throw new Error('a page of a chat is malformed')
   return { rows: rowsIn(page['rows']).filter(isShown), before: entryIn(page['before']) }
 }

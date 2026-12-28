@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { foldedAt } from './goBack'
 import { canContinue, chatItems, composerAction, returnedBy, type ChatItem, type Shown } from './items'
 import type { ChatRow } from './rows'
 import type { ChatCallRow, ChatState } from './rows.generated'
@@ -374,73 +373,23 @@ it.each([
   ])
 })
 
-describe('a chat that went back', () => {
-  const line = (id: string, more: object = {}): ChatRow => ({
-    _tag: 'went_back',
-    id,
-    entry: 9,
-    turns: 1,
-    brings_back: true,
-    ...more,
-  })
-  const live = [user('u1'), says('a1'), turn('t1'), line('back'), user('u2'), says('a2'), turn('t2')]
-  const aside = new Map([
-    ['back', { rows: [user('old'), work('w'), says('was'), turn('t0')], reading: false }],
+it('offers only to stop at another place while the agent works', () => {
+  const working = chat([], { state: { status: 'working', stoppable: true } as ChatState })
+  expect([false, true].map((hasWords) => composerAction(working, hasWords, true))).toEqual(['Stop', 'Stop'])
+})
+
+it('returns the message that could not go on from another place, and says why', () => {
+  const author = { id: 'victor', name: 'victor' }
+  const stayed = {
+    ...(notice('the copy failed', 'interrupted') as object),
+    author,
+    requestId: 'send-1',
+    withdrawn: [{ author, text: 'another way' }],
+  } as ChatRow
+  expect(returnedBy([stayed], [], ['send-1'])).toEqual([
+    { requestId: 'send-1', stayed: 'the copy failed', messages: [{ text: 'another way', pictures: [] }] },
   ])
-
-  it('keeps its line between the turns, and shows what it set aside under it, folds and all', () => {
-    expect(lines(chat(live))).toEqual(['user u1', 'answer a1', 'wentBack back', 'user u2', 'answer a2'])
-    expect(lines(chat(live), 'back')).toContain('reading')
-    const shown = chat(live, { unfolded: aside })
-    expect(lines(shown, 'back')).toEqual([
-      'user u1',
-      'answer a1',
-      'wentBack back',
-      'user old',
-      'worked',
-      'answer was',
-      'user u2',
-      'answer a2',
-    ])
-    const marked = chatItems(shown, new Set(['back'])).filter((item) => item.aside)
-    expect(marked.map(({ kind }) => kind)).toEqual(['user', 'worked', 'answer', 'turnEnd'])
-  })
-
-  it('takes the turns from the chosen message on out of the chat, and counts them in the deck', () => {
-    const point = { row: 'u1', entry: 1, conversation: 'one', bringsBack: true, summarizes: true }
-    const { rows, leaving } = foldedAt(live, { ...point, row: 'u2' }, false)
-    expect(lines(chat(rows, { leaving: leaving! }))).toEqual([
-      'user u1',
-      'answer a1',
-      'wentBack back',
-      'leaving leaving',
-    ])
-    expect(leaving).toMatchObject({ turns: 1, said: 'u2', sent: false })
-    expect(foldedAt(live, point, true).leaving).toMatchObject({ turns: 2, said: 'u1', sent: true })
-    expect(foldedAt(live, { ...point, row: 'gone' }, false)).toEqual({ rows: live, leaving: undefined })
-  })
-
-  it('returns every message that waited as it went back, and says why it stayed', () => {
-    const withdrawn = [{ author: { id: 'attn', name: 'attn' }, text: 'waited' }]
-    const messages = [{ text: 'waited', pictures: [] }]
-    const went = line('back', { requestId: 'back-1', withdrawn })
-    expect(returnedBy([went], [], ['back-1'])).toEqual([{ requestId: 'back-1', messages }])
-    expect(returnedBy([went], [], ['another'])).toEqual([])
-    const author = { id: 'victor', name: 'victor' }
-    const stayed = {
-      ...(notice('the copy failed', 'interrupted') as object),
-      author,
-      requestId: 'back-1',
-      withdrawn: [{ author, text: 'another way' }],
-    } as ChatRow
-    expect(returnedBy([stayed], [], ['back-1'])).toEqual([
-      {
-        requestId: 'back-1',
-        stayed: 'the copy failed',
-        messages: [{ text: 'another way', pictures: [] }],
-      },
-    ])
-  })
+  expect(returnedBy([stayed], [], ['another'])).toEqual([])
 })
 
 it('returns the words of its own stops alone, and only those of whoever stopped', () => {

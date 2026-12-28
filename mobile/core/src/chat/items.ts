@@ -1,5 +1,4 @@
 import type { ChatView } from './chat'
-import type { Leaving } from './goBack'
 import { firstEntry, holdsEntry, holdsRows, type ChatRow, type FoldedRow } from './rows'
 import type {
   ChatAssistantRow,
@@ -12,7 +11,6 @@ import type {
   ChatReasoningRow,
   ChatTurnRow,
   ChatUserRow,
-  ChatWentBackRow,
   ChatWithdrawnInput,
   ChatWorkRow,
 } from './rows.generated'
@@ -20,8 +18,7 @@ import { sameDay } from './words'
 
 type StepRow = ChatAssistantRow | ChatReasoningRow | ChatCallRow | ChatNoticeRow
 
-/** `aside` marks what a go-back set aside, shown under its row to read. */
-export type ChatItem = { readonly key: string; readonly aside?: true } & (
+export type ChatItem = { readonly key: string } & (
   | { readonly kind: 'day'; readonly at: number }
   | { readonly kind: 'user'; readonly row: ChatUserRow }
   | { readonly kind: 'handed'; readonly row: ChatAttnRow; readonly open: boolean }
@@ -47,17 +44,8 @@ export type ChatItem = { readonly key: string; readonly aside?: true } & (
       readonly kind: 'reading'
       readonly failed?: string
       readonly rowId: string
-      readonly holds: 'calls' | 'turns'
       readonly depth: number
     }
-  | {
-      readonly kind: 'wentBack'
-      readonly row: ChatWentBackRow
-      readonly open: boolean
-      /** Whether the chat still runs the agent that it had when it went back. */
-      readonly sameAgent: boolean
-    }
-  | { readonly kind: 'leaving'; readonly leaving: Leaving }
   | { readonly kind: 'workEnd' }
   | { readonly kind: 'answer'; readonly row: ChatAssistantRow; readonly settled?: { readonly at?: number } }
   | { readonly kind: 'end'; readonly row: ChatEndRow }
@@ -66,7 +54,7 @@ export type ChatItem = { readonly key: string; readonly aside?: true } & (
 
 type Boundary = ChatTurnRow | ChatEndRow
 
-type OpeningRow = ChatUserRow | ChatAttnRow | ChatNoticeRow | ChatCardRow | ChatWentBackRow
+type OpeningRow = ChatUserRow | ChatAttnRow | ChatNoticeRow | ChatCardRow
 
 type Run = {
   readonly before: ReadonlyArray<OpeningRow>
@@ -76,9 +64,7 @@ type Run = {
   readonly boundary: Boundary | undefined
 }
 
-export type Shown = Pick<ChatView, 'rows' | 'state' | 'older' | 'unfolded' | 'waiting'> & {
-  readonly leaving?: Leaving
-}
+export type Shown = Pick<ChatView, 'rows' | 'state' | 'older' | 'unfolded' | 'waiting'>
 
 const worksUnseen = ({ state, waiting }: Pick<ChatView, 'state' | 'waiting'>): boolean =>
   state?.silent === true && waiting.calls.length === 0
@@ -109,7 +95,6 @@ const foldedRun = ({ rows, boundary }: RunRows): Run => {
       case 'user':
       case 'attn':
       case 'card':
-      case 'went_back':
         before.push(row)
         break
       case 'notice':
@@ -150,9 +135,8 @@ const readingItems = (row: FoldedRow, shown: Shown, depth: number): ReadonlyArra
   const unfolded = shown.unfolded.get(row.id)
   const failed = unfolded?.failed
   if (failed === undefined && unfolded && !(unfolded.reading && unfolded.rows.length === 0)) return []
-  const holds = row._tag === 'went_back' ? 'turns' : 'calls'
   const more = failed === undefined ? {} : { failed }
-  return [{ kind: 'reading', key: `${row.id}/reading`, rowId: row.id, holds, depth, ...more }]
+  return [{ kind: 'reading', key: `${row.id}/reading`, rowId: row.id, depth, ...more }]
 }
 
 const foldedItems = (
@@ -217,34 +201,9 @@ const openingItems = (
   if (row._tag === 'user') return [{ kind: 'user', key: row.id, row }]
   if (row._tag === 'attn') return [{ kind: 'handed', key: row.id, row, open: opened.has(row.id) }]
   if (row._tag === 'card') return [{ kind: 'card', key: row.id, row }]
-  if (row._tag === 'went_back') return wentBackItems(row, shown, opened)
   return isCompaction(row)
     ? [{ kind: 'compaction', key: row.id, row, inTurn: false }]
     : [{ kind: 'notice', key: row.id, row }]
-}
-
-const wentBackItems = (
-  row: ChatWentBackRow,
-  shown: Shown,
-  opened: ReadonlySet<string>,
-): ReadonlyArray<ChatItem> => {
-  const open = opened.has(row.id)
-  const since = shown.rows.slice(shown.rows.indexOf(row) + 1)
-  const sameAgent = !since.some(({ _tag, event }) => _tag === 'notice' && event === 'model')
-  const line: ChatItem = { kind: 'wentBack', key: row.id, row, open, sameAgent }
-  if (!open) return [line]
-  const { state } = shown
-  const turns: Shown = {
-    ...shown,
-    rows: shown.unfolded.get(row.id)?.rows ?? [],
-    ...(state === undefined ? {} : { state: { ...state, status: 'idle' } }),
-  }
-  const draws = isBotsOwn(shown) ? placedRunItems : foldedRunItems
-  const items = runsOf(turns.rows).flatMap((run) => draws(run, turns, opened, `${row.id}/last`).items)
-  return [
-    line,
-    ...[...items, ...readingItems(row, shown, 0)].map((item) => ({ ...item, aside: true as const })),
-  ]
 }
 
 const runsNow = ({ boundary }: RunRows, shown: Shown, hasSteps: boolean): boolean => {
@@ -252,8 +211,7 @@ const runsNow = ({ boundary }: RunRows, shown: Shown, hasSteps: boolean): boolea
   return !boundary && !worksUnseen(shown) && (status === 'working' || (status === 'compacting' && hasSteps))
 }
 
-// A chat goes back later than the turns that follow it were said, once those came back.
-const undated = new Set<ChatRow['_tag']>(['card', 'work', 'call', 'went_back'])
+const undated = new Set<ChatRow['_tag']>(['card', 'work', 'call'])
 
 const startOf = (rows: ReadonlyArray<ChatRow>): number | undefined => {
   for (const row of rows)
@@ -316,7 +274,6 @@ const placedRunItems = (
       case 'user':
       case 'attn':
       case 'card':
-      case 'went_back':
         return openingItems(row, shown, opened)
       case 'notice':
         if (row.event === 'interrupted') return []
@@ -378,12 +335,10 @@ export const chatItems = (shown: Shown, opened: ReadonlySet<string>): ReadonlyAr
   }
   if (
     shown.state?.status === 'working' &&
-    shown.leaving === undefined &&
     !worksUnseen(shown) &&
     (runs.length === 0 || runs.at(-1)!.boundary)
   )
     items.push({ kind: 'working', key: 'live/working' }, { kind: 'turnEnd', key: 'live/turnEnd' })
-  if (shown.leaving) items.push({ kind: 'leaving', key: 'leaving', leaving: shown.leaving })
   return items
 }
 
@@ -429,38 +384,37 @@ export type ComposerAction = 'Send' | 'Stop' | 'Steer' | 'Queue'
 export const composerAction = (
   shown: Pick<ChatView, 'state' | 'waiting'>,
   hasWords: boolean,
+  away = false,
 ): ComposerAction => {
   const { status = 'idle', compaction } = shown.state ?? {}
   if (status === 'idle' || worksUnseen(shown)) return 'Send'
+  if (away) return 'Stop'
   if (!hasWords) return compaction === 'idle' ? 'Send' : 'Stop'
   return status === 'working' || compaction === 'full' ? 'Steer' : 'Queue'
 }
 
 export type ReturnedWords = {
   readonly requestId: string
-  /** Why the chat did not go back, when the request was to. */
+  /** Why the chat did not go on from another place, when the request was to. */
   readonly stayed?: string
   readonly messages: ReadonlyArray<{ readonly text: string; readonly pictures: ReadonlyArray<ChatPicture> }>
 }
 
-const wordsIn = ({ text, pictures = [] }: ChatWithdrawnInput) => ({ text, pictures })
+export const wordsIn = ({ text, pictures = [] }: Pick<ChatWithdrawnInput, 'text' | 'pictures'>) => ({
+  text,
+  pictures,
+})
 
 export const returnedBy = (
   rows: ReadonlyArray<ChatRow>,
   stops: ReadonlyArray<string>,
-  goBacks: ReadonlyArray<string>,
+  departures: ReadonlyArray<string>,
 ): ReadonlyArray<ReturnedWords> =>
   rows.flatMap((row) => {
-    if (row._tag === 'went_back') {
-      const { requestId, withdrawn = [] } = row
-      return requestId !== undefined && goBacks.includes(requestId)
-        ? [{ requestId, messages: withdrawn.map(wordsIn) }]
-        : []
-    }
     if (row._tag !== 'notice' || row.event !== 'interrupted') return []
     const { requestId, author: stopper, withdrawn = [] } = row
     if (requestId === undefined) return []
     const messages = withdrawn.filter(({ author }) => author.id === stopper?.id).map(wordsIn)
-    if (goBacks.includes(requestId)) return [{ requestId, messages, stayed: row.text }]
+    if (departures.includes(requestId)) return [{ requestId, messages, stayed: row.text }]
     return stops.includes(requestId) ? [{ requestId, messages }] : []
   })

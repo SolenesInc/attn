@@ -469,33 +469,78 @@ describe('the history of a chat the phone follows', () => {
     expect(chat.view().unfolded.size).toBe(0)
   })
 
-  it('reads what a go-back set aside, and the calls folded among it, until the turns come back', async () => {
+  it('reads the tree when its branches change, and the branch to a place beside the live one', async () => {
     const { home, chat } = await open()
-    const line = { _tag: 'went_back', entry: 9, id: 'back9', turns: 1, brings_back: true }
-    home.asides.set(9, [user(3), work(4, 5), says(6), turn(7)])
-    home.folds.set('w4', [says(4), says(5)])
-    home.shows(timeline([user(1), says(2), line, user(10)]))
+    const inTree = (place: number, branches: number) => ({ ...idle, place, branches })
+    home.places = [
+      { entry: 1, after: 0, said: 'one', goes_on: true },
+      { entry: 4, after: 1, said: 'two', goes_on: false, why_not: 'gone' },
+      { entry: 9, after: 1, said: 'three', added: 2, goes_on: true },
+    ]
+    home.branches.set(4, [user(1), says(2), turn(3), user(4), work(5, 6), says(7), turn(8)])
+    home.folds.set('w5', [says(5), says(6)])
+    home.shows(timeline([user(1), says(2), turn(3), user(9)], undefined, inTree(9, 2)))
     await delivered()
-    chat.unfold('back9')
-    await delivered()
-    chat.unfold('w4')
-    await delivered()
-    expect(home.reads.slice(-2)).toEqual([
-      { from: 1, aside: 9 },
-      { from: 4, to: 5, work: 'w4', aside: 9 },
+    const { tree } = chat.view()
+    expect(tree!.rows.map(({ place, depth }) => [place.entry, depth])).toEqual([
+      [1, 0],
+      [4, 1],
+      [9, 0],
     ])
-    expect(chat.view().unfolded.get('back9')?.rows.map(name)).toEqual([
-      'user 3',
-      'work 4-5',
-      'assistant 6',
-      'turn 7',
-    ])
-    expect(chat.view().unfolded.get('w4')?.rows.map(name)).toEqual(['assistant 4', 'assistant 5'])
+    expect(tree!.places.get(4)).toMatchObject({ goesOn: false, whyNot: 'gone' })
 
-    home.shows(timeline([user(1), says(2), { ...line, id: 'back11', entry: 11 }], undefined, idle, 'two'))
+    home.holdPages = true
+    chat.look(4)
     await delivered()
-    expect(chat.view().conversation).toBe('two')
-    expect(chat.view().unfolded.size).toBe(0)
+    expect(chat.view()).toMatchObject({ looking: { place: 4 } })
+    expect(chat.view().looked).toBeUndefined()
+    home.holdPages = false
+    for (const reply of home.heldPages.splice(0)) reply()
+    await delivered()
+    expect(chat.view().looking).toBeUndefined()
+    expect(chat.view().looked!.rows.map(name)).toEqual(['user 4', 'work 5-6', 'assistant 7', 'turn 8'])
+    expect(chat.view().looked!.older.more).toBe(true)
+    chat.readOlder()
+    chat.unfold('w5')
+    await delivered()
+    expect(chat.view().looked!.rows.map(name).slice(0, 4)).toEqual([
+      'user 1',
+      'assistant 2',
+      'turn 3',
+      'user 4',
+    ])
+    expect(home.reads.at(-1)).toEqual({ from: 5, to: 6, work: 'w5', place: 4 })
+    expect(chat.view().unfolded.get('w5')!.rows.map(name)).toEqual(['assistant 5', 'assistant 6'])
+    expect(chat.view().rows.map(name)).toEqual(['user 1', 'assistant 2', 'turn 3', 'user 9'])
+
+    chat.look(null)
+    expect(chat.view().looked).toBeUndefined()
+    const trees = () => cloudRelay.commands.filter(({ cmd }) => cmd === 'chat_tree').length
+    const before = trees()
+    home.shows(timeline([user(1), says(2), turn(3), user(12)], undefined, inTree(12, 3)))
+    await delivered()
+    expect(trees()).toBe(before + 1)
+    home.places = [{ entry: 4, after: 1, said: 'two', goes_on: true }]
+    const model = { harness: 'codex' }
+    home.shows(timeline([user(1), says(2), turn(3), user(12)], undefined, { ...inTree(12, 3), model }))
+    await delivered()
+    expect(chat.view().tree!.places.get(4)).toMatchObject({ goesOn: true })
+  })
+
+  it('reads the branch that the user looks at again after the connection was lost', async () => {
+    const { home, chat } = await open()
+    home.places = [{ entry: 1, after: 0, said: 'one', goes_on: true }]
+    home.branches.set(1, [user(1), says(2), turn(3)])
+    home.shows(timeline([user(1)], undefined, { ...idle, place: 1, branches: 1 }))
+    await delivered()
+    home.holdPages = true
+    chat.look(1)
+    await delivered()
+    home.socket.close()
+    home.holdPages = false
+    await reconnected()
+    await delivered()
+    expect(chat.view().looked!.rows.map(name)).toEqual(['user 1', 'assistant 2', 'turn 3'])
   })
 
   it('reads a fold the home failed to read when the screen opens it again', async () => {
@@ -615,22 +660,6 @@ describe('a chat the phone drives', () => {
     )
     await expect(chat.stop(target, 'stop-1')).rejects.toEqual(new ChatRefused('that run has ended'))
     expect(sent('chat_stop')).toEqual([{ cmd: 'chat_stop', session_id: 's', target, request_id: 'stop-1' }])
-  })
-
-  it('brings turns back under its own request, and says why the home refused', async () => {
-    const { home, chat } = await open()
-    home.shows(timeline([user(1)]))
-    await delivered()
-    const replies = [{}, { error: 'those turns are gone' }]
-    answering(home, ({ cmd }) =>
-      cmd === 'chat_bring_back' ? { event: 'chat_result', ...replies.shift() } : undefined,
-    )
-    await chat.bringBack(9, 'bring-1')
-    await expect(chat.bringBack(9, 'bring-2')).rejects.toEqual(new ChatRefused('those turns are gone'))
-    expect(sent('chat_bring_back')).toEqual([
-      { cmd: 'chat_bring_back', session_id: 's', go_back: 9, request_id: 'bring-1' },
-      { cmd: 'chat_bring_back', session_id: 's', go_back: 9, request_id: 'bring-2' },
-    ])
   })
 
   it.each([

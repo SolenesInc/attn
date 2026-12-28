@@ -9,6 +9,7 @@ import { newCourier } from './courier'
 import { holdsRows, readPage, waits, type ChatRow, type FoldedRow, type Page } from './rows'
 import type { ChatCallRow, ChatState } from './rows.generated'
 import { applyLoad, extendedBack, repairOf, repaired, shownRows, type Timeline } from './timeline'
+import { readTree, type ChatTree } from './tree'
 
 export type ChatStatus =
   | { readonly _tag: 'Opening' }
@@ -25,12 +26,23 @@ export type Unfolded = {
   readonly failed?: string
 }
 
+type Older = { readonly more: boolean; readonly reading: boolean; readonly failed?: string }
+
+/** The branch that ends at a place, read beside the live one. */
+export type Looked = { readonly place: number; readonly rows: ReadonlyArray<ChatRow>; readonly older: Older }
+
 export type ChatView = {
   readonly status: ChatStatus
   readonly conversation?: string
   readonly state?: ChatState
   readonly rows: ReadonlyArray<ChatRow>
-  readonly older: { readonly more: boolean; readonly reading: boolean; readonly failed?: string }
+  readonly older: Older
+  /** Absent until it was read, and in a chat without branches. */
+  readonly tree?: ChatTree
+  readonly treeFailed?: string
+  /** The last branch read since the user looks. It is of an earlier place while the one asked for is on its way. */
+  readonly looked?: Looked
+  readonly looking?: { readonly place: number; readonly failed?: string }
   readonly unfolded: ReadonlyMap<string, Unfolded>
   readonly waiting: {
     readonly calls: ReadonlyArray<ChatCallRow>
@@ -72,7 +84,9 @@ export type Chat = {
   readonly answer: (call: string, answer: ChatAnswer) => Promise<void>
   readonly stop: (target: HomeGatewayChatStopTarget, requestId: string) => Promise<void>
   readonly continue: () => Promise<void>
-  readonly bringBack: (goBack: number, requestId: string) => Promise<void>
+  /** Reads the branch to a place, until the user looks elsewhere or, with null, at the latest place again. */
+  readonly look: (place: number | null) => void
+  readonly readTree: () => void
 }
 
 // The home answered no. Any other rejection leaves open whether the home took the request.
@@ -88,8 +102,8 @@ type Unfolding = {
   readAs: string | undefined
   reading: object | undefined
   failed: string | undefined
-  /** The go-back whose turns the row stands among, when the rows it holds are not in the chat. */
-  aside: number | undefined
+  /** The place whose branch the row stands in, when it is not in the live one. */
+  place: number | undefined
 }
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -123,6 +137,16 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
   let readFailed: string | undefined
 
   const unfoldings = new Map<string, Unfolding>()
+
+  let tree: ChatTree | undefined
+  let treeFailed: string | undefined
+  let treeWanted = false
+  let treeReading: object | undefined
+  let treeSeen = { branches: '', idle: false }
+
+  let look: { readonly place: number; reading: object | undefined; failed: string | undefined } | undefined
+  let looked: { place: number; rows: ReadonlyArray<ChatRow>; start: number | undefined } | undefined
+  let lookOlderWanted = false
 
   let waitingCalls: ReadonlyArray<ChatCallRow> = []
   let waitingWanted = false
@@ -182,8 +206,70 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
     changed()
   }
 
+  const readBranches = async () => {
+    if (!home || !treeWanted || treeReading) return
+    treeWanted = false
+    treeFailed = undefined
+    const mine = (treeReading = {})
+    let reply: Reply | undefined
+    try {
+      reply = await request({ cmd: 'chat_tree' })
+    } catch {}
+    if (treeReading !== mine) return
+    treeReading = undefined
+    if (reply === undefined) {
+      treeWanted = true
+      return
+    }
+    try {
+      tree = readTree(pageIn(reply).page)
+    } catch (error) {
+      treeFailed = reasonOf(error)
+    }
+    void readBranches()
+    changed()
+  }
+  const refreshTree = () => {
+    treeWanted = true
+    void readBranches()
+  }
+
+  const noticeTree = (fresh: boolean) => {
+    if (!held) return
+    const { place, branches, status: runs, model } = held.window.state
+    if (place === undefined) {
+      tree = undefined
+      treeSeen = { branches: '', idle: false }
+      return
+    }
+    const seen = { branches: `${place}/${branches}/${model?.harness}`, idle: runs === 'idle' }
+    if (fresh || seen.branches !== treeSeen.branches || (seen.idle && !treeSeen.idle)) refreshTree()
+    treeSeen = seen
+  }
+
+  const readLook = async () => {
+    if (!home || !look || look.reading || look.failed !== undefined) return
+    const asked = look
+    const known = looked?.place === asked.place ? looked : undefined
+    if (known?.start === undefined) lookOlderWanted = false
+    if (known && !lookOlderWanted) return
+    const mine = (asked.reading = {})
+    const { place } = asked
+    const got = await read({ place, ...(known ? { to: known.start } : {}) })
+    if (look !== asked || asked.reading !== mine) return
+    asked.reading = undefined
+    if (got._tag === 'Lost') return
+    if (got._tag === 'Failed') asked.failed = got.reason
+    else {
+      const { rows, before } = got.page
+      looked = { place, rows: known ? [...rows, ...known.rows] : rows, start: before }
+      lookOlderWanted = false
+    }
+    refreshUnfolded()
+    changed()
+  }
+
   const rangeOf = (row: FoldedRow) => {
-    if (row._tag === 'went_back') return { from: 1 }
     const from = row._tag === 'work' ? row.from : row.entry
     return { from, to: row.to, work: row.id }
   }
@@ -194,7 +280,7 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
     unfolding.readAs = JSON.stringify(row)
     const got = await read({
       ...rangeOf(row),
-      ...(unfolding.aside === undefined ? {} : { aside: unfolding.aside }),
+      ...(unfolding.place === undefined ? {} : { place: unfolding.place }),
     })
     if (unfolding.reading !== mine) return
     unfolding.reading = undefined
@@ -208,13 +294,12 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
 
   const refreshUnfolded = () => {
     if (!held || unfoldings.size === 0) return
-    const among = (rows: ReadonlyArray<ChatRow>, aside: number | undefined) =>
-      rows
-        .filter(holdsRows)
-        .map((row) => [row.id, { row, aside: row._tag === 'went_back' ? row.entry : aside }] as const)
+    const among = (rows: ReadonlyArray<ChatRow>, place: number | undefined) =>
+      rows.filter(holdsRows).map((row) => [row.id, { row, place }] as const)
     const folds = new Map([
+      ...(looked ? among(looked.rows, looked.place) : []),
       ...among(shownRows(held), undefined),
-      ...[...unfoldings.values()].flatMap(({ rows, aside }) => among(rows, aside)),
+      ...[...unfoldings.values()].flatMap(({ rows, place }) => among(rows, place)),
     ])
     for (const [id, unfolding] of unfoldings) {
       const found = folds.get(id)
@@ -222,7 +307,7 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
         if (!held.missing) unfoldings.delete(id)
         continue
       }
-      unfolding.aside = found.aside
+      unfolding.place = found.place
       const outdated = unfolding.readAs !== JSON.stringify(found.row)
       if (!unfolding.reading && unfolding.failed === undefined && outdated)
         void readUnfolding(found.row, unfolding)
@@ -281,6 +366,9 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
       unfolding.reading = undefined
       unfolding.failed = undefined
     }
+    if (treeReading) treeWanted = true
+    treeReading = undefined
+    if (look) look = { place: look.place, reading: undefined, failed: undefined }
   }
 
   const received = (frame: CourierFrame) => {
@@ -314,8 +402,11 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
       unfoldings.clear()
     }
     noticeWaits(frame.fresh || startedOver)
+    noticeTree(frame.fresh)
     refreshUnfolded()
     void readHistory()
+    void readBranches()
+    void readLook()
     changed()
   }
 
@@ -339,6 +430,8 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
         if (held) refreshWaits()
         refreshUnfolded()
         void readHistory()
+        void readBranches()
+        void readLook()
         changed()
       },
       disconnected: (reason) => {
@@ -394,8 +487,32 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
         known: held !== undefined && !waitingWanted && !waitingReading && waitingFailed === undefined,
         ...(waitingFailed === undefined ? {} : { failed: waitingFailed }),
       },
+      ...(tree ? { tree } : {}),
+      ...(treeFailed === undefined ? {} : { treeFailed }),
+      ...(look && looked
+        ? {
+            looked: {
+              place: looked.place,
+              rows: looked.rows,
+              older: {
+                more: looked.start !== undefined,
+                reading: lookOlderWanted && look.failed === undefined,
+                ...(looked.place !== look.place || look.failed === undefined ? {} : { failed: look.failed }),
+              },
+            },
+          }
+        : {}),
+      ...(look && looked?.place !== look.place
+        ? { looking: { place: look.place, ...(look.failed === undefined ? {} : { failed: look.failed }) } }
+        : {}),
     }),
     readOlder: () => {
+      if (look) {
+        look.failed = undefined
+        lookOlderWanted = looked?.start !== undefined
+        void readLook()
+        return changed()
+      }
       readFailed = undefined
       olderWanted = held?.start !== undefined
       void readHistory()
@@ -410,7 +527,7 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
           readAs: undefined,
           reading: undefined,
           failed: undefined,
-          aside: undefined,
+          place: undefined,
         })
       refreshUnfolded()
       changed()
@@ -428,6 +545,20 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
     answer: (call, answer) => ask({ cmd: 'chat_approve', call, ...answer }).finally(refreshWaits),
     stop: (target, requestId) => ask({ cmd: 'chat_stop', target }, requestId),
     continue: () => ask({ cmd: 'chat_continue' }),
-    bringBack: (goBack, requestId) => ask({ cmd: 'chat_bring_back', go_back: goBack }, requestId),
+    look: (place) => {
+      if ((look?.place ?? null) === place) return
+      look = place === null ? undefined : { place, reading: undefined, failed: undefined }
+      if (!look) looked = undefined
+      if (place === 0) looked = { place, rows: [], start: undefined }
+      if (look) refreshTree()
+      lookOlderWanted = false
+      refreshUnfolded()
+      void readLook()
+      changed()
+    },
+    readTree: () => {
+      refreshTree()
+      changed()
+    },
   }
 }

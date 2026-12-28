@@ -48,10 +48,12 @@ export type ChatPalette = Palette & {
   readonly added: string
   readonly removed: string
   readonly shade: string
-  /** The colour of going back, the desktop's `focus`, over what it fills and as a card's edge. */
-  readonly goBack: string
-  readonly onGoBack: string
-  readonly goBackEdge: string
+  /** The colour of the way to the place that the user looks at, the desktop's `focus`, and of its row in the tree. */
+  readonly way: string
+  readonly onWay: string
+  readonly placeFill: string
+  /** The lines and marks of the tree's other branches. */
+  readonly branch: string
   /** `state_color` in the desktop's `desktop/seed_chip.rs`, worked out from the attn colour scheme. */
   readonly seeds: Readonly<Record<SeedStatus, string>>
 }
@@ -71,9 +73,10 @@ export const chatLight: ChatPalette = {
   added: '#1a7846',
   removed: '#b8263a',
   shade: 'rgba(20, 20, 18, 0.36)',
-  goBack: '#7246d8',
-  onGoBack: '#ffffff',
-  goBackEdge: '#b9a3ec',
+  way: '#7246d8',
+  onWay: '#ffffff',
+  placeFill: '#e9e1fb',
+  branch: '#9a9aa6',
   seeds: {
     planted: '#54463a',
     growing: '#16452d',
@@ -97,9 +100,10 @@ export const chatDark: ChatPalette = {
   added: '#3ee69a',
   removed: '#ff7a62',
   shade: 'rgba(0, 0, 0, 0.6)',
-  goBack: '#b08cff',
-  onGoBack: '#0d1420',
-  goBackEdge: '#66548d',
+  way: '#b08cff',
+  onWay: '#0d1420',
+  placeFill: '#241d38',
+  branch: '#6a6a76',
   seeds: {
     planted: '#ccbca9',
     growing: '#96eac6',

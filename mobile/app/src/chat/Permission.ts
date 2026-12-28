@@ -154,17 +154,24 @@ const oneLine = 44
 
 export const fieldFits = (
   { face, room }: Permission,
-  beside: { readonly continues: boolean; readonly returned: boolean; readonly pictures: boolean },
+  beside: {
+    readonly continues: boolean
+    readonly returned: boolean
+    readonly pictures: boolean
+    readonly panel: number
+  },
 ): { readonly height: number; readonly tray: boolean } => {
   const asks = face.shows !== 'nothing'
   const recovers = beside.continues || beside.returned
-  if (!asks && (room === 0 || (!recovers && !beside.pictures))) return { height: tallestField, tray: true }
+  if (!asks && (room === 0 || (!recovers && !beside.pictures && beside.panel === 0)))
+    return { height: tallestField, tray: true }
   const others = asks
     ? leastPanel + chatBesideLeast
     : recovers
       ? chatBesideRecovery + (beside.returned ? returnedRow : 0)
       : 0
-  const left = room - fieldFrame - others
+  const besidePanel = beside.panel === 0 || asks ? 0 : chatBesideLeast
+  const left = room - fieldFrame - others - beside.panel - besidePanel
   const tray = left - trayHeight >= oneLine
   const height = left - (beside.pictures && tray ? trayHeight : 0)
   return { height: Math.max(oneLine, Math.min(tallestField, height)), tray }

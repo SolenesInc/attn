@@ -2,7 +2,7 @@ import * as UiSchema from '@effect/ui/UiSchema'
 import { Draft, PhoneAsk, Proposal } from 'attn-phone-core/asks/ask'
 import { GardenSeed, SeedDetail, SeedStatus, Verb } from 'attn-phone-core/garden/seed'
 import { DraftCopy, Kept, Words } from 'attn-phone-core/chat/draft'
-import { Chosen, Point, PointFiles, Summary } from 'attn-phone-core/chat/goBack'
+import { ChangedFiles, Look, PlaceFiles, Summary } from 'attn-phone-core/chat/look'
 import { WaitRequest } from 'attn-phone-core/garden/wait'
 import { Pairing } from 'attn-phone-core/pairing'
 import {
@@ -25,6 +25,13 @@ import { PushToken } from 'attn-phone-core/push'
 import { OpenedFile, SavedFile } from './savedFiles'
 
 export const FollowedChatView = Schema.declare((input): input is ChatView => typeof input === 'object')
+
+export { ChangedFiles }
+
+export const FileDiff = Schema.Union([
+  Schema.Struct({ patch: Schema.String }),
+  Schema.Struct({ none: Schema.Literals(['binary', 'too long']) }),
+])
 
 export const PermissionChoice = Schema.Literals(['now', 'session', 'always', 'refuse'])
 export type PermissionChoice = typeof PermissionChoice.Type
@@ -132,26 +139,21 @@ export const ChatDraft = Schema.Struct({
       requestId: Schema.String,
       ...Words.fields,
       afterTurn: Schema.Boolean,
-      backTo: Schema.NullOr(Point),
+      place: Schema.NullOr(Schema.Finite),
       summary: Schema.NullOr(Schema.String),
-      returnsFiles: Schema.Boolean,
+      restores: Schema.Boolean,
       unconfirmed: Schema.Boolean,
     }),
   ),
-  /** The message that the chat goes back to with the next send. Its words stand in the field, and the draft waits. */
-  chosen: Schema.NullOr(Chosen),
-  /** The go-back that was sent, until its turns have left the chat. */
-  goingBack: Schema.NullOr(
-    Schema.Struct({
-      requestId: Schema.String,
-      point: Point,
-      summary: Schema.NullOr(Schema.String),
-      returnsFiles: Schema.Boolean,
-    }),
+  /** Where the user looks, unless that is the latest place. */
+  look: Schema.NullOr(Look),
+  /** The look that a message was sent from and where the chat was then, until the chat has gone on from there. */
+  departed: Schema.NullOr(
+    Schema.Struct({ requestId: Schema.String, look: Look, latest: Schema.NullOr(Schema.Finite) }),
   ),
   stops: Schema.Array(Schema.String),
-  /** The go-backs, and the turns brought back, whose rows may still return messages. */
-  goBacks: Schema.Array(Schema.String),
+  /** The messages sent from another place, whose words the chat may still return. */
+  departures: Schema.Array(Schema.String),
   putAhead: Schema.NullOr(Schema.Struct({ words: Schema.String, of: Schema.String })),
   kept: Kept,
 })
@@ -426,7 +428,12 @@ const ownerCases = {
   ChangedChatDraft: { ...Sessioned, value: Schema.String },
   SelectedInChatDraft: { ...Sessioned, start: Schema.Finite, end: Schema.Finite },
   RemovedDraftPicture: { ...Sessioned, id: Schema.String },
-  SubmittedChatDraft: { ...Sessioned, requestId: Schema.String, afterTurn: Schema.Boolean },
+  SubmittedChatDraft: {
+    ...Sessioned,
+    requestId: Schema.String,
+    afterTurn: Schema.Boolean,
+    latest: Schema.NullOr(Schema.Finite),
+  },
   DeliveredWords: { ...Sessioned, requestId: Schema.String },
   RefusedWords: { ...Sessioned, requestId: Schema.String, message: Schema.String },
   LostWords: { ...Sessioned, requestId: Schema.String },
@@ -435,18 +442,15 @@ const ownerCases = {
     ...Sessioned,
     ...DraftSaveAnswer.fields,
   },
-  ChoseGoBack: { ...Sessioned, chosen: Chosen },
-  PressedCancelGoBack: Sessioned,
-  PressedKeepSummary: { ...Sessioned, requestId: Schema.String },
+  LookedAt: { ...Sessioned, look: Schema.NullOr(Look) },
+  WentOn: Sessioned,
+  PressedSummarize: { ...Sessioned, requestId: Schema.String },
   AnsweredSummary: { ...Sessioned, requestId: Schema.String, summary: Summary },
   ChangedSummary: { ...Sessioned, value: Schema.String },
   PressedRemoveSummary: Sessioned,
-  AnsweredPointFiles: { ...Sessioned, backTo: Schema.Finite, files: Schema.NullOr(PointFiles) },
-  PressedPointFiles: Sessioned,
-  RestedAtPoint: Sessioned,
-  LostGoBackPoint: Sessioned,
-  AskedBringBack: { ...Sessioned, requestId: Schema.String },
-  RefusedBringBack: { ...Sessioned, requestId: Schema.String },
+  AnsweredPlaceFiles: { ...Sessioned, place: Schema.Finite, files: Schema.NullOr(PlaceFiles) },
+  PressedRestore: Sessioned,
+  RestedAtPlace: Sessioned,
   StoppedChat: { ...Sessioned, requestId: Schema.String },
   RefusedStop: { ...Sessioned, requestId: Schema.String },
   ReturnedWords: {
@@ -643,10 +647,26 @@ const screenCases = {
   PressedConfirmStop: { requestId: Schema.String },
   SucceededStopChat: {},
   FailedStopChat: { requestId: Schema.String, refused: Schema.Boolean, message: Schema.String },
-  PressedGoBack: { rowId: Schema.String },
-  PressedBringBack: { goBack: Schema.Finite, requestId: Schema.String },
-  SucceededBringBack: {},
-  FailedBringBack: { requestId: Schema.String, refused: Schema.Boolean, message: Schema.String },
+  PressedTree: {},
+  FadedTree: {},
+  PressedReadTree: {},
+  PressedPlace: { entry: Schema.Finite },
+  PressedVersion: { entry: Schema.Finite },
+  PressedEditMessage: { rowId: Schema.String },
+  PressedLatest: {},
+  PressedShowFiles: {},
+  PressedShowRestored: { entry: Schema.Finite },
+  SucceededReadRestored: { entry: Schema.Finite, files: ChangedFiles },
+  FailedReadRestored: { entry: Schema.Finite, message: Schema.String },
+  PressedShowSummary: {},
+  PressedShowSentSummary: { text: Schema.String },
+  PressedCloseSheet: {},
+  ChangedFileSearch: { value: Schema.String },
+  PressedFolder: { path: Schema.String },
+  PressedChangedFile: { path: Schema.String },
+  SucceededReadFileDiff: { path: Schema.String, diff: FileDiff },
+  FailedReadFileDiff: { path: Schema.String, message: Schema.String },
+  LearnedReduceMotion: { reduced: Schema.Boolean },
   PressedShowStart: {},
   PressedContinueChat: {},
   SucceededContinueChat: {},

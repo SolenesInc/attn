@@ -430,7 +430,7 @@ type Pending<A> = {
   readonly fail: (error: PhoneError | ImageRefusedError) => void
 }
 
-type ChatAsked = 'answer' | 'stop' | 'continue' | 'bringBack'
+type ChatAsked = 'answer' | 'stop' | 'continue'
 
 export type Call =
   | ({
@@ -464,7 +464,6 @@ export type Call =
       readonly asked: ChatAsked
       readonly answered?: { readonly call: string } & ChatAnswer
       readonly stopped?: { readonly target: HomeGatewayChatStopTarget; readonly requestId: string }
-      readonly broughtBack?: { readonly goBack: number; readonly requestId: string }
     } & Pending<void>)
   | ({ readonly kind: 'timing'; readonly reps: number } & Pending<string>)
 
@@ -755,7 +754,7 @@ const makeWorld = (options: Options) =>
           if (chat === undefined) return Effect.fail(new PhoneError({ message: 'this chat is not open' }))
           const ask = (
             asked: ChatAsked,
-            what: Pick<Extract<Call, { kind: 'chat' }>, 'answered' | 'stopped' | 'broughtBack'> = {},
+            what: Pick<Extract<Call, { kind: 'chat' }>, 'answered' | 'stopped'> = {},
           ) =>
             new Promise<void>((succeed, fail) => {
               calls.push({ kind: 'chat', sessionId, asked, ...what, succeed, fail })
@@ -770,7 +769,8 @@ const makeWorld = (options: Options) =>
             answer: (call, answer) => ask('answer', { answered: { call, ...answer } }),
             stop: (target, requestId) => ask('stop', { stopped: { target, requestId } }),
             continue: () => ask('continue'),
-            bringBack: (goBack, requestId) => ask('bringBack', { broughtBack: { goBack, requestId } }),
+            look: (place) => void chat.told.push(`look ${place ?? 'latest'}`),
+            readTree: () => void chat.told.push('readTree'),
           })
         }),
       attachTerminal: (pairingId, terminalId, request, sink): OpenTerminal => {

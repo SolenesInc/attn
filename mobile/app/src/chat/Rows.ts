@@ -27,6 +27,7 @@ import {
   type Agent,
 } from 'attn-phone-core/chat/words'
 import { withBroughtNames } from 'attn-phone-core/files'
+import type { ChatTree } from 'attn-phone-core/chat/tree'
 import type { MentionIndex } from 'attn-phone-core/mentions'
 import { ParsedMarkdown, plainContext, pressLink, type MarkdownContext, type MarkdownLook } from '../Markdown'
 import { Surface } from '../Surface'
@@ -36,17 +37,9 @@ import { AppMessage, type HeldRule, type OpenSession } from '../model'
 import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
 import { Elapsed } from './Clocks'
-import {
-  GoBackButton,
-  LeavingCard,
-  SetAside,
-  WentBackRow,
-  goBackCardHeight,
-  type Summarizing,
-  type TakingFiles,
-} from './GoBack'
 import { Fade, Icon, Spinner, StateMark, turning, type ChatIcon } from './Marks'
 import { SaidWithChips, SentPictures, sentSize, type PictureStates } from './Pictures'
+import { Departure, EditButton, Versions } from './Place'
 
 export type Revoke = { readonly status: 'sending' } | { readonly status: 'failed'; readonly message: string }
 
@@ -66,11 +59,8 @@ export type Shown = {
   readonly pictures: PictureStates
   readonly held: Readonly<Record<string, ReadonlyArray<HeldRule>>>
   readonly revokes: Readonly<Record<string, Revoke>>
-  readonly chooses: boolean
-  readonly bringsBack: boolean
-  readonly summarizing: Summarizing
-  readonly takingFiles: TakingFiles
-  readonly readsAside: boolean
+  /** Absent where the user cannot look at another place, such as while a message is on its way. */
+  readonly tree: ChatTree | undefined
 }
 
 export const fullKey = (rowId: string) => `full/${rowId}`
@@ -147,12 +137,13 @@ export const longMessage = 352
 // At most 52 characters fit a line on a 402 pt phone, so a guess from 60 stays below the real height.
 const charactersPerLine = 60
 
-const Message = (h: H, shown: Shown, row: ChatUserRow, aside: boolean) => {
-  const { palette } = shown
+const Message = (h: H, shown: Shown, row: ChatUserRow) => {
+  const { palette, tree } = shown
   const long = shown.long.has(row.id)
   const full = shown.opened.has(fullKey(row.id))
   const pictures = row.pictures ?? []
   return h.view.style({ alignItems: 'flex-end', paddingBottom: 8 }).children(
+    Departure(h, palette, row, tree),
     row.author?.id === 'attn'
       ? h.text
           .prop('testID', 'chat-author')
@@ -217,11 +208,12 @@ const Message = (h: H, shown: Shown, row: ChatUserRow, aside: boolean) => {
           : null,
       ),
     h.view
-      .style({ flexDirection: 'row', alignItems: 'center', height: 36, marginRight: -2 })
+      .style({ flexDirection: 'row', alignItems: 'center', height: tree ? 44 : 36, marginRight: -2 })
       .children(
+        tree ? Versions(h, palette, tree, row) : null,
         Time(h, palette, row.at),
         row.text === '' ? null : CopyButton(h, shown, row.id, row.text),
-        shown.chooses && row.back && !aside ? GoBackButton(h, palette, row.id, row.back.brings_back) : null,
+        tree ? EditButton(h, palette, tree, row) : null,
       ),
   )
 }
@@ -668,43 +660,10 @@ export const leastHeight = (item: ChatItem): number => {
       return 30
     case 'turnEnd':
       return 0
-    case 'wentBack':
-      return 52
-    case 'leaving':
-      return goBackCardHeight
   }
 }
 
-export const ItemView = (
-  h: H,
-  shown: Shown,
-  item: ChatItem,
-  next: ChatItem | undefined,
-  previous: ChatItem | undefined,
-): any => {
-  const inner = ItemInner(h, shown, item, next, previous)
-  return item.aside
-    ? SetAside(
-        h,
-        shown.palette,
-        {
-          first: previous?.aside !== true,
-          turn: item.kind === 'turnEnd',
-          all: next?.aside !== true,
-          card: next?.aside !== true && next?.kind !== 'wentBack',
-        },
-        inner,
-      )
-    : inner
-}
-
-const ItemInner = (
-  h: H,
-  shown: Shown,
-  item: ChatItem,
-  next: ChatItem | undefined,
-  previous: ChatItem | undefined,
-): any => {
+export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | undefined): any => {
   const { palette } = shown
   const nested = (element: unknown) =>
     Nested(h, palette, depthOf(item), depthOf(item) - depthOf(next), element)
@@ -722,7 +681,7 @@ const ItemInner = (
         })
         .children(dayName(item.at, shown.now))
     case 'user':
-      return Message(h, shown, item.row, item.aside === true)
+      return Message(h, shown, item.row)
     case 'handed':
       return Handed(h, palette, item)
     case 'notice':
@@ -762,17 +721,15 @@ const ItemInner = (
                 Spinner(h, palette, 12),
                 h.text.style({ fontSize: 14, color: palette.muted }).children('Reading…'),
               )
-          : h.view.style(lineLook).children(
-              h.text
-                .prop('accessibilityRole', 'alert')
-                .style({ flex: 1, fontSize: 13, color: palette.approval })
-                .children(
-                  item.holds === 'turns'
-                    ? `Couldn’t read what was set aside: ${item.failed}`
-                    : `Couldn’t read its calls: ${item.failed}`,
-                ),
-              Retry(h, palette, AppMessage.PressedReadFold({ rowId: item.rowId })),
-            ),
+          : h.view
+              .style(lineLook)
+              .children(
+                h.text
+                  .prop('accessibilityRole', 'alert')
+                  .style({ flex: 1, fontSize: 13, color: palette.approval })
+                  .children(`Couldn’t read its calls: ${item.failed}`),
+                Retry(h, palette, AppMessage.PressedReadFold({ rowId: item.rowId })),
+              ),
       )
     case 'answer':
       return h.view
@@ -800,40 +757,7 @@ const ItemInner = (
     case 'end':
       return Ended(h, shown, item.row)
     case 'turnEnd':
-      return h.view.style({ height: next === undefined ? 0 : item.aside ? 14 : 26 })
-    case 'wentBack':
-      return WentBackRow(h, palette, item.row, {
-        above: previous,
-        below: next,
-        open: item.open,
-        reads: shown.readsAside,
-        swaps: shown.bringsBack && item.row.brings_back && !item.aside,
-        aside: item.aside === true,
-        summary:
-          item.row.note === undefined
-            ? undefined
-            : {
-                agent: item.sameAgent ? shown.agent.name : undefined,
-                words: ParsedMarkdown(
-                  h,
-                  contextOf(shown, item.row.id, 'work'),
-                  parsedText(item.row, item.row.note),
-                ),
-                long: shown.long.has(item.row.id),
-                whole: shown.opened.has(fullKey(item.row.id)),
-                fold: fullKey(item.row.id),
-              },
-      })
-    case 'leaving':
-      return LeavingCard(
-        h,
-        palette,
-        shown.open,
-        shown.agent.name,
-        item.leaving,
-        shown.summarizing,
-        shown.takingFiles,
-      )
+      return h.view.style({ height: next === undefined ? 0 : 26 })
   }
 }
 

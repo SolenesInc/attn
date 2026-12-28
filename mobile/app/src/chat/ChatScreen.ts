@@ -1,23 +1,32 @@
-import { Dimensions, KeyboardAvoidingView, Modal, Pressable, VirtualList } from '@effect/ui-native/kit'
+import {
+  AccessibilityInfo,
+  BackHandler,
+  Dimensions,
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  VirtualList,
+} from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import * as Subscription from '@effect/ui/Subscription'
 import { ScrollTarget, ScrollTo } from '@effect/ui/Virtualizer'
 import { ChatRefused, type ChatView } from 'attn-phone-core/chat/chat'
-import { chosenAt, foldedAt, pointAt, stands, type Point } from 'attn-phone-core/chat/goBack'
+import { lookAt, readChangedFiles, readFileDiff, type Look } from 'attn-phone-core/chat/look'
 import {
   canContinue,
   chatItems,
   composerAction,
   returnedBy,
   wayTo,
+  wordsIn,
   type ChatItem,
 } from 'attn-phone-core/chat/items'
 import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/rules'
 import type { ChatAssistantRow, ChatReasoningRow, ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
 import { withBroughtNames } from 'attn-phone-core/files'
-import { homeGoBackApi, homePushBellApi, homeSummaryApi } from 'attn-phone-core/link'
+import { homePushBellApi, homeTreeApi } from 'attn-phone-core/link'
 import { writtenIds, type MentionedIds } from 'attn-phone-core/mentions'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import { activePushBell, type Home, type QueueSession } from 'attn-phone-core/queue'
@@ -37,7 +46,7 @@ import {
   type OwnerModel,
 } from '../model'
 import { composerKey, emptyChatDraft, fieldWords } from '../chatDrafts'
-import { Owner, hideKeyboard, replyFailure, saysSomething } from '../Owner'
+import { Owner, hideKeyboard, pageIn, placeFilesCommand, replyFailure, saysSomething } from '../Owner'
 import { ZoomView, carries, zoomAfter, zoomWidths } from '../Page'
 import { Phone, PhoneError, type HomeCommand } from '../Phone'
 import { launchText } from '../QueueScreen'
@@ -69,10 +78,14 @@ import {
   picturesAfter,
   type PictureStates,
 } from './Pictures'
+import { PlacePanel, panelHeight, standingAt, viewAt } from './Place'
 import { ItemView, Retry, fullKey, leastHeight, type Revoke, type Shown } from './Rows'
+import { Sheet, SheetOver, sheetAfter, sheetOf } from './Sheets'
+import { TreeButton, TreeOver } from './Tree'
 
 const ChatAsk = Schema.Union([
-  Schema.Struct({ ask: Schema.Literals(['readOlder', 'readWaiting', 'reopen']) }),
+  Schema.Struct({ ask: Schema.Literals(['readOlder', 'readWaiting', 'readTree', 'reopen']) }),
+  Schema.Struct({ ask: Schema.Literal('look'), place: Schema.NullOr(Schema.Finite) }),
   Schema.Struct({ ask: Schema.Literals(['unfold', 'fold']), rowIds: Schema.Array(Schema.String) }),
 ])
 
@@ -86,6 +99,7 @@ export class TellChat extends Command.Service<TellChat>()('attn/TellChat', {
         phone.followedChat(pairingId, sessionId).pipe(
           Effect.map((chat) => {
             if ('rowIds' in told) told.rowIds.forEach((id) => chat[told.ask](id))
+            else if ('place' in told) chat.look(told.place)
             else chat[told.ask]()
           }),
           Effect.ignore,
@@ -119,40 +133,51 @@ export class ContinueChat extends Command.Service<ContinueChat>()('attn/Continue
   )
 }
 
-export class BringBackTurns extends Command.Service<BringBackTurns>()('attn/BringBackTurns', {
+export class ReadRestored extends Command.Service<ReadRestored>()('attn/ReadRestored', {
+  args: { pairingId: Schema.String, sessionId: Schema.String, entry: Schema.Finite },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, sessionId, entry }) =>
+        phone.request(pairingId, placeFilesCommand(sessionId, { restored: entry })).pipe(
+          Effect.match({
+            onSuccess: (reply) => {
+              const answer = pageIn(reply, readChangedFiles)
+              return 'why' in answer
+                ? AppMessage.FailedReadRestored({ entry, message: answer.why })
+                : AppMessage.SucceededReadRestored({ entry, files: answer.holds })
+            },
+            onFailure: ({ message }) => AppMessage.FailedReadRestored({ entry, message }),
+          }),
+        )
+    }),
+  )
+}
+
+export class ReadDiff extends Command.Service<ReadDiff>()('attn/ReadDiff', {
   args: {
     pairingId: Schema.String,
     sessionId: Schema.String,
-    requestId: Schema.String,
-    goBack: Schema.Finite,
+    of: Schema.Union([Schema.Struct({ place: Schema.Finite }), Schema.Struct({ restored: Schema.Finite })]),
+    path: Schema.String,
   },
   success: AppMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
-      return ({ pairingId, sessionId, requestId, goBack }) =>
-        phone.followedChat(pairingId, sessionId).pipe(
-          Effect.mapError(({ message }) => ({ refused: true, why: message })),
-          Effect.flatMap((chat) =>
-            Effect.tryPromise({
-              try: () => chat.bringBack(goBack, requestId),
-              catch: (error) => ({
-                refused: error instanceof ChatRefused,
-                why: error instanceof Error ? error.message : String(error),
-              }),
-            }),
-          ),
+      return ({ pairingId, sessionId, of, path }) =>
+        phone.request(pairingId, { cmd: 'chat_file_diff', session_id: sessionId, ...of, path }).pipe(
           Effect.match({
-            onSuccess: () => AppMessage.SucceededBringBack(),
-            onFailure: ({ refused, why }) =>
-              AppMessage.FailedBringBack({
-                requestId,
-                refused,
-                message: refused
-                  ? `Couldn’t bring the turns back: ${why}`
-                  : `Bring back may not have arrived: ${why}`,
-              }),
+            onSuccess: (reply) => {
+              const answer = pageIn(reply, readFileDiff)
+              return 'why' in answer
+                ? AppMessage.FailedReadFileDiff({ path, message: answer.why })
+                : AppMessage.SucceededReadFileDiff({ path, diff: answer.holds })
+            },
+            onFailure: ({ message }) => AppMessage.FailedReadFileDiff({ path, message }),
           }),
         )
     }),
@@ -340,7 +365,9 @@ const ChatLocal = Schema.Struct({
   held: Schema.Record(Schema.String, Schema.Array(HeldRule)),
   revokes: Schema.Record(Schema.String, RevokeState),
   continuing: Schema.Boolean,
-  bringing: Schema.Boolean,
+  tree: Schema.Literals(['closed', 'open', 'closing']),
+  reducesMotion: Schema.Boolean,
+  sheet: Schema.NullOr(Sheet),
   stop: Schema.NullOr(Schema.Struct({ target: StopTarget, status: Schema.Literals(['confirming', 'sent']) })),
   note: Schema.String,
   inboxOpen: Schema.Boolean,
@@ -350,18 +377,14 @@ const ChatLocal = Schema.Struct({
 })
 type ChatLocal = typeof ChatLocal.Type
 
-type Fold = { readonly point: Point | null; readonly sent: boolean }
+/** Where the chat stands on the screen: at the place looked at, or where a message from there is on its way to. */
+const lookOf = ({ look, departed }: ChatDraft): Look | null => look ?? departed?.look ?? null
 
-const unfolded: Fold = { point: null, sent: false }
-
-const foldOf = ({ chosen, goingBack }: ChatDraft): Fold =>
-  chosen === null
-    ? { point: goingBack?.point ?? null, sent: goingBack !== null }
-    : { point: chosen.point, sent: false }
+/** Whether the user can look elsewhere, which waits while a message is on its way. */
+const looksAround = ({ sending, departed }: ChatDraft) => sending === null && departed === null
 
 type Laid = {
   readonly opened: ReadonlySet<string>
-  readonly fold: Fold
   readonly items: ReadonlyArray<ChatItem>
   readonly keys: ReadonlyArray<string>
   readonly sizes: ReadonlyArray<number>
@@ -369,18 +392,16 @@ type Laid = {
 
 const laidViews = new WeakMap<ChatView, Laid>()
 
-const laidOut = (view: ChatView, opened: ReadonlySet<string>, fold: Fold): Laid => {
+const laidOut = (view: ChatView, opened: ReadonlySet<string>): Laid => {
   const known = laidViews.get(view)
-  if (known?.opened === opened && known.fold.point === fold.point && known.fold.sent === fold.sent)
-    return known
-  const { rows, leaving } = foldedAt(view.rows, fold.point, fold.sent)
-  const items = chatItems({ ...view, rows, ...(leaving === undefined ? {} : { leaving }) }, opened)
-  const laid = { opened, fold, items, keys: items.map(({ key }) => key), sizes: items.map(leastHeight) }
+  if (known?.opened === opened) return known
+  const items = chatItems(view, opened)
+  const laid = { opened, items, keys: items.map(({ key }) => key), sizes: items.map(leastHeight) }
   laidViews.set(view, laid)
   return laid
 }
 
-const itemsOf = (view: ChatView, opened: ReadonlySet<string>) => laidOut(view, opened, unfolded).items
+const itemsOf = (view: ChatView, opened: ReadonlySet<string>) => laidOut(view, opened).items
 
 const unread = (view: ChatView, opened: ReadonlySet<string>): ReadonlyArray<string> =>
   itemsOf(view, opened).flatMap((item) =>
@@ -422,6 +443,7 @@ const Header = (
   session: QueueSession,
   state: ChatState | undefined,
   live: boolean,
+  treeOpen: boolean | undefined,
 ) => {
   const bell = activePushBell(session.pushBell, owner.now)
   const button = (icon: ChatIcon, size: number, color: string, label: string, onPress: AppMessage) =>
@@ -463,6 +485,7 @@ const Header = (
           Meter(h, palette, state),
         ),
       ),
+      treeOpen === undefined ? null : TreeButton(h, palette, state?.branches ?? 0, treeOpen),
       home.api >= homePushBellApi
         ? button(
             bell?.level === 'none' ? 'bellOff' : 'bell',
@@ -593,7 +616,12 @@ const Floats = (
     )
 }
 
-const Older = (h: H, palette: ChatPalette, { older }: ChatView) =>
+const Older = (
+  h: H,
+  palette: ChatPalette,
+  older: { readonly reading: boolean; readonly failed?: string },
+  what: { readonly reading: string; readonly failed: string },
+) =>
   !older.reading && older.failed === undefined
     ? null
     : h.view
@@ -621,11 +649,7 @@ const Older = (h: H, palette: ChatPalette, { older }: ChatView) =>
                   fontSize: 13,
                   color: older.failed === undefined ? palette.muted : palette.approval,
                 })
-                .children(
-                  older.failed === undefined
-                    ? 'Reading earlier messages…'
-                    : `Couldn’t read more messages: ${older.failed}`,
-                ),
+                .children(older.failed === undefined ? what.reading : `${what.failed}: ${older.failed}`),
               older.failed === undefined ? null : Retry(h, palette, AppMessage.PressedReadOlder()),
             ),
         )
@@ -807,11 +831,11 @@ const idsInRow = (row: ChatAssistantRow | ChatReasoningRow): MentionedIds => {
   return ids
 }
 
-const idsInRows = ({ rows, unfolded }: ChatView): MentionedIds => {
+const idsInRows = ({ rows, looked, unfolded }: ChatView): MentionedIds => {
   const seeds = new Set<string>()
   const sessions = new Set<string>()
   const slugs = new Set<string>()
-  for (const shown of [rows, ...Array.from(unfolded.values(), (work) => work.rows)])
+  for (const shown of [rows, looked?.rows ?? [], ...Array.from(unfolded.values(), (work) => work.rows)])
     for (const row of shown) {
       if (row._tag !== 'assistant' && row._tag !== 'reasoning') continue
       const ids = idsInRow(row)
@@ -822,16 +846,8 @@ const idsInRows = ({ rows, unfolded }: ChatView): MentionedIds => {
   return { seeds: [...seeds], sessions: [...sessions], slugs: [...slugs] }
 }
 
-const Feed = (
-  h: H,
-  shown: Shown,
-  local: ChatLocal,
-  view: ChatView,
-  fold: Fold,
-  pills: boolean,
-  carrying: boolean,
-) => {
-  const { items, keys, sizes } = laidOut(view, local.opened, fold)
+const Feed = (h: H, shown: Shown, local: ChatLocal, view: ChatView, pills: boolean, carrying: boolean) => {
+  const { items, keys, sizes } = laidOut(view, local.opened)
   return VirtualList(h, {
     props: {
       keys,
@@ -866,9 +882,7 @@ const Feed = (
           ...list.items.map((index) => {
             const item = items[index]!
             return list.item({
-              element: h.view
-                .key(item.key)
-                .children(ItemView(h, shown, item, items[index + 1], items[index - 1])),
+              element: h.view.key(item.key).children(ItemView(h, shown, item, items[index + 1])),
               index,
             })
           }),
@@ -880,13 +894,12 @@ const Body = (
   h: H,
   shown: Shown,
   local: ChatLocal,
+  view: ChatView | null,
   session: QueueSession,
-  fold: Fold,
   pills: boolean,
   carrying: boolean,
 ) => {
   const { palette } = shown
-  const { view } = local
   if (view?.status._tag === 'Unserved') return Middle(h, palette, view.status.reason, false)
   if (view?.state === undefined) {
     if (session.launch) return Middle(h, palette, launchText(session.launch), session.launch.error === null)
@@ -894,9 +907,9 @@ const Body = (
       ? Middle(h, palette, 'Opening the chat…', true)
       : h.view.style({ flex: 1 })
   }
-  return laidOut(view, local.opened, fold).items.length === 0 && !view.older.more
-    ? Middle(h, palette, 'No messages yet.', false)
-    : Feed(h, shown, local, view, fold, pills, carrying)
+  return laidOut(view, local.opened).items.length === 0 && !view.older.more
+    ? Middle(h, palette, view.looked ? 'The start of this chat.' : 'No messages yet.', false)
+    : Feed(h, shown, local, view, pills, carrying)
 }
 
 export const ChatScreen = Native.component({
@@ -937,7 +950,9 @@ export const ChatScreen = Native.component({
     held: {},
     revokes: {},
     continuing: false,
-    bringing: false,
+    tree: 'closed' as const,
+    reducesMotion: false,
+    sheet: null,
     stop: null,
     note: '',
     inboxOpen: false,
@@ -957,6 +972,17 @@ export const ChatScreen = Native.component({
       return rowIds.length === 0 ? [] : [tell({ ask: 'unfold', rowIds })]
     }
     const calls = model.view?.waiting.calls ?? []
+    const draft = $.reads.owner.chatDrafts[composerKey(props)] ?? emptyChatDraft
+    const away = lookOf(draft) !== null
+    const latest = model.view?.state?.place
+    const seen = model.view && viewAt(model.view, away)
+    const movedTo = (changes: Partial<ChatLocal>, look: Look | null) =>
+      $.evolve(changes)
+        .send(Owner, AppMessage.LookedAt({ ...props, look }))
+        .run(tell({ ask: 'look', place: look && look.place }))
+    const closing = model.reducesMotion ? ('closed' as const) : ('closing' as const)
+    const latestAgain = (changes: Partial<ChatLocal>) =>
+      draft.look === null ? $.evolve(changes) : movedTo(changes, null)
     const faced = (permission: Permission) => {
       const { face } = permission
       const before = model.permission.face
@@ -1020,11 +1046,21 @@ export const ChatScreen = Native.component({
           (unsettled ? { permission: model.permission } : permissionFollowing(model.permission, view))
         const seeking = landed === undefined ? model.seeking : tapped
         const toast = stopOver && model.stop?.status === 'confirming' ? 'That turn already ended' : answered
-        const draft = $.reads.owner.chatDrafts[composerKey(props)] ?? emptyChatDraft
-        const { stops, goBacks } = draft
-        const returned = stops.length + goBacks.length === 0 ? [] : returnedBy(view.rows, stops, goBacks)
-        const { point } = foldOf(draft)
-        const lost = point !== null && !stands(point, view)
+        const { stops, departures } = draft
+        const returned =
+          stops.length + departures.length === 0 ? [] : returnedBy(view.rows, stops, departures)
+        const place = view.state?.place
+        const stays = draft.look !== null && view.state !== undefined
+        const comesBack =
+          stays &&
+          (place === undefined ||
+            seeking !== null ||
+            (draft.look?.edits === null && draft.look.place === place))
+        const wentOn = draft.departed !== null && place !== undefined && place !== draft.departed.latest
+        const wanted = comesBack || wentOn ? null : (lookOf(draft)?.place ?? null)
+        const looksAt = view.looking?.place ?? view.looked?.place ?? null
+        const shownView = viewAt(view, wanted !== null)
+        const arrived = view.looked?.place !== before?.looked?.place
         const { permission, run } = faced(followed)
         const sought = soughtIn(view, opened, seeking)
         const failed = cameLive ? failedToLoad(model.pictures, Object.keys(model.pictures)) : []
@@ -1037,30 +1073,32 @@ export const ChatScreen = Native.component({
           inboxOpen: model.inboxOpen && (view.state?.inbox ?? []).length > 0,
           ...(failed.length > 0 ? { pictures: loading.pictures } : {}),
           asked: unasked.length === 0 ? asked : new Set([...asked, ...unasked]),
-          ...(follows ? toEnd(model) : {}),
+          ...(follows || arrived || wentOn ? toEnd(model) : {}),
           ...(toast === undefined ? {} : { toast }),
           ...sought.found,
         }).run(
-          ...(seeking === null ? readFolds(view, opened) : sought.run),
+          ...(seeking === null ? readFolds(shownView, opened) : sought.run),
           ...readRules(unasked),
           ...loading.run,
           ...run,
           ...(toast === undefined ? [] : [WaitBeforeCopyToastEnds.make()]),
+          ...(wanted === looksAt ? [] : [tell({ ask: 'look', place: wanted })]),
         )
         const given =
           returned.length === 0
             ? shown
             : shown.send(Owner, AppMessage.ReturnedWords({ ...props, returned })).run(showCaret)
-        if (lost) return given.send(Owner, AppMessage.LostGoBackPoint(props))
+        if (wentOn) return given.send(Owner, AppMessage.WentOn(props))
+        if (comesBack) return given.send(Owner, AppMessage.LookedAt({ ...props, look: null }))
         const rested = view.state?.status === 'idle' && before?.state?.status !== 'idle'
-        return rested && draft.chosen !== null ? given.send(Owner, AppMessage.RestedAtPoint(props)) : given
+        return rested && draft.look !== null ? given.send(Owner, AppMessage.RestedAtPlace(props)) : given
       }
       case 'ReachedDay':
         return $.evolve({ now: message.now })
       case 'ScrolledChat': {
         const { first, atEnd, scrolling } = message
         const reachedEnd = model.reachedEnd || atEnd
-        const older = model.view?.older
+        const older = seen?.older
         const reads =
           reachedEnd &&
           first <= readsOlderWithin &&
@@ -1089,10 +1127,10 @@ export const ChatScreen = Native.component({
         if (!model.opened.has(key)) {
           const opened = new Set(model.opened).add(key)
           return $.evolve({ opened, following: false, scrollTo: staying(model) }).run(
-            ...readFolds(model.view, opened),
+            ...readFolds(seen, opened),
           )
         }
-        const rowIds = model.view === null ? [] : foldedBy(model.view, model.opened, key)
+        const rowIds = seen === null ? [] : foldedBy(seen, model.opened, key)
         const message_ = [...model.long].find((rowId) => fullKey(rowId) === key)
         return $.evolve({
           opened: without(model.opened, [key]),
@@ -1149,28 +1187,68 @@ export const ChatScreen = Native.component({
         const failed = $.evolve({ stop: null, note: why })
         return refused ? failed.send(Owner, AppMessage.RefusedStop({ ...props, requestId })) : failed
       }
-      case 'PressedGoBack': {
-        const { view } = model
-        const row = view?.rows.find(({ id }) => id === message.rowId)
-        const point = view && row?._tag === 'user' ? pointAt(view, row) : undefined
-        if (point === undefined || row?._tag !== 'user') return model
-        return $.evolve({ note: '', ...toEnd(model) })
-          .send(Owner, AppMessage.ChoseGoBack({ ...props, chosen: chosenAt(point, row) }))
-          .run(showCaret)
+      case 'PressedTree': {
+        if (model.tree !== 'open')
+          return $.evolve({ tree: 'open' as const, bellOpen: false }).run(hideKeyboard)
+        return $.evolve({ tree: closing })
       }
-      case 'PressedBringBack': {
-        const { goBack, requestId } = message
-        if (model.bringing) return model
-        return $.evolve({ bringing: true, note: '' })
-          .run(BringBackTurns.make({ ...props, goBack, requestId }))
-          .send(Owner, AppMessage.AskedBringBack({ ...props, requestId }))
+      case 'FadedTree':
+        return model.tree === 'closing' ? $.evolve({ tree: 'closed' as const }) : model
+      case 'LearnedReduceMotion':
+        return $.evolve({ reducesMotion: message.reduced })
+      case 'PressedReadTree':
+        return $.run(tell({ ask: 'readTree' }))
+      case 'PressedPlace':
+      case 'PressedVersion': {
+        if (latest === undefined || !looksAround(draft)) return model
+        const { entry } = message
+        const place = message._tag === 'PressedPlace' ? entry : (model.view?.tree?.newest.get(entry) ?? entry)
+        const next = {
+          note: '',
+          tree: model.tree === 'open' ? closing : model.tree,
+          ...toEnd(model),
+        }
+        return movedTo(next, place === latest ? null : lookAt(place))
       }
-      case 'SucceededBringBack':
-        return $.evolve({ bringing: false })
-      case 'FailedBringBack': {
-        const { requestId, refused, message: why } = message
-        const failed = $.evolve({ bringing: false, note: why })
-        return refused ? failed.send(Owner, AppMessage.RefusedBringBack({ ...props, requestId })) : failed
+      case 'PressedEditMessage': {
+        const row = seen?.rows.find(({ id }) => id === message.rowId)
+        const place = row?._tag === 'user' ? model.view?.tree?.places.get(row.entry) : undefined
+        if (latest === undefined || row?._tag !== 'user' || !place || !looksAround(draft)) return model
+        const next = { note: '', ...toEnd(model) }
+        return movedTo(next, lookAt(place.after, wordsIn(row))).run(showCaret)
+      }
+      case 'PressedLatest':
+        return movedTo({ note: '', ...toEnd(model) }, null)
+      case 'PressedShowFiles':
+        return $.evolve({ sheet: sheetOf({ shows: 'files' }) }).run(hideKeyboard)
+      case 'PressedShowSummary':
+        return $.evolve({ sheet: sheetOf({ shows: 'summary' }) }).run(hideKeyboard)
+      case 'PressedShowSentSummary':
+        return $.evolve({ sheet: sheetOf({ shows: 'sent summary', text: message.text }) }).run(hideKeyboard)
+      case 'PressedShowRestored':
+        return $.evolve({
+          sheet: sheetOf({ shows: 'restored', entry: message.entry, files: null }),
+        }).run(hideKeyboard, ReadRestored.make({ ...props, entry: message.entry }))
+      case 'PressedCloseSheet':
+        return $.evolve({ sheet: null })
+      case 'PressedRemoveSummary':
+        return $.evolve({ sheet: null }).send(Owner, message)
+      case 'PressedChangedFile': {
+        const { path } = message
+        const { sheet } = model
+        if (sheet === null) return model
+        const known = sheet.diffs[path]
+        const again = known !== undefined && 'failed' in known
+        if (sheet.file === path && !again) return $.evolve({ sheet: { ...sheet, file: null } })
+        const { [path]: _, ...others } = sheet.diffs
+        const opened = $.evolve({ sheet: { ...sheet, file: path, diffs: again ? others : sheet.diffs } })
+        const of =
+          sheet.shown.shows === 'restored'
+            ? { restored: sheet.shown.entry }
+            : draft.look && { place: draft.look.place }
+        return of === null || (known !== undefined && !again)
+          ? opened
+          : opened.run(ReadDiff.make({ ...props, of, path }))
       }
       case 'PressedShowStart':
         return $.run(showStart)
@@ -1230,11 +1308,11 @@ export const ChatScreen = Native.component({
       case 'PressedWaitingCall': {
         const { permission, run } = faced(showing(model.permission, calls, message.call, 'panel'))
         const sought = soughtIn(model.view, model.opened, message.call)
-        return $.evolve({ permission, tapped: null, ...sought.found }).run(...run, ...sought.run)
+        return latestAgain({ permission, tapped: null, ...sought.found }).run(...run, ...sought.run)
       }
       case 'PressedFindCall': {
         const sought = soughtIn(model.view, model.opened, message.call)
-        return $.evolve(sought.found).run(...sought.run)
+        return latestAgain(sought.found).run(...sought.run)
       }
       case 'PressedReviewCall': {
         const { permission, run } = faced(showing(model.permission, calls, message.call, 'review'))
@@ -1297,7 +1375,7 @@ export const ChatScreen = Native.component({
       case 'PressedCloseChatInbox':
         return $.evolve({ inboxOpen: false })
       case 'SubmittedChatDraft':
-        return $.evolve({ note: '', ...toEnd(model) }).send(Owner, message)
+        return $.evolve({ note: '', sheet: null, ...toEnd(model) }).send(Owner, message)
       case 'PressedPicture': {
         const gallery = galleryOf(model.pictures, message.ids, message.id)
         return gallery ? $.evolve({ zoom: gallery }) : model
@@ -1305,6 +1383,8 @@ export const ChatScreen = Native.component({
       case 'PressedHideKeyboard':
         return $.run(hideKeyboard)
       default: {
+        const sheet = model.sheet && sheetAfter(model.sheet, message)
+        if (sheet) return $.evolve({ sheet })
         const bell = bellAfter(model, message)
         if (bell) return $.evolve(bell)
         const zoom = zoomAfter(message)
@@ -1316,7 +1396,9 @@ export const ChatScreen = Native.component({
       }
     }
   },
-  subscriptions: ({ props: { pairingId, sessionId } }) => [
+  subscriptions: ({ props: { pairingId, sessionId }, model }) => [
+    model.tree === 'open' && BackHandler.onPress(AppMessage.PressedTree()),
+    AccessibilityInfo.onChange('reduceMotion', (reduced) => AppMessage.LearnedReduceMotion({ reduced })),
     Subscription.make('followed-chat', [pairingId, sessionId], () =>
       Stream.unwrap(Effect.map(Phone, (phone) => phone.followChat(pairingId, sessionId))).pipe(
         Stream.map((view) => AppMessage.FollowedChat({ view })),
@@ -1335,25 +1417,31 @@ export const ChatScreen = Native.component({
     const home = owner.homes.find((candidate) => candidate.pairing.id === open.pairingId)
     const session = home?.sessions.find((candidate) => candidate.id === open.sessionId)
     if (!home || !session) return h.view
-    const { view } = local
+    const draft = owner.chatDrafts[composerKey(open)] ?? emptyChatDraft
+    const { look } = draft
+    const away = lookOf(draft) !== null
+    const view = local.view && viewAt(local.view, away)
     const live = home.status === 'online' && !session.offline
     const sends = live && view?.status._tag === 'Live'
-    const queued = view?.state?.inbox ?? []
-    const calls = view?.waiting.calls ?? []
-    const continues = sends && !local.continuing && canContinue(view)
-    const draft = owner.chatDrafts[composerKey(open)] ?? emptyChatDraft
+    const state = local.view?.state
+    const queued = state?.inbox ?? []
+    const calls = local.view?.waiting.calls ?? []
+    const continues = !away && sends && !local.continuing && canContinue(view)
     const note = local.note || draftNote(draft, home.pairing.homeName)
     const words = fieldWords(draft)
-    const fold = foldOf(draft)
+    const tree = home.api >= homeTreeApi && state?.place !== undefined ? local.view?.tree : undefined
+    const standing = look && state?.place !== undefined ? standingAt(look, state.place, tree) : undefined
+    const brief = local.permission.face.shows !== 'nothing'
+    const treeOpen = (state?.branches ?? 0) > 1 ? local.tree === 'open' : undefined
+    const looking = local.view?.looking
     const pictured = words.pictures.length > 0
-    const returned = draft.chosen === null ? draft.returned : 0
+    const returned = look?.edits ? 0 : draft.returned
     const fits = fieldFits(local.permission, {
       continues,
       returned: returned > 0,
       pictures: pictured,
+      panel: standing ? panelHeight(standing, brief) : 0,
     })
-    const readsAside = home.api >= homeGoBackApi
-    const goesBack = sends && readsAside && draft.sending === null && draft.goingBack === null
     const shown: Shown = {
       open,
       agent: {
@@ -1365,7 +1453,7 @@ export const ChatScreen = Native.component({
       mention: mentionsShown(owner, open.pairingId),
       mentions: wordsShown(owner, open.pairingId),
       state: view?.state,
-      waits: calls.length > 0,
+      waits: !away && calls.length > 0,
       ringed: calls.length > 1 ? (askedCall(local.permission) ?? calls[0]!.id) : undefined,
       now: Math.max(local.now, owner.now),
       opened: local.opened,
@@ -1374,22 +1462,14 @@ export const ChatScreen = Native.component({
       pictures: local.pictures as PictureStates,
       held: local.held,
       revokes: local.revokes as Readonly<Record<string, Revoke>>,
-      chooses: goesBack && draft.chosen === null,
-      bringsBack: goesBack,
-      summarizing: {
-        summary: draft.chosen?.summary ?? null,
-        offered: goesBack && home.api >= homeSummaryApi && draft.chosen?.point.summarizes === true,
-        works: view?.state !== undefined && view.state.status !== 'idle',
-      },
-      takingFiles: { files: draft.chosen?.files ?? null, takes: draft.chosen?.takesFiles ?? false },
-      readsAside,
+      tree: sends && looksAround(draft) ? tree : undefined,
     }
     return KeyboardAvoidingView(h, {
       view: (avoiding) =>
         avoiding
           .root(h.view.prop('testID', 'chat').style({ flex: 1, backgroundColor: palette.page }))
           .children(
-            Header(h, palette, owner, home, session, view?.state, live),
+            Header(h, palette, owner, home, session, state, live, treeOpen),
             local.bellOpen
               ? BellPanel(h, palette, open, home, activePushBell(session.pushBell, owner.now), local, owner)
               : null,
@@ -1402,8 +1482,23 @@ export const ChatScreen = Native.component({
                   .key('feed')
                   .style({ flex: 1 })
                   .children(
-                    Body(h, shown, local, session, fold, queued.length > 0 || continues, carries(owner)),
-                    view?.state ? Older(h, palette, view) : null,
+                    Body(h, shown, local, view, session, queued.length > 0 || continues, carries(owner)),
+                    away && looking
+                      ? Older(
+                          h,
+                          palette,
+                          {
+                            reading: looking.failed === undefined,
+                            ...(looking.failed === undefined ? {} : { failed: looking.failed }),
+                          },
+                          { reading: 'Reading this branch…', failed: 'Couldn’t read this branch' },
+                        )
+                      : view?.state
+                        ? Older(h, palette, view.older, {
+                            reading: 'Reading earlier messages…',
+                            failed: 'Couldn’t read more messages',
+                          })
+                        : null,
                     Floats(h, palette, liftOf(owner.dark), {
                       queued: queued.length,
                       continues,
@@ -1411,7 +1506,7 @@ export const ChatScreen = Native.component({
                     }),
                   ),
                 PermissionPanel(h, palette, local.permission, calls, sends, pictured && fits.tray),
-                Banner(h, palette, home, session, view),
+                Banner(h, palette, home, session, local.view),
                 note
                   ? h.text
                       .key('note')
@@ -1425,17 +1520,30 @@ export const ChatScreen = Native.component({
                       .children(note)
                   : null,
                 Composer(h, palette, open, draft, {
-                  action: draft.chosen
-                    ? 'Go back and send'
-                    : view === null
+                  action:
+                    local.view === null
                       ? 'Send'
-                      : composerAction(view, saysSomething(words)),
+                      : composerAction(local.view, saysSomething(words), look !== null),
+                  place: standing && {
+                    panel: PlacePanel(h, palette, open, standing, { works: state?.status !== 'idle', brief }),
+                    goesOn: standing.goesOn,
+                  },
+                  latest: state?.place ?? null,
                   live: sends,
-                  stops: local.stop?.status !== 'sent' && view?.state?.stopTarget !== undefined,
+                  stops: local.stop?.status !== 'sent' && state?.stopTarget !== undefined,
                   hidden: isWriting(local.permission),
                   fits,
                   pictures: local.pictures as PictureStates,
                 }),
+                local.tree === 'closed' || state?.place === undefined
+                  ? null
+                  : TreeOver(
+                      h,
+                      palette,
+                      local.view ?? {},
+                      { here: look ? look.place : state.place, latest: state.place },
+                      { open: local.tree === 'open', still: local.reducesMotion },
+                    ),
               ),
             local.toast === null ? null : Toast(h, palette, local.toast),
             local.inboxOpen ? Inbox(h, palette, queued) : null,
@@ -1443,6 +1551,7 @@ export const ChatScreen = Native.component({
               ? StopDialog(h, palette, session.crewMemberName ?? (session.title || session.id), queued)
               : null,
             PermissionReview(h, palette, local.permission, calls, sends),
+            local.sheet ? SheetOver(h, palette, open, local.sheet, standing) : null,
             ZoomView(h, owner, local.zoom, local.zoomWidth),
           ),
     })

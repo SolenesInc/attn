@@ -93,6 +93,12 @@ export const took = (ms: number): string =>
 
 export const elapsed = (ms: number): string => inSeconds(Math.max(0, Math.floor(ms / 1000)))
 
+export const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ',')
+
+export const countedFiles = (n: number): string => `${grouped(n)} ${n === 1 ? 'file' : 'files'}`
+
+export const countedMessages = (n: number): string => `${grouped(n)} ${n === 1 ? 'message' : 'messages'}`
+
 export const counted = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
 export const workDone = (works: ReadonlyArray<Pick<ChatWorkRow, 'calls' | 'files'>>): string => {
