@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MOCK_AGENT_STATES } from './goValues.generated.mjs';
+import { MOCK_CLAUDE_VERSION } from './mockClaudeChat.mjs';
 
 export { MOCK_AGENT_STATES };
 
@@ -789,7 +790,7 @@ export function answerStreamJsonLine(line) {
       error: `Unsupported control request subtype: ${request.request?.subtype}`, error_code: 'unsupported_request' } };
   }
   return { type: 'control_response', response: { subtype: 'success', request_id: request.request_id,
-    response: { claude_code_version: '2.1.353', models: [{ value: MOCK_AGENT_MODEL, displayName: 'Mock agent 1', supportsEffort: true,
+    response: { claude_code_version: MOCK_CLAUDE_VERSION, models: [{ value: MOCK_AGENT_MODEL, displayName: 'Mock agent 1', supportsEffort: true,
       supportedEffortLevels: ['low', 'medium', 'high'] }] } } };
 }
 function mockCodexDoctorReport() {
