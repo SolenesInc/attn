@@ -655,8 +655,9 @@ recording or contract page it names.
 - **Models and account:** the chat's model list and sign-in status come from
   [model discovery](#model-discovery), and a chat delegation's `--model` must
   be one of those models.
-- **Starting model:** a chat whose person picked a model starts claude with
-  that `model` and `effort`. Otherwise attn passes neither. Each
+- **Starting model:** a chat starts claude with the exact `model` that attn
+  decided at its launch, and with an `effort` when one was picked. attn passes
+  no `model` only when it could not read the list. Each
   `system/init` reports the model the CLI runs `[2.1.353]`, and attn takes
   it as the chat's model.
 - **Switching:** attn sends a pick made in a running chat before its next
@@ -718,7 +719,8 @@ says what the SDK at the pin does with their options. None of them passes
   title ([Headless](../sdk-contract/headless.md)).
 - **Vision check:** `rust/attnd/commands/src/vision_check.rs` sends the question and the
   image as one message of a stream prompt through `query::start`, with no
-  tools, no setting sources, one turn and `title: "attn vision-check"`
+  tools, no setting sources, one turn and `title: "attn vision-check"`. Without
+  `--model` it takes the first standard model that the started CLI lists
   ([Vision check](../sdk-contract/headless.md#vision-check)).
 
 ### Model call spare

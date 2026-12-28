@@ -40,7 +40,7 @@ func profileChief(t *testing.T, w *world) protocol.CrewMember {
 
 func startConfiguredChief(t *testing.T, w *world, cli *client.Client) *fakeagent.Run {
 	t.Helper()
-	setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude"), Model: protocol.Ptr("sonnet")})
+	setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude"), Model: protocol.Ptr("claude-sonnet-fake")})
 	woken := startCrew(t, cli, "chief", "")
 	run := w.Launched(string(woken.SessionID))
 	run.Prompted()
@@ -98,7 +98,7 @@ func TestAChiefWithoutAHarnessKeepsItsMailUntilItIsConfigured(t *testing.T) {
 		t.Fatalf("an unconfigured Chief woke in %s", *awake)
 	}
 
-	setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude"), Model: protocol.Ptr("sonnet")})
+	setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude"), Model: protocol.Ptr("claude-sonnet-fake")})
 	woken := startCrew(t, cli, "chief", "")
 	desktop, _ := placedPane(t, w, string(woken.SessionID))
 	if desktop.Name != "Chief" {
@@ -325,7 +325,7 @@ func TestChiefSetupPicksTheProfilesNotebookFolderAndMovesTheChiefsHomeThere(t *t
 		t.Fatal("claude launch_instructions = false, want true so setup offers Claude Code")
 	}
 	root := w.Path("work-notebook")
-	set := chiefSetupFromApp(app, "setup", protocol.CrewSetMessage{Agent: protocol.Ptr("claude"), Model: protocol.Ptr("sonnet"), ExpectedRevision: protocol.Ptr(chief.Revision), NotebookRoot: protocol.Ptr(root)})
+	set := chiefSetupFromApp(app, "setup", protocol.CrewSetMessage{Agent: protocol.Ptr("claude"), Model: protocol.Ptr("claude-sonnet-fake"), ExpectedRevision: protocol.Ptr(chief.Revision), NotebookRoot: protocol.Ptr(root)})
 	home := filepath.Join(root, "crew", "chief")
 	if !set.Success || set.Member == nil || set.Member.HomeDir != home || protocol.Deref(set.Member.Agent) != "claude" {
 		t.Fatalf("Chief setup with a Notebook folder = %+v, want the home at %s and the harness recorded", set, home)
@@ -361,7 +361,7 @@ func TestChiefSetupThatCannotMoveTheHomeLeavesTheNotebookFolderAndTheChiefAsThey
 		{"inside-home", filepath.Join(chief.HomeDir, "nested"), "inside it"},
 		{"inside-default", filepath.Join(defaultFolder, "nested"), "the default Notebook folder " + defaultFolder},
 	} {
-		set := chiefSetupFromApp(app, c.requestID, protocol.CrewSetMessage{Agent: protocol.Ptr("claude"), Model: protocol.Ptr("sonnet"), NotebookRoot: protocol.Ptr(c.root)})
+		set := chiefSetupFromApp(app, c.requestID, protocol.CrewSetMessage{Agent: protocol.Ptr("claude"), Model: protocol.Ptr("claude-sonnet-fake"), NotebookRoot: protocol.Ptr(c.root)})
 		if set.Success || !strings.Contains(protocol.Deref(set.Error), c.refusal) {
 			t.Fatalf("Chief setup into %s = %+v (%s), want a refusal naming %q", c.root, set, protocol.Deref(set.Error), c.refusal)
 		}

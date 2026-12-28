@@ -274,7 +274,10 @@ impl Daemon {
             id: session.clone(),
             cwd: directory.clone(),
             profile_id: profile.id.clone(),
-            model: self.crew_start_model(&member, &agent, &kind),
+            model: self
+                .crew_start_model(&member, &agent, &kind)
+                .named()
+                .map(String::from),
             effort: self.crew_start_effort(&member, &agent, &kind),
             agent,
             kind: Some(kind),

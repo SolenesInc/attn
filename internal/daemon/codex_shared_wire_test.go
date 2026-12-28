@@ -345,7 +345,7 @@ func TestAnAutomationRunsSharedCodexUnderItsLaunchContract(t *testing.T) {
 name: Nightly check
 trigger: {type: manual}
 prompt: Report the flaky tests.
-launch: {driver: codex, model: gpt-5.5, effort: high}
+launch: {driver: codex, model: gpt-5.6-sol, effort: high}
 location: {type: directory, path: %q}
 `, folder))
 			awaitAutomationChanged(app, 1)
@@ -355,7 +355,7 @@ location: {type: directory, path: %q}
 				t.Fatalf("automation_run = %+v, want a delivered run with a session", run)
 			}
 			codex := w.Launched(string(protocol.Deref(run.Run.SessionID)))
-			for _, flag := range [][]string{{"--remote", ""}, {"--model", "gpt-5.5"}, {"-c", `model_reasoning_effort="high"`}} {
+			for _, flag := range [][]string{{"--remote", ""}, {"--model", "gpt-5.6-sol"}, {"-c", `model_reasoning_effort="high"`}} {
 				if !slices.Contains(codex.Argv, flag[0]) || flag[1] != "" && !containsAutomationFlag(codex.Argv, flag[0], flag[1]) {
 					t.Errorf("the automation ran %q, want shared Codex with %s %s", codex.Argv, flag[0], flag[1])
 				}

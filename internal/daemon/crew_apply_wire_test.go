@@ -143,7 +143,7 @@ func TestApplyingAHarnessChangeTurnsTheLetterIntoASessionOnTheNewHarness(t *test
 		t.Fatalf("trellis's letters = %q, want the new one freshest", letters)
 	}
 	next := w.Launched(string(successor))
-	if next.Harness != fakeagent.Codex || next.Resumed || crewLaunchFlag(next.Argv, "--model") != "" {
+	if next.Harness != fakeagent.Codex || next.Resumed || crewLaunchFlag(next.Argv, "--model") != fakeagent.CodexDefaultModel {
 		t.Fatalf("the successor launched %s resumed=%v argv %q, want a fresh codex on its default model", next.Harness, next.Resumed, next.Argv)
 	}
 	instructions := w.CodexServer().Instructions(next.ConversationID)

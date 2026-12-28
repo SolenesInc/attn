@@ -1,0 +1,318 @@
+#![allow(clippy::disallowed_methods)]
+
+use std::fs;
+
+use attn_protocol::go_values::STATE_IDLE;
+use attn_protocol::{
+    AutomationDefinitionSummary, AutomationRunSummary, Bot, ChatModelMessage, ChatResultMessage,
+    CrewHandoffResult, CrewStartResult, DelegateResult, DocumentRefineMessage,
+    DocumentRefineResultMessage, ReloadSessionMessage, ReloadSessionResultMessage, Routine,
+    SessionReopenMessage, SessionReopenResultMessage,
+};
+use attn_testworld::{App, CLAUDE, CODEX, Client, Run, World, queried_session, register_sessions};
+use serde_json::{Value, json};
+
+const DEFAULT: &str = "claude-opus-fake";
+const CODEX_DEFAULT: &str = "gpt-6.1-terra";
+const OTHER: &str = "claude-sonnet-fake";
+
+struct Start<'a> {
+    w: &'a World,
+    app: &'a App,
+    cli: &'a Client,
+}
+
+enum Shown {
+    Terminal(String),
+    Chat(String),
+}
+
+impl Start<'_> {
+    fn terminal(&self) -> String {
+        self.w.spawn(self.app, CLAUDE, &self.w.path("shop"), |_| {})
+    }
+
+    fn chat(&self, harness: &str) -> String {
+        let folder = self.w.path("shop");
+        let chat = self.w.spawn(self.app, harness, &folder, |m| {
+            m.kind = Some("chat".into());
+        });
+        self.app.await_session(&chat, |s| s.state == STATE_IDLE);
+        chat
+    }
+
+    fn delegate(&self, chat: bool) -> String {
+        let folder = self.w.path("shop");
+        let args = json!({"brief": "# Discount field", "cwd": folder, "agent": CLAUDE, "chat": chat, "model": "default"});
+        let made: DelegateResult = self.cli.run_from("lead", "delegate", args);
+        made.session_id
+    }
+
+    fn crew(&self) -> String {
+        let args = json!({"name": "Trellis", "agent": CLAUDE});
+        let _: Value = self.cli.run("crew create", args);
+        let args = json!({"member": "trellis"});
+        self.cli
+            .run::<CrewStartResult>("crew start", args)
+            .session_id
+    }
+
+    fn chief(&self) -> String {
+        let args = json!({"member": "chief", "agent": CLAUDE});
+        let _: Value = self.cli.run("crew set", args);
+        let args = json!({"member": "chief"});
+        self.cli
+            .run::<CrewStartResult>("crew start", args)
+            .session_id
+    }
+
+    fn automation(&self) -> String {
+        let definition = json!({
+            "api_version": "attn.dev/automations/v1alpha1",
+            "name": "Nightly check",
+            "trigger": {"type": "manual"},
+            "prompt": "Report the flaky tests.",
+            "launch": {"driver": CLAUDE},
+            "location": {"type": "directory", "path": self.w.path("shop")},
+        });
+        let args = json!({"definition": definition.to_string()});
+        let made: AutomationDefinitionSummary = self.cli.run("automation apply", args);
+        let args = json!({"id": made.id});
+        let run: AutomationRunSummary = self.cli.run("automation run", args);
+        run.session_id.expect("a session of the automation")
+    }
+
+    fn bot(&self) -> String {
+        let made: Bot = self.cli.run("bot new", json!({"name": "Ledger"}));
+        (self.app).await_session(&made.session_id, |s| s.state == STATE_IDLE);
+        made.session_id
+    }
+
+    fn routine(&self) -> String {
+        let args = json!({"bot": "Ledger", "name": "Count", "prompt": "Count the till.", "cron": "0 6 * * *", "time_zone": "UTC"});
+        let made: Routine = self.cli.run("routine new", args);
+        let args = json!({"bot": "Ledger", "routine": made.id.to_string()});
+        let _: Value = self.cli.run("routine run", args.clone());
+        self.w.await_chat_turn("Count the till.");
+        let shown: Routine = self.cli.run("routine show", args);
+        shown.session.expect("a session of the routine")
+    }
+
+    fn switched(&self) -> String {
+        let chat = self.chat(CODEX);
+        let pick = ChatModelMessage {
+            request_id: "switch".into(),
+            session_id: chat.clone(),
+            harness: Some(CLAUDE.into()),
+            ..ChatModelMessage::default()
+        };
+        let answers = |told: &ChatResultMessage| told.request_id == "switch";
+        let told = self.app.request(&pick, "chat_result", answers);
+        assert!(told.success, "{:?}", told.failure);
+        chat
+    }
+
+    fn terminal_models(&self, id: &str, run: &Run) -> [Option<String>; 2] {
+        let shown = queried_session(self.cli, id).model;
+        [run.flag("--model").map(String::from), shown]
+    }
+
+    /// What the program was started with and what the session shows, by the ways an app and the CLI read them.
+    fn models(&self, started: &Shown) -> [Option<String>; 2] {
+        match started {
+            Shown::Terminal(id) => self.terminal_models(id, &self.w.launched(id)),
+            Shown::Chat(id) => {
+                let words = format!("price the cart of {id}");
+                self.app.say_to_chat(id, &words);
+                let turn = self.w.await_chat_turn(&words);
+                let shown = self.app.chat_state(id).model.and_then(|model| model.model);
+                [turn.flag("--model").map(String::from), shown]
+            }
+        }
+    }
+}
+
+fn reload(app: &App, session: &str) {
+    let ask = ReloadSessionMessage {
+        id: session.into(),
+        cols: 100,
+        rows: 30,
+        ..ReloadSessionMessage::default()
+    };
+    let answers = |told: &ReloadSessionResultMessage| told.id == session;
+    let told = app.request(&ask, "reload_session_result", answers);
+    assert!(told.success, "{:?}", told.error);
+}
+
+fn reopen(app: &App, session: &str) {
+    let ask = SessionReopenMessage {
+        session_id: session.into(),
+        request_id: Some("reopen".into()),
+        ..SessionReopenMessage::default()
+    };
+    let answers = |told: &SessionReopenResultMessage| told.request_id == "reopen";
+    let told = app.request(&ask, "session_reopen_result", answers);
+    assert!(told.success, "{:?}", told.error);
+}
+
+#[test]
+fn every_way_to_start_a_session_runs_the_exact_model_that_the_session_shows() {
+    let mut w = World::new(&[CLAUDE, CODEX]);
+    let (app, cli) = (w.app(), w.client());
+    for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+        app.set(setting, "true");
+    }
+    fs::create_dir_all(w.path("shop")).unwrap();
+    register_sessions(&w, &cli, &["lead"]);
+    let start = Start {
+        w: &w,
+        app: &app,
+        cli: &cli,
+    };
+    let exact = || [Some(DEFAULT.to_string()), Some(DEFAULT.to_string())];
+
+    let kept = start.terminal();
+    let run = w.launched(&kept);
+    assert_eq!(start.terminal_models(&kept, &run), exact(), "a terminal");
+    app.type_line(&kept, "price the cart");
+    run.prompted();
+    run.reply("Priced. <!-- attn:state=idle -->");
+    app.await_session(&kept, |s| s.state == STATE_IDLE);
+    let member = start.crew();
+    assert_eq!(
+        start.models(&Shown::Terminal(member.clone())),
+        exact(),
+        "a crew member"
+    );
+
+    let table: [(&str, &dyn Fn() -> Shown); 11] = [
+        ("a reload", &|| {
+            reload(&app, &kept);
+            Shown::Terminal(kept.clone())
+        }),
+        ("a reopened session", &|| {
+            let args = json!({"self": true, "target": "", "reason": "finished"});
+            let _: Value = cli.run_from(&kept, "agent close", args);
+            reopen(&app, &kept);
+            Shown::Terminal(kept.clone())
+        }),
+        ("a delegation", &|| Shown::Terminal(start.delegate(false))),
+        ("a delegation to a chat", &|| {
+            Shown::Chat(start.delegate(true))
+        }),
+        ("a crew member that changes harness", &|| {
+            let args = json!({"member": "trellis", "agent": CODEX});
+            let _: Value = cli.run("crew set", args);
+            let _: Value = cli.run("crew apply", json!({"member": "trellis"}));
+            let args = json!({"letter": "The till is counted."});
+            let filed: CrewHandoffResult = cli.run_from(&member, "handoff", args);
+            Shown::Terminal(filed.session_id.expect("a successor"))
+        }),
+        ("the chief", &|| Shown::Terminal(start.chief())),
+        ("an automation", &|| Shown::Terminal(start.automation())),
+        ("a chat", &|| Shown::Chat(start.chat(CLAUDE))),
+        ("a chat that changes harness", &|| {
+            Shown::Chat(start.switched())
+        }),
+        ("a bot", &|| Shown::Chat(start.bot())),
+        ("a routine", &|| Shown::Chat(start.routine())),
+    ];
+    for (way, begin) in table {
+        let started = begin();
+        let on = match way.contains("a crew member") {
+            true => Some(CODEX_DEFAULT.to_string()),
+            false => Some(DEFAULT.to_string()),
+        };
+        assert_eq!(start.models(&started), [on.clone(), on], "{way}");
+    }
+
+    w.restart();
+    assert_eq!(
+        queried_session(&w.client(), &kept).model,
+        exact()[0],
+        "after a restart"
+    );
+}
+
+#[test]
+fn a_model_that_the_harness_does_not_list_is_refused_with_those_it_lists() {
+    let mut w = World::new(&[CLAUDE]);
+    let app = w.app();
+    app.set("chat_agents_enabled", "true");
+    let refused = |kind: &str, model: &str| {
+        let told = w.try_spawn(&app, CLAUDE, &w.path("shop"), |m| {
+            m.kind = Some(kind.into());
+            m.model = Some(model.into());
+        });
+        assert!(!told.success, "a {kind} started on {model}");
+        let why = told.error.unwrap_or_default();
+        for part in [model, DEFAULT, OTHER, "claude-haiku-fake"] {
+            assert!(why.contains(part), "{kind} {model}: {why}");
+        }
+    };
+    for kind in ["terminal", "chat"] {
+        refused(kind, "opus");
+        refused(kind, "claude-nope");
+    }
+    w.claude_lists(&[]);
+    refused("terminal", "opus");
+}
+
+#[test]
+fn a_session_goes_on_with_its_model_after_the_harness_stops_listing_it() {
+    let mut w = World::new(&[CLAUDE]);
+    let (app, cli) = (w.app(), w.client());
+    let on_other = |m: &mut attn_protocol::SpawnSessionMessage| m.model = Some(OTHER.into());
+    let kept = w.spawn(&app, CLAUDE, &w.path("shop"), on_other);
+    assert_eq!(w.launched(&kept).flag("--model"), Some(OTHER));
+
+    w.claude_lists(&[DEFAULT]);
+    let unlisted = |m: &mut attn_protocol::SpawnSessionMessage| m.model = Some("opus".into());
+    assert!(!w.try_spawn(&app, CLAUDE, &w.path("shop"), unlisted).success);
+    let told = w.try_spawn(&app, CLAUDE, &w.path("shop"), on_other);
+    assert!(
+        !told.success,
+        "a new session started on a model that is gone"
+    );
+
+    reload(&app, &kept);
+    assert_eq!(w.launched(&kept).flag("--model"), Some(OTHER));
+    assert_eq!(queried_session(&cli, &kept).model.as_deref(), Some(OTHER));
+}
+
+#[test]
+fn a_start_asks_again_for_the_models_that_an_earlier_one_could_not_get() {
+    let mut w = World::new(&[CLAUDE]);
+    let (app, cli) = (w.app(), w.client());
+    w.claude_lists(&[]);
+    let start = || w.spawn(&app, CLAUDE, &w.path("shop"), |_| {});
+    let unknown = start();
+    assert_eq!(w.launched(&unknown).flag("--model"), None);
+    assert_eq!(queried_session(&cli, &unknown).model, None);
+
+    w.claude_lists(&[DEFAULT, OTHER]);
+    let known = start();
+    assert_eq!(w.launched(&known).flag("--model"), Some(DEFAULT));
+    assert_eq!(
+        queried_session(&cli, &known).model.as_deref(),
+        Some(DEFAULT)
+    );
+}
+
+#[test]
+fn a_model_call_without_a_list_of_models_fails_and_says_why() {
+    let mut w = World::with_model_calls(&[CLAUDE]);
+    let app = w.app();
+    app.set("model_calls.agent", CLAUDE);
+    w.claude_lists(&[]);
+    let ask = DocumentRefineMessage {
+        request_id: "refine-1".into(),
+        action: "tighten".into(),
+        passage: "a long way to say it".into(),
+        ..DocumentRefineMessage::new()
+    };
+    let answers = |told: &DocumentRefineResultMessage| told.request_id == "refine-1";
+    let told = app.request(&ask, "document_refine_result", answers);
+    let why = told.error.unwrap_or_default();
+    assert!(why.contains("claude lists no models"), "{why}");
+}

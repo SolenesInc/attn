@@ -59,7 +59,7 @@ commands:
       - {name: request_id, type: name, cli: "--request-id", placeholder: "<id>", doc: "a stable retry key; op- is reserved (default: a new one, which the CLI prints)"}
       - {name: agent, type: name, cli: "--agent", doc: "a configured prompt-capable agent, in a terminal unless --chat (default: the caller's, in the caller's kind of session)"}
       - {name: chat, type: bool, cli: "--chat", doc: "start the agent in a chat"}
-      - {name: model, type: clearable, cli: "--model", placeholder: "<model>", doc: 'pin the model; "default" selects the harness default'}
+      - {name: model, type: clearable, cli: "--model", placeholder: "<model>", doc: 'pin the model by its exact ID; "default" selects the harness default'}
       - {name: role, type: name, cli: "--role", doc: "a configured delegation role, with its default choice"}
       - {name: choice, type: name, cli: "--choice", doc: "an alternative within role"}
       - {name: fallback, type: bool, cli: "--fallback", doc: "the configured model for work no role fits"}

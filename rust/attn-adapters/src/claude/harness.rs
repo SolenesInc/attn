@@ -1,15 +1,14 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use attn_foundation::modeltiers::{DEEP, LIGHT, STANDARD};
 use attn_harness::Error;
 use attn_harness::harness::{
     Adapter, AdapterFacts, AssistantWindow, Availability, Channel, Command, Conversation,
     ConversationRef, ConversationStore, Ending, Executable, FolderTrustReader, Harness, Health,
-    Host, Installation, Keeper, Kind, LaunchConversation, LaunchRequest, Lifetime, ModelChoice,
-    Models, OneShot, Options, Planned, Provider, Reach, RecoverPoint, Resumable, ScreenReader,
-    SessionFacts, Signals, SpareStarter, TerminalEvent, TitleKind, Transcript, Trust, TurnStarts,
+    Host, Installation, Keeper, Kind, LaunchConversation, LaunchRequest, Lifetime, Models, OneShot,
+    Options, Planned, Provider, Reach, RecoverPoint, Resumable, ScreenReader, SessionFacts,
+    Signals, SpareStarter, TerminalEvent, TitleKind, Transcript, Trust, TurnStarts,
     apply_capability_env, resumed_or_terminal, user_env,
 };
 use attn_protocol::TranscriptActivityResult;
@@ -52,10 +51,6 @@ pub fn harness() -> Harness {
 }
 
 pub fn facts() -> AdapterFacts {
-    let model = |model: &str| ModelChoice {
-        model: model.into(),
-        effort: String::new(),
-    };
     let facts = AdapterFacts {
         options: Options {
             resume: true,
@@ -76,12 +71,6 @@ pub fn facts() -> AdapterFacts {
             env: CLAUDE_EXECUTABLE_ENV_VAR.into(),
             own: String::new(),
         },
-        tiers: BTreeMap::from([
-            (LIGHT, model("claude-haiku-5-5")),
-            (STANDARD, model("claude-sonnet-5-6")),
-            (DEEP, model("claude-opus-5-6")),
-        ]),
-        crew_model: "claude-fable-5-2".into(),
         signals: Signals {
             turn_starts: TurnStarts::Reported,
             heartbeat: Duration::from_millis(1500),

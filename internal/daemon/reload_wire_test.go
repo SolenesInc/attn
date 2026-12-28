@@ -17,7 +17,7 @@ func TestReloadResumesALiveConversationWithTheSameLaunch(t *testing.T) {
 	pinned := func(m *protocol.SpawnSessionMessage) {
 		m.YoloMode = protocol.Ptr(true)
 		m.Executable = protocol.Ptr(executable)
-		m.Model = protocol.Ptr("claude-sonnet-5")
+		m.Model = protocol.Ptr("claude-sonnet-fake")
 		m.Effort = protocol.Ptr("high")
 	}
 
@@ -36,8 +36,8 @@ func TestReloadResumesALiveConversationWithTheSameLaunch(t *testing.T) {
 	}
 	model, _ := flagValue(reloaded.Argv, "--model")
 	effort, _ := flagValue(reloaded.Argv, "--effort")
-	if reloaded.Argv[0] != executable || !slices.Contains(reloaded.Argv, "--dangerously-skip-permissions") || model != "claude-sonnet-5" || effort != "high" {
-		t.Errorf("the reload ran claude %q, want the pinned executable skipping permissions with model claude-sonnet-5 and effort high", reloaded.Argv)
+	if reloaded.Argv[0] != executable || !slices.Contains(reloaded.Argv, "--dangerously-skip-permissions") || model != "claude-sonnet-fake" || effort != "high" {
+		t.Errorf("the reload ran claude %q, want the pinned executable skipping permissions with model claude-sonnet-fake and effort high", reloaded.Argv)
 	}
 	if attached := kittyAttach(app, talkedTerminal); protocol.Deref(attached.Cols) != 91 || protocol.Deref(attached.Rows) != 33 {
 		t.Errorf("the reloaded session is %dx%d, want the live 91x33 it had before the reload", protocol.Deref(attached.Cols), protocol.Deref(attached.Rows))
@@ -76,10 +76,10 @@ func TestReloadKeepsTheApprovalItStartedWith(t *testing.T) {
 		model, effort       string
 		exit                bool
 	}{
-		{name: "a session launched under the reviewer", session: reviewed, mode: "auto"},
-		{name: "a session launched asking the user", session: asked},
-		{name: "an automation's agent", session: automated, mode: "auto", model: "sonnet", effort: "high"},
-		{name: "an automation's exited agent", session: automated, mode: "auto", model: "sonnet", effort: "high", exit: true},
+		{name: "a session launched under the reviewer", session: reviewed, mode: "auto", model: fakeagent.ClaudeDefaultModel},
+		{name: "a session launched asking the user", session: asked, model: fakeagent.ClaudeDefaultModel},
+		{name: "an automation's agent", session: automated, mode: "auto", model: "claude-sonnet-fake", effort: "high"},
+		{name: "an automation's exited agent", session: automated, mode: "auto", model: "claude-sonnet-fake", effort: "high", exit: true},
 	} {
 		if tc.exit {
 			reloadedRuns[tc.session].Exit(143)

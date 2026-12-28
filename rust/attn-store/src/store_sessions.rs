@@ -5,7 +5,7 @@ use std::ops::ControlFlow;
 use std::time::SystemTime;
 
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
-use attn_foundation::launchmodel::LaunchModel;
+use attn_foundation::launchmodel::{LaunchModel, ModelChoice};
 use attn_machine::jobs::NewJob;
 use attn_protocol::{Session, SessionID, TerminalID};
 use attn_rt::bus::Event;
@@ -98,6 +98,18 @@ pub struct ChatHarness {
 }
 
 impl LaunchIntent {
+    /// The model that the session launched with, which an unattended launch keeps in its contract.
+    pub fn launched_model(&self) -> LaunchModel {
+        let recorded = match self.model.is_unknown() {
+            true => &self.unattended_launch.model,
+            false => self.model.id(),
+        };
+        ModelChoice::from(recorded)
+            .named()
+            .map(LaunchModel::recorded)
+            .unwrap_or_default()
+    }
+
     #[must_use]
     pub fn switched(self, to: &ChatHarness) -> LaunchIntent {
         let unattended_launch = match self.unattended_launch.is_zero() {
@@ -159,7 +171,7 @@ pub(crate) fn all_or_none<T>(
 }
 
 const SESSIONS: &str = "SELECT id, user_label, harness_title, agent, kind, directory, profile_id, branch, is_worktree, main_repo, repository, repository_origin, state, state_since, state_updated_at, last_model_request_at, context_window_cap, parent_session_id, activity, activity_at, last_seen, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, succeeds, priority, host, command_terminal, (transcript_path != '' OR agent_driver_transcript_path != ''),
-		CASE WHEN kind != 'chat' AND json_valid(launch_intent) THEN COALESCE(launch_intent ->> '$.model', launch_intent ->> '$.unattended_launch.model') END
+		CASE WHEN kind != 'chat' AND json_valid(launch_intent) THEN NULLIF(COALESCE(launch_intent ->> '$.model', launch_intent ->> '$.unattended_launch.model'), 'default') END
 		FROM sessions_with_runtime WHERE";
 
 const DRIVER_RUNS: &str =

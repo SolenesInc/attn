@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use attn_foundation::launchcontract::ApprovalRoute;
-use attn_foundation::launchmodel::LaunchModel;
+use attn_foundation::launchmodel::{LaunchModel, ModelChoice};
 use attn_git::worktree_maintenance::CleanupProtection;
 use attn_harness::Error;
 use attn_harness::harness::{Kind, LaunchRequest, Lifetime, Reason};
@@ -28,6 +28,7 @@ use attnd_base::daemon::facts::SESSION_RESPAWNED;
 use attnd_base::daemon::route::Nothing;
 use attnd_base::pausepoints;
 use attnd_base::sessions::launch::stored_intent_spawn;
+use attnd_base::sessions::launch_model::LaunchTarget;
 use attnd_base::sessions::session_profile::LaunchCompletion;
 use attnd_base::sessions::spawn_pipeline::deref;
 use attnd_base::terminals::terminal_start::with_lifecycle_id;
@@ -434,12 +435,13 @@ impl Daemon {
         self.logf(&format!(
             "reload: using stored launch intent for {id}: {unrecorded}"
         ));
+        let model = intent.launched_model();
         let params = SessionLaunchParams {
             recorded: true,
             yolo_mode: intent.yolo_mode,
             approval_route: intent.approval_route,
             executable: intent.executable,
-            model: intent.model,
+            model,
             effort: intent.effort,
             unattended_launch: intent.unattended_launch,
             ..SessionLaunchParams::default()
@@ -515,17 +517,21 @@ impl Daemon {
         if let Some(command) = intent.and_then(|intent| intent.command) {
             options.agent_argv = command.argv;
         }
+        let mut changed = None;
         if let Some(member) = self.crew_member_for_session(id).await
             && equal_fold(session.agent.trim(), &member.harness())
         {
             let (agent, kind) = (&session.agent, &session.kind);
-            let model = self.crew_start_model(&member, agent, kind);
-            options.model = model.unwrap_or_default().into();
+            changed = Some(self.crew_start_model(&member, agent, kind));
             options.effort = self
                 .crew_start_effort(&member, agent, kind)
                 .unwrap_or_default();
         }
         let unattended = &params.unattended_launch;
+        if unattended.is_zero() && options.agent != SHELL {
+            let changed = changed.unwrap_or(ModelChoice::Unset);
+            options.model = self.reloaded_model(session, options.model, changed).await?;
+        }
         if !unattended.is_zero() {
             unattended
                 .validate()
@@ -550,6 +556,27 @@ impl Daemon {
         let route = recorded_approval_route(&params.approval_route, params.yolo_mode, unattended)?;
         apply_approval_route(&mut options, route.unwrap_or(ApprovalRoute::User))?;
         Ok(options)
+    }
+
+    /// The recorded model, unless the session's crew member was given another one since.
+    async fn reloaded_model(
+        self: &Arc<Self>,
+        session: &Session,
+        recorded: LaunchModel,
+        changed: ModelChoice,
+    ) -> Result<LaunchModel, Error> {
+        let recorded = ModelChoice::from(recorded.id());
+        let kept = changed.named().is_none() || changed == recorded;
+        let target = LaunchTarget {
+            host: self.session_host(&session.id).await,
+            profile: session.profile_id.clone(),
+            harness: session.agent.clone(),
+            kind: Kind::read(&session.kind).unwrap_or_default(),
+        };
+        match recorded.named().filter(|_| kept) {
+            Some(recorded) => Ok(LaunchModel::recorded(recorded)),
+            None => self.launch_model(self.life.ctx(), &target, changed).await,
+        }
     }
 
     /// Empty when the agent starts with a conversation of its own.

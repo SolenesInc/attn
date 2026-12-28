@@ -31,48 +31,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func watchedActivityWorld(t *testing.T) (*world, *testworld.Peer, *client.Client, string, *fakeagent.Run) {
-	t.Helper()
-	w := newTitlingWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "activity.enabled", "true")
-	setSetting(t, app, "activity.config", `{"agent":"claude"}`)
-	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
-	session, agent := spawnActivitySession(w, app)
-	return w, app, cli, session, agent
-}
-
-func spawnActivitySession(w *world, app *testworld.Peer) (string, *fakeagent.Run) {
-	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
-		m.Label = protocol.Ptr("checkout")
-	})
-	return session, w.Launched(session)
-}
-
-func activityTurn(t *testing.T, w *world, app *testworld.Peer, agent *fakeagent.Run, session, prompt, reply string) {
-	t.Helper()
-	app.TypeLine(session, prompt)
-	if got := agent.Prompted(); got != prompt {
-		t.Fatalf("claude received %q, want %q", got, prompt)
-	}
-	replied := time.Now()
-	agent.Reply(reply + " <!-- attn:state=idle -->")
-	answerTurnVerdict(t, w, "DONE")
-	awaitIdleSince(t, app, session, replied)
-}
-
-func awaitActivity(app *testworld.Peer, session, line string) {
-	app.T.Helper()
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.Activity) == line })
-}
-
-func awaitIdleSince(t *testing.T, app *testworld.Peer, session string, since time.Time) {
-	t.Helper()
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool {
-		return s.State == protocol.SessionStateIdle && !stateSince(t, s).Before(since)
-	})
-}
-
 const (
 	userKeystroke = "keyboard"
 )

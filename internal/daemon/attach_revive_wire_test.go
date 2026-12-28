@@ -31,15 +31,15 @@ func TestAttachingWithReviveRelaunchesARecoverableSession(t *testing.T) {
 				return w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
 					m.YoloMode = protocol.Ptr(true)
 					m.Executable = protocol.Ptr(executable)
-					m.Model = protocol.Ptr("claude-sonnet-5")
+					m.Model = protocol.Ptr("claude-sonnet-fake")
 					m.Effort = protocol.Ptr("high")
 				})
 			},
 			want: func(t *testing.T, w *world, argv []string) {
 				model, _ := flagValue(argv, "--model")
 				effort, _ := flagValue(argv, "--effort")
-				if argv[0] != w.Path("pinned-bin", "claude") || !slices.Contains(argv, "--dangerously-skip-permissions") || model != "claude-sonnet-5" || effort != "high" {
-					t.Errorf("revived claude ran as %q, want the pinned executable skipping permissions with model claude-sonnet-5 and effort high", argv)
+				if argv[0] != w.Path("pinned-bin", "claude") || !slices.Contains(argv, "--dangerously-skip-permissions") || model != "claude-sonnet-fake" || effort != "high" {
+					t.Errorf("revived claude ran as %q, want the pinned executable skipping permissions with model claude-sonnet-fake and effort high", argv)
 				}
 			},
 		},
@@ -48,13 +48,13 @@ func TestAttachingWithReviveRelaunchesARecoverableSession(t *testing.T) {
 			agent: fakeagent.Codex,
 			start: func(t *testing.T, w *world, app *testworld.Peer) string {
 				return w.Spawn(app, fakeagent.Codex, w.Path("api"), func(m *protocol.SpawnSessionMessage) {
-					m.Model = protocol.Ptr("gpt-5")
+					m.Model = protocol.Ptr("gpt-5.6-sol")
 					m.Effort = protocol.Ptr("high")
 				})
 			},
 			want: func(t *testing.T, w *world, argv []string) {
-				if !slices.Contains(argv, "gpt-5") || !slices.Contains(argv, `model_reasoning_effort="high"`) {
-					t.Errorf("revived codex ran as %q, want model gpt-5 and effort high", argv)
+				if !slices.Contains(argv, "gpt-5.6-sol") || !slices.Contains(argv, `model_reasoning_effort="high"`) {
+					t.Errorf("revived codex ran as %q, want model gpt-5.6-sol and effort high", argv)
 				}
 			},
 		},
@@ -85,8 +85,8 @@ func TestAttachingWithReviveRelaunchesARecoverableSession(t *testing.T) {
 				model, _ := flagValue(argv, "--model")
 				effort, _ := flagValue(argv, "--effort")
 				advisor, _ := flagValue(argv, "--advisor")
-				if mode != "auto" || model != "sonnet" || effort != "high" || advisor != "opus" || slices.Contains(argv, "--dangerously-skip-permissions") {
-					t.Errorf("revived automation agent ran as %q, want its contract: model sonnet, effort high, advisor opus, auto permission mode", argv)
+				if mode != "auto" || model != "claude-sonnet-fake" || effort != "high" || advisor != "opus" || slices.Contains(argv, "--dangerously-skip-permissions") {
+					t.Errorf("revived automation agent ran as %q, want its contract: model claude-sonnet-fake, effort high, advisor opus, auto permission mode", argv)
 				}
 			},
 		},
@@ -269,7 +269,7 @@ func attachReviveAutomationSession(t *testing.T, w *world, app *testworld.Peer) 
 name: Nightly check
 trigger: {type: manual}
 prompt: Check the build.
-launch: {driver: claude, model: sonnet, effort: high, advisor: opus}
+launch: {driver: claude, model: claude-sonnet-fake, effort: high, advisor: opus}
 location: {type: directory, path: %q}
 `, w.Path("check")))
 	awaitAutomationChanged(app, 1)

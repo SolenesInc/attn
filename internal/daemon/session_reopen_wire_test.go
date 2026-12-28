@@ -304,7 +304,7 @@ func TestEveryReopenReplaysTheSessionsLaunchContract(t *testing.T) {
 	executable := filepath.Join(installed, "codex")
 	session := w.Spawn(app, fakeagent.Codex, w.Path("api"), func(m *protocol.SpawnSessionMessage) {
 		m.Executable = protocol.Ptr(executable)
-		m.Model = protocol.Ptr("gpt-ledger")
+		m.Model = protocol.Ptr("gpt-5.6-sol")
 		m.Effort = protocol.Ptr("high")
 	})
 	w.Launched(w.Spawn(app, fakeagent.Codex, w.Path("api")))
@@ -320,9 +320,9 @@ func TestEveryReopenReplaysTheSessionsLaunchContract(t *testing.T) {
 		}
 		run := w.Launched(session)
 		model, _ := flagValue(run.Argv, "--model")
-		if !run.Resumed || run.ConversationID != conversation || run.Argv[0] != executable || model != "gpt-ledger" ||
+		if !run.Resumed || run.ConversationID != conversation || run.Argv[0] != executable || model != "gpt-5.6-sol" ||
 			!slices.Contains(run.Argv, `model_reasoning_effort="high"`) {
-			t.Errorf("the reopen after the %s ran %q, want %s resuming %s on gpt-ledger at high effort", closing, run.Argv, executable, conversation)
+			t.Errorf("the reopen after the %s ran %q, want %s resuming %s on gpt-5.6-sol at high effort", closing, run.Argv, executable, conversation)
 		}
 	}
 }

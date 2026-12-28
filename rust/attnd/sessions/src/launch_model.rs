@@ -5,18 +5,20 @@ use std::sync::Arc;
 use attn_foundation::launchmodel::{LaunchModel, ModelChoice, resolve};
 use attn_harness::Error;
 use attn_harness::harness::Kind;
-use attn_protocol::{AgentCatalogMessage, AgentCatalogResult, HarnessModel};
+use attn_protocol::{AgentCatalogMessage, AgentCatalogResult, HarnessModel, Session};
 use attn_rt::CancelCtx;
+use attn_rt::golang::text::equal_fold;
 
 use crate::prelude::*;
 use attnd_base::sessions::launch_model::LaunchTarget;
+use attnd_base::sessions::spawn_pipeline::SpawnRequest;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 
 #[methods]
 impl Daemon {
     /// The exact model for the choice, from the catalog of the machine that the session runs on. It waits for a discovery
-    /// that runs. A harness that lists nothing launches what was named, or its own unnamed default.
+    /// that runs, and asks once more when the catalog failed or does not list the choice. A harness that lists nothing launches what was named, or its own unnamed default.
     pub async fn launch_model(
         self: &Arc<Self>,
         ctx: &CancelCtx,
@@ -34,28 +36,82 @@ impl Daemon {
         if !facts.options.model_pin {
             return Ok(resolve(&choice, &[]).unwrap_or_default());
         }
-        let listed = self.launch_catalog(ctx, target, false).await?;
-        if let Ok(model) = resolve(&choice, &listed) {
-            return Ok(model);
-        }
-        let listed = self.launch_catalog(ctx, target, true).await?;
-        resolve(&choice, &listed).map_err(|refused| {
-            let named = match &choice {
-                ModelChoice::Unset => "",
-                ModelChoice::Named(named) => named,
-            };
-            let kind = target.kind.as_str();
-            refused.text(&harness.display_name, kind, named).into()
-        })
+        let listed = match self.launch_catalog(ctx, target, false).await? {
+            Some(listed) => listed,
+            None => {
+                let retried = self.launch_catalog(ctx, target, true).await?;
+                retried.unwrap_or_default()
+            }
+        };
+        let refused = match resolve(&choice, &listed) {
+            Ok(model) => return Ok(model),
+            Err(refused) => refused,
+        };
+        let renewed = self.launch_catalog(ctx, target, true).await?;
+        let refused = match renewed.filter(|listed| !listed.is_empty()) {
+            None => refused,
+            Some(listed) => match resolve(&choice, &listed) {
+                Ok(model) => return Ok(model),
+                Err(refused) => refused,
+            },
+        };
+        let named = choice.named().unwrap_or_default();
+        let kind = target.kind.as_str();
+        Err(refused.text(&harness.display_name, kind, named).into())
     }
 
-    /// Nothing when the machine cannot say.
+    /// Decides the model of the start once. One that repeats a launch takes the model that was recorded, listed or not.
+    pub async fn settle_launch_model(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        req: &mut SpawnRequest,
+    ) -> Result<(), Error> {
+        if req.is_shell || req.model.is_some() {
+            return Ok(());
+        }
+        let choice = ModelChoice::from(&req.msg.model);
+        let recorded = self.recorded_launch_model(req).await;
+        let repeats = choice.named().is_none_or(|named| named == recorded.id());
+        let goes_on = req.chat() && req.existing.is_some();
+        let model = match goes_on || repeats && !recorded.is_unknown() {
+            true => recorded,
+            false => {
+                let target = LaunchTarget {
+                    host: req.host().into(),
+                    profile: req.profile.id.clone(),
+                    harness: req.agent.clone(),
+                    kind: req.kind,
+                };
+                self.launch_model(ctx, &target, choice).await?
+            }
+        };
+        let id = model.id();
+        req.msg.model = (!id.is_empty()).then(|| id.into());
+        if !req.policy.unattended_launch.is_zero() {
+            req.policy.unattended_launch.model = id.into();
+        }
+        req.model = Some(model);
+        Ok(())
+    }
+
+    async fn recorded_launch_model(&self, req: &SpawnRequest) -> LaunchModel {
+        let same = |session: &Session| equal_fold(&session.agent, &req.agent);
+        if !req.existing.as_ref().is_none_or(same) {
+            return LaunchModel::Unknown;
+        }
+        let intent = self.store.launch_intent(&req.msg.id).await;
+        intent
+            .map(|intent| intent.launched_model())
+            .unwrap_or_default()
+    }
+
+    /// None when the machine cannot say.
     async fn launch_catalog(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         target: &LaunchTarget,
         refresh: bool,
-    ) -> Result<Vec<HarnessModel>, Error> {
+    ) -> Result<Option<Vec<HarnessModel>>, Error> {
         let asked = AgentCatalogMessage {
             host: target.host.clone(),
             models_for: Some(target.harness.clone()),
@@ -66,14 +122,14 @@ impl Daemon {
         };
         let answer: Result<AgentCatalogResult, _> = self.call(ctx, asked).await;
         match (answer, ctx.err()) {
-            (Ok(catalog), _) => Ok(catalog.models.unwrap_or_default()),
+            (Ok(catalog), _) => Ok(Some(catalog.models.unwrap_or_default())),
             (Err(_), Some(ended)) => Err(format!("resolve launch model: {ended}").into()),
             (Err(why), None) => {
                 self.logf(&format!(
                     "launch: {} lists no models: {why}",
                     target.harness
                 ));
-                Ok(Vec::new())
+                Ok(None)
             }
         }
     }

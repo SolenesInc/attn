@@ -1,12 +1,10 @@
 use std::collections::HashMap;
 
-use attn_adapters::builtinfacts;
+use attn_foundation::launchmodel::ModelChoice;
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::who::{MemberKey, Party};
 use attn_garden::crew;
-use attn_garden::crew::{
-    CHIEF_ALIAS, COLLECTION_MEMBERS, HARNESS_DEFAULT_MODEL, HOMES_DIR_NAME, Member, NAMESPACE,
-};
+use attn_garden::crew::{CHIEF_ALIAS, COLLECTION_MEMBERS, HOMES_DIR_NAME, Member, NAMESPACE};
 use attn_harness::harness::Kind;
 use attn_protocol::go_values::{CREW_KEY_REF_PREFIX, DOC_MAX_LIMIT, REFUSAL_NOT_FOUND};
 use attn_protocol::{CrewMember, SessionID, session_id};
@@ -649,7 +647,7 @@ impl Daemon {
             agent: filled(&member.agent),
             model: filled(&member.model),
             effort: filled(&member.effort),
-            resolved_model: self.crew_start_model(member, &harness, kind),
+            resolved_model: self.crew_resolved_model(member, &harness, kind),
             resolved_effort: self.crew_start_effort(member, &harness, kind),
             resolved_agent: harness,
             awareness_dirs: member.awareness_dirs.clone(),
@@ -720,24 +718,24 @@ impl Daemon {
         crew::keyed(key, &members).cloned()
     }
 
-    pub fn crew_start_model(&self, member: &Member, agent: &str, kind: &str) -> Option<String> {
-        let own = crew_runs_own(member, agent, kind);
-        let chosen = member.model.trim();
-        if own && !chosen.is_empty() && chosen != HARNESS_DEFAULT_MODEL {
-            return Some(chosen.into());
+    /// The model that the member is to run on this harness, as its settings name it.
+    pub fn crew_start_model(&self, member: &Member, agent: &str, kind: &str) -> ModelChoice {
+        match crew_runs_own(member, agent, kind) {
+            true => ModelChoice::from(&*member.model),
+            false => ModelChoice::Unset,
         }
-        let default = match Kind::read(kind) {
-            Some(Kind::Terminal) => self.default_terminal_model(agent),
-            _ => String::new(),
+    }
+
+    /// Empty while the member runs on the default of its harness.
+    fn crew_resolved_model(&self, member: &Member, agent: &str, kind: &str) -> Option<String> {
+        let own = self.crew_start_model(member, agent, kind);
+        let choice = match Kind::read(kind) {
+            Some(Kind::Terminal) if own == ModelChoice::Unset => {
+                ModelChoice::from(&*self.default_terminal_model(agent))
+            }
+            _ => own,
         };
-        if !default.is_empty() {
-            return Some(default);
-        }
-        if own && chosen == HARNESS_DEFAULT_MODEL {
-            return None;
-        }
-        let facts = builtinfacts::adapter(agent, Kind::read(kind)?)?;
-        Some(facts.crew_model).filter(|model| !model.is_empty())
+        choice.named().map(String::from)
     }
 
     pub fn crew_start_effort(&self, member: &Member, agent: &str, kind: &str) -> Option<String> {

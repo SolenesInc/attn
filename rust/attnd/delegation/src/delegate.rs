@@ -5,6 +5,7 @@ use std::sync::Arc;
 use attn_foundation::command::HandlerError;
 use attn_foundation::crashpoint;
 use attn_foundation::delegationprefs::Resolved;
+use attn_foundation::launchmodel::ModelChoice;
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_foundation::who::Party;
 use attn_garden::garden::Execution;
@@ -30,6 +31,7 @@ use crate::delegate_seed::Delegate;
 use crate::prelude::*;
 use crate::seed_handover::Handover;
 use attnd_base::pausepoints;
+use attnd_base::sessions::launch_model::LaunchTarget;
 use attnd_base::sessions::session_profile::LaunchPlacement;
 use attnd_base::sessions::spawn_pipeline::SpawnPolicy;
 use attnd_macros::methods;
@@ -322,40 +324,6 @@ impl Daemon {
         Ok(catalog.models.unwrap_or_default())
     }
 
-    async fn require_chat_model(
-        self: &Arc<Self>,
-        launch: &DelegationLaunch,
-        agent: &str,
-        model: &str,
-    ) -> Result<(), HandlerError> {
-        let profile = launch.request.profile_id.as_ref();
-        let of = (agent, Kind::Chat);
-        let models = self.delegation_models(launch.host(), profile, of, None);
-        let models = models.await?;
-        if let Some(offered) = models.iter().find(|offered| offered.id == model) {
-            if offered.access == "unsupported" {
-                let reason = match offered.detail.is_empty() {
-                    false => offered.detail.clone(),
-                    true => format!("{} cannot answer on this machine.", offered.name),
-                };
-                return Err(format!("Not started. {reason}").into());
-            }
-            return Ok(());
-        }
-        let offered: Vec<&str> = models
-            .iter()
-            .filter(|model| model.access != "unsupported")
-            .map(|offered| &*offered.id)
-            .collect();
-        let name = self.harnesses().find(agent)?.display_name;
-        Err(format!(
-            "{name} offers no model {} in a chat; pick one of {}",
-            quote(model),
-            offered.join(", ")
-        )
-        .into())
-    }
-
     async fn default_delegation_effort(
         self: &Arc<Self>,
         launch: &DelegationLaunch,
@@ -598,7 +566,7 @@ impl Daemon {
         }
         let caller = source.as_ref().or(existing.as_ref());
         let worker = self
-            .resolve_worker(ctx, &launch, caller, resolved.is_some())
+            .resolve_worker(ctx, &launch, caller, existing.as_ref(), resolved.is_some())
             .await?;
         if handover.is_none()
             && !launch.is_new()
@@ -696,6 +664,7 @@ impl Daemon {
         ctx: &CancelCtx,
         launch: &DelegationLaunch,
         caller: Option<&Session>,
+        started: Option<&Session>,
         by_role: bool,
     ) -> Result<Worker, HandlerError> {
         let request = &launch.request;
@@ -710,20 +679,38 @@ impl Daemon {
             self.require_catalog_agent(&ctx, launch.host(), &agent, kind, "", true)
                 .await?;
         }
-        let model = said(&request.model).to_string();
+        let choice = ModelChoice::from(&request.model);
+        let named = choice.named().unwrap_or_default().to_string();
         let mut effort = to_lower(said(&request.effort)).trim().to_string();
-        self.validate_harness_model_effort(&agent, kind, &model, &effort)?;
-        if kind == Kind::Chat && !model.is_empty() {
-            self.require_chat_model(launch, &agent, &model).await?;
-        }
+        self.validate_harness_model_effort(&agent, kind, &named, &effort)?;
         if !by_role && request.effort.is_none() {
-            let default = self.default_delegation_effort(launch, &agent, kind, &model);
+            let default = self.default_delegation_effort(launch, &agent, kind, &named);
             effort = default.await.into();
         }
+        let recorded = match started {
+            Some(session) => self.store.launch_intent(&session.id).await,
+            None => None,
+        };
+        let recorded = recorded.map(|intent| intent.launched_model());
+        let model = match recorded.filter(|model| !model.is_unknown()) {
+            Some(recorded) => recorded,
+            None => {
+                let profile = request.profile_id.clone();
+                let target = LaunchTarget {
+                    host: launch.host().into(),
+                    profile: profile
+                        .or_else(|| caller.map(|caller| caller.profile_id.clone()))
+                        .unwrap_or_default(),
+                    harness: agent.clone(),
+                    kind,
+                };
+                self.launch_model(ctx, &target, choice).await?
+            }
+        };
         Ok(Worker {
             agent,
             kind,
-            model,
+            model: model.into(),
             effort,
         })
     }

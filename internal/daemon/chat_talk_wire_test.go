@@ -383,27 +383,27 @@ func TestAPickInAChatChangesThatChatAloneAndNoTerminalDefaultReachesAChat(t *tes
 		runsOn(step, id, model, effort)
 	}
 
-	runsOn("a chat with no pick and no default", session, "default", "default")
-	setSetting(t, app, "default_terminal_model_claude", "opus")
-	runsOn("a chat with no pick and a terminal default", newChat("default"), "default", "default")
+	runsOn("a chat with no pick and no default", session, fakeagent.ClaudeDefaultModel, "default")
+	setSetting(t, app, "default_terminal_model_claude", "claude-sonnet-fake")
+	runsOn("a chat with no pick and a terminal default", newChat("default"), fakeagent.ClaudeDefaultModel, "default")
 	setSetting(t, app, "default_terminal_model_claude", "")
 
 	requireTalked(t, "pick sonnet at high", pickModel(t, app, session, "model-1", "claude-sonnet-fake", "high"))
 	runsOn("the chat that picked", session, "claude-sonnet-fake", "high")
-	runsOn("a chat after the pick", newChat("next"), "default", "default")
-	crewRunsOn("a crew member after the pick, with no default", "ash", "default", "default")
+	runsOn("a chat after the pick", newChat("next"), fakeagent.ClaudeDefaultModel, "default")
+	crewRunsOn("a crew member after the pick, with no default", "ash", fakeagent.ClaudeDefaultModel, "default")
 
 	if r := pickModel(t, app, session, "model-2", "sonnet", ""); r.Success {
 		t.Fatalf("a model the agent does not offer was picked: %+v", r)
 	}
-	runsOn("a chat after a refused pick", newChat("refused"), "default", "default")
+	runsOn("a chat after a refused pick", newChat("refused"), fakeagent.ClaudeDefaultModel, "default")
 
 	named := newChat("named", func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr("claude-opus-fake") })
 	runsOn("a chat that names its model", named, "claude-opus-fake", "default")
 	requireTalked(t, "pick opus at low", pickModel(t, app, named, "model-3", "claude-opus-fake", "low"))
-	setSetting(t, app, "default_terminal_model_claude", "haiku")
-	runsOn("a chat after a pick, with a terminal default", newChat("after"), "default", "default")
-	crewRunsOn("a crew member with a terminal default", "rowan", "default", "default")
+	setSetting(t, app, "default_terminal_model_claude", "claude-haiku-fake")
+	runsOn("a chat after a pick, with a terminal default", newChat("after"), fakeagent.ClaudeDefaultModel, "default")
+	crewRunsOn("a crew member with a terminal default", "rowan", fakeagent.ClaudeDefaultModel, "default")
 }
 
 func TestAChatSendInFlightWhenTheClientSwitchesProfileStillReachesTheChat(t *testing.T) {

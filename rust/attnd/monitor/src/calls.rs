@@ -5,7 +5,7 @@ use std::time::Duration;
 use attn_foundation::modeltiers::LIGHT;
 use attn_foundation::setting;
 use attn_foundation::setting::Setting;
-use attn_harness::harness::{Bound, ModelChoice, OneShotRequest};
+use attn_harness::harness::{Bound, OneShotRequest};
 use attn_harness::headless::Task;
 use attn_harness::{Error, RawJson, attention, headless};
 use attn_protocol::go_values::{STATE_IDLE, STATE_UNKNOWN};
@@ -154,18 +154,17 @@ impl Daemon {
             text.len(),
             golang::quote(&text)
         ));
-        let choice = self.classifier_choice(ctx, call.profile(), id).await;
-        let model = choice.model.clone();
+        let (model, effort) = self.classifier_choice(ctx, call.profile(), id).await?;
         self.logf(&format!(
             "classifier: calling {id} model={model} effort={} timeout={} seconds work_dir={}",
-            choice.effort,
+            effort,
             timeout.as_secs(),
             golang::quote(&directory)
         ));
         let (ctx, _limit) = ctx.with_timeout(timeout);
         let asked = OneShotRequest {
-            model: choice.model,
-            effort: choice.effort,
+            model: model.clone(),
+            effort,
             input: classifier::build_prompt(&text),
             schema: RawJson::new(classifier::VERDICT_SCHEMA),
             dir: directory,
@@ -220,19 +219,18 @@ impl Daemon {
         ctx: &CancelCtx,
         profile: &str,
         id: &str,
-    ) -> ModelChoice {
+    ) -> Result<(String, String), Error> {
         let env = format!("ATTN_{}_CLASSIFIER_", id.to_uppercase());
-        let light = self.tier_of(id, LIGHT);
         let effort = env_text(&format!("{env}REASONING_EFFORT"));
         let effort = match effort.to_lowercase().trim() {
-            "" => light.effort,
+            "" => self.tier_effort(id, LIGHT),
             effort => effort.into(),
         };
         let named = env_text(&format!("{env}MODEL"));
         let model = self
-            .resolve_tier_model(ctx, profile, id, LIGHT, &named, &light.model)
-            .await;
-        ModelChoice { model, effort }
+            .resolve_tier_model(ctx, profile, id, LIGHT, &named)
+            .await?;
+        Ok((model, effort))
     }
 
     pub(crate) async fn classify_plugin_stop(

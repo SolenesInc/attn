@@ -70,6 +70,7 @@ pub fn stored_intent_spawn(
     rows: i64,
 ) -> (SpawnSessionMessage, SpawnPolicy) {
     let given = |text: String| (!text.is_empty()).then_some(text);
+    let model = intent.launched_model();
     let mut msg = SpawnSessionMessage {
         id: session.id.clone(),
         host: session.host.clone(),
@@ -81,14 +82,13 @@ pub fn stored_intent_spawn(
         rows,
         yolo_mode: (session.kind != SESSION_KIND_CHAT).then_some(intent.yolo_mode),
         executable: given(intent.executable),
-        model: given(intent.model.into()),
+        model: given(model.into()),
         effort: given(intent.effort),
         ..SpawnSessionMessage::default()
     };
     let mut launch = intent.unattended_launch;
     if !launch.is_zero() {
         launch = launch.with_legacy_defaults();
-        msg.model = Some(launch.model.clone());
         msg.effort = Some(launch.effort.clone());
         msg.executable = Some(launch.executable.clone());
     }

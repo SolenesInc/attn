@@ -198,9 +198,8 @@ impl Daemon {
         let model = match choice {
             Choice::Model(model) => model,
             Choice::Tier(tier) => {
-                let fallback = self.tier_of(&harness, tier).model;
-                self.resolve_tier_model(ctx, profile, &harness, tier, "", &fallback)
-                    .await
+                self.resolve_tier_model(ctx, profile, &harness, tier, "")
+                    .await?
             }
         };
         Ok((Named { harness, model }, call))

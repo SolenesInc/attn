@@ -18,7 +18,7 @@ func TestAStoppedAgentKeepsItsScreenAcrossReconnectAndRestartUntilResumed(t *tes
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
-		m.Model = protocol.Ptr("sonnet")
+		m.Model = protocol.Ptr("claude-sonnet-fake")
 		m.Effort = protocol.Ptr("high")
 	})
 	run := w.Launched(session)
@@ -52,7 +52,7 @@ func TestAStoppedAgentKeepsItsScreenAcrossReconnectAndRestartUntilResumed(t *tes
 		t.Fatal(protocol.Deref(resumed.Error))
 	}
 	later := w.Launched(session)
-	if !later.Resumed || later.ConversationID != run.ConversationID || !slices.Contains(later.Argv, "sonnet") || !slices.Contains(later.Argv, "high") {
+	if !later.Resumed || later.ConversationID != run.ConversationID || !slices.Contains(later.Argv, "claude-sonnet-fake") || !slices.Contains(later.Argv, "high") {
 		t.Errorf("resumed launch = %+v, want the same conversation and settings", later)
 	}
 	if state := queriedSession(t, w.Client(), session); state.TerminalExit != nil {

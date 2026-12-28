@@ -6,11 +6,11 @@ use std::time::Duration;
 
 use attn::go::flag::{Flag, FlagDefault, FlagSet};
 use attn_adapters::claude;
-use attn_claude_sdk::claudesdk::query::{Params, Prompt};
+use attn_claude_sdk::claudesdk::query::{Params, Prompt, Query};
 use attn_claude_sdk::claudesdk::{
     Float, Options, ResultMessage, ToolsOption, UserMessage, query, to_raw,
 };
-use attn_foundation::{config, launchenv};
+use attn_foundation::{config, launchenv, modeltiers};
 use attn_rt::files::{Fs, Outside};
 use attn_rt::golang::text::{PathError, to_lower};
 use attn_rt::golang::{filepath, quote};
@@ -73,7 +73,7 @@ pub fn run(args: &[String]) {
         errprintln!("{}", result.result);
         exit(1);
     }
-    let (model, cost, turns) = (&asked.model, result.total_cost_usd.0, result.num_turns);
+    let (model, cost, turns) = (&ended.model, result.total_cost_usd.0, result.num_turns);
     if !asked.json {
         outprintln!("{}", result.result);
         errprintln!("vision-check: model={model} cost_usd={cost:.4} turns={turns}");
@@ -107,8 +107,8 @@ fn parse_args(args: &[String]) -> Result<Asked, String> {
         &[
             flag(
                 "model",
-                FlagDefault::String("claude-sonnet-5-6"),
-                "model to use for the vision check",
+                FlagDefault::String(""),
+                "model to use for the vision check; without it, the first standard model that Claude Code lists",
             ),
             flag("timeout", timeout, "timeout for the claude CLI call"),
             flag(
@@ -218,9 +218,18 @@ fn find_claude(fs: &Outside) -> Option<String> {
 
 #[derive(Default)]
 struct Ended {
+    model: String,
     result: Option<ResultMessage>,
     stderr: String,
     error: Option<String>,
+}
+
+async fn choose_model(query: &Query) -> Result<String, String> {
+    let chosen = claude::tier_model(query, modeltiers::STANDARD).await;
+    let chosen = chosen.map_err(|err| format!("{err}; name a model with --model"))?;
+    let set = query.set_model(Some(&chosen)).await;
+    set.map_err(|err| err.to_string())?;
+    Ok(chosen)
 }
 
 async fn ask_claude(asked: &Asked, claude: String, message: UserMessage) -> Ended {
@@ -232,7 +241,7 @@ async fn ask_claude(asked: &Asked, claude: String, message: UserMessage) -> Ende
     let mut options = Options::default();
     options.path_to_claude_code_executable = Some(claude);
     options.env = Some(claude::identity(&env));
-    options.model = Some(asked.model.clone());
+    options.model = Some(asked.model.clone()).filter(|model| !model.is_empty());
     options.max_turns = Some(Float(1.0));
     options.strict_mcp_config = Some(true);
     options.setting_sources = Some(Vec::new());
@@ -240,8 +249,6 @@ async fn ask_claude(asked: &Asked, claude: String, message: UserMessage) -> Ende
     options.title = Some(TITLE.into());
     options.stderr = Some(Arc::new(move |line| said.lock().push_str(line)));
     let (sender, prompt) = Prompt::channel(1);
-    let sent = sender.try_send(message);
-    debug_assert!(sent.is_ok(), "the channel has room for one message");
     let (ctx, _cancel) = CancelCtx::background().with_timeout(asked.timeout);
     let params = Params {
         prompt,
@@ -258,7 +265,25 @@ async fn ask_claude(asked: &Asked, claude: String, message: UserMessage) -> Ende
             };
         }
     };
-    let mut ended = Ended::default();
+    let model = match asked.model.is_empty() {
+        true => choose_model(&query).await,
+        false => Ok(asked.model.clone()),
+    };
+    let model = match model {
+        Ok(model) => model,
+        Err(why) => {
+            return Ended {
+                error: Some(why),
+                ..Ended::default()
+            };
+        }
+    };
+    let sent = sender.try_send(message);
+    debug_assert!(sent.is_ok(), "the channel has room for one message");
+    let mut ended = Ended {
+        model,
+        ..Ended::default()
+    };
     let mut open_prompt = Some(sender);
     let mut messages = query.messages();
     while let Some(message) = messages.next().await {

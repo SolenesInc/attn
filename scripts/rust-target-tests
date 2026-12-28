@@ -2089,7 +2089,6 @@
 ./cmd/attnd TestQuickCaptureRestartAndCLIFileRetrieval
 ./internal/daemon TestAHelperThatAPluginStartedEndsWithThePlugin
 
-./internal/daemon TestActivityUsesTheLightTierWhenModelDiscoveryFails
 ./internal/daemon TestRecreatingAWorktreeChecksPluginStorageAfterProjectSettingsReturn
 ./internal/daemon TestTypeSafeDecidesAnUnsurePointBeforeTheHeadlessCall
 ./internal/daemon TestATypeSafeFailureFallsBackToTheHeadlessCallAndSaysWhy

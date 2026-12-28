@@ -32,7 +32,6 @@ pub const HOMES_DIR_NAME: &str = "crew";
 pub const CHARTER_FILE_NAME: &str = "CHARTER.md";
 pub const CHIEF_NAME: &str = "Chief";
 pub const CHIEF_ALIAS: &str = "chief";
-pub const HARNESS_DEFAULT_MODEL: &str = "default";
 
 pub const ONBOARDING_FULL: &str = "full";
 pub const ONBOARDING_TOUR: &str = "tour";

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"path/filepath"
 )
 
 type ClaudeModel struct {
@@ -18,6 +19,23 @@ var ClaudeModels = []ClaudeModel{
 	{Value: "opus", ResolvedModel: "claude-opus-fake", SupportsEffort: true, SupportedEffortLevels: []string{"low", "medium", "high", "max"}},
 	{Value: "sonnet", ResolvedModel: "claude-sonnet-fake", SupportsEffort: true, SupportedEffortLevels: []string{"medium", "high"}},
 	{Value: "haiku", ResolvedModel: "claude-haiku-fake"},
+}
+
+// claudeModelsFile, beside the stand-in's programs, holds the models that a stand-in claude lists instead of ClaudeModels.
+// While it holds no JSON, a claude asked for its models exits.
+const claudeModelsFile = "claude-models.json"
+
+func listedClaudeModels() ([]ClaudeModel, error) {
+	written, err := os.ReadFile(filepath.Join(programDir(), claudeModelsFile))
+	if os.IsNotExist(err) {
+		return ClaudeModels, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var models []ClaudeModel
+	err = json.Unmarshal(written, &models)
+	return models, err
 }
 
 // ClaudeExactModels is ClaudeModels without "default", which runs a version that another entry names too.

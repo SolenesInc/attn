@@ -112,7 +112,7 @@ func TestAReopenedSessionComesBackWithItsDraftPullRequestsCostAndLaunchButNoOldT
 	cli := w.Client()
 
 	kept := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
-		m.Model = protocol.Ptr("sonnet")
+		m.Model = protocol.Ptr("claude-sonnet-fake")
 		m.Effort = protocol.Ptr("high")
 		m.YoloMode = protocol.Ptr(true)
 	})
@@ -160,9 +160,9 @@ func TestAReopenedSessionComesBackWithItsDraftPullRequestsCostAndLaunchButNoOldT
 	}
 	model, _ := flagValue(resumed.Argv, "--model")
 	effort, _ := flagValue(resumed.Argv, "--effort")
-	if !resumed.Resumed || resumed.ConversationID != first.ConversationID || model != "sonnet" || effort != "high" ||
+	if !resumed.Resumed || resumed.ConversationID != first.ConversationID || model != "claude-sonnet-fake" || effort != "high" ||
 		!slices.Contains(resumed.Argv, "--dangerously-skip-permissions") {
-		t.Fatalf("reopen ran claude %q, want -r %s on sonnet at high effort skipping permissions", resumed.Argv, first.ConversationID)
+		t.Fatalf("reopen ran claude %q, want -r %s on claude-sonnet-fake at high effort skipping permissions", resumed.Argv, first.ConversationID)
 	}
 	back := queriedSession(t, cli, kept)
 	if protocol.Deref(back.TurnOwed) && protocol.Deref(back.TurnOpenedAt) == protocol.Deref(owing.TurnOpenedAt) {

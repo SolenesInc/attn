@@ -143,8 +143,8 @@ it stores them:
   such as `claude-opus-5-5`: the model with the most tokens in the session's
   own transcript. Subagents never choose it. It is absent until the main loop
   reports usage. `model_requested` is the
-  model attn launched the session with, as it was given, such as the alias
-  `opus`. Repository facts carry three booleans: has an `AGENTS.md`, is a
+  exact model attn launched the session with, such as `claude-opus-5-6`. It is
+  absent when attn could not tell. Repository facts carry three booleans: has an `AGENTS.md`, is a
   worktree, has a remote. Names and paths never leave the machine.
 
 An agent files each vent as one of two kinds. An Attn vent is about Attn itself:
@@ -162,7 +162,7 @@ no content:
 ```json
 {"stream":"vent","seq":4,"name":"vent","at":"2026-10-24T14:02:11Z",
  "props":{"text":"...","harness":"claude","harness_version":"2.1.3","model":"claude-opus-5-5",
-          "model_requested":"opus","turn":"...","experimental":["chat_agents_enabled"],"build":{...}}}
+          "model_requested":"claude-opus-5-5","turn":"...","experimental":["chat_agents_enabled"],"build":{...}}}
 ```
 
 The session title, machine, repository, worktree, stake seed and transcript

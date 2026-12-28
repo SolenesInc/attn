@@ -33,11 +33,11 @@ func TestAReviewRequestStartsOneReviewerOnTheHeadGitHubNames(t *testing.T) {
 		pr.Repository != "github.test/acme/shop" || pr.Number != 42 || pr.HeadSHA != r.head || protocol.Deref(pr.Title) != testworld.GitHubPullTitle {
 		t.Errorf("the run's provenance = %+v, want the validated pull request github.test/acme/shop#42 at %s", first.Automation, r.head)
 	}
-	reviewer := testworld.AwaitSession(r.app, string(session), func(s protocol.Session) bool { return s.Label == "shop#42 · sonnet" })
+	reviewer := testworld.AwaitSession(r.app, string(session), func(s protocol.Session) bool { return s.Label == "shop#42 · claude-sonnet-fake" })
 	if head := strings.TrimSpace(runGit(t, reviewer.Directory, "rev-parse", "HEAD")); head != r.head {
 		t.Errorf("the reviewer's checkout is at %s, want the requested head %s", head, r.head)
 	}
-	if shown, err := r.cli.SeedShow("", seed); err != nil || shown.Seed.Title != "Review shop#42 · sonnet" {
+	if shown, err := r.cli.SeedShow("", seed); err != nil || shown.Seed.Title != "Review shop#42 · claude-sonnet-fake" {
 		t.Errorf("the reviewer's seed = %+v (%v), want it titled after the pull request and model", shown, err)
 	}
 	prompt := r.w.Launched(string(session)).Prompted()
@@ -228,8 +228,8 @@ func TestAStoppedReviewerResumesItsConversationOnlyWhileItsTranscriptAndContract
 	r.rerequest(42)
 	second := r.awaitNewRun(1, "delivered", first)
 	resumed := r.w.Launched(string(session))
-	if !resumed.Resumed || resumed.ConversationID != reviewer.ConversationID || !containsAutomationFlag(resumed.Argv, "--model", "sonnet") || protocol.Deref(second.SeedID) != protocol.Deref(first.SeedID) {
-		t.Errorf("the stopped reviewer came back as %+v on seed %s, want its conversation %s resumed with --model sonnet on seed %s",
+	if !resumed.Resumed || resumed.ConversationID != reviewer.ConversationID || !containsAutomationFlag(resumed.Argv, "--model", "claude-sonnet-fake") || protocol.Deref(second.SeedID) != protocol.Deref(first.SeedID) {
+		t.Errorf("the stopped reviewer came back as %+v on seed %s, want its conversation %s resumed with --model claude-sonnet-fake on seed %s",
 			resumed, protocol.Deref(second.SeedID), reviewer.ConversationID, protocol.Deref(first.SeedID))
 	}
 	r.stop(resumed)
@@ -420,7 +420,7 @@ func TestAReviewWithNoOverrideFetchesIntoTheRepositoryStoreOverThePersonsOwnRemo
 	r.refresh()
 
 	delivered := r.awaitNewRun(1, "delivered")
-	reviewer := testworld.AwaitSession(r.app, string(protocol.Deref(delivered.SessionID)), func(s protocol.Session) bool { return s.Label == "shop#42 · sonnet" })
+	reviewer := testworld.AwaitSession(r.app, string(protocol.Deref(delivered.SessionID)), func(s protocol.Session) bool { return s.Label == "shop#42 · claude-sonnet-fake" })
 	if got := strings.TrimSpace(runGit(t, reviewer.Directory, "rev-parse", "HEAD")); got != r.head {
 		t.Errorf("the reviewer's checkout is at %s, want %s", got, r.head)
 	}

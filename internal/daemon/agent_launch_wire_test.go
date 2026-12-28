@@ -74,7 +74,7 @@ func TestLaunchChoicesReachTheAgentAsFlagsAndLeaveNoOneShotVariableBehind(t *tes
 	yolo := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
 		m.Label = protocol.Ptr("pricing")
 		m.YoloMode = protocol.Ptr(true)
-		m.Model = protocol.Ptr("claude-sonnet-5")
+		m.Model = protocol.Ptr("claude-sonnet-fake")
 		m.Effort = protocol.Ptr("high")
 	})
 	reviewed := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
@@ -85,8 +85,8 @@ func TestLaunchChoicesReachTheAgentAsFlagsAndLeaveNoOneShotVariableBehind(t *tes
 	if !slices.Contains(yoloRun.Argv, "--dangerously-skip-permissions") {
 		t.Errorf("a yolo launch ran claude %q, want it to skip permissions", yoloRun.Argv)
 	}
-	if model, _ := flagValue(yoloRun.Argv, "--model"); model != "claude-sonnet-5" {
-		t.Errorf("a pinned launch ran claude with model %q, want claude-sonnet-5", model)
+	if model, _ := flagValue(yoloRun.Argv, "--model"); model != "claude-sonnet-fake" {
+		t.Errorf("a pinned launch ran claude with model %q, want claude-sonnet-fake", model)
 	}
 	if effort, _ := flagValue(yoloRun.Argv, "--effort"); effort != "high" {
 		t.Errorf("a pinned launch ran claude with effort %q, want high", effort)
@@ -94,7 +94,7 @@ func TestLaunchChoicesReachTheAgentAsFlagsAndLeaveNoOneShotVariableBehind(t *tes
 	if mode, _ := flagValue(reviewedRun.Argv, "--permission-mode"); mode != "auto" {
 		t.Errorf("with auto-approve on, claude ran with permission mode %q, want auto", mode)
 	}
-	if _, pinned := flagValue(reviewedRun.Argv, "--model"); pinned {
-		t.Errorf("an unpinned launch ran claude %q, want no model pin", reviewedRun.Argv)
+	if model, _ := flagValue(reviewedRun.Argv, "--model"); model != fakeagent.ClaudeDefaultModel {
+		t.Errorf("a launch that names no model ran claude with model %q, want its default %s", model, fakeagent.ClaudeDefaultModel)
 	}
 }

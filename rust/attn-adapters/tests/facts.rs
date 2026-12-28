@@ -22,9 +22,9 @@ fn shown_facts(facts: Option<AdapterFacts>) -> Value {
     let Some(f) = facts else {
         return Value::Null;
     };
-    let tiers = f.tiers.iter();
-    let tiers: Vec<_> = tiers
-        .map(|(tier, choice)| format!("{tier}:{}/{}", choice.model, choice.effort))
+    let efforts = f.tier_efforts.iter();
+    let efforts: Vec<_> = efforts
+        .map(|(tier, effort)| format!("{tier}:{effort}"))
         .collect();
     let server = f.server_terminal.as_ref().map(|at| at("work"));
     let (o, s) = (&f.options, &f.signals);
@@ -32,9 +32,9 @@ fn shown_facts(facts: Option<AdapterFacts>) -> Value {
         "options": words![o.resume, o.yolo, o.auto_approve, o.auto_approve_unreviewed, o.automation_executable, o.initial_prompt, o.launch_instructions, o.model_pin, o.effort_pin, o.model_efforts, o.context_cap, o.picker, o.advisor],
         "signals": words![s.turn_starts == TurnStarts::Reported, s.state_authority == StateAuthority::ByHarness, s.reports_tools, s.reports_background_tasks, s.reports_steps, s.confirms_first_turn, s.stops_readable, s.stops_classified, s.forgets_recovered_claim, s.launches_working],
         "facts": words![f.recovery == Recovery::ByServer, f.model_discovery, f.activity, f.agent_tools, f.tool_images, f.conversation_is_session],
-        "texts": words![f.executable.default, f.executable.env, f.executable.own, f.crew_model, f.scroll_to_bottom, f.caller.scope, f.caller.conversation, server.unwrap_or_default(), s.titles.map_or("", Named::as_str), s.fork_start],
+        "texts": words![f.executable.default, f.executable.env, f.executable.own, f.scroll_to_bottom, f.caller.scope, f.caller.conversation, server.unwrap_or_default(), s.titles.map_or("", Named::as_str), s.fork_start],
         "millis": words![s.heartbeat.as_millis(), s.reviewer_dwell.as_millis()],
-        "tiers": format!("map[{}]", tiers.join(" ")),
+        "tier_efforts": format!("map[{}]", efforts.join(" ")),
     })
 }
 

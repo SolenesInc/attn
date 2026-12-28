@@ -565,9 +565,8 @@ pub type ServerTerminal = Arc<dyn Fn(&str) -> TerminalID + Send + Sync>;
 pub struct AdapterFacts {
     pub options: Options,
     pub executable: Executable,
-    /// By the names of attn_foundation::modeltiers.
-    pub tiers: BTreeMap<&'static str, ModelChoice>,
-    pub crew_model: String,
+    /// The effort of a background call, by the names of attn_foundation::modeltiers, where it is not the harness's own.
+    pub tier_efforts: BTreeMap<&'static str, &'static str>,
     pub signals: Signals,
     pub recovery: Recovery,
     /// Whether the harness can list the models it offers.
@@ -678,13 +677,6 @@ pub enum StateAuthority {
     #[default]
     ByResolver,
     ByHarness,
-}
-
-/// A model and the effort it runs at.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ModelChoice {
-    pub model: String,
-    pub effort: String,
 }
 
 /// How attn finds a harness's program when no setting names one: an environment variable, then a default name. Empty for a

@@ -222,7 +222,7 @@ func TestAReverseOutpostDialsItsHomeAndRedialsAfterEitherRestarts(t *testing.T) 
 	run("terminal", "open", "--host", w.name, "--json").JSON(t, &opened)
 	awaitMachineNotebook(t, w.app, row.ID, protocol.OutpostNotebookStateInSync)
 	var delegation delegated
-	run("delegate", "--brief", "Work on the laptop", "--model", "opus", "--cwd", w.laptop.Path("shell"), "--host", w.name).JSON(t, &delegation)
+	run("delegate", "--brief", "Work on the laptop", "--model", "claude-opus-fake", "--cwd", w.laptop.Path("shell"), "--host", w.name).JSON(t, &delegation)
 	for way, id := range map[string]string{"attn terminal open --host": string(opened.SessionID), "attn delegate --host": delegation.SessionID} {
 		if got := testworld.AwaitSession(w.app, id, func(protocol.Session) bool { return true }); protocol.Deref(got.Host) != row.ID {
 			t.Fatalf("%s started session %s on host %q, want the machine that dials the home %s", way, id, protocol.Deref(got.Host), row.ID)

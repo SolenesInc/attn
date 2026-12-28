@@ -118,8 +118,8 @@ func TestADelegatesModelAndEffortReachItsCommandLineOrAreRefusedByFlag(t *testin
 		wantModel, wantEffort      string
 		refusal                    string
 	}{
-		{name: "claude pinned", agent: "claude", model: "claude-fable-5", effort: "Low", wantModel: "claude-fable-5", wantEffort: "low"},
-		{name: "claude at the default effort", agent: "claude", model: "opus", wantModel: "opus", wantEffort: "medium"},
+		{name: "claude pinned", agent: "claude", model: "claude-opus-fake", effort: "Low", wantModel: "claude-opus-fake", wantEffort: "low"},
+		{name: "claude at the default effort", agent: "claude", model: "claude-sonnet-fake", wantModel: "claude-sonnet-fake", wantEffort: "medium"},
 		{name: "plug unpinned", agent: "plug"},
 		{name: "plug with a model and no effort pin", agent: "plug", model: "glm-5", wantModel: "glm-5"},
 		{name: "plug with an effort", agent: "plug", effort: "high", refusal: `agent "plug" does not support effort pins`},

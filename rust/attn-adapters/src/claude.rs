@@ -14,4 +14,4 @@ mod trust;
 
 pub use harness::{CLAUDE_ID, ClaudeHarness, facts, harness};
 pub use identity::identity;
-pub use models::{Account, Cli, Found, exact_model_id};
+pub use models::{Account, Cli, Found, exact_model_id, tier_model};

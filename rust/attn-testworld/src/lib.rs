@@ -26,7 +26,7 @@ mod terminals;
 mod watched;
 mod world;
 
-pub use agents::{CLAUDE, Run, Transcript};
+pub use agents::{CLAUDE, ChatTurn, Run, Transcript};
 pub use app::App;
 pub use chat_screen::ChatScreen;
 pub use chats::{CODEX, FailingChatLog, FileBeingRewritten, Gate, PI};

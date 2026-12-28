@@ -214,10 +214,18 @@ impl Daemon {
             }
         };
         let tier = refinement(&asked.action).map_or("", |refinement| refinement.tier);
-        let facts = self.tier_of(&name, tier);
-        let model = self
-            .resolve_tier_model(ctx, profile, &name, tier, "", &facts.model)
-            .await;
+        let model = self.resolve_tier_model(ctx, profile, &name, tier, "");
+        let model = match model.await {
+            Ok(model) => model,
+            Err(why) => {
+                author.harness = name;
+                return Refined {
+                    alternatives: Err(why),
+                    author,
+                };
+            }
+        };
+        let effort = self.tier_effort(&name, tier);
         (author.harness, author.name) = (name, model.clone());
         let ask = [("ask", asked.ask.as_str())];
         let values: prompts::Values = if asked.action == ASK { &ask } else { &[] };
@@ -230,7 +238,7 @@ impl Daemon {
         ];
         let request = OneShotRequest {
             model,
-            effort: facts.effort,
+            effort,
             system: prompts::render_text("editor-refine", "instructions", &[]),
             input: prompts::render_text("editor-refine", "request", &input),
             schema: RawJson::new(SCHEMA),

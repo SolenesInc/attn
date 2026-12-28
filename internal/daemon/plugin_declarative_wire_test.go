@@ -564,19 +564,20 @@ func TestAnOpenCodeServerStartedBeforeAPluginsMCPServersIsReplacedOnceNoSessionU
 	setSetting(t, app, "opencode_terminal_enabled", "true")
 	first := spawnOpenCode(w, app, w.Path("shop"))
 	app.AwaitTerminalScreen(app.Terminal(first), "opencode follows the server")
+	boots := len(onlyOpenCodeDB(t, w).Boots)
 	installMCPKit(t, w, app)
 
 	second := spawnOpenCode(w, app, w.Path("shop"))
 	app.AwaitTerminalScreen(app.Terminal(second), "opencode follows the server")
-	if db := onlyOpenCodeDB(t, w); len(db.Boots) != 1 || strings.Contains(db.Config, "acme-api") {
-		t.Fatalf("while another session used it, the server booted %d times with %s; want it kept as it was", len(db.Boots), db.Config)
+	if db := onlyOpenCodeDB(t, w); len(db.Boots) != boots || strings.Contains(db.Config, "acme-api") {
+		t.Fatalf("while another session used it, the server booted %d more times with %s; want it kept as it was", len(db.Boots)-boots, db.Config)
 	}
 
 	closeSessions(t, app, first, second)
 	third := spawnOpenCode(w, app, w.Path("shop"))
 	app.AwaitTerminalScreen(app.Terminal(third), "opencode follows the server")
-	if db := onlyOpenCodeDB(t, w); len(db.Boots) != 2 || !strings.Contains(db.Config, "acme-api") {
-		t.Errorf("once no session used it, the server booted %d times with %s; want it started again with the plugin's MCP servers", len(db.Boots), db.Config)
+	if db := onlyOpenCodeDB(t, w); len(db.Boots) <= boots || !strings.Contains(db.Config, "acme-api") {
+		t.Errorf("once no session used it, the server booted %d more times with %s; want it started again with the plugin's MCP servers", len(db.Boots)-boots, db.Config)
 	}
 }
 

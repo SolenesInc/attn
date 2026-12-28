@@ -3,10 +3,11 @@
 use std::sync::Arc;
 
 use attn_foundation::command::refuse;
+use attn_foundation::launchmodel::LaunchModel;
 use attn_foundation::protocol::SESSION_KIND_CHAT;
 use attn_foundation::{modeltiers, setting};
-use attn_harness::Named;
 use attn_harness::harness::{Approval, ApprovalChoice, Choice, Kind};
+use attn_harness::{Error, Named};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
     ChatApproveMessage, ChatContinueMessage, ChatFileDiffMessage, ChatModelMessage,
@@ -26,6 +27,7 @@ use crate::prelude::*;
 use attnd_base::agents::chat_page::PageAsked;
 use attnd_base::asks::one_of;
 use attnd_base::daemon::route::Nothing;
+use attnd_base::sessions::launch_model::LaunchTarget;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -326,16 +328,43 @@ impl Daemon {
                 let words = format!("a chat cannot switch to {to}: {err}");
                 return Err(refuse(REFUSAL_INVALID_INPUT, words).into());
             }
+            let model = self.chat_launch_model(&ctx, session, &to, &m.model);
             let to = Choice {
+                model: model.await?.into(),
                 harness: to,
-                model: m.model,
                 effort,
             };
             chat.leave(&ctx, session, to).await?;
             return Ok(Nothing {});
         }
-        chat.model(&ctx, session, &m.model, &effort).await?;
+        let recorded = self.open_chat_log().await?.chat(session).head().await?;
+        let model = match m.model.is_empty() || m.model == recorded.desired.model.id() {
+            true => m.model,
+            false => {
+                let agent = self.agent_of(session).await;
+                let chosen = self.chat_launch_model(&ctx, session, &agent, &m.model);
+                chosen.await?.into()
+            }
+        };
+        chat.model(&ctx, session, &model, &effort).await?;
         Ok(Nothing {})
+    }
+
+    /// The exact model for a chat that runs on this machine.
+    async fn chat_launch_model(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+        harness: &str,
+        model: &str,
+    ) -> Result<LaunchModel, Error> {
+        let target = LaunchTarget {
+            host: String::new(),
+            profile: self.session_profile_owner(session).await,
+            harness: harness.into(),
+            kind: Kind::Chat,
+        };
+        self.launch_model(ctx, &target, model.into()).await
     }
 
     async fn choose_chat_permission_mode(

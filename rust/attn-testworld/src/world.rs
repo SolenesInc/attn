@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use uuid::Uuid;
 
-use crate::agents::{self, Agents, Dirs, Run, Transcript};
+use crate::agents::{self, Agents, ChatTurn, Dirs, Run, Transcript};
 use crate::app::App;
 use crate::client::Client;
 use crate::clock::Clock;
@@ -110,6 +110,11 @@ impl World {
     /// the daemon types at a probe, because the daemon tries each host out this way before it uses it.
     pub fn with_fake_terminals() -> World {
         World::start_with(&[], true, &[])
+    }
+
+    /// A world whose daemon may ask models itself, where the others refuse such calls.
+    pub fn with_model_calls(harnesses: &[&str]) -> World {
+        World::start_with(harnesses, false, &[("ATTN_HEADLESS_TASKS", "on")])
     }
 
     pub fn with_attnx_providers() -> World {
@@ -342,6 +347,18 @@ impl World {
         cwd: &Path,
         with: impl FnOnce(&mut SpawnSessionMessage),
     ) -> String {
+        let spawned = self.try_spawn(app, harness, cwd, with);
+        assert!(spawned.success, "spawn {harness}: {:?}", spawned.error);
+        spawned.id
+    }
+
+    pub fn try_spawn(
+        &self,
+        app: &App,
+        harness: &str,
+        cwd: &Path,
+        with: impl FnOnce(&mut SpawnSessionMessage),
+    ) -> SpawnResultMessage {
         fs::create_dir_all(cwd).unwrap();
         let mut spawn = SpawnSessionMessage {
             id: Uuid::new_v4().to_string(),
@@ -354,12 +371,20 @@ impl World {
             ..SpawnSessionMessage::new()
         };
         with(&mut spawn);
-        let spawned: SpawnResultMessage =
-            app.request(&spawn, "spawn_result", |result: &SpawnResultMessage| {
-                result.id == spawn.id
-            });
-        assert!(spawned.success, "spawn {harness}: {:?}", spawned.error);
-        spawned.id
+        app.request(&spawn, "spawn_result", |result: &SpawnResultMessage| {
+            result.id == spawn.id
+        })
+    }
+
+    /// Has each Claude that starts from now on list these models. With none, one that is asked for its models exits.
+    pub fn claude_lists(&self, models: &[&str]) {
+        let entry = |model: &&str| json!({"value": model, "resolvedModel": model});
+        let listed: Vec<_> = models.iter().map(entry).collect();
+        let written = match listed.is_empty() {
+            true => String::new(),
+            false => json!(listed).to_string(),
+        };
+        fs::write(self.data().join("bin/claude-models.json"), written).unwrap();
     }
 
     /// The terminal that shows the session, as an app that connects now sees it.
@@ -416,6 +441,11 @@ impl World {
 
     pub fn chat_prompts(&self) -> usize {
         self.agents.chat_prompts()
+    }
+
+    /// The turn that a Claude in a chat took with the words.
+    pub fn await_chat_turn(&self, words: &str) -> ChatTurn {
+        self.agents.await_chat_turn(words)
     }
 
     pub fn await_refused_open(&self) {

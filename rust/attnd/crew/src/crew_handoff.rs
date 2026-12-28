@@ -389,7 +389,10 @@ impl Daemon {
             label: Some(member.name.clone()),
             initial_prompt: Some(render_text("crew", "successor", &[])),
             kind: Some(kind.into()),
-            model: self.crew_start_model(member, &agent, kind),
+            model: self
+                .crew_start_model(member, &agent, kind)
+                .named()
+                .map(String::from),
             effort: self.crew_start_effort(member, &agent, kind),
             executable: message.executable.filter(|_| !another),
             agent,

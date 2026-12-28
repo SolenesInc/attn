@@ -48,6 +48,7 @@ struct State {
     running: BTreeMap<u64, Launch>,
     chat_reads: Vec<ChatRead>,
     chat_opens: VecDeque<ChatRead>,
+    chat_turns: Vec<ChatTurn>,
     finished: bool,
     failures: Vec<String>,
 }
@@ -63,6 +64,29 @@ struct ChatRead {
 }
 
 const PROMPTS: [&str; 3] = ["session/prompt", "attnx submit", "attnx submit steer"];
+
+/// A turn that a Claude in a chat took. The kit answers each at once.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct ChatTurn {
+    prompt: String,
+    argv: Vec<String>,
+}
+
+impl ChatTurn {
+    /// What the program was started with after the flag.
+    pub fn flag(&self, name: &str) -> Option<&str> {
+        flag(&self.argv, name)
+    }
+}
+
+fn flag<'a>(argv: &'a [String], name: &str) -> Option<&'a str> {
+    let at = argv.iter().position(|arg| arg.starts_with(name))?;
+    match argv[at].strip_prefix(name)? {
+        "" => argv.get(at + 1).map(String::as_str),
+        joined => joined.strip_prefix('='),
+    }
+}
 
 /// One start of a stand-in agent.
 pub struct Run {
@@ -184,6 +208,21 @@ impl Agents {
         });
     }
 
+    pub fn await_chat_turn(&self, words: &str) -> ChatTurn {
+        self.state.wait(
+            |state| {
+                format!(
+                    "a turn with {words:?}; taken so far: {:?}",
+                    state.chat_turns
+                )
+            },
+            |state| {
+                let mut turns = state.chat_turns.iter();
+                turns.find(|turn| turn.prompt.contains(words)).cloned()
+            },
+        )
+    }
+
     /// Waits until an attnx has refused to open a session that it does not hold.
     pub fn await_refused_open(&self) {
         self.await_chat_read("a refused open", |read| read.method == "attnx open refused");
@@ -223,6 +262,11 @@ impl Run {
         let mut argv = self.launch.argv.iter();
         argv.find(|arg| *arg == "--append-system-prompt");
         argv.next().expect("--append-system-prompt").clone()
+    }
+
+    /// What the program was started with after the flag.
+    pub fn flag(&self, name: &str) -> Option<&str> {
+        flag(&self.launch.argv, name)
     }
 
     /// The next prompt that the agent took.
@@ -364,6 +408,11 @@ fn answer(
                 }
                 state.chat_reads.push(read);
             });
+        }
+        "headless" if params["chat"] == true => {
+            let turn: ChatTurn = serde_json::from_value(params).map_err(|err| err.to_string())?;
+            state.change(|state| state.chat_turns.push(turn));
+            return Ok(json!({"text": "Done."}));
         }
         "exiting" | "compacted" | "model_discovery" => {}
         _ => {

@@ -149,7 +149,8 @@ func TestAnOpenCodeTerminalsStateTitleAndCostComeFromItsServer(t *testing.T) {
 		t.Errorf("after a turn the provider refused, the session's reason = %q, want stop_failed", reason)
 	}
 
-	server := onlyOpenCodeDB(t, w).Boots[0]
+	booted := onlyOpenCodeDB(t, w).Boots
+	server := booted[len(booted)-1]
 	mark = len(app.Log())
 	typeInto(app, terminal, "prompt ask deploy to production\r")
 	app.AwaitTerminalScreen(terminal, "opencode asks deploy to production")
@@ -166,7 +167,7 @@ func TestAnOpenCodeTerminalsStateTitleAndCostComeFromItsServer(t *testing.T) {
 		t.Errorf("after the server died during an approval, the session's reason = %q, want turn_aborted", reason)
 	}
 	testworld.AwaitSince(app, mark, protocol.EventRuntimeRespawned, func(e protocol.WebSocketEvent) bool { return protocol.Deref(e.ID) == terminal })
-	w.App().AwaitTerminalScreen(terminal, "opencode attached to server boot 2")
+	w.App().AwaitTerminalScreen(terminal, fmt.Sprintf("opencode attached to server boot %d", len(booted)+1))
 	for _, m := range openCodeMessages(t, w, "assistant") {
 		if strings.Contains(m.Text, "deploy to production") {
 			t.Errorf("the conversation ran the approval cut short by its server's death: %q", m.Text)

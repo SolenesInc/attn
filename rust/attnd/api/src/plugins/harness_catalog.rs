@@ -34,7 +34,7 @@ async fn adapter_record(ctx: &CancelCtx, a: &dyn Adapter) -> HarnessAdapter {
     let facts = a.facts();
     let health = a.health(ctx).await;
     let options = &facts.options;
-    let activity_effort = facts.tiers.get(LIGHT).map(|light| light.effort.clone());
+    let activity_effort = facts.tier_efforts.get(LIGHT).copied();
     HarnessAdapter {
         offered: health.offered,
         installation: match health.installation {
@@ -61,6 +61,6 @@ async fn adapter_record(ctx: &CancelCtx, a: &dyn Adapter) -> HarnessAdapter {
             activity: facts.activity,
             keeps_conversations: a.keeper().is_some(),
         },
-        activity_effort: activity_effort.filter(|effort| !effort.is_empty()),
+        activity_effort: activity_effort.map(String::from),
     }
 }

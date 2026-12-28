@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -107,6 +108,7 @@ func TestClosingTheLastOpenCodeTerminalFilesItInTheLedgerAndReleasesItsServer(t 
 		return s.State == protocol.SessionStateIdle && s.Usage != nil && s.Usage.TotalTokens == 110
 	})
 
+	boots := len(onlyOpenCodeDB(t, w).Boots)
 	closeSessions(t, app, checkout)
 	closed := awaitClosed(app, checkout)
 	if closed.Usage == nil || closed.Usage.TotalTokens != 110 || closed.Kind != protocol.SessionKindTerminal {
@@ -114,7 +116,7 @@ func TestClosingTheLastOpenCodeTerminalFilesItInTheLedgerAndReleasesItsServer(t 
 	}
 
 	next := spawnOpenCode(w, app, w.Path("shop"))
-	app.AwaitTerminalScreen(app.Terminal(next), "opencode attached to server boot 2")
+	app.AwaitTerminalScreen(app.Terminal(next), fmt.Sprintf("opencode attached to server boot %d", boots+1))
 }
 
 func TestAnOpenCodeApprovalReachesThePhoneAndThePhoneAnswersItInTheTerminal(t *testing.T) {

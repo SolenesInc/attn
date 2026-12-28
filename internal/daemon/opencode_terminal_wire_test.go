@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -130,8 +131,9 @@ func TestAnOpenCodeTerminalRunsInItsProfilesServerAndFollowsItsConversationThrou
 	launches := openCodeLaunches(app, checkout)
 
 	path, db := onlyOpenCodeDBAt(t, w)
-	if len(db.Sessions) != 1 || len(db.Boots) != 1 {
-		t.Fatalf("the profile's server booted %d times and holds %d conversations, want one of each", len(db.Boots), len(db.Sessions))
+	boots := len(db.Boots)
+	if len(db.Sessions) != 1 {
+		t.Fatalf("the profile's server holds %d conversations, want one", len(db.Sessions))
 	}
 	var root *fakeagent.OpenCodeSession
 	for _, s := range db.Sessions {
@@ -149,7 +151,7 @@ func TestAnOpenCodeTerminalRunsInItsProfilesServerAndFollowsItsConversationThrou
 	if prompts != 1 {
 		t.Errorf("the conversation holds the initial prompt %d times, want once: %+v", prompts, root.Messages)
 	}
-	server := db.Boots[0]
+	server := db.Boots[boots-1]
 
 	typeInto(app, terminal, "child\r")
 	app.AwaitTerminalScreen(terminal, "opencode session ses_fakechild")
@@ -165,8 +167,8 @@ func TestAnOpenCodeTerminalRunsInItsProfilesServerAndFollowsItsConversationThrou
 
 	w.restart()
 	app = w.App()
-	if db := onlyOpenCodeDB(t, w); len(db.Boots) != 1 || !running(server) {
-		t.Fatalf("after attn restarted, the server booted %d times (first still running: %v), want the first kept", len(db.Boots), running(server))
+	if db := onlyOpenCodeDB(t, w); len(db.Boots) != boots || !running(server) {
+		t.Fatalf("after attn restarted, the server booted %d times (the one before still running: %v), want it kept from boot %d", len(db.Boots), running(server), boots)
 	}
 	mark = len(app.Log())
 	typeInto(app, terminal, "open "+root.ID+"\r")
@@ -179,7 +181,7 @@ func TestAnOpenCodeTerminalRunsInItsProfilesServerAndFollowsItsConversationThrou
 		t.Fatal(err)
 	}
 	testworld.AwaitSince(app, mark, protocol.EventRuntimeRespawned, func(e protocol.WebSocketEvent) bool { return protocol.Deref(e.ID) == terminal })
-	w.App().AwaitTerminalScreen(terminal, "opencode attached to server boot 2")
+	w.App().AwaitTerminalScreen(terminal, fmt.Sprintf("opencode attached to server boot %d", boots+1))
 	stale := launches[len(launches)-1]
 	var fork string
 	for id, s := range onlyOpenCodeDB(t, w).Sessions {
@@ -244,11 +246,12 @@ func TestEachProfileRunsItsOwnOpenCodeServerOnlyWhileOpenCodeTerminalsAreOn(t *t
 
 	setSetting(t, app, "opencode_terminal_enabled", "true")
 	first := spawnOpenCode(w, app, shop)
-	second := spawnOpenCode(w, app, shop)
 	app.AwaitTerminalScreen(app.Terminal(first), "opencode session ses_attn")
+	boots := len(onlyOpenCodeDB(t, w).Boots)
+	second := spawnOpenCode(w, app, shop)
 	app.AwaitTerminalScreen(app.Terminal(second), "opencode session ses_attn")
-	if db := onlyOpenCodeDB(t, w); len(db.Boots) != 1 || len(db.Sessions) != 2 {
-		t.Fatalf("two terminals in one folder booted %d servers holding %d conversations, want one server holding two", len(db.Boots), len(db.Sessions))
+	if db := onlyOpenCodeDB(t, w); len(db.Boots) != boots || len(db.Sessions) != 2 {
+		t.Fatalf("a second terminal in the folder booted %d more servers, and they hold %d conversations, want the first terminal's server holding two", len(db.Boots)-boots, len(db.Sessions))
 	}
 
 	models := harnessCatalog(app, "opencode", protocol.SessionKindTerminal, false)
@@ -370,7 +373,8 @@ func TestAnOpenCodeServerMovesToANewExecutableOnlyOnceNoOtherTerminalUsesIt(t *t
 	second := spawnOpenCode(w, app, shop)
 	app.AwaitTerminalScreen(app.Terminal(first), "opencode session ses_attn")
 	app.AwaitTerminalScreen(app.Terminal(second), "opencode session ses_attn")
-	original := onlyOpenCodeDB(t, w).Binaries[0]
+	started := onlyOpenCodeDB(t, w)
+	original, boots := started.Binaries[0], len(started.Boots)
 
 	upgraded := filepath.Join(w.Path("upgraded"), "opencode")
 	if err := os.MkdirAll(filepath.Dir(upgraded), 0o755); err != nil {
@@ -388,8 +392,8 @@ func TestAnOpenCodeServerMovesToANewExecutableOnlyOnceNoOtherTerminalUsesIt(t *t
 	if got := awaitOpenCodeRelaunch(app, first, before); got != original {
 		t.Errorf("while another terminal uses the server, a relaunched interface runs %s, want the server's %s", got, original)
 	}
-	if db := onlyOpenCodeDB(t, w); len(db.Boots) != 1 {
-		t.Errorf("while another terminal uses the server, the server booted %d times, want it kept", len(db.Boots))
+	if db := onlyOpenCodeDB(t, w); len(db.Boots) != boots {
+		t.Errorf("while another terminal uses the server, the server booted %d more times, want it kept", len(db.Boots)-boots)
 	}
 
 	closeSessions(t, app, second)
@@ -401,10 +405,10 @@ func TestAnOpenCodeServerMovesToANewExecutableOnlyOnceNoOtherTerminalUsesIt(t *t
 		t.Errorf("once no other terminal uses the server, a relaunched interface runs %s, want %s", got, upgraded)
 	}
 	db := onlyOpenCodeDB(t, w)
-	if len(db.Boots) != 2 || db.Binaries[1] != upgraded {
+	if len(db.Boots) != boots+1 || db.Binaries[boots] != upgraded {
 		t.Errorf("once no other terminal uses the server, it ran %v, want %s then %s", db.Binaries, original, upgraded)
 	}
-	app.AwaitTerminalScreen(app.Terminal(first), "opencode attached to server boot 2")
+	app.AwaitTerminalScreen(app.Terminal(first), fmt.Sprintf("opencode attached to server boot %d", boots+1))
 	if len(db.Sessions) != 2 {
 		t.Errorf("after the server moved, it holds %d conversations, want both terminals' kept", len(db.Sessions))
 	}
@@ -425,6 +429,7 @@ func TestTurningOpenCodeTerminalsOffRefusesNewConversationsAndKeepsTheOnesAttnHo
 	app.AwaitTerminalScreen(terminal, "opencode turn 1 succeeded")
 	testworld.AwaitSessionSince(app, mark, kept, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	root := openCodeRoot(t, w).ID
+	boots := len(onlyOpenCodeDB(t, w).Boots)
 	setSetting(t, app, "opencode_terminal_enabled", "false")
 
 	refused, _, _ := w.RequestSpawn(app, fakeagent.OpenCode, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
@@ -433,8 +438,8 @@ func TestTurningOpenCodeTerminalsOffRefusesNewConversationsAndKeepsTheOnesAttnHo
 	if refused.Success {
 		t.Fatal("a new OpenCode conversation started with OpenCode terminals off")
 	}
-	if db := onlyOpenCodeDB(t, w); len(db.Sessions) != 1 || len(db.Boots) != 1 {
-		t.Fatalf("the refused start left %d conversations on %d server boots, want the one held on the first", len(db.Sessions), len(db.Boots))
+	if db := onlyOpenCodeDB(t, w); len(db.Sessions) != 1 || len(db.Boots) != boots {
+		t.Fatalf("the refused start left %d conversations after %d more server boots, want the one held on the server that runs", len(db.Sessions), len(db.Boots)-boots)
 	}
 
 	mark = len(app.Log())
@@ -447,8 +452,8 @@ func TestTurningOpenCodeTerminalsOffRefusesNewConversationsAndKeepsTheOnesAttnHo
 
 	w.restart()
 	app = w.App()
-	if db := onlyOpenCodeDB(t, w); len(db.Boots) != 1 {
-		t.Fatalf("after attn restarted with OpenCode terminals off, the server booted %d times, want the first kept", len(db.Boots))
+	if db := onlyOpenCodeDB(t, w); len(db.Boots) != boots {
+		t.Fatalf("after attn restarted with OpenCode terminals off, the server booted %d more times, want it kept", len(db.Boots)-boots)
 	}
 	mark = len(app.Log())
 	typeInto(app, terminal, "prompt say after the restart\r")
@@ -548,7 +553,7 @@ func TestOpenCodeConfigChangesReloadLiveServerAndInvalidateCachedCatalogs(t *tes
 	session := spawnOpenCode(w, app, w.Path("shop"))
 	terminal := app.Terminal(session)
 	app.AwaitTerminalScreen(terminal, "opencode follows the server")
-	profileDBPath, _ := onlyOpenCodeDBAt(t, w)
+	profileDBPath, started := onlyOpenCodeDBAt(t, w)
 
 	hasModel := func(res protocol.HarnessModelsResultMessage, id string) bool {
 		return res.Success && slices.ContainsFunc(res.Models, func(m protocol.HarnessModel) bool { return m.ID == id })
@@ -566,8 +571,8 @@ func TestOpenCodeConfigChangesReloadLiveServerAndInvalidateCachedCatalogs(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(db.Boots) != 1 || db.Reloads != 1 {
-		t.Fatalf("profile refresh server boots=%d reloads=%d, want 1 boot and 1 reload", len(db.Boots), db.Reloads)
+	if len(db.Boots) != len(started.Boots) || db.Reloads != 1 {
+		t.Fatalf("profile refresh booted the server %d times and reloaded it %d times, want 1 reload alone", len(db.Boots)-len(started.Boots), db.Reloads)
 	}
 
 	writeConfig("m1", "m2", "m3")

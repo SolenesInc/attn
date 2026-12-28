@@ -186,7 +186,7 @@ impl Daemon {
             ));
             String::new()
         });
-        let mut requested: String = intent.model.clone().into();
+        let mut requested: String = intent.launched_model().into();
         if requested.is_empty()
             && let Some(launch) = self.store.session_launch(&session.id).await
         {

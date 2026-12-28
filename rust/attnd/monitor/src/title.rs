@@ -167,7 +167,7 @@ impl Daemon {
         let agent = &*named.map_err(|err| err.to_string())?;
         let model = self
             .session_title_model(ctx, &session.profile_id, agent)
-            .await;
+            .await?;
         let task = headless::Task::SessionTitle;
         let call = match &*session.id {
             "" => {
@@ -184,7 +184,7 @@ impl Daemon {
                 "generate",
                 &[("conversation", conversation)],
             ),
-            effort: self.tier_of(agent, modeltiers::LIGHT).effort,
+            effort: self.tier_effort(agent, modeltiers::LIGHT),
             bound: Bound {
                 max_turns: MAX_TURNS,
                 max_cost_usd: BUDGET_USD.into(),
@@ -204,12 +204,11 @@ impl Daemon {
         ctx: &CancelCtx,
         profile: &str,
         agent: &str,
-    ) -> String {
+    ) -> Result<String, String> {
         let named = format!("ATTN_{}_TITLE_MODEL", agent.to_uppercase());
         let explicit = std::env::var(named).unwrap_or_default();
         let light = modeltiers::LIGHT;
-        let fallback = self.tier_of(agent, light).model;
-        self.resolve_tier_model(ctx, profile, agent, light, &explicit, &fallback)
+        self.resolve_tier_model(ctx, profile, agent, light, &explicit)
             .await
     }
 

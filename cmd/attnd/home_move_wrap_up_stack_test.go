@@ -308,7 +308,7 @@ func TestAReviewAutomationWhoseLastRunRanOnTheOldHomeStartsItsNextRunFreshOnTheN
 	outpost.SetClaudeFolderTrust(clone)
 	pair.Start()
 	spec := home.Path("review.yaml")
-	raw := fmt.Sprintf("api_version: attn.dev/automations/v1alpha1\nname: Review\ntrigger: {type: github_review_requested}\nprompt: Review this pull request.\nlaunch: {driver: claude, model: sonnet}\nlocation:\n  type: repository_worktree\n  repository_sources:\n    default: {type: managed_cache}\n    overrides:\n      github.test/acme/shop: {type: local_clone, path: %q}\n", clone)
+	raw := fmt.Sprintf("api_version: attn.dev/automations/v1alpha1\nname: Review\ntrigger: {type: github_review_requested}\nprompt: Review this pull request.\nlaunch: {driver: claude, model: claude-sonnet-fake}\nlocation:\n  type: repository_worktree\n  repository_sources:\n    default: {type: managed_cache}\n    overrides:\n      github.test/acme/shop: {type: local_clone, path: %q}\n", clone)
 	if err := os.WriteFile(spec, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}

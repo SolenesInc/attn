@@ -16,6 +16,15 @@ pub enum ModelChoice {
     Named(String),
 }
 
+impl ModelChoice {
+    pub fn named(&self) -> Option<&str> {
+        match self {
+            ModelChoice::Unset => None,
+            ModelChoice::Named(named) => Some(named),
+        }
+    }
+}
+
 impl From<&str> for ModelChoice {
     fn from(text: &str) -> ModelChoice {
         match text.trim() {

@@ -1,14 +1,12 @@
 use std::sync::Arc;
 
-use attn_adapters::builtinfacts;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::{RefusedError, cli_text};
 use attn_foundation::who::Party;
 use attn_garden::crew::{
-    CHIEF_ALIAS, CHIEF_NAME, COLLECTION_MEMBERS, FirstDay, HARNESS_DEFAULT_MODEL, Member,
-    NAMESPACE, ONBOARDING_FULL, ONBOARDING_TOUR,
+    CHIEF_ALIAS, CHIEF_NAME, COLLECTION_MEMBERS, FirstDay, Member, NAMESPACE, ONBOARDING_FULL,
+    ONBOARDING_TOUR,
 };
-use attn_harness::harness::Kind;
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_rt::bus::Event;
 use attn_rt::docstore::EXPECT_ABSENT;
@@ -162,13 +160,8 @@ impl Daemon {
         };
         chief.agent = session.agent.to_string();
         if let Some(intent) = self.store.launch_intent(&previous).await {
-            chief.model = intent.model.into();
+            chief.model = intent.launched_model().into();
             chief.effort = intent.effort;
-        }
-        let kind = Kind::read(chief.session_kind());
-        let facts = kind.and_then(|kind| builtinfacts::adapter(&chief.harness(), kind));
-        if chief.model.is_empty() && facts.is_some_and(|facts| !facts.crew_model.is_empty()) {
-            chief.model = HARNESS_DEFAULT_MODEL.into();
         }
         let dir = self.local_directory(&session).await;
         if !dir.is_empty() {

@@ -3,6 +3,7 @@ use std::time::SystemTime;
 
 use attn_documents::bot::Bot;
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
+use attn_foundation::launchmodel::LaunchModel;
 use attn_garden::profiles::Profile;
 use attn_git::checkout::Admission;
 use attn_git::checkout_coordinator::CheckoutLease;
@@ -52,6 +53,8 @@ pub struct SpawnPolicy {
 pub struct SpawnRequest {
     pub msg: SpawnSessionMessage,
     pub policy: SpawnPolicy,
+    /// None until the launch has decided it.
+    pub model: Option<LaunchModel>,
     pub agent: String,
     pub from_plugin: bool,
     pub is_shell: bool,

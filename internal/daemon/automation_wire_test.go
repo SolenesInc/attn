@@ -443,7 +443,7 @@ func automationReviewSpec(id, trigger, overrides string) string {
 name: Review %s
 trigger: {type: %s}
 prompt: Review this pull request.
-launch: {driver: claude, model: sonnet}
+launch: {driver: claude, model: claude-sonnet-fake}
 location:
   type: repository_worktree
   repository_sources:
@@ -562,7 +562,7 @@ func TestAManualRunStartsOneAgentOnTheDefinitionsContractWithItsInputKeptApart(t
 name: "  Nightly check  "
 trigger: {type: manual}
 prompt: "  Report the message field.  "
-launch: {driver: claude, model: sonnet, effort: high, advisor: opus}
+launch: {driver: claude, model: claude-sonnet-fake, effort: high, advisor: opus}
 location: {type: directory, path: %q}
 `, w.Path("check")))
 	awaitAutomationChanged(app, 1)
@@ -576,7 +576,7 @@ location: {type: directory, path: %q}
 	awaitAutomationChanged(app, 1)
 	session := protocol.Deref(first.Run.SessionID)
 	agent := w.Launched(string(session))
-	for _, flag := range [][]string{{"--model", "sonnet"}, {"--effort", "high"}, {"--advisor", "opus"}, {"--permission-mode", "auto"}} {
+	for _, flag := range [][]string{{"--model", "claude-sonnet-fake"}, {"--effort", "high"}, {"--advisor", "opus"}, {"--permission-mode", "auto"}} {
 		if !containsAutomationFlag(agent.Argv, flag[0], flag[1]) {
 			t.Errorf("the agent was launched with %q, want %s %s", agent.Argv, flag[0], flag[1])
 		}

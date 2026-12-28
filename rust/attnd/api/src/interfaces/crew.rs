@@ -5,6 +5,7 @@ use std::time::SystemTime;
 use attn_asks::automation::ScheduleSpec;
 use attn_documents::bot::Bot;
 use attn_foundation::command::HandlerError;
+use attn_foundation::launchmodel::ModelChoice;
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::who::{MemberKey, Party};
 use attn_garden::crew::Member;
@@ -206,7 +207,7 @@ pub trait CrewInterface {
     async fn crew_member_name(&self, key: &str) -> String;
     async fn record_member_session(&self, key: &str, session: &SessionID);
     async fn crew_member_keyed(&self, named: &str) -> Option<Member>;
-    fn crew_start_model(&self, member: &Member, agent: &str, kind: &str) -> Option<String>;
+    fn crew_start_model(&self, member: &Member, agent: &str, kind: &str) -> ModelChoice;
     fn crew_start_effort(&self, member: &Member, agent: &str, kind: &str) -> Option<String>;
     async fn note_on_run(
         &self,

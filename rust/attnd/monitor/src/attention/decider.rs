@@ -248,20 +248,13 @@ impl Daemon {
         let dir = crate::headless::scratch_cwd().await.map_err(&failed)?;
         let facts = golang::json_indent(facts).map_err(|err| failed(err.into()))?;
         let (ctx, _limit) = ctx.with_timeout(HEADLESS_TIMEOUT);
-        let tier = self.tier_of(&id, modeltiers::STANDARD);
         let model = self
-            .resolve_tier_model(
-                &ctx,
-                call.profile(),
-                &id,
-                modeltiers::STANDARD,
-                "",
-                &tier.model,
-            )
-            .await;
+            .resolve_tier_model(&ctx, call.profile(), &id, modeltiers::STANDARD, "")
+            .await
+            .map_err(|why| failed(why.into()))?;
         let request = OneShotRequest {
             model: model.clone(),
-            effort: tier.effort,
+            effort: self.tier_effort(&id, modeltiers::STANDARD),
             input: prompts::render_text("attention", "supervisor", &[("facts", &facts)]),
             dir,
             bound: Bound {

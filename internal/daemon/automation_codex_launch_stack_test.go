@@ -150,7 +150,7 @@ func codexReviewOnAModal(t *testing.T) (*testworld.Stack, protocol.AutomationRun
 	runGit(t, clone, "remote", "add", "origin", "https://github.test/acme/shop.git")
 	head := commitFile(t, clone, "change.go", "package change\n")
 	s.SetCodexFolderTrust(clone, "trusted")
-	spec := strings.Replace(automationReviewSpec("review", "github_review_requested", automationReviewOverride(clone)), "launch: {driver: claude, model: sonnet}", "launch: {driver: codex}", 1)
+	spec := strings.Replace(automationReviewSpec("review", "github_review_requested", automationReviewOverride(clone)), "launch: {driver: claude, model: claude-sonnet-fake}", "launch: {driver: codex}", 1)
 	applyAutomation(t, s.Client(), spec)
 	app := s.App()
 	refreshStackPRs(t, app)

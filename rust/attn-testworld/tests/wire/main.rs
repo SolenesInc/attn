@@ -24,6 +24,7 @@ mod pi_go_back;
 mod plugin_modules;
 mod removed_worktrees;
 mod seed_document;
+mod session_models;
 mod setting_values;
 mod settings;
 mod snooze;

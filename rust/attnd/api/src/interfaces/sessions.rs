@@ -11,7 +11,7 @@ use attn_git::checkout::Ready;
 use attn_git::worktree_maintenance::ForegroundProtection;
 use attn_harness::Error;
 use attn_harness::harness::{
-    self, Adapter, AdapterFacts, Adoption as HarnessAdoption, Conversation as HarnessConversation,
+    Adapter, AdapterFacts, Adoption as HarnessAdoption, Conversation as HarnessConversation,
     ConversationRef, ConversationStore, Executable, Health, Kind, Lifetime, Move, Prompt, Reach,
     Receipt, RecoverPoint, Reporter, ResolvedCaller, RunEnd, SessionFacts, ShellTile, Signals,
     TerminalEvent, ToolUse, TurnEvent,
@@ -385,7 +385,7 @@ pub trait SessionsInterface {
     fn adapter(&self, agent: &str, kind: Kind) -> Result<Arc<dyn Adapter>, Error>;
     fn adapter_of(&self, agent: &str, kind: Kind) -> Arc<dyn Adapter>;
     async fn agent_of(&self, session: &str) -> String;
-    fn tier_of(&self, agent: &str, tier: &str) -> harness::ModelChoice;
+    fn tier_effort(&self, agent: &str, tier: &str) -> String;
     async fn session_shows_tool_images(&self, session: &str) -> bool;
     fn snoozing(&self, until: Option<SystemTime>) -> bool;
     async fn view_of_caller(&self, caller: &str) -> Option<String>;

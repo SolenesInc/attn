@@ -338,6 +338,8 @@ impl Daemon {
         Ok(catalog)
     }
 
+    /// The model of a background call: the named one, or the first of the tier that the catalog lists. Empty for a harness
+    /// that lists no models at all, which picks its own.
     pub async fn resolve_tier_model(
         self: &Arc<Self>,
         ctx: &CancelCtx,
@@ -345,23 +347,29 @@ impl Daemon {
         harness: &str,
         tier: &str,
         explicit: &str,
-        fallback: &str,
-    ) -> String {
+    ) -> Result<String, String> {
         if !explicit.trim().is_empty() {
-            return explicit.trim().into();
+            return Ok(explicit.trim().into());
+        }
+        let facts = self.facts_or_none(harness, Kind::Terminal);
+        if !facts.model_discovery {
+            return Ok(String::new());
         }
         let scope = ModelScope::terminal(profile, harness);
-        let mut models = match self.models_of_harness(ctx, &scope, false).await {
-            Ok(catalog) => catalog.models,
-            Err(err) => {
-                let fallback_named = golang::quote(fallback);
-                self.logf(&format!("{harness} {tier} model discovery failed: {err}; using fallback {fallback_named}"));
-                return fallback.into();
-            }
+        let catalog = match self.models_of_harness(ctx, &scope, false).await {
+            Ok(catalog) => Ok(catalog),
+            Err(_) => self.models_of_harness(ctx, &scope, true).await,
         };
+        let mut models = catalog
+            .map_err(|err| format!("{harness} lists no models: {err}"))?
+            .models;
         models.retain(|m| m.one_shot != UNSUPPORTED);
         let first = modeltiers::first_of(&models, tier);
-        first.map_or(fallback.into(), |model| model.id.clone())
+        let default = || models.iter().find(|model| model.default == Some(true));
+        match first.or_else(default) {
+            Some(model) => Ok(model.id.clone()),
+            None => Err(format!("{harness} lists no {tier} model")),
+        }
     }
 
     /// Why the model answers no background call. What cannot be found out refuses nothing.

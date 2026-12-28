@@ -94,24 +94,6 @@ func TestInvalidTierOverridesAreRefusedAndKeepTheSavedMapping(t *testing.T) {
 	}
 }
 
-func TestActivityUsesTheLightTierWhenModelDiscoveryFails(t *testing.T) {
-	w, app, _, session, agent := watchedActivityWorld(t)
-	t.Setenv("ATTN_CLAUDE_EXECUTABLE", "")
-	executable := filepath.Join(t.TempDir(), "failing-discovery")
-	script := fmt.Sprintf("#!/bin/sh\nfor arg do\nif [ \"$arg\" = --permission-mode=dontAsk ]; then exec '%s' \"$@\"; fi\ndone\nexit 1\n", filepath.Join(w.Dir, "bin", "claude"))
-	if err := fakeagent.WriteExecutable(executable, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	setSetting(t, app, "claude_terminal_executable", executable)
-	activityTurn(t, w, app, agent, session, "continue the tests", "The tests are running.")
-	task := w.HeadlessTask()
-	if task.Model != "claude-haiku-5-5" {
-		t.Errorf("activity with failed discovery used %q, want Claude Code's light tier", task.Model)
-	}
-	task.Answer("Running tests")
-	awaitActivity(app, session, "Running tests")
-}
-
 func TestATierCallUsesTheSavedOverrideOnceAMissingExecutableReturns(t *testing.T) {
 	for name, configured := range map[string]bool{"found on PATH": false, "configured as a path": true} {
 		t.Run(name, func(t *testing.T) { tierCallAfterTheExecutableReturns(t, configured) })

@@ -216,6 +216,10 @@ impl Chat {
         let _syncing = self.syncing.lock().await;
         loop {
             let head = self.log.head().await?;
+            let launched = !head.desired.harness.is_empty();
+            if !launched {
+                return Ok(head);
+            }
             let desired = self.desired_from(&head).await;
             if desired == head.desired {
                 return Ok(head);

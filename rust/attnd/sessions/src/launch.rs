@@ -505,7 +505,8 @@ impl Daemon {
                 let explicit = deref(&req.msg.executable).trim();
                 let (host, agent) = (req.host(), &*req.agent);
                 self.require_catalog_agent(ctx, host, agent, req.kind, explicit, req.starts_new)
-                    .await
+                    .await?;
+                self.settle_launch_model(ctx, req).await
             }
             StepRun::Notebook => Ok(self.notebook_ready(req.host(), &req.profile.id).await?),
             StepRun::Repository => {

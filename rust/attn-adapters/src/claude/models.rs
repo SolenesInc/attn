@@ -5,6 +5,7 @@ use attn_claude_sdk::claudesdk::query::{self, Prompt, Query, StartupParams};
 use attn_claude_sdk::claudesdk::{
     self, AppliedSettings, FLOOR, Options, PINNED, Raw, Record, ToolsOption,
 };
+use attn_foundation::modeltiers;
 use attn_harness::harness::{
     Host, ModelDiscoverer, Models, discover_models, executable_stamp, resolve_executable, user_env,
 };
@@ -302,6 +303,24 @@ impl Cli {
     /// What the last discovery of the file that the executable names now found, if it ran on that file.
     pub async fn found(&self, executable: &str) -> Option<Found> {
         self.0.cli.of(executable).await
+    }
+}
+
+/// The first model of the tier that the running CLI lists, by the rules that attn ships.
+pub async fn tier_model(query: &Query, tier: &str) -> Result<String, Error> {
+    let mut catalog = ClaudeCatalog::default();
+    catalog.read(query).await?;
+    let of_tier = |model: &HarnessModel| {
+        let key = modeltiers::Key {
+            model: model.id.clone(),
+            ..modeltiers::Key::default()
+        };
+        modeltiers::assign(&modeltiers::Overrides::new(), &key, "").tier == tier
+    };
+    let listed = claude_harness_models(&catalog);
+    match listed.into_iter().find(of_tier) {
+        Some(model) => Ok(model.id),
+        None => Err(format!("Claude Code lists no {tier} model").into()),
     }
 }
 

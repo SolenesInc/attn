@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"math"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -96,9 +97,17 @@ func TestAChatSwitchesHarnessAndBackAndEachHarnessResumesItsOwnSessionToldOnlyWh
 	back.Answer("still flaky")
 }
 
+func claudeListsNoModels(t *testing.T, w *world) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(w.Dir, "bin", "claude-models.json"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAPickOfAnotherHarnessAsClaudeNotesItsModelShowsOneSwitchAndRunsThePick(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()
+	claudeListsNoModels(t, w)
 	noted := w.PauseAt(pausepoint.StreamJSONModelNoted)
 	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
 	w.HeadlessTask().Answer("found it")

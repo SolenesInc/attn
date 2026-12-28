@@ -349,6 +349,7 @@ impl Daemon {
             cwd: msg.cwd.clone(),
             msg,
             policy,
+            model: None,
             agent,
             from_plugin,
             is_shell,
@@ -567,7 +568,6 @@ impl Daemon {
 
     async fn resolve_spawn_intent(
         self: &Arc<Self>,
-        ctx: &CancelCtx,
         req: &mut SpawnRequest,
     ) -> Result<SpawnPlan, Error> {
         let facts = match req.is_shell {
@@ -575,7 +575,7 @@ impl Daemon {
             false => self.adapter(&req.agent, req.kind)?.facts(),
         };
         self.resolve_resumed_conversation(req, &facts).await?;
-        match self.plan_spawn(ctx, req, &facts).await {
+        match self.plan_spawn(req, &facts).await {
             Ok(plan) => Ok(plan),
             Err(err) => {
                 self.rollback_plan(&req.msg.id, None).await;
@@ -586,7 +586,6 @@ impl Daemon {
 
     async fn plan_spawn(
         self: &Arc<Self>,
-        ctx: &CancelCtx,
         req: &mut SpawnRequest,
         facts: &AdapterFacts,
     ) -> Result<SpawnPlan, Error> {
@@ -604,7 +603,7 @@ impl Daemon {
             theme: self.terminals.theme(),
             executable: given(&msg.executable),
             auto_approve: facts.options.auto_approve && self.on(&setting::AUTO_APPROVE_ENABLED),
-            model: LaunchModel::recorded(deref(&msg.model)),
+            model: req.model.clone().unwrap_or_default(),
             effort: given(&msg.effort),
             ..SpawnOptions::default()
         };
@@ -614,16 +613,8 @@ impl Daemon {
         if let Some(open) = &req.ask_command {
             options.shell = open.shell.clone();
         }
-        if !req.chat() {
-            if options.model.is_unknown() {
-                options.model = LaunchModel::recorded(&self.default_terminal_model(&req.agent));
-            }
-            if options.effort.is_empty() {
-                options.effort = self.default_terminal_effort(&req.agent);
-            }
-        }
-        if let Some(err) = ctx.err() {
-            return Err(format!("resolve launch model: {err}").into());
+        if !req.chat() && options.effort.is_empty() {
+            options.effort = self.default_terminal_effort(&req.agent);
         }
         if !req.is_shell {
             let asked = Request {
@@ -1600,6 +1591,7 @@ impl Daemon {
         ctx: &CancelCtx,
         req: &mut SpawnRequest,
     ) -> Result<Placed, Error> {
+        self.settle_launch_model(ctx, req).await?;
         if let Some(existing) = req.existing.as_ref().filter(|_| !req.adds_terminal) {
             let placement = req.placement.as_ref();
             let requester = req.policy.requester.as_ref();
@@ -1608,7 +1600,7 @@ impl Daemon {
                 .await?;
             req.placement = None;
         }
-        let mut plan = Box::pin(self.resolve_spawn_intent(ctx, req)).await?;
+        let mut plan = Box::pin(self.resolve_spawn_intent(req)).await?;
         if Box::pin(self.execute_spawn(ctx, req, &mut plan)).await? {
             return Ok(Placed {
                 session: req.msg.id.clone(),

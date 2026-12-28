@@ -53,8 +53,7 @@ pub trait PluginsInterface {
         harness: &str,
         tier: &str,
         explicit: &str,
-        fallback: &str,
-    ) -> String;
+    ) -> Result<String, String>;
     async fn one_shot_model_refused(
         self: &Arc<Self>,
         ctx: &CancelCtx,

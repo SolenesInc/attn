@@ -450,8 +450,8 @@ func TestAStartLaunchesTheMembersHarnessAndEffort(t *testing.T) {
 		}
 	}
 
-	wake("a member given Claude wakes on it with its historical model", "trellis", "",
-		launch{harness: fakeagent.Claude, model: "claude-fable-5-2", registeredAgent: "claude", roster: "claude-fable-5-2"})
+	wake("a member given Claude wakes on it with Claude's default model", "trellis", "",
+		launch{harness: fakeagent.Claude, model: fakeagent.ClaudeDefaultModel, registeredAgent: "claude"})
 
 	defaultReachesRoster := func(key, value string, resolved func(protocol.CrewMember) string) {
 		t.Helper()
@@ -462,15 +462,15 @@ func TestAStartLaunchesTheMembersHarnessAndEffort(t *testing.T) {
 		})
 	}
 
-	defaultReachesRoster("default_terminal_model_claude", "claude-opus-4-1", func(m protocol.CrewMember) string { return protocol.Deref(m.ResolvedModel) })
-	wake("the harness's configured default model wins over the historical one", "trellis", "",
-		launch{harness: fakeagent.Claude, model: "claude-opus-4-1", registeredAgent: "claude", roster: "claude-opus-4-1"})
+	defaultReachesRoster("default_terminal_model_claude", "claude-sonnet-fake", func(m protocol.CrewMember) string { return protocol.Deref(m.ResolvedModel) })
+	wake("the harness's configured default model wins over the harness's own", "trellis", "",
+		launch{harness: fakeagent.Claude, model: "claude-sonnet-fake", registeredAgent: "claude", roster: "claude-sonnet-fake"})
 
 	setCrew(t, cli, "alder", protocol.CrewSetMessage{Agent: protocol.Ptr("codex")})
-	wake("a member registered on codex wakes on codex unpinned", "alder", "",
-		launch{harness: fakeagent.Codex, registeredAgent: "codex"})
+	wake("a member registered on codex wakes on codex with its default model", "alder", "",
+		launch{harness: fakeagent.Codex, model: fakeagent.CodexDefaultModel, registeredAgent: "codex"})
 	wake("the flag wins for one day without moving the member", "alder", "claude",
-		launch{harness: fakeagent.Claude, model: "claude-opus-4-1", registeredAgent: "codex"})
+		launch{harness: fakeagent.Claude, model: "claude-sonnet-fake", registeredAgent: "codex"})
 
 	setSetting(t, app, "default_terminal_model_codex", "gpt-5.6-sol")
 	wake("a one-day codex wake takes codex's configured default model", "keel", "codex",
@@ -482,7 +482,7 @@ func TestAStartLaunchesTheMembersHarnessAndEffort(t *testing.T) {
 		t.Fatalf("effort HIGH stored %q resolving to %q, want high", protocol.Deref(set.Effort), protocol.Deref(set.ResolvedEffort))
 	}
 	wake("a member's effort reaches the launch", "trellis", "",
-		launch{harness: fakeagent.Claude, model: "claude-opus-4-1", effort: "high", registeredAgent: "claude", roster: "claude-opus-4-1"})
+		launch{harness: fakeagent.Claude, model: "claude-sonnet-fake", effort: "high", registeredAgent: "claude", roster: "claude-sonnet-fake"})
 
 	setCrew(t, cli, "alder", protocol.CrewSetMessage{Effort: protocol.Ptr("high")})
 	codexDay := startCrew(t, cli, "alder", "")

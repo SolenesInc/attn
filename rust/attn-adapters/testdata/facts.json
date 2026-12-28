@@ -328,64 +328,64 @@
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
-   "tiers": "map[]"
+   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE|||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0| CLAUDE |new": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "false|false|false|false|false|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||\u001b[1;5F||||claude-titles|fork",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0| CLAUDE |terminal": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "false|false|false|false|false|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||\u001b[1;5F||||claude-titles|fork",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|Codex|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
-   "tiers": "map[]"
+   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|Codex|new": {
    "facts": "false|true|true|true|false|true",
    "millis": "500|60000",
    "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
    "signals": "true|false|true|false|false|true|true|true|true|false",
-   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
-   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+   "texts": "codex|ATTN_CODEX_EXECUTABLE|||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tier_efforts": "map[light:low]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|Codex|terminal": {
    "facts": "false|true|true|true|false|true",
    "millis": "500|60000",
    "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
    "signals": "true|false|true|false|false|true|true|true|true|false",
-   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
-   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+   "texts": "codex|ATTN_CODEX_EXECUTABLE|||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tier_efforts": "map[light:low]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|agy|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
-   "tiers": "map[]"
+   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|agy|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
-   "tiers": "map[]"
+   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|agy|terminal": null,
   "ATTN_AGENT_CLAUDE_HOOKS=0|attnx|chat": {
@@ -393,16 +393,16 @@
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
-   "tiers": "map[]"
+   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|attnx|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
-   "tiers": "map[]"
+   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|attnx|terminal": null,
   "ATTN_AGENT_CLAUDE_HOOKS=0|claude|chat": {
@@ -410,48 +410,48 @@
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
-   "tiers": "map[]"
+   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE|||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|claude|new": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "false|false|false|false|false|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||\u001b[1;5F||||claude-titles|fork",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|claude|terminal": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "false|false|false|false|false|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||\u001b[1;5F||||claude-titles|fork",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|codex|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
-   "tiers": "map[]"
+   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|codex|new": {
    "facts": "false|true|true|true|false|true",
    "millis": "500|60000",
    "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
    "signals": "true|false|true|false|false|true|true|true|true|false",
-   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
-   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+   "texts": "codex|ATTN_CODEX_EXECUTABLE|||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tier_efforts": "map[light:low]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|codex|terminal": {
    "facts": "false|true|true|true|false|true",
    "millis": "500|60000",
    "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
    "signals": "true|false|true|false|false|true|true|true|true|false",
-   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
-   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+   "texts": "codex|ATTN_CODEX_EXECUTABLE|||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tier_efforts": "map[light:low]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|nobody|chat": null,
   "ATTN_AGENT_CLAUDE_HOOKS=0|nobody|new": null,
@@ -461,40 +461,40 @@
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|false|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "opencode|ATTN_OPENCODE_CHAT_EXECUTABLE|opencode|||||||",
-   "tiers": "map[]"
+   "texts": "opencode|ATTN_OPENCODE_CHAT_EXECUTABLE|opencode||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|opencode|new": {
    "facts": "false|true|false|false|false|false",
    "millis": "0|0",
    "options": "true|true|false|true|false|true|true|true|true|true|false|false|false",
    "signals": "false|false|false|false|false|false|false|false|false|false",
-   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE||||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
-   "tiers": "map[]"
+   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE|||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|opencode|terminal": {
    "facts": "false|true|false|false|false|false",
    "millis": "0|0",
    "options": "true|true|false|true|false|true|true|true|true|true|false|false|false",
    "signals": "false|false|false|false|false|false|false|false|false|false",
-   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE||||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
-   "tiers": "map[]"
+   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE|||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|pi|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp|||||||",
-   "tiers": "map[]"
+   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|pi|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp|||||||",
-   "tiers": "map[]"
+   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CLAUDE_HOOKS=0|pi|terminal": null,
   "ATTN_AGENT_CLAUDE_HOOKS=0||chat": null,
@@ -505,64 +505,64 @@
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
-   "tiers": "map[]"
+   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE|||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0| CLAUDE |new": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||\u001b[1;5F||||claude-titles|fork",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0| CLAUDE |terminal": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||\u001b[1;5F||||claude-titles|fork",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|Codex|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
-   "tiers": "map[]"
+   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|Codex|new": {
    "facts": "false|true|true|true|false|true",
    "millis": "500|60000",
    "options": "false|true|true|false|false|true|true|true|true|false|true|true|false",
    "signals": "true|false|true|false|false|true|true|true|true|false",
-   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
-   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+   "texts": "codex|ATTN_CODEX_EXECUTABLE|||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tier_efforts": "map[light:low]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|Codex|terminal": {
    "facts": "false|true|true|true|false|true",
    "millis": "500|60000",
    "options": "false|true|true|false|false|true|true|true|true|false|true|true|false",
    "signals": "true|false|true|false|false|true|true|true|true|false",
-   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
-   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+   "texts": "codex|ATTN_CODEX_EXECUTABLE|||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tier_efforts": "map[light:low]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|agy|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
-   "tiers": "map[]"
+   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|agy|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
-   "tiers": "map[]"
+   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|agy|terminal": null,
   "ATTN_AGENT_CODEX_RESUME=0|attnx|chat": {
@@ -570,16 +570,16 @@
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
-   "tiers": "map[]"
+   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|attnx|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
-   "tiers": "map[]"
+   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|attnx|terminal": null,
   "ATTN_AGENT_CODEX_RESUME=0|claude|chat": {
@@ -587,48 +587,48 @@
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
-   "tiers": "map[]"
+   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE|||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|claude|new": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||\u001b[1;5F||||claude-titles|fork",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|claude|terminal": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||\u001b[1;5F||||claude-titles|fork",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|codex|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
-   "tiers": "map[]"
+   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|codex|new": {
    "facts": "false|true|true|true|false|true",
    "millis": "500|60000",
    "options": "false|true|true|false|false|true|true|true|true|false|true|true|false",
    "signals": "true|false|true|false|false|true|true|true|true|false",
-   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
-   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+   "texts": "codex|ATTN_CODEX_EXECUTABLE|||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tier_efforts": "map[light:low]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|codex|terminal": {
    "facts": "false|true|true|true|false|true",
    "millis": "500|60000",
    "options": "false|true|true|false|false|true|true|true|true|false|true|true|false",
    "signals": "true|false|true|false|false|true|true|true|true|false",
-   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
-   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+   "texts": "codex|ATTN_CODEX_EXECUTABLE|||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tier_efforts": "map[light:low]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|nobody|chat": null,
   "ATTN_AGENT_CODEX_RESUME=0|nobody|new": null,
@@ -638,40 +638,40 @@
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|false|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "opencode|ATTN_OPENCODE_CHAT_EXECUTABLE|opencode|||||||",
-   "tiers": "map[]"
+   "texts": "opencode|ATTN_OPENCODE_CHAT_EXECUTABLE|opencode||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|opencode|new": {
    "facts": "false|true|false|false|false|false",
    "millis": "0|0",
    "options": "true|true|false|true|false|true|true|true|true|true|false|false|false",
    "signals": "false|false|false|false|false|false|false|false|false|false",
-   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE||||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
-   "tiers": "map[]"
+   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE|||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|opencode|terminal": {
    "facts": "false|true|false|false|false|false",
    "millis": "0|0",
    "options": "true|true|false|true|false|true|true|true|true|true|false|false|false",
    "signals": "false|false|false|false|false|false|false|false|false|false",
-   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE||||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
-   "tiers": "map[]"
+   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE|||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|pi|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp|||||||",
-   "tiers": "map[]"
+   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|pi|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp|||||||",
-   "tiers": "map[]"
+   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp||||||",
+   "tier_efforts": "map[]"
   },
   "ATTN_AGENT_CODEX_RESUME=0|pi|terminal": null,
   "ATTN_AGENT_CODEX_RESUME=0||chat": null,
@@ -682,64 +682,64 @@
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
-   "tiers": "map[]"
+   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE|||||||",
+   "tier_efforts": "map[]"
   },
   "| CLAUDE |new": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||\u001b[1;5F||||claude-titles|fork",
+   "tier_efforts": "map[]"
   },
   "| CLAUDE |terminal": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||\u001b[1;5F||||claude-titles|fork",
+   "tier_efforts": "map[]"
   },
   "|Codex|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
-   "tiers": "map[]"
+   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp||||||",
+   "tier_efforts": "map[]"
   },
   "|Codex|new": {
    "facts": "false|true|true|true|false|true",
    "millis": "500|60000",
    "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
    "signals": "true|false|true|false|false|true|true|true|true|false",
-   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
-   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+   "texts": "codex|ATTN_CODEX_EXECUTABLE|||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tier_efforts": "map[light:low]"
   },
   "|Codex|terminal": {
    "facts": "false|true|true|true|false|true",
    "millis": "500|60000",
    "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
    "signals": "true|false|true|false|false|true|true|true|true|false",
-   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
-   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+   "texts": "codex|ATTN_CODEX_EXECUTABLE|||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tier_efforts": "map[light:low]"
   },
   "|agy|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
-   "tiers": "map[]"
+   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity||||||",
+   "tier_efforts": "map[]"
   },
   "|agy|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
-   "tiers": "map[]"
+   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity||||||",
+   "tier_efforts": "map[]"
   },
   "|agy|terminal": null,
   "|attnx|chat": {
@@ -747,16 +747,16 @@
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
-   "tiers": "map[]"
+   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx||||||",
+   "tier_efforts": "map[]"
   },
   "|attnx|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
-   "tiers": "map[]"
+   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx||||||",
+   "tier_efforts": "map[]"
   },
   "|attnx|terminal": null,
   "|claude|chat": {
@@ -764,48 +764,48 @@
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
-   "tiers": "map[]"
+   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE|||||||",
+   "tier_efforts": "map[]"
   },
   "|claude|new": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||\u001b[1;5F||||claude-titles|fork",
+   "tier_efforts": "map[]"
   },
   "|claude|terminal": {
    "facts": "false|true|true|true|true|true",
    "millis": "1500|0",
    "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
    "signals": "true|false|true|true|true|false|true|true|false|false",
-   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||claude-fable-5-2|\u001b[1;5F||||claude-titles|fork",
-   "tiers": "map[deep:claude-opus-5-6/ light:claude-haiku-5-5/ standard:claude-sonnet-5-6/]"
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||\u001b[1;5F||||claude-titles|fork",
+   "tier_efforts": "map[]"
   },
   "|codex|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
-   "tiers": "map[]"
+   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp||||||",
+   "tier_efforts": "map[]"
   },
   "|codex|new": {
    "facts": "false|true|true|true|false|true",
    "millis": "500|60000",
    "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
    "signals": "true|false|true|false|false|true|true|true|true|false",
-   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
-   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+   "texts": "codex|ATTN_CODEX_EXECUTABLE|||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tier_efforts": "map[light:low]"
   },
   "|codex|terminal": {
    "facts": "false|true|true|true|false|true",
    "millis": "500|60000",
    "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
    "signals": "true|false|true|false|false|true|true|true|true|false",
-   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
-   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+   "texts": "codex|ATTN_CODEX_EXECUTABLE|||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tier_efforts": "map[light:low]"
   },
   "|nobody|chat": null,
   "|nobody|new": null,
@@ -815,40 +815,40 @@
    "millis": "0|0",
    "options": "false|true|false|false|false|true|false|true|false|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "opencode|ATTN_OPENCODE_CHAT_EXECUTABLE|opencode|||||||",
-   "tiers": "map[]"
+   "texts": "opencode|ATTN_OPENCODE_CHAT_EXECUTABLE|opencode||||||",
+   "tier_efforts": "map[]"
   },
   "|opencode|new": {
    "facts": "false|true|false|false|false|false",
    "millis": "0|0",
    "options": "true|true|false|true|false|true|true|true|true|true|false|false|false",
    "signals": "false|false|false|false|false|false|false|false|false|false",
-   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE||||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
-   "tiers": "map[]"
+   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE|||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
+   "tier_efforts": "map[]"
   },
   "|opencode|terminal": {
    "facts": "false|true|false|false|false|false",
    "millis": "0|0",
    "options": "true|true|false|true|false|true|true|true|true|true|false|false|false",
    "signals": "false|false|false|false|false|false|false|false|false|false",
-   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE||||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
-   "tiers": "map[]"
+   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE|||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
+   "tier_efforts": "map[]"
   },
   "|pi|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp|||||||",
-   "tiers": "map[]"
+   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp||||||",
+   "tier_efforts": "map[]"
   },
   "|pi|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
    "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
-   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp|||||||",
-   "tiers": "map[]"
+   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp||||||",
+   "tier_efforts": "map[]"
   },
   "|pi|terminal": null,
   "||chat": null,

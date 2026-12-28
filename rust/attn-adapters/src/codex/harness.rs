@@ -4,16 +4,16 @@ use std::time::Duration;
 
 use attn_foundation::command::{self, Caller, SessionInstructionsArgs};
 use attn_foundation::launchenv::active_attn_executable;
-use attn_foundation::modeltiers::{DEEP, LIGHT, STANDARD};
+use attn_foundation::modeltiers::LIGHT;
 use attn_foundation::setting::CODEX_TERMINAL_EXECUTABLE;
 use attn_harness::harness::{
     Adapter, AdapterFacts, AssistantReply, AssistantWindow, Availability, CallerEnv,
     CallerResolver, Command, Conversation, ConversationRef, ConversationStore, Ending, Executable,
     FolderTrustReader, Harness, Health, Host, Kind, LaunchConversation, LaunchRequest, Lifetime,
-    ModelChoice, Models, OneShot, OneShotFailure, OneShotRequest, OneShotResult, Options, Planned,
-    Provider, Reason, RecoverPoint, Renamer, Resumable, SessionFacts, Signals, TerminalEvent,
-    TerminalID, TitleKind, Transcript, TranscriptWatcher, Trust, TurnStarts, VerdictAsk,
-    apply_capability_env, direct_command, user_env,
+    Models, OneShot, OneShotFailure, OneShotRequest, OneShotResult, Options, Planned, Provider,
+    Reason, RecoverPoint, Renamer, Resumable, SessionFacts, Signals, TerminalEvent, TerminalID,
+    TitleKind, Transcript, TranscriptWatcher, Trust, TurnStarts, VerdictAsk, apply_capability_env,
+    direct_command, user_env,
 };
 use attn_harness::{Error, RawJson};
 use attn_protocol::{Response, TranscriptActivityResult};
@@ -64,10 +64,6 @@ pub fn harness() -> Harness {
 }
 
 pub fn facts() -> AdapterFacts {
-    let model = |model: &str, effort: &str| ModelChoice {
-        model: model.into(),
-        effort: effort.into(),
-    };
     let facts = AdapterFacts {
         options: Options {
             resume: true,
@@ -87,11 +83,7 @@ pub fn facts() -> AdapterFacts {
             env: CODEX_EXECUTABLE_ENV_VAR.into(),
             own: String::new(),
         },
-        tiers: BTreeMap::from([
-            (LIGHT, model("gpt-6-luna", "low")),
-            (STANDARD, model("gpt-6.1-terra", "")),
-            (DEEP, model("gpt-6.1-sol", "")),
-        ]),
+        tier_efforts: BTreeMap::from([(LIGHT, "low")]),
         signals: Signals {
             turn_starts: TurnStarts::Reported,
             heartbeat: Duration::from_millis(500),

@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use attn_foundation::sessionref;
 use attn_harness::Error;
-use attn_harness::harness::{Adapter, Kind, ModelChoice};
+use attn_harness::harness::{Adapter, Kind};
 use attn_protocol::Session;
 
 use crate::prelude::*;
@@ -46,10 +46,11 @@ impl Daemon {
         session.map(|session| session.agent).unwrap_or_default()
     }
 
-    /// The model and the effort that the harness has for one of the names of attn_foundation::modeltiers.
-    pub fn tier_of(&self, agent: &str, tier: &str) -> ModelChoice {
+    /// The effort that the harness has for one of the names of attn_foundation::modeltiers, empty for its own.
+    pub fn tier_effort(&self, agent: &str, tier: &str) -> String {
         let facts = self.facts_or_none(agent, Kind::Terminal);
-        facts.tiers.get(tier).cloned().unwrap_or_default()
+        let effort = facts.tier_efforts.get(tier).copied();
+        effort.unwrap_or_default().into()
     }
 
     /// Whether the harness of a session shows its model the pictures of a tool's answer.

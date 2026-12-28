@@ -382,18 +382,10 @@ impl Daemon {
             Err(err) if err.is::<headless::Refused>() => return advance().await,
             Err(err) => return Err(err.to_string().into()),
         };
-        let fallback = self.tier_of(&config.agent, modeltiers::LIGHT).model;
         let (profile, agent) = (&session.profile_id, &config.agent);
         let model = self
-            .resolve_tier_model(
-                &ctx,
-                profile,
-                agent,
-                modeltiers::LIGHT,
-                &config.model,
-                &fallback,
-            )
-            .await;
+            .resolve_tier_model(&ctx, profile, agent, modeltiers::LIGHT, &config.model)
+            .await?;
         let prompt = activity::render(&activity::Input {
             state: session.state.clone(),
             state_reason: session.state_reason.clone().unwrap_or_default(),
@@ -561,7 +553,7 @@ impl Daemon {
             ));
         }
         if config.effort.is_empty() {
-            config.effort = self.tier_of(agent, modeltiers::LIGHT).effort;
+            config.effort = self.tier_effort(agent, modeltiers::LIGHT);
         }
         Ok(config)
     }

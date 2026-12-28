@@ -68,7 +68,12 @@ func claudeQuery(cfg config) int {
 					return claudeChat(cfg, args, input, line)
 				}
 				system = claudeText(message.Request.SystemPrompt)
-				answer = map[string]any{"models": ClaudeModels, "claude_code_version": ClaudeVersion, "account": claudeAccount(cfg)}
+				models, err := listedClaudeModels()
+				if err != nil {
+					fmt.Fprintln(os.Stderr, "fake claude:", err)
+					return 1
+				}
+				answer = map[string]any{"models": models, "claude_code_version": ClaudeVersion, "account": claudeAccount(cfg)}
 			case "get_settings":
 				if control, err := dialControl(cfg, nil); err == nil {
 					_ = control.start().call(context.Background(), methodModelDiscovery, struct{}{}, nil)
