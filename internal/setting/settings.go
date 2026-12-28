@@ -64,7 +64,7 @@ var (
 	})
 	AttnxChatEnabled = feature("attnx_chat_enabled", "Run Attnx, attn's own coding agent, in attn chats: true or false. Needs chat_agents_enabled, Attnx on the machine, which attn downloads in Settings → Chat and then keeps at the newest release, and a sign-in with ChatGPT there, or a key in attnx.openai_key, attnx.anthropic_key or attnx.opencode_key. Experimental and in progress; off by default.", Info{
 		Name:    "Attnx chats",
-		Summary: "Run Attnx, attn's own coding agent, in attn chats on your ChatGPT plan, or on your own OpenAI, Anthropic or OpenCode API key. Attnx keeps each step of a chat on disk, so a chat goes on after a crash without doing a step twice. Needs Chat agents, Attnx, which attn downloads in Settings → Chat and then keeps at the newest release, and a sign-in with ChatGPT there, or a key in attnx.openai_key, attnx.anthropic_key or attnx.opencode_key.",
+		Summary: "Run Attnx, attn's own coding agent, in attn chats on your ChatGPT account, or on your own OpenAI, Anthropic or OpenCode API key. Attnx keeps each step of a chat on disk, so a chat goes on after a crash without doing a step twice. Needs Chat agents, Attnx, which attn downloads in Settings → Chat and then keeps at the newest release, and a sign-in with ChatGPT there, or a key in attnx.openai_key, attnx.anthropic_key or attnx.opencode_key.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,

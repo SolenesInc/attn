@@ -55,10 +55,11 @@ expands a group to show older models and variants.
 
 Each Attnx provider has its own connection:
 
-- **OpenAI** uses your ChatGPT plan on the machine where you sign in.
+- **OpenAI** uses your ChatGPT account on the machine where you sign in.
   **Sign in with ChatGPT** opens a terminal with the command ready to run.
   Without a sign-in, your OpenAI key pays. If a sign-in ends, the key
-  stays unused until you sign out.
+  stays unused until you sign out. attn says **ChatGPT**
+  when your account pays and **ChatGPT (API)** when the key pays.
 - **Anthropic** uses your Anthropic key.
 - **OpenCode** uses one key for **Go plan** and **Pay as you go**. The
   **Pay as you go** models use your balance even before Go reaches a limit.

@@ -1301,9 +1301,9 @@ fn with_providers(model: &str, away: Option<&'static [&'static str]>) -> World {
     }
     daemon.on("chat_providers", |r| {
         let first = if r["host"] == "outpost-1" {
-            "OpenAI key"
+            "ChatGPT (API)"
         } else {
-            "ChatGPT plan"
+            "ChatGPT"
         };
         let mut p = provider([first, "Anthropic key", "OpenCode Go"]);
         p.version = Some("0.1.7".into());
@@ -1336,7 +1336,10 @@ fn start_on_never_assigns_the_first_effort_to_a_model_with_no_default() {
         writes(&world),
         [("new_chat_model".to_owned(), "openai/a".to_owned())]
     );
-    assert!(route_value(&world, START_ON).starts_with("Attnx › Model a · ChatGPT plan"));
+    assert_eq!(
+        route_value(&world, START_ON),
+        "Attnx › Model a · ChatGPT · ChatGPT (API) on studio"
+    );
 }
 
 #[test]
@@ -1345,14 +1348,14 @@ fn start_on_keeps_the_stored_model_when_it_cannot_answer_and_names_a_different_p
     let mut world = with_providers("openai/a", Some(&["a"]));
     assert_eq!(
         route_value(&world, START_ON),
-        "Attnx › Model a · high · ChatGPT plan · OpenAI key on studio"
+        "Attnx › Model a · high · ChatGPT · ChatGPT (API) on studio"
     );
     world.daemon.on("chat_providers", |r| {
         let host = r["host"].as_str().unwrap_or_default();
         let first = if host.is_empty() {
             "ended"
         } else {
-            "OpenAI key"
+            "ChatGPT (API)"
         };
         listed_at(host, provider([first, "Anthropic key", "OpenCode Go"]))
     });
@@ -1378,8 +1381,8 @@ fn start_on_keeps_the_stored_model_when_it_cannot_answer_and_names_a_different_p
 fn start_on_names_an_outposts_payer_only_while_it_offers_the_exact_model() {
     use crate::wire::chat_sign_in::connections::{at_lab, lab};
     let mut world = with_providers("openai/a", None);
-    let here = "Attnx › Model a · high · ChatGPT plan";
-    let both = format!("{here} · OpenAI key on studio");
+    let here = "Attnx › Model a · high · ChatGPT";
+    let both = format!("{here} · ChatGPT (API) on studio");
     assert_eq!(route_value(&world, START_ON), here);
     let read = sent(&world, "agent_catalog").pop().unwrap();
     assert_eq!(read["models_for"], "attnx");
@@ -1424,7 +1427,7 @@ fn a_failed_account_read_in_chat_settings_keeps_providers_beside_the_problem() {
     assert!(shows(&world, "settings.route-picker.account-error"));
     assert!(
         named(&world, "settings.route-picker.connection.said")
-            .is_some_and(|s| s.contains("ChatGPT plan"))
+            .is_some_and(|s| s.contains("ChatGPT: ada@example.com"))
     );
 }
 
@@ -1442,11 +1445,7 @@ fn replacing_a_key_in_settings_explains_why_the_outpost_still_needs_a_sign_out()
     world.daemon.on("set_setting", |_| openai_key_saved());
     world.daemon.on("chat_providers", |r| {
         let host = r["host"].as_str().unwrap_or_default();
-        let sign_in = if host.is_empty() {
-            "ChatGPT plan"
-        } else {
-            "ended"
-        };
+        let sign_in = if host.is_empty() { "ChatGPT" } else { "ended" };
         let mut account = provider([sign_in, "Anthropic key", "OpenCode Go"]);
         account.connections.as_mut().unwrap()[0].key_set = Some(true);
         listed_at(host, account)
@@ -1468,7 +1467,7 @@ fn providers_opens_the_machines_panes_without_a_model_or_a_route_to_write() {
     use crate::wire::chat_tile::press;
     let mut world = with_providers("", Some(&["a"]));
     assert_eq!(route_value(&world, START_ON), "Attnx › Ask in each chat");
-    for (host, payment) in [("home", "plan"), ("outpost-1", "key")] {
+    for (host, payment) in [("home", "ChatGPT"), ("outpost-1", "ChatGPT (API)")] {
         let key = format!("settings.chat.{host}.attnx");
         assert_eq!(
             named(&world, &format!("{key}.status")),

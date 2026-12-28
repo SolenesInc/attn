@@ -151,12 +151,11 @@ impl Provider {
 
     fn payers(&self, signed: bool, plan: &Plan) -> Vec<ChatPayer> {
         if signed && let Some(name) = self.sign_in_name {
-            let label = format!("{name} plan");
             return vec![ChatPayer {
                 serves: self.id.into(),
-                name: label.clone(),
-                label,
-                short: "plan".into(),
+                name: name.into(),
+                label: name.into(),
+                short: name.into(),
                 per_token: false,
                 detail: None,
             }];
@@ -185,11 +184,22 @@ impl Provider {
             });
             return payers;
         }
+        let (name, label, short) = match self.sign_in_name {
+            Some(name) => {
+                let paid = format!("{name} (API)");
+                (paid.clone(), paid.clone(), paid)
+            }
+            None => (
+                format!("Your {} key", self.name),
+                format!("{} key", self.name),
+                "key".into(),
+            ),
+        };
         vec![ChatPayer {
             serves: self.id.into(),
-            name: format!("Your {} key", self.name),
-            label: format!("{} key", self.name),
-            short: "key".into(),
+            name,
+            label,
+            short,
             per_token: true,
             detail: None,
         }]

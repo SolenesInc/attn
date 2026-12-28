@@ -134,10 +134,10 @@ fn details(state: &State, c: &ChatConnection, place: &str) -> String {
             .map_or_else(String::new, |who| format!("{who}, "));
         lines.push(format!(
             "{}: {who}on {place}.{paid}",
-            c.payer.as_deref().unwrap_or("Plan")
+            c.payer.as_deref().unwrap_or(&c.name)
         ));
         if c.key_set == Some(true) {
-            lines.push("API key: Set, and unused while the plan pays.".into());
+            lines.push("API key: Set, and unused while you are signed in.".into());
         }
     } else if c.model_group.is_some() {
         lines.push(format!("API key: Set.{paid}"));
@@ -216,14 +216,14 @@ fn content(state: &State, o: &Open, c: &ChatConnection) -> Content {
         let models = c.model_group.as_deref().unwrap_or("These models");
         let then = if set {
             format!(
-                "Chats that use one go on with your {name} key, which costs money for each answer."
+                "Chats that use one go on with {sign} (API), which costs money for each answer."
             )
         } else {
             "Chats that use one ask for a model first.".into()
         };
         return Content {
             title: format!("Sign out of {sign} on {place}?"),
-            said: format!("{models} stop on your plan here. {then}"),
+            said: format!("{models} stop using your {sign} account here. {then}"),
             actions: vec![
                 (Action::Cancel, "Stay signed in".into()),
                 (Action::ConfirmOut, "Sign out".into()),
@@ -773,7 +773,7 @@ pub(super) fn notice(state: &State, o: &Open) -> Option<String> {
             .as_ref()
             .map_or_else(String::new, |a| format!(" as {a}"));
         return Some(format!(
-            "Connected on {machine}{who}. Your {} pays.",
+            "Connected on {machine}{who}. {} pays.",
             c.payer.as_ref()?
         ));
     }

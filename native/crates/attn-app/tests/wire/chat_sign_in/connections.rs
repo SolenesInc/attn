@@ -25,7 +25,7 @@ pub(crate) fn provider(states: [&str; 3]) -> ChatProvider {
     .into_iter()
     .zip(states)
     .map(|((id, name), state)| {
-        let plan = state == "ChatGPT plan" || state == "ended";
+        let plan = state == "ChatGPT" || state == "ended";
         let payer = (!matches!(state, "none" | "ended" | "refused")).then(|| state.to_owned());
         ChatConnection {
             name: name.into(),
@@ -60,7 +60,8 @@ pub(crate) fn provider(states: [&str; 3]) -> ChatProvider {
                     "OpenCode balance" => {
                         vec![payer("opencode", "Pay as you go", name, "balance", true)]
                     }
-                    "ChatGPT plan" => vec![payer(id, name, name, "plan", false)],
+                    "ChatGPT" => vec![payer(id, name, name, name, false)],
+                    "ChatGPT (API)" => vec![payer(id, name, name, name, true)],
                     _ => vec![payer(id, &format!("Your {name}"), name, "key", true)],
                 }
             }),
@@ -91,7 +92,7 @@ pub(crate) fn provider(states: [&str; 3]) -> ChatProvider {
                 vec![id.into()]
             },
             message: connection_message(id, name, state),
-            key_set: Some(state != "none" && state != "ChatGPT plan"),
+            key_set: Some(state != "none" && state != "ChatGPT"),
             key_setting: Some(format!("attnx.{id}_key")),
             key_page: Some("https://example.test/keys".into()),
             sign_in: if id == "openai" {
@@ -106,7 +107,7 @@ pub(crate) fn provider(states: [&str; 3]) -> ChatProvider {
     })
     .collect();
     let ready = connections.iter().any(|c| c.state == "connected");
-    let label = if states[0] == "ChatGPT plan" {
+    let label = if states[0] == "ChatGPT" {
         connections[0].account.clone()
     } else {
         ready.then(|| {
@@ -176,10 +177,10 @@ fn attnx() -> Daemon {
         if r["host"] == "outpost-1" {
             listed_at(
                 "outpost-1",
-                provider(["OpenAI key", "Anthropic key", "OpenCode Go"]),
+                provider(["ChatGPT (API)", "Anthropic key", "OpenCode Go"]),
             )
         } else {
-            account(["ChatGPT plan", "Anthropic key", "OpenCode Go"])
+            account(["ChatGPT", "Anthropic key", "OpenCode Go"])
         }
     });
     daemon
@@ -357,7 +358,7 @@ fn m4_a_change_while_the_account_is_asked_asks_again() {
     connected(&world.daemon, &["a"], ["none"; 3]);
     world
         .daemon
-        .reply_to(&request, account(["ChatGPT plan", "none", "none"]));
+        .reply_to(&request, account(["ChatGPT", "none", "none"]));
     world.settle();
     assert_eq!(sent(&world, "chat_providers").len(), held + 1);
     assert_eq!(pane(&world, "sign-in"), "Sign in with ChatGPT");
@@ -429,9 +430,9 @@ fn a_change_reads_again_after_the_first_account_and_catalog_questions_failed() {
     });
     let mut world = chat(daemon, chat_session(None), "openai/a");
     let held = sent(&world, "chat_providers").len();
-    world.daemon.on("chat_providers", |_| {
-        account(["ChatGPT plan", "none", "none"])
-    });
+    world
+        .daemon
+        .on("chat_providers", |_| account(["ChatGPT", "none", "none"]));
     offers(&world.daemon, &["a"]);
     changed(&mut world);
     assert_eq!(sent(&world, "chat_providers").len(), held + 1);
@@ -672,7 +673,7 @@ fn the_outpost_keeps_its_own_provider_and_mark_when_the_list_moves() {
     changed(&mut world);
     assert_eq!(
         named(&world, "settings.route-picker.group.openai").as_deref(),
-        Some("Your OpenAI key")
+        Some("ChatGPT (API)")
     );
     assert_eq!(marked(&world).as_deref(), Some("Model b"));
     press(&mut world, Key::Enter);
@@ -706,11 +707,7 @@ fn more_models_stays_unfolded_when_the_catalog_changes() {
 fn a_connection_that_adds_and_loses_a_hit_above_the_mark_does_not_move_it() {
     let names = &["a", "anthropic/b", "opencode-go/shared", "opencode/shared"];
     let mut world = picker(names);
-    connected(
-        &world.daemon,
-        names,
-        ["ChatGPT plan", "none", "OpenCode Go"],
-    );
+    connected(&world.daemon, names, ["ChatGPT", "none", "OpenCode Go"]);
     changed(&mut world);
     world.gesture(|app| app.type_text("Model"));
     world.settle();
@@ -722,7 +719,7 @@ fn a_connection_that_adds_and_loses_a_hit_above_the_mark_does_not_move_it() {
     connected(
         &world.daemon,
         names,
-        ["ChatGPT plan", "Anthropic key", "OpenCode Go"],
+        ["ChatGPT", "Anthropic key", "OpenCode Go"],
     );
     changed(&mut world);
     assert_eq!(marked(&world).as_deref(), Some("Model shared"));
@@ -751,17 +748,17 @@ fn an_unavailable_account_leaves_the_last_connections_and_models_beside_the_erro
     );
     assert_eq!(
         named(&world, "settings.route-picker.group.openai").as_deref(),
-        Some("ChatGPT plan")
+        Some("ChatGPT")
     );
     assert_eq!(options(&world, "models").len(), 2);
     world.daemon.on("chat_providers", |_| {
-        account(["OpenAI key", "none", "none"])
+        account(["ChatGPT (API)", "none", "none"])
     });
     offers(&world.daemon, &["a"]);
     changed(&mut world);
     assert_eq!(
         named(&world, "settings.route-picker.group.openai").as_deref(),
-        Some("Your OpenAI key")
+        Some("ChatGPT (API)")
     );
     assert_eq!(options(&world, "models").len(), 1);
     assert!(
@@ -806,7 +803,7 @@ fn a_go_model_on_a_key_without_a_plan_explains_why_it_cannot_answer() {
     connected(
         &world.daemon,
         &["opencode-go/glm", "opencode/glm"],
-        ["ChatGPT plan", "Anthropic key", "OpenCode balance"],
+        ["ChatGPT", "Anthropic key", "OpenCode balance"],
     );
     const WHY: &str = "This OpenCode key has no Go plan. Choose another model.";
     changed(&mut world);
@@ -1332,12 +1329,12 @@ fn a_provider_that_loses_then_gets_a_connection_keeps_the_mark_and_no_model() {
     for (lost, got, name) in [
         (
             ["none", "Anthropic key", "none"],
-            ["OpenAI key", "Anthropic key", "none"],
+            ["ChatGPT (API)", "Anthropic key", "none"],
             "OpenAI",
         ),
         (
-            ["ChatGPT plan", "none", "none"],
-            ["ChatGPT plan", "Anthropic key", "none"],
+            ["ChatGPT", "none", "none"],
+            ["ChatGPT", "Anthropic key", "none"],
             "Anthropic",
         ),
     ] {
@@ -1364,7 +1361,7 @@ fn a_refresh_preserves_the_pane_control_or_falls_back_to_the_first_safe_one() {
     let mut world = picker(&["a"]);
     press_chord(&mut world, "mod+e");
     assert!(
-        pane(&world, "said").contains("ChatGPT plan: ada@example.com, on "),
+        pane(&world, "said").contains("ChatGPT: ada@example.com, on "),
         "{}",
         world.screen()
     );
@@ -1373,7 +1370,7 @@ fn a_refresh_preserves_the_pane_control_or_falls_back_to_the_first_safe_one() {
     changed(&mut world);
     assert_eq!(focused(&world), Some(format!("{PANE}.sign-out")));
     world.daemon.on("chat_providers", |_| {
-        account(["OpenAI key", "none", "none"])
+        account(["ChatGPT (API)", "none", "none"])
     });
     changed(&mut world);
     assert_eq!(focused(&world), Some(format!("{PANE}.back")));
@@ -1491,7 +1488,7 @@ fn a_saved_key_survives_a_failed_account_read_without_a_second_submit() {
             changed(&mut world);
             assert_key_waits_for_sign_out(&world);
         } else {
-            openai(&world.daemon, "OpenAI key", true);
+            openai(&world.daemon, "ChatGPT (API)", true);
             changed(&mut world);
             assert!(shows(&world, "settings.route-picker.model.0"));
             assert!(marked(&world).is_none());
@@ -1528,11 +1525,7 @@ fn save_on_outpost(before: &str, after: &str, read_first: bool) -> World {
 
 #[test]
 fn a_key_check_uses_the_sign_in_on_the_chats_machine_when_the_reply_arrives() {
-    for (before, read_first) in [
-        ("ChatGPT plan", true),
-        ("ChatGPT plan", false),
-        ("ended", false),
-    ] {
+    for (before, read_first) in [("ChatGPT", true), ("ChatGPT", false), ("ended", false)] {
         let world = save_on_outpost(before, "ended", read_first);
         assert_key_waits_for_sign_out(&world);
         assert!(pane(&world, "said").contains("studio"));
@@ -1543,9 +1536,9 @@ fn a_key_check_uses_the_sign_in_on_the_chats_machine_when_the_reply_arrives() {
 #[test]
 fn a_saved_key_shows_models_when_the_plan_stands_or_the_key_pays() {
     for (before, after) in [
-        ("ended", "OpenAI key"),
-        ("ChatGPT plan", "ChatGPT plan"),
-        ("none", "OpenAI key"),
+        ("ended", "ChatGPT (API)"),
+        ("ChatGPT", "ChatGPT"),
+        ("none", "ChatGPT (API)"),
     ] {
         let world = save_on_outpost(before, after, before == "ended");
         assert_eq!(focused(&world).as_deref(), Some(FILTER));
@@ -1562,14 +1555,14 @@ fn a_saved_key_shows_models_when_the_plan_stands_or_the_key_pays() {
 fn signing_out_explains_the_price_and_enter_alone_keeps_the_plan() {
     let mut world = picker(&["a"]);
     let plan = || {
-        let mut reply = account(["ChatGPT plan", "none", "none"]);
+        let mut reply = account(["ChatGPT", "none", "none"]);
         reply["provider"]["connections"][0]["key_set"] = json!(true);
         reply
     };
     world.daemon.on("chat_providers", move |_| plan());
     changed(&mut world);
     press_chord(&mut world, "mod+e");
-    assert!(pane(&world, "said").contains("unused while the plan pays"));
+    assert!(pane(&world, "said").contains("unused while you are signed in"));
     press(&mut world, Key::Tab);
     press(&mut world, Key::Enter);
     assert!(
@@ -1579,7 +1572,7 @@ fn signing_out_explains_the_price_and_enter_alone_keeps_the_plan() {
     );
     assert_eq!(
         pane(&world, "said"),
-        "GPT models stop on your plan here. Chats that use one go on with your OpenAI key, which costs money for each answer."
+        "GPT models stop using your ChatGPT account here. Chats that use one go on with ChatGPT (API), which costs money for each answer."
     );
     assert_eq!(focused(&world), Some(format!("{PANE}.cancel")));
     press(&mut world, Key::Enter);
@@ -1601,7 +1594,7 @@ fn confirm_sign_out(world: &mut World, mut reply: Value) {
     press(world, Key::Enter);
     assert_eq!(sent(world, "chat_sign_out").len(), 1);
     shell_bound_as(world, None, "attnx");
-    connected(&world.daemon, &["a"], ["OpenAI key", "none", "none"]);
+    connected(&world.daemon, &["a"], ["ChatGPT (API)", "none", "none"]);
     ran_attnx(world, "sign-out");
 }
 
@@ -1650,7 +1643,7 @@ fn removing_a_key_names_its_machines_and_only_the_second_button_sends_an_empty_v
     connected(
         &world.daemon,
         &["a", "opencode-go/glm"],
-        ["ChatGPT plan", "Anthropic key", "none"],
+        ["ChatGPT", "Anthropic key", "none"],
     );
     press(&mut world, Key::Enter);
     assert_eq!(sets(&world), [(json!("attnx.opencode_key"), json!(""))]);
@@ -1721,11 +1714,11 @@ fn signed_in(world: &mut World, keys: [&'static str; 3]) {
     connected(
         &world.daemon,
         &["a", "anthropic/c"],
-        ["ChatGPT plan", keys[1], keys[2]],
+        ["ChatGPT", keys[1], keys[2]],
     );
-    if keys[0] == "OpenAI key" {
+    if keys[0] == "ChatGPT (API)" {
         world.daemon.on("chat_providers", |r| {
-            let mut plan = provider(["ChatGPT plan", "none", "none"]);
+            let mut plan = provider(["ChatGPT", "none", "none"]);
             plan.connections.as_mut().unwrap()[0].key_set = Some(true);
             listed_at(r["host"].as_str().unwrap_or_default(), plan)
         });
@@ -1740,7 +1733,7 @@ fn signed_in(world: &mut World, keys: [&'static str; 3]) {
 
 #[test]
 fn accepting_an_openai_key_keeps_the_sign_in_terminal_at_home_and_away() {
-    keeps_sign_in(["OpenAI key", "none", "none"]);
+    keeps_sign_in(["ChatGPT (API)", "none", "none"]);
 }
 
 #[test]
@@ -1778,7 +1771,7 @@ fn keeps_sign_in(key: [&'static str; 3]) {
         );
         assert!(
             named(&world, "settings.route-picker.notice")
-                .is_some_and(|s| s.contains("as ada@example.com. Your ChatGPT plan pays."))
+                .is_some_and(|s| s.contains("as ada@example.com. ChatGPT pays."))
         );
         assert!(marked(&world).is_none());
         press(&mut world, Key::Enter);
@@ -1808,11 +1801,7 @@ fn a_check_that_ends_after_escape_or_a_different_pick_leaves_the_words_and_focus
         press(&mut world, Key::Enter);
         press(&mut world, Key::Escape);
         if pick {
-            connected(
-                &world.daemon,
-                FIRST_MODELS,
-                ["ChatGPT plan", "none", "none"],
-            );
+            connected(&world.daemon, FIRST_MODELS, ["ChatGPT", "none", "none"]);
             changed(&mut world);
             press(&mut world, Key::Up);
             press(&mut world, Key::Right);
@@ -1826,7 +1815,7 @@ fn a_check_that_ends_after_escape_or_a_different_pick_leaves_the_words_and_focus
         connected(
             &world.daemon,
             FIRST_MODELS,
-            ["ChatGPT plan", "Anthropic key", "none"],
+            ["ChatGPT", "Anthropic key", "none"],
         );
         world
             .daemon
@@ -1874,7 +1863,7 @@ fn after_switching_chats_neither_a_late_sign_in_nor_a_key_takes_the_keyboard() {
         let keys = if key {
             ["none", "Anthropic key", "none"]
         } else {
-            ["ChatGPT plan", "none", "none"]
+            ["ChatGPT", "none", "none"]
         };
         connected(&world.daemon, &["a", "anthropic/claude"], keys);
         let (cmd, result) = if key {
@@ -2104,7 +2093,10 @@ fn refuse_send(world: &mut World, kind: &str) {
 
 #[test]
 fn a_no_model_refusal_opens_the_picker_while_the_first_connection_read_is_pending() {
-    for (session, first) in [(chat_session(None), "none"), (on_outpost(), "OpenAI key")] {
+    for (session, first) in [
+        (chat_session(None), "none"),
+        (on_outpost(), "ChatGPT (API)"),
+    ] {
         let daemon = attnx();
         let states = [first, "none", "none"];
         connected(&daemon, FIRST_MODELS, states);
@@ -2170,7 +2162,7 @@ fn m9_a_refused_message_brings_back_the_one_that_waits_behind_it() {
     connected(
         &world.daemon,
         &["a", "anthropic/claude"],
-        ["ChatGPT plan", "refused", "none"],
+        ["ChatGPT", "refused", "none"],
     );
     refuse_send(&mut world, "key_refused");
     assert_eq!(sent(&world, "chat_send").len(), 1);
@@ -2255,7 +2247,7 @@ fn a_late_check_after_a_refusal_never_opens_the_picker_in_another_chat() {
     let after = focused(&world);
     world
         .daemon
-        .reply_to(&check, account(["ChatGPT plan", "refused", "none"]));
+        .reply_to(&check, account(["ChatGPT", "refused", "none"]));
     world.settle();
     assert!(!shows(&world, FILTER));
     assert_eq!(focused(&world), after);

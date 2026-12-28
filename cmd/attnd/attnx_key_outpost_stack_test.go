@@ -153,7 +153,7 @@ func TestTheHomeAndAnOutpostCanPayForAttnxDifferentlyAndRenewOnlyOneList(t *test
 		return m.Harness == agent && m.Kind == protocol.SessionKindChat
 	})
 	rows := home.Attn("connections")
-	if rows.Code != 0 || !strings.Contains(rows.Stdout, "OpenAI key") || !strings.Contains(rows.Stdout, "ChatGPT plan") || strings.Contains(rows.Stdout, fakeagent.AttnxAccount) || strings.Contains(rows.Stdout, "sk-for-both") {
+	if rows.Code != 0 || !strings.Contains(rows.Stdout, " ChatGPT (API)\n") || !strings.Contains(rows.Stdout, " ChatGPT\n") || strings.Contains(rows.Stdout, fakeagent.AttnxAccount) || strings.Contains(rows.Stdout, "sk-for-both") {
 		t.Fatalf("connections: %+v", rows)
 	}
 	list := func(host, id string, renew bool, model string, want bool) {
@@ -190,7 +190,7 @@ func TestTheHomeAndAnOutpostCanPayForAttnxDifferentlyAndRenewOnlyOneList(t *test
 	if !slices.ContainsFunc(disconnected.Connections, func(row protocol.ConnectionRow) bool {
 		return row.Machine == "outpost" && row.State == "unreachable" && row.Payer == nil
 	}) || !slices.ContainsFunc(disconnected.Connections, func(row protocol.ConnectionRow) bool {
-		return row.Machine != "outpost" && protocol.Deref(row.Payer) == "OpenAI key"
+		return row.Machine != "outpost" && protocol.Deref(row.Payer) == "ChatGPT (API)"
 	}) {
 		t.Fatalf("after the outpost disconnected, want an unreachable row and the home's payer: %+v", disconnected)
 	}

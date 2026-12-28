@@ -113,7 +113,7 @@ pub(super) fn heading(c: &ChatConnection, provider: &str, now: i64) -> Option<(S
     } else if let Some(l) = limits(c, provider, now).next() {
         format!("{} used", used(l))
     } else {
-        "your plan pays".into()
+        "included".into()
     };
     Some((p.name.clone(), detail))
 }

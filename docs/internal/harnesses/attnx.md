@@ -69,9 +69,9 @@ For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
   who is signed in. attnx keeps the sign-in in `~/.config/attnx/chatgpt.json`
   for each attnx of the person on that machine, and renews it itself
   `[dbaeb7b]`. attn never reads that file, and an outpost needs a sign-in of its
-  own. While someone is signed in, OpenAI's models run on the ChatGPT plan alone.
+  own. While someone is signed in, OpenAI's models run on the ChatGPT account alone.
   `attnx.openai_key` stays unused, also once OpenAI has ended the sign-in or the
-  plan has reached its limit `[dbaeb7b]`.
+  account has reached its limit `[dbaeb7b]`.
 - **The keys:** `attnx.openai_key`, `attnx.anthropic_key` and
   `attnx.opencode_key` live at the home. Even without Attnx installed, the
   home checks a new key with the provider's list of models before saving it.
@@ -95,7 +95,7 @@ For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
   memory until the key changes or a refresh succeeds for that provider.
   For OpenCode the usage answer decides, not the list. A refusal from an
   older process cannot block a new key. attn never falls back from the
-  plan to a key. For a key, `chat_providers` gives the time of acceptance
+  ChatGPT sign-in to a key. For a key, `chat_providers` gives the time of acceptance
   or first refusal in `since` (RFC 3339). A refresh keeps that time unless
   the state changes. After a daemon restart, attn omits `since` until it
   observes a change.

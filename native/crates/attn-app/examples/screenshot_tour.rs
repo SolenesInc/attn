@@ -10901,6 +10901,184 @@ fn chat_model_picker(dark: bool) {
     }
 }
 
+fn attnx_answers(daemon: &Daemon, signed_in: bool) {
+    let mut list = attn_testkit::built_in_harnesses();
+    list.push(attn_protocol::Harness {
+        id: "attnx".into(),
+        name: "Attnx".into(),
+        chat: Some(attn_protocol::HarnessAdapter {
+            installation: "installed".into(),
+            offered: true,
+            options: attn_protocol::HarnessOptions {
+                discovery: true,
+                model_pin: true,
+                effort_pin: true,
+                ..attn_protocol::HarnessOptions::default()
+            },
+            ..attn_protocol::HarnessAdapter::default()
+        }),
+        ..Default::default()
+    });
+    daemon.set_harnesses(list);
+    serve_marks(daemon);
+    daemon.on("chat_providers", move |_| {
+        let connection = |id: &str, name: &str, paid: &str, title: &str, short: &str| {
+            let plan = id == "openai" && signed_in;
+            attn_protocol::ChatConnection {
+                id: id.into(),
+                name: name.into(),
+                state: "connected".into(),
+                serves: vec![id.into()],
+                payer: Some(paid.into()),
+                payers: Some(vec![attn_protocol::ChatPayer {
+                    serves: id.into(),
+                    name: title.into(),
+                    label: paid.into(),
+                    short: short.into(),
+                    per_token: !plan,
+                    detail: None,
+                }]),
+                logo: Some(format!(
+                    "mark-{}",
+                    if id == "openai" { id } else { "claude" }
+                )),
+                key_set: Some(true),
+                key_setting: Some(format!("attnx.{id}_key")),
+                key_page: Some("https://example.test/keys".into()),
+                console: Some(format!("{name} Console")),
+                sign_in_name: (id == "openai").then(|| "ChatGPT".into()),
+                sign_in: (id == "openai")
+                    .then(|| "terminal".into())
+                    .into_iter()
+                    .collect(),
+                can_sign_out: plan.then_some(true),
+                account: plan.then(|| "ada@example.com".into()),
+                model_group: Some(
+                    if id == "openai" {
+                        "GPT models"
+                    } else {
+                        "Claude models"
+                    }
+                    .into(),
+                ),
+                ..attn_protocol::ChatConnection::default()
+            }
+        };
+        let openai = if signed_in {
+            "ChatGPT"
+        } else {
+            "ChatGPT (API)"
+        };
+        message(attn_protocol::ChatProvidersResultMessage {
+            agent: "attnx".into(),
+            provider: Some(attn_protocol::ChatProvider {
+                id: "attnx".into(),
+                name: "Attnx".into(),
+                kind: "attnx".into(),
+                status: "ready".into(),
+                version: Some("0.1.7".into()),
+                connections: Some(vec![
+                    connection("openai", "OpenAI", openai, openai, openai),
+                    connection(
+                        "anthropic",
+                        "Anthropic",
+                        "Anthropic key",
+                        "Your Anthropic key",
+                        "key",
+                    ),
+                ]),
+                ..attn_protocol::ChatProvider::default()
+            }),
+            success: true,
+            ..attn_protocol::ChatProvidersResultMessage::new()
+        })
+    });
+    daemon.on("harness_models", |r: &Request| {
+        let model = |provider: &str, id: &str, name: &str, input: f64, output: f64| HarnessModel {
+            harness: "attnx".into(),
+            provider: provider.into(),
+            id: format!("{provider}/{id}"),
+            name: name.into(),
+            access: "supported".into(),
+            effort_support: "supported".into(),
+            effort_levels: ["low", "medium", "high"].map(String::from).to_vec(),
+            default_effort: Some("high".into()),
+            tier_source: "none".into(),
+            price: Some(attn_protocol::ModelPrice { input, output }),
+            ..HarnessModel::default()
+        };
+        message(HarnessModelsResultMessage {
+            request_id: r["request_id"].as_str().unwrap_or_default().into(),
+            success: true,
+            models: vec![
+                model("openai", "gpt-6.3-astra", "GPT-6.3-Astra", 2.0, 12.0),
+                model("openai", "gpt-6.2-sol", "GPT-6.2 Sol", 1.25, 10.0),
+                model("anthropic", "claude-opus-5-6", "Claude Opus 5.6", 5.0, 25.0),
+            ],
+            ..HarnessModelsResultMessage::new()
+        })
+    });
+}
+
+fn chat_attnx(dark: bool) {
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "The parser drops the last token of a file with no trailing newline. Can you fix it?"},
+        {"_tag": "assistant", "id": "a1", "entry": 2, "text": CHAT_ANSWER},
+        {"_tag": "notice", "id": "n1", "entry": 3, "event": "model",
+         "text": "Ada switched to Attnx · openai/gpt-6.3-astra · high"},
+    ]);
+    for (name, signed_in) in [("chat-attnx", true), ("chat-attnx-api", false)] {
+        let mut state = chat_state("idle");
+        state["model"] =
+            json!({"harness": "attnx", "model": "openai/gpt-6.3-astra", "effort": "high"});
+        let mut world = chat_beside_answering(
+            dark,
+            chat_timeline(rows.clone(), state),
+            json!([]),
+            |daemon| attnx_answers(daemon, signed_in),
+        );
+        click(&mut world, Target::key("tile.c.chat.composer"));
+        let press = |world: &mut World, keys: &str| {
+            let chord = rune::Chord::parse(keys).expect("the chord parses");
+            world.gesture(|app| app.key(attn_testkit::key_event(&chord)));
+            world.settle();
+        };
+        press(&mut world, "mod+shift+m");
+        press(&mut world, "escape");
+        snap(&mut world, name, dark);
+        press(&mut world, "mod+shift+m");
+        snap(&mut world, &format!("{name}-models"), dark);
+        press(&mut world, "mod+e");
+        snap(&mut world, &format!("{name}-connection"), dark);
+        if signed_in {
+            click(
+                &mut world,
+                Target::key("settings.route-picker.connection.sign-out"),
+            );
+            snap(&mut world, "chat-attnx-sign-out", dark);
+        }
+    }
+}
+
+fn settings_chat_attnx(dark: bool) {
+    for (name, signed_in) in [("settings-attnx", true), ("settings-attnx-api", false)] {
+        let mut world = settings_world(
+            dark,
+            "chat",
+            "",
+            &[
+                ("chat_agents_enabled", "true"),
+                ("new_chat_harness", "attnx"),
+                ("new_chat_model", "openai/gpt-6.3-astra"),
+                ("new_chat_effort", "high"),
+            ],
+            |_| {},
+            |daemon| attnx_answers(daemon, signed_in),
+        );
+        snap(&mut world, name, dark);
+    }
+}
+
 const CHAT_TURNS: [(&str, &str, &str); 5] = [
     (
         "The importer drops rows when a quoted field has a newline in it. Can you find out why?",
@@ -13777,6 +13955,8 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("chat_setup", || chat_setup(dark));
         scene("chat_tile_opening", || chat_tile_opening(dark));
         scene("chat_model_picker", || chat_model_picker(dark));
+        scene("chat_attnx", || chat_attnx(dark));
+        scene("settings_chat_attnx", || settings_chat_attnx(dark));
         scene("snooze_menu", || snooze_menu(dark));
         scene("rename_session", || rename_session(dark));
         scene("session_chain_row", || session_chain_row(dark));
