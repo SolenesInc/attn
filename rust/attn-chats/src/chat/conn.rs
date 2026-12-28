@@ -206,6 +206,22 @@ pub struct Exit {
     pub read: i64,
 }
 
+/// What an agent has to answer soon, and which request that is among those of the same name.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Asked {
+    what: String,
+    request: String,
+}
+
+impl Asked {
+    pub fn new(what: &str, request: impl ToString) -> Asked {
+        Asked {
+            what: what.into(),
+            request: request.to_string(),
+        }
+    }
+}
+
 /// One step of a chat: what its log holds, what its agent wrote since, and what the mapper makes of both.
 pub struct Step {
     pub head: Head,
@@ -227,7 +243,7 @@ pub struct Step {
     stopping: u64,
     activity: Option<Activity>,
     idle: Option<bool>,
-    awaits: Option<String>,
+    awaits: Option<Asked>,
     compacting: Option<bool>,
     compacted: Vec<harness::Compaction>,
     model_calls: Vec<(i64, ModelCall)>,
@@ -319,8 +335,8 @@ impl Step {
     }
 
     /// Says what the agent has to answer soon, however much a model has to do, if anything.
-    pub fn has_asked(&mut self, asked: Option<&str>) {
-        self.awaits = Some(asked.unwrap_or_default().into());
+    pub fn has_asked(&mut self, asked: Option<Asked>) {
+        self.awaits = Some(asked.unwrap_or_default());
     }
 
     fn still(&self) -> Still {
@@ -330,14 +346,19 @@ impl Step {
             false => self.now(),
         };
         let idle = self.idle.unwrap_or(was.idle_since != 0);
-        let asked = self.awaits.clone().unwrap_or_else(|| was.asked.clone());
+        let was_asked = Asked {
+            what: was.asked.clone(),
+            request: was.request.clone(),
+        };
+        let asked = self.awaits.clone().unwrap_or_else(|| was_asked.clone());
         Still {
             idle_since: if idle { since(true, was.idle_since) } else { 0 },
-            asked_at: match asked.is_empty() {
+            asked_at: match asked.what.is_empty() {
                 true => 0,
-                false => since(asked == was.asked, was.asked_at),
+                false => since(asked == was_asked, was.asked_at),
             },
-            asked,
+            asked: asked.what,
+            request: asked.request,
         }
     }
 

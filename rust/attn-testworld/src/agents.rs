@@ -270,6 +270,11 @@ impl Agents {
         )
     }
 
+    /// Waits until the agent of a chat has read that it shall open a session.
+    pub fn await_new_session(&self) {
+        self.await_chat_read("a new session", |read| read.method == "session/new");
+    }
+
     pub fn last_chat_prompt(&self) -> ChatRead {
         let is_prompt = |read: &&ChatRead| PROMPTS.contains(&read.method.as_str());
         let last = |state: &mut State| state.chat_reads.iter().rev().find(is_prompt).cloned();

@@ -880,6 +880,13 @@ macro_rules! silent_agents {
 
 silent_agents! { claude pi attnx }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claude_that_does_not_change_its_model_is_given_up() {
+    let mut stage = Stage::new("claude", None);
+    silent::as_its_model_changes(&mut stage).await;
+    stage.end().await;
+}
+
 /// Sessions in which chance picks what the person, the program and the clock do. They reach what no recording does.
 macro_rules! random_sessions {
     ($($name:ident: $harness:literal $recording:literal $seed:literal;)*) => {$(

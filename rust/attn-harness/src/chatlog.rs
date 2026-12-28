@@ -291,6 +291,8 @@ pub struct Still {
     pub idle_since: i64,
     /// What the agent has to answer soon, empty for nothing.
     pub asked: String,
+    /// Which request that is, among those of the same name.
+    pub request: String,
     pub asked_at: i64,
 }
 

@@ -462,7 +462,7 @@
       "{\"request_id\":\"<request5>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"set_model\",\"model\":\"haiku\"}}"
     ],
     "timers": [
-      "chat-idle about 15m"
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=53 | journal_offset=34661 | out_seq=11 | journal_state.core.calls=[{\"id\":\"<request5>\",\"ref\":\"switch\"}] | journal_state.core.minted=5 | journal_state.core.rev=25 | journal_state.switching.id=haiku | desired.effort=low | desired.model=haiku | desired_gen=6",
@@ -478,6 +478,9 @@
     "gives": "[1,true,\"\",0,false]",
     "said": [
       "[\"turn\",\"chat\",true,1,55,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=55",

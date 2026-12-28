@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use super::Stage;
 use super::given_up::{next, rows_of};
+use super::{Stage, recorded};
 
 /// Claude Code's setup has a limit of its own, which the chat wakes for.
 fn waits_for_an_answer(stage: &Stage) -> bool {
@@ -29,21 +29,40 @@ pub async fn play(stage: &mut Stage) {
         launch["model"] = "openai/gpt-6.1-terra".into();
     }
     stage.tell(launch).await;
+    let deliver = json!({"do": "deliver", "harness": harness, "input": "input-1", "text": "go on"});
+    stage.tell(deliver).await;
+    is_given_up(stage).await;
+}
+
+/// A Claude Code that answered until it was to change its model.
+pub async fn as_its_model_changes(stage: &mut Stage) {
+    recorded::play(stage, &recorded::claude("text"), None).await;
+    stage
+        .tell(json!({"do": "model", "harness": "claude", "model": "haiku"}))
+        .await;
     let deliver =
-        |input: &str| json!({"do": "deliver", "harness": harness, "input": input, "text": "go on"});
-    stage.tell(deliver("input-1")).await;
+        json!({"do": "deliver", "harness": "claude", "input": "input-next", "text": "go on"});
+    stage.tell(deliver).await;
+    is_given_up(stage).await;
+}
+
+async fn is_given_up(stage: &mut Stage) {
+    let harness = stage.harness.clone();
+    let (ends, programs) = (rows_of(stage, "end"), stage.started().max(1));
     while !waits_for_an_answer(stage) {
         next(stage, "no answer is awaited").await;
     }
     stage.pass(Duration::from_mins(2)).await;
-    while rows_of(stage, "end") == 0 || stage.runs() {
+    while rows_of(stage, "end") == ends || stage.runs() {
         next(stage, "the run never ended").await;
     }
     let end = stage.newest("end");
     assert_eq!(end["outcome"], "failed", "{end}");
     assert_eq!(end["failure"]["kind"], "agent_silent", "{end}");
-    stage.tell(deliver("input-2")).await;
-    while stage.started() == 1 {
+    let again =
+        json!({"do": "deliver", "harness": harness, "input": "input-again", "text": "go on"});
+    stage.tell(again).await;
+    while stage.started() == programs {
         next(stage, "the next message started no agent").await;
     }
 }

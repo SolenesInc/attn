@@ -24,6 +24,7 @@ fn waits_for_a_session(w: &mut World) -> (App, Gate, String) {
         m.kind = Some("chat".into());
     });
     app.send_to_chat(&chat, "first");
+    w.await_new_session();
     w.settle();
     (app, gate, chat)
 }

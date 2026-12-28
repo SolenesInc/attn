@@ -34,7 +34,7 @@ use super::compaction::{client_capabilities, initialize};
 use super::install::Agents;
 use super::model::Config;
 use crate::chat::{
-    self, Block, COMPACT_COMMAND, Chat, Compaction, Convergence, Drift, Exit, Got,
+    self, Asked, Block, COMPACT_COMMAND, Chat, Compaction, Convergence, Drift, Exit, Got,
     McpServer as Server, Offered, Program, PumpOptions, Pumping, Reach, Received, ReconcilePlan,
     STOP_UNSENT, Spawn, Spawning, Step, Tail, TailOptions, Tools, Turn, Watching, Words, call_id,
     end_id, entry_of, given_back, input_of, is_open, not_started, pump,
@@ -332,7 +332,7 @@ impl Handler {
             fx.st.set_background(background);
         }
         let asked = fx.has_to_answer();
-        fx.st.has_asked(asked.as_deref());
+        fx.st.has_asked(asked);
         let running = fx.h.turn.open || fx.waiting(&[METHOD_SESSION_PROMPT]).is_some();
         let (exited, stored) = (fx.exited, std::mem::take(&mut fx.stored));
         self.turn
@@ -657,21 +657,19 @@ impl<'a> Fx<'a> {
     }
 
     /// What the agent answers without a model. In a run it can keep an option for the end of that.
-    fn has_to_answer(&self) -> Option<String> {
+    fn has_to_answer(&self) -> Option<Asked> {
         if self.exited {
             return None;
         }
-        let in_run = self.waiting(&[METHOD_SESSION_PROMPT]).is_some();
+        let run = self.waiting(&[METHOD_SESSION_PROMPT]);
         let setting = || {
             self.waiting(&[METHOD_SET_CONFIG_OPTION])
-                .filter(|_| !in_run)
+                .filter(|_| run.is_none())
         };
         let asked = self.waiting(&SETUP_METHODS).or_else(setting);
-        let stop = in_run && self.h.turn.cancelled;
-        let asked = asked.map(|wait| &wait.method[..]);
-        asked
-            .or(stop.then_some(METHOD_SESSION_CANCEL))
-            .map(str::to_string)
+        let stop = run.filter(|_| self.h.turn.cancelled);
+        let asked = asked.map(|wait| Asked::new(&wait.method, wait.rpc));
+        asked.or(stop.map(|run| Asked::new(METHOD_SESSION_CANCEL, run.rpc)))
     }
 
     fn steering(&self) -> Vec<String> {

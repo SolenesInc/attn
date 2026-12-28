@@ -16,8 +16,9 @@ use super::keys::{GO, Provider};
 use super::state::{Config, Offered, Saved, Sending, Steering};
 use super::wire::{Command, Message, Mode, ModelRef, PROTOCOL_VERSION, Skill};
 use crate::chat::{
-    self, Chat, Compaction, Convergence, Drift, Exit, Got, PumpOptions, Pumping, ReconcilePlan,
-    Spawn, Spawning, Step, Tail, TailOptions, Turn, Watching, given_back, is_open, not_started,
+    self, Asked, Chat, Compaction, Convergence, Drift, Exit, Got, PumpOptions, Pumping,
+    ReconcilePlan, Spawn, Spawning, Step, Tail, TailOptions, Turn, Watching, given_back, is_open,
+    not_started,
     pump, unsent,
 };
 use crate::{approval, points};
@@ -124,7 +125,7 @@ impl Mapper {
             true if fx.m.turn.open && fx.s.stopping => Some("stop"),
             _ => None,
         };
-        fx.st.has_asked(asked);
+        fx.st.has_asked(asked.map(|what| Asked::new(what, "")));
         fx.st.compacting(is_open(fx.m.tail.compaction()));
         fx.save()
     }
