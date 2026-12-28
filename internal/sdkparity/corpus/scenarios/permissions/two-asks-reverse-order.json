@@ -19,6 +19,9 @@
           "resolve": "second"
         },
         {
+          "await": "message:user"
+        },
+        {
           "resolve": "first"
         },
         {
