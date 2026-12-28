@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "a1c5bf0775a5";
+pub const PROTOCOL_VERSION: &str = "41ea47821098";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -8932,6 +8932,8 @@ read_object!(DelegationWorktreeOwner requires [0, 1] reads [0 "recovering" recov
 #[derive(Debug, Clone, Serialize)]
 pub struct DeleteWorktreeMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<ActorRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub close_sessions: Option<bool>,
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -8948,6 +8950,7 @@ pub struct DeleteWorktreeMessage {
 impl Default for DeleteWorktreeMessage {
     fn default() -> Self {
         Self {
+            by: Default::default(),
             close_sessions: Default::default(),
             cmd: "delete_worktree".to_string(),
             host: Default::default(),
@@ -8959,7 +8962,7 @@ impl Default for DeleteWorktreeMessage {
     }
 }
 
-read_object!(DeleteWorktreeMessage requires [1, 3] reads [0 "close_sessions" close_sessions plain, 1 "cmd" cmd required, 2 "host" host plain, 3 "path" path required, 4 "profile" profile plain, 5 "request_id" request_id plain, 6 "save_changes" save_changes plain]);
+read_object!(DeleteWorktreeMessage requires [2, 4] reads [0 "by" by plain, 1 "close_sessions" close_sessions plain, 2 "cmd" cmd required, 3 "host" host plain, 4 "path" path required, 5 "profile" profile plain, 6 "request_id" request_id plain, 7 "save_changes" save_changes plain]);
 
 impl DeleteWorktreeMessage {
     #[must_use]
@@ -30457,6 +30460,8 @@ pub struct WorktreeRemovalVolume {
 read_object!(WorktreeRemovalVolume requires [0, 1] reads [0 "free_bytes" free_bytes required, 1 "path" path required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct WorktreeRemovedMessage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<ActorRef>,
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
@@ -30468,6 +30473,7 @@ pub struct WorktreeRemovedMessage {
 impl Default for WorktreeRemovedMessage {
     fn default() -> Self {
         Self {
+            by: Default::default(),
             cmd: "worktree_removed".to_string(),
             note: Default::default(),
             path: Default::default(),
@@ -30476,7 +30482,7 @@ impl Default for WorktreeRemovedMessage {
     }
 }
 
-read_object!(WorktreeRemovedMessage requires [0, 2] reads [0 "cmd" cmd required, 1 "note" note plain, 2 "path" path required, 3 "seeds" seeds many_or_none]);
+read_object!(WorktreeRemovedMessage requires [1, 3] reads [0 "by" by plain, 1 "cmd" cmd required, 2 "note" note plain, 3 "path" path required, 4 "seeds" seeds many_or_none]);
 
 impl WorktreeRemovedMessage {
     #[must_use]

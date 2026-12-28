@@ -2657,6 +2657,7 @@ model DeleteWorktreeMessage {
   // Close the asking profile's sessions working in it first. Without it, a worktree they work in is refused as in_use. A session of another profile keeps it as kept either way.
   close_sessions?: boolean;
   profile?: string; // The profile asking; the caller's session decides when it has one
+  by?: ActorRef; // Who deletes it, on the way to its machine. The daemon sets it.
   request_id?: string;
 }
 
@@ -2732,6 +2733,7 @@ model WorktreeRemovedMessage {
   path: string;
   seeds?: string[];
   note?: string;
+  by?: ActorRef; // Who deleted it, for the sessions that close with it. Nobody for attn itself.
 }
 
 // The Worktrees surface: every worktree of every repository attn tracks, read

@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
 const closedByUser = "The user closed your worker "
@@ -63,6 +65,50 @@ func TestTheUsersCloseOfAWorkerTakesItsQuestionBackFromTheUserAndTellsItsBot(t *
 		t.Error("the card still took an answer")
 	}
 	b.hearsOfClose()
+}
+
+func TestDeletingTheWorktreeOfAWorkerTakesItsQuestionBackOnlyWhenTheUserDeletesIt(t *testing.T) {
+	for name, byUser := range map[string]bool{"the user deletes it": true, "an agent deletes it": false} {
+		t.Run(name, func(t *testing.T) {
+			r, phone := askingBot(t)
+			registerSessions(t, r.world, r.cli, "lead")
+			worktree := createWorktree(t, r.app, newRepo(t, "shop"), "sorting")
+			request := delegateFrom(string(r.bot.SessionID), worktree, "Sort the subscriptions", fakeagent.Claude)
+			request.Checkout = &protocol.DelegateCheckout{Kind: protocol.DelegateCheckoutKindReuse, Branch: "sorting"}
+			b := r.sendsWorker(phone, request)
+			asked := b.passed()
+			if byUser {
+				deleteWorktreeWithSessions(t, b.app, worktree)
+			} else {
+				answer := sendSocketRaw(t, b.World, map[string]any{
+					"cmd": protocol.CmdDeleteWorktree, "path": worktree, "close_sessions": true, "caller_id": b.app.Terminal("lead"),
+				})
+				if !answer.Ok {
+					t.Fatalf("the agent's delete failed: %s", protocol.Deref(answer.Error))
+				}
+			}
+			awaitClosed(b.app, string(b.session))
+			if byUser {
+				b.hearsOfClose()
+			}
+			b.settle()
+			if got := b.listed(); slices.Contains(got, asked.ID) == byUser {
+				t.Errorf("the app lists the questions %q after the close, with %s by the user: %v", got, asked.ID, byUser)
+			}
+			if read := inboxContents(readInbox(t, b.cli, string(b.bot.SessionID), 0).Items); strings.Contains(read, closedByUser) {
+				t.Errorf("the bot reads %q, want no more word of a close by the user", read)
+			}
+		})
+	}
+}
+
+func deleteWorktreeWithSessions(t *testing.T, app *testworld.Peer, path string) {
+	t.Helper()
+	deleted := testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, CloseSessions: protocol.Ptr(true)},
+		protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == path })
+	if !deleted.Success {
+		t.Fatalf("deleting the worktree %s: %s", path, protocol.Deref(deleted.Error))
+	}
 }
 
 func TestAWorkerThatComesBackReadsThatItsQuestionClosedWithIt(t *testing.T) {

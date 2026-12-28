@@ -33,8 +33,14 @@ func sendWorker(t *testing.T) *botsWorker {
 	if err := os.MkdirAll(r.Path("worker"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	return r.sendsWorker(phone, delegateFrom(string(r.bot.SessionID), r.Path("worker"), "Sort the subscriptions", fakeagent.Claude))
+}
+
+func (r *routineWorld) sendsWorker(phone *pushedPhone, request protocol.DelegateMessage) *botsWorker {
+	t := r.t
+	t.Helper()
 	launched := r.NextLaunch()
-	sent, err := r.cli.Delegate(delegateFrom(string(r.bot.SessionID), r.Path("worker"), "Sort the subscriptions", fakeagent.Claude))
+	sent, err := r.cli.Delegate(request)
 	if err != nil {
 		t.Fatal(err)
 	}

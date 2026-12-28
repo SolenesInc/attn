@@ -4,6 +4,7 @@ use std::time::SystemTime;
 use attn_asks::automation::LaunchSpec;
 use attn_foundation::command::HandlerError;
 use attn_foundation::launchcontract::ApprovalRoute;
+use attn_foundation::who::Actor;
 use attn_garden::profiles::{Desktop, Placement, Profile};
 use attn_git::checkout::Ready;
 use attn_git::worktree_maintenance::ForegroundProtection;
@@ -297,8 +298,11 @@ pub trait SessionsInterface {
         teardown: SessionTeardown,
         signal: i32,
     ) -> CancellationToken;
-    async fn close_session_of_deleted_worktree(self: &Arc<Self>, id: &str)
-    -> Result<(), PartError>;
+    async fn close_session_of_deleted_worktree(
+        self: &Arc<Self>,
+        id: &str,
+        by: Actor,
+    ) -> Result<(), PartError>;
     async fn terminate_session(self: &Arc<Self>, id: &str, signal: i32);
     async fn remove_reaped_session(self: &Arc<Self>, id: &str);
     async fn session_close_error(&self, session: &str) -> Result<(), PartError>;

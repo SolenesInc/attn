@@ -7184,6 +7184,9 @@ type DelegationWorktreeOwner struct {
 }
 
 type DeleteWorktreeMessage struct {
+	// By corresponds to the JSON schema field "by".
+	By *ActorRef `json:"by,omitempty,omitzero"`
+
 	// CloseSessions corresponds to the JSON schema field "close_sessions".
 	CloseSessions *bool `json:"close_sessions,omitempty,omitzero"`
 
@@ -23790,6 +23793,9 @@ type WorktreeRemovalVolume struct {
 }
 
 type WorktreeRemovedMessage struct {
+	// By corresponds to the JSON schema field "by".
+	By *ActorRef `json:"by,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 

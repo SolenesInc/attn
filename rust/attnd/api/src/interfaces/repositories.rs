@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
-use attn_foundation::who::Address;
+use attn_foundation::who::{Actor, Address};
 use attn_garden::garden::Execution;
 use attn_git::Result as GitResult;
 use attn_git::checkout::{Admission, Target};
@@ -200,6 +200,7 @@ pub trait RepositoriesInterface {
         self: &Arc<Self>,
         asked: DeleteWorktreeMessage,
         access: &WorktreeAccess,
+        by: Actor,
     ) -> DeleteWorktreeResultMessage;
     async fn checkout_of_branch(
         &self,

@@ -795,14 +795,15 @@ impl Daemon {
         Ok(())
     }
 
-    /// Closes a session for the user because the worktree that it worked in is deleted.
+    /// Closes a session because the worktree that it worked in is deleted.
     pub async fn close_session_of_deleted_worktree(
         self: &Arc<Self>,
         id: &str,
+        by: Actor,
     ) -> Result<(), PartError> {
         self.terminate_session(id, libc::SIGTERM).await;
         let closed = SessionClose {
-            by: Some(Actor::USER),
+            by: Some(by),
             reason: "worktree deleted".into(),
             ..SessionClose::default()
         };

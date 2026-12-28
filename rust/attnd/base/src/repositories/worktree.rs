@@ -8,6 +8,8 @@ pub struct DeleteOptions {
     pub save_changes: String,
     pub save_unfinished: bool,
     pub requester: String,
+    /// Who deletes it. "" for attn.
+    pub by: String,
     pub close_sessions: bool,
 }
 

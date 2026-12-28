@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use attn_foundation::who::Actor;
 use attn_git::checkout::Verdict;
 use attn_git::checkout_coordinator::{
     CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
@@ -289,7 +290,8 @@ pub fn register(f: &mut Features) {
         |d: Arc<Daemon>, ctx, m: WorktreeRemovedMessage| async move {
             let target = d.origin_host(&ctx);
             let (seeds, note) = (m.seeds.unwrap_or_default(), m.note.unwrap_or_default());
-            d.worktree_removed_here(&target, &m.path, &seeds, &note)
+            let by = Actor::parse(text(&m.by)).unwrap_or(Actor::ATTN);
+            d.worktree_removed_here(&target, &m.path, &seeds, &note, by)
                 .await;
             Ok(json!({}))
         },
@@ -412,7 +414,7 @@ impl Daemon {
     async fn answer_delete_worktree(self: Arc<Self>, from: From<Self>, m: DeleteWorktreeMessage) {
         let path = m.path.clone();
         let access = WorktreeAccess::of(self.life.ctx(), &from.profile);
-        let result = self.delete_worktree(m, &access).await;
+        let result = self.delete_worktree(m, &access, Actor::USER).await;
         match result.success {
             true => self.logf(&format!("Delete worktree succeeded: {path}")),
             false => self.logf(&format!(
@@ -461,7 +463,9 @@ impl Daemon {
             profile => profile.unwrap_or_default(),
         };
         let access = WorktreeAccess::of(self.life.ctx(), &profile);
-        let result = self.delete_worktree(m, &access).await;
+        let by = self.session_or_owner(&from.session).await;
+        let by = by.unwrap_or(Actor::USER);
+        let result = self.delete_worktree(m, &access, by).await;
         Response {
             ok: result.success,
             error: result.error.clone(),
@@ -779,7 +783,9 @@ impl Daemon {
             )]
             self.publish_fact(WORKTREE_DELETED, path).await;
             drop(lease);
-            let told = self.tell_worktree_removed(ctx, path, None, None).await;
+            let told = self
+                .tell_worktree_removed(ctx, path, None, None, &opts.by)
+                .await;
             return told.map_err(|err| {
                 git_error(err.within(&format!(
                     "worktree {path} is gone, but closing its sessions failed"
@@ -885,8 +891,10 @@ impl Daemon {
         path: &str,
         seeds: Option<Vec<String>>,
         note: Option<String>,
+        by: &str,
     ) -> Result<()> {
         let removed = WorktreeRemovedMessage {
+            by: Some(by.into()),
             path: path.into(),
             seeds,
             note,
@@ -921,8 +929,9 @@ impl Daemon {
         path: &str,
         seeds: &[String],
         note: &str,
+        by: Actor,
     ) {
-        self.close_worktree_sessions(target, path).await;
+        self.close_worktree_sessions(target, path, by).await;
         for seed in seeds {
             if let Err(err) = self.note_removed_worktree(seed, note).await {
                 self.logf(&format!(
@@ -985,7 +994,8 @@ impl Daemon {
         }
         self.queue_native_build_cache_prune().await;
         drop(lease);
-        let told = self.tell_worktree_removed(ctx, &wt.path, Some(seeds), Some(opts.note(wt)));
+        let told =
+            self.tell_worktree_removed(ctx, &wt.path, Some(seeds), Some(opts.note(wt)), &opts.by);
         told.await.map_err(|err| {
             err.within(&format!(
                 "worktree {} was removed, but closing its sessions and noting its seeds failed",
@@ -1008,7 +1018,7 @@ impl Daemon {
         }
     }
 
-    async fn close_worktree_sessions(self: &Arc<Self>, target: &str, path: &str) {
+    async fn close_worktree_sessions(self: &Arc<Self>, target: &str, path: &str, by: Actor) {
         let here = self.is_here(target);
         let place = async |path: &str| match path.trim() {
             "" => String::new(),
@@ -1027,7 +1037,8 @@ impl Daemon {
             {
                 continue;
             }
-            if let Err(err) = self.close_session_of_deleted_worktree(&session.id).await {
+            let closing = self.close_session_of_deleted_worktree(&session.id, by.clone());
+            if let Err(err) = closing.await {
                 let id = &session.id;
                 self.logf(&format!("close deleted worktree session {id}: {err}"));
             }
@@ -1087,6 +1098,7 @@ impl Daemon {
         self: &Arc<Self>,
         asked: DeleteWorktreeMessage,
         access: &WorktreeAccess,
+        by: Actor,
     ) -> DeleteWorktreeResultMessage {
         let (host, path) = (text(&asked.host).to_string(), asked.path.clone());
         let request_id = asked.request_id.clone();
@@ -1124,6 +1136,7 @@ impl Daemon {
         }
         let routed = DeleteWorktreeMessage {
             profile: Some(access.profile.clone()),
+            by: Some(by.to_string()),
             ..asked
         };
         let deleted = match self.is_here(&host) {
@@ -1151,6 +1164,7 @@ impl Daemon {
         let mut opts = DeleteOptions {
             save_changes: asked.save_changes.unwrap_or_default(),
             requester: asked.profile.unwrap_or_default(),
+            by: asked.by.unwrap_or_default(),
             close_sessions: asked.close_sessions.unwrap_or_default(),
             ..DeleteOptions::default()
         };
