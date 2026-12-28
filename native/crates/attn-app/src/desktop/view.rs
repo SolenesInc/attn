@@ -563,6 +563,7 @@ struct HeaderKeys {
     back: Option<String>,
     forward: Option<String>,
     pin: Option<String>,
+    find: Option<String>,
     devtools: Option<String>,
     focus: Option<String>,
     send_annotations: Option<String>,
@@ -582,6 +583,7 @@ fn header_keys(state: &State) -> HeaderKeys {
         back: key_of(&crate::action::Action::SessionHistoryBack),
         forward: key_of(&crate::action::Action::SessionHistoryForward),
         pin: key_of(&crate::action::Action::BrowserTogglePin),
+        find: key_of(&crate::action::Action::BrowserFind),
         devtools: key_of(&crate::action::Action::BrowserDevTools),
         send_marks: key_of(&crate::action::Action::MarkdownSendAnnotations),
         focus: key_of(&crate::action::Action::TerminalToggleMaximize),
@@ -1824,8 +1826,8 @@ fn browser_controls_room(desk: &super::Desk, leaf: &str, leading: f32) -> usize 
     })
 }
 
-/// The favorite, Return to row, a pin, Reload, DevTools, Pop out and Close.
-const BROWSER_CONTROLS: usize = 7;
+/// The favorite, Return to row, a pin, Reload, Find, DevTools, Pop out and Close.
+const BROWSER_CONTROLS: usize = 8;
 
 /// A browser tile's own controls on each side of its address.
 #[derive(Default)]
@@ -1835,7 +1837,7 @@ struct BrowserControls {
 }
 
 /// In a tile too narrow for them all, Back, Forward and Reload stay and the others give way:
-/// DevTools first, then the pin and the favorite.
+/// DevTools first, then Find, the pin and the favorite.
 fn browser_controls(key: &str, leaf: &Leaf, focused: bool, cx: &TileCx) -> BrowserControls {
     let page = browser_page(cx.desktop, leaf);
     let kept = 3 + usize::from(focused);
@@ -1849,6 +1851,7 @@ fn browser_controls(key: &str, leaf: &Leaf, focused: bool, cx: &TileCx) -> Brows
     let favorite = crate::browser::favorites::shown_is_one(cx.state, &page)
         .filter(|_| fits(crate::browser::hosts_pages()));
     let pin = fits(crate::browser::shows_one_page(cx.state, &page));
+    let find = fits(crate::browser::find::can_open(cx.state, &page));
     let devtools = fits(crate::browser::inspectable(&page));
     BrowserControls {
         before: [
@@ -1862,6 +1865,7 @@ fn browser_controls(key: &str, leaf: &Leaf, focused: bool, cx: &TileCx) -> Brows
         after: [
             pin.then(|| pin_tab_button(key, page.clone(), cx)),
             Some(reload_button(key, page.clone(), cx.t)),
+            find.then(|| find_button(key, page.clone(), cx)),
             devtools.then(|| devtools_button(key, page, cx)),
         ]
         .into_iter()
@@ -2269,6 +2273,19 @@ fn reload_button(key: &str, page: attn_client::TileKey, t: &Tokens) -> El {
         Place::Tile,
         t,
         move |_, _| crate::browser::reload(&page),
+    )
+}
+
+fn find_button(key: &str, page: attn_client::TileKey, cx: &TileCx) -> El {
+    header_button(
+        format!("{key}.find-in-page"),
+        with_key("Find in page", cx.keys.find.as_ref()),
+        &attn_ui::icon::SEARCH,
+        Place::Tile,
+        cx.t,
+        move |state, tx| {
+            crate::browser::find::open(state, &page, tx);
+        },
     )
 }
 

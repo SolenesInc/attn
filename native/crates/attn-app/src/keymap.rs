@@ -92,6 +92,8 @@ pub enum ScopedCommand {
     ReviewQuestion,
     ReviewExpand,
     MarkdownEdit,
+    BrowserFindNext,
+    BrowserFindPrevious,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -103,6 +105,7 @@ pub enum CommandScope {
     Arrange,
     Review,
     MarkdownReading,
+    BrowserFind,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -132,6 +135,8 @@ pub struct KeyContext {
     pub terminal: bool,
     pub page: bool,
     pub browser_tile: bool,
+    /// The browser tile with the keyboard has its find field open.
+    pub browser_finding: bool,
     pub detail_sheet: bool,
 }
 
@@ -160,7 +165,8 @@ impl KeyContext {
         };
         let chat = (self.chat_composer || (!self.field && self.surface == SurfaceContext::Chat))
             .then_some(CommandScope::Chat);
-        [layer, chat, None]
+        let finding = self.browser_finding.then_some(CommandScope::BrowserFind);
+        [layer, chat, finding]
     }
 
     fn surface_scopes(&self) -> [Option<CommandScope>; 2] {
@@ -229,6 +235,18 @@ struct ScopedEntry {
 }
 
 const SCOPED_BINDINGS: &[(CommandScope, ScopedCommand, &str, &str)] = &[
+    (
+        CommandScope::BrowserFind,
+        ScopedCommand::BrowserFindNext,
+        "mod+g",
+        "mod+g",
+    ),
+    (
+        CommandScope::BrowserFind,
+        ScopedCommand::BrowserFindPrevious,
+        "mod+shift+g",
+        "mod+shift+g",
+    ),
     (
         CommandScope::Chat,
         ScopedCommand::ChatStash,
@@ -621,6 +639,13 @@ impl Keymap {
             .map(|entry| entry.binding.first())
     }
 
+    pub(crate) fn scoped_chords(&self, scope: CommandScope) -> Vec<Chord> {
+        (self.scoped.iter())
+            .filter(|entry| entry.scope == scope)
+            .map(|entry| entry.chord)
+            .collect()
+    }
+
     pub fn binding(&self, action: &Action) -> Option<Binding> {
         self.entries
             .iter()
@@ -791,11 +816,13 @@ impl Keymap {
 }
 
 /// Each shares its key with an action that works everywhere, and wins where it applies: close and
-/// send-annotations while a terminal holds the keyboard, a new tab while a browser tile does.
-const NARROWER: [Action; 3] = [
+/// send-annotations while a terminal holds the keyboard, a new tab and find while a browser tile
+/// does.
+const NARROWER: [Action; 4] = [
     Action::TerminalClose,
     Action::TerminalSendAnnotations,
     Action::BrowserNewTab,
+    Action::BrowserFind,
 ];
 
 fn may_share_keys(a: &Action, b: &Action) -> bool {
@@ -813,6 +840,8 @@ fn may_share_keys(a: &Action, b: &Action) -> bool {
             )
             | (Action::BrowserNewTab, Action::SessionNewTerminal)
             | (Action::SessionNewTerminal, Action::BrowserNewTab)
+            | (Action::BrowserFind, Action::TerminalFind)
+            | (Action::TerminalFind, Action::BrowserFind)
     )
 }
 
@@ -827,7 +856,7 @@ fn applies(entry: &Entry, focus: Focus) -> bool {
     }
     match entry.action {
         Action::TerminalClose | Action::TerminalSendAnnotations => focus.terminal,
-        Action::BrowserNewTab => focus.browser_tile,
+        Action::BrowserNewTab | Action::BrowserFind => focus.browser_tile,
         Action::SessionRefreshPrs => !focus.terminal,
         _ => true,
     }
@@ -865,7 +894,8 @@ fn kept(action: &Action, binding: Binding, platform: KeyPlatform) -> Kept {
         Action::SessionToggleSidebar
         | Action::UiActionMenu
         | Action::TerminalSplitVertical
-        | Action::TerminalLabelIds => Kept::ByPages,
+        | Action::TerminalLabelIds
+        | Action::BrowserFind => Kept::ByPages,
         _ => Kept::Not,
     }
 }
@@ -1131,6 +1161,7 @@ const MAC: &[(Action, &str)] = &[
     (Action::UiResetFontSize, "mod+0"),
     (Action::BrowserOpenTile, "mod+shift+b"),
     (Action::BrowserNewTab, "mod+t"),
+    (Action::BrowserFind, "mod+f"),
     (Action::BrowserPreviousTab, "mod+shift+["),
     (Action::BrowserNextTab, "mod+shift+]"),
     (Action::BrowserTogglePin, "mod+alt+shift+p"),
@@ -1238,6 +1269,7 @@ const LINUX: &[(Action, &str)] = &[
     (Action::UiResetFontSize, "mod+shift+0"),
     (Action::BrowserOpenTile, "mod+shift+b"),
     (Action::BrowserNewTab, "mod+shift+t"),
+    (Action::BrowserFind, "mod+shift+f"),
     (Action::BrowserPreviousTab, "mod+alt+pageup"),
     (Action::BrowserNextTab, "mod+alt+pagedown"),
     (Action::BrowserTogglePin, "mod+alt+shift+p"),

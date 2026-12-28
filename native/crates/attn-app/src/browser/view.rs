@@ -84,7 +84,7 @@ pub(crate) fn page_area(state: &State, page: &TileKey, t: &Tokens) -> El {
             .children(strip.map(|strip| tab_strip(state, page, &strip, t)))
             .children(fallback_notice(state, page, t))
             .children(super::permissions::notices(state, page, t))
-            .child(area)
+            .child(area.children(super::find::bar(state, page, t)))
             .children(super::permissions::in_use(state, page, t))
             .children(super::downloads::shelf(state, page, t))
             .children(super::suggestions::list(state, page, t));

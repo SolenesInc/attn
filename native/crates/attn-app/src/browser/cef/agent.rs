@@ -250,7 +250,7 @@ pub(super) fn in_world(
 
 /// Runs `expression` in the page's isolated world, where the page's own script cannot reach,
 /// and answers with its value once any promise it gives settles.
-fn evaluate(
+pub(super) fn evaluate(
     tools: &Tools,
     browser: &Browser,
     expression: String,

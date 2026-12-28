@@ -8,7 +8,7 @@ use attn_app::browser::chrome::SiteCookies;
 use attn_app::browser::{
     self, Alert, AlertKind, BrowserHost, Capture, Control, Devices, Download, DownloadState,
     Entered, Followed, Heard, History, LinkOpens, OpenTabs, PageId, PickLayer, Placement, Question,
-    Step, Tab, Wish,
+    Seek, Step, Tab, Wish,
 };
 use attn_app::{Action, Binding, Keymap, Zoom};
 use attn_client::TileKey;
@@ -25,8 +25,8 @@ use super::terminal::output_frame_to;
 use rune::{Key, KeyEvent, Mods, PhysicalInput};
 use serde_json::{Value, json};
 
-const DESKTOP: &str = "work/desktop_1";
-const TILE: &str = "tile-browser";
+pub(super) const DESKTOP: &str = "work/desktop_1";
+pub(super) const TILE: &str = "tile-browser";
 pub(super) const START: &str = "https://start.example/";
 
 /// What the window asked of the web engine, in order.
@@ -57,6 +57,9 @@ pub(super) enum Asked {
     Pick(PickLayer),
     Proposed(u64, Result<(), String>),
     DevTools,
+    /// Searched the tab with this id.
+    Find(String, String, Seek),
+    StopFinding(String),
 }
 
 /// Cookies the window gave the web engine, each batch with its attn profile.
@@ -136,7 +139,7 @@ impl Engine {
     }
 
     /// The last place the window showed the browser tile's page, or `None` while it is hidden.
-    fn shown(&self) -> Option<Placement> {
+    pub(super) fn shown(&self) -> Option<Placement> {
         self.shown_of(&page_id())
     }
 
@@ -349,6 +352,12 @@ impl BrowserHost for Scripted {
     fn pick(&mut self, page: &PageId, layer: PickLayer) {
         self.note(page, Asked::Pick(layer));
     }
+    fn find(&mut self, page: &PageId, tab: &str, query: &str, seek: Seek) {
+        self.note(page, Asked::Find(tab.into(), query.into(), seek));
+    }
+    fn stop_finding(&mut self, page: &PageId, tab: &str) {
+        self.note(page, Asked::StopFinding(tab.into()));
+    }
     fn toggle_devtools(&mut self, page: &PageId) {
         self.note(page, Asked::DevTools);
     }
@@ -410,7 +419,7 @@ fn desktop(tree: Value, revision: i64) -> Desktop {
     desktop_on(tree, revision, "a")
 }
 
-fn desktop_on(tree: Value, revision: i64, active: &str) -> Desktop {
+pub(super) fn desktop_on(tree: Value, revision: i64, active: &str) -> Desktop {
     Desktop {
         id: DESKTOP.into(),
         profile_id: "work".into(),
@@ -488,7 +497,7 @@ pub(super) fn daemon_of(initial_state: InitialStateMessage) -> Daemon {
 }
 
 /// The app with a scripted web engine, on a desktop whose browser tile is at `url`.
-fn start(url: &str) -> (World, Engine) {
+pub(super) fn start(url: &str) -> (World, Engine) {
     start_on(daemon(with_browser(url)))
 }
 
@@ -515,7 +524,7 @@ pub(super) fn lay_out(world: &mut World, tree: Value, revision: i64) {
     arrange(world, desktop(tree, revision));
 }
 
-fn arrange(world: &mut World, desktop: Desktop) {
+pub(super) fn arrange(world: &mut World, desktop: Desktop) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: profile(),
         desktops: vec![desktop],
@@ -1844,7 +1853,7 @@ fn a_click_in_the_address_field_makes_close_act_on_its_browser_tile() {
 
 const OTHER: &str = "https://other.example/";
 
-fn tabs(urls: &[&str], shown: usize) -> Heard {
+pub(super) fn tabs(urls: &[&str], shown: usize) -> Heard {
     Heard::Tabs {
         page: page_id(),
         tabs: tabs_at(urls),
@@ -1961,7 +1970,7 @@ fn popped_out(url: &str) -> Value {
 
 /// The app with a scripted web engine, its browser tile popped out at `url`, and the key of the
 /// tile window that shows it.
-fn start_popped_out(url: &str) -> (World, Engine, String) {
+pub(super) fn start_popped_out(url: &str) -> (World, Engine, String) {
     let (world, engine) = start_on(daemon(popped_out(url)));
     let windows = world.tile_windows();
     assert_eq!(windows.len(), 1, "{windows:?}");
@@ -3738,7 +3747,7 @@ fn a_link_sent_to_a_popped_out_browser_tile_leaves_the_asks_sheet_open() {
     assert!(!world.runtime().animating);
 }
 
-fn focused(world: &World) -> Option<String> {
+pub(super) fn focused(world: &World) -> Option<String> {
     world.screen().focused().and_then(|n| n.key)
 }
 

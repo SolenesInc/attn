@@ -7,7 +7,7 @@ use super::super::AlertKind;
 use super::super::permissions::Devices;
 use super::pages::{Owner, pre_key};
 use super::session::BLANK;
-use super::{downloads, permissions};
+use super::{downloads, find, permissions};
 
 pub(super) fn new(owner: Owner) -> Client {
     TabClient::new(owner)
@@ -41,6 +41,10 @@ handler! { wrap_client!
 
         fn keyboard_handler(&self) -> Option<KeyboardHandler> {
             Some(TabKeys::new(self.owner))
+        }
+
+        fn find_handler(&self) -> Option<FindHandler> {
+            Some(find::handler(self.owner))
         }
 
         fn input_handler(&self) -> Option<InputHandler> {
@@ -189,7 +193,7 @@ handler! { wrap_load_handler!
             &self,
             browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
-            _transition_type: TransitionType,
+            transition_type: TransitionType,
         ) {
             if let Some(frame) = frame.filter(|f| f.is_main() == 1) {
                 let url = CefString::from(&frame.url()).to_string();
@@ -201,6 +205,9 @@ handler! { wrap_load_handler!
                 }
                 self.owner.committed();
                 self.owner.loading(&url);
+                if url != BLANK {
+                    self.owner.new_document(find::reloads(&transition_type));
+                }
                 self.owner.show_once_painted(false);
             }
         }
@@ -214,6 +221,9 @@ handler! { wrap_load_handler!
             if let Some(frame) = frame.filter(|f| f.is_main() == 1) {
                 let blank = CefString::from(&frame.url()).to_string() == BLANK;
                 self.owner.show_once_painted(!blank);
+                if !blank {
+                    self.owner.document_loaded();
+                }
                 if (200..400).contains(&http_status_code) {
                     self.owner.loaded();
                 }
@@ -262,7 +272,7 @@ wrap_keyboard_handler! {
             let Some(os_event) = (unsafe { os_event.cast::<NSEvent>().as_ref() }) else {
                 return 0;
             };
-            if pre_key(browser, os_event) {
+            if pre_key(browser, &self.owner, os_event) {
                 return 1;
             }
             if matches!(event.windows_key_code, 0x0D | 0x20) {
@@ -270,6 +280,23 @@ wrap_keyboard_handler! {
                 self.owner.pressed(browser);
             }
             0
+        }
+
+        fn on_key_event(
+            &self,
+            browser: Option<&mut Browser>,
+            event: Option<&KeyEvent>,
+            os_event: *mut u8,
+        ) -> c_int {
+            let (Some(browser), Some(event)) = (browser, event) else {
+                return 0;
+            };
+            if event.type_.get_raw() != KeyEventType::RAWKEYDOWN.get_raw() {
+                return 0;
+            }
+            // SAFETY: as in `on_pre_key_event`.
+            let os_event = unsafe { os_event.cast::<NSEvent>().as_ref() };
+            c_int::from(os_event.is_some_and(|event| find::left_by_page(browser, &self.owner, event)))
         }
     }
 }

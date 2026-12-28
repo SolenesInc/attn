@@ -74,6 +74,7 @@ mod wire {
     mod bots;
     mod browser;
     mod browser_engine;
+    mod browser_find;
     mod browser_suggestions;
     mod callouts;
     mod chat;

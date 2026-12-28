@@ -38,12 +38,12 @@ use super::super::host::{
 };
 use super::super::mac::{PageClip, key_event, next_zoom, reply, same, tell, tile_window, wake};
 use super::super::{
-    Alert, AlertKind, BrowserHost, Control, Heard, History, LinkOpens, PageEdit, PageId, Placement,
-    Step, Tab, chromium_claims_key, forget_tab, is_tracked_url, is_web_url, kept,
-    page_alert_in_tab, page_edit,
+    Alert, AlertKind, BrowserHost, Control, Found, Heard, History, LinkOpens, PageEdit, PageId,
+    Placement, Seek, Step, Tab, chromium_claims_key, forget_tab, is_tracked_url, is_web_url, kept,
+    page_alert_in_tab, page_edit, steps_find,
 };
 use super::session::{self, Kept};
-use super::{agent, client, cookies, downloads, extensions, permissions, run};
+use super::{agent, client, cookies, downloads, extensions, find, permissions, run};
 use crate::keymap::Zoom;
 
 /// The longest a quit without Chromium's shutdown waits for Chromium to write the profiles'
@@ -224,6 +224,7 @@ struct Made {
     tools: agent::Tools,
     drawing: Cell<u32>,
     blank_behind: Cell<bool>,
+    sought: RefCell<String>,
 }
 
 impl Made {
@@ -859,7 +860,7 @@ fn opens(disposition: &WindowOpenDisposition) -> LinkOpens {
 
 /// Hands attn the keys it claims while a page has the keyboard, and runs the edit keys in the
 /// page.
-pub(super) fn pre_key(browser: &Browser, event: &NSEvent) -> bool {
+pub(super) fn pre_key(browser: &Browser, owner: &Owner, event: &NSEvent) -> bool {
     let Some(key) = key_event(event) else {
         return false;
     };
@@ -876,7 +877,13 @@ pub(super) fn pre_key(browser: &Browser, event: &NSEvent) -> bool {
         }
         return true;
     }
-    if !chromium_claims_key(&key) {
+    let steps = || {
+        (owner.page()).is_some_and(|page| {
+            let id = page.try_borrow().ok().map(|page| page.id.clone());
+            id.is_some_and(|id| steps_find(&id, &key))
+        })
+    };
+    if !chromium_claims_key(&key) && !steps() {
         return false;
     }
     let content = view_of(browser)
@@ -1020,6 +1027,44 @@ impl Owner {
             return;
         }
         self.tell_of_tab(|tile, tab| Heard::Pressed { tile, tab });
+    }
+
+    pub(super) fn leaves_find_key(&self) {
+        self.with(|page, _| {
+            tell(Heard::FindKey {
+                page: page.id.clone(),
+            });
+        });
+    }
+
+    pub(super) fn found(&self, found: Found) {
+        self.tell_of_find(|page, tab| Heard::Found { page, tab, found });
+    }
+
+    pub(super) fn show_match(&self, at: &cef::Rect) {
+        let mut searched = None;
+        self.with(|page, index| {
+            searched = (page.tabs[index].made.as_ref()).map(|made| {
+                let sought = made.sought.borrow().clone();
+                (made.tools.clone(), made.browser.clone(), sought)
+            });
+        });
+        if let Some((tools, browser, sought)) = searched {
+            let zoom = (browser.host()).map_or(1.0, |host| ZOOM_BASE.powf(host.zoom_level()));
+            find::show(&tools, &browser, &sought, at, zoom);
+        }
+    }
+
+    pub(super) fn new_document(&self, reload: bool) {
+        self.tell_of_find(|page, tab| Heard::NewDocument { page, tab, reload });
+    }
+
+    pub(super) fn document_loaded(&self) {
+        self.tell_of_find(|page, tab| Heard::DocumentLoaded { page, tab });
+    }
+
+    fn tell_of_find(&self, says: impl FnOnce(PageId, String) -> Heard) {
+        self.with(|page, index| tell(says(page.id.clone(), page.tabs[index].id.clone())));
     }
 
     pub(super) fn leaves(&self) {
@@ -1179,6 +1224,7 @@ impl Owner {
             tools: agent::Tools::default(),
             drawing: Cell::new(0),
             blank_behind: Cell::new(false),
+            sought: RefCell::default(),
         };
         let Some(shared) = self.page() else {
             return made.close();
@@ -1425,6 +1471,13 @@ impl ChromiumHost {
         self.pages.borrow().get(page).cloned()
     }
 
+    fn browser_of(&self, page: &PageId, tab: &str) -> Option<Browser> {
+        let shared = self.page(page)?;
+        let page = shared.borrow();
+        let tab = page.tabs.iter().find(|of| of.id == tab)?;
+        Some(tab.made.as_ref()?.browser.clone())
+    }
+
     fn shown_browser(&self, page: &PageId) -> Option<Browser> {
         let shared = self.page(page)?;
         let page = shared.borrow();
@@ -1650,6 +1703,25 @@ impl BrowserHost for ChromiumHost {
         make(shared, agents);
     }
 
+    fn find(&mut self, page: &PageId, tab: &str, query: &str, seek: Seek) {
+        if let Some(browser) = self.browser_of(page, tab) {
+            find::find(&browser, query, seek);
+        }
+        if let Some(shared) = self.page(page)
+            && let Some(made) = (shared.borrow().tabs.iter())
+                .find(|of| of.id == tab)
+                .and_then(|tab| tab.made.as_ref())
+        {
+            made.sought.replace(query.to_owned());
+        }
+    }
+
+    fn stop_finding(&mut self, page: &PageId, tab: &str) {
+        if let Some(browser) = self.browser_of(page, tab) {
+            find::stop(&browser);
+        }
+    }
+
     fn reload(&mut self, page: &PageId) {
         if let Some(browser) = self.shown_browser(page) {
             browser.reload();
@@ -1751,6 +1823,8 @@ impl BrowserHost for ChromiumHost {
                 let [vx, vy, _, _] = at.visible;
                 let [fx, fy, fw, fh] = at.frame;
                 page.clip.setFrame(rect(at.visible));
+                let hole = (at.hole).map(|[x, y, w, h]| rect([x - vx, y - vy, w, h]));
+                page.clip.show_through(hole);
                 page.frame = rect([fx - vx, fy - vy, fw, fh]);
                 for made in page.tabs.iter().filter_map(|tab| tab.made.as_ref()) {
                     made.view.setFrame(page.frame);

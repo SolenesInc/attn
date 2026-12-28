@@ -7,8 +7,8 @@ use std::rc::Rc;
 use base64::Engine;
 use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, Bool, NSObjectProtocol, ProtocolObject};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
+use objc2::runtime::{AnyObject, Bool, NSObjectProtocol, ProtocolObject, Sel};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSBitmapImageFileType, NSBitmapImageRep, NSEvent,
     NSEventModifierFlags, NSEventType, NSImage, NSResponder, NSTextField, NSView, NSWindow,
@@ -32,11 +32,13 @@ use serde_json::{Map, Value, json};
 
 use super::drawing::{self, DRAW_WITHIN_SECONDS, NOT_DRAWN, SETTLED, TWO_FRAMES};
 use super::{
-    Alert, AlertKind, BrowserHost, Control, Heard, History, PageId, PickLayer, Placement, Step,
+    Alert, AlertKind, BrowserHost, Control, Heard, History, PageId, PickLayer, Placement, Seek,
+    Step,
 };
 use crate::keymap::Zoom;
 
 mod artifact;
+mod find;
 mod session_cookies;
 mod signature;
 mod stage;
@@ -57,6 +59,8 @@ const EMPTY_PICTURE: &str =
 
 thread_local! {
     static WAKE: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
+    /// When the find key was pressed, while the last key a page was offered is that one.
+    static OFFERED_FIND_KEY: Cell<Option<f64>> = const { Cell::new(None) };
     /// Set while the window hands the keyboard to a page itself, which it need not hear about.
     static HANDING: Cell<bool> = const { Cell::new(false) };
     /// A page that just resigned first responder during an AppKit `makeFirstResponder:` call,
@@ -365,6 +369,11 @@ impl WebKitHost {
             .and_then(|shown| shown.tabs.borrow().shown())
     }
 
+    fn web_of(&self, page: &PageId, tab: &str) -> Option<Retained<PageView>> {
+        let tabs = self.pages.get(page)?.tabs.borrow();
+        tabs.tabs.iter().find(|of| of.id == tab)?.web.clone()
+    }
+
     fn agents_web(&self, page: &PageId) -> Option<Retained<PageView>> {
         let shown = self.pages.get(page)?;
         let agents = shown.tabs.borrow().agents(page);
@@ -396,7 +405,7 @@ impl WebKitHost {
     }
 
     fn loaded(&self, shown: &Shown, index: usize) -> Option<Retained<PageView>> {
-        let (acting_id, url, pinned, frame) = {
+        let (ids, url, pinned, frame) = {
             let tabs = shown.tabs.borrow();
             let tab = tabs.tabs.get(index)?;
             if let Some(web) = &tab.web {
@@ -406,14 +415,14 @@ impl WebKitHost {
                 return None;
             }
             (
-                tab.acting_id,
+                (tab.acting_id, tab.id.clone()),
                 tab.url.clone(),
                 tab.pinned,
                 tabs.shown().map(|web| web.frame()),
             )
         };
         let web = self.tab_view(
-            acting_id,
+            ids,
             &shown.clip,
             &self.config,
             &shown.location,
@@ -432,7 +441,7 @@ impl WebKitHost {
 
     fn tab_view(
         &self,
-        tab: u64,
+        (tab, id): (u64, String),
         clip: &PageClip,
         config: &WKWebViewConfiguration,
         location: &LocationWatch,
@@ -445,12 +454,17 @@ impl WebKitHost {
             PageTab {
                 page: dialogs.ivars().clone(),
                 tab,
+                id,
                 pinned: Cell::new(false),
                 commenting: Cell::new(false),
                 painted_hidden: Cell::new(false),
                 committing: RefCell::new(None),
                 captures: Cell::new(0),
                 home: RefCell::new(None),
+                sought: RefCell::new(String::new()),
+                knows_match: Cell::new(false),
+                current_match: RefCell::new(None),
+                reloading: Cell::new(false),
             },
             none,
             config,
@@ -467,6 +481,7 @@ impl WebKitHost {
         unsafe {
             web.setUIDelegate(Some(ProtocolObject::from_ref(dialogs)));
             web.setNavigationDelegate(Some(ProtocolObject::from_ref(dialogs)));
+            find::listen(&web, dialogs);
             for path in watched_paths() {
                 web.addObserver_forKeyPath_options_context(
                     location,
@@ -583,7 +598,7 @@ impl BrowserHost for WebKitHost {
         }));
         let location = LocationWatch::new(mtm, page.clone(), views.clone());
         let web = self.tab_view(
-            shown_acting_id,
+            (shown_acting_id, tabs[shown].id.clone()),
             &clip,
             &config,
             &location,
@@ -777,6 +792,18 @@ impl BrowserHost for WebKitHost {
         }
     }
 
+    fn find(&mut self, page: &PageId, tab: &str, query: &str, seek: Seek) {
+        if let Some(web) = self.web_of(page, tab) {
+            find::find(&web, query, seek);
+        }
+    }
+
+    fn stop_finding(&mut self, page: &PageId, tab: &str) {
+        if let Some(web) = self.web_of(page, tab) {
+            find::stop(&web);
+        }
+    }
+
     fn reload(&mut self, page: &PageId) {
         if let Some(web) = self.web(page) {
             unsafe { web.reload() };
@@ -867,6 +894,9 @@ impl BrowserHost for WebKitHost {
         let [vx, vy, _, _] = at.visible;
         let [fx, fy, fw, fh] = at.frame;
         shown.clip.setFrame(rect(at.visible));
+        shown
+            .clip
+            .show_through(at.hole.map(|[x, y, w, h]| rect([x - vx, y - vy, w, h])));
         for web in shown.tabs.borrow().webs() {
             web.setFrame(rect([fx - vx, fy - vy, fw, fh]));
         }
@@ -1532,9 +1562,35 @@ define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
     #[name = "AttnBrowserPageClip"]
+    #[ivars = Cell<Option<NSRect>>]
     pub(super) struct PageClip;
 
     impl PageClip {
+        #[unsafe(method_id(hitTest:))]
+        fn hit_test(&self, point: NSPoint) -> Option<Retained<NSView>> {
+            let superview = unsafe { self.superview() };
+            let point_here = self.convertPoint_fromView(point, superview.as_deref());
+            let through = (self.ivars().get()).is_some_and(|hole| self.mouse_inRect(point_here, hole));
+            if through {
+                None
+            } else {
+                unsafe { msg_send![super(self), hitTest: point] }
+            }
+        }
+
+        /// WebKit takes a key as handled when a view up the chain takes its `noop:`, as the
+        /// window's own view does with every command. The find key's goes past that view.
+        #[unsafe(method(doCommandBySelector:))]
+        fn do_command(&self, command: Sel) {
+            let past = (OFFERED_FIND_KEY.get())
+                .filter(|_| command == sel!(noop:))
+                .and_then(|_| unsafe { self.superview()?.nextResponder() });
+            let _: () = match past {
+                Some(past) => unsafe { msg_send![&*past, doCommandBySelector: command] },
+                None => unsafe { msg_send![super(self), doCommandBySelector: command] },
+            };
+        }
+
         #[unsafe(method(isFlipped))]
         fn is_flipped(&self) -> bool {
             true
@@ -1547,13 +1603,25 @@ const OVER_THE_DRAWN_CONTENT: f64 = 2.0;
 
 impl PageClip {
     pub(super) fn new(mtm: MainThreadMarker, frame: NSRect) -> Retained<Self> {
-        let clip: Retained<Self> = unsafe { msg_send![Self::alloc(mtm), initWithFrame: frame] };
+        let this = Self::alloc(mtm).set_ivars(Cell::new(None));
+        let clip: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
         clip.setWantsLayer(true);
         let layer: Option<Retained<AnyObject>> = unsafe { msg_send![&*clip, layer] };
         if let Some(layer) = layer {
             let _: () = unsafe { msg_send![&*layer, setZPosition: OVER_THE_DRAWN_CONTENT] };
         }
         clip
+    }
+
+    /// Shows what the window draws under `hole`, and leaves the pointer there to it.
+    pub(super) fn show_through(&self, hole: Option<NSRect>) {
+        if self.ivars().replace(hole) == hole {
+            return;
+        }
+        find::mask(self, hole);
+        if let Some(window) = self.window() {
+            window.invalidateCursorRectsForView(self);
+        }
     }
 }
 
@@ -1567,12 +1635,20 @@ struct Committing {
 struct PageTab {
     page: PageId,
     tab: u64,
+    id: String,
     pinned: Cell<bool>,
     commenting: Cell<bool>,
     painted_hidden: Cell<bool>,
     committing: RefCell<Option<Committing>>,
     captures: Cell<u32>,
     home: RefCell<Option<stage::Home>>,
+    sought: RefCell<String>,
+    /// WebKit can tell which match of `sought` the page is on.
+    knows_match: Cell<bool>,
+    /// The style sheet that marks the current match, while the page is searched.
+    current_match: RefCell<Option<Retained<AnyObject>>>,
+    /// The navigation on its way reloads the page.
+    reloading: Cell<bool>,
 }
 
 define_class!(
@@ -1659,18 +1735,48 @@ define_class!(
             let commenting = self.ivars().commenting.get();
             if let Some(content) = content
                 && key.as_ref().is_some_and(|key| {
-                    super::claims_key(key) || (commenting && super::sends_comments(key))
+                    super::claims_key(key)
+                        || (commenting && super::sends_comments(key))
+                        || super::steps_find(&self.ivars().page, key)
                 })
             {
                 content.keyDown(event);
                 return Bool::YES;
             }
-            unsafe { msg_send![super(self), performKeyEquivalent: event] }
+            if holds && self.left_find_key(event) {
+                self.tell_find_key();
+                return Bool::YES;
+            }
+            let taken: Bool = unsafe { msg_send![super(self), performKeyEquivalent: event] };
+            taken
+        }
+
+        #[unsafe(method(keyDown:))]
+        fn key_down(&self, event: &NSEvent) {
+            if self.left_find_key(event) {
+                return self.tell_find_key();
+            }
+            let _: () = unsafe { msg_send![super(self), keyDown: event] };
         }
     }
 );
 
 impl PageView {
+    /// Whether the page has already seen this press of the find key and left it. WebKit sends a key
+    /// the page did not handle through the app again, as the same event.
+    fn left_find_key(&self, event: &NSEvent) -> bool {
+        let pressed = (key_event(event).as_ref())
+            .is_some_and(super::finds)
+            .then(|| event.timestamp());
+        OFFERED_FIND_KEY.replace(pressed) == pressed && pressed.is_some()
+    }
+
+    fn tell_find_key(&self) {
+        tell(Heard::FindKey {
+            page: self.ivars().page.clone(),
+        });
+    }
+
     fn act_once_committed(&self, verb: impl FnOnce(&PageView) + 'static) {
         if let Some(committing) = self.ivars().committing.borrow_mut().as_mut() {
             committing.held.push(Box::new(verb));
@@ -1853,6 +1959,16 @@ define_class!(
         fn rendering_progress(&self, web: &WKWebView, _events: usize) {
             show_once_presented(web);
         }
+
+        #[unsafe(method(_webView:didFindMatches:forString:withMatchIndex:))]
+        fn found(&self, web: &WKWebView, count: usize, sought: &NSString, index: isize) {
+            find::found(web, sought, count, index);
+        }
+
+        #[unsafe(method(_webView:didFailToFindString:))]
+        fn found_none(&self, web: &WKWebView, sought: &NSString) {
+            find::found(web, sought, 0, -1);
+        }
     }
 
     unsafe impl NSObjectProtocol for PageDialogs {}
@@ -2012,6 +2128,7 @@ define_class!(
                 decision.call((policy,));
                 return;
             }
+            find::note_navigation(webview, action);
             let policy = match pressed_elsewhere(self.ivars(), action) {
                 Some(heard) => {
                     tell(heard);
@@ -2038,6 +2155,7 @@ define_class!(
             navigation: Option<&WKNavigation>,
         ) {
             stopped_committing(webview, navigation);
+            find::committed(webview);
         }
 
         #[unsafe(method(webView:didFinishNavigation:))]
@@ -2047,6 +2165,7 @@ define_class!(
             _navigation: Option<&WKNavigation>,
         ) {
             show_once_presented(webview);
+            find::loaded(webview);
         }
 
         #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]

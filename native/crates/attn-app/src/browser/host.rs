@@ -42,6 +42,10 @@ pub trait BrowserHost {
     /// The address one step away in the shown tab's history.
     fn address_at(&self, page: &PageId, step: Step) -> Option<String>;
     fn zoom(&mut self, page: &PageId, toward: crate::keymap::Zoom);
+    /// Searches the tab's page, marks its matches, and tells [`Heard::Found`].
+    fn find(&mut self, page: &PageId, tab: &str, query: &str, seek: Seek);
+    /// Takes the marks off the tab's page. The current match stays selected.
+    fn stop_finding(&mut self, page: &PageId, tab: &str);
     fn close(&mut self, page: &PageId);
     /// Drops what closed pages of `profile` keep for their tile's next page, but for `tiles`, the
     /// profile's tiles that hold an address.
@@ -109,12 +113,33 @@ pub struct Placement {
     pub window: Option<String>,
     pub frame: [f32; 4],
     pub visible: [f32; 4],
+    /// The part of `visible` that shows what attn draws there in place of the page.
+    pub hole: Option<[f32; 4]>,
+}
+
+/// Which match a search goes to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seek {
+    /// The first of a new search from where the page is.
+    New,
+    Next,
+    Previous,
+}
+
+/// How many matches the page has, and which one is current, counted from 1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub count: u32,
+    /// The engine stopped counting at `count`.
+    pub more: bool,
+    pub current: Option<u32>,
 }
 
 impl Placement {
     pub(super) fn on_whole_points(
         window: Option<String>,
         area: &rune::ElementInfo,
+        hole: Option<[f32; 4]>,
         zoom: f32,
     ) -> Placement {
         let nearest = |[x, y, w, h]: [f32; 4]| {
@@ -125,6 +150,7 @@ impl Placement {
             window,
             frame: nearest(area.rect),
             visible: nearest(area.visible),
+            hole: hole.map(|at| at.map(|v| v * zoom)),
         }
     }
 }
@@ -160,6 +186,25 @@ impl History {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Heard {
+    /// The page left the find key it was offered to attn.
+    FindKey {
+        page: PageId,
+    },
+    Found {
+        page: PageId,
+        tab: String,
+        found: Found,
+    },
+    /// Another document came to the tab, or the same one again when `reload`.
+    NewDocument {
+        page: PageId,
+        tab: String,
+        reload: bool,
+    },
+    DocumentLoaded {
+        page: PageId,
+        tab: String,
+    },
     Located {
         page: PageId,
         url: String,
@@ -586,6 +631,12 @@ impl BrowserHost for Hosts {
     fn zoom(&mut self, page: &PageId, toward: crate::keymap::Zoom) {
         self.host(page).zoom(page, toward);
     }
+    fn find(&mut self, page: &PageId, tab: &str, query: &str, seek: Seek) {
+        self.host(page).find(page, tab, query, seek);
+    }
+    fn stop_finding(&mut self, page: &PageId, tab: &str) {
+        self.host(page).stop_finding(page, tab);
+    }
     fn close(&mut self, page: &PageId) {
         self.host(page).close(page);
         self.open.remove(page);
@@ -669,17 +720,25 @@ thread_local! {
             by_pages: Vec::new(),
             devtools: None,
             commenting: None,
+            find: None,
+            find_steps: Vec::new(),
         })
     };
+    /// The tabs whose find field is open.
+    static FINDING: RefCell<HashSet<(PageId, String)>> = RefCell::new(HashSet::new());
 }
 
 /// The keys a focused page hands to attn. Only Chromium's pages hand over DevTools' key: WebKit's
 /// have no DevTools and keep it. An artifact's page hands over the key that sends comments while
-/// comment mode is on.
-struct Claimed {
-    by_pages: Vec<Chord>,
-    devtools: Option<Chord>,
-    commenting: Option<Chord>,
+/// comment mode is on. A tile's page is offered `find` first, and hands it over when it leaves it;
+/// it hands over `find_steps` while its find field is open.
+#[derive(Default)]
+pub(super) struct Claimed {
+    pub(super) by_pages: Vec<Chord>,
+    pub(super) devtools: Option<Chord>,
+    pub(super) commenting: Option<Chord>,
+    pub(super) find: Option<Chord>,
+    pub(super) find_steps: Vec<Chord>,
 }
 
 pub fn use_host(host: Box<dyn BrowserHost>) {
@@ -992,12 +1051,52 @@ pub fn sends_comments(ev: &KeyEvent) -> bool {
     })
 }
 
-pub(super) fn claim_keys(by_pages: Vec<Chord>, devtools: Option<Chord>, commenting: Option<Chord>) {
-    CLAIMED.set(Claimed {
-        by_pages,
-        devtools,
-        commenting,
+/// Whether `ev` is the key that opens the find field once a page leaves it.
+pub fn finds(ev: &KeyEvent) -> bool {
+    CLAIMED.with_borrow(|claimed| {
+        (claimed.find).is_some_and(|chord| chord.matches_on(ev, attn_ui::platform()))
+    })
+}
+
+/// Whether `ev` steps through the matches in `page`, whose shown tab has its find field open.
+pub fn steps_find(page: &PageId, ev: &KeyEvent) -> bool {
+    let steps = CLAIMED.with_borrow(|claimed| {
+        (claimed.find_steps.iter()).any(|chord| chord.matches_on(ev, attn_ui::platform()))
     });
+    steps
+        && HOST.with(|slot| {
+            let Ok(slot) = slot.try_borrow() else {
+                return false;
+            };
+            (slot.as_ref().and_then(|hosts| hosts.tabs(page))).is_some_and(|open| {
+                let tab = open.shown_tab().id.clone();
+                FINDING.with_borrow(|finding| finding.contains(&(page.clone(), tab)))
+            })
+        })
+}
+
+pub(super) fn set_finding(page: &PageId, tab: &str, open: bool) {
+    let tab = (page.clone(), tab.to_owned());
+    FINDING.with_borrow_mut(|finding| {
+        if open {
+            finding.insert(tab);
+        } else {
+            finding.remove(&tab);
+        }
+    });
+}
+
+pub(super) fn finding_tabs(page: &PageId) -> Vec<String> {
+    FINDING.with_borrow(|finding| {
+        (finding.iter())
+            .filter(|(of, _)| of == page)
+            .map(|(_, tab)| tab.clone())
+            .collect()
+    })
+}
+
+pub(super) fn claim_keys(claimed: Claimed) {
+    CLAIMED.set(claimed);
 }
 
 pub(super) fn run(page: &PageId, request: Control) {

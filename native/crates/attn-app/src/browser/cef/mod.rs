@@ -16,6 +16,7 @@ mod client;
 mod cookies;
 mod downloads;
 mod extensions;
+mod find;
 mod input;
 mod library;
 mod pages;

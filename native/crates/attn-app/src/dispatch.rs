@@ -98,6 +98,9 @@ fn dispatch_surface(state: &mut State, action: &Action, tx: &mut Tx) -> Option<O
             crate::browser::new_tab(state, &page, tx);
             Some(Outcome::Ran)
         }
+        Action::BrowserFind => Some(Outcome::from_bool(crate::browser::find::open_in_front(
+            state, tx,
+        ))),
         Action::BrowserPreviousTab => Some(Outcome::from_bool(crate::browser::step_tab(state, -1))),
         Action::BrowserNextTab => Some(Outcome::from_bool(crate::browser::step_tab(state, 1))),
         Action::BrowserTogglePin => Some(Outcome::from_bool(crate::browser::toggle_shown_pin(

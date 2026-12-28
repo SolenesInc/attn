@@ -5,6 +5,7 @@ use rune::{
 
 use crate::State;
 use crate::action::Action;
+use crate::browser::Seek;
 use crate::dispatch::{Outcome, run};
 use crate::focus::{ActiveFocus, Overlay};
 use crate::keymap::{KeyContext, Keymap, Press, ScopedCommand, SurfaceContext};
@@ -56,6 +57,7 @@ pub(crate) fn context(state: &State, tx: &Tx, field: bool) -> KeyContext {
         surface_context(state, terminal, page)
     };
     let chat_composer = field && crate::chat::composer_focused(state, tx);
+    let browser_tile = crate::browser::tile_with_keys(state, tx);
     KeyContext {
         layer: state.window.layer(),
         modal: modal(state),
@@ -64,7 +66,9 @@ pub(crate) fn context(state: &State, tx: &Tx, field: bool) -> KeyContext {
         chat_composer,
         terminal,
         page,
-        browser_tile: crate::browser::tile_with_keys(state, tx).is_some(),
+        browser_finding: (browser_tile.as_ref())
+            .is_some_and(|page| crate::browser::find::is_open(state, page)),
+        browser_tile: browser_tile.is_some(),
         detail_sheet: crate::desktop::header_pop::is_in_sheet(state),
     }
 }
@@ -366,6 +370,12 @@ fn run_scoped(state: &mut State, command: ScopedCommand, ev: &KeyEvent, tx: &mut
         | ScopedCommand::ReviewQuestion
         | ScopedCommand::ReviewExpand => crate::review::on_key(state, ev, tx),
         ScopedCommand::MarkdownEdit => crate::markdown::reading_key(state, ev, tx),
+        ScopedCommand::BrowserFindNext => {
+            crate::browser::find::step_with_keys(state, Seek::Next, tx)
+        }
+        ScopedCommand::BrowserFindPrevious => {
+            crate::browser::find::step_with_keys(state, Seek::Previous, tx)
+        }
     }
 }
 
@@ -813,7 +823,7 @@ fn run_chord(state: &mut State, action: Action, tx: &mut Tx) -> bool {
     true
 }
 
-fn run_shortcut(state: &mut State, action: Action, tx: &mut Tx) -> bool {
+pub(crate) fn run_shortcut(state: &mut State, action: Action, tx: &mut Tx) -> bool {
     let ran = run(state, action.clone(), tx) == Outcome::Ran;
     if ran {
         record_shortcut(state, &action);

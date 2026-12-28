@@ -479,6 +479,16 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             .describe("A pinned tab keeps its page: links and agents open in another tab")
             .shortcut(Some(Action::BrowserTogglePin)),
         );
+        commands.push(
+            Command::new(
+                "browser-find",
+                "Find in the browser page",
+                &["browser", "find", "search", "page", "text"],
+                Action::BrowserFind,
+            )
+            .describe("Search the text of the page in this desktop's browser tile")
+            .shortcut(Some(Action::BrowserFind)),
+        );
     }
     commands.push(
         Command::new(

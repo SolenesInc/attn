@@ -16,6 +16,7 @@ enum Owner {
 /// here is attn's.
 const SPLIT: &[(Action, Owner)] = &[
     (Action::TerminalFind, Owner::Page),
+    (Action::BrowserFind, Owner::Page),
     (Action::TerminalLabelIds, Owner::Page),
     (Action::SessionToggleSidebar, Owner::Page),
     (Action::SessionDetails, Owner::Page),

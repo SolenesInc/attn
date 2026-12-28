@@ -4,6 +4,7 @@ mod downloads;
 pub mod engine;
 pub mod extensions;
 pub(crate) mod favorites;
+pub(crate) mod find;
 mod host;
 mod kept;
 pub(crate) mod permissions;
@@ -41,11 +42,11 @@ use serde_json::{Map, Value};
 pub use address::{Entered, entered};
 pub use downloads::{Download, DownloadState};
 pub use host::{
-    Alert, AlertKind, BrowserHost, Chromium, Control, Followed, Heard, History, OpenTabs, PageEdit,
-    PageId, Pick, PickLayer, Placement, Proposal, Proposed, Step, Tab, TileEngine, add_extension,
-    chromium_claims_key, chromium_profile, claims_key, follow_shown_tab, forget_tab, hear,
-    hosts_pages, move_behind_pinned, page_alert, page_alert_in_tab, page_edit, quit,
-    remove_extension, sends_comments, set_shown_tab, use_host, use_hosts,
+    Alert, AlertKind, BrowserHost, Chromium, Control, Followed, Found, Heard, History, OpenTabs,
+    PageEdit, PageId, Pick, PickLayer, Placement, Proposal, Proposed, Seek, Step, Tab, TileEngine,
+    add_extension, chromium_claims_key, chromium_profile, claims_key, finds, follow_shown_tab,
+    forget_tab, hear, hosts_pages, move_behind_pinned, page_alert, page_alert_in_tab, page_edit,
+    quit, remove_extension, sends_comments, set_shown_tab, steps_find, use_host, use_hosts,
 };
 pub use permissions::{Capture, Devices, MacRefusal, Question, Wish};
 pub(crate) use rename::{name_hides_a_count, starts_with_a_count};
@@ -159,6 +160,7 @@ pub struct Browsers {
     confirming: Vec<(String, u32, f64)>,
     suggestions: Option<suggestions::Suggestions>,
     rename: Option<rename::Rename>,
+    finds: find::Finds,
     /// How far down the window the suggestions reach.
     suggestions_end: f32,
     /// The desktops the host last heard the browser tiles of.
@@ -803,6 +805,7 @@ fn close_page(state: &mut State, key: &TileKey, why: &str) -> bool {
         shared.revision += 1;
     }
     state.browser.addresses.remove(key);
+    find::forget(state, key);
     state.window.ephemeral.focus.leave_webview(&page);
     state
         .shared
@@ -976,6 +979,46 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 changed |= outcome.is_ok();
                 host::with_host(|h| h.proposed(&page, reply, outcome));
             }
+            Heard::FindKey {
+                page: PageId::Tile(page),
+            } if has_tile(state, &page) => {
+                changed |= find::in_its_window(state, &page, tx, |state, tx| {
+                    crate::keys::run_shortcut(state, crate::Action::BrowserFind, tx)
+                });
+            }
+            Heard::Found {
+                page: PageId::Tile(page),
+                tab,
+                found,
+            } => {
+                let on = page.clone();
+                changed |= find::in_its_window(state, &page, tx, move |state, _| {
+                    find::found(state, &on, &tab, found)
+                });
+            }
+            Heard::NewDocument {
+                page: PageId::Tile(page),
+                tab,
+                reload,
+            } => {
+                let on = page.clone();
+                changed |= find::in_its_window(state, &page, tx, move |state, tx| {
+                    find::new_document(state, &on, &tab, reload, tx)
+                });
+            }
+            Heard::DocumentLoaded {
+                page: PageId::Tile(page),
+                tab,
+            } => {
+                let on = page.clone();
+                changed |= find::in_its_window(state, &page, tx, move |state, _| {
+                    find::search_again(state, &on, &tab)
+                });
+            }
+            Heard::FindKey { .. }
+            | Heard::Found { .. }
+            | Heard::NewDocument { .. }
+            | Heard::DocumentLoaded { .. } => {}
             Heard::Pressed { tile, tab } => with_drivers(state, &tile, |drivers| {
                 drivers.drove(&tab, By::Person);
             }),
@@ -1895,6 +1938,7 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
         .into_iter()
         .partition(|key| popped_out(state, key));
     for key in out {
+        find::leave(state, &key);
         let id = PageId::Tile(key.clone());
         if state.window.ephemeral.focus.webview() == Some(&id) {
             state.window.ephemeral.focus.leave_webview(&id);
@@ -1941,7 +1985,9 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
             .collect()
     };
     for key in brought_home {
-        host::with_host(|h| h.bring_home(&PageId::Tile(key)));
+        let id = PageId::Tile(key);
+        find::unmark(&id);
+        host::with_host(|h| h.bring_home(&id));
     }
     let asks = state.browser.asks.is_some();
     if !vis.window_visible {
@@ -1973,8 +2019,9 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
             let covered = crate::visibility::pages_covered(state, tx).tiles;
             let at =
                 placement(state, Some(&key), area, covered).filter(|_| !on_empty_tab(state, &key));
+            let had = takes_keys_here(state, &key);
             let moved = show(state, &key, at);
-            shown(state, moved, tx);
+            shown(state, moved, had != takes_keys_here(state, &key), tx);
         });
     }
     if asks {
@@ -1985,7 +2032,7 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
                 let covered = crate::visibility::pages_covered(state, tx).asks;
                 let at = placement(state, None, area, covered);
                 let moved = show_asks(state, at);
-                shown(state, moved, tx);
+                shown(state, moved, moved, tx);
             },
         );
     }
@@ -2023,15 +2070,27 @@ fn placement(
             e
         })
         .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
-        .map(|e| Placement::on_whole_points(None, &e, zoom))
+        .map(|e| {
+            let hole = tile.and_then(|tile| find::area(state, tile));
+            Placement::on_whole_points(None, &e, hole, zoom)
+        })
 }
 
-fn shown(state: &mut State, moved: bool, tx: &mut Tx) {
-    if moved {
+/// Follows a page that came, went or moved. `tx` still tells the focus from before the commit that
+/// laid the page out, so a page that only moved leaves the keyboard alone.
+fn shown(state: &mut State, moved: bool, came_or_went: bool, tx: &mut Tx) {
+    if came_or_went {
         sync_focus(state, tx);
-    } else {
+    } else if !moved {
         tx.live_only();
     }
+}
+
+fn takes_keys_here(state: &State, page: &TileKey) -> bool {
+    let shared = state.shared.browser.lock().unwrap();
+    (shared.pages.get(page))
+        .and_then(|known| known.shown.as_ref())
+        .is_some_and(|at| at.window.is_none())
 }
 
 fn in_place(state: &State) -> bool {
@@ -2117,8 +2176,12 @@ fn apply_out_placement(state: &mut State, page: &TileKey, at: Option<Placement>,
     }
     let shown_at = at.filter(|_| !empty);
     if show(state, page, shown_at.clone()) || empty {
-        if let Some(out) = state.browser.out.as_mut().filter(|out| out.page == *page) {
-            out.placed = shown_at.is_some();
+        let placed = shown_at.is_some();
+        let had = (state.browser.out.as_mut())
+            .filter(|out| out.page == *page)
+            .map(|out| std::mem::replace(&mut out.placed, placed));
+        if had == Some(placed) && !empty {
+            return;
         }
         if state.window.tile.is_some() && shown_at.is_some() {
             let id = PageId::Tile(page.clone());
@@ -2184,7 +2247,9 @@ fn report_out(state: &mut State, page: TileKey, tx: &mut Tx) {
                 e
             })
             .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
-            .map(|e| Placement::on_whole_points(window.clone(), &e, zoom));
+            .map(|e| {
+                Placement::on_whole_points(window.clone(), &e, find::area(state, &page), zoom)
+            });
         let Some(out) = state.browser.out.as_mut().filter(|out| out.page == page) else {
             return;
         };
@@ -2642,14 +2707,16 @@ pub(crate) fn claim_keys(keymap: &crate::keymap::Keymap) {
         _ => None,
     };
     let devtools = chord_of(&crate::Action::BrowserDevTools);
-    host::claim_keys(
-        keymap
+    host::claim_keys(host::Claimed {
+        by_pages: keymap
             .claimed_from_pages()
             .filter(|chord| Some(*chord) != devtools)
             .collect(),
         devtools,
-        chord_of(&crate::Action::MarkdownSendAnnotations),
-    );
+        commenting: chord_of(&crate::Action::MarkdownSendAnnotations),
+        find: chord_of(&crate::Action::BrowserFind),
+        find_steps: keymap.scoped_chords(crate::keymap::CommandScope::BrowserFind),
+    });
 }
 
 pub(crate) fn asks_page_lets_go(state: &mut State, tx: &Tx) {
@@ -2709,15 +2776,7 @@ fn keyboard_page(state: &State, tx: &Tx) -> Option<PageId> {
     };
     let shown = match &state.browser.out {
         Some(out) => out.page == page && out.placed,
-        None => state
-            .shared
-            .browser
-            .lock()
-            .unwrap()
-            .pages
-            .get(&page)
-            .and_then(|p| p.shown.as_ref())
-            .is_some_and(|at| at.window.is_none()),
+        None => takes_keys_here(state, &page),
     };
     shown.then_some(PageId::Tile(page))
 }
