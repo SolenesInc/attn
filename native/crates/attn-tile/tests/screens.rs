@@ -4301,6 +4301,7 @@ return {
 			ui.agentRow({ key = "yew", id = "s-yew", name = "Yew", harness = "claude", state = "launching" }),
 			ui.askMark({ key = "asks", count = 3, onPress = tell("asks") }),
 			ui.askMark({ key = "none", count = 0, onPress = tell("none") }),
+			ui.askMark({ key = "from_a_bot", count = 1, bot = true }),
 			ui.dot({ state = "working" }),
 			ui.col({ key = "reached" }, { ui.dot({ state = "working" }) }),
 			ui.col({ key = "lost" }, { ui.dot({ state = "working", offline = true }) }),
@@ -4453,6 +4454,8 @@ fn an_agents_row_says_and_wears_what_its_props_say() {
     );
     assert_eq!(drawn(&window, "oak").fill, ui.bg_elevated);
     assert_eq!(drawn(&window, "fir").fill.alpha(1.0), ui.error);
+    assert_eq!(drawn(&window, "asks").fill, ui.accent);
+    assert_eq!(drawn(&window, "from_a_bot").fill, ui.state_waiting);
     let tree = said(&window);
     for named in [
         "Open Ash",
