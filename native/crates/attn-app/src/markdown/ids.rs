@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use attn_client::Facts;
-use attn_protocol::BotLineMention;
+use attn_protocol::{BotLineMention, SessionShowMessage, SessionShowResultMessage};
 use attn_ui::Tokens;
 use attn_ui::blocks::{AgentState, MarkIn, MentionMark};
 use rune::{El, LinkPaint, ShownLink, Span, Tx};
@@ -16,6 +16,7 @@ use rune_kit::{Markdown, TextLink};
 use crate::State;
 use crate::desktop::header_pop::{self, Place};
 use crate::files::place::{self, From, Thing};
+use crate::requests::Answer as Answered;
 
 use crate::terminal::{Answer, Known, Mark, Subject};
 
@@ -424,6 +425,7 @@ fn mark(target: Subject, line: [f32; 4]) -> Mark {
 /// about is asked about first, and opens with the answer.
 pub(crate) fn open(state: &mut State, href: &str, mention: Mention, from: From, tx: &mut Tx) {
     state.readings.opening = None;
+    state.readings.checking = None;
     if from.is_out_of_sight(state) {
         return;
     }
@@ -444,6 +446,59 @@ pub(crate) fn open(state: &mut State, href: &str, mention: Mention, from: From, 
         }
         state.readings.opening = Some((href.to_owned(), from));
         return crate::terminal::ask_about_unresolved(state, tx);
+    }
+    match seed_of_closed_worker(state, &target) {
+        Some((session, seed)) => open_worker_or_seed(state, href, session, seed, from, tx),
+        None => open_card(state, href, target, from, tx),
+    }
+}
+
+fn seed_of_closed_worker(state: &State, target: &Subject) -> Option<(String, String)> {
+    let Subject::Session(id) = target else {
+        return None;
+    };
+    let seed = state.terminals.closed_session(id)?.worker_seed.clone()?;
+    Some((id.clone(), seed))
+}
+
+/// Opens the seed of a closed worker whose conversation is deleted, and the worker's card when it is there or when the
+/// home does not tell.
+fn open_worker_or_seed(
+    state: &mut State,
+    href: &str,
+    session: String,
+    seed: String,
+    from: From,
+    tx: &mut Tx,
+) {
+    let request = state.next_request_id();
+    let press = request.clone();
+    state.readings.checking = Some(request.clone());
+    let href = href.to_owned();
+    let profile = state.facts.profiles.selected.clone();
+    let asked = SessionShowMessage {
+        request_id: Some(request.clone()),
+        session_id: session.clone(),
+        ..SessionShowMessage::new()
+    };
+    let answered = move |state: &mut State, answer: Answered, tx: &mut Tx| {
+        let is_latest = state.readings.checking.take_if(|at| *at == press).is_some();
+        if !is_latest || state.facts.profiles.selected != profile {
+            return;
+        }
+        let reopen = (answer.parse::<SessionShowResultMessage>()).and_then(|shown| shown.reopen);
+        if reopen.is_some_and(|reopen| reopen.conversation_gone == Some(true)) {
+            let seed = Subject::Seed(seed);
+            return open(state, &self::href(&seed), Mention::Subject(seed), from, tx);
+        }
+        open_card(state, &href, Subject::Session(session), from, tx);
+    };
+    state.ask_as(request, &asked, answered, tx);
+}
+
+fn open_card(state: &mut State, href: &str, target: Subject, from: From, tx: &mut Tx) {
+    if from.is_out_of_sight(state) {
+        return;
     }
     tx.shown_links(href, move |state: &mut State, links, tx| {
         let pressed = links.iter().find(|link| link.hovered);

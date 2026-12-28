@@ -601,7 +601,7 @@ fn listing(definitions: Vec<AutomationDefinitionSummary>) -> attn_testkit::Answe
     }))
 }
 
-fn switch_profile(world: &mut World, profile: &str) {
+pub(super) fn switch_profile(world: &mut World, profile: &str) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
             id: profile.into(),

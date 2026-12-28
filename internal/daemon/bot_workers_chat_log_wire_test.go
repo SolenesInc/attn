@@ -225,8 +225,10 @@ func TestAChatWorkersLogGoesThirtyDaysAfterItsLastCloseAndItsBotHearsIt(t *testi
 	c.userClosesAndItEnds("close-2")
 	c.advance(chatLogKeptFor - 24*time.Hour)
 	c.requireLog("29 days after the second close", true)
+	requireClosedWorker(c.app, c.worker, c.seed, false)
 	c.advance(25 * time.Hour)
 	c.requireLog("30 days after the second close", false)
+	requireClosedWorker(c.app, c.worker, c.seed, true)
 
 	for _, target := range []string{c.worker, c.seed} {
 		if sent, err := c.cli.AgentMsg(target, c.bot.SessionID, "one more index"); err != nil || sent.Status != protocol.AgentMsgStatusRefused || !strings.Contains(sent.Detail, logIsGone) {

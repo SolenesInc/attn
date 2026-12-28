@@ -347,8 +347,12 @@ impl Daemon {
         let id = m.session_id.trim();
         let store = self.store.for_profile(&from.profile);
         let mut entry = store.session_ledger_entry(id).await;
+        let mut reopen = None;
         if let Some(entry) = &mut entry {
             self.decorate_shown_entry(entry).await;
+            if !text(&entry.closed_at).is_empty() {
+                reopen = self.shown_reopen(&CancelCtx::background(), entry).await;
+            }
         }
         let unknown = || format!("this daemon never ran session {id}");
         let reply = SessionShowResultMessage {
@@ -356,6 +360,7 @@ impl Daemon {
             success: entry.is_some(),
             error: entry.is_none().then(unknown),
             entry,
+            reopen,
             ..SessionShowResultMessage::new()
         };
         self.send_to_client(&from.client, &reply);
@@ -393,6 +398,7 @@ impl Daemon {
             {
                 self.decorate_ledger_entry_with_usage(&mut closed).await;
                 self.decorate_ledger_entry_with_title(&mut closed);
+                closed.worker_seed = self.seed_of_worker(&closed.id).await;
                 reply.found.push(ResolvedSession { r#ref, closed });
             }
         }

@@ -11504,6 +11504,9 @@ model SessionLedgerEntry {
   usage?: SessionUsage;
   // True on a live shared Codex row that no terminal tile shows, as Session.hidden.
   hidden?: boolean;
+  // The seed that a bot's worker was started for. Set in resolve_sessions_result, and absent for
+  // every other session.
+  worker_seed?: string;
 }
 
 // Counted over the scope and date window alone, so choosing a repository never
@@ -11610,6 +11613,8 @@ model SessionReopen {
   reopenable: boolean;
   // Always present when reopenable is false.
   reason?: string;
+  // True when its conversation is deleted, so that nothing ever brings it back.
+  conversation_gone?: boolean;
   // Offered actions, best first. Empty means nothing here brings it back.
   actions: SessionReopenAction[];
   warning?: string;
@@ -11869,6 +11874,8 @@ model SessionShowResultMessage {
   success: boolean;
   error?: string;
   entry?: SessionLedgerEntry;
+  // Absent for an open session, and when the daemon could not tell.
+  reopen?: SessionReopen;
 }
 
 model ResolvedSession {

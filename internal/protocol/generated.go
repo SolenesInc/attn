@@ -19891,6 +19891,9 @@ type SessionLedgerEntry struct {
 
 	// Usage corresponds to the JSON schema field "usage".
 	Usage *SessionUsage `json:"usage,omitempty,omitzero"`
+
+	// WorkerSeed corresponds to the JSON schema field "worker_seed".
+	WorkerSeed *string `json:"worker_seed,omitempty,omitzero"`
 }
 
 type SessionLedgerFacet struct {
@@ -20390,6 +20393,9 @@ type SessionReopen struct {
 	// BranchState corresponds to the JSON schema field "branch_state".
 	BranchState *string `json:"branch_state,omitempty,omitzero"`
 
+	// ConversationGone corresponds to the JSON schema field "conversation_gone".
+	ConversationGone *bool `json:"conversation_gone,omitempty,omitzero"`
+
 	// DirectoryState corresponds to the JSON schema field "directory_state".
 	DirectoryState string `json:"directory_state"`
 
@@ -20505,6 +20511,9 @@ type SessionShowResultMessage struct {
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+
+	// Reopen corresponds to the JSON schema field "reopen".
+	Reopen *SessionReopen `json:"reopen,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`

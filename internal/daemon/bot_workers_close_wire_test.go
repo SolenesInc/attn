@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -409,6 +410,20 @@ func forgetEveryCopy(t *testing.T, root, conversation string) {
 	}
 }
 
+func requireClosedWorker(app *testworld.Peer, worker, seed string, gone bool) {
+	app.T.Helper()
+	id := uuid.NewString()
+	resolved := testworld.Request(app, protocol.ResolveSessionsMessage{Cmd: protocol.CmdResolveSessions, RequestID: protocol.Ptr(id), Refs: []string{worker}},
+		protocol.EventResolveSessionsResult, func(r protocol.ResolveSessionsResultMessage) bool { return r.RequestID == id })
+	if len(resolved.Found) != 1 || protocol.Deref(resolved.Found[0].Closed.WorkerSeed) != seed {
+		app.T.Errorf("the closed worker is %+v, want it with its seed %s", resolved.Found, seed)
+	}
+	shown := ledgerShowOverTheWebSocket(app, worker)
+	if shown.Reopen == nil || protocol.Deref(shown.Reopen.ConversationGone) != gone {
+		app.T.Errorf("the app reads %+v of the closed worker, want its conversation gone: %t", shown.Reopen, gone)
+	}
+}
+
 func TestABotsMessageToAWorkerWhoseConversationIsGoneIsRefusedAndNotKept(t *testing.T) {
 	for _, harness := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
 		t.Run(string(harness), func(t *testing.T) {
@@ -424,7 +439,9 @@ func TestABotsMessageToAWorkerWhoseConversationIsGoneIsRefusedAndNotKept(t *test
 			}
 			awaitClosed(b.app, worker)
 			b.settle()
+			requireClosedWorker(b.app, worker, seed, false)
 			forgetEveryCopy(t, b.Dir, first.ConversationID)
+			requireClosedWorker(b.app, worker, seed, true)
 
 			for _, target := range []string{worker, seed} {
 				sent, err := b.cli.AgentMsg(target, b.bot.SessionID, "also add an index")

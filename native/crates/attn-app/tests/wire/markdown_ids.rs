@@ -2,13 +2,14 @@ use std::time::Duration;
 
 use attn_protocol::{
     Ask, AskReference, DesktopPane, DesktopTileContentMessage, ReviewBundle, ReviewRow, ReviewStop,
-    Seed, Session, SessionLedgerEntry,
+    Seed, Session, SessionLedgerEntry, SessionReopen, SessionShowResultMessage,
 };
 use attn_testkit::{Target, World, tree};
 use rune::Key;
 use serde_json::{Value, json};
 
 use super::asks::{ask, has, mentions_answered, open_sheet, prose, question, type_into};
+use super::automations::switch_profile;
 use super::garden::document_reply;
 use super::ledger::ledger_daemon;
 use super::terminal::{inputs, pane, showing};
@@ -170,6 +171,48 @@ fn a_press_on_a_documents_id_opens_a_live_agent_a_closed_ones_card_and_a_seed_as
     assert_eq!(reopened.len(), 1);
     assert_eq!(reopened[0]["session_id"], MAPPER);
     assert_eq!(inputs(&world), []);
+}
+
+#[test]
+fn a_press_on_a_bots_closed_worker_opens_its_seed_once_its_conversation_is_deleted_and_else_its_card()
+ {
+    let after = |gone: Option<bool>, switches: bool| {
+        let worker = SessionLedgerEntry {
+            worker_seed: Some(SEED.into()),
+            ..mapper()
+        };
+        let parts = (vec![builder()], vec![mapped()], vec![worker]);
+        let mut world = start_with(parts, vec![], MAPPER_SHORT);
+        world.daemon.on("session_show", |_| Vec::<Value>::new());
+        click(&mut world, TO_MAPPER);
+        let opened = |world: &World| (said(world, "name"), opened_seeds(world));
+        assert_eq!(opened(&world), (None, vec![]), "before the home answers");
+        let asked = world.daemon.sent_of("session_show");
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0]["session_id"], MAPPER);
+        if switches {
+            switch_profile(&mut world, "home");
+        }
+        world.daemon.emit(SessionShowResultMessage {
+            request_id: asked[0]["request_id"].as_str().unwrap().into(),
+            success: gone.is_some(),
+            reopen: gone.map(|gone| SessionReopen {
+                conversation_gone: gone.then_some(true),
+                ..SessionReopen::default()
+            }),
+            ..SessionShowResultMessage::new()
+        });
+        world.settle();
+        (opened(&world), sessions_shown(&world))
+    };
+    let card = ((Some("Map where uploads retry".to_owned()), vec![]), vec![]);
+    let seed = ((None, vec![SEED.to_owned()]), vec![]);
+    let nothing = ((None, vec![]), vec![]);
+    assert_eq!(after(Some(true), false), seed);
+    assert_eq!(after(Some(false), false), card);
+    assert_eq!(after(None, false), card, "the home cannot tell");
+    assert_eq!(after(Some(true), true), nothing, "in another profile");
+    assert_eq!(after(Some(false), true), nothing, "in another profile");
 }
 
 /// Longer than any wait for a resting pointer, so a wait counted from the window's opening is over.

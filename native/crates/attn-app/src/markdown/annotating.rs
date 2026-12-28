@@ -89,6 +89,8 @@ pub struct Readings {
     widths: HashMap<String, (u32, Shows)>,
     pub(crate) ids: super::ids::Ids,
     pub(super) opening: Option<(String, crate::files::place::From)>,
+    /// The request of the last press on a closed worker, until the home tells whether its conversation is there.
+    pub(super) checking: Option<String>,
     pub(crate) openers: crate::file_openers::Openers,
     pub(crate) revision: u64,
 }
