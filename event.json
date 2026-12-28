@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Saving an OpenAI key after a ChatGPT sign-in ended says to choose a model when there is none",
+  "at": "2026-12-28T05:18:50.893Z",
+  "detail": "On the ended ChatGPT sign-in pane, \"Use an API key\" saves the OpenAI key, but the picker then shows \"Choose a model.\" with no models, hides \"OpenAI accepted the key.\" and moves keyboard focus to the filter. The ended sign-in still takes precedence over the key (rust/attn-chats/src/attnx/keys.rs, about lines 214 and 310), so OpenAI stays \"ended\". pane::save calls connected(p) anyway (native/crates/attn-app/src/settings/route/pane.rs, about line 667), and pane::notice returns nothing unless the state is \"connected\".\n\nTrigger: ChatGPT sign-in ended, no OpenAI key set; open OpenAI in the picker, \"Use an API key\" (or paste an sk- key in search), submit a valid key.\n\nThe way forward is still on screen: \"Sign out and use the key…\" (mouse, or Right, Tab, Enter from the filter) gets to a model. Nothing is lost.\n\nMeasured at 6b43a84371 with a scratch native wire test (not committed): after the save, header \"Choose a model.\", no notice, no models column, pane \"The ChatGPT sign-in has ended on this machine\", buttons \"Sign in with ChatGPT\", \"Sign out and use the key…\", \"Remove key…\", focus settings.route-picker.filter.\n\nA fix needs: while the ended sign-in still blocks the connection, do not move to choosing a model: keep focus on the pane with \"Sign out and use the key…\", and say the key was saved and what to do to use it.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/settings/route/pane.rs",
+    "line": 667
+  },
+  "culprit": "46e11ddd11d1dd64b0a6c3e7fbf65be820e9e112"
+}
