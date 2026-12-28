@@ -54,9 +54,24 @@ pub(crate) fn offline(session: &Session, facts: &Facts) -> bool {
 
 pub(crate) fn notice(session: &Session, facts: &Facts) -> Option<String> {
     let name = crate::desktop::host::outpost_of(session, &facts.outposts)?;
-    match of(session, facts) {
-        Reach::Unreachable => Some(format!("{name} unreachable · typing is not sent")),
-        Reach::Connecting => Some(format!("Connecting to {name} · typing is not sent")),
+    let reach = of(session, facts);
+    let said = link_words(&name, reach)?;
+    Some(match reach.streams() {
+        true => said,
+        false => format!("{said} · typing is not sent"),
+    })
+}
+
+/// What a tile says of the outpost `id`, for which the home does the work, while its link is away.
+pub(crate) fn link_notice(id: &str, outposts: &[OutpostInfo]) -> Option<String> {
+    let name = &outposts.iter().find(|o| o.id == id)?.name;
+    link_words(name, home_reach(Some(id), outposts))
+}
+
+fn link_words(name: &str, reach: Reach) -> Option<String> {
+    match reach {
+        Reach::Unreachable => Some(format!("{name} unreachable")),
+        Reach::Connecting => Some(format!("Connecting to {name}")),
         Reach::Stalled => Some(format!("{name} not responding")),
         Reach::Reachable => None,
     }

@@ -35,6 +35,7 @@ mod lane;
 mod launch_card;
 mod link_bar;
 mod list;
+mod machine_status;
 mod match_code;
 mod measure;
 mod mention;
@@ -71,7 +72,6 @@ mod table;
 mod tabs;
 mod terminal_bar;
 mod terminal_notices;
-mod terminal_status;
 mod tile_frame;
 mod tile_header;
 mod tip;
@@ -177,11 +177,11 @@ pub(crate) fn stacked(blocks: Vec<Block>) -> rune::El {
     block::spaced(blocks, block::inner_gap, None)
 }
 pub use link_bar::{LinkBar, bar_link};
+pub use machine_status::machine_status;
 pub use surface::Surface;
 pub use tabs::{Tab, Tabs, name_field};
 pub use terminal_bar::TerminalBar;
 pub use terminal_notices::terminal_notices;
-pub use terminal_status::terminal_status;
 pub use tile_frame::{island_area, island_terminal, tile_area, tile_content};
 pub use tile_header::{HeaderEnd, Settling, SettlingChip, TileHeader, Verdict, VerdictChip};
 pub use tip::tip;

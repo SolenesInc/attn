@@ -8,7 +8,7 @@ use crate::blocks::{
     Block, Card, Checklist, FloatingPanel, HeaderEnd, IdLabel, IdMark, IdPlace, Inline, LaunchCard,
     LinkBar, Notice, Prose, Settling, SettlingChip, Stack, Status, StepMark, Tab, Tabs,
     TerminalBar, TileHeader, Verdict, VerdictChip, bar_link, drag_ghost, drop_target, id_list,
-    id_scrim, lantern, name_in_place, terminal_notices, terminal_status, tip,
+    id_scrim, lantern, machine_status, name_in_place, terminal_notices, tip,
 };
 use crate::colors::scheme_for;
 use crate::system::{
@@ -422,7 +422,7 @@ fn status_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
         .map(|(_, said)| said.as_str())
         .collect::<Vec<_>>()
         .join(" ");
-    let strip = terminal_status("story.tile.status", label, said, &t);
+    let strip = machine_status("story.tile.status", label, said, &t);
     terminal(
         s,
         &t,

@@ -3,9 +3,9 @@ use rune::{El, row};
 use crate::Tokens;
 use crate::system::{Space, Type, door, words};
 
-/// The strip under a terminal that says what its machine is up to, read as `label`: each of
+/// The strip under a terminal or a module's screen that says what its machine is up to, read as `label`: each of
 /// `said`, keyed, on one line, the last ones giving way first.
-pub fn terminal_status(
+pub fn machine_status(
     key: impl Into<String>,
     label: impl Into<String>,
     said: Vec<(String, String)>,

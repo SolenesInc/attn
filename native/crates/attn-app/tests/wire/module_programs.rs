@@ -3,12 +3,14 @@ use std::collections::BTreeMap;
 use attn_app::Action;
 use attn_protocol::{
     ModuleDataChange, ModuleDataChangedEvent, ModuleProgramSetResultEvent, ModuleProgramsEvent,
-    ModuleScreen, ModuleScreenProgram, ModuleSourceEvent,
+    ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, OutpostInfo, OutpostsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Node, Target, World, message};
 
 use super::browser::press;
-use super::module_screens::{in_a_tile_beside_an_agent, in_a_tile_beside_an_agent_with, says};
+use super::module_screens::{
+    in_a_tile_beside_an_agent, in_a_tile_beside_an_agent_with, in_a_tile_for, says,
+};
 use super::queue::one_desktop;
 use super::sidebar::session;
 
@@ -228,6 +230,63 @@ return { render = function() return ui.text("bar", { key = "watch.bar" }) end }"
         .all(|node| node.name.as_deref() != Some("feed crashed")),
         "nothing names the crashed program"
     );
+}
+
+fn link(world: &World, state: &str, reach: &str) {
+    world.daemon.emit(OutpostsUpdatedMessage {
+        outposts: vec![OutpostInfo {
+            id: "studio-id".into(),
+            name: "studio".into(),
+            state: state.into(),
+            reach: reach.into(),
+            ..OutpostInfo::default()
+        }],
+        ..OutpostsUpdatedMessage::new()
+    });
+}
+
+#[test]
+fn a_tile_whose_program_runs_on_an_outpost_says_what_its_link_waits_for_until_it_is_back() {
+    let subject = serde_json::json!({"machine": "studio-id", "path": "/data/a.csv"});
+    let mut world = in_a_tile_for(the_watch_module("tile"), &subject);
+    let said = |world: &World| says(world, "tile.module-tile.status");
+    link(&world, "stalled", "reachable");
+    world.settle_until("the screen draws", |world| {
+        says(world, "watch.heard").is_some()
+    });
+    assert_eq!(
+        said(&world),
+        None,
+        "a module without a program waits for no machine"
+    );
+
+    world.daemon.emit(programs(&[("feed", "started")]));
+    for (state, reach, words) in [
+        ("stalled", "reachable", Some("studio not responding")),
+        ("connected", "reachable", None),
+        ("lost", "unreachable", Some("studio unreachable")),
+        ("connecting", "connecting", Some("Connecting to studio")),
+        ("refused", "unreachable", Some("studio unreachable")),
+        ("connected", "reachable", None),
+    ] {
+        link(&world, state, reach);
+        world.settle_until(state, |world| said(world).as_deref() == words);
+        assert!(
+            says(&world, "watch.heard").is_some(),
+            "the screen stays while {state}"
+        );
+    }
+}
+
+#[test]
+fn a_tile_whose_program_runs_at_the_home_shows_no_notice_of_an_outpost() {
+    let mut world = watching();
+    world.daemon.emit(programs(&[("feed", "stopped")]));
+    link(&world, "lost", "unreachable");
+    world.settle_until("the notice of the program shows", |world| {
+        notice(world).as_deref() == Some("feed stopped")
+    });
+    assert_eq!(says(&world, "tile.module-tile.status"), None);
 }
 
 fn every_program() -> (String, String, bool) {
