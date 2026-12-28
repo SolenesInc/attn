@@ -439,9 +439,9 @@ impl Play<'_> {
         self.stage.env.clear();
     }
 
-    /// Starts a daemon that finds the chat shown as at work.
-    async fn is_found_working(&mut self) {
-        self.stage.change_world(&json!({"state": "working"}));
+    /// Starts a daemon that finds the chat shown in that state.
+    async fn is_found(&mut self, state: &str) {
+        self.stage.change_world(&json!({"state": state}));
         self.stage.step.said.clear();
         self.stage.again(None).await;
     }
@@ -459,6 +459,14 @@ impl Play<'_> {
 }
 
 pub async fn on_daemons_that_die_in_a_step(stage: &mut Stage) {
+    die_in_a_step(stage, "working").await;
+}
+
+pub async fn on_daemons_that_die_in_the_first_step_after_a_launch(stage: &mut Stage) {
+    die_in_a_step(stage, "launching").await;
+}
+
+async fn die_in_a_step(stage: &mut Stage, shown: &str) {
     stage.sees_rests = true;
     let mut play = Play::begun(stage).await;
     let position = play.stage.position();
@@ -469,8 +477,8 @@ pub async fn on_daemons_that_die_in_a_step(stage: &mut Stage) {
     for _ in 0..RESTART_LIMIT {
         play.dies_at("chat-batch-committing").await;
     }
-    play.is_found_working().await;
-    play.until("the chat is shown as at work", |play| {
+    play.is_found(shown).await;
+    play.until("the chat is not shown as failed", |play| {
         last_turn(play.stage) == FAILED
     })
     .await;
@@ -500,12 +508,34 @@ pub async fn on_a_daemon_that_dies_before_it_tells_of_the_end(stage: &mut Stage)
     {
         play.dies_at("chat-batch-committed").await;
     }
-    play.is_found_working().await;
+    play.is_found("working").await;
     play.until("the chat is shown as at work", |play| {
         last_turn(play.stage) == ENDED
     })
     .await;
     assert_eq!(play.rows("end"), 1);
+}
+
+pub async fn on_daemons_that_die_after_its_agent_ended_in_its_first_run(stage: &mut Stage) {
+    stage.sees_rests = true;
+    let mut play = Play::begun(stage).await;
+    play.until("the run never began", |play| play.attnx.works())
+        .await;
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
+    play.stage.kill().await;
+    play.attnx.says_text("on it");
+    play.flush().await;
+    play.exits().await;
+    for _ in 0..RESTART_LIMIT {
+        play.dies_at("chat-batch-committing").await;
+    }
+    play.is_found("launching").await;
+    play.until("the chat is not shown as failed", |play| {
+        last_turn(play.stage) == FAILED
+    })
+    .await;
+    assert_eq!((play.rows("end"), play.stored()), (1, 1));
 }
 
 pub async fn on_a_journal_whose_agent_has_ended(stage: &mut Stage) {
@@ -516,7 +546,7 @@ pub async fn on_a_journal_whose_agent_has_ended(stage: &mut Stage) {
     play.stage.kill().await;
     play.breaks_the_journal(&journal);
     play.exits().await;
-    play.is_found_working().await;
+    play.is_found("working").await;
     play.until("the chat is shown as at work", |play| {
         last_turn(play.stage) == FAILED
     })
@@ -574,27 +604,9 @@ async fn refused_a_stop(play: &mut Play<'_>) -> (String, String) {
 }
 
 pub async fn on_a_host_that_goes_on_refusing_to_stop_its_agent(stage: &mut Stage) {
-    let mut play = Play::launched(stage).await;
-    let (socket, away) = refused_a_stop(&mut play).await;
-    play.deliver(false).await;
-    play.until("the message never failed", |play| {
-        play.rows("end") == 2 && last_turn(play.stage) == FAILED
-    })
-    .await;
-    std::fs::rename(&away, &socket).unwrap();
-    play.deliver(false).await;
-    play.until("the next message never went to an attnx", |play| {
-        let mut programs = play.stage.programs.iter();
-        programs.any(|program| program.reads.concat().contains("input-3"))
-    })
-    .await;
-}
-
-/// The step that saw the message ends after the message has failed.
-pub async fn on_a_host_that_refuses_to_stop_its_agent_during_a_step(stage: &mut Stage) {
     stage.sees_rests = true;
     let mut play = Play::launched(stage).await;
-    refused_a_stop(&mut play).await;
+    let (socket, away) = refused_a_stop(&mut play).await;
     let position = play.stage.position();
     assert!(play.stage.rests(position).await, "the daemon ended");
     play.stage.holds_steps = true;
@@ -611,6 +623,13 @@ pub async fn on_a_host_that_refuses_to_stop_its_agent_during_a_step(stage: &mut 
     let position = play.stage.position();
     assert!(play.stage.rests(position).await, "the daemon ended");
     assert_eq!(last_turn(play.stage), FAILED, "{:?}", play.stage.step.said);
+    std::fs::rename(&away, &socket).unwrap();
+    play.deliver(false).await;
+    play.until("the next message never went to an attnx", |play| {
+        let mut programs = play.stage.programs.iter();
+        programs.any(|program| program.reads.concat().contains("input-3"))
+    })
+    .await;
 }
 
 /// Has the next daemon wait for a host that never comes up. Gives the pipe that has a reader once it does.

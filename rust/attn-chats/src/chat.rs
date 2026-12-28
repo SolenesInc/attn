@@ -838,7 +838,7 @@ impl Chat {
             let _ = self.serve(ctx).await;
             return;
         }
-        if self.was_working().await {
+        if self.has_turned(&head).await {
             self.report(&head, false, true, false).await;
         }
         self.sync_compact_timer(ctx).await;
@@ -955,11 +955,11 @@ impl Chat {
         if self.has_agent().await {
             return Ok(());
         }
-        let turned = self.was_working().await;
+        let head = self.log.head().await?;
+        let turned = self.has_turned(&head).await;
         if !turned && self.shown_state().await != "launching" {
             return Ok(());
         }
-        let head = self.log.head().await?;
         if !head.journal.host.is_empty() {
             self.report(&head, false, turned, false).await;
         }
@@ -1043,13 +1043,15 @@ impl Chat {
         }
     }
 
-    async fn was_working(&self) -> bool {
+    /// Whether a chat that rests is not shown yet as the log has it.
+    async fn has_turned(&self, head: &Head) -> bool {
         let reported = self.reported.lock().await;
         match reported.position {
-            0 => matches!(
-                &self.shown_state().await[..],
-                "working" | "pending_approval"
-            ),
+            0 => match &self.shown_state().await[..] {
+                "working" | "pending_approval" => true,
+                "launching" => head.waits_after_failure,
+                _ => false,
+            },
             _ => reported.working || reported.waiting,
         }
     }
@@ -1059,8 +1061,8 @@ impl Chat {
             .await;
     }
 
-    /// Reports what a step made of the log as it was at the position. The step after it reports instead when something newer
-    /// was reported meanwhile.
+    /// Reports what was made of the log as it was at the position, unless something newer was reported meanwhile. A run that
+    /// ended is reported from where its end is.
     async fn report_read_at(
         &self,
         read: i64,
@@ -1071,7 +1073,8 @@ impl Chat {
     ) {
         let mut reported = self.reported.lock().await;
         let position = head.position;
-        if position <= 0 || (reported.position > read && !turned) {
+        let told_from = if turned { position } else { read };
+        if position <= 0 || reported.position > told_from {
             return;
         }
         let background = !working && !waiting && !head.background.is_empty();
