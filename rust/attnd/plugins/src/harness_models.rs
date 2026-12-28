@@ -349,7 +349,7 @@ impl Daemon {
     }
 
     /// The model of a background call: the named one, or the first of the tier that the catalog lists. Empty for a harness
-    /// that lists no models at all, which picks its own.
+    /// that picks its own, because it has no list or none on it is of the tier.
     pub async fn resolve_tier_model(
         self: &Arc<Self>,
         ctx: &CancelCtx,
@@ -378,7 +378,8 @@ impl Daemon {
         let default = || models.iter().find(|model| model.default == Some(true));
         match first.or_else(default) {
             Some(model) => Ok(model.id.clone()),
-            None => Err(format!("{harness} lists no {tier} model")),
+            None if models.is_empty() => Err(format!("{harness} lists no {tier} model")),
+            None => Ok(String::new()),
         }
     }
 

@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use attn_foundation::launchmodel::LaunchModel;
 use attn_foundation::{config, crashpoint};
 use attn_git::checkout_coordinator::LeaseKind;
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
@@ -784,10 +785,21 @@ impl Daemon {
             if choices.agent != msg.agent {
                 msg.agent = choices.agent;
                 (msg.model, msg.effort, msg.executable) = (None, None, None);
+                self.forget_launched_model(id).await?;
             }
             msg.yolo_mode = choices.yolo_mode;
         }
         Ok((msg, policy))
+    }
+
+    async fn forget_launched_model(&self, id: &str) -> Result<(), Error> {
+        let Some(mut intent) = self.store.launch_intent(id).await else {
+            return Ok(());
+        };
+        intent.model = LaunchModel::Unknown;
+        intent.unattended_launch.model = String::new();
+        let forgotten = self.store.set_launch_intent(id, intent).await;
+        forgotten.map_err(|err| failed(&format!("forget the model of session {id}"), err.into()))
     }
 
     async fn failed_launch(&self, id: &str) -> Result<(), Error> {

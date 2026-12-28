@@ -6,7 +6,8 @@ use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
     AutomationDefinitionSummary, AutomationRunSummary, Bot, ChatModelMessage, ChatResultMessage,
     CrewHandoffResult, CrewStartResult, DelegateResult, DocumentRefineMessage,
-    DocumentRefineResultMessage, Routine, SessionReopenMessage, SessionReopenResultMessage,
+    DocumentRefineResultMessage, LaunchChoices, RetryLaunchMessage, RetryLaunchResultMessage,
+    Routine, SessionReopenMessage, SessionReopenResultMessage,
 };
 use attn_testworld::{App, CLAUDE, CODEX, Client, Run, World, queried_session, register_sessions};
 use serde_json::{Value, json};
@@ -268,6 +269,34 @@ fn a_session_goes_on_with_its_model_after_the_harness_stops_listing_it() {
 }
 
 #[test]
+fn a_failed_start_that_is_tried_again_on_another_harness_runs_a_model_of_that_harness() {
+    let mut w = World::new(&[CLAUDE, CODEX]);
+    let (app, cli) = (w.app(), w.client());
+    let folder = w.path("missing-shop");
+    let told = w.try_spawn(&app, CODEX, &w.path("shop"), |m| {
+        m.cwd = folder.to_str().unwrap().into();
+    });
+    assert!(!told.success, "a session started in a missing folder");
+    fs::create_dir_all(&folder).unwrap();
+
+    let ask = RetryLaunchMessage {
+        request_id: "retry-1".into(),
+        session_id: told.id.clone(),
+        choices: Some(LaunchChoices {
+            agent: CLAUDE.into(),
+            ..LaunchChoices::default()
+        }),
+        ..RetryLaunchMessage::new()
+    };
+    let answers = |told: &RetryLaunchResultMessage| told.request_id == "retry-1";
+    let retried = app.request(&ask, "retry_launch_result", answers);
+    assert!(retried.success, "{:?}", retried.error);
+    assert_eq!(w.launched(&told.id).flag("--model"), Some(DEFAULT));
+    let shown = queried_session(&cli, &told.id);
+    assert_eq!(shown.model.as_deref(), Some(DEFAULT));
+}
+
+#[test]
 fn a_start_asks_again_for_the_models_that_an_earlier_one_could_not_get() {
     let mut w = World::new(&[CLAUDE]);
     let (app, cli) = (w.app(), w.client());
@@ -302,4 +331,21 @@ fn a_model_call_without_a_list_of_models_fails_and_says_why() {
     let told = app.request(&ask, "document_refine_result", answers);
     let why = told.error.unwrap_or_default();
     assert!(why.contains("claude lists no models"), "{why}");
+}
+
+#[test]
+fn a_model_call_runs_on_the_harness_s_own_model_when_none_it_lists_is_of_the_tier() {
+    let mut w = World::with_model_calls(&[CLAUDE]);
+    let app = w.app();
+    app.set("model_calls.agent", CLAUDE);
+    w.claude_lists(&["house-model"]);
+    let ask = DocumentRefineMessage {
+        request_id: "refine-1".into(),
+        action: "tighten".into(),
+        passage: "a long way to say it".into(),
+        ..DocumentRefineMessage::new()
+    };
+    app.send(&ask);
+    let call = w.await_chat_turn("a long way to say it");
+    assert_eq!(call.flag("--model"), None);
 }

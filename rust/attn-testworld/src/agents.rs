@@ -66,7 +66,7 @@ struct ChatRead {
 
 const PROMPTS: [&str; 3] = ["session/prompt", "attnx submit", "attnx submit steer"];
 
-/// A turn that a Claude in a chat took. The kit answers each at once.
+/// A turn that a Claude in a chat took, or a model call that the daemon made. The kit answers each at once.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct ChatTurn {
@@ -416,7 +416,7 @@ fn answer(
                 state.chat_reads.push(read);
             });
         }
-        "headless" if params["chat"] == true => {
+        "headless" => {
             let turn: ChatTurn = serde_json::from_value(params).map_err(|err| err.to_string())?;
             let answer = format!("done: {}", turn.prompt);
             let goes_over_to = state.change(|state| {
