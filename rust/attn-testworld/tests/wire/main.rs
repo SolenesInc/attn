@@ -5,6 +5,7 @@ mod connections;
 mod converted_chat;
 mod module_data;
 mod paused_chat;
+mod pi_go_back;
 mod plugin_modules;
 mod snooze;
 mod unused_chat;

@@ -87,7 +87,7 @@ pub struct World {
     agents: Agents,
     terminals: Option<Terminals>,
     root: TempDir,
-    _home: TempDir,
+    home: TempDir,
     providers: Option<Providers>,
 }
 
@@ -165,7 +165,7 @@ impl World {
             agents,
             terminals,
             root,
-            _home: home,
+            home,
             providers: None,
         };
         world.start();
@@ -175,6 +175,10 @@ impl World {
     /// The folder with what the daemon keeps.
     pub fn data(&self) -> PathBuf {
         self.root.path().join("data")
+    }
+
+    pub(crate) fn home(&self) -> &Path {
+        self.home.path()
     }
 
     fn pid(&self) -> u32 {

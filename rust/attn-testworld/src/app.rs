@@ -3,7 +3,8 @@ use std::net::TcpStream;
 use std::sync::Arc;
 use std::thread;
 
-use attn_foundation::protocol::CourierFrame;
+use attn_foundation::protocol::{CourierFrame, FRAME_CHAT_ROWS, RequestFrame};
+use attn_machine::courier::inflate;
 use attn_protocol::{
     AttachResultMessage, AttachSessionMessage, BusStatusGetMessage, ClientHelloMessage, Desktop,
     InitialStateMessage, Profile, PtyInputMessage, Session,
@@ -35,6 +36,7 @@ struct Received {
     desktops: HashMap<String, Desktop>,
     attached: HashSet<String>,
     syncs: HashSet<String>,
+    pages: HashMap<String, Vec<u8>>,
     closed: Option<String>,
 }
 
@@ -113,6 +115,15 @@ impl App {
     ) -> T {
         self.send(command);
         self.await_event(event, matches)
+    }
+
+    /// A page of a chat, which the daemon sends as a binary frame.
+    pub(crate) fn await_page<T: DeserializeOwned>(&self, request_id: &str) -> T {
+        let page = self.wait(
+            |_| format!("the page that answers {request_id}"),
+            |received| received.pages.remove(request_id),
+        );
+        serde_json::from_slice(&page).unwrap()
     }
 
     pub fn await_event<T: DeserializeOwned>(&self, event: &str, matches: impl Fn(&T) -> bool) -> T {
@@ -370,6 +381,13 @@ impl Received {
         }
     }
 
+    fn hear_page(&mut self, frame: &[u8]) {
+        if let Ok(page) = RequestFrame::decode(FRAME_CHAT_ROWS, frame) {
+            let whole = inflate(page.body).unwrap();
+            self.pages.insert(page.request_id, whole);
+        }
+    }
+
     /// An arrangement names every desktop of its profile.
     fn arrange(&mut self, arrangement: Arrangement) {
         if let Some(profile) = arrangement.profile {
@@ -385,9 +403,10 @@ fn read(mut socket: WebSocket<TcpStream>, received: &Watched<Received>) {
     loop {
         match socket.read() {
             Ok(Message::Text(text)) => received.change(|received| received.hear(&text)),
-            Ok(Message::Binary(frame)) => {
-                received.change(|received| received.hear_courier(frame.to_vec()));
-            }
+            Ok(Message::Binary(frame)) => received.change(|received| {
+                received.hear_page(&frame);
+                received.hear_courier(frame.to_vec());
+            }),
             Ok(_) => {}
             Err(err) => {
                 return received.change(|received| received.closed = Some(err.to_string()));

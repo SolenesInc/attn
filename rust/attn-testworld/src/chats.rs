@@ -1,5 +1,5 @@
 use std::ffi::CString;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -8,7 +8,8 @@ use std::thread;
 
 use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
-    ChatResultMessage, ChatSendMessage, SetSettingMessage, SettingsUpdatedMessage,
+    ChatResultMessage, ChatSendMessage, ChatTree, ChatTreeMessage, SetSettingMessage,
+    SettingsUpdatedMessage,
 };
 use rusqlite::Connection;
 
@@ -16,6 +17,7 @@ use crate::watched::HANG_GUARD;
 use crate::{App, World};
 
 pub const CODEX: &str = "codex";
+pub const PI: &str = "pi";
 
 /// A run of the stand-in Codex chat that goes on once this opens.
 pub struct Gate(PathBuf);
@@ -24,8 +26,7 @@ impl Gate {
     pub fn new(world: &World, name: &str) -> Gate {
         let path = world.path(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let named = CString::new(path.as_os_str().as_bytes()).unwrap();
-        assert_eq!(unsafe { libc::mkfifo(named.as_ptr(), 0o600) }, 0);
+        make_fifo(&path);
         Gate(path)
     }
 
@@ -44,11 +45,45 @@ impl Gate {
 
     /// Returns once the agent has gone on.
     pub fn open(&self) {
-        let (path, (told, opened)) = (self.0.clone(), channel());
-        thread::spawn(move || told.send(OpenOptions::new().write(true).open(path).map(drop)));
-        let opened = opened.recv_timeout(HANG_GUARD);
-        opened.expect("no agent waits at the gate").unwrap();
+        drop(once_read(&self.0));
     }
+}
+
+/// A file that another program is rewriting in place: it is empty to whoever reads it now.
+#[must_use = "the file stays empty until it is filled"]
+pub struct FileBeingRewritten {
+    path: PathBuf,
+    written: PathBuf,
+}
+
+impl FileBeingRewritten {
+    fn empty(path: PathBuf) -> FileBeingRewritten {
+        let written = path.with_extension("written");
+        fs::rename(&path, &written).unwrap();
+        make_fifo(&path);
+        FileBeingRewritten { path, written }
+    }
+
+    /// Returns once somebody has read the file empty, with the file whole again.
+    pub fn fill_once_read(self) {
+        let reader = once_read(&self.path);
+        fs::rename(&self.written, &self.path).unwrap();
+        drop(reader);
+    }
+}
+
+fn make_fifo(path: &Path) {
+    let named = CString::new(path.as_os_str().as_bytes()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(named.as_ptr(), 0o600) }, 0);
+}
+
+/// Waits until somebody reads the FIFO. That read goes on until the file is dropped.
+fn once_read(fifo: &Path) -> File {
+    let (path, (told, opened)) = (fifo.to_path_buf(), channel());
+    thread::spawn(move || told.send(OpenOptions::new().write(true).open(path)));
+    let opened = opened.recv_timeout(HANG_GUARD);
+    let opened = opened.unwrap_or_else(|_| panic!("nobody reads {}", fifo.display()));
+    opened.unwrap()
 }
 
 /// The disk under the chat log, which reads what it holds and refuses each write, across restarts of the daemon.
@@ -64,8 +99,22 @@ impl FailingChatLog {
 impl World {
     /// A chat on the stand-in Codex that waits for its first words.
     pub fn codex_chat(&self, app: &App) -> String {
+        self.chat_on(CODEX, app)
+    }
+
+    /// A chat on the stand-in Pi that waits for its first words.
+    pub fn pi_chat(&self, app: &App) -> String {
+        self.chat_on(PI, app)
+    }
+
+    /// Empties the map in which pi-acp names the file of each session, as pi-acp does before it fills it again.
+    pub fn rewrite_pi_sessions(&self) -> FileBeingRewritten {
+        FileBeingRewritten::empty(self.home().join(".pi/pi-acp/session-map.json"))
+    }
+
+    fn chat_on(&self, harness: &str, app: &App) -> String {
         app.set("chat_agents_enabled", "true");
-        let chat = self.spawn(app, CODEX, &self.path("shop"), |m| {
+        let chat = self.spawn(app, harness, &self.path("shop"), |m| {
             m.kind = Some("chat".into());
         });
         app.await_session(&chat, |s| s.state == STATE_IDLE);
@@ -130,13 +179,34 @@ impl App {
         assert_eq!(told.success, Some(true), "set {key}: {:?}", told.error);
     }
 
+    /// The place in the chat of the person's message with the words.
+    pub fn place_in_chat(&self, chat: &str, words: &str) -> i64 {
+        let request = format!("tree-{words}");
+        self.send(&ChatTreeMessage {
+            request_id: request.clone(),
+            session_id: chat.into(),
+            ..ChatTreeMessage::default()
+        });
+        let tree: ChatTree = self.await_page(&request);
+        let mut places = tree.places.iter();
+        let said = places.find(|place| place.said == words);
+        said.unwrap_or_else(|| panic!("nobody said {words:?} in {tree:?}"))
+            .entry
+    }
+
     pub fn say_to_chat(&self, chat: &str, words: &str) {
+        self.say_from(chat, None, words);
+    }
+
+    /// Says words that go on from an earlier message of the chat, and from its newest when `place` is none.
+    pub fn say_from(&self, chat: &str, place: Option<i64>, words: &str) {
         static SAID: AtomicU32 = AtomicU32::new(0);
         let request = format!("words-{}", SAID.fetch_add(1, Ordering::Relaxed));
         let send = ChatSendMessage {
             request_id: request.clone(),
             session_id: chat.into(),
             text: words.into(),
+            place,
             ..ChatSendMessage::new()
         };
         let answers = |result: &ChatResultMessage| result.request_id == request;

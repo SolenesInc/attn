@@ -3,7 +3,7 @@
 use std::io;
 use std::path::Path;
 use std::process::Stdio;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use attn_adapters::chatdef::GoesBack;
 use attn_foundation::launchenv::{self, Agent};
@@ -37,6 +37,10 @@ const OPEN_CODE_SAYS_NO_FORK: &str = r#"{"plugins":["-opencode.fork-notice"]}"#;
 
 /// Where pi-acp 0.0.36 names the file of each session, in the home folder.
 const PI_SESSIONS: &str = ".pi/pi-acp/session-map.json";
+/// Ends the wait for a map that stays unreadable. pi-acp empties the map and then fills it. Receipt (2026-12-28): on a machine
+/// with a load of 45, maps of 14 KB to 2.4 MB rewritten as pi-acp does were unreadable for at most 0.2 s.
+const PI_REWRITE_TRIPWIRE: Duration = Duration::from_secs(2);
+const PI_REREAD: Duration = Duration::from_millis(10);
 /// Follows the name of a session's file in that of its copy. Pi lists only the files that end in .jsonl.
 const PI_KEPT: &str = ".attn-kept-";
 const PI_CUTTING: &str = ".attn-cut-";
@@ -332,15 +336,34 @@ impl Handler {
     }
 
     async fn pi_file(&self, session: &str) -> Result<String, Error> {
-        let login = self.chat.host().login_env().await;
-        let map = filepath::join(&[launchenv::lookup(&login, "HOME"), PI_SESSIONS]);
-        let known = files::run(move |fs| fs.read(&map)).await;
-        let known = known.map_err(|err| doing("read Pi's sessions", err))?;
-        let mut known: PiSessions = gojson::parse(&known)?;
+        let mut known = self.pi_sessions().await?;
         let named = known.sessions.remove(session).unwrap_or_default();
         match named.session_file.is_empty() {
             true => Err("Pi does not know the session any more".into()),
             false => Ok(named.session_file),
+        }
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it waits for another program to write a file"
+    )]
+    async fn pi_sessions(&self) -> Result<PiSessions, Error> {
+        let login = self.chat.host().login_env().await;
+        let map = filepath::join(&[launchenv::lookup(&login, "HOME"), PI_SESSIONS]);
+        let reading = format!("read Pi's sessions in {map}");
+        let started = Instant::now();
+        loop {
+            let at = map.clone();
+            let written = files::run(move |fs| fs.read(&at)).await;
+            let written = written.map_err(|err| doing(&reading, err))?;
+            match gojson::parse(&written) {
+                Ok(known) => return Ok(known),
+                Err(err) if started.elapsed() > PI_REWRITE_TRIPWIRE => {
+                    return Err(doing(&reading, err));
+                }
+                Err(_) => tokio::time::sleep(PI_REREAD).await,
+            }
         }
     }
 
