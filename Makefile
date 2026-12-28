@@ -149,12 +149,13 @@ build: git-hooks generate-prompts $(NATIVE_VT_DEP)
 stamp-attnd:
 	$(STAMP_ATTND) "$(BUILT)" "$(DAEMON_OUTPUT)"
 
-PTY_HOST_BINARY := pty-host/target/release/attn-pty-host
+# Outside Cargo's target folder, which mbx may empty once the build is over.
+PTY_HOST_BINARY := dist/pty-host/attn-pty-host
 
-# Phony on purpose: the computed snapshot format must reach rustc even when no
-# Rust source or native archive timestamp changed.
-build-pty-host: pty-host/Cargo.toml pty-host/Cargo.lock pty-host/build.rs $(wildcard pty-host/src/*) $(NATIVE_VT_DEP) ghostty-vt.pin
-	ATTN_PTY_HOST_SNAPSHOT_FORMAT='$(SNAPSHOT_FORMAT)' cargo build --manifest-path pty-host/Cargo.toml --release --locked
+build-pty-host: $(NATIVE_VT_DEP)
+	@mkdir -p $(dir $(PTY_HOST_BINARY))
+	built="$$(bash scripts/lib/rust-build-store.sh provide attn-pty-host)" && \
+		cp "$$built" $(PTY_HOST_BINARY).new && mv -f $(PTY_HOST_BINARY).new $(PTY_HOST_BINARY)
 
 # Cross-compile the headless Linux daemon from macOS. GOOS and GOARCH, on the sub-make's
 # command line, choose its native VT archive; scripts/lib/rust-build-store.sh links with zig.

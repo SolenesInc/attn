@@ -16,7 +16,7 @@ done
 mock_agent=$root/app/scripts/real-app-harness/mockAgent.mjs
 mock_acp_codex_agent=$root/app/scripts/real-app-harness/mockAcpCodexAgent.mjs
 mock_claude_chat=$root/app/scripts/real-app-harness/mockClaudeChat.mjs
-pty_host=$root/pty-host/target/release/attn-pty-host
+pty_host=$root/dist/pty-host/attn-pty-host
 pty_host_export=
 [ -x "$pty_host" ] && pty_host_export="export ATTN_PTY_HOST_BINARY='$pty_host'"
 

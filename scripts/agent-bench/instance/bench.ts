@@ -137,7 +137,7 @@ mkdirSync(binaries)
 copyFileSync(builtAttn, attnBinary, constants.COPYFILE_FICLONE)
 copyFileSync(join(dirname(builtAttn), "attnd"), join(binaries, "attnd"), constants.COPYFILE_FICLONE)
 /** The daemon runs every terminal in the shared PTY host it finds beside itself. */
-const ptyHostCandidate = join(product, "pty-host/target/release/attn-pty-host")
+const ptyHostCandidate = join(product, "dist/pty-host/attn-pty-host")
 const ptyHost = existsSync(ptyHostCandidate)
   ? ptyHostCandidate
   : run("bash", [join(product, "scripts/lib/rust-build-store.sh"), "provide", "attn-pty-host"], withoutAttnEnv()).stdout.trim()
