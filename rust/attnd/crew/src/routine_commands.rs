@@ -24,6 +24,7 @@ use crate::automations::{RunAsked, new_run_id};
 use crate::bot_commands::answers_request;
 use crate::bots::BOT_NOT_FOUND;
 use crate::prelude::*;
+use crate::routine_runs::{RunLine, SKIPPED, skipped_words};
 use crate::routines::{ROUTINE_NOT_FOUND, RoutineChange, RoutineScope, home_zone, spec_of};
 use attnd_base::crew::filled;
 use attnd_macros::methods;
@@ -474,8 +475,18 @@ impl Daemon {
         let mut shown = Vec::new();
         if runs > 0 {
             let zone = home_zone().await;
-            for run in self.store.routine_runs(id, runs).await? {
-                shown.push(self.routine_run_wire(run, &zone).await);
+            for line in self.routine_run_lines(id, runs).await? {
+                match line {
+                    RunLine::Ran(run) => shown.push(self.routine_run_wire(run, &zone).await),
+                    RunLine::Skipped(_) if runs == RUNS_LISTED => {}
+                    RunLine::Skipped(times) => shown.push(RoutineRun {
+                        at: zone.rfc3339(self.routine_run_due(&times.newest).await),
+                        id: times.newest.id,
+                        state: SKIPPED.into(),
+                        outcome: None,
+                        line: Some(skipped_words(times.count)),
+                    }),
+                }
             }
         }
         Ok(Routine {

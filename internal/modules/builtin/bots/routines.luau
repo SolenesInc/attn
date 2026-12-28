@@ -142,7 +142,9 @@ local function mark_of(run_shown: any?)
 		return ui.box({ w = 10, h = 10 })
 	end
 	local outcome = run_shown.outcome
-	if outcome == "failed" or outcome == "cut_short" or run_shown.state == "failed" then
+	if run_shown.state == "skipped" then
+		return ui.box({ w = 10, h = 10, radius = 5, border = "text-3" })
+	elseif outcome == "failed" or outcome == "cut_short" or run_shown.state == "failed" then
 		return ui.text("×", { size = 18, color = "error" })
 	elseif outcome == "answered" then
 		return ui.box({ w = 10, h = 10, radius = 5, fill = "success" })
@@ -150,6 +152,15 @@ local function mark_of(run_shown: any?)
 		return ui.box({ w = 10, h = 10, radius = 5, fill = "working" })
 	end
 	return ui.box({ w = 10, h = 10, radius = 5, border = "text-3" })
+end
+
+local function newest_started(routine: any): any?
+	for _, each in routine.runs do
+		if each.state ~= "skipped" then
+			return each
+		end
+	end
+	return nil
 end
 
 local function mark(key: string, run_shown: any?)
@@ -190,7 +201,7 @@ local function routine_row(routine: any)
 					show(routine.id)
 				end,
 			}, {
-				mark(key .. ".mark", routine.runs[1]),
+				mark(key .. ".mark", newest_started(routine)),
 				ui.col({ grow = 1, shrink = true, minW = 0, gap = 2 }, {
 					ui.text(routine.name, { key = key .. ".name", size = 14, weight = "medium", truncate = true }),
 					ui.text(routine.when, { key = key .. ".when", size = 12, color = "text-2", truncate = true }),
@@ -434,7 +445,12 @@ end
 
 local function run_row(bot: any, each: any)
 	local key = "run." .. each.id
-	local line = if each.outcome == "no_reply" then each.line or "Nothing to report" else each.line
+	local line = each.line
+	if not line and each.outcome == "no_reply" then
+		line = "Nothing to report"
+	elseif not line and not each.outcome and each.state ~= "failed" then
+		line = "Working"
+	end
 	local session = each.session
 	return ui.col({ key = key }, {
 		ui.row({

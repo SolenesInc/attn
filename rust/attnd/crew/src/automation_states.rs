@@ -12,6 +12,7 @@ use attn_store::{AutomationDefinition, StoreError};
 
 use crate::automations_actions::command_view;
 use crate::prelude::*;
+use crate::routine_runs::{RunLine, SKIPPED, skipped_words};
 use crate::routines::{run_zone, spec_of};
 use attnd_base::crew::filled;
 use attnd_macros::methods;
@@ -139,9 +140,28 @@ impl Daemon {
         {
             state.session = self.open_session(profile, &chat.session).await;
         }
-        let runs = self.store.routine_runs(id, ROUTINE_RUNS_SHOWN).await?;
+        let runs = match spec.bot.is_empty() {
+            true => {
+                let runs = self.store.routine_runs(id, ROUTINE_RUNS_SHOWN).await?;
+                runs.into_iter().map(RunLine::Ran).collect()
+            }
+            false => self.routine_run_lines(id, ROUTINE_RUNS_SHOWN).await?,
+        };
         let zone = run_zone(&spec).await;
         for run in runs {
+            let run = match run {
+                RunLine::Ran(run) => run,
+                RunLine::Skipped(times) => {
+                    state.runs.push(AutomationStateRun {
+                        at: zone.rfc3339(self.routine_run_due(&times.newest).await),
+                        line: Some(skipped_words(times.count)),
+                        id: times.newest.id,
+                        state: SKIPPED.into(),
+                        ..AutomationStateRun::default()
+                    });
+                    continue;
+                }
+            };
             let line = match run.line.is_empty() {
                 true => first_line(&run.last_error).text,
                 false => run.line.clone(),

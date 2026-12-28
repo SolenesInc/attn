@@ -115,16 +115,17 @@ export type Automation = {
 	command: { run: string, directory: string, time_limit: string }?, -- the shell lines it runs in place of an agent
 	revision: number, -- counts each change
 	session: string?, -- the routine's chat
-	runs: { AutomationRun }, -- the newest 10 that were not cancelled, newest first
+	runs: { AutomationRun }, -- the newest 10 runs that were not cancelled, newest first. On a routine, entries for skipped runs are included in addition to the 10
 	versions: { AutomationVersion }?, -- while a shown screen's subject has the id as automation or routine: the newest 10, newest first
 }
 
+-- On a routine, not on other automations, a run is skipped when it is due while the previous run has not ended. Several runs skipped in a row are one entry.
 export type AutomationRun = {
 	id: string,
-	at: string, -- when it was due, with the UTC offset of the home on a routine and of the schedule otherwise
-	state: string, -- pending, delivered or failed
-	outcome: string?, -- once a routine's run ended: answered when it reported, no_reply when it did not, failed, cut_short or interrupted
-	line: string?, -- the first line of the run's report, or of what it last wrote when it reported nothing, or why it failed
+	at: string, -- when the run was due, or the newest due time for several runs skipped in a row, with the UTC offset of the home on a routine and of the schedule otherwise
+	state: string, -- pending, delivered or failed, and on a routine also skipped
+	outcome: string?, -- once a routine's run and any workers it started have ended: answered when it reported, no_reply when it did not, failed, cut_short or interrupted. A skipped entry has no outcome
+	line: string?, -- the first line of the run's report, or of what it last wrote when it reported nothing, or the reason it failed. On a skipped entry, a line saying it was skipped, how many times and why
 	session: string?, -- the agent that did the run, while attn has it
 }
 

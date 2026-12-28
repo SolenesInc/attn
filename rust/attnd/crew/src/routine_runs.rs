@@ -6,6 +6,7 @@ use attn_asks::automation::{WorkRequest, Zone};
 use attn_documents::bot::{Bot, INSTRUCTIONS};
 use attn_foundation::command::HandlerError;
 use attn_foundation::statemarker;
+use attn_garden::garden::closed;
 use attn_harness::chatlog::{
     Chat, Data, Entry, HANDED_ENTRY, InputState, Log, NEWEST, NoticeEvent, Outcome,
 };
@@ -15,7 +16,9 @@ use attn_protocol::{ChatFrom, ChatModelMessage, SessionID, SpawnSessionMessage};
 use attn_rt::bus::Event;
 use attn_rt::{BoxFuture, CancelCtx, gojson, pausepoint};
 use attn_session_monitor::{Delivery, InputError, Placement, ROUTINE_RESULT, ROUTINE_RUN, Stage};
-use attn_store::{AUTOMATION_CANCEL_REASON_ROUTINE_CHAT_BUSY, AutomationRun, RoutineChat};
+use attn_store::{
+    AUTOMATION_CANCEL_REASON_ROUTINE_CHAT_BUSY, AutomationRun, RoutineChat, SkippedRuns, StoreError,
+};
 use attn_transcript::prompts::render_text;
 use serde::Deserialize;
 use uuid::Uuid;
@@ -80,6 +83,22 @@ pub fn register(f: &mut Features) {
         d.life.go("settleAllRoutines", settling);
         Ok(())
     });
+}
+
+/// A line in the list of a routine's runs.
+pub enum RunLine {
+    Ran(AutomationRun),
+    Skipped(SkippedRuns),
+}
+
+pub(super) const SKIPPED: &str = "skipped";
+
+pub(super) fn skipped_words(count: i64) -> String {
+    let times = match count {
+        1 => String::new(),
+        count => format!(" {count} times"),
+    };
+    format!("Skipped{times}: the previous run hadn't finished")
 }
 
 fn routine_prompt(run: &str) -> String {
@@ -227,6 +246,13 @@ fn in_place(parts: impl Iterator<Item = TalkPart>) -> String {
 
 #[methods]
 impl EndedRun {
+    /// Whether the run reported in an earlier turn and this one, such as after a worker's result, only brought no news.
+    fn adds_nothing_to(&self, earlier: &[EndedRun]) -> bool {
+        let earlier = earlier.iter().find(|other| other.run.id == self.run.id);
+        let had = earlier.map_or(self.run.outcome.as_str(), |other| other.outcome.as_str());
+        self.outcome == Outcome::NO_REPLY && had == Outcome::ANSWERED.as_str()
+    }
+
     fn newly_failed(&self) -> bool {
         let announced = &self.run.outcome;
         let unannounced = announced.is_empty() || announced == Outcome::INTERRUPTED.as_str();
@@ -296,7 +322,7 @@ impl Daemon {
         if !placed.is_empty() {
             return self.routine_run_delivered(run).await;
         }
-        if open && self.chat_works(&session).await {
+        if open && self.routine_run_goes_on(&session).await {
             return self.cancel_routine_run(run).await;
         }
         let now = self.clock.now();
@@ -352,6 +378,57 @@ impl Daemon {
         }
     }
 
+    /// Whether the newest run of the chat goes on: a turn is under way there, or an open worker has a seed to finish.
+    async fn routine_run_goes_on(&self, chat: &SessionID) -> bool {
+        if self.chat_works(chat).await {
+            return true;
+        }
+        let dispatches = self.dispatches().await;
+        for worker in self.open_workers_below(chat).await {
+            let Some(seed) = dispatches.crowns.get(&worker) else {
+                continue;
+            };
+            match self.read_seed(seed).await {
+                Ok((seed, _)) if !closed(&seed.status) => return true,
+                Ok(_) => {}
+                Err(err) => self.logf(&format!("routines: read the seed of {worker}: {err}")),
+            }
+        }
+        false
+    }
+
+    /// The newest `limit` runs of a routine that started or failed, newest first, with the skipped times between them.
+    pub(super) async fn routine_run_lines(
+        &self,
+        routine: i64,
+        limit: i64,
+    ) -> Result<Vec<RunLine>, StoreError> {
+        let mut skipped = self
+            .store
+            .skipped_routine_runs(routine, limit)
+            .await?
+            .into_iter()
+            .peekable();
+        let mut runs = self.store.routine_runs(routine, limit).await?;
+        if let Some(newest) = runs.first_mut()
+            && self.routine_run_goes_on(&newest.session_id).await
+        {
+            newest.outcome.clear();
+            newest.line.clear();
+        }
+        let mut lines = Vec::new();
+        for (newer, run) in runs.into_iter().enumerate() {
+            lines.extend(
+                skipped
+                    .next_if(|times| times.below == newer)
+                    .map(RunLine::Skipped),
+            );
+            lines.push(RunLine::Ran(run));
+        }
+        lines.extend(skipped.map(RunLine::Skipped));
+        Ok(lines)
+    }
+
     async fn routine_run_delivered(&self, run: &AutomationRun) -> Result<(), HandlerError> {
         let now = self.clock.now();
         self.store
@@ -362,7 +439,7 @@ impl Daemon {
     }
 
     async fn cancel_routine_run(self: &Arc<Self>, run: &AutomationRun) -> Result<(), HandlerError> {
-        let why = "the routine chat still worked";
+        let why = "the previous run hadn't finished";
         self.cancel_automation_run(run, AUTOMATION_CANCEL_REASON_ROUTINE_CHAT_BUSY, why)
             .await
     }
@@ -555,8 +632,10 @@ impl Daemon {
                         .await?;
                     owing |= !handed;
                 }
-                newest.retain(|other| other.run.id != ended.run.id);
-                newest.push(ended);
+                if !ended.adds_nothing_to(&newest) {
+                    newest.retain(|other| other.run.id != ended.run.id);
+                    newest.push(ended);
+                }
             }
             if !owing {
                 settled = entry.seq;

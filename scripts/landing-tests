@@ -70,7 +70,7 @@ cargo attn-session-monitor --test replay
 
 # The Go tests that read a text by its path. c808130242 moved the texts, and no group named these tests.
 # 8 tests: 38 s in one process, 35 s in five shards with their build, at a load of 43 to 60 (ai-sandbox, 2026-12-28).
-group texts-by-path ^internal/prompts/content/(agents|bots|bot-workers|everyone)/
+group texts-by-path ^internal/prompts/content/(agents|bots|bot-chats|bot-routines|bot-workers|everyone)/
 go ./internal/daemon TestABotReadsHowToInterviewTheUserOnlyWhileItHasNoInstructions
 go ./internal/daemon TestARoutineRunOfABotWithNoInstructionsReadsNothingAboutAnInterview
 go ./internal/daemon TestOnlyABotsOwnChatReadsItsOwnRulesForAsksAndSeedsInPlaceOfAttnsRulesForEveryAgent

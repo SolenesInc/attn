@@ -29,6 +29,7 @@ pub trait DelegationInterface {
     async fn chat_above_worker(&self, worker: &str) -> Option<SessionID>;
     async fn is_worker_of(&self, session: &str, above: &str) -> bool;
     async fn open_workers_of(&self, bot: &Bot) -> Vec<SessionID>;
+    async fn open_workers_below(&self, chat: &str) -> Vec<SessionID>;
     async fn show_workers(&self, sessions: &mut [Session]);
     fn delegation_changes(&self) -> &DelegationChanges;
     async fn start_delegation(

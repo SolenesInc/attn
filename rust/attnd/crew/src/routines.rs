@@ -362,6 +362,21 @@ impl Daemon {
         Ok(())
     }
 
+    /// Whether the chat of a removed routine has a turn or a worker to wait for. What came of the worker is read there.
+    pub(super) async fn removed_routine_still_works(&self, routine: i64) -> bool {
+        match self.store.routine_chat_of(routine).await {
+            Ok(Some(chat)) => {
+                self.chat_works(&chat.session).await
+                    || !self.open_workers_below(&chat.session).await.is_empty()
+            }
+            Ok(None) => false,
+            Err(err) => {
+                self.logf(&format!("routines: read the chat of {routine}: {err}"));
+                true
+            }
+        }
+    }
+
     pub(super) async fn close_removed_routine_chat(
         self: &Arc<Self>,
         routine: i64,

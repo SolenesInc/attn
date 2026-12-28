@@ -81,7 +81,10 @@ fn ending(run: &RoutineRun) -> &str {
 }
 
 fn run_line(run: &RoutineRun) -> String {
-    let mut out = format!("{}  {}", run.at, ending(run));
+    let mut out = match &*run.state {
+        "skipped" => run.at.clone(),
+        _ => format!("{}  {}", run.at, ending(run)),
+    };
     if let Some(line) = run.line.as_deref().filter(|line| !line.is_empty()) {
         let _ = write!(out, "  {line}");
     }

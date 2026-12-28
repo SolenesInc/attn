@@ -10792,15 +10792,15 @@ model AutomationState {
   command?: AutomationCommand;  // What it runs in place of an agent
   revision: int32;
   session?: SessionID;          // The routine chat, while it is open
-  runs: AutomationStateRun[];   // The newest 10 that started or failed, newest first
+  runs: AutomationStateRun[];   // The newest 10 that started or failed, newest first, with a routine's skipped times between them
 }
 
 model AutomationStateRun {
   id: string;
   at: string;                   // When the run was due, or when it was asked for
-  state: string;
-  outcome?: string;             // How a routine's run ended
-  line?: string;                // The first line of what a routine's run reported, or why a run failed
+  state: string;                // skipped: one or more times in a row at which the last run still went on
+  outcome?: string;             // How a routine's run ended, once its chat rests and its workers are done
+  line?: string;                // The first line of what a routine's run reported, why a run failed, or how often it was skipped
   session?: SessionID;          // The agent that ran it, while its session is open
 }
 
@@ -10842,7 +10842,7 @@ model Routine {
   revision: int32;
   removed: boolean;
   session?: SessionID;          // The routine chat, once a run started one
-  runs?: RoutineRun[];          // The newest runs that started or failed, newest first
+  runs?: RoutineRun[];          // The newest runs that started or failed, newest first, with skipped times between them
 }
 
 // What became of a run's report: attn hands it to the bot when the run ends.

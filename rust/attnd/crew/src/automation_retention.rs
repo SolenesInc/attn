@@ -115,6 +115,9 @@ impl Daemon {
         let (mut pruned, mut dirty, mut bound) = (0, 0, 0);
         for id in ids {
             let runs = if expired.contains(&id) {
+                if self.removed_routine_still_works(id).await {
+                    continue;
+                }
                 if let Err(err) = self.close_removed_routine_chat(id).await {
                     logf(format!("close the routine chat of {id}: {err}"));
                     continue;

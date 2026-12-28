@@ -25,6 +25,7 @@ commands.
 - `routine-change`: each change of a routine is a change card in the bot chat. Revert undoes the newest one, and on a removal brings the routine back. After a change that the bot did not make, its next prompt starts with a note of the lines removed and added, which the chat does not show.
 - `routine-failed`: a run that could not finish places one line in the bot chat with why and **Open run**. A run whose agent did not start says "did not start" instead: a press unfolds the whole error with **Run now** under it, and the bot's row keeps the bot's last reply. Either way the bot's row reads unread and the phone rings, unless the user has the chat in front.
 - `routine-run`: when a routine is due, or on `routine run`, the bot runs its prompt in the routine chat, with the newest part of the bot chat and the lines that others changed in the routine since the last run. When the run ends, however it ends, the bot chat gets the last `routine_report` as a note, and nothing without one. `routine show` reads how each run ended.
+- `routine-skip`: a run lasts until its chat is done and no worker below it is open with an unfinished seed; a worker that waits for a date or a message does not count. A time that comes before that is skipped. The app's list and `routine show` have one line for skipped times in a row, such as "Skipped 3 times: the previous run hadn't finished"; `routine ls` has none.
 - `bot-chat-shows`: a bot chat shows the person's messages, what the bot sends with `say`, its cards, calls that wait on an answer, and failed or stopped runs, and none of the bot's other work (`Options::bots_own`, `rust/attn-harness/src/timeline/project.rs`). A turn that sent nothing shows its newest text once it ends, unless the bot asked a question or placed a card in it.
 - `bot-no-branches`: a bot chat and a routine chat only go on from their end. They have no **Edit**, versions or tree, and Esc twice in the composer changes nothing. The home sends their state without `place`, and refuses a message that names an earlier one. A worker's chat keeps its branches.
 - `turn-hide`: `turn_hide`, in a bot chat's turn that a note started and the user did not write in. A bot chat shows the words of such a turn when the turn is done, and the working state until then. After `turn_hide` it shows none of them on the app or a phone, while cards and calls that wait still show.
@@ -68,7 +69,7 @@ Needs `bots_enabled`, `chat_agents_enabled` and `modules_enabled`.
 ### Triggers
 
 - The scheduler's tick starts a due run (`rust/attnd/crew/src/routine_runs.rs`). A run due while the routine chat works is cancelled.
-- Hourly retention closes a removed routine's chat with it, 14 days after its removal or its newest run.
+- Hourly retention closes a removed routine's chat with it, 14 days after its removal or its newest run, and never while a worker of it is open.
 
 ## Driving it
 

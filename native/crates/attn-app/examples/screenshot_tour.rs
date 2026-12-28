@@ -9,22 +9,23 @@ use attn_protocol::{
     ActorView, AgentCatalogResult, AgentCatalogResultMessage, Ask, AskChoice, AskPart, AskQuestion,
     AskReference, AutomationDefinitionResultMessage, AutomationDefinitionSummary,
     AutomationDefinitionsResultMessage, AutomationProvenance, AutomationRunSummary,
-    AutomationRunsResultMessage, AutomationSchedulePreviewResultMessage, Bot, BotLineMention,
-    BrowseDirectoryResultMessage, BusConsumerStatus, BusStatusResultMessage,
-    CalloutShowRequestMessage, CalloutStep, CrewCharterDocument, CrewCharterGetResultMessage,
-    CrewHandoffsGetResultMessage, CrewMember, DelegationChoice, DelegationFallback,
-    DelegationPreferences, DelegationPreferencesResultMessage, DelegationRole, DelegationSelection,
-    Desktop, DesktopPane, DesktopTileContentMessage, DirectoryEntry, DraftSaveResultMessage,
-    FileActivity, FsIndexResultMessage, GardenBed, GardenPlotReadMessage, GardenSearchHit,
-    GardenSearchRange, GardenSearchResultMessage, GetCommandUsageResultMessage,
-    GetRepoInfoResultMessage, Harness, HarnessModel, HarnessModelsResultMessage,
-    InitialStateMessage, InstallCodexUpdateResultMessage, LaunchDesktopResultMessage,
-    LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity, MachineDisk, MachineReading,
-    MachineVitals, MachinesReadResultMessage, ModuleScreen, ModuleSourceEvent, Notification,
-    NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView, PhoneLink,
-    PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage, RecentLocation,
-    RecentLocationsResultMessage, RecordCommandUsageResultMessage, RefreshPRsResultMessage,
-    RepoInfo, RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
+    AutomationRunsResultMessage, AutomationSchedulePreviewResultMessage, AutomationState,
+    AutomationStateRun, AutomationStatesMessage, Bot, BotLineMention, BrowseDirectoryResultMessage,
+    BusConsumerStatus, BusStatusResultMessage, CalloutShowRequestMessage, CalloutStep,
+    CrewCharterDocument, CrewCharterGetResultMessage, CrewHandoffsGetResultMessage, CrewMember,
+    DelegationChoice, DelegationFallback, DelegationPreferences,
+    DelegationPreferencesResultMessage, DelegationRole, DelegationSelection, Desktop, DesktopPane,
+    DesktopTileContentMessage, DirectoryEntry, DraftSaveResultMessage, FileActivity,
+    FsIndexResultMessage, GardenBed, GardenPlotReadMessage, GardenSearchHit, GardenSearchRange,
+    GardenSearchResultMessage, GetCommandUsageResultMessage, GetRepoInfoResultMessage, Harness,
+    HarnessModel, HarnessModelsResultMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
+    LaunchDesktopResultMessage, LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity,
+    MachineDisk, MachineReading, MachineVitals, MachinesReadResultMessage, ModuleScreen,
+    ModuleSourceEvent, Notification, NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR,
+    PartyView, PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage,
+    RecentFilesResultMessage, RecentLocation, RecentLocationsResultMessage,
+    RecordCommandUsageResultMessage, RefreshPRsResultMessage, RepoInfo,
+    RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
     ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
     ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
     ReviewRow, ReviewStop, Seed, SeedAnswer, SeedCheck, SeedContinuation, SeedDocument,
@@ -9966,6 +9967,132 @@ fn bot_question_card(dark: bool) {
     snap(&mut chat.open(dark), "bot-question-card", dark);
 }
 
+/// The page of a bot's routine whose worker has not finished when the next times come.
+fn bot_routine_runs(dark: bool) {
+    let page = json!({
+        "type": "tile", "tile_id": "c", "tile_kind": "module",
+        "tile_params": json!({"module": "bots", "screen": "page", "subject": {"bot": "iris"}}).to_string(),
+    });
+    let run = |id: &str, at: &str, outcome: &str, line: &str| AutomationStateRun {
+        id: id.into(),
+        at: format!("2026-11-{at}:00+01:00"),
+        state: if outcome == "skipped" {
+            "skipped"
+        } else {
+            "delivered"
+        }
+        .into(),
+        outcome: Some(outcome.to_owned()).filter(|is| !["skipped", ""].contains(&&**is)),
+        line: Some(line.to_owned()).filter(|line| !line.is_empty()),
+        session: (outcome != "skipped").then(|| "chat-invoices".into()),
+    };
+    let invoices = |runs: Vec<AutomationStateRun>| AutomationState {
+        id: 1,
+        name: "Invoices".into(),
+        enabled: true,
+        bot: Some("iris".into()),
+        when: "Every day at 08:00".into(),
+        cron: Some("0 8 * * *".into()),
+        prompt: "Have a worker read the new invoices, and tell me of any that is due this week."
+            .into(),
+        revision: 1,
+        session: Some("chat-invoices".into()),
+        runs,
+        ..AutomationState::default()
+    };
+    let earlier = [
+        run("r2", "10T08:00", "no_reply", ""),
+        run(
+            "r1",
+            "09T08:00",
+            "answered",
+            "The water bill is due on Friday",
+        ),
+    ];
+    let once = "Skipped: the previous run hadn't finished";
+    let thrice = "Skipped 3 times: the previous run hadn't finished";
+    let after_one = [
+        run("r4", "12T08:00", "skipped", once),
+        run("r3", "11T08:00", "", ""),
+    ];
+    let after_three = [
+        run("r7", "12T08:00", "skipped", thrice),
+        run("r3", "09T08:00", "", ""),
+        run(
+            "r1",
+            "08T08:00",
+            "answered",
+            "The water bill is due on Friday",
+        ),
+    ];
+    for (name, runs) in [
+        ("bot-routine-skipped", [&after_one[..], &earlier].concat()),
+        ("bot-routine-skipped-three", after_three.to_vec()),
+    ] {
+        let mut state = initial(dark, page.clone(), vec![]);
+        state.sessions = Some(vec![
+            Session {
+                kind: "chat".into(),
+                bot: Some("iris".into()),
+                ..session(IRIS_CHAT, "idle")
+            },
+            Session {
+                kind: "chat".into(),
+                routine: Some(1),
+                hidden: Some(true),
+                ..session("chat-invoices", "idle")
+            },
+        ]);
+        state.bots = Some(vec![Bot {
+            id: "iris".into(),
+            profile_id: PROFILE.into(),
+            name: "Iris".into(),
+            session_id: IRIS_CHAT.into(),
+            description: Some("Looks after the house and errands".into()),
+            ..Bot::default()
+        }]);
+        let settings = state.settings.get_or_insert_default();
+        for on in ["modules_enabled", "chat_agents_enabled", "bots_enabled"] {
+            settings.insert(on.into(), "true".into());
+        }
+        let desktops = state.desktops.get_or_insert_default();
+        desktops.truncate(1);
+        desktops[0].tree_json = page.to_string();
+        desktops[0].active_pane_id = "c".into();
+        desktops[0].panes.clear();
+        let shown = invoices(runs);
+        let daemon = scripted().state(state);
+        daemon.on("automation_states_get", move |_| {
+            message(AutomationStatesMessage {
+                profile_id: PROFILE.into(),
+                automations: vec![shown.clone()],
+                ..AutomationStatesMessage::new()
+            })
+        });
+        daemon.on(
+            "bot_versions_get",
+            |_| json!({"event": "bot_versions", "bot": "iris", "versions": []}),
+        );
+        let mut world = World::start_sized(daemon, (1100.0, 720.0));
+        world.open_desktop();
+        world.daemon.emit(built_in_screen(
+            "bots",
+            "page",
+            built_in_files!("bots": "page.luau", "routines.luau", "when.luau", "diff.luau"),
+        ));
+        world.settle_until("the page draws", |world| {
+            world.screen().find(Target::key("tab.routines")).is_some()
+        });
+        click(&mut world, Target::key("tab.routines"));
+        world.settle_until("the routine is listed", |world| {
+            world.screen().find(Target::key("routine.1.open")).is_some()
+        });
+        snap(&mut world, &format!("{name}-in-list"), dark);
+        click(&mut world, Target::key("routine.1.open"));
+        snap(&mut world, name, dark);
+    }
+}
+
 fn home_desktop(dark: bool) {
     let mut state = home_full_state(dark);
     let screen = |module: &str, screen: &str| {
@@ -13662,6 +13789,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("sidebar_bot_marks", || sidebar_bot_marks(dark, true));
         scene("bot_question_card", || bot_question_card(dark));
         scene("bot_workers", || bot_workers(dark));
+        scene("bot_routine_runs", || bot_routine_runs(dark));
         scene("sidebar_automations", || sidebar_automations(dark));
         scene("tile_headers", || tile_headers(dark, false));
         scene("agent_sublines", || agent_sublines(dark));

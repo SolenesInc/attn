@@ -197,7 +197,7 @@ pub use pull_request_watches::{
 pub use pull_requests::{PRChanges, PRDetails};
 pub use quick_captures::quick_capture_inbox_id;
 pub use repository_choices::RepositoryChoice;
-pub use routines::RoutineChat;
+pub use routines::{RoutineChat, SkippedRuns};
 pub use saved_checkouts::*;
 pub use secrets::{
     Secrets, forget_secrets_in_keychain, keep_moved_secrets, read_secret_in_keychain,

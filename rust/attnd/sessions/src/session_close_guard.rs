@@ -63,7 +63,7 @@ impl Daemon {
                 chat.name, chat.routine
             ));
         }
-        if self.chat_works(&id).await {
+        if self.chat_works(&id).await || !self.open_workers_below(&id).await.is_empty() {
             return refused(format!(
                 "{}'s routine chat closes only after its run has ended",
                 chat.name

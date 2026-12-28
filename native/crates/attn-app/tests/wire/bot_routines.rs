@@ -235,7 +235,7 @@ fn words_in(world: &World, key: &str) -> Vec<String> {
 /// What a routine's state mark is drawn in: its strongest colour, and whether it is filled.
 fn ink(world: &mut World, key: &str) -> &'static str {
     let pixels = world.pixels_when(&format!("tile.page-tile:{key}"), |_| true);
-    let (mut green, mut red, mut lit) = (0, 0, 0);
+    let (mut green, mut red, mut lit, mut blue) = (0, 0, 0, 0);
     for [r, g, b, a] in pixels.rgba().as_chunks::<4>().0 {
         let (r, g, b, a) = (i32::from(*r), i32::from(*g), i32::from(*b), i32::from(*a));
         if a < 128 {
@@ -244,11 +244,13 @@ fn ink(world: &mut World, key: &str) -> &'static str {
         green += usize::from(g > r + 40 && g > b + 20);
         red += usize::from(r > g + 40 && r > b + 40);
         lit += usize::from(r > 70 && (r - g).abs() < 20);
+        blue += usize::from(b > r + 40 && b > g - 20);
     }
-    match (green, red, lit) {
-        (g, _, _) if g > 20 => "green",
-        (_, r, _) if r > 3 => "red",
-        (_, _, l) if l > 5 => "grey",
+    match (green, red, lit, blue) {
+        (g, _, _, _) if g > 20 => "green",
+        (_, r, _, _) if r > 3 => "red",
+        (_, _, _, b) if b > 20 => "working",
+        (_, _, l, _) if l > 5 => "grey",
         _ => "none",
     }
 }
@@ -592,6 +594,57 @@ fn an_edit_opens_as_the_routine_is_and_is_refused_once_the_routine_moved_on() {
     assert_eq!(
         says(&world, "routine.shown.name").as_deref(),
         Some("Renamed by the bot")
+    );
+}
+
+#[test]
+fn a_routine_lists_the_times_it_skipped_and_the_run_that_still_works() {
+    let skipped = |id: &str, at: &str, line: &str| AutomationStateRun {
+        id: id.into(),
+        at: at.into(),
+        state: "skipped".into(),
+        line: Some(line.into()),
+        ..AutomationStateRun::default()
+    };
+    const ONCE: &str = "Skipped: the previous run hadn't finished";
+    const TWICE: &str = "Skipped 2 times: the previous run hadn't finished";
+    let works = AutomationStateRun {
+        outcome: None,
+        ..ran("r2", "2026-11-11T08:30:00+01:00", "", "")
+    };
+    let home = Home::default();
+    home.put(AutomationState {
+        runs: vec![
+            skipped("r3", "2026-11-12T08:30:00+01:00", ONCE),
+            works,
+            skipped("r1", "2026-11-10T08:30:00+01:00", TWICE),
+            ran("r0", "2026-11-06T08:30:00+01:00", "answered", "1 needs you"),
+        ],
+        ..morning()
+    });
+    let mut world = open_routines(&home);
+    assert_eq!(
+        ink(&mut world, "routine.1.mark"),
+        "working",
+        "the routine's mark is that of the run that works, not of the time it skipped"
+    );
+    click(&mut world, "routine.1.open");
+    let runs: Vec<_> = (["r3", "r2", "r1", "r0"].iter())
+        .map(|id| {
+            (
+                says(&world, &format!("run.{id}.line")).unwrap(),
+                ink(&mut world, &format!("run.{id}.mark")),
+            )
+        })
+        .collect();
+    assert_eq!(
+        runs,
+        [
+            (ONCE.into(), "grey"),
+            ("Working".into(), "working"),
+            (TWICE.into(), "grey"),
+            ("1 needs you".into(), "green"),
+        ]
     );
 }
 

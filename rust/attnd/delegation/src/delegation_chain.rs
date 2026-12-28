@@ -85,6 +85,19 @@ impl Daemon {
         of_bot.map(|session| session.id).collect()
     }
 
+    /// The open sessions that the chat started, and those that they started.
+    pub async fn open_workers_below(&self, chat: &str) -> Vec<SessionID> {
+        let Some(above) = self.store.session(chat).await else {
+            return Vec::new();
+        };
+        let dispatches = self.dispatches().await;
+        let open = self.store.sessions_of_profile(&above.profile_id, "").await;
+        let sessions = open.into_iter().map(|session| session.id);
+        sessions
+            .filter(|session| dispatches.chain(session).iter().any(|above| above == chat))
+            .collect()
+    }
+
     /// The bot whose workers the session starts: it is that bot's own chat, one of its routines', or a worker of it.
     pub async fn bot_it_starts_workers_for(&self, session: &str) -> Option<Bot> {
         match self.bot_running(session).await {
