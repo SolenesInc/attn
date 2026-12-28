@@ -32,6 +32,7 @@ use uuid::Uuid;
 use crate::commands::Answer;
 use crate::error::failure;
 use crate::prelude::*;
+use attnd_base::delegation::delegation_operation::WORKER_CLOSED_SOURCE;
 use attnd_base::garden::error::{Error, Result, refuse};
 use attnd_base::garden::log::{LogEntry, SeedChange};
 use attnd_base::garden::parties::wait_of;
@@ -536,6 +537,10 @@ impl Daemon {
             }
             _ if notice && source == ASK_WITHDRAWN_SOURCE => {
                 (WAIT_END_ANSWER, format!("ask {} withdrawn", item.key))
+            }
+            _ if notice && source == WORKER_CLOSED_SOURCE => {
+                let detail = format!("the worker on {} closed by the user", item.key);
+                (WAIT_END_NEWS, detail)
             }
             SURFACE_ANSWERS => (WAIT_END_ANSWER, format!("the answers to {source}")),
             ARTIFACT_COMMENTS => (WAIT_END_ANSWER, format!("the comments on {source}")),

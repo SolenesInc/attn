@@ -5,6 +5,9 @@ const ACCEPTED: &str = "accepted";
 
 pub const PREPARING: &str = "preparing";
 
+/// The source of the notice that tells a worker that the user closed one it created.
+pub const WORKER_CLOSED_SOURCE: &str = "worker-closed";
+
 /// Why a wait for an operation ended without it.
 #[derive(Debug)]
 pub enum WaitEnded {

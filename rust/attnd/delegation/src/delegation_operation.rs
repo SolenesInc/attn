@@ -35,7 +35,9 @@ use crate::delegate_request::{
     unavailable_base, validate_shape,
 };
 use crate::prelude::*;
-use attnd_base::delegation::delegation_operation::{PREPARING, WaitEnded, settled};
+use attnd_base::delegation::delegation_operation::{
+    PREPARING, WORKER_CLOSED_SOURCE, WaitEnded, settled,
+};
 use attnd_base::garden::notes::NewNote;
 use attnd_base::pausepoints;
 use attnd_base::repositories::checkout_machine::checkout_commit;
@@ -54,6 +56,13 @@ const RECORD_RETRY_TIMER: &str = "delegation-record-retry";
 const FIRST_RECORD_RETRY: Duration = Duration::from_millis(100); // Go's own numbers, not measured there either.
 
 const LONGEST_RECORD_RETRY: Duration = Duration::from_secs(5);
+
+/// Where the agent that created a worker hears of its close, and in which words.
+pub struct Creator {
+    address: Address,
+    source: &'static str,
+    words: &'static str,
+}
 
 /// One run of an operation. No other starts until it is dropped.
 struct Run {
@@ -440,7 +449,8 @@ impl Daemon {
         self.write_delegation(id, &progress).await
     }
 
-    /// Lets the seed of a closed agent go before its launch has ended, and tells a bot of a worker that the user closed.
+    /// Lets the seed of a closed agent go before its launch has ended, and tells its creator of a bot's worker that the
+    /// user closed.
     pub async fn end_delegation_of_closed(self: &Arc<Self>, session: &str, closed: &SessionClose) {
         if closed.delegation_knows_why {
             return;
@@ -457,22 +467,49 @@ impl Daemon {
         });
         let told = closed.by_user()
             && !closed.with_its_bot
-            && self.tell_chat_above_closed_worker(session).await;
+            && self.tell_creator_of_closed_worker(session).await;
         if told && was_starting {
             let closed_by_user = &self.delegation.operations.closed_by_user;
             closed_by_user.lock().insert(session.into());
         }
     }
 
-    /// Whether the user closed the worker while it started, and the chat that started it knows.
+    /// Whether the user closed the worker while it started, and the agent that created it knows.
     pub async fn user_ended_start_of(&self, worker: &str) -> bool {
         self.outlast_session_close(worker).await;
         let closed_by_user = &self.delegation.operations.closed_by_user;
         closed_by_user.lock().contains(worker)
     }
 
-    async fn tell_chat_above_closed_worker(self: &Arc<Self>, worker: &str) -> bool {
-        let Some(chat) = self.chat_above_worker(worker).await else {
+    /// The agent that created a bot's worker, or None when that is a worker that is closed for good.
+    async fn creator_to_tell(&self, worker: &str) -> Option<Creator> {
+        self.bot_of_worker(worker).await?;
+        let above = self.dispatches().await.chain(worker);
+        let creator = above.first()?;
+        if self.bot_chats().await.bot_of(creator).is_some() {
+            let chat = self.chat_above_worker(worker).await?;
+            return Some(Creator {
+                address: self.inbox_address_of(&chat).await,
+                source: "delegation",
+                words: "worker-closed",
+            });
+        }
+        let waits = match self.tended_stake_of(creator).await {
+            Some(stake) => !matches!(self.open_wait_of(&stake).await, Ok(None)),
+            None => false,
+        };
+        if !waits {
+            self.store.session(creator).await?;
+        }
+        Some(Creator {
+            address: self.work_mail_of(creator).await?,
+            source: WORKER_CLOSED_SOURCE,
+            words: "worker-closed-to-worker",
+        })
+    }
+
+    async fn tell_creator_of_closed_worker(self: &Arc<Self>, worker: &str) -> bool {
+        let Some(creator) = self.creator_to_tell(worker).await else {
             return false;
         };
         let Some(stake) = self.dispatch_crown(worker).await else {
@@ -487,17 +524,17 @@ impl Daemon {
         let values = [("name", &*name), ("seed_id", &*stake)];
         let told = self.send_to_inbox(Item {
             id: String::new(),
-            to: self.inbox_address_of(&chat).await,
+            to: creator.address,
             kind: NOTICE.into(),
-            source: "delegation".into(),
-            text: render_text("delegation", "worker-closed", &values),
+            source: creator.source.into(),
+            text: render_text("delegation", creator.words, &values),
             hint: String::new(),
-            key: String::new(),
+            key: stake.clone(),
             notice: None,
         });
         let told = told.await.inspect_err(|err| {
             self.logf(&format!(
-                "delegation: tell {chat} that the user closed its worker {worker}: {err}"
+                "delegation: tell the creator of {worker} that the user closed it: {err}"
             ));
         });
         told.is_ok()

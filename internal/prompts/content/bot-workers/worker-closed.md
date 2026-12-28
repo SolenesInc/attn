@@ -1,0 +1,1 @@
+The user closed your worker "{{name}}" before its seed {{seed_id}} was finished. Do not start that work again unless the user asks for it. Finish your own work without it if you can. If you cannot, add a note with `ring` to your seed that says what is missing, then end your turn.

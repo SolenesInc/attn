@@ -5333,6 +5333,40 @@
           }
         },
         {
+          "id": "worker-closed-to-worker",
+          "delivery": "inbox_content",
+          "description": "The user closed a bot's worker whose seed is not finished; a notice to the worker that created it.",
+          "body": {
+            "kind": "text",
+            "id": "delegation.worker-closed-to-worker",
+            "source": "content/bot-workers/worker-closed.md",
+            "bindings": [
+              {
+                "name": "name",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "name",
+                    "kind": "text",
+                    "description": "The closed worker's name."
+                  }
+                }
+              },
+              {
+                "name": "seed_id",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "seed_id",
+                    "kind": "text",
+                    "description": "The session's stake, if it has one."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
           "id": "authorization",
           "delivery": "message_fragment",
           "description": "The seed's authorization, after the role block of a delegation or handover opening.",
@@ -13891,5 +13925,5 @@
       ]
     }
   ],
-  "definitions_hash": "9997033409d1749c2977e42320e87a7fcc0734122d406e1ece2ed1b8426a0883"
+  "definitions_hash": "3c5598a1f0b5bfb5e66bbeeca6fea6707c51be3c2600631acfa286d3909b381a"
 }

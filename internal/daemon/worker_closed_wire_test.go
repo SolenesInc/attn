@@ -230,3 +230,102 @@ func TestRemovingABotTakesTheQuestionsOfItsWorkersBack(t *testing.T) {
 		t.Errorf("the app lists %q, want no question of a removed bot's worker", got)
 	}
 }
+
+// hiresWorker has the worker start one of its own.
+func (b *botsWorker) hiresWorker() *botsWorker {
+	b.t.Helper()
+	hired := b.sendsWorker(b.phone, delegateFrom(string(b.session), b.Path("worker"), "Read the bank statements", fakeagent.Claude))
+	b.HeadlessTask().Answer(noWords)
+	readInbox(b.t, b.cli, string(b.bot.SessionID), 0)
+	return hired
+}
+
+func (b *botsWorker) closeToldToAWorker() string {
+	b.t.Helper()
+	return closedByUser + "\"" + showSession(b.t, b.cli, string(b.session)).Label + "\" before its seed " + b.seed + " was finished. Do not start that work again unless the user asks for it. Finish your own work without it if you can."
+}
+
+func (b *botsWorker) hasReadNothingOfAClose(reader protocol.SessionID) {
+	b.t.Helper()
+	b.settle()
+	if read := inboxContents(readInbox(b.t, b.cli, string(reader), 0).Items); strings.Contains(read, closedByUser) {
+		b.t.Errorf("%s reads %q, want nothing of the close", reader, read)
+	}
+}
+
+func (b *botsWorker) closesToWait() {
+	b.t.Helper()
+	if _, err := b.cli.WithGardenProfile("", b.session).SeedWait(b.seed, client.SeedWaitOptions{Note: "Go on with the statements.", In: "6h", Stay: true}); err != nil {
+		b.t.Fatal(err)
+	}
+	if _, err := b.cli.AgentClose(string(b.session), b.session, "I wait for the statements."); err != nil {
+		b.t.Fatal(err)
+	}
+	awaitClosed(b.app, string(b.session))
+}
+
+func TestTheUsersCloseOfAWorkerIsToldToTheWorkerThatCreatedItAndNotToTheBot(t *testing.T) {
+	for name, hears := range map[string]func(creator, worker *botsWorker) string{
+		"while it works": func(creator, worker *botsWorker) string {
+			worker.closedByUser()
+			creator.settle()
+			return inboxContents(readInbox(creator.t, creator.cli, string(creator.session), 0).Items)
+		},
+		"after it ended its turn": func(creator, worker *botsWorker) string {
+			creator.run.Reply("One worker reads the statements.")
+			creator.settle()
+			worker.closedByUser()
+			ring := creator.run.DeliveredPrompt()
+			return ring + inboxContents(readInbox(creator.t, creator.cli, string(creator.session), 0).Items)
+		},
+		"while it waits with its session closed": func(creator, worker *botsWorker) string {
+			creator.closesToWait()
+			resumed := creator.NextLaunch()
+			worker.closedByUser()
+			ring := resumed().Prompted()
+			if entry := showSession(creator.t, creator.cli, string(creator.session)); entry.ClosedAt != nil {
+				creator.t.Error("the worker that waited is still closed")
+			}
+			read := ring + inboxContents(readInbox(creator.t, creator.cli, string(creator.session), 0).Items)
+			end, want := endedBy(creator.t, creator.cli, creator.seed, protocol.SeedWaitEndCauseNews, true), "the worker on "+worker.seed+" closed by the user"
+			if protocol.Deref(end.Detail) != want {
+				creator.t.Errorf("the wait ended with %q, want %q", protocol.Deref(end.Detail), want)
+			}
+			return read
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			creator := sendWorker(t)
+			worker := creator.hiresWorker()
+			if read, want := hears(creator, worker), worker.closeToldToAWorker(); !strings.Contains(read, want) {
+				t.Errorf("the worker that created the closed one reads %q, want %q", read, want)
+			}
+			creator.hasReadNothingOfAClose(creator.bot.SessionID)
+		})
+	}
+}
+
+func TestNobodyHearsOfAClosedWorkerWhoseCreatorIsClosedForGood(t *testing.T) {
+	creator := sendWorker(t)
+	worker := creator.hiresWorker()
+	creator.closedByUser()
+	creator.hearsOfClose()
+	worker.closedByUser()
+	creator.hasReadNothingOfAClose(creator.bot.SessionID)
+	if _, err := creator.cli.SessionReopen(client.SessionReopenOptions{SessionID: creator.session}); err != nil {
+		t.Fatal(err)
+	}
+	creator.hasReadNothingOfAClose(creator.session)
+}
+
+func TestAWorkerHearsNothingOfAWorkerItCreatedThatAnAgentCloses(t *testing.T) {
+	creator := sendWorker(t)
+	worker := creator.hiresWorker()
+	if _, err := creator.cli.AgentClose(string(worker.session), creator.session, "The statements are not needed."); err != nil {
+		t.Fatal(err)
+	}
+	awaitClosed(creator.app, string(worker.session))
+	creator.HeadlessTask().Answer(noWords)
+	creator.hasReadNothingOfAClose(creator.session)
+	creator.hasReadNothingOfAClose(creator.bot.SessionID)
+}
