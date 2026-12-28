@@ -123,6 +123,7 @@ func TestAQuestionThatItsBotLeavesGoesToTheUser(t *testing.T) {
 		setSetting(t, b.app, "claude_chat_executable", broken)
 		<-ended
 		asked := b.question()
+		b.phone.expect("run_failed", "")
 		b.requirePassedOnce(asked.ID)
 	})
 }
