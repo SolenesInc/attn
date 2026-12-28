@@ -111,10 +111,28 @@ pub(crate) fn catalog(harness: &str) -> Vec<HarnessModel> {
         "claude" => [
             HarnessModel {
                 default: Some(true),
-                ..model("claude", "opus", "Opus 5.5", Some("deep"), EFFORTS)
+                ..model(
+                    "claude",
+                    "claude-opus-5-5",
+                    "Opus 5.5",
+                    Some("deep"),
+                    EFFORTS,
+                )
             },
-            model("claude", "sonnet", "Sonnet 5.5", Some("standard"), EFFORTS),
-            model("claude", "haiku", "Haiku 5.5", Some("light"), EFFORTS),
+            model(
+                "claude",
+                "claude-sonnet-5-5",
+                "Sonnet 5.5",
+                Some("standard"),
+                EFFORTS,
+            ),
+            model(
+                "claude",
+                "claude-haiku-5-5",
+                "Haiku 5.5",
+                Some("light"),
+                EFFORTS,
+            ),
         ]
         .map(|m| HarnessModel {
             default_effort: Some("medium".into()),
@@ -158,7 +176,13 @@ pub(crate) fn catalog(harness: &str) -> Vec<HarnessModel> {
         "opencode" => vec![
             HarnessModel {
                 provider: "claude".into(),
-                ..model("opencode", "claude/opus", "Opus 5.5", Some("deep"), EFFORTS)
+                ..model(
+                    "opencode",
+                    "claude/claude-opus-5-5",
+                    "Opus 5.5",
+                    Some("deep"),
+                    EFFORTS,
+                )
             },
             HarnessModel {
                 provider: "openai".into(),

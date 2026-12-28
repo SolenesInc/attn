@@ -240,6 +240,29 @@ fn new_chats_start_on_claude_code_s_reported_default_with_no_row_named_default()
     );
     assert_eq!(selected(&world, "models"), ["Opus 5.5"]);
     assert!(writes(&world).is_empty(), "browsing writes nothing");
+    pick_model(&mut world, "Opus 5.5");
+    assert_eq!(
+        writes(&world),
+        [("new_chat_model".to_owned(), "claude-opus-5-5".to_owned())],
+        "the default saves by its id"
+    );
+}
+
+#[test]
+fn a_signed_out_harness_offers_its_default_by_name_and_saves_that_model() {
+    let mut world = on_rows();
+    open_route(&mut world, "New chats start on");
+    preview_harness(&mut world, "Codex");
+    let offer = "settings.route-picker.setup.default";
+    assert_eq!(named(&world, offer).as_deref(), Some("Use gpt-6.1-sol"));
+    click(&mut world, offer);
+    assert_eq!(
+        writes(&world),
+        [
+            ("new_chat_harness".to_owned(), "codex".to_owned()),
+            ("new_chat_model".to_owned(), "gpt-6.1-sol".to_owned()),
+        ]
+    );
 }
 
 #[test]

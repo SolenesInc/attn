@@ -306,8 +306,7 @@ fn auto_approve_starts_on_switches_both_ways_and_says_an_unreviewed_harness_skip
 }
 
 #[test]
-fn the_default_terminal_model_preselects_what_the_harness_runs_and_picking_a_default_follows_the_harness_again()
- {
+fn the_default_terminal_model_preselects_what_the_harness_runs_and_picking_it_saves_that_model() {
     let mut world = on_agents(BOTH);
     assert_eq!(
         value(&world, "settings.route.default-claude"),
@@ -346,12 +345,12 @@ fn the_default_terminal_model_preselects_what_the_harness_runs_and_picking_a_def
     assert_eq!(
         writes(&world),
         saved(&[
-            ("default_terminal_model_claude", "sonnet"),
+            ("default_terminal_model_claude", "claude-sonnet-5-5"),
             ("default_terminal_effort_claude", "high"),
             ("default_terminal_effort_claude", ""),
-            ("default_terminal_model_claude", ""),
+            ("default_terminal_model_claude", "claude-opus-5-5"),
         ]),
-        "the model's default effort and the harness's default model store nothing, so the route follows the harness"
+        "the harness's default model saves by its id, and a model's default effort stores nothing"
     );
     rest(&mut world);
 }
@@ -368,7 +367,7 @@ fn opening_the_picker_asks_the_harness_again_and_the_checked_row_follows_its_new
         let harness = r["harness"].as_str().unwrap_or_default().to_owned();
         let models = (super::harness_catalogs::catalog(&harness).into_iter())
             .map(|m| attn_protocol::HarnessModel {
-                default: Some(m.id == "sonnet"),
+                default: Some(m.id == "claude-sonnet-5-5"),
                 ..m
             })
             .collect();
@@ -524,7 +523,7 @@ fn each_default_terminal_model_save_settles_by_its_own_request_and_only_the_refu
         settings: Some(
             [(
                 "default_terminal_model_claude".to_owned(),
-                "sonnet".to_owned(),
+                "claude-sonnet-5-5".to_owned(),
             )]
             .into(),
         ),
@@ -762,7 +761,10 @@ fn a_saved_override_with_a_missing_rate_or_an_unknown_field_says_it_is_invalid_a
 
 #[test]
 fn the_picker_s_keys_move_through_models_and_efforts_and_return_the_keyboard_to_the_chip() {
-    let mut world = on_agents(&both(&[("default_terminal_model_claude", "opus")]));
+    let mut world = on_agents(&both(&[(
+        "default_terminal_model_claude",
+        "claude-opus-5-5",
+    )]));
     click(&mut world, "settings.route.default-claude");
     assert!(picker_open(&world));
     let active = |world: &World| {
@@ -796,7 +798,7 @@ fn the_picker_s_keys_move_through_models_and_efforts_and_return_the_keyboard_to_
     assert_eq!(
         writes(&world),
         saved(&[
-            ("default_terminal_model_claude", "sonnet"),
+            ("default_terminal_model_claude", "claude-sonnet-5-5"),
             ("default_terminal_effort_claude", "high"),
         ])
     );

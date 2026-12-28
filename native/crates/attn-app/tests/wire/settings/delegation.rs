@@ -974,16 +974,15 @@ fn claude_catalog() -> HarnessModelsResultMessage {
     HarnessModelsResultMessage {
         success: true,
         tier_defaults: TierDefaults {
-            deep: Some("opus".into()),
-            standard: Some("sonnet".into()),
-            light: Some("haiku".into()),
+            deep: Some("claude-opus-5-5".into()),
+            standard: Some("claude-sonnet-5-5".into()),
+            light: Some("claude-haiku-5-5".into()),
         },
         models: vec![
-            claude_model("default", "Default (recommended)", None, both),
-            claude_model("opus", "Opus", Some("deep"), both),
+            claude_model("claude-opus-5-5", "Opus", Some("deep"), both),
             claude_model("deep-two", "Second deep", Some("deep"), both),
-            claude_model("haiku", "Haiku", Some("light"), &[]),
-            claude_model("sonnet", "Sonnet", Some("standard"), &[]),
+            claude_model("claude-haiku-5-5", "Haiku", Some("light"), &[]),
+            claude_model("claude-sonnet-5-5", "Sonnet", Some("standard"), &[]),
             claude_model("new-id", "New release", None, both),
         ],
         detail: "Reported by Claude".into(),
@@ -1020,7 +1019,8 @@ fn picker(selection: DelegationSelection, held: bool) -> (World, Server, Arc<Mut
 }
 
 #[test]
-fn a_role_without_a_model_checks_and_returns_to_what_attn_launches_the_harness_on() {
+fn a_role_without_a_model_checks_what_attn_launches_the_harness_on_and_picking_it_saves_that_model()
+{
     let (mut world, _server) = on_delegation(Spec {
         roles: vec![build_on(selection("claude", "", ""))],
         harnesses: Some(picker_harnesses()),
@@ -1031,7 +1031,7 @@ fn a_role_without_a_model_checks_and_returns_to_what_attn_launches_the_harness_o
             [
                 (
                     "default_terminal_model_claude".to_owned(),
-                    "sonnet".to_owned(),
+                    "claude-sonnet-5-5".to_owned(),
                 ),
                 (
                     "default_terminal_effort_claude".to_owned(),
@@ -1049,9 +1049,9 @@ fn a_role_without_a_model_checks_and_returns_to_what_attn_launches_the_harness_o
             models: vec![
                 HarnessModel {
                     default: Some(true),
-                    ..claude_model("opus", "Opus", Some("deep"), efforts)
+                    ..claude_model("claude-opus-5-5", "Opus", Some("deep"), efforts)
                 },
-                claude_model("sonnet", "Sonnet", Some("standard"), efforts),
+                claude_model("claude-sonnet-5-5", "Sonnet", Some("standard"), efforts),
             ]
             .into_iter()
             .map(|m| HarnessModel {
@@ -1078,18 +1078,28 @@ fn a_role_without_a_model_checks_and_returns_to_what_attn_launches_the_harness_o
     pick_model(&mut world, "Opus");
     assert_eq!(
         build_route(&world),
-        route_of("claude", "opus", ""),
-        "the model Claude marks as its own pins, since the role would launch on Sonnet"
+        route_of("claude", "claude-opus-5-5", ""),
+        "the model Claude marks as its own saves by its id"
     );
     open_route(&mut world, "Model for Build");
     pick_effort(&mut world, "medium");
-    assert_eq!(build_route(&world), route_of("claude", "opus", "medium"));
+    assert_eq!(
+        build_route(&world),
+        route_of("claude", "claude-opus-5-5", "medium")
+    );
     open_route(&mut world, "Model for Build");
     pick_effort(&mut world, "high");
-    assert_eq!(build_route(&world), route_of("claude", "opus", ""));
+    assert_eq!(
+        build_route(&world),
+        route_of("claude", "claude-opus-5-5", "")
+    );
     open_route(&mut world, "Model for Build");
     pick_model(&mut world, "Sonnet");
-    assert_eq!(build_route(&world), route_of("claude", "", ""));
+    assert_eq!(
+        build_route(&world),
+        route_of("claude", "claude-sonnet-5-5", ""),
+        "the role keeps Sonnet when the default in Agents changes"
+    );
     rest(&mut world);
 }
 
@@ -1250,7 +1260,7 @@ fn picker_with_claude_chats() -> World {
     let claude = &mut harnesses[0];
     claude.chat = claude.terminal.clone();
     let (mut world, _server) = on_delegation(Spec {
-        roles: vec![build_on(selection("claude", "opus", "high"))],
+        roles: vec![build_on(selection("claude", "claude-opus-5-5", "high"))],
         harnesses: Some(harnesses),
         ..Spec::default()
     });
@@ -1293,7 +1303,7 @@ fn a_role_moves_from_a_terminal_to_a_chat_on_the_same_harness_and_model() {
     );
     assert_eq!(
         (saved.model.as_str(), saved.effort.as_str()),
-        ("opus", "high")
+        ("claude-opus-5-5", "high")
     );
     let shown = world
         .screen()
@@ -1417,7 +1427,7 @@ fn a_discovery_in_flight_is_shared_over_a_close_and_reopen() {
 
 #[test]
 fn the_picker_moves_between_sources_and_columns_and_return_takes_a_typed_id_or_clears_on_none() {
-    let (mut world, _, _) = picker(selection("claude", "opus", ""), false);
+    let (mut world, _, _) = picker(selection("claude", "claude-opus-5-5", ""), false);
     let active = |world: &World| {
         world
             .screen()

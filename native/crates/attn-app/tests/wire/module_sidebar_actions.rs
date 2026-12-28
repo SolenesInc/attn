@@ -161,7 +161,7 @@ fn chief(configured: bool) -> CrewMember {
     CrewMember {
         chief: Some(true),
         agent: configured.then(|| "claude".into()),
-        model: configured.then(|| "opus".into()),
+        model: configured.then(|| "claude-opus-5-5".into()),
         effort: configured.then(|| "low".into()),
         ..member("chief-key", "Captain")
     }

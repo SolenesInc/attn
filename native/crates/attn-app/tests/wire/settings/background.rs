@@ -58,7 +58,7 @@ fn activity_stays_off_while_browsing_and_enables_once_a_light_default_is_saved()
         [
             (
                 "activity.config".to_owned(),
-                r#"{"agent":"codex"}"#.to_owned()
+                r#"{"agent":"codex","model":"gpt-6-luna"}"#.to_owned()
             ),
             ("activity.enabled".to_owned(), "true".to_owned()),
         ]
@@ -136,8 +136,9 @@ fn a_refresh_outside_its_range_is_refused_beside_the_fields_without_a_write() {
 }
 
 #[test]
-fn activity_keeps_model_unpinned_on_effort_change_and_a_new_model_takes_its_default_effort() {
-    for agent in ["codex", "claude"] {
+fn an_effort_picked_for_activity_saves_the_model_shown_with_it_and_a_new_model_takes_its_default_effort()
+ {
+    for (agent, light) in [("codex", "gpt-6-luna"), ("claude", "claude-haiku-5-5")] {
         let stored = format!(r#"{{"agent":"{agent}"}}"#);
         let mut world = on_background(&[("activity.config", &stored)]);
         assert!(writes(&world).is_empty());
@@ -147,7 +148,7 @@ fn activity_keeps_model_unpinned_on_effort_change_and_a_new_model_takes_its_defa
             writes(&world).last().unwrap(),
             &(
                 "activity.config".to_owned(),
-                format!(r#"{{"agent":"{agent}","effort":"high"}}"#)
+                format!(r#"{{"agent":"{agent}","model":"{light}","effort":"high"}}"#)
             )
         );
         rest(&mut world);
@@ -186,10 +187,10 @@ fn opencode_catalog() -> Vec<HarnessModel> {
     vec![
         HarnessModel {
             tier: Some("deep".into()),
-            ..opencode_model("claude", "opus", "OpenCode Opus", "supported")
+            ..opencode_model("claude", "claude-opus-5-5", "OpenCode Opus", "supported")
         },
         opencode_model("agy", "gemini-4-neon", "Gemini 4 Neon", "unsupported"),
-        opencode_model("claude", "haiku", "OpenCode Haiku", "supported"),
+        opencode_model("claude", "claude-haiku-5-5", "OpenCode Haiku", "supported"),
         opencode_model("openai", "gpt-6-luna", "OpenCode Luna", "supported"),
         opencode_model("openai-work", "gpt-6-luna", "Work Luna", "supported"),
     ]
@@ -383,8 +384,8 @@ fn the_light_model_is_preselected_for_a_cli_and_for_a_chat_harness_provider() {
     pick_model(&mut world, "Haiku 5.5");
     assert_eq!(
         writes(&world).last().unwrap().1,
-        r#"{"agent":"claude"}"#,
-        "Claude Code's light model stores no model, so the light tier follows the harness"
+        r#"{"agent":"claude","model":"claude-haiku-5-5"}"#,
+        "Claude Code's light model saves by its id"
     );
     rest(&mut world);
 
@@ -404,7 +405,7 @@ fn the_light_model_is_preselected_for_a_cli_and_for_a_chat_harness_provider() {
     pick_model(&mut world, "OpenCode Haiku");
     assert_eq!(
         writes(&world).last().unwrap().1,
-        r#"{"agent":"opencode","model":"claude/haiku"}"#
+        r#"{"agent":"opencode","model":"claude/claude-haiku-5-5"}"#
     );
     rest(&mut world);
 }
@@ -414,11 +415,11 @@ fn a_stored_route_reads_back_as_its_providers_row_and_none_writes_no_route() {
     let ready = || Some(chat_provider("claude", "Claude", "ready"));
     for (stored, chip) in [
         (
-            r#"{"agent":"claude","model":"haiku"}"#,
+            r#"{"agent":"claude","model":"claude-haiku-5-5"}"#,
             "Claude › Haiku 5.5",
         ),
         (
-            r#"{"agent":"opencode","model":"claude/haiku"}"#,
+            r#"{"agent":"opencode","model":"claude/claude-haiku-5-5"}"#,
             "Claude › OpenCode Haiku",
         ),
     ] {

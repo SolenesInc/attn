@@ -67,6 +67,10 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   default.
 
 ### Changed
+- **Picking a model saves that exact model.** A role, a crew member, an
+  automation, a default or the activity summary keeps the version you picked,
+  such as Opus 5.6, also when it was the harness's default. Before, picking the
+  default saved no model, so a later release could change it.
 - **The attention supervisor is on by default.** Every home starts with it on,
   even if you had it off while it was experimental, and you can turn it off in
   Settings → Decision. Attn watches agents that stop quietly, puts them in your

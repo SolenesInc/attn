@@ -762,16 +762,11 @@ fn route_words(state: &State, agent: &str, model: &str, effort: &str) -> String 
     } else {
         crate::harness::catalog::name(&state.facts.harnesses, agent)
     };
-    let model = if model.is_empty() {
-        "default".to_owned()
-    } else {
-        model.to_owned()
-    };
-    let mut words = format!("{harness} · {model}");
-    if !effort.is_empty() {
-        words.push_str(&format!(" · {effort}"));
-    }
-    words
+    [harness.as_str(), model, effort]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 fn charter_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {

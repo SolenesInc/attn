@@ -357,8 +357,20 @@ fn claude_in_both(chats: bool) -> Vec<Harness> {
 
 fn chat_catalog() -> Vec<attn_protocol::HarnessModel> {
     vec![
-        model("claude", "haiku", "Haiku in a chat", Some("light"), &[]),
-        model("claude", "opus", "Opus in a chat", Some("deep"), &[]),
+        model(
+            "claude",
+            "claude-haiku-5-5",
+            "Haiku in a chat",
+            Some("light"),
+            &[],
+        ),
+        model(
+            "claude",
+            "claude-opus-5-5",
+            "Opus in a chat",
+            Some("deep"),
+            &[],
+        ),
     ]
 }
 
@@ -398,11 +410,17 @@ fn a_harness_s_chat_models_have_their_own_heading_and_tiers_only_while_chats_are
     assert!(region(&world, "Claude"), "{}", world.screen());
     assert!(region(&world, "Claude in a chat"), "{}", world.screen());
     assert_eq!(
-        said(&world, &format!("{}.name", row("claude.chat", "haiku"))),
+        said(
+            &world,
+            &format!("{}.name", row("claude.chat", "claude-haiku-5-5"))
+        ),
         "Haiku in a chat"
     );
     assert_eq!(
-        said(&world, &format!("{}.name", row("claude", "haiku"))),
+        said(
+            &world,
+            &format!("{}.name", row("claude", "claude-haiku-5-5"))
+        ),
         "Haiku 5.5"
     );
     assert_eq!(
@@ -411,11 +429,16 @@ fn a_harness_s_chat_models_have_their_own_heading_and_tiers_only_while_chats_are
     );
     assert!(kinds_discovered(&world, "claude").contains(&"chat".to_owned()));
 
-    click(&mut world, &radio("claude.chat", "haiku", "deep"));
+    click(
+        &mut world,
+        &radio("claude.chat", "claude-haiku-5-5", "deep"),
+    );
     world.settle();
     assert_eq!(
         last_write(&world),
-        overrides_written(r#"[{"harness":"claude","kind":"chat","model":"haiku","tier":"deep"}]"#)
+        overrides_written(
+            r#"[{"harness":"claude","kind":"chat","model":"claude-haiku-5-5","tier":"deep"}]"#
+        )
     );
     assert_eq!(
         said(&world, "settings.models.claude.chat.light-default"),
@@ -429,26 +452,26 @@ fn a_harness_s_chat_models_have_their_own_heading_and_tiers_only_while_chats_are
     assert!(
         world
             .screen()
-            .get(Target::key(radio("claude", "haiku", "light")))
+            .get(Target::key(radio("claude", "claude-haiku-5-5", "light")))
             .is("checked")
     );
 
-    click(&mut world, &radio("claude", "haiku", "standard"));
+    click(&mut world, &radio("claude", "claude-haiku-5-5", "standard"));
     world.settle();
     assert_eq!(
         last_write(&world),
         overrides_written(
-            r#"[{"harness":"claude","kind":"chat","model":"haiku","tier":"deep"},{"harness":"claude","model":"haiku","tier":"standard"}]"#
+            r#"[{"harness":"claude","kind":"chat","model":"claude-haiku-5-5","tier":"deep"},{"harness":"claude","model":"claude-haiku-5-5","tier":"standard"}]"#
         )
     );
     click(
         &mut world,
-        &format!("{}.reset", row("claude.chat", "haiku")),
+        &format!("{}.reset", row("claude.chat", "claude-haiku-5-5")),
     );
     world.settle();
     assert_eq!(
         last_write(&world),
-        overrides_written(r#"[{"harness":"claude","model":"haiku","tier":"standard"}]"#)
+        overrides_written(r#"[{"harness":"claude","model":"claude-haiku-5-5","tier":"standard"}]"#)
     );
     rest(&mut world);
 

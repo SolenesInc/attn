@@ -34,7 +34,7 @@ fn chief(configured: bool) -> CrewMember {
         revision: 1,
         resolved_agent: "claude".into(),
         agent: configured.then(|| "claude".into()),
-        model: configured.then(|| "opus".into()),
+        model: configured.then(|| "claude-opus-5-5".into()),
         effort: configured.then(|| "low".into()),
         ..CrewMember::default()
     }
@@ -306,7 +306,7 @@ fn a_first_setup_opens_on_its_own_and_saves_the_recommended_route_then_starts_th
         (
             &json!("member:chief-key"),
             &json!("claude"),
-            &json!("opus"),
+            &json!("claude-opus-5-5"),
             &json!("low"),
             &json!(1),
             &json!("/Users/you/Notes/Work"),
@@ -399,7 +399,7 @@ fn arrows_walk_a_radio_group_picking_as_they_go_and_enter_on_a_radio_saves() {
 #[test]
 fn a_refused_save_says_why_and_keeps_the_route_and_folder() {
     let mut world = start(initial(true, chief(false), Vec::new()));
-    world.gesture(|app| app.click(Target::key("chief-setup.model.sonnet")));
+    world.gesture(|app| app.click(Target::key("chief-setup.model.claude-sonnet-5-5")));
     world.daemon.on("crew_set", |_| {
         message(CrewSetResultMessage {
             success: false,
@@ -571,7 +571,7 @@ fn a_changed_route_saves_for_the_next_session_without_starting_a_chief_between_s
         named(&world, "chief-setup.heading").as_deref(),
         Some("Captain's harness")
     );
-    world.gesture(|app| app.click(Target::key("chief-setup.model.sonnet")));
+    world.gesture(|app| app.click(Target::key("chief-setup.model.claude-sonnet-5-5")));
     world.daemon.on("crew_set", |_| {
         message(CrewSetResultMessage {
             success: true,
@@ -587,7 +587,12 @@ fn a_changed_route_saves_for_the_next_session_without_starting_a_chief_between_s
             &set["effort"],
             set.get("notebook_root")
         ),
-        (&json!("claude"), &json!("sonnet"), &json!("low"), None)
+        (
+            &json!("claude"),
+            &json!("claude-sonnet-5-5"),
+            &json!("low"),
+            None
+        )
     );
     assert!(sent(&world, "crew_start").is_empty());
     assert!(!shows(&world, SETUP));
@@ -710,7 +715,7 @@ fn a_late_model_list_readies_start_on_the_focus_it_held_and_leaves_a_focus_the_u
     world.settle();
     assert_eq!(value(&world, PRIMARY).as_deref(), Some("unavailable"));
     assert_eq!(focused(&world).as_deref(), Some(SETUP));
-    reply_to_claude_models(&mut world, vec![deep("opus", "Opus 5.5")]);
+    reply_to_claude_models(&mut world, vec![deep("claude-opus-5-5", "Opus 5.5")]);
     assert_eq!(value(&world, PRIMARY).as_deref(), Some("ready"));
     assert_eq!(focused(&world).as_deref(), Some(PRIMARY));
 
@@ -732,7 +737,7 @@ fn a_late_model_list_readies_start_on_the_focus_it_held_and_leaves_a_focus_the_u
     assert_eq!(value(&world, PRIMARY).as_deref(), Some("unavailable"));
     world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
     let elsewhere = focused(&world);
-    reply_to_claude_models(&mut world, vec![deep("opus", "Opus 5.5")]);
+    reply_to_claude_models(&mut world, vec![deep("claude-opus-5-5", "Opus 5.5")]);
     assert_eq!(focused(&world), elsewhere);
     assert!(sent(&world, "crew_set").is_empty());
 }
@@ -788,7 +793,7 @@ fn a_focused_primary_stays_inert_while_the_models_are_read_again_and_works_once_
             let mut s = settings(true);
             s.insert(
                 "model_tier_overrides".into(),
-                r#"[{"harness":"claude","model":"opus","tier":"standard"}]"#.into(),
+                r#"[{"harness":"claude","model":"claude-opus-5-5","tier":"standard"}]"#.into(),
             );
             Some(s)
         },
@@ -806,7 +811,7 @@ fn a_focused_primary_stays_inert_while_the_models_are_read_again_and_works_once_
         &mut world,
         vec![super::settings::harness_catalogs::model(
             "claude",
-            "opus",
+            "claude-opus-5-5",
             "Opus",
             Some("standard"),
             &["low", "high"],
@@ -820,7 +825,7 @@ fn a_focused_primary_stays_inert_while_the_models_are_read_again_and_works_once_
     assert_eq!(set.len(), 1);
     assert_eq!(
         (&set[0]["member"], &set[0]["model"]),
-        (&json!("member:chief-key"), &json!("opus"))
+        (&json!("member:chief-key"), &json!("claude-opus-5-5"))
     );
 }
 
@@ -865,7 +870,7 @@ fn a_save_that_completes_in_another_profile_starts_nothing_there_and_leaves_star
         world.daemon.on("crew_set", |_| ());
         if configured {
             open_route(&mut world, false);
-            click(&mut world, "chief-setup.model.sonnet");
+            click(&mut world, "chief-setup.model.claude-sonnet-5-5");
         }
         click(&mut world, PRIMARY);
         assert_eq!(sent(&world, "crew_set").len(), 1, "configured={configured}");
@@ -880,7 +885,14 @@ fn a_save_that_completes_in_another_profile_starts_nothing_there_and_leaves_star
             &mut world,
             CrewMember {
                 revision: 2,
-                model: Some(if configured { "sonnet" } else { "opus" }.into()),
+                model: Some(
+                    if configured {
+                        "claude-sonnet-5-5"
+                    } else {
+                        "claude-opus-5-5"
+                    }
+                    .into(),
+                ),
                 ..chief(true)
             },
         );
@@ -1019,8 +1031,11 @@ fn a_replaced_catalog_keeps_the_focus_on_the_model_group_on_close_or_outside_the
             vec![super::sidebar::session("agent", "idle")],
         ));
         click(&mut world, SLOT);
-        tab_to(&mut world, "chief-setup.model.opus", true);
-        assert_eq!(focused(&world).as_deref(), Some("chief-setup.model.opus"));
+        tab_to(&mut world, "chief-setup.model.claude-opus-5-5", true);
+        assert_eq!(
+            focused(&world).as_deref(),
+            Some("chief-setup.model.claude-opus-5-5")
+        );
         refreshed_catalog(&mut world);
         match destination {
             "close" => tab_to(&mut world, "chief-setup.close", false),

@@ -160,17 +160,6 @@ impl Rules {
             .map(RouteHarness::kind)
     }
 
-    fn unset_runs_the_default(&self, harness: &str) -> bool {
-        !self.model_required
-            && (self.inherited.as_ref()).is_none_or(|i| {
-                if i.harness == harness {
-                    !i.model.is_empty()
-                } else {
-                    (self.harnesses.iter()).any(|h| h.id == harness && !h.default_model.is_empty())
-                }
-            })
-    }
-
     fn only(&self, h: &RouteHarness) -> Option<&'static str> {
         (self.kind.is_some_and(|kind| kind != h.kind())).then_some(if h.chat {
             "Chat only"
@@ -862,7 +851,6 @@ struct ModelRow {
     provider: String,
     more: bool,
     price: Option<ModelPrice>,
-    model: String,
     label: String,
     hint: String,
     chosen: bool,
@@ -935,7 +923,6 @@ fn shown<'a>(
     let follows_default = route.model.is_empty()
         && (value.harness.is_empty() || harness == value.harness)
         && source == stored;
-    let writes_default = !pins && rules.unset_runs_the_default(harness);
     for option in view.options() {
         let row = match &option.model {
             Some(m) if provider.is_some_and(|p| m.provider != p) => continue,
@@ -947,11 +934,6 @@ fn shown<'a>(
                     provider: m.provider.clone(),
                     price: m.price.clone(),
                     more: m.more == Some(true),
-                    model: if runs_by_default && writes_default {
-                        String::new()
-                    } else {
-                        m.id.clone()
-                    },
                     label: option.label,
                     hint: String::new(),
                     chosen: if route.model.is_empty() {
@@ -972,7 +954,6 @@ fn shown<'a>(
                 provider: String::new(),
                 price: None,
                 more: false,
-                model: route.model.clone(),
                 label: option.label,
                 hint: if view.discovered.loading {
                     "Checking the catalog…".into()
@@ -1003,11 +984,11 @@ fn efforts(row: &ModelRow, stored: &Route) -> Vec<String> {
 
 fn pick_of(source: &Source, row: &ModelRow, stored: &Route, rules: &Rules) -> Route {
     let keeps = stored.harness == source.harness()
-        && (rules.model_required || row.model == stored.model)
+        && (rules.model_required || row.chosen)
         && (row.free_effort || row.efforts.contains(&stored.effort));
     Route {
         harness: source.harness().to_owned(),
-        model: row.model.clone(),
+        model: row.id.clone(),
         effort: if keeps {
             stored.effort.clone()
         } else {
@@ -1026,11 +1007,6 @@ fn effort_pick(
 ) -> Route {
     let picked = pick_of(source, row, stored, rules);
     Route {
-        model: if row.chosen {
-            stored.model.clone()
-        } else {
-            picked.model
-        },
         effort: if !rules.model_required && effort == row.default_effort {
             String::new()
         } else {
@@ -1357,16 +1333,7 @@ fn browsed(state: &State, p: &Picker) -> Option<(Route, Rules)> {
     };
     let keeps_effort = listed.is_some_and(|m| m.effort_levels.contains(&at.effort));
     let route = Route {
-        model: match listed {
-            Some(m)
-                if view.default_model.is_some_and(|d| d.id == m.id)
-                    && rules.unset_runs_the_default(&at.harness) =>
-            {
-                String::new()
-            }
-            Some(m) => m.id.clone(),
-            None => String::new(),
-        },
+        model: listed.map_or_else(String::new, |m| m.id.clone()),
         effort: if keeps_effort {
             at.effort.clone()
         } else {
@@ -3389,10 +3356,16 @@ fn setup_pane(state: &State, o: &Open, provider: &Harness, scale: f32, t: &Token
     {
         return setup;
     }
+    let runs = o.shown.view.default_model;
     let route = Route {
         harness: o.source.harness().to_owned(),
+        model: runs.map_or_else(String::new, |m| m.id.clone()),
         ..Route::default()
     };
+    let named = runs.map_or_else(
+        || format!("{} default", o.shown.view.harness_name),
+        display_name,
+    );
     col()
         .grow(1.0)
         .min_w(0.0)
@@ -3400,7 +3373,7 @@ fn setup_pane(state: &State, o: &Open, provider: &Harness, scale: f32, t: &Token
         .child(setup)
         .child(
             El::from(
-                system::Button::new(format!("Use {} default", o.shown.view.harness_name))
+                system::Button::new(format!("Use {named}"))
                     .on_press(move |state: &mut State, tx: &mut Tx| write(state, route.clone(), tx))
                     .build(t),
             )

@@ -306,7 +306,9 @@ fn a_launch_change_writes_one_selection_against_the_acknowledged_revision_and_st
     pick_model(&mut world, "Opus");
     assert_eq!(
         sets(&world),
-        [json!({"expected_revision": 4, "agent": "claude", "model": "opus", "effort": ""})]
+        [
+            json!({"expected_revision": 4, "agent": "claude", "model": "claude-opus-5-5", "effort": ""})
+        ]
     );
     assert_eq!(
         named(&world, "crew.launch.status").as_deref(),
@@ -317,16 +319,22 @@ fn a_launch_change_writes_one_selection_against_the_acknowledged_revision_and_st
     roster_push(
         &mut world,
         vec![with(member("trellis", 5), |m| {
-            m.model = Some("opus".into());
-            m.resolved_model = Some("opus".into());
+            m.model = Some("claude-opus-5-5".into());
+            m.resolved_model = Some("claude-opus-5-5".into());
         })],
     );
     assert!(
-        named(&world, "crew.acknowledged").unwrap().contains("opus"),
+        named(&world, "crew.acknowledged")
+            .unwrap()
+            .contains("claude-opus-5-5"),
         "the next session follows the roster while the write is out"
     );
     roster_push(&mut world, vec![member("trellis", 4)]);
-    assert!(named(&world, "crew.acknowledged").unwrap().contains("opus"));
+    assert!(
+        named(&world, "crew.acknowledged")
+            .unwrap()
+            .contains("claude-opus-5-5")
+    );
 
     let write = world.daemon.sent_of("crew_set").remove(0);
     world.daemon.reply_to(
@@ -334,8 +342,8 @@ fn a_launch_change_writes_one_selection_against_the_acknowledged_revision_and_st
         CrewSetResultMessage {
             success: true,
             member: Some(with(member("trellis", 5), |m| {
-                m.model = Some("opus".into());
-                m.resolved_model = Some("opus".into());
+                m.model = Some("claude-opus-5-5".into());
+                m.resolved_model = Some("claude-opus-5-5".into());
             })),
             ..CrewSetResultMessage::new()
         },
@@ -367,13 +375,16 @@ fn a_launch_write_lost_with_the_connection_reads_not_saved_though_the_roster_sho
     let mut world = World::start(d);
     open(&mut world);
     pick_opus(&mut world);
-    roster_push(&mut world, vec![routed(member("keel", 2), "", "opus", "")]);
+    roster_push(
+        &mut world,
+        vec![routed(member("keel", 2), "", "claude-opus-5-5", "")],
+    );
     super::ledger::hang_up(&mut world);
     assert_eq!(launch_status(&world).as_deref(), Some("Not saved"));
     assert!(
         named(&world, "crew.acknowledged")
             .unwrap_or_default()
-            .contains("opus")
+            .contains("claude-opus-5-5")
     );
 
     super::ledger::come_back(&mut world);
@@ -1524,7 +1535,7 @@ fn a_new_desktop_named_while_a_save_is_out_is_kept_when_another_launch_field_cha
     let sent = world.daemon.sent_of("crew_set");
     assert_eq!(sent.len(), 2);
     assert_eq!(sent[1]["launch_desktop_setting"], json!(launch_desktop));
-    assert_eq!(sent[1]["model"], "opus");
+    assert_eq!(sent[1]["model"], "claude-opus-5-5");
 }
 
 #[test]
@@ -2130,7 +2141,7 @@ fn a_conflicting_launch_edit_takes_in_what_changed_elsewhere_keeps_what_the_user
     click(&mut world, "crew.launch.retry");
     assert_eq!(
         sets(&world)[3],
-        json!({"expected_revision": 10, "agent": "claude", "model": "opus", "effort": ""})
+        json!({"expected_revision": 10, "agent": "claude", "model": "claude-opus-5-5", "effort": ""})
     );
     assert_eq!(launch_status(&world).as_deref(), Some("Saved"));
 }
@@ -2170,11 +2181,18 @@ fn switch_kind_and_save(world: &mut World) -> Value {
 
 #[test]
 fn a_member_moves_from_a_terminal_to_a_chat_on_the_same_harness_and_model() {
-    let on_opus = |revision| routed(member("keel", revision), "claude", "opus", "high");
+    let on_opus = |revision| {
+        routed(
+            member("keel", revision),
+            "claude",
+            "claude-opus-5-5",
+            "high",
+        )
+    };
     let mut world = with_claude_chats(on_opus(7), in_a_chat(on_opus(8)));
     assert_eq!(
         switch_kind_and_save(&mut world),
-        json!(["claude", "chat", "opus", "high"])
+        json!(["claude", "chat", "claude-opus-5-5", "high"])
     );
     assert_eq!(launch_status(&world).as_deref(), Some("Saved"));
     let shown = route_shows(&world, "keel");
@@ -2185,11 +2203,11 @@ fn a_member_moves_from_a_terminal_to_a_chat_on_the_same_harness_and_model() {
 fn a_member_moved_from_a_chat_to_a_terminal_pins_the_model_it_was_shown() {
     let mut world = with_claude_chats(
         in_a_chat(routed(member("keel", 7), "claude", "", "high")),
-        routed(member("keel", 8), "claude", "opus", "high"),
+        routed(member("keel", 8), "claude", "claude-opus-5-5", "high"),
     );
     assert_eq!(
         switch_kind_and_save(&mut world),
-        json!(["claude", "terminal", "opus", "high"])
+        json!(["claude", "terminal", "claude-opus-5-5", "high"])
     );
 }
 
@@ -2198,7 +2216,7 @@ fn a_member_that_runs_in_chats_is_warned_about_by_its_chat_adapter() {
     for (offered, warned) in [(true, false), (false, true)] {
         let world = with_claude_chats_offered(
             offered,
-            in_a_chat(routed(member("keel", 7), "claude", "opus", "")),
+            in_a_chat(routed(member("keel", 7), "claude", "claude-opus-5-5", "")),
             member("keel", 8),
         );
         assert_eq!(
@@ -2247,7 +2265,9 @@ fn a_harness_pick_writes_one_selection_and_close_stays_available_while_it_saves(
     pick_model(&mut world, "Opus");
     assert_eq!(
         sets(&world),
-        [json!({"expected_revision": 7, "agent": "claude", "model": "opus", "effort": ""})]
+        [
+            json!({"expected_revision": 7, "agent": "claude", "model": "claude-opus-5-5", "effort": ""})
+        ]
     );
     assert!(enabled(&world, "crew.close"));
     let write = world.daemon.sent_of("crew_set").remove(0);
@@ -2273,7 +2293,7 @@ fn a_harness_pick_writes_one_selection_and_close_stays_available_while_it_saves(
 }
 
 #[test]
-fn a_default_pick_follows_the_crew_default_only_where_the_app_knows_what_crew_launches() {
+fn picking_the_model_crew_launches_by_default_saves_that_model() {
     let unpinned = with(routed(member("alder", 7), "codex", "", ""), |m| {
         m.resolved_model = Some("gpt-6-astra".into());
     });
@@ -2281,8 +2301,13 @@ fn a_default_pick_follows_the_crew_default_only_where_the_app_knows_what_crew_la
     d.answer_in_turn(
         "crew_set",
         [
-            saved(routed(member("alder", 8), "claude", "opus", "")),
-            saved(routed(member("alder", 9), "claude", "", "")),
+            saved(routed(member("alder", 8), "claude", "claude-opus-5-5", "")),
+            saved(routed(
+                member("alder", 9),
+                "claude",
+                "claude-sonnet-5-5",
+                "",
+            )),
         ],
     );
     let mut world = World::start(d);
@@ -2292,14 +2317,14 @@ fn a_default_pick_follows_the_crew_default_only_where_the_app_knows_what_crew_la
     pick_model(&mut world, "Opus");
     assert_eq!(
         sets(&world)[0],
-        json!({"expected_revision": 7, "agent": "claude", "model": "opus", "effort": ""}),
-        "crew launches Claude Code on a model of its own when Agents name none, so the model Claude marks pins"
+        json!({"expected_revision": 7, "agent": "claude", "model": "claude-opus-5-5", "effort": ""}),
+        "the model Claude marks as its default"
     );
     world.daemon.emit(SettingsUpdatedMessage {
         settings: Some(
             [(
                 "default_terminal_model_claude".to_owned(),
-                "sonnet".to_owned(),
+                "claude-sonnet-5-5".to_owned(),
             )]
             .into(),
         ),
@@ -2310,8 +2335,8 @@ fn a_default_pick_follows_the_crew_default_only_where_the_app_knows_what_crew_la
     pick_model(&mut world, "Sonnet");
     assert_eq!(
         sets(&world)[1],
-        json!({"expected_revision": 8, "agent": "claude", "model": "", "effort": ""}),
-        "the model Agents name for Claude Code is what crew launches, so picking it stores none"
+        json!({"expected_revision": 8, "agent": "claude", "model": "claude-sonnet-5-5", "effort": ""}),
+        "the model Agents name for Claude Code"
     );
 }
 

@@ -1570,7 +1570,7 @@ fn the_chat_s_model_picker_walks_and_searches_harnesses_keeps_the_model_for_an_e
     };
     daemon.on("harness_models", move |request| {
         let models = match request["harness"].as_str() {
-            Some("pi") => vec![listed("pi", "claude/opus", "Opus", None)],
+            Some("pi") => vec![listed("pi", "claude/claude-opus-5-5", "Opus", None)],
             _ => vec![listed(
                 "opencode",
                 "openai/gpt-5.5",
@@ -1712,7 +1712,11 @@ fn the_chat_s_model_picker_walks_and_searches_harnesses_keeps_the_model_for_an_e
     let picked: Vec<(Value, Value)> = (world.daemon.sent_of("chat_model").iter())
         .map(|sent| (sent["model"].clone(), sent["harness"].clone()))
         .collect();
-    assert_eq!(picked[1], (json!("claude/opus"), json!("pi")), "{picked:?}");
+    assert_eq!(
+        picked[1],
+        (json!("claude/claude-opus-5-5"), json!("pi")),
+        "{picked:?}"
+    );
     assert_eq!(
         world.screen().focused().and_then(|n| n.key).as_deref(),
         Some(COMPOSER)
@@ -1747,7 +1751,6 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
         let harness = r["harness"].as_str().unwrap_or_default().to_owned();
         let offered = |id: &str, name: &str, default: bool| attn_protocol::HarnessModel {
             provider: harness.clone(),
-            tier_name: Some(id.into()),
             default: default.then_some(true),
             default_effort: default.then(|| "medium".to_owned()),
             ..model(&harness, id, name, None, &["low", "medium", "high"])
@@ -1759,8 +1762,8 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
         };
         let models = match (harness.as_str(), r["kind"].as_str()) {
             ("claude", Some("chat")) => vec![
-                offered("haiku", "Haiku 5.5", false),
-                runs_by_default("opus", "Opus 5.5"),
+                offered("claude-haiku-5-5", "Haiku 5.5", false),
+                runs_by_default("claude-opus-5-5", "Opus 5.5"),
             ],
             ("codex", Some("chat")) => vec![
                 offered("gpt-a", "GPT A", false),
@@ -1798,7 +1801,7 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
         true,
         timeline(
             rows(),
-            json!({"status": "idle", "model": {"harness": "claude", "model": "opus"}}),
+            json!({"status": "idle", "model": {"harness": "claude", "model": "claude-opus-5-5"}}),
         ),
     );
     let names = |world: &World, column: &str| -> Vec<String> {
@@ -1876,8 +1879,9 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
 }
 
 #[test]
-fn a_chat_with_no_model_yet_shows_the_default_its_harness_reports_and_not_the_first_listed() {
-    use super::settings::harness_catalogs::model;
+fn a_chat_with_no_model_yet_shows_the_default_its_harness_reports_and_a_pick_of_it_sends_that_model()
+ {
+    use super::settings::harness_catalogs::{model, options};
     let mut claude = built_in_harnesses()[0].clone();
     claude.terminal.as_mut().unwrap().options.discovery = true;
     claude.chat = claude.terminal.clone();
@@ -1917,6 +1921,18 @@ fn a_chat_with_no_model_yet_shows_the_default_its_harness_reports_and_not_the_fi
         "{}",
         model_chip(&world)
     );
+    world.daemon.on("chat_model", |_| talked());
+    press_chord(&mut world, "mod+shift+m");
+    let selected: Vec<String> = (options(&world, "models").into_iter())
+        .filter(|(_, selected, _)| *selected)
+        .map(|(name, ..)| name)
+        .collect();
+    assert_eq!(selected, ["Opus 5.6"]);
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        sent(&world, "chat_model"),
+        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "claude-opus-5-6"})]
+    );
     emit(
         &mut world,
         2,
@@ -1947,12 +1963,14 @@ fn a_chat_s_picker_shows_the_harness_a_waiting_switch_names_and_a_pick_back_send
         let harness = r["harness"].as_str().unwrap_or_default().to_owned();
         let offered = |id: &str, name: &str| attn_protocol::HarnessModel {
             provider: harness.clone(),
-            tier_name: Some(id.into()),
             ..model(&harness, id, name, None, &["low", "high"])
         };
         let models = match harness.as_str() {
             "codex" => vec![offered("gpt-a", "GPT A"), offered("gpt-b", "GPT B")],
-            _ => vec![offered("opus", "Opus"), offered("sonnet", "Sonnet")],
+            _ => vec![
+                offered("claude-opus-5-5", "Opus"),
+                offered("claude-sonnet-5-5", "Sonnet"),
+            ],
         };
         message(attn_protocol::HarnessModelsResultMessage {
             success: true,
@@ -1997,7 +2015,7 @@ fn a_chat_s_picker_shows_the_harness_a_waiting_switch_names_and_a_pick_back_send
     press(&mut world, Key::Enter);
     assert_eq!(
         sent(&world, "chat_model"),
-        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "sonnet"})],
+        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "claude-sonnet-5-5"})],
         "a pick of the harness the chat runs names no harness, so the waiting switch is dropped"
     );
 }
@@ -2015,13 +2033,15 @@ fn the_model_chord_of_a_chat_picks_from_its_chat_adapter_s_models_and_gives_the_
     daemon.on("harness_models", |r| {
         let offered = |id: &str, name: &str| attn_protocol::HarnessModel {
             provider: "claude".into(),
-            tier_name: Some(id.into()),
             ..model("claude", id, name, None, &["default", "low", "high"])
         };
         let models = if r["kind"] == "chat" {
-            vec![offered("default", "Default"), offered("haiku", "Haiku")]
+            vec![
+                offered("claude-sonnet-5-5", "Sonnet"),
+                offered("claude-haiku-5-5", "Haiku"),
+            ]
         } else {
-            vec![offered("opus", "Opus")]
+            vec![offered("claude-opus-5-5", "Opus")]
         };
         message(attn_protocol::HarnessModelsResultMessage {
             success: true,
@@ -2051,7 +2071,7 @@ fn the_model_chord_of_a_chat_picks_from_its_chat_adapter_s_models_and_gives_the_
         true,
         timeline(
             rows(),
-            json!({"status": "idle", "model": {"harness": "claude", "model": "default"}}),
+            json!({"status": "idle", "model": {"harness": "claude", "model": "claude-sonnet-5-5"}}),
         ),
     );
     press_chord(&mut world, "mod+shift+m");
@@ -2069,7 +2089,7 @@ fn the_model_chord_of_a_chat_picks_from_its_chat_adapter_s_models_and_gives_the_
     assert!(!picker_open(&world));
     assert_eq!(
         sent(&world, "chat_model"),
-        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "haiku"})],
+        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "claude-haiku-5-5"})],
         "the pick names the model by the id the harness lists"
     );
     assert_eq!(
