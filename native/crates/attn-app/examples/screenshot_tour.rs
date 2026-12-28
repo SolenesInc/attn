@@ -5304,7 +5304,8 @@ fn notebook_open(dark: bool) -> World {
         .on("fs_index", |_: &Request| {
             json!({ "event": "fs_index_result", "success": true, "root": "/home/me/notebook",
                 "files": ["journal/2026-11-14.md", "todo.md"], "truncated": false })
-        });
+        })
+        .on("fs_read", |req: &Request| file_read(req, NOTE));
     let mut world = start(daemon);
     world
         .automate("run", json!({ "name": "notebook.openFullscreen" }))
@@ -10989,9 +10990,14 @@ fn markdown_missing(dark: bool) {
 }
 
 fn markdown_selection(dark: bool) {
-    let mut world = with_document(dark);
+    let mut world = document_alone(dark, "/repo/plan.md");
+    deliver(&mut world, "/repo/plan.md", DOCUMENT, None);
     world.gesture(|app| {
-        app.update(|_, tx| tx.select_text("tile.m.document.md/b1".to_owned(), 0..6))
+        app.click(Target::key("notebook.tile.m.editor.line.2"));
+        app.press("home");
+        for _ in 0..6 {
+            app.press("shift+right");
+        }
     });
     world.settle();
     snap(&mut world, "markdown-selection", dark);
