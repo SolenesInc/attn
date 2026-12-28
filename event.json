@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A phone's list of an outpost session's files holds folders, which fail to open",
+  "at": "2026-12-28T19:23:40.016Z",
+  "detail": "Trigger: a phone asks for the files of a terminal or chat session on an outpost whose screen or last reply names an existing folder without a trailing slash, such as rust/attnd.\n\nWhat happens: on the home the check keeps only files (info.is_file()); on an outpost FindMissingFiles only asks whether the path exists, so folders are saved, listed (and count against the 200 entries) and answer a tap with \"... is not a regular file\".\n\nShown by the reviewer's scratch test TestScratchFinding1And2OutpostNotebookAndDirectory (./cmd/attnd, not committed) at eed19e3f5b.\n\nWhat a fix needs: keep only regular files when an outpost checks session file paths, without changing the folder checks of GetRecentLocations.\n"
+}
