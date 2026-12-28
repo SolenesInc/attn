@@ -117,7 +117,7 @@ impl ChatWatches {
 
 #[methods]
 impl Daemon {
-    /// The chats that the visible apps show.
+    /// The chats that the visible apps and the connected phones show. A phone app out of view is not connected.
     pub fn seen_chats(&self) -> HashSet<SessionID> {
         #[expect(
             clippy::disallowed_methods,
@@ -127,7 +127,10 @@ impl Daemon {
         let visible = clients
             .into_iter()
             .filter(|client| client.presence().sees_chats());
-        visible.flat_map(|client| client.chats.sessions()).collect()
+        let apps = visible.flat_map(|client| client.chats.sessions());
+        let phones = self.phones.conns.0.lock();
+        let phones = phones.iter().flat_map(|phone| phone.chats.sessions());
+        apps.chain(phones).collect()
     }
 
     async fn watch_chat(self: Arc<Self>, from: From<Self>, m: ChatWatchMessage) {

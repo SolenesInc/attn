@@ -106,4 +106,12 @@ func TestAPhoneListsABotsChatWithItsUnreadMessagesAndTheTimeOfTheLast(t *testing
 	if got := shows(1).UTC().Format(time.RFC3339); got != at {
 		t.Errorf("the phone has the time %s, want the app's, %s", got, at)
 	}
+
+	phone.watchCourier(string(r.bot.SessionID), "open-chat", nil)
+	r.awaitUnread("once the user opened the chat on the phone", 0, "Two renew this month.")
+	r.talk("and next month?", "Three renew.")
+	r.awaitUnread("after a reply that the user saw on the phone", 0, "Three renew.")
+	phone.send(homegateway.HomeGatewayCourierClose{Cmd: "courier_close", Courier: "open-chat"})
+	r.talk("and in March?", "None renew.")
+	r.awaitUnread("after a reply once the chat was left", 1, "None renew.")
 }
