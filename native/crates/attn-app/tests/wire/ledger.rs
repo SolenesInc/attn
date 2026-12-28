@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use attn_app::Action;
 use attn_protocol::{
-    InitialStateMessage, OutpostInfo, PartyView, Profile, ProfilesChangedMessage, Seed,
+    InitialStateMessage, OutpostInfo, PartyView, Profile, ProfilesChangedMessage, Seed, Session,
     SessionClosedMessage, SessionLedgerEntry, SessionLedgerFacet, SessionLedgerFacets,
     SessionLedgerProfileFacet, SessionListResult, SessionListResultMessage, SessionReopen,
     SessionReopenResult, SessionReopenResultMessage, SettingsUpdatedMessage,
@@ -733,6 +733,40 @@ fn the_verb_menu_takes_the_keyboard_and_gives_it_back_and_the_menu_or_the_inspec
     click(&mut world, "ledger.inspector.seed.open");
     assert!(!has(&world, "ledger.panel"));
     assert_eq!(world.daemon.sent_of("open_seed")[1]["seed_id"], "s-cache1");
+}
+
+#[test]
+fn only_the_row_of_a_live_worker_closes_its_session() {
+    let worker = Session {
+        worker_of: Some("ledger".into()),
+        hidden: Some(true),
+        ..session("orders", "working")
+    };
+    let mut world = World::start(ledger_daemon(
+        super::bots::with_bots(
+            state(vec![session("api", "waiting_input"), worker], vec![]),
+            true,
+        ),
+        vec![entry("orders", "Orders table", 1), live_api()],
+    ));
+    let menu_of = |world: &mut World, row: &str| {
+        click(world, &format!("ledger.row.{row}.more"));
+        text_in(world, &format!("ledger.row.{row}-menu"))
+    };
+    open(&mut world);
+    let of_an_agent = menu_of(&mut world, "api");
+    assert!(!of_an_agent.contains("Close session"), "{of_an_agent}");
+    plain(&mut world, Key::Escape);
+
+    let of_a_worker = menu_of(&mut world, "orders");
+    assert!(of_a_worker.ends_with("Close session"), "{of_a_worker}");
+    plain(&mut world, Key::End);
+    plain(&mut world, Key::Enter);
+    let closed = world.daemon.sent_of("unregister");
+    assert_eq!(
+        closed.iter().map(|r| r["id"].clone()).collect::<Vec<_>>(),
+        ["orders"]
+    );
 }
 
 fn failure(request: &Request, error: &str) -> serde_json::Value {

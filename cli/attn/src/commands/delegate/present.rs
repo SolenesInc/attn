@@ -239,12 +239,13 @@ fn await_delegation(run: &mut Run<'_>, parsed: &Parsed, accepted: &Reply) -> Res
     if !unconfirmed.is_empty() {
         eprintln!("delegate: {unconfirmed}");
     }
-    print_json(
-        result
-            .raw_field(&[])
-            .map_err(|error| unknown(&error.to_string()))?
-            .as_bytes(),
-    );
+    let mut printed: std::collections::BTreeMap<String, Json> = operation
+        .value("result")
+        .map_err(|error| unknown(&error.to_string()))?;
+    if operation.present("off_desktop") {
+        printed.insert("off_desktop".to_string(), Json::from(true));
+    }
+    print_json(Json::from_iter(printed).to_string().as_bytes());
     eprintln!("{DELEGATION_STARTED}");
     Ok(())
 }

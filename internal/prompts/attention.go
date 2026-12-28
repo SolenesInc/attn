@@ -71,14 +71,16 @@ func finishedCheckEvent() Event {
 
 func delegateCheckEvent() Event {
 	return On("delegate-check", "inbox_content", "A supervisor notice to a live dispatcher whose delegate the supervisor judged open or finished, before attn opens the delegate's turn or marks it finished.",
-		Use("attention.delegate-check", "content/attention/delegate-check.md",
+		Compose(Use("attention.delegate-check", "content/attention/delegate-check.md",
 			Bind("delegate", Input(TextField("delegate", "The delegate's name."))),
 			Bind("session", Input(TextField("session", "The delegate's short session id."))),
 			Bind("reason", Input(TextField("reason", "The verdict's reason."))),
 			Bind("verdict", Choose(Enabled(FlagField("finished", "The verdict is finished; otherwise open.")),
 				Use("attention.delegate-finished", "content/attention/delegate-finished.md"),
-				Use("attention.delegate-open", "content/attention/delegate-open.md"))),
-			Bind("unanswered", Choose(Enabled(FlagField("finished", "The verdict is finished; otherwise open.")),
-				Use("attention.delegate-unanswered-finished", "content/attention/delegate-unanswered-finished.md"),
-				Use("attention.delegate-unanswered-open", "content/attention/delegate-unanswered-open.md")))))
+				Use("attention.delegate-open", "content/attention/delegate-open.md")))),
+			When(Enabled(FlagField("user_next", "Unanswered, the delegate goes to the user. Not set for a bot's worker, which never does.")),
+				Use("attention.delegate-check-deadline", "content/attention/delegate-check-deadline.md",
+					Bind("unanswered", Choose(Enabled(FlagField("finished", "The verdict is finished; otherwise open.")),
+						Use("attention.delegate-unanswered-finished", "content/attention/delegate-unanswered-finished.md"),
+						Use("attention.delegate-unanswered-open", "content/attention/delegate-unanswered-open.md")))))))
 }

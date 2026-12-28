@@ -509,16 +509,22 @@ impl Audio {
     }
 }
 
+/// The sessions of the profile that play sounds: all but the workers of its bots.
+fn heard<'a>(facts: &'a Facts, profile: &'a str) -> impl Iterator<Item = &'a Session> {
+    let of_profile = facts
+        .sessions
+        .iter()
+        .filter(move |s| s.profile_id == profile);
+    of_profile.filter(|s| !crate::sidebar::bots::is_worker(facts, s))
+}
+
 fn snapshot_sessions(
     facts: &Facts,
     profile: &str,
     now_ms: i64,
     queue_mode: bool,
 ) -> HashMap<String, SessionSnapshot> {
-    facts
-        .sessions
-        .iter()
-        .filter(|s| s.profile_id == profile)
+    heard(facts, profile)
         .map(|s| {
             (
                 s.id.clone(),
@@ -591,7 +597,7 @@ pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool) {
 
     if changed.intersects(SESSION_SLICES) {
         let mut next_sessions = HashMap::with_capacity(seen.sessions.len());
-        for session in facts.sessions.iter().filter(|s| s.profile_id == *profile) {
+        for session in heard(facts, profile) {
             let curr = SessionSnapshot::of(session, facts, now_ms, queue_mode);
             let prev = seen.sessions.get(&session.id).copied().unwrap_or_default();
             if !prev.approval && curr.approval {

@@ -2,8 +2,9 @@
 
 pub(crate) use attnd_api::interfaces::{
     agents::AgentsInterface as _, asks::AsksInterface as _, crew::CrewInterface as _,
-    daemon::DaemonInterface as _, documents::DocumentsInterface as _, garden::GardenInterface as _,
-    home::HomeInterface as _, machines::MachinesInterface as _, modules::ModulesInterface as _,
+    daemon::DaemonInterface as _, delegation::DelegationInterface as _,
+    documents::DocumentsInterface as _, garden::GardenInterface as _, home::HomeInterface as _,
+    machines::MachinesInterface as _, modules::ModulesInterface as _,
     monitor::MonitorInterface as _, sessions::SessionsInterface as _,
     terminals::TerminalsInterface as _,
 };

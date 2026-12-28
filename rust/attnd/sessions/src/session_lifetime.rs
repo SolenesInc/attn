@@ -160,16 +160,14 @@ impl Daemon {
 
     /// Whether the session has no tile to go to: it hides, or it is a bot's worker that runs without one.
     pub async fn shows_nowhere(&self, id: &str) -> bool {
-        self.works_without_tile(id).await
-            || self.hidden(id).await
-                && !matches!(self.store.session_placement(id).await, Ok(Some(_)))
+        self.hidden(id).await || self.works_without_tile(id).await
     }
 
     /// Whether the session is an open worker of a bot that has no tile.
     pub async fn works_without_tile(&self, id: &str) -> bool {
-        self.store.session(id).await.is_some()
+        matches!(self.store.session_placement(id).await, Ok(None))
+            && self.store.session(id).await.is_some()
             && self.bot_of_worker(id).await.is_some()
-            && matches!(self.store.session_placement(id).await, Ok(None))
     }
 
     /// Gives the harness the session's name, unless attn made it up.

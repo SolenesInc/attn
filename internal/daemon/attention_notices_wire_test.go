@@ -467,12 +467,13 @@ func delegateOfStopsQuietly(t *testing.T, supervisor bool, role, answer string, 
 		turnRolesOn(t, app)
 		message.Role = protocol.Ptr(role)
 	}
+	launched := w.NextLaunch()
 	delegated, err := cli.Delegate(message)
 	if err != nil {
 		t.Fatal(err)
 	}
 	delegate := string(delegated.SessionID)
-	agent := w.Launched(delegate)
+	agent := launched()
 	agent.Prompted()
 	working := testworld.AwaitSession(app, delegate, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	stopped := runEnds(w, app, agent, working, "Migrated the first table.")
@@ -545,12 +546,13 @@ func TestWhatTheSupervisorSeesOfABotsWorkerGoesToTheBotAndNeverToTheUser(t *test
 				turnRolesOn(t, app)
 				message := delegateFrom(bot, cwd, "Run the migration", fakeagent.Claude)
 				message.Role = protocol.Ptr(tc.under)
+				launched := w.NextLaunch()
 				delegated, err := cli.Delegate(message)
 				if err != nil {
 					t.Fatal(err)
 				}
 				orchestrator = string(delegated.SessionID)
-				w.Launched(orchestrator).Prompted()
+				launched().Prompted()
 				return orchestrator, cwd
 			})
 			hears, other := bot, orchestrator
@@ -566,6 +568,8 @@ func TestWhatTheSupervisorSeesOfABotsWorkerGoesToTheBotAndNeverToTheUser(t *test
 			says := "needs the user now. Its reason: the migration landed and only this session reports it"
 			if notices := supervisorNotices(t, d.cli, hears); len(notices) != 1 || !strings.Contains(notices[0], says) {
 				t.Fatalf("the agent that oversees the worker got the notices %q, want one saying it %s", notices, says)
+			} else if strings.Contains(notices[0], "for the user.") || strings.Contains(notices[0], "in the next 5 minutes") {
+				t.Errorf("the notice %q says that attn takes the worker to the user", notices[0])
 			}
 			if other != "" {
 				if notices := supervisorNotices(t, d.cli, other); len(notices) != 0 {

@@ -52,10 +52,11 @@ pub(crate) fn stamp(at: Option<SystemTime>) -> String {
 impl Locked<'_> {
     pub(crate) fn open_turn(&mut self, now: SystemTime, quiet_stop: bool) -> bool {
         let state = &self.state.state;
-        if self.policy.routine || !attention::opens_turn(state) {
+        let requested = self.turn.requested_at.is_some();
+        let never = self.policy.routine || self.policy.worker && !requested;
+        if never || !attention::opens_turn(state) {
             return false;
         }
-        let requested = self.turn.requested_at.is_some();
         if quiet_stop && !requested && !attention::opens_turn_after_notification(state) {
             return false;
         }
@@ -238,7 +239,7 @@ impl Monitor {
     pub async fn open_failed_launch_turn(self: &Arc<Self>, now: SystemTime) {
         let view = {
             let mut locked = self.lock();
-            if locked.policy.routine || locked.turn_owed() {
+            if locked.policy.routine || locked.policy.worker || locked.turn_owed() {
                 return;
             }
             locked.turn.opened_at = Some(now);

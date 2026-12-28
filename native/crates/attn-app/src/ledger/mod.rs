@@ -110,6 +110,7 @@ pub enum Verb {
     Seed { id: String, title: String },
     ShowWorktree,
     Keep(bool),
+    CloseSession,
 }
 
 impl Verb {
@@ -121,6 +122,7 @@ impl Verb {
             Verb::ShowWorktree => "Show worktree".into(),
             Verb::Keep(true) => "Keep conversation".into(),
             Verb::Keep(false) => "Unkeep".into(),
+            Verb::CloseSession => "Close session".into(),
         }
     }
 }
@@ -714,6 +716,11 @@ fn row<'a>(state: &State, entry: &'a SessionLedgerEntry) -> Row<'a> {
     if keeps_conversation(&state.facts.harnesses, entry) {
         verbs.push(Verb::Keep(entry.conversation_pinned_at.is_none()));
     }
+    let facts = &state.facts;
+    let session = facts.sessions.iter().find(|s| s.id == entry.id);
+    if live && session.is_some_and(|s| crate::sidebar::bots::is_worker(facts, s)) {
+        verbs.push(Verb::CloseSession);
+    }
     Row {
         entry,
         title: title(&state.facts, entry),
@@ -830,6 +837,7 @@ pub(crate) fn run(state: &mut State, id: &str, verb: Verb, tx: &mut Tx) {
         Verb::Seed { id, .. } => open_seed(state, id, tx),
         Verb::ShowWorktree => show_worktree(state, entry.directory, tx),
         Verb::Keep(keep) => keep_conversation(state, entry.id, keep, tx),
+        Verb::CloseSession => crate::sidebar::session_menu::close_session(state, &entry.id, tx),
         Verb::Reopen(action) => {
             state.window.ledger.keep_notes.remove(&entry.id);
             reopen(state, entry, action, tx)

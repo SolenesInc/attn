@@ -8,6 +8,7 @@
     "delegate": "Port agent and session commands",
     "session": "ag-nrkwhp",
     "finished": "true",
+    "user_next": "true",
     "reason": "the migration is reported and nothing is left for anyone"
   }
 }

@@ -441,10 +441,12 @@ impl Daemon {
             return;
         };
         let finished = (entry.verdict == Some(Kind::Finished)).to_string();
+        let user_next = self.bot_of_worker(delegate).await.is_none().to_string();
         let values = [
             ("delegate", &*self.session_display_name(&record)),
             ("session", &*sessionref::short(delegate)),
             ("finished", &*finished),
+            ("user_next", &*user_next),
             ("reason", &*entry.reason),
         ];
         let text = prompts::render_text("attention", "delegate-check", &values);

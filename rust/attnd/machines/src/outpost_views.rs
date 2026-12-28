@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_foundation::crashpoint;
+use attn_harness::attention;
 use attn_harness::harness::chat_anchor;
 use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_links::bridge::Conn;
@@ -87,6 +88,17 @@ impl Daemon {
         })
     }
 
+    /// An outpost knows no bots, so it opens a turn when a worker stops. Only a turn that the worker asked for stays open.
+    async fn without_a_workers_own_turn(&self, session: &str, mut view: View) -> View {
+        let turn = &view.turn;
+        let owed = turn.opened_at > turn.settled_at;
+        let asked_for = attention::turn_by_agent(turn.opened_at, turn.settled_at, turn.agent_at);
+        if owed && !asked_for && self.bot_of_worker(session).await.is_some() {
+            view.turn.opened_at = None;
+        }
+        view
+    }
+
     /// Whether the view of a session of another machine is this home's now. It is too when the home has no such session.
     pub async fn apply_home_view(
         self: &Arc<Self>,
@@ -97,6 +109,7 @@ impl Daemon {
         if self.store.session(session).await.is_none() {
             return true;
         }
+        let view = self.without_a_workers_own_turn(session, view).await;
         let index = &self.monitors.index;
         if index.binding(session).is_none() {
             let stored = self.stored_monitor_view(session).await;

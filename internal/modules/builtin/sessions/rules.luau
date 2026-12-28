@@ -32,12 +32,12 @@ local function bots_on(read): boolean
 	return setting(read, "bots_enabled") and setting(read, "chat_agents_enabled") and setting(read, "modules_enabled")
 end
 
-local function routine_chat(s, read): boolean
-	return s.routine ~= nil and bots_on(read)
+local function unlisted(s, read): boolean
+	return (s.routine ~= nil or s.worker_of ~= nil) and bots_on(read)
 end
 
 local function runs_as_a_bot(s, read): boolean
-	return ((s.bot or "") ~= "" and bots_on(read)) or routine_chat(s, read)
+	return ((s.bot or "") ~= "" and bots_on(read)) or unlisted(s, read)
 end
 
 local function active(s, read): boolean
@@ -196,7 +196,7 @@ local function owed(turns: { any }, read): (number, number)
 end
 
 return {
-	ROLES = ROLES, setting = setting, bots_on = bots_on, routine_chat = routine_chat, runs_as_a_bot = runs_as_a_bot, offline = offline, snoozed = snoozed, active = active, asks = asks,
+	ROLES = ROLES, setting = setting, bots_on = bots_on, unlisted = unlisted, runs_as_a_bot = runs_as_a_bot, offline = offline, snoozed = snoozed, active = active, asks = asks,
 	needs_you = needs_you, replaced = replaced, placed = placed, band = band, sort = sort, finished = finished, run_needs_you = run_needs_you, role = role,
 	harness = harness, name_of = name_of, age = age, controls = controls, settling = settling, chief = chief,
 	member_of = member_of, bell = bell, owed = owed,

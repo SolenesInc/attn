@@ -25,12 +25,17 @@ pub(crate) fn enabled(facts: &Facts) -> bool {
         && setting::on(&facts.settings, crate::module::ENABLED)
 }
 
-pub(crate) fn runs_as_a_bot(facts: &Facts, session: &Session) -> bool {
-    enabled(facts) && chat_of_a_bot(session)
+pub(crate) fn is_worker(facts: &Facts, session: &Session) -> bool {
+    enabled(facts) && session.worker_of.is_some()
 }
 
-pub(super) fn is_routine_chat(facts: &Facts, session: &Session) -> bool {
-    enabled(facts) && session.routine.is_some()
+pub(crate) fn runs_as_a_bot(facts: &Facts, session: &Session) -> bool {
+    enabled(facts) && chat_of_a_bot(session) || is_worker(facts, session)
+}
+
+/// A session that no list of agents shows: the chat of a routine, or a bot's worker.
+pub(crate) fn unlisted(facts: &Facts, session: &Session) -> bool {
+    enabled(facts) && session.routine.is_some() || is_worker(facts, session)
 }
 
 pub(super) fn chat_of_a_bot(session: &Session) -> bool {

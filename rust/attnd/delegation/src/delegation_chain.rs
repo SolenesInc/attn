@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use attn_documents::bot::Bot;
-use attn_protocol::SessionID;
+use attn_protocol::{Session, SessionID};
 
 use crate::prelude::*;
 use attnd_macros::methods;
@@ -35,16 +35,43 @@ impl Daemon {
 
     /// The bot whose worker the session is: the nearest bot above it in its delegation chain.
     pub async fn bot_of_worker(&self, session: &str) -> Option<Bot> {
-        let chain = self.dispatches().await.chain(session);
-        if chain.is_empty() || self.bot_of_session(session).await.is_some() {
+        let dispatches = self.dispatches().await;
+        if !dispatches.dispatchers.contains_key(session) {
             return None;
         }
-        for above in chain {
-            if let Some(bot) = self.bot_of_session(&above).await {
-                let own = self.store.for_profile(&bot.profile_id);
-                return own.session_ledger_entry(session).await.map(|_| bot);
+        let profile = self.store.session_ledger_entry(session).await?.profile_id;
+        let bots = self.every_bot().await;
+        dispatches.bot_of_worker(session, &profile, &bots).cloned()
+    }
+
+    /// Whether what the session starts is a worker: it is a bot's own chat, or a worker itself.
+    pub async fn starts_workers(&self, session: &str) -> bool {
+        self.bot_of_session(session).await.is_some() || self.bot_of_worker(session).await.is_some()
+    }
+
+    /// Names on each session the bot whose worker it is. A worker with no tile hides.
+    pub async fn show_workers(&self, sessions: &mut [Session]) {
+        let dispatches = self.dispatches().await;
+        let sent = |session: &Session| dispatches.dispatchers.contains_key(&session.id);
+        let bots = match sessions.iter().any(sent) {
+            true => self.every_bot().await,
+            false => Vec::new(),
+        };
+        for session in sessions {
+            let bot = dispatches.bot_of_worker(&session.id, &session.profile_id, &bots);
+            session.worker_of = bot.map(|bot| bot.id.clone());
+            if session.worker_of.is_some()
+                && matches!(self.store.session_placement(&session.id).await, Ok(None))
+            {
+                session.hidden = Some(true);
             }
         }
-        None
+    }
+
+    async fn every_bot(&self) -> Vec<Bot> {
+        self.store.all_bots().await.unwrap_or_else(|err| {
+            self.logf(&format!("bots: read every bot: {err}"));
+            Vec::new()
+        })
     }
 }

@@ -18,6 +18,18 @@ impl<E: Into<HandlerError>> std::convert::From<E> for WaitEnded {
     }
 }
 
+const FIRST_TURN: &str = "'s first turn";
+
+/// The progress of an operation whose agent is up and has not taken a turn.
+pub fn awaiting_first_turn(agent: &str) -> String {
+    format!("waiting for {agent}{FIRST_TURN}")
+}
+
+/// Whether the agent is up, or the operation ended.
+pub fn started(operation: &DelegationOperation) -> bool {
+    settled(operation) || operation.progress.contains(FIRST_TURN)
+}
+
 pub fn settled(operation: &DelegationOperation) -> bool {
     operation.state != ACCEPTED && operation.state != PREPARING
 }

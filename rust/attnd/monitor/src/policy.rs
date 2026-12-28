@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use attn_documents::bot::Bot;
 use attn_foundation::setting;
 use attn_harness::harness::Kind;
 use attn_harness::headless;
@@ -15,12 +16,14 @@ use attnd_base::daemon::facts::BOT_CHANGED;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
+use attnd_state::garden::dispatches::Dispatches;
 
 /// What the policies of all sessions are made from, read once for as many as are asked.
 pub struct PolicySources {
     chiefs: HashMap<String, SessionID>,
     crew_bound: HashSet<SessionID>,
-    bots: HashSet<SessionID>,
+    bots: Vec<Bot>,
+    dispatches: Arc<Dispatches>,
     routines: HashSet<SessionID>,
     auto_settle: AutoSettleSettings,
     headless: bool,
@@ -69,7 +72,8 @@ impl Daemon {
         PolicySources {
             chiefs: self.profile_chiefs().await,
             crew_bound: self.crew_bound_sessions().await,
-            bots: bots.into_iter().map(|bot| bot.session_id).collect(),
+            bots,
+            dispatches: self.dispatches().await,
             routines: routines.into_iter().map(|chat| chat.session).collect(),
             auto_settle: self.auto_settle_settings(),
             headless: headless::enabled(),
@@ -83,7 +87,7 @@ impl Daemon {
         sources: &PolicySources,
         session: &str,
     ) -> Policy {
-        let bot = sources.bots.contains(session);
+        let bot = sources.bots.iter().any(|bot| bot.session_id == *session);
         let policy = Policy {
             auto_settle: sources.auto_settle.clone(),
             headless: sources.headless,
@@ -100,6 +104,8 @@ impl Daemon {
             };
         };
         self.monitors.index.note_kind(session, &row.kind);
+        let dispatches = &sources.dispatches;
+        let worker_of = dispatches.bot_of_worker(session, &row.profile_id, &sources.bots);
         let chief = sources.chiefs.get(&row.profile_id);
         let titles_allowed = sources.titles
             && !policy.crew_bound
@@ -115,6 +121,7 @@ impl Daemon {
             chief_of_staff: !row.profile_id.is_empty()
                 && chief.is_some_and(|chief| chief == session),
             titles_allowed,
+            worker: worker_of.is_some(),
             ..policy
         }
     }

@@ -176,6 +176,7 @@ impl Tending {
             Some(Handover::Bound) => {}
         }
         crashpoint::at("delegation-seed-tended").await;
+        d.push_monitor_policy(&self.session).await;
         let (words, by) = (launch.authorization(), launch.by.as_ref());
         d.save_seed_authorization(&self.seed_id, words, by, launch.source())
             .await?;
@@ -531,6 +532,8 @@ impl Daemon {
             }
         }
         let given = |text: &str| Some(text.to_string()).filter(|text| !text.is_empty());
+        let off_desktop = self.starts_workers(launch.source()).await;
+        let placement = start.placement.filter(|_| !off_desktop);
         let msg = SpawnSessionMessage {
             id: start.session,
             cwd: start.admission.inspection().cwd.clone(),
@@ -546,7 +549,7 @@ impl Daemon {
             initial_prompt: Some(prompt),
             model: given(&worker.model),
             effort: given(&worker.effort),
-            placement: start.placement.map(|placement| SessionPlacement {
+            placement: placement.map(|placement| SessionPlacement {
                 desktop_id: Some(placement.desktop_id),
                 anchor_pane_id: Some(placement.anchor_pane_id),
                 ..SessionPlacement::default()
@@ -558,6 +561,7 @@ impl Daemon {
             require_workflow_skill: terms.require_workflow_skill,
             before_terminal: Some(before_terminal(tending)),
             start: Some(start.admission),
+            off_desktop,
             ..SpawnPolicy::default()
         };
         let placed = self
@@ -879,6 +883,7 @@ impl Daemon {
         };
         let (msg, policy) = request.resumed();
         let policy = SpawnPolicy {
+            off_desktop: self.starts_workers(tending.launch.source()).await,
             before_terminal: Some(before_terminal(tending)),
             ..policy
         };
@@ -1067,6 +1072,13 @@ impl Daemon {
                     let owner = self.store.get_profile(requested).await;
                     let owner = owner.map(|owner| owner.name).unwrap_or_default();
                     return Err(source_moved(&owner, id, &profile.name).into());
+                }
+                if self.starts_workers(id).await {
+                    let nowhere = LaunchPlacement {
+                        off_desktop: true,
+                        ..LaunchPlacement::vertical()
+                    };
+                    return Ok((profile, nowhere));
                 }
                 let beside = self.placement_beside(id).await;
                 let beside = beside.map(|beside| LaunchPlacement {

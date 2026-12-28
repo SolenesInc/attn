@@ -252,6 +252,7 @@ model Session {
   crew_member_name?: string;    // That member's name, present with crew_member.
   bot?: string;                 // The bot whose bot chat this session is. Read from the bot's record at broadcast; absent for every other session.
   routine?: int32;              // The routine whose routine chat this session is, by its automation's id. Such a session has no bot, and no list shows it.
+  worker_of?: string;           // The bot whose worker this session is: that bot, or another worker of it, started the session. Read from the delegation chain at broadcast; absent for every other session.
   delegated_from_chief?: boolean; // True when this session was delegated from the chief of staff (recorded by the Garden dispatch)
   seed_id?: string;             // The seed this session reports to: the crown a delegation was dispatched at, or the seed planted for it. Read from the session's dispatch record at broadcast, never stored on the session — the record is the single answer to what a session reports to. Absent for a session no delegation bound.
   dispatcher_session_id?: SessionID; // The session for this session's dispatcher, resolved from its dispatch record at broadcast and never stored on the session: the live session, the closed session while that dispatcher is a waiting tender, or the first of closed_dispatchers. Absent when nothing resolves.
@@ -11570,6 +11571,7 @@ model DelegationOperation {
   directory?: string;
   branch?: string;
   worktree_path?: string;
+  off_desktop?: boolean; // The agent is a bot's worker and sits on no desktop.
   result?: DelegateResult;
   failure?: DelegationFailure;
   // Historical operation fields remain readable after the protocol upgrade.

@@ -3,9 +3,9 @@
 pub(crate) use attnd_api::interfaces::{
     agents::AgentsInterface as _, conversations::ConversationsInterface as _,
     crew::CrewInterface as _, daemon::DaemonInterface as _, garden::GardenInterface as _,
-    machines::MachinesInterface as _, plugins::PluginsInterface as _,
-    repositories::RepositoriesInterface as _, sessions::SessionsInterface as _,
-    terminals::TerminalsInterface as _,
+    machines::MachinesInterface as _, monitor::MonitorInterface as _,
+    plugins::PluginsInterface as _, repositories::RepositoriesInterface as _,
+    sessions::SessionsInterface as _, terminals::TerminalsInterface as _,
 };
 pub(crate) use attnd_api::prelude::*;
 

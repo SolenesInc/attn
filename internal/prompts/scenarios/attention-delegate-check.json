@@ -8,6 +8,7 @@
     "delegate": "Port agent and session commands",
     "session": "ag-nrkwhp",
     "finished": "false",
+    "user_next": "true",
     "reason": "it promises to continue when 4f9959148 lands, and nothing will wake it"
   }
 }

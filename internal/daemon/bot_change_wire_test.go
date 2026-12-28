@@ -18,6 +18,11 @@ import (
 func idleBot(t *testing.T, w *world, h fakeagent.Harness) (*testworld.Peer, *client.Client, protocol.Bot) {
 	t.Helper()
 	app, cli := w.App(), w.Client()
+	return app, cli, newBotOn(t, app, cli, h)
+}
+
+func newBotOn(t *testing.T, app *testworld.Peer, cli *client.Client, h fakeagent.Harness) protocol.Bot {
+	t.Helper()
 	turnBotsOn(t, app)
 	setSetting(t, app, "new_chat_harness", string(h))
 	if h == fakeagent.Attnx {
@@ -25,7 +30,7 @@ func idleBot(t *testing.T, w *world, h fakeagent.Harness) (*testworld.Peer, *cli
 	}
 	made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
 	testworld.AwaitSession(app, string(made.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	return app, cli, made
+	return made
 }
 
 func setFromPage(t *testing.T, app *testworld.Peer, request string, msg protocol.BotSetMessage) {

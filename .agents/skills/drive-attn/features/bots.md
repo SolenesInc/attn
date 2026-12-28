@@ -24,6 +24,7 @@ commands.
 - `bot-chat-shows`: a bot chat shows the person's messages, what the bot sends with `say`, its cards, calls that wait on an answer, and failed or stopped runs, and none of the bot's other work (`Options::bots_own`, `rust/attn-harness/src/timeline/project.rs`). A turn that sent nothing shows its newest text once it ends, unless the bot asked a question or placed a card in it.
 - `turn-hide`: `turn_hide`, in a bot chat's turn that a note started and the user did not write in. A bot chat shows the words of such a turn when the turn is done, and the working state until then. After `turn_hide` it shows none of them on the app or a phone, while cards and calls that wait still show.
 - `routine-hidden`: a routine chat is in no sidebar, queue, Sessions screen or phone list, and its turn never opens.
+- `worker-hidden`: a worker starts without a tile, is in no sidebar, queue, Sessions screen or phone list, and its turn never opens by itself.
 - `bot-inbox-note`: what the inbox rings in a bot chat reaches the bot inside `<attn-note kind="inbox">` ([inbox.md](inbox.md)).
 
 ## How to get to it
@@ -39,7 +40,7 @@ Needs `bots_enabled`, `chat_agents_enabled` and `modules_enabled`.
 - The page's Routines tab, `tab.routines` (`internal/modules/builtin/bots/routines.luau`, with `when.luau` for the schedule).
 - The line of a run that did not start (`internal/modules/builtin/bots/run.luau`): it folds and unfolds by a press, or by `Space` while `Tab` has it in focus, and **Run now** under its error starts the routine. The element keys end in `run.fold` and `run.again`.
 - **Open run** on a failed run's line (the same file) and on a row of a routine's Runs: each shows the routine chat beside the bot chat. Closing its tile only takes it off the desktop.
-- A worker is an agent that a bot started, or that one of its workers started. Closing its tile, or the desktop it is on, only takes it off the desktop and it works on. Showing it again, as `desktop_show_session` does, puts its own terminal or chat beside the bot chat.
+- A worker is an agent that a bot started, or that one of its workers started. Closing its tile, or the desktop it is on, only takes it off the desktop and it works on. The sessions list shows it: Focus on its row puts its own terminal or chat beside the bot chat, and **Close session** in the row's `···` menu (`ledger.row.<id>.more`) ends it.
 - While the bot has no instructions, its chat says "Tell <name> what it is for." when it is empty, or when it holds only the folded lines of failed starts and their "continued" notices, as after a **Retry** that worked. **Or write instructions** (`tile.<pane>.bot.write_instructions`) opens the page.
 - A question card in the bot chat (`internal/modules/builtin/bots/question.luau`): a press on a choice answers. The element keys end in `question.ask/<ask>.asks.q.<key>.choice.<n>`; `bridge tree` gives them whole. The Asks panel and the phone answer the same ask ([asks.md](asks.md)).
 - The Bots page removes a bot (`attn.run("bot.remove")` in `internal/modules/builtin/bots/page.luau`).

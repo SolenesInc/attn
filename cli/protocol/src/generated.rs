@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "74abba3caaf4";
+pub const PROTOCOL_VERSION: &str = "516afaf6a301";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -8387,6 +8387,8 @@ pub struct DelegationOperation {
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure: Option<DelegationFailure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off_desktop: Option<bool>,
     pub operation_id: String,
     pub progress: String,
     pub request_id: String,
@@ -8401,7 +8403,7 @@ pub struct DelegationOperation {
     pub worktree_path: Option<String>,
 }
 
-read_object!(DelegationOperation requires [1, 5, 6, 7, 10, 11, 12] reads [0 "branch" branch plain, 1 "created_at" created_at required, 2 "directory" directory plain, 3 "error" error plain, 4 "failure" failure plain, 5 "operation_id" operation_id required, 6 "progress" progress required, 7 "request_id" request_id required, 8 "result" result plain, 9 "seed_id" seed_id plain, 10 "session_id" session_id required, 11 "state" state required, 12 "updated_at" updated_at required, 13 "worktree_path" worktree_path plain]);
+read_object!(DelegationOperation requires [1, 6, 7, 8, 11, 12, 13] reads [0 "branch" branch plain, 1 "created_at" created_at required, 2 "directory" directory plain, 3 "error" error plain, 4 "failure" failure plain, 5 "off_desktop" off_desktop plain, 6 "operation_id" operation_id required, 7 "progress" progress required, 8 "request_id" request_id required, 9 "result" result plain, 10 "seed_id" seed_id plain, 11 "session_id" session_id required, 12 "state" state required, 13 "updated_at" updated_at required, 14 "worktree_path" worktree_path plain]);
 #[derive(Debug, Clone, Serialize)]
 pub struct DelegationOperationMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -24706,9 +24708,11 @@ pub struct Session {
     pub turn_snoozed_until: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage: Option<SessionUsage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worker_of: Option<String>,
 }
 
-read_object!(Session requires [2, 22, 28, 30, 31, 33, 38, 45, 47, 48] reads [0 "activity" activity plain, 1 "activity_at" activity_at plain, 2 "agent" agent required, 3 "attention" attention plain, 4 "auto_settle_dismiss_armed" auto_settle_dismiss_armed plain, 5 "auto_settle_fires_at" auto_settle_fires_at plain, 6 "auto_settle_held" auto_settle_held plain, 7 "automation" automation plain, 8 "automations_queue" automations_queue plain, 9 "bot" bot plain, 10 "branch" branch plain, 11 "chief_of_staff" chief_of_staff plain, 12 "closed_dispatchers" closed_dispatchers many_or_none, 13 "command_terminal" command_terminal plain, 14 "context_window_cap" context_window_cap plain, 15 "conversation_shared_with" conversation_shared_with many_or_none, 16 "conversation_started" conversation_started plain, 17 "crew_member" crew_member plain, 18 "crew_member_name" crew_member_name plain, 19 "delegated_from_chief" delegated_from_chief plain, 20 "delegates_to" delegates_to plain, 21 "delegation_role" delegation_role plain, 22 "directory" directory required, 23 "dispatcher" dispatcher plain, 24 "dispatcher_session_id" dispatcher_session_id plain, 25 "fork_offer" fork_offer plain, 26 "hidden" hidden plain, 27 "host" host plain, 28 "id" id required, 29 "is_worktree" is_worktree plain, 30 "kind" kind required, 31 "label" label required, 32 "last_model_request_at" last_model_request_at plain, 33 "last_seen" last_seen required, 34 "launch" launch plain, 35 "main_repo" main_repo plain, 36 "parent_session_id" parent_session_id plain, 37 "priority" priority plain, 38 "profile_id" profile_id required, 39 "pull_requests" pull_requests many_or_none, 40 "push_bell" push_bell plain, 41 "repository" repository plain, 42 "repository_origin" repository_origin plain, 43 "routine" routine plain, 44 "seed_id" seed_id plain, 45 "state" state required, 46 "state_reason" state_reason plain, 47 "state_since" state_since required, 48 "state_updated_at" state_updated_at required, 49 "succeeds" succeeds plain, 50 "terminal_build_stale" terminal_build_stale plain, 51 "terminal_exit" terminal_exit plain, 52 "title" title plain, 53 "turn_by_agent" turn_by_agent plain, 54 "turn_opened_at" turn_opened_at plain, 55 "turn_owed" turn_owed plain, 56 "turn_snoozed_until" turn_snoozed_until plain, 57 "usage" usage plain]);
+read_object!(Session requires [2, 22, 28, 30, 31, 33, 38, 45, 47, 48] reads [0 "activity" activity plain, 1 "activity_at" activity_at plain, 2 "agent" agent required, 3 "attention" attention plain, 4 "auto_settle_dismiss_armed" auto_settle_dismiss_armed plain, 5 "auto_settle_fires_at" auto_settle_fires_at plain, 6 "auto_settle_held" auto_settle_held plain, 7 "automation" automation plain, 8 "automations_queue" automations_queue plain, 9 "bot" bot plain, 10 "branch" branch plain, 11 "chief_of_staff" chief_of_staff plain, 12 "closed_dispatchers" closed_dispatchers many_or_none, 13 "command_terminal" command_terminal plain, 14 "context_window_cap" context_window_cap plain, 15 "conversation_shared_with" conversation_shared_with many_or_none, 16 "conversation_started" conversation_started plain, 17 "crew_member" crew_member plain, 18 "crew_member_name" crew_member_name plain, 19 "delegated_from_chief" delegated_from_chief plain, 20 "delegates_to" delegates_to plain, 21 "delegation_role" delegation_role plain, 22 "directory" directory required, 23 "dispatcher" dispatcher plain, 24 "dispatcher_session_id" dispatcher_session_id plain, 25 "fork_offer" fork_offer plain, 26 "hidden" hidden plain, 27 "host" host plain, 28 "id" id required, 29 "is_worktree" is_worktree plain, 30 "kind" kind required, 31 "label" label required, 32 "last_model_request_at" last_model_request_at plain, 33 "last_seen" last_seen required, 34 "launch" launch plain, 35 "main_repo" main_repo plain, 36 "parent_session_id" parent_session_id plain, 37 "priority" priority plain, 38 "profile_id" profile_id required, 39 "pull_requests" pull_requests many_or_none, 40 "push_bell" push_bell plain, 41 "repository" repository plain, 42 "repository_origin" repository_origin plain, 43 "routine" routine plain, 44 "seed_id" seed_id plain, 45 "state" state required, 46 "state_reason" state_reason plain, 47 "state_since" state_since required, 48 "state_updated_at" state_updated_at required, 49 "succeeds" succeeds plain, 50 "terminal_build_stale" terminal_build_stale plain, 51 "terminal_exit" terminal_exit plain, 52 "title" title plain, 53 "turn_by_agent" turn_by_agent plain, 54 "turn_opened_at" turn_opened_at plain, 55 "turn_owed" turn_owed plain, 56 "turn_snoozed_until" turn_snoozed_until plain, 57 "usage" usage plain, 58 "worker_of" worker_of plain]);
 #[derive(Debug, Clone, Serialize)]
 pub struct SessionAgentSaveMessage {
     pub agent: String,

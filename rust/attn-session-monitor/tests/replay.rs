@@ -935,6 +935,7 @@ fn policy(value: &Value) -> Policy {
         crew_bound: yes(&value["CrewBound"]),
         bot: yes(&value["Bot"]),
         routine: yes(&value["Routine"]),
+        worker: yes(&value["Worker"]),
         quiet_notifications: yes(&value["QuietNotifications"]),
         signals: Signals {
             turn_starts: match number(&signals["TurnStarts"]) {

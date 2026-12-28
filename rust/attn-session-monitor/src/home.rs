@@ -76,6 +76,7 @@ pub struct Policy {
     pub crew_bound: bool,
     pub bot: bool,
     pub routine: bool,
+    pub worker: bool,
     pub quiet_notifications: bool,
     pub signals: Signals,
 }

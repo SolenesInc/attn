@@ -8082,94 +8082,119 @@
           "delivery": "inbox_content",
           "description": "A supervisor notice to a live dispatcher whose delegate the supervisor judged open or finished, before attn opens the delegate's turn or marks it finished.",
           "body": {
-            "kind": "text",
-            "id": "attention.delegate-check",
-            "source": "content/attention/delegate-check.md",
-            "bindings": [
+            "kind": "compose",
+            "children": [
               {
-                "name": "delegate",
-                "node": {
-                  "kind": "input",
-                  "field": {
+                "kind": "text",
+                "id": "attention.delegate-check",
+                "source": "content/attention/delegate-check.md",
+                "bindings": [
+                  {
                     "name": "delegate",
-                    "kind": "text",
-                    "description": "The delegate's name."
-                  }
-                }
-              },
-              {
-                "name": "session",
-                "node": {
-                  "kind": "input",
-                  "field": {
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "delegate",
+                        "kind": "text",
+                        "description": "The delegate's name."
+                      }
+                    }
+                  },
+                  {
                     "name": "session",
-                    "kind": "text",
-                    "description": "The delegate's short session id."
-                  }
-                }
-              },
-              {
-                "name": "reason",
-                "node": {
-                  "kind": "input",
-                  "field": {
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "session",
+                        "kind": "text",
+                        "description": "The delegate's short session id."
+                      }
+                    }
+                  },
+                  {
                     "name": "reason",
-                    "kind": "text",
-                    "description": "The verdict's reason."
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "reason",
+                        "kind": "text",
+                        "description": "The verdict's reason."
+                      }
+                    }
+                  },
+                  {
+                    "name": "verdict",
+                    "node": {
+                      "kind": "choose",
+                      "condition": {
+                        "field": {
+                          "name": "finished",
+                          "kind": "flag",
+                          "description": "The verdict is finished; otherwise open."
+                        },
+                        "test": "enabled"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "attention.delegate-finished",
+                          "source": "content/attention/delegate-finished.md"
+                        },
+                        {
+                          "kind": "text",
+                          "id": "attention.delegate-open",
+                          "source": "content/attention/delegate-open.md"
+                        }
+                      ]
+                    }
                   }
-                }
+                ]
               },
               {
-                "name": "verdict",
-                "node": {
-                  "kind": "choose",
-                  "condition": {
-                    "field": {
-                      "name": "finished",
-                      "kind": "flag",
-                      "description": "The verdict is finished; otherwise open."
-                    },
-                    "test": "enabled"
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "user_next",
+                    "kind": "flag",
+                    "description": "Unanswered, the delegate goes to the user. Not set for a bot's worker, which never does."
                   },
-                  "children": [
-                    {
-                      "kind": "text",
-                      "id": "attention.delegate-finished",
-                      "source": "content/attention/delegate-finished.md"
-                    },
-                    {
-                      "kind": "text",
-                      "id": "attention.delegate-open",
-                      "source": "content/attention/delegate-open.md"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "unanswered",
-                "node": {
-                  "kind": "choose",
-                  "condition": {
-                    "field": {
-                      "name": "finished",
-                      "kind": "flag",
-                      "description": "The verdict is finished; otherwise open."
-                    },
-                    "test": "enabled"
-                  },
-                  "children": [
-                    {
-                      "kind": "text",
-                      "id": "attention.delegate-unanswered-finished",
-                      "source": "content/attention/delegate-unanswered-finished.md"
-                    },
-                    {
-                      "kind": "text",
-                      "id": "attention.delegate-unanswered-open",
-                      "source": "content/attention/delegate-unanswered-open.md"
-                    }
-                  ]
-                }
+                  "test": "enabled"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "attention.delegate-check-deadline",
+                    "source": "content/attention/delegate-check-deadline.md",
+                    "bindings": [
+                      {
+                        "name": "unanswered",
+                        "node": {
+                          "kind": "choose",
+                          "condition": {
+                            "field": {
+                              "name": "finished",
+                              "kind": "flag",
+                              "description": "The verdict is finished; otherwise open."
+                            },
+                            "test": "enabled"
+                          },
+                          "children": [
+                            {
+                              "kind": "text",
+                              "id": "attention.delegate-unanswered-finished",
+                              "source": "content/attention/delegate-unanswered-finished.md"
+                            },
+                            {
+                              "kind": "text",
+                              "id": "attention.delegate-unanswered-open",
+                              "source": "content/attention/delegate-unanswered-open.md"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
               }
             ]
           }
@@ -13476,5 +13501,5 @@
       ]
     }
   ],
-  "definitions_hash": "6b518d799547403b52f4318ceeaed0fba8cbac36042e90f739bffa453920ba21"
+  "definitions_hash": "100b0d4884f8450f05c181b57f1f083217ffb7b41de1cdd20fc2bf8eff8361cf"
 }

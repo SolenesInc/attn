@@ -6642,6 +6642,9 @@ type DelegationOperation struct {
 	// Failure corresponds to the JSON schema field "failure".
 	Failure *DelegationFailure `json:"failure,omitempty,omitzero"`
 
+	// OffDesktop corresponds to the JSON schema field "off_desktop".
+	OffDesktop *bool `json:"off_desktop,omitempty,omitzero"`
+
 	// OperationID corresponds to the JSON schema field "operation_id".
 	OperationID string `json:"operation_id"`
 
@@ -19205,6 +19208,9 @@ type Session struct {
 
 	// Usage corresponds to the JSON schema field "usage".
 	Usage *SessionUsage `json:"usage,omitempty,omitzero"`
+
+	// WorkerOf corresponds to the JSON schema field "worker_of".
+	WorkerOf *string `json:"worker_of,omitempty,omitzero"`
 }
 
 type SessionAgentSaveMessage struct {

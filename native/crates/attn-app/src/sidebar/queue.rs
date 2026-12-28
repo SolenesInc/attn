@@ -236,7 +236,7 @@ impl<'a> Places<'a> {
                 None if shows_hidden && hidden => hidden_place,
                 None => continue,
             };
-            if !super::bots::is_routine_chat(facts, session) {
+            if !super::bots::unlisted(facts, session) {
                 places[place].2.push(session);
             }
         }

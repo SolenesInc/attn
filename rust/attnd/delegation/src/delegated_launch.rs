@@ -12,6 +12,7 @@ use crate::prelude::*;
 use attnd_base::delegation::delegated_launch::{
     describe_exit, exit_error, indented, screen_tail, went_wrong,
 };
+use attnd_base::delegation::delegation_operation::awaiting_first_turn;
 use attnd_base::garden::notes::NewNote;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -43,7 +44,7 @@ impl Daemon {
         agent: &str,
         watch: LaunchWatch,
     ) -> Result<FirstTurn, LaunchFailure> {
-        let waiting = format!("waiting for {agent}'s first turn");
+        let waiting = awaiting_first_turn(agent);
         let _ = self
             .note_delegation_progress(operation_id, &waiting, "", "")
             .await;

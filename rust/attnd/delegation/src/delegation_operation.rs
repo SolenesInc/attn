@@ -793,6 +793,11 @@ impl Daemon {
             });
         }
         operation.progress = facts.join("; ");
+        let session = &operation.session_id;
+        let unplaced = matches!(self.store.session_placement(session).await, Ok(None));
+        if unplaced && self.bot_of_worker(session).await.is_some() {
+            operation.off_desktop = Some(true);
+        }
         Ok(operation)
     }
 

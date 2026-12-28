@@ -18,7 +18,7 @@ use crate::delegate_request::{EXISTING_BRANCH_WORKTREE, NEW, NEW_WORKTREE, REUSE
 use crate::delegation_operation::FAILED;
 use crate::prelude::*;
 use attnd_base::agents::agent_script::call_limit;
-use attnd_base::delegation::delegation_operation::{WaitEnded, settled};
+use attnd_base::delegation::delegation_operation::{WaitEnded, settled, started};
 use attnd_macros::methods;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::websocket::WsClient;
@@ -294,7 +294,13 @@ impl Daemon {
         let gone = async {
             bounded.done().await;
         };
-        match self.await_delegation_settled(&profile, id, gone).await {
+        let source = request.source_session_id.as_deref().unwrap_or_default();
+        let answers = match self.starts_workers(source.trim()).await {
+            true => started,
+            false => settled,
+        };
+        let read = || self.delegation_operation(&profile, id);
+        match self.watch_delegation(gone, read, answers).await {
             Ok(operation) => return Ok(operation),
             Err(WaitEnded::Refused(err)) => return Err(err),
             Err(WaitEnded::CallerGone) => {}

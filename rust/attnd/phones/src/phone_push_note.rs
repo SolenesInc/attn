@@ -380,7 +380,9 @@ impl Daemon {
         if let Some(view) = &view {
             apply_committed_view(&mut session, view);
         }
-        let owes = session.turn_opened_at.is_some() && session.agent != AGENT_SHELL;
+        let owes = session.turn_opened_at.is_some()
+            && session.agent != AGENT_SHELL
+            && self.bot_of_worker(id).await.is_none();
         session.turn_opened_at = session.turn_opened_at.filter(|_| owes);
         session.turn_owed = owes.then_some(true);
         session.automations_queue = self.in_automations_queue(id).await.then_some(true);

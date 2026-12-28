@@ -2,10 +2,11 @@
 
 pub(crate) use attnd_api::interfaces::{
     agents::AgentsInterface as _, daemon::DaemonInterface as _,
-    desktops_files::DesktopsFilesInterface as _, documents::DocumentsInterface as _,
-    garden::GardenInterface as _, home::HomeInterface as _, modules::ModulesInterface as _,
-    monitor::MonitorInterface as _, repositories::RepositoriesInterface as _,
-    sessions::SessionsInterface as _, terminals::TerminalsInterface as _,
+    delegation::DelegationInterface as _, desktops_files::DesktopsFilesInterface as _,
+    documents::DocumentsInterface as _, garden::GardenInterface as _, home::HomeInterface as _,
+    modules::ModulesInterface as _, monitor::MonitorInterface as _,
+    repositories::RepositoriesInterface as _, sessions::SessionsInterface as _,
+    terminals::TerminalsInterface as _,
 };
 pub(crate) use attnd_api::prelude::*;
 

@@ -208,9 +208,16 @@ pub(crate) fn reload_message(
 }
 
 fn close(state: &mut State, tx: &mut Tx) {
-    let Some(session) = target(state) else {
+    if let Some(session) = target(state) {
+        close_session(state, &session.id, tx);
+    }
+}
+
+pub(crate) fn close_session(state: &mut State, session: &str, tx: &mut Tx) {
+    let Some(session) = state.facts.sessions.iter().find(|s| s.id == session) else {
         return;
     };
+    let session = session.clone();
     if crate::outpost::refuse_unless_recoverable(state, &session.id, tx) {
         return;
     }

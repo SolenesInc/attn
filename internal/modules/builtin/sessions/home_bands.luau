@@ -22,7 +22,7 @@ for _, group in GROUPS do
 end
 
 local function placed(s, read): boolean
-	if s.command_terminal or rules.routine_chat(s, read) then
+	if s.command_terminal or rules.unlisted(s, read) then
 		return false
 	end
 	return read.value("placements", s.id) ~= nil

@@ -478,6 +478,46 @@ fn each_semantic_channel_triggers_on_transition_and_respects_exclusions() {
 }
 
 #[test]
+fn a_bots_worker_plays_no_sound() {
+    let settings = settings_map(&[
+        ("desktop_audio_enabled", "true"),
+        (
+            "desktop_audio_channels",
+            r#"{"delegate_done":{"when":"always"}}"#,
+        ),
+        ("modules_enabled", "true"),
+        ("chat_agents_enabled", "true"),
+        ("bots_enabled", "true"),
+    ]);
+    let delegate = |id: &str, state: &str, worker_of: Option<&str>| Session {
+        dispatcher_session_id: Some("s_bot".into()),
+        worker_of: worker_of.map(str::to_owned),
+        ..session(id, state)
+    };
+    let mut world = World::start(Daemon::scripted().state(InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        sessions: Some(vec![
+            session("s1", "working"),
+            delegate("s_worker", "working", Some("ledger")),
+            delegate("s_agent", "working", None),
+        ]),
+        settings: Some(settings),
+        ..InitialStateMessage::new()
+    }));
+    world.settle();
+    for state in ["pending_approval", "working", "idle"] {
+        emit_session(&mut world, delegate("s_worker", state, Some("ledger")));
+        assert!(
+            world.take_played_sounds().is_empty(),
+            "a worker that is {state} plays a sound"
+        );
+        world.advance(Duration::from_millis(250));
+    }
+    emit_session(&mut world, delegate("s_agent", "idle", None));
+    assert_played_channels(&mut world, &[Channel::DelegateDone]);
+}
+
+#[test]
 fn focus_gate_skips_unknown_tracks_popped_out_tiles_and_skips_when_locked() {
     let mut popped = attn_testkit::tree::pane("p2");
     popped["window"] = json!({ "x": 120.0, "y": 120.0, "width": 520.0, "height": 360.0 });

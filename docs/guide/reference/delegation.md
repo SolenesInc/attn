@@ -10,7 +10,9 @@ inspect and steer, because the delegate is a full agent.
 
 Ask any agent to delegate work to another agent. The delegate opens at the end of
 the row on your agent's desktop, without taking your focus, or on whichever
-desktop you ask for.
+desktop you ask for. A bot's worker opens on no desktop, even when you name one,
+and is in no sidebar, queue or phone list. [The ledger](sessions.md#the-ledger)
+shows it, and Focus there opens it beside the bot's chat.
 
 Attn records your delegation chain. Cmd+Shift+Up (Ctrl+Alt+O on Linux)
 takes you from a delegate back to the agent that started it. Cmd+I (Ctrl+Shift+I
@@ -110,7 +112,8 @@ the last change was typed in and when.
 ## Steering a delegate
 
 Open the delegate's tile and talk to the delegate, like any agent. When you're
-done, close the delegate like any agent.
+done, close the delegate like any agent. Open a bot's worker from
+[the ledger](sessions.md#the-ledger) first.
 
 The agent that delegated work gets updates as the delegate works, so the agent
 can follow along. The agent can stop following with `attn seed unwatch`.
@@ -722,8 +725,7 @@ It depends on who closes the delegate, and whether the seed has an open [wait](#
 
 When a seed is growing (in progress) with no open wait:
 
-- **You close the delegate.** The seed stays growing and still lists the closed session, but any agent can take or delegate it without `--force`. If you resume the closed session first, the seed stays with that session.
-- **Another agent closes the delegate.** Attn parks the seed so another agent can pick it up, and adds a note saying who closed the delegate and why.
+- **You close the delegate.** The seed stays growing and still lists the closed session, but any agent can take or delegate it without `--force`. If you resume the closed session first, the seed stays with that session.- **Another agent closes the delegate.** Attn parks the seed so another agent can pick it up, and adds a note saying who closed the delegate and why.
 - **The delegate tries to close itself.** Attn refuses. The delegate must first harvest, park, or wither the seed, or set a wait on it.
 
 If a seed has an open wait, it stays with the closed session no matter who closed the delegate, and the end of the wait resumes that session. When an agent closes the delegate, Attn also notes who closed the session and why on the waiting seed.

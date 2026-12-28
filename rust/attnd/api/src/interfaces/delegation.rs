@@ -23,6 +23,7 @@ pub trait DelegationInterface {
     ) -> Result<Then, HandlerError>;
     async fn in_delegation_chain(&self, caller: &str, profile: &str, target: &str) -> bool;
     async fn bot_of_worker(&self, session: &str) -> Option<Bot>;
+    async fn show_workers(&self, sessions: &mut [Session]);
     fn delegation_changes(&self) -> &DelegationChanges;
     async fn start_delegation(
         self: &Arc<Self>,

@@ -159,7 +159,9 @@ you open it.
 Cmd+Shift+L (Ctrl+Alt+L on Linux), or the Ledger icon at the top of the
 sidebar, opens the ledger: every session, live and closed, plus the worktrees
 and conversations they used, in the Sessions, Worktrees and Conversations tabs.
-When you close an agent, its session waits here.
+When you close an agent, its session waits here. On a running worker of a bot,
+the row's ··· menu also has Close session, which stops the worker and puts its
+session in the ledger as closed by you.
 
 ![The ledger icon is the third one in the row of icons at the top of the sidebar](../images/ledger-button.png)
 

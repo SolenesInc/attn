@@ -1463,13 +1463,29 @@ return {
 }
 
 #[test]
-fn a_routine_chat_is_in_no_list_and_the_bots_row_opens_the_bot_chat() {
+fn a_routine_chat_and_a_bots_worker_are_in_no_list_and_the_bots_row_opens_the_bot_chat() {
     let mut asks = routine_chat("s-rent", 7, "Rent check", "waiting_input");
     asks.turn_owed = Some(true);
     let hidden = routine_chat("s-deposit", 8, "Deposit check", "idle");
+    let worker = |id: &str, name: &str, hidden: bool| Session {
+        worker_of: Some("ledger".into()),
+        label: name.into(),
+        hidden: hidden.then_some(true),
+        ..session(id, "waiting_input")
+    };
     let mut desktop = bot_desktop("s-ledger", "Ledger", &[], 1);
-    desktop.tree_json = row(vec![pane("p-bot"), pane("p-rent"), pane("p-a1")]).to_string();
-    for (pane_id, session_id) in [("p-rent", "s-rent"), ("p-a1", "a1")] {
+    desktop.tree_json = row(vec![
+        pane("p-bot"),
+        pane("p-rent"),
+        pane("p-orders"),
+        pane("p-a1"),
+    ])
+    .to_string();
+    for (pane_id, session_id) in [
+        ("p-rent", "s-rent"),
+        ("p-orders", "s-orders"),
+        ("p-a1", "a1"),
+    ] {
         desktop.panes.push(DesktopPane {
             desktop_id: "work/desktop_1".into(),
             pane_id: pane_id.into(),
@@ -1492,6 +1508,8 @@ fn a_routine_chat_is_in_no_list_and_the_bots_row_opens_the_bot_chat() {
                 bot_session("s-ledger", "ledger", "Ledger", "idle"),
                 asks,
                 hidden,
+                worker("s-orders", "Orders table", false),
+                worker("s-stock", "Stock table", true),
                 turn("a1", 5),
             ]),
             bots: Some(vec![bot("ledger", "Ledger", "s-ledger")]),
@@ -1504,7 +1522,7 @@ fn a_routine_chat_is_in_no_list_and_the_bots_row_opens_the_bot_chat() {
     settings.insert("queue_show_hidden_sessions".into(), "true".into());
 
     let mut world = World::start_sized(Daemon::scripted().state(initial), (1400.0, 900.0));
-    let requires_no_routine_chat = |world: &World, list: &str| {
+    let requires_neither = |world: &World, list: &str| {
         let nodes = world.screen().descendants(Target::key("sidebar"));
         assert!(
             nodes
@@ -1513,19 +1531,19 @@ fn a_routine_chat_is_in_no_list_and_the_bots_row_opens_the_bot_chat() {
             "{list} shows the agent beside them"
         );
         for node in nodes {
-            for name in ["Rent check", "Deposit check"] {
+            for name in ["Rent check", "Deposit check", "Orders table", "Stock table"] {
                 assert!(
                     !node.name.as_deref().unwrap_or_default().contains(name),
-                    "{list} shows the routine chat {name}: {node:?}"
+                    "{list} shows {name}: {node:?}"
                 );
             }
         }
     };
     assert!(world.screen().find(Target::key("queue-turn.a1")).is_some());
-    requires_no_routine_chat(&world, "the queue");
+    requires_neither(&world, "the queue");
     world.gesture(|app| app.click(Target::key("queue.desktop.1")));
     world.settle();
-    requires_no_routine_chat(&world, "the queue's desktops list");
+    requires_neither(&world, "the queue's desktops list");
 
     world.gesture(|app| app.click(Target::key("sidebar.bot.ledger")));
     world.settle();
@@ -1554,7 +1572,7 @@ fn a_routine_chat_is_in_no_list_and_the_bots_row_opens_the_bot_chat() {
             .find(Target::key("sidebar.session.a1"))
             .is_some()
     });
-    requires_no_routine_chat(&world, "the desktops list");
+    requires_neither(&world, "the desktops list");
 
     world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
     world.settle();
