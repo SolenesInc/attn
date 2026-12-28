@@ -196,16 +196,18 @@ impl Margin {
         {
             return true;
         }
-        if let Some(asking) = self.asking.as_ref()
-            && overlaps_bytes(asking.range.start, asking.range.end)
-        {
-            return true;
-        }
-        if self.control_focused || self.menu.is_some() {
-            let (a, b) = editor.doc.range();
-            return a.line < lines.end && b.line >= lines.start;
-        }
         false
+    }
+
+    pub(super) fn annotates(&self, editor: &Editor, lines: &Range<usize>) -> bool {
+        let asking = self.asking.as_ref().map(|asking| &asking.range);
+        [self.comment_range.as_ref(), asking]
+            .into_iter()
+            .flatten()
+            .any(|range| {
+                editor.doc.pos(range.start).line < lines.end
+                    && last_line(editor, range) >= lines.start
+            })
     }
 
     pub(crate) fn carry(&mut self, splices: &[Splice]) {
@@ -391,6 +393,10 @@ pub(crate) fn last_line(editor: &Editor, range: &Range<usize>) -> usize {
     }
 }
 
+pub(crate) fn drawn_line(editor: &Editor, range: &Range<usize>) -> usize {
+    super::view::drawing_row(editor, last_line(editor, range))
+}
+
 fn persistent_cards(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<Placed> {
     let margin = &editor.margin;
     let mut placed: Vec<Placed> = margin
@@ -533,7 +539,7 @@ pub(crate) fn column(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec
 }
 
 fn anchor_box(editor: &Editor, key: &str, range: &Range<usize>) -> (f32, f32, f32) {
-    let line = last_line(editor, range);
+    let line = drawn_line(editor, range);
     let end = editor.doc.pos(range.end);
     let end_col = if end.line == line {
         end.col
@@ -565,7 +571,7 @@ fn comment_room(
     range: &Range<usize>,
     (y_top, line_h): (f32, f32),
 ) -> Option<El> {
-    let line = format!("{key}.line.{}", editor.doc.id(last_line(editor, range)));
+    let line = format!("{key}.line.{}", editor.doc.id(drawn_line(editor, range)));
     rune::memo::layout(&line)?;
     let reach = COMMENT_OPENS_H + POPUP_GAP + POPUP_MARGIN;
     let only_below_fits = rune::memo::window_layout(scroll_key)

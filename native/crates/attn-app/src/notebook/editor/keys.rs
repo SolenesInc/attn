@@ -24,18 +24,12 @@ pub(crate) fn selects_by_word(ev: &KeyEvent) -> bool {
         && !jumps_to_line_edge(ev.mods)
 }
 
-pub(crate) fn on_key(
-    editor: &mut Editor,
-    ev: &KeyEvent,
-    now: f64,
-    has_comment: bool,
-    tx: &mut Tx,
-) -> bool {
+pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) -> bool {
     let m = ev.mods;
     let shift = m.shift;
     let word = steps_by_word(m);
     let line_jump = jumps_to_line_edge(m);
-    if let Some(lines) = editor.collapsed_block_at(editor.doc.caret.line, has_comment) {
+    if let Some(lines) = editor.collapsed_block_at(editor.doc.caret.line) {
         let step_before = |ed: &mut Editor| {
             let to = match lines.start.checked_sub(1) {
                 Some(prev) => Pos::new(prev, ed.doc.line(prev).len()),
@@ -63,19 +57,19 @@ pub(crate) fn on_key(
                 return true;
             }
             Key::Text(_) if !m.cmd && !m.ctrl => {
-                editor.enter_selected_block(has_comment);
+                editor.enter_selected_block();
                 return true;
             }
             Key::Tab if !m.cmd && !m.ctrl && !shift => {
-                editor.enter_selected_block(has_comment);
+                editor.enter_selected_block();
                 return true;
             }
             Key::Backspace | Key::Delete => {
-                editor.enter_selected_block(has_comment);
+                editor.enter_selected_block();
                 return true;
             }
             Key::Command('x') if !shift && !m.alt => {
-                editor.enter_selected_block(has_comment);
+                editor.enter_selected_block();
                 return true;
             }
             _ => {}
@@ -146,10 +140,10 @@ pub(crate) fn on_key(
             let end = editor.doc.end();
             editor.move_to(end, shift);
         }
-        Key::Up => editor.vertical(-1, shift, has_comment),
-        Key::Down => editor.vertical(1, shift, has_comment),
-        Key::PageUp => editor.vertical(-PAGE_LINES, shift, has_comment),
-        Key::PageDown => editor.vertical(PAGE_LINES, shift, has_comment),
+        Key::Up => editor.vertical(-1, shift),
+        Key::Down => editor.vertical(1, shift),
+        Key::PageUp => editor.vertical(-PAGE_LINES, shift),
+        Key::PageDown => editor.vertical(PAGE_LINES, shift),
         Key::Home if m.cmd || m.ctrl => editor.move_to(Pos::default(), shift),
         Key::End if m.cmd || m.ctrl => {
             let end = editor.doc.end();
@@ -192,9 +186,7 @@ pub(crate) fn on_key(
     editor.refresh();
     if editor.doc.revision != prev_rev {
         editor.adopt_editing_block();
-    } else if snap_collapsed
-        && let Some(dest) = editor.collapsed_block_at(editor.doc.caret.line, has_comment)
-    {
+    } else if snap_collapsed && let Some(dest) = editor.collapsed_block_at(editor.doc.caret.line) {
         editor.move_to(Pos::new(dest.start, 0), false);
     }
     true
@@ -227,7 +219,7 @@ fn delete_word(editor: &mut Editor, word: Word, now: f64) {
 }
 
 pub(crate) fn paste(editor: &mut Editor, text: &str, now: f64) {
-    if editor.enter_selected_block(false) {
+    if editor.enter_selected_block() {
         return;
     }
     editor

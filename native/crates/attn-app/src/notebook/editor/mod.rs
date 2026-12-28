@@ -574,14 +574,48 @@ impl Editor {
         {
             return true;
         }
-        self.touches(lines)
-            && (self.doc.anchor != self.doc.caret || self.editing_block == Some(block_id))
+        (self.margin.annotates(self, lines) && !self.comments_on_drawing(lines))
+            || (self.selection_in_use()
+                && self.selection_meets(lines)
+                && (self.doc.anchor != self.doc.caret || self.editing_block == Some(block_id)))
+    }
+
+    fn comments_on_drawing(&self, lines: &std::ops::Range<usize>) -> bool {
+        !self.doc.has_selection()
+            && matches!(
+                self.kinds().get(lines.start),
+                Some(LineKind::Mermaid { .. })
+            )
+            && self.margin.comment_range.as_ref() == Some(&self.bytes_of(lines))
+    }
+
+    fn bytes_of(&self, lines: &std::ops::Range<usize>) -> std::ops::Range<usize> {
+        let last = lines.end.saturating_sub(1);
+        let end = Pos::new(last, self.doc.line(last).len());
+        self.doc.offset(Pos::new(lines.start, 0))..self.doc.offset(end)
+    }
+
+    pub(crate) fn selected_drawing(&self) -> Option<std::ops::Range<usize>> {
+        let lines = self.collapsed_block_at(self.doc.caret.line)?;
+        matches!(
+            self.kinds().get(lines.start),
+            Some(LineKind::Mermaid { .. })
+        )
+        .then(|| self.bytes_of(&lines))
+    }
+
+    pub(super) fn selection_in_use(&self) -> bool {
+        self.focused || self.margin.control_focused || self.margin.menu.is_some()
+    }
+
+    pub(super) fn selection_meets(&self, lines: &std::ops::Range<usize>) -> bool {
+        let (a, b) = self.doc.range();
+        a.line < lines.end && b.line >= lines.start
     }
 
     pub(crate) fn is_composite_open(
         &self,
         lines: &std::ops::Range<usize>,
-        has_comment: bool,
         match_lines: &[usize],
     ) -> bool {
         if self.block_open(lines) {
@@ -592,24 +626,16 @@ impl Editor {
             Some(LineKind::Details { .. }) => {
                 self.attribution.shows_in(lines)
                     || self.margin.shows_in(self, lines)
-                    || (has_comment && {
-                        let (a, b) = self.doc.range();
-                        a.line < lines.end && b.line >= lines.start
-                    })
                     || range_has_line(match_lines, lines)
             }
             _ => false,
         }
     }
 
-    pub(crate) fn collapsed_block_at(
-        &self,
-        line: usize,
-        has_comment: bool,
-    ) -> Option<std::ops::Range<usize>> {
+    pub(crate) fn collapsed_block_at(&self, line: usize) -> Option<std::ops::Range<usize>> {
         let lines = self.composite_block(line)?;
         let match_lines = self.find_match_lines();
-        (!self.is_composite_open(&lines, has_comment, &match_lines)).then_some(lines)
+        (!self.is_composite_open(&lines, &match_lines)).then_some(lines)
     }
 
     pub(crate) fn block_selected(&self, lines: &std::ops::Range<usize>) -> bool {
@@ -665,11 +691,11 @@ impl Editor {
         true
     }
 
-    pub(crate) fn enter_selected_block(&mut self, has_comment: bool) -> bool {
+    pub(crate) fn enter_selected_block(&mut self) -> bool {
         if !self.focused || self.doc.anchor != self.doc.caret {
             return false;
         }
-        let Some(lines) = self.collapsed_block_at(self.doc.caret.line, has_comment) else {
+        let Some(lines) = self.collapsed_block_at(self.doc.caret.line) else {
             return false;
         };
         let caret = match self.kinds().get(lines.start) {
@@ -681,8 +707,18 @@ impl Editor {
             }
             _ => Pos::new(lines.start, 0),
         };
-        self.open_block_at(lines.start, caret);
+        self.enter_block(lines.start, caret);
         true
+    }
+
+    pub(crate) fn enter_block(&mut self, block_start: usize, caret: Pos) {
+        let marked = self.composite_block(block_start).and_then(|lines| {
+            let cache = self.annotation_cache.borrow();
+            let (&line, marks) = cache.by_line.range(lines).next()?;
+            let start = marks.iter().map(|mark| mark.cols.start).min()?;
+            Some(Pos::new(line, start))
+        });
+        self.open_block_at(block_start, marked.unwrap_or(caret));
     }
 
     pub(super) fn sync_editing_block(&mut self) {
@@ -1444,10 +1480,10 @@ impl Editor {
             .collect()
     }
 
-    pub(crate) fn vertical(&mut self, lines: isize, extend: bool, has_comment: bool) {
+    pub(crate) fn vertical(&mut self, lines: isize, extend: bool) {
         let caret = self.doc.caret;
         let collapsed_here = (!extend)
-            .then(|| self.collapsed_block_at(caret.line, has_comment))
+            .then(|| self.collapsed_block_at(caret.line))
             .flatten();
         let (layout, shown) = self.laid_out(caret.line, true);
         let at = shown.to_display(caret.col);
@@ -1474,7 +1510,7 @@ impl Editor {
                 self.doc.end()
             } else {
                 let line = next as usize;
-                if !extend && let Some(dest) = self.collapsed_block_at(line, has_comment) {
+                if !extend && let Some(dest) = self.collapsed_block_at(line) {
                     Pos::new(dest.start, 0)
                 } else {
                     let (layout, shown) = self.laid_out(line, true);
@@ -1633,18 +1669,16 @@ impl Editor {
     }
 
     pub(crate) fn touches(&self, lines: &std::ops::Range<usize>) -> bool {
-        let (a, b) = self.doc.range();
-        self.focused && a.line < lines.end && b.line >= lines.start
+        self.focused && self.selection_meets(lines)
     }
 
     pub(crate) fn editing_front_matter(&self) -> bool {
-        let (a, _) = self.doc.range();
-        self.focused
-            && matches!(
-                self.kinds().get(a.line),
-                Some(LineKind::FrontMatter { card: true, .. })
-            )
-            && (self.doc.anchor != self.doc.caret || self.editing_block == Some(self.doc.id(0)))
+        matches!(
+            self.kinds().first(),
+            Some(LineKind::FrontMatter { card: true, .. })
+        ) && self
+            .composite_block(0)
+            .is_some_and(|lines| self.block_open(&lines))
     }
 
     pub(crate) fn link_at(&self, line: usize, x: f32, y: f32) -> Option<String> {

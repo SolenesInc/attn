@@ -2016,6 +2016,39 @@ fn a_review_skipped_for_an_approval_says_it_did_not_go_and_keeps_the_notes_and_t
 }
 
 #[test]
+fn a_note_on_a_drawn_diagram_of_the_brief_quotes_the_diagram_s_source() {
+    const DIAGRAM: &str = "```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```";
+    let mut world = start_with_session(Some("s-a"));
+    serve(&world);
+    let (kept, _, _) = keep_drafts(&world);
+    deliver(
+        &mut world,
+        &format!("{DOCUMENT}\n{DIAGRAM}\n"),
+        Some(presented()),
+    );
+    world.gesture(|app| app.click(Target::key("tile.m.review.keys")));
+    for _ in 0..60 {
+        press(&mut world, Key::Down);
+    }
+    type_key(&mut world, "c");
+    write(&mut world, "Name the start.");
+    let kept = kept.lock().unwrap().clone();
+    assert_eq!(kept.len(), 1, "{}", world.screen());
+    assert_eq!(kept[0]["text"], "Name the start.");
+    assert_eq!(kept[0]["anchor"]["exact"], DIAGRAM);
+    let line = DOCUMENT.lines().count() as i64 + 2;
+    assert_eq!(kept[0]["anchor"]["start_line"], line);
+    let mark = format!("tile.m.document.mark.{}", kept[0]["id"].as_str().unwrap());
+    let elements = world.runtime().elements();
+    assert!(
+        elements
+            .iter()
+            .any(|e| e.key.as_deref() == Some(mark.as_str())),
+        "the diagram shows that it has a note"
+    );
+}
+
+#[test]
 fn the_send_sheet_lists_prose_comments_and_overall_notes_and_requests_changes_for_them() {
     let mut world = start_with_session(Some("s-a"));
     serve(&world);

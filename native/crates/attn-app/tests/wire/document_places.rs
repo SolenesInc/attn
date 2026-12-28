@@ -406,6 +406,36 @@ fn a_link_to_a_heading_goes_to_the_heading_in_a_document_that_came_back() {
 }
 
 #[test]
+fn a_half_written_comment_inside_a_diagram_comes_back_beside_its_open_source() {
+    const FIELD: &str = "notebook.tile.m.comment.field";
+    let plan = "Before.\n\n```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```\n\nAfter.\n";
+    for away in [AWAY, SIDE] {
+        let mut world = start();
+        world.daemon.emit(content("m", plan));
+        world.settle();
+        world.gesture(|d| d.click(Target::role("figure").name("Flowchart")));
+        world.settle();
+        world.gesture(|d| d.press("shift+end"));
+        world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.comment-chip")));
+        world.gesture(|d| d.type_text("half written"));
+        let shown = |world: &World| {
+            let field = world.screen().find(Target::key(FIELD));
+            let elements = world.runtime().elements();
+            let mut texts = elements.iter().filter_map(|e| e.text.as_deref());
+            let source = texts.any(|text| text.contains("flowchart LR"));
+            (field.and_then(|n| n.value), source)
+        };
+        let writing = shown(&world);
+        assert_eq!(writing, (Some("half written".to_owned()), true), "{away}");
+        go(&mut world, away);
+        go(&mut world, HERE);
+        world.daemon.emit(content("m", plan));
+        world.settle();
+        assert_eq!(shown(&world), writing, "{away}");
+    }
+}
+
+#[test]
 fn a_half_written_comment_the_find_field_and_the_caret_come_back_with_their_document() {
     const LINE: &str = "notebook.tile.m.editor.line.80";
     const FIELD: &str = "notebook.tile.m.comment.field";

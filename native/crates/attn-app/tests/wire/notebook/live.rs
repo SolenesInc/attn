@@ -903,3 +903,39 @@ fn reconnecting_with_since_entries_keeps_pre_reconnect_client_tie_breaker() {
     assert_eq!(ops[1]["op"]["splices"][0]["at"], 1);
     assert_eq!(ops[1]["op"]["splices"][0]["ins"], "!");
 }
+
+#[test]
+fn a_thread_inside_a_closed_diagram_shows_on_its_drawing() {
+    let note = "Before.\n\n```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```\n\nAfter.\n";
+    let at = note.find("A[Start]").unwrap();
+    let marked = |threads: Value| {
+        let disk = Disk::with(&[("knowledge/index.md", note)]);
+        let mut world = start(&disk);
+        world.daemon.on("live_doc_open", move |req| {
+            json!({
+                "event": "live_doc_snapshot",
+                "success": true,
+                "doc": "ld-plan",
+                "path": req["path"],
+                "client": "c1",
+                "rev": 1,
+                "document": { "text": note, "suggestions": [], "threads": threads,
+                    "collab": { "active": true, "profile_id": "work", "policy": "suggest_all",
+                        "collaborators": [] } }
+            })
+        });
+        open_fullscreen(&mut world);
+        world.settle();
+        assert!(!world.daemon.sent_of("live_doc_open").is_empty());
+        let elements = world.runtime().elements();
+        elements
+            .iter()
+            .any(|e| e.key.as_deref() == Some("notebook.editor.line.2.marked"))
+    };
+    assert!(marked(json!([{
+        "id": "t-1", "start": at, "end": at + 8, "quote": "A[Start]", "kind": "comment",
+        "messages": [{ "id": "m-1", "author": { "kind": "user" }, "text": "Say why.",
+            "created_at": "2026-12-09T12:00:00Z" }]
+    }])));
+    assert!(!marked(json!([])));
+}

@@ -478,3 +478,347 @@ fn an_unsaved_comment_dropped_with_escape_never_enters_the_draft() {
     world.advance(Duration::from_secs(5));
     assert!(world.runtime_is_at_rest());
 }
+
+struct Drawn {
+    name: &'static str,
+    source: &'static str,
+    downs: usize,
+    words: &'static str,
+    lines: (i64, i64),
+}
+
+const DRAWN: [Drawn; 8] = [
+    Drawn {
+        name: "diagram",
+        source: "```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```",
+        downs: 1,
+        words: "A[Start] --> B[End]",
+        lines: (5, 5),
+    },
+    Drawn {
+        name: "code",
+        source: "```rust\nfn main() {}\nlet a = 1;\n```",
+        downs: 1,
+        words: "fn main() {}",
+        lines: (3, 6),
+    },
+    Drawn {
+        name: "details",
+        source: "<details>\n<summary>Sum</summary>\n\nFolded words\n\n</details>",
+        downs: 3,
+        words: "Folded words",
+        lines: (3, 8),
+    },
+    Drawn {
+        name: "image",
+        source: "![Harbour](shots/harbour.png)",
+        downs: 0,
+        words: "Harbour",
+        lines: (3, 3),
+    },
+    Drawn {
+        name: "table",
+        source: "| Part | Does |\n|---|---|\n| Glass | shines |",
+        downs: 0,
+        words: "Part",
+        lines: (3, 5),
+    },
+    Drawn {
+        name: "rule",
+        source: "---",
+        downs: 0,
+        words: "---",
+        lines: (3, 3),
+    },
+    Drawn {
+        name: "callout",
+        source: "> [!NOTE]\n> Callout words",
+        downs: 0,
+        words: "> [!NOTE]",
+        lines: (3, 3),
+    },
+    Drawn {
+        name: "front matter",
+        source: "---\ntitle: Hello\ntags: a\n---",
+        downs: 0,
+        words: "title: Hello",
+        lines: (2, 2),
+    },
+];
+
+impl Drawn {
+    fn note(&self) -> String {
+        match self.name {
+            "front matter" => format!("{}\n\nBefore.\n\nAfter.\n", self.source),
+            _ => format!("Before.\n\n{}\n\nAfter.\n", self.source),
+        }
+    }
+
+    fn open(&self) -> World {
+        let note = self.note();
+        let disk = Disk::with(&[(PATH, note.as_str())]);
+        let mut world = start_with(&disk, Some(row(vec![pane("a"), note_tile(Some("s-a"))])));
+        serve_annotations(&world);
+        with_sessions(&mut world);
+        world
+    }
+
+    fn select_words(&self, world: &mut World) {
+        if self.name == "front matter" {
+            world.gesture(|d| d.click(Target::key(FRONT_MATTER)));
+        } else {
+            world.gesture(|d| {
+                d.click(Target::key(FIRST_LINE));
+                d.press("mod+up");
+                d.press("down");
+                d.press("down");
+                if self.name != "code" {
+                    d.press("enter");
+                }
+            });
+        }
+        world.settle();
+        world.gesture(|d| {
+            for _ in 0..self.downs {
+                d.press("down");
+            }
+            d.press("home");
+            d.press("shift+end");
+        });
+        world.settle();
+    }
+}
+
+const FIRST_LINE: &str = "notebook.tile.n.editor.line.0";
+const FRONT_MATTER: &str = "notebook.tile.n.editor.line.0.fm";
+const COMMENT_CHIP: &str = "notebook.tile.n.editor.comment-chip";
+const FIELD: &str = "notebook.tile.n.comment.field";
+
+fn saved_lines(world: &World) -> Vec<(i64, i64)> {
+    let saves = world.daemon.sent_of("markdown_annotations_save");
+    let marks = saves.iter().flat_map(|m| m["upserts"].as_array().unwrap());
+    marks
+        .map(|u| {
+            let line = |of: &str| u["anchor"][of].as_i64().unwrap();
+            (line("start_line"), line("end_line"))
+        })
+        .collect()
+}
+
+#[test]
+fn words_in_the_source_of_a_drawn_block_take_a_comment() {
+    for block in DRAWN {
+        for by_icon in [false, true] {
+            if by_icon && block.name != "diagram" {
+                continue;
+            }
+            let case = format!("{}, by icon: {by_icon}", block.name);
+            let mut world = block.open();
+            block.select_words(&mut world);
+            let chip = world.screen().bounds(Target::key(COMMENT_CHIP));
+            assert!(chip.is_some(), "{case}: {}", world.screen());
+            let selecting = world.screen().to_string();
+            let shown = |world: &World| {
+                let elements = world.runtime().elements();
+                let rows = elements.iter().filter_map(|e| {
+                    let key = e.key.as_deref()?;
+                    (key.starts_with("notebook.tile.n.editor.line.") && e.rect[3] > 0.0)
+                        .then(|| (key.to_owned(), e.rect[3].round() as i64))
+                });
+                rows.collect::<Vec<_>>()
+            };
+            let rows = shown(&world);
+            if by_icon {
+                world.gesture(|d| d.click(Target::key(COMMENT_CHIP)));
+            } else {
+                world.gesture(|d| d.press("mod+alt+/"));
+            }
+            world.settle();
+            assert_eq!(
+                world.screen().focused().and_then(|n| n.key).as_deref(),
+                Some(FIELD),
+                "{case}: {selecting}"
+            );
+            world.gesture(|d| d.type_text("Say why."));
+            world.settle();
+            assert_eq!(shown(&world), rows, "{case}: the source stays open");
+            world.gesture(|d| d.press("enter"));
+            world.settle();
+            assert_eq!(
+                saved_comments(&world),
+                vec![("Say why.".to_owned(), block.words.to_owned())],
+                "{case}"
+            );
+            assert_eq!(saved_lines(&world), vec![block.lines], "{case}");
+            world.advance(Duration::from_secs(1));
+            assert!(world.runtime_is_at_rest(), "{case}");
+        }
+    }
+}
+
+const MARKED: &str = "notebook.tile.n.editor.line.2.marked";
+
+fn marked(world: &World) -> bool {
+    let elements = world.runtime().elements();
+    elements.iter().any(|e| e.key.as_deref() == Some(MARKED))
+}
+
+fn diagram_shown(world: &World) -> bool {
+    let diagram = Target::role("figure").name("Flowchart");
+    world.screen().find(diagram).is_some()
+}
+
+#[test]
+fn a_comment_inside_a_diagram_shows_on_the_drawing_and_opens_at_its_words() {
+    let mut world = DRAWN[0].open();
+    DRAWN[0].select_words(&mut world);
+    world.gesture(|d| d.click(Target::key(COMMENT_CHIP)));
+    world.settle();
+    world.gesture(|d| {
+        d.type_text("Say why.");
+        d.press("enter");
+    });
+    world.settle();
+    world.gesture(|d| d.press("mod+down"));
+    world.settle();
+    assert!(diagram_shown(&world), "{}", world.screen());
+    assert!(marked(&world));
+
+    world.gesture(|d| d.click(Target::role("figure").name("Flowchart")));
+    world.settle();
+    assert!(!diagram_shown(&world));
+    let card = Target::role("region").name("Comment");
+    assert!(
+        world.screen().find(card).is_some(),
+        "the caret lands on the commented words: {}",
+        world.screen()
+    );
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.editor.mark-card.remove")));
+    world.settle();
+    world.gesture(|d| d.press("mod+down"));
+    world.settle();
+    assert!(diagram_shown(&world));
+    assert!(!marked(&world));
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn words_inside_a_diagram_take_a_deletion_and_a_quick_label() {
+    for (press, kind) in [
+        ("delete-chip", "deletion"),
+        ("label.clarify-this", "comment"),
+    ] {
+        let mut world = DRAWN[0].open();
+        DRAWN[0].select_words(&mut world);
+        let press = format!("notebook.tile.n.editor.{press}");
+        world.gesture(|d| d.click(Target::key(press.as_str())));
+        world.settle();
+        let saves = world.daemon.sent_of("markdown_annotations_save");
+        let mark = &saves.first().expect(kind)["upserts"][0];
+        assert_eq!(mark["type"], json!(kind));
+        assert_eq!(mark["anchor"]["exact"], json!(DRAWN[0].words));
+    }
+}
+
+#[test]
+fn a_whole_diagram_takes_a_comment_from_its_drawing_without_opening_its_source() {
+    const COMMENT_DIAGRAM: &str = "notebook.tile.n.editor.line.2.comment";
+    for by_button in [true, false] {
+        let mut world = DRAWN[0].open();
+        if by_button {
+            world.gesture(|d| d.click(Target::key(COMMENT_DIAGRAM)));
+        } else {
+            world.gesture(|d| {
+                d.click(Target::key(FIRST_LINE));
+                d.press("mod+up");
+                d.press("down");
+                d.press("down");
+                d.press("mod+alt+/");
+            });
+        }
+        world.settle();
+        world.gesture(|d| d.type_text("Turn it round."));
+        world.settle();
+        assert!(diagram_shown(&world), "by button: {by_button}");
+        world.gesture(|d| d.press("enter"));
+        world.settle();
+        assert!(diagram_shown(&world), "by button: {by_button}");
+        assert!(marked(&world), "by button: {by_button}");
+        assert_eq!(
+            saved_comments(&world),
+            vec![("Turn it round.".to_owned(), DRAWN[0].source.to_owned())]
+        );
+        assert_eq!(saved_lines(&world), vec![(3, 6)]);
+        world.advance(Duration::from_secs(1));
+        assert!(world.runtime_is_at_rest());
+    }
+}
+
+#[test]
+fn commenting_on_a_diagram_keeps_the_half_written_comment_already_open() {
+    let mut world = DRAWN[0].open();
+    world.gesture(|d| {
+        d.click(Target::key(FIRST_LINE));
+        d.press("home");
+        d.press("shift+end");
+        d.press("mod+alt+/");
+    });
+    world.settle();
+    world.gesture(|d| d.type_text("half written"));
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.editor.line.2.comment")));
+    world.settle();
+    let field = world.screen().find(Target::key(FIELD));
+    assert_eq!(field.and_then(|n| n.value).as_deref(), Some("half written"));
+}
+
+#[test]
+fn a_comment_on_all_of_a_diagram_s_source_keeps_the_source_open() {
+    let mut world = DRAWN[0].open();
+    DRAWN[0].select_words(&mut world);
+    world.gesture(|d| {
+        d.press("up");
+        d.press("up");
+        d.press("home");
+        for _ in 0..3 {
+            d.press("shift+down");
+        }
+        d.press("shift+end");
+        d.press("mod+alt+/");
+    });
+    world.settle();
+    world.gesture(|d| d.type_text("Turn it round."));
+    world.settle();
+    assert!(!diagram_shown(&world), "{}", world.screen());
+    world.gesture(|d| d.press("enter"));
+    world.settle();
+    assert_eq!(
+        saved_comments(&world),
+        vec![("Turn it round.".to_owned(), DRAWN[0].source.to_owned())]
+    );
+}
+
+#[test]
+fn a_diagram_s_comment_button_leaves_the_words_selected_in_a_table_cell() {
+    let note = format!("{}\n\n{}\n", DRAWN[0].source, DRAWN[4].source);
+    let disk = Disk::with(&[(PATH, note.as_str())]);
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), note_tile(Some("s-a"))])));
+    serve_annotations(&world);
+    with_sessions(&mut world);
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.editor.line.5")));
+    world.settle();
+    world.gesture(|d| d.press("mod+a"));
+    world.settle();
+    assert!(world.screen().bounds(Target::key(COMMENT_CHIP)).is_some());
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.editor.line.0.comment")));
+    world.settle();
+    world.gesture(|d| {
+        d.type_text("Turn it round.");
+        d.press("enter");
+    });
+    world.settle();
+    assert_eq!(
+        saved_comments(&world),
+        vec![("Turn it round.".to_owned(), DRAWN[0].source.to_owned())]
+    );
+}

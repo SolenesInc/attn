@@ -504,6 +504,14 @@ pub(crate) fn comment(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn start(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
+    let writing = |a: &Agent| {
+        let comment = a.comment.as_ref();
+        comment.is_some_and(|c| !c.words.text.trim().is_empty())
+    };
+    if state.notebook.agents.get(id).is_some_and(writing) {
+        tx.focus_when_shown_and_reveal(view::key(id, "comment.field"), false);
+        return true;
+    }
     let Some(Draft::Note(editor)) = state
         .notebook
         .surface_mut(id)
@@ -512,7 +520,9 @@ pub(crate) fn start(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
     else {
         return false;
     };
-    let Some(range) = super::editor::margin::selected_range(editor) else {
+    let Some(range) =
+        super::editor::margin::selected_range(editor).or_else(|| editor.selected_drawing())
+    else {
         return false;
     };
     editor.margin.menu = None;
@@ -524,7 +534,7 @@ pub(crate) fn start(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
     };
     let editor_key = view::key(id, "editor");
     let cell = editor.active_table_cell_key(&editor_key);
-    let last_line = super::editor::margin::last_line(editor, &range);
+    let last_line = super::editor::margin::drawn_line(editor, &range);
     let line = format!("{editor_key}.line.{}", editor.doc.id(last_line));
     editor.margin.comment_range = Some(range.clone());
     editor.margin.comment_opening = true;

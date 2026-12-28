@@ -4,6 +4,7 @@ const CONTEXT: usize = 32;
 const CONFIDENCE: f64 = 0.5;
 /// A near tie is two copies the context cannot tell apart; painting either would be a guess.
 const AMBIGUITY_MARGIN: f64 = 0.05;
+pub(crate) const SOURCE: &str = "source";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Block {
@@ -46,6 +47,22 @@ pub(crate) fn content_hash(source: &str) -> String {
     format!("{hash:08x}")
 }
 
+impl Block {
+    fn is_source(&self) -> bool {
+        self.id == SOURCE
+    }
+
+    fn lines_of(&self, range: std::ops::Range<usize>) -> (i64, i64) {
+        if !self.is_source() {
+            return (self.start_line, self.end_line);
+        }
+        let breaks =
+            |units: &[u16]| units.iter().filter(|&&u| u == u16::from(b'\n')).count() as i64;
+        let first = self.start_line + breaks(&self.text[..range.start]);
+        (first, first + breaks(&self.text[range]))
+    }
+}
+
 impl Blocks {
     pub(crate) fn anchor(
         &self,
@@ -62,10 +79,11 @@ impl Blocks {
         if exact.trim().is_empty() {
             return None;
         }
+        let (start_line, end_line) = b.lines_of(start..end);
         Some(MarkdownAnnotationAnchor {
             block_id: b.id.clone(),
-            start_line: b.start_line,
-            end_line: b.end_line,
+            start_line,
+            end_line,
             exact,
             prefix: text(&b.text[start.saturating_sub(CONTEXT)..start]),
             suffix: text(&b.text[end..(end + CONTEXT).min(b.text.len())]),
@@ -90,14 +108,15 @@ impl Blocks {
     }
 
     fn rebase(&self, anchor: &MarkdownAnnotationAnchor, exact: &[u16]) -> Resolved {
-        for candidates in [self.exact_candidates(exact), Vec::new()]
+        let in_source = anchor.block_id == SOURCE;
+        for candidates in [self.exact_candidates(exact, in_source), Vec::new()]
             .into_iter()
             .enumerate()
             .map(|(step, first)| {
                 if step == 0 {
                     first
                 } else {
-                    self.spaced_candidates(exact)
+                    self.spaced_candidates(exact, in_source)
                 }
             })
         {
@@ -117,8 +136,12 @@ impl Blocks {
         Resolved::Orphan
     }
 
-    fn exact_candidates(&self, exact: &[u16]) -> Vec<Found> {
-        let raw = self.blocks.iter().enumerate().flat_map(|(block, b)| {
+    fn searched(&self, in_source: bool) -> impl Iterator<Item = (usize, &Block)> {
+        (self.blocks.iter().enumerate()).filter(move |(_, b)| b.is_source() == in_source)
+    }
+
+    fn exact_candidates(&self, exact: &[u16], in_source: bool) -> Vec<Found> {
+        let raw = self.searched(in_source).flat_map(|(block, b)| {
             occurrences(&b.text, exact)
                 .into_iter()
                 .map(move |start| Found {
@@ -130,14 +153,14 @@ impl Blocks {
         self.owners(raw)
     }
 
-    fn spaced_candidates(&self, exact: &[u16]) -> Vec<Found> {
+    fn spaced_candidates(&self, exact: &[u16], in_source: bool) -> Vec<Found> {
         let (needle, _) = collapsed(exact);
         if needle.iter().all(|&u| is_space(u)) {
             return Vec::new();
         }
         let ends_in_space = exact.last().is_some_and(|&u| is_space(u));
         let needle = &needle;
-        let raw = self.blocks.iter().enumerate().flat_map(move |(block, b)| {
+        let raw = self.searched(in_source).flat_map(move |(block, b)| {
             let (spaced, map) = collapsed(&b.text);
             occurrences(&spaced, needle)
                 .into_iter()
@@ -195,8 +218,8 @@ fn pick(
         let text = &blocks[f.block].text;
         let before = &text[f.start.saturating_sub(CONTEXT)..f.start];
         let after = &text[f.end..(f.end + CONTEXT).min(text.len())];
-        let proximity =
-            1.0 / (1.0 + (blocks[f.block].start_line - anchor.start_line).abs() as f64 / 20.0);
+        let (line, _) = blocks[f.block].lines_of(f.start..f.end);
+        let proximity = 1.0 / (1.0 + (line - anchor.start_line).abs() as f64 / 20.0);
         0.4 * similarity(before, &prefix) + 0.4 * similarity(after, &suffix) + 0.2 * proximity
     };
     let mut scored: Vec<(f64, Found)> = candidates.into_iter().map(|f| (score(&f), f)).collect();

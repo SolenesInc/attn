@@ -250,6 +250,39 @@ pub(crate) fn mark_wash(glowing: bool, deletion: bool, t: &Tokens) -> rune::Colo
     }
 }
 
+pub(crate) fn drawn_mark(wash: rune::Color) -> El {
+    attn_ui::system::block_focus_ring(wash.alpha(0.9)).fill(wash.alpha(0.12))
+}
+
+pub(crate) fn marked_undrawn(
+    drawn: El,
+    draft: Option<&super::drafts::Draft>,
+    reading: Option<&Reading>,
+    tile: &str,
+    part: &Range<usize>,
+    t: &Tokens,
+) -> El {
+    let Some(draft) = draft else { return drawn };
+    let in_source = |id: &str| {
+        let mark = draft.marks.iter().find(|m| m.id == id);
+        let anchor = mark.and_then(|m| m.anchor.as_ref());
+        anchor.is_some_and(|a| a.block_id == super::anchoring::SOURCE)
+    };
+    let within = |r: &Range<usize>| r.start < part.end && part.start < r.end;
+    let rings: Vec<El> = (draft.painted.iter())
+        .filter(|p| p.source.iter().any(within) && in_source(&p.id))
+        .map(|p| {
+            let focus = reading.and_then(|r| r.focus.as_ref());
+            let glowing = focus.is_some_and(|(id, _)| *id == p.id);
+            drawn_mark(mark_wash(glowing, p.deletion, t)).key(mark_key(tile, &p.id))
+        })
+        .collect();
+    if rings.is_empty() {
+        return drawn;
+    }
+    rune::col().w_full().child(drawn).children(rings)
+}
+
 pub(crate) fn highlights(
     state_marks: Option<&super::drafts::Draft>,
     reading: Option<&Reading>,

@@ -2237,12 +2237,7 @@ fn prose_anchor(
     let (uri, _) = crate::markdown::sending::destination_of(state, tile)?;
     let passages = state.drafts.get(&uri)?.passages.as_ref()?.1.clone();
     let line = source[..start].matches('\n').count() as i64 + 1;
-    let blocks = &passages.blocks;
-    let block = blocks
-        .blocks
-        .iter()
-        .position(|b| b.parent.is_none() && b.start_line == line)?;
-    blocks.anchor(block, 0, blocks.blocks[block].text.len())
+    passages.anchor_of_block(line)
 }
 
 fn placements<'m>(

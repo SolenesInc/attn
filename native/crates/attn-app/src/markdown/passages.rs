@@ -6,7 +6,7 @@ use rune::{SelectedText, TextSelection};
 use rune_kit::Markdown;
 use rune_kit::markdown::{Block as Parsed, Rendered, TextStep, parse_with_transform};
 
-use super::anchoring::{Block, Blocks, Found, content_hash};
+use super::anchoring::{Block, Blocks, Found, SOURCE, content_hash};
 
 #[derive(Debug)]
 struct Placed {
@@ -110,6 +110,14 @@ impl Passages {
                 units,
             }));
         }
+        blocks.push(Block {
+            id: SOURCE.to_owned(),
+            start_line: 1,
+            end_line: lines.at(source.len()),
+            text: source.encode_utf16().collect(),
+            parent: None,
+            start_in_parent: 0,
+        });
         Passages {
             written: source.to_owned(),
             rendered,
@@ -159,6 +167,47 @@ impl Passages {
     }
 
     pub(crate) fn anchor_of_source(&self, range: Range<usize>) -> Option<MarkdownAnnotationAnchor> {
+        self.anchor_of_drawn(&range)
+            .or_else(|| self.anchor_of_undrawn(range))
+    }
+
+    pub(crate) fn anchor_of_block(&self, line: i64) -> Option<MarkdownAnnotationAnchor> {
+        let blocks = &self.blocks.blocks;
+        let drawn = (blocks.iter())
+            .position(|b| b.parent.is_none() && b.start_line == line && b.id != SOURCE)
+            .and_then(|at| self.blocks.anchor(at, 0, blocks[at].text.len()));
+        drawn.or_else(|| {
+            let lines = Lines::of(&self.written);
+            let mut ranges = self.rendered.block_sources().iter();
+            let range = ranges.find(|r| lines.at(r.start) == line)?;
+            self.anchor_of_undrawn(range.clone())
+        })
+    }
+
+    fn anchor_of_undrawn(&self, range: Range<usize>) -> Option<MarkdownAnnotationAnchor> {
+        let words = self.written.get(range.clone())?;
+        let start = range.start + words.len() - words.trim_start().len();
+        let units = |text: &str| text.encode_utf16().count();
+        let from = units(&self.written[..start]);
+        let source = self.blocks.blocks.iter().position(|b| b.id == SOURCE)?;
+        self.blocks.anchor(source, from, from + units(words.trim()))
+    }
+
+    fn draws(&self, byte: usize) -> bool {
+        let mut sources = self.rendered.block_sources().iter();
+        let Some(block) = sources.position(|source| source.contains(&byte)) else {
+            return false;
+        };
+        (self.placed.iter().enumerate()).any(|(index, placed)| {
+            placed.is_some() && self.rendered.place(index).first() == Some(&TextStep::Block(block))
+        })
+    }
+
+    fn anchor_of_drawn(&self, range: &Range<usize>) -> Option<MarkdownAnnotationAnchor> {
+        let words = self.written.get(range.clone())?;
+        if !self.draws(range.start + words.find(|c: char| !c.is_whitespace())?) {
+            return None;
+        }
         let mut pieces: Vec<(&Placed, Range<usize>)> = Vec::new();
         for (index, (text, placed)) in self.rendered.texts().zip(&self.placed).enumerate() {
             let Some(placed) = placed else { continue };
@@ -210,6 +259,13 @@ impl Passages {
     }
 
     pub(crate) fn source(&self, found: Found) -> Vec<Range<usize>> {
+        let owner = &self.blocks.blocks[found.block];
+        if owner.id == SOURCE {
+            let bytes = |units: &[u16]| String::from_utf16_lossy(units).len();
+            let start = bytes(&owner.text[..found.start]);
+            let end = start + bytes(&owner.text[found.start..found.end]);
+            return std::iter::once(start..end).collect();
+        }
         let mut out = Vec::new();
         for (index, placed) in self.placed.iter().enumerate() {
             let Some(placed) = placed else { continue };
@@ -380,6 +436,7 @@ mod tests {
             .blocks
             .blocks
             .iter()
+            .filter(|b| b.id != SOURCE)
             .map(|b| {
                 (
                     b.id.as_str(),
@@ -415,6 +472,34 @@ mod tests {
             let ranges = p.source(found(&p, id, word));
             let (first, last) = (ranges.first().unwrap().start, ranges.last().unwrap().end);
             assert_eq!(&DOC[first..last], written, "{id} {word}");
+        }
+    }
+
+    #[test]
+    fn a_comment_on_undrawn_words_follows_them_when_the_text_above_changes() {
+        let diagram = "```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```\n";
+        let before = format!("---\ntitle: é\n---\n\nStart here.\n\n{diagram}\nStart again.\n");
+        let after = before.replace("Start here.", "Start here.\n\nMore.\n\nStart.");
+        for (words, line) in [("title: é", 2), ("Start", 9), ("```mermaid", 7)] {
+            let from = match words {
+                "Start" => before.find("A[Start").unwrap() + 2,
+                _ => before.find(words).unwrap(),
+            };
+            let anchor = read(&before)
+                .anchor_of_source(from..from + words.len())
+                .unwrap_or_else(|| panic!("{words} takes an anchor"));
+            assert_eq!((anchor.exact.as_str(), anchor.start_line), (words, line));
+            let after_read = read(&after);
+            let super::super::anchoring::Resolved::Moved(found, _) =
+                after_read.blocks.resolve(&anchor)
+            else {
+                panic!("{words} is found again");
+            };
+            let at = match words {
+                "Start" => after.find("A[Start").unwrap() + 2,
+                _ => after.find(words).unwrap(),
+            };
+            assert_eq!(after_read.source(found), vec![at..at + words.len()]);
         }
     }
 }

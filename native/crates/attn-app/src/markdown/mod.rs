@@ -185,12 +185,14 @@ pub(crate) fn body(
                 by: Some((tile.to_owned(), uri.clone())),
                 highlights: within(&marks, &part),
             };
-            read_source(
+            let read = read_source(
                 &document,
                 &content.content[part.clone()],
                 Some(part.start),
                 marking,
-            )
+            );
+            let (draft, reading) = (drafts.get(&uri), readings.tiles.get(tile));
+            annotating::marked_undrawn(read, draft, reading, tile, &part, t)
         };
         let card = crate::review::card_key(tile);
         let seen = format!("tile.{tile}.document");

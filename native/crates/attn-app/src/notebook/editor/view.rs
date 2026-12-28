@@ -143,7 +143,6 @@ pub(crate) fn view(
     now_ms: i64,
     t: &Tokens,
 ) -> El {
-    let has_comment = comment.is_some();
     let caret_mark_id = editor.mark_at_caret(draft);
     let active_mark = draft
         .zip(caret_mark_id.as_deref())
@@ -185,7 +184,6 @@ pub(crate) fn view(
                     let marks = RowMarks {
                         draft,
                         glow: row_glow.as_deref(),
-                        has_comment,
                         match_lines: &match_lines,
                         readings: &state.readings,
                         doc: doc.as_ref(),
@@ -320,7 +318,7 @@ pub(crate) fn view(
                 && !ev.mods.ctrl
                 && !ev.mods.alt
                 && !ev.mods.shift
-                && editor.enter_selected_block(has_comment)
+                && editor.enter_selected_block()
             {
                 if let Some(cell) = editor.active_table_cell_key(&key_for_keys) {
                     tx.focus_when_shown_and_reveal(cell, false);
@@ -353,7 +351,7 @@ pub(crate) fn view(
                 return false;
             }
             let prev_caret = editor.doc.caret;
-            let handled = super::on_key(editor, ev, now, has_comment, tx);
+            let handled = super::on_key(editor, ev, now, tx);
             if handled {
                 if let Some(cell) = editor.active_table_cell_key(&key_for_keys) {
                     tx.focus_when_shown_and_reveal(cell, false);
@@ -455,29 +453,23 @@ fn fit_width(
     }
 }
 
-fn code_held_open(editor: &Editor, lines: &std::ops::Range<usize>, has_comment: bool) -> bool {
-    editor.touches(lines)
+fn code_held_open(editor: &Editor, lines: &std::ops::Range<usize>) -> bool {
+    editor.block_open(lines)
+        || editor.selection_in_use() && editor.selection_meets(lines)
         || editor.attribution.shows_in(lines)
         || editor.margin.shows_in(editor, lines)
-        || (has_comment && {
-            let (a, b) = editor.doc.range();
-            a.line < lines.end && b.line >= lines.start
-        })
 }
 
 fn is_collapsed_code(
     editor: &Editor,
     lines: &std::ops::Range<usize>,
-    has_comment: bool,
     match_lines: &[usize],
 ) -> bool {
     let closed = matches!(
         editor.kinds().get(lines.end.saturating_sub(1)),
         Some(LineKind::Fence { open: false, .. })
     );
-    closed
-        && !code_held_open(editor, lines, has_comment)
-        && !super::range_has_line(match_lines, lines)
+    closed && !code_held_open(editor, lines) && !super::range_has_line(match_lines, lines)
 }
 
 pub(super) fn drawing_row(editor: &Editor, line: usize) -> usize {
@@ -495,7 +487,7 @@ pub(super) fn drawing_row(editor: &Editor, line: usize) -> usize {
         Some(LineKind::Details { lines, .. }) if !editor.block_open(lines) => lines.start,
         Some(LineKind::Mermaid { lines, .. }) if !editor.block_open(lines) => lines.start,
         Some(LineKind::Fence { lines, .. } | LineKind::Code { lines })
-            if is_collapsed_code(editor, lines, false, &[]) =>
+            if is_collapsed_code(editor, lines, &[]) =>
         {
             lines.start
         }
@@ -532,7 +524,6 @@ fn hidden_mark(
 struct RowMarks<'a> {
     draft: Option<&'a crate::markdown::drafts::Draft>,
     glow: Option<&'a str>,
-    has_comment: bool,
     match_lines: &'a [usize],
     readings: &'a crate::markdown::Readings,
     doc: Option<&'a (std::rc::Rc<crate::markdown::links::Document>, bool)>,
@@ -544,6 +535,35 @@ pub(super) fn wide_block_width(editor: &Editor) -> f32 {
 
 fn selection_ring(selected: bool, t: &Tokens) -> Option<El> {
     selected.then(|| block_focus_ring(t.accent.alpha(0.55)))
+}
+
+fn thread_ink(is_agent: bool, t: &Tokens) -> Color {
+    if is_agent { t.accent } else { t.warning }
+}
+
+fn drawn_mark(
+    editor: &Editor,
+    marks: RowMarks<'_>,
+    row_key: &str,
+    lines: std::ops::Range<usize>,
+    t: &Tokens,
+) -> Option<El> {
+    let marked: Vec<_> = (lines.clone())
+        .filter_map(|line| editor.line_marks(marks.draft, line))
+        .collect();
+    let mut marked = marked.iter().flat_map(|line| line.iter());
+    let glows = |mark: &super::LineMark| marks.glow == Some(mark.id.as_str());
+    let wash = match marked.next() {
+        Some(first) => {
+            let glowing = glows(first) || marked.any(glows);
+            crate::markdown::annotating::mark_wash(glowing, first.deletion, t)
+        }
+        None => {
+            let (_, spans) = editor.margin.thread_lines.range(lines).next()?;
+            thread_ink(spans.iter().all(|(_, is_agent)| *is_agent), t)
+        }
+    };
+    Some(crate::markdown::annotating::drawn_mark(wash).key(format!("{row_key}.marked")))
 }
 
 fn wide_wrap(width: f32, inner: El, mark: Option<El>) -> El {
@@ -667,6 +687,7 @@ fn line_row(
                 let (_, bottom) = editor.row_vertical_pad(i);
                 let selected = editor.block_selected(&(i..end));
                 let card = front_matter_card(editor, (key, row_key), access, t)
+                    .children(drawn_mark(editor, marks, row_key, i..end, t))
                     .children(selection_ring(selected, t));
                 let mark = hidden_mark_at(editor, i..end, false, WIDE_MARK_OFFSET, t);
                 LineRow::shown(row_box(wide_wrap(width, card, mark), 0.0, bottom, 0.0), "")
@@ -683,12 +704,13 @@ fn line_row(
                     .h(estimated_row())
                     .justify_center()
                     .child(el().w_full().h(1.0).fill(t.border.alpha(0.3)))
+                    .children(drawn_mark(editor, marks, row_key, i..i + 1, t))
                     .children(selection_ring(selected, t))
                     .children(hidden_mark(editor, i..i + 1, false, t))
                     .label("Edit divider")
                     .on_press(move |state: &mut State, tx: &mut Tx| {
                         if let Some(editor) = access(state, &open_key) {
-                            editor.open_block_at(i, Pos::new(i, 0));
+                            editor.enter_block(i, Pos::new(i, 0));
                             tx.focus(open_key.clone(), false);
                         }
                         crate::notebook::edited_editor(state, &open_key, tx);
@@ -696,9 +718,7 @@ fn line_row(
                 "",
             )
         }
-        LineKind::Table { first, lines }
-            if !editor.is_composite_open(lines, marks.has_comment, marks.match_lines) =>
-        {
+        LineKind::Table { first, lines } if !editor.is_composite_open(lines, marks.match_lines) => {
             if *first {
                 LineRow::shown(
                     table_block(
@@ -765,7 +785,7 @@ fn line_row(
             LineRow::shown(wide_wrap(width, row_el, mark), "")
         }
         LineKind::Details { first, lines }
-            if !editor.is_composite_open(lines, marks.has_comment, marks.match_lines) =>
+            if !editor.is_composite_open(lines, marks.match_lines) =>
         {
             if *first {
                 LineRow::shown(
@@ -788,7 +808,7 @@ fn line_row(
         LineKind::Mermaid { first, lines, .. } if !editor.block_open(lines) => {
             if *first {
                 LineRow::shown(
-                    mermaid_block(editor, key, row_key, lines.clone(), access, t),
+                    mermaid_block(editor, marks, key, row_key, lines.clone(), access, t),
                     "",
                 )
             } else {
@@ -806,6 +826,7 @@ fn line_row(
                 src,
                 t,
             )
+            .children(drawn_mark(editor, marks, row_key, i..i + 1, t))
             .children(selection_ring(selected, t));
             let pic = if editor.widest_block < editor.page_width {
                 pic.justify_center()
@@ -831,11 +852,12 @@ fn line_row(
                     rail_inset,
                 )
                 .w_full()
+                .children(drawn_mark(editor, marks, row_key, i..i + 1, t))
                 .children(selection_ring(selected, t))
                 .on_press(move |state: &mut State, tx: &mut Tx| {
                     if let Some(editor) = access(state, &key) {
                         let end = editor.doc.line(i).len();
-                        editor.open_block_at(i, Pos::new(i, end));
+                        editor.enter_block(i, Pos::new(i, end));
                         tx.focus(key.clone(), false);
                     }
                     crate::notebook::edited_editor(state, &key, tx);
@@ -888,7 +910,7 @@ fn line_row(
             )
         }
         LineKind::Fence { lines, .. } | LineKind::Code { lines }
-            if is_collapsed_code(editor, lines, marks.has_comment, marks.match_lines) =>
+            if is_collapsed_code(editor, lines, marks.match_lines) =>
         {
             if i == lines.start {
                 LineRow::shown(
@@ -1197,11 +1219,8 @@ fn text_row(
             let from = shown.to_display(cols.start);
             let to = shown.to_display(cols.end);
             if to > from {
-                let bg = if *is_agent {
-                    t.accent.alpha(0.14)
-                } else {
-                    t.warning.alpha(0.16)
-                };
+                let alpha = if *is_agent { 0.14 } else { 0.16 };
+                let bg = thread_ink(*is_agent, t).alpha(alpha);
                 highlights.push(TextHighlight::new(from..to, bg));
             }
         }
@@ -1627,6 +1646,32 @@ fn pictures_for_place(
     std::rc::Rc::new(merged)
 }
 
+fn comment_drawing_button(key: &str, row_key: &str, line: usize, access: Access, t: &Tokens) -> El {
+    let key = key.to_owned();
+    let label = "Comment on diagram";
+    GlyphButton::new(&attn_ui::icon::ANNOTATION_COMMENT, label)
+        .help(label)
+        .on_press(move |state: &mut State, tx: &mut Tx| {
+            if let Some(editor) = access(state, &key) {
+                editor.realign_table(tx.clock());
+                editor.clear_table_cell_selection();
+                let at = Pos::new(line, 0);
+                editor.doc.select(at, at);
+                editor.sync_editing_block();
+            }
+            crate::notebook::comment_in(state, &key, tx);
+        })
+        .build(attn_ui::kit(t))
+        .key(format!("{row_key}.comment"))
+        .pin(
+            None,
+            None,
+            Some(crate::markdown::COPY_INSET),
+            Some(crate::markdown::COPY_INSET),
+        )
+        .group_opacity(0.0, 1.0)
+}
+
 fn edit_block_button(
     key: &str,
     button_key: String,
@@ -1640,7 +1685,7 @@ fn edit_block_button(
         .help(label)
         .on_press(move |state: &mut State, tx: &mut Tx| {
             if let Some(editor) = access(state, &key) {
-                editor.open_block_at(enter_line, Pos::new(enter_line, 0));
+                editor.enter_block(enter_line, Pos::new(enter_line, 0));
                 tx.focus(key.clone(), false);
             }
             crate::notebook::edited_editor(state, &key, tx);
@@ -1951,6 +1996,7 @@ fn details_block(
 
 fn mermaid_block(
     editor: &Editor,
+    marks: RowMarks<'_>,
     key: &str,
     row_key: &str,
     lines: std::ops::Range<usize>,
@@ -1982,15 +2028,19 @@ fn mermaid_block(
         attn_ui::system::dress(read.style(style), t).build(attn_ui::kit(t))
     });
     let enter = (lines.start + 1).min(lines.end.saturating_sub(1));
+    let comment = comment_drawing_button(key, row_key, block_start, access, t);
     let key = key.to_owned();
     let inner = col()
         .w_full()
+        .hover_group()
         .label("Edit Mermaid diagram")
         .child(diagram)
+        .children(drawn_mark(editor, marks, row_key, lines.clone(), t))
         .children(selection_ring(selected, t))
+        .child(comment)
         .on_press(move |state: &mut State, tx: &mut Tx| {
             if let Some(editor) = access(state, &key) {
-                editor.open_block_at(block_start, Pos::new(enter, 0));
+                editor.enter_block(block_start, Pos::new(enter, 0));
                 tx.focus(key.clone(), false);
             }
             crate::notebook::edited_editor(state, &key, tx);
@@ -2076,7 +2126,7 @@ fn image_row(
             .child(content)
             .on_press(move |state: &mut State, tx: &mut Tx| {
                 if let Some(editor) = access(state, &key) {
-                    editor.open_block_at(line, Pos::new(line, 0));
+                    editor.enter_block(line, Pos::new(line, 0));
                     tx.focus(key.clone(), false);
                 }
                 crate::notebook::edited_editor(state, &key, tx);
@@ -2181,7 +2231,7 @@ fn front_matter_card(
     let key = key.to_owned();
     let open = move |state: &mut State, tx: &mut Tx| {
         if let Some(editor) = access(state, &key) {
-            editor.open_block_at(0, Pos::new(1, 0));
+            editor.enter_block(0, Pos::new(1, 0));
             tx.focus(key.clone(), false);
         }
         crate::notebook::edited_editor(state, &key, tx);
