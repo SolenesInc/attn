@@ -6,8 +6,8 @@ use crate::Tokens;
 
 pub const ATTNDOC_WIDE_MEASURE: f32 = d::WIDE_MEASURE;
 
-pub fn attndoc_page(wide: bool, children: Vec<El>) -> El {
-    d::page(wide, children)
+pub fn attndoc_page(max_w: f32, children: Vec<El>) -> El {
+    d::page(max_w, children)
 }
 
 pub fn attndoc_toolbar(items: Vec<El>, t: &Tokens) -> El {

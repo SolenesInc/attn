@@ -21,7 +21,7 @@ use std::rc::Rc;
 
 use attn_ui::blocks::{DOCUMENT_EDGE, DOCUMENT_GUTTER, Inline, Stack, Surface, document_inset};
 use attn_ui::system::{
-    Button as AttnButton, Reading, Size, Type, dot_on_line, laid_out, read_as as set_in,
+    Button as AttnButton, Reading, Size, Type, dot_on_line, laid_out_as_set, read_as as set_in,
     read_aside, words as attn_words,
 };
 use attn_ui::{GlyphButton, Tokens, glyph};
@@ -42,9 +42,6 @@ pub(crate) use links::Document;
 /// How far a code block's Copy button sits in from the block's top right corner.
 pub(crate) const COPY_INSET: f32 = 8.0;
 
-/// The widest paragraphs, lists, quotes and headings run; tables, code, diagrams and front
-/// matter take the card.
-pub(crate) const PROSE_MEASURE: f32 = attn_ui::blocks::DOCUMENT;
 pub(crate) fn card(padding: f32, reading: El, t: &Tokens) -> El {
     Surface::document(reading, padding, t)
 }
@@ -99,10 +96,10 @@ pub(crate) fn body(
     let matches = found.len();
     marks.extend(found);
     let kept = readings.kept(&view);
-    let (widest, measure) = if content.review.is_some() {
-        (crate::review::CARD_MAX_WIDTH, PROSE_MEASURE)
+    let widest = if content.review.is_some() {
+        crate::review::CARD_MAX_WIDTH
     } else {
-        (f32::INFINITY, PROSE_MEASURE)
+        f32::INFINITY
     };
     let (padding, text_width) = card_fit(kept.width, widest);
     let notebook_root = if host.is_none() {
@@ -170,7 +167,7 @@ pub(crate) fn body(
             pictures,
             kept.clone(),
             Some(marking),
-            laid_out(look(t), Some(measure), text_width),
+            laid_out_as_set(look(t), 0.0, text_width, t),
             t,
         )
     };
@@ -268,7 +265,7 @@ pub(crate) fn still(
             pictures.of(host),
             annotating::Kept::default(),
             None,
-            laid_out(look(t), Some(PROSE_MEASURE), text_width),
+            laid_out_as_set(look(t), 0.0, text_width, t),
             t,
         )
     });

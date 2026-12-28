@@ -599,7 +599,7 @@ pub(crate) fn body(
                     let el = col()
                         .key(key.clone())
                         .w_full()
-                        .max_w(prose_width(*kind))
+                        .max_w(prose_width(*kind, t))
                         .self_center()
                         .child(block);
                     attn_ui::blocks::here(
@@ -956,10 +956,10 @@ pub(crate) fn body(
         }))
 }
 
-fn prose_width(block: document::Prose) -> f32 {
+fn prose_width(block: document::Prose, t: &Tokens) -> f32 {
     match block {
         document::Prose::Other => f32::INFINITY,
-        _ => attn_ui::blocks::DOCUMENT,
+        _ => t.document_line(),
     }
 }
 

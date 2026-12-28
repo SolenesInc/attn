@@ -176,6 +176,15 @@ previous match, and Esc closes the find bar. In a markdown tile, Esc while the
 editor has a selection collapses it first; a second Esc blurs the editor back
 to document reading.
 
+To change how wide the text of documents runs, pick **Text width** in
+**Settings → Appearance**: Narrow, Default, Wide or Full, or type a width from
+320 to 2000 points. `attn settings set document_width wide` does the same. It
+applies at once to markdown files, notes, seeds, asks and reviews, while you
+read and while you edit. In markdown, tables, pictures, diagrams and code blocks
+can take the whole tile at every width. While you edit a code or Mermaid block,
+a line longer than the block stays on one line: scroll the block sideways, or
+drag the bar at its bottom.
+
 To read documents with vim keys, turn on **Read documents with vim keys** in
 **Settings → Appearance**, or run "Turn on vim keys for documents" from the
 command palette, or `attn settings set vim_mode_enabled true`. It is off by

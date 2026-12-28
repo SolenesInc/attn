@@ -15,12 +15,7 @@ const RESIZE_GRIP_W: f32 = 6.0;
 const SPLITTER_GRIP_W: f32 = 10.0;
 const SPLITTER_LINE_W: f32 = 1.5;
 
-pub(crate) fn page(wide: bool, children: Vec<El>) -> El {
-    let max_w = if wide {
-        WIDE_MEASURE
-    } else {
-        crate::blocks::DOCUMENT
-    };
+pub(crate) fn page(max_w: f32, children: Vec<El>) -> El {
     col()
         .w_full()
         .max_w(max_w)

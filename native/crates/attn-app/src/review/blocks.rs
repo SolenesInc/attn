@@ -476,10 +476,11 @@ fn drawn(source: &str, (document, pictures): File, t: &Tokens) -> El {
         pictures.clone(),
         t,
     )
-    .style(attn_ui::system::laid_out(
+    .style(attn_ui::system::laid_out_as_set(
         crate::markdown::look(t),
-        Some(crate::markdown::PROSE_MEASURE),
+        0.0,
         None,
+        t,
     ));
     let read =
         attn_ui::system::dress_with_mentions(read, t, ids::is_mention).build(attn_ui::kit(t));

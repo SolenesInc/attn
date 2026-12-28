@@ -1,6 +1,6 @@
 use attn_markdown::json::Value;
 use attn_ui::system::{
-    ATTNDOC_WIDE_MEASURE, Button, Look, Reading, Size, Type, WRITTEN_MEASURE, attndoc_block_gutter,
+    ATTNDOC_WIDE_MEASURE, Button, Look, Reading, Size, Type, attndoc_block_gutter,
     attndoc_block_gutter_add, attndoc_block_gutter_handle, attndoc_block_input, attndoc_block_row,
     attndoc_callout, attndoc_chip_strip, attndoc_code_frame, attndoc_column_pane,
     attndoc_column_splitter, attndoc_columns_row, attndoc_divider, attndoc_entity_chip,
@@ -48,7 +48,7 @@ pub(crate) fn view(
             editor, blk, editor_key, lookup, access, on_edited, t,
         ));
     }
-    attndoc_page(editor.is_wide(), children)
+    attndoc_page(page_width(editor.is_wide(), t), children)
         .key(editor_key.to_owned())
         .role("region")
         .label(label.to_owned())
@@ -660,11 +660,7 @@ fn render_block_body(
                 let src = blk.plain_text();
                 let memo_key = format!("{editor_key}.block.{}.mermaid.render", blk.id);
                 let bars = format!("{editor_key}.block.{}.mermaid.", blk.id);
-                let width = if editor.is_wide() {
-                    ATTNDOC_WIDE_MEASURE
-                } else {
-                    WRITTEN_MEASURE
-                };
+                let width = drawn_width(editor, editor_key, t);
                 memo(memo_key, (src.clone(), width.to_bits(), *t), || {
                     let fenced = format!("```mermaid\n{src}\n```");
                     let style = attn_ui::system::laid_out(
@@ -779,11 +775,7 @@ fn render_table(
     let cols = editor.table_cols(&tbl.id);
     let header_row = AttnDocEditor::table_has_header_row(tbl);
     let table_id = tbl.id.clone();
-    let table_w = if editor.is_wide() {
-        ATTNDOC_WIDE_MEASURE
-    } else {
-        WRITTEN_MEASURE
-    };
+    let table_w = drawn_width(editor, editor_key, t);
 
     let table_btn = |part: &'static str,
                      text_lbl: &'static str,
@@ -1045,11 +1037,7 @@ fn render_columns(
     let write = access.1;
     let widths = editor.columns_widths(&cols_blk.id);
     let cols_id = cols_blk.id.clone();
-    let total_w = if editor.is_wide() {
-        ATTNDOC_WIDE_MEASURE
-    } else {
-        WRITTEN_MEASURE
-    };
+    let total_w = drawn_width(editor, editor_key, t);
 
     let mut panes_and_splitters = Vec::new();
     for (idx, col_blk) in cols_blk.kids.iter().enumerate() {
@@ -1721,4 +1709,20 @@ fn handle_block_key(
         _ => {}
     }
     false
+}
+
+/// How wide a page of blocks runs: as wide as the person set their documents, and no narrower
+/// than the wide layout once a page turns that on.
+pub(crate) fn page_width(wide: bool, t: &Tokens) -> f32 {
+    match wide {
+        true => ATTNDOC_WIDE_MEASURE.max(t.document_line()),
+        false => t.document_line(),
+    }
+}
+
+/// How wide the page of `editor` is drawn, which a narrow tile holds below [`page_width`].
+fn drawn_width(editor: &AttnDocEditor, editor_key: &str, t: &Tokens) -> f32 {
+    rune::memo::layout_with(editor_key, |[_, _, width, _]| width)
+        .unwrap_or(ATTNDOC_WIDE_MEASURE)
+        .min(page_width(editor.is_wide(), t))
 }

@@ -8,8 +8,7 @@ use attn_ui::blocks::{
 };
 use attn_ui::system::LongText;
 use attn_ui::system::{
-    ATTNDOC_WIDE_MEASURE, Button, FieldState, Link, Look, Said, Size, Tone, Type, WRITTEN_MEASURE,
-    area_box, meter, tag, words,
+    Button, FieldState, Link, Look, Said, Size, Tone, Type, area_box, meter, tag, words,
 };
 use rune::{El, KeyEvent, Tx, col, memo, row};
 
@@ -366,14 +365,15 @@ impl Sheet<'_> {
         } else {
             (Default::default(), width)
         };
-        let measure = match self.go {
+        let least = match self.go {
             Go::Garden => super::view::READER_TEXT,
-            Go::Tile { .. } | Go::Panel { .. } => attn_ui::blocks::DOCUMENT,
+            Go::Tile { .. } | Go::Panel { .. } => 0.0,
         };
-        let style = attn_ui::system::laid_out(
+        let style = attn_ui::system::laid_out_as_set(
             attn_ui::system::note_style(t.text_primary, &t),
-            Some(measure),
+            least,
             text_width,
+            &t,
         );
         let pictures = self.pictures.of_seed(&here.id);
         let pictured = self.pictures.revision;
@@ -555,11 +555,7 @@ impl Sheet<'_> {
             .get(&uri)
             .map(|d| d.marks.as_slice())
             .unwrap_or_default();
-        let max_w = if wide {
-            ATTNDOC_WIDE_MEASURE
-        } else {
-            WRITTEN_MEASURE
-        };
+        let max_w = crate::attndoc::editor::view::page_width(wide, t);
         let mut stack = Stack::tight()
             .key(format!("{editor_key}.annotations"))
             .w_full()

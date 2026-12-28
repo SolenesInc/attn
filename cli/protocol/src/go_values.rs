@@ -220,6 +220,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "color_scheme", machine: false, secret: false, default_on: false },
     Setting { key: "color_overrides", machine: false, secret: false, default_on: false },
     Setting { key: "narrowest_tile_cols", machine: false, secret: false, default_on: false },
+    Setting { key: "document_width", machine: false, secret: false, default_on: false },
     Setting { key: "hold_opens_overview_enabled", machine: false, secret: false, default_on: false },
     Setting { key: "vim_mode_enabled", machine: false, secret: false, default_on: false },
     Setting { key: "sidebar_width", machine: false, secret: false, default_on: false },

@@ -233,12 +233,13 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .w(RAIL_W)
                 .min_w(RAIL_W)
                 .border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle);
+            let measure = MEASURE.max(t.document_line());
             let (blocks, has_commands) =
-                article(state, item, &At::panel(&item.ask.id), Some(MEASURE), t);
+                article(state, item, &At::panel(&item.ask.id), Some(measure), t);
             let reading = Sheet::new("asks.reading", Line::plain(&item.ask.subject))
                 .head(header(state, item, t))
                 .article(ASK_VIEW, Line::plain(&item.ask.subject))
-                .measure(MEASURE)
+                .measure(measure)
                 .push_all(blocks)
                 .footer(footer(state, item, items.len() > 1, has_commands, t))
                 .build(t);
@@ -265,7 +266,8 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .scrolling_up_to(rows, t)
                 .shrink()
                 .min_h(floor);
-            let (blocks, has_commands) = article(state, item, &At::panel(&item.ask.id), None, t);
+            let (blocks, has_commands) =
+                article(state, item, &At::panel(&item.ask.id), set_measure(t), t);
             let stacked = rail
                 .top(list)
                 .top_floor(floor)
@@ -689,11 +691,12 @@ impl<'a> Prose<'a> {
                 .code_frame(move |card, frame| {
                     framed(markdown::with_copy(card, frame, &view, copied, &t), frame)
                 });
-            let style = attn_ui::system::laid_out(
-                attn_ui::system::read_alone_style(self.t.text_secondary, self.t),
-                self.measure,
-                width.map(|w| w as f32),
-            );
+            let style = attn_ui::system::read_alone_style(self.t.text_secondary, self.t);
+            let width = width.map(|w| w as f32);
+            let style = match self.measure {
+                Some(least) => attn_ui::system::laid_out_as_set(style, least, width, self.t),
+                None => attn_ui::system::laid_out(style, None, width),
+            };
             let read = markdown::diagrams(read, bars, &style, self.t);
             let read = markdown::pictured(read, &document, self.pictures.clone(), self.t);
             let (ids, names) = (self.ids.clone(), self.names.to_vec());
@@ -2394,10 +2397,15 @@ fn send_control(state: &State, item: &Item<'_>, at: &At, t: &Tokens) -> El {
     .key(at.key(key))
 }
 
+/// The measure of an ask read in a column of its own width: only the one the person set.
+fn set_measure(t: &Tokens) -> Option<f32> {
+    t.document.map(f32::from)
+}
+
 /// An ask drawn in a module screen, away from the Asks panel: open, or answered with its answer.
 pub(super) fn part(state: &State, ask: &Ask, at: &At, t: &Tokens) -> El {
     let item = Item::of(ask, &state.facts);
-    let (blocks, _) = article(state, &item, at, None, t);
+    let (blocks, _) = article(state, &item, at, set_measure(t), t);
     let sends = ask.reply.is_none() && !super::brief(state, ask);
     let send = sends.then(|| Block::custom("asks.send.block", send_control(state, &item, at, t)));
     Reader::new()

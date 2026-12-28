@@ -1568,7 +1568,7 @@ fn reader_pane(state: &State, place: &Place, page: Reader, t: &Tokens) -> El {
             stick_bottom: false,
         })
         .child(
-            page.measure(READER_TEXT)
+            page.measure(READER_TEXT.max(t.document_line()))
                 .build("garden.page", Room::Wide, t),
         )
         .scroll_bar_styled(attn_ui::thin_scroll_bar(t))

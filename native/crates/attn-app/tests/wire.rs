@@ -102,6 +102,7 @@ mod wire {
     mod desktop_order;
     mod desktops;
     mod diagnostic_report;
+    mod document_width;
     mod drafts;
     mod dropped_files;
     mod field_keys;

@@ -7,10 +7,12 @@ use attn_ui::colors::{SCHEMES, has_overrides};
 use attn_ui::system::{Button, Choice, Look, stepper};
 use rune::{El, Tx};
 
+use super::autosave::Codec;
 use super::controls::{number_field, segmented, setting_switch};
 use crate::State;
 use crate::action::Action;
 use crate::desktop::{HOLD_OPENS_OVERVIEW, TileLook};
+use crate::document_width;
 use crate::hints;
 use crate::sidebar::width;
 
@@ -399,6 +401,56 @@ fn layout(state: &State, t: &Tokens) -> Section {
         )
 }
 
+pub(super) const DOCUMENT_WIDTH: Codec = Codec {
+    actual: |settings, _| document_width::typed(settings),
+    serialize: |_, draft| Ok(draft.trim().to_owned()),
+};
+
+fn choose_document_width(state: &mut State, step: &'static str, _: &mut Tx) {
+    store(state, document_width::SETTING, step.to_owned());
+}
+
+fn documents(state: &State, t: &Tokens) -> Section {
+    Section::new("settings.block.documents", "Documents")
+        .description("Markdown files, notes, seeds, asks and reviews, while you read and while you edit.")
+        .push(
+            SettingRow::new(
+                "settings.row.document-width",
+                "Text width",
+                "How wide the text runs at most. Full takes the whole tile. In markdown, tables, pictures, diagrams and code blocks can take the whole tile at every width.",
+                segmented(
+                    document_width::SETTING,
+                    "Text width",
+                    document_width::STEPS,
+                    document_width::step(&state.facts.settings),
+                    t,
+                    choose_document_width,
+                ),
+            )
+            .build(t),
+        )
+        .push(
+            SettingRow::new(
+                "settings.row.document-width-points",
+                "Text width (points)",
+                format!(
+                    "A width of your own, from {} to {}.",
+                    document_width::NARROWEST,
+                    document_width::WIDEST
+                ),
+                number_field(
+                    state,
+                    document_width::SETTING,
+                    "Text width (points)",
+                    "Full",
+                    20.0,
+                    t,
+                ),
+            )
+            .build(t),
+        )
+}
+
 fn hold_opens_overview(state: &State, t: &Tokens) -> Section {
     const TITLE: &str = "Open by holding the keys that move between tiles";
     Section::new("settings.block.overview", "Overview")
@@ -433,6 +485,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     vec![
         theme(state, t).build(t),
         font_size(state, t).build(t),
+        documents(state, t).build(t),
         id_labels(state, t).build(t),
         layout(state, t).build(t),
         hold_opens_overview(state, t).build(t),

@@ -36,7 +36,8 @@ pub fn act_as(platform: KeyPlatform) {
     let _ = ACTS_AS.set(platform);
 }
 
-/// The interface's colors in one appearance, named by meaning.
+/// The interface's colors in one appearance, named by meaning, and how wide the person set the
+/// text of their documents.
 #[derive(Clone, Copy, Debug, Hash, PartialEq)]
 pub struct Tokens {
     pub dark: bool,
@@ -94,6 +95,15 @@ pub struct Tokens {
     pub settle: Color,
     pub settle_ink: Color,
     pub settle_ink_quiet: Color,
+    /// The longest line of a document's text in points, once the person chose one.
+    pub document: Option<u16>,
+}
+
+impl Tokens {
+    /// The longest a line of a document's text runs.
+    pub fn document_line(&self) -> f32 {
+        self.document.map_or(blocks::DOCUMENT, f32::from)
+    }
 }
 
 /// How the user chose the window's look: the daemon setting `theme`.

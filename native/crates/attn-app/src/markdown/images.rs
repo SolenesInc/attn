@@ -662,7 +662,7 @@ fn widest(state: &State, source: &Source, notes: &HashMap<Option<String>, f32>, 
             .filter_map(|shows| state.readings.widest(shows))
             .reduce(f32::max),
     };
-    column.unwrap_or(super::PROSE_MEASURE) * zoom
+    column.unwrap_or(attn_ui::blocks::DOCUMENT) * zoom
 }
 
 /// The points `image` takes at its own size: a photo's own pixels, however few of them it holds,

@@ -292,5 +292,18 @@ pub fn laid_out(style: MarkdownStyle, measure: Option<f32>, column: Option<f32>)
     }
 }
 
+/// [`laid_out`] for a document whose lines run as wide as the person set them, in a measure no
+/// narrower than `least`.
+#[allow(clippy::disallowed_methods)]
+pub fn laid_out_as_set(
+    style: MarkdownStyle,
+    least: f32,
+    column: Option<f32>,
+    t: &Tokens,
+) -> MarkdownStyle {
+    let line = t.document_line();
+    laid_out(style.prose_lines(line), Some(least.max(line)), column)
+}
+
 /// A table head's words.
 pub(crate) const HEAD_WEIGHT: f32 = 600.0;

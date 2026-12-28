@@ -3,9 +3,9 @@ use std::borrow::Cow;
 use attn_ui::blocks::Surface;
 use attn_ui::system::{
     ALERT_RAIL, LIST_MARKER_GAP, QUOTE_PAD, QUOTE_RAIL, Reading, SideScroll, TASK_BOX, Type,
-    WRITTEN_GUTTER, WRITTEN_MEASURE, alert_heading, block_focus_ring, code_band_edge, hung_marks,
-    list_marker_box, quote_rail, read_aside, row_box, side_scroll_bar, side_scrolled, task_ring,
-    words, written_as, written_footnote_span,
+    WRITTEN_GUTTER, alert_heading, block_focus_ring, code_band_edge, hung_marks, list_marker_box,
+    quote_rail, read_aside, row_box, side_scroll_bar, side_scrolled, task_ring, words, written_as,
+    written_footnote_span,
 };
 use attn_ui::{GlyphButton, Tokens};
 use rune::a11y::Action;
@@ -159,8 +159,17 @@ pub(crate) fn view(
     let rows = col()
         .key(format!("{key}.rows"))
         .w_full()
-        .max_w(WRITTEN_MEASURE)
+        .max_w(t.document_line())
         .self_center()
+        .on_layout({
+            let fit = fit_width(key, t.document_line(), read, access);
+            let key = key.to_owned();
+            move |state: &mut State, _: [f32; 4]| {
+                if let Some(page_width) = read(state, &key).map(|editor| editor.page_width) {
+                    fit(state, page_width);
+                }
+            }
+        })
         .growth(GrowthSpec::default())
         .virtual_rows(
             editor.doc.len(),
@@ -223,7 +232,6 @@ pub(crate) fn view(
         });
     let reader = read_aloud.then(|| reader_text(editor, key, label, access));
     let key_for_keys = key.to_owned();
-    let key_for_width = key.to_owned();
     let key_for_focus = key.to_owned();
     let named = if read_aloud {
         col()
@@ -386,32 +394,44 @@ pub(crate) fn view(
         .key(format!("{key}.page"))
         .w_full()
         .justify_center()
-        .on_layout(move |state: &mut State, r: [f32; 4]| {
-            let page_width = r[2];
-            let width = page_width.min(WRITTEN_MEASURE);
-            let margin = (page_width - width) / 2.0;
-            let gutter = if margin >= WRITTEN_GUTTER {
-                margin
-            } else {
-                0.0
-            };
-            let moved = read(state, &key_for_width).is_some_and(|e| {
-                (e.page_width - page_width).abs() > 0.5 || (e.gutter - gutter).abs() > 0.5
-            });
-            if moved && let Some(editor) = access(state, &key_for_width) {
-                editor.width = width;
-                editor.page_width = page_width;
-                editor.gutter = gutter;
-                let wide = editor.wide_width();
-                if let Some(te) = editor.table_edit.as_mut() {
-                    te.relayout_widths(wide);
-                }
-            }
+        .on_layout({
+            let fit = fit_width(key, t.document_line(), read, access);
+            move |state: &mut State, r: [f32; 4]| fit(state, r[2])
         })
         .child(crate::markdown::ids::pointed(
             textbox,
             crate::markdown::ids::Cards::All,
         ))
+}
+
+fn fit_width(key: &str, line: f32, read: Read, access: Access) -> impl Fn(&mut State, f32) + use<> {
+    let key = key.to_owned();
+    move |state, page_width| {
+        let width = page_width.min(line);
+        let margin = (page_width - width) / 2.0;
+        let gutter = if margin >= WRITTEN_GUTTER {
+            margin
+        } else {
+            0.0
+        };
+        let moved = read(state, &key).is_some_and(|e| {
+            (e.page_width - page_width).abs() > 0.5
+                || (e.width - width).abs() > 0.5
+                || (e.gutter - gutter).abs() > 0.5
+        });
+        if moved && let Some(editor) = access(state, &key) {
+            editor.width = width;
+            editor.page_width = page_width;
+            editor.gutter = gutter;
+            let wide = editor.wide_width();
+            if let Some(te) = editor.table_edit.as_mut() {
+                te.relayout_widths(wide);
+            }
+            if editor.focused {
+                editor.scroll_caret_into_box();
+            }
+        }
+    }
 }
 
 fn code_held_open(editor: &Editor, lines: &std::ops::Range<usize>, has_comment: bool) -> bool {

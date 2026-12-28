@@ -1031,11 +1031,7 @@ fn handoffs_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
                 std::rc::Rc::default(),
                 state.readings.kept(&view),
                 None,
-                attn_ui::system::laid_out(
-                    crate::markdown::look(t),
-                    Some(crate::markdown::PROSE_MEASURE),
-                    None,
-                ),
+                attn_ui::system::laid_out_as_set(crate::markdown::look(t), 0.0, None, t),
                 t,
             )
             .key("crew.handoff.letter")

@@ -17,6 +17,7 @@ mod attndoc;
 mod links;
 mod live;
 mod long_lines;
+pub(super) use long_lines::open as long_note;
 mod mode;
 mod new_note;
 mod profile_switch;
