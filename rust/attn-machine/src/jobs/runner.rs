@@ -925,7 +925,8 @@ impl Queue {
         }
         for (job, entry, run) in launch {
             let name = format!("job {}", job.kind);
-            let running = self.clone().execute(job, entry, run, self.clock.hold());
+            let busy = self.clock.hold_for(&name);
+            let running = self.clone().execute(job, entry, run, busy);
             self.life.go(&name, running);
         }
         Ok(changed)

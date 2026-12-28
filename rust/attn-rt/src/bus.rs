@@ -721,7 +721,7 @@ impl Bus {
         {
             let mut state = d.state.lock();
             if state.busy.is_none() && d.ctx.err().is_none() {
-                state.busy = Some(self.clock.hold());
+                state.busy = Some(self.clock.hold_for(format_args!("bus consumer {}", d.name)));
             }
         }
         d.wake.notify_one();

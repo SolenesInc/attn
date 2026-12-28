@@ -185,7 +185,8 @@ impl Clock {
         self.hold_for(Location::caller())
     }
 
-    fn hold_for(&self, by: impl Display) -> Hold {
+    /// As `hold`, for a line that takes the holds of many.
+    pub fn hold_for(&self, by: impl Display) -> Hold {
         Hold(self.0.as_ref().map(|clock| {
             let mut state = clock.state.lock();
             state.last_hold += 1;
