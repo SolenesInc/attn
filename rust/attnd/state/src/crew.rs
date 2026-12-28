@@ -53,8 +53,24 @@ pub struct Crew {
     pub charters: Arc<tokio::sync::Mutex<()>>,
     /// Held while the results of routines are handed to their bots, so that none is handed twice.
     pub handoffs: tokio::sync::Mutex<routine_runs::RoutineHandoffs>,
+    /// Held from the read of what a bot's row shows to its write, so that the newest read is written last.
+    /// It has the count of each bot's chat, by session.
+    pub bot_rows: tokio::sync::Mutex<HashMap<SessionID, CountedChat>>,
     /// Held while the questions of workers are handed to their bots or passed on, so that each goes once.
     pub worker_questions: tokio::sync::Mutex<WorkerQuestions>,
     /// The session of each member that ended by itself, until its next start names it.
     pub exited: Mutex<HashMap<String, SessionID>>,
+}
+
+/// What a bot's chat said since its turn was last settled, through the end of a run, so that only what came later is read
+/// again.
+#[derive(Default)]
+pub struct CountedChat {
+    /// When the turn was settled, in milliseconds.
+    pub since: i64,
+    /// The seq of the end.
+    pub read_to: Option<i64>,
+    pub messages: i64,
+    /// Every ask that the chat had a card for, open or not.
+    pub asks: Vec<String>,
 }

@@ -4090,6 +4090,10 @@
       "kind": {
         "$ref": "HomeGatewaySessionKind.json"
       },
+      "last_line_at": {
+        "format": "date-time",
+        "type": "string"
+      },
       "launch": {
         "$ref": "HomeGatewayLaunch.json"
       },
@@ -4113,6 +4117,11 @@
       },
       "turn_owed": {
         "type": "boolean"
+      },
+      "unread": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
       },
       "waiting_since": {
         "format": "date-time",

@@ -31,6 +31,7 @@ pub enum Step {
     HomeDesktopsListingChanged,
     ImportCrewHomes,
     InitBrout,
+    KeepBotRows,
     KeepConversations,
     KeepMissingAskFiles,
     ListHomeDesktops,

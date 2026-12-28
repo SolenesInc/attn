@@ -669,6 +669,8 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
             kind: "seed".into(),
             id: "s-7k3f9m".into(),
         }]),
+        last_line_at: Some("2026-12-28T19:09:00Z".into()),
+        unread: Some(2),
     }]);
     state.crew = Some(vec![
         CrewMember {

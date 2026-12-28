@@ -80,6 +80,8 @@ const MENTIONS_API: i64 = 37;
 
 pub const CHAT_DRAFTS_API: i64 = 38;
 
+const BOT_ROWS_API: i64 = 50;
+
 const SESSION_RENAMED: &str = "session.renamed";
 
 const SESSION_RECONCILED: &str = "session.reconciled";
@@ -102,7 +104,7 @@ const SEED_BODY_EDITED: &str = "garden.seed.body.edited";
 
 const SEED_PLANTED: &str = "garden.seed.planted";
 
-const OF_STATE: [&str; 25] = [
+const OF_STATE: [&str; 26] = [
     SESSION_REGISTERED,
     SESSION_REREGISTERED,
     SESSION_STATE_CHANGED,
@@ -127,6 +129,7 @@ const OF_STATE: [&str; 25] = [
     CREW_BOUND,
     CREW_RELEASED,
     CREW_UPDATED,
+    BOT_CHANGED,
     PHONES_CHANGED,
 ];
 
@@ -781,7 +784,7 @@ impl Daemon {
                 self.logf(&format!("session delegation roles: {err}"));
                 HashMap::new()
             });
-        let bots = self.bots_by_session().await;
+        let mut bots = self.bots_by_session().await;
         let mut bells: HashMap<String, Vec<PhonePushBell>> = HashMap::new();
         if api >= PUSH_BELL_API {
             let live = self.store.live_phone_push_bells(profile, self.clock.now());
@@ -844,8 +847,15 @@ impl Daemon {
                 let harness = self.harnesses().harness_of(&session.agent);
                 out.agent_name = some_text(&harness.display_name);
             }
+            let bot = bots.remove(id);
+            if api >= BOT_ROWS_API
+                && let Some(bot) = &bot
+            {
+                out.unread = Some(bot.unread).filter(|unread| *unread > 0);
+                out.last_line_at = parse_rfc3339(&bot.last_line_at).map(Into::into);
+            }
             if api >= MENTIONS_API {
-                out.bot = bots.get(id).cloned();
+                out.bot = bot.map(|bot| bot.id);
             }
             if api >= PUSH_CLEAR_API && turn_owed(&session) {
                 out.turn_owed = Some(true);

@@ -355,6 +355,8 @@ impl Daemon {
             session_id: bot.session_id.clone(),
             last_line: filled(&bot.last_line.text),
             last_line_mentions: mentions_wire(&bot.last_line),
+            last_line_at: filled(&bot.last_line_at),
+            unread: Some(bot.unread).filter(|unread| *unread > 0),
             start_error: None,
             versions: None,
         }

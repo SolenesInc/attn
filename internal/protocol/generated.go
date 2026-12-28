@@ -2619,6 +2619,9 @@ type Bot struct {
 	// LastLine corresponds to the JSON schema field "last_line".
 	LastLine *string `json:"last_line,omitempty,omitzero"`
 
+	// LastLineAt corresponds to the JSON schema field "last_line_at".
+	LastLineAt *string `json:"last_line_at,omitempty,omitzero"`
+
 	// LastLineMentions corresponds to the JSON schema field "last_line_mentions".
 	LastLineMentions []BotLineMention `json:"last_line_mentions,omitempty,omitzero"`
 
@@ -2633,6 +2636,9 @@ type Bot struct {
 
 	// StartError corresponds to the JSON schema field "start_error".
 	StartError *string `json:"start_error,omitempty,omitzero"`
+
+	// Unread corresponds to the JSON schema field "unread".
+	Unread *int `json:"unread,omitempty,omitzero"`
 
 	// Versions corresponds to the JSON schema field "versions".
 	Versions []BotVersion `json:"versions,omitempty,omitzero"`

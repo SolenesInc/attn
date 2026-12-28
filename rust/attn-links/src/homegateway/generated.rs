@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 49;
+pub const API_VERSION: i64 = 50;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -1629,6 +1629,8 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub kind: Option<HomeGatewaySessionKind>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        pub last_line_at: Option<Time>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         pub launch: Option<HomeGatewayLaunch>,
         pub offline: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -1641,6 +1643,8 @@ gojson::from_json! {
         pub title: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub turn_owed: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub unread: Option<i64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub waiting_since: Option<Time>,
     }

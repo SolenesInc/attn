@@ -2073,6 +2073,8 @@ fn same_bot(a: &Bot, b: &Bot) -> bool {
         && a.folder == b.folder
         && a.session_id == b.session_id
         && a.last_line == b.last_line
+        && a.last_line_at == b.last_line_at
+        && a.unread == b.unread
         && named_in_line(a).eq(named_in_line(b))
 }
 

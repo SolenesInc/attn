@@ -2438,6 +2438,9 @@ type HomeGatewaySession struct {
 	// Kind corresponds to the JSON schema field "kind".
 	Kind *HomeGatewaySessionKind `json:"kind,omitempty,omitzero"`
 
+	// LastLineAt corresponds to the JSON schema field "last_line_at".
+	LastLineAt *time.Time `json:"last_line_at,omitempty,omitzero"`
+
 	// Launch corresponds to the JSON schema field "launch".
 	Launch *HomeGatewayLaunch `json:"launch,omitempty,omitzero"`
 
@@ -2461,6 +2464,9 @@ type HomeGatewaySession struct {
 
 	// TurnOwed corresponds to the JSON schema field "turn_owed".
 	TurnOwed *bool `json:"turn_owed,omitempty,omitzero"`
+
+	// Unread corresponds to the JSON schema field "unread".
+	Unread *int `json:"unread,omitempty,omitzero"`
 
 	// WaitingSince corresponds to the JSON schema field "waiting_since".
 	WaitingSince *time.Time `json:"waiting_since,omitempty,omitzero"`

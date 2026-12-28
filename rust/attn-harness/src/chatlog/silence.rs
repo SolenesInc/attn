@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use super::texts::ended_at;
 use super::{Card, Chat, Data, Entry, NoticeEvent, Outcome, has_words};
 use crate::Error;
 
@@ -87,34 +88,80 @@ impl Speech {
     }
 }
 
+/// What a chat said to the person after a time.
+#[derive(Debug, Default)]
+pub struct Said {
+    /// Newest first.
+    pub entries: Vec<Entry>,
+    /// The seq of the newest end that was read. No message before it is added or changes.
+    pub newest_end: Option<i64>,
+    /// The end that the reader had read before was found, so `entries` holds only what came after it.
+    pub joined: bool,
+}
+
 impl Chat {
     /// The newest entry with words for the person: a text that is a message, or a card whose key speaks. A run that
     /// showed nothing has neither.
     pub async fn last_said(&self, speaks: impl Fn(&str) -> bool) -> Result<Option<Entry>, Error> {
+        let said = self.said(i64::MIN, None, 1, speaks).await?;
+        Ok(said.entries.into_iter().next())
+    }
+
+    /// The entries with words for the person that were said after that time in milliseconds, read back to the end that
+    /// has the seq `read_to`, when the chat still has it.
+    pub async fn said_since(
+        &self,
+        at: i64,
+        read_to: Option<i64>,
+        speaks: impl Fn(&str) -> bool,
+    ) -> Result<Said, Error> {
+        self.said(at, read_to, usize::MAX, speaks).await
+    }
+
+    async fn said(
+        &self,
+        since: i64,
+        read_to: Option<i64>,
+        most: usize,
+        speaks: impl Fn(&str) -> bool,
+    ) -> Result<Said, Error> {
+        let mut found = Said::default();
         let mut held = self.speech().await?.holds_words();
         let mut texts = self.open_texts().await?;
         let mut before = 0;
         loop {
             let read = self.page(before, LAST_SAID_PAGE).await?;
             let Some(oldest) = read.entries.first() else {
-                return Ok(None);
+                return Ok(found);
             };
             before = oldest.seq;
             for entry in read.entries.into_iter().rev() {
                 let says = match &*entry.data {
+                    Data::End(_) if Some(entry.seq) == read_to => {
+                        found.joined = true;
+                        return Ok(found);
+                    }
+                    Data::End(_) if ended_at(&entry) <= since => return Ok(found),
                     Data::End(_) => {
+                        found.newest_end.get_or_insert(entry.seq);
                         held = false;
                         texts = self.texts_until(&entry).await?;
                         false
                     }
-                    Data::Card(_) => speaks(entry.id.strip_prefix(CARD_ENTRY).unwrap_or(&entry.id)),
+                    Data::Card(card) => {
+                        card.at > since
+                            && speaks(entry.id.strip_prefix(CARD_ENTRY).unwrap_or(&entry.id))
+                    }
                     Data::Assistant(said) => {
-                        !held && has_words(&said.text) && texts.message(&entry)
+                        said.at > since && !held && has_words(&said.text) && texts.message(&entry)
                     }
                     _ => false,
                 };
                 if says {
-                    return Ok(Some(entry));
+                    found.entries.push(entry);
+                    if found.entries.len() == most {
+                        return Ok(found);
+                    }
                 }
             }
         }

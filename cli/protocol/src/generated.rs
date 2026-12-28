@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "146fb2236f56";
+pub const PROTOCOL_VERSION: &str = "e3c59148c99b";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3240,6 +3240,8 @@ pub struct Bot {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_line: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_line_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub last_line_mentions: Option<Vec<BotLineMention>>,
     pub name: String,
     pub profile_id: String,
@@ -3247,10 +3249,12 @@ pub struct Bot {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub unread: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub versions: Option<Vec<BotVersion>>,
 }
 
-read_object!(Bot requires [1, 2, 3, 4, 5, 8, 9, 10] reads [0 "description" description plain, 1 "description_version" description_version required, 2 "folder" folder required, 3 "id" id required, 4 "instructions" instructions required, 5 "instructions_version" instructions_version required, 6 "last_line" last_line plain, 7 "last_line_mentions" last_line_mentions many_or_none, 8 "name" name required, 9 "profile_id" profile_id required, 10 "session_id" session_id required, 11 "start_error" start_error plain, 12 "versions" versions many_or_none]);
+read_object!(Bot requires [1, 2, 3, 4, 5, 9, 10, 11] reads [0 "description" description plain, 1 "description_version" description_version required, 2 "folder" folder required, 3 "id" id required, 4 "instructions" instructions required, 5 "instructions_version" instructions_version required, 6 "last_line" last_line plain, 7 "last_line_at" last_line_at plain, 8 "last_line_mentions" last_line_mentions many_or_none, 9 "name" name required, 10 "profile_id" profile_id required, 11 "session_id" session_id required, 12 "start_error" start_error plain, 13 "unread" unread plain, 14 "versions" versions many_or_none]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct BotLineMention {
     pub at: i64,
