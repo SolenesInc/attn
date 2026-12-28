@@ -10832,6 +10832,40 @@
           }
         },
         {
+          "id": "closed-with-worker",
+          "delivery": "inbox_content",
+          "description": "That a question of a bot's worker closed with the worker's session. It waits in the worker's inbox until the worker comes back.",
+          "body": {
+            "kind": "text",
+            "id": "ask.closed-with-worker",
+            "source": "content/bot-workers/ask-closed.md",
+            "bindings": [
+              {
+                "name": "subject",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "subject",
+                    "kind": "text",
+                    "description": "Quoted ask subject."
+                  }
+                }
+              },
+              {
+                "name": "ask_id",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "ask_id",
+                    "kind": "text",
+                    "description": "Ask ID."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
           "id": "answer-from-bot",
           "delivery": "inbox_content",
           "description": "A bot's answer for the user to a question of its worker, typed into the worker's conversation.",
@@ -13857,5 +13891,5 @@
       ]
     }
   ],
-  "definitions_hash": "b5668c0a1ae08f6cd36adcdebfa169f6ec8ea4e806c072253f5f715fb08058da"
+  "definitions_hash": "f3f1703b79e83a07afec5f21a9ee13eceb90d0cfe7504f503f791b818fa04e42"
 }

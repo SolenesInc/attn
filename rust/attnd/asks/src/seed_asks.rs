@@ -10,6 +10,7 @@ use attn_protocol::go_values::{REFUSAL_WRONG_STATE, STATUS_HARVESTED};
 use attn_protocol::{SeedAnswer, SeedClosedAsk, SeedOpenAsk};
 use attn_rt::golang::{parse_rfc3339, quote};
 use attn_store::{Ask, StoreError};
+use attn_transcript::prompts::render_text;
 use uuid::Uuid;
 
 use crate::prelude::*;
@@ -252,6 +253,29 @@ impl Daemon {
             self.tell_asker_of_closed_seed(asked, seed, by).await;
         }
         closed
+    }
+
+    /// Leaves word for a bot's worker of the questions that closed with its session. It reads that when it comes back.
+    pub async fn tell_worker_of_closed_asks(&self, worker: &str, asks: &[Ask]) {
+        for closed in asks {
+            let (id, subject) = (&closed.id, quote(&closed.subject));
+            let values = [("ask_id", &id[..]), ("subject", &subject)];
+            let item = Item {
+                id: Uuid::new_v4().to_string(),
+                to: Address::session(worker),
+                kind: NOTICE.into(),
+                source: WITHDRAWN_SOURCE.into(),
+                key: id.clone(),
+                text: render_text("ask", "closed-with-worker", &values),
+                hint: String::new(),
+                notice: None,
+            };
+            if let Err(err) = self.store.put_inbox(item, self.clock.wall()).await {
+                self.logf(&format!(
+                    "asks: telling {worker} that {id} closed with it: {err}"
+                ));
+            }
+        }
     }
 
     async fn tell_asker_of_closed_seed(&self, withdrawn: &Ask, seed: &Seed, by: Option<&Actor>) {

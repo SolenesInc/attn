@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "ask-closed-with-worker",
+  "description": "A bot's worker comes back after its session closed with a question open.",
+  "recipient": "ask",
+  "event": "closed-with-worker",
+  "values": {
+    "ask_id": "a-7k3f9m",
+    "subject": "\"Which spelling?\""
+  }
+}

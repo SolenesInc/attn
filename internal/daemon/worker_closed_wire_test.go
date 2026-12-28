@@ -65,6 +65,40 @@ func TestTheUsersCloseOfAWorkerTakesItsQuestionBackFromTheUserAndTellsItsBot(t *
 	b.hearsOfClose()
 }
 
+func TestAWorkerThatComesBackReadsThatItsQuestionClosedWithIt(t *testing.T) {
+	for name, closesWithQuestion := range map[string]func(b *botsWorker) protocol.Ask{
+		"a question that its bot held": func(b *botsWorker) protocol.Ask {
+			asked := b.question()
+			note := b.takesQuestion(asked.ID)
+			b.closedByUser()
+			note.Answer(noWords)
+			return asked
+		},
+		"a question that the user had": func(b *botsWorker) protocol.Ask {
+			asked := b.passed()
+			b.closedByUser()
+			return asked
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := sendWorker(t)
+			asked := closesWithQuestion(b)
+			b.hearsOfClose()
+			b.settle()
+			if entry := showSession(t, b.cli, string(b.session)); entry.ClosedAt == nil {
+				t.Fatal("the closed worker is open again before anyone opened it")
+			}
+			if _, err := b.cli.SessionReopen(client.SessionReopenOptions{SessionID: b.session}); err != nil {
+				t.Fatal(err)
+			}
+			want := "Your ask " + asked.ID + " (\"" + asked.Subject + "\") closed with your session, so it gets no answer. If you still need one, ask again."
+			if read := inboxContents(readInbox(t, b.cli, string(b.session), 0).Items); !strings.Contains(read, want) {
+				t.Errorf("the worker reads %q, want %q", read, want)
+			}
+		})
+	}
+}
+
 func TestTheBotOfAWorkerThatTheUserClosesBeforeItsFirstTurnHearsOnlyOfTheClose(t *testing.T) {
 	b := newWorkerWorld(t)
 	launched := b.NextLaunch()

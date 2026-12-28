@@ -127,6 +127,9 @@ func askRecipient() Recipient {
 	workerAnswer := Use("ask.worker-answer", "content/ask/worker-answer.md", worker,
 		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
 		Bind("answer", Input(ProducedBy(text("answer", "The user's answer, one line for each question."), "ask/answer-bot"))))
+	closedWithWorker := Use("ask.closed-with-worker", "content/bot-workers/ask-closed.md",
+		Bind("subject", Input(text("subject", "Quoted ask subject."))),
+		Bind("ask_id", Input(text("ask_id", "Ask ID."))))
 	bot := Bind("bot", Input(text("bot", "The name of the bot that answered.")))
 	answerFromBot := Use("ask.answer-from-bot", "content/ask/answer-from-bot.md", bot,
 		Bind("subject", Input(text("subject", "Quoted ask subject."))),
@@ -155,6 +158,7 @@ func askRecipient() Recipient {
 		On("answered-by", "message_fragment", "Who answered an ask when an MCP client did, in its own name: the first line of the answer that attn ask show prints.", answeredBy),
 		On("worker-question", "user_message", "A worker's question, handed to its bot as attn's note before the user sees it: in the chat that started the worker, a routine's or the bot's own, and in the bot's own when a routine handed it over.", workerQuestion),
 		On("worker-answer", "user_message", "The user's answer to a worker's question that reached the user, handed to the worker's bot as attn's note. The worker gets the answer itself.", workerAnswer),
+		On("closed-with-worker", "inbox_content", "That a question of a bot's worker closed with the worker's session. It waits in the worker's inbox until the worker comes back.", closedWithWorker),
 		On("answer-from-bot", "inbox_content", "A bot's answer for the user to a question of its worker, typed into the worker's conversation.", answerFromBot),
 		On("answered-by-bot", "message_fragment", "That a bot answered its worker's ask for the user: the first line of the answer that attn ask show prints.", answeredByBot),
 		On("follow-up", "inbox_content", "The user's follow-up on an ask they already answered or dismissed, typed into the conversation of whoever holds the ask now, as the answer was. A seed also keeps it as a note.", followUp),

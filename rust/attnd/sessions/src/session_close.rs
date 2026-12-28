@@ -432,6 +432,7 @@ impl Daemon {
             closed.fallback_label =
                 titled.unwrap_or_else(|| default_session_label(&session.directory, id));
         }
+        let mut asked = self.store.open_asks_from(&id.into()).await?;
         let commit = async {
             let now = self.clock.wall();
             let closing = self
@@ -439,6 +440,9 @@ impl Daemon {
                 .close_session(id, closed.clone(), now, ASK_CLOSED);
             let closure = closing.await?;
             self.end_delegation_of_closed(id, &closed).await;
+            let went: &[String] = closure.as_ref().map_or(&[], |closure| &closure.asks);
+            asked.retain(|ask| !ask.bot.is_empty() && went.contains(&ask.id));
+            self.tell_worker_of_closed_asks(id, &asked).await;
             Ok(closure)
         };
         self.record_session_close(id, session.as_ref(), commit)

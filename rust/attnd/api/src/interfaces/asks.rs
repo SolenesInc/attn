@@ -106,5 +106,6 @@ pub trait AsksInterface {
         seed: &str,
     ) -> Result<(), HandlerError>;
     async fn refuse_stranding_self_close(&self, session: &str) -> Result<(), HandlerError>;
+    async fn tell_worker_of_closed_asks(&self, worker: &str, asks: &[Ask]);
     async fn close_seed_asks(&self, seed: &Seed, by: Option<&Actor>) -> Vec<SeedClosedAsk>;
 }
