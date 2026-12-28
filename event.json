@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: prompt editor partial-save test fails after text move",
+  "at": "2026-12-28T15:52:26.093Z",
+  "fixesBug": "850d83ab08327f2abba008f1ddb97de37dd16f5a"
+}
