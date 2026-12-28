@@ -1,8 +1,9 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::thread;
 
+use attn_foundation::protocol::CourierFrame;
 use attn_protocol::{
     AttachResultMessage, AttachSessionMessage, BusStatusGetMessage, ClientHelloMessage, Desktop,
     InitialStateMessage, Profile, PtyInputMessage, Session,
@@ -11,6 +12,7 @@ use jiff::Timestamp;
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tungstenite::protocol::{Role, WebSocketConfig};
 use tungstenite::{Message, WebSocket};
 use uuid::Uuid;
@@ -29,6 +31,7 @@ pub struct App {
 #[derive(Default)]
 struct Received {
     frames: Vec<Frame>,
+    courier_frames: HashMap<String, VecDeque<Vec<u8>>>,
     desktops: HashMap<String, Desktop>,
     attached: HashSet<String>,
     syncs: HashSet<String>,
@@ -266,6 +269,13 @@ impl App {
         );
     }
 
+    pub(crate) fn next_courier_frame(&self, courier: &str, shown: &Value) -> Vec<u8> {
+        self.wait(
+            |_| format!("a change of the chat, which shows {shown}"),
+            |received| received.courier_frames.get_mut(courier)?.pop_front(),
+        )
+    }
+
     fn wait<R>(
         &self,
         what: impl Fn(&Received) -> String,
@@ -353,6 +363,13 @@ impl Received {
         });
     }
 
+    fn hear_courier(&mut self, frame: Vec<u8>) {
+        if let Ok(CourierFrame { courier, .. }) = CourierFrame::decode(&frame) {
+            let frames = self.courier_frames.entry(courier).or_default();
+            frames.push_back(frame);
+        }
+    }
+
     /// An arrangement names every desktop of its profile.
     fn arrange(&mut self, arrangement: Arrangement) {
         if let Some(profile) = arrangement.profile {
@@ -368,6 +385,9 @@ fn read(mut socket: WebSocket<TcpStream>, received: &Watched<Received>) {
     loop {
         match socket.read() {
             Ok(Message::Text(text)) => received.change(|received| received.hear(&text)),
+            Ok(Message::Binary(frame)) => {
+                received.change(|received| received.hear_courier(frame.to_vec()));
+            }
             Ok(_) => {}
             Err(err) => {
                 return received.change(|received| received.closed = Some(err.to_string()));

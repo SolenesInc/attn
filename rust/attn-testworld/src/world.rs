@@ -340,6 +340,10 @@ impl World {
         self.agents.await_chat_prompt(words);
     }
 
+    pub fn await_refused_open(&self) {
+        self.agents.await_refused_open();
+    }
+
     pub fn claude_transcript(&self, cwd: &Path, conversation: &str) -> Transcript {
         Transcript::of(&self.data().join("toolhome"), cwd, conversation)
     }

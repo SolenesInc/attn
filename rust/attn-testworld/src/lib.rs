@@ -11,6 +11,7 @@ use attn_features as _;
 
 mod agents;
 mod app;
+mod chat_screen;
 mod chats;
 mod client;
 mod clock;
@@ -27,6 +28,7 @@ mod world;
 
 pub use agents::{CLAUDE, Run, Transcript};
 pub use app::App;
+pub use chat_screen::ChatScreen;
 pub use chats::{CODEX, FailingChatLog, Gate};
 pub use client::Client;
 pub use faults::Fault;

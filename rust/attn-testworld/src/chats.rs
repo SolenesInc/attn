@@ -37,6 +37,11 @@ impl Gate {
         format!("fail {}", self.0.display())
     }
 
+    /// An attnx that reads these loses its session, and the next one refuses to open it once the gate opens.
+    pub fn loss_words(&self) -> String {
+        format!("lose {}", self.0.display())
+    }
+
     /// Returns once the agent has gone on.
     pub fn open(&self) {
         let (path, (told, opened)) = (self.0.clone(), channel());

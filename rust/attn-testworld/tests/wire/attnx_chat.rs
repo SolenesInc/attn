@@ -1,0 +1,82 @@
+use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
+use attn_protocol::{ChatState, Session};
+use attn_testworld::{App, Gate, World};
+use serde_json::Value;
+
+use crate::connections::{OPEN_AI, enable_attnx, idle_attnx_chat};
+
+fn attnx_chat(w: &mut World) -> (App, Session) {
+    let app = enable_attnx(w);
+    app.set(OPEN_AI, "sk-attnx");
+    let idle = idle_attnx_chat(w, &app);
+    (app, idle)
+}
+
+fn works_on(app: &App, idle: &Session, words: &str) -> Session {
+    app.say_to_chat(&idle.id, words);
+    app.await_state_after(idle, |session| session.state == STATE_WORKING)
+}
+
+fn rests(app: &App, working: &Session) -> Session {
+    app.await_state_after(working, |session| session.state == STATE_IDLE)
+}
+
+fn answers(words: &str) -> impl Fn(&Value) -> bool {
+    move |row| {
+        let text = row["text"].as_str().unwrap_or_default();
+        row["_tag"] == "assistant" && text.ends_with(words)
+    }
+}
+
+fn waiting(chat: &ChatState) -> Vec<&str> {
+    let inbox = chat.inbox.iter().flatten();
+    inbox.map(|input| &input.text[..]).collect()
+}
+
+#[test]
+fn a_steer_that_waits_as_an_attnx_run_fails_is_answered_once_the_next_words_are_sent() {
+    let mut w = World::with_attnx_providers();
+    let (app, idle) = attnx_chat(&mut w);
+    let mut screen = app.watch_chat(&idle.id);
+    let gate = Gate::new(&w, "gate");
+    let working = works_on(&app, &idle, &gate.failure_words());
+    w.await_chat_prompt(&gate.failure_words());
+    app.set(OPEN_AI, "sk-new-for-next-run");
+    app.say_to_chat(&idle.id, "and the tests");
+    w.await_chat_prompt("and the tests");
+    gate.open();
+    let end = screen.await_row(|row| row["_tag"] == "end");
+    assert_eq!(end["outcome"], "failed", "{end}");
+    let failed = rests(&app, &working);
+    assert_eq!(waiting(&app.chat_state(&idle.id)), ["and the tests"]);
+
+    let working = works_on(&app, &failed, "and the docs");
+    screen.await_row(answers("you said: and the tests"));
+    screen.await_row(answers("you said: and the docs"));
+    rests(&app, &working);
+}
+
+#[test]
+fn an_attnx_chat_whose_session_is_gone_says_so_and_the_next_words_start_a_new_one() {
+    let mut w = World::with_attnx_providers();
+    let (app, idle) = attnx_chat(&mut w);
+    let mut screen = app.watch_chat(&idle.id);
+    let mut last = idle;
+    for words in ["hello", "lose", "and now?"] {
+        last = rests(&app, &works_on(&app, &last, words));
+    }
+    screen.await_row(|row| row["event"] == "reset");
+    screen.await_row(answers("and now?"));
+
+    let gate = Gate::new(&w, "gate");
+    let lost = w.pause_at("attnx-session-lost");
+    let working = works_on(&app, &last, &gate.loss_words());
+    let lost = lost.held();
+    app.say_to_chat(&last.id, "still there?");
+    gate.open();
+    w.await_refused_open();
+    lost.release();
+    rests(&app, &working);
+    app.say_to_chat(&last.id, "and after that?");
+    screen.await_row(answers("still there?"));
+}

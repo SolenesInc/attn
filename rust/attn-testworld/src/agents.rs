@@ -44,9 +44,17 @@ struct State {
     launches: HashMap<String, VecDeque<Run>>,
     launching: HashSet<u64>,
     running: BTreeMap<u64, Launch>,
-    chat_prompts: Vec<String>,
+    chat_reads: Vec<ChatRead>,
     finished: bool,
     failures: Vec<String>,
+}
+
+/// What the agent of a chat read, by the stand-in's name for its kind.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct ChatRead {
+    method: String,
+    text: String,
 }
 
 /// One start of a stand-in agent.
@@ -125,19 +133,23 @@ impl Agents {
         run
     }
 
-    /// Waits until the agent of a chat has read a prompt with the words.
+    /// Waits until the agent of a chat has read the words, as a prompt or to steer its run.
     pub fn await_chat_prompt(&self, words: &str) {
+        let prompts = ["session/prompt", "attnx submit", "attnx submit steer"];
+        self.await_chat_read(&format!("a prompt with {words:?}"), |read| {
+            prompts.contains(&read.method.as_str()) && read.text.contains(words)
+        });
+    }
+
+    /// Waits until an attnx has refused to open a session that it does not hold.
+    pub fn await_refused_open(&self) {
+        self.await_chat_read("a refused open", |read| read.method == "attnx open refused");
+    }
+
+    fn await_chat_read(&self, what: &str, matches: impl Fn(&ChatRead) -> bool) {
         self.state.wait(
-            |state| {
-                format!(
-                    "a prompt with {words:?}; read so far: {:?}",
-                    state.chat_prompts
-                )
-            },
-            |state| {
-                let read = state.chat_prompts.iter().any(|text| text.contains(words));
-                read.then_some(())
-            },
+            |state| format!("{what}; read so far: {:?}", state.chat_reads),
+            |state| state.chat_reads.iter().any(&matches).then_some(()),
         );
     }
 
@@ -285,16 +297,11 @@ fn answer(
         }),
         "transcript_written" => clock.fire(TRANSCRIPT_POLL),
         "world_time" => return Ok(clock.wall().to_string().into()),
-        "acp_read"
-            if matches!(
-                params["method"].as_str(),
-                Some("session/prompt" | "attnx submit")
-            ) =>
-        {
-            let text = params["text"].as_str().unwrap_or_default().to_string();
-            state.change(|state| state.chat_prompts.push(text));
+        "acp_read" => {
+            let read: ChatRead = serde_json::from_value(params).map_err(|err| err.to_string())?;
+            state.change(|state| state.chat_reads.push(read));
         }
-        "exiting" | "compacted" | "acp_read" | "model_discovery" => {}
+        "exiting" | "compacted" | "model_discovery" => {}
         _ => {
             let failure = format!("{method} {params}");
             state.change(|state| state.failures.push(failure.clone()));

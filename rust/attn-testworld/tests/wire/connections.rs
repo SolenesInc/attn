@@ -3,15 +3,15 @@ use std::time::Duration;
 use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
     ChatConnection, ChatProvidersMessage, ChatProvidersResultMessage, HarnessModelsChangedMessage,
-    HarnessModelsMessage, HarnessModelsResultMessage,
+    HarnessModelsMessage, HarnessModelsResultMessage, Session,
 };
 use attn_testworld::{App, Gate, World};
 use jiff::Timestamp;
 
 const OPEN_CODE: &str = "attnx.opencode_key";
-const OPEN_AI: &str = "attnx.openai_key";
+pub const OPEN_AI: &str = "attnx.openai_key";
 
-fn enable_attnx(world: &mut World) -> App {
+pub fn enable_attnx(world: &mut World) -> App {
     let app = world.app();
     app.set("chat_agents_enabled", "true");
     app.set("attnx_chat_enabled", "true");
@@ -166,12 +166,17 @@ fn attnx_keeps_the_first_refusal_time_until_a_refresh_accepts_the_key() {
     assert_eq!(since(&app, "opencode", "connected"), Some(world.now()));
 }
 
-fn refused_run(world: &World, app: &App, before_reply: impl FnOnce()) {
+pub fn idle_attnx_chat(world: &World, app: &App) -> Session {
     let chat = world.spawn(app, "attnx", &world.path("shop"), |m| {
         m.kind = Some("chat".into());
         m.model = Some("openai/gpt-6.1-terra".into());
     });
-    let idle = app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == STATE_IDLE)
+}
+
+fn refused_run(world: &World, app: &App, before_reply: impl FnOnce()) {
+    let idle = idle_attnx_chat(world, app);
+    let chat = idle.id.clone();
     let gate = Gate::new(world, "refuse");
     app.say_to_chat(&chat, &gate.failure_words());
     world.await_chat_prompt(&gate.failure_words());

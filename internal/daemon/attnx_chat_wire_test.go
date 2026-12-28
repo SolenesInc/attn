@@ -9,7 +9,6 @@ import (
 
 	"github.com/victorarias/attn/internal/analytics"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/testworld"
@@ -173,24 +172,6 @@ func TestASteerThatAnInterruptOvertakesReachesAttnxAfterIt(t *testing.T) {
 	screen.awaitState(statusIs(protocol.ChatStatusIdle))
 }
 
-func TestASteerThatWaitsAsAnAttnxRunFailsIsAnsweredInARunOfItsOwn(t *testing.T) {
-	w, app, session := attnxChat(t)
-	held, release := attnxChatFake().held(t)
-	fails := strings.Replace(held, "gate", "fail", 1)
-	screen := watchChat(t, app, session, "screen-1", nil)
-	sendToChat(t, app, session, "words-1", fails)
-	w.AwaitACPRead(fakeagent.AttnxPrompt)
-	setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-new-for-next-run")
-	sendToChat(t, app, session, "words-2", "and the tests")
-	w.AwaitACPRead(fakeagent.AttnxSteer)
-	release()
-	if end := screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" }); end.Outcome != "failed" {
-		t.Fatalf("the run whose model failed ends as %q, want failed", end.Outcome)
-	}
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "you said: and the tests" })
-	screen.awaitState(statusIs(protocol.ChatStatusIdle))
-}
-
 func TestAnAttnxChatWhoseKeyWasRefusedRunsWithTheOneSetSince(t *testing.T) {
 	w := newWorld(t, fakeagent.Attnx)
 	app := w.App()
@@ -325,27 +306,6 @@ func TestAnAttnxChatThatMovesToClaudeSaysWhichKeyItNeedsAndGoesOnOnceItIsSet(t *
 		t.Fatalf("back on GPT the chat answered %q", got)
 	}
 	w.AwaitACPRead(fakeagent.AttnxConfigure)
-}
-
-func TestAnAttnxChatWhoseSessionIsGoneSaysSoAndTheNextWordsStartANewOne(t *testing.T) {
-	w, app, session := attnxChat(t)
-	turnRows(t, app, session, sendToChat(t, app, session, "words-1", "hello"))
-	screen := watchChat(t, app, session, "screen-1", nil)
-	sendToChat(t, app, session, "words-2", "lose")
-	screen.awaitRow(func(r chatRow) bool { return r.Event == "reset" })
-	screen.awaitState(statusIs(protocol.ChatStatusIdle))
-	if got := answerTo(t, app, session, "words-3", "and now?"); !strings.HasSuffix(got, "and now?") {
-		t.Fatalf("after its session was gone the chat answered %q, want an answer to the words", got)
-	}
-	held, refuse := attnxChatFake().held(t)
-	lost := w.PauseAt(pausepoint.AttnxSessionLost)
-	sendToChat(t, app, session, "words-4", strings.Replace(held, "gate", "lose", 1))
-	lost.Await()
-	sendToChat(t, app, session, "words-5", "still there?")
-	refuse()
-	w.AwaitACPRead(fakeagent.AttnxRefused)
-	lost.Release()
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && strings.HasSuffix(r.Text, "still there?") })
 }
 
 func TestAnAttnxChatRunsOnThePickedModelAndCallsAttnsTools(t *testing.T) {

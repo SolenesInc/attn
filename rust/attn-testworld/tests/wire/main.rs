@@ -1,3 +1,4 @@
+mod attnx_chat;
 mod browser_names;
 mod command_automations;
 mod connections;

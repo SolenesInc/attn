@@ -9,6 +9,8 @@ workspace = true
 
 [dependencies]
 attn-features = { path = "../attn-features" }
+attn-foundation = { path = "../attn-foundation" }
+attn-machine = { path = "../attn-machine" }
 attn-protocol = { path = "../cli/protocol", features = ["missing_as_zero"] }
 attn-test-programs = { path = "../attn-test-programs" }
 base64 = "0.23.1"
