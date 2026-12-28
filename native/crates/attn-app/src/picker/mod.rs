@@ -267,7 +267,7 @@ pub(crate) fn show_launcher(state: &mut State, launcher: Launcher, tx: &mut Tx) 
 }
 
 fn opened(state: &mut State, which: Which, tx: &mut Tx) {
-    show_agent(state, which, tx);
+    show_chosen(state, which, tx);
     crate::launcher::opened(state, which, tx);
 }
 
@@ -360,18 +360,17 @@ pub(crate) fn agent_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut
     (1..=9).any(|n| pressed(&format!("alt+{n}")))
 }
 
-fn show_agent(state: &State, which: Which, tx: &mut Tx) {
+pub(crate) fn show_chosen(state: &State, which: Which, tx: &mut Tx) {
     if let Some(picker) = state.window.launching.launcher(which) {
-        let w = which.key();
         tx.scroll_into_view_in(
-            format!("{w}.agents"),
-            format!("{w}.agent.{}", picker.agent(state)),
+            format!("{}.agents", which.key()),
+            view::chosen_key(state, picker),
         );
     }
 }
 
 fn say_agent(state: &State, which: Which, tx: &mut Tx) {
-    show_agent(state, which, tx);
+    show_chosen(state, which, tx);
     if let Some(picker) = state.window.launching.launcher(which) {
         let agent = picker.agent(state);
         tx.announce(
@@ -382,7 +381,7 @@ fn say_agent(state: &State, which: Which, tx: &mut Tx) {
 }
 
 fn say_runs(state: &State, which: Which, tx: &mut Tx) {
-    show_agent(state, which, tx);
+    show_chosen(state, which, tx);
     let Some(picker) = state.window.launching.launcher(which) else {
         return;
     };

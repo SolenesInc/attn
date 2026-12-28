@@ -2,7 +2,7 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Stack};
 use attn_ui::finder;
 use attn_ui::system::{IconSize, ListRow, Segment, Segmented, Type, icon, words};
-use rune::{El, Tx, col, el};
+use rune::{El, IconSource, Tx, col, el};
 
 use super::{Offer, Runs, Which, agents};
 use crate::State;
@@ -174,7 +174,11 @@ fn harnesses(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     let options = agent_options(state, launcher, &launcher.offer(state));
     let needed =
         launcher.choice.asked && launcher.note.is_none() && !options.iter().any(|o| o.chosen);
-    let n = options.len();
+    let n = options.len() + 2;
+    let others = [
+        terminal_row(state, launcher, t).position_in_set(n - 1, n),
+        note_row(launcher, t).position_in_set(n, n),
+    ];
     let row = |(i, option): (usize, AgentOption)| {
         let key = format!("{w}.agent.{}", option.agent);
         let picked = option.agent.clone();
@@ -243,8 +247,76 @@ fn harnesses(state: &State, launcher: &Launcher, t: &Tokens) -> El {
                 .w_full()
                 .role("radiogroup")
                 .label("Session agent")
-                .children(options.into_iter().enumerate().map(row)),
+                .children(options.into_iter().enumerate().map(row))
+                .child(finder::rail_rule(t))
+                .children(others),
         )
+}
+
+const TERMINAL_ROW: &str = "terminal";
+const NOTE_ROW: &str = "note";
+
+fn other_key(which: Which, row: &str) -> String {
+    format!("{}.kind.{row}", which.key())
+}
+
+pub(crate) fn chosen_key(state: &State, launcher: &Launcher) -> String {
+    if launcher.note.is_some() {
+        return other_key(launcher.which, NOTE_ROW);
+    }
+    match launcher.agent(state).as_str() {
+        agents::TERMINAL => other_key(launcher.which, TERMINAL_ROW),
+        agent => format!("{}.agent.{agent}", launcher.which.key()),
+    }
+}
+
+fn terminal_row(state: &State, launcher: &Launcher, t: &Tokens) -> El {
+    let which = launcher.which;
+    let chosen = launcher.note.is_none() && launcher.agent(state) == agents::TERMINAL;
+    other_row(
+        other_key(which, TERMINAL_ROW),
+        "Terminal",
+        crate::harness::logo::shell(),
+        "alt+t",
+        chosen,
+        t,
+    )
+    .on_press(move |state: &mut State, _: &mut Tx| {
+        super::choose_agent(state, which, agents::TERMINAL)
+    })
+}
+
+fn note_row(launcher: &Launcher, t: &Tokens) -> El {
+    let which = launcher.which;
+    other_row(
+        other_key(which, NOTE_ROW),
+        "Note",
+        (&attn_ui::icon::NOTEBOOK).into(),
+        "alt+n",
+        launcher.note.is_some(),
+        t,
+    )
+    .on_press(move |state: &mut State, tx: &mut Tx| crate::launcher::note::enter(state, which, tx))
+}
+
+fn other_row(
+    key: String,
+    label: &str,
+    mark: IconSource,
+    chord: &str,
+    chosen: bool,
+    t: &Tokens,
+) -> El {
+    ListRow::new(key, label.to_owned())
+        .role("radio")
+        .checked(chosen)
+        .unfocusable()
+        .chosen(chosen)
+        .lead(icon(mark, IconSize::Regular, t.text_primary).a11y_hidden())
+        .title_el(words(label.to_owned(), Type::Body, t.text_primary).single_line())
+        .keys(Some(spoken(chord)), t)
+        .build(t)
+        .shortcut_hint(spoken(chord))
 }
 
 fn yolo_control(which: Which, yolo: Yolo, t: &Tokens) -> El {

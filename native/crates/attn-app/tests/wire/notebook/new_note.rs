@@ -279,7 +279,7 @@ fn an_empty_desktops_launcher_writes_a_note_and_goes_back_to_places() {
 
     world.gesture(|d| {
         d.click(Target::key("launcher.path.field"));
-        d.press("alt+n");
+        d.click(Target::key("launcher.kind.note"));
     });
     world.settle();
     assert_eq!(

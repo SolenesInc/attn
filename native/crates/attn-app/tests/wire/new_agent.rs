@@ -768,8 +768,12 @@ fn alt_and_a_digit_switch_agents_but_never_to_one_that_is_not_there() {
     world.gesture(|app| app.press("alt+2"));
     assert_eq!(chosen(&world), "Codex");
     world.gesture(|app| app.press("alt+t"));
-    assert_eq!(chosen(&world), "");
+    assert_eq!(picked(&world), ["Terminal"]);
     assert_eq!(title(&world), "New terminal");
+    world.gesture(|app| app.press("alt+n"));
+    assert_eq!(picked(&world), ["Note"]);
+    world.gesture(|app| app.click(Target::key("new-session.kind.terminal")));
+    assert_eq!(picked(&world), ["Terminal"]);
     world.gesture(|app| app.press("alt+2"));
     assert_eq!(chosen(&world), "Codex");
     assert!(
@@ -779,6 +783,17 @@ fn alt_and_a_digit_switch_agents_but_never_to_one_that_is_not_there() {
     );
     assert_eq!(field_text(&world, "new-session"), "");
     rest(&mut world);
+}
+
+fn picked(world: &World) -> Vec<String> {
+    (world.screen().all(Target::role("radio-button")).into_iter())
+        .filter(|n| {
+            (n.key.as_deref()).is_some_and(|k| {
+                k.starts_with("new-session.agent.") || k.starts_with("new-session.kind.")
+            }) && n.is("checked")
+        })
+        .filter_map(|n| n.name)
+        .collect()
 }
 
 #[test]

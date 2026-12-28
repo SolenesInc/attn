@@ -130,8 +130,10 @@ pub(crate) fn enter(state: &mut State, which: Which, tx: &mut Tx) {
     let opening = launcher.opening;
     let chosen = state.window.launching.note_folder.clone();
     if let Some(launcher) = state.window.launching.launcher_mut(which) {
+        launcher.leave_steps();
         launcher.note = Some(Note::remembered(chosen));
     }
+    crate::picker::show_chosen(state, which, tx);
     state.ask(
         |request_id| FsIndexMessage {
             extensions: Some(vec!["md".to_owned(), "attndoc".to_owned()]),

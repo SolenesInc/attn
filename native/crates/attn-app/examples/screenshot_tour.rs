@@ -4094,6 +4094,11 @@ fn launcher_dialog(dark: bool) {
     let mut world = start(launcher_daemon(dark, false));
     press(&mut world, Action::SessionNew);
     snap(&mut world, "launcher-dialog", dark);
+    world.gesture(|app| app.press("alt+t"));
+    snap(&mut world, "launcher-dialog-terminal", dark);
+    world.gesture(|app| app.press("alt+n"));
+    world.gesture(|app| app.type_text("Launch post"));
+    snap(&mut world, "launcher-dialog-note", dark);
 }
 
 fn launcher_lists(dark: bool) {

@@ -164,6 +164,7 @@ drive "A pick in the launcher is saved as the default, and a terminal is not"
   becomes claude ./attn settings get new_session_agent
   key alt+t
   named new-session.title "New terminal"
+  is new-session.kind.terminal checked
   is new-session.agent.claude unchecked
   key escape
   hides new-session

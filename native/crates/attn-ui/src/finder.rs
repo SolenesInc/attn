@@ -415,6 +415,17 @@ pub fn rail(
         .children(foot.map(|foot| door::inset(foot, OPTION_LINE, Space::S12)))
 }
 
+pub fn rail_rule(t: &Tokens) -> El {
+    door::rows(
+        col()
+            .w_full()
+            .role("separator")
+            .child(el().w_full().h(1.0).fill(t.border_subtle)),
+        Space::S6,
+        Space::S6,
+    )
+}
+
 /// A finder's query under its title: the title in `Label`, the query's box, and a line under
 /// it that says how the query reads, over a rule.
 pub fn query(t: &Tokens, title: El, field: El, status: Option<El>) -> El {

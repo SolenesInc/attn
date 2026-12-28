@@ -454,6 +454,16 @@ impl Launcher {
         }
     }
 
+    fn leave_steps(&mut self) {
+        let focused = self.field().focused;
+        let place = self.place.take();
+        let places = self.places.take();
+        if place.is_some() || places.is_some() {
+            self.generation += 1;
+            self.query.focused = focused;
+        }
+    }
+
     pub(crate) fn list_key(&self) -> String {
         let w = self.which.key();
         match self.showing() {

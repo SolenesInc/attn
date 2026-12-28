@@ -58,6 +58,9 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   can still act, and closes delegates whose seed is harvested or withered. When
   rules cannot decide, it sends what Attn knows of an agent and the end of its
   last message to a model on your account.
+- **Terminal and Note are choices in the launcher.** Both stand under the
+  harnesses in the left pane, with their keys, and the one you pick is marked.
+  The footer no longer lists Note.
 - **Browser tabs stand inside their browser in the sidebar.** They are smaller,
   set in under the browser's row and joined to it by a line, and the tab you see
   is marked.
@@ -90,6 +93,8 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   folders for a repository of the same name.
 
 ### Fixed
+- **A note's title no longer disappears.** When you switched the launcher to Note
+  while choosing a clone or a worktree, the title you typed did not show.
 - **Launcher places and named-machine search.** On a home with one machine, a
   repository's places footer no longer shows **pin machine**. Searching with
   `<machine>:<name>` no longer probes folders on that machine. Repository folders

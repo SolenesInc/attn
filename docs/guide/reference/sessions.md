@@ -7,9 +7,9 @@ back.
 ## Opening an agent
 
 Cmd+N (Ctrl+Shift+N on Linux), or **New** at the top of the sidebar, opens the
-launcher: pick a harness or a plain shell, type a repository or a path, and
-press **Enter**. Cmd+T (Ctrl+Shift+T on Linux) opens it with a shell picked. An
-empty desktop shows the launcher in place of its tiles.
+launcher: pick a harness or **Terminal** on the left, type a repository or a
+path, and press **Enter**. Cmd+T (Ctrl+Shift+T on Linux) opens it with
+**Terminal** picked. An empty desktop shows the launcher in place of its tiles.
 
 Attn runs Claude Code, Codex and OpenCode, and other harnesses through plugins.
 See [Harnesses](harnesses.md) for what each harness supports, and
@@ -89,7 +89,7 @@ covers machine paths and what happens when a machine is unreachable.
 ### Start a note
 
 The launcher also starts a note in your profile's Notebook. Option+N (Alt+N on
-Linux), or **note** in the launcher's footer, switches it to Note, and
+Linux), or **Note** in the launcher's left pane, switches it to Note, and
 picking a harness switches it back. Cmd+Option+W (Ctrl+Alt+W on Linux) and
 **New note** in the command palette open the launcher on Note, and so does
 Cmd+N (Ctrl+Shift+N on Linux) inside the Notebook.

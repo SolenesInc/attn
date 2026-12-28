@@ -1170,12 +1170,6 @@ fn hints(
         {
             hints.push(Hint::keys("", &accel("⌫"), " delete"));
         }
-        if place.is_none() {
-            let which = launcher.which;
-            hints.push(Hint::keys("", &combo("alt+n"), " note").on_press(
-                move |state: &mut State, tx: &mut Tx| super::note::enter(state, which, tx),
-            ));
-        }
         if !super::tips_shown() {
             hints.push(Hint::keys("", "?", " tips"));
         }

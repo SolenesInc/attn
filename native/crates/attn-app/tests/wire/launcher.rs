@@ -541,6 +541,23 @@ fn escape_steps_back_from_the_where_list_through_what_opened_it_and_then_closes(
 }
 
 #[test]
+fn a_note_picked_while_choosing_a_clone_or_a_worktree_takes_what_is_typed_next() {
+    for step in [open_clone, open_where] {
+        let mut world = open("main_repo");
+        step(&mut world);
+
+        chord(&mut world, "alt+n");
+        world.gesture(|app| app.type_text("Launch post"));
+
+        assert_eq!(field(&world, "new-session"), "Launch post");
+        assert_eq!(
+            selected(&world, "new-session.note.").as_deref(),
+            Some("New note “Launch post”")
+        );
+    }
+}
+
+#[test]
 fn a_named_worktree_starts_from_the_default_or_the_current_branch() {
     for (current, default_branch, from) in [
         (false, "origin/main", "origin/main"),
