@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "backup announced before old backups were pruned",
+  "at": "2026-12-28T18:06:17.927Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52346192241",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "9f8a53355518d01e95655bb9c1fdbac4dff0321c"
+}
