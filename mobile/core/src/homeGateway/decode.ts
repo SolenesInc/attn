@@ -46,6 +46,7 @@ import {
   type HomeGatewayFileError,
   type HomeGatewayFileOpened,
   type HomeGatewayGarden,
+  type HomeGatewayGardenSearchResult,
   type HomeGatewayGardenSeeds,
   type HomeGatewayNotebookResult,
   type HomeGatewayPairingRevokeResult,
@@ -127,6 +128,7 @@ export type HomeGatewayEvent =
   | HomeGatewayCourierEnded
   | HomeGatewayGardenSeeds
   | HomeGatewayGarden
+  | HomeGatewayGardenSearchResult
   | HomeGatewaySeedBodyChunk
   | HomeGatewaySeedBodyMismatch
   | HomeGatewaySeedDetail
@@ -394,6 +396,10 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayModuleResult(frame)
     case 'garden_seeds':
       return Convert.toHomeGatewayGardenSeeds(
+        JSON.stringify({ ...message, seeds: withKnownStatuses(message.seeds) }),
+      )
+    case 'garden_search_result':
+      return Convert.toHomeGatewayGardenSearchResult(
         JSON.stringify({ ...message, seeds: withKnownStatuses(message.seeds) }),
       )
     case 'seed_lookup_result':

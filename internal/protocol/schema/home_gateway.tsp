@@ -57,10 +57,12 @@ using TypeSpec.JsonSchema;
 // the time of its last one.
 // Since api 51, the phone sends an agent files from other apps with share_file,
 // share_send and share_discard.
+// Since api 52, the phone searches its profile's garden with garden_search, for
+// the screens of modules that read seeds.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 51;
+const HOME_GATEWAY_API_VERSION = 52;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -1928,6 +1930,51 @@ model HomeGatewaySeedLookupResult {
   request_id: string;
   seeds: HomeGatewaySeed[];
   error?: string;
+}
+
+// Since api 52: finds seeds of the paired profile, closed ones too.
+model HomeGatewayGardenSearch {
+  cmd: "garden_search";
+  request_id: string;
+  // Words that each seed must hold.
+  search?: string;
+  // true: only harvested and withered seeds; false: only the others.
+  closed?: boolean;
+  // A bot or a session: only the seeds of agents that it started, itself or
+  // through others.
+  worker_of?: string;
+  // Only the seeds with these ids; absent or empty, any id.
+  ids?: string[];
+  // How many seeds to send at most.
+  first?: int32;
+}
+
+// Without search, the last created first; else the best match first. total
+// counts every seed that fits. error is absent on success.
+model HomeGatewayGardenSearchResult {
+  event: "garden_search_result";
+  request_id: string;
+  seeds: HomeGatewayFoundSeed[];
+  total: int32;
+  error?: string;
+}
+
+// A seed as the screens of modules read it.
+model HomeGatewayFoundSeed {
+  id: string;
+  title: string;
+  step_slug: string;
+  status: HomeGatewaySeedStatus;
+  bed_id?: string;
+  pulse?: string;
+  // The seed whose plot it is in.
+  part_of?: string;
+  // The session that works it, or worked it last.
+  agent?: string;
+  reason?: string;
+  created_at: string;
+  // When it was harvested or withered; absent while it is open.
+  closed_at?: string;
 }
 
 enum HomeGatewayCheckState {

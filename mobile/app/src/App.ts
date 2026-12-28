@@ -17,7 +17,7 @@ import {
   StopChat,
   TellChat,
 } from './chat/ChatScreen'
-import { AnswerCard, FeedCard, RunCard, ShowPicture } from './chat/Card'
+import { AnswerCard, FeedCard, FindSeeds, RunCard, ShowPicture } from './chat/Card'
 import { LoadPicture } from './chat/Pictures'
 import { KeepChatDraft, RestChatDraft, SaveChatDraft } from './chatDrafts'
 import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
@@ -357,6 +357,7 @@ export const appLayers = Layer.mergeAll(
   RunSurfaceAction.layer,
   RunCard.layer,
   ShowPicture.layer,
+  FindSeeds.layer,
   AnswerCard.layer,
   FeedCard.layer,
   LoadPicture.layer,

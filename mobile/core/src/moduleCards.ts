@@ -22,6 +22,8 @@ export type Fed = {
   readonly module: string
   readonly reset: boolean
   readonly changes: ReadonlyArray<DataChange>
+  /** Seeds of the garden changed, so a screen that reads them asks again. */
+  readonly garden?: true
 }
 
 export type CardSink = {
@@ -175,6 +177,9 @@ export const moduleCards = (send: (command: object) => void) => {
       }
       for (const card of cards) if (module === attnsData || card.of.module === module) show(card)
       for (const watcher of surfaces) if (watcher.module === module) watcher.changed(nodesOf(watcher))
+    },
+    gardenChanged: () => {
+      for (const { sink } of cards) sink.fed({ module: attnsData, reset: false, changes: [], garden: true })
     },
     openCard: (of: CardOf, sink: CardSink): OpenCard => {
       const card: Card = { of, sink, shown: asText }

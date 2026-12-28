@@ -469,20 +469,59 @@ fn a_screens_picture_shows_from_the_file_the_phone_saved_and_is_let_go_while_hid
     std::fs::remove_file(&file).unwrap();
 }
 
-#[test]
-fn a_card_that_reads_the_garden_hears_that_the_phone_cannot() {
-    let view = card(
-        "finds",
-        r#"
+const FINISHED: &str = r#"
 local ui = require("@rune/ui")
 local read = require("@attn/store").of("attn").read
 return {
 	render = function()
-		local found = read.seeds({ closed = true })
-		return ui.text(if found then `{#found.seeds}: {found.error}` else "not yet")
+		local found = read.seeds({ closed = true, worker_of = "b-1", ids = { "s-1", "s-2" }, first = 20 })
+		if not found then
+			return ui.text("not yet", { key = "said" })
+		end
+		local titles = {}
+		for i, seed in found.seeds do
+			titles[i] = seed.title
+		end
+		return ui.text(`{table.concat(titles, ", ")} of {found.total}, {found.error or "no error"}`, { key = "said" })
 	end,
 }
-"#,
+"#;
+
+#[test]
+fn a_card_reads_the_garden_through_the_phone_app_and_again_once_seeds_change() {
+    let mut view = card("finished", FINISHED);
+    let ask = asked(&mut view);
+    assert_eq!(
+        ask["seeds"],
+        json!({ "search": "", "closed": true, "worker_of": "b-1", "ids": ["s-1", "s-2"], "first": 20 })
     );
-    assert!(says(&view, "0: Could not search the garden"));
+    assert!(says(&view, "not yet"));
+    answer(
+        &mut view,
+        &json!({ "id": ask["id"], "outcome": "ok", "result": { "seeds": [{ "id": "s-1", "title": "Sort the receipts" }], "total": 3 } }),
+    );
+    assert!(says(&view, "Sort the receipts of 3, no error"));
+    assert_eq!(view.take_asks(), None, "an answered ask is not made again");
+
+    let garden_changed = json!({ "module": "attn", "reset": false, "changes": [], "garden": true });
+    view.feed(&garden_changed.to_string()).unwrap();
+    frames(&mut view);
+    let again = asked(&mut view);
+    assert_eq!(again["seeds"], ask["seeds"]);
+    answer(
+        &mut view,
+        &json!({ "id": again["id"], "outcome": "unknown", "reason": "Studio is not connected" }),
+    );
+    assert!(says(
+        &view,
+        "Sort the receipts of 3, Studio is not connected"
+    ));
+
+    view.shown(false);
+    view.feed(&garden_changed.to_string()).unwrap();
+    frames(&mut view);
+    assert_eq!(view.take_asks(), None, "a card out of view asks nothing");
+    view.shown(true);
+    frames(&mut view);
+    assert_eq!(asked(&mut view)["seeds"], ask["seeds"]);
 }

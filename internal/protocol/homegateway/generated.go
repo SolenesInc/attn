@@ -1548,12 +1548,87 @@ type HomeGatewayFileShownBy struct {
 	SurfaceID *string `json:"surface_id,omitempty,omitzero"`
 }
 
+type HomeGatewayFoundSeed struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent *string `json:"agent,omitempty,omitzero"`
+
+	// BedID corresponds to the JSON schema field "bed_id".
+	BedID *string `json:"bed_id,omitempty,omitzero"`
+
+	// ClosedAt corresponds to the JSON schema field "closed_at".
+	ClosedAt *string `json:"closed_at,omitempty,omitzero"`
+
+	// CreatedAt corresponds to the JSON schema field "created_at".
+	CreatedAt string `json:"created_at"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// PartOf corresponds to the JSON schema field "part_of".
+	PartOf *string `json:"part_of,omitempty,omitzero"`
+
+	// Pulse corresponds to the JSON schema field "pulse".
+	Pulse *string `json:"pulse,omitempty,omitzero"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status HomeGatewaySeedStatus `json:"status"`
+
+	// StepSlug corresponds to the JSON schema field "step_slug".
+	StepSlug string `json:"step_slug"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
+}
+
 type HomeGatewayGarden struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
 
 	// Ids corresponds to the JSON schema field "ids".
 	Ids []string `json:"ids"`
+}
+
+type HomeGatewayGardenSearch struct {
+	// Closed corresponds to the JSON schema field "closed".
+	Closed *bool `json:"closed,omitempty,omitzero"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// First corresponds to the JSON schema field "first".
+	First *int `json:"first,omitempty,omitzero"`
+
+	// Ids corresponds to the JSON schema field "ids".
+	Ids []string `json:"ids,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Search corresponds to the JSON schema field "search".
+	Search *string `json:"search,omitempty,omitzero"`
+
+	// WorkerOf corresponds to the JSON schema field "worker_of".
+	WorkerOf *string `json:"worker_of,omitempty,omitzero"`
+}
+
+type HomeGatewayGardenSearchResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Seeds corresponds to the JSON schema field "seeds".
+	Seeds []HomeGatewayFoundSeed `json:"seeds"`
+
+	// Total corresponds to the JSON schema field "total".
+	Total int `json:"total"`
 }
 
 type HomeGatewayGardenSeeds struct {

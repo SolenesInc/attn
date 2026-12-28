@@ -352,10 +352,14 @@ func TestASearchFindsTheSeedsOfTheAgentsThatABotOrAnAgentStartedTheLastCreatedFi
 	worker, first := b.sent(fakeagent.Claude, string(b.bot.SessionID), "Draft the letter to the landlord", protocol.SessionKindChat)
 	_, below := b.sent(fakeagent.Claude, worker, "Look up the landlord", protocol.SessionKindChat)
 	_, last := b.sent(fakeagent.Claude, string(b.bot.SessionID), "Plan the trip", protocol.SessionKindChat)
-	if _, err := b.cli.SeedPlant(b.bot.SessionID, "Nobody works this one", "", "", ""); err != nil {
+	unworked, err := b.cli.SeedPlant(b.bot.SessionID, "Nobody works this one", "", "", "")
+	if err != nil {
 		t.Fatal(err)
 	}
 	b.sent(fakeagent.Claude, b.userShell(), "Work for the user", protocol.SessionKindChat)
+	setSetting(t, b.app, "phone_access_enabled", "true")
+	phone := connectPhone(t, b.world, "phone", b.app.SelectedProfile())
+	phone.welcomed()
 
 	for _, tc := range []struct {
 		name, above string
@@ -378,5 +382,25 @@ func TestASearchFindsTheSeedsOfTheAgentsThatABotOrAnAgentStartedTheLastCreatedFi
 		if !found.Success || !slices.Equal(got, tc.want) || found.Total != len(tc.want) {
 			t.Errorf("%s seeds are %q of %d (%s), want %q", tc.name, got, found.Total, protocol.Deref(found.Error), tc.want)
 		}
+		onPhone := phone.searchGarden(homegateway.HomeGatewayGardenSearch{WorkerOf: protocol.Ptr(tc.above), Search: protocol.Ptr(strings.Join(tc.terms, " "))})
+		got = nil
+		for _, seed := range onPhone.Seeds {
+			got = append(got, seed.ID)
+		}
+		if !slices.Equal(got, tc.want) || onPhone.Total != len(tc.want) {
+			t.Errorf("on the phone %s seeds are %q of %d, want %q", tc.name, got, onPhone.Total, tc.want)
+		}
+	}
+
+	moveDelegationSeed(t, b.cli, string(b.bot.SessionID), unworked.ID, "harvest", "Not needed after all.")
+	closed := phone.searchGarden(homegateway.HomeGatewayGardenSearch{Closed: protocol.Ptr(true)}).Seeds
+	if len(closed) != 1 || closed[0].ID != unworked.ID || closed[0].Title != "Nobody works this one" || closed[0].Status != "harvested" || protocol.Deref(closed[0].Reason) != "Not needed after all." || closed[0].CreatedAt == "" || protocol.Deref(closed[0].ClosedAt) == "" {
+		t.Errorf("the phone finds the closed seeds %+v, want the harvested %s with its title and reason", closed, unworked.ID)
+	}
+	open := phone.searchGarden(homegateway.HomeGatewayGardenSearch{Closed: protocol.Ptr(false), Ids: []string{first, last, unworked.ID}}).Seeds
+	if len(open) != 2 || slices.ContainsFunc(open, func(seed homegateway.HomeGatewayFoundSeed) bool {
+		return protocol.Deref(seed.Agent) == "" || seed.ClosedAt != nil
+	}) {
+		t.Errorf("the phone finds the open seeds %+v of those it named, want %s and %s with their agents", open, first, last)
 	}
 }

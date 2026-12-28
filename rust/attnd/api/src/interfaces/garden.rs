@@ -12,9 +12,9 @@ use attn_garden::inbox::Item;
 use attn_garden::profiles::Profile;
 use attn_git::worktree_maintenance::ForegroundProtection;
 use attn_protocol::{
-    GardenBed, SeedListResult, SeedNote, SeedNoteMessage, SeedNoteResult, SeedShowResult,
-    SeedTransitionMessage, SeedTransitionResult, SeedWaitResult, SeedWatchResult, Session,
-    SessionID,
+    GardenBed, GardenSearchMessage, GardenSearchResultMessage, SeedListResult, SeedNote,
+    SeedNoteMessage, SeedNoteResult, SeedShowResult, SeedTransitionMessage, SeedTransitionResult,
+    SeedWaitResult, SeedWatchResult, Session, SessionID,
 };
 use attn_rt::docstore::Collection;
 use attn_rt::receive::Denied;
@@ -116,6 +116,11 @@ pub trait GardenInterface {
     ) -> Result<(Vec<SeedNote>, i64)>;
     async fn read_every_note(&self, seed_id: &str) -> Result<Vec<Note>>;
     async fn garden_handoff(&self, seed_id: &str) -> Option<SeedNote>;
+    async fn garden_search(
+        self: &Arc<Self>,
+        profile: &str,
+        msg: &GardenSearchMessage,
+    ) -> Result<GardenSearchResultMessage>;
     async fn look_up_seeds(
         &self,
         profile: &str,

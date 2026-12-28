@@ -12,10 +12,10 @@ use attn_garden::garden::{Ask, Seed, SeedBody, Verb, blockers, body_sha256, clos
 use attn_links::homegateway::*;
 use attn_network::cloudlink::MAX_MESSAGE_BYTES;
 use attn_protocol::go_values::{
-    DOC_MAX_LIMIT, REFUSAL_CONFLICT, REFUSAL_INVALID_INPUT, REFUSAL_NOT_FOUND, STATUS_GROWING,
-    STATUS_HARVESTED, STATUS_PARKED, STATUS_PLANTED, STATUS_WITHERED,
+    DOC_MAX_LIMIT, EDGE_PART_OF, REFUSAL_CONFLICT, REFUSAL_INVALID_INPUT, REFUSAL_NOT_FOUND,
+    STATUS_GROWING, STATUS_HARVESTED, STATUS_PARKED, STATUS_PLANTED, STATUS_WITHERED,
 };
-use attn_protocol::{SeedWaitView, SessionID};
+use attn_protocol::{GardenSearchMessage, SeedEdge, SeedWaitView, SessionID};
 use attn_rt::golang::{parse_rfc3339, quote};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
@@ -30,7 +30,7 @@ use attnd_base::garden::read::GardenRead;
 use attnd_base::garden::transitions::MoveAsked;
 use attnd_base::garden::wait_moves::WaitAsked;
 use attnd_base::phones::home_gateway_commands::{
-    frame_of, seed_get_unread, seed_lookup_unread, seed_result_unread,
+    frame_of, garden_search_unread, seed_get_unread, seed_lookup_unread, seed_result_unread,
 };
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -47,6 +47,11 @@ pub fn register(f: &mut Features) {
         "seed_lookup",
         seed_lookup_unread,
         |d, conn, asked| async move { d.home_gateway_seed_lookup(&conn, asked).await },
+    );
+    f.gateway(
+        "garden_search",
+        garden_search_unread,
+        |d, conn, asked| async move { d.home_gateway_garden_search(&conn, asked).await },
     );
     f.gateway(
         "seed_body_get",
@@ -155,6 +160,11 @@ fn status_of(status: &str) -> &'static str {
         STATUS_WITHERED => HOME_GATEWAY_SEED_STATUS_WITHERED,
         _ => HOME_GATEWAY_SEED_STATUS_UNKNOWN,
     }
+}
+
+fn plot_of(edges: &[SeedEdge]) -> Option<String> {
+    let plot = edges.iter().find(|edge| edge.kind == EDGE_PART_OF);
+    plot.map(|edge| edge.to.clone())
 }
 
 fn check_state_of(state: &str) -> &'static str {
@@ -418,6 +428,53 @@ impl Daemon {
             }
         }
         conn.send(&result).await
+    }
+
+    async fn home_gateway_garden_search(
+        self: &Arc<Self>,
+        conn: &PhoneConn,
+        asked: HomeGatewayGardenSearch,
+    ) -> std::result::Result<(), String> {
+        let search = asked.search.unwrap_or_default();
+        let is = match asked.closed {
+            Some(true) => "closed",
+            Some(false) => "open",
+            None => "any",
+        };
+        let sought = GardenSearchMessage {
+            terms: Some(search.split_whitespace().map(str::to_owned).collect()),
+            is: Some(vec![is.into()]),
+            worker_of: asked.worker_of,
+            ids: Some(asked.ids).filter(|ids| !ids.is_empty()),
+            limit: asked.first,
+            ..GardenSearchMessage::new()
+        };
+        let found = self.garden_search(&conn.phone.profile_id, &sought).await;
+        let error = found.as_ref().err().map(Error::to_string);
+        let found = found.unwrap_or_default();
+        let seeds = found.hits.into_iter().map(|hit| HomeGatewayFoundSeed {
+            part_of: plot_of(&hit.seed.edges),
+            closed_at: [STATUS_HARVESTED, STATUS_WITHERED]
+                .contains(&&*hit.seed.status)
+                .then_some(hit.seed.state_changed_at),
+            id: hit.seed.id,
+            title: hit.seed.title,
+            step_slug: hit.seed.step_slug,
+            status: status_of(&hit.seed.status).into(),
+            bed_id: hit.seed.bed_id,
+            pulse: hit.seed.pulse,
+            agent: hit.seed.last_execution_id,
+            reason: hit.seed.reason,
+            created_at: hit.seed.created_at,
+        });
+        conn.send(&HomeGatewayGardenSearchResult {
+            request_id: asked.request_id,
+            seeds: seeds.collect(),
+            total: found.total,
+            error,
+            ..HomeGatewayGardenSearchResult::new()
+        })
+        .await
     }
 
     async fn home_gateway_seed_detail(

@@ -162,6 +162,7 @@ unread! {
     file_comment_unread: HomeGatewayFileCommentResult { request_id: request };
     file_comments_unread: HomeGatewayFileCommentsResult { request_id: request };
     file_unread: HomeGatewayFileError { request_id: request }, message;
+    garden_search_unread: HomeGatewayGardenSearchResult { request_id: request };
     notebook_unread: HomeGatewayNotebookResult { request_id: request };
     pairing_revoke_unread: HomeGatewayPairingRevokeResult { request_id: request };
     push_bell_clear_unread: HomeGatewayPushBellClearResult { request_id: request, session_id: session };

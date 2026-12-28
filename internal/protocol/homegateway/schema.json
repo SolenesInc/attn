@@ -2585,6 +2585,51 @@
     },
     "type": "object"
   },
+  "HomeGatewayFoundSeed": {
+    "properties": {
+      "agent": {
+        "type": "string"
+      },
+      "bed_id": {
+        "type": "string"
+      },
+      "closed_at": {
+        "type": "string"
+      },
+      "created_at": {
+        "type": "string"
+      },
+      "id": {
+        "type": "string"
+      },
+      "part_of": {
+        "type": "string"
+      },
+      "pulse": {
+        "type": "string"
+      },
+      "reason": {
+        "type": "string"
+      },
+      "status": {
+        "$ref": "HomeGatewaySeedStatus.json"
+      },
+      "step_slug": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "title",
+      "step_slug",
+      "status",
+      "created_at"
+    ],
+    "type": "object"
+  },
   "HomeGatewayGarden": {
     "properties": {
       "event": {
@@ -2601,6 +2646,74 @@
     "required": [
       "event",
       "ids"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayGardenSearch": {
+    "properties": {
+      "closed": {
+        "type": "boolean"
+      },
+      "cmd": {
+        "const": "garden_search",
+        "type": "string"
+      },
+      "first": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "ids": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "search": {
+        "type": "string"
+      },
+      "worker_of": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayGardenSearchResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "garden_search_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "seeds": {
+        "items": {
+          "$ref": "HomeGatewayFoundSeed.json"
+        },
+        "type": "array"
+      },
+      "total": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "seeds",
+      "total"
     ],
     "type": "object"
   },

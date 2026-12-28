@@ -1,0 +1,90 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use attn_tile::store::Change;
+use attn_tile::{Data, SeedsAsk, SeedsWanted};
+use serde_json::{Value, json};
+
+const FAILED: &str = "Could not search the garden";
+
+#[derive(Default)]
+struct Sought {
+    request: Option<String>,
+    garden_at: Option<u64>,
+    seeds: Data,
+    total: i64,
+}
+
+/// What this view's screen reads with `read.seeds`. The phone app asks the home for it, once for each ask and again
+/// once the garden has changed since.
+#[derive(Default)]
+pub struct Seeds {
+    sought: BTreeMap<SeedsAsk, Sought>,
+    garden_at: u64,
+}
+
+impl Seeds {
+    pub fn garden_changed(&mut self) {
+        self.garden_at += 1;
+    }
+
+    /// What to ask the phone app for, `{"id", "seeds": {"search", "closed"?, "worker_of"?, "ids"?, "first"}}`.
+    pub fn ask(&mut self, wanted: Vec<SeedsWanted>, mut id: impl FnMut() -> String) -> Vec<Value> {
+        let looked_at: BTreeSet<SeedsAsk> = (wanted
+            .iter()
+            .flat_map(|wanted| wanted.asked.iter().cloned()))
+        .collect();
+        let given = wanted.into_iter().flat_map(|wanted| wanted.given);
+        let keep: BTreeSet<SeedsAsk> = given.chain(looked_at.iter().cloned()).collect();
+        self.sought.retain(|ask, _| keep.contains(ask));
+        let mut asked = Vec::new();
+        for ask in looked_at {
+            let sought = self.sought.entry(ask.clone()).or_default();
+            if sought.request.is_some() || sought.garden_at == Some(self.garden_at) {
+                continue;
+            }
+            let id = id();
+            let mut seeds = json!({ "search": ask.search, "first": ask.first });
+            if let Some(closed) = ask.closed {
+                seeds["closed"] = json!(closed);
+            }
+            if let Some(worker_of) = ask.worker_of {
+                seeds["worker_of"] = json!(worker_of);
+            }
+            if let Some(ids) = ask.ids {
+                seeds["ids"] = json!(ids);
+            }
+            asked.push(json!({ "id": id, "seeds": seeds }));
+            sought.garden_at = Some(self.garden_at);
+            sought.request = Some(id);
+        }
+        asked
+    }
+
+    /// The change to the module data that the answer makes, or none when no ask waits for it.
+    pub fn answer(&mut self, answer: &Value) -> Option<Change> {
+        let id = answer["id"].as_str()?;
+        let (ask, sought) =
+            (self.sought.iter_mut()).find(|(_, sought)| sought.request.as_deref() == Some(id))?;
+        sought.request = None;
+        let found = &answer["result"];
+        let error = if answer["outcome"] == "ok" {
+            sought.seeds = crate::data(&found["seeds"]);
+            sought.total = found["total"].as_i64().unwrap_or_default();
+            None
+        } else {
+            Some(answer["reason"].as_str().unwrap_or(FAILED))
+        };
+        let seeds = match &sought.seeds {
+            Data::Nil => Data::List(Vec::new()),
+            seeds => seeds.clone(),
+        };
+        let mut fields = BTreeMap::from([
+            ("seeds".to_owned(), seeds),
+            ("total".to_owned(), Data::Integer(sought.total)),
+        ]);
+        if let Some(error) = error {
+            fields.insert("error".to_owned(), Data::from(error));
+        }
+        Some(Change::put(ask.path(), Data::Map(fields)))
+    }
+}

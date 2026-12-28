@@ -483,6 +483,7 @@ const openSocket = (
       case 'seed_body_mismatch':
       case 'seed_detail':
       case 'seed_error':
+      case 'garden_search_result':
       case 'seed_lookup_result':
       case 'seed_result':
       case 'sessions_closed_result':
@@ -735,6 +736,7 @@ export const runLink = (
           const online = new Set(event.sessions.flatMap(({ id, offline }) => (offline ? [] : [id])))
           for (const { sessionId, end } of chats) end.reachable(online.has(sessionId))
         }
+        if (event._tag === 'Garden' || event._tag === 'SeedChanged') cards.gardenChanged()
         if (event._tag !== 'Welcomed') return onEvent(event)
         retryMs = firstRetryMs
         api = event.api
