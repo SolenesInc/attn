@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A long chat turn grows the chat's WAL without limit since journal commits run as tasks",
+  "at": "2026-12-28T13:28:59.703Z",
+  "detail": "Since chat journal commits run as tasks, nothing on that path checkpoints the chat's WAL. Sessions::work calls Open::checkpoint_when_due only for Job::Work with changes; AgentTask::commit (rust/attn-harness/src/chatlog/tasks.rs, about lines 273-295) never does, and Open::at installs a wal_hook that replaces SQLite's autocheckpoint (chatlog/kernel.rs, about lines 105-113, 174-201, 423-484).\n\nTrigger: any long turn with no user message or approval: accept-edits or yolo coding runs, delegated agents, long streamed answers.\n\nMeasured at 9b9f327156 with a scratch play test (not committed): 60 tool rounds in one turn reach a 40 MB chat-sessions/<chat>.db-wal, growing 0.5-0.67 MB a round with nothing moved into the db; at e8d25ff088^ the same run stays flat at 9.5 MB. WAL_PAGES_AT_MOST (4000 pages) is passed by more than 2x. A user message or approval checkpoints it but keeps the file at its peak size; the file is truncated at idle close, 10 minutes after the turn.\n\nA fix needs: task commits to checkpoint when due, with the same backpressure, and a named test that drains past WAL_PAGES.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attn-harness/src/chatlog/tasks.rs",
+    "line": 273
+  },
+  "culprit": "e8d25ff0883851d57e5992093a6615483b6c5453"
+}
