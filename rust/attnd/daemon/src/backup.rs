@@ -86,6 +86,7 @@ impl Daemon {
         };
         self.logf(&format!("database backup written to {}", path.display()));
         self.back_up_chats(&home, &path).await;
+        self.prune_database_backups(dir).await;
         *self.last_backup_at.lock() = Some(self.clock.now());
         #[expect(
             clippy::disallowed_methods,
@@ -93,7 +94,6 @@ impl Daemon {
         )]
         self.publish_fact(BACKUP_WRITTEN, &path.to_string_lossy())
             .await;
-        self.prune_database_backups(dir).await;
     }
 
     async fn back_up_chats(&self, home: &CancelCtx, database: &Path) {
