@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "cafe35c658d5d5171f2b01edbda145ef3b2bf260",
+  "head": "5c3478daf4efee9e9b8763f5b8027dfa87037617",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 10.721,
+    "ranOn": "5c3478daf4efee9e9b8763f5b8027dfa87037617"
+  },
+  "noMediaReason": "The nightly Mac jobs compile everything from nothing, because GitHub's 10 GB store drops their builds before the next night",
+  "recordings": []
+}
