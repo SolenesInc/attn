@@ -573,6 +573,7 @@ impl Daemon {
         let wake = |ask: attn_store::Ask| Wake {
             waited: golang::parse_rfc3339(&ask.created_at).map(|asked| age_of(asked, now)),
             subject: ask.subject,
+            through_bot: !ask.bot.is_empty(),
             ..Wake::of(WakeKind::Ask)
         };
         asks.into_iter().map(wake).collect()

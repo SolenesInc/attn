@@ -22,6 +22,7 @@ type botsWorker struct {
 	*routineWorld
 	phone   *pushedPhone
 	session protocol.SessionID
+	seed    string
 	run     *fakeagent.Run
 }
 
@@ -37,7 +38,7 @@ func sendWorker(t *testing.T) *botsWorker {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &botsWorker{routineWorld: r, phone: phone, session: sent.SessionID, run: launched()}
+	b := &botsWorker{routineWorld: r, phone: phone, session: sent.SessionID, seed: sent.SeedID, run: launched()}
 	b.run.Prompted()
 	return b
 }
@@ -238,8 +239,6 @@ func TestAWorkersDefaultComesDueOnlyAfterTheUserHadItsTime(t *testing.T) {
 	note := b.HeadlessTask()
 	b.advance(31 * time.Minute)
 	note.Answer(noWords)
-	supervisorsNotice := b.HeadlessTask()
-	supervisorsNotice.Answer(noWords)
 	b.phone.expect("ask", "What first?")
 
 	shown := readAsk(b.app, asked.ID).Parts[0].Question.Default
@@ -252,6 +251,50 @@ func TestAWorkersDefaultComesDueOnlyAfterTheUserHadItsTime(t *testing.T) {
 	b.run.DeliveredPrompt()
 	if got := inboxContents(readInbox(t, b.cli, string(b.session), 1).Items); !strings.Contains(got, "The user has not answered the ask \"What first?\"") {
 		t.Errorf("the worker was given %q, want its default once the time is up", got)
+	}
+}
+
+func TestTheSupervisorTellsABotNothingOfTheOpenQuestionOfItsWorkerAndKeepsTheWorkerOpen(t *testing.T) {
+	for name, tc := range map[string]struct {
+		passed, finished bool
+	}{
+		"while the bot holds it":                      {},
+		"while the user has it":                       {passed: true},
+		"while the user has it, and the work is done": {passed: true, finished: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := sendWorker(t)
+			if tc.finished {
+				moveDelegationSeed(t, b.cli, string(b.session), b.seed, "harvest", "The subscriptions are sorted.")
+				b.HeadlessTask().Answer(noWords)
+				readInbox(t, b.cli, string(b.bot.SessionID), 0)
+			}
+			asked := b.question()
+			note := b.takesQuestion(asked.ID)
+			if tc.passed {
+				note.Answer(noWords)
+				b.phone.expect("ask", "What first?")
+			}
+			b.run.Reply("I wait for the answer. <!-- attn:state=idle -->")
+			b.settle()
+			b.advance(attentionStopWait)
+			b.settle()
+			b.advance(attentionStopWait)
+			b.settle()
+			if notices := supervisorNotices(t, b.cli, string(b.bot.SessionID)); len(notices) != 0 {
+				t.Errorf("the supervisor told the bot %q, want nothing about a question that is open", notices)
+			}
+			if !slices.Contains(queriedIDs(t, b.cli, ""), string(b.session)) {
+				t.Error("the worker closed while its question was open")
+			}
+			if got := explainedVerdict(t, b.world, string(b.session)); !strings.Contains(got, "by rule:wake_registered") {
+				t.Errorf("the worker was judged %q, want it to rest until the answer", got)
+			}
+			if !tc.passed {
+				note.Answer(noWords)
+				b.phone.expect("ask", "What first?")
+			}
+		})
 	}
 }
 

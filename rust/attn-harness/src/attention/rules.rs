@@ -199,8 +199,10 @@ pub fn read_rest_left(facts: &Facts) -> Option<Duration> {
     (!left.is_zero()).then_some(left)
 }
 
+/// Whether an ask of the agent waits that nobody but the user can bring to an answer.
 pub fn has_open_ask(facts: &Facts) -> bool {
-    facts.wakes.iter().any(|wake| wake.kind == WakeKind::Ask)
+    let mut wakes = facts.wakes.iter();
+    wakes.any(|wake| wake.kind == WakeKind::Ask && !wake.through_bot)
 }
 
 pub fn session_active(state: &str) -> bool {
@@ -234,6 +236,7 @@ fn delegate_finished(facts: &Facts) -> bool {
             .is_some_and(|stake| done(&stake.status))
         && (facts.background.none() || untold)
         && !facts.delegates.iter().any(|delegate| delegate.live)
+        && !facts.wakes.iter().any(|wake| wake.through_bot)
         && facts.result_goes_to == Recipient::Dispatcher
 }
 
@@ -255,7 +258,7 @@ fn wake_registered(facts: &Facts) -> bool {
         WakeKind::WatchedSeed => wake.tender_active.unwrap_or_else(|| {
             wake.tender_live == Some(true) && session_active(&wake.tender_state)
         }),
-        WakeKind::Ask => false,
+        WakeKind::Ask => wake.through_bot,
     });
     reports || watched || woken
 }

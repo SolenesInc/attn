@@ -226,6 +226,9 @@ pub struct Wake {
     pub due_in: Option<Age>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waited: Option<Age>,
+    /// An ask that a bot's worker opened. Its bot and the user have it already, and the answer wakes the worker.
+    #[serde(skip)]
+    pub through_bot: bool,
 }
 
 impl Wake {
@@ -239,6 +242,7 @@ impl Wake {
             tender_active: None,
             subject: String::new(),
             due_in: None,
+            through_bot: false,
             waited: None,
         }
     }

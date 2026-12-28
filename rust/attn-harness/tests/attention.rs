@@ -62,7 +62,7 @@ struct Row {
 }
 
 /// Points of the facts eval (facts_dataset_v4.jsonl, by id), rewritten without transcript text.
-fn rows() -> [Row; 11] {
+fn rows() -> [Row; 12] {
     use Recipient::{Dispatcher, Nobody};
     [
         Row {
@@ -208,6 +208,20 @@ fn rows() -> [Row; 11] {
                     unread: true,
                     ..DoneWorker::default()
                 }),
+                ..delegated(Dispatcher, "s-5de49a", 1)
+            },
+        },
+        Row {
+            point: "a worker whose stake is done and whose question is open",
+            rule: "wake_registered",
+            kind: Kind::Quiet,
+            label: None,
+            facts: Facts {
+                wakes: vec![Wake {
+                    subject: "Which spelling?".into(),
+                    through_bot: true,
+                    ..Wake::of(WakeKind::Ask)
+                }],
                 ..delegated(Dispatcher, "s-5de49a", 1)
             },
         },
