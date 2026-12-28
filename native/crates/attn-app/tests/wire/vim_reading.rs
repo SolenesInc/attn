@@ -806,3 +806,22 @@ fn escape_in_the_reader_of_a_seed_whose_row_left_the_list_goes_to_the_garden() {
     );
     rest(&mut world);
 }
+
+#[test]
+fn the_garden_reader_is_where_it_was_left_when_the_garden_opens_again() {
+    let mut world = open_garden(false, true);
+    open_row(&mut world, "s-loose1");
+    let at = |world: &World| world.screen().scrolled(Target::key("garden.reader"));
+    world.gesture(|d| {
+        d.update(|_, tx| {
+            tx.instant();
+            tx.scroll_to_y("garden.reader", 700.0);
+        })
+    });
+    world.settle();
+    assert_eq!(at(&world), Some(700.0));
+    press_action(&mut world, &Action::BoardOpen);
+    assert_eq!(at(&world), None);
+    press_action(&mut world, &Action::BoardOpen);
+    assert_eq!(at(&world), Some(700.0));
+}

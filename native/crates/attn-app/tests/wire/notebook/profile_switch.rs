@@ -623,3 +623,30 @@ fn leaving_a_block_document_that_is_still_opening_writes_what_was_typed_once() {
     assert!(world.daemon.sent_of("doc_block_op").is_empty());
     assert_eq!(world.daemon.sent_of("doc_block_close").len(), 1);
 }
+
+#[test]
+fn the_fullscreen_notebook_opens_again_where_its_note_was_left() {
+    const VIEW: &str = "notebook.scroll";
+    let long: String = (0..200).map(|n| format!("Detail {n}.\n\n")).collect();
+    let disk = Disk::with(&[("knowledge/index.md", &format!("# Index\n\n{long}"))]);
+    let mut world = start_with(&disk, Some(row(vec![pane("a")])));
+    open_fullscreen(&mut world);
+    world.gesture(|d| {
+        d.update(|_, tx| {
+            tx.instant();
+            tx.scroll_to_y(VIEW, 1200.0);
+        })
+    });
+    world.settle();
+    let at = |world: &World| world.screen().scrolled(Target::key(VIEW));
+    assert_eq!(at(&world), Some(1200.0));
+    world.gesture(|d| d.press("escape"));
+    world.settle();
+    if at(&world).is_some() {
+        world.gesture(|d| d.press("escape"));
+        world.settle();
+    }
+    assert_eq!(at(&world), None);
+    open_fullscreen(&mut world);
+    assert_eq!(at(&world), Some(1200.0));
+}
