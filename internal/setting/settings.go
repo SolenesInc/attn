@@ -144,7 +144,7 @@ var (
 	})
 	DesktopAudioEnabled = feature("desktop_audio_enabled", "Play sounds in the desktop app when an agent needs approval, hits an error, opens an ask, or owes you a turn, and when a delegated agent or a run in the automations queue finishes: true or false. Off by default.", Info{
 		Name:    "Desktop audio",
-		Summary: "Play sounds in the desktop app when an agent needs you, or when a delegated agent or a run in the automations queue finishes. On a Mac, nothing plays while the screen is locked.",
+		Summary: "Play sounds when an agent needs you.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   OffByDefault,

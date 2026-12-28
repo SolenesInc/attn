@@ -268,6 +268,16 @@ fn every_block(
                 .build(t),
         ),
         page(
+            "settingstacked",
+            SettingGroup::untitled(format!("{key}.settingstacked.part"), "Stacked")
+                .row(SettingItem::stacked(
+                    format!("{key}.settingstacked.row"),
+                    said.clone(),
+                    Prose::hint(format!("{key}.settingstacked.body"), "Body").build(t),
+                ))
+                .build(t),
+        ),
+        page(
             "row",
             SettingRow::new(
                 format!("{key}.row.part"),
@@ -422,7 +432,7 @@ fn every_block(
     ]
 }
 
-const BLOCKS: [&str; 32] = [
+const BLOCKS: [&str; 33] = [
     "section",
     "aside",
     "notice",
@@ -434,6 +444,7 @@ const BLOCKS: [&str; 32] = [
     "settinggroup",
     "settingitem",
     "settingfact",
+    "settingstacked",
     "row",
     "list",
     "disclosure",
@@ -574,7 +585,8 @@ fn a_setting_group_heading_is_level_2_and_controls_fit_inside_the_card_at_narrow
             .colors(cx.system_dark())
             .ui;
         let group = SettingGroup::new("routing", "Routing")
-            .list("Routing")
+            .region("Routing models")
+            .list_keyed("routing.items", "Routing")
             .control(
                 Button::new("Test all")
                     .size(Size::Compact)
@@ -585,6 +597,12 @@ fn a_setting_group_heading_is_level_2_and_controls_fit_inside_the_card_at_narrow
             .row(
                 SettingItem::item("routing.0", "typesafe/jev-latest")
                     .lead(words("1", Type::Mono, t.text_tertiary).a11y_hidden())
+                    .title_el(
+                        words("typesafe/jev-latest", Type::Mono, t.text_primary)
+                            .key("routing.0.name")
+                            .label("typesafe/jev-latest")
+                            .wrap_anywhere(),
+                    )
                     .actions([Button::new("Remove")
                         .size(Size::Compact)
                         .on_press(|_: &mut (), _: &mut rune::Tx| {})
@@ -601,18 +619,25 @@ fn a_setting_group_heading_is_level_2_and_controls_fit_inside_the_card_at_narrow
                     )])
                     .under_blocks([Notice::error("routing.0.err", "Bad model").build(&t)]),
             )
-            .row(SettingItem::new(
-                "routing.switch",
-                "Generate activity lines",
-                switch(
-                    "routing.switch.ctrl",
+            .row(
+                SettingItem::new(
+                    "routing.switch",
                     "Generate activity lines",
-                    true,
-                    Beside::Nothing,
-                    false,
-                    &t,
-                    |_: &mut (), _: &mut rune::Tx| {},
-                ),
+                    switch(
+                        "routing.switch.ctrl",
+                        "Generate activity lines",
+                        true,
+                        Beside::Nothing,
+                        false,
+                        &t,
+                        |_: &mut (), _: &mut rune::Tx| {},
+                    ),
+                )
+                .dimmed(true),
+            )
+            .row(SettingItem::block(
+                "routing.block",
+                Notice::warn("routing.block.notice", "Fallback").build(&t),
             ))
             .build(&t);
         Page::new().push(group).build("page", &t)
@@ -637,11 +662,19 @@ fn a_setting_group_heading_is_level_2_and_controls_fit_inside_the_card_at_narrow
             ("heading", Some("Routing"))
         );
         let group = find("routing");
+        assert_eq!(
+            (group.role, group.label.as_deref()),
+            ("region", Some("Routing models"))
+        );
+        let list = find("routing.items");
+        assert_eq!(list.role, "list");
+        assert_eq!(find("routing.switch").layer_opacity, 0.5);
         for key in [
             "routing.test",
             "routing.0.remove",
             "routing.0.save",
             "routing.switch.ctrl",
+            "routing.block.notice",
         ] {
             let el = find(key);
             assert!(

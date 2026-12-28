@@ -147,13 +147,14 @@ fn setting_group(s: &Blocks, cx: &mut Cx<Blocks>) -> El {
         )
         .copy("Sends transcript excerpts to the chosen model on your account."),
     )
-    .row(SettingItem::new(
-        "group.choice",
-        "Quiet Claude chats",
-        choice,
-    ))
+    .row(SettingItem::new("group.choice", "Quiet Claude chats", choice).dimmed(!s.on))
     .row(SettingItem::new("group.number", "Refresh on Home", number_control).under(refusal))
     .row(SettingItem::new("group.text", "Add model", text_control))
+    .row(SettingItem::stacked(
+        "group.stacked",
+        "Notes",
+        Prose::hint("group.stacked.hint", "Full-width block inside the card.").build(&t),
+    ))
     .build(&t);
 
     let list =

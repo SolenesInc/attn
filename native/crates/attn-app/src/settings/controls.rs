@@ -84,26 +84,6 @@ fn refused(state: &State, key: &str) -> FieldState {
     FieldState::failed_if(field.is_some_and(|f| f.error.is_some()))
 }
 
-pub(super) fn number_field(
-    state: &State,
-    key: &'static str,
-    label: &str,
-    placeholder: &str,
-    step: f64,
-    t: &Tokens,
-) -> El {
-    let input =
-        setting_input(state, key, label, placeholder).trailing(setting_arrows(key, step, t));
-    Stack::tight()
-        .items_end()
-        .child(
-            Inline::loose()
-                .child(El::from(number_box(input, refused(state, key), t)))
-                .children(saved_mark(state, key, t)),
-        )
-        .children(refusal(state, key, t))
-}
-
 pub(super) fn setting_arrows(key: &str, step: f64, t: &Tokens) -> El {
     let setting = key.to_owned();
     arrows(
@@ -345,11 +325,13 @@ pub(super) fn number_control(
     state: FieldState,
     unit: Option<&'static str>,
     mark: Option<El>,
+    action: Option<El>,
     t: &Tokens,
 ) -> El {
     Inline::loose()
         .child(El::from(number_box(input, state, t)))
         .children(unit.map(|u| words(u, Type::Small, t.text_tertiary)))
+        .children(action)
         .children(mark)
 }
 
@@ -392,6 +374,7 @@ pub(super) struct NumberRow {
     step: f64,
     unit: Option<&'static str>,
     copy: attn_ui::system::Said,
+    action: Option<El>,
 }
 
 impl NumberRow {
@@ -403,6 +386,7 @@ impl NumberRow {
             step,
             unit: None,
             copy: attn_ui::system::Said::default(),
+            action: None,
         }
     }
 
@@ -421,6 +405,11 @@ impl NumberRow {
         self
     }
 
+    pub(super) fn action(mut self, action: Option<El>) -> Self {
+        self.action = action;
+        self
+    }
+
     pub(super) fn build(self, state: &State, t: &Tokens) -> SettingItem {
         let key = self.key.as_str();
         let row_key = format!("settings.row.{key}");
@@ -431,6 +420,7 @@ impl NumberRow {
             refused(state, key),
             self.unit,
             saved_mark(state, key, t),
+            self.action,
             t,
         );
         SettingItem::new(row_key, self.title, control)

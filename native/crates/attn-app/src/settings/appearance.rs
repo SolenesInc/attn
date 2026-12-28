@@ -2,13 +2,13 @@ use std::collections::BTreeMap;
 
 use attn_protocol::SetSettingMessage;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Choices, Inline, Section, SettingRow, swatches};
+use attn_ui::blocks::{Block, Choices, Inline, SettingGroup, SettingItem, swatches};
 use attn_ui::colors::{SCHEMES, has_overrides};
 use attn_ui::system::{Button, Choice, Look, stepper};
 use rune::{El, Tx};
 
 use super::autosave::Codec;
-use super::controls::{number_field, segmented, setting_switch};
+use super::controls::{NumberRow, segmented, setting_switch};
 use crate::State;
 use crate::action::Action;
 use crate::block_width;
@@ -139,17 +139,16 @@ fn color_schemes(state: &State, t: &Tokens) -> Block {
         .build()
 }
 
-fn custom_colors(state: &State, t: &Tokens) -> Option<Block> {
+fn custom_colors(state: &State, t: &Tokens) -> Option<SettingItem> {
     let overrides = state
         .facts
         .settings
         .get(COLOR_OVERRIDES)
         .map_or("", String::as_str);
     has_overrides(overrides).then(|| {
-        SettingRow::new(
+        SettingItem::new(
             "settings.color-overrides",
             "Custom colors",
-            "Your own colors replace parts of the scheme.",
             Button::new("Reset")
                 .on_press(|state: &mut State, _: &mut Tx| {
                     store(state, COLOR_OVERRIDES, String::new())
@@ -158,7 +157,6 @@ fn custom_colors(state: &State, t: &Tokens) -> Option<Block> {
                 .key("settings.color-overrides.reset")
                 .label("Reset"),
         )
-        .build(t)
     })
 }
 
@@ -210,23 +208,28 @@ fn run(state: &mut State, action: Action, tx: &mut Tx) {
     crate::dispatch(state, action, tx);
 }
 
-fn theme(state: &State, t: &Tokens) -> Section {
+fn theme(state: &State, t: &Tokens) -> Block {
     let theme = match state.facts.settings.get(THEME).map(String::as_str) {
         Some("light") => "light",
         Some("system") => "system",
         _ => "dark",
     };
-    Section::new("settings.block.theme", "Theme")
-        .description("Choose the appearance and the color scheme of attn and its terminals.")
-        .push(Block::control(
-            "settings.choice.theme.block",
+    SettingGroup::new("settings.block.theme", "Theme")
+        .row(SettingItem::new(
+            "settings.row.theme",
+            "Appearance",
             segmented(THEME, "Theme preference", THEMES, theme, t, choose_theme),
         ))
-        .push(color_schemes(state, t))
-        .push_all(custom_colors(state, t))
+        .row(SettingItem::stacked(
+            "settings.row.color-schemes",
+            "Color scheme",
+            color_schemes(state, t),
+        ))
+        .rows(custom_colors(state, t))
+        .build(t)
 }
 
-fn font_size(state: &State, t: &Tokens) -> Section {
+fn font_size(state: &State, t: &Tokens) -> Block {
     let settings = &state.facts.settings;
     let scale = text_scale(settings);
     let garden = stored_scale(settings, GARDEN_SCALE);
@@ -237,20 +240,20 @@ fn font_size(state: &State, t: &Tokens) -> Section {
             .map(|b| state.keymap.label(b))
             .unwrap_or_default()
     };
-    let app_copy = format!(
-        "The whole interface, including terminals. Also adjustable with {} and {}.",
+    let (inc, dec) = (
         keys(&Action::UiIncreaseFontSize),
-        keys(&Action::UiDecreaseFontSize)
+        keys(&Action::UiDecreaseFontSize),
     );
-    Section::new("settings.block.font-size", "Font Size")
-        .description(
-            "Scale text across attn. The garden can use its own size, independent of the rest of the app.",
-        )
-        .push(
-            SettingRow::new(
+    let app_copy = if !inc.is_empty() && !dec.is_empty() {
+        format!("{inc} / {dec}")
+    } else {
+        String::new()
+    };
+    SettingGroup::new("settings.block.font-size", "Text size")
+        .row(
+            SettingItem::new(
                 "settings.row.scale.app",
                 "App",
-                app_copy,
                 scale_control(
                     "app",
                     "app",
@@ -261,60 +264,28 @@ fn font_size(state: &State, t: &Tokens) -> Section {
                     (scale != 1.0).then_some(("Reset", reset_ui_scale as Press)),
                 ),
             )
-            .build(t),
+            .copy(app_copy),
         )
-        .push(
-            SettingRow::new(
-                "settings.row.scale.garden",
-                "The garden",
-                "Seeds, plots, and their logs. Matches the app size until you change it.",
-                scale_control(
-                    "garden",
-                    "garden",
-                    garden.map_or_else(|| "Match app".to_owned(), percent),
-                    t,
-                    |s, _| garden_step(s, -SCALE_STEP),
-                    |s, _| garden_step(s, SCALE_STEP),
-                    garden
-                        .is_some()
-                        .then_some(("Match app", match_app as Press)),
-                ),
-            )
-            .build(t),
-        )
+        .row(SettingItem::new(
+            "settings.row.scale.garden",
+            "The garden",
+            scale_control(
+                "garden",
+                "garden",
+                garden.map_or_else(|| "Match app".to_owned(), percent),
+                t,
+                |s, _| garden_step(s, -SCALE_STEP),
+                |s, _| garden_step(s, SCALE_STEP),
+                garden
+                    .is_some()
+                    .then_some(("Match app", match_app as Press)),
+            ),
+        ))
+        .build(t)
 }
 
 fn choose_id_labels(state: &mut State, drawing: &'static str, _: &mut Tx) {
     store(state, hints::DRAWING, drawing.into());
-}
-
-fn id_labels(state: &State, t: &Tokens) -> Section {
-    let keys = state
-        .keymap
-        .binding(&Action::TerminalLabelIds)
-        .map(|b| state.keymap.label(b));
-    let copy = match keys {
-        Some(keys) => format!("How the ids on screen look while you hold {keys}."),
-        None => "How the ids on screen look while you hold their keys.".to_owned(),
-    };
-    Section::new("settings.block.id-labels", "Id Labels")
-        .description(copy)
-        .push(
-            SettingRow::new(
-                "settings.row.id-labels",
-                "Label style",
-                "Lantern lights up each id and lists them all in a corner. Name in place writes each name over its id.",
-                segmented(
-                    hints::DRAWING,
-                    "Label style",
-                    ID_LABELS,
-                    hints::drawing(&state.facts.settings),
-                    t,
-                    choose_id_labels,
-                ),
-            )
-            .build(t),
-        )
 }
 
 fn choose_tile_look(state: &mut State, name: &'static str, tx: &mut Tx) {
@@ -323,12 +294,11 @@ fn choose_tile_look(state: &mut State, name: &'static str, tx: &mut Tx) {
     }
 }
 
-fn tile_look(state: &State, t: &Tokens) -> Option<Block> {
+fn tile_look(state: &State, t: &Tokens) -> Option<SettingItem> {
     crate::home::desktop_enabled(&state.facts.settings).then(|| {
-        SettingRow::new(
+        SettingItem::new(
             "settings.row.tile-look",
             "Tile look",
-            "Islands rounds and edges each tile and sets it apart on the sidebar's background, as on Home. Flush sets tiles edge to edge. Home always has islands.",
             segmented(
                 "tile-look",
                 "Tile look",
@@ -338,11 +308,11 @@ fn tile_look(state: &State, t: &Tokens) -> Option<Block> {
                 choose_tile_look,
             ),
         )
-        .build(t)
+        .copy("Home always uses islands.")
     })
 }
 
-fn layout(state: &State, t: &Tokens) -> Section {
+fn layout(state: &State, t: &Tokens) -> Block {
     let draft = state.window.settings.autosave.draft(width::SETTING);
     let default_width = (width::DEFAULT as i64).to_string();
     let use_default = (!draft.is_empty() && draft != default_width).then(|| {
@@ -357,48 +327,21 @@ fn layout(state: &State, t: &Tokens) -> Section {
                 .label("Use default"),
         )
     });
-    Section::new("settings.block.layout", "Layout")
-        .description("How tiles sit, and how wide they and the sidebar get.")
-        .push_all(tile_look(state, t))
-        .push(
-            SettingRow::new(
-                "settings.row.narrowest-tile-cols",
-                "Narrowest tile width (columns)",
-                "The default for every desktop: a tile never gets narrower than this, and a narrower width fits more tiles in the row. Fewer and more tiles give the current desktop a width of its own.",
-                number_field(
-                    state,
-                    NARROWEST_TILE_COLS,
-                    "Narrowest tile width (columns)",
-                    "",
-                    1.0,
-                    t,
-                ),
-            )
-            .build(t),
+    SettingGroup::new("settings.block.layout", "Layout")
+        .rows(tile_look(state, t))
+        .row(
+            NumberRow::new(NARROWEST_TILE_COLS, "Narrowest tile", 1.0)
+                .unit("cols")
+                .build(state, t),
         )
-        .push(
-            SettingRow::new(
-                "settings.row.sidebar-width",
-                "Sidebar width (pixels)",
-                format!(
-                    "The open sidebar's width, from {} to {}. Empty uses the default of {}.",
-                    width::MIN as i64,
-                    width::MAX as i64,
-                    width::DEFAULT as i64
-                ),
-                Inline::loose()
-                    .child(number_field(
-                        state,
-                        width::SETTING,
-                        "Sidebar width (pixels)",
-                        &default_width,
-                        1.0,
-                        t,
-                    ))
-                    .children(use_default),
-            )
-            .build(t),
+        .row(
+            NumberRow::new(width::SETTING, "Sidebar width", 1.0)
+                .placeholder(&default_width)
+                .unit("px")
+                .action(use_default)
+                .build(state, t),
         )
+        .build(t)
 }
 
 pub(super) const BLOCK_WIDTH: Codec = Codec {
@@ -406,85 +349,81 @@ pub(super) const BLOCK_WIDTH: Codec = Codec {
     serialize: |_, draft| Ok(draft.trim().to_owned()),
 };
 
-fn documents(state: &State, t: &Tokens) -> Section {
-    const TITLE: &str = "Table, diagram, picture and code width";
-    const POINTS: &str = "Table, diagram, picture and code width (points)";
-    let steps = segmented(
-        block_width::SETTING,
-        TITLE,
-        block_width::STEPS,
-        block_width::step(&state.facts.settings),
-        t,
-        |state, step, _| store(state, block_width::SETTING, step.to_owned()),
-    );
-    let points = number_field(state, block_width::SETTING, POINTS, "Full", 20.0, t);
-    let range = format!(
-        "A width of your own, from {} to {}.",
-        block_width::NARROWEST,
-        block_width::WIDEST
-    );
-    Section::new("settings.block.documents", "Documents")
-        .description(
-            "Markdown files, notes, seeds, asks and reviews, while you read and while you edit.",
-        )
-        .push(
-            SettingRow::new(
+fn documents(state: &State, t: &Tokens) -> Block {
+    SettingGroup::new("settings.block.documents", "Documents")
+        .row(
+            SettingItem::new(
                 "settings.row.document-block-width",
-                TITLE,
-                "How wide these run at most. Full takes the whole tile. They are never narrower than the text.",
-                steps,
+                "Wide blocks",
+                segmented(
+                    block_width::SETTING,
+                    "Wide blocks",
+                    block_width::STEPS,
+                    block_width::step(&state.facts.settings),
+                    t,
+                    |state, step, _| store(state, block_width::SETTING, step.to_owned()),
+                ),
             )
-            .build(t),
+            .copy("Tables, diagrams, pictures, and code."),
         )
-        .push(
-            SettingRow::new(
-                "settings.row.document-block-width-points",
-                POINTS,
-                range,
-                points,
-            )
-            .build(t),
+        .row(
+            NumberRow::new(block_width::SETTING, "Custom width", 20.0)
+                .placeholder("Full")
+                .unit("pt")
+                .build(state, t),
         )
+        .build(t)
 }
 
-fn hold_opens_overview(state: &State, t: &Tokens) -> Section {
-    const TITLE: &str = "Open by holding the keys that move between tiles";
-    Section::new("settings.block.overview", "Overview")
-        .description("The desktop's whole row, drawn small.")
-        .push(
-            SettingRow::new(
+fn navigation(state: &State, t: &Tokens) -> Block {
+    const OVERVIEW_TITLE: &str = "Hold tile-move keys to open desktop overview";
+    const VIM_TITLE: &str = "Read documents with vim keys";
+    let id_keys = state
+        .keymap
+        .binding(&Action::TerminalLabelIds)
+        .map(|b| format!("Labels show while you hold {}.", state.keymap.label(b)))
+        .unwrap_or_default();
+    SettingGroup::new("settings.block.navigation", "Navigation")
+        .row(
+            SettingItem::new(
+                "settings.row.id-labels",
+                "ID labels",
+                segmented(
+                    hints::DRAWING,
+                    "Label style",
+                    ID_LABELS,
+                    hints::drawing(&state.facts.settings),
+                    t,
+                    choose_id_labels,
+                ),
+            )
+            .copy(id_keys),
+        )
+        .row(
+            SettingItem::new(
                 "settings.row.hold-opens-overview",
-                TITLE,
-                "Opens when a step leaves the screen, and letting go goes to the tile you picked.",
-                setting_switch(state, HOLD_OPENS_OVERVIEW, TITLE, t),
+                OVERVIEW_TITLE,
+                setting_switch(state, HOLD_OPENS_OVERVIEW, OVERVIEW_TITLE, t),
             )
-            .build(t),
+            .copy("Opens the overview when stepping off screen; release to go there."),
         )
-}
-
-fn vim_mode(state: &State, t: &Tokens) -> Section {
-    const TITLE: &str = "Read documents with vim keys";
-    Section::new("settings.block.vim", "Vim keys")
-        .description("Keys for reading markdown documents and moving in lists.")
-        .push(
-            SettingRow::new(
+        .row(
+            SettingItem::new(
                 "settings.row.vim-mode",
-                TITLE,
-                "j and k scroll, Ctrl-d and Ctrl-u move half a page, gg and G go to the ends, ]] and [[ step through headings, / finds and n and N step through the matches. In the delegation chain, the overview and other lists, h, j, k and l move as ←, ↓, ↑ and →.",
-                setting_switch(state, crate::vim::SETTING, TITLE, t),
+                VIM_TITLE,
+                setting_switch(state, crate::vim::SETTING, VIM_TITLE, t),
             )
-            .build(t),
+            .copy("Scroll and move lists with hjkl. Press / to search."),
         )
+        .build(t)
 }
 
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     vec![
-        theme(state, t).build(t),
-        font_size(state, t).build(t),
-        documents(state, t).build(t),
-        id_labels(state, t).build(t),
-        layout(state, t).build(t),
-        hold_opens_overview(state, t).build(t),
-        vim_mode(state, t).build(t),
+        theme(state, t),
+        font_size(state, t),
+        documents(state, t),
+        layout(state, t),
+        navigation(state, t),
     ]
 }

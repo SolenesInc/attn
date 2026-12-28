@@ -5015,6 +5015,7 @@ fn settings_bottom(dark: bool, section: &str, search: &str) {
             ("notebook.root.effective", "/Users/me/attn-notebook"),
             ("worktree_cleanup_idle_days", "7"),
         ],
+        "general" => &[("narrowest_tile_cols", "66")],
         _ => &[],
     };
     let mut world = settings_world(dark, section, search, defaults, |_| {}, |_| {});
@@ -5044,6 +5045,7 @@ fn settings_smallest(dark: bool) {
     let settings = [
         ("uiScale", "1.5"),
         ("gardenScale", "1.4"),
+        ("narrowest_tile_cols", "66"),
         (
             "projects_directory",
             "/home/someone/projects/社内プラットフォーム/InternationalEngineeringObservability",
@@ -15241,7 +15243,16 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("settings_smallest", || settings_smallest(dark));
         scene("settings_sounds", || settings_sounds(dark));
         scene("settings_section", || {
-            settings_section(dark, "hygiene", "attention queue", &[], |_| {})
+            settings_section(
+                dark,
+                "hygiene",
+                "attention queue",
+                &[
+                    ("auto_settle_arm_seconds", "30"),
+                    ("auto_settle_countdown_seconds", "15"),
+                ],
+                |_| {},
+            )
         });
         scene("settings_background", || {
             settings_section(dark, "backgroundAgents", "background agents", &[], |_| {})

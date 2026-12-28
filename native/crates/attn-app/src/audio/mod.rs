@@ -91,20 +91,6 @@ impl Channel {
         }
     }
 
-    pub(crate) fn description(self) -> &'static str {
-        match self {
-            Channel::Approval => "When an agent stops for permission.",
-            Channel::Error => {
-                "When an agent hits an error, a launch fails, or a critical alert arrives."
-            }
-            Channel::Ask => "When a new open ask arrives.",
-            Channel::TurnOwed => "When an agent finishes and waits for you.",
-            Channel::DelegateDone => {
-                "When a delegated agent or a run in the automations queue finishes or closes."
-            }
-        }
-    }
-
     pub(crate) fn default_gate(self) -> Gate {
         match self {
             Channel::Approval => Gate::Always,

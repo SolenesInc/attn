@@ -4,14 +4,12 @@ use attn_protocol::{MuteAuthorMessage, MuteRepoMessage};
 use attn_ui::Tokens;
 use rune::El;
 
-use attn_ui::system::{
-    Beside, Button, ListRow, Reveal, Segment, Segmented, Size, Tone, Type, dim, stepper, tag, words,
-};
+use attn_ui::system::{Button, Segment, Segmented, Size, Tone, Type, stepper, tag, words};
 
-use attn_ui::blocks::{Block, Inline, List, Section, SettingRow};
+use attn_ui::blocks::{Block, Inline, SettingGroup, SettingItem};
 
 use super::autosave;
-use super::controls::{SettingField, feature, feature_switch, segmented, setting_switch};
+use super::controls::{NumberRow, feature_row, segmented, setting_switch};
 use crate::action::Action;
 use crate::audio::{self, Channel, Gate, Pack};
 use crate::{State, setting};
@@ -116,7 +114,8 @@ fn unmute_author(state: &mut State, author: &str) {
     }
 }
 
-fn muted_list(
+fn muted_group(
+    block_key: &'static str,
     kind: &str,
     title: &'static str,
     names: Vec<String>,
@@ -124,28 +123,29 @@ fn muted_list(
     t: &Tokens,
     unmute: fn(&mut State, &str),
 ) -> Block {
-    List::new(format!("settings.muted.{kind}"), title)
+    let group =
+        SettingGroup::new(block_key, title).list_keyed(format!("settings.muted.{kind}"), title);
+    if names.is_empty() {
+        return group
+            .row(SettingItem::empty(
+                format!("settings.muted.{kind}.empty"),
+                empty,
+            ))
+            .build(t);
+    }
+    group
         .rows(names.into_iter().map(|name| {
             let pressed = name.clone();
-            ListRow::new(format!("settings.muted.{kind}.{name}"), name.clone())
-                .still()
-                .wrap()
-                .title(name.clone())
-                .controls(
-                    [Button::new("Unmute")
-                        .size(Size::Compact)
-                        .on_press(move |state: &mut State, _: &mut rune::Tx| {
-                            unmute(state, &pressed)
-                        })
-                        .build(t)
-                        .key(format!("settings.unmute.{kind}.{name}"))
-                        .label("Unmute")
-                        .into()],
-                    Reveal::Always,
-                )
-                .build(t)
+            SettingItem::item(format!("settings.muted.{kind}.{name}"), name.clone()).actions([
+                Button::new("Unmute")
+                    .size(Size::Compact)
+                    .on_press(move |state: &mut State, _: &mut rune::Tx| unmute(state, &pressed))
+                    .build(t)
+                    .key(format!("settings.unmute.{kind}.{name}"))
+                    .label("Unmute")
+                    .into(),
+            ])
         }))
-        .empty(format!("settings.muted.{kind}.empty"), empty, None)
         .build(t)
 }
 
@@ -209,26 +209,14 @@ fn no_sound_player(state: &State, t: &Tokens) -> Option<El> {
 fn sounds_section(state: &State, t: &Tokens) -> Block {
     let settings = &state.facts.settings;
     let on = audio::enabled(settings);
-    let governed = |row: Block| if on { row } else { row.map(dim) };
-    let feature = feature(audio::ENABLED);
     let current_pack = audio::pack(settings);
     let volume = audio::master_volume(settings);
-    let mut section = Section::new("settings.block.sounds", "Sounds")
-        .push(
-            SettingRow::new(
-                "settings.row.desktop_audio_enabled",
-                feature.name,
-                feature.summary,
-                feature_switch(state, audio::ENABLED, Beside::Nothing, t),
-            )
-            .note(no_sound_player(state, t))
-            .build(t),
-        )
-        .push(governed(
-            SettingRow::new(
+    let mut group = SettingGroup::new("settings.block.sounds", "Sounds")
+        .row(feature_row(state, audio::ENABLED, t).note(no_sound_player(state, t)))
+        .row(
+            SettingItem::new(
                 "settings.row.desktop_audio_pack",
                 "Sound pack",
-                "Subtle and Crisp are built in. System plays macOS alert sounds on a Mac, or Subtle on Linux.",
                 segmented(
                     audio::PACK,
                     "Sound pack",
@@ -238,13 +226,12 @@ fn sounds_section(state: &State, t: &Tokens) -> Block {
                     choose_pack,
                 ),
             )
-            .build(t),
-        ))
-        .push(governed(
-            SettingRow::new(
+            .dimmed(!on),
+        )
+        .row(
+            SettingItem::new(
                 "settings.row.desktop_audio_volume",
                 "Volume",
-                "Volume for desktop sounds, from 0% to 100%.",
                 stepper(
                     "settings.desktop-audio.volume",
                     "sound volume",
@@ -255,8 +242,8 @@ fn sounds_section(state: &State, t: &Tokens) -> Block {
                     |state, tx| step_volume(state, VOLUME_STEP, tx),
                 ),
             )
-            .build(t),
-        ));
+            .dimmed(!on),
+        );
     for channel in Channel::ALL {
         let current_gate = audio::channel_gate(settings, channel);
         let picker = Segmented::new(
@@ -281,105 +268,85 @@ fn sounds_section(state: &State, t: &Tokens) -> Block {
             .build(t)
             .key(format!("settings.desktop-audio.test.{}", channel.id()))
             .label(format!("Test {}", channel.label()));
-        section = section.push(governed(
-            SettingRow::new(
+        group = group.row(
+            SettingItem::new(
                 format!("settings.row.desktop_audio_channel.{}", channel.id()),
                 channel.label(),
-                channel.description(),
                 Inline::loose()
                     .child(El::from(picker))
                     .child(El::from(test_button)),
             )
-            .build(t),
-        ));
+            .dimmed(!on),
+        );
     }
-    section.build(t)
+    group.build(t)
 }
 
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
-    let settle = shortcut(state, &Action::SessionSettle);
     let keep = shortcut(state, &Action::SessionCancelCountdown);
-    let switch_row = |key: &'static str, title: &str, copy: &str| {
-        SettingRow::new(
+    let settle_copy = if keep.is_empty() {
+        "Settles after work resumes.".to_owned()
+    } else {
+        format!("Settles after work resumes; {keep} cancels.")
+    };
+    let switch_row = |key: &'static str, title: &'static str, copy: &str| {
+        SettingItem::new(
             format!("settings.row.{key}"),
-            title.to_owned(),
-            copy.to_owned(),
+            title,
             setting_switch(state, key, title, t),
         )
-        .build(t)
+        .copy(copy.to_owned())
     };
     vec![
-        Section::new("settings.block.auto-settle", "Auto-settle")
-            .description("Closes a turn for you once you have steered the agent and walked away, so the queue does not fill up with turns you have already dealt with. Off by default.")
-            .push(switch_row(
-                AUTO_SETTLE,
-                "Settle a turn once you have steered the agent",
-                &format!(
-                    "When an agent you owe a turn goes back to work and stays there, its terminal tile runs a countdown and then settles the turn for you — the same thing {settle} does. Press {keep} to keep the turn instead. Anything that makes the agent want you again — a question, an approval, an error, a finished run — cancels it. Off by default."
-                ),
-            ))
-            .push(
-                SettingField::new(AUTO_SETTLE_ARM, "Wait before counting down (seconds)")
-                    .step(5.0)
-                    .hint("How long the agent must keep working before anything starts. Nothing is shown during this window.")
-                    .build(state, t),
-            )
-            .push(
-                SettingField::new(AUTO_SETTLE_COUNTDOWN, "Countdown before settling (seconds)")
-                    .step(1.0)
-                    .hint(format!(
-                        "How long the countdown runs on the tile — your window to press {keep} and keep the turn."
-                    ))
-                    .build(state, t),
-            )
-            .build(t),
-        Section::new("settings.block.quiet-notifications", "Quiet notifications")
-            .description("Keeps agents whose run attn started only to deliver a notification from sending you to them. On by default.")
-            .push(switch_row(
+        SettingGroup::new("settings.block.queue", "Queue")
+            .row(switch_row(
                 QUIET_NOTIFICATIONS,
                 "Quiet notifications in the queue",
-                "When attn starts an agent's run to deliver a notification (a message, a seed update, a pull request update), the agent stays out of your queue when it stops, unless it needs an approval or opens its turn to ask for you. An agent that was waiting for you leaves the queue when a notification sets it working, without moving you.",
+                "Agents that only read a notification stay out of your queue.",
             ))
-            .build(t),
-        Section::new("settings.block.hidden-sessions", "Hidden sessions")
-            .description("Shared Codex sessions that keep running without an attn tile. On by default.")
-            .push(switch_row(
+            .row(switch_row(
                 HIDDEN_SESSIONS,
                 "Show hidden sessions in the queue",
-                "Switching sessions inside Codex can leave the previous session running without a tile. Include these hidden sessions in the queue; selecting one opens it in a terminal.",
+                "Shared Codex sessions without a tile.",
             ))
+            .row(switch_row(CREW, "Put the crew in the queue", ""))
             .build(t),
-        Section::new("settings.block.crew", "Crew")
-            .description("Crew members and the Chief that are owed a turn. They stay in the Crew section either way. Off by default.")
-            .push(switch_row(
-                CREW,
-                "Put the crew in the queue",
-                "A crew member or the Chief that is owed a turn also waits in the queue. Its row stays in the Crew section.",
+        SettingGroup::new("settings.block.auto-settle", "Auto-settle")
+            .row(switch_row(
+                AUTO_SETTLE,
+                "Settle a turn once you have steered the agent",
+                &settle_copy,
             ))
+            .row(
+                NumberRow::new(AUTO_SETTLE_ARM, "Wait before counting down", 5.0)
+                    .unit("s")
+                    .build(state, t),
+            )
+            .row(
+                NumberRow::new(AUTO_SETTLE_COUNTDOWN, "Countdown before settling", 1.0)
+                    .unit("s")
+                    .build(state, t),
+            )
             .build(t),
         sounds_section(state, t),
-        Section::new("settings.block.muted-repositories", "Muted Repositories")
-            .description("Repositories hidden from the attention queue.")
-            .push(muted_list(
-                "repo",
-                "Muted Repositories",
-                muted_repos(state),
-                "No muted repositories",
-                t,
-                unmute_repo,
-            ))
-            .build(t),
-        Section::new("settings.block.muted-authors", "Muted Authors")
-            .description("Authors hidden from the attention queue.")
-            .push(muted_list(
-                "author",
-                "Muted Authors",
-                muted_authors(state),
-                "No muted authors",
-                t,
-                unmute_author,
-            ))
-            .build(t),
+        muted_group(
+            "settings.block.muted-repositories",
+            "repo",
+            "Muted repositories",
+            muted_repos(state),
+            "No muted repositories",
+            t,
+            unmute_repo,
+        ),
+        muted_group(
+            "settings.block.muted-authors",
+            "author",
+            "Muted authors",
+            muted_authors(state),
+            "No muted authors",
+            t,
+            unmute_author,
+        ),
     ]
 }
 
