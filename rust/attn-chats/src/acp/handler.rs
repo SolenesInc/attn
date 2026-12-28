@@ -491,10 +491,6 @@ impl chat::Mapper for Handler {
         }
     }
 
-    fn resolve_model(&self, _: &str, id: &str) -> String {
-        id.into()
-    }
-
     fn keep<'a>(
         &'a mut self,
         _: &'a CancelCtx,
@@ -1188,7 +1184,15 @@ impl<'a> Fx<'a> {
                 let converged = self.waiting(&[METHOD_SET_CONFIG_OPTION]).is_none()
                     && self.st.applied.desired_gen == self.st.head.desired_gen;
                 if converged && !now.id.is_empty() {
-                    self.settle_model(&now.id, &now.effort, None);
+                    let before = self.st.desired.model.clone();
+                    let notice = match before.is_unknown() || before.id() == now.id {
+                        true => None,
+                        false => {
+                            let text = self.h.chat.runs_instead(&now.id, before.id()).await;
+                            self.model_notice(got.at, now.clone(), text)
+                        }
+                    };
+                    self.settle_model(&now.id, &now.effort, notice);
                 }
             }
             Decoded::Compaction(update) => self.compaction_update(&update, got),

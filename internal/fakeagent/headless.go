@@ -58,6 +58,8 @@ type headlessAnswer struct {
 	// LimitResets is when the usage limit that fails the turn resets, in Unix seconds.
 	LimitResets int64 `json:"limit_resets,omitempty"`
 	Dies        bool  `json:"dies,omitempty"`
+	// GoesOverTo is the model that a stand-in claude chat runs from its next turn on, though nobody asked it to.
+	GoesOverTo string `json:"goes_over_to,omitempty"`
 }
 
 type claudeCompaction struct {

@@ -1,3 +1,4 @@
+use attn_adapters::claude::runs_model;
 use attn_claude_sdk::claudesdk::{APIRetryMessage, Assistant, Message};
 use attn_harness::chatlog::{self, Add, Change, Data, Notice, NoticeEvent, SlashCommand};
 use attn_rt::gojson::from_json;
@@ -39,57 +40,47 @@ from_json! {
 }
 
 impl Fx<'_> {
-    /// Takes over the model and the effort that the program says it starts with.
-    pub(super) async fn init_model(&mut self, id: &str, effort: Option<&str>) {
-        if id.is_empty() || self.s.switching.is_some() {
+    /// Compares the model and the effort that the program says it runs with those the chat has, and takes over what differs.
+    pub(super) async fn model_reported(&mut self, reported: &str, effort: Option<&str>) {
+        if reported.is_empty() || self.s.switching.is_some() {
             return;
         }
-        let effort = effort.filter(|effort| !effort.is_empty());
-        let mut applied = self.st.applied.clone();
-        let converged = applied.desired_gen == self.st.head.desired_gen;
-        let first = applied.model.is_empty();
-        let changed = if first {
-            applied.model = id.into();
-            if let Some(effort) = effort.filter(|_| applied.effort.is_empty()) {
-                applied.effort = effort.into();
-            }
-            true
-        } else {
+        let before = self.st.applied.clone();
+        let first = before.model.is_empty();
+        let mut applied = before.clone();
+        let other_model = !runs_model(reported, &before.model);
+        if other_model {
             let config = config_of(&self.st.head.agent_config);
-            let reported = config.reported(&applied.model);
-            let other_model = id != applied.model && reported.is_none_or(|resolved| resolved != id);
-            if other_model {
-                applied.model = id.into();
-            }
-            let other_effort = effort.filter(|effort| *effort != applied.effort);
-            if let Some(effort) = other_effort {
-                applied.effort = effort.into();
-            }
-            other_model || other_effort.is_some()
-        };
-        if !changed {
-            return;
+            applied.model = config.listed(reported).into();
+        }
+        let keeps_effort = first && !before.effort.is_empty();
+        if let Some(effort) = effort.filter(|effort| !effort.is_empty() && !keeps_effort) {
+            applied.effort = effort.into();
         }
         let now = Model {
             id: applied.model.clone(),
             effort: applied.effort.clone(),
         };
-        self.s.model = now.clone();
-        self.dirty = true;
-        self.st.set_applied(applied);
-        if !converged {
-            return;
+        let changed = applied != before;
+        if changed {
+            self.s.model = now.clone();
+            self.dirty = true;
+            self.st.set_applied(applied);
         }
         let desired = &self.st.desired;
-        if !first {
-            self.settle_model(&now.id, &now.effort, "").await;
-        } else if desired.model.is_unknown() {
-            let effort = match desired.effort.is_empty() {
-                true => now.effort,
-                false => desired.effort.clone(),
-            };
-            self.settle_model(&now.id, &effort, "").await;
+        let unrecorded = desired.model.is_unknown();
+        if before.desired_gen != self.st.head.desired_gen || !(unrecorded || changed && !first) {
+            return;
         }
+        let effort = match unrecorded && !desired.effort.is_empty() {
+            true => desired.effort.clone(),
+            false => now.effort,
+        };
+        let text = match other_model && !first {
+            true => self.m.chat.runs_instead(&now.id, &before.model).await,
+            false => String::new(),
+        };
+        self.settle_model(&now.id, &effort, &text).await;
     }
 
     pub(super) fn notice(&mut self, message: &Message) -> bool {

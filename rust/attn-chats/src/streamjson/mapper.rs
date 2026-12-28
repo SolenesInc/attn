@@ -3,7 +3,7 @@ use std::future::ready;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use attn_adapters::claude::exact_model_id;
+use attn_adapters::claude::runs_model;
 use attn_claude_sdk::claudesdk::{
     ApplyFlagSettingsRequest, Event, InterruptRequest, PERMISSION_MODE_ACCEPT_EDITS,
     PERMISSION_MODE_BYPASS_PERMISSIONS, Request, SetModelRequest, SetPermissionModeRequest,
@@ -53,31 +53,18 @@ pub(super) struct Mapper {
 pub(super) struct Config {
     #[serde(skip_serializing_if = "is_default")]
     pub(super) model: String,
+    /// The ids of the models it lists. Empty in a chat that a daemon from before this field started.
     #[serde(skip_serializing_if = "is_default")]
-    pub(super) models: Vec<String>,
-    #[serde(skip_serializing_if = "is_default")]
-    pub(super) aliases: BTreeMap<String, String>,
+    pub(super) offered: Vec<String>,
 }
 
 impl Config {
-    fn offered(&self) -> Vec<String> {
-        let exact = |value: &String| match self.aliases.get(value) {
-            Some(resolved) => exact_model_id(value, resolved),
-            None => value.clone(),
-        };
-        self.models.iter().map(exact).collect()
-    }
-
-    /// The version that the CLI reports while it runs the model, when it is not the model's own ID.
-    pub(super) fn reported(&self, model: &str) -> Option<&str> {
-        let listed = self.aliases.get(model).or_else(|| {
-            let mut aliases = self.aliases.iter();
-            let exact = aliases.find(|(value, resolved)| exact_model_id(value, resolved) == model);
-            exact.map(|(_, resolved)| resolved)
-        });
-        listed
-            .map(String::as_str)
-            .filter(|resolved| !resolved.is_empty())
+    /// The id by which the CLI lists the model that it reports.
+    pub(super) fn listed<'a>(&'a self, reported: &'a str) -> &'a str {
+        let ids = || self.offered.iter().map(String::as_str);
+        let listed = ids().find(|id| *id == reported);
+        let listed = listed.or_else(|| ids().find(|id| runs_model(reported, id)));
+        listed.unwrap_or(reported)
     }
 }
 
@@ -395,8 +382,8 @@ impl chat::Mapper for Mapper {
     fn offered(&self, agent_config: &str) -> Offered {
         let config = config_of(agent_config);
         Offered {
-            models: Some(config.offered()).filter(|models| !models.is_empty()),
-            current: config.model,
+            current: config.listed(&config.model).into(),
+            models: Some(config.offered).filter(|models| !models.is_empty()),
         }
     }
 
@@ -427,8 +414,8 @@ impl chat::Mapper for Mapper {
         Box::pin(ready(Ok(cut)))
     }
 
-    fn resolve_model(&self, agent_config: &str, id: &str) -> String {
-        config_of(agent_config).reported(id).unwrap_or(id).into()
+    fn runs_model(&self, reported: &str, id: &str) -> bool {
+        runs_model(reported, id)
     }
 }
 
@@ -559,13 +546,6 @@ impl Pumping for Fx<'_> {
             self.ask_for(next, ApplyFlagSettingsRequest { settings }.into())
                 .await;
             return Ok(Convergence::Converging.into());
-        }
-        if !self.settled && desired.model.is_unknown() && !now.id.is_empty() {
-            let effort = match desired.effort.is_empty() {
-                true => now.effort,
-                false => desired.effort.clone(),
-            };
-            self.settle_model(&now.id, &effort, "").await;
         }
         Ok(Convergence::Converged.into())
     }

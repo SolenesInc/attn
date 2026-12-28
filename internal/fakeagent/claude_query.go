@@ -68,7 +68,7 @@ func claudeQuery(cfg config) int {
 					return claudeChat(cfg, args, input, line)
 				}
 				system = claudeText(message.Request.SystemPrompt)
-				models, err := listedClaudeModels()
+				models, err := claudeModels(cfg)
 				if err != nil {
 					fmt.Fprintln(os.Stderr, "fake claude:", err)
 					return 1
@@ -78,7 +78,7 @@ func claudeQuery(cfg config) int {
 				if control, err := dialControl(cfg, nil); err == nil {
 					_ = control.start().call(context.Background(), methodModelDiscovery, struct{}{}, nil)
 				}
-				answer = map[string]any{"applied": map[string]string{"model": ClaudeDefaultModel, "effort": ClaudeDefaultEffort}}
+				answer = map[string]any{"applied": map[string]string{"model": reportedByClaude(modelClaudeRunsUnasked(cfg)), "effort": ClaudeDefaultEffort}}
 			}
 			if err := printJSONLines(map[string]any{"type": "control_response", "response": map[string]any{
 				"subtype": "success", "request_id": message.RequestID, "response": answer,

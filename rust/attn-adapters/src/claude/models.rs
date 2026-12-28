@@ -26,7 +26,7 @@ const UNKNOWN: &str = "unknown";
 
 gojson::from_json! {
     #[derive(Clone)]
-    pub(super) struct ClaudeModelInfo {
+    pub struct ClaudeModelInfo {
         pub(super) value: String,
         #[serde(rename = "resolvedModel")]
         pub(super) resolved_model: String,
@@ -343,8 +343,23 @@ impl ClaudeModelInfo {
     }
 }
 
+/// Whether the CLI, which leaves a variant such as [1m] out of what it reports, says that it runs the model.
+pub fn runs_model(reported: &str, id: &str) -> bool {
+    id == reported || id.split('[').next() == Some(reported)
+}
+
+/// The ids by which attn names what the CLI lists.
+pub fn listed_ids(models: Vec<ClaudeModelInfo>) -> Vec<String> {
+    let catalog = ClaudeCatalog {
+        models,
+        ..ClaudeCatalog::default()
+    };
+    let listed = claude_harness_models(&catalog).into_iter();
+    listed.map(|model| model.id).collect()
+}
+
 /// The version that a model the CLI lists runs, with the variant that only the listed value names.
-pub fn exact_model_id(value: &str, resolved: &str) -> String {
+fn exact_model_id(value: &str, resolved: &str) -> String {
     if resolved.is_empty() {
         return value.into();
     }
@@ -396,9 +411,8 @@ pub(super) fn claude_harness_models(catalog: &ClaudeCatalog) -> Vec<HarnessModel
         }
     }
     let runs = &catalog.applied.model;
-    let without_variant = |id: &str| id.split('[').next() == Some(&runs[..]);
     let applied = (result.iter().position(|model| model.id == *runs))
-        .or_else(|| result.iter().position(|model| without_variant(&model.id)));
+        .or_else(|| result.iter().position(|model| runs_model(runs, &model.id)));
     if let Some(applied) = applied.filter(|_| !runs.is_empty()) {
         result[applied].default = Some(true);
     }

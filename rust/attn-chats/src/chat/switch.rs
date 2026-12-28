@@ -19,23 +19,6 @@ pub(super) fn switching(session: &str, to: &Choice) -> Error {
     format!("chat {session} is switching to {name}: pick again once it has").into()
 }
 
-pub(super) fn switched(who: &str, from: Option<&Model>, to: &Model) -> String {
-    let from = from.map(|from| format!("from {} ", model_name(from)));
-    format!(
-        "{who} switched {}to {}",
-        from.unwrap_or_default(),
-        model_name(to)
-    )
-}
-
-fn model_name(model: &Model) -> String {
-    let harness = display_name(&model.harness);
-    let named = [&model.id[..], &model.effort].into_iter();
-    let parts = named.filter(|part| !part.is_empty());
-    let parts: Vec<&str> = std::iter::once(harness).chain(parts).collect();
-    parts.join(" · ")
-}
-
 fn display_name(id: &str) -> &str {
     chatdef::of(id).map_or(id, |def| &def.harness.display_name)
 }
@@ -73,6 +56,34 @@ impl Harness {
 }
 
 impl Chat {
+    pub(super) async fn switched(&self, who: &str, from: Option<&Model>, to: &Model) -> String {
+        let to = self.route_name(to).await;
+        match from {
+            Some(from) => format!(
+                "{who} switched from {} to {to}",
+                self.route_name(from).await
+            ),
+            None => format!("{who} switched to {to}"),
+        }
+    }
+
+    async fn route_name(&self, route: &Model) -> String {
+        let host = self.host();
+        let model = host.chat_model_name(&self.id, &route.harness, &route.id);
+        let model = model.await;
+        let parts = [display_name(&route.harness), &model, &route.effort];
+        let parts: Vec<&str> = parts.into_iter().filter(|part| !part.is_empty()).collect();
+        parts.join(" · ")
+    }
+
+    /// Says that the agent runs a model nobody picked.
+    pub(crate) async fn runs_instead(&self, now: &str, before: &str) -> String {
+        let (id, host) = (self.h.id(), self.host());
+        let now = host.chat_model_name(&self.id, id, now).await;
+        let before = host.chat_model_name(&self.id, id, before).await;
+        format!("{} runs {now} instead of {before}", display_name(id))
+    }
+
     async fn record_leaving(&self, head: &Head, to: Choice) -> Result<(), Error> {
         let picked = Model {
             harness: to.harness.clone(),
@@ -81,7 +92,9 @@ impl Chat {
         };
         let who = self.h.person().await;
         let mode = &head.desired.permission_mode;
-        let text = switched(&who.name, from_model(head).as_ref(), &picked);
+        let text = self
+            .switched(&who.name, from_model(head).as_ref(), &picked)
+            .await;
         let notice = Notice {
             event: NoticeEvent::MODEL,
             text: text + &mode_after_switch(mode, &to.harness),

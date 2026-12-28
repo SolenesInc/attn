@@ -1,5 +1,4 @@
-use std::collections::BTreeMap;
-
+use attn_adapters::claude::{ClaudeModelInfo, listed_ids};
 use attn_adapters::release;
 use attn_claude_sdk::approvaljudge;
 use attn_claude_sdk::claudesdk::{
@@ -64,7 +63,6 @@ pub(super) struct Fx<'a> {
     pub(super) dirty: bool,
     pub(super) refused: bool,
     pub(super) quiet_compact: bool,
-    pub(super) settled: bool,
     pub(super) sent: i64,
     pub(super) err: Option<Error>,
     got: Place,
@@ -162,14 +160,8 @@ from_json! {
 
     struct Initialized {
         claude_code_version: String,
-        models: Vec<OfferedModel>,
+        models: Vec<ClaudeModelInfo>,
         commands: Option<Vec<WireSlashCommand>>,
-    }
-
-    struct OfferedModel {
-        value: String,
-        #[serde(rename = "resolvedModel")]
-        resolved: String,
     }
 }
 
@@ -203,7 +195,6 @@ impl<'a> Fx<'a> {
             dirty: false,
             refused: false,
             quiet_compact: false,
-            settled: false,
             sent: 0,
             err: None,
             got: Place::default(),
@@ -433,7 +424,8 @@ impl<'a> Fx<'a> {
             self.st.set_agent_session(init.session_id);
         }
         self.set_config(|config| config.model.clone_from(&init.model));
-        self.init_model(&init.model, init.effort.as_deref()).await;
+        self.model_reported(&init.model, init.effort.as_deref())
+            .await;
     }
 
     fn set_config(&mut self, change: impl FnOnce(&mut Config)) {
@@ -568,13 +560,13 @@ impl<'a> Fx<'a> {
             now = self.s.model.clone();
         }
         if now.id.is_empty() {
-            now.id = config_of(&self.st.head.agent_config).model;
+            let config = config_of(&self.st.head.agent_config);
+            now.id = config.listed(&config.model).into();
         }
         now
     }
 
     pub(super) async fn settle_model(&mut self, model: &str, effort: &str, text: &str) {
-        self.settled = true;
         let harness = self.m.chat.harness().id().clone();
         let notice = (!text.is_empty()).then(|| {
             let agent = &self.m.agent;
@@ -613,14 +605,8 @@ impl<'a> Fx<'a> {
             };
             return self.refuse(&old.to_string()).await;
         }
-        let resolves =
-            |model: &&OfferedModel| !model.resolved.is_empty() && model.resolved != model.value;
-        let aliases = init.models.iter().filter(resolves);
-        let aliases: BTreeMap<String, String> = aliases
-            .map(|model| (model.value.clone(), model.resolved.clone()))
-            .collect();
-        let models = init.models.into_iter().map(|model| model.value).collect();
-        self.set_config(|config| (config.models, config.aliases) = (models, aliases));
+        let offered = listed_ids(init.models);
+        self.set_config(|config| config.offered = offered);
         if let Some(commands) = init.commands {
             self.set_commands(commands);
         }

@@ -214,10 +214,6 @@ impl chat::Mapper for Mapper {
             models,
         }
     }
-
-    fn resolve_model(&self, _: &str, id: &str) -> String {
-        id.into()
-    }
 }
 
 /// One step of the chat, with what it sends and changes.

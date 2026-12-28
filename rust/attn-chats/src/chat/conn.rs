@@ -72,7 +72,10 @@ pub trait Mapper: Send + Sync {
 
     fn offered(&self, agent_config: &str) -> Offered;
 
-    fn resolve_model(&self, agent_config: &str, id: &str) -> String;
+    /// Whether the agent, by what it reports, runs the model of that id.
+    fn runs_model(&self, reported: &str, id: &str) -> bool {
+        reported == id
+    }
 
     /// Keeps the session as it is now, safe from a cut. None where going back is final.
     fn keep<'a>(

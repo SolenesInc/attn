@@ -105,6 +105,9 @@ const RecordedPrompt = "recorded"
 //	idle-compact <fifo> <fifo>
 //	                 answers, and once a writer opens the first fifo, with no run open, starts a compaction that
 //	                 completes once a writer opens the second
+//	goes-over <model>
+//	                 runs model from then on though nobody asked it to, and says so in a config_option_update, as agy's
+//	                 recording has it
 //	say <words>      answers words, a quoted Go string
 //	count <words>    answers words, a quoted Go string, and from then on each usage_update names no cost, as those of
 //	                 codex-acp 2.13.0 and 2.17.0 do (live chats on 2026-12-27)
@@ -1070,6 +1073,13 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 			f.Close()
 		}
 		a.compact(session, "-", end)
+	case "goes-over":
+		a.mu.Lock()
+		a.model = arg
+		a.mu.Unlock()
+		a.update(session, map[string]any{"sessionUpdate": "config_option_update", "configOptions": a.configOptions()})
+		a.say(session, "went over to "+arg)
+		ended("end_turn")
 	case "model":
 		a.mu.Lock()
 		model, effort := a.model, a.effort

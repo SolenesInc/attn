@@ -39,6 +39,7 @@ pub trait PluginsInterface {
         kind: Option<&str>,
         profile: &str,
     );
+    fn known_model_name(&self, scope: &ModelScope, id: &str) -> String;
     async fn tell_models_changed(self: &Arc<Self>, harness: &str, kind: &str);
     async fn models_of_harness(
         self: &Arc<Self>,

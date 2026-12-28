@@ -14,7 +14,7 @@ use attn_protocol::{
 use rusqlite::Connection;
 
 use crate::watched::HANG_GUARD;
-use crate::{App, World};
+use crate::{App, CLAUDE, World};
 
 pub const CODEX: &str = "codex";
 pub const PI: &str = "pi";
@@ -99,12 +99,25 @@ impl FailingChatLog {
 impl World {
     /// A chat on the stand-in Codex that waits for its first words.
     pub fn codex_chat(&self, app: &App) -> String {
-        self.chat_on(CODEX, app)
+        self.chat_on(CODEX, "", app)
     }
 
     /// A chat on the stand-in Pi that waits for its first words.
     pub fn pi_chat(&self, app: &App) -> String {
-        self.chat_on(PI, app)
+        self.chat_on(PI, "", app)
+    }
+
+    /// A chat on the stand-in Claude that waits for its first words. An empty model names none.
+    pub fn claude_chat(&self, app: &App, model: &str) -> String {
+        self.chat_on(CLAUDE, model, app)
+    }
+
+    /// Names the model that Claude runs when nobody names one, as the user does in Claude's own settings.
+    pub fn set_claude_default(&self, model: &str) {
+        let folder = self.data().join("toolhome/.claude");
+        fs::create_dir_all(&folder).unwrap();
+        let settings = serde_json::json!({"model": model}).to_string();
+        fs::write(folder.join("settings.json"), settings).unwrap();
     }
 
     /// Empties the map in which pi-acp names the file of each session, as pi-acp does before it fills it again.
@@ -112,10 +125,11 @@ impl World {
         FileBeingRewritten::empty(self.home().join(".pi/pi-acp/session-map.json"))
     }
 
-    fn chat_on(&self, harness: &str, app: &App) -> String {
+    fn chat_on(&self, harness: &str, model: &str, app: &App) -> String {
         app.set("chat_agents_enabled", "true");
         let chat = self.spawn(app, harness, &self.path("shop"), |m| {
             m.kind = Some("chat".into());
+            m.model = Some(model.to_string()).filter(|model| !model.is_empty());
         });
         app.await_session(&chat, |s| s.state == STATE_IDLE);
         chat
@@ -205,6 +219,20 @@ impl App {
 
     pub fn say_to_chat(&self, chat: &str, words: &str) {
         self.say_from(chat, None, words);
+    }
+
+    /// Picks a model, of another harness too, for what the chat says next.
+    pub fn pick_for_chat(&self, chat: &str, harness: &str, model: &str) {
+        let pick = ChatModelMessage {
+            request_id: format!("pick-{harness}-{model}"),
+            session_id: chat.into(),
+            harness: Some(harness.into()),
+            model: model.into(),
+            ..ChatModelMessage::new()
+        };
+        let answers = |result: &ChatResultMessage| result.request_id == pick.request_id;
+        let picked = self.request(&pick, "chat_result", answers);
+        assert!(picked.success, "pick {model}: {:?}", picked.failure);
     }
 
     /// Says words that go on from an earlier message of the chat, and from its newest when `place` is none.

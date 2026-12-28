@@ -49,6 +49,7 @@ struct State {
     chat_reads: Vec<ChatRead>,
     chat_opens: VecDeque<ChatRead>,
     chat_turns: Vec<ChatTurn>,
+    claude_goes_over_to: Option<String>,
     finished: bool,
     failures: Vec<String>,
 }
@@ -226,6 +227,12 @@ impl Agents {
     /// Waits until an attnx has refused to open a session that it does not hold.
     pub fn await_refused_open(&self) {
         self.await_chat_read("a refused open", |read| read.method == "attnx open refused");
+    }
+
+    /// The Claude chat that answers next runs the model from then on, though nobody asked it to.
+    pub fn claude_goes_over_to(&self, model: &str) {
+        self.state
+            .change(|state| state.claude_goes_over_to = Some(model.into()));
     }
 
     fn await_chat_read(&self, what: &str, matches: impl Fn(&ChatRead) -> bool) -> String {
@@ -411,8 +418,12 @@ fn answer(
         }
         "headless" if params["chat"] == true => {
             let turn: ChatTurn = serde_json::from_value(params).map_err(|err| err.to_string())?;
-            state.change(|state| state.chat_turns.push(turn));
-            return Ok(json!({"text": "Done."}));
+            let answer = format!("done: {}", turn.prompt);
+            let goes_over_to = state.change(|state| {
+                state.chat_turns.push(turn);
+                state.claude_goes_over_to.take()
+            });
+            return Ok(json!({"text": answer, "goes_over_to": goes_over_to.unwrap_or_default()}));
         }
         "exiting" | "compacted" | "model_discovery" => {}
         _ => {

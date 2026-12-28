@@ -1,15 +1,19 @@
 package fakeagent
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 type ClaudeModel struct {
 	Value                 string   `json:"value"`
 	ResolvedModel         string   `json:"resolvedModel,omitempty"`
+	DisplayName           string   `json:"displayName,omitempty"`
 	SupportsEffort        bool     `json:"supportsEffort"`
 	SupportedEffortLevels []string `json:"supportedEffortLevels,omitempty"`
 }
@@ -47,6 +51,40 @@ const (
 	ClaudeDefaultModel  = "claude-opus-fake"
 	ClaudeDefaultEffort = "high"
 )
+
+// modelInClaudeSettings is the model that the user's settings.json names, or none.
+func modelInClaudeSettings(cfg config) string {
+	var settings struct {
+		Model string `json:"model"`
+	}
+	raw, err := os.ReadFile(filepath.Join(cfg.ToolHome, ".claude", "settings.json"))
+	if err != nil || json.Unmarshal(raw, &settings) != nil {
+		return ""
+	}
+	return settings.Model
+}
+
+func modelClaudeRunsUnasked(cfg config) string {
+	return cmp.Or(modelInClaudeSettings(cfg), ClaudeDefaultModel)
+}
+
+// claudeModels lists the model that the user's settings name too, by its version and its variant, such as
+// claude-fable-fake[1m].
+func claudeModels(cfg config) ([]ClaudeModel, error) {
+	listed, err := listedClaudeModels()
+	model := modelInClaudeSettings(cfg)
+	if err != nil || model == "" || slices.ContainsFunc(listed, func(m ClaudeModel) bool { return m.ResolvedModel == model }) {
+		return listed, err
+	}
+	named := ClaudeModel{Value: model, ResolvedModel: reportedByClaude(model), DisplayName: "Fable Fake"}
+	return append(slices.Clone(listed), named), nil
+}
+
+// reportedByClaude is what the CLI calls a model that it runs: Claude Code 2.1.358 leaves out the variant that it lists.
+func reportedByClaude(model string) string {
+	version, _, _ := strings.Cut(model, "[")
+	return version
+}
 
 const methodModelDiscovery = "model_discovery"
 

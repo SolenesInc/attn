@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
+use std::future::ready;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -101,6 +102,16 @@ pub trait Host: Send + Sync {
         kind: Option<Kind>,
         profile: &'a str,
     ) -> BoxFuture<'a, ()>;
+
+    /// The name under which a harness last listed the model to the chat's profile, or else the id.
+    fn chat_model_name<'a>(
+        &'a self,
+        _chat: &'a str,
+        _harness: &'a str,
+        id: &'a str,
+    ) -> BoxFuture<'a, String> {
+        Box::pin(ready(id.into()))
+    }
 
     fn machines(&self) -> BoxFuture<'_, Result<Vec<Machine>, Error>>;
 

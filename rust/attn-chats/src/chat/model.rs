@@ -7,7 +7,7 @@ use attn_harness::harness::{Choice, LaunchRequest};
 use attn_rt::golang::quote;
 use attn_rt::{CancelCtx, random};
 
-use super::switch::{switched, switching};
+use super::switch::switching;
 use super::{Chat, Harness};
 
 /// What the chat runs on, or is to run on.
@@ -188,12 +188,15 @@ impl Harness {
         };
         let who = self.person().await;
         let from = from_model(&head).filter(|from| from.harness != *id);
-        let text = from.map(|from| switched(&who.name, Some(&from), &picked));
+        let text = match &from {
+            Some(from) => chat.switched(&who.name, Some(from), &picked).await,
+            None => String::new(),
+        };
         let asked = Notice {
             event: NoticeEvent::MODEL,
             author: Some(who),
             model: Some(picked),
-            text: text.unwrap_or_default(),
+            text,
             at: chat.now(),
             ..Notice::default()
         };

@@ -150,16 +150,16 @@ impl Chat {
             return Ok(IdleRead::default());
         }
         let mapper = self.mapper();
-        if !last.end.model.is_empty() {
-            last.end.model = mapper.resolve_model(&head.agent_config, &last.end.model);
-        }
         let mut current = String::new();
         let mut switched = false;
         if let Some(model) = from_model(&head) {
             switched = !model.harness.is_empty() && model.harness != *id;
             if !switched && !model.id.is_empty() {
-                current = mapper.resolve_model(&head.agent_config, &model.id);
+                current = model.id;
             }
+        }
+        if mapper.runs_model(&last.end.model, &current) {
+            last.end.model.clone_from(&current);
         }
         let idle = !last.open && stored.is_empty() && held.is_empty() && !switched;
         Ok(IdleRead {

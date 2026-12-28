@@ -448,6 +448,11 @@ impl World {
         self.agents.await_chat_turn(words)
     }
 
+    /// The Claude chat that answers next runs the model from then on, though nobody asked it to.
+    pub fn claude_goes_over_to(&self, model: &str) {
+        self.agents.claude_goes_over_to(model);
+    }
+
     pub fn await_refused_open(&self) {
         self.agents.await_refused_open();
     }

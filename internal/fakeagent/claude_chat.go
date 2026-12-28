@@ -33,7 +33,7 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 	}
 	defer control.close()
 	control.start()
-	c := &chatClaude{control: control, model: args.value("--model"), effort: args.value("--effort"), session: args.value("--resume")}
+	c := &chatClaude{control: control, unnamed: modelClaudeRunsUnasked(cfg), model: args.value("--model"), effort: args.value("--effort"), session: args.value("--resume")}
 	resumed := c.session
 	if c.session == "" || args.has("--fork-session") {
 		c.session = "fake-claude-" + strconv.Itoa(os.Getpid())
@@ -93,7 +93,12 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 			switch message.Request.Subtype {
 			case "initialize":
 				c.instructions, c.snapshot, c.mcpServers = message.Request.Instructions, message.Request.Snapshot, message.Request.McpServers
-				answer = map[string]any{"models": ClaudeModels, "claude_code_version": ClaudeVersion, "account": claudeAccount(cfg)}
+				models, err := claudeModels(cfg)
+				if err != nil {
+					fmt.Fprintln(os.Stderr, "fake claude:", err)
+					return 1
+				}
+				answer = map[string]any{"models": models, "claude_code_version": ClaudeVersion, "account": claudeAccount(cfg)}
 				if len(c.mcpServers) > 0 {
 					answer["mcp_servers_applied"] = true
 				}
@@ -157,6 +162,7 @@ type chatClaude struct {
 	instructions string
 	snapshot     *bool
 	mcpServers   json.RawMessage
+	unnamed      string // the model it runs while nobody has named one
 	mu           sync.Mutex
 	model        string
 	effort       string
@@ -363,6 +369,11 @@ func (c *chatClaude) turn(messages ...queuedUser) {
 		if answer.Dies {
 			os.Exit(1)
 		}
+		if answer.GoesOverTo != "" {
+			c.mu.Lock()
+			c.model = answer.GoesOverTo
+			c.mu.Unlock()
+		}
 		if answer.LimitResets != 0 {
 			c.write(map[string]any{"type": "rate_limit_event", "session_id": c.session, "rate_limit_info": map[string]any{"status": "rejected", "resetsAt": answer.LimitResets, "rateLimitType": "five_hour", "utilization": 1, "isUsingOverage": false}})
 		}
@@ -391,7 +402,7 @@ func (c *chatClaude) turn(messages ...queuedUser) {
 func (c *chatClaude) running(model string) []any {
 	return []any{
 		map[string]any{"type": "system", "subtype": "session_state_changed", "state": "running", "sdk_host_only": true},
-		map[string]any{"type": "system", "subtype": "init", "session_id": c.session, "model": cmp.Or(model, ClaudeDefaultModel), "tools": []string{}, "mcp_servers": []string{}},
+		map[string]any{"type": "system", "subtype": "init", "session_id": c.session, "model": reportedByClaude(cmp.Or(model, c.unnamed)), "tools": []string{}, "mcp_servers": []string{}},
 	}
 }
 
@@ -543,7 +554,7 @@ func (c *chatClaude) said(turn *chatTurn, model string, answer headlessAnswer) [
 	}
 	started := map[string]any{"type": "stream_event", "session_id": c.session, "parent_tool_use_id": nil,
 		"event": map[string]any{"type": "message_start", "message": map[string]any{"id": id, "usage": usage}}}
-	result["modelUsage"] = map[string]any{cmp.Or(model, ClaudeDefaultModel): map[string]any{"contextWindow": ClaudeContextWindow}}
+	result["modelUsage"] = map[string]any{reportedByClaude(cmp.Or(model, c.unnamed)): map[string]any{"contextWindow": ClaudeContextWindow}}
 	lines := []any{started, assistant}
 	if answer.BackgroundTasks != nil {
 		lines = append(lines, c.backgroundTasks(*answer.BackgroundTasks))

@@ -45,6 +45,7 @@ use attnd_base::daemon::facts::{NOTIFICATION_CREATED, NOTIFICATION_READ};
 use attnd_base::sessions::adapter_terminals::AdapterTerminal;
 use attnd_base::sessions::app_server_host::{of_terminal, run_binary};
 use attnd_state::daemon::Daemon;
+use attnd_state::plugins::harness_models::ModelScope;
 use attnd_state::sessions::app_server_host::{HarnessCron, Registered};
 
 /// What each host of one daemon shares.
@@ -201,6 +202,23 @@ impl Host for AdapterHost {
             self.d()
                 .harness_models_changed(id, kind.map(Kind::as_str), profile)
                 .await
+        })
+    }
+
+    fn chat_model_name<'a>(
+        &'a self,
+        chat: &'a str,
+        harness: &'a str,
+        id: &'a str,
+    ) -> BoxFuture<'a, String> {
+        Box::pin(async move {
+            let d = self.d();
+            let scope = ModelScope {
+                profile: d.session_profile_owner(chat).await,
+                harness: harness.into(),
+                kind: Kind::Chat.as_str().into(),
+            };
+            d.known_model_name(&scope, id)
         })
     }
 

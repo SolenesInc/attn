@@ -48,6 +48,14 @@ impl ChatScreen {
         })
     }
 
+    /// Every row that the app is shown, once one of them matches.
+    pub fn rows_once(&mut self, matches: impl Fn(&Value) -> bool) -> Vec<Value> {
+        self.wait(|chat| {
+            let rows = chat["rows"].as_array()?;
+            rows.iter().any(&matches).then(|| rows.clone())
+        })
+    }
+
     pub fn await_state(&mut self, matches: impl Fn(&ChatState) -> bool) -> ChatState {
         self.wait(|chat| {
             let state = chat.get("state")?;

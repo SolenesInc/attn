@@ -182,7 +182,10 @@ the vision check and the model call spare. Rules for adding claims:
   turn followed within 66 s, and never after the other 17
   `[2.1.358]`.
 - Interactive menus (`/model`, `/resume`, `/config`, `/permissions`, Esc-Esc
-  rewind) emit neither OSC 7501 nor hooks `[2.1.303]`.
+  rewind) emit no OSC 7501 and run no hooks `[2.1.303]`, except that a
+  switch with `/model` runs `PreModelSwitch` and `PostModelSwitch`. Their
+  `to_model` is the exact version, also for a name such as `opus`
+  `[2.1.358]`. attn registers neither, so the switch does not reach it.
 
 ### Idle auto-compaction
 
@@ -657,9 +660,11 @@ recording or contract page it names.
   be one of those models.
 - **Starting model:** a chat starts claude with the exact `model` that attn
   decided at its launch, and with an `effort` when one was picked. attn passes
-  no `model` only when it could not read the list. Each
-  `system/init` reports the model the CLI runs `[2.1.353]`, and attn takes
-  it as the chat's model.
+  no `model` only when it could not read the list.
+- **Reported model:** each `system/init` reports the model the CLI runs
+  `[2.1.353]`, without a variant such as `[1m]`. A chat with no model yet
+  records the listed model that fits the report. When the report is not the
+  recorded model, the chat records the reported one and says so in a notice.
 - **Switching:** attn sends a pick made in a running chat before its next
   prompt: `set_model` for a model, and `apply_flag_settings` with
   `effortLevel` for an effort ([control](../sdk-contract/control.md),

@@ -246,6 +246,16 @@ impl Daemon {
         })
     }
 
+    /// The name of the model in what the harness last listed there, or else its id.
+    pub fn known_model_name(&self, scope: &ModelScope, id: &str) -> String {
+        let known = self.plugins.models().0.lock();
+        let listed = known.stored.iter();
+        let listed = listed.filter(|(key, _)| scope.shares_catalog(&key.scope));
+        let mut models = listed.flat_map(|(_, found)| found.catalog.iter().flat_map(|c| &c.models));
+        let named = models.find(|model| model.id == id && !model.name.is_empty());
+        named.map_or_else(|| id.into(), |model| model.name.clone())
+    }
+
     pub fn invalidate_harness_models(&self, harness: &str) {
         self.plugins.models().forget(harness, None, "");
     }
