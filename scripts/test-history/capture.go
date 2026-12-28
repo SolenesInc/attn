@@ -336,7 +336,8 @@ func invocationID(started time.Time) string {
 
 func source(shard string) testhistory.Source {
 	if os.Getenv("GITHUB_ACTIONS") != "true" {
-		return testhistory.Source{Kind: "local", Shard: shard}
+		folder, _ := os.Getwd()
+		return testhistory.Source{Kind: "local", Shard: shard, Folder: folder}
 	}
 	return testhistory.Source{
 		Kind:    "ci",

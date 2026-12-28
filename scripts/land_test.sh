@@ -29,6 +29,7 @@ if [ "${2:-}" = compile-go ]; then
 fi
 printf '%s\n' "$*" >>"$LAND_CHECK_LOG"
 echo "make ran: $*"
+if [ -n "${LAND_RUNNING_RECORDS:-}" ]; then grep -hF '"verdict": "running"' "$(git rev-parse --git-common-dir)"/attn-land-steps/*.json >"$LAND_RUNNING_RECORDS"; fi
 if [ "$1" = check-native ] && [ -p "${LAND_CLIPPY_EXITS:-}" ]; then cat "$LAND_CLIPPY_EXITS" >/dev/null; fi
 if [ -n "${LAND_CHECK_STOPS_GATE:-}" ]; then kill -TERM "$PPID"; fi
 if [ "$1" = "${LAND_HELD_CHECK:-}" ]; then
@@ -58,10 +59,6 @@ cat >"$work/bin/go" <<'EOF'
 set -euo pipefail
 [ "$1 $2" = "tool test-history" ] || { echo "unexpected go $*" >&2; exit 2; }
 case "$3" in
-  sync)
-    printf 'sync\n' >>"$LAND_CHECK_LOG"
-    exit "${LAND_SYNC_EXIT:-0}"
-    ;;
   capture)
     printf 'capture in %s: %s\n' "$(basename "$PWD")" "${*:4}" >>"$LAND_CHECK_LOG"
     while [ "$#" -gt 0 ]; do
@@ -403,17 +400,17 @@ checks_beside_the_tests_last() {
 }
 
 expect_checks() {
-  printf '%s\n' "$@" >"$work/expected"
+  { [ "$#" -eq 0 ] || printf '%s\n' "$@"; } >"$work/expected"
   diff -u <(checks_beside_the_tests_last "$work/expected") <(checks_beside_the_tests_last "$LAND_CHECK_LOG")
 }
 
 printf '\n' >>internal/example/example.go
 gate 'Go change'
-expect_checks 'check-go GO_PACKAGES=./internal/example' "${go_choice[@]}" sync
+expect_checks 'check-go GO_PACKAGES=./internal/example' "${go_choice[@]}"
 
 git rm -q internal/example/other.go internal/removed/removed.go
 gate 'Go deletions'
-expect_checks 'check-go GO_PACKAGES=./internal/example' "${go_choice[@]}" sync
+expect_checks 'check-go GO_PACKAGES=./internal/example' "${go_choice[@]}"
 
 printf './internal/example TestListed\n' >scripts/rust-target-tests
 printf 'package example\n\nfunc TestListed(t *testing.T) {}\n' >internal/example/listed_test.go
@@ -430,30 +427,30 @@ mkdir -p internal/example/testdata/fixture
 printf 'package fixture\n' >internal/example/testdata/fixture/fixture_test.go
 printf '\n' >>internal/example/example.go
 gate 'Go change with a testdata fixture'
-expect_checks 'check-go GO_PACKAGES=./internal/example' "${go_choice[@]}" sync
+expect_checks 'check-go GO_PACKAGES=./internal/example' "${go_choice[@]}"
 
 printf '\n' >>go.mod
 gate 'Module change'
-expect_checks "${go_choice[0]}" 'check-types' 'check-go GO_PACKAGES=./...' "${go_choice[1]}" sync
+expect_checks "${go_choice[0]}" 'check-types' 'check-go GO_PACKAGES=./...' "${go_choice[1]}"
 
 mkdir -p blood/example
 printf 'namespace example\n' >blood/example/main.blood
 gate 'Blood tool change'
-expect_checks 'check-blood' sync
+expect_checks 'check-blood'
 
 printf 'Workspace {}\n' >workspace.blood
 gate 'Blood version change'
-expect_checks 'check-types' 'check-blood' sync
+expect_checks 'check-types' 'check-blood'
 
 mkdir -p app/scripts/real-app-harness
 printf 'export {};\n' >app/scripts/real-app-harness/example.mjs
 gate 'Harness change'
-expect_checks 'check-harness' 'lint-js' sync
+expect_checks 'check-harness' 'lint-js'
 
 mkdir -p native/browser-runtime/src
 printf 'export {};\n' >native/browser-runtime/src/example.ts
 gate 'Browser runtime change'
-expect_checks 'land --group native' 'lint-harness' 'check-browser-runtime' 'check-native' "landing-tests --app-crates  $selected_units" sync
+expect_checks 'land --group native' 'lint-harness' 'check-browser-runtime' 'check-native' "landing-tests --app-crates  $selected_units"
 
 package_from() { printf '[[package]]\nname = "%s"\nversion = "%s"\n%s\n' "$1" "$2" "${3:-}"; }
 mkdir -p native/crates/demo/src
@@ -461,11 +458,11 @@ printf '[workspace]\n' >native/Cargo.toml
 printf '[package]\n' >native/crates/demo/Cargo.toml
 printf '\n' >native/crates/demo/src/lib.rs
 gate 'Native workspace arrives'
-expect_checks 'land --group native' 'lint-harness' 'check-native' "landing-tests --app-crates demo $selected_units" sync
+expect_checks 'land --group native' 'lint-harness' 'check-native' "landing-tests --app-crates demo $selected_units"
 
 printf '\n' >>native/crates/demo/src/lib.rs
 gate 'Native crate change'
-expect_checks 'land --group native' 'lint-harness' 'check-native' "landing-tests --app-crates demo $selected_units" sync
+expect_checks 'land --group native' 'lint-harness' 'check-native' "landing-tests --app-crates demo $selected_units"
 
 { package_from demo 0.0.0; package_from rune 0.1.0 'source = "git+https://example.invalid/rune?rev=1#1"
 '; } >native/Cargo.lock
@@ -473,18 +470,18 @@ gate 'The app takes a dependency from git'
 { package_from demo 0.0.0; package_from rune 0.1.0 'source = "git+https://example.invalid/rune?rev=2#2"
 '; } >native/Cargo.lock
 gate 'A dependency that every app crate may use moves to another revision'
-expect_checks 'land --group native' 'lint-harness' 'check-native' "landing-tests $selected_units" sync
+expect_checks 'land --group native' 'lint-harness' 'check-native' "landing-tests $selected_units"
 
 mkdir -p native/crates/attn-app/tests/wire/settings
 printf '\n' >native/crates/attn-app/tests/wire.rs
 printf '\n' >native/crates/attn-app/tests/wire/settings/example.rs
 gate 'Wire test change'
-expect_checks 'land --group native' 'lint-harness' 'check-native' "landing-tests --app-crates  --wire-as-linux-since $(git rev-parse HEAD~1) $selected_units" sync
+expect_checks 'land --group native' 'lint-harness' 'check-native' "landing-tests --app-crates  --wire-as-linux-since $(git rev-parse HEAD~1) $selected_units"
 
 mkdir -p rust/attnd-linked/bridge-transport/src
 printf '\n' >rust/attnd-linked/bridge-transport/src/lib.rs
 gate 'Linked crate change'
-expect_checks 'land --group attnd-linked' 'lint-harness' 'check-rust' "landing-tests $selected_units" sync
+expect_checks 'land --group attnd-linked' 'lint-harness' 'check-rust' "landing-tests $selected_units"
 
 registry='source = "registry+https://github.com/rust-lang/crates.io-index"
 '
@@ -495,24 +492,24 @@ printf 'const BUILTIN: &str = "../../internal/modules/builtin";\nconst ROOT: &st
 { package_from attnd 0.0.0; package_from serde 1.0.0 "$registry"; } >rust/Cargo.lock
 printf '[workspace]\n' >rust/Cargo.toml
 gate 'The Rust workspace arrives'
-expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates attn-chats attn-modules attnd $selected_units" sync
+expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates attn-chats attn-modules attnd $selected_units"
 
 printf '# every crate reads this file, and none is named by the change\n' >>rust/Cargo.toml
 gate 'The Rust workspace manifest changes'
-expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates  $selected_units" sync
+expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates  $selected_units"
 
 printf '\n' >rust/attnd/src/main.rs
 gate 'Rust crate change'
-expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates attnd $selected_units" sync
+expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates attnd $selected_units"
 
 { package_from attnd 0.0.1; package_from new-in-attnd 1.0.0 "$registry"; package_from serde 1.0.0 "$registry"; } >rust/Cargo.lock
 printf '\n' >>rust/attnd/Cargo.toml
 gate 'A Rust crate takes a new dependency'
-expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates attnd $selected_units" sync
+expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates attnd $selected_units"
 
 { package_from attnd 0.0.1; package_from new-in-attnd 1.0.0 "$registry"; package_from serde 1.0.1 "$registry"; } >rust/Cargo.lock
 gate 'A dependency that every Rust crate may use moves to another version'
-expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests $selected_units" sync
+expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests $selected_units"
 
 expect_steps() {
   node -e '
@@ -528,7 +525,7 @@ expect_steps() {
     if (!run.machine || !(Date.parse(run.startedAt) > 0)) throw new Error("no machine or start in " + JSON.stringify(run))
   ' "$(git rev-parse --git-common-dir)/attn-land-steps" "$@"
 }
-expect_steps "$(git rev-parse HEAD)" passed choose-tests choose-script-tests lint-harness check-rust landing-tests sync-history
+expect_steps "$(git rev-parse HEAD)" passed choose-tests choose-script-tests lint-harness check-rust landing-tests
 if grep -qF 'over its limit' "$work/output"; then echo 'a quick gate was named as slow' >&2; cat "$work/output" >&2; exit 1; fi
 
 printf 'gate 0\n' >scripts/check-limits
@@ -566,6 +563,7 @@ expect_no_build() {
 }
 recheck HEAD~2 HEAD~1
 expect_checks check-rust
+grep -qE '"kind": "recheck", .*"clones": \["[^"]+/gate-clone-clippy-[^"]+"\], .*"verdict": "passed", .*"name": "check-rust"' "$(git rev-parse --git-common-dir)"/attn-land-steps/*.json || { echo 'a recheck left no record of its clone and its step' >&2; exit 1; }
 recheck HEAD~1 HEAD~1
 expect_no_build 'the landing'
 mkdir -p scripts/harnesslint
@@ -600,48 +598,48 @@ git reset -q --hard HEAD~1
 mkdir -p mobile/core/src
 printf 'export {};\n' >mobile/core/src/example.ts
 gate 'Phone change'
-expect_checks 'lint-harness' 'check-mobile' sync
+expect_checks 'lint-harness' 'check-mobile'
 
 mkdir -p pty-host/src
 printf '\n' >pty-host/src/example.rs
 gate 'PTY host change'
-expect_checks 'land --group pty-host --group rust' 'lint-harness' "landing-tests --rust-crates attn-chats $selected_units" sync
+expect_checks 'land --group pty-host --group rust' 'lint-harness' "landing-tests --rust-crates attn-chats $selected_units"
 
 mkdir -p scripts/harnesslint
 printf '\n' >scripts/harnesslint/allow.txt
 gate 'Harness lint allowance change'
-expect_checks lint-harness sync
+expect_checks lint-harness
 
 mkdir -p sdk/plugin/src
 printf 'export {};\n' >sdk/plugin/src/example.ts
 gate 'SDK change'
-expect_checks lint-js sync
+expect_checks lint-js
 
 mkdir -p scripts internal/protocol/schema internal/prompts
 printf 'true\n' >scripts/example.sh
 printf 'schema\n' >internal/protocol/schema/example.tsp
 printf 'prompt\n' >internal/prompts/example.md
 gate 'Scripts and generated inputs'
-expect_checks 'land --group prompts --group native --group rust' 'check-types' "check-prompts PROMPT_READERS_BASE=$(git rev-parse HEAD~1)" 'check-native' 'check-rust' "landing-tests --rust-crates  --app-crates  $selected_units" sync
+expect_checks 'land --group prompts --group native --group rust' 'check-types' "check-prompts PROMPT_READERS_BASE=$(git rev-parse HEAD~1)" 'check-native' 'check-rust' "landing-tests --rust-crates  --app-crates  $selected_units"
 
 mkdir -p internal/setting
 printf 'setting\n' >internal/setting/example.txt
 gate 'Settings declaration change'
-expect_checks 'land --group rust' 'check-types' 'check-rust' "landing-tests --rust-crates  $selected_units" sync
+expect_checks 'land --group rust' 'check-types' 'check-rust' "landing-tests --rust-crates  $selected_units"
 
 mkdir -p blood/surfacegen
 printf 'kind\n' >blood/surfacegen/example.txt
 gate 'Surface catalog change'
-expect_checks 'check-types' "check-prompts PROMPT_READERS_BASE=$(git rev-parse HEAD~1)" 'check-blood' sync
+expect_checks 'check-types' "check-prompts PROMPT_READERS_BASE=$(git rev-parse HEAD~1)" 'check-blood'
 
 printf 'Home Gateway\n' >internal/protocol/schema/home_gateway.tsp
 gate 'HomeGateway API change'
-expect_checks 'land --group old-phones --group native --group rust' "check-types" "check-home-gateway-compat HOME_GATEWAY_COMPAT_BASE=$(git rev-parse HEAD~1)" "check-native" "check-rust" "landing-tests --rust-crates  --app-crates  $selected_units" sync
+expect_checks 'land --group old-phones --group native --group rust' "check-types" "check-home-gateway-compat HOME_GATEWAY_COMPAT_BASE=$(git rev-parse HEAD~1)" "check-native" "check-rust" "landing-tests --rust-crates  --app-crates  $selected_units"
 
 mkdir -p internal/store
 printf 'schema\n' >internal/store/schema.sql
 gate 'Store schema change'
-expect_checks 'land --group store-schema --group rust' "check-migrations MIGRATION_BASE=$(git rev-parse HEAD~1)" "check-schema" "check-rust" "landing-tests --rust-crates  $selected_units" sync
+expect_checks 'land --group store-schema --group rust' "check-migrations MIGRATION_BASE=$(git rev-parse HEAD~1)" "check-schema" "check-rust" "landing-tests --rust-crates  $selected_units"
 
 mkdir -p scripts/lib
 printf 'true\n' >scripts/lib/shared.sh
@@ -649,53 +647,53 @@ printf 'bash scripts/example.sh\nsource scripts/lib/shared.sh\n' >scripts/exampl
 printf 'source scripts/lib/shared.sh\n' >scripts/other_test.sh
 printf 'true\n' >scripts/unrelated_test.sh
 gate 'Script tests arrive'
-expect_checks 'test-scripts SCRIPT_TESTS=scripts/example_test.sh scripts/other_test.sh scripts/unrelated_test.sh' sync
+expect_checks 'test-scripts SCRIPT_TESTS=scripts/example_test.sh scripts/other_test.sh scripts/unrelated_test.sh'
 
 printf '\n' >>scripts/example.sh
 gate 'Script change'
-expect_checks 'test-scripts SCRIPT_TESTS=scripts/example_test.sh' sync
+expect_checks 'test-scripts SCRIPT_TESTS=scripts/example_test.sh'
 expect_output 'script test scripts/example_test.sh, for scripts/example.sh'
 
 printf '\n' >>scripts/lib/shared.sh
 gate 'Shared script change'
-expect_checks 'test-scripts SCRIPT_TESTS=scripts/example_test.sh scripts/other_test.sh' sync
+expect_checks 'test-scripts SCRIPT_TESTS=scripts/example_test.sh scripts/other_test.sh'
 
 mkdir -p .github/workflows fixtures
 printf 'on: push\n' >.github/workflows/example.yml
 printf 'one\n' >fixtures/one.txt
 printf 'grep -q push "$root/.github/workflows/example.yml"\ncp -R "$root/fixtures" "$work"\n' >scripts/reads_test.sh
 gate 'Script test that reads checkout files arrives'
-expect_checks 'test-scripts SCRIPT_TESTS=scripts/reads_test.sh' sync
+expect_checks 'test-scripts SCRIPT_TESTS=scripts/reads_test.sh'
 
 printf '\n' >>scripts/example.sh
 printf '\n' >>.github/workflows/example.yml
 gate 'Script and workflow change'
-expect_checks 'test-scripts SCRIPT_TESTS=scripts/example_test.sh scripts/reads_test.sh' sync
+expect_checks 'test-scripts SCRIPT_TESTS=scripts/example_test.sh scripts/reads_test.sh'
 expect_output 'script test scripts/reads_test.sh, for .github/workflows/example.yml'
 
 printf 'two\n' >fixtures/two.txt
 gate 'Change inside a directory a script test reads'
-expect_checks 'test-scripts SCRIPT_TESTS=scripts/reads_test.sh' sync
+expect_checks 'test-scripts SCRIPT_TESTS=scripts/reads_test.sh'
 
 printf 'source scripts/lib/deep.sh\n' >scripts/chain.sh
 printf 'true\n' >scripts/lib/deep.sh
 printf 'bash scripts/chain.sh\n' >scripts/chain_test.sh
 gate 'Chained script test arrives'
-expect_checks 'test-scripts SCRIPT_TESTS=scripts/chain_test.sh' sync
+expect_checks 'test-scripts SCRIPT_TESTS=scripts/chain_test.sh'
 
 printf '\n' >>scripts/lib/deep.sh
 gate 'Change to a script a tested script sources'
-expect_checks 'test-scripts SCRIPT_TESTS=scripts/chain_test.sh' sync
+expect_checks 'test-scripts SCRIPT_TESTS=scripts/chain_test.sh'
 expect_output 'script test scripts/chain_test.sh, for scripts/lib/deep.sh'
 
 printf 'true\n' >scripts/lonely.sh
 gate 'Script no test names'
-expect_checks sync
+expect_checks
 expect_output 'no script test names scripts/lonely.sh; main runs every script test after the landing'
 
 printf '\n' >>README.md
 gate 'Documentation change'
-expect_checks sync
+expect_checks
 
 no_land_scenario_refs() {
   [ -z "$(git --git-dir="$work/remote" for-each-ref refs/heads/land-scenarios)" ] || { echo 'the scenario run left its ref on the remote' >&2; exit 1; }
@@ -731,17 +729,31 @@ expect_output 'running the baseline landing tests (ATTN_LAND_BASELINE=1)'
 
 printf '\n' >>internal/example/example.go
 gate 'Go change when choosing fails' LAND_SELECT_EXIT=1
-expect_checks 'land --group go --group prompts' 'check-go GO_PACKAGES=./internal/example' 'landing-tests --no-go-vet go prompts' sync
+expect_checks 'land --group go --group prompts' 'check-go GO_PACKAGES=./internal/example' 'landing-tests --no-go-vet go prompts'
 expect_output 'choosing landing tests failed; running the baseline groups go prompts'
 
 printf '\n' >>internal/example/example.go
-gate 'Go change when sync fails' LAND_SYNC_EXIT=1
-expect_checks 'check-go GO_PACKAGES=./internal/example' "${go_choice[@]}" sync
-expect_output "this landing's test receipts upload at the next sync"
+gate 'Go change whose record shows while the gate runs' LAND_RUNNING_RECORDS="$work/running-records"
+node -e '
+  const [seen, folder] = process.argv.slice(1)
+  const [record, ...others] = require("node:fs").readFileSync(seen, "utf8").trim().split("\n").map((line) => JSON.parse(line))
+  require("node:assert").deepStrictEqual([others.length, record.verdict, record.kind, record.folder], [0, "running", "gate", folder])
+  if (!(record.pid > 0)) throw new Error("no process id in " + JSON.stringify(record))
+' "$work/running-records" "$(git rev-parse --show-toplevel)"
+if grep -qF '"verdict": "running"' "$(git rev-parse --git-common-dir)"/attn-land-steps/*.json; then echo 'a gate that ended still says that it runs' >&2; exit 1; fi
+
+mv "$(git rev-parse --git-common-dir)/attn-land-steps" "$work/kept-records"
+: >"$(git rev-parse --git-common-dir)/attn-land-steps"
+printf '\n' >>internal/example/example.go
+gate 'Go change whose record cannot be written'
+expect_checks 'check-go GO_PACKAGES=./internal/example' "${go_choice[@]}"
+expect_output 'the record of this gate was not written'
+rm "$(git rev-parse --git-common-dir)/attn-land-steps"
+mv "$work/kept-records" "$(git rev-parse --git-common-dir)/attn-land-steps"
 
 printf '\n' >>internal/example/example.go
 gate 'Go change when choosing writes nothing' LAND_SELECTED=
-expect_checks 'land --group go --group prompts' 'check-go GO_PACKAGES=./internal/example' 'landing-tests --no-go-vet go prompts' sync
+expect_checks 'land --group go --group prompts' 'check-go GO_PACKAGES=./internal/example' 'landing-tests --no-go-vet go prompts'
 expect_output 'choosing landing tests failed; running the baseline groups go prompts'
 
 refuses() {

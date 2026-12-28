@@ -298,29 +298,12 @@ run_checks() {
   run_landing_tests_beside_the_long_checks
 }
 
-sync_history() {
-  [ "$landing_tests" = selected ] || return 0
-  go tool test-history sync || echo "land: $1" >&2
-}
-
 forget_old_records() {
   local records
   records="$(git rev-parse --git-common-dir)"
   [ ! -d "$records/attn-land-scenarios" ] || find "$records/attn-land-scenarios" -type f -mtime +7 -delete 2>/dev/null || true
   # 473 landings in 4 days over all machines at about 1 KB each is 4 MB in 30 days (2026-12-26).
   [ ! -d "$records/attn-land-steps" ] || find "$records/attn-land-steps" -type f -mtime +30 -delete 2>/dev/null || true
-}
-
-write_steps() {
-  local status="$1" records verdict
-  case "$status" in 0) verdict=passed ;; 130) verdict=stopped ;; *) verdict=failed ;; esac
-  records="$(git rev-parse --git-common-dir)/attn-land-steps"
-  mkdir -p "$records"
-  awk -v commit="$(git rev-parse HEAD)" -v machine="$(hostname)" -v started="$gate_started_at" -v verdict="$verdict" -v seconds="$SECONDS" -v gate_start=$(($(date +%s) - SECONDS)) '
-    { name = $0; sub(/^[0-9]+ [0-9]+ /, "", name); failed = sub(/ \(failed\)$/, "", name) ? ", \"failed\": true" : ""
-      steps = steps (NR > 1 ? ", " : "") "{\"name\": \"" name "\", \"start\": " $2 - gate_start ", \"seconds\": " $1 failed "}" }
-    END { printf "{\"commit\": \"%s\", \"machine\": \"%s\", \"startedAt\": \"%s\", \"verdict\": \"%s\", \"gate\": {\"seconds\": %d, \"steps\": [%s]}}\n", commit, machine, started, verdict, seconds, steps }
-  ' "$ATTN_LAND_STEPS" >"$records/${gate_started_at//:/}-$$.json"
 }
 
 name_steps_of_a_slow_gate() {
@@ -341,9 +324,9 @@ finish_gate() {
     wait "$scenario_step" 2>/dev/null || true
     echo "land: stopped the scenario step, because the checks failed or the land was interrupted" >&2
   fi
-  write_steps "$status" || echo "land: the seconds of the gate steps were not written" >&2
+  write_land_record gate "$gate_started_at" "$status" || echo "land: the record of this gate was not written" >&2
   name_steps_of_a_slow_gate || echo "land: could not tell whether the gate went over its limit" >&2
-  rm -rf "$units_file" "$compile_go_lock" "$logs_beside" "$linux_clippy_log" "$ATTN_LAND_STEPS"
+  rm -rf "$units_file" "$compile_go_lock" "$logs_beside" "$linux_clippy_log" "$ATTN_LAND_STEPS" "$ATTN_LAND_STEPS.clones"
 }
 
 scenario_step=""
@@ -371,6 +354,7 @@ ATTN_LAND_STEPS="$(mktemp "${TMPDIR:-/tmp}/attn-land-steps.XXXXXX")"
 export ATTN_LAND_STEPS
 trap finish_gate EXIT
 trap stop_the_gate INT TERM HUP
+write_land_record gate "$gate_started_at" running || echo "land: the record of this gate was not written" >&2
 
 scripts/check-cloud-relay-privacy
 scripts/check-no-new-go "$base"
@@ -390,6 +374,5 @@ scenario_step=""
 wait "$step"
 take_linux_clippy_verdict
 
-timed_step sync-history sync_history "this landing's test receipts upload at the next sync"
 forget_old_records
 if [ "$(uname -s)" = Linux ]; then setsid scripts/build-main-attnd "$PPID" & fi

@@ -57,6 +57,7 @@ type Source struct {
 	Attempt string `json:"attempt,omitempty"`
 	Job     string `json:"job,omitempty"`
 	Shard   string `json:"shard,omitempty"`
+	Folder  string `json:"folder,omitempty"`
 }
 
 type Revision struct {

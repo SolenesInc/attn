@@ -30,7 +30,6 @@ type Working struct {
 }
 
 func (s Spool) ReceiptsDir() string { return filepath.Join(s.Dir, "receipts") }
-func (s Spool) UploadedDir() string { return filepath.Join(s.Dir, "uploaded") }
 func (s Spool) workingRoot() string { return filepath.Join(s.Dir, "working") }
 
 func (s Spool) ReceiptPath(id string) string {

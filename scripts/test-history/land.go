@@ -21,9 +21,6 @@ func landCommand(args []string) int {
 		fmt.Fprint(os.Stderr, usage)
 		return 2
 	}
-	if syncHistory(nil) != 0 {
-		warn("choosing landing tests without the receipts that did not upload")
-	}
 	fallback := ""
 	context, err := loadContext()
 	if err != nil {

@@ -7,6 +7,10 @@ Measure a release `attnd`. A named instance and `make build` compile a debug
 one, so set `ATTN_RUST_ATTND_PROFILE=release` on the command that builds what
 you measure ([Instances](instances.md)).
 
+Before you say that a build, test or landing became faster, quote `runlog compare`
+for the commit. Before you set a time limit, quote `runlog usual`. Both compare
+runs under similar load.
+
 ## Tool index
 
 Pass `--help` to any script for flags and output fields.
@@ -22,7 +26,7 @@ Pass `--help` to any script for flags and output fields.
 | Shared PTY host | `bash scripts/measure-pty-host.sh <host-bin> <name>` | See `pty-host/AGENTS.md`. |
 | App over a real link to a remote home | `node app/scripts/real-app-harness/remote-home-traffic.mjs` | Bytes from `scripts/wirecount` as the daemon's ssh ProxyCommand. |
 | Module screens and surfaces | `cargo run --release -p attn-tile --example measure -- [frames\|hostile\|twenty\|desktop\|ops\|hidden\|list\|shipped\|nested\|surface\|cards] [--reps N]` | Windowless runtime; receipts live on `native/crates/attn-tile/src/fences.rs`. |
-| Land / CI cost | `scripts/measure-verification-cost.py [--runs 1 land]` | Uses `/tmp/attn-verification-cost.lock`; runs in an isolated scratch clone. |
+| Builds, tests and landings | `runlog usual <command>`, `runlog compare <command> --since <commit>`, `runlog why <commit>` | Runs nothing: it reads what all development machines already ran. Also at <https://attn-test-history.int.caketroll.cloud/>. |
 
 ## Run the app gates on the MacBook from another machine
 

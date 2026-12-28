@@ -81,6 +81,7 @@ take_a_gate_clone() {
 enter_gate_clone() {
   gate_worktree="$(git rev-parse --show-toplevel)"
   take_a_gate_clone "$(first_gate_clone_for "$1")"
+  note_gate_clone "$gate_clone"
   switch_gate_clone "$gate_worktree" HEAD
 }
 

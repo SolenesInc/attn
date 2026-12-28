@@ -116,9 +116,10 @@ The gate compiles all of the app or the daemon that a change touches, and runs
 only the tests that the change can break: `docs/internal/testing.md` names them.
 `main` runs every list after the landing.
 
-Each gate run, also one that fails or is stopped, leaves the seconds of its
-steps in a JSON file in `$(git rev-parse --git-common-dir)/attn-land-steps`,
-which every worktree of the clone shares. A step that failed has
+Each gate run and each recheck keeps the seconds of its steps in a JSON file in
+`$(git rev-parse --git-common-dir)/attn-land-steps`, which every worktree of the
+clone shares. It says `running` until the gate ends. `runlog why <commit>` shows
+a run against the usual, and what ran beside it. A step that failed has
 `"failed": true`. Steps overlap, so they do not add up
 to the total: `landing-tests` holds the `go` and `cargo` steps, and
 `scenarios`, `check-go`, `check-mobile`, `check-native`, `check-rust` and

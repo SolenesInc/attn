@@ -22,10 +22,11 @@ type checkoutRepo struct {
 	config   string
 	received string
 	service  *fakeHistoryService
+	uploaded map[string]bool
 }
 
 func newCheckout(t *testing.T) *checkoutRepo {
-	repo := &checkoutRepo{t: t, dir: t.TempDir(), spool: t.TempDir(), config: t.TempDir(), received: t.TempDir(), service: newFakeHistoryService(t)}
+	repo := &checkoutRepo{t: t, dir: t.TempDir(), spool: t.TempDir(), config: t.TempDir(), received: t.TempDir(), service: newFakeHistoryService(t), uploaded: map[string]bool{}}
 	if err := os.MkdirAll(filepath.Join(repo.config, "attn-test-history"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -111,8 +112,20 @@ func (r *checkoutRepo) runTests(packages ...string) {
 
 func (r *checkoutRepo) sync() {
 	r.t.Helper()
-	if out, code := r.history("sync"); code != 0 {
-		r.t.Fatalf("sync exited %d:\n%s", code, out)
+	paths, err := filepath.Glob(filepath.Join(r.spool, "receipts", "*.json"))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for _, path := range paths {
+		if r.uploaded[path] {
+			continue
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		r.service.add("github.com/"+checkoutRepository, strings.TrimSuffix(filepath.Base(path), ".json"), body)
+		r.uploaded[path] = true
 	}
 }
 

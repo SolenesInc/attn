@@ -1,12 +1,15 @@
 # Test history
 
 `go tool test-history` (`testhistory/`, `scripts/test-history/`) captures test
-receipts (`attn.test-receipt/v1`), uploads them to the private tailnet service
-`https://attn-test-history.int.caketroll.cloud` (`SolenesInc/attn-test-history`),
-selects landing tests from main failures, and builds flake reports. Run
+receipts (`attn.test-receipt/v1`), selects landing tests from main failures, and builds flake reports. Run
 `go tool test-history --help` for commands, `ATTN_TEST_HISTORY_URL`, and
 fallback behavior; retention constants (`Window`, `ClearedAfter`) live in
 `testhistory/select.go`.
+
+The receipts go to the private tailnet service
+`https://attn-test-history.int.caketroll.cloud` (`SolenesInc/attn-test-history`).
+On a development machine `runlog` from shell-config uploads them, within a minute.
+The service collects CI's from GitHub.
 
 - Bare `go test` and `cargo test` record nothing; `scripts/test-go.sh`,
   `scripts/landing-tests.sh`, `real-app:serial-matrix`, and CI's `Native` and
@@ -19,13 +22,13 @@ fallback behavior; retention constants (`Window`, `ClearedAfter`) live in
   next landings until it clears, except those that change only the app. A test of
   another crate never joins for that reason: a landing runs the tests of the
   crates it changes, and `main` runs every crate's.
-- `ATTN_LAND_BASELINE=1 land` skips upload and selection and runs only the
+- `ATTN_LAND_BASELINE=1 land` skips selection and runs only the
   baseline groups in `scripts/landing-tests`. Use only when test history or
   selection misbehaves, never to skip a failing test.
 
 ## Provisioning the service token
 
-`sync`, `land`, `select`, and `explain` read the token from
+`land`, `select`, and `explain`, and `runlog`, read the token from
 `${XDG_CONFIG_HOME:-~/.config}/attn-test-history/token`. Copy of record: Proton
 Pass (Personal vault, `attn-test-history ingestion`):
 

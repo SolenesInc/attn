@@ -26,16 +26,9 @@ const usage = `usage: go tool test-history <command>
   summary <receipt.json>
       Print one line per requested unit (or reported unit, when none was
       requested); exit 1 unless each passed or skipped.
-  sync
-      Upload the sealed receipts the history service has not acknowledged,
-      then delete this machine's sealed receipts and upload markers last
-      modified more than the 14-day window and a day ago. Prints how many
-      receipts it uploaded and how many wait to upload, and each warning the
-      service sends, such as storage past its daily tripwire. Exits 1 when the
-      upload fails or a receipt is refused.
 
   land --units-out <file> --group <group>... [--main <ref>]
-      Run sync, then choose the landing tests for HEAD's change against <ref>
+      Choose the landing tests for HEAD's change against <ref>
       (default origin/main), as scripts/land-gate.sh does, for the groups it
       matched: their baseline units, the tests the change touches, and every
       Go test that failed on main within the window and has since passed
@@ -69,7 +62,8 @@ records it failing. report applies the same rule to the receipts under
 
 The service is $ATTN_TEST_HISTORY_URL, or the default history service; its
 token is in ${XDG_CONFIG_HOME:-~/.config}/attn-test-history/token.
-The spool is $ATTN_TEST_HISTORY_DIR, or attn-test-history in the Git common directory.
+The spool is $ATTN_TEST_HISTORY_DIR, or attn-test-history in the Git common directory. On the
+development machines runlog (shell-config) uploads what is sealed there within a minute.
 `
 
 func main() {
@@ -94,8 +88,6 @@ func main() {
 		os.Exit(explainCommand(os.Args[2:]))
 	case "report":
 		os.Exit(reportCommand(os.Args[2:]))
-	case "sync":
-		os.Exit(syncHistory(os.Args[2:]))
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
