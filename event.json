@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestAPhoneOpensAFileOfAnOutpostsChat waited for a working state the home may never get",
+  "at": "2026-12-28T21:26:04.571Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52376483671",
+  "repairs": "79300aaf30"
+}
