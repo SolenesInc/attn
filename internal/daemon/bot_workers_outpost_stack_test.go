@@ -255,21 +255,37 @@ func TestAMessageAfterARestartThatCutTheCloseOpensTheWorkerAgain(t *testing.T) {
 }
 
 func TestAMessageThatTheUsersCloseOvertakesIsNotCalledTaken(t *testing.T) {
-	var saved, closing *testworld.Pause
-	var awaited <-chan struct{}
-	w := newClosableWorker(t, false, func(home, _ *testworld.Stack) {
-		saved, closing = home.PauseAt(pausepoint.PeerMessageSaved), home.PauseAt(pausepoint.SessionTeardownPrepared)
-		awaited = home.PassesOf(pausepoint.SessionCloseAwaited)
-	})
-	answered := w.writes(w.worker, "also add an index")
-	saved.Await()
-	w.closes()
-	closing.Await()
-	saved.Release()
-	<-awaited
-	closing.Release()
-	if sent := <-answered; sent.Status != protocol.AgentMsgStatusQueued || !strings.Contains(sent.Detail, "recipient is gone") {
-		t.Errorf("the message that the user's close overtook = %+v, want it waiting for the worker to return", sent)
+	for _, tc := range []struct {
+		name     string
+		overtake func(w *closableWorker)
+	}{
+		{"before the worker is rung", func(*closableWorker) {}},
+		{"after the worker is rung and before it reads", func(w *closableWorker) {
+			w.first.Input("carry on")
+			w.first.Prompted()
+			w.first.Reply("I carry on. <!-- attn:state=idle -->")
+			w.first.DeliveredPrompt()
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var saved, closing *testworld.Pause
+			var awaited <-chan struct{}
+			w := newClosableWorker(t, false, func(home, _ *testworld.Stack) {
+				saved, closing = home.PauseAt(pausepoint.PeerMessageSaved), home.PauseAt(pausepoint.SessionTeardownPrepared)
+				awaited = home.PassesOf(pausepoint.SessionCloseAwaited)
+			})
+			answered := w.writes(w.worker, "also add an index")
+			saved.Await()
+			tc.overtake(w)
+			w.closes()
+			closing.Await()
+			saved.Release()
+			<-awaited
+			closing.Release()
+			if sent := <-answered; sent.Status != protocol.AgentMsgStatusQueued || !strings.Contains(sent.Detail, "recipient is gone") {
+				t.Errorf("the message that the user's close overtook = %+v, want it waiting for the worker to return", sent)
+			}
+		})
 	}
 }
 

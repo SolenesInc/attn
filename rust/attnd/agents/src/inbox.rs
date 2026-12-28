@@ -10,6 +10,7 @@ use attn_garden::garden::Seed;
 use attn_garden::inbox::{Item, Receipt};
 use attn_protocol::{Session, SessionID};
 use attn_rt::golang::parse_rfc3339;
+use attn_store::InboxItem;
 use uuid::Uuid;
 
 use crate::agent_msg::session_display_name;
@@ -53,10 +54,16 @@ impl Daemon {
             }
         };
         receipt.item_id = item.into();
-        if !receipt.rang && self.inbox_item_rung_since(item, before_save).await {
+        if !receipt.rang
+            && let Some(rung) = self.inbox_item_rung_since(item, before_save).await
+        {
+            let holder = self.inbox_holder(to).await;
+            if holder.is_none() && rung.read_at.is_empty() {
+                return receipt;
+            }
             receipt.rang = true;
             receipt.outstanding = false;
-            receipt.detail = match self.inbox_holder(to).await {
+            receipt.detail = match holder {
                 Some(holder) => format!("notified {}", session_display_name(&holder)),
                 None => "notified".into(),
             };
@@ -64,11 +71,10 @@ impl Daemon {
         receipt
     }
 
-    async fn inbox_item_rung_since(&self, id: &str, since: SystemTime) -> bool {
-        let Ok(Some(item)) = self.store.inbox_item(id).await else {
-            return false;
-        };
-        parse_rfc3339(&item.notified_at).is_some_and(|notified| notified >= since)
+    async fn inbox_item_rung_since(&self, id: &str, since: SystemTime) -> Option<InboxItem> {
+        let item = self.store.inbox_item(id).await.ok()??;
+        let notified = parse_rfc3339(&item.notified_at)?;
+        (notified >= since).then_some(item)
     }
 
     /// What an agent passes to answer a party.
