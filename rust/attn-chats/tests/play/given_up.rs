@@ -11,6 +11,7 @@ use attn_ptyhost::harnesshost::journal_path;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
+use tokio::net::{UnixListener, UnixStream};
 
 use super::attnx::{Attnx, offers};
 use super::daemon::INSTANCE;
@@ -417,12 +418,15 @@ pub async fn on_a_daemon_that_dies_before_it_ends_its_agent(stage: &mut Stage) {
 const RESTART_LIMIT: usize = 5;
 
 /// What the newest report of a turn says of it.
+fn turns(stage: &Stage) -> impl DoubleEndedIterator<Item = u64> {
+    let said = stage.step.said.iter();
+    let said = said.filter_map(|said| serde_json::from_str::<Value>(said).ok());
+    said.filter(|said| said[0] == "turn")
+        .filter_map(|said| said[3].as_u64())
+}
+
 fn last_turn(stage: &Stage) -> Option<u64> {
-    let said = stage.step.said.iter().rev();
-    let mut turns = said.filter_map(|said| serde_json::from_str::<Value>(said).ok());
-    turns
-        .find(|said| said[0] == "turn")
-        .and_then(|said| said[3].as_u64())
+    turns(stage).next_back()
 }
 
 const FAILED: Option<u64> = Some(Turn::Failed as u64);
@@ -444,6 +448,11 @@ impl Play<'_> {
         self.stage.change_world(&json!({"state": state}));
         self.stage.step.said.clear();
         self.stage.again(None).await;
+    }
+
+    fn has_no_agent(&self) -> bool {
+        let ended = "SELECT journal_ended = journal_host FROM chat";
+        (self.db()).query_row(ended, [], |row| row.get(0)).unwrap()
     }
 
     async fn exits(&mut self) {
@@ -501,11 +510,7 @@ pub async fn on_a_daemon_that_dies_before_it_tells_of_the_end(stage: &mut Stage)
     play.attnx.end("answered");
     play.flush().await;
     play.exits().await;
-    let ended = "SELECT journal_ended <> '' FROM chat";
-    while !(play.db())
-        .query_row(ended, [], |row| row.get::<_, bool>(0))
-        .unwrap()
-    {
+    while !play.has_no_agent() {
         play.dies_at("chat-batch-committed").await;
     }
     play.is_found("working").await;
@@ -616,10 +621,7 @@ pub async fn on_a_host_that_goes_on_refusing_to_stop_its_agent(stage: &mut Stage
         is_told && !play.stage.held_steps.is_empty()
     })
     .await;
-    play.stage.holds_steps = false;
-    for mut held in std::mem::take(&mut play.stage.held_steps) {
-        held.write_all(b"go\n").await.unwrap();
-    }
+    play.stage.lets_steps_go().await;
     let position = play.stage.position();
     assert!(play.stage.rests(position).await, "the daemon ended");
     assert_eq!(last_turn(play.stage), FAILED, "{:?}", play.stage.step.said);
@@ -630,6 +632,92 @@ pub async fn on_a_host_that_goes_on_refusing_to_stop_its_agent(stage: &mut Stage
         programs.any(|program| program.reads.concat().contains("input-3"))
     })
     .await;
+}
+
+/// Has the play answer in the host's place, and waits until the daemon asks it to stop the agent as told. The stop is
+/// refused once the connection is dropped. Gives it, the host's socket and where that is meanwhile.
+async fn holds_a_stop(play: &mut Play<'_>, told: Value) -> (UnixStream, String, String) {
+    let socket = socket_of(play.stage);
+    let away = format!("{socket}.away");
+    std::fs::rename(&socket, &away).unwrap();
+    let host = UnixListener::bind(&socket).unwrap();
+    play.stage.tell(told).await;
+    let stop = loop {
+        tokio::select! {
+            asked = host.accept() => break asked.unwrap().0,
+            event = play.stage.events.recv() => play.stage.take(event.unwrap()).await,
+        };
+    };
+    (stop, socket, away)
+}
+
+/// The agent ends by itself while the host is asked to stop it and a message waits for the next one. Then the host refuses.
+pub async fn on_a_host_that_refuses_to_stop_an_agent_that_ended(stage: &mut Stage) {
+    stage.sees_rests = true;
+    let mut play = Play::launched(stage).await;
+    play.deliver(false).await;
+    play.until("the run never began", |play| play.attnx.works())
+        .await;
+    play.attnx.says_text("on it");
+    play.attnx.end("answered");
+    play.until("the run never ended", |play| play.rows("end") == 1)
+        .await;
+    play.stage.change_world(&json!({"tools": false}));
+    let world = play.stage.world.clone();
+    let put = json!({"do": "put", "harness": "attnx", "world": world});
+    play.stage.tell(put).await;
+    let sync = json!({"do": "sync", "harness": "attnx"});
+    let (stop, socket, away) = holds_a_stop(&mut play, sync).await;
+    std::fs::rename(&away, &socket).unwrap();
+    play.deliver(false).await;
+    play.until("the message never waited", |play| play.stored() == 1)
+        .await;
+    play.exits().await;
+    play.until("nobody saw the attnx end", |play| play.has_no_agent())
+        .await;
+    drop(stop);
+    play.until("no other attnx began to work", |play| play.attnx.works())
+        .await;
+    let failed = turns(play.stage).any(|turn| Some(turn) == FAILED);
+    assert!(!failed, "{:?}", play.stage.step.said);
+    assert_eq!(play.rows("end"), 1);
+}
+
+/// The run ends in a step that saw a message, which fails before the step is told of.
+pub async fn on_a_host_that_refuses_a_stop_as_the_run_ends(stage: &mut Stage) {
+    stage.sees_rests = true;
+    let mut play = Play::launched(stage).await;
+    play.deliver(false).await;
+    play.until("the run never began", |play| play.attnx.works())
+        .await;
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
+    let resume = json!({"do": "launch", "harness": "attnx", "reason": "resume"});
+    let (stop, socket, away) = holds_a_stop(&mut play, resume).await;
+    play.deliver(false).await;
+    play.until("the message never waited", |play| play.stored() == 1)
+        .await;
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
+    play.stage.holds_steps = true;
+    play.attnx.end("answered");
+    play.until("no step saw the end", |play| {
+        !play.stage.held_steps.is_empty()
+    })
+    .await;
+    std::fs::remove_file(&socket).unwrap();
+    drop(stop);
+    play.until("the message never failed", |play| {
+        play.stored() == 0 && last_turn(play.stage) == FAILED
+    })
+    .await;
+    play.stage.lets_steps_go().await;
+    play.until("the run never ended", |play| play.rows("end") == 2)
+        .await;
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
+    assert_eq!(last_turn(play.stage), FAILED, "{:?}", play.stage.step.said);
+    std::fs::rename(&away, &socket).unwrap();
 }
 
 /// Has the next daemon wait for a host that never comes up. Gives the pipe that has a reader once it does.

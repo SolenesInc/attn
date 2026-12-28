@@ -710,6 +710,13 @@ impl Stage {
         unsafe { libc::kill(child.id().unwrap() as i32, libc::SIGTERM) };
     }
 
+    async fn lets_steps_go(&mut self) {
+        self.holds_steps = false;
+        for mut held in std::mem::take(&mut self.held_steps) {
+            held.write_all(b"go\n").await.unwrap();
+        }
+    }
+
     pub fn change_world(&mut self, new: &Value) {
         merge(&mut self.world, new);
     }

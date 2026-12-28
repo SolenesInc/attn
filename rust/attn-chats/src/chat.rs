@@ -867,6 +867,10 @@ impl Chat {
             };
             let agent = journal_of(&journal).map_or("", |(_, agent)| agent);
             chat.logf(&format!("stop agent {agent}: {err}"));
+            let head = chat.log.head().await;
+            if head.is_ok_and(|head| head.open_journal() != Some(&journal)) {
+                return;
+            }
             if chat.log.due().await.is_ok_and(|due| !due.is_empty()) {
                 chat.fail_to_start(&err).await;
             } else {
@@ -1073,7 +1077,10 @@ impl Chat {
     ) {
         let mut reported = self.reported.lock().await;
         let position = head.position;
-        let told_from = if turned { position } else { read };
+        let told_from = match turned && !working && !waiting {
+            true => position,
+            false => read,
+        };
         if position <= 0 || reported.position > told_from {
             return;
         }
