@@ -3,18 +3,24 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use attn_harness::chatlog::{
     Add, Assistant, Batch, Change, Chat, Data, End, FILE_NAME, Log, Outcome, User,
     is_storage_failure,
 };
+use attn_rt::CancelCtx;
+use attn_rt::bus::Logf;
 use attn_rt::files::here;
 use rusqlite::Connection;
 use tempfile::TempDir;
 
 fn in_sessions(path: &Path) -> Log {
-    here(|fs| Log::open_in_sessions(fs, path.to_str().unwrap(), Arc::new(|_| {}))).unwrap()
+    saying(path, Arc::new(|_| {}))
+}
+
+fn saying(path: &Path, logf: Logf) -> Log {
+    here(|fs| Log::open_in_sessions(fs, path.to_str().unwrap(), logf)).unwrap()
 }
 
 fn new_log() -> (TempDir, PathBuf, Log) {
@@ -144,6 +150,90 @@ async fn a_closed_log_has_no_session_open() {
         ["c.db", "d.db"],
         "SQLite deletes the other files when it closes the last connection"
     );
+}
+
+#[tokio::test]
+async fn a_chat_at_rest_has_no_session_open_and_goes_on_when_asked() {
+    let (folder, _, log) = new_log();
+    let chat = log.chat("c");
+    chat.commit(runs("1")).await.unwrap();
+    let before = entries(&chat).await;
+    let sessions = folder.path().join("chat-sessions");
+    let files = || fs::read_dir(&sessions).unwrap().count();
+    assert!(files() > 1);
+    chat.rest().await.unwrap();
+    assert_eq!(files(), 1);
+    assert_eq!(entries(&chat).await, before);
+    chat.commit(grows("1")).await.unwrap();
+    assert_eq!(entries(&chat).await[2].1, "more ");
+}
+
+/// Refuses what the SQL names on a database of the test's own. The guard lets it through again.
+fn refuses(file: &Path, what: &str) -> Connection {
+    let db = Connection::open(file).unwrap();
+    let refuse = "BEGIN SELECT RAISE(ABORT, 'refused'); END";
+    db.execute_batch(&format!("CREATE TRIGGER refuses BEFORE {what} {refuse}"))
+        .unwrap();
+    db
+}
+
+#[tokio::test]
+async fn a_change_that_is_stored_is_told_when_the_list_of_holders_refuses_to_forget() {
+    let (folder, _, log) = new_log();
+    let chat = log.chat("c");
+    chat.commit(runs_as("old")).await.unwrap();
+    let _refuses = refuses(&folder.path().join("chat-holders.db"), "DELETE ON holder");
+
+    let head = chat.commit(runs_as("new")).await.unwrap();
+    assert_eq!(head.agent_session, "new");
+    chat.wait(&CancelCtx::background(), head.position - 1)
+        .await
+        .unwrap();
+    assert_eq!(chat.head().await.unwrap(), head);
+}
+
+#[tokio::test]
+async fn a_chat_does_not_hold_the_session_of_a_change_that_the_disk_refused() {
+    let (folder, _, log) = new_log();
+    let chat = log.chat("c");
+    chat.commit(runs_as("old")).await.unwrap();
+    let session = folder.path().join("chat-sessions/c.db");
+    let refuses = refuses(&session, "INSERT ON document_contents");
+    chat.commit(runs_as("new")).await.unwrap_err();
+    refuses.execute_batch("DROP TRIGGER refuses").unwrap();
+
+    assert!(log.holding("new").await.unwrap().is_empty());
+    assert_eq!(log.holding("old").await.unwrap(), ["c"]);
+}
+
+#[tokio::test]
+async fn reading_a_chat_that_wrote_much_asks_nothing_of_the_disk() {
+    let folder = tempfile::tempdir().unwrap();
+    let said = Arc::new(Mutex::new(Vec::new()));
+    let says = said.clone();
+    let logf: Logf = Arc::new(move |line| says.lock().unwrap().push(line));
+    let log = saying(&folder.path().join(FILE_NAME), logf);
+    let chat = log.chat("c");
+    chat.commit(runs("1")).await.unwrap();
+    let much = Change::Append {
+        id: "open/1".into(),
+        text: "more ".repeat(5 << 20),
+    };
+    let much = Batch {
+        entries: vec![much],
+        ..Batch::default()
+    };
+    chat.commit(much).await.unwrap();
+    chat.head().await.unwrap();
+
+    let file = folder.path().join("chat-sessions/c.db");
+    fs::rename(&file, folder.path().join("moved.db")).unwrap();
+    fs::create_dir(&file).unwrap();
+    for _ in 0..3 {
+        chat.head().await.unwrap();
+    }
+    let said = said.lock().unwrap();
+    assert!(said.is_empty(), "a read wrote to the file: {said:?}");
 }
 
 #[tokio::test]

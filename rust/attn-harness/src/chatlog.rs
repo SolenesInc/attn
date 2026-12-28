@@ -1089,6 +1089,14 @@ impl Chat {
         self.read(read).await
     }
 
+    /// The chat has nothing to do. What asks for it next has it back.
+    pub async fn rest(&self) -> Result<()> {
+        match &self.log.store {
+            Store::Sessions(kernel) => kernel.close(&self.id).await,
+            Store::Log(_) => Ok(()),
+        }
+    }
+
     pub async fn waiting(&self) -> Result<Vec<Wait>> {
         in_session!(self, |kept| Ok(kept.waiting()));
         self.read(waiting).await

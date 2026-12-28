@@ -438,7 +438,7 @@ impl Kept {
             Ok(())
         })
         .await?;
-        holders.keep(chat, &small.agent_sessions())?;
+        holders.add(chat, &small.agent_sessions())?;
         Ok(Kept {
             chat: chat.into(),
             session,
@@ -520,11 +520,8 @@ impl Kept {
 
     async fn store(&mut self, was: &Small) -> Result<()> {
         let rows = self.touched_rows().await?;
-        let sessions = self.small.agent_sessions();
-        if sessions != was.agent_sessions() {
-            let both = sessions.union(&was.agent_sessions()).cloned().collect();
-            self.holders.keep(&self.chat, &both)?;
-        }
+        let (held, holds) = (was.agent_sessions(), self.small.agent_sessions());
+        self.holders.add(&self.chat, holds.difference(&held))?;
         let small = &self.small;
         let marks: Vec<_> = self.marks.before.keys().cloned().collect();
         let (marked, new_inputs) = (&self.marks.now, std::mem::take(&mut self.new_inputs));
@@ -583,9 +580,6 @@ impl Kept {
             let (seq, mut placed) = self.timeline.take(&id).expect("a stored row has a place");
             placed.stored = stored;
             self.timeline.insert(seq, placed);
-        }
-        if sessions != was.agent_sessions() {
-            self.holders.keep(&self.chat, &sessions)?;
         }
         Ok(())
     }
@@ -649,6 +643,10 @@ impl Kept {
             inputs.push(self.input(id).await?);
         }
         Ok(inputs)
+    }
+
+    pub(super) fn holds_session(&self, session: &str) -> bool {
+        self.small.agent_sessions().contains(session)
     }
 
     pub(super) async fn close(&self) -> Result<(), SessionError> {

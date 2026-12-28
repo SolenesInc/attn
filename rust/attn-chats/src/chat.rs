@@ -638,6 +638,9 @@ impl Chat {
             self.report(&head, false, true, false).await;
         }
         self.sync_compact_timer(ctx).await;
+        if let Err(err) = self.log.rest().await {
+            self.logf(&format!("close its session: {err}"));
+        }
     }
 
     async fn stop_agent(self: &Arc<Self>, agent: &Agent) {
