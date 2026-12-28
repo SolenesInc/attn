@@ -19,6 +19,7 @@ import (
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/procwait"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -144,8 +145,10 @@ func (h *programHome) leavesNothing(after string) {
 	if _, err := os.Stat(filepath.Join(h.ctl, "pids")); err != nil {
 		return
 	}
-	if alive := alivePIDs(h.w.T.(*testing.T), h.ctl); len(alive) != 0 {
-		h.w.T.Errorf("after %s the processes %v are still there", after, alive)
+	for _, pid := range recordedPIDs(h.w.T, h.ctl) {
+		if exited, err := procwait.Exited(pid, fakeagent.HangGuard); err != nil || !exited {
+			h.w.T.Errorf("after %s process %d is still there (%v)", after, pid, err)
+		}
 	}
 }
 

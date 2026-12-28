@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -132,23 +133,26 @@ func (w *world) awaitArmedSince(name stepclock.Name, armings uint64) {
 	}
 }
 
-func alivePIDs(t *testing.T, ctl string) []int {
+func recordedPIDs(t testing.TB, ctl string) []int {
 	t.Helper()
 	content, err := os.ReadFile(filepath.Join(ctl, "pids"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var alive []int
+	var pids []int
 	for _, line := range strings.Fields(string(content)) {
 		pid, err := strconv.Atoi(line)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if procreap.ProcessAlive(pid) {
-			alive = append(alive, pid)
-		}
+		pids = append(pids, pid)
 	}
-	return alive
+	return pids
+}
+
+func alivePIDs(t *testing.T, ctl string) []int {
+	t.Helper()
+	return slices.DeleteFunc(recordedPIDs(t, ctl), func(pid int) bool { return !procreap.ProcessAlive(pid) })
 }
 
 func TestAnAppThatConnectsWhileAProgramStartsGetsWhatTheProgramPuts(t *testing.T) {

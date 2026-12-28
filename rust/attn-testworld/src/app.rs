@@ -137,6 +137,19 @@ impl App {
         )
     }
 
+    /// Takes every event of this name that has arrived and that no wait took.
+    pub fn take_events<T: DeserializeOwned>(&self, event: &str) -> Vec<T> {
+        self.received.change(|received| {
+            let frames = received.frames.iter_mut();
+            let left = frames.filter(|frame| frame.event == event && !frame.taken);
+            left.map(|frame| {
+                frame.taken = true;
+                serde_json::from_str(&frame.text).unwrap()
+            })
+            .collect()
+        })
+    }
+
     pub fn await_session(&self, id: &str, matches: impl Fn(&Session) -> bool) -> Session {
         let mut scanned = 0;
         self.wait(

@@ -3,11 +3,12 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
 use attn_protocol::{
-    InjectTestSessionMessage, QueryMessage, Response, Session, SetSessionResumeIDMessage,
-    StateMessage,
+    InjectTestSessionMessage, QueryMessage, Response, RunCommandMessage, Session,
+    SetSessionResumeIDMessage, StateMessage,
 };
 use serde::Serialize;
-use serde_json::Deserializer;
+use serde::de::DeserializeOwned;
+use serde_json::{Deserializer, Value};
 
 use crate::agents::Transcript;
 use crate::door::send_line;
@@ -48,6 +49,16 @@ impl Client {
 
     pub fn query(&self) -> Vec<Session> {
         self.send(&QueryMessage::new()).sessions.unwrap_or_default()
+    }
+
+    /// Runs a command of the CLI as the person, such as `module push`.
+    pub fn run<T: DeserializeOwned>(&self, command: &str, args: Value) -> T {
+        let answer = self.send(&RunCommandMessage {
+            command: command.into(),
+            args: Some(serde_json::from_value(args).unwrap()),
+            ..RunCommandMessage::new()
+        });
+        serde_json::from_value(answer.command_result.unwrap()).unwrap()
     }
 
     /// Registers a session that has no agent, with the command `inject_test_session`.
