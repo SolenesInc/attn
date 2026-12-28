@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A message overtaken by the close of a worker read as notified",
+  "at": "2026-12-28T18:17:05.731Z",
+  "fixesBug": "f715e27b30eecfae7e4c8f4beb262432349f3280"
+}
