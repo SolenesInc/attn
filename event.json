@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: attn-chats play failed with 'storage lost the content of document 7'",
+  "at": "2026-12-28T11:24:42.086Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52277708285",
+  "repairs": "cacf778fe5"
+}
