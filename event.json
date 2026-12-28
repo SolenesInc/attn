@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "phone file list ordered by path within one second",
+  "at": "2026-12-28T18:06:03.748Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52346192241",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "3e47aee90b32338de0dc27d8df88c900a06054c0"
+}
