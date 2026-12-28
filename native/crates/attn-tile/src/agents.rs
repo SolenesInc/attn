@@ -138,8 +138,8 @@ fn busy_dots(doors: SharedDoors) -> HostNode {
     .props(|n| matches!(n, "size" | "label"))
 }
 
-/// A script's `ui.askMark({ count, onPress })`: how many asks an agent has open, as a button
-/// with `onPress`, and nothing at none.
+/// A script's `ui.askMark({ count, bot, onPress })`: how many asks an agent has open, as a button
+/// with `onPress`, and nothing at none. With `bot` it is a bot's.
 fn ask_mark<S: 'static>(doors: SharedDoors) -> HostNode {
     attn_part("askMark", &[], move |args| {
         let t = tokens(args, &doors);
@@ -148,6 +148,13 @@ fn ask_mark<S: 'static>(doors: SharedDoors) -> HostNode {
             return Ok(el());
         }
         let key = doors.borrow().part(args.string("key").unwrap_or("asks"));
+        let t = match args.flag("bot") {
+            true => Tokens {
+                accent: t.state_waiting,
+                ..t
+            },
+            false => t,
+        };
         if args.press_later("onPress").is_none() {
             return Ok(asks_marker(key, count, &t));
         }
@@ -156,7 +163,7 @@ fn ask_mark<S: 'static>(doors: SharedDoors) -> HostNode {
             args,
         ))
     })
-    .props(|n| matches!(n, "count" | "onPress"))
+    .props(|n| matches!(n, "count" | "bot" | "onPress"))
 }
 
 pub(crate) fn count(args: &NodeArgs, prop: &str) -> Result<usize, String> {
