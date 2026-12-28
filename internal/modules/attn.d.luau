@@ -475,7 +475,7 @@ declare attn: {
 	--   bot.revert               { bot, what, version? }  brings back the bot's instructions or description from before its newest change; what: instructions or description; version: refused unless it is the newest
 	--   bot.remove               { bot }          asks the person to confirm removing the bot, naming what goes and what stays
 	--   bot.page                 { bot, tab? }    opens or focuses the bot's page beside its chat
-	--                                              (tab: profile, instructions, routines, or routines/<id>)
+	--                                              (tab: profile, instructions, routines, routines/<id>, or workers)
 	-- On routines, while bots are on as above (routine is the routine's id in automations; revision: refused unless it is the newest):
 	--   routine.new              { bot, name, prompt, cron?, at?, time_zone?, catch_up? }  gives the bot a routine; cron or at;
 	--                                              time_zone: the home's clock when absent; catch_up, for runs that

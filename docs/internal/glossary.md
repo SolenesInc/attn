@@ -459,9 +459,9 @@ bot                     a permanent agent the user can message at any time;
 │  │                    set time; like a scheduled task
 │  └─ routine chat (at most 1)  the chat where the bot runs the routine, apart
 │                       from the bot chat; like a background job's log
-├─ bot page (1)         the tile with their bot profile, instructions and
-│                       routines, opened beside the bot chat; like a contact
-│                       card
+├─ bot page (1)         the tile with their bot profile, instructions,
+│                       routines and workers, opened beside the bot chat; like
+│                       a contact card
 └─ bot folder (1)       the folder in the profile where the bot works; like a
                         working directory. It stays when the bot is removed
 ```

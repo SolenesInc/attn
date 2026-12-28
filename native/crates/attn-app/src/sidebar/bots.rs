@@ -297,6 +297,15 @@ pub(crate) fn open_page(
         .map(|_| ())
 }
 
+/// Opens the bot's details, on its workers while one of them is busy.
+pub(crate) fn open_details(state: &mut State, bot_id: &str, tx: &mut Tx) -> Result<(), String> {
+    let busy = state.facts.sessions.iter().any(|session| {
+        session.worker_of.as_deref() == Some(bot_id)
+            && ["launching", "working", "pending_approval"].contains(&&*session.state)
+    });
+    open_page(state, bot_id, busy.then_some("workers"), tx)
+}
+
 pub(crate) fn request_remove(state: &mut State, bot_ref: &str, _tx: &mut Tx) -> Result<(), String> {
     let Some(bot) = resolve(&state.facts, bot_ref).cloned() else {
         return Err(format!("No bot {bot_ref} in this profile"));
