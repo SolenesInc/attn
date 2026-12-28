@@ -19,6 +19,7 @@ use attnd_base::monitor::activity::KIND as SESSION_ACTIVITY_KIND;
 use attnd_base::monitor::title::KIND as SESSION_TITLE_KIND;
 use attnd_base::repositories::session_pull_request_refresh::SETTLE_KIND as SESSION_PULL_REQUEST_SETTLE_KIND;
 use attnd_base::repositories::worktree_removed::{self, KIND as WORKTREE_REMOVED_KIND};
+use attnd_base::sessions::session_exit::KIND as SESSION_EXITED_KIND;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -57,7 +58,8 @@ fn is_profile_owned(job: &Job) -> bool {
         SESSION_ACTIVITY_KIND
         | SESSION_TITLE_KIND
         | SESSION_PULL_REQUEST_SETTLE_KIND
-        | DOCUMENT_CONVERSION_KIND => true,
+        | DOCUMENT_CONVERSION_KIND
+        | SESSION_EXITED_KIND => true,
         CONVERSATION_KEEP_KIND => !matches!(job.unique_key.as_str(), "" | "all"),
         WORKTREE_REMOVED_KIND => !worktree_removed::profiles_of(job).is_empty(),
         _ => false,
@@ -91,7 +93,7 @@ impl Daemon {
 
     async fn job_target_profiles(&self, job: &Job) -> Vec<String> {
         match job.kind.as_str() {
-            SESSION_ACTIVITY_KIND | SESSION_TITLE_KIND => {
+            SESSION_ACTIVITY_KIND | SESSION_TITLE_KIND | SESSION_EXITED_KIND => {
                 let subject = job_subject(job);
                 let subject = subject.trim();
                 match self.session_profile_owner(subject).await {

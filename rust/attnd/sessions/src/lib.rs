@@ -106,6 +106,7 @@ pub fn register(f: &mut Features) {
     launch_watch::register(f);
     server_adopt::register(f);
     session_close::register(f);
+    session_exit::register(f);
     session_lifecycle::register(f);
     ws_session::register(f);
     projections::register(f);

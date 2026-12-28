@@ -115,6 +115,7 @@ fn given_bundle(given: &Fields) -> SessionRuntimeBundle {
         cost: given.some("Cost").map(cost),
         exit_screen: given.some("ExitScreen").as_ref().map(given_exit),
         file_reports: given.0["FileReports"].as_str().map(String::from),
+        after_exit: None,
     }
 }
 

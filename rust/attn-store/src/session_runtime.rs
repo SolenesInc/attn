@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::time::SystemTime;
 
 use attn_git::git::BranchInfo;
+use attn_machine::jobs::NewJob;
 use attn_protocol::{SessionID, SessionState};
 use attn_rt::bus::Event;
 use attn_rt::golang;
@@ -11,6 +12,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::bus;
 use crate::error::{Doing, Kind, Result};
 use crate::files::{Files, begin};
+use crate::job_store::enqueue_in;
 use crate::session_exit_screens::{SessionExitScreen, upsert_session_exit_screen};
 use crate::session_monitor_cost::{
     CostEntry, ON_RUNTIME_COST_CONFLICT, UPSERT_RUNTIME_COST, encoded,
@@ -65,6 +67,8 @@ pub struct SessionRuntimeBundle {
     pub cost: Option<SessionCostWrite>,
     pub exit_screen: Option<SessionExitWrite>,
     pub file_reports: Option<String>,
+    /// The job that must follow the exit. It is saved with it.
+    pub after_exit: Option<NewJob>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -195,6 +199,8 @@ impl RuntimeRows<'_> {
 /// The rows of a bundle that are always in home.db.
 struct HomeRows<'a> {
     exit: Option<&'a SessionExitWrite>,
+    after_exit: Option<&'a NewJob>,
+    job_due: SystemTime,
     facts: &'a [Event],
     now: SystemTime,
 }
@@ -207,6 +213,9 @@ impl HomeRows<'_> {
     fn write(&self, tx: &Connection) -> Result<Vec<i64>> {
         if let Some(exit) = self.exit {
             upsert_session_exit_screen(tx, &exit.screen, exit.at).doing(|| "exit screen")?;
+            if let Some(job) = self.after_exit {
+                enqueue_in(tx, job.clone(), self.job_due).doing(|| "job after the exit")?;
+            }
         }
         bus::append(tx, self.facts, self.now).doing(|| "facts")
     }
@@ -311,6 +320,8 @@ impl Store {
             });
             let home_rows = HomeRows {
                 exit: exit.as_ref(),
+                after_exit: bundle.after_exit.as_ref(),
+                job_due: files.store.clock.now(),
                 facts: if rows.runtime.is_some() { &facts } else { &[] },
                 now,
             };

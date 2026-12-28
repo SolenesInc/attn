@@ -1,6 +1,7 @@
 use std::sync::{Arc, Weak};
 use std::time::{Duration, SystemTime};
 
+use attn_foundation::crashpoint;
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_harness::harness::{Exited, Kind, RunEnd, RunEndReason, TerminalEvent, TurnStarts};
 use attn_protocol::go_values::STATE_LAUNCHING;
@@ -22,6 +23,8 @@ use attnd_state::daemon::Daemon;
 const EXIT_SCREEN_SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(3);
 
 const EXIT_SCREEN_MAX_BYTES: usize = 256 << 10;
+
+const CRASH_EXIT_HELD: &str = "session-exit-held";
 
 fn clamp_exit_screen_text(text: String) -> String {
     let Some(over) = text.len().checked_sub(EXIT_SCREEN_MAX_BYTES + 1) else {
@@ -239,7 +242,8 @@ impl Daemon {
             watch = self.sessions.launch_watches().claim(session);
         });
         if queued {
-            let exit = self.hold_exit(session, info).await;
+            let stopped = self.terminals.stop_asked(&info.id);
+            let exit = self.hold_exit(session, info, stopped).await;
             if let Some(watch) = watch {
                 watch.settle(self.launch_exit(session, &exit).await);
             }
@@ -311,7 +315,7 @@ impl Daemon {
             .and_then(|monitor| monitor.held_exit(&info.lifecycle_id));
         let mut exit = match held {
             Some(exit) => exit,
-            None => self.hold_exit(session, info).await,
+            None => self.hold_exit(session, info, stopped).await,
         };
         if let Some(monitor) = &monitor {
             monitor.fence_input().await;
@@ -327,6 +331,7 @@ impl Daemon {
         self.remove_exited_pty_session(info).await;
         drop(ends);
         pausepoint::at(pausepoints::PTY_EXIT_RUNTIME_REMOVED).await;
+        crashpoint::at(CRASH_EXIT_HELD).await;
         (exit.held, exit.stopped) = (false, stopped);
         if monitor.is_some() && self.store.session(session).await.is_some() {
             let terminal = exit.terminal.clone();
@@ -413,9 +418,10 @@ impl Daemon {
         }
     }
 
-    async fn hold_exit(self: &Arc<Self>, session_id: &str, info: &ExitInfo) -> Exit {
+    async fn hold_exit(self: &Arc<Self>, session_id: &str, info: &ExitInfo, stopped: bool) -> Exit {
         let exit = Exit {
             held: true,
+            stopped,
             ..self.exit_of(session_id, info).await
         };
         if self.session_monitor(session_id).is_some()

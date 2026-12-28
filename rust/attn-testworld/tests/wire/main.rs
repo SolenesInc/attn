@@ -7,6 +7,7 @@ mod connections;
 mod continuing_automations;
 mod converted_chat;
 mod desktop_order;
+mod ended_sessions;
 mod late_terminal_state;
 mod module_data;
 mod paused_chat;

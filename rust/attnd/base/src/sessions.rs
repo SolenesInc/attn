@@ -17,6 +17,7 @@ pub mod projections;
 pub mod recovered_evidence;
 pub mod runtime_facts;
 pub mod session_close;
+pub mod session_exit;
 pub mod session_profile;
 pub mod session_resolve;
 pub mod spawn_pipeline;

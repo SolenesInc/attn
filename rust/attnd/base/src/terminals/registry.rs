@@ -198,6 +198,10 @@ impl Terminals {
         self.mu.lock().stops.remove(terminal)
     }
 
+    pub fn stop_asked(&self, terminal: &str) -> bool {
+        self.mu.lock().stops.contains(terminal)
+    }
+
     pub fn is_replaced(&self, terminal: &str, lifecycle: &str) -> bool {
         let registry = self.mu.lock();
         let replaced = registry.replaced.get(terminal);

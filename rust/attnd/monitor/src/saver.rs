@@ -19,6 +19,7 @@ use crate::index::names;
 use crate::prelude::*;
 use attnd_base::monitor::saver::store_turn_stamps;
 use attnd_base::pausepoints;
+use attnd_base::sessions::session_exit::{close_job, ended_normally};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 
@@ -110,6 +111,9 @@ impl Daemon {
         let exit = view.exit.as_deref();
         if let Some(exit) = exit.filter(|exit| !same_exit_screen(exit, saved.exit.as_deref())) {
             bundle.exit_screen = Some(exit_write(session, exit));
+            if !copied && ended_normally(exit) {
+                bundle.after_exit = Some(close_job(session));
+            }
         }
         if !same_reports(&view.sent_files, &saved.sent_files)
             || !same_reports(&view.edited_files, &saved.edited_files)

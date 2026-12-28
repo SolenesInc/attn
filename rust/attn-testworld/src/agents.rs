@@ -198,6 +198,11 @@ impl Run {
         prompted["text"].as_str().unwrap().into()
     }
 
+    pub fn exit(&self, code: i32) {
+        let exit = json!({"jsonrpc": "2.0", "method": "exit", "params": {"code": code}});
+        self.wire.send(&exit);
+    }
+
     pub fn reply(&self, text: &str) {
         self.wire.call("reply", &json!({"text": text}));
     }
