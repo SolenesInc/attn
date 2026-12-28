@@ -47,9 +47,11 @@ impl Fx<'_> {
         }
         let before = self.st.applied.clone();
         let first = before.model.is_empty();
+        let recorded = self.st.head.desired.model.clone();
         let mut applied = before.clone();
-        let other_model = !runs_model(reported, &before.model);
-        if other_model {
+        if runs_model(reported, recorded.id()) {
+            applied.model = recorded.id().into();
+        } else if !runs_model(reported, &before.model) {
             let config = config_of(&self.st.head.agent_config);
             applied.model = config.listed(reported).into();
         }
@@ -76,9 +78,9 @@ impl Fx<'_> {
             true => desired.effort.clone(),
             false => now.effort,
         };
-        let text = match other_model && !first {
-            true => self.m.chat.runs_instead(&now.id, &before.model).await,
-            false => String::new(),
+        let text = match recorded.is_unknown() || recorded.id() == now.id {
+            true => String::new(),
+            false => self.m.chat.runs_instead(&now.id, recorded.id()).await,
         };
         self.settle_model(&now.id, &effort, &text).await;
     }

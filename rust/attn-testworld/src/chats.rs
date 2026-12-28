@@ -8,8 +8,7 @@ use std::thread;
 
 use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
-    ChatModelMessage, ChatResultMessage, ChatSendMessage, ChatTree, ChatTreeMessage, ChatTreePlace,
-    SetSettingMessage, SettingsUpdatedMessage,
+    ChatModelMessage, ChatResultMessage, ChatSendMessage, ChatTree, ChatTreeMessage, ChatTreePlace, ReloadSessionMessage, ReloadSessionResultMessage, SetSettingMessage, SettingsUpdatedMessage,
 };
 use rusqlite::Connection;
 
@@ -233,6 +232,19 @@ impl App {
         let answers = |result: &ChatResultMessage| result.request_id == pick.request_id;
         let picked = self.request(&pick, "chat_result", answers);
         assert!(picked.success, "pick {model}: {:?}", picked.failure);
+    }
+
+    /// Ends the chat's agent, so that what the chat says next starts another.
+    pub fn reload_chat(&self, chat: &str) {
+        let reload = ReloadSessionMessage {
+            id: chat.into(),
+            cols: 80,
+            rows: 24,
+            ..ReloadSessionMessage::new()
+        };
+        let answers = |result: &ReloadSessionResultMessage| result.id == *chat;
+        let reloaded = self.request(&reload, "reload_session_result", answers);
+        assert!(reloaded.success, "reload the chat: {:?}", reloaded.error);
     }
 
     /// Says words that go on from an earlier message of the chat, and from its newest when `place` is none.

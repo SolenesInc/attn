@@ -90,8 +90,9 @@ const RecordedPrompt = "recorded"
 //	edit <path>      writes path with an edit call
 //	pr <url>         opens the pull request at url with an execute call
 //	background       starts a call that returns with a command left running, as Claude's backgrounded Bash does
-//	forget           answers, and from then on every scripted agent refuses to resume or load its session, as after
-//	                 a home move to a machine without the agent's own transcript
+//	forget [model]   answers, and from then on every scripted agent refuses to resume or load its session, as after
+//	                 a home move to a machine without the agent's own transcript. Each session they open instead first
+//	                 names model, when one is given, in a config_option_update, as agy's recording has it
 //	lose             answers, having dropped all that came before from its session, so that no place there is known any more
 //	model            answers "on <model> at <effort>", the config options it runs the turn on
 //	context <used> <size>
@@ -106,8 +107,8 @@ const RecordedPrompt = "recorded"
 //	                 answers, and once a writer opens the first fifo, with no run open, starts a compaction that
 //	                 completes once a writer opens the second
 //	goes-over <model>
-//	                 runs model from then on though nobody asked it to, and says so in a config_option_update, as agy's
-//	                 recording has it
+//	                 runs model from then on though nobody asked it to, and says so in two config_option_updates, as
+//	                 agy's recording has it
 //	say <words>      answers words, a quoted Go string
 //	count <words>    answers words, a quoted Go string, and from then on each usage_update names no cost, as those of
 //	                 codex-acp 2.13.0 and 2.17.0 do (live chats on 2026-12-27)
@@ -681,6 +682,7 @@ func (a *scriptedACP) handle(l acpLine) {
 		keepSession(a.name, session)
 		a.session(l, session)
 		waitACPGate(acpSessionNewGate)
+		a.namesModelBeforeItOpens(session)
 		ex, recorded := a.recorded[l.Method]
 		switch {
 		case recorded && signedOut(a.name) && ex.refused():
@@ -838,6 +840,30 @@ func (a *scriptedACP) record(script string) string {
 
 func forgottenPath() string { return filepath.Join(programDir(), "forgotten-acp-sessions") }
 
+func opensNamingPath() string { return filepath.Join(programDir(), "acp-opens-naming") }
+
+func (a *scriptedACP) namesModelBeforeItOpens(session string) {
+	model, _ := os.ReadFile(opensNamingPath())
+	if len(model) == 0 {
+		return
+	}
+	a.mu.Lock()
+	runs := a.model
+	a.mu.Unlock()
+	a.namesModel(session, string(model))
+	a.mu.Lock()
+	a.model = runs
+	a.mu.Unlock()
+}
+
+// namesModel has the agent run model, and say so though nobody asked it to.
+func (a *scriptedACP) namesModel(session, model string) {
+	a.mu.Lock()
+	a.model = model
+	a.mu.Unlock()
+	a.update(session, map[string]any{"sessionUpdate": "config_option_update", "configOptions": a.configOptions()})
+}
+
 func forget(session string) {
 	f, err := os.OpenFile(forgottenPath(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -944,6 +970,7 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		ended("end_turn")
 	case "forget":
 		forget(session)
+		_ = os.WriteFile(opensNamingPath(), []byte(arg), 0o600)
 		a.say(session, "forgotten")
 		ended("end_turn")
 	case "subagent":
@@ -1074,10 +1101,8 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		}
 		a.compact(session, "-", end)
 	case "goes-over":
-		a.mu.Lock()
-		a.model = arg
-		a.mu.Unlock()
-		a.update(session, map[string]any{"sessionUpdate": "config_option_update", "configOptions": a.configOptions()})
+		a.namesModel(session, arg)
+		a.namesModel(session, arg)
 		a.say(session, "went over to "+arg)
 		ended("end_turn")
 	case "model":

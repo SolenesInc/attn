@@ -1181,10 +1181,12 @@ impl<'a> Fx<'a> {
                 self.set_config(update.config_options);
                 self.apply_config_model();
                 let now = self.model();
+                let head = &self.st.head;
+                let was_open = head.applied.agent == self.h.agent;
                 let converged = self.waiting(&[METHOD_SET_CONFIG_OPTION]).is_none()
-                    && self.st.applied.desired_gen == self.st.head.desired_gen;
-                if converged && !now.id.is_empty() {
-                    let before = self.st.desired.model.clone();
+                    && self.st.applied.desired_gen == head.desired_gen;
+                if was_open && converged && !now.id.is_empty() {
+                    let before = head.desired.model.clone();
                     let notice = match before.is_unknown() || before.id() == now.id {
                         true => None,
                         false => {

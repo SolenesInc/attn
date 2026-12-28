@@ -128,6 +128,32 @@ fn a_chat_over_acp_whose_agent_goes_over_to_another_model_shows_that_one_and_say
 }
 
 #[test]
+fn a_chat_keeps_its_model_when_a_new_agent_names_its_own_before_it_has_opened_a_session() {
+    let mut w = World::new(&[CODEX]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    let models = listed(&app, CODEX);
+    let default = models.iter().find(|model| model.default == Some(true));
+    let picked = models.iter().find(|model| model.default != Some(true));
+    let (default, picked) = (default.unwrap(), picked.unwrap());
+    app.pick_for_chat(&chat, CODEX, &picked.id);
+    app.say_to_chat(&chat, &format!("forget {}", default.id));
+    let mut screen = app.watch_chat(&chat);
+    screen.await_row(|row| is_said(row, "forgotten"));
+    screen.await_state(|state| state.status == "idle");
+
+    app.reload_chat(&chat);
+    app.say_to_chat(&chat, "model");
+    let mut screen = app.watch_chat(&chat);
+    let on_picked = format!("on {} at ", picked.id);
+    let said = |row: &Value| row["text"].as_str().unwrap_or_default().to_string();
+    screen.await_row(|row| said(row).starts_with("on "));
+    let rows = screen.rows_once(|row| said(row).starts_with(&on_picked));
+    let notice = rows.iter().find(|row| said(row).contains(" instead of "));
+    assert!(notice.is_none(), "{notice:?}");
+}
+
+#[test]
 fn a_switch_to_another_harness_names_the_model_that_the_chat_leaves_as_the_picker_does() {
     let mut w = World::new(&[CLAUDE, CODEX]);
     w.set_claude_default(LONG_CONTEXT);
