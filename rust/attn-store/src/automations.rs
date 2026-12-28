@@ -499,28 +499,34 @@ fn has_pending_run(conn: &Connection, definition_id: i64) -> Result<bool> {
     )?)
 }
 
-/// The seed and the session of the thread's active binding go into `ids`. A thread without one gets a binding to them.
+/// The seed and the session of the thread's active binding go into `ids`. A thread without one gets a binding to them, and
+/// so does a thread that began under another contract, which keeps its seed.
 fn join_continuity_binding(
     tx: &Connection,
     definition_id: i64,
     continuity_key: &str,
     profile_id: &str,
+    snapshot_json: &str,
     ids: &mut AutomationRunReservation,
     now: SystemTime,
 ) -> Result<()> {
-    let bound: Option<(String, SessionID)> = tx
+    let bound: Option<(String, SessionID, String)> = tx
         .one(
-            "SELECT seed_id,session_id FROM automation_continuity_bindings WHERE definition_id=? AND continuity_key=? AND status=?",
+            "SELECT seed_id,session_id,origin_run_id FROM automation_continuity_bindings WHERE definition_id=? AND continuity_key=? AND status=?",
             params![definition_id, continuity_key, AUTOMATION_BINDING_STATUS_ACTIVE],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()?;
-    let now = golang::rfc3339(now);
-    if let Some((seed_id, session_id)) = bound {
-        ids.seed_id = seed_id;
-        ids.session_id = session_id;
-        return Ok(());
+    if let Some((seed_id, session_id, origin_run_id)) = bound {
+        if began_under_the_contract(tx, &origin_run_id, snapshot_json)? {
+            ids.seed_id = seed_id;
+            ids.session_id = session_id;
+            return Ok(());
+        }
+        let why = AUTOMATION_BINDING_RELEASED_CONTRACT_ROTATED;
+        release_continuity_binding(tx, definition_id, continuity_key, why, now)?;
     }
+    let now = golang::rfc3339(now);
     let edited = seed_of_edited_thread(tx, definition_id, continuity_key)?;
     if !edited.is_empty() {
         ids.seed_id = edited;
@@ -539,6 +545,36 @@ fn join_continuity_binding(
             now,
             now
         ],
+    )?;
+    Ok(())
+}
+
+fn began_under_the_contract(
+    tx: &Connection,
+    origin_run_id: &str,
+    snapshot_json: &str,
+) -> Result<bool> {
+    let query = "SELECT snapshot_json FROM automation_runs WHERE id=?";
+    let origin: Option<String> = tx.value(query, [origin_run_id]).optional()?;
+    let Some(origin) = origin else {
+        return Ok(true);
+    };
+    let [origin, current] =
+        [&origin[..], snapshot_json].map(|snapshot| gojson::parse::<Snapshot>(snapshot.as_bytes()));
+    Ok(origin?.continuation_contract() == current?.continuation_contract())
+}
+
+fn release_continuity_binding(
+    conn: &Connection,
+    definition_id: i64,
+    continuity_key: &str,
+    reason: &str,
+    now: SystemTime,
+) -> Result<()> {
+    let now = golang::rfc3339(now);
+    conn.exec(
+        "UPDATE automation_continuity_bindings SET status=?,released_reason=?,released_at=?,updated_at=? WHERE definition_id=? AND continuity_key=? AND status=?",
+        params![AUTOMATION_BINDING_STATUS_RELEASED, reason, now, now, definition_id, continuity_key, AUTOMATION_BINDING_STATUS_ACTIVE],
     )?;
     Ok(())
 }
@@ -931,12 +967,13 @@ impl Store {
         let (continuity_key, reason) = (continuity_key.to_string(), reason.to_string());
         self.0
             .locked(move |files| {
-                let now = golang::rfc3339(now);
-                files.home().exec(
-                    "UPDATE automation_continuity_bindings SET status=?,released_reason=?,released_at=?,updated_at=? WHERE definition_id=? AND continuity_key=? AND status=?",
-                    params![AUTOMATION_BINDING_STATUS_RELEASED, reason, now, now, definition_id, continuity_key, AUTOMATION_BINDING_STATUS_ACTIVE],
-                )?;
-                Ok(())
+                release_continuity_binding(
+                    files.home(),
+                    definition_id,
+                    &continuity_key,
+                    &reason,
+                    now,
+                )
             })
             .await
     }
@@ -1188,6 +1225,7 @@ impl Store {
                         definition_id,
                         &continuity_key,
                         &claimed.profile_id,
+                        &snapshot_json,
                         &mut ids,
                         observed_at,
                     )?;
@@ -1466,6 +1504,7 @@ impl Store {
                     definition_id,
                     &subject_key,
                     &claimed.profile_id,
+                    &snapshot_json,
                     &mut ids,
                     observed_at,
                 )?;

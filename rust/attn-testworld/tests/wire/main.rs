@@ -2,6 +2,7 @@ mod attnx_chat;
 mod browser_names;
 mod command_automations;
 mod connections;
+mod continuing_automations;
 mod converted_chat;
 mod desktop_order;
 mod late_terminal_state;

@@ -7,6 +7,7 @@ use std::time::SystemTime;
 use attn_asks::automation;
 use attn_asks::automation::{DefinitionSpec, ScheduleSpec};
 use attn_foundation::command::HandlerError;
+use attn_foundation::crashpoint;
 use attn_foundation::who::Actor;
 use attn_garden::profiles::Code;
 use attn_git::git_executor::{GitTask, GitTaskKind};
@@ -25,6 +26,8 @@ use crate::routines::home_time_zone;
 use attnd_base::daemon::facts::AUTOMATION_CHANGED;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
+
+const DEFINITION_SAVED: &str = "automation-definition-saved";
 
 pub(super) const REVISION_CONFLICT: &str = "revision_conflict";
 
@@ -433,6 +436,7 @@ impl Daemon {
                 true => missing(spec.id),
                 false => err.into(),
             })?;
+        crashpoint::at(DEFINITION_SAVED).await;
         if existing.is_some_and(|before| changes_contract(before, &spec, saved.revision)) {
             let why = AUTOMATION_BINDING_RELEASED_CONTRACT_ROTATED;
             self.store

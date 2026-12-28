@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use attn_asks::automation::{
-    ContinuationContract, DefinitionSpec, DeliveryResult, EffectiveLaunch, Snapshot, WorkRequest,
-    parse_pull_request_input,
+    DefinitionSpec, DeliveryResult, EffectiveLaunch, WorkRequest, parse_pull_request_input,
 };
 use attn_foundation::command::HandlerError;
 use attn_foundation::crashpoint;
@@ -63,13 +62,6 @@ impl Daemon {
         let Some(origin) = self.automation_continuation_origin(request).await? else {
             return Ok(());
         };
-        let snapshot: Snapshot = serde_json::from_str(&origin.snapshot_json)
-            .map_err(|err| format!("continuity origin snapshot: {err}"))?;
-        let contract =
-            ContinuationContract::new(&request.prompt, &request.launch, &request.location);
-        if snapshot.continuation_contract() != contract {
-            return Err("automation reviewer contract changed; refusing to reuse a session with stale instructions".into());
-        }
         if request.provider == "github" {
             let was = self.continuity_origin_pull_request(&origin).await?;
             let is = parse_pull_request_input(context_of(request))?;
