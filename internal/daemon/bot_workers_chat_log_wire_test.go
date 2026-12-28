@@ -97,6 +97,14 @@ func (c *chatWorker) userCloses(request string) {
 	c.closedSince(mark)
 }
 
+// userClosesAndItEnds waits for the chat to let go too, which it does once its program has ended.
+func (c *chatWorker) userClosesAndItEnds(request string) {
+	c.t.Helper()
+	ended := c.PassesOf(pausepoint.ChatAgentEndHandled)
+	c.userCloses(request)
+	<-ended
+}
+
 func (c *chatWorker) closedSince(mark int) protocol.SessionLedgerEntry {
 	c.t.Helper()
 	closed := testworld.AwaitSince(c.app, mark, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
@@ -210,10 +218,12 @@ func TestAMessageThatArrivesWhileAChatWorkersCloseEndsItsChatOpensItAfterThat(t 
 
 func TestAChatWorkersLogGoesThirtyDaysAfterItsLastCloseAndItsBotHearsIt(t *testing.T) {
 	c := newChatWorker(t, fakeagent.Claude)
-	c.userCloses("close-1")
+	c.userClosesAndItEnds("close-1")
+	botRests := c.PassesOf(pausepoint.ChatAgentEndHandled)
 	c.advance(chatLogKeptFor - 24*time.Hour)
+	<-botRests
 	c.comesBackFor(c.worker, "also add an index")
-	c.userCloses("close-2")
+	c.userClosesAndItEnds("close-2")
 	c.advance(chatLogKeptFor - 24*time.Hour)
 	c.requireLog("29 days after the second close", true)
 	c.advance(25 * time.Hour)
@@ -228,7 +238,7 @@ func TestAChatWorkersLogGoesThirtyDaysAfterItsLastCloseAndItsBotHearsIt(t *testi
 
 func TestAChatWorkersLogGoesWithItsBot(t *testing.T) {
 	c := newChatWorker(t, fakeagent.Claude)
-	c.userCloses("close-1")
+	c.userClosesAndItEnds("close-1")
 	c.requireLog("before the bot goes", true)
 	runBot[protocol.BotRemoveResult](t, c.cli, "bot remove", command.BotRemoveArgs{Bot: c.bot.ID})
 	c.settle()
