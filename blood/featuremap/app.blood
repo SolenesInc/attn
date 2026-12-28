@@ -1,0 +1,54 @@
+namespace featuremap
+
+priv const ANSWER_WITHIN_NS: u64 = 35_000_000_000
+
+fn app_request(token: str, action: str, payload: str) -> str fails { Refusal } {
+    let sent = std.json.format_pretty(payload) catch {
+        std.json.Bad => fail Refusal { why: "the payload of $action is not JSON: $payload" },
+    }
+    "{\"id\":\"drive\",\"token\":${std.json.encode(token)},\"action\":${std.json.encode(action)},\"payload\":${sent.replace("\n", " ")}}\n"
+}
+
+fn app_answer(action: str, line: str) -> str fails { Refusal } {
+    try {
+        let answer = std.json.Cursor.new(line)
+        if !answer.bool_or("ok", false)? {
+            fail Refusal { why: "Automation request failed: $action: ${answer.str_or("error", "no reason given")?}" }
+        }
+        let .Some(result) = answer.opt_field("result")? else { return "null" }
+        std.json.format_pretty(std.text.from_utf8_slice(result.raw()?)?)?
+    } catch {
+        Refusal { why } => fail Refusal { why },
+        std.json.Bad | std.Malformed => fail Refusal { why: "Automation connection closed before a response: $action" },
+    }
+}
+
+fn ask_app(manifest: str, action: str, payload: str) -> str needs { std.sys.Fs, std.sys.Net, std.sys.Poll } fails { Refusal, std.sys.IoError } {
+    let closed = Refusal { why: "the app of this instance does not run; start it with: bridge --launch --wait-ready ping" }
+    let text = std.sys.Fs.read_text(manifest) catch { _ => fail closed }
+    let app = std.json.Cursor.new(text)
+    let port = app.u64_or("port", 0) catch { _ => fail closed }
+    let token = app.str_or("token", "") catch { _ => fail closed }
+    let address = std.sys.SocketAddr.parse_ip("127.0.0.1", port.to_u16()) ?? fail closed
+    let fd = std.sys.Net.connect(address, .None) catch { _ => fail closed }
+    defer std.sys.Net.close_quiet(move fd)
+    std.sys.Net.send(fd, app_request(token, action, payload)?)?
+    app_answer(action, first_line(fd, action)?)?
+}
+
+priv fn first_line(fd: std.os.Fd, action: str) -> str needs { std.sys.Net, std.sys.Poll } fails { Refusal, std.sys.IoError } {
+    let poller = std.sys.Poll.open()?
+    std.sys.Poll.register_fd(mut poller, fd.borrow(), std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))?
+    let answer = std.bytes.Bytes.new()
+    loop {
+        let events: Vec<std.sys.PollEvent> = []
+        if std.sys.Poll.wait(mut poller, mut events, .Some(ANSWER_WITHIN_NS))? == 0 {
+            fail Refusal { why: "Automation request timed out: $action" }
+        }
+        if std.sys.Net.recv(fd, mut answer)? == 0 || answer.view_of()[answer.len() - 1] == '\n' {
+            break
+        }
+    }
+    std.sys.Poll.close(mut poller)?
+    answer.to_str() catch { std.Malformed => fail Refusal { why: "the answer to $action is not UTF-8" } }
+}

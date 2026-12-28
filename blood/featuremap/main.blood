@@ -2,14 +2,14 @@ namespace featuremap
 
 const MAP: str = ".agents/skills/drive-attn"
 
-priv const USAGE: str = "usage: featuremap drive <feature>... [--only WORDS] | featuremap page <file.html>"
+priv const USAGE: str = "usage: featuremap drive <feature>... [--only WORDS] | featuremap page <file.html> | featuremap app <manifest> <action> [json]"
 
 priv fn refuse(problem: str) -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("featuremap: $problem")
     2
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Process, std.sys.Stdio } {
     let args = std.os.args()
     try {
         if args.len() > 1 && args[0] == "drive" {
@@ -17,6 +17,11 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
         }
         if args.len() == 2 && args[0] == "page" {
             std.sys.Fs.write_atomic(args[1], page()?)?
+            return 0
+        }
+        if (args.len() == 3 || args.len() == 4) && args[0] == "app" {
+            let payload = if args.len() == 4 { args[3].clone() } else { "{}" }
+            std.sys.Stdio.write_out("${ask_app(args[1], args[2], payload)?}\n")?
             return 0
         }
         refuse(USAGE)

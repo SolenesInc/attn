@@ -111,10 +111,30 @@ test "each platform's table gives an action its key" {
 }
 
 test "main refuses a request it cannot run" {
-    provide { std.sys.Env.Test, std.sys.MemFs, std.sys.Process.Test, std.sys.Stdio.Capture } {
+    provide { std.sys.Env.Test, std.sys.MemFs, std.sys.Net.Live, std.sys.Poll.Live, std.sys.Process.Test, std.sys.Stdio.Capture } {
         std.sys.Env.Test.push_arg("drive")
         std.sys.Env.Test.push_arg("inbox")
         assert main() == 2
         assert std.sys.Stdio.Capture.stderr_text()? == "featuremap: no instance: start the command with `. /tmp/drive-attn-<name>.env &&`\n"
     }
+}
+
+priv fn answered(line: str) -> str {
+    try { app_answer("find", line)? } catch { Refusal { why } => why }
+}
+
+test "an app's answer is its result, or the reason it gave" {
+    assert answered("{\"id\":\"drive\",\"ok\":true,\"result\":{\"key\":\"palette\"}}\n") == "{\n  \"key\": \"palette\"\n}"
+    assert answered("{\"ok\":true,\"result\":null}\n") == "null"
+    assert answered("{\"ok\":true}\n") == "null"
+    assert answered("{\"ok\":false,\"error\":\"no such key\"}\n") == "Automation request failed: find: no such key"
+    assert answered("") == "Automation connection closed before a response: find"
+}
+
+test "a request to the app is one line" {
+    let sent = app_request("t\"1", "type", "{\n  \"text\": \"a\"\n}")?
+    assert sent.lines().len() == 1
+    let request = std.json.Cursor.new(sent)
+    assert request.str_or("token", "")? == "t\"1"
+    assert request.field("payload")?.str_or("text", "")? == "a"
 }
