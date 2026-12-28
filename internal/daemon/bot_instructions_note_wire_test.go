@@ -247,7 +247,6 @@ func TestTheNoteOnABotsInstructionsWaitsWhileItsAgentStillHasTheOldOnes(t *testi
 	})
 	t.Run("a compaction while idle", func(t *testing.T) {
 		b := newChangedBot(t, claudeChatFake())
-		setSetting(t, b.app, "chat_idle_compaction_enabled", "true")
 		b.sets("", "Reply in English.")
 		session := string(b.bot.SessionID)
 		mark := sendToChat(t, b.app, session, "fill-1", "fill")

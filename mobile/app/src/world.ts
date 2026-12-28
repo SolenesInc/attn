@@ -376,6 +376,7 @@ const gatewayAsk = (ask: PhoneAsk): HomeGatewayAsk => ({
           ...(ask.re.subject === null ? {} : { subject: ask.re.subject }),
           ...(ask.re.answer === null ? {} : { answer: ask.re.answer }),
           ...(ask.re.answeredAt === null ? {} : { answered_at: date(ask.re.answeredAt) }),
+          ...(ask.re.answeredBy === null ? {} : { answered_by: ask.re.answeredBy }),
         },
       }),
   ...(ask.reply === null

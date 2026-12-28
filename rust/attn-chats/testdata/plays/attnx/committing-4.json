@@ -2479,7 +2479,7 @@
     ],
     "rows": [
       "chat chat: position=202 | journal_offset=4754 | journal_state.retried=true",
-      "new table=entry | chat=chat | seq=40 | id=retry/<agent25>/4754 | kind=notice | data.at=<time> | data.event=info | data.text=Asking the model again: Too many requests | changed=202"
+      "new table=entry | chat=chat | seq=40 | id=retry/<agent25>/4754 | kind=notice | data.at=<time> | data.event=info | data.own_work=true | data.text=Asking the model again: Too many requests | changed=202"
     ],
     "died": [
       [

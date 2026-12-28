@@ -132,6 +132,7 @@ pub(super) fn replied(mut ask: Ask, answers: Vec<AskAnswer>, note: Option<&str>)
         attachments: None,
         dismissed: None,
         answered_at: ago(1),
+        answered_by: None,
     });
     ask
 }
@@ -2605,6 +2606,7 @@ fn a_follow_up_ask_says_what_it_follows_and_unfolds_to_the_earlier_answer() {
             "**1. Which store should keep the cache?**\n\nAnswer: Postgres (the recommended choice)\n\n> Keep it boring.".into(),
         ),
         answered_at: Some(ago(10)),
+        ..AskThread::default()
     });
     let mut after_gone = ask(
         "a-after",
@@ -2646,6 +2648,31 @@ fn a_follow_up_ask_says_what_it_follows_and_unfolds_to_the_earlier_answer() {
     assert_eq!(shown(&world).as_deref(), Some("Pool size"));
     assert_eq!(name(&world, "asks.follows"), "Follows a-gone");
     rest_but_for_ages(&mut world);
+}
+
+#[test]
+fn a_follow_up_ask_names_the_client_that_answered_the_earlier_one() {
+    let mut follow_up = ask(
+        "a-follow",
+        "web",
+        "Postgres version",
+        5,
+        vec![question("q1", "one", "Which version?", &["16", "17"])],
+    );
+    follow_up.re = Some(AskThread {
+        ask_id: "a-cache1".into(),
+        subject: Some("Cache store".into()),
+        answer: Some("Answer: Postgres".into()),
+        answered_at: Some(ago(10)),
+        answered_by: Some("Scout".into()),
+    });
+    let mut world = start(vec![follow_up], vec![web_waiting()]);
+    open_sheet(&mut world);
+
+    assert_eq!(
+        name(&world, "asks.follows"),
+        "Follows Cache store · Scout answered 10m ago"
+    );
 }
 
 fn long_question(count: usize) -> World {

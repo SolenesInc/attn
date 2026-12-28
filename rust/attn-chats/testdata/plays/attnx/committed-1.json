@@ -1607,7 +1607,7 @@
     ],
     "rows": [
       "chat chat: position=126 | journal_offset=1609 | journal_state.retried=true",
-      "new table=entry | chat=chat | seq=28 | id=retry/<agent11>/1609 | kind=notice | data.at=<time> | data.event=info | data.text=Asking the model again: Too many requests | changed=126"
+      "new table=entry | chat=chat | seq=28 | id=retry/<agent11>/1609 | kind=notice | data.at=<time> | data.event=info | data.own_work=true | data.text=Asking the model again: Too many requests | changed=126"
     ],
     "died": [
       [
@@ -2030,7 +2030,7 @@
     "rows": [
       "chat chat: position=160 | journal_offset=1003 | journal_state.opened=true | journal_state.retried=true | journal_state.said=[{\"at\":<time>,\"blank\":true,\"entry\":\"m/<agent1>/32.0\",\"kind\":\"assistant\"}]",
       "entry chat 36: data.text= | changed=160",
-      "new table=entry | chat=chat | seq=37 | id=retry/<agent15>/905 | kind=notice | data.at=<time> | data.event=info | data.text=Asking the model again: The process ended while the model answered. | changed=160"
+      "new table=entry | chat=chat | seq=37 | id=retry/<agent15>/905 | kind=notice | data.at=<time> | data.event=info | data.own_work=true | data.text=Asking the model again: The process ended while the model answered. | changed=160"
     ],
     "died": [
       [
@@ -2162,7 +2162,7 @@
     ],
     "rows": [
       "chat chat: position=167 | journal_offset=2513 | journal_state.retried=true",
-      "new table=entry | chat=chat | seq=40 | id=retry/<agent15>/2513 | kind=notice | data.at=<time> | data.event=info | data.text=Asking the model again: Too many requests | changed=167"
+      "new table=entry | chat=chat | seq=40 | id=retry/<agent15>/2513 | kind=notice | data.at=<time> | data.event=info | data.own_work=true | data.text=Asking the model again: Too many requests | changed=167"
     ],
     "died": [
       [

@@ -506,75 +506,39 @@ fn a_chat_harness_model_of_a_named_instance_saves_and_reads_back_as_its_own_row(
 }
 
 #[test]
-fn chat_idle_compaction_shows_with_its_three_choices_only_while_its_flag_is_on() {
-    let mut world = on_background(&[]);
+fn quiet_claude_chats_compact_by_one_switch_that_is_on_until_turned_off_and_shows_with_chat_agents()
+{
+    let mut world = on_background(&[("chat_idle_compaction", "true")]);
     assert!(
         world
             .screen()
-            .find(Target::key("settings.row.chat-idle-compaction"))
+            .find(Target::key("settings.switch.chat_idle_compaction"))
             .is_none(),
-        "the idle-compaction row stays hidden while chat_idle_compaction_enabled is off"
+        "a home without chats has nothing to compact"
     );
     rest(&mut world);
 
-    let mut world = on_background(&[("chat_idle_compaction_enabled", "true")]);
-    assert!(
+    let switch_is_on = |world: &World| {
         world
             .screen()
-            .find(Target::key("settings.row.chat-idle-compaction"))
-            .is_some(),
-        "the idle-compaction row shows while chat_idle_compaction_enabled is on"
-    );
-    let choice_names = |world: &World| -> Vec<(String, bool)> {
-        world
-            .screen()
-            .descendants(Target::key("settings.choice.chat_idle_compaction"))
-            .into_iter()
-            .filter(|n| n.role == "radio-button")
-            .map(|n| (n.name.clone().unwrap_or_default(), n.is("checked")))
-            .collect()
+            .find(Target::key("settings.switch.chat_idle_compaction"))
+            .expect("the switch shows while Chat agents is on")
+            .is("checked")
     };
-    assert_eq!(
-        choice_names(&world),
-        vec![
-            ("Before the cache expires".to_owned(), true),
-            ("When you return".to_owned(), false),
-            ("Never".to_owned(), false),
-        ]
-    );
-
-    for (name, expected) in [
-        (
-            "When you return",
-            vec![
-                ("Before the cache expires".to_owned(), false),
-                ("When you return".to_owned(), true),
-                ("Never".to_owned(), false),
-            ],
-        ),
-        (
-            "Never",
-            vec![
-                ("Before the cache expires".to_owned(), false),
-                ("When you return".to_owned(), false),
-                ("Never".to_owned(), true),
-            ],
-        ),
-    ] {
-        world
-            .automate(
-                "press",
-                serde_json::json!({"target": {"role": "radio-button", "name": name}}),
-            )
-            .unwrap_or_else(|why| panic!("press {name}: {why}"));
-        world.settle();
-        assert_eq!(choice_names(&world), expected);
-    }
+    let mut world = on_background(&[
+        ("chat_agents_enabled", "true"),
+        ("chat_idle_compaction", "true"),
+    ]);
+    assert!(switch_is_on(&world));
+    click(&mut world, "settings.switch.chat_idle_compaction");
+    assert!(!switch_is_on(&world));
+    click(&mut world, "settings.switch.chat_idle_compaction");
+    assert!(switch_is_on(&world));
     assert_eq!(
         writes(&world),
-        vec![
-            ("chat_idle_compaction".to_owned(), "on_return".to_owned()),
-            ("chat_idle_compaction".to_owned(), "never".to_owned()),
+        [
+            ("chat_idle_compaction".to_owned(), "false".to_owned()),
+            ("chat_idle_compaction".to_owned(), "true".to_owned()),
         ]
     );
     rest(&mut world);
@@ -584,7 +548,8 @@ fn chat_idle_compaction_shows_with_its_three_choices_only_while_its_flag_is_on()
 fn keyboard_tab_and_search_reach_every_background_agents_control() {
     let mut world = World::start(serving(&[
         ("activity.config", r#"{"agent":"claude"}"#),
-        ("chat_idle_compaction_enabled", "true"),
+        ("chat_agents_enabled", "true"),
+        ("chat_idle_compaction", "true"),
     ]));
     open(&mut world);
 
@@ -615,6 +580,7 @@ fn keyboard_tab_and_search_reach_every_background_agents_control() {
         &field("activity.intervals#watching"),
         &field("activity.intervals#present"),
         &field("headless_context_window_cap"),
+        "settings.switch.chat_idle_compaction",
     ] {
         tab_to(&mut world, key);
     }

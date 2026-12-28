@@ -2,10 +2,7 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use attn_foundation::setting::{
-    self, CHAT_IDLE_COMPACTION, CHAT_IDLE_COMPACTION_BEFORE_CACHE_EXPIRES,
-    CHAT_IDLE_COMPACTION_ENABLED, CHAT_IDLE_COMPACTION_ON_RETURN,
-};
+use attn_foundation::setting::{self, CHAT_IDLE_COMPACTION};
 use attn_harness::Error;
 use attn_harness::chatlog::{self, Batch, CompactTrigger, Data, End, Input, InputChange};
 use attn_harness::harness::{CHAT_COMPACT_TIMER, TurnUse};
@@ -15,7 +12,7 @@ use attn_rt::clock::FuncTimer;
 use super::model::from_model;
 use super::{Chat, PAGE_SIZE, State, at_millis, attn_author};
 
-/// The least context size for idle compaction and compaction before a stale message.
+/// The least context size for idle compaction.
 /// Receipt: T3 COMPACTION_SUGGESTION_MIN_TOKENS (packages/shared/src/claudeCompaction.ts), matching Claude Code's
 /// idleCompaction default of 200,000 tokens.
 const IDLE_COMPACT_MIN_TOKENS: i64 = 200_000;
@@ -46,27 +43,14 @@ impl IdleFacts {
     }
 }
 
-pub(super) fn idle_compaction(
-    facts: &IdleFacts,
-    mode: &str,
-    now: SystemTime,
-) -> Option<SystemTime> {
+pub(super) fn idle_compaction(facts: &IdleFacts, now: SystemTime) -> Option<SystemTime> {
     let switched =
         !facts.model.is_empty() && !facts.end.model.is_empty() && facts.model != facts.end.model;
-    if mode != CHAT_IDLE_COMPACTION_BEFORE_CACHE_EXPIRES || switched {
+    if switched {
         return None;
     }
     let expires = facts.cache_expires().filter(|expires| *expires > now)?;
     Some((expires - IDLE_COMPACT_LEAD).max(now))
-}
-
-fn compacts_on_return(mode: &str) -> bool {
-    mode == CHAT_IDLE_COMPACTION_BEFORE_CACHE_EXPIRES || mode == CHAT_IDLE_COMPACTION_ON_RETURN
-}
-
-pub(super) fn return_compaction(facts: &IdleFacts, mode: &str, now: SystemTime) -> bool {
-    let expires = facts.cache_expires();
-    compacts_on_return(mode) && expires.is_some_and(|expires| expires <= now)
 }
 
 #[derive(Default)]
@@ -142,12 +126,8 @@ impl State {
 }
 
 impl Chat {
-    async fn idle_mode(&self) -> String {
-        let host = self.host();
-        if !setting::parse_bool(&host.setting(&CHAT_IDLE_COMPACTION_ENABLED).await) {
-            return String::new();
-        }
-        host.setting(&CHAT_IDLE_COMPACTION).await
+    async fn compacts_when_idle(&self) -> bool {
+        setting::parse_bool(&self.host().setting(&CHAT_IDLE_COMPACTION).await)
     }
 
     async fn read_idle_facts(self: &Arc<Self>) -> Result<IdleRead, Error> {
@@ -197,8 +177,7 @@ impl Chat {
         if ctx.err().is_some() {
             return;
         }
-        let mode = self.idle_mode().await;
-        if mode != CHAT_IDLE_COMPACTION_BEFORE_CACHE_EXPIRES {
+        if !self.compacts_when_idle().await {
             self.disarm_compact_timer().await;
             return;
         }
@@ -206,7 +185,7 @@ impl Chat {
             return;
         };
         let now = self.host().clock().now();
-        match idle_compaction(&read.facts, &mode, now) {
+        match idle_compaction(&read.facts, now) {
             Some(at) => self.arm_compact_timer(read.end_seq, at, now).await,
             None => self.disarm_compact_timer().await,
         }
@@ -248,11 +227,13 @@ impl Chat {
         if ctx.err().is_some() {
             return;
         }
-        let mode = self.idle_mode().await;
+        if !self.compacts_when_idle().await {
+            return;
+        }
         let Ok(read) = self.read_idle_facts().await else {
             return;
         };
-        if idle_compaction(&read.facts, &mode, host.clock().now()).is_none() {
+        if idle_compaction(&read.facts, host.clock().now()).is_none() {
             return;
         }
         let compact = Input {
@@ -278,15 +259,5 @@ impl Chat {
         {
             let _ = self.serve(ctx).await;
         }
-    }
-
-    pub(super) async fn should_compact_before_send(self: &Arc<Self>) -> bool {
-        let mode = self.idle_mode().await;
-        if !compacts_on_return(&mode) {
-            return false;
-        }
-        let read = self.read_idle_facts().await;
-        let now = self.host().clock().now();
-        read.is_ok_and(|read| return_compaction(&read.facts, &mode, now))
     }
 }

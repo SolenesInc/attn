@@ -115,14 +115,6 @@ pub fn register(f: &mut Features) {
         ];
         one_of("launcher lists", &value, &choices)
     });
-    f.setting_check(&setting::CHAT_IDLE_COMPACTION, |_, _, value| async move {
-        let choices = [
-            setting::CHAT_IDLE_COMPACTION_BEFORE_CACHE_EXPIRES,
-            setting::CHAT_IDLE_COMPACTION_ON_RETURN,
-            setting::CHAT_IDLE_COMPACTION_NEVER,
-        ];
-        one_of("chat idle compaction", &value, &choices)
-    });
     f.setting_check(&setting::MODEL_TIER_OVERRIDES, |_, _, value| async move {
         modeltiers::parse_overrides(&value).map(drop)
     });

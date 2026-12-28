@@ -287,7 +287,7 @@
     "rows": [
       "chat chat: position=16 | journal_offset=879 | journal_state.opened=true | journal_state.retried=true | journal_state.said=[{\"at\":<time>,\"blank\":true,\"entry\":\"m/<agent2>/2.0\",\"kind\":\"assistant\"}]",
       "entry chat 3: data.text= | changed=16",
-      "new table=entry | chat=chat | seq=4 | id=retry/<agent3>/781 | kind=notice | data.at=<time> | data.event=info | data.text=Asking the model again: The process ended while the model answered. | changed=16"
+      "new table=entry | chat=chat | seq=4 | id=retry/<agent3>/781 | kind=notice | data.at=<time> | data.event=info | data.own_work=true | data.text=Asking the model again: The process ended while the model answered. | changed=16"
     ],
     "at": [
       16,

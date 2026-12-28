@@ -115,6 +115,7 @@ export const PhoneAsk = Schema.Struct({
       subject: Schema.NullOr(Schema.String),
       answer: Schema.NullOr(Schema.String),
       answeredAt: Schema.NullOr(Schema.Finite),
+      answeredBy: Schema.NullOr(Schema.String),
     }),
   ),
   reply: Schema.NullOr(
@@ -191,6 +192,7 @@ export const fromHomeGatewayAsk = (ask: HomeGatewayAsk): PhoneAsk => ({
         subject: ask.re.subject ?? null,
         answer: ask.re.answer ?? null,
         answeredAt: ask.re.answered_at?.getTime() ?? null,
+        answeredBy: ask.re.answered_by ?? null,
       }
     : null,
   reply: ask.reply

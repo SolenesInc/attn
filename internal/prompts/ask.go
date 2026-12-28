@@ -116,6 +116,7 @@ func askRecipient() Recipient {
 	dismissed := Use("ask.dismissed", "content/ask/dismissed.md",
 		Bind("subject", Input(text("subject", "Quoted ask subject."))),
 		Bind("ask_id", Input(text("ask_id", "Ask ID."))))
+	answeredBy := Use("ask.answered-by", "content/ask/answered-by.md", Bind("client", Input(client)))
 	answered := text("answer", "The answer or follow-up as the ask's own addressee would have read it.")
 	seedID := text("seed_id", "The seed the ask is about.")
 	toChief := Use("ask.to-chief", "content/ask/to-chief.md",
@@ -135,6 +136,7 @@ func askRecipient() Recipient {
 		On("answer-bot", "inbox_content", "The user's answer to an ask that a bot opened from its own chat, which reaches the bot as the user's message in that chat.", botReply),
 		On("answer-bot-line", "message_fragment", "One question of a bot's own ask and the user's answer to it.", botLine),
 		On("dismissed", "message_fragment", "That the user dismissed an ask without questions. It is a note on the ask's seed, and what attn ask show says of the ask afterward. No agent is woken with it.", dismissed),
+		On("answered-by", "message_fragment", "Who answered an ask when an MCP client did, in its own name: the first line of the answer that attn ask show prints.", answeredBy),
 		On("follow-up", "inbox_content", "The user's follow-up on an ask they already answered or dismissed, typed into the conversation of whoever holds the ask now, as the answer was. A seed also keeps it as a note.", followUp),
 		On("follow-up-bot", "inbox_content", "The user's follow-up on an answered ask that a bot opened from its own chat, which reaches the bot as the user's message in that chat.", followUpBot),
 		On("entry", "message_fragment", "One question and the user's answer to it.", entry),

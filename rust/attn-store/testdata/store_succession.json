@@ -5928,6 +5928,7 @@
      {
       "address": "session:two",
       "answered_at": "",
+      "answered_by": "",
       "answers": "",
       "base_dir": "",
       "created_at": "",
@@ -5941,6 +5942,7 @@
       "put_away": 0,
       "re_answer": "",
       "re_answered_at": "",
+      "re_answered_by": "",
       "re_ask_id": "",
       "re_subject": "",
       "session_id": "two",

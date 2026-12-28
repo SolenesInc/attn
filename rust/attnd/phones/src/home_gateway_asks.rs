@@ -150,6 +150,7 @@ fn gateway_ask(wire: Ask, machines: &HashMap<String, String>, api: i64) -> HomeG
             subject: re.subject,
             answer: re.answer,
             answered_at: re.answered_at.as_deref().map(gateway_time),
+            answered_by: re.answered_by,
         }),
         files,
         commands,

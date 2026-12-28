@@ -320,19 +320,23 @@ impl Fx<'_> {
         let text = format!("attnx has a problem with the MCP server {server}: {why}");
         let shown = self.config.shown_problems.entry(server).or_default();
         if shown.insert(why) {
-            self.note(format!("problem/{}/{}", self.st.agent.id, self.end), text);
+            let id = format!("problem/{}/{}", self.st.agent.id, self.end);
+            let said = Notice {
+                text,
+                ..Notice::default()
+            };
+            self.note(id, said);
         }
     }
 
-    fn note(&mut self, id: String, text: String) {
+    fn note(&mut self, id: String, said: Notice) {
         let at = self.at();
         self.st.change(Change::Add(Add {
             id,
             data: Data::Notice(Notice {
                 event: NoticeEvent::INFO,
-                text,
                 at,
-                ..Notice::default()
+                ..said
             }),
         }));
     }
@@ -420,7 +424,12 @@ impl Fx<'_> {
         {
             self.s.retried = true;
             let id = format!("retry/{}/{}", self.st.agent.id, self.end);
-            self.note(id, format!("Asking the model again: {}", retry.error));
+            let said = Notice {
+                text: format!("Asking the model again: {}", retry.error),
+                own_work: true,
+                ..Notice::default()
+            };
+            self.note(id, said);
         }
         if message.working {
             self.began_itself();

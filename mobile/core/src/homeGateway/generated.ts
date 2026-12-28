@@ -496,6 +496,7 @@ export enum HomeGatewayAskWhenOp {
 export interface Re {
     answer?:      string;
     answered_at?: Date;
+    answered_by?: string;
     ask_id:       string;
     subject?:     string;
     [property: string]: any;
@@ -818,6 +819,7 @@ export interface MentionElement {
 export interface HomeGatewayAskThread {
     answer?:      string;
     answered_at?: Date;
+    answered_by?: string;
     ask_id:       string;
     subject?:     string;
     [property: string]: any;
@@ -4374,6 +4376,7 @@ const typeMap: any = {
     "Re": o([
         { json: "answer", js: "answer", typ: u(undefined, "") },
         { json: "answered_at", js: "answered_at", typ: u(undefined, Date) },
+        { json: "answered_by", js: "answered_by", typ: u(undefined, "") },
         { json: "ask_id", js: "ask_id", typ: "" },
         { json: "subject", js: "subject", typ: u(undefined, "") },
     ], "any"),
@@ -4586,6 +4589,7 @@ const typeMap: any = {
     "HomeGatewayAskThread": o([
         { json: "answer", js: "answer", typ: u(undefined, "") },
         { json: "answered_at", js: "answered_at", typ: u(undefined, Date) },
+        { json: "answered_by", js: "answered_by", typ: u(undefined, "") },
         { json: "ask_id", js: "ask_id", typ: "" },
         { json: "subject", js: "subject", typ: u(undefined, "") },
     ], "any"),

@@ -26,6 +26,12 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   unfinished changes stay by default. On each machine, Attn sends a one-time
   3-day warning before removing worktrees whose branch is not merged, so you can
   keep them or turn cleanup off on that machine.
+- **Long Claude and Codex chats compact on their own.** While a Claude chat of
+  200,000 tokens or more sits quiet, Attn now compacts it before Claude stops
+  keeping a copy ready, so your next message costs less. Earlier messages stay
+  visible, and you can turn quiet compaction off with **Compact quiet Claude
+  chats** in Settings → Background agents. Every Codex chat now compacts in the
+  background at 85% of the model's context window, without a setting.
 
 ### Fixed
 - **Letters such as å show right on a Mac with fish or bash.** Attn's terminals

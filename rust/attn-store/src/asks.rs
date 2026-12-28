@@ -56,11 +56,14 @@ pub struct NoteBeside {
 
 macro_rules! asked_columns {
     () => {
-        "id, session_id, address, subject, markdown, base_dir, host, cwd, created_at, re_ask_id, re_subject, re_answer, re_answered_at"
+        "id, session_id, address, subject, markdown, base_dir, host, cwd, created_at, re_ask_id, re_subject, re_answer, re_answered_at, re_answered_by"
     };
 }
 const ASKED_COLUMNS: &str = asked_columns!();
-const ASK_COLUMNS: &str = concat!(asked_columns!(), ", answered_at, answers, note, dismissed");
+const ASK_COLUMNS: &str = concat!(
+    asked_columns!(),
+    ", answered_at, answers, note, dismissed, answered_by"
+);
 
 pub(crate) const OPEN_ASK: &str = "answered_at = ''";
 
@@ -133,8 +136,10 @@ fn non_empty(text: String) -> Option<String> {
 fn scan_ask(row: &Row) -> Result<Ask> {
     let (re_ask_id, re_subject): (String, String) = (row.get(9)?, row.get(10)?);
     let (re_answer, re_answered_at): (String, String) = (row.get(11)?, row.get(12)?);
-    let (answered_at, answers): (String, String) = (row.get(13)?, row.get(14)?);
-    let (note, dismissed): (String, bool) = (row.get(15)?, row.get(16)?);
+    let re_answered_by: String = row.get(13)?;
+    let (answered_at, answers): (String, String) = (row.get(14)?, row.get(15)?);
+    let (note, dismissed): (String, bool) = (row.get(16)?, row.get(17)?);
+    let answered_by: String = row.get(18)?;
     let id: String = row.get(0)?;
     let address: String = row.get(2)?;
     let re = (!re_ask_id.is_empty()).then(|| AskThread {
@@ -142,6 +147,7 @@ fn scan_ask(row: &Row) -> Result<Ask> {
         subject: non_empty(re_subject),
         answer: non_empty(re_answer),
         answered_at: non_empty(re_answered_at),
+        answered_by: non_empty(re_answered_by),
     });
     let mut ask = Ask {
         session_id: row.get(1)?,
@@ -166,6 +172,7 @@ fn scan_ask(row: &Row) -> Result<Ask> {
     let answers = answers.into_iter().flatten().map(Option::unwrap_or_default);
     ask.reply = Some(AskReply {
         answered_at,
+        answered_by: non_empty(answered_by),
         answers: answers.collect(),
         attachments: None,
         dismissed: dismissed.then_some(true),
@@ -286,12 +293,13 @@ fn reply_to(
 ) -> Result<()> {
     let answers = golang::json(&as_go_writes(&reply.answers))?;
     expect_open(tx.exec(
-        &format!("UPDATE asks SET answered_at = ?, answers = ?, note = ?, dismissed = ? WHERE id = ? AND {OPEN_ASK}"),
+        &format!("UPDATE asks SET answered_at = ?, answers = ?, note = ?, dismissed = ?, answered_by = ? WHERE id = ? AND {OPEN_ASK}"),
         params![
             golang::sortable(at),
             answers,
             reply.note.as_deref().unwrap_or_default(),
             reply.dismissed.unwrap_or_default(),
+            reply.answered_by.as_deref().unwrap_or_default(),
             id
         ],
     )?)?;
@@ -375,15 +383,16 @@ impl Store {
             .locked(move |files| {
                 let due_at = turn_stamp(default_due_at);
                 let re = ask.re.clone().unwrap_or_default();
-                let mut query = format!("INSERT INTO asks ({ASKED_COLUMNS}, default_due_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ? AND closed_at = '')");
+                let mut query = format!("INSERT INTO asks ({ASKED_COLUMNS}, default_due_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ? AND closed_at = '')");
                 let address = ask.to.to_string();
                 let re_subject = re.subject.unwrap_or_default();
                 let re_answer = re.answer.unwrap_or_default();
                 let re_answered_at = re.answered_at.unwrap_or_default();
+                let re_answered_by = re.answered_by.unwrap_or_default();
                 let mut args: Vec<&dyn ToSql> = vec![
                     &ask.id, &ask.session_id, &address, &ask.subject, &ask.markdown, &ask.base_dir,
                     &ask.host, &ask.cwd, &ask.created_at, &re.ask_id, &re_subject, &re_answer,
-                    &re_answered_at, &due_at, &ask.session_id,
+                    &re_answered_at, &re_answered_by, &due_at, &ask.session_id,
                 ];
                 let seed = ask.to.as_tender_of();
                 if let Some(seed) = &seed {

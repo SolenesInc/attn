@@ -83,15 +83,6 @@ var (
 		Since:   "2026-12-22",
 		Search:  "attnx coding agent openai chatgpt anthropic claude opencode sign in api key own chat harness",
 	})
-	ChatIdleCompactionEnabled = feature("chat_idle_compaction_enabled", "Compact idle Claude Code chats of 200,000 tokens or more as chat_idle_compaction says: true or false. Needs chat_agents_enabled. Experimental and in progress; off by default.", Info{
-		Name:    "Idle chat compaction",
-		Summary: "Compact idle Claude Code chats of 200k tokens or more before their prompt cache expires, or before your next message once it has. Needs Chat agents.",
-		Group:   Agents,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-12-21",
-		Search:  "chat idle compaction cache expire claude",
-	})
 	ChatGoBackEnabled = feature("chat_go_back_enabled", "Go back to an earlier message of a chat and go on from there: true or false. Needs chat_agents_enabled. Experimental and in progress; off by default.", Info{
 		Name:    "Go back in a chat",
 		Summary: "Go back to a message you sent earlier in a chat, change it, and go on from there. The agent forgets what came after it. Needs Chat agents.",
@@ -227,12 +218,6 @@ var (
 )
 
 const (
-	ChatIdleCompactionBeforeCacheExpires = "before_cache_expires"
-	ChatIdleCompactionOnReturn           = "on_return"
-	ChatIdleCompactionNever              = "never"
-)
-
-const (
 	LauncherListsClisFirst  = "clis_first"
 	LauncherListsChatsFirst = "chats_first"
 	LauncherListsClis       = "clis"
@@ -337,7 +322,7 @@ var (
 	NewChatModel                 = add(&Setting{Key: "new_chat_model", Class: Home, Kind: Free, Description: "Model a new chat starts on when its launch names no harness, by its id in new_chat_harness's chat models. A pick inside a chat changes that chat alone. Empty uses the harness's default model."})
 	NewChatEffort                = add(&Setting{Key: "new_chat_effort", Class: Home, Kind: Free, Description: "Reasoning effort a new chat starts on when its launch names no harness. Empty uses the model's default."})
 	YourName                     = add(&Setting{Key: "your_name", Class: Home, Kind: Free, Description: "Your name in chats: in the lines that say what you did, such as switching the model, and in what an agent reads when you refuse or stop its call. A change names you in new lines alone. Empty uses your login name on the chat's machine."})
-	ChatIdleCompaction           = add(&Setting{Key: "chat_idle_compaction", Class: Home, Kind: Checked, Default: ChatIdleCompactionBeforeCacheExpires, Description: "When attn compacts an idle Claude Code chat of 200,000 tokens or more: before_cache_expires, on_return (before your next message, once the cache has expired) or never. before_cache_expires by default. Needs chat_idle_compaction_enabled."})
+	ChatIdleCompaction           = add(&Setting{Key: "chat_idle_compaction", Class: Home, Kind: Bool, Default: On, Description: "Compact a quiet Claude Code chat of 200,000 tokens or more 2 minutes before its prompt cache expires: true or false. On by default. Chats need chat_agents_enabled."})
 	DefaultTerminalContextCap    = add(&Setting{Key: "default_terminal_context_window_cap_<harness>", Class: Home, Kind: Checked, Description: "Context budget for new terminal sessions, from 10000 to 2000000 tokens. Empty uses the harness default."})
 	SessionCostPrice             = add(&Setting{Key: "session_cost.price.<model>", Class: Home, Kind: Checked, Description: "Custom model token prices as JSON. Empty uses catalog prices."})
 	SessionCostBilledAs          = add(&Setting{Key: "session_cost.billed_as.<model>", Class: Home, Kind: Checked, Description: "Billing model alias. Empty removes the alias."})

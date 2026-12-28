@@ -892,7 +892,6 @@ func TestACodexChatCompactsInTheBackgroundAt85PercentOfItsWindow(t *testing.T) {
 func TestAnIdleClaudeChatCompactsBeforeIts1hOr5mCacheExpiresAt200kTokensAndNotBelow(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "chat_idle_compaction_enabled", "true")
 	session := claudeChatFake().idle(t, w, app)
 	screen := watchChat(t, app, session, "screen-1", nil)
 	screen.next()
@@ -973,7 +972,6 @@ func TestAnIdleClaudeChatCompactsBeforeIts1hOr5mCacheExpiresAt200kTokensAndNotBe
 func TestAnIdleCompactionAfterClaudeStoppedResumesItShowsTheLineAndOpensNoTurnOrNotification(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "chat_idle_compaction_enabled", "true")
 	setSetting(t, app, "phone_access_enabled", "true")
 	session := claudeChatFake().idle(t, w, app)
 	phone := connectPhone(t, w, "phone", app.SelectedProfile())
@@ -1035,73 +1033,42 @@ func TestAnIdleCompactionAfterClaudeStoppedResumesItShowsTheLineAndOpensNoTurnOr
 	}
 }
 
-func TestAMessageToAClaudeChatWithAnExpiredCacheCompactsFirstUnlessNever(t *testing.T) {
+func TestAMessageToAClaudeChatWithAnExpiredCacheGoesToItsAgentWithNoCompaction(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		setting     string
-		ttl         time.Duration
-		pause       time.Duration
-		tokens      int64
-		wantCompact bool
+		name  string
+		ttl   time.Duration
+		pause time.Duration
 	}{
-		{"before_cache_expires 1h expired", "before_cache_expires", time.Hour, 61 * time.Minute, 300_000, true},
-		{"before_cache_expires 5m expired", "before_cache_expires", 5 * time.Minute, 6 * time.Minute, 250_000, true},
-		{"on_return 1h expired", "on_return", time.Hour, 61 * time.Minute, 300_000, true},
-		{"on_return 5m expired", "on_return", 5 * time.Minute, 6 * time.Minute, 250_000, true},
-		{"never 1h expired", "never", time.Hour, 61 * time.Minute, 300_000, false},
-		{"never 5m expired", "never", 5 * time.Minute, 6 * time.Minute, 250_000, false},
-		{"on_return below 200k", "on_return", 5 * time.Minute, 6 * time.Minute, 199_999, false},
+		{"1h expired", time.Hour, 61 * time.Minute},
+		{"5m expired", 5 * time.Minute, 6 * time.Minute},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t, fakeagent.Claude)
 			app := w.App()
-			setSetting(t, app, "chat_idle_compaction_enabled", "true")
-			// Start in on_return for the before_cache_expires case so the pause passes expiry without firing the idle timer first.
-			if tc.setting == "before_cache_expires" {
-				setSetting(t, app, "chat_idle_compaction", "on_return")
-			} else {
-				setSetting(t, app, "chat_idle_compaction", tc.setting)
-			}
+			setSetting(t, app, "chat_idle_compaction", "false")
 			session := claudeChatFake().idle(t, w, app)
 
 			mark := sendToChat(t, app, session, "words-1", "fill context")
 			first := w.HeadlessTask()
-			first.AnswerWithCache("filled", tc.tokens, tc.ttl)
+			first.AnswerWithCache("filled", 300_000, tc.ttl)
 			turnEnded(app, session, mark)
 
 			w.advance(tc.pause)
 			if tc.pause >= 15*time.Minute {
 				first.AwaitExited()
 			}
-			if tc.setting == "before_cache_expires" {
-				setSetting(t, app, "chat_idle_compaction", "before_cache_expires")
-			}
+			setSetting(t, app, "chat_idle_compaction", "true")
 
 			mark = sendToChat(t, app, session, "words-2", "follow up")
-			if tc.wantCompact {
-				compact := w.HeadlessTask()
-				if compact.Prompt != "/compact" || compact.Composed {
-					t.Fatalf("expected uncomposed /compact before user message, got %q (composed=%v)", compact.Prompt, compact.Composed)
-				}
-				compact.StartCompacting()
-				w.HeadlessTask().Compacted(tc.tokens, 20_000)
-				w.HeadlessTask().Answer("")
-			}
 			follow := w.HeadlessTask()
 			if follow.Prompt != "follow up" {
-				t.Fatalf("user message arrived as %q, want \"follow up\"", follow.Prompt)
+				t.Fatalf("after the cache expired Claude got %q, want the message \"follow up\" first", follow.Prompt)
 			}
 			follow.Answer("answered")
 			turnEnded(app, session, mark)
 
 			rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
-			requireNoCompactUserRow(t, rows)
-			lines := compactionLines(rows)
-			if tc.wantCompact {
-				if len(lines) != 1 || !strings.HasPrefix(lines[0], "Compacted before your message · ") {
-					t.Fatalf("compaction lines = %q, want one starting with \"Compacted before your message · \"", lines)
-				}
-			} else if len(lines) != 0 {
+			if lines := compactionLines(rows); len(lines) != 0 {
 				t.Fatalf("compaction lines = %q, want none", lines)
 			}
 		})
@@ -1111,8 +1078,7 @@ func TestAMessageToAClaudeChatWithAnExpiredCacheCompactsFirstUnlessNever(t *test
 func TestChangingTheIdleCompactionSettingTakesEffectForTheNextIdleChatWithoutRestart(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "chat_idle_compaction_enabled", "true")
-	setSetting(t, app, "chat_idle_compaction", "never")
+	setSetting(t, app, "chat_idle_compaction", "false")
 
 	firstChat := claudeChatFake().idle(t, w, app)
 	screen1 := watchChat(t, app, firstChat, "screen-1", nil)
@@ -1121,13 +1087,13 @@ func TestChangingTheIdleCompactionSettingTakesEffectForTheNextIdleChatWithoutRes
 	w.HeadlessTask().AnswerWithCache("done 1", 250_000, 5*time.Minute)
 	turnEnded(app, firstChat, mark)
 
-	// Advance into the 2-minute lead window while set to never: nothing fires.
-	// Switching to before_cache_expires without a restart immediately arms and fires (delay == 0) via SettingChanged.
+	// Advance into the 2-minute lead window while switched off: nothing fires.
+	// Switching it on without a restart immediately arms and fires (delay == 0) via SettingChanged.
 	w.advance(4 * time.Minute)
-	setSetting(t, app, "chat_idle_compaction", "before_cache_expires")
+	setSetting(t, app, "chat_idle_compaction", "true")
 	compact1 := w.HeadlessTask()
 	if compact1.Prompt != "/compact" || compact1.Composed {
-		t.Fatalf("enabling before_cache_expires on an already-idle chat sent %q (composed=%v), want uncomposed \"/compact\"", compact1.Prompt, compact1.Composed)
+		t.Fatalf("switching it on for an already-idle chat sent %q (composed=%v), want uncomposed \"/compact\"", compact1.Prompt, compact1.Composed)
 	}
 	compact1.StartCompacting()
 	w.HeadlessTask().Compacted(250_000, 18_000)
@@ -1136,19 +1102,19 @@ func TestChangingTheIdleCompactionSettingTakesEffectForTheNextIdleChatWithoutRes
 		return r.Tag == "notice" && r.Text == "Compacted while idle · 250k → 18k tokens"
 	})
 
-	// Switching from before_cache_expires to never while a chat's timer is armed disarms it cleanly.
+	// Switching it off while a chat's timer is armed disarms it cleanly.
 	secondChat := claudeChatFake().idle(t, w, app)
 	mark = sendToChat(t, app, secondChat, "c2-1", "fill 2")
 	w.HeadlessTask().AnswerWithCache("done 2", 250_000, 5*time.Minute)
 	turnEnded(app, secondChat, mark)
 	w.awaitArmed(harness.ChatCompactTimer)
 
-	setSetting(t, app, "chat_idle_compaction", "never")
+	setSetting(t, app, "chat_idle_compaction", "false")
 	w.advance(4 * time.Minute)
 	mark = sendToChat(t, app, secondChat, "c2-2", "still awake")
 	check := w.HeadlessTask()
 	if check.Prompt != "still awake" {
-		t.Fatalf("after switching to never, Claude received %q instead of the next user prompt", check.Prompt)
+		t.Fatalf("after switching it off, Claude received %q instead of the next user prompt", check.Prompt)
 	}
 	check.Answer("yes")
 	turnEnded(app, secondChat, mark)
@@ -1157,7 +1123,6 @@ func TestChangingTheIdleCompactionSettingTakesEffectForTheNextIdleChatWithoutRes
 func TestAnACPChatAndAChatSwitchedFromClaudeToACPStayUncompacted(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()
-	setSetting(t, app, "chat_idle_compaction_enabled", "true")
 
 	// Plain ACP chat stays uncompacted even when above 200k tokens and past 5m/1h.
 	codexChat := acpChat(t, w, app, fakeagent.Codex, "context 240000 258400")
@@ -1192,7 +1157,6 @@ func TestAStoredInputWaitingApprovalOrBackgroundTaskKeepsAnIdleClaudeChatFromCom
 	t.Run("stored_input", func(t *testing.T) {
 		w := newWorld(t, fakeagent.Claude)
 		app := w.App()
-		setSetting(t, app, "chat_idle_compaction_enabled", "true")
 		session := claudeChatFake().idle(t, w, app)
 
 		mark := sendToChat(t, app, session, "fill-1", "fill context")
@@ -1204,8 +1168,8 @@ func TestAStoredInputWaitingApprovalOrBackgroundTaskKeepsAnIdleClaudeChatFromCom
 		mark = sendToChat(t, app, session, "stored-1", "waiting message")
 		committing.Await()
 
-		setSetting(t, app, "chat_idle_compaction", "never")
-		setSetting(t, app, "chat_idle_compaction", "before_cache_expires")
+		setSetting(t, app, "chat_idle_compaction", "false")
+		setSetting(t, app, "chat_idle_compaction", "true")
 		w.advance(3*time.Minute + 30*time.Second)
 		committing.Release()
 
@@ -1232,7 +1196,6 @@ func TestAStoredInputWaitingApprovalOrBackgroundTaskKeepsAnIdleClaudeChatFromCom
 	t.Run("waiting_approval", func(t *testing.T) {
 		w := newWorld(t, fakeagent.Claude)
 		app := w.App()
-		setSetting(t, app, "chat_idle_compaction_enabled", "true")
 		session := claudeChatFake().idle(t, w, app)
 		setPermissionMode(t, app, session, protocol.ChatPermissionModeAcceptEdits)
 		screen := watchChat(t, app, session, "screen-1", nil)
@@ -1250,8 +1213,8 @@ func TestAStoredInputWaitingApprovalOrBackgroundTaskKeepsAnIdleClaudeChatFromCom
 		})
 		testworld.AwaitSessionSince(app, asking, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
 
-		setSetting(t, app, "chat_idle_compaction", "never")
-		setSetting(t, app, "chat_idle_compaction", "before_cache_expires")
+		setSetting(t, app, "chat_idle_compaction", "false")
+		setSetting(t, app, "chat_idle_compaction", "true")
 		w.advance(3*time.Minute + 30*time.Second)
 
 		requireTalked(t, "approve", approve(t, app, session, call.ID, "approve-1", "now", ""))
@@ -1278,7 +1241,6 @@ func TestAStoredInputWaitingApprovalOrBackgroundTaskKeepsAnIdleClaudeChatFromCom
 	t.Run("running_background_task", func(t *testing.T) {
 		w := newWorld(t, fakeagent.Claude)
 		app := w.App()
-		setSetting(t, app, "chat_idle_compaction_enabled", "true")
 		session := claudeChatFake().idle(t, w, app)
 		screen := watchChat(t, app, session, "screen-1", nil)
 		screen.next()
@@ -1292,8 +1254,8 @@ func TestAStoredInputWaitingApprovalOrBackgroundTaskKeepsAnIdleClaudeChatFromCom
 			t.Fatalf("expected fake Claude idle task %q, got %q", fakeagent.IdlePrompt, idleTask.Prompt)
 		}
 
-		setSetting(t, app, "chat_idle_compaction", "never")
-		setSetting(t, app, "chat_idle_compaction", "before_cache_expires")
+		setSetting(t, app, "chat_idle_compaction", "false")
+		setSetting(t, app, "chat_idle_compaction", "true")
 		w.advance(3*time.Minute + 30*time.Second)
 
 		idleTask.SetBackgroundTasks("bg-1")

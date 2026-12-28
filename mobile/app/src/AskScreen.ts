@@ -420,7 +420,10 @@ const Follows = (
   now: number,
   age: (since: number, now: number) => string,
 ) => {
-  const answered = re.answeredAt === null ? 'not answered' : `you answered ${age(re.answeredAt, now)} ago`
+  const answered =
+    re.answeredAt === null
+      ? 'not answered'
+      : `${re.answeredBy ?? 'you'} answered ${age(re.answeredAt, now)} ago`
   const line =
     re.subject === null ? `Follows ${re.askId}` : `Follows ${plainInline(re.subject)} · ${answered}`
   return h.view

@@ -414,6 +414,9 @@ pub struct Notice {
     pub by_attn: bool,
     #[serde(skip_serializing_if = "is_default")]
     pub went_back: Option<WentBack>,
+    /// The agent tells only of its own work in it, so a bot's own chat leaves it out.
+    #[serde(skip_serializing_if = "is_default")]
+    pub own_work: bool,
     pub at: i64,
 }
 
@@ -453,20 +456,17 @@ impl Notice {
         self.event == NoticeEvent::COMPACTING && self.compaction.is_some()
     }
 
-    /// Whether the agent wrote it about its own work, and it tells of no change of model and of nothing a person asked for.
+    /// Whether it tells only of the agent's own work, and of nothing a person asked for.
     pub(crate) fn is_work(&self) -> bool {
         let asked = |compaction: &Compaction| compaction.trigger == CompactTrigger::REQUEST;
         let of_work = [
             NoticeEvent::BACKGROUND,
-            NoticeEvent::INFO,
             NoticeEvent::COMPACTING,
             NoticeEvent::COMPACTED,
             NoticeEvent::COMPACTION_FAILED,
         ];
-        of_work.contains(&self.event)
-            && self.author.is_none()
-            && self.model.is_none()
-            && !self.compaction.as_ref().is_some_and(asked)
+        self.own_work
+            || of_work.contains(&self.event) && !self.compaction.as_ref().is_some_and(asked)
     }
 
     pub fn quiet(&self) -> bool {

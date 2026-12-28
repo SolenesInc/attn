@@ -562,6 +562,8 @@ gojson::from_json! {
         pub answer: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub answered_at: Option<Time>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub answered_by: Option<String>,
         pub ask_id: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub subject: Option<String>,

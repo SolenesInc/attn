@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Notice, SettingGroup, SettingItem};
 use attn_ui::system::{Beside, FieldState, TextInput, arrows, switch};
@@ -8,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::autosave::{self, Codec};
 use super::controls::{
-    NumberRow, choice_row, number_control, refusal_beside, saved_mark, stepped_value,
+    NumberRow, number_control, refusal_beside, saved_mark, setting_switch, stepped_value,
 };
 use super::harnesses;
 use super::route::{self, Route, Rules, Target};
@@ -18,14 +16,8 @@ const ACTIVITY_ENABLED: &str = "activity.enabled";
 const ACTIVITY_CONFIG: &str = "activity.config";
 const ACTIVITY_INTERVALS: &str = "activity.intervals";
 pub(super) const HEADLESS_CONTEXT_CAP: &str = "headless_context_window_cap";
-const CHAT_IDLE_COMPACTION_ENABLED: &str = "chat_idle_compaction_enabled";
+const CHAT_AGENTS_ENABLED: &str = "chat_agents_enabled";
 const CHAT_IDLE_COMPACTION: &str = "chat_idle_compaction";
-const CHAT_IDLE_COMPACTION_DEFAULT: &str = "before_cache_expires";
-const CHAT_IDLE_COMPACTION_CHOICES: &[(&str, &str)] = &[
-    ("before_cache_expires", "Before the cache expires"),
-    ("on_return", "When you return"),
-    ("never", "Never"),
-];
 const DEFAULT_CONTEXT_WINDOW_CAP: u64 = 128_000;
 const INTERVAL_MIN_SECONDS: i64 = 30;
 const INTERVAL_MAX_SECONDS: i64 = 3600;
@@ -379,14 +371,6 @@ fn session_activity(state: &State, t: &Tokens) -> Block {
         .build(t)
 }
 
-fn chat_idle_compaction_choice(settings: &BTreeMap<String, String>) -> &'static str {
-    match settings.get(CHAT_IDLE_COMPACTION).map(String::as_str) {
-        Some("on_return") => "on_return",
-        Some("never") => "never",
-        _ => CHAT_IDLE_COMPACTION_DEFAULT,
-    }
-}
-
 fn compaction(state: &State, t: &Tokens) -> Block {
     let mut group = SettingGroup::new("settings.block.compaction", "Compaction").row(
         NumberRow::new(HEADLESS_CONTEXT_CAP, "Headless runs", 1000.0)
@@ -394,19 +378,14 @@ fn compaction(state: &State, t: &Tokens) -> Block {
             .unit("tokens")
             .build(state, t),
     );
-    if crate::setting::on(&state.facts.settings, CHAT_IDLE_COMPACTION_ENABLED) {
-        let chosen = chat_idle_compaction_choice(&state.facts.settings);
+    if crate::setting::on(&state.facts.settings, CHAT_AGENTS_ENABLED) {
         group = group.row(
-            choice_row(
+            SettingItem::new(
                 "settings.row.chat-idle-compaction",
-                CHAT_IDLE_COMPACTION,
                 "Compact quiet Claude chats",
-                CHAT_IDLE_COMPACTION_CHOICES,
-                chosen,
-                t,
-                |state, value, tx| autosave::apply(state, CHAT_IDLE_COMPACTION, value, tx),
+                setting_switch(state, CHAT_IDLE_COMPACTION, "Compact quiet Claude chats", t),
             )
-            .copy("At 200,000+ tokens."),
+            .copy("At 200,000+ tokens, before the cache expires."),
         );
     }
     group.build(t)

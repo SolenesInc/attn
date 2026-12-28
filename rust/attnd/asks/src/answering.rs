@@ -33,7 +33,7 @@ use crate::attachments::OF_ASK;
 use crate::prelude::*;
 use attnd_base::asks::ASK_GONE;
 use attnd_base::asks::answering::{AnswerError, Answerer};
-use attnd_base::asks::reading::ShownAsk;
+use attnd_base::asks::reading::{ShownAsk, some_text};
 use attnd_base::daemon::facts::ASK_CLOSED;
 use attnd_base::garden::log::LogEntry;
 use attnd_macros::methods;
@@ -322,6 +322,7 @@ impl Daemon {
             answers: m.answers.clone(),
             note: m.note.clone(),
             attachments: Some(files.clone()).filter(|files| !files.is_empty()),
+            answered_by: some_text(&shown_as),
             ..AskReply::default()
         };
         let note = Note {

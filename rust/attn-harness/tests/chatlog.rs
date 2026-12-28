@@ -444,6 +444,15 @@ async fn a_bots_own_chat_shows_what_was_said_and_none_of_the_work() {
             ..Notice::default()
         })
     };
+    let own_work = || {
+        Data::Notice(Notice {
+            event: NoticeEvent::INFO,
+            text: "Asking the model again".into(),
+            own_work: true,
+            at: 1,
+            ..Notice::default()
+        })
+    };
     let switched = || {
         Data::Notice(Notice {
             event: NoticeEvent::INFO,
@@ -520,13 +529,19 @@ async fn a_bots_own_chat_shows_what_was_said_and_none_of_the_work() {
             "what attn handed it, and lines about its own work",
             vec![
                 handed(),
-                notice(NoticeEvent::INFO, None),
+                own_work(),
                 notice(NoticeEvent::BACKGROUND, None),
                 notice(NoticeEvent::COMPACTED, None),
                 text("sent", true),
             ],
             answered(),
             "user, sent, turn",
+        ),
+        (
+            "a refusal or a failure that attn tells of",
+            vec![notice(NoticeEvent::INFO, None), text("sent", true)],
+            answered(),
+            "user, notice, sent, turn",
         ),
         (
             "a model that the harness changed by itself",

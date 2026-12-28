@@ -1299,6 +1299,9 @@ type AskReply struct {
 	// AnsweredAt corresponds to the JSON schema field "answered_at".
 	AnsweredAt string `json:"answered_at"`
 
+	// AnsweredBy corresponds to the JSON schema field "answered_by".
+	AnsweredBy *string `json:"answered_by,omitempty,omitzero"`
+
 	// Answers corresponds to the JSON schema field "answers".
 	Answers []AskAnswer `json:"answers"`
 
@@ -1374,6 +1377,9 @@ type AskThread struct {
 
 	// AnsweredAt corresponds to the JSON schema field "answered_at".
 	AnsweredAt *string `json:"answered_at,omitempty,omitzero"`
+
+	// AnsweredBy corresponds to the JSON schema field "answered_by".
+	AnsweredBy *string `json:"answered_by,omitempty,omitzero"`
 
 	// AskID corresponds to the JSON schema field "ask_id".
 	AskID string `json:"ask_id"`

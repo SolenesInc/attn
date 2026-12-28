@@ -625,17 +625,6 @@ impl ChatConversation {
             stopped_at: the_persons.then_some(0),
             ..Batch::default()
         };
-        if (the_persons || !input.ask.is_empty()) && chat.should_compact_before_send().await {
-            batch
-                .inputs
-                .push(InputChange::Take(Box::new(chatlog::Input {
-                    id: format!("return/{}", input.id),
-                    author: attn_author(),
-                    turn: TurnUse::Queue,
-                    compact: CompactTrigger::RETURN,
-                    ..chatlog::Input::default()
-                })));
-        }
         let from = came_from(&input);
         let ring = input.ring.is_some();
         batch

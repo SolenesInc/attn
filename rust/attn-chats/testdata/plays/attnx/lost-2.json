@@ -1090,7 +1090,7 @@
     "rows": [
       "chat chat: position=131 | journal_offset=1225 | journal_state.opened=true | journal_state.retried=true | journal_state.said=[{\"at\":<time>,\"blank\":true,\"entry\":\"m/<agent1>/37.0\",\"kind\":\"assistant\"}]",
       "entry chat 44: data.text= | changed=131",
-      "new table=entry | chat=chat | seq=45 | id=retry/<agent2>/1046 | kind=notice | data.at=<time> | data.event=info | data.text=Asking the model again: The process ended while the model answered. | changed=131"
+      "new table=entry | chat=chat | seq=45 | id=retry/<agent2>/1046 | kind=notice | data.at=<time> | data.event=info | data.own_work=true | data.text=Asking the model again: The process ended while the model answered. | changed=131"
     ],
     "at": [
       131,

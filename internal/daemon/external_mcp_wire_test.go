@@ -1309,6 +1309,43 @@ func TestAnExternalClientNamesItselfUnlessItPassesOnTheUsersWords(t *testing.T) 
 			t.Fatalf("the asker reads\n%s\nwant %q under the client's name", text, want)
 		}
 	})
+	t.Run("an answered ask looked up later and followed up", func(t *testing.T) {
+		w, cli, session, _, duet := pairedWithWorkingClaude(t)
+		app := w.TrustedApp()
+		scout := externalCaller(w, pairMCPClientInApp(t, w, app, app.SelectedProfile(), "Scout").Token)
+		const answer = "**1. Which store should keep the cache?**\n\nAnswer: Redis"
+		for name, tc := range map[string]struct {
+			ext                 agentToolsCaller
+			asUser, by, outcome string
+		}{
+			"by one client":     {duet, "false", "Duet", "Answered by Duet, the user's agent outside attn.\n\n" + answer},
+			"by another client": {scout, "false", "Scout", "Answered by Scout, the user's agent outside attn.\n\n" + answer},
+			"as the user":       {scout, "true", "", answer},
+		} {
+			t.Run(name, func(t *testing.T) {
+				asked := askFrom(t, cli, protocol.SessionID(session), "", cacheAsk, "Which cache?", w.Path("shop"))
+				does(t, tc.ext, `return ask_answer({ask: %q, answers: [{key: %q, picked: ["Redis"]}], as_user: %s})`, asked.ID, asked.Parts[1].Question.Key, tc.asUser)
+				shown, err := cli.AskShow(protocol.SessionID(session), asked.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := protocol.Deref(shown.Outcome); got != tc.outcome {
+					t.Errorf("the answered ask shows\n%s\nwant\n%s", got, tc.outcome)
+				}
+				var followUp protocol.Ask
+				if err := cli.RunCommand("ask", protocol.SessionID(session), map[string]any{"markdown": cacheAsk, "re": asked.ID}, &followUp); err != nil {
+					t.Fatal(err)
+				}
+				shown, err = cli.AskShow(protocol.SessionID(session), followUp.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if re := shown.Ask.Re; re == nil || protocol.Deref(re.AnsweredBy) != tc.by || protocol.Deref(re.Answer) != answer {
+					t.Errorf("the follow-up says of the earlier ask %+v, want it answered by %q", re, tc.by)
+				}
+			})
+		}
+	})
 	t.Run("an authorization", func(t *testing.T) {
 		terminalsEndWithDaemon(t)
 		w := newWorld(t, fakeagent.Codex)

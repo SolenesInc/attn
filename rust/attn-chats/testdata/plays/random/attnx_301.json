@@ -200,7 +200,7 @@
     "rows": [
       "chat chat: position=19 | journal_offset=868 | journal_state.opened=true | journal_state.retried=true | journal_state.said=[{\"at\":<time>,\"blank\":true,\"entry\":\"m/<agent1>/2.0\",\"kind\":\"assistant\"}]",
       "entry chat 5: data.text= | changed=19",
-      "new table=entry | chat=chat | seq=6 | id=retry/<agent2>/770 | kind=notice | data.at=<time> | data.event=info | data.text=Asking the model again: The process ended while the model answered. | changed=19"
+      "new table=entry | chat=chat | seq=6 | id=retry/<agent2>/770 | kind=notice | data.at=<time> | data.event=info | data.own_work=true | data.text=Asking the model again: The process ended while the model answered. | changed=19"
     ],
     "at": [
       19,
@@ -546,7 +546,7 @@
     "rows": [
       "chat chat: position=57 | journal_offset=1066 | journal_state.opened=true | journal_state.retried=true | journal_state.said=[{\"at\":<time>,\"blank\":true,\"entry\":\"m/<agent1>/9.0\",\"kind\":\"assistant\"}]",
       "entry chat 16: data.text= | changed=57",
-      "new table=entry | chat=chat | seq=17 | id=retry/<agent4>/889 | kind=notice | data.at=<time> | data.event=info | data.text=Asking the model again: The process ended while the model answered. | changed=57"
+      "new table=entry | chat=chat | seq=17 | id=retry/<agent4>/889 | kind=notice | data.at=<time> | data.event=info | data.own_work=true | data.text=Asking the model again: The process ended while the model answered. | changed=57"
     ],
     "at": [
       57,
@@ -952,7 +952,7 @@
     ],
     "rows": [
       "chat chat: position=96 | journal_offset=6793 | journal_state.retried=true",
-      "new table=entry | chat=chat | seq=29 | id=retry/<agent4>/6793 | kind=notice | data.at=<time> | data.event=info | data.text=Asking the model again: Too many requests | changed=96"
+      "new table=entry | chat=chat | seq=29 | id=retry/<agent4>/6793 | kind=notice | data.at=<time> | data.event=info | data.own_work=true | data.text=Asking the model again: Too many requests | changed=96"
     ],
     "at": [
       96,
