@@ -49,7 +49,7 @@ func TestAnOutpostAgentsNoticeRunIsInTheHomesNoticeRunsOnceThoughItsReportArrive
 	owed := testworld.AwaitStateAfter(app, planning, func(s protocol.Session) bool {
 		return s.State == protocol.SessionStateIdle && protocol.Deref(s.TurnOwed)
 	})
-	app.Send(protocol.SettleTurnMessage{Cmd: protocol.CmdSettleTurn, SessionID: owed.ID})
+	settleAnswered(app, owed.ID)
 	settled := testworld.AwaitSession(app, session, func(s protocol.Session) bool {
 		return s.StateSince == owed.StateSince && !protocol.Deref(s.TurnOwed)
 	})

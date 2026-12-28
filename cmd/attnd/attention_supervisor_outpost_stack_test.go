@@ -14,6 +14,15 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
+func settleAnswered(app *testworld.Peer, session protocol.SessionID) {
+	app.T.Helper()
+	answer := testworld.Request(app, protocol.SettleTurnMessage{Cmd: protocol.CmdSettleTurn, SessionID: session, RequestID: protocol.Ptr("settle")},
+		protocol.EventCommandOutcome, func(e protocol.CommandOutcomeEvent) bool { return e.RequestID == "settle" })
+	if answer.Outcome != protocol.CommandOutcomeOk {
+		app.T.Fatalf("settling the turn of session %s = %+v, want ok", session, answer)
+	}
+}
+
 func TestTheSupervisorOpensTheTurnOfAnOutpostAgentThatStoppedQuietly(t *testing.T) {
 	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
@@ -156,7 +165,7 @@ func TestTheSupervisorSurfacesAnOutpostAgentAfterRestartOnceTheOutpostReconnects
 		t.Errorf("state explain does not print the verdict and the surface:\n%s", text)
 	}
 
-	homeApp.Send(protocol.SettleTurnMessage{Cmd: protocol.CmdSettleTurn, SessionID: surfaced.ID})
+	settleAnswered(homeApp, surfaced.ID)
 	testworld.AwaitSession(homeApp, session, func(s protocol.Session) bool { return !protocol.Deref(s.TurnOwed) })
 	judged := func() string {
 		log := strings.Split(home.Attn("debug", "attention", "--session", session).Stdout, "\n")
