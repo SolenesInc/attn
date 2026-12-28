@@ -2065,13 +2065,11 @@ fn open_at(
         let column = match row {
             Some(r) if r.disabled || r.source == Source::None => Column::Sources,
             Some(r) if r.setup.is_some() => Column::Setup,
-            Some(_)
-                if o.connection.is_some_and(|c| c.state != "connected")
-                    && o.shown.view.selected.is_some() =>
-            {
-                Column::Pane
-            }
-            Some(_) if o.connection.is_some() && o.model.is_none() => Column::Providers,
+            Some(_) if let Some(c) = o.connection => match o.shown.view.selected {
+                Some(_) if c.state != "connected" => Column::Pane,
+                None if o.model.is_none() => Column::Providers,
+                _ => Column::Models,
+            },
             Some(_) => Column::Models,
             None => Column::Sources,
         };

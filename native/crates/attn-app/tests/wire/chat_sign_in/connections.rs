@@ -815,12 +815,6 @@ fn a_go_model_on_a_key_without_a_plan_explains_why_it_cannot_answer() {
         "{}",
         chip(&world)
     );
-    press_chord(&mut world, "mod+shift+m");
-    assert_eq!(
-        named(&world, "settings.route-picker.why").as_deref(),
-        Some(WHY)
-    );
-    press(&mut world, Key::Escape);
     send_words(&mut world, "hold");
     assert_eq!(
         named(&world, "settings.route-picker.why").as_deref(),
@@ -828,8 +822,22 @@ fn a_go_model_on_a_key_without_a_plan_explains_why_it_cannot_answer() {
     );
     assert_eq!(options(&world, "models").len(), 1);
     press(&mut world, Key::Enter);
-    assert!(models_picked(&world).is_empty());
+    press(&mut world, Key::Enter);
+    assert!(
+        models_picked(&world).is_empty(),
+        "Enter switched to the balance"
+    );
     assert!(sent(&world, "chat_send").is_empty());
+    assert!(marked(&world).is_none());
+    press(&mut world, Key::Down);
+    assert_eq!(marked(&world).as_deref(), Some("Model glm"));
+    press(&mut world, Key::Escape);
+    press_chord(&mut world, "mod+shift+m");
+    assert_eq!(
+        named(&world, "settings.route-picker.why").as_deref(),
+        Some(WHY)
+    );
+    assert!(marked(&world).is_none());
     press(&mut world, Key::Escape);
     offers(&world.daemon, &["opencode/glm"]);
     changed(&mut world);
