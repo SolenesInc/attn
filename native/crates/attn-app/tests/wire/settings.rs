@@ -343,6 +343,24 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
     assert_eq!(nav(&world), ["Skills"]);
     retype(&mut world, "settings.search.field", "iphone");
     assert!(nav(&world).contains(&"Phones".to_owned()));
+    for (query, expected) in [
+        ("tiers", "Models"),
+        ("Reset", "Models"),
+        ("mapping", "Models"),
+        ("profiles", "Models"),
+        ("widths", "Appearance"),
+        ("settles", "Attention queue"),
+        ("session defaults", "Agents and models"),
+        ("sessions", "Agents and models"),
+        ("configuration", "Agents and models"),
+    ] {
+        retype(&mut world, "settings.search.field", query);
+        assert!(
+            nav(&world).contains(&expected.to_owned()),
+            "{query} finds {expected}: {:?}",
+            nav(&world)
+        );
+    }
 
     retype(&mut world, "settings.search.field", "zzz");
     assert!(nav(&world).is_empty());
@@ -353,6 +371,25 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
             .iter()
             .any(|n| n.name.as_deref() == Some("No matching settings."))
     );
+    rest(&mut world);
+
+    let (daemon, _) = accepting(&[("chat_agents_enabled", "true")]);
+    let mut world = World::start(daemon);
+    open(&mut world);
+    click(&mut world, "settings.search.field");
+    for (query, expected) in [
+        ("machine", "Chat"),
+        ("agents", "Chat"),
+        ("chat", "Approvals"),
+        ("answers", "Approvals"),
+    ] {
+        retype(&mut world, "settings.search.field", query);
+        assert!(
+            nav(&world).contains(&expected.to_owned()),
+            "{query} finds {expected}: {:?}",
+            nav(&world)
+        );
+    }
     rest(&mut world);
 }
 

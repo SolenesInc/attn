@@ -156,10 +156,6 @@ fn ringing_on_my_own_pr_comments_turns_on_and_back_off() {
     let switch = node(&world, &key);
     assert_eq!(switch.role, "switch");
     assert_eq!(switch.name.as_deref(), Some("Ring on my own PR comments"));
-    assert_eq!(
-        switch.description.as_deref(),
-        Some("Enable if you want to give feedback to agents by writing comments on the PR")
-    );
     assert!(!switch.is("checked"));
 
     click(&mut world, &key);
@@ -211,23 +207,6 @@ fn the_resume_choice_saves_says_what_ends_a_wait_and_an_unset_or_older_value_res
             ("garden.tender_resume", "off"),
         ])
     );
-    let block = world
-        .screen()
-        .descendants(Target::key("settings.block.waiting-seeds"));
-    for line in [
-        "Off never resumes a closed session: the wake waits in the seed's mailbox.",
-        "attn always starts a session for a crew member who tends the seed, whatever you pick.",
-    ] {
-        assert!(
-            block.iter().any(|n| {
-                [n.name.as_deref(), n.description.as_deref()]
-                    .into_iter()
-                    .flatten()
-                    .any(|said| said.contains(line))
-            }),
-            "{line}"
-        );
-    }
 
     for stored in [None, Some("any"), Some("watches")] {
         world.daemon.emit(SettingsUpdatedMessage {

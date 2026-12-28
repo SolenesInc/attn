@@ -112,16 +112,16 @@ pub(crate) const GROUPS: &[Group] = &[
             item(
                 Section::Agents,
                 "Agents and models",
-                "Defaults for new sessions, with configuration for each agent.",
-                "agents executables default opencode terminals asks questions answer decisions drawer artifacts pages html publish web prototype mockup capabilities model effort pricing context window cap tokens compaction auto-approve unattended seeds waiting wait resume pull request pr comments ring quiet",
+                "",
+                "agents agent executables default session defaults new sessions configuration opencode terminals asks questions answer decisions drawer artifacts pages html publish web prototype mockup capabilities model effort pricing context window cap tokens compaction auto-approve unattended seeds waiting wait resume pull request pr comments ring quiet",
             ),
             part_of(
                 "chat_agents_enabled",
                 item(
                     Section::Chat,
                     "Chat",
-                    "What new chats start on, and the agents on each machine that run in a chat.",
-                    "chat chats new chat start on default agent harness model effort your name user connect providers key sign in sign out download update remove account installed program executable autocompact compaction idle quiet claude cache",
+                    "",
+                    "chat chats new chat start on default agent agents harness machine run model effort your name user connect providers key sign in sign out download update remove account installed program executable autocompact compaction idle quiet claude cache",
                 ),
             ),
             part_of(
@@ -129,15 +129,15 @@ pub(crate) const GROUPS: &[Group] = &[
                 item(
                     Section::Approvals,
                     "Approvals",
-                    "The rules your This session and Always answers made: what each lets a chat's agent do without asking, and Revoke.",
-                    "approvals approval rules rule allow allowed permission permissions always this session revoke pattern card",
+                    "",
+                    "approvals approval rules rule allow allowed permission permissions always this session answers asking agent chat revoke pattern card",
                 ),
             ),
             item(
                 Section::Models,
                 "Models",
-                "Tiers describe how much intelligence a task needs. Your changes apply across profiles on this daemon; Reset restores attn’s mapping.",
-                "harness model tier light standard deep overrides defaults",
+                "",
+                "harness model tier tiers intelligence task profiles daemon reset restores mapping light standard deep overrides defaults",
             ),
             feature_item(
                 Section::Decision,

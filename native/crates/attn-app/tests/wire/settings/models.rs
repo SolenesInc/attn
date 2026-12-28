@@ -174,6 +174,14 @@ fn a_missing_models_override_stays_visible_and_remove_drops_only_it() {
         said(&world, "settings.models.codex.orphans"),
         "No longer reported"
     );
+    assert!(
+        world
+            .screen()
+            .descendants(Target::key("settings.models.codex"))
+            .iter()
+            .any(|n| n.key.as_deref() == Some("settings.models.codex.orphans")),
+        "adapter orphan overrides stay inside the adapter's landmark region"
+    );
     let retired = orphan("codex", "retired-model");
     assert_eq!(said(&world, &format!("{retired}.name")), "retired-model");
     assert_eq!(

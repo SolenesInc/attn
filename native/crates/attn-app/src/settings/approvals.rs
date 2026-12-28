@@ -1,8 +1,8 @@
 use attn_protocol::ApprovalRule;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, List, Notice, Prose, Section, Status};
-use attn_ui::system::{Button, ListRow, Reveal, Size};
-use rune::{El, Tx};
+use attn_ui::blocks::{Block, Notice, SettingGroup, SettingItem, Status};
+use attn_ui::system::{Button, Size};
+use rune::Tx;
 
 use crate::State;
 use crate::chat::rules;
@@ -37,7 +37,7 @@ fn when(at: &str) -> String {
     epoch_ms(at).map_or_else(|| at.to_owned(), crate::calendar::date_time)
 }
 
-fn rule_row(state: &State, rule: &ApprovalRule, t: &Tokens) -> El {
+fn rule_row(state: &State, rule: &ApprovalRule, t: &Tokens) -> SettingItem {
     let scope = match rule.scope.as_str() {
         "always" => "Always, in every chat",
         _ => "This session",
@@ -51,28 +51,21 @@ fn rule_row(state: &State, rule: &ApprovalRule, t: &Tokens) -> El {
     let title = rules::pattern_words(&rule.tool, &rule.pattern);
     let key = format!("settings.approvals.rule.{}", rule.id);
     let id = rule.id.clone();
-    ListRow::new(key.clone(), title.clone())
-        .still()
-        .wrap()
-        .title(title)
+    SettingItem::item(key.clone(), title)
         .subtitle_keyed(format!("{key}.copy"), copy, t)
-        .controls(
-            [Button::new("Revoke")
-                .size(Size::Compact)
-                .on_press(move |state: &mut State, tx: &mut Tx| {
-                    rules::revoke(state, vec![id.clone()], tx)
-                })
-                .build(t)
-                .key(format!("{key}.revoke"))
-                .into()],
-            Reveal::Always,
-        )
-        .build(t)
+        .actions([Button::new("Revoke")
+            .size(Size::Compact)
+            .on_press(move |state: &mut State, tx: &mut Tx| {
+                rules::revoke(state, vec![id.clone()], tx)
+            })
+            .build(t)
+            .key(format!("{key}.revoke"))
+            .into()])
 }
 
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     let Some(held) = rules::held(state) else {
-        return vec![match rules::error(state) {
+        let block = match rules::error(state) {
             Some(error) => Notice::warn("settings.approvals.error", error.to_owned())
                 .action(
                     Button::new("Try again")
@@ -82,25 +75,23 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 )
                 .build(t),
             None => Status::new("settings.approvals.loading", "Reading the rules…", true).build(t),
-        }];
-    };
-    let section = Section::new("settings.block.approvals", "Rules").description(
-        "Each rule lets a chat's agent make the calls it matches without asking. After you revoke one, those calls ask again, except in a chat on YOLO.",
-    );
-    let section = if held.is_empty() {
-        section.push(
-            Prose::empty(
-                "settings.approvals.empty",
-                "No rules. Answering a card with This session or Always makes one.",
-            )
-            .build(t),
-        )
-    } else {
-        section.push(
-            List::new("settings.approvals.list", "Rules")
-                .rows(held.iter().map(|rule| rule_row(state, rule, t)))
+        };
+        return vec![
+            SettingGroup::new("settings.block.approvals", "Rules")
+                .row(SettingItem::block("settings.approvals.state", block))
                 .build(t),
-        )
+        ];
     };
-    vec![section.build(t)]
+    let group = SettingGroup::new("settings.block.approvals", "Rules")
+        .description("Matching calls run without asking. Revoked calls ask again, except on YOLO.")
+        .list_keyed("settings.approvals.list", "Rules");
+    let group = if held.is_empty() {
+        group.row(SettingItem::empty(
+            "settings.approvals.empty",
+            "No approval rules.",
+        ))
+    } else {
+        group.rows(held.iter().map(|rule| rule_row(state, rule, t)))
+    };
+    vec![group.build(t)]
 }

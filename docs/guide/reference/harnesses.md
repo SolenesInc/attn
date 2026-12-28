@@ -79,6 +79,21 @@ chat's model. **Start on** sets the model for new chats and shows where
 another payer applies. A choice in a chat changes only that chat unless you
 press **Start new chats on it too**.
 
+## Chat, approvals, and model tiers
+
+**Settings → Chat** (shown while `chat_agents_enabled` is on) configures how chats launch and run on each machine:
+
+- **Launcher starts** (`launcher_lists`): controls whether the launcher shows **CLIs first** (`clis_first`, default), **Chats first** (`chats_first`), **CLIs only** (`clis`), or **Chats only** (`chats`).
+- **Your name** (`your_name`): names you in a chat's status lines (such as switching the model) and in notices an agent reads when you refuse or stop its call. Changes apply to new lines only. Leave it empty to use your login name on the chat's machine.
+- **Advanced** (`<harness>_chat_executable`, per machine): overrides the executable a harness runs in a chat on that machine. Leave it empty to find the default executable on `PATH`, or fall back to the copy Attn downloaded.
+
+**Settings → Approvals** (shown while `chat_agents_enabled` is on) lists the approval rules created when you answer a chat's approval card with **This session** (for that chat) or **Always** (for every chat). Each rule lets the chat's agent run matching calls without asking. Select **Revoke** to make matching calls ask again, except in a chat on YOLO.
+
+**Settings → Models** (`model_tier_overrides`) maps each harness's models to three intelligence tiers (**Light**, **Standard**, and **Deep**) across profiles on this daemon:
+
+- Each adapter shows its **Light default** and **Deep default** (when none is found, the harness decides) and offers **Refresh** where the harness supports model discovery.
+- Pick a tier on any model row to override Attn's default mapping. Select **Reset** (or press Delete or Backspace on the tier control) to restore Attn's mapping.
+
 ## Harness-specific pages
 
 - [Using the Claude mod](using-claude-mod.md): direct delivery and compaction for Claude Code sessions.

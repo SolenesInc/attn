@@ -1,5 +1,7 @@
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Disclosure, Field, Inline, List, Notice, Prose, Section};
+use attn_ui::blocks::{
+    Block, Disclosure, Field, Inline, List, Notice, Prose, Section, SettingGroup, SettingItem,
+};
 use attn_ui::system::{
     Button, FieldState, ListRow, Look, Reveal, Size, TextInput, Trigger, TriggerLook, Type,
     line_box, number_box, words,
@@ -401,7 +403,7 @@ fn billed_as_field(state: &State, t: &Tokens) -> Block {
     .build(t, |state: &mut State, _: &mut Tx| toggle_billed_as(state));
     Field::new(BILLED_AS_SELECT, BILLED_AS_LABEL)
         .control(El::from(trigger).role("combobox"))
-        .hint("Codex reports its auto-review reviewer as codex-auto-review and picks the real model on its servers. Guardian usage is priced at this model's rates.")
+        .hint("Prices Codex auto-review usage.")
         .build(t)
 }
 
@@ -474,7 +476,7 @@ fn new_form(state: &State, t: &Tokens) -> Block {
         .push(
             Prose::hint(
                 "settings.price-new.hint",
-                "The override is added automatically when the model ID and every rate are filled. Use 0 for unused rates.",
+                "Saves when every field is filled.",
             )
             .build(t),
         )
@@ -492,13 +494,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Block {
         },
     )
     .body_key("settings.prices")
-    .push(
-        Prose::hint(
-            "settings.prices.lead",
-            "Add exact model IDs that are missing from the built-in price table, or correct stale rates. Every field is USD per million tokens; cache reads and writes keep their own rates.",
-        )
-        .build(t),
-    )
+    .push(Prose::hint("settings.prices.lead", "USD per million tokens.").build(t))
     .push(billed_as_field(state, t));
     let saved = overrides(state);
     if !saved.is_empty() {
@@ -513,5 +509,10 @@ pub(super) fn page(state: &State, t: &Tokens) -> Block {
                 .build(t),
         );
     }
-    part.push(new_form(state, t)).build(t)
+    SettingGroup::untitled("settings.block.pricing", "Model pricing overrides")
+        .row(SettingItem::block(
+            "settings.pricing.row",
+            part.push(new_form(state, t)).build(t),
+        ))
+        .build(t)
 }
