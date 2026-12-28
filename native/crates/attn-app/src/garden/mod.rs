@@ -37,7 +37,7 @@ use crate::keymap::Press;
 use crate::requests::Refused;
 use crate::shell::Drawer;
 
-pub(crate) use reading::{home_of, read_here, read_seed, reads_in, tile_doc, tile_view};
+pub(crate) use reading::{SeedRead, home_of, read_here, read_seed, reads_in, tile_doc, tile_view};
 pub(crate) use tile::{
     PANEL_VIEW, Reads as TileReads, body as tile_body, climb as climb_tile, panel_body,
 };

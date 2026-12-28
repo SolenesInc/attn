@@ -699,7 +699,12 @@ fn a_seed_is_where_it_was_left_in_the_first_frame_that_shows_it_again() {
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .expect("what the page shows")
     };
-    for (case, y, starts) in [("its plan", 900.0, "Paragraph"), ("its log", 4600.0, "n")] {
+    for (case, y, starts) in [
+        ("its plan", 900.0, "Paragraph"),
+        ("between two paragraphs", 905.0, "Paragraph"),
+        ("between two others", 925.0, "Paragraph"),
+        ("its log", 4600.0, "n"),
+    ] {
         let said = notes.clone();
         let seen = std::sync::Arc::new(std::sync::Mutex::new(planned("")));
         let read = seen.clone();

@@ -14,6 +14,7 @@ pub(crate) struct Aside {
     document: String,
     history: History,
     folds: Folds,
+    pub(super) gutter_w: Option<f32>,
     find: Option<Find>,
     caret: Option<(Mark, usize)>,
     agent: Option<Agent>,
@@ -45,7 +46,7 @@ pub(super) fn put(
         super::agent::hide_popovers(state, &id, None);
         super::collab::stop_waiting(state, &id);
         (
-            state.notebook.agents.remove(&id),
+            state.notebook.agents.remove(&id).map(Agent::set_aside),
             state.notebook.collab.remove(&id),
         )
     };
@@ -53,6 +54,7 @@ pub(super) fn put(
         document,
         history: std::mem::take(&mut surface.history),
         folds: surface.folds,
+        gutter_w: surface.gutter_w,
         find,
         caret,
         agent,
@@ -64,21 +66,21 @@ pub(super) fn put(
 
 pub(super) fn give_back(state: &mut State, tx: &mut Tx) -> bool {
     let returned: Vec<String> = (state.notebook.tiles.iter())
-        .filter(|(_, surface)| surface.returning.is_some() && surface.open().is_some())
+        .filter(|(_, surface)| surface.returning && surface.open().is_some())
         .map(|(tile, _)| tile.clone())
         .collect();
     for tile in &returned {
         let id = SurfaceId::Tile(tile.clone());
         let document = super::read_here(state, &id).map(|read| read.document);
+        let at = owner_of(state, tile).map(|owner| (owner, tile.clone()));
+        let aside = at.and_then(|at| state.notebook.aside.remove(&at));
         let Some(surface) = state.notebook.tiles.get_mut(tile) else {
             continue;
         };
-        let Some(aside) = surface.returning.take() else {
+        surface.returning = false;
+        let Some(aside) = aside.filter(|aside| document.as_ref() == Some(&aside.document)) else {
             continue;
         };
-        if document.as_ref() != Some(&aside.document) {
-            continue;
-        }
         surface.history = aside.history;
         surface.folds = aside.folds;
         if let Some(Draft::Note(editor)) = surface.open_mut().map(|open| &mut open.draft) {
@@ -116,6 +118,11 @@ pub(super) fn give_back(state: &mut State, tx: &mut Tx) -> bool {
         }
     }
     !returned.is_empty()
+}
+
+fn owner_of(state: &State, tile: &str) -> Option<Owner> {
+    let shared = state.shared.notebook.lock().unwrap();
+    shared.tile_owners.get(tile).cloned()
 }
 
 /// Forgets what was kept for tiles that closed and for profiles that are gone.

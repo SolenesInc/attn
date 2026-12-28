@@ -167,10 +167,15 @@ fn surface_view(
                 tx.live_only();
                 return;
             };
-            let prev_pad = s
-                .gutter_w
-                .map(|pw| crate::markdown::card_fit(Some(pw as u32), f32::INFINITY).0);
-            let next_pad = crate::markdown::card_fit(Some(w as u32), f32::INFINITY).0;
+            let pad =
+                |w: Option<f32>| crate::markdown::card_fit(w.map(|w| w as u32), f32::INFINITY).0;
+            let prev_pad = s.gutter_w.map(|w| pad(Some(w)));
+            let next_pad = pad(Some(w));
+            let grown = next_pad - pad(s.gutter_w);
+            let holds_text = grown != 0.0
+                && s.scroll_y.get() > 0.5
+                && s.open()
+                    .is_some_and(|open| !matches!(open.draft, Draft::Field(_)));
             let collab_on = super::collab::active_collab(s).is_some();
             let prev_wide = super::collab::is_wide(s);
             let next_wide = w >= super::collab::WIDE_MIN_W;
@@ -190,6 +195,9 @@ fn surface_view(
             }
             if let Some(s) = state.notebook.surface_mut(&width_id) {
                 s.gutter_w = Some(w);
+            }
+            if holds_text {
+                tx.scroll_by_f64(key(&width_id, "scroll"), None, Some(f64::from(grown)));
             }
         })
         .children(files_open.then(|| files_pane(id, surface, t)))

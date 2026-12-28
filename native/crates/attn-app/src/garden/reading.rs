@@ -77,13 +77,29 @@ pub(crate) fn read_here(state: &State) -> Option<(String, String, String)> {
     Some((seed, view.to_owned(), "garden.plan".to_owned()))
 }
 
-/// The seed as it reads, and whether all of its page is here.
-pub(crate) fn read_seed(state: &State, id: &str) -> Option<(Arc<Seed>, bool)> {
+/// A seed as its page draws it: all of it once read, and until then as the garden lists it.
+#[derive(Clone)]
+pub(crate) enum SeedRead {
+    Whole(Arc<super::SeedDocument>),
+    Listed(Arc<Seed>),
+}
+
+impl SeedRead {
+    pub(crate) fn body(&self) -> &str {
+        match self {
+            SeedRead::Whole(document) => &document.seed.body,
+            SeedRead::Listed(seed) => &seed.body,
+        }
+    }
+}
+
+pub(crate) fn read_seed(state: &State, id: &str) -> Option<SeedRead> {
     let reading = state.window.garden.readings.get(id);
-    let held = super::seeds(state).iter().find(|s| s.id == id).cloned();
-    let read = reading.and_then(|r| r.document.as_ref());
-    let seed = held.or_else(|| read.map(|document| Arc::new(document.seed.clone())))?;
-    Some((seed, read.is_some()))
+    if let Some(document) = reading.and_then(|reading| reading.document.clone()) {
+        return Some(SeedRead::Whole(document));
+    }
+    let listed = super::seeds(state).iter().find(|s| s.id == id)?;
+    Some(SeedRead::Listed(listed.clone()))
 }
 
 pub(super) fn find_bar(

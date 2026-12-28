@@ -3,15 +3,15 @@
 //! [`follow`] runs at the end of every poll, when the state is what the next commit draws and the
 //! window still holds what the last one drew. A read it asks for there sees a document that is
 //! about to go, and a scroll it asks for there is in the frame that first draws one again.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use attn_client::TileKey;
-use attn_protocol::Seed;
 use rune::{El, ElementInfo, ScrollAnchor, ScrollPos, Tx};
 use serde::{Deserialize, Serialize};
 
 use crate::State;
+use crate::garden::SeedRead;
 use crate::reads::Reads;
 
 pub(crate) mod mark;
@@ -91,8 +91,12 @@ impl Kept {
     }
 
     fn of(&mut self, spot: &Spot, document: &str) -> Option<Place> {
-        let place = self.places().get(&name(spot))?;
-        (place.document == document).then(|| place.clone())
+        let place = self.places().get(&name(spot))?.clone();
+        if place.document != document {
+            self.keep(spot, document, None);
+            return None;
+        }
+        Some(place)
     }
 
     fn keep(&mut self, spot: &Spot, document: &str, at: Option<(Top, f64)>) {
@@ -131,7 +135,7 @@ impl Kept {
 #[derive(Clone)]
 enum Body {
     Lines { editor: String },
-    Page { plan: Option<(String, Arc<Seed>)> },
+    Page { plan: Option<(String, SeedRead)> },
 }
 
 #[derive(Clone)]
@@ -268,7 +272,7 @@ fn read_page(state: &State, drawn: &Drawn, tx: &mut Tx) {
                 Part::Block { within, key } => (plan.as_ref())
                     .filter(|(plan, _)| within.contains(&plan.as_str()))
                     .and_then(|(plan, seed)| {
-                        let blocks = blocks(&seed.body);
+                        let blocks = blocks(seed.body());
                         let at = blocks.iter().position(|(block, _)| block == key)?;
                         let hashes: Vec<Option<u32>> = blocks.iter().map(|(_, h)| *h).collect();
                         Some(Top::Block {
@@ -302,23 +306,31 @@ fn top_part<'e>(elements: &'e [ElementInfo], view: &str, scrolled: f32) -> Optio
     let top = top + scrolled;
     let inside = format!("/{view}/");
     let own = format!("{view}.");
-    let parts = elements.iter().filter_map(|element| {
-        let key = element.key.as_deref()?;
-        let (_, path) = element.path.split_once(&inside)?;
-        if element.exiting || key.starts_with(&own) || key == INNER_SCROLLER {
-            return None;
-        }
-        let above = path.strip_suffix(key)?;
-        let within: Vec<&str> = above
-            .split('/')
-            .filter(|step| !step.is_empty() && !step.starts_with('#'))
-            .collect();
-        if within.iter().any(|step| !step.contains('.')) {
-            return None;
-        }
-        let [_, y, _, height] = element.target;
-        (y + height > top + 0.5).then_some((y, key, within))
-    });
+    let parts: Vec<_> = (elements.iter())
+        .filter_map(|element| {
+            let key = element.key.as_deref()?;
+            let (_, path) = element.path.split_once(&inside)?;
+            if element.exiting || key.starts_with(&own) || key == INNER_SCROLLER {
+                return None;
+            }
+            let above = path.strip_suffix(key)?;
+            let within: Vec<&str> = above
+                .split('/')
+                .filter(|step| !step.is_empty() && !step.starts_with('#'))
+                .collect();
+            if within.iter().any(|step| !step.contains('.')) {
+                return None;
+            }
+            let [_, y, _, height] = element.target;
+            (y + height > top + 0.5).then_some((y, key, within))
+        })
+        .collect();
+    let holders: HashSet<&str> = (parts.iter())
+        .flat_map(|(_, _, within)| within.iter().copied())
+        .collect();
+    let parts = parts
+        .into_iter()
+        .filter(|(_, key, _)| !holders.contains(key));
     let (y, key, within) = parts.reduce(|best, next| {
         let better = match (best.0 <= top + 0.5, next.0 <= top + 0.5) {
             (true, true) => next.0 >= best.0,
@@ -428,7 +440,7 @@ fn land(state: &State, drawn: &Drawn, again: bool, tx: &mut Tx) {
                 plan: Some((_, seed)),
             },
         ) => {
-            let blocks = blocks(&seed.body);
+            let blocks = blocks(seed.body());
             let hashes: Vec<Option<u32>> = blocks.iter().map(|(_, hash)| *hash).collect();
             (mark.find(&hashes)).map(|at| (at, format!("{within}/{}", blocks[at.at()].0)))
         }
@@ -482,16 +494,24 @@ fn shown(state: &State) -> Vec<Drawn> {
         let page = |spot, document, view: &str| page(spot, document, view.to_owned(), None, 0);
         shown.push(page(part("ask"), ask.clone(), crate::asks::view::ASK_VIEW));
         if let Some((view, document)) = crate::asks::panel::shown_document(state) {
-            shown.push(page(part("beside"), document, view));
+            let spot = part(&format!("beside:{document}"));
+            shown.push(page(spot, document, view));
         }
         if let Some(seed) = crate::asks::panel::shown_seed(state) {
             let view = crate::garden::PANEL_VIEW.to_owned();
             let plan = "asks.panel.seed.plan".to_owned();
-            shown.extend(seed_page(state, part("beside"), &seed, view, plan));
+            shown.extend(seed_page(
+                state,
+                part(&format!("beside:{seed}")),
+                &seed,
+                view,
+                plan,
+            ));
         }
         if let Some(tile) = crate::asks::panel::shown_text(state) {
+            let spot = part(&format!("beside:{tile}"));
             let id = crate::notebook::SurfaceId::Tile(tile);
-            shown.extend(note(state, part("beside"), &id));
+            shown.extend(note(state, spot, &id));
         }
     }
     let fullscreen = crate::notebook::SurfaceId::Fullscreen;
@@ -503,7 +523,7 @@ fn page(
     spot: Spot,
     document: String,
     view: String,
-    plan: Option<(String, Arc<Seed>)>,
+    plan: Option<(String, SeedRead)>,
     edition: u64,
 ) -> Drawn {
     Drawn {
@@ -520,7 +540,8 @@ fn page(
 }
 
 fn seed_page(state: &State, spot: Spot, id: &str, view: String, plan: String) -> Option<Drawn> {
-    let (seed, whole) = crate::garden::read_seed(state, id)?;
+    let seed = crate::garden::read_seed(state, id)?;
+    let whole = matches!(seed, SeedRead::Whole(_));
     let page = page(spot, id.to_owned(), view, Some((plan, seed)), whole.into());
     Some(Drawn {
         ready: whole,

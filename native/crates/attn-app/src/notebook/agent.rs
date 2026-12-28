@@ -35,6 +35,14 @@ pub(crate) struct Agent {
     pub(crate) sent: Option<Sent>,
 }
 
+impl Agent {
+    /// The answer to a send in flight does not reach an agent whose profile is away.
+    pub(super) fn set_aside(mut self) -> Agent {
+        self.sent = self.sent.filter(|sent| !matches!(sent, Sent::Sending));
+        self
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Comment {
     pub(crate) range: std::ops::Range<usize>,

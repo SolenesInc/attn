@@ -1,9 +1,10 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Desktop, DesktopPane, DesktopTileContentMessage, InitialStateMessage, Profile,
-    ProfileArrangementChangedMessage, Session,
+    ProfileArrangementChangedMessage, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -127,9 +128,21 @@ fn arrangement(to: &str, desktops: Vec<Desktop>) -> ProfileArrangementChangedMes
     }
 }
 
+fn settings(to: &str) -> SettingsUpdatedMessage {
+    SettingsUpdatedMessage {
+        profile_id: to.split('/').next().map(str::to_owned),
+        settings: Some(BTreeMap::new()),
+        ..SettingsUpdatedMessage::new()
+    }
+}
+
 fn go(world: &mut World, to: &str) {
-    let desktops = desktops(to.split('/').next().unwrap());
+    go_among(world, to, desktops(to.split('/').next().unwrap()));
+}
+
+fn go_among(world: &mut World, to: &str, desktops: Vec<Desktop>) {
     world.daemon.emit(arrangement(to, desktops));
+    world.daemon.emit(settings(to));
     world.settle();
 }
 
@@ -194,6 +207,7 @@ fn a_document_is_where_it_was_left_in_the_first_frame_that_shows_it_again() {
         }
         world.deliver_one_frame(arrangement(HERE, desktops("work")));
         if scrolled(&world).is_none() {
+            world.daemon.emit(settings(HERE));
             world.deliver_one_frame(content("m", &paragraphs()));
         }
         assert_eq!(scrolled(&world), Some(1510.0), "{case}: the first frame");
@@ -300,6 +314,7 @@ fn a_document_edited_while_away_comes_back_at_the_same_paragraph_or_near_it() {
     ] {
         go(&mut world, SIDE);
         world.daemon.emit(arrangement(HERE, desktops("work")));
+        world.daemon.emit(settings(HERE));
         world.deliver_one_frame(content("m", &text));
         assert_eq!(top_line(&world, "m").0, want, "{case}");
         if want == was.0 {
@@ -428,6 +443,27 @@ fn a_half_written_comment_the_find_field_and_the_caret_come_back_with_their_docu
         world.settle();
         assert_eq!(value(&world, FIND).as_deref(), Some("plan"), "{away}");
         assert_eq!(scrolled(&world), was, "{away}");
+
+        let mut world = start();
+        world.listen_as_screen_reader();
+        read_down(&mut world);
+        world.gesture(|d| {
+            d.click(Target::key(LINE));
+            d.press("home");
+        });
+        let line = |world: &World| {
+            let editor = Target::key("notebook.tile.m.editor.read");
+            world.screen().find(editor).and_then(|n| n.selection)
+        };
+        let was = line(&world);
+        assert!(was.is_some());
+        go(&mut world, away);
+        go(&mut world, HERE);
+        world.daemon.emit(content("m", &paragraphs()));
+        world.settle();
+        world.gesture(|d| d.update(|_, tx| tx.focus("notebook.tile.m.editor", false)));
+        world.settle();
+        assert_eq!(line(&world), was, "{away}: the caret");
     }
 }
 
@@ -478,7 +514,7 @@ fn a_plain_file_is_where_it_was_left() {
     scroll_to(&mut world, SCROLL, 900.0);
     assert_eq!(scrolled(&world), Some(900.0));
     go(&mut world, SIDE);
-    world.daemon.emit(arrangement(HERE, tiles()));
+    go_among(&mut world, HERE, tiles());
     world.daemon.emit(file());
     world.settle();
     assert_eq!(scrolled(&world), Some(900.0));
@@ -506,4 +542,48 @@ fn a_long_scroll_writes_the_place_once_after_it_rests() {
     world.advance(Duration::from_secs(1));
     assert!(stored());
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_document_that_fills_its_desktop_does_not_drift_as_its_reader_comes_and_goes() {
+    let alone = || {
+        let mut all = desktops("work");
+        all[0] = Desktop {
+            active_pane_id: "m".into(),
+            panes: Vec::new(),
+            ..desktop(HERE, row(vec![document_tile("m")]))
+        };
+        all
+    };
+    let mut world = start();
+    go_among(&mut world, HERE, alone());
+    scroll_to(&mut world, SCROLL, 1000.0);
+    let was = top_line(&world, "m");
+    for _ in 0..3 {
+        go_among(&mut world, AWAY, alone());
+        world.deliver_one_frame(arrangement(HERE, alone()));
+        assert_eq!(top_line(&world, "m"), was, "the first frame");
+        world.settle();
+        assert_eq!(top_line(&world, "m"), was, "at rest");
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let prefs = || {
+        let mut prefs = Prefs::at(folder.path().join("prefs.json"));
+        let seen = attn_app::whats_new::RELEASE.to_owned();
+        prefs.set(attn_app::whats_new::SEEN_PREF, &seen).unwrap();
+        prefs
+    };
+    let filled = || {
+        let mut world = started_on(prefs());
+        world.daemon.emit(arrangement(HERE, alone()));
+        world.daemon.emit(content("m", &paragraphs()));
+        world.settle();
+        world
+    };
+    let mut world = filled();
+    scroll_to(&mut world, SCROLL, 1000.0);
+    let was = top_line(&world, "m");
+    world.advance(Duration::from_secs(2));
+    drop(world);
+    assert_eq!(top_line(&filled(), "m"), was, "after a restart");
 }

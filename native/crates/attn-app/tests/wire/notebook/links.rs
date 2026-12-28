@@ -201,3 +201,33 @@ fn a_command_press_on_a_link_to_a_line_of_code_in_the_notebook_puts_the_caret_on
         assert!(world.runtime_is_at_rest(), "{params}");
     }
 }
+
+#[test]
+fn a_link_to_a_line_wins_over_the_place_kept_for_the_tile_it_goes_to() {
+    let code: String = (1..=200).map(|i| format!("Line {i}.\n\n")).collect();
+    let disk = Disk::with(&[
+        (
+            "knowledge/index.md",
+            "# Index\n\n[code](file:///work/a/long.go#L42)\n",
+        ),
+        ("long.go", &code),
+    ]);
+    let params = r#"{"root":"/work/a","path":"long.go"}"#;
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", params)])));
+    world.gesture(|d| {
+        d.update(|_, tx| {
+            tx.instant();
+            tx.scroll_to_y("notebook.tile.n.scroll", 3000.0);
+        })
+    });
+    world.settle();
+    let at = |world: &World| {
+        let view = Target::key("notebook.tile.n.scroll");
+        world.screen().scrolled(view)
+    };
+    assert_eq!(at(&world), Some(3000.0));
+    open_fullscreen(&mut world);
+    press_editor_line(&mut world, "notebook.editor", 2, command());
+    let there = at(&world).expect("the tile shows again");
+    assert!(there < 1500.0, "the tile went to line 42: {there}");
+}

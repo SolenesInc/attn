@@ -650,3 +650,102 @@ fn the_fullscreen_notebook_opens_again_where_its_note_was_left() {
     open_fullscreen(&mut world);
     assert_eq!(at(&world), Some(1200.0));
 }
+
+impl TwoProfiles {
+    fn come_back(&self, world: &mut World, kind: Edited, gap: bool) {
+        *self.shown.lock().unwrap() = "work";
+        self.work.serve(&world.daemon);
+        self.serve_saves(world);
+        world.daemon.emit(ProfileArrangementChangedMessage {
+            profile: profile(),
+            desktops: vec![desktop(kind.tree().unwrap(), 1)],
+            ..ProfileArrangementChangedMessage::new()
+        });
+        if kind == Edited::MarkdownTile {
+            world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+                desktop_id: DESKTOP.into(),
+                tile_id: "n".into(),
+                tile_kind: "markdown".into(),
+                path: format!("{NOTEBOOK}/plan.md"),
+                content: PLAN.into(),
+                hash: Some(hash(PLAN)),
+                ..attn_protocol::DesktopTileContentMessage::new()
+            });
+        }
+        if gap {
+            world.settle();
+        }
+        world.daemon.emit(SettingsUpdatedMessage {
+            profile_id: Some("work".into()),
+            settings: Some(BTreeMap::from([(
+                "notebook.root.effective".to_owned(),
+                NOTEBOOK.to_owned(),
+            )])),
+            ..SettingsUpdatedMessage::new()
+        });
+        world.settle();
+    }
+}
+
+fn half_written(world: &World) -> Option<String> {
+    let field = world
+        .screen()
+        .find(Target::key("notebook.tile.n.comment.field"));
+    field.and_then(|field| field.value)
+}
+
+fn write_half_a_comment(world: &mut World) {
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.n.editor.line.0"));
+        d.press("home");
+        d.press("shift+end");
+    });
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.editor.comment-chip")));
+    world.gesture(|d| d.type_text("half written"));
+    assert_eq!(half_written(world).as_deref(), Some("half written"));
+}
+
+#[test]
+fn a_half_written_comment_on_a_notebook_file_comes_back_when_its_profile_s_settings_come_late() {
+    for kind in [Edited::Tile, Edited::MarkdownTile] {
+        for gap in [false, true] {
+            let files = TwoProfiles::new();
+            let mut world = kind.open(&files);
+            write_half_a_comment(&mut world);
+            files.switch_to_side(&mut world);
+            assert_eq!(half_written(&world), None, "{kind:?}");
+            files.come_back(&mut world, kind, gap);
+            let back = half_written(&world);
+            assert_eq!(back.as_deref(), Some("half written"), "{kind:?}, {gap}");
+        }
+    }
+}
+
+#[test]
+fn a_half_written_comment_outlasts_a_visit_too_short_to_read_its_note() {
+    let files = TwoProfiles::new();
+    let mut world = Edited::Tile.open(&files);
+    write_half_a_comment(&mut world);
+    files.switch_to_side(&mut world);
+
+    *files.shown.lock().unwrap() = "work";
+    world.daemon.on("fs_read", |_| None::<Value>);
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: profile(),
+        desktops: vec![desktop(Edited::Tile.tree().unwrap(), 1)],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.daemon.emit(SettingsUpdatedMessage {
+        profile_id: Some("work".into()),
+        settings: Some(BTreeMap::from([(
+            "notebook.root.effective".to_owned(),
+            NOTEBOOK.to_owned(),
+        )])),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    assert_eq!(half_written(&world), None);
+    files.switch_to_side(&mut world);
+    files.come_back(&mut world, Edited::Tile, false);
+    assert_eq!(half_written(&world).as_deref(), Some("half written"));
+}

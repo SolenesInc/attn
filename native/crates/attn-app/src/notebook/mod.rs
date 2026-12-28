@@ -797,6 +797,7 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         let profile_left =
             (owner.as_ref()).is_some_and(|(profile, _)| *profile != state.facts.profiles.selected);
         if (keep_agent || profile_left)
+            && !surface.returning
             && let (Some(owner), Some(document)) = (owner.clone(), document)
         {
             aside::put(state, owner, &tile, document, &mut surface);
@@ -860,7 +861,7 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
                 .tile_owners
                 .insert(tile.clone(), owner.clone());
         }
-        if state.notebook.tiles.contains_key(&tile) {
+        if state.notebook.tiles.contains_key(&tile) || !state.facts.profile_settings_ready {
             continue;
         }
         changed = true;
@@ -873,8 +874,10 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         let mut surface = Surface::new(params.root.clone(), notebook_root(state), changes);
         surface.host.clone_from(&host);
         surface.pinned = pinned;
-        surface.returning = (drawn_owner.clone().filter(|_| !in_panel))
-            .and_then(|owner| state.notebook.aside.remove(&(owner, tile.clone())));
+        let aside = (drawn_owner.clone().filter(|_| !in_panel))
+            .and_then(|owner| state.notebook.aside.get(&(owner, tile.clone())));
+        surface.returning = aside.is_some();
+        surface.gutter_w = aside.and_then(|aside| aside.gutter_w);
         let returning = state.notebook.shelf.take_newest(
             &tile,
             host.as_deref(),
