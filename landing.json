@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "e8ef25659f2c1594aea4b78c04a44f8bc69c475e",
+  "head": "bc6d9fc13fa21410d9bf13567196411ddf529cbc",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 40.216,
+    "ranOn": "bc6d9fc13fa21410d9bf13567196411ddf529cbc"
+  },
+  "noMediaReason": "a limit in a script; nothing on screen changes",
+  "recordings": []
+}
