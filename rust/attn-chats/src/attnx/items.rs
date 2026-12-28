@@ -460,7 +460,7 @@ impl Fx<'_> {
         }
         let asks_the_person = item.end == MODEL_ERROR || item.end == SIGNED_OUT;
         if asks_the_person && self.s.background.is_empty() {
-            self.st.stop().await;
+            self.st.stop();
         }
     }
 }

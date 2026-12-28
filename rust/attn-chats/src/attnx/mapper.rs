@@ -22,7 +22,8 @@ use crate::{approval, points};
 
 /// How often in a row attn starts an attnx again that ends in the middle of a run and stores nothing. Receipt: attnx itself
 /// gives a model call up after 4 starts (RETRIES in attnx-agent/src/generation.rs) and never starts a command twice, so
-/// only an attnx that cannot work gets this far.
+/// only an attnx that cannot work gets this far. The recorded plays get to 2. Nothing waits between two starts, so this
+/// number is all that ends them.
 const MAX_CUT: i64 = 10;
 
 const TOO_OLD: &str =
@@ -437,7 +438,7 @@ impl Fx<'_> {
         }
         if message.working {
             self.began_itself();
-        } else if !self.st.ending().await {
+        } else if !self.st.ending() {
             self.withdraw_steers();
         }
     }
@@ -498,7 +499,7 @@ impl Fx<'_> {
             self.command_ended(&task.id, CallStatus::INTERRUPTED).await;
         }
         self.s.background.clear();
-        if self.st.ending().await {
+        if self.st.ending() {
             approval::drop_all(self).await;
             if self.m.turn.open && self.st.switching() {
                 self.config.stop_on_open = true;
@@ -533,7 +534,7 @@ impl Fx<'_> {
         if self.s.cut > MAX_CUT {
             return self.refuse(FailureKind::AgentExited, reason).await;
         }
-        self.st.restart(true).await;
+        self.st.restart(true);
     }
 
     /// Gives the person their words back, as this agent cannot run the chat.
@@ -571,8 +572,8 @@ impl Fx<'_> {
         self.s.cut = 0;
         self.give_back(&refused);
         self.st.refuse_start(message);
-        if self.exit.is_none() && !self.st.ending().await {
-            self.st.stop().await;
+        if self.exit.is_none() && !self.st.ending() {
+            self.st.stop();
         }
     }
 

@@ -96,7 +96,7 @@ async fn an_answer_that_grew_reads_the_same_after_a_restart() {
 }
 
 #[tokio::test]
-async fn a_change_that_the_disk_refuses_is_not_there_and_the_next_one_is() {
+async fn a_storage_that_failed_is_tried_again_when_something_is_asked_of_the_chat() {
     let (folder, log) = new_log();
     let chat = log.chat("c");
     chat.commit(runs("1")).await.unwrap();
@@ -113,6 +113,10 @@ async fn a_change_that_the_disk_refuses_is_not_there_and_the_next_one_is() {
     file.execute_batch("DROP TRIGGER refuses").unwrap();
     drop(file);
 
+    let refused = chat.commit(runs("2")).await.unwrap_err();
+    assert!(refused.to_string().contains("refused"), "{refused}");
+    assert!(is_storage_failure(&refused));
+    log.asked("c");
     assert_eq!(entries(&chat).await, before);
     chat.commit(runs("2")).await.unwrap();
     assert_eq!(entries(&chat).await.len(), 6);

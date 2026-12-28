@@ -478,7 +478,7 @@
     "rows": [
       "chat chat: position=40 | stopped_at=",
       "new table=entry | chat=chat | seq=8 | id=continue/end/<agent1>/exit | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=continued | data.text= | changed=40",
-      "new table=input | chat=chat | id=continue/end/<agent1>/exit | seq=3 | author_id=attn | author_name=attn | text=Your last turn was cut short: your process ended before it finished.\nCarry on from where you stopped. | turn=queue | state=stored | ring_settled=1 | origin.kind=attn | origin.name=attn"
+      "new table=input | chat=chat | id=continue/end/<agent1>/exit | seq=3 | author_id=attn | author_name=attn | text=Your last turn was cut short: your process ended before it finished.\nCarry on from where you stopped. | turn=steer | state=stored | ring_settled=1 | origin.kind=attn | origin.name=attn"
     ],
     "at": [
       40,

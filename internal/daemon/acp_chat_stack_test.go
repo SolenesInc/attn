@@ -67,7 +67,6 @@ func TestAChatWhoseHarnessHostDiedShowsItsTurnCutShortAndTakesTheNextInputInTheS
 	screen := watchChat(t, app, session, "screen-1", nil)
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
 
-	s.FireTimers(harness.ChatRetryTimer)
 	killing := len(app.Log())
 	s.KillHarnessHosts()
 	end := screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" })
@@ -121,7 +120,6 @@ func TestAChatTakesInputAfterAnUpdateReplacedTheHostBuildThatItsDaemonStartedWit
 	s.AwaitACPRead(acpPrompt)
 	screen := watchChat(t, app, session, "screen-1", nil)
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
-	s.FireTimers(harness.ChatRetryTimer)
 	killing := len(app.Log())
 	s.KillHarnessHosts()
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" })
@@ -356,7 +354,6 @@ func TestAnAttnxChatWhoseHarnessHostDiedHearsThatItsCommandInTheBackgroundWasInt
 	restsOnBackground(app, session, mark)
 	screen := watchChat(t, app, session, "screen-1", nil)
 
-	s.FireTimers(harness.ChatRetryTimer)
 	s.KillHarnessHosts()
 	screen.awaitRow(func(r chatRow) bool { return r.Event == "background" && r.Text == "wait "+path+" was interrupted" })
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "the command ended: interrupted" })
@@ -374,7 +371,6 @@ func TestAnAttnxChatWhoseCommandWasInterruptedAndThatCannotStartAgainSaysSoAndGo
 	screen := watchChat(t, app, session, "screen-1", nil)
 	setSetting(t, app, setting.AttnxOpenAIKey.Key, "")
 
-	s.FireTimers(harness.ChatRetryTimer)
 	s.KillHarnessHosts()
 	screen.awaitRow(func(r chatRow) bool { return r.Event == "background" && r.Text == "wait "+path+" was interrupted" })
 	screen.awaitBackground()
@@ -514,7 +510,6 @@ func TestAnOpenCodeChatGivesAttnsInstructionsToTheFirstPromptOfEachSessionThroug
 	}
 	screen := watchChat(t, app, session, "screen-1", nil)
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
-	s.FireTimers(harness.ChatRetryTimer)
 	killing := len(app.Log())
 	s.KillHarnessHosts()
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" })
@@ -590,7 +585,6 @@ func TestAChatKeepsItsModelWhenItsAgentStartsAgainAfterItsHarnessHostDied(t *tes
 	screen := watchChat(t, app, session, "screen-1", nil)
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
 
-	s.FireTimers(harness.ChatRetryTimer)
 	killing := len(app.Log())
 	s.KillHarnessHosts()
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" })
@@ -627,7 +621,6 @@ func TestContinueTellsTheAgentHowItsLastTurnEndedWhenItsProcessDiedItFailedOrThe
 	s.AwaitACPRead(acpPrompt)
 	screen := watchChat(t, app, session, "screen-1", nil)
 	cutCall := screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
-	s.FireTimers(harness.ChatRetryTimer)
 	killing := len(app.Log())
 	s.KillHarnessHosts()
 	testworld.AwaitSessionSince(app, killing, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
@@ -668,7 +661,6 @@ func TestAnIdleChatWhoseHarnessHostDiesAsItsNextWordsArriveEndsThemUnreadAndCont
 	session := s.Spawn(app, fakeagent.Codex, s.Path("shop"), inChat)
 	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
 	sent := protocol.SessionID(session)
-	s.FireTimers(harness.ChatRetryTimer)
 
 	sending := len(app.Log())
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: "hello"}))
@@ -717,7 +709,6 @@ func TestChangedInstructionsAnAgentDiedBeforeReadingGoWithTheNextWordsAndOnlyThe
 			setSetting(t, app, "chat_agents_enabled", "true")
 			session := s.Spawn(app, h, s.Path("shop"), inChat)
 			testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
-			s.FireTimers(harness.ChatRetryTimer)
 			say := func(request, words string) string {
 				sending := len(app.Log())
 				requireTalked(t, request, talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: words}))
@@ -763,7 +754,6 @@ func TestWhatAttnHandedAnAgentThatDiedBeforeReadingItGoesBackUnread(t *testing.T
 		ids = append(ids, id)
 	}
 	session, senders := ids[0], ids[1:]
-	s.FireTimers(harness.ChatRetryTimer)
 
 	held, release := acpChatFake(fakeagent.Codex).held(t)
 	sendToChat(t, app, session, "words-1", strings.Replace(held, "gate", "deaf", 1))
@@ -904,7 +894,6 @@ func TestAChatWhoseHarnessHostDiesDuringStartupReturnsItsPeerRingUnread(t *testi
 			}
 			session := s.Spawn(app, tc.harness, s.Path("shop"), inChat)
 			testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
-			defer s.FireTimers(harness.ChatRetryTimer)()
 
 			mark := len(app.Log())
 			requireTalked(t, "initial send", talkToChat(app, "init-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "init-1", SessionID: protocol.SessionID(session), Text: "hi"}))

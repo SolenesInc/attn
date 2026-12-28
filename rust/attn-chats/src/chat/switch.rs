@@ -10,7 +10,7 @@ use attn_rt::{CancelCtx, pausepoint};
 
 use super::model::{from_model, pick_id};
 use super::permission::mode_after_switch;
-use super::{Chat, Harness, State, exists, journal_of, remove_folder};
+use super::{Agent, Chat, Harness, State, exists, journal_of, remove_folder};
 use crate::points;
 
 pub(super) fn switching(session: &str, to: &Choice) -> Error {
@@ -119,7 +119,7 @@ impl Chat {
 
     pub(super) async fn claim(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
         let goes_back = self.log.going_back().await?.is_some();
-        if goes_back || !self.log.stored().await?.is_empty() {
+        if goes_back || !self.log.due().await?.is_empty() {
             self.serve(ctx).await?;
             let head = self.log.head().await?;
             if head.harness != *self.h.id() && self.leaves_for(&head).is_none() {
@@ -128,7 +128,7 @@ impl Chat {
             return Ok(());
         }
         let mut state = self.state.lock().await;
-        if state.agent.is_some() {
+        if state.follows.is_some() {
             return Ok(());
         }
         let head = self.log.head().await?;
@@ -200,7 +200,17 @@ impl Chat {
         if exists(&dir).await.is_ok_and(|there| !there) {
             return;
         }
-        let ended = match host.discard(self.host().life().ctx(), agent).await {
+        let life = self.host().life();
+        let ended = match host.discard(life.ctx(), agent).await {
+            Err(err) if err.is_agent_stopping() => {
+                let (left, ctx) = (Agent::on(host, agent), life.ctx().clone());
+                life.go("chatLeft", async move {
+                    if left.ended(&ctx).await.is_ok() {
+                        let _ = remove_folder(&left.dir()).await;
+                    }
+                });
+                return;
+            }
             Err(harnesshost::Error::Gone) => remove_folder(&dir).await,
             Err(err) if err.is_agent_not_found() => remove_folder(&dir).await,
             answer => answer.map_err(Error::from),

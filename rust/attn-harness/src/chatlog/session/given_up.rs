@@ -80,6 +80,7 @@ impl Kept {
             background: Some(Vec::new()),
             ..Batch::default()
         };
+        self.small.head.ending = None;
         self.commit(batch).await
     }
 }

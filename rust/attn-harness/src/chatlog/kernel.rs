@@ -20,13 +20,13 @@ use rusqlite::hooks::Wal;
 use rusqlite::types::{Null, ValueRef};
 use rusqlite::{Connection, ToSql, params_from_iter};
 use tokio::runtime::Handle;
-use tokio::sync::{mpsc, oneshot};
-use tokio::task::{JoinHandle, LocalSet, spawn_local};
+use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::task::{JoinHandle, spawn_local};
 
 use super::convert::{Unconverted, convert, unconverted_path};
 use super::session::{Kept, KeptRows, agent_sessions};
-use super::tasks::{Drain, Drained, Shelf, drain};
-use super::{Mark, Result, no_home_setting};
+use super::tasks::{AgentWork, Asked, Drives, Shelf};
+use super::{Result, no_home_setting};
 use crate::Error;
 use crate::error::{cause, errors};
 
@@ -165,8 +165,8 @@ impl Open {
         })
     }
 
-    fn is_driven(&self) -> bool {
-        self.driving.iter().any(|driving| !driving.is_finished())
+    fn has_live_tasks(&self) -> bool {
+        self.shelf.has_live_tasks()
     }
 
     /// Syncs the disk on a file thread, never on the one that has the sessions. One that fails leaves the pages in the log,
@@ -205,6 +205,7 @@ impl Open {
     async fn close(self) {
         let _ = self.session.close().await;
         for driving in self.driving {
+            driving.abort();
             let _ = driving.await;
         }
         drop((self.session, self.shelf));
@@ -224,7 +225,10 @@ pub(super) fn is_storage_failure(err: &Error) -> bool {
         session,
         Some(SessionError::Failed(_) | SessionError::Closed)
     );
-    has_ended || cause::<StorageError>(&**err).is_some() || cause::<NotConverted>(&**err).is_some()
+    has_ended
+        || cause::<StorageError>(&**err).is_some()
+        || cause::<StorageFailed>(&**err).is_some()
+        || cause::<NotConverted>(&**err).is_some()
 }
 
 /// The folder beside attn.db that has the sessions of the chats.
@@ -286,6 +290,18 @@ impl std::fmt::Display for NotConverted {
 
 impl std::error::Error for NotConverted {}
 
+/// The storage of the chat failed before, in these words.
+#[derive(Clone, Debug)]
+struct StorageFailed(String);
+
+impl std::fmt::Display for StorageFailed {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        to.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for StorageFailed {}
+
 struct Sessions {
     dir: String,
     logf: Logf,
@@ -294,8 +310,12 @@ struct Sessions {
     /// question of who holds one opens the others.
     holders: BTreeMap<String, BTreeSet<String>>,
     has_all_holders: bool,
+    /// Why the storage of a chat failed, until something is asked of the chat.
+    failed: BTreeMap<String, String>,
     /// The one used last is at the end.
     open: Vec<(String, Open)>,
+    /// Told when a task has ended, which can leave a session that may close.
+    rested: Rc<Notify>,
 }
 
 impl Sessions {
@@ -307,7 +327,14 @@ impl Sessions {
     /// The chat's session, for `keep` to take back. None when it has none and is not to be made.
     async fn take(&mut self, chat: &str, makes: bool) -> Result<Option<Open>> {
         if let Some(open) = self.remove(chat) {
-            return Ok(Some(open));
+            let Some(why) = open.shelf.over() else {
+                return Ok(Some(open));
+            };
+            open.close().await;
+            self.failed.insert(chat.into(), why);
+        }
+        if let Some(why) = self.failed.get(chat) {
+            return Err(StorageFailed(why.clone()).into());
         }
         if let Some(why) = self.unconverted.get(chat) {
             return Err(NotConverted(why.clone()).into());
@@ -317,7 +344,23 @@ impl Sessions {
         if !makes && !files::run(move |fs| fs.metadata(&file).is_ok()).await {
             return Ok(None);
         }
-        Open::at(chat, &path).await.map(Some)
+        let opened = Open::at(chat, &path).await;
+        if let Err(err) = &opened
+            && super::is_storage_failure(err)
+        {
+            self.failed.insert(chat.into(), err.to_string());
+        }
+        opened.map(Some)
+    }
+
+    async fn retry(&mut self, chat: &str) {
+        if let Some(open) = self.remove(chat) {
+            match open.shelf.over() {
+                Some(_) => open.close().await,
+                None => self.open.push((chat.into(), open)),
+            }
+        }
+        self.failed.remove(chat);
     }
 
     async fn keep(&mut self, chat: &str, mut open: Open) {
@@ -326,14 +369,20 @@ impl Sessions {
         open.driving.retain(|driving| !driving.is_finished());
         open.used = clock::process().now();
         self.open.push((chat.into(), open));
-        if self.open.len() > OPEN_SESSIONS {
+        self.close_surplus().await;
+    }
+
+    async fn close_surplus(&mut self) {
+        while self.open.len() > OPEN_SESSIONS && self.oldest().is_some() {
             self.close_oldest().await;
         }
     }
 
     /// The session used longest ago that no task goes on in.
     fn oldest(&self) -> Option<usize> {
-        self.open.iter().position(|(_, open)| !open.is_driven())
+        self.open
+            .iter()
+            .position(|(_, open)| !open.has_live_tasks())
     }
 
     async fn close_oldest(&mut self) {
@@ -352,22 +401,23 @@ impl Sessions {
         timer.fired().await;
     }
 
-    /// Does the work on the chat's session. An error of the session ends it, and the next work opens it again from what is
-    /// stored. What only reads makes no file for a chat that has none.
+    /// Does the work on the chat's session. An error of its storage ends the session, and all that follows gets that error until
+    /// something is asked of the chat. What only reads makes no file for a chat that has none.
     async fn work(&mut self, chat: &str, changes: bool, work: Work) {
         let mut open = match self.take(chat, changes).await {
             Ok(Some(open)) => open,
             Ok(None) => return self.work_on_nothing(chat, work).await,
             Err(err) => {
-                work(Err(err)).await;
+                let _ = work(Err(err)).await;
                 return;
             }
         };
         let mut kept = open.shelf.kept.clone().lock_owned().await;
-        let holds = work(Ok(&mut kept)).await;
+        let done = work(Ok(&mut kept)).await;
         drop(kept);
-        if !holds {
+        if let Err(why) = done {
             open.close().await;
+            self.failed.insert(chat.into(), why);
             return;
         }
         if changes {
@@ -377,27 +427,58 @@ impl Sessions {
         self.keep(chat, open).await;
     }
 
-    /// Goes on in the chat's session beside other work, and gives the answer once the drain has ended.
-    async fn drain(&mut self, chat: &str, draining: Draining) {
-        let mut open = match self.take(chat, true).await {
-            Ok(open) => open.expect("a session is made for a chat that has none"),
+    /// Has a task of the chat do what was asked, beside other work.
+    async fn begin(&mut self, chat: &str, begins: Begins) {
+        let Begins {
+            asked,
+            runtime,
+            work,
+            tell,
+            answer,
+        } = begins;
+        let mut open = match self.take(chat, asked.is_some()).await {
+            Ok(Some(open)) => open,
+            Ok(None) => {
+                let _ = answer.send(Ok(()));
+                return;
+            }
             Err(err) => {
-                let _ = draining.answer.send(Err(err));
+                let _ = answer.send(Err(err));
                 return;
             }
         };
-        let (session, shelf) = (open.session.clone(), open.shelf.clone());
-        open.driving.push(spawn_local(async move {
-            let Draining {
-                from,
-                runtime,
-                work,
-                tell,
-                answer,
-            } = draining;
-            let drained = drain(session, shelf, Rc::new(tell), from, runtime, work);
-            let _ = answer.send(drained.await);
-        }));
+        let drives = Drives {
+            session: open.session.clone(),
+            shelf: open.shelf.clone(),
+            tell: Rc::new(tell),
+            runtime,
+            work,
+        };
+        match drives.begin(asked).await {
+            Ok(_) if !open.has_live_tasks() => {
+                let _ = answer.send(Ok(()));
+            }
+            Ok(tasks) => {
+                let (waits, rested) = (drives.clone(), self.rested.clone());
+                let held = open.shelf.has_live_drain().then(|| clock::process().hold());
+                let drive = on_this_thread(drives.drive());
+                let wait = on_this_thread(async move {
+                    let _ = answer.send(waits.ends_of(tasks).await);
+                    rested.notify_one();
+                    drop(held);
+                });
+                open.driving.extend([drive, wait]);
+            }
+            Err(err) => {
+                let failed = super::is_storage_failure(&err).then(|| err.to_string());
+                let _ = answer.send(Err(err));
+                if let Some(why) = failed {
+                    open.close().await;
+                    self.failed.insert(chat.into(), why);
+                    return;
+                }
+            }
+        }
         self.keep(chat, open).await;
     }
 
@@ -441,7 +522,7 @@ impl Sessions {
             let db = in_memory()?;
             Open::over(chat, db, Arc::default()).await
         };
-        match empty.await {
+        let _ = match empty.await {
             Ok(open) => work(Ok(&mut *open.shelf.kept.lock().await)).await,
             Err(err) => work(Err(err)).await,
         };
@@ -454,6 +535,7 @@ impl Sessions {
         let path = session_path(&self.dir, chat);
         files::run(move |fs| remove_session(fs, &path)).await?;
         self.holders.remove(chat);
+        self.failed.remove(chat);
         if self.unconverted.contains_key(chat) {
             let marker = unconverted_path(&self.dir, chat);
             files::run(move |fs| fs.remove_file(marker)).await?;
@@ -484,15 +566,17 @@ async fn held_by(path: &Path) -> Result<BTreeSet<String>> {
 
 type Answer<T> = oneshot::Sender<T>;
 
-/// Work on a session, or on the error that kept it from opening. False when the session failed in it.
-type Work = Box<dyn for<'a> FnOnce(Result<&'a mut Kept>) -> LocalBoxFuture<'a, bool> + Send>;
+/// Work on a session, or on the error that kept it from opening. An error is why the session's storage failed in it.
+type Work =
+    Box<dyn for<'a> FnOnce(Result<&'a mut Kept>) -> LocalBoxFuture<'a, Result<(), String>> + Send>;
 
-struct Draining {
-    from: Mark,
+struct Begins {
+    /// None for what the last daemon left.
+    asked: Option<Asked>,
     runtime: Handle,
-    work: Arc<dyn Drain>,
+    work: Arc<dyn AgentWork>,
     tell: Box<dyn Fn(i64) + Send>,
-    answer: Answer<Result<Drained>>,
+    answer: Answer<Result<()>>,
 }
 
 enum Job {
@@ -501,16 +585,29 @@ enum Job {
         changes: bool,
         work: Work,
     },
-    Drain(String, Draining),
+    Begin(String, Begins),
+    Retry(String),
     Forget(String, Answer<Result<()>>),
     Holding(String, Answer<Vec<String>>),
     End(Answer<()>),
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a session cannot leave its thread, and aborts what drives it as it closes"
+)]
+fn on_this_thread(work: impl Future<Output = ()> + 'static) -> JoinHandle<()> {
+    spawn_local(work)
 }
 
 async fn serve(mut sessions: Sessions, mut jobs: mpsc::UnboundedReceiver<Job>) {
     loop {
         let job = tokio::select! {
             biased;
+            () = sessions.rested.notified() => {
+                sessions.close_surplus().await;
+                continue;
+            }
             job = jobs.recv() => job,
             () = sessions.oldest_is_unused() => {
                 sessions.close_oldest().await;
@@ -526,7 +623,8 @@ async fn serve(mut sessions: Sessions, mut jobs: mpsc::UnboundedReceiver<Job>) {
                 changes,
                 work,
             } => sessions.work(&chat, changes, work).await,
-            Job::Drain(chat, draining) => sessions.drain(&chat, draining).await,
+            Job::Begin(chat, begins) => sessions.begin(&chat, begins).await,
+            Job::Retry(chat) => sessions.retry(&chat).await,
             Job::Forget(chat, answer) => {
                 let _ = answer.send(sessions.forget(&chat).await);
             }
@@ -572,9 +670,16 @@ impl Kernel {
                 unconverted,
                 holders: BTreeMap::new(),
                 has_all_holders: false,
+                failed: BTreeMap::new(),
                 open: Vec::new(),
+                rested: Rc::default(),
             };
-            runtime.block_on(LocalSet::new().run_until(serve(sessions, jobs)));
+            #[expect(
+                clippy::disallowed_types,
+                reason = "a session cannot leave its thread, which ends with the log"
+            )]
+            let local = tokio::task::LocalSet::new();
+            runtime.block_on(local.run_until(serve(sessions, jobs)));
         };
         #[expect(
             clippy::disallowed_methods,
@@ -605,9 +710,11 @@ impl Kernel {
                         Ok(kept) => work(kept).await,
                         Err(err) => Err(err),
                     };
-                    let failed = done.as_ref().is_err_and(super::is_storage_failure);
+                    let failed = done.as_ref().err();
+                    let failed = failed.filter(|err| super::is_storage_failure(err));
+                    let failed = failed.map(ToString::to_string);
                     let _ = answer.send(done);
-                    !failed
+                    failed.map_or(Ok(()), Err)
                 }
                 .boxed_local()
             });
@@ -645,25 +752,31 @@ impl Kernel {
         self.work(chat, true, change).await
     }
 
-    pub(super) async fn drain(
+    /// Returns once a task of the chat has done what was asked, with the error that it failed with.
+    pub(super) async fn run(
         &self,
         chat: &str,
-        from: Mark,
-        work: Arc<dyn Drain>,
+        asked: Option<Asked>,
+        work: Arc<dyn AgentWork>,
         tell: impl Fn(i64) + Send + 'static,
-    ) -> Result<Drained> {
+    ) -> Result<()> {
         let runtime = Handle::current();
         let job = |answer| {
-            let draining = Draining {
-                from,
+            let begins = Begins {
+                asked,
                 runtime,
                 work,
                 tell: Box::new(tell),
                 answer,
             };
-            Job::Drain(chat.into(), draining)
+            Job::Begin(chat.into(), begins)
         };
         self.ask(job).await?
+    }
+
+    /// Lets the next work on the chat try its storage again after it failed.
+    pub(super) fn retry(&self, chat: &str) {
+        let _ = self.0.send(Job::Retry(chat.into()));
     }
 
     /// Deletes the chat's session.

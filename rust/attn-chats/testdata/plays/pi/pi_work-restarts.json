@@ -2135,44 +2135,47 @@
   {
     "did": "exit 1 ",
     "read": [
-      "ended",
-      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=pi ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PI_COMMAND=pi ATTN_PI_LAUNCH={\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"description\":\"attn's tools\",\"instructions\":\"New instructions.\\ntools: true\\nUse them.\"} ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin PI_ACP_PI_COMMAND=<root>/data/pi/launch.sh TOKEN=plugin-secret USER=ada",
-      "{\"id\":42,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+      "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,4,159,false,false,false,\"\",null,0,null,false]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,161,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,4,159,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=162 | journal_host=<host>/<agent3> | journal_offset=308 | out_seq=42 | journal_state.loadSession=false",
+      "chat chat: position=159 | journal_offset=2779 | journal_ended=<host>/<agent2>",
       "new table=entry | chat=chat | seq=25 | id=end/<agent2>/exit | kind=end | data.at=<time> | data.failure.kind=agent_exited | data.failure.model=opencode/big-pickle | data.harness=pi | data.outcome=cut_short | changed=159",
-      "new table=waiting | chat=chat | rpc_id=42 | method=initialize | input=",
       "gone waiting chat 35"
     ],
     "at": [
-      162,
-      308
+      159,
+      2779
     ]
   },
   {
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,162,false,false,false,\"\",null,0,null,false]"
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]"
     ],
     "at": [
-      162,
-      308
+      159,
+      2779
     ]
   },
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-7\",\"text\":\"are you there\"}",
     "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=pi ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PI_COMMAND=pi ATTN_PI_LAUNCH={\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"description\":\"attn's tools\",\"instructions\":\"New instructions.\\ntools: true\\nUse them.\"} ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin PI_ACP_PI_COMMAND=<root>/data/pi/launch.sh TOKEN=plugin-secret USER=ada",
+      "{\"id\":42,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+    ],
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,162,false,false,false,\"\",null,0,null,false]"
+    ],
     "rows": [
-      "chat chat: position=163",
-      "new table=input | chat=chat | id=input-7 | seq=13 | author_id=ada | author_name=Ada | text=are you there | turn=steer | state=stored | ring_settled=1"
+      "chat chat: position=163 | journal_host=<host>/<agent3> | journal_offset=308 | out_seq=42 | journal_state.loadSession=false | journal_ended=",
+      "new table=input | chat=chat | id=input-7 | seq=13 | author_id=ada | author_name=Ada | text=are you there | turn=steer | state=stored | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=42 | method=initialize | input="
     ],
     "at": [
       163,

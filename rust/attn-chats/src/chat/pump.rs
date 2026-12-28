@@ -100,8 +100,8 @@ pub async fn pump(
     }
     let st = of.turn().1;
     if st.going_back {
-        if !st.ending().await {
-            st.stop().await;
+        if !st.ending() {
+            st.stop();
         }
         return Ok(());
     }
@@ -109,12 +109,12 @@ pub async fn pump(
         return Ok(());
     }
     if opts.stop_on_switch && st.switching() {
-        if !st.ending().await {
-            st.stop().await;
+        if !st.ending() {
+            st.stop();
         }
         return Ok(());
     }
-    if !opts.ready || st.ending().await {
+    if !opts.ready || st.ending() {
         return Ok(());
     }
     let input = next_input(stored).cloned();
@@ -199,7 +199,7 @@ async fn steer_stored(
     opts: &PumpOptions,
 ) -> Result<(), Error> {
     let st = of.turn().1;
-    if !opts.ready || !opts.steers || st.ending().await || st.switching() {
+    if !opts.ready || !opts.steers || st.ending() || st.switching() {
         return Ok(());
     }
     for input in stored.clone() {
@@ -256,8 +256,7 @@ impl Turn {
     ) {
         let compacts_idle = self.compact == attn_harness::chatlog::CompactTrigger::IDLE;
         let idle_compact = compacts_idle || quiet_compact || only_idle_compact(stored);
-        let working =
-            (running && !compacts_idle) || ((!exited || st.ending().await) && has_work(stored));
+        let working = (running && !compacts_idle) || ((!exited || st.ending()) && has_work(stored));
         let turned = self.take_turned();
         if working || turned || !idle_compact {
             st.report(Activity { working, turned });

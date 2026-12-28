@@ -3,10 +3,10 @@ use attn_rt::golang::quote;
 use super::super::entry::SENT_ALONE;
 use super::super::go_back::Side;
 use super::super::{
-    Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, Data, Desired, End, Head,
-    Hold, InputChange, InputState, Kind, Mark as JournalMark, NEWEST, NotRunning, Notice,
-    NoticeEvent, Outcome, PersonWrote, Result, Wait, applied_in_session, conflict, optional_text,
-    replace, sent_alone_end,
+    Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, Data, Desired, End,
+    Ending, Head, Hold, InputChange, InputState, Kind, Mark as JournalMark, NEWEST, NotRunning,
+    Notice, NoticeEvent, Outcome, PersonWrote, Result, Wait, applied_in_session, conflict,
+    optional_text, replace, sent_alone_end,
 };
 use super::{Held, InputRow, Kept, Mark, Parked, Placed, Said, SessionRef, Stored, lines_of};
 use crate::harness::Choice;
@@ -33,6 +33,12 @@ impl Kept {
             self.running(entry).await?;
         }
         let head = &mut self.small.head;
+        if batch.entries.iter().any(fails_a_run) && head.leaving_for.is_none() {
+            head.waits_after_failure = true;
+        }
+        if goes_on_after_failure(&batch) {
+            head.waits_after_failure = false;
+        }
         if let Some(desired) = batch.desired {
             let expected = batch.desired_expected_gen;
             if expected.is_some_and(|expected| head.desired_gen != expected) {
@@ -77,6 +83,7 @@ impl Kept {
             if journal.host != self.small.head.journal.host {
                 self.small.state.clear();
                 self.small.head.journal_ended.clear();
+                self.small.head.ending = None;
             }
             changed |= replace(&mut self.small.head.journal, journal);
         }
@@ -120,6 +127,10 @@ impl Kept {
         }
         if batch.stays {
             changed |= replace(&mut head.leaving_for, None);
+        }
+        if let Some(Ending { again }) = batch.ending {
+            let again = again || head.ending.is_some_and(|ending| ending.again);
+            changed |= replace(&mut head.ending, Some(Ending { again }));
         }
         if batch.caught_up {
             changed |= replace(&mut head.owed, None);
@@ -529,6 +540,7 @@ impl Kept {
         };
         let head = &mut self.small.head;
         head.harness = harness.into();
+        head.waits_after_failure = false;
         head.agent_session = session;
         head.agent_config = config;
         head.leaving_for = None;
@@ -597,4 +609,14 @@ impl Kept {
         head.applied = Applied::default();
         head.background.clear();
     }
+}
+
+fn fails_a_run(change: &Change) -> bool {
+    matches!(change, Change::Add(Add { data: Data::End(end), .. }) if end.failure.is_some())
+}
+
+fn goes_on_after_failure(batch: &Batch) -> bool {
+    let continues = |change: &Change| matches!(change, Change::Add(Add { data: Data::Notice(notice), .. }) if notice.event == NoticeEvent::CONTINUED);
+    let takes = |change: &InputChange| matches!(change, InputChange::Take(_));
+    batch.inputs.iter().any(takes) || batch.entries.iter().any(continues)
 }

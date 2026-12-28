@@ -7,7 +7,7 @@ impl Fx<'_> {
     /// Asks what waits to be asked beside the conversation, once attnx has nothing to do.
     pub(super) async fn ask_beside(&mut self) {
         let rests = !self.m.turn.open && self.stored.is_empty();
-        if !rests || self.st.ending().await || self.st.switching() {
+        if !rests || self.st.ending() || self.st.switching() {
             return;
         }
         let Some(question) = self.st.question() else {

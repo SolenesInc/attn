@@ -4,16 +4,18 @@
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, Assistant, Batch, Change, Chat, Data, Drain, Drained, End, FailureKind, Input,
-    InputChange, Log, Mark, Outcome, Turn, User,
+    Add, AgentWork, Assistant, Batch, Change, Chat, Data, End, FailureKind, Input, InputChange,
+    Log, Mark, Outcome, TaskStep, User, is_storage_failure,
 };
 use attn_rt::files::here;
 use futures_util::future::BoxFuture;
+use rusqlite::Connection;
 use tempfile::TempDir;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, Semaphore};
 
 const JOURNAL: &str = "host/agent";
 
@@ -44,17 +46,25 @@ fn killed(folder: &Path) -> TempDir {
 
 struct Steps<F>(F);
 
-impl<F, W> Drain for Steps<F>
+impl<F, W> AgentWork for Steps<F>
 where
-    F: Fn(Turn) -> W + Send + Sync,
+    F: Fn(TaskStep) -> W + Send + Sync,
     W: Future<Output = Result<(), Error>> + Send + 'static,
 {
-    fn drain(self: Arc<Self>, turn: Turn) -> BoxFuture<'static, Result<(), Error>> {
-        Box::pin((self.0)(turn))
+    fn drain(self: Arc<Self>, step: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
+        Box::pin((self.0)(step))
+    }
+
+    fn start(self: Arc<Self>, _: String, _: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
+        Box::pin(async { panic!("nothing starts an agent") })
+    }
+
+    fn stop(self: Arc<Self>, _: String) -> BoxFuture<'static, Result<(), Error>> {
+        Box::pin(async { panic!("nothing stops an agent") })
     }
 }
 
-fn steps<W>(step: impl Fn(Turn) -> W + Send + Sync + 'static) -> Arc<dyn Drain>
+fn steps<W>(step: impl Fn(TaskStep) -> W + Send + Sync + 'static) -> Arc<dyn AgentWork>
 where
     W: Future<Output = Result<(), Error>> + Send + 'static,
 {
@@ -136,14 +146,14 @@ async fn has_failed(chat: &Chat, why: &str) {
 async fn a_drain_goes_on_where_each_of_its_steps_stopped_reading() {
     let (_folder, log) = new_log();
     let chat = answering(&log, "c").await;
-    let reads = steps(async |turn: Turn| {
-        let from = turn.from.offset;
+    let reads = steps(async |step: TaskStep| {
+        let from = step.from.offset;
         let next = (from < 20).then_some(from + 10);
-        turn.commit(says(&format!("{from} "), from + 10), next)
+        step.commit(says(&format!("{from} "), from + 10), next)
             .await?;
         Ok(())
     });
-    assert_eq!(chat.drain(at(0), reads).await.unwrap(), Drained::Done);
+    chat.drain(at(0), reads).await.unwrap();
     assert_eq!(said(&chat).await, "0 10 20 ");
     assert_eq!(chat.head().await.unwrap().journal, at(30));
 }
@@ -153,8 +163,8 @@ async fn a_step_that_fails_ends_its_run_and_leaves_the_message_that_waits() {
     let (_folder, log) = new_log();
     let chat = answering(&log, "c").await;
     let fails = steps(async |_| Err("the line says nothing".into()));
-    let drained = chat.drain(at(0), fails).await.unwrap();
-    assert_eq!(drained, Drained::Failed("the line says nothing".into()));
+    let failed = chat.drain(at(0), fails).await.unwrap_err();
+    assert_eq!(failed.to_string(), "the line says nothing");
     has_failed(&chat, "the line says nothing").await;
 }
 
@@ -165,27 +175,26 @@ async fn a_step_that_panics_ends_its_own_run_while_another_chat_is_in_a_step() {
     let (began, goes_on) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
     let slow = steps({
         let (began, goes_on) = (began.clone(), goes_on.clone());
-        move |turn: Turn| {
+        move |step: TaskStep| {
             let (began, goes_on) = (began.clone(), goes_on.clone());
             async move {
                 began.notify_one();
                 goes_on.notified().await;
-                turn.commit(says("done", 10), None).await?;
+                step.commit(says("done", 10), None).await?;
                 Ok(())
             }
         }
     });
-    let slowly = tokio::spawn(async move { (d.drain(at(0), slow).await.unwrap(), d) });
+    let slowly = tokio::spawn(async move { (d.drain(at(0), slow).await, d) });
     began.notified().await;
 
     let panics = steps(async |_| panic!("the mapper does not know the line"));
-    let drained = c.drain(at(0), panics).await.unwrap();
-    assert!(matches!(drained, Drained::Failed(_)), "{drained:?}");
+    c.drain(at(0), panics).await.unwrap_err();
     has_failed(&c, "the mapper does not know the line").await;
 
     goes_on.notify_one();
     let (drained, d) = slowly.await.unwrap();
-    assert_eq!(drained, Drained::Done);
+    drained.unwrap();
     assert_eq!(said(&d).await, "done");
     assert!(end_of(&d).await.is_none());
 }
@@ -195,10 +204,10 @@ async fn a_step_that_takes_each_daemon_with_it_ends_its_run_and_not_that_of_a_ch
     let (mut folder, mut log) = new_log();
     answering(&log, "c").await;
     let d = answering(&log, "d").await;
-    let one = steps(async |turn: Turn| {
-        let text = format!("{} ", turn.from.offset);
-        let to = turn.from.offset + 10;
-        turn.commit(says(&text, to), None).await?;
+    let one = steps(async |step: TaskStep| {
+        let text = format!("{} ", step.from.offset);
+        let to = step.from.offset + 10;
+        step.commit(says(&text, to), None).await?;
         Ok(())
     });
     d.drain(at(0), one.clone()).await.unwrap();
@@ -221,11 +230,10 @@ async fn a_step_that_takes_each_daemon_with_it_ends_its_run_and_not_that_of_a_ch
         log = opened(folder.path());
     }
     let (c, d) = (log.chat("c"), log.chat("d"));
-    let drained = c.drain(at(0), one.clone()).await.unwrap();
-    assert!(matches!(drained, Drained::Failed(_)), "{drained:?}");
+    c.drain(at(0), one.clone()).await.unwrap_err();
     has_failed(&c, "cut off").await;
 
-    assert_eq!(d.drain(at(10), one).await.unwrap(), Drained::Done);
+    d.drain(at(10), one).await.unwrap();
     assert_eq!(said(&d).await, "0 10 ");
     assert!(end_of(&d).await.is_none());
 }
@@ -237,14 +245,14 @@ async fn a_step_that_a_daemon_did_not_finish_is_done_again_from_where_the_last_o
     let second = Arc::new(Notify::new());
     let dies = steps({
         let second = second.clone();
-        move |turn: Turn| {
+        move |step: TaskStep| {
             let second = second.clone();
             async move {
-                if turn.from.offset > 0 {
+                if step.from.offset > 0 {
                     second.notify_one();
                     std::future::pending::<()>().await;
                 }
-                turn.commit(says("one ", 10), Some(10)).await?;
+                step.commit(says("one ", 10), Some(10)).await?;
                 Ok(())
             }
         }
@@ -255,11 +263,91 @@ async fn a_step_that_a_daemon_did_not_finish_is_done_again_from_where_the_last_o
     let left = killed(folder.path());
     let log = opened(left.path());
     let chat = log.chat("c");
-    let goes_on = steps(async |turn: Turn| {
-        assert_eq!(turn.from, at(10));
-        turn.commit(says("two", 20), None).await?;
+    let goes_on = steps(async |step: TaskStep| {
+        assert_eq!(step.from, at(10));
+        step.commit(says("two", 20), None).await?;
         Ok(())
     });
-    assert_eq!(chat.drain(at(0), goes_on).await.unwrap(), Drained::Done);
+    chat.drain(at(0), goes_on).await.unwrap();
     assert_eq!(said(&chat).await, "one two");
+}
+
+#[tokio::test]
+async fn a_storage_that_fails_in_a_step_is_not_tried_again_until_something_is_asked() {
+    let (folder, log) = new_log();
+    let chat = answering(&log, "c").await;
+    let file = Connection::open(folder.path().join("chat-sessions/c.db")).unwrap();
+    file.execute_batch(
+        "CREATE TRIGGER refuses BEFORE INSERT ON document_contents BEGIN SELECT RAISE(ABORT, 'refused'); END",
+    )
+    .unwrap();
+    let begun = Arc::new(AtomicUsize::new(0));
+    let once = steps({
+        let begun = begun.clone();
+        move |step: TaskStep| {
+            begun.fetch_add(1, Ordering::Relaxed);
+            async move {
+                step.commit(says("done", 10), None).await?;
+                Ok(())
+            }
+        }
+    });
+    let failed = chat.drain(at(0), once.clone()).await.unwrap_err();
+    assert!(is_storage_failure(&failed), "{failed}");
+    file.execute_batch("DROP TRIGGER refuses").unwrap();
+    drop(file);
+
+    let failed = chat.drain(at(0), once.clone()).await.unwrap_err();
+    assert!(is_storage_failure(&failed), "{failed}");
+    assert_eq!(begun.load(Ordering::Relaxed), 1);
+
+    log.asked("c");
+    chat.drain(at(0), once).await.unwrap();
+    assert_eq!(said(&chat).await, "done");
+    assert!(end_of(&chat).await.is_none());
+}
+
+/// Sessions that nothing asks of close past this many.
+const OPEN_SESSIONS: usize = 16;
+
+fn sessions_open(folder: &Path) -> usize {
+    let files = fs::read_dir(folder.join("chat-sessions")).unwrap();
+    let names = files.map(|file| file.unwrap().file_name());
+    names
+        .filter(|name| name.to_str().unwrap().ends_with("-wal"))
+        .count()
+}
+
+#[tokio::test]
+async fn sessions_stay_open_for_their_steps_and_the_surplus_closes_as_the_steps_end() {
+    let (folder, log) = new_log();
+    let chats = OPEN_SESSIONS + 4;
+    let (began, goes_on) = (Arc::new(Semaphore::new(0)), Arc::new(Semaphore::new(0)));
+    let slow = steps({
+        let (began, goes_on) = (began.clone(), goes_on.clone());
+        move |step: TaskStep| {
+            let (began, goes_on) = (began.clone(), goes_on.clone());
+            async move {
+                began.add_permits(1);
+                goes_on.acquire().await?.forget();
+                step.commit(says("done", 10), None).await?;
+                Ok(())
+            }
+        }
+    });
+    let mut draining = Vec::new();
+    for at_chat in 0..chats {
+        let chat = answering(&log, &format!("c{at_chat}")).await;
+        let slow = slow.clone();
+        draining.push(tokio::spawn(async move { chat.drain(at(0), slow).await }));
+        began.acquire().await.unwrap().forget();
+    }
+    assert_eq!(sessions_open(folder.path()), chats);
+
+    goes_on.add_permits(chats);
+    for drained in draining {
+        drained.await.unwrap().unwrap();
+    }
+    log.chat("nobody").head().await.unwrap();
+    assert_eq!(sessions_open(folder.path()), OPEN_SESSIONS);
 }

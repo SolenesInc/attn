@@ -622,10 +622,14 @@ macro_rules! chats_that_give_up {
 }
 
 chats_that_give_up! {
+    a_chat_continued_after_a_failed_run_sends_the_message_that_waited: on_a_journal_it_cannot_read_until_told_to_continue;
     a_chat_whose_step_always_fails_ends_its_run_as_failed: on_a_journal_it_cannot_read;
     a_chat_whose_log_refuses_a_batch_ends_its_run_as_failed: on_a_batch_that_the_log_refuses;
     a_chat_whose_log_cannot_be_written_waits_for_the_next_message: on_a_log_that_cannot_be_written;
     a_chat_whose_agent_cannot_be_ended_ends_its_run_on_the_next_message: on_an_agent_it_cannot_see_the_end_of;
+    a_run_goes_on_after_more_daemons_than_the_restart_limit: on_daemons_that_stop_while_its_agent_works;
+    an_agent_that_was_to_follow_another_starts_after_the_daemon_died: on_a_daemon_that_dies_before_it_ends_its_agent;
+    a_chat_whose_agent_cannot_be_stopped_takes_the_next_message: on_a_host_that_refuses_to_stop_its_agent;
 }
 
 macro_rules! failed_starts {

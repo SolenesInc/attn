@@ -721,7 +721,7 @@ impl<'a> Fx<'a> {
         } else {
             self.close_compaction();
             let started = self.st.head.applied.agent == self.h.agent;
-            let leaves = self.st.ending().await || self.st.switching();
+            let leaves = self.st.ending() || self.st.switching();
             if !leaves && !started && !self.stored.is_empty() {
                 let name = &self.h.chat.harness().def().harness.display_name;
                 let why = exit_start_error(name, &exit);
@@ -1040,7 +1040,7 @@ impl<'a> Fx<'a> {
         self.leave_unasked(wrote_none(name, &err));
         self.fail_start(got, refusal(&err, FailureKind::NotStarted));
         self.h.chat.logf(&line);
-        self.st.stop().await;
+        self.st.stop();
     }
 
     /// Ends the runs that the stored inputs would have started, as no agent reads them.
@@ -1263,7 +1263,7 @@ impl<'a> Fx<'a> {
 
     async fn pump(&mut self, ctx: &CancelCtx) -> Result<(), Error> {
         let set_up = self.is_set_up();
-        if set_up && !self.st.ending().await && !self.st.switching() {
+        if set_up && !self.st.ending() && !self.st.switching() {
             self.sync_permission_mode()?;
         }
         let is_prompted = self.waiting(&[METHOD_SESSION_PROMPT]).is_some();

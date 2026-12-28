@@ -30,7 +30,7 @@ pub use kernel::{SESSIONS_NAME, UNUSED_SESSION_CLOSED, UNUSED_SESSION_TIMER, row
 pub use pictures::*;
 pub use session::{KeptRow, KeptRows};
 pub use silence::*;
-pub use tasks::{Drain, Drained, Turn};
+pub use tasks::{AgentWork, TaskStep};
 pub use texts::*;
 
 use std::collections::HashMap;
@@ -53,6 +53,7 @@ use tokio::sync::watch;
 use go_back::Side;
 use kernel::Kernel;
 use session::Kept;
+use tasks::Asked;
 
 use crate::error::{cause, errors};
 use crate::harness::{self, BotTold, Choice, TurnUse};
@@ -112,6 +113,11 @@ impl Log {
             seen,
             side: Side::Live,
         }
+    }
+
+    /// Something was asked of the chat, so that its storage can be tried again after it failed.
+    pub fn asked(&self, chat: &str) {
+        self.0.kernel.retry(chat);
     }
 
     /// The chats that hold the agent's session, now or for when they come back to its harness.
@@ -251,9 +257,26 @@ pub struct Head {
     pub open_from: Option<SessionRef>,
     /// The position at which the chat last went back or brought turns back, 0 for never.
     pub turned_at: i64,
+    /// Set while attn ends the chat's agent, until another starts.
+    pub ending: Option<Ending>,
+    /// A run failed, so the stored inputs wait until something is asked of the chat.
+    pub waits_after_failure: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ending {
+    /// Another agent starts once this one has ended.
+    pub again: bool,
 }
 
 impl Head {
+    /// The journal of the chat's agent, while the log has not read its end.
+    pub fn open_journal(&self) -> Option<&str> {
+        let journal = &self.journal.host;
+        (!journal.is_empty() && self.journal_ended != *journal).then_some(journal)
+    }
+
     fn applied_agent_runs(&self) -> bool {
         let agent = self
             .journal
@@ -308,6 +331,7 @@ pub struct Batch {
     /// Commits the batch only while this entry begins the open run, or is the open compaction outside a run.
     pub running: Option<i64>,
     pub places: Vec<Place>,
+    pub ending: Option<Ending>,
 }
 
 #[derive(Clone, Debug)]
@@ -513,12 +537,39 @@ impl Chat {
             .await
     }
 
-    /// Has the work read the agent's journal from that place to its end, and returns how that ended. A drain that the last
-    /// daemon left goes on instead.
-    pub async fn drain(&self, from: Mark, work: Arc<dyn Drain>) -> Result<Drained> {
+    /// Has the work read the agent's journal from that place to its end. A drain that the last daemon left goes on instead. When
+    /// a step fails, the run's end is in the log and the journal is closed, and this gives the error.
+    pub async fn drain(&self, from: Mark, work: Arc<dyn AgentWork>) -> Result<()> {
+        let Mark {
+            host: journal,
+            offset,
+        } = from;
+        self.run(Asked::Drain { journal, offset }, work).await
+    }
+
+    /// Has the work start the agent with that id. The id is stored first.
+    pub async fn start(&self, agent: &str, work: Arc<dyn AgentWork>) -> Result<()> {
+        let agent = agent.into();
+        self.run(Asked::Start { agent }, work).await
+    }
+
+    /// Has the work stop the agent with that journal, which is stored first.
+    pub async fn stop(&self, journal: &str, work: Arc<dyn AgentWork>) -> Result<()> {
+        let journal = journal.into();
+        self.run(Asked::Stop { journal }, work).await
+    }
+
+    /// Goes on with the tasks that the last daemon left. Returns once its starts and stops have ended, with the error of one that
+    /// failed.
+    pub async fn finish(&self, work: Arc<dyn AgentWork>) -> Result<()> {
+        self.run(None, work).await
+    }
+
+    async fn run(&self, asked: impl Into<Option<Asked>>, work: Arc<dyn AgentWork>) -> Result<()> {
+        let asked = asked.into();
         let chat = self.clone();
         let tell = move |position| chat.committed(position);
-        self.log.kernel.drain(&self.id, from, work, tell).await
+        self.log.kernel.run(&self.id, asked, work, tell).await
     }
 
     pub async fn head(&self) -> Result<Head> {
@@ -682,6 +733,11 @@ impl Chat {
 
     pub async fn stored(&self) -> Result<Vec<Input>> {
         self.read(async move |kept| kept.stored().await).await
+    }
+
+    /// The stored inputs that an agent gets now: none while they wait after a failed run.
+    pub async fn due(&self) -> Result<Vec<Input>> {
+        self.read(async move |kept| kept.due().await).await
     }
 
     /// The inputs that went to the agent in the prompt that this one began.

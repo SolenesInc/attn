@@ -360,7 +360,7 @@
       "chat chat: position=36 | journal_offset=1700 | out_seq=6 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"continue/end/<agent1>/3\",\"text\":\"Another agent finished.\\n\\nThe user stopped your last turn.\\nCarry on from where you stopped.\"}] | stopped_at=",
       "new table=entry | chat=chat | seq=10 | id=continue/end/<agent1>/3 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=continued | data.text= | changed=34",
       "new table=entry | chat=chat | seq=11 | id=u/continue/end/<agent1>/3 | kind=attn | data.at=<time> | data.from.kind=attn | data.from.name=attn | data.input=continue/end/<agent1>/3 | data.text=The user stopped your last turn.\nCarry on from where you stopped. | changed=35",
-      "new table=input | chat=chat | id=continue/end/<agent1>/3 | seq=3 | author_id=attn | author_name=attn | text=The user stopped your last turn.\nCarry on from where you stopped. | turn=queue | state=sent | ring_settled=1 | origin.kind=attn | origin.name=attn"
+      "new table=input | chat=chat | id=continue/end/<agent1>/3 | seq=3 | author_id=attn | author_name=attn | text=The user stopped your last turn.\nCarry on from where you stopped. | turn=steer | state=sent | ring_settled=1 | origin.kind=attn | origin.name=attn"
     ],
     "at": [
       36,

@@ -638,8 +638,8 @@ impl<'a> Fx<'a> {
         let end = not_started(self.m.chat.harness().id(), &self.st.head, failure);
         self.give_back(&end);
         self.st.refuse_start(end.why());
-        if self.exit.is_none() && !self.st.ending().await {
-            self.st.stop().await;
+        if self.exit.is_none() && !self.st.ending() {
+            self.st.stop();
         }
     }
 
@@ -742,7 +742,7 @@ impl<'a> Fx<'a> {
         }
         if let Some(exit) = &self.exit {
             let host_gone = exit.host_gone;
-            if self.st.ending().await || self.st.switching() {
+            if self.st.ending() || self.st.switching() {
                 return;
             }
             if host_gone && self.stored.is_empty() {

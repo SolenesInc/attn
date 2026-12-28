@@ -229,6 +229,7 @@ impl BatchAsked {
             out: self.out,
             passed: self.passed,
             places: Vec::new(),
+            ending: None,
             waits: self
                 .waits
                 .into_iter()
@@ -543,7 +544,7 @@ async fn reads(log: &Log, chat: &Chat, at: i64) -> String {
             "held",
             Ok(format!("[{}]", held.collect::<Vec<_>>().join(","))),
         ),
-        ("stored", Ok(inputs(step.stored))),
+        ("stored", chat.stored().await.map(inputs)),
         ("state", state),
         (
             "count",

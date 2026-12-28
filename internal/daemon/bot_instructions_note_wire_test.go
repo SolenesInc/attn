@@ -371,7 +371,6 @@ func TestANoteOnABotsInstructionsThatItsAgentDiedBeforeReadingGoesWithTheNextWor
 	s.Attn("bot", "new", "Ledger", "--json").JSON(t, &made)
 	session := string(made.SessionID)
 	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
-	s.FireTimers(harness.ChatRetryTimer)
 	say := func(request, words string) string {
 		sending := sendToChat(t, app, session, request, words)
 		owed.Await()

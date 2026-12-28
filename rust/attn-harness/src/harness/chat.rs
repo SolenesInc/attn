@@ -11,9 +11,6 @@ use crate::error::errors;
 use crate::names::names;
 use crate::{Error, RawJson};
 
-/// The wait before a chat opens its connection again after it failed with an error other than its agent's end.
-pub const CHAT_RETRY_TIMER: &str = "chat-retry";
-
 /// The wait after which a chat's agent that has nothing to do stops.
 pub const CHAT_IDLE_TIMER: &str = "chat-idle";
 

@@ -4,20 +4,18 @@ use attn_adapters::chatdef::Protocol;
 use attn_foundation::crashpoint;
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    self, Add, Applied, Approval, ApprovalState, Author, BackgroundTask, Batch, Change, Data,
-    Desired, End, Failure, FailureKind, Head, Hold, Input, InputChange, InputState,
-    MAX_BATCH_LINES, Mark, Outcome, Place, SessionRef, SettleModel, Wait,
+    self, Add, Applied, Author, BackgroundTask, Batch, Change, Data, Desired, Ending, Head, Hold,
+    Input, InputChange, InputState, MAX_BATCH_LINES, Mark, Outcome, Place, SessionRef, SettleModel,
+    TaskStep, Wait,
 };
-use attn_harness::harness::{self, CHAT_WAKE_TIMER, CompactionResult, ModelCall, TurnUse};
+use attn_harness::harness::{self, CompactionResult, ModelCall, TurnUse};
 use attn_ptyhost::harnesshost::{self, Host, Watch, journal_path, read_exit};
 use attn_rt::{CancelCtx, clock, files, pausepoint};
 use attn_transcript::sessioncost::Observation;
-use futures_util::future::{BoxFuture, OptionFuture};
+use futures_util::future::BoxFuture;
 
 use super::beside::Question;
-use super::compaction::input_of;
 use super::journal::{JournalEvent, JournalLine, exited_at, has_ended, read_journal};
-use super::resume::{open_compaction, running_calls};
 use super::spent::spent_beside;
 use super::{Chat, at_millis, millis_of, remove_folder};
 use crate::points;
@@ -31,6 +29,14 @@ pub struct Agent {
 }
 
 impl Agent {
+    pub(super) fn on(host: Arc<Host>, id: &str) -> Agent {
+        Agent {
+            credentials: None,
+            host,
+            id: id.into(),
+        }
+    }
+
     pub(super) fn dir(&self) -> String {
         self.host.agent_dir(&self.id)
     }
@@ -287,16 +293,19 @@ impl Step {
         self.idle = Some(idle);
     }
 
-    pub async fn ending(&self) -> bool {
-        self.chat.leaving(&self.agent).await
+    /// Whether attn ends the agent.
+    pub fn ending(&self) -> bool {
+        self.head.ending.is_some() || self.batch.ending.is_some()
     }
 
-    pub async fn stop(&self) {
-        self.chat.stop_agent(&self.agent).await;
+    pub fn stop(&mut self) {
+        self.restart(false);
     }
 
-    pub async fn restart(&self, again: bool) {
-        self.chat.restart_agent(&self.agent, again).await;
+    /// Ends the agent. Another starts after it when that is asked for now or was before.
+    pub fn restart(&mut self, again: bool) {
+        let again = again || self.batch.ending.is_some_and(|ending| ending.again);
+        self.batch.ending = Some(Ending { again });
     }
 
     pub fn set_applied(&mut self, applied: Applied) {
@@ -431,159 +440,23 @@ impl Step {
     }
 }
 
-/// What a connection waits on for its agent: a watch of the host, or none when the host is gone.
-type Watching = Option<Watch>;
+/// What a chat waits on for its agent: a watch of the host, or none when the host is gone.
+pub(super) type AgentWatch = Option<Watch>;
 
-/// Carries a chat's agent from its journal to the log and from the log to the agent, until the agent has ended.
-pub(super) struct Conn {
-    agent: Agent,
-    mapper: Box<dyn Mapper>,
-    chat: Arc<Chat>,
-    wake: i64,
-}
-
-enum Stepped {
-    Goes,
-    Ended,
-}
-
-impl Conn {
-    pub(super) fn new(chat: Arc<Chat>, agent: Agent) -> Conn {
-        Conn {
-            mapper: chat.mapper(),
-            agent,
-            chat,
-            wake: 0,
+impl Agent {
+    pub(super) async fn watch(&self, ctx: &CancelCtx) -> Result<AgentWatch, Error> {
+        match self.host.watch(ctx, &self.id).await {
+            Ok(watch) => Ok(Some(watch)),
+            Err(harnesshost::Error::Gone) => Ok(None),
+            Err(err) => Err(err.into()),
         }
-    }
-
-    /// Returns once the agent has ended and the log has all it wrote.
-    pub(super) async fn run(&mut self, ctx: &CancelCtx) -> Result<(), Error> {
-        self.chat.report_usage().await;
-        let mut watch = self.watch(ctx).await?;
-        let mut sent = 0;
-        let mut seen = -1;
-        let mut questions = 0;
-        loop {
-            if let Some(ended) = ctx.err() {
-                return Err(ended.into());
-            }
-            let head = self.chat.log.head().await?;
-            if head.journal_ended == self.agent.journal() {
-                return remove_folder(&self.agent.dir()).await;
-            }
-            let offset = match head.journal.host == self.agent.journal() {
-                true => head.journal.offset,
-                false => 0,
-            };
-            let mut lines = match self.read(offset).await? {
-                Read::Lines(lines) => lines,
-                Read::Exited => return remove_folder(&self.agent.dir()).await,
-                Read::NoJournal if offset > 0 => return Ok(()),
-                Read::NoJournal if watch.is_none() => Vec::new(),
-                Read::NoJournal => {
-                    let journal = journal_path(&self.agent.dir());
-                    return Err(format!("open {journal}: no such file or directory").into());
-                }
-            };
-            let host_gone = lines.is_empty() && watch.is_none();
-            if host_gone {
-                lines.push(JournalLine::host_gone(offset));
-            }
-            let read = lines.len();
-            let changes = self.chat.beside.changes();
-            if read > 0 || head.position != seen || self.due() || changes != questions {
-                (seen, questions) = (head.position, changes);
-                if let Stepped::Ended = self.step(ctx, lines, host_gone).await? {
-                    return Ok(());
-                }
-            }
-            sent = self.send(ctx, sent).await?;
-            if read < MAX_BATCH_LINES {
-                watch = self.wait(ctx, watch, seen).await?;
-            }
-        }
-    }
-
-    /// Ends the agent, and then in the log what is open for it, with why as the reason. Asks nothing of the mapper, which can
-    /// be what fails, and leaves the next one no state, so that it does not go on with the run.
-    pub(super) async fn give_up(&mut self, ctx: &CancelCtx, why: &str) -> Result<(), Error> {
-        if self.chat.log.head().await?.journal_ended == self.agent.journal() {
-            return Ok(());
-        }
-        self.end_agent(ctx).await?;
-        let mut step = self.next_step().await?;
-        let end = End {
-            calls: running_calls(&self.chat.log).await?,
-            model: step.applied.model.clone(),
-            harness: self.chat.h.id().clone(),
-            at: step.now(),
-            ..End::failed(Failure {
-                model: self.model_run(&step.applied),
-                ..Failure::new(FailureKind::AttnFailed, why)
-            })
-        };
-        let message = end.why();
-        let compaction = open_compaction(&self.chat.log).await?;
-        if let Some(compaction) = &compaction {
-            step.change(compaction.failed(&message));
-            step.compacted(input_of(Some(compaction)), &message);
-        }
-        for call in step.held.clone() {
-            self.withdraw(&mut step, &call.call).await?;
-        }
-        step.change(Change::Add(Add {
-            id: format!("end/{}/given-up/{}", self.agent.id, step.head.position),
-            data: Data::End(end),
-        }));
-        step.set_state(Vec::new());
-        step.set_background(Vec::new());
-        step.compacting(false);
-        step.report(Activity {
-            working: false,
-            turned: true,
-        });
-        self.commit(ctx, step, None, 0, true).await
-    }
-
-    /// The model that this agent runs, or none while it has not said that it runs one.
-    fn model_run(&self, applied: &Applied) -> String {
-        match applied.agent == self.agent.id {
-            true => applied.model.clone(),
-            false => String::new(),
-        }
-    }
-
-    async fn withdraw(&self, step: &mut Step, call: &str) -> Result<(), Error> {
-        if let Some(entry) = self.chat.log.entry(call).await?
-            && let Data::Call(shown) = &*entry.data
-            && let Some(approval) = &shown.approval
-        {
-            let mut shown = shown.clone();
-            shown.approval = Some(Approval {
-                state: ApprovalState::CANCELLED,
-                ..approval.clone()
-            });
-            step.change(Change::Set {
-                id: call.into(),
-                data: Data::Call(shown),
-            });
-        }
-        step.release(call);
-        Ok(())
     }
 
     /// Returns once the agent has ended.
-    async fn end_agent(&self, ctx: &CancelCtx) -> Result<(), Error> {
+    pub(super) async fn ended(&self, ctx: &CancelCtx) -> Result<(), Error> {
         let mut watch = self.watch(ctx).await?;
-        match self.chat.end_agent(ctx, &self.agent).await {
-            Err(err) if err.is_agent_stopping() => {}
-            Err(err) if cannot_be_told(&err) => return Ok(()),
-            ended => ended?,
-        }
         while let Some(watching) = watch {
-            let journal = journal_path(&self.agent.dir());
-            if files::run(move |fs| has_ended(fs, &journal)).await? {
+            if self.has_ended().await? {
                 break;
             }
             tokio::select! {
@@ -598,10 +471,15 @@ impl Conn {
         Ok(())
     }
 
-    async fn read(&self, offset: i64) -> Result<Read, Error> {
-        let journal = journal_path(&self.agent.dir());
+    pub(super) async fn has_ended(&self) -> Result<bool, Error> {
+        let journal = journal_path(&self.dir());
+        Ok(files::run(move |fs| has_ended(fs, &journal)).await?)
+    }
+
+    async fn read(&self, offset: i64, most: usize) -> Result<Read, Error> {
+        let journal = journal_path(&self.dir());
         files::run(move |fs| {
-            Ok(match read_journal(fs, &journal, offset, MAX_BATCH_LINES)? {
+            Ok(match read_journal(fs, &journal, offset, most)? {
                 None => Read::NoJournal,
                 Some(lines)
                     if lines.is_empty() && offset > 0 && exited_at(fs, &journal, offset) =>
@@ -613,60 +491,110 @@ impl Conn {
         })
         .await
     }
+}
 
-    async fn watch(&self, ctx: &CancelCtx) -> Result<Watching, Error> {
-        match self.agent.host.watch(ctx, &self.agent.id).await {
-            Ok(watch) => Ok(Some(watch)),
-            Err(harnesshost::Error::Gone) => Ok(None),
-            Err(err) => Err(err.into()),
+/// Carries a chat's agent from its journal to the log and from the log to the agent, one step at a time.
+pub(super) struct Conn {
+    agent: Agent,
+    mapper: Box<dyn Mapper>,
+    chat: Arc<Chat>,
+    wake: i64,
+    sent: i64,
+    /// The position of the log that the last step read, -1 before the first.
+    seen: i64,
+    questions: u64,
+    pub(super) host_gone: bool,
+    /// Why the agent cannot be watched, for the next step to fail with.
+    pub(super) unwatched: Option<Error>,
+}
+
+impl Conn {
+    pub(super) fn new(chat: Arc<Chat>, agent: Agent) -> Conn {
+        Conn {
+            mapper: chat.mapper(),
+            agent,
+            chat,
+            wake: 0,
+            sent: 0,
+            seen: -1,
+            questions: 0,
+            host_gone: false,
+            unwatched: None,
         }
     }
 
-    /// Waits until the agent wrote, the log changed, the mapper asked to step again, or the host is lost. Each of them makes
-    /// the caller read all again, so nothing is lost with the ones that did not win.
-    async fn wait(&self, ctx: &CancelCtx, watch: Watching, seen: i64) -> Result<Watching, Error> {
-        let Some(watch) = watch else {
-            return Ok(None);
-        };
-        let clock = self.chat.host().clock();
-        let mut alarm = (self.wake != 0)
-            .then(|| clock.new_timer_at(CHAT_WAKE_TIMER, super::at_millis(self.wake)));
-        let due = OptionFuture::from(alarm.as_mut().map(|alarm| alarm.fired()));
-        let committed = async {
-            if self.chat.log.wait(ctx, seen).await.is_err() {
-                std::future::pending::<()>().await;
-            }
-        };
-        let rests = async {
-            pausepoint::at(points::CHAT_RESTS).await;
-            std::future::pending::<()>().await;
-        };
-        tokio::select! {
-            biased;
-            err = ctx.done() => return Err(err.into()),
-            () = watch.woken() => {}
-            () = committed => {}
-            () = self.chat.beside.changed.notified() => {}
-            Some(_) = due => {}
-            () = watch.lost() => {
-                drop(watch);
-                return self.watch(ctx).await;
-            }
-            () = rests => {}
+    pub(super) fn wake(&self) -> i64 {
+        self.wake
+    }
+
+    pub(super) fn is_of(&self, journal: &str) -> bool {
+        self.agent.journal() == journal
+    }
+
+    /// Whether a step has something to do besides what the agent wrote.
+    fn is_due(&self, head: &Head) -> bool {
+        let alarm = self.wake != 0 && millis_of(self.chat.host().clock().wall()) >= self.wake;
+        alarm || head.position != self.seen || self.chat.beside.changes() != self.questions
+    }
+
+    pub(super) async fn has_work(&self, head: &Head) -> Result<bool, Error> {
+        if self.is_due(head) || self.host_gone || self.unwatched.is_some() {
+            return Ok(true);
         }
-        Ok(Some(watch))
+        let new = self.agent.read(head.journal.offset, 1).await?;
+        Ok(!matches!(new, Read::Lines(lines) if lines.is_empty()))
     }
 
-    fn due(&self) -> bool {
-        self.wake != 0 && super::millis_of(self.chat.host().clock().wall()) >= self.wake
+    /// Takes one step from that place in the journal, and commits nothing when there is none to take.
+    pub(super) async fn step(&mut self, ctx: &CancelCtx, task: TaskStep) -> Result<(), Error> {
+        if let Some(err) = self.unwatched.take() {
+            return Err(err);
+        }
+        let head = self.chat.log.head().await?;
+        if head.open_journal() != Some(&self.agent.journal()) {
+            return Ok(());
+        }
+        let offset = task.from.offset;
+        let mut lines = match self.agent.read(offset, MAX_BATCH_LINES).await? {
+            Read::Lines(lines) => lines,
+            Read::Exited => return self.close_journal(task).await,
+            Read::NoJournal if offset > 0 => return self.close_journal(task).await,
+            Read::NoJournal if self.host_gone => Vec::new(),
+            Read::NoJournal => {
+                let journal = journal_path(&self.agent.dir());
+                return Err(format!("open {journal}: no such file or directory").into());
+            }
+        };
+        let host_gone = lines.is_empty() && self.host_gone;
+        if host_gone {
+            lines.push(JournalLine::host_gone(offset));
+        }
+        if lines.is_empty() && !self.is_due(&head) {
+            return Ok(());
+        }
+        (self.seen, self.questions) = (head.position, self.chat.beside.changes());
+        self.read_on(ctx, task, lines, host_gone).await?;
+        self.send(ctx).await
     }
 
-    async fn step(
+    /// Notes that the log has all of a journal whose end it read before, or whose folder is gone.
+    async fn close_journal(&self, task: TaskStep) -> Result<(), Error> {
+        let offset = task.from.offset;
+        let batch = Batch {
+            journal_ended: self.agent.journal(),
+            ..Batch::default()
+        };
+        task.commit(batch, Some(offset)).await?;
+        remove_folder(&self.agent.dir()).await
+    }
+
+    async fn read_on(
         &mut self,
         ctx: &CancelCtx,
+        task: TaskStep,
         lines: Vec<JournalLine>,
         host_gone: bool,
-    ) -> Result<Stepped, Error> {
+    ) -> Result<(), Error> {
         self.chat.sync_desired().await?;
         let mut step = self.next_step().await?;
         let journaled = lines.last().map(|line| line.end);
@@ -696,8 +624,7 @@ impl Conn {
             step.got.push(Received { end, at, what });
         }
         self.mapper.step(&mut step).await?;
-        self.commit(ctx, step, journaled, passed, ended).await?;
-        Ok(if ended { Stepped::Ended } else { Stepped::Goes })
+        self.commit(ctx, task, step, journaled, passed, ended).await
     }
 
     async fn next_step(&self) -> Result<Step, Error> {
@@ -734,6 +661,7 @@ impl Conn {
     async fn commit(
         &mut self,
         ctx: &CancelCtx,
+        task: TaskStep,
         mut step: Step,
         journaled: Option<i64>,
         passed: i64,
@@ -763,10 +691,14 @@ impl Conn {
         let (committing, committed) = commit_points(self.chat.h.def().protocol);
         pausepoint::at(committing).await;
         crashpoint::at(committing).await;
-        let head = self.chat.commit(ctx, batch).await.map_err(|err| {
+        let stops = batch.ending.is_some() && !ended;
+        let next = journaled.unwrap_or(task.from.offset);
+        let allowed = self.chat.allowed_in(&batch);
+        let head = task.commit(batch, Some(next)).await.map_err(|err| {
             let to = journaled.unwrap_or(-1);
             super::doing(format!("chat: commit journal to {to}"), err)
         })?;
+        self.chat.forget_allowed(&allowed);
         pausepoint::at(committed).await;
         crashpoint::at(committed).await;
         if ended {
@@ -799,7 +731,7 @@ impl Conn {
             chat.drain_rings().await;
         }
         if let Some(idle) = step.idle {
-            chat.rest(&self.agent, idle).await;
+            chat.rest(head.ending.is_some(), idle).await;
             match idle {
                 true => chat.sync_compact_timer(ctx).await,
                 false => chat.disarm_compact_timer().await,
@@ -818,6 +750,9 @@ impl Conn {
             events.compaction(&chat.id, compacted).await;
         }
         self.wake = step.wake;
+        if stops {
+            chat.stop_soon(self.agent.journal());
+        }
         if step.stopping != 0 {
             chat.stopped(step.stopping).await;
         }
@@ -831,22 +766,22 @@ impl Conn {
         Ok(read.max(passed))
     }
 
-    async fn send(&self, ctx: &CancelCtx, mut sent: i64) -> Result<i64, Error> {
+    async fn send(&mut self, ctx: &CancelCtx) -> Result<(), Error> {
         let owed = self.chat.log.outbox().await?;
         for line in owed {
-            if line.seq <= sent {
+            if line.seq <= self.sent {
                 continue;
             }
             let host = &self.agent.host;
             match host.write(ctx, &self.agent.id, line.seq, &line.text).await {
                 Ok(_) => {}
-                Err(err) if cannot_be_told(&err) => return Ok(sent),
+                Err(err) if cannot_be_told(&err) => return Ok(()),
                 Err(err) => return Err(err.into()),
             }
             pausepoint::at(points::CHAT_LINE_WRITTEN).await;
-            sent = line.seq;
+            self.sent = line.seq;
         }
-        Ok(sent)
+        Ok(())
     }
 }
 
@@ -858,7 +793,7 @@ enum Read {
 }
 
 /// Whether the agent has ended, is ending, or went with its host.
-fn cannot_be_told(err: &harnesshost::Error) -> bool {
+pub(super) fn cannot_be_told(err: &harnesshost::Error) -> bool {
     *err == harnesshost::Error::Gone || err.is_agent_not_found() || err.is_agent_stopping()
 }
 

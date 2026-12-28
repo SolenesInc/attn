@@ -221,8 +221,8 @@ impl Mapper {
             }
         }
         st.set_background(Vec::new());
-        if !st.ending().await {
-            st.stop().await;
+        if !st.ending() {
+            st.stop();
         }
     }
 

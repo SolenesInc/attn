@@ -32,7 +32,6 @@ use self::daemon::LOGIN_ENV_ASKED;
 use self::log_of_sessions::log_of_sessions;
 use attn_adapters::chatdef::definitions;
 use attn_harness::chatlog::UNUSED_SESSION_TIMER;
-use attn_harness::harness::CHAT_RETRY_TIMER;
 use attn_ptyhost::harnesshost::{Config as HostConfig, Hosts};
 use attn_rt::{Lifetime as Life, golang};
 use attn_test_programs::write_program;
@@ -193,6 +192,8 @@ pub struct Stage {
     dies_at: Option<&'static str>,
     /// The daemon gets past that point in this step.
     pub is_spared: bool,
+    /// The play sees when the chat's loop has nothing left to do.
+    pub sees_rests: bool,
     /// The position of the log at which the chat's loop began its newest pass, and whether that pass still goes on.
     passed_at: i64,
     is_passing: bool,
@@ -658,6 +659,7 @@ impl Stage {
             unheard: None,
             dies_at: None,
             is_spared: false,
+            sees_rests: false,
             passed_at: -1,
             is_passing: false,
             is_orderly: false,
@@ -748,7 +750,7 @@ impl Stage {
             self.dies_at,
         ];
         let mut points: Vec<&str> = points.into_iter().flatten().collect();
-        if self.dies_at.is_some() {
+        if self.dies_at.is_some() || self.sees_rests {
             points.push(CHAT_RESTS);
             points.extend(COMMITTING);
         }
@@ -784,8 +786,7 @@ impl Stage {
         self.daemon = Some((child, conn));
     }
 
-    /// Kills the daemon and starts the next one on what it left.
-    async fn again(&mut self, state: Option<&str>) {
+    async fn kill(&mut self) {
         if let Some((mut child, _)) = self.daemon.take() {
             child.kill().await.unwrap();
             while !self.gone {
@@ -793,6 +794,11 @@ impl Stage {
                 self.take(event).await;
             }
         }
+    }
+
+    /// Kills the daemon and starts the next one on what it left.
+    async fn again(&mut self, state: Option<&str>) {
+        self.kill().await;
         if let Some(state) = state {
             self.put_state(state);
         }
@@ -1159,9 +1165,7 @@ impl Stage {
     /// at which a play kills the daemon as well. The pass that keeps the end of the agent gets to such a point after its rows
     /// show. False when the daemon died.
     async fn rests(&mut self, position: i64) -> bool {
-        while (self.is_passing || self.has_agent() && self.passed_at < position)
-            && !self.awaits_retry()
-        {
+        while self.is_passing || self.has_agent() && self.passed_at < position {
             match tokio::time::timeout(self.patience, self.events.recv()).await {
                 Ok(event) => {
                     if self.take(event.unwrap()).await {
@@ -1176,12 +1180,6 @@ impl Stage {
             }
         }
         true
-    }
-
-    /// Whether the chat's loop failed. It does nothing until the clock gets to its next try.
-    fn awaits_retry(&self) -> bool {
-        let mut armed = self.armed.values();
-        armed.any(|timer| timer.starts_with(CHAT_RETRY_TIMER))
     }
 
     /// Waits until the daemon has done all it does when a program ends. Its rows go before that, in either language. False

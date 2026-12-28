@@ -356,17 +356,6 @@ impl World {
         self.settle();
     }
 
-    /// Moves the daemon's clock that many times, each time once the daemon has armed the timer again. For a timer that
-    /// waits on an agent, which a settle does not wait for.
-    pub fn advance_each_time_armed(&self, timer: &str, by: Duration, times: usize) {
-        let mut armings = 0;
-        for _ in 0..times {
-            self.clock.await_armed_since(timer, armings);
-            armings = self.clock.armings();
-            self.advance(by);
-        }
-    }
-
     /// Returns once the daemon has done all that it can without the test, and each app holds what it was sent.
     pub fn settle(&self) {
         self.sync_apps();

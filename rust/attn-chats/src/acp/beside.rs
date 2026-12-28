@@ -54,7 +54,7 @@ impl Fx<'_> {
             || self
                 .waiting(&[METHOD_SESSION_PROMPT, METHOD_SET_CONFIG_OPTION])
                 .is_some();
-        if busy || !self.is_set_up() || self.st.ending().await || self.st.switching() {
+        if busy || !self.is_set_up() || self.st.ending() || self.st.switching() {
             return Ok(());
         }
         let Some(question) = self.st.question() else {

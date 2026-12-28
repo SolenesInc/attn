@@ -83,6 +83,7 @@ fn head(row: &SqlRow) -> Result<Head> {
         background: background.unwrap_or_default(),
         open_from: from_text(&text(row, "open_from")?, "where a chat opens its session")?,
         turned_at: row.get("turned_at")?,
+        ..Head::default()
     })
 }
 

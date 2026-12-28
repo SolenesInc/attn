@@ -55,11 +55,11 @@ pub(super) async fn reconcile(
     is_command: bool,
 ) -> Result<ReconcilePlan, Error> {
     let st = of.turn().1;
-    if st.ending().await {
+    if st.ending() {
         return Ok(Convergence::RestartWhenIdle.into());
     }
     if st.switching() {
-        st.stop().await;
+        st.stop();
         return Ok(Convergence::RestartWhenIdle.into());
     }
     let (desired, applied) = (&st.desired, &st.applied);
@@ -73,7 +73,7 @@ pub(super) async fn reconcile(
     let plan = of.reconcile(drift, has_input, is_command).await?;
     let st = of.turn().1;
     match plan.action {
-        Convergence::RestartWhenIdle => st.restart(has_input).await,
+        Convergence::RestartWhenIdle => st.restart(has_input),
         Convergence::Converged => {
             let generation = st.head.desired_gen;
             if st.applied.agent == st.agent.id

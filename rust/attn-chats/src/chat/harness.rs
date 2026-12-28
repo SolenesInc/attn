@@ -221,7 +221,7 @@ impl Harness {
         if off.is_err() && !req.keeps_failed_start {
             return off;
         }
-        let mut chat = self.chat(&req.session).await?;
+        let mut chat = self.asked(&req.session).await?;
         if chat.has_gone(ctx).await? {
             chat = self.chat(&req.session).await?;
         }
@@ -294,6 +294,9 @@ impl Harness {
             start_refused: ShortMutex::default(),
             beside: Beside::default(),
             asked: Notify::new(),
+            conn: Mutex::default(),
+            starting: ShortMutex::default(),
+            started: ShortMutex::default(),
             gone: watch::Sender::default(),
         });
         chats.insert(session.into(), chat.clone());
@@ -315,6 +318,12 @@ impl Harness {
             return Err(NoChat(session.into()).into());
         }
         self.off().await?;
+        self.asked(session).await
+    }
+
+    /// The chat that something is asked of. When its storage failed, that is tried again.
+    async fn asked(&self, session: &str) -> Result<Arc<Chat>, Error> {
+        (self.0.deps.log)().await?.asked(session);
         self.chat(session).await
     }
 
@@ -325,16 +334,16 @@ impl Harness {
         })
     }
 
-    pub async fn end(&self, ctx: &CancelCtx, ending: Ending) {
+    pub async fn end(&self, ending: Ending) {
         let session = &ending.session;
-        let chat = match self.chat(session).await {
+        let chat = match self.asked(session).await {
             Ok(chat) => chat,
             Err(err) => {
                 let line = format!("{}: end chat {session}: {err}", self.id());
                 return self.host().logf(&line);
             }
         };
-        if let Err(err) = chat.recover(ctx).await {
+        if let Err(err) = chat.take_up().await {
             chat.logf(&format!("find its agent to end it: {err}"));
         }
         chat.close(ending.keeps_log).await;
@@ -388,11 +397,11 @@ impl Harness {
         };
         sessions.restore_run(session, chat.epoch()).await;
         chat.mark_bots_own().await?;
-        if !chat.recover(ctx).await? {
+        if !chat.take_up().await? {
             chat.report_usage().await;
         }
         chat.claim(ctx).await?;
-        chat.go_on(ctx).await?;
+        chat.start_after_last(ctx).await?;
         chat.report_rested().await?;
         chat.sync_compact_timer(ctx).await;
         chat.drain_rings().await;
@@ -526,11 +535,11 @@ impl Harness {
     }
 
     pub async fn hear(&self, ctx: &CancelCtx, session: &str) -> Result<(), Error> {
-        self.chat(session).await?.hear(ctx).await
+        self.asked(session).await?.hear(ctx).await
     }
 
     pub async fn send(&self, ctx: &CancelCtx, session: &str, text: String) -> Result<bool, Error> {
-        self.chat(session).await?.send(ctx, text).await
+        self.asked(session).await?.send(ctx, text).await
     }
 
     pub async fn place(&self, ctx: &CancelCtx, session: &str, card: Card) -> Result<String, Error> {

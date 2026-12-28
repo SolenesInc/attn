@@ -2250,42 +2250,45 @@
   {
     "did": "exit 1 ",
     "read": [
-      "ended",
-      "start [\"acp\"] in \"<root>/work\" with ATTN_AGENT=agy ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
-      "{\"id\":48,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+      "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,4,171,false,false,false,\"\",null,0,null,false]",
-      "[\"turn\",\"chat\",true,1,173,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,4,171,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=174 | journal_host=<host>/<agent3> | journal_offset=308 | out_seq=48 | journal_state.loadSession=false",
+      "chat chat: position=171 | journal_offset=4024 | journal_ended=<host>/<agent2>",
       "new table=entry | chat=chat | seq=31 | id=end/<agent2>/exit | kind=end | data.at=<time> | data.failure.kind=agent_exited | data.harness=agy | data.outcome=cut_short | changed=171",
-      "new table=waiting | chat=chat | rpc_id=48 | method=initialize | input=",
       "gone waiting chat 36"
     ],
     "at": [
-      174,
-      308
+      171,
+      4024
     ]
   },
   {
     "did": "restart",
     "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"turn\",\"chat\",true,1,174,false,false,false,\"\",null,0,null,false]"
+      "[\"restore\",\"chat\"]"
     ],
     "at": [
-      174,
-      308
+      171,
+      4024
     ]
   },
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-7\",\"text\":\"are you there\"}",
     "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "start [\"acp\"] in \"<root>/work\" with ATTN_AGENT=agy ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"id\":48,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+    ],
+    "said": [
+      "[\"turn\",\"chat\",true,1,174,false,false,false,\"\",null,0,null,false]"
+    ],
     "rows": [
-      "chat chat: position=175",
-      "new table=input | chat=chat | id=input-7 | seq=13 | author_id=ada | author_name=Ada | text=are you there | turn=steer | state=stored | ring_settled=1"
+      "chat chat: position=175 | journal_host=<host>/<agent3> | journal_offset=308 | out_seq=48 | journal_state.loadSession=false | journal_ended=",
+      "new table=input | chat=chat | id=input-7 | seq=13 | author_id=ada | author_name=Ada | text=are you there | turn=steer | state=stored | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=48 | method=initialize | input="
     ],
     "at": [
       175,
@@ -3022,7 +3025,7 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,1,185,false,false,false,\"\",null,0,null,false]",
+      "[\"turn\",\"chat\",true,1,186,false,false,false,\"\",null,0,null,false]",
       "[\"settled\",\"ring-1\",\"other\",false,null]"
     ],
     "rows": [

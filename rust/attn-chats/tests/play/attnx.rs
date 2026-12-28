@@ -406,6 +406,10 @@ impl Attnx {
         true
     }
 
+    pub(super) fn works(&self) -> bool {
+        self.working
+    }
+
     pub fn says_text(&mut self, text: &str) -> String {
         let id = format!("{}.0", self.last + 1);
         self.commit(vec![(id.clone(), json!({"kind": "text", "text": text}))]);

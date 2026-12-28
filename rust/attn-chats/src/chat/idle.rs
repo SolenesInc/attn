@@ -153,7 +153,7 @@ impl Chat {
     async fn read_idle_facts(self: &Arc<Self>) -> Result<IdleRead, Error> {
         {
             let state = self.state.lock().await;
-            if state.closing || (state.agent.is_some() && !state.idle) {
+            if state.closing || (state.follows.is_some() && !state.idle) {
                 return Ok(IdleRead::default());
             }
         }

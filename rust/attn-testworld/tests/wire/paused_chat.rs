@@ -1,13 +1,6 @@
-use std::time::Duration;
-
 use attn_protocol::Session;
 use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_testworld::{App, CODEX, Gate, World, queried_session};
-
-/// The chat tries an agent that it cannot follow again after a second, four times.
-const RETRY: Duration = Duration::from_secs(1);
-const RETRIES: usize = 4;
-const RETRY_TIMER: &str = "chat-retry";
 
 fn works(session: &Session) -> bool {
     session.state == STATE_WORKING
@@ -47,13 +40,12 @@ fn a_chat_whose_log_cannot_be_written_shows_its_run_as_failed_until_it_works_aga
 }
 
 #[test]
-fn a_chat_whose_agent_cannot_be_given_up_shows_its_run_as_failed() {
+fn a_chat_whose_journal_cannot_be_read_shows_its_run_as_failed() {
     let mut w = World::new(&[CODEX]);
     let app = w.app();
     let (_, gate, working) = at_work(&w, &app);
     w.spoil_journal();
     gate.open();
-    w.advance_each_time_armed(RETRY_TIMER, RETRY, RETRIES);
     app.await_state_after(&working, rests);
 }
 

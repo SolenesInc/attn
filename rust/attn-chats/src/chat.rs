@@ -61,13 +61,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use attn_claude_sdk::approvaljudge;
 use attn_foundation::crashpoint;
 use attn_harness::chatlog::{
-    self, Add, Answer, Approval, ApprovalChoice, ApprovalState, Author, BackgroundTask, Batch,
-    CARD_ENTRY, Change, CompactTrigger, Conflict, Data, End, Failure, FailureKind, Head, Input,
-    InputChange, InputState, Mark, Move, NotRunning, Notice, NoticeEvent, Outcome, Withdrawn,
-    is_storage_failure, sent_alone_end,
+    self, Add, AgentWork, Answer, Approval, ApprovalChoice, ApprovalState, Author, BackgroundTask,
+    Batch, CARD_ENTRY, Change, CompactTrigger, Conflict, Data, End, Ending, Failure, FailureKind,
+    Head, Input, InputChange, InputState, Mark, Move, NotRunning, Notice, NoticeEvent, Outcome,
+    TaskStep, Withdrawn, is_storage_failure, sent_alone_end,
 };
 use attn_harness::harness::{
-    self as api, CHAT_IDLE_TIMER, CHAT_RETRY_TIMER, CompactionResult, Host, LaunchRequest, Left,
+    self as api, CHAT_IDLE_TIMER, CHAT_WAKE_TIMER, CompactionResult, Host, LaunchRequest, Left,
     Reporter, STOP_HOLD, SessionID, Stop, StopTargetOver, TurnEvent, TurnUse,
 };
 use attn_harness::{Error, cause, timeline};
@@ -78,24 +78,18 @@ use attn_rt::files::Fs;
 use attn_rt::golang::filepath::join;
 use attn_rt::golang::quote;
 use attn_rt::{BoxFuture, CancelCtx, files, pausepoint, random};
+use futures_util::future::OptionFuture;
 use parking_lot::Mutex as ShortMutex;
 use tokio::sync::futures::Notified;
 use tokio::sync::{Mutex, Notify, oneshot, watch};
 
 use crate::points;
 use beside::{Beside, GOT_MESSAGE, STOPPED};
+use conn::{AgentWatch, cannot_be_told};
 use idle::CompactTimer;
 use model::from_model;
 use resume::{last_run, open_compaction, run_open};
 use turn::handed;
-
-/// Keeps a journal read or a commit that fails, and fails again at once, from spinning. No healthy chat ever waits it.
-const RETRY_AFTER: Duration = Duration::from_secs(1);
-
-/// How often in a row a chat may be cut off from its agent, with nothing new in its log, before attn stops the agent.
-/// Receipt (2026-12-27, seed s-4yatr6): the daemon logs of two machines hold no cut-off in 67 runs of 6 chats, so the
-/// longest row that a healthy chat came back from is 0.
-const RESTART_LIMIT: u32 = 5;
 
 /// How long a chat's agent runs on with nothing to do before it stops. Receipt (2026-12-20): an idle Claude chat's Claude
 /// Code 2.1.353 holds 145 MB and spends one 10 ms tick in 30 s, besides Claude Code's own cleanup sweep, 7 to 14 s of CPU
@@ -120,9 +114,14 @@ pub struct Chat {
     /// Held while a report goes out, so that reports arrive in the order of the log.
     reported: Mutex<Reported>,
     draining: ShortMutex<HashSet<String>>,
+    /// What the tasks go on with from one step to the next.
+    conn: Mutex<Option<Conn>>,
+    starting: ShortMutex<Option<Starting>>,
+    /// The agent that started last, until the chat follows it.
+    started: ShortMutex<Option<Agent>>,
     start_refused: ShortMutex<Option<String>>,
     beside: Beside,
-    /// Told when something is asked of the chat, for a loop that waits because the log or the agent failed.
+    /// Told when something is asked of the chat, for a watcher that waits because the storage failed.
     asked: Notify,
     /// True once the chat has closed and its harness holds it no more.
     gone: watch::Sender<bool>,
@@ -130,10 +129,8 @@ pub struct Chat {
 
 #[derive(Default)]
 struct State {
-    agent: Option<Agent>,
-    ending: bool,
-    again: bool,
-    serve_stored: bool,
+    /// The journal that a watcher follows.
+    follows: Option<String>,
     closing: bool,
     /// The log stays when the chat closes, because the chat may come back.
     keeps_log: bool,
@@ -153,10 +150,6 @@ impl State {
             timer.stop();
         }
     }
-
-    fn runs(&self, agent: &Agent) -> bool {
-        self.agent.as_ref().is_some_and(|runs| runs.id == agent.id)
-    }
 }
 
 #[derive(Default)]
@@ -172,21 +165,13 @@ struct Reported {
     compacting: bool,
 }
 
-/// How often in a row a chat was cut off from its agent with its log at the same position.
-#[derive(Default)]
-struct CutOffs {
-    position: i64,
-    times: u32,
-}
-
-impl CutOffs {
-    fn count(&mut self, position: i64) -> u32 {
-        if position != self.position {
-            *self = CutOffs { position, times: 0 };
-        }
-        self.times += 1;
-        self.times
-    }
+/// What the start of an agent needs that the log does not have.
+struct Starting {
+    agent: String,
+    dir: String,
+    /// What the log gets with the agent, and not at all when that does not start.
+    extra: Batch,
+    ctx: CancelCtx,
 }
 
 /// An error, and what attn was doing when it came.
@@ -418,7 +403,7 @@ impl Chat {
         if state.closing {
             return Err("the chat is closing".into());
         }
-        if let Some(agent) = state.agent.clone() {
+        if self.go_on(&mut state).await? {
             state.wake();
             if changes_inputs(&extra) {
                 if !extra.inputs.is_empty() {
@@ -427,15 +412,14 @@ impl Chat {
                 self.log.commit(extra).await?;
             }
             self.asked.notify_waiters();
+            let mut ends = self.log.head().await?.ending.is_some();
             if let Some(launch) = launch {
                 let dir = launch.dir.clone();
-                if files::outside(move |fs| found(fs, &dir)).await? {
-                    self.restart_running(&mut state, agent, true);
-                    return Ok(());
-                }
+                ends |= files::outside(move |fs| found(fs, &dir)).await?;
             }
-            state.again |= state.ending;
-            state.serve_stored = true;
+            if ends {
+                self.end_agent(true).await?;
+            }
             return Ok(());
         }
         let turned = self.go_back(ctx).await?;
@@ -458,16 +442,274 @@ impl Chat {
         let sessions = self.host().sessions();
         sessions.refuse_start(&self.id).await?;
         let head = self.sync_desired().await?;
-        let hosts = (self.h.deps().hosts)().await?;
-        let mut dir = launch.map(|launch| launch.dir.clone()).unwrap_or_default();
-        if dir.is_empty()
-            && let Some(session) = sessions.get(&self.id).await
-        {
-            dir = session.directory;
-        }
+        let dir = launch.map(|launch| launch.dir.clone()).unwrap_or_default();
+        self.outlast(ctx, &head).await?;
         let id = format!("{}-{}", self.id, random::hex(4));
-        let spawning = Spawning {
+        *self.starting.lock() = Some(Starting {
+            agent: id.clone(),
             dir,
+            extra,
+            ctx: ctx.clone(),
+        });
+        let life = self.host().life().ctx();
+        let started = life.wait(self.log.start(&id, self.clone())).await?;
+        if let Err(err) = started {
+            let unkept = self.started.lock().take();
+            if let Some(agent) = unkept {
+                let _ = agent.host.discard(life, &agent.id).await;
+            }
+            return Err(err);
+        }
+        self.follow(&mut state).await?;
+        Ok(())
+    }
+
+    /// Goes on with the tasks that a daemon or a failed storage left, and with the agent that runs. False when none does.
+    async fn go_on(self: &Arc<Self>, state: &mut State) -> Result<bool, Error> {
+        if state.follows.is_some() {
+            return Ok(true);
+        }
+        if self.log.head().await?.harness != *self.h.id() {
+            return Ok(false);
+        }
+        let life = self.host().life().ctx();
+        if let Err(err) = life.wait(self.log.finish(self.clone())).await? {
+            if is_storage_failure(&err) {
+                return Err(err);
+            }
+            self.logf(&format!("finish what was left of its agent: {err}"));
+        }
+        self.follow(state).await
+    }
+
+    /// Returns once the agent of a run that attn gave up has ended, so that no other starts beside it.
+    async fn outlast(self: &Arc<Self>, ctx: &CancelCtx, head: &Head) -> Result<(), Error> {
+        let journal = &head.journal.host;
+        let Some(agent) = self.agent_of(journal).await? else {
+            return Ok(());
+        };
+        if !exists(&agent.dir()).await? || agent.has_ended().await? {
+            return Ok(());
+        }
+        ctx.wait(self.log.stop(journal, self.clone())).await??;
+        agent.ended(ctx).await
+    }
+
+    /// The agent with that journal, and the host that runs it.
+    async fn agent_of(&self, journal: &str) -> Result<Option<Agent>, Error> {
+        let Some((incarnation, id)) = journal_of(journal) else {
+            return Ok(None);
+        };
+        let hosts = (self.h.deps().hosts)().await?;
+        Ok(Some(Agent::on(hosts.find(incarnation).await?, id)))
+    }
+
+    /// Starts to watch the chat's agent. False when it has none.
+    async fn follow(self: &Arc<Self>, state: &mut State) -> Result<bool, Error> {
+        if state.follows.is_some() {
+            return Ok(true);
+        }
+        let head = self.log.head().await?;
+        let Some(journal) = head.open_journal() else {
+            return Ok(false);
+        };
+        let started = self.started.lock().take();
+        let agent = match started.filter(|agent| agent.journal() == journal) {
+            None => self.agent_of(journal).await?,
+            started => started,
+        };
+        let Some(agent) = agent else {
+            return Ok(false);
+        };
+        if !exists(&agent.dir()).await? {
+            let gone = Batch {
+                journal_ended: journal.into(),
+                ..Batch::default()
+            };
+            self.log.commit(gone).await?;
+            return Ok(false);
+        }
+        state.follows = Some(journal.into());
+        self.host().life().go("chat", self.clone().watch(agent));
+        Ok(true)
+    }
+
+    fn watch(self: Arc<Self>, agent: Agent) -> BoxFuture<()> {
+        Box::pin(async move {
+            let life = self.host().life().clone();
+            let ctx = life.ctx();
+            self.report_usage().await;
+            loop {
+                let Err(err) = self.hand_on(ctx, &agent).await else {
+                    break;
+                };
+                let mut asked = pin!(self.asked.notified());
+                asked.as_mut().enable();
+                if ctx.err().is_some() {
+                    return;
+                }
+                self.logf(&format!("agent {}: {err}", agent.id));
+                *self.conn.lock().await = None;
+                if !self.pause(ctx, &err, asked).await {
+                    break;
+                }
+            }
+            *self.conn.lock().await = None;
+            if ctx.err().is_none() {
+                self.agent_ended(ctx, &agent).await;
+            }
+        })
+    }
+
+    /// Has a task take up what is new from the agent or in the log, until the agent has ended or its run was given up. Fails
+    /// when the log cannot be read or written.
+    async fn hand_on(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent) -> Result<(), Error> {
+        let journal = agent.journal();
+        let mut watch = agent.watch(ctx).await;
+        if self.log.head().await?.ending.is_some() {
+            self.stop_soon(journal.clone());
+        }
+        loop {
+            if let Some(ended) = ctx.err() {
+                return Err(ended.into());
+            }
+            let head = self.log.head().await?;
+            if head.open_journal() != Some(&journal) {
+                let has_ended = agent.has_ended().await.unwrap_or(false);
+                if !has_ended && exists(&agent.dir()).await? {
+                    self.after_given_up(ctx, agent, &head).await;
+                }
+                return Ok(());
+            }
+            let mut held = self.conn.lock().await;
+            if held.as_ref().is_none_or(|conn| !conn.is_of(&journal)) {
+                *held = Some(Conn::new(self.clone(), agent.clone()));
+            }
+            let conn = held.as_mut().expect("it was just put there");
+            conn.host_gone = matches!(watch, Ok(None));
+            let watching = watch.unwrap_or_else(|err| {
+                conn.unwatched = Some(err);
+                None
+            });
+            let has_work = conn.has_work(&head).await;
+            let wake = conn.wake();
+            drop(held);
+            if has_work.unwrap_or(true) {
+                watch = Ok(watching);
+                let drained = self.log.drain(head.journal.clone(), self.clone());
+                let Err(err) = ctx.wait(drained).await? else {
+                    continue;
+                };
+                if ctx.err().is_some() || is_storage_failure(&err) {
+                    return Err(err);
+                }
+                if self.log.head().await?.open_journal() == Some(&journal) {
+                    return Err(err);
+                }
+                self.logf(&format!("agent {}: {err}", agent.id));
+                self.beside.drop_question(&err.to_string());
+                continue;
+            }
+            watch = self.wait(ctx, agent, watching, wake, head.position).await;
+        }
+    }
+
+    /// Ends the agent of a run that was given up.
+    async fn after_given_up(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent, head: &Head) {
+        self.compaction(false).await;
+        self.report(head, false, true, false).await;
+        self.drain_rings().await;
+        let stopped = async {
+            let stop = agent.journal();
+            ctx.wait(self.log.stop(&stop, self.clone())).await??;
+            agent.ended(ctx).await?;
+            remove_folder(&agent.dir()).await
+        };
+        if let Err(err) = stopped.await {
+            self.logf(&format!("stop agent {}: {err}", agent.id));
+        }
+    }
+
+    /// Waits until the agent wrote, the log changed, the mapper asked to step again, or the host is lost. Each of them makes
+    /// the caller read all again, so nothing is lost with the ones that did not win.
+    async fn wait(
+        &self,
+        ctx: &CancelCtx,
+        agent: &Agent,
+        watch: AgentWatch,
+        wake: i64,
+        seen: i64,
+    ) -> Result<AgentWatch, Error> {
+        let Some(watch) = watch else {
+            return Ok(None);
+        };
+        let clock = self.host().clock();
+        let mut alarm = (wake != 0).then(|| clock.new_timer_at(CHAT_WAKE_TIMER, at_millis(wake)));
+        let due = OptionFuture::from(alarm.as_mut().map(|alarm| alarm.fired()));
+        let committed = async {
+            if self.log.wait(ctx, seen).await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        };
+        let rests = async {
+            pausepoint::at(points::CHAT_RESTS).await;
+            std::future::pending::<()>().await;
+        };
+        tokio::select! {
+            biased;
+            err = ctx.done() => return Err(err.into()),
+            () = watch.woken() => {}
+            () = committed => {}
+            () = self.beside.changed.notified() => {}
+            Some(_) = due => {}
+            () = watch.lost() => {
+                drop(watch);
+                return agent.watch(ctx).await;
+            }
+            () = rests => {}
+        }
+        Ok(Some(watch))
+    }
+
+    async fn take_step(self: &Arc<Self>, ctx: &CancelCtx, step: TaskStep) -> Result<(), Error> {
+        let journal = &step.from.host;
+        let mut held = self.conn.lock().await;
+        if held.as_ref().is_none_or(|conn| !conn.is_of(journal)) {
+            let agent = self.agent_of(journal).await?;
+            let agent = agent.ok_or_else(|| format!("no agent has the journal {journal}"))?;
+            *held = Some(Conn::new(self.clone(), agent));
+        }
+        let conn = held.as_mut().expect("it was just put there");
+        conn.step(ctx, step).await
+    }
+
+    /// Starts the agent with that id, or finds the one that a daemon before this one started.
+    async fn start_agent(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        id: String,
+        step: TaskStep,
+    ) -> Result<(), Error> {
+        let starting = self
+            .starting
+            .lock()
+            .take_if(|starting| starting.agent == id);
+        let mut starting = starting.unwrap_or_else(|| Starting {
+            agent: id.clone(),
+            dir: String::new(),
+            extra: Batch::default(),
+            ctx: ctx.clone(),
+        });
+        if starting.dir.is_empty()
+            && let Some(session) = self.host().sessions().get(&self.id).await
+        {
+            starting.dir = session.directory;
+        }
+        let ctx = &starting.ctx;
+        let hosts = (self.h.deps().hosts)().await?;
+        let head = self.log.head().await?;
+        let spawning = Spawning {
+            dir: starting.dir,
             agent: id.clone(),
             desired: head.desired,
             desired_gen: head.desired_gen,
@@ -499,87 +741,25 @@ impl Chat {
             out: spawn.out,
             state: spawn.state,
             applied: spawn.applied,
-            ..extra
+            ..starting.extra
         };
-        if let Err(err) = self.log.commit(batch).await {
-            let _ = agent
-                .host
-                .discard(self.host().life().ctx(), &agent.id)
-                .await;
-            return Err(err);
-        }
-        state.agent = Some(agent.clone());
-        self.host().life().go("chat", self.clone().run(agent));
+        *self.started.lock() = Some(agent);
+        step.commit(batch, None).await?;
         Ok(())
     }
 
-    fn run(self: Arc<Self>, agent: Agent) -> BoxFuture<()> {
-        Box::pin(async move {
-            let life = self.host().life().clone();
-            let ctx = life.ctx();
-            let mut cut_offs = CutOffs::default();
-            loop {
-                let mut conn = Conn::new(self.clone(), agent.clone());
-                let Err(err) = conn.run(ctx).await else {
-                    break;
-                };
-                if ctx.err().is_some() {
-                    return;
-                }
-                let mut asked = pin!(self.asked.notified());
-                asked.as_mut().enable();
-                self.logf(&format!("agent {}: {err}", agent.id));
-                let head = match is_storage_failure(&err) {
-                    true => None,
-                    false => self.log.head().await.ok(),
-                };
-                let Some(head) = head else {
-                    if self.pause(ctx, &err, asked).await {
-                        continue;
-                    }
-                    break;
-                };
-                if cut_offs.count(head.position) >= RESTART_LIMIT {
-                    self.expect_nothing_after(&agent).await;
-                    self.give_up(ctx, &mut conn, &err).await;
-                    break;
-                }
-                let clock = self.host().clock();
-                let mut retry = clock.new_timer(CHAT_RETRY_TIMER, RETRY_AFTER);
-                if ctx.wait(retry.fired()).await.is_err() {
-                    return;
-                }
-            }
-            if ctx.err().is_none() {
-                self.agent_ended(ctx, &agent).await;
-            }
-        })
-    }
-
-    /// Tries again each time that something is asked of the chat, until the agent has ended or the chat closes.
-    async fn give_up(&self, ctx: &CancelCtx, conn: &mut Conn, why: &Error) {
-        loop {
-            let mut asked = pin!(self.asked.notified());
-            asked.as_mut().enable();
-            let Err(err) = conn.give_up(ctx, &why.to_string()).await else {
-                return;
-            };
-            if ctx.err().is_some() {
-                return;
-            }
-            self.logf(&format!("give up its agent: {err}"));
-            if !self.pause(ctx, why, asked).await {
-                return;
-            }
-        }
-    }
-
-    /// Forgets what the chat was to do once this agent has ended. What is asked of it from now on counts again.
-    async fn expect_nothing_after(&self, agent: &Agent) {
-        let mut state = self.state.lock().await;
-        if state.runs(agent) {
-            state.wake();
-            (state.ending, state.again, state.serve_stored) = (false, false, false);
+    /// Has the host end the agent with that journal. One that has ended or went with its host is no error.
+    async fn stop_on_host(&self, ctx: &CancelCtx, journal: &str) -> Result<(), Error> {
+        let Some(agent) = self.agent_of(journal).await? else {
+            return Ok(());
+        };
+        let ended = match self.h.def().close {
+            Some(how) => agent.host.finish(ctx, &agent.id, how).await,
+            None => agent.host.stop(ctx, &agent.id).await,
+        };
+        match ended {
+            Err(err) if cannot_be_told(&err) => Ok(()),
+            ended => Ok(ended?),
         }
     }
 
@@ -597,23 +777,15 @@ impl Chat {
     }
 
     async fn agent_ended(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent) {
-        let (again, serves, closing, keeps_log) = {
+        let ending = self.log.head().await.ok().and_then(|head| head.ending);
+        let (closing, keeps_log) = {
             let mut state = self.state.lock().await;
-            if state.runs(agent) {
-                (state.agent, state.idle) = (None, false);
-                state.wake();
-            }
-            let ending = std::mem::take(&mut state.ending);
-            let serve_stored = std::mem::take(&mut state.serve_stored);
-            let waits = self.beside.outlives(&agent.id, ending);
-            let again = std::mem::take(&mut state.again) || waits;
-            (
-                again,
-                ending || serve_stored,
-                state.closing,
-                state.keeps_log,
-            )
+            (state.follows, state.idle) = (None, false);
+            state.wake();
+            (state.closing, state.keeps_log)
         };
+        let waits = self.beside.outlives(&agent.id, ending.is_some());
+        let again = waits || ending.is_some_and(|ending| ending.again);
         crashpoint::at(points::CHAT_AGENT_ENDED).await;
         pausepoint::at(points::CHAT_AGENT_ENDED).await;
         if closing {
@@ -621,12 +793,12 @@ impl Chat {
         } else if again {
             self.serve_question(ctx).await;
         } else {
-            self.come_to_rest(ctx, serves).await;
+            self.come_to_rest(ctx).await;
         }
         pausepoint::at(points::CHAT_AGENT_END_HANDLED).await;
     }
 
-    async fn come_to_rest(self: &Arc<Self>, ctx: &CancelCtx, serves: bool) {
+    async fn come_to_rest(self: &Arc<Self>, ctx: &CancelCtx) {
         if self.log.going_back().await.is_ok_and(|to| to.is_some()) {
             let _ = self.serve(ctx).await;
             return;
@@ -641,13 +813,7 @@ impl Chat {
         if head.taken_from(self.h.id()) {
             return;
         }
-        if serves
-            && self
-                .log
-                .stored()
-                .await
-                .is_ok_and(|stored| !stored.is_empty())
-        {
+        if self.log.due().await.is_ok_and(|due| !due.is_empty()) {
             let _ = self.serve(ctx).await;
             return;
         }
@@ -657,54 +823,38 @@ impl Chat {
         self.sync_compact_timer(ctx).await;
     }
 
-    async fn stop_agent(self: &Arc<Self>, agent: &Agent) {
-        let mut state = self.state.lock().await;
-        self.stop_running(&mut state, agent.clone());
+    /// Ends the chat's agent. What that is for is stored first, so that a daemon that dies here goes on with it.
+    async fn end_agent(self: &Arc<Self>, again: bool) -> Result<(), Error> {
+        let batch = Batch {
+            ending: Some(Ending { again }),
+            ..Batch::default()
+        };
+        let head = self.log.commit(batch).await?;
+        if let Some(journal) = head.open_journal() {
+            self.stop_soon(journal.into());
+        }
+        Ok(())
     }
 
-    async fn restart_agent(self: &Arc<Self>, agent: &Agent, again: bool) {
-        let mut state = self.state.lock().await;
-        self.restart_running(&mut state, agent.clone(), again);
-    }
-
-    fn restart_running(self: &Arc<Self>, state: &mut State, agent: Agent, again: bool) {
-        state.again |= again;
-        self.stop_running(state, agent);
-    }
-
-    fn stop_running(self: &Arc<Self>, state: &mut State, agent: Agent) {
-        state.ending = true;
-        state.wake();
-        self.asked.notify_waiters();
+    fn stop_soon(self: &Arc<Self>, journal: String) {
         let chat = self.clone();
         self.host().life().go("chatStop", async move {
             let ctx = chat.host().life().ctx();
-            if let Err(err) = chat.end_agent(ctx, &agent).await {
-                chat.logf(&format!("stop agent {}: {err}", agent.id));
-            }
+            let stopped = ctx.wait(chat.log.stop(&journal, chat.clone())).await;
+            let Ok(Err(err)) = stopped else {
+                return;
+            };
+            let agent = journal_of(&journal).map_or("", |(_, agent)| agent);
+            chat.logf(&format!("stop agent {agent}: {err}"));
+            chat.report_paused(&err).await;
         });
     }
 
-    async fn end_agent(&self, ctx: &CancelCtx, agent: &Agent) -> Result<(), harnesshost::Error> {
-        match self.h.def().close {
-            Some(how) => agent.host.finish(ctx, &agent.id, how).await,
-            None => agent.host.stop(ctx, &agent.id).await,
-        }
-    }
-
-    async fn leaving(&self, agent: &Agent) -> bool {
-        let state = self.state.lock().await;
-        state.ending || !state.runs(agent)
-    }
-
-    async fn rest(self: &Arc<Self>, agent: &Agent, idle: bool) {
+    async fn rest(self: &Arc<Self>, ending: bool, idle: bool) {
         let mut state = self.state.lock().await;
-        let runs = state.runs(agent);
-        if runs {
-            state.idle = idle;
-        }
-        let rests = idle && self.h.def().marks_background && runs;
-        if !rests || state.ending || state.closing {
+        state.idle = idle;
+        let rests = idle && self.h.def().marks_background && !ending;
+        if !rests || state.closing {
             state.wake();
             return;
         }
@@ -712,13 +862,15 @@ impl Chat {
             return;
         }
         state.rest_gen += 1;
-        let (armed, chat, agent) = (state.rest_gen, self.clone(), agent.clone());
+        let (armed, chat) = (state.rest_gen, self.clone());
         let stop = move || -> BoxFuture<()> {
             Box::pin(async move {
                 let mut state = chat.state.lock().await;
                 let resting = state.resting.take_if(|(resting, _)| *resting == armed);
-                if resting.is_some() {
-                    chat.stop_running(&mut state, agent);
+                if resting.is_some()
+                    && let Err(err) = chat.end_agent(false).await
+                {
+                    chat.logf(&format!("end its idle agent: {err}"));
                 }
             })
         };
@@ -728,52 +880,28 @@ impl Chat {
         state.resting = Some((armed, timer));
     }
 
-    /// Takes up the agent that ran when the last daemon stopped. False when there is none.
-    async fn recover(self: &Arc<Self>, _ctx: &CancelCtx) -> Result<bool, Error> {
-        let head = self.log.head().await?;
-        let journal = &head.journal.host;
-        if !head.journal_ended.is_empty() && head.journal_ended == *journal {
-            self.remove_journal(journal).await;
-            return Ok(false);
+    /// Goes on with what the last daemon left: its tasks, and the agent that ran. False when there is none.
+    async fn take_up(self: &Arc<Self>) -> Result<bool, Error> {
+        let follows = self.go_on(&mut *self.state.lock().await).await?;
+        if !follows {
+            let journal = self.log.head().await?.journal.host;
+            self.remove_journal(&journal).await;
         }
-        let Some((incarnation, id)) = journal_of(journal) else {
-            return Ok(false);
-        };
-        let hosts = (self.h.deps().hosts)().await?;
-        let host = hosts.find(incarnation).await?;
-        if !exists(&host.agent_dir(id)).await? {
-            return Ok(false);
+        Ok(follows)
+    }
+
+    /// Starts the agent that was to follow the last one. When none can start, such as on an outpost whose home is not
+    /// connected yet, the run stays open for the next message.
+    async fn start_after_last(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
+        let ending = self.log.head().await?.ending;
+        match ending.is_some_and(|ending| ending.again) && !self.has_agent().await {
+            true => self.start(ctx).await,
+            false => Ok(()),
         }
-        let id = id.to_string();
-        let mut state = self.state.lock().await;
-        if state.agent.is_none() {
-            let agent = Agent {
-                host,
-                id,
-                credentials: None,
-            };
-            state.agent = Some(agent.clone());
-            self.host().life().go("chat", self.clone().run(agent));
-        }
-        Ok(true)
     }
 
     async fn has_agent(&self) -> bool {
-        self.state.lock().await.agent.is_some()
-    }
-
-    /// Starts an agent for the run that the last one left open, when no agent works on it. When none can start, such as on
-    /// an outpost whose home is not connected yet, the run stays open for the next message.
-    async fn go_on(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
-        if self.has_agent().await {
-            return Ok(());
-        }
-        let head = self.log.head().await?;
-        let ended = !head.journal_ended.is_empty() && head.journal_ended == head.journal.host;
-        if !ended || !self.mapper().working(ctx).await? {
-            return Ok(());
-        }
-        self.start(ctx).await
+        self.state.lock().await.follows.is_some()
     }
 
     async fn report_rested(&self) -> Result<(), Error> {
@@ -792,17 +920,24 @@ impl Chat {
     }
 
     async fn close(self: &Arc<Self>, keeps_log: bool) {
-        let agent = {
+        let follows = {
             let mut state = self.state.lock().await;
             state.keeps_log = keeps_log && (state.keeps_log || !state.closing);
             state.closing = true;
             state.stop_compact_timer();
-            state.agent.clone()
+            state.follows.clone()
         };
-        match agent {
-            Some(agent) => self.stop_agent(&agent).await,
-            None => self.let_go(self.host().life().ctx(), keeps_log).await,
+        let Some(journal) = follows else {
+            return self.let_go(self.host().life().ctx(), keeps_log).await;
+        };
+        if let Err(err) = self.end_agent(false).await {
+            self.logf(&format!("note that its agent ends: {err}"));
+            let ctx = self.host().life().ctx();
+            if let Err(err) = self.stop_on_host(ctx, &journal).await {
+                self.logf(&format!("stop its agent: {err}"));
+            }
         }
+        self.asked.notify_waiters();
     }
 
     /// Waits until a chat that closes and keeps its log has let go, so that another can take it up again. False for any
@@ -1295,7 +1430,11 @@ impl Chat {
     /// Returns once the log has all that the chat's agent wrote before the call. An agent's output and its calls of attn's
     /// tools come by two ways, so what it calls about can be on its way still.
     async fn hear(&self, ctx: &CancelCtx) -> Result<(), Error> {
-        let Some(agent) = self.state.lock().await.agent.clone() else {
+        let head = self.log.head().await?;
+        let Some(agent) = self
+            .agent_of(head.open_journal().unwrap_or_default())
+            .await?
+        else {
             return Ok(());
         };
         agent.host.read_output(ctx, &agent.id).await?;
@@ -1309,8 +1448,7 @@ impl Chat {
         loop {
             let head = self.log.head().await?;
             let has_all = head.journal.host == journal && head.journal.offset >= written;
-            let ended = head.journal_ended == journal;
-            if has_all || ended || !self.state.lock().await.runs(&agent) {
+            if has_all || head.open_journal() != Some(&journal) {
                 return Ok(());
             }
             self.log.wait(ctx, head.position).await?;
@@ -1382,19 +1520,19 @@ impl Chat {
         if let Some(ended) = ctx.err() {
             return Err(ended.into());
         }
-        let mut done = Vec::new();
-        for change in &batch.inputs {
-            if let InputChange::Move(moved) = change
-                && self.sends_anyway(&moved.id)
-            {
-                done.push(moved.id.clone());
-            }
-        }
+        let allowed = self.allowed_in(&batch);
         let head = self.log.commit(batch).await?;
-        if !done.is_empty() {
-            self.forget_allowed(&done);
-        }
+        self.forget_allowed(&allowed);
         Ok(head)
+    }
+
+    /// The inputs of the batch that the person sends in spite of a warning.
+    fn allowed_in(&self, batch: &Batch) -> Vec<String> {
+        let moved = batch.inputs.iter().filter_map(|change| match change {
+            InputChange::Move(moved) if self.sends_anyway(&moved.id) => Some(moved.id.clone()),
+            _ => None,
+        });
+        moved.collect()
     }
 
     /// Starts an agent for what the chat holds, or shows in the chat why none could start. What the chat holds waits for
@@ -1571,7 +1709,7 @@ impl Chat {
             false => vec![Input {
                 id,
                 author: attn_author(),
-                turn: TurnUse::Queue,
+                turn: TurnUse::Steer,
                 text: run.facts(&ended.end),
                 from: Some(from_attn()),
                 ..Input::default()
@@ -1680,5 +1818,44 @@ impl Chat {
             true => Ok(()),
             false => Err(format!("call {call} waits on no answer").into()),
         }
+    }
+}
+
+impl Chat {
+    /// Gives what the work came to. A daemon that stops waits for work that has begun, and leaves the task as it is, for the
+    /// next one to go on with.
+    async fn unless_stopped(
+        &self,
+        work: impl Future<Output = Result<(), Error>>,
+    ) -> Result<(), Error> {
+        let life = self.host().life();
+        match life.run("chatTask", work).await {
+            Some(done) if life.ctx().err().is_none() => done,
+            _ => std::future::pending().await,
+        }
+    }
+}
+
+impl AgentWork for Chat {
+    fn drain(self: Arc<Self>, step: TaskStep) -> BoxFuture<Result<(), Error>> {
+        Box::pin(async move {
+            let ctx = self.host().life().ctx();
+            self.unless_stopped(self.take_step(ctx, step)).await
+        })
+    }
+
+    fn start(self: Arc<Self>, agent: String, step: TaskStep) -> BoxFuture<Result<(), Error>> {
+        Box::pin(async move {
+            let ctx = self.host().life().ctx();
+            self.unless_stopped(self.start_agent(ctx, agent, step))
+                .await
+        })
+    }
+
+    fn stop(self: Arc<Self>, journal: String) -> BoxFuture<Result<(), Error>> {
+        Box::pin(async move {
+            let ctx = self.host().life().ctx();
+            self.unless_stopped(self.stop_on_host(ctx, &journal)).await
+        })
     }
 }

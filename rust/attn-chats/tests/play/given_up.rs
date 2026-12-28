@@ -1,21 +1,18 @@
-//! The chat of an attnx whose loop fails at the same place each time. The chat gives the agent up, and the next message
-//! starts one or takes the same one up again.
+//! The chat of an attnx that attn fails: a step, the storage, the host or the daemon. The run ends as failed or goes on, and
+//! the next message starts an attnx or takes the same one up again.
 
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::time::Duration;
 
-use attn_harness::harness::CHAT_RETRY_TIMER;
 use attn_ptyhost::harnesshost::journal_path;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
 use super::attnx::{Attnx, offers};
+use super::daemon::INSTANCE;
 use super::{STUCK, Stage, recorded};
-
-/// One less than the restart limit, which counts the first cut-off too.
-const RETRIES: usize = 4;
 
 async fn journal_of(stage: &Stage) -> String {
     let mark: String = (stage.db())
@@ -45,8 +42,7 @@ struct Play<'a> {
 }
 
 impl Play<'_> {
-    /// A chat in the middle of a run, with a message that waits for the end of it.
-    async fn begun(stage: &mut Stage) -> Play<'_> {
+    async fn launched(stage: &mut Stage) -> Play<'_> {
         stage.change_world(&json!({
             "secrets": {"attnx.openai_key": "sk-openai", "attnx.anthropic_key": "sk-anthropic"},
             "binaries": {
@@ -57,11 +53,16 @@ impl Play<'_> {
         stage.again(None).await;
         let launch = json!({"do": "launch", "harness": "attnx", "reason": "start", "model": "openai/gpt-6.1-terra"});
         stage.tell(launch).await;
-        let mut play = Play {
+        Play {
             stage,
             attnx: Attnx::default(),
             inputs: 0,
-        };
+        }
+    }
+
+    /// A chat in the middle of a run, with a message that waits for the end of it.
+    async fn begun(stage: &mut Stage) -> Play<'_> {
+        let mut play = Play::launched(stage).await;
         play.deliver(false).await;
         play.until("the run never began", |play| play.rows("user") == 1)
             .await;
@@ -130,35 +131,26 @@ impl Play<'_> {
         cut_offs_of(self.stage)
     }
 
-    async fn retries(&mut self) {
-        for nth in 1..=RETRIES {
-            self.until("the chat never waits to try again", |play| {
-                play.stage.awaits_retry() && play.cut_offs() == nth
-            })
-            .await;
-            self.stage.pass(Duration::from_secs(1)).await;
-        }
-    }
-
     async fn rests(&mut self) {
         let cut_offs = self.cut_offs();
         self.stage.pass(Duration::from_mins(1)).await;
         self.stage.tell(json!({"do": "at"})).await;
         assert_eq!(self.cut_offs(), cut_offs, "the chat tried again by itself");
         assert_eq!(self.stage.started(), 1, "the chat started another attnx");
-        let armed = self.stage.armed.values();
-        let armed: Vec<&String> = armed
-            .filter(|timer| timer.starts_with(CHAT_RETRY_TIMER))
-            .collect();
-        assert!(armed.is_empty(), "the chat waits to try again: {armed:?}");
+    }
+
+    async fn takes_the_next_message_after(&mut self, why: &str) {
+        self.ends_as_failed(why).await;
+        self.deliver(false).await;
+        self.goes_on_with_the_messages_that_waited().await;
     }
 
     async fn ends_as_failed(&mut self, why: &str) {
-        self.retries().await;
         self.until("the run never ended", |play| {
             play.rows("end") == 1 && play.stage.ends == 0 && !play.stage.runs()
         })
         .await;
+        assert_eq!(self.cut_offs(), 1, "the chat tried again by itself");
         let end = self.stage.newest("end");
         assert_eq!(end["outcome"], "failed", "{end}");
         assert_eq!(end["failure"]["kind"], "attn_failed", "{end}");
@@ -171,8 +163,6 @@ impl Play<'_> {
             "the message that waited is not there any more"
         );
         self.rests().await;
-        self.deliver(false).await;
-        self.goes_on_with_the_messages_that_waited().await;
     }
 
     async fn goes_on_with_the_messages_that_waited(&mut self) {
@@ -224,15 +214,10 @@ pub async fn before_the_agent_of_another_model_opened_its_session(stage: &mut St
     let said = format!("{}\n", json!({"write": "{}\n"}));
     let program = stage.running().expect("no agent runs");
     program.says.write_all(said.as_bytes()).await.unwrap();
-    for nth in 1..=RETRIES {
-        while !(stage.awaits_retry() && cut_offs_of(stage) == cut_offs + nth) {
-            next(stage, "the chat never waits to try again").await;
-        }
-        stage.pass(Duration::from_secs(1)).await;
-    }
-    while rows_of(stage, "end") == ends {
+    while rows_of(stage, "end") == ends || cut_offs_of(stage) == cut_offs {
         next(stage, "the run never ended").await;
     }
+    assert_eq!(cut_offs_of(stage), cut_offs + 1);
     let end = stage.newest("end");
     assert_eq!(end["failure"]["kind"], "attn_failed", "{end}");
     assert_eq!(end["failure"]["model"], Value::Null, "{end}");
@@ -246,7 +231,30 @@ pub async fn on_a_journal_it_cannot_read(stage: &mut Stage) {
         .write_all(b"no line of a journal\n")
         .unwrap();
     play.attnx.says_text("on it");
+    play.takes_the_next_message_after("bad journal line").await;
+}
+
+/// A person continues the chat instead of writing to it.
+pub async fn on_a_journal_it_cannot_read_until_told_to_continue(stage: &mut Stage) {
+    let mut play = Play::begun(stage).await;
+    let journal = OpenOptions::new().append(true).open(play.journal().await);
+    journal
+        .unwrap()
+        .write_all(b"no line of a journal\n")
+        .unwrap();
+    play.attnx.says_text("on it");
     play.ends_as_failed("bad journal line").await;
+    let goes_on = json!({"do": "continue", "harness": "attnx"});
+    play.stage.tell(goes_on).await;
+    play.until("continuing the chat did not send what waited", |play| {
+        let programs = play.stage.programs.get(1);
+        programs.is_some_and(|program| {
+            let reads = program.reads.concat();
+            reads.contains("input-2") && reads.contains("continue/")
+        })
+    })
+    .await;
+    assert_eq!(play.stage.started(), 2);
 }
 
 pub async fn on_a_batch_that_the_log_refuses(stage: &mut Stage) {
@@ -254,11 +262,15 @@ pub async fn on_a_batch_that_the_log_refuses(stage: &mut Stage) {
     let first = play.attnx.says_text("first");
     play.attnx.says_text("second");
     play.attnx.repeats(&first);
-    play.ends_as_failed("contradicts the log").await;
+    play.takes_the_next_message_after("contradicts the log")
+        .await;
 }
 
 pub async fn on_a_log_that_cannot_be_written(stage: &mut Stage) {
+    stage.sees_rests = true;
     let mut play = Play::begun(stage).await;
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
     play.stage.on_store(
         "CREATE TRIGGER fails BEFORE INSERT ON document_contents
          BEGIN SELECT abs(-9223372036854775807 - 1); END",
@@ -279,6 +291,73 @@ pub async fn on_a_log_that_cannot_be_written(stage: &mut Stage) {
     assert_eq!(play.stored(), 2);
 }
 
+/// More daemons than the restart limit.
+const RESTARTS: usize = 6;
+
+pub async fn on_daemons_that_stop_while_its_agent_works(stage: &mut Stage) {
+    stage.sees_rests = true;
+    let mut play = Play::launched(stage).await;
+    play.deliver(false).await;
+    play.until("the run never began", |play| play.attnx.works())
+        .await;
+    for _ in 0..RESTARTS {
+        let position = play.stage.position();
+        assert!(play.stage.rests(position).await, "the daemon ended");
+        play.stage.again(None).await;
+    }
+    play.attnx.says_text("on it");
+    play.attnx.end("answered");
+    play.until("no daemon went on with the run", |play| {
+        play.rows("end") == 1
+    })
+    .await;
+    let end = play.stage.newest("end");
+    assert_eq!(end["outcome"], "answered", "{end}");
+    assert_eq!(play.stage.started(), 1, "the chat got a second attnx");
+}
+
+/// The socket of the host that has the play's agent.
+fn socket_of(stage: &Stage) -> String {
+    let hosts = format!("{}/data/harness-hosts/{INSTANCE}/hosts", stage.root);
+    let mut records = std::fs::read_dir(hosts).unwrap();
+    let record = std::fs::read(records.next().unwrap().unwrap().path()).unwrap();
+    let record: Value = serde_json::from_slice(&record).unwrap();
+    record["socket_path"].as_str().unwrap().into()
+}
+
+pub async fn on_a_host_that_refuses_to_stop_its_agent(stage: &mut Stage) {
+    let mut play = Play::launched(stage).await;
+    play.deliver(false).await;
+    play.until("the run never began", |play| play.attnx.works())
+        .await;
+    play.attnx.says_text("on it");
+    play.attnx.end("answered");
+    play.until("the run never ended", |play| play.rows("end") == 1)
+        .await;
+    let socket = socket_of(play.stage);
+    let away = format!("{socket}.away");
+    std::fs::rename(&socket, &away).unwrap();
+    play.stage.change_world(&json!({"tools": false}));
+    let world = play.stage.world.clone();
+    let put = json!({"do": "put", "harness": "attnx", "world": world});
+    play.stage.tell(put).await;
+    play.stage
+        .tell(json!({"do": "sync", "harness": "attnx"}))
+        .await;
+    play.until("nothing stopped the attnx", |play| {
+        let mut log = play.stage.log.iter();
+        log.any(|line| line.contains("stop agent"))
+    })
+    .await;
+    std::fs::rename(&away, &socket).unwrap();
+    play.deliver(false).await;
+    play.until("the next message never went to an attnx", |play| {
+        let mut programs = play.stage.programs.iter();
+        programs.any(|program| program.reads.concat().contains("input-2"))
+    })
+    .await;
+}
+
 pub async fn on_an_agent_it_cannot_see_the_end_of(stage: &mut Stage) {
     let mut play = Play::begun(stage).await;
     let journal = play.journal().await;
@@ -289,15 +368,45 @@ pub async fn on_an_agent_it_cannot_see_the_end_of(stage: &mut Stage) {
     std::fs::create_dir(&journal).unwrap();
     std::fs::write(format!("{journal}/entry"), "").unwrap();
     play.attnx.says_text("on it");
-    play.retries().await;
-    play.is_told_that_the_run_failed("Is a directory").await;
-    assert_eq!(
-        play.rows("end"),
-        0,
-        "the log ended the run of an attnx that can run still"
-    );
+    play.until("the run never ended", |play| play.rows("end") == 1)
+        .await;
+    let end = play.stage.newest("end");
+    assert!(end.to_string().contains("Is a directory"), "{end}");
+    play.until("nobody was told that the attnx may run on", |play| {
+        let mut log = play.stage.log.iter();
+        log.any(|line| line.contains("stop agent"))
+    })
+    .await;
     std::fs::remove_dir_all(&journal).unwrap();
     std::fs::rename(&kept, &journal).unwrap();
     play.deliver(false).await;
     play.goes_on_with_the_messages_that_waited().await;
+}
+
+/// The daemon dies after it noted that another agent follows this one, and before the host heard of that.
+pub async fn on_a_daemon_that_dies_before_it_ends_its_agent(stage: &mut Stage) {
+    let mut play = Play::launched(stage).await;
+    play.deliver(false).await;
+    play.until("the run never began", |play| play.attnx.works())
+        .await;
+    play.attnx.end("answered");
+    play.until("the run never ended", |play| play.rows("end") == 1)
+        .await;
+    let socket = socket_of(play.stage);
+    let away = format!("{socket}.away");
+    std::fs::rename(&socket, &away).unwrap();
+    let reload = json!({"do": "launch", "harness": "attnx", "reason": "reload"});
+    play.stage.tell(reload).await;
+    play.until("nothing stopped the attnx", |play| {
+        let mut log = play.stage.log.iter();
+        log.any(|line| line.contains("stop agent"))
+    })
+    .await;
+    play.stage.kill().await;
+    std::fs::rename(&away, &socket).unwrap();
+    play.stage.again(None).await;
+    play.until("no attnx followed the one that ended", |play| {
+        play.stage.started() == 2
+    })
+    .await;
 }

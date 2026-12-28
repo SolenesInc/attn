@@ -9,7 +9,6 @@ import (
 
 	"github.com/victorarias/attn/internal/analytics"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -86,8 +85,7 @@ func TestTwoProblemsWithOneMCPServerBothShowInAnAttnxChatThatGoesOnAnswering(t *
 }
 
 func TestAnAttnxWhoseWordsTheChatCannotKeepIsReplacedAndTheChatSaysSo(t *testing.T) {
-	w, app, session := attnxChat(t)
-	w.stack.FireTimers(harness.ChatRetryTimer)
+	_, app, session := attnxChat(t)
 	rows := turnRows(t, app, session, sendToChat(t, app, session, "words-1", "repeat"))
 	if end := rows[len(rows)-1]; end.Outcome != "failed" || end.failed().Kind != protocol.ChatFailureKindAttnFailed || protocol.Deref(end.failed().Details) == "" {
 		t.Fatalf("the chat ends with %+v, want a run that failed because the chat could not go on", end)

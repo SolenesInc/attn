@@ -2,13 +2,14 @@
 //! the work of a step runs on the daemon's own threads.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use attn_rt::{clock, panics};
 use attnx_kernel::{
-    ROOT_CONVERSATION, Run, Runner, ScanOrder, Session, SessionError, Step, Task, TaskError,
-    TaskId, TaskOutcome, TaskOwner, TaskQuery, TaskRecord, TaskState, Tasks, Tx,
+    ROOT_CONVERSATION, Run, Runner, Session, SessionError, Step, Task, TaskError, TaskId,
+    TaskOutcome, TaskOwner, TaskQuery, TaskRecord, TaskStatus, Tasks, Tx,
 };
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
@@ -25,13 +26,26 @@ errors! {
     Interrupted = "chatlog: the step of the chat was cut off";
 }
 
-/// Reads on in an agent's journal, one batch in each turn.
-pub trait Drain: Send + Sync {
-    fn drain(self: Arc<Self>, turn: Turn) -> BoxFuture<'static, Result<(), Error>>;
+/// What the tasks of a chat do outside of its log.
+pub trait AgentWork: Send + Sync {
+    /// Reads on in the agent's journal, one batch in each turn, until a turn commits nothing. An error, or a panic, ends the
+    /// open run as failed and takes no more of that journal.
+    fn drain(self: Arc<Self>, turn: TaskStep) -> BoxFuture<'static, Result<(), Error>>;
+
+    /// Starts the agent with that id, or finds it running, and commits its journal.
+    fn start(
+        self: Arc<Self>,
+        agent: String,
+        turn: TaskStep,
+    ) -> BoxFuture<'static, Result<(), Error>>;
+
+    /// Has the host end the agent with that journal.
+    fn stop(self: Arc<Self>, journal: String) -> BoxFuture<'static, Result<(), Error>>;
 }
 
-/// One step of a drain. An error, or a panic, ends the open run as failed. The next turn begins once this one's work has ended.
-pub struct Turn {
+/// One step of a task. The next one begins once this one's work has ended.
+pub struct TaskStep {
+    /// Where a drain reads on.
     pub from: Mark,
     commits: mpsc::UnboundedSender<Commit>,
 }
@@ -42,8 +56,8 @@ struct Commit {
     answer: oneshot::Sender<Result<Head>>,
 }
 
-impl Turn {
-    /// Commits the batch together with the place in the journal that the next turn reads from. Without one the drain is done.
+impl TaskStep {
+    /// Commits the batch together with the place in the journal that the next turn reads from. Without one the task is done.
     pub async fn commit(self, batch: Batch, next: Option<i64>) -> Result<Head> {
         let (answer, answered) = oneshot::channel();
         let commit = Commit {
@@ -56,22 +70,41 @@ impl Turn {
     }
 }
 
-/// How a drain ended.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Drained {
-    Done,
-    /// A step failed. The log has the run's end, and takes no more of that journal.
-    Failed(String),
-    /// A step failed, and the log could not take the run's end either.
-    Unsettled(String),
+/// What a task was asked to do. The kernel keeps it for good, so it holds no words of the chat.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Asked {
+    Drain { journal: String, offset: i64 },
+    Start { agent: String },
+    Stop { journal: String },
+}
+
+impl Asked {
+    /// Whether one task can do both.
+    fn is_met_by(&self, other: &Asked) -> bool {
+        match (self, other) {
+            (Asked::Drain { .. }, Asked::Drain { .. }) => true,
+            (asked, other) => asked == other,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct Reached {
+    offset: i64,
+    steps: u64,
 }
 
 /// A chat's log, for the work on it that comes from outside and for the tasks of its session.
 pub(super) struct Shelf {
     pub kept: Arc<Mutex<Kept>>,
-    /// The log while the kernel can settle a task. A settlement runs inside a commit, where it cannot wait for the log: who has
-    /// the log can wait for that commit.
+    /// The log while the kernel can settle a drain. A settlement runs inside a commit, where it cannot wait for the log: who
+    /// has the log can wait for that commit.
     lent: RefCell<Option<OwnedMutexGuard<Kept>>>,
+    /// The tasks that have not ended, once they were read.
+    live: RefCell<Option<Vec<(TaskId, Asked)>>>,
+    failed: RefCell<HashMap<TaskId, Error>>,
+    over: RefCell<Option<String>>,
 }
 
 impl Shelf {
@@ -84,6 +117,9 @@ impl Shelf {
         Shelf {
             kept,
             lent: RefCell::default(),
+            live: RefCell::default(),
+            failed: RefCell::default(),
+            over: RefCell::default(),
         }
     }
 
@@ -97,7 +133,75 @@ impl Shelf {
     fn take_back(&self) {
         self.lent.take();
     }
+
+    pub(super) fn has_live_tasks(&self) -> bool {
+        self.live
+            .borrow()
+            .as_ref()
+            .is_some_and(|live| !live.is_empty())
+    }
+
+    pub(super) fn has_live_drain(&self) -> bool {
+        let live = self.live.borrow();
+        let mut live = live.iter().flatten();
+        live.any(|(_, asked)| matches!(asked, Asked::Drain { .. }))
+    }
+
+    /// Why the session ended while a task went on in it.
+    pub(super) fn over(&self) -> Option<String> {
+        self.over.borrow().clone()
+    }
+
+    /// Finds the tasks that the last daemon left. The kernel can settle one of them before any step of it runs.
+    async fn find_live(&self, session: &Session) -> Result<()> {
+        if self.live.borrow().is_some() {
+            return Ok(());
+        }
+        let mut live = Vec::new();
+        for status in [TaskStatus::Pending, TaskStatus::Running] {
+            let query = TaskQuery {
+                kind: Some(AgentTask::KIND.into()),
+                status: Some(status),
+                ..TaskQuery::default()
+            };
+            let found = session.read(|records| records.scan_tasks(query, MOST_LIVE, None));
+            for task in found.await?.items {
+                live.push((task.id, serde_json::from_value(task.input)?));
+            }
+        }
+        self.live.replace(Some(live));
+        if self.has_live_drain() {
+            self.lend().await;
+        }
+        Ok(())
+    }
+
+    fn live_for(&self, asked: &Asked) -> Option<TaskId> {
+        let live = self.live.borrow();
+        let mut live = live.iter().flatten();
+        live.find(|(_, other)| asked.is_met_by(other))
+            .map(|(id, _)| *id)
+    }
+
+    /// The starts and stops, which end by themselves. A drain is for the one that follows the agent to wait for.
+    fn live_effects(&self) -> Vec<TaskId> {
+        let live = self.live.borrow();
+        let effects = live
+            .iter()
+            .flatten()
+            .filter(|(_, asked)| !matches!(asked, Asked::Drain { .. }));
+        effects.map(|(id, _)| *id).collect()
+    }
+
+    fn has_ended(&self, id: TaskId) {
+        if let Some(live) = &mut *self.live.borrow_mut() {
+            live.retain(|(other, _)| *other != id);
+        }
+    }
 }
+
+// A chat has at most one drain, one start and one stop for each agent, and an agent starts once the one before it has ended.
+const MOST_LIVE: usize = 16;
 
 /// Work on the daemon's threads that ends with the step that waits for it.
 struct Beside<T>(JoinHandle<T>);
@@ -109,11 +213,7 @@ impl<T> Drop for Beside<T> {
 }
 
 /// Stores a change in the commit that takes a task to its next step.
-struct Stepping<'a>(&'a Run<DrainTask>, Option<i64>);
-
-fn step_to(next: Option<i64>) -> Step<DrainTask> {
-    next.map_or(Step::Done(()), Step::Go)
-}
+struct Stepping<'a>(&'a Run<AgentTask>, Step<AgentTask>);
 
 impl Commits for Stepping<'_> {
     async fn store<T>(
@@ -123,7 +223,7 @@ impl Commits for Stepping<'_> {
         let mut made = None;
         let steps = self.0.commit(async |tx| {
             made = Some(change(tx).await?);
-            Ok::<_, SessionError>(step_to(self.1))
+            Ok::<_, SessionError>(self.1)
         });
         steps.await?;
         Ok(made.expect("a commit that is stored has run its change"))
@@ -147,55 +247,71 @@ impl Commits for Settling<'_, '_> {
 /// Tells those who wait for the log how far it has come.
 pub(super) type Tell = Rc<dyn Fn(i64)>;
 
-struct DrainTask {
-    shelf: Rc<Shelf>,
-    tell: Tell,
-    runtime: Handle,
-    work: Arc<dyn Drain>,
+/// What drives the tasks of a chat.
+#[derive(Clone)]
+pub(super) struct Drives {
+    pub session: Session,
+    pub shelf: Rc<Shelf>,
+    pub tell: Tell,
+    pub runtime: Handle,
+    pub work: Arc<dyn AgentWork>,
 }
 
-impl DrainTask {
-    async fn commit(&self, run: &Run<Self>, commit: Commit) {
+struct AgentTask(Drives);
+
+impl AgentTask {
+    /// True when the commit took the task on.
+    async fn commit(&self, run: &Run<Self>, at: Reached, commit: Commit) -> bool {
         let Commit {
             batch,
             next,
             answer,
         } = commit;
-        let mut kept = self.shelf.kept.lock().await;
-        let done = kept.change_in(Stepping(run, next), async |kept| kept.commit(batch).await);
-        let stored = match done.await {
-            Ok((head, None)) => {
-                let steps = run.commit(async |_| Ok::<_, SessionError>(step_to(next)));
-                steps.await.map(|()| head).map_err(Error::from)
-            }
-            done => done.map(|(head, _)| head),
-        };
+        let step = next.map_or(Step::Done(()), |offset| {
+            Step::Go(Reached {
+                offset,
+                steps: at.steps + 1,
+            })
+        });
+        let mut kept = self.0.shelf.kept.lock().await;
+        let stored = kept.change_in(Stepping(run, step), async |kept| kept.commit(batch).await);
+        let stored = stored.await;
         drop(kept);
-        if let Ok(head) = &stored {
-            (self.tell)(head.position);
+        let position = stored.as_ref().ok().and_then(|(_, position)| *position);
+        if let Some(position) = position {
+            (self.0.tell)(position);
         }
-        let _ = answer.send(stored);
+        let _ = answer.send(stored.map(|(head, _)| head));
+        position.is_some()
     }
 
-    async fn turn(&self, run: &Run<Self>, offset: i64) -> Result<()> {
+    async fn step(&self, run: &Run<Self>, at: Reached) -> Result<()> {
         let (send, mut commits) = mpsc::unbounded_channel();
-        let turn = Turn {
+        let turn = move |journal: &str| TaskStep {
             from: Mark {
-                host: run.input().journal.clone(),
-                offset,
+                host: journal.into(),
+                offset: at.offset,
             },
             commits: send,
         };
-        let work = panics::catch_in(self.work.clone().drain(turn));
+        let work = self.0.work.clone();
+        let work = match run.input() {
+            Asked::Drain { journal, .. } => work.drain(turn(journal)),
+            Asked::Start { agent } => work.start(agent.clone(), turn("")),
+            Asked::Stop { journal } => {
+                drop(turn);
+                work.stop(journal.clone())
+            }
+        };
         #[expect(
             clippy::disallowed_methods,
             reason = "it ends with the step that waits for it"
         )]
-        let mut work = Beside(self.runtime.spawn(work));
-        let mut has_stepped = false;
+        let mut work = Beside(self.0.runtime.spawn(panics::catch_in(work)));
+        let (mut has_stepped, mut reached) = (false, at.offset);
         while let Some(commit) = commits.recv().await {
-            self.commit(run, commit).await;
-            has_stepped = true;
+            reached = commit.next.unwrap_or(reached);
+            has_stepped = self.commit(run, at, commit).await;
         }
         match (&mut work.0).await {
             Ok(Ok(done)) => done?,
@@ -203,40 +319,56 @@ impl DrainTask {
             Err(_) => return Err(Interrupted.into()),
         }
         if !has_stepped {
-            run.commit(async |_| Ok::<_, SessionError>(Step::Done(())))
-                .await?;
+            let step = match reached > at.offset {
+                true => Step::Go(Reached {
+                    offset: reached,
+                    steps: at.steps + 1,
+                }),
+                false => Step::Done(()),
+            };
+            run.commit(async |_| Ok::<_, SessionError>(step)).await?;
         }
         Ok(())
     }
 }
 
-#[derive(Serialize, Deserialize)]
-struct DrainInput {
-    journal: String,
-    offset: i64,
-}
-
-impl Task for DrainTask {
-    const KIND: &'static str = "chat.drain";
+impl Task for AgentTask {
+    const KIND: &'static str = "chat.agent";
     const VERSION: u32 = 1;
-    type Input = DrainInput;
-    type Checkpoint = i64;
+    type Input = Asked;
+    type Checkpoint = Reached;
     type Output = ();
 
-    fn start(input: &DrainInput) -> i64 {
-        input.offset
+    fn start(asked: &Asked) -> Reached {
+        let offset = match asked {
+            Asked::Drain { offset, .. } => *offset,
+            Asked::Start { .. } | Asked::Stop { .. } => 0,
+        };
+        Reached { offset, steps: 0 }
     }
 
-    async fn run(&self, run: &Run<Self>, offset: i64) -> Result<(), TaskError> {
-        self.shelf.take_back();
-        let done = self.turn(run, offset).await;
-        if done.is_err() {
-            self.shelf.lend().await;
+    async fn run(&self, run: &Run<Self>, at: Reached) -> Result<(), TaskError> {
+        let drains = matches!(run.input(), Asked::Drain { .. });
+        if drains {
+            self.0.shelf.take_back();
         }
-        done.map_err(|err| TaskError::new(err.to_string()))
+        let Err(err) = self.step(run, at).await else {
+            return Ok(());
+        };
+        let error = TaskError::new(err.to_string());
+        self.0.shelf.failed.borrow_mut().insert(run.id(), err);
+        if drains {
+            self.0.shelf.lend().await;
+            return Err(error);
+        }
+        let failed = Step::Failed {
+            error,
+            result: None,
+        };
+        Ok(run.commit(async |_| Ok::<_, SessionError>(failed)).await?)
     }
 
-    async fn abort(&self, run: &Run<Self>, _: i64) -> Result<(), TaskError> {
+    async fn abort(&self, run: &Run<Self>, _: Reached) -> Result<(), TaskError> {
         let aborted = Step::Aborted {
             reason: None,
             result: None,
@@ -251,80 +383,95 @@ impl Task for DrainTask {
         error: &TaskError,
     ) -> Result<(), SessionError> {
         let refused = |why: String| SessionError::Rejected(why);
-        let input = DrainInput::deserialize(&task.input).map_err(|err| refused(err.to_string()))?;
-        let lent = self.shelf.lent.take();
+        let asked = Asked::deserialize(&task.input).map_err(|err| refused(err.to_string()))?;
+        let Asked::Drain { journal, .. } = asked else {
+            return Ok(());
+        };
+        let lent = self.0.shelf.lent.take();
         let mut kept = lent.ok_or_else(|| refused("the chat's log is in use".into()))?;
         let at = clock::process().now();
         let at = at.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
         let settled = kept.change_in(Settling(tx), async |kept| {
             let at = at.as_millis() as i64;
-            kept.give_up(&input.journal, &error.message, at).await
+            kept.give_up(&journal, &error.message, at).await
         });
-        let settled = settled.await;
-        self.shelf.lent.replace(Some(kept));
-        settled.map(drop).map_err(|err| refused(err.to_string()))
+        settled
+            .await
+            .map(drop)
+            .map_err(|err| refused(err.to_string()))
     }
 }
 
-async fn live_drain(session: &Session) -> Result<Option<TaskId>> {
-    let query = TaskQuery {
-        kind: Some(DrainTask::KIND.into()),
-        order: Some(ScanOrder::Descending),
-        ..TaskQuery::default()
-    };
-    let newest = session.read(|records| records.scan_tasks(query, 1, None));
-    let newest = newest.await?.items.into_iter().next();
-    let live = newest.filter(|task| !matches!(task.state, TaskState::Terminal { .. }));
-    Ok(live.map(|task| task.id))
-}
-
-/// Reads the journal from that place to its end, or goes on with the drain that the last daemon left.
-pub(super) async fn drain(
-    session: Session,
-    shelf: Rc<Shelf>,
-    tell: Tell,
-    from: Mark,
-    runtime: Handle,
-    work: Arc<dyn Drain>,
-) -> Result<Drained> {
-    let left = live_drain(&session).await?;
-    let id = match left {
-        Some(id) => {
-            shelf.lend().await;
-            id
-        }
-        None => {
-            shelf.take_back();
-            let input = DrainInput {
-                journal: from.host,
-                offset: from.offset,
-            };
-            let owner = TaskOwner::Conversation(ROOT_CONVERSATION);
-            let create = async |tx: &mut Tx<'_>| tx.create_task::<DrainTask>(owner, input).await;
-            session.commit(create).await?
-        }
-    };
-    let task = DrainTask {
-        shelf: shelf.clone(),
-        tell: tell.clone(),
-        runtime,
-        work,
-    };
-    let runner = Runner::new(session.clone(), Tasks::default().with(task));
-    let driven = panics::catch_in(runner.drive()).await;
-    let position = shelf.lent.take().map(|kept| kept.head().position);
-    driven??;
-    if let Some(position) = position {
-        tell(position);
-    }
-    Ok(match session.wait_for_task(id).await? {
-        TaskOutcome::Faulted { error } => {
-            let ended = shelf.kept.lock().await.head();
-            match ended.journal_ended == ended.journal.host {
-                true => Drained::Failed(error.message),
-                false => Drained::Unsettled(error.message),
+impl Drives {
+    /// Runs the tasks of the session until none can go on.
+    pub(super) async fn drive(self) {
+        let Drives { session, shelf, .. } = &self;
+        let task = AgentTask(self.clone());
+        let runner = Runner::new(session.clone(), Tasks::default().with(task));
+        let driven = panics::catch_in(runner.drive()).await;
+        shelf.take_back();
+        let why = match driven {
+            Ok(Ok(_)) => return,
+            Ok(Err(err)) => err.to_string(),
+            Err(panicked) => {
+                let _ = session.close().await;
+                panicked
             }
+        };
+        shelf.over.replace(Some(why));
+    }
+
+    /// Has a task do what was asked, or one that does it already, and gives each that has to end for it. The answer comes from the task, which needs a drive.
+    pub(super) async fn begin(&self, asked: Option<Asked>) -> Result<Vec<TaskId>> {
+        let Drives { session, shelf, .. } = self;
+        shelf.find_live(session).await?;
+        let Some(asked) = asked else {
+            return Ok(shelf.live_effects());
+        };
+        if let Some(id) = shelf.live_for(&asked) {
+            return Ok(vec![id]);
         }
-        _ => Drained::Done,
-    })
+        let owner = TaskOwner::Conversation(ROOT_CONVERSATION);
+        let input = asked.clone();
+        let created =
+            session.commit(async |tx: &mut Tx<'_>| tx.create_task::<AgentTask>(owner, input).await);
+        let id = created.await?;
+        if let Some(live) = &mut *shelf.live.borrow_mut() {
+            live.push((id, asked));
+        }
+        Ok(vec![id])
+    }
+
+    pub(super) async fn ends_of(&self, tasks: Vec<TaskId>) -> Result<()> {
+        let mut ended = Ok(());
+        for id in tasks {
+            ended = ended.and(self.end_of(id).await);
+        }
+        ended
+    }
+
+    /// Returns once the task has ended, with the error that it failed with.
+    async fn end_of(&self, id: TaskId) -> Result<()> {
+        let Drives {
+            session,
+            shelf,
+            tell,
+            ..
+        } = self;
+        let ended = session.wait_for_task(id).await;
+        if let Err(err) = &ended {
+            shelf.over.replace(Some(err.to_string()));
+        }
+        shelf.has_ended(id);
+        let failed = shelf.failed.borrow_mut().remove(&id);
+        match ended? {
+            TaskOutcome::Completed { .. } => Ok(()),
+            TaskOutcome::Faulted { error } | TaskOutcome::Failed { error, .. } => {
+                let position = shelf.kept.lock().await.head().position;
+                tell(position);
+                Err(failed.unwrap_or_else(|| error.message.into()))
+            }
+            TaskOutcome::Aborted { .. } | TaskOutcome::Orphaned { .. } => Err(Interrupted.into()),
+        }
+    }
 }

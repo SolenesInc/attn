@@ -285,10 +285,18 @@ impl Kept {
         self.small.holds.iter().map(hold).collect()
     }
 
+    /// The stored inputs that an agent gets now.
+    pub(in super::super) async fn due(&self) -> Result<Vec<Input>> {
+        match self.small.head.waits_after_failure {
+            true => Ok(Vec::new()),
+            false => self.stored().await,
+        }
+    }
+
     pub(in super::super) async fn read_step(&self) -> Result<StepState> {
         Ok(StepState {
             head: self.head(),
-            stored: self.stored().await?,
+            stored: self.due().await?,
             waiting: self.waiting(),
             held: self.held()?,
             going_back: self.is_going_back(),

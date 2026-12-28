@@ -42,7 +42,7 @@ impl Fx<'_> {
     /// Asks what waits to be asked beside the conversation, once the agent has nothing to do.
     pub(super) async fn ask_beside(&mut self) {
         let rests = self.s.core.ready() && !self.m.turn.open && self.stored.is_empty();
-        if !rests || self.refused || self.st.ending().await || self.st.switching() {
+        if !rests || self.refused || self.st.ending() || self.st.switching() {
             return;
         }
         let Some(question) = self.st.question() else {

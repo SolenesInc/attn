@@ -87,11 +87,10 @@ impl Adapter for Chats {
         self.0.chats().conversation(&session.session)
     }
 
-    fn end<'a>(&'a self, ctx: &'a CancelCtx, ending: Ending) -> BoxFuture<'a, ()> {
-        let ctx = ctx.clone();
+    fn end<'a>(&'a self, _: &'a CancelCtx, ending: Ending) -> BoxFuture<'a, ()> {
         self.0
             .chats()
-            .to_the_end(|chats| async move { chats.end(&ctx, ending).await })
+            .to_the_end(|chats| async move { chats.end(ending).await })
     }
 
     fn terminal<'a>(&'a self, _: &'a str, _: TerminalEvent) -> BoxFuture<'a, ()> {
