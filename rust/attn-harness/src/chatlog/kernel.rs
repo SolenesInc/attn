@@ -623,8 +623,9 @@ pub fn rows_in_session(fs: &Fs, dir: &str, chat: &str) -> Result<Option<KeptRows
     }
     let db = open_file(fs, &path, Arc::default())?;
     let read = async {
-        let open = Open::over(chat, db, Arc::default()).await?;
-        open.kept.rows().await
+        let (session, db) = session_over(db).await?;
+        let _one_commit = db.unchecked_transaction()?;
+        Kept::load(chat, session).await?.rows().await
     };
     one_thread()?.block_on(read).map(Some)
 }

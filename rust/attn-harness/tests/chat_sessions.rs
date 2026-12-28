@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use attn_harness::chatlog::{
     Add, Assistant, Batch, Change, Chat, Data, End, Log, Outcome, User, is_storage_failure,
+    rows_in_session,
 };
 use attn_rt::bus::Logf;
 use attn_rt::files::here;
@@ -130,6 +131,36 @@ async fn a_batch_that_contradicts_the_chat_leaves_nothing_of_itself() {
     assert!(!is_storage_failure(&refused));
     assert_eq!(entries(&chat).await, before);
     assert_eq!(chat.head().await.unwrap(), head);
+}
+
+fn places_read_beside(folder: &Path) -> Vec<i64> {
+    let rows = here(|fs| rows_in_session(fs, folder.to_str().unwrap(), "c"));
+    let rows = rows.unwrap().unwrap();
+    let places = rows["entry"].iter().map(|row| row["seq"].as_i64());
+    places.map(Option::unwrap).collect()
+}
+
+#[test]
+fn a_session_read_beside_its_chat_is_as_one_commit_left_it() {
+    let (folder, log) = new_log();
+    let chat = log.chat("c");
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let commit = |name: usize| runtime.block_on(chat.commit(runs(&name.to_string())));
+    commit(0).unwrap();
+    let rows_of_a_commit = places_read_beside(folder.path()).len();
+    std::thread::scope(|scope| {
+        let writes = scope.spawn(|| {
+            for name in 1..200 {
+                commit(name).unwrap();
+            }
+        });
+        while !writes.is_finished() {
+            let places = places_read_beside(folder.path());
+            let whole: Vec<i64> = (1..=places.len() as i64).collect();
+            assert_eq!(places, whole);
+            assert_eq!(places.len() % rows_of_a_commit, 0);
+        }
+    });
 }
 
 #[tokio::test]
