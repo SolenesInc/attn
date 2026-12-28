@@ -38,7 +38,12 @@ impl Harness {
         if to.harness == *id {
             return Err(format!("chat {session} runs on {name} already").into());
         }
-        let head = chat.log.head().await?;
+        let mut head = chat.log.head().await?;
+        if head.leaving_for.is_none() && head.picked_before.is_some() {
+            let _state = chat.state.lock().await;
+            chat.hold(&head).await?;
+            head = chat.log.head().await?;
+        }
         let waits = head.leaving_for.as_ref();
         if let Some(waits) = waits.filter(|waits| waits.harness == to.harness)
             && to.model.is_empty()

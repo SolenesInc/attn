@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use attn_testworld::{App, CODEX, OPENCODE, World, queried_session};
+use attn_testworld::{App, CODEX, OPENCODE, PI, World, queried_session};
 
 use crate::go_back::says;
 
@@ -64,6 +64,29 @@ fn a_chat_that_never_ran_has_the_model_that_was_picked_for_it_after_a_switch_tha
     w.settle();
     assert_eq!(picked(&app, &chat), before);
     assert_eq!(before.0, CODEX);
+}
+
+#[test]
+fn a_chat_shows_the_harness_that_it_has_after_two_switches_that_failed() {
+    let mut w = World::new(&[CODEX, OPENCODE, PI]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    says(&w, &app, &chat, "first");
+    for (stops_at, to) in [("chat-switch-saved", OPENCODE), ("chat-switch-left", PI)] {
+        let stops = w.pause_at(stops_at);
+        app.pick_harness(&chat, to);
+        let held = stops.held();
+        w.advance(SWITCH_TRIPWIRE);
+        held.release();
+        w.settle();
+        assert_eq!(queried_session(&w.client(), &chat).agent, OPENCODE);
+        assert_eq!(picked(&app, &chat).0, OPENCODE, "after the pick of {to}");
+    }
+    says(&w, &app, &chat, "second");
+    assert_eq!(
+        app.chat_shows(&chat).last().unwrap(),
+        "assistant: you said: second"
+    );
 }
 
 #[test]
