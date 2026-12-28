@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A phone cannot open a synced Notebook file that an outpost session named: it is told to update attn",
+  "at": "2026-12-28T19:23:26.926Z",
+  "detail": "Trigger: a session on an outpost edits, opens or names a file of its profile's synced Notebook. The phone lists it under the session's files and the user taps it.\n\nWhat happens: the path maps to a Notebook or brought file held on the home, so info.resolved stays empty; open_session_file then runs refuse_link_outside, which rejects an empty resolved path on an outpost: \"outpost runs an attn that cannot say where a path leads; update attn on outpost\". Home and outpost run the same build.\n\nShown by the reviewer's scratch test TestScratchFinding1And2OutpostNotebookAndDirectory (./cmd/attnd, not committed) at eed19e3f5b.\n\nWhat a fix needs: run the outpost check only when the opened file is a path on the outpost; Notebook and brought files already enforce containment.\n"
+}
