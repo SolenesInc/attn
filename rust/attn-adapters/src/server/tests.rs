@@ -409,7 +409,7 @@ async fn a_restart_goes_on_when_who_asked_for_it_stops_waiting() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn leases_and_restarts_at_once_never_replace_a_server_in_use() {
-    let (h, _seen) = harness();
+    let (h, mut seen) = harness();
     connected(&h);
     let versions = Arc::new(AtomicUsize::new(3));
     let leasing = (0..8).map(|_| {
@@ -438,9 +438,9 @@ async fn leases_and_restarts_at_once_never_replace_a_server_in_use() {
         soon("every lease and restart", task).await.unwrap();
     }
     request_restart(&h, "p1", true).await;
+    soon("a swap", seen.swapped.recv()).await.unwrap();
     drained(&h).await;
     assert_eq!(h.unsafe_swaps.load(SeqCst), 0);
-    assert!(h.swaps.load(SeqCst) > 0);
 }
 
 /// Starts a server that answers at the given probe, or never.
