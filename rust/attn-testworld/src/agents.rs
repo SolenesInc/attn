@@ -47,6 +47,7 @@ struct State {
     launching: HashSet<u64>,
     running: BTreeMap<u64, Launch>,
     chat_reads: Vec<ChatRead>,
+    chat_opens: VecDeque<ChatRead>,
     finished: bool,
     failures: Vec<String>,
 }
@@ -58,6 +59,7 @@ struct ChatRead {
     method: String,
     text: String,
     env: Vec<String>,
+    instructions: String,
 }
 
 const PROMPTS: [&str; 3] = ["session/prompt", "attnx submit", "attnx submit steer"];
@@ -138,11 +140,32 @@ impl Agents {
         run
     }
 
+    /// The next start of an agent in any terminal, for a session that no tile shows.
+    pub fn next_launched(&self) -> Run {
+        let terminal = self.state.wait(
+            |state| format!("an agent in any terminal; {:?}", state.failures),
+            |state| {
+                let mut waiting = state.launches.iter().filter(|(_, runs)| !runs.is_empty());
+                waiting.next().map(|(terminal, _)| terminal.clone())
+            },
+        );
+        self.launched(&terminal)
+    }
+
+    /// The instructions with which the next chat that starts or comes back is opened.
+    pub fn next_chat_instructions(&self) -> String {
+        let opened = self.state.wait(
+            |state| format!("a chat to open; read so far: {:?}", state.chat_reads),
+            |state| state.chat_opens.pop_front(),
+        );
+        opened.instructions
+    }
+
     /// Waits until the agent of a chat has read the words, as a prompt or to steer its run.
-    pub fn await_chat_prompt(&self, words: &str) {
+    pub fn await_chat_prompt(&self, words: &str) -> String {
         self.await_chat_read(&format!("a prompt with {words:?}"), |read| {
             PROMPTS.contains(&read.method.as_str()) && read.text.contains(words)
-        });
+        })
     }
 
     /// How many prompts the agents of chats have read.
@@ -166,11 +189,14 @@ impl Agents {
         self.await_chat_read("a refused open", |read| read.method == "attnx open refused");
     }
 
-    fn await_chat_read(&self, what: &str, matches: impl Fn(&ChatRead) -> bool) {
+    fn await_chat_read(&self, what: &str, matches: impl Fn(&ChatRead) -> bool) -> String {
         self.state.wait(
             |state| format!("{what}; read so far: {:?}", state.chat_reads),
-            |state| state.chat_reads.iter().any(&matches).then_some(()),
-        );
+            |state| {
+                let found = state.chat_reads.iter().find(|read| matches(read));
+                found.map(|read| read.text.clone())
+            },
+        )
     }
 
     /// Waits until each agent that boots has reported its launch. No other boots after the call.
@@ -192,6 +218,13 @@ impl Agents {
 }
 
 impl Run {
+    /// The text that a Claude was started with beside its own system prompt.
+    pub fn instructions(&self) -> String {
+        let mut argv = self.launch.argv.iter();
+        argv.find(|arg| *arg == "--append-system-prompt");
+        argv.next().expect("--append-system-prompt").clone()
+    }
+
     /// The next prompt that the agent took.
     pub fn prompted(&self) -> String {
         let prompted = self.wire.call("prompted", &json!({}));
@@ -324,7 +357,13 @@ fn answer(
         "world_time" => return Ok(clock.wall().to_string().into()),
         "acp_read" => {
             let read: ChatRead = serde_json::from_value(params).map_err(|err| err.to_string())?;
-            state.change(|state| state.chat_reads.push(read));
+            let opens = ["session/new", "session/resume", "session/load"];
+            state.change(|state| {
+                if opens.contains(&read.method.as_str()) {
+                    state.chat_opens.push_back(read.clone());
+                }
+                state.chat_reads.push(read);
+            });
         }
         "exiting" | "compacted" | "model_discovery" => {}
         _ => {

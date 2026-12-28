@@ -108,6 +108,18 @@ fn each_part_of_a_launch_changes_what_its_agent_is_told() {
                 ..plain()
             },
         ),
+        (
+            "bot's worker",
+            Launch {
+                asks: true,
+                ..plain()
+            },
+            Launch {
+                asks: true,
+                bot_worker: true,
+                ..plain()
+            },
+        ),
         ("modules", plain(), with("modules_enabled")),
         ("surfaces", plain(), with("surfaces_enabled")),
         ("artifacts", plain(), with("artifacts_enabled")),

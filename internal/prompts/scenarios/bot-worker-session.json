@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "bot-worker-session",
+  "description": "A bot's worker at launch, without attn's tools: its rules on asking, on other agents and on starting agents are in its opening.",
+  "recipient": "session",
+  "event": "launch",
+  "values": {
+    "asks_enabled": "true",
+    "bot_worker": "true",
+    "garden_available": "true"
+  }
+}

@@ -19,31 +19,31 @@ fn readers() -> Vec<Reader> {
     [
         Reader {
             name: "bot-chat"
-            fixed: [on("bot_name"), on("bot_chat"), on("chat_session"), off("crew_priming")]
+            fixed: [on("bot_name"), on("bot_chat"), off("bot_worker"), on("chat_session"), off("crew_priming")]
             own: ["bots", "bot-chats"]
             delegated: false
         },
         Reader {
             name: "bot-routine"
-            fixed: [on("bot_name"), off("bot_chat"), on("chat_session"), off("crew_priming")]
+            fixed: [on("bot_name"), off("bot_chat"), off("bot_worker"), on("chat_session"), off("crew_priming")]
             own: ["bots", "bot-routines"]
             delegated: false
         },
         Reader {
             name: "bot-worker"
-            fixed: [off("bot_name"), off("bot_chat"), off("crew_priming"), on("bot")]
+            fixed: [off("bot_name"), off("bot_chat"), on("bot_worker"), off("crew_priming"), on("bot")]
             own: ["bot-workers"]
             delegated: true
         },
         Reader {
             name: "crew-member"
-            fixed: [off("bot_name"), off("bot_chat"), on("crew_priming")]
+            fixed: [off("bot_name"), off("bot_chat"), off("bot_worker"), on("crew_priming")]
             own: ["crew"]
             delegated: false
         },
         Reader {
             name: "other-agent"
-            fixed: [off("bot_name"), off("bot_chat"), off("crew_priming"), off("bot")]
+            fixed: [off("bot_name"), off("bot_chat"), off("bot_worker"), off("crew_priming"), off("bot")]
             own: ["agents"]
             delegated: true
         },

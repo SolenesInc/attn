@@ -383,9 +383,19 @@ impl World {
         self.agents.launched(&self.terminal(session))
     }
 
-    /// Returns once the agent of a chat has read a prompt with the words.
-    pub fn await_chat_prompt(&self, words: &str) {
-        self.agents.await_chat_prompt(words);
+    /// The next start of a stand-in agent in any terminal, for a session that no tile shows.
+    pub fn next_launched(&self) -> Run {
+        self.agents.next_launched()
+    }
+
+    /// The instructions with which the next chat that starts or comes back is opened.
+    pub fn next_chat_instructions(&self) -> String {
+        self.agents.next_chat_instructions()
+    }
+
+    /// The first prompt with the words that the agent of a chat reads.
+    pub fn await_chat_prompt(&self, words: &str) -> String {
+        self.agents.await_chat_prompt(words)
     }
 
     /// Returns once an attnx has opened a chat with the variable, such as `OPENAI_API_KEY=sk-1`, in its environment.

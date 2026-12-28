@@ -25,6 +25,7 @@ pub struct InstructionSnapshot {
     crew_notebook_root: Option<String>,
     crew_charter: String,
     bot: Option<(Bot, String)>,
+    bot_worker: bool,
 }
 
 fn cleared(bot: &Bot) -> bool {
@@ -87,6 +88,9 @@ impl InstructionSnapshot {
             field("bot.instructions", &bot.instructions);
             field("bot.cleared", flag(cleared(bot)));
         }
+        if self.bot_worker {
+            field("bot_worker", "true");
+        }
         let mut hash = Sha256::new();
         for (key, value) in fields {
             hash.update(format!("{key}={}:{value}\n", value.len()));
@@ -106,6 +110,7 @@ impl Daemon {
             asks: self.launched_with_asks(session).await,
             vent: vents.vent,
             tool_vents: vents.tool_vents,
+            bot_worker: self.bot_of_worker(session).await.is_some(),
             ..InstructionSnapshot::default()
         };
         let profile = self.store.session_profile_id(session).await;
@@ -141,6 +146,7 @@ impl Daemon {
             self_report_pull_requests,
             garden_beds: snapshot.garden_beds.clone(),
             chat: kind == Kind::Chat.as_str(),
+            bot_worker: snapshot.bot_worker,
             ..Launch::default()
         };
         let primed = self.crew_prime_for_session(session, agent_tools).await;

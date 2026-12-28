@@ -28,6 +28,7 @@ var (
 	botChat                = FlagField("bot_chat", "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats.")
 	botInstructionsCleared = FlagField("bot_instructions_cleared", "That bot's instructions were cleared after it had some.")
 	chatSession            = FlagField("chat_session", "The session runs in a chat tile rather than a terminal.")
+	botWorker              = FlagField("bot_worker", "This session is a worker that a bot started, itself or through its routine or another worker, and its opening holds its rules.")
 	crewPriming            = ProducedBy(Trimmed(TextField("crew_priming", "Rendered crew identity and predecessor letter, supplied by internal/crew.")), "crew/priming")
 )
 
@@ -41,6 +42,8 @@ var (
 )
 
 var intentMap = Trimmed(TextField("intent_map", "The map of attn's tools, when the launch carries it instead of attn's MCP server."))
+
+func exceptBotWorker(node Node) Node { return Choose(Enabled(botWorker), Compose(), node) }
 
 func toolsOr(tools, cli Node) Node { return Choose(Enabled(agentToolsCarried), tools, cli) }
 
@@ -92,10 +95,10 @@ var (
 			Use("session.agent-reach", "content/everyone/agent-reach.md"),
 			Use("session.rename-session", "content/agents/session/rename-session.md"))), "agent", "session"),
 		When(Enabled(claudeCodePeerTools), Use("session.claude-code-peer-tools", "content/everyone/claude-code-peer-tools.md")),
-		Use("session.agent-trust", "content/agents/agent-trust.md"),
+		exceptBotWorker(Use("session.agent-trust", "content/agents/agent-trust.md")),
 		Choose(Enabled(chatSession), Compose(), Use("session.file-paths", "content/everyone/session/file-paths.md")),
 		Choose(Enabled(botChat), Use("session.bot-workers", "content/bot-chats/bot-workers.md", Bind("folder", Input(botFolder))),
-			Choose(Present(botName), Use("session.bot-routine-workers", "content/bot-routines/workers.md", Bind("folder", Input(botFolder))), delegationBoundary)))
+			Choose(Present(botName), Use("session.bot-routine-workers", "content/bot-routines/workers.md", Bind("folder", Input(botFolder))), exceptBotWorker(delegationBoundary))))
 	quickCaptureGuidance = Use("session.quick-capture-guidance", "content/crew/quick-capture.md")
 	crewCleared          = toolsOr(Use("crew.cleared-tools", "content/crew/cleared-tools.md"), Use("crew.cleared", "content/crew/cleared.md"))
 	gardenRules          = gardenRulesWith(forSurface, Join(" ", namingAgents, Choose(Enabled(chatSession), linkRule, terminalMention)))
@@ -143,7 +146,7 @@ var session = Recipient{
 						When(Present(gardenBeds), profileBeds),
 					))),
 				cliTeaching(queueGuidance, "turn", "agent"),
-				When(Enabled(asksEnabled), Compose(Choose(Enabled(botChat), Compose(), askRules), cliTeaching(askCLI, "ask"))),
+				When(Enabled(asksEnabled), Compose(Choose(Enabled(botChat), Compose(), exceptBotWorker(askRules)), cliTeaching(askCLI, "ask"))),
 				When(Enabled(ventEnabled), cliTeaching(ventGuidance, "vent")),
 				When(Enabled(selfReportPullRequests), cliTeaching(pullRequestGuidance, "pr")),
 			)),
@@ -183,6 +186,7 @@ type Launch struct {
 	Chat                   bool
 	Crew                   string
 	Bot                    LaunchBot
+	BotWorker              bool
 	AgentTools             bool
 	IntentMap              string
 	ClaudeCodePeerTools    bool
@@ -219,6 +223,7 @@ func (l Launch) Values() Values {
 		botInstructions.Name:        l.Bot.Instructions,
 		botInstructionsCleared.Name: strconv.FormatBool(l.Bot.Cleared),
 		botChat.Name:                strconv.FormatBool(l.Bot.InBotChat),
+		botWorker.Name:              strconv.FormatBool(l.BotWorker),
 		agentToolsCarried.Name:      strconv.FormatBool(l.AgentTools),
 		intentMap.Name:              l.IntentMap,
 		claudeCodePeerTools.Name:    strconv.FormatBool(l.ClaudeCodePeerTools),

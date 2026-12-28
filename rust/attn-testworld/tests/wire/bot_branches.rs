@@ -24,7 +24,7 @@ fn tree(app: &App, chat: &str) -> Vec<(String, i64, i64)> {
     places.map(|at| (at.said, at.entry, at.after)).collect()
 }
 
-fn a_bot_and_its_routine(w: &World, app: &App, cli: &Client) -> [String; 2] {
+pub fn a_bot_and_its_routine(w: &World, app: &App, cli: &Client) -> [String; 2] {
     for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
         app.set(setting, "true");
     }

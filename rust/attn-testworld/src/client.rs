@@ -1,14 +1,16 @@
 use std::io::BufReader;
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use attn_protocol::{
-    DelegateMessage, DelegateStatusMessage, InjectTestSessionMessage, QueryMessage, Response,
-    RunCommandMessage, Session, SetSessionResumeIDMessage, StateMessage,
+    DelegateAssignment, DelegateMessage, DelegateResult, DelegateStatusMessage,
+    DelegationOperation, InjectTestSessionMessage, QueryMessage, Response, RunCommandMessage,
+    Session, SetSessionResumeIDMessage, StateMessage,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Deserializer, Value};
+use uuid::Uuid;
 
 use crate::agents::Transcript;
 use crate::door::send_line;
@@ -100,6 +102,33 @@ impl Client {
         }
     }
 
+    /// Has the session start an agent of the harness on a new task, as a terminal or as a chat, and waits until it runs.
+    pub fn delegate(
+        &self,
+        session: &str,
+        harness: &str,
+        kind: &str,
+        cwd: &Path,
+        task: &str,
+    ) -> DelegateResult {
+        std::fs::create_dir_all(cwd).unwrap();
+        let operation = self.ended_delegation(&DelegateMessage {
+            source_session_id: Some(session.into()),
+            agent: Some(harness.into()),
+            kind: Some(kind.into()),
+            cwd: cwd.to_str().unwrap().into(),
+            request_id: Uuid::new_v4().to_string(),
+            assignment: DelegateAssignment {
+                kind: "new".into(),
+                brief: Some(task.into()),
+                ..DelegateAssignment::default()
+            },
+            ..DelegateMessage::new()
+        });
+        let failure = operation.failure;
+        (operation.result).unwrap_or_else(|| panic!("delegate {task:?}: {failure:?}"))
+    }
+
     /// Why the daemon refuses a command of the CLI. An accepted one fails the test.
     pub fn refusal<A: Serialize>(&self, command: &str, args: A) -> String {
         let args = serde_json::to_value(args).unwrap();
@@ -113,8 +142,7 @@ impl Client {
         refused.or(answer.error).unwrap_or_default()
     }
 
-    /// Why a delegation that the daemon took did not start.
-    pub fn delegation_failure(&self, delegation: &DelegateMessage) -> String {
+    fn ended_delegation(&self, delegation: &DelegateMessage) -> DelegationOperation {
         let mut operation = self.send(delegation).delegation_operation.unwrap();
         while ["accepted", "preparing"].contains(&&*operation.state) {
             let next = DelegateStatusMessage {
@@ -124,7 +152,12 @@ impl Client {
             };
             operation = self.send(&next).delegation_operation.unwrap();
         }
-        let failure = operation.failure;
+        operation
+    }
+
+    /// Why a delegation that the daemon took did not start.
+    pub fn delegation_failure(&self, delegation: &DelegateMessage) -> String {
+        let failure = self.ended_delegation(delegation).failure;
         failure.expect("the delegation started").message
     }
 

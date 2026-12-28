@@ -914,15 +914,15 @@ impl Daemon {
         session: Session,
         previous: Lifetime,
     ) -> Result<(), Error> {
+        if let Some(before) = &req.policy.before_terminal {
+            before().await?;
+        }
         if !req.is_shell {
             let launch = self.build_agent_spawn_launch(req, plan).await?;
             plan.agent = Some(AgentLaunch {
                 previous_lifetime: Some(previous),
                 ..launch
             });
-        }
-        if let Some(before) = &req.policy.before_terminal {
-            before().await?;
         }
         match req.chat() {
             true => self.start_session_chat(ctx, session, plan).await?,

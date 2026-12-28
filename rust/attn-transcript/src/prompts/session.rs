@@ -22,6 +22,8 @@ pub struct Launch {
     pub chat: bool,
     pub crew: String,
     pub bot: LaunchBot,
+    /// A bot started the session, itself or through others.
+    pub bot_worker: bool,
     pub agent_tools: bool,
     pub intent_map: String,
     pub claude_code_peer_tools: bool,
@@ -62,6 +64,7 @@ impl Launch {
             ("chat_session", flag(self.chat)),
             ("bot_instructions_cleared", flag(self.bot.cleared)),
             ("bot_chat", flag(self.bot.in_bot_chat)),
+            ("bot_worker", flag(self.bot_worker)),
             ("agent_tools", flag(self.agent_tools)),
             ("claude_code_peer_tools", flag(self.claude_code_peer_tools)),
             ("garden_beds", &self.garden_beds),

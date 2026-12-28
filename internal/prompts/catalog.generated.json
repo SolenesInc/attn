@@ -470,9 +470,25 @@
                     ]
                   },
                   {
-                    "kind": "text",
-                    "id": "session.agent-trust",
-                    "source": "content/agents/agent-trust.md"
+                    "kind": "choose",
+                    "condition": {
+                      "field": {
+                        "name": "bot_worker",
+                        "kind": "flag",
+                        "description": "This session is a worker that a bot started, itself or through its routine or another worker, and its opening holds its rules."
+                      },
+                      "test": "enabled"
+                    },
+                    "children": [
+                      {
+                        "kind": "compose"
+                      },
+                      {
+                        "kind": "text",
+                        "id": "session.agent-trust",
+                        "source": "content/agents/agent-trust.md"
+                      }
+                    ]
                   },
                   {
                     "kind": "choose",
@@ -557,35 +573,51 @@
                             ]
                           },
                           {
-                            "kind": "text",
-                            "id": "delegation.boundary",
-                            "source": "content/agents/delegation-boundary.md",
-                            "bindings": [
+                            "kind": "choose",
+                            "condition": {
+                              "field": {
+                                "name": "bot_worker",
+                                "kind": "flag",
+                                "description": "This session is a worker that a bot started, itself or through its routine or another worker, and its opening holds its rules."
+                              },
+                              "test": "enabled"
+                            },
+                            "children": [
                               {
-                                "name": "read_reference",
-                                "node": {
-                                  "kind": "choose",
-                                  "condition": {
-                                    "field": {
-                                      "name": "agent_tools",
-                                      "kind": "flag",
-                                      "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                                    },
-                                    "test": "enabled"
-                                  },
-                                  "children": [
-                                    {
-                                      "kind": "text",
-                                      "id": "delegation.boundary-tools",
-                                      "source": "content/agents/delegation-boundary/tools.md"
-                                    },
-                                    {
-                                      "kind": "text",
-                                      "id": "delegation.boundary-cli",
-                                      "source": "content/agents/delegation-boundary/cli.md"
+                                "kind": "compose"
+                              },
+                              {
+                                "kind": "text",
+                                "id": "delegation.boundary",
+                                "source": "content/agents/delegation-boundary.md",
+                                "bindings": [
+                                  {
+                                    "name": "read_reference",
+                                    "node": {
+                                      "kind": "choose",
+                                      "condition": {
+                                        "field": {
+                                          "name": "agent_tools",
+                                          "kind": "flag",
+                                          "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                        },
+                                        "test": "enabled"
+                                      },
+                                      "children": [
+                                        {
+                                          "kind": "text",
+                                          "id": "delegation.boundary-tools",
+                                          "source": "content/agents/delegation-boundary/tools.md"
+                                        },
+                                        {
+                                          "kind": "text",
+                                          "id": "delegation.boundary-cli",
+                                          "source": "content/agents/delegation-boundary/cli.md"
+                                        }
+                                      ]
                                     }
-                                  ]
-                                }
+                                  }
+                                ]
                               }
                             ]
                           }
@@ -893,82 +925,98 @@
                             "kind": "compose"
                           },
                           {
-                            "kind": "text",
-                            "id": "ask.rules",
-                            "source": "content/agents/ask/rules.md",
-                            "bindings": [
+                            "kind": "choose",
+                            "condition": {
+                              "field": {
+                                "name": "bot_worker",
+                                "kind": "flag",
+                                "description": "This session is a worker that a bot started, itself or through its routine or another worker, and its opening holds its rules."
+                              },
+                              "test": "enabled"
+                            },
+                            "children": [
                               {
-                                "name": "visuals",
-                                "node": {
-                                  "kind": "text",
-                                  "id": "ask.visuals",
-                                  "source": "content/agents/ask/visuals.md",
-                                  "bindings": [
-                                    {
-                                      "name": "artifact",
-                                      "node": {
-                                        "kind": "when",
-                                        "condition": {
-                                          "field": {
-                                            "name": "artifacts_enabled",
-                                            "kind": "flag",
-                                            "description": "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on."
-                                          },
-                                          "test": "enabled"
-                                        },
-                                        "children": [
-                                          {
-                                            "kind": "text",
-                                            "id": "ask.visuals-artifact",
-                                            "source": "content/agents/ask/visuals-artifact.md"
+                                "kind": "compose"
+                              },
+                              {
+                                "kind": "text",
+                                "id": "ask.rules",
+                                "source": "content/agents/ask/rules.md",
+                                "bindings": [
+                                  {
+                                    "name": "visuals",
+                                    "node": {
+                                      "kind": "text",
+                                      "id": "ask.visuals",
+                                      "source": "content/agents/ask/visuals.md",
+                                      "bindings": [
+                                        {
+                                          "name": "artifact",
+                                          "node": {
+                                            "kind": "when",
+                                            "condition": {
+                                              "field": {
+                                                "name": "artifacts_enabled",
+                                                "kind": "flag",
+                                                "description": "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on."
+                                              },
+                                              "test": "enabled"
+                                            },
+                                            "children": [
+                                              {
+                                                "kind": "text",
+                                                "id": "ask.visuals-artifact",
+                                                "source": "content/agents/ask/visuals-artifact.md"
+                                              }
+                                            ]
                                           }
-                                        ]
-                                      }
-                                    },
-                                    {
-                                      "name": "module",
-                                      "node": {
-                                        "kind": "when",
-                                        "condition": {
-                                          "field": {
-                                            "name": "modules_enabled",
-                                            "kind": "flag",
-                                            "description": "Offer module screens in the ask guidance when the session launched with modules_enabled on."
-                                          },
-                                          "test": "enabled"
                                         },
-                                        "children": [
-                                          {
-                                            "kind": "text",
-                                            "id": "ask.visuals-module",
-                                            "source": "content/agents/ask/visuals-module.md"
+                                        {
+                                          "name": "module",
+                                          "node": {
+                                            "kind": "when",
+                                            "condition": {
+                                              "field": {
+                                                "name": "modules_enabled",
+                                                "kind": "flag",
+                                                "description": "Offer module screens in the ask guidance when the session launched with modules_enabled on."
+                                              },
+                                              "test": "enabled"
+                                            },
+                                            "children": [
+                                              {
+                                                "kind": "text",
+                                                "id": "ask.visuals-module",
+                                                "source": "content/agents/ask/visuals-module.md"
+                                              }
+                                            ]
                                           }
-                                        ]
-                                      }
-                                    },
-                                    {
-                                      "name": "surface",
-                                      "node": {
-                                        "kind": "when",
-                                        "condition": {
-                                          "field": {
-                                            "name": "surfaces_enabled",
-                                            "kind": "flag",
-                                            "description": "Offer surfaces in the ask guidance when the session launched with surfaces_enabled on."
-                                          },
-                                          "test": "enabled"
                                         },
-                                        "children": [
-                                          {
-                                            "kind": "text",
-                                            "id": "ask.visuals-surface",
-                                            "source": "content/agents/ask/visuals-surface.md"
+                                        {
+                                          "name": "surface",
+                                          "node": {
+                                            "kind": "when",
+                                            "condition": {
+                                              "field": {
+                                                "name": "surfaces_enabled",
+                                                "kind": "flag",
+                                                "description": "Offer surfaces in the ask guidance when the session launched with surfaces_enabled on."
+                                              },
+                                              "test": "enabled"
+                                            },
+                                            "children": [
+                                              {
+                                                "kind": "text",
+                                                "id": "ask.visuals-surface",
+                                                "source": "content/agents/ask/visuals-surface.md"
+                                              }
+                                            ]
                                           }
-                                        ]
-                                      }
+                                        }
+                                      ]
                                     }
-                                  ]
-                                }
+                                  }
+                                ]
                               }
                             ]
                           }
@@ -13925,5 +13973,5 @@
       ]
     }
   ],
-  "definitions_hash": "9476c5606b443076f13eff1a4441b7de3acc897a558a723f97b4c0de696a1c95"
+  "definitions_hash": "259499116efdc05afd5f192422f9a710236186f6e6f6913697d97882c1ae7745"
 }
