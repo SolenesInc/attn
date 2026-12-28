@@ -119,6 +119,10 @@ go ./cmd/attnd TestAgentsOwedATurnAndAsksPushToEveryPhoneOfTheirProfileOnly
 group old-phones ^rust/attnd/(phones/src|[a-z]+/src/phones)/home_gateway|^internal/daemon/testdata/old_phones/|^internal/protocol/(schema/home_gateway\.tsp|homegateway/)
 go ./internal/daemon TestAPhoneOfEveryHomeGatewayAPIKeepsWorkingAgainstThisHome
 
+# Under 0.01 s, and 11 s with the build of its package on ai-sandbox at load 47 (2026-12-28).
+group store-schema ^internal/store/schema\.sql$
+go ./internal/store TestEverySchemaTableIsClassifiedForHomeMove
+
 group native ^native/|^internal/protocol/schema/|^cli/protocol/|^rust/attn-(livedoc|markdown|stamp)/|^internal/attndoc/testdata/|^internal/colors/schemes/|^internal/livedoc/testdata/|^internal/modules/testdata/
 cargo .
 

@@ -634,9 +634,9 @@ gate 'HomeGateway API change'
 expect_checks 'land --group old-phones --group native --group rust' "check-types" "check-home-gateway-compat HOME_GATEWAY_COMPAT_BASE=$(git rev-parse HEAD~1)" "check-native" "check-rust" "landing-tests --rust-crates  --app-crates  $selected_units" sync
 
 mkdir -p internal/store
-printf 'schema\n' >internal/store/example.txt
+printf 'schema\n' >internal/store/schema.sql
 gate 'Store schema change'
-expect_checks 'land --group rust' "check-migrations MIGRATION_BASE=$(git rev-parse HEAD~1)" "check-schema" "check-rust" "landing-tests --rust-crates  $selected_units" sync
+expect_checks 'land --group store-schema --group rust' "check-migrations MIGRATION_BASE=$(git rev-parse HEAD~1)" "check-schema" "check-rust" "landing-tests --rust-crates  $selected_units" sync
 
 mkdir -p scripts/lib
 printf 'true\n' >scripts/lib/shared.sh
