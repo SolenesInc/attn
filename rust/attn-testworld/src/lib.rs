@@ -30,7 +30,7 @@ pub use app::App;
 pub use chats::{CODEX, FailingChatLog, Gate};
 pub use client::Client;
 pub use faults::Fault;
-pub use modules::FailingModuleData;
+pub use modules::{FailingModuleData, can_be_run};
 pub use pauses::{Held, Pause};
 pub use steps::{await_successor, queried_session, register_sessions, snooze_until};
 pub use world::World;

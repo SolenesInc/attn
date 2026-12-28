@@ -82,6 +82,8 @@ pub const DAEMON_TERMINALS_FOUND: &str = "daemon-terminals-found";
 
 pub const DAEMON_TERMINAL_HOST_SILENT: &str = "daemon-terminal-host-silent";
 
+pub const MODULE_PROGRAMS_STARTING: &str = "module-programs-starting";
+
 pub const MODULE_PROGRAM_LAUNCHED: &str = "module-program-launched";
 
 pub const MODULE_PROGRAM_ENDED: &str = "module-program-ended";

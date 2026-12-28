@@ -13,7 +13,6 @@ import (
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/plugins"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -902,10 +901,10 @@ exit 0
 `, version)
 }
 
-// linkFeedPlugin links a plugin whose module has a program and returns the plugin's checkout.
-func linkFeedPlugin(t *testing.T, w *world, app *testworld.Peer) (checkout string) {
+// linkFeedPlugin links a plugin whose module has a program.
+func linkFeedPlugin(t *testing.T, w *world, app *testworld.Peer) {
 	t.Helper()
-	checkout = writeDeclarativePlugin(t, w.Path("checkouts", "acme-prog-kit"), `name = "acme-prog-kit"
+	checkout := writeDeclarativePlugin(t, w.Path("checkouts", "acme-prog-kit"), `name = "acme-prog-kit"
 version = "0.1.0"
 attn_api_version = 7
 description = "Plugin with module program"
@@ -921,7 +920,6 @@ path = "modules/acme-feed"
 	mark := len(app.Log())
 	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: checkout, Link: protocol.Ptr(true)}, "link", "acme-prog-kit")
 	awaitModuleSource(app, mark, "acme-feed", 0)
-	return checkout
 }
 
 func awaitFeedPluginVersion(app *testworld.Peer, mark int, want string) {
@@ -933,78 +931,6 @@ func awaitFeedPluginVersion(app *testworld.Peer, mark int, want string) {
 			}
 		}
 		return false
-	})
-}
-
-func TestDeclarativePluginModuleStartsProgramsKeepsExecBitsAndStopsOnUpdateOrDisable(t *testing.T) {
-	inWorld(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
-		setSetting(t, app, "surfaces_enabled", "true")
-
-		checkout := linkFeedPlugin(t, w, app)
-
-		editFolder := copyShippedModule(t, w, cli, "acme-feed")
-		info, err := os.Stat(filepath.Join(editFolder, "adapter"))
-		if err != nil {
-			t.Fatalf("stat edited adapter: %v", err)
-		}
-		if info.Mode().Perm()&0o111 == 0 {
-			t.Fatalf("a pull and a push at version 0 dropped executable bits on plugin adapter: mode=%v", info.Mode())
-		}
-		if listed := asPerson[protocol.ModuleProgramsResult](t, cli, "module programs", command.ModuleProgramsArgs{Module: "acme-feed"}).Programs; listed[0].State != protocol.ModuleProgramStateStopped || listed[0].Pid != nil {
-			t.Fatalf("after its plugin was installed and an unchanged copy pushed, the program is %+v, want it waiting for a start", listed[0])
-		}
-
-		mark := len(app.Log())
-		var started protocol.ModuleProgramsResult
-		if err := cli.RunCommand("module start", "", command.ModuleStartArgs{Module: "acme-feed", Program: "adapter"}, &started); err != nil {
-			t.Fatalf("module start plugin program at version 0: %v", err)
-		}
-		awaitFeedPluginVersion(app, mark, "v1")
-
-		if err := fakeagent.WriteExecutable(filepath.Join(checkout, "modules", "acme-feed", "adapter"), []byte(feedPluginAdapter("v2")), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		ended := w.PauseEvery(pausepoint.ModuleProgramEnded)
-		mark = len(app.Log())
-		pluginsAct(t, app, protocol.ReloadPluginMessage{Cmd: protocol.CmdReloadPlugin, Name: "acme-prog-kit"}, "reload", "acme-prog-kit")
-		ended.Await()
-		ended.Release()
-		testworld.AwaitSince(app, mark, protocol.EventModulePrograms, func(m protocol.ModuleProgramsEvent) bool {
-			return m.Module == "acme-feed" && len(m.Programs) == 1 && m.Programs[0].State == protocol.ModuleProgramStatusChanged
-		})
-
-		mark = len(app.Log())
-		if err := cli.RunCommand("module start", "", command.ModuleStartArgs{Module: "acme-feed", Program: "adapter"}, &started); err != nil {
-			t.Fatalf("restart updated plugin program: %v", err)
-		}
-		awaitFeedPluginVersion(app, mark, "v2")
-
-		mark = len(app.Log())
-		setSetting(t, app, "surfaces_enabled", "false")
-		ended.Await()
-		ended.Release()
-		testworld.AwaitSince(app, mark, protocol.EventModuleRemoved, func(m protocol.ModuleRemovedEvent) bool {
-			return m.Module == "acme-feed"
-		})
-
-		mark = len(app.Log())
-		setSetting(t, app, "surfaces_enabled", "true")
-		loaded := awaitLoadedModule(app, mark, "acme-feed", 0)
-		if len(loaded.Programs) != 1 {
-			t.Fatalf("the module came back with programs %+v, want its adapter", loaded.Programs)
-		}
-		if loaded.Programs[0].State != protocol.ModuleProgramStatusStarted {
-			testworld.AwaitSince(app, mark, protocol.EventModulePrograms, func(m protocol.ModuleProgramsEvent) bool {
-				return m.Module == "acme-feed" && len(m.Programs) == 1 && m.Programs[0].State == protocol.ModuleProgramStatusStarted
-			})
-		}
-
-		pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "acme-prog-kit", Enabled: false}, "disable", "acme-prog-kit")
-		ended.Await()
-		ended.Release()
 	})
 }
 

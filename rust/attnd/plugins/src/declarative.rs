@@ -191,14 +191,14 @@ impl Daemon {
                         if self.running_module(&profile.id, name).await.is_err() {
                             self.forget_module_data(&profile.id, name).await;
                         }
-                        self.sync_module_programs(&profile.id, name).await;
+                        self.sync_module_programs_in_turn(&profile.id, name).await;
                     }
                     for name in active {
                         if let Ok(source) = self.running_module(&profile.id, name).await {
                             self.reconcile_module_data(&profile.id, &source.manifest)
                                 .await;
                         }
-                        self.sync_module_programs(&profile.id, name).await;
+                        self.sync_module_programs_in_turn(&profile.id, name).await;
                     }
                 }
             }

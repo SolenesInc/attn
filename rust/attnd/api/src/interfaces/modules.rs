@@ -56,7 +56,7 @@ pub trait ModulesInterface {
         caller: &Caller,
         module: &str,
     ) -> Result<String, HandlerError>;
-    async fn sync_module_programs(self: &Arc<Self>, profile: &str, module: &str);
+    async fn sync_module_programs_in_turn(self: &Arc<Self>, profile: &str, module: &str);
     fn module_program_processes(&self) -> Vec<(ProgramKey, i32)>;
     async fn runs_a_module_program(&self, profile: &str, source: &Source) -> bool;
     async fn module_programs_event(&self, profile: &str, source: &Source) -> ModuleProgramsEvent;

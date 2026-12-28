@@ -861,7 +861,7 @@ impl Daemon {
             Ok(profiles) => {
                 for profile in profiles {
                     for name in names {
-                        self.sync_module_programs(&profile.id, name).await;
+                        self.sync_module_programs_in_turn(&profile.id, name).await;
                     }
                 }
             }

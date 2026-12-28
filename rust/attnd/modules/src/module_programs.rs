@@ -848,9 +848,7 @@ impl Daemon {
             let ProgramKey {
                 profile, module, ..
             } = &ending.key;
-            let of = ModuleKey::new(profile, module);
-            let _turn = d.modules.folders.queue(&of).turn().await;
-            d.sync_module_programs(profile, module).await;
+            d.sync_module_programs_in_turn(profile, module).await;
         });
     }
 
@@ -1207,10 +1205,20 @@ impl Daemon {
         Some((Arc::new(source), started))
     }
 
-    /// Runs each started program on what it runs from now, and stops the others of the module.
-    pub async fn sync_module_programs(self: &Arc<Self>, profile: &str, module: &str) {
+    /// Syncs the module's programs once no other change of the module is under way, so a start that read the version before
+    /// is stopped and not missed.
+    pub async fn sync_module_programs_in_turn(self: &Arc<Self>, profile: &str, module: &str) {
+        let of = ModuleKey::new(profile, module);
+        let _turn = self.modules.folders.queue(&of).turn().await;
+        self.sync_module_programs(profile, module).await;
+    }
+
+    /// Runs each started program on what it runs from now, and stops the others of the module. The caller has the module's
+    /// turn.
+    pub(super) async fn sync_module_programs(self: &Arc<Self>, profile: &str, module: &str) {
         let mut wanted = BTreeSet::new();
         if let Some((source, started)) = self.started_programs(profile, module).await {
+            pausepoint::at(pausepoints::MODULE_PROGRAMS_STARTING).await;
             for program in &started {
                 let key = ProgramKey::on(profile, module, &program.name, AT_HOME);
                 self.run_program(&key, &source, program, false).await;
@@ -1281,7 +1289,8 @@ impl Daemon {
             }
         }
         for key in restarted {
-            self.sync_module_programs(&key.profile, &key.module).await;
+            self.sync_module_programs_in_turn(&key.profile, &key.module)
+                .await;
         }
     }
 
