@@ -7,8 +7,9 @@ source scripts/lib/gate-clone.sh
 source scripts/lib/testworld-programs.sh
 
 # A test that waits for something that never comes ends only here: d38b46fff3 took a gate 22 minutes, 20 of them for one test.
-# Of 90 runs on ai-sandbox the longest that passed took 105 s (2026-12-28).
-export ATTN_GO_TEST_TIMEOUT="${ATTN_GO_TEST_TIMEOUT:-300s}"
+# go test counts the limit for all tests that a batch runs of one package. Of 809 passing batches at commits that ai-sandbox gated, the longest took 315 s.
+# One test alone has passed there after 394 s (2026-12-28).
+export ATTN_GO_TEST_TIMEOUT="${ATTN_GO_TEST_TIMEOUT:-600s}"
 
 list=scripts/landing-tests
 groups="$(awk '$1 == "group" { print $2 }' "$list")"
