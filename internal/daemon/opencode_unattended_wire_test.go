@@ -20,9 +20,11 @@ import (
 
 func openCodeRootOf(t *testing.T, w *world, session string) *fakeagent.OpenCodeSession {
 	t.Helper()
-	for _, s := range onlyOpenCodeDB(t, w).Sessions {
-		if s.Metadata["attn"] == session {
-			return s
+	for _, db := range openCodeDBs(t, w) {
+		for _, s := range db.Sessions {
+			if s.Metadata["attn"] == session {
+				return s
+			}
 		}
 	}
 	t.Fatalf("the OpenCode server holds no conversation of session %s", session)

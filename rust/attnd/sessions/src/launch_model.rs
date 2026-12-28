@@ -3,8 +3,9 @@
 use std::sync::Arc;
 
 use attn_foundation::launchmodel::{LaunchModel, ModelChoice, NotOffered, resolve};
+use attn_foundation::setting;
 use attn_harness::Error;
-use attn_harness::harness::Kind;
+use attn_harness::harness::{Harness, Kind};
 use attn_protocol::{AgentCatalogMessage, AgentCatalogResult, HarnessModel, Session};
 use attn_rt::CancelCtx;
 use attn_rt::golang::text::equal_fold;
@@ -14,6 +15,14 @@ use attnd_base::sessions::launch_model::LaunchTarget;
 use attnd_base::sessions::spawn_pipeline::SpawnRequest;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
+use attnd_state::daemon::features::Features;
+
+pub fn register(f: &mut Features) {
+    f.setting_check(
+        &setting::DEFAULT_TERMINAL_MODEL,
+        |d, key, value| async move { d.check_default_terminal_model(&key, &value).await },
+    );
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Needs {
@@ -44,6 +53,42 @@ impl Daemon {
         choice: ModelChoice,
     ) -> Result<LaunchModel, Error> {
         self.offered_model(ctx, target, choice, Needs::Listed).await
+    }
+
+    /// Refuses to save a model that the harness does not list. The caller asks only about a model that its save changes.
+    pub async fn accept_saved_model(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        target: &LaunchTarget,
+        model: &str,
+    ) -> Result<(), Error> {
+        let choice = ModelChoice::from(model);
+        if choice == ModelChoice::Unset || self.adapter(&target.harness, target.kind).is_err() {
+            return Ok(());
+        }
+        self.chosen_model(ctx, target, choice).await.map(drop)
+    }
+
+    async fn check_default_terminal_model(
+        self: &Arc<Self>,
+        key: &str,
+        value: &str,
+    ) -> Result<(), String> {
+        let of = |harness: &Harness| setting::DEFAULT_TERMINAL_MODEL.named(&harness.id).key == key;
+        let Some(harness) = self.harnesses().all().into_iter().find(of) else {
+            return Ok(());
+        };
+        if value.trim() == self.default_terminal_model(&harness.id) {
+            return Ok(());
+        }
+        let target = LaunchTarget {
+            host: String::new(),
+            profile: String::new(),
+            harness: harness.id,
+            kind: Kind::Terminal,
+        };
+        let accepted = self.accept_saved_model(self.life.ctx(), &target, value);
+        accepted.await.map_err(|err| err.to_string())
     }
 
     async fn offered_model(

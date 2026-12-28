@@ -5,12 +5,13 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_asks::automation;
-use attn_asks::automation::{DefinitionSpec, ScheduleSpec};
+use attn_asks::automation::{DefinitionSpec, LaunchSpec, ScheduleSpec};
 use attn_foundation::command::HandlerError;
 use attn_foundation::crashpoint;
 use attn_foundation::who::Actor;
 use attn_garden::profiles::Code;
 use attn_git::git_executor::{GitTask, GitTaskKind};
+use attn_harness::harness::Kind as HarnessKind;
 use attn_protocol::{LaunchDesktopSetting, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::{CancelCtx, files};
@@ -24,6 +25,7 @@ use crate::launch_desktops::store_launch_setting;
 use crate::prelude::*;
 use crate::routines::home_time_zone;
 use attnd_base::daemon::facts::AUTOMATION_CHANGED;
+use attnd_base::sessions::launch_model::LaunchTarget;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 
@@ -189,7 +191,7 @@ fn changes_contract(before: &AutomationDefinition, spec: &DefinitionSpec, revisi
 #[methods]
 impl Daemon {
     pub(super) async fn validate_automation_spec(
-        &self,
+        self: &Arc<Self>,
         yaml: &str,
         scope: &str,
     ) -> Result<CheckedSpec, HandlerError> {
@@ -203,6 +205,8 @@ impl Daemon {
             return Ok(CheckedSpec { spec, canonical });
         }
         self.accept_unattended_launch(&spec.launch).await?;
+        self.accept_automation_models(&spec.launch, saved.get(&spec.id), scope)
+            .await?;
         let overrides = |spec: &DefinitionSpec| spec.location.repository_sources.overrides.clone();
         let before = saved.get(&spec.id).map(overrides).unwrap_or_default();
         for (identity, source) in overrides(&spec) {
@@ -228,6 +232,32 @@ impl Daemon {
             })?;
         }
         Ok(CheckedSpec { spec, canonical })
+    }
+
+    async fn accept_automation_models(
+        self: &Arc<Self>,
+        launch: &LaunchSpec,
+        saved: Option<&DefinitionSpec>,
+        scope: &str,
+    ) -> Result<(), HandlerError> {
+        let saved = saved.map(|saved| &saved.launch);
+        let saved = saved.filter(|saved| saved.driver == launch.driver);
+        let target = LaunchTarget {
+            host: String::new(),
+            profile: scope.into(),
+            harness: launch.driver.clone(),
+            kind: HarnessKind::Terminal,
+        };
+        for (model, before) in [
+            (&launch.model, saved.map(|saved| &saved.model)),
+            (&launch.advisor, saved.map(|saved| &saved.advisor)),
+        ] {
+            if before != Some(model) {
+                self.accept_saved_model(&CancelCtx::background(), &target, model)
+                    .await?;
+            }
+        }
+        Ok(())
     }
 
     async fn saved_definitions(&self, scope: &str) -> HashMap<i64, DefinitionSpec> {

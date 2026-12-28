@@ -18,7 +18,7 @@ use attnd_state::daemon::Daemon;
 #[interface(delegation)]
 pub trait DelegationInterface {
     async fn install_workflow_skill(
-        &self,
+        self: &Arc<Self>,
         message: &str,
         render: bool,
     ) -> Result<Then, HandlerError>;

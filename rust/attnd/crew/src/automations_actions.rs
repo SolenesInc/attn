@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_adapters::builtinfacts;
@@ -134,7 +135,7 @@ impl Daemon {
     }
 
     pub(super) async fn automation_validate(
-        &self,
+        self: &Arc<Self>,
         yaml: &str,
         scope: &str,
     ) -> Result<(), HandlerError> {

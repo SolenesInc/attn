@@ -146,17 +146,28 @@ impl Client {
 
     /// Why the daemon refuses a command of the CLI. An accepted one fails the test.
     pub fn refusal<A: Serialize>(&self, command: &str, args: A) -> CommandRefusal {
-        let args = serde_json::to_value(args).unwrap();
+        let refused = self.try_run::<Value>(command, serde_json::to_value(args).unwrap());
+        refused.expect_err(command)
+    }
+
+    /// The daemon's answer to a command of the CLI that it may refuse.
+    pub fn try_run<T: DeserializeOwned>(
+        &self,
+        command: &str,
+        args: Value,
+    ) -> Result<T, CommandRefusal> {
         let answer = self.answer(&RunCommandMessage {
             command: command.into(),
             args: Some(serde_json::from_value(args).unwrap()),
             ..RunCommandMessage::new()
         });
-        assert!(!answer.ok, "{command} was accepted");
-        answer.command_refusal.unwrap_or_else(|| CommandRefusal {
+        if answer.ok {
+            return Ok(serde_json::from_value(answer.command_result.unwrap()).unwrap());
+        }
+        Err(answer.command_refusal.unwrap_or_else(|| CommandRefusal {
             message: answer.error.unwrap_or_default(),
             ..CommandRefusal::default()
-        })
+        }))
     }
 
     fn ended_delegation(&self, delegation: &DelegateMessage) -> DelegationOperation {

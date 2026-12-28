@@ -12,7 +12,7 @@ Change the saved table only when the user asks to change it. A model or role the
 
 Make the smallest change that does what the user asked, one command per change. Pass `-m` with the user's reason in their terms, because the user reads it later in the history. Each command applies to the latest table and prints the revision it created, with a line for each change. Check that those lines match the request, then tell the user what changed.
 
-- Use the exact model ID the user gave. Resolve ambiguous names with the user rather than guessing. Attn checks that a model is available when a delegation launches, not when the table is saved.
+- Use the exact model ID the user gave. Resolve ambiguous names with the user rather than guessing. Saving refuses a model that the harness does not list, and names the ones it lists.
 - Write an alternative's condition as a concrete test the delegating agent can apply to a task. An alternative with no condition is never picked.
 - Attn maintains the guidance of its own roles (Pathfinder, Builder, Reviewer, Orchestrator, Prototyper). Change their models directly. To change their guidance, copy the role, edit the copy, and turn off or remove the original if the user wants it replaced.
 - `attn delegate roles install` adds the maintained roles the table lacks, turns the table on and installs the `attn-workflow` skill those roles follow. Until the command runs once, attn refuses to add a maintained role. The user can do the same with Add Attn roles in **Settings → Delegation**.

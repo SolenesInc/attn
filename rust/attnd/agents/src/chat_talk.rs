@@ -123,6 +123,19 @@ pub fn register(f: &mut Features) {
             id => d.harnesses().adapter(&id, Kind::Chat).map(drop),
         }
     });
+    f.setting_check(&setting::NEW_CHAT_MODEL, |d, _, value| async move {
+        if value.trim() == d.setting(&setting::NEW_CHAT_MODEL).trim() {
+            return Ok(());
+        }
+        let target = LaunchTarget {
+            host: String::new(),
+            profile: String::new(),
+            harness: d.new_chat_harness().await,
+            kind: Kind::Chat,
+        };
+        let accepted = d.accept_saved_model(d.life.ctx(), &target, &value).await;
+        accepted.map_err(|err| err.to_string())
+    });
     f.setting_check(&setting::LAUNCHER_LISTS, |_, _, value| async move {
         let choices = [
             setting::LAUNCHER_LISTS_CLIS_FIRST,

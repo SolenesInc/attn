@@ -1,13 +1,16 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
 use attn_foundation::delegationprefs::Resolved;
 use attn_foundation::{config, delegationprefs};
+use attn_harness::Error;
 use attn_harness::harness::Kind as HarnessKind;
 use attn_protocol::{
     DelegateMessage, DelegationPreferences, DelegationPreferencesGetMessage,
     DelegationPreferencesResultMessage, DelegationPreferencesRevision as WireRevision,
-    DelegationPreferencesSaveMessage, DelegationRole, Harness, HarnessModel, SessionDelegationRole,
+    DelegationPreferencesSaveMessage, DelegationRole, DelegationSelection, Harness, HarnessModel,
+    SessionDelegationRole,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::{quote, rfc3339};
@@ -22,6 +25,7 @@ use serde_json::{Map, Value, json};
 
 use crate::prelude::*;
 use attnd_base::daemon::facts::DELEGATION_PREFERENCES_CHANGED;
+use attnd_base::sessions::launch_model::LaunchTarget;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -128,6 +132,17 @@ fn show(result: &mut DelegationPreferencesResultMessage, live: DelegationPrefere
     result.templates = Some(templates);
 }
 
+/// What each choice of each role runs, by the ids of the two, and the fallback under none.
+fn selections(table: &DelegationPreferences) -> HashMap<(&str, &str), &DelegationSelection> {
+    let mut selections = HashMap::from([(("", ""), &table.fallback.selection)]);
+    for role in &table.roles {
+        for choice in &role.choices {
+            selections.insert((&role.id, &choice.id), &choice.selection);
+        }
+    }
+    selections
+}
+
 #[methods]
 impl Daemon {
     /// The harnesses that take a delegated task, by their ids.
@@ -212,7 +227,7 @@ impl Daemon {
     /// Saves the table, after installing the workflow skill when that is asked for. The first answer is where the skill was
     /// installed, also when the rest failed.
     pub async fn commit_delegation_preferences(
-        &self,
+        self: &Arc<Self>,
         current: &DelegationPreferences,
         next: DelegationPreferences,
         note: DelegationPreferencesNote,
@@ -221,6 +236,9 @@ impl Daemon {
         Vec<String>,
         Result<DelegationPreferencesRevision, StoreError>,
     ) {
+        if let Err(err) = self.accept_role_models(current, &next).await {
+            return (Vec::new(), Err(StoreError::new(err.to_string())));
+        }
         let (installed, done) = self.install_attn_roles(current, &next, install).await;
         if let Err(err) = done {
             return (installed, Err(err));
@@ -239,6 +257,37 @@ impl Daemon {
         }
         self.announce_committed().await;
         (installed, Ok(saved))
+    }
+
+    async fn accept_role_models(
+        self: &Arc<Self>,
+        current: &DelegationPreferences,
+        next: &DelegationPreferences,
+    ) -> Result<(), Error> {
+        let saved = selections(current);
+        for (place, selection) in selections(next) {
+            let runs =
+                |of: &DelegationSelection| (of.harness.clone(), of.kind.clone(), of.model.clone());
+            if saved
+                .get(&place)
+                .is_some_and(|saved| runs(saved) == runs(selection))
+            {
+                continue;
+            }
+            let kind = selection.kind.as_deref().filter(|kind| !kind.is_empty());
+            let Some(kind) = HarnessKind::read(kind.unwrap_or("terminal")) else {
+                continue;
+            };
+            let target = LaunchTarget {
+                host: String::new(),
+                profile: String::new(),
+                harness: selection.harness.clone(),
+                kind,
+            };
+            self.accept_saved_model(&CancelCtx::background(), &target, &selection.model)
+                .await?;
+        }
+        Ok(())
     }
 
     async fn install_attn_roles(
@@ -368,7 +417,9 @@ impl Daemon {
             let models = self
                 .delegation_models(host, profile, of, Some(refresh))
                 .await;
-            let models = models.map_err(|err| format!("validate selected model: {err}"))?;
+            let Ok(models) = models else {
+                return Ok(());
+            };
             offered = models.into_iter().find(|offered| offered.id == model);
             if !offered.as_ref().is_some_and(signed_out) {
                 break;

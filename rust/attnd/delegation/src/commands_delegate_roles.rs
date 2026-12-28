@@ -343,7 +343,7 @@ impl Daemon {
 
     /// Installs the attn-workflow skill and keeps that the user wants it.
     pub async fn install_workflow_skill(
-        &self,
+        self: &Arc<Self>,
         message: &str,
         render: bool,
     ) -> Result<Then, HandlerError> {
@@ -359,7 +359,7 @@ impl Daemon {
     }
 
     async fn edit_delegation_roles(
-        &self,
+        self: &Arc<Self>,
         message: &str,
         render: bool,
         edit: impl FnOnce(&mut DelegationPreferences) -> Edited + Send,

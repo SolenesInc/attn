@@ -8,7 +8,8 @@ use std::thread;
 
 use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
-    ChatModelMessage, ChatResultMessage, ChatSendMessage, ChatTree, ChatTreeMessage, ChatTreePlace, ReloadSessionMessage, ReloadSessionResultMessage, SetSettingMessage, SettingsUpdatedMessage,
+    ChatModelMessage, ChatResultMessage, ChatSendMessage, ChatTree, ChatTreeMessage, ChatTreePlace,
+    ReloadSessionMessage, ReloadSessionResultMessage, SetSettingMessage, SettingsUpdatedMessage,
 };
 use rusqlite::Connection;
 

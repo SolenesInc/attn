@@ -17,6 +17,7 @@ use crate::launch_desktops::store_launch_setting;
 use crate::prelude::*;
 use attnd_base::crew::crew_set::SetMember;
 use attnd_base::crew::members::CrewAsker;
+use attnd_base::sessions::launch_model::LaunchTarget;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -206,6 +207,7 @@ impl Daemon {
             member.cwd = self.crew_recorded_dir(cwd).await?;
         }
         let ran_on = (member.harness(), member.session_kind().to_string());
+        let ran_model = member.model.clone();
         if let Some(agent) = &asked.agent {
             if agent.trim().is_empty() {
                 return Err(invalid(format!(
@@ -219,7 +221,8 @@ impl Daemon {
         if let Some(kind) = &asked.kind {
             member.kind = kind.clone();
         }
-        if !equal_fold(&ran_on.0, &member.harness()) || ran_on.1 != member.session_kind() {
+        let moved = !equal_fold(&ran_on.0, &member.harness()) || ran_on.1 != member.session_kind();
+        if moved {
             member.model.clear();
             member.effort.clear();
         }
@@ -238,6 +241,18 @@ impl Daemon {
                 || given(&asked.model)
                 || given(&asked.effort);
             self.validate_crew_launch_selection(&member, require_available)
+                .await?;
+        }
+        if (moved || member.model != ran_model)
+            && let Some(kind) = Kind::read(member.session_kind())
+        {
+            let target = LaunchTarget {
+                host: String::new(),
+                profile: member.profile_id.clone(),
+                harness: member.harness(),
+                kind,
+            };
+            self.accept_saved_model(&CancelCtx::background(), &target, &member.model)
                 .await?;
         }
         self.draw_crew_icon(&mut member, asked).await?;
@@ -325,8 +340,7 @@ impl Daemon {
         };
         let ctx = CancelCtx::background();
         let found = self.harness_model(&ctx, &scope, model, signed_out).await;
-        let found = found.map_err(|err| format!("validate model {}: {err}", quote(model)))?;
-        let Some(found) = found else {
+        let Ok(Some(found)) = found else {
             return Ok(());
         };
         if signed_out(&found) {

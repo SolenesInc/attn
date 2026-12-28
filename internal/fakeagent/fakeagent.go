@@ -172,7 +172,7 @@ func Main() {
 		harness = Plug
 	}
 	if name != attnName && name != miseName && !slices.Contains(cfg.Harnesses, harness) {
-		if isCodexVersionProbe(name, os.Args[1:]) {
+		if isCodexVersionProbe(name, os.Args[1:]) || asksForModels(name, os.Args[1:]) {
 			fmt.Fprintf(os.Stderr, "%s: command not found\n", name)
 			os.Exit(127)
 		}
@@ -183,6 +183,19 @@ func Main() {
 
 func isCodexVersionProbe(name string, args []string) bool {
 	return name == string(Codex) && (slices.Equal(args, []string{"--version"}) || slices.Equal(args, []string{"doctor", "--json"}))
+}
+
+// asksForModels says that attn asks which models the program offers, as it does before a start or a save, and starts
+// nothing with it.
+func asksForModels(name string, args []string) bool {
+	switch Harness(name) {
+	case Codex:
+		return slices.Equal(args, []string{"app-server"})
+	case Claude:
+		names := func(arg string) bool { return arg == "--model" || strings.HasPrefix(arg, "--model=") }
+		return slices.Contains(args, "--no-session-persistence") && slices.Contains(args, "--tools=") && !slices.ContainsFunc(args, names)
+	}
+	return false
 }
 
 func programDir() string {

@@ -85,8 +85,8 @@ func TestAttachingWithReviveRelaunchesARecoverableSession(t *testing.T) {
 				model, _ := flagValue(argv, "--model")
 				effort, _ := flagValue(argv, "--effort")
 				advisor, _ := flagValue(argv, "--advisor")
-				if mode != "auto" || model != "claude-sonnet-fake" || effort != "high" || advisor != "opus" || slices.Contains(argv, "--dangerously-skip-permissions") {
-					t.Errorf("revived automation agent ran as %q, want its contract: model claude-sonnet-fake, effort high, advisor opus, auto permission mode", argv)
+				if mode != "auto" || model != "claude-sonnet-fake" || effort != "high" || advisor != "claude-opus-fake" || slices.Contains(argv, "--dangerously-skip-permissions") {
+					t.Errorf("revived automation agent ran as %q, want its contract: model claude-sonnet-fake, effort high, advisor claude-opus-fake, auto permission mode", argv)
 				}
 			},
 		},
@@ -269,7 +269,7 @@ func attachReviveAutomationSession(t *testing.T, w *world, app *testworld.Peer) 
 name: Nightly check
 trigger: {type: manual}
 prompt: Check the build.
-launch: {driver: claude, model: claude-sonnet-fake, effort: high, advisor: opus}
+launch: {driver: claude, model: claude-sonnet-fake, effort: high, advisor: claude-opus-fake}
 location: {type: directory, path: %q}
 `, w.Path("check")))
 	awaitAutomationChanged(app, 1)

@@ -105,6 +105,7 @@ pub fn register(f: &mut Features) {
     inject_test_session::register(f);
     kept_chat_logs::register(f);
     launch::register(f);
+    launch_model::register(f);
     launch_watch::register(f);
     model_switch::register(f);
     server_adopt::register(f);
