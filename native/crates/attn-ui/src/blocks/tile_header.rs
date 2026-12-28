@@ -1,10 +1,10 @@
-use rune::{Color, El, col, row};
+use rune::{Color, El, IntoPressHandler, col, row};
 
-use crate::Tokens;
 use crate::system::{
     DotShape, DotSize, IconSize, Radius, Size, Space, TextInput, Type, door, dot, focus, icon,
-    keys_hint, words,
+    keys_hint, layers, words,
 };
+use crate::{Glyph, Tokens};
 
 /// An agent's header: its headline, and the subline drawn up into the headline's foot.
 const AGENT_HEADLINE: f32 = 30.0;
@@ -30,6 +30,7 @@ pub struct TileHeader {
     items: Vec<El>,
     subline: Option<(String, Vec<El>, f32)>,
     track: Option<El>,
+    end: Option<El>,
     folded: bool,
 }
 
@@ -57,6 +58,7 @@ impl TileHeader {
             items: Vec::new(),
             subline: None,
             track: None,
+            end: None,
             folded: false,
         }
     }
@@ -213,6 +215,13 @@ impl TileHeader {
         self
     }
 
+    /// A control over the header's whole height at its end, past the title, the subline and the
+    /// actions.
+    pub fn end(mut self, end: Option<El>) -> Self {
+        self.end = end;
+        self
+    }
+
     /// A line along the header's foot, such as how long a turn has before it settles.
     pub fn track(mut self, track: El) -> Self {
         self.track = Some(track);
@@ -283,12 +292,96 @@ impl TileHeader {
         } else {
             header.h(height)
         };
-        let header = header
-            .hover_group()
+        let lines = col()
+            .grow(1.0)
+            .min_w(0.0)
+            .h_full()
             .child(headline)
-            .children(subline)
-            .children(track);
-        door::inset_start(header, self.leading)
+            .children(subline);
+        let lines = door::inset_start(lines, self.leading);
+        header
+            .hover_group()
+            .child(row().w_full().h_full().child(lines).children(self.end))
+            .children(track)
+    }
+}
+
+/// The control over the whole height of a header's end, such as the one that opens a chat's
+/// tree: its icon in the middle, and `said` after the icon when the icon alone would mislead.
+pub struct HeaderEnd {
+    key: String,
+    icon: Glyph,
+    said: Option<&'static str>,
+    open: bool,
+    button: rune_kit::Button,
+}
+
+impl HeaderEnd {
+    pub fn new(
+        key: impl Into<String>,
+        label: impl Into<String>,
+        icon: impl Into<Glyph>,
+        said: Option<&'static str>,
+    ) -> HeaderEnd {
+        HeaderEnd {
+            key: key.into(),
+            icon: icon.into(),
+            said,
+            open: false,
+            button: rune_kit::Button::new(label),
+        }
+    }
+
+    /// How wide the control stands with `said` after its icon: as wide as an agent's header is
+    /// tall, or its words and the room around them.
+    pub fn width(said: Option<&str>) -> f32 {
+        let words = said.map_or(0.0, |said| {
+            Space::S4.pt() + crate::system::width_of(said.to_owned(), Type::Control)
+        });
+        (TileHeader::height(true) - RULE).max(IconSize::Regular.pt() + words + 2.0 * END_INSET.pt())
+    }
+
+    /// The control opens something, open now or not. Open, it takes the selected fill.
+    pub fn expanded(mut self, open: bool) -> Self {
+        self.open = open;
+        self.button = self.button.expanded(open);
+        self
+    }
+
+    pub fn help(mut self, help: impl Into<String>) -> Self {
+        self.button = self.button.help(help);
+        self
+    }
+
+    pub fn on_press<M>(mut self, press: impl IntoPressHandler<M>) -> Self {
+        self.button = self.button.on_press(press);
+        self
+    }
+
+    pub fn build(self, t: &Tokens) -> El {
+        let (fill, ink) = match self.open {
+            true => (t.bg_selected, t.text_primary),
+            false => (Color::TRANSPARENT, t.text_secondary),
+        };
+        let (glyph, said) = (self.icon, self.said);
+        let face = move |_, _| {
+            door::gap(row().items_center(), Space::S4)
+                .child(crate::system::glyph(glyph, IconSize::Regular, ink))
+                .children(said.map(|said| words(said, Type::Control, ink).single_line()))
+        };
+        let button = self
+            .button
+            .variant(rune_kit::ButtonVariant::Ghost)
+            .label_with(face)
+            .build(crate::system::kit(t))
+            .key(self.key)
+            .w(HeaderEnd::width(said))
+            .h_full()
+            .justify_center()
+            .fill(fill);
+        let button = door::round(door::inset(button, Space::S0, Space::S0), 0.0);
+        let surface = if self.open { fill } else { t.bg_tile };
+        layers::pressable(focus::ring_inside(button, t), surface, t)
     }
 }
 
@@ -299,6 +392,7 @@ const AGENT_INSET: Space = Space::S8;
 const TILE_START: Space = Space::S12;
 const TILE_END: Space = Space::S8;
 const SUBLINE_GAP: Space = Space::S8;
+const END_INSET: Space = Space::S12;
 const TRACK: f32 = 2.0;
 
 /// Where a subline's first piece starts: under the title, past the state's dot.

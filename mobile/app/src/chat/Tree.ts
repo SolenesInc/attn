@@ -21,27 +21,26 @@ const pressedStyle = { opacity: 0.6 }
 const fades = Animation.timing({ duration: 160 })
 const at = (shown: boolean) => ({ opacity: shown ? 1 : 0, transform: [{ translateY: shown ? 0 : 10 }] })
 
-export const TreeButton = (h: H, palette: ChatPalette, branches: number, open: boolean) =>
+export const TreeButton = (h: H, palette: ChatPalette, open: boolean) =>
   Pressable(h, { onPress: AppMessage.PressedTree(), props: { pressedStyle } })
     .key('tree')
     .prop('testID', 'chat-tree-button')
     .prop('accessibilityRole', 'button')
-    .prop('accessibilityLabel', open ? 'Close the tree' : `Show the tree, ${grouped(branches)} branches`)
+    .prop('accessibilityLabel', open ? 'Close the tree' : 'Show the tree')
     .prop('accessibilityState', { expanded: open })
     .style({
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'center',
+      alignSelf: 'stretch',
       gap: 7,
-      height: 44,
-      paddingHorizontal: 8,
-      borderRadius: 10,
+      minWidth: 48,
+      paddingHorizontal: 12,
       backgroundColor: open ? palette.sunken : 'transparent',
     })
     .children(
-      Icon(h, open ? 'close' : 'tree', open ? 19 : 18, open ? palette.text : palette.muted),
-      h.text
-        .style({ fontSize: 15, color: open ? palette.text : palette.muted, fontVariant: ['tabular-nums'] })
-        .children(open ? 'Close' : `${grouped(branches)} branches`),
+      open ? Icon(h, 'close', 19, palette.text) : Icon(h, 'tree', 21, palette.text),
+      open ? h.text.style({ fontSize: 15, color: palette.text }).children('Close') : null,
     )
 
 const Line = (h: H, palette: ChatPalette, step: number, { depth, part, onWay }: TreeLine) => {

@@ -631,7 +631,7 @@ drive "An edited message begins a branch, and the one that was left stays and go
   says "you said: two again"
   omits "$T" "you said: three"
   holds "$T.composer" "kept words"
-  named "$T.tree.open" "2 branches"
+  named "$T.tree.open" "Show the tree"
   press "$T.tree.open"
   press "$T.tree.$THREE"
   says "you said: three"

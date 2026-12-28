@@ -485,7 +485,7 @@ const Header = (
           Meter(h, palette, state),
         ),
       ),
-      treeOpen === undefined ? null : TreeButton(h, palette, state?.branches ?? 0, treeOpen),
+      treeOpen === undefined ? null : TreeButton(h, palette, treeOpen),
       home.api >= homePushBellApi
         ? button(
             bell?.level === 'none' ? 'bellOff' : 'bell',

@@ -42,7 +42,7 @@ pub(crate) use cards::{
 pub(crate) use drafts::poll as keep_drafts;
 pub(crate) use state_line::{model_id, next_change};
 pub(crate) use talk::{Talk, composer_key, follow_refusal, model_target, session_of_target};
-pub(crate) use tree::button as tree_button;
+pub(crate) use tree::{button as tree_button, button_width as tree_button_width};
 
 const REMEMBERED_CAP: usize = 64;
 const TYPICAL_LINE: f32 = 15.0;

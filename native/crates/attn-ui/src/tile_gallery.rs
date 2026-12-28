@@ -5,10 +5,10 @@
 use rune::{Cx, El, Playground, Story, TextEdit, Tx, col, el};
 
 use crate::blocks::{
-    Block, Card, Checklist, FloatingPanel, IdLabel, IdMark, IdPlace, Inline, LaunchCard, LinkBar,
-    Notice, Prose, Settling, SettlingChip, Stack, Status, StepMark, Tab, Tabs, TerminalBar,
-    TileHeader, Verdict, VerdictChip, bar_link, drag_ghost, drop_target, id_list, id_scrim,
-    lantern, name_in_place, terminal_notices, terminal_status, tip,
+    Block, Card, Checklist, FloatingPanel, HeaderEnd, IdLabel, IdMark, IdPlace, Inline, LaunchCard,
+    LinkBar, Notice, Prose, Settling, SettlingChip, Stack, Status, StepMark, Tab, Tabs,
+    TerminalBar, TileHeader, Verdict, VerdictChip, bar_link, drag_ghost, drop_target, id_list,
+    id_scrim, lantern, name_in_place, terminal_notices, terminal_status, tip,
 };
 use crate::colors::scheme_for;
 use crate::system::{
@@ -676,6 +676,18 @@ fn header_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
         .mark_only(s.smallest)
         .build(&t, |s: &mut Tiles| s.presses += 1);
     let piece = |said: &str| words(said.to_owned(), Type::Small, t.text_secondary).single_line();
+    let (end_label, end_mark, end_said) = match s.smallest {
+        true => (
+            "Close the tree",
+            Glyph::from(crate::glyph::TIMES),
+            Some("Close"),
+        ),
+        false => ("Show the tree", Glyph::from(&crate::icon::CHAT_TREE), None),
+    };
+    let end = HeaderEnd::new("story.agent.end", end_label, end_mark, end_said)
+        .expanded(s.smallest)
+        .on_press(pressed)
+        .build(&t);
     let agent = TileHeader::agent("story.agent")
         .mark(dot(t.state_working, DotShape::Filled, DotSize::Small))
         .title(name, t.text_primary)
@@ -720,6 +732,7 @@ fn header_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
             1.0,
         )
         .track(el().w_full().h_full().fill(t.settle.alpha(0.4)))
+        .end(Some(end))
         .build();
     let doc = TileHeader::tile("story.doc")
         .title(

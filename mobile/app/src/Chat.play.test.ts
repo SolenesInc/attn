@@ -1724,7 +1724,7 @@ describe('a chat as a tree', () => {
   })
   const atQuotes = lookedAt(3, [...first, ...second])
   const atFirst = lookedAt(1, first)
-  const branches = button('Show the tree, 2 branches')
+  const branches = button('Show the tree')
   const back = button('Back to latest')
   const panelAt = testId('chat-place-panel')
   const summarize = button('Summarize')
@@ -2092,7 +2092,7 @@ describe('a chat as a tree', () => {
       (w) =>
         Effect.gen(function* () {
           yield* sees(w, 'Still slow.')
-          yield* w.expect(button(/Show the tree/)).toBeAbsent()
+          yield* w.expect(button('Show the tree')).toBeAbsent()
           yield* w.expect(button('Edit message')).toBeAbsent()
           yield* w.expect(testId('chat-versions')).toBeAbsent()
         }),

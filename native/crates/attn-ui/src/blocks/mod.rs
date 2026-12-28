@@ -183,7 +183,7 @@ pub use terminal_bar::TerminalBar;
 pub use terminal_notices::terminal_notices;
 pub use terminal_status::terminal_status;
 pub use tile_frame::{island_area, island_terminal, tile_area, tile_content};
-pub use tile_header::{Settling, SettlingChip, TileHeader, Verdict, VerdictChip};
+pub use tile_header::{HeaderEnd, Settling, SettlingChip, TileHeader, Verdict, VerdictChip};
 pub use tip::tip;
 pub use toolbar::Toolbar;
 pub use trail::Trail;

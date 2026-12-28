@@ -541,3 +541,30 @@ fn a_focused_kept_control_keeps_the_focus_while_its_rows_other_parts_come_and_go
         }
     }
 }
+
+#[test]
+fn a_headers_end_control_fills_its_height_with_its_face_in_the_middle_and_clear_of_the_title() {
+    for variant in ["Rest", "Smallest long"] {
+        let rt = story(true, "Tiles/Header", variant);
+        let header = element(&rt, "story.agent.header");
+        let end = element(&rt, "story.agent.end");
+        assert_eq!(end.rect[1], header.rect[1], "{variant}");
+        assert_eq!(end.rect[3], header.rect[3], "{variant}");
+        assert_eq!(
+            end.rect[0] + end.rect[2],
+            header.rect[0] + header.rect[2],
+            "{variant}"
+        );
+        let face = within(&rt, &end);
+        let face = face.first().expect("the control has a face");
+        let (at, centre) = (middle(face), middle(&end));
+        assert!(
+            (at.0 - centre.0).abs() <= 0.5 && (at.1 - centre.1).abs() <= 0.5,
+            "{variant}: the face stands at {at:?}, the control's middle is {centre:?}"
+        );
+        for beside in ["story.agent.verdict", "story.agent.subline"] {
+            let beside = element(&rt, beside);
+            assert!(beside.rect[0] + beside.rect[2] <= end.rect[0], "{variant}");
+        }
+    }
+}

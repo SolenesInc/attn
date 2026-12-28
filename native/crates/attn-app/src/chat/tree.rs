@@ -2,13 +2,12 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use attn_client::Chat;
+use attn_client::{Chat, Facts};
 use attn_protocol::{ChatTree, ChatTreeMessage, ChatTreePlace};
 use attn_ui::blocks::{
-    CHAT_TREE_BESIDE, CHAT_TREE_ROW, ChatTreeLines, TreePlace, chat_tree, chat_tree_row,
+    CHAT_TREE_BESIDE, CHAT_TREE_ROW, ChatTreeLines, HeaderEnd, TreePlace, chat_tree, chat_tree_row,
 };
-use attn_ui::system::{Button, IconSize, Look, Size, Type, words};
-use attn_ui::{Tokens, icon};
+use attn_ui::{Glyph, Tokens, icon};
 use rune::{El, Key, KeyEvent, Tx, col};
 use rune_kit::ScrollBar;
 use serde_json::Value;
@@ -349,33 +348,42 @@ fn is_open(tiles: &Tiles, chat: &Chat, session: &str) -> bool {
     has_branches(chat) && (tiles.talks.get(session)).is_some_and(|talk| talk.tree_open)
 }
 
+/// How the control that opens a chat's tree stands: whether the tree is open, and the word after
+/// its icon, once the open tree covers the chat.
+struct Opener {
+    open: bool,
+    said: Option<&'static str>,
+}
+
+fn opener(facts: &Facts, tiles: &Tiles, session: &str) -> Option<Opener> {
+    let chat = facts.chats.get(session).filter(|chat| has_branches(chat))?;
+    let tile = tiles.tiles.get(session)?;
+    let open = is_open(tiles, chat, session);
+    let said = (open && tile.covered_by_its_tree()).then_some("Close");
+    Some(Opener { open, said })
+}
+
+/// How much of a header's width the control that opens the tree takes.
+pub(crate) fn button_width(facts: &Facts, tiles: &Tiles, session: &str) -> f32 {
+    opener(facts, tiles, session).map_or(0.0, |opener| HeaderEnd::width(opener.said))
+}
+
 /// The control that opens the tree of the chat in `pane`, once the chat has more than one branch.
 pub(crate) fn button(state: &State, (pane, session): (&str, &str), t: &Tokens) -> Option<El> {
-    let chat = state.facts.chats.get(session)?;
-    let tiles = &state.window.desk.chats;
-    let tile = tiles.tiles.get(session).filter(|_| has_branches(chat))?;
-    let open = is_open(tiles, chat, session);
-    let closes = open && tile.covered_by_its_tree();
-    let (said, mark) = match closes {
-        true => (
-            "Close".to_owned(),
-            words(attn_ui::glyph::TIMES, Type::Name, t.text_secondary),
-        ),
-        false => (
-            format!("{} branches", state_number(chat, "branches")?),
-            attn_ui::system::icon(&icon::CHAT_TREE, IconSize::Small, t.text_secondary),
-        ),
+    let Opener { open, said } = opener(&state.facts, &state.window.desk.chats, session)?;
+    let (label, mark) = match (open, said) {
+        (false, _) => ("Show the tree", Glyph::from(&icon::CHAT_TREE)),
+        (true, None) => ("Close the tree", Glyph::from(&icon::CHAT_TREE)),
+        (true, Some(_)) => ("Close the tree", Glyph::from(attn_ui::glyph::TIMES)),
     };
     let at = (pane.to_owned(), session.to_owned());
-    let button = Button::new(said)
-        .look(Look::Quiet)
-        .size(Size::Small)
-        .leading(mark)
-        .expanded(open)
-        .help("The tree of this chat (Esc Esc)")
-        .on_press(move |state: &mut State, tx: &mut Tx| toggle(state, (&at.0, &at.1), tx))
-        .build(t);
-    Some(El::from(button).key(format!("tile.{pane}.chat.tree.open")))
+    Some(
+        HeaderEnd::new(format!("tile.{pane}.chat.tree.open"), label, mark, said)
+            .expanded(open)
+            .help("The tree of this chat (Esc Esc)")
+            .on_press(move |state: &mut State, tx: &mut Tx| toggle(state, (&at.0, &at.1), tx))
+            .build(t),
+    )
 }
 
 /// The open tree of a chat.

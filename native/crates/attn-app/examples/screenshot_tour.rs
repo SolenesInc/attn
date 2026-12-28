@@ -10560,6 +10560,7 @@ fn chat_with_tree(dark: bool, width: f32, status: &str) -> World {
     chat["model"]["harness"] = json!("codex");
     chat["place"] = json!(13);
     chat["branches"] = json!(3);
+    chat["writesNotes"] = json!(true);
     let load = chat_timeline(json!(chat_rows_at(13)), chat);
     world.daemon.deliver(&courier, 1, true, &load);
     world.settle();

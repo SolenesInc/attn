@@ -441,7 +441,7 @@ fn sublines(
             let tile_w = desk
                 .rects
                 .get(&format!("tile.{}", p.pane_id))
-                .map(|[_, _, w, _]| *w);
+                .map(|[_, _, w, _]| *w - crate::chat::tree_button_width(facts, &desk.chats, &s.id));
             let settle = settles
                 .iter()
                 .find(|(l, _)| *l == p.pane_id)
@@ -1740,7 +1740,7 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
             t,
         ))
     }));
-    let header = header.push_all(
+    let header = header.end(
         pane.and_then(|pane| crate::chat::tree_button(cx.state, (&leaf.id, &pane.session_id), t)),
     );
     let is_tile = matches!(leaf.kind, LeafKind::Tile { .. });
@@ -1953,12 +1953,12 @@ fn bot_header(
             t,
         ))
         .title_control(title)
-        .push_all(crate::chat::tree_button(
+        .push(page_btn)
+        .end(crate::chat::tree_button(
             cx.state,
             (&leaf.id, &session.id),
             t,
-        ))
-        .push(page_btn);
+        ));
     look.header(header.build(), t)
 }
 
