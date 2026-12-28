@@ -767,7 +767,7 @@ impl Stage {
             self.dies_at,
         ];
         let mut points: Vec<&str> = points.into_iter().flatten().collect();
-        if self.dies_at.is_some() || self.sees_rests {
+        if self.dies_at.is_some() || self.restarts || self.sees_rests {
             points.push(CHAT_RESTS);
             points.extend(COMMITTING);
         }
@@ -1149,7 +1149,7 @@ impl Stage {
                     }
                     return false;
                 }
-                if self.dies_at.is_some() && !self.rests(position).await {
+                if (self.dies_at.is_some() || self.restarts) && !self.rests(position).await {
                     return false;
                 }
                 if !self.ends_handled().await {
