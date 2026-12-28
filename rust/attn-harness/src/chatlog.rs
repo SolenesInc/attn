@@ -12,9 +12,9 @@ mod go_back;
 mod kernel;
 mod migrate;
 mod pictures;
+mod session;
 mod silence;
 mod texts;
-mod writer;
 
 pub use backup::*;
 pub use call_input::CallInput;
@@ -23,11 +23,12 @@ pub use failure::*;
 pub use go_back::{
     CannotGoBack, GoBack, Leaving, Place, Point, Ready, SessionMark, SessionRef, Turned,
 };
+pub use kernel::rows_in_session;
 pub use migrate::migrations;
 pub use pictures::*;
+pub use session::{KeptRow, KeptRows};
 pub use silence::*;
 pub use texts::*;
-pub use writer::{Row as KeptRow, Rows as KeptRows};
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -52,8 +53,8 @@ use tokio::sync::{oneshot, watch};
 
 use go_back::{LIVE, going_back, input_known, may_go_back, on_side, point, point_named, replaced};
 
-use kernel::{Kernel, remove_session, session_path};
-use writer::{Changes, track};
+use kernel::Kernel;
+use session::Kept;
 
 use crate::error::{cause, errors};
 use crate::harness::{self, BotTold, Choice, TurnUse};
@@ -70,18 +71,56 @@ pub const MAX_BATCH_LINES: usize = 512;
 // Go opens a connection for each read that finds none free. Not measured: a read past it waits for one of these.
 const READERS: usize = 4;
 
-/// Set to 1 to keep each chat in a kernel session too, beside the log. Unset, no session is written.
+/// Set to 1 to keep each chat in a kernel session of its own in place of the log, which is then neither made nor opened.
 pub const IN_SESSIONS: &str = "ATTN_CHATS_IN_SESSIONS";
 
 pub struct Log(Arc<Shared>);
 
 struct Shared {
-    db: Database,
+    store: Store,
     path: String,
     dir: String,
     chats: Mutex<HashMap<String, Seen>>,
-    kernel: Option<Kernel>,
 }
+
+enum Store {
+    Log(Box<Database>),
+    Sessions(Kernel),
+}
+
+impl Shared {
+    fn db(&self) -> Result<&Database> {
+        match &self.store {
+            Store::Log(db) => Ok(db),
+            Store::Sessions(_) => Err("chatlog: the chats are in sessions".into()),
+        }
+    }
+}
+
+/// Reads the chat's session and returns, when the chats are in sessions.
+macro_rules! in_session {
+    ($chat:expr, $($name:ident = $value:expr;)* |$kept:ident| $read:expr) => {
+        if let $crate::chatlog::Store::Sessions(kernel) = &$chat.log.store {
+            $(let $name = $value;)*
+            let read = async move |$kept: &mut $crate::chatlog::session::Kept| $read;
+            return kernel.read(&$chat.id, read).await;
+        }
+    };
+}
+
+/// The same for a change of the chat. The change also says whether it changed anything.
+macro_rules! change_session {
+    ($chat:expr, $($name:ident = $value:expr;)* |$kept:ident| $change:expr) => {
+        if let $crate::chatlog::Store::Sessions(kernel) = &$chat.log.store {
+            $(let $name = $value;)*
+            let change = async move |$kept: &mut $crate::chatlog::session::Kept| $change;
+            let chat = $chat.clone();
+            let committed = move |position| chat.committed(position);
+            return kernel.change(&$chat.id, change, committed).await;
+        }
+    };
+}
+use {change_session, in_session};
 
 /// How far a chat's log has come, for those that wait for more of it.
 type Seen = Arc<watch::Sender<Progress>>;
@@ -97,14 +136,17 @@ fn no_home_setting(_: &str) -> Result<bool, String> {
     Ok(false)
 }
 
+fn are_in_sessions() -> bool {
+    std::env::var(IN_SESSIONS).is_ok_and(|set| set == "1")
+}
+
 impl Log {
     /// Blocks its thread while it opens the file and brings its schema up to date.
     pub fn open(fs: &Fs, path: &str, logf: Logf) -> Result<Log> {
-        let in_sessions = std::env::var(IN_SESSIONS).is_ok_and(|set| set == "1");
-        Log::open_with(fs, path, logf, in_sessions)
+        Log::open_with(fs, path, logf, are_in_sessions())
     }
 
-    /// The same, with each chat in a kernel session too, whatever the environment says.
+    /// The same, with each chat in a kernel session, whatever the environment says.
     pub fn open_in_sessions(fs: &Fs, path: &str, logf: Logf) -> Result<Log> {
         Log::open_with(fs, path, logf, true)
     }
@@ -113,17 +155,17 @@ impl Log {
         let path = filepath::abs(path)?;
         let dir = filepath::dir(&path);
         filepath::mkdir_all(fs, &dir, 0o700)?;
-        migrate::migrate(
-            &mut db::connect(fs, Path::new(&path), no_home_setting)?,
-            &path,
-        )?;
-        let db = Database::open(fs, Path::new(&path), READERS, no_home_setting)?;
-        let kernel = in_sessions
-            .then(|| Kernel::start(fs, &dir, logf))
-            .transpose()?;
+        let store = match in_sessions {
+            true => Store::Sessions(Kernel::start(fs, &dir, logf)?),
+            false => {
+                let mut db = db::connect(fs, Path::new(&path), no_home_setting)?;
+                migrate::migrate(&mut db, &path)?;
+                let db = Database::open(fs, Path::new(&path), READERS, no_home_setting)?;
+                Store::Log(Box::new(db))
+            }
+        };
         Ok(Log(Arc::new(Shared {
-            kernel,
-            db,
+            store,
             path,
             dir,
             chats: Mutex::default(),
@@ -131,9 +173,9 @@ impl Log {
     }
 
     pub async fn close(&self) {
-        self.0.db.close().await;
-        if let Some(kernel) = &self.0.kernel {
-            kernel.end().await;
+        match &self.0.store {
+            Store::Log(db) => db.close().await,
+            Store::Sessions(kernel) => kernel.end().await,
         }
     }
 
@@ -153,6 +195,9 @@ impl Log {
 
     /// The chats that hold the agent's session, now or for when they come back to its harness.
     pub async fn holding(&self, agent_session: &str) -> Result<Vec<String>> {
+        if let Store::Sessions(kernel) = &self.0.store {
+            return kernel.holding(agent_session).await;
+        }
         let session = agent_session.to_string();
         let find = move |tx: &Transaction| {
             let mut found = tx.prepare(
@@ -161,46 +206,51 @@ impl Log {
             let chats = found.query_map([session], |row| text(row, 0))?;
             Ok(chats.collect::<Result<_, _>>()?)
         };
-        self.0.db.snapshot(find).await
+        self.0.db()?.snapshot(find).await
     }
 
     pub async fn remove(&self, chat: &str) -> Result<()> {
         let (log, id) = (self.0.clone(), chat.to_string());
-        let remove = move |tx: &Transaction| {
-            let tables = [
-                "entry",
-                "input",
-                "outbox",
-                "waiting",
-                "held",
-                "harness_session",
-                "session_mark",
-                "aside_session",
-            ];
-            for table in tables {
-                tx.execute(&format!("DELETE FROM {table} WHERE chat = ?"), [&id])?;
-            }
-            tx.execute("DELETE FROM chat WHERE id = ?", [&id])?;
-            Ok::<_, Error>(id)
-        };
         let (commit, committed) = oneshot::channel();
         let pictures = pictures_dir(&self.0.dir, chat);
-        let session = session_path(&self.0.dir, chat);
         let removed = files::start(move |fs| match committed.blocking_recv() {
-            Ok(()) => remove_session(fs, &session).and(fs.remove_dir_all(&pictures)),
+            Ok(()) => fs.remove_dir_all(&pictures),
             Err(_) => Ok(()),
         });
-        let forget = move |_: &rusqlite::Connection, id: &String| {
-            if let Some(kernel) = &log.kernel {
-                let _ = kernel.close(id);
-            }
+        let forget = move |id: &str| {
             let _ = commit.send(());
             let removed = log.chats.lock().remove(id);
             if let Some(seen) = removed {
                 seen.send_modify(|seen| seen.removed = true);
             }
         };
-        self.0.db.write_then(remove, forget).await?;
+        match &self.0.store {
+            Store::Sessions(kernel) => {
+                kernel.forget(chat).await?;
+                forget(chat);
+            }
+            Store::Log(db) => {
+                let remove = move |tx: &Transaction| {
+                    let tables = [
+                        "entry",
+                        "input",
+                        "outbox",
+                        "waiting",
+                        "held",
+                        "harness_session",
+                        "session_mark",
+                        "aside_session",
+                    ];
+                    for table in tables {
+                        tx.execute(&format!("DELETE FROM {table} WHERE chat = ?"), [&id])?;
+                    }
+                    tx.execute("DELETE FROM chat WHERE id = ?", [&id])?;
+                    Ok::<_, Error>(id)
+                };
+                db.write_then(remove, move |_, id: &String| forget(id))
+                    .await?;
+            }
+        }
         match removed.await {
             Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.into()),
             _ => Ok(()),
@@ -307,7 +357,8 @@ pub struct SettleModel {
     pub notice: Option<Add>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Head {
     pub position: i64,
     pub agent_session: String,
@@ -347,7 +398,8 @@ impl Head {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Mark {
     pub host: String,
     pub offset: i64,
@@ -444,7 +496,8 @@ pub struct Move {
     pub bot_told: BotTold,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Input {
     pub id: String,
     pub author: Author,
@@ -466,7 +519,8 @@ pub struct Input {
     pub go_back: Option<GoBack>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Wait {
     pub rpc: i64,
     pub method: String,
@@ -562,33 +616,15 @@ impl Chat {
     ) -> Result<T> {
         let chat = self.clone();
         let change = move |conn: &mut rusqlite::Connection| {
-            let kernel = chat.log.kernel.as_ref();
-            let touched = kernel.map(|_| track(conn)).transpose()?;
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let (value, position) = change(&tx, &chat.id)?;
             if let Some(position) = position {
-                if let Some((kernel, touched)) = kernel.zip(touched) {
-                    kernel.keep(&tx, &chat.id, &touched)?;
-                }
                 tx.commit()?;
                 chat.committed(position);
             }
             Ok(value)
         };
-        self.log.db.with_writer(change).await
-    }
-
-    /// What the log has of the chat and what the chat's session has, at one moment. None without sessions.
-    pub async fn in_both_stores(&self) -> Result<Option<[KeptRows; 2]>> {
-        let chat = self.clone();
-        let read = move |conn: &mut rusqlite::Connection| {
-            let Some(kernel) = &chat.log.kernel else {
-                return Ok(None);
-            };
-            let whole = Changes::whole(&conn.transaction()?, &chat.id)?;
-            Ok(Some([whole.into_rows(), kernel.rows(&chat.id)?]))
-        };
-        self.log.db.with_writer(read).await
+        self.log.db()?.with_writer(change).await
     }
 
     async fn read<T: Send + 'static>(
@@ -596,18 +632,21 @@ impl Chat {
         read: impl FnOnce(&Transaction, &str) -> Result<T> + Send + 'static,
     ) -> Result<T> {
         let id = self.id.clone();
-        self.log.db.snapshot(move |tx| read(tx, &id)).await
+        self.log.db()?.snapshot(move |tx| read(tx, &id)).await
     }
 
     pub async fn commit(&self, batch: Batch) -> Result<Head> {
+        change_session!(self, |kept| kept.commit(batch).await);
         self.change(|tx, chat| commit(tx, chat, batch)).await
     }
 
     pub async fn head(&self) -> Result<Head> {
+        in_session!(self, |kept| Ok(kept.head()));
         self.read(read_head).await
     }
 
     pub async fn state(&self) -> Result<Vec<u8>> {
+        in_session!(self, |kept| Ok(kept.state()));
         let read = |tx: &Transaction, chat: &str| Ok(journal_state(tx, chat)?);
         self.read(read).await
     }
@@ -615,6 +654,7 @@ impl Chat {
     /// Makes the harness the chat's own, and gives how far the journal of the one it takes the chat from was read. None when
     /// another harness holds the chat or is to have it.
     pub async fn hold(&self, harness: &str) -> Result<Option<Mark>> {
+        change_session!(self, harness = harness.to_string(); |kept| Ok(kept.hold(&harness)));
         let harness = harness.to_string();
         let hold = move |tx: &Transaction, chat: &str, head: &Head| {
             if head.harness == harness {
@@ -662,6 +702,7 @@ impl Chat {
     /// Sets the chat aside for the harness that it leaves for, and gives how far the journal was read and that pick, if the
     /// chat leaves.
     pub async fn park(&self, harness: &str) -> Result<(Mark, Option<Choice>)> {
+        change_session!(self, harness = harness.to_string(); |kept| Ok(kept.park(&harness)));
         let harness = harness.to_string();
         let leave = move |tx: &Transaction, chat: &str, head: &Head| {
             let stays = Ok(((Mark::default(), None), false));
@@ -712,6 +753,7 @@ impl Chat {
     }
 
     pub async fn count(&self, after: i64, before: i64, kinds: &[Kind]) -> Result<i64> {
+        in_session!(self, side = self.side; kinds = kinds.to_vec(); |kept| Ok(kept.count(side, after, before, &kinds)));
         let (kinds, side) = (kind_list(kinds), self.side);
         let count = move |tx: &Transaction, chat: &str| {
             Ok(tx.query_row(
@@ -724,6 +766,7 @@ impl Chat {
     }
 
     pub async fn first(&self, after: i64, kind: Kind) -> Result<Option<Entry>> {
+        in_session!(self, side = self.side; |kept| kept.first(side, after, kind).await);
         self.read_entry(
             "chat = ? AND seq > ? AND kind = ? ORDER BY seq LIMIT 1",
             vec![after.into(), name(kind)],
@@ -732,6 +775,7 @@ impl Chat {
     }
 
     pub async fn changed(&self, after: i64) -> Result<Read> {
+        in_session!(self, side = self.side; |kept| kept.changed(side, after).await);
         self.read_entries("chat = ? AND changed > ? ORDER BY seq", vec![after.into()])
             .await
     }
@@ -739,6 +783,7 @@ impl Chat {
     /// The newest entries before that one, or of all when it is 0.
     pub async fn page(&self, before: i64, limit: i64) -> Result<Read> {
         let before = if before <= 0 { NEWEST } else { before };
+        in_session!(self, side = self.side; |kept| kept.page(side, before, limit).await);
         let mut read = self
             .read_entries(
                 "chat = ? AND seq < ? ORDER BY seq DESC LIMIT ?",
@@ -750,6 +795,7 @@ impl Chat {
     }
 
     pub async fn from(&self, from: i64, limit: i64) -> Result<Read> {
+        in_session!(self, side = self.side; |kept| kept.from(side, from, limit).await);
         self.read_entries(
             "chat = ? AND seq >= ? ORDER BY seq LIMIT ?",
             vec![from.into(), limit.into()],
@@ -759,6 +805,7 @@ impl Chat {
 
     /// The entry with that id, live or set aside, so that nothing is taken twice.
     pub async fn entry(&self, id: &str) -> Result<Option<Entry>> {
+        in_session!(self, id = id.to_string(); |kept| kept.entry(&id).await);
         let which = "entry WHERE chat = ? AND id = ?";
         let read = self.read_from(which.into(), vec![id.to_string().into()]);
         Ok(read.await?.entries.into_iter().next())
@@ -766,6 +813,7 @@ impl Chat {
 
     /// The ends of every run, those that were set aside too, for what counts the chat's cost.
     pub async fn every_end(&self) -> Result<Read> {
+        in_session!(self, |kept| kept.every_end().await);
         let which = "entry WHERE chat = ? AND kind = ? ORDER BY seq";
         self.read_from(which.into(), vec![name(Kind::End)]).await
     }
@@ -774,6 +822,7 @@ impl Chat {
         let Some(bound) = prefix_upper_bound(prefix) else {
             return Ok(Read::default());
         };
+        in_session!(self, side = self.side; prefix = prefix.to_string(); |kept| kept.entries_with_prefix(side, &prefix).await);
         self.read_entries(
             "chat = ? AND id >= ? AND id < CAST(? AS TEXT) ORDER BY seq",
             vec![prefix.to_string().into(), bound],
@@ -788,11 +837,13 @@ impl Chat {
 
     pub async fn speech_before(&self, before: i64) -> Result<Speech> {
         let side = self.side;
+        in_session!(self, |kept| kept.speech_before(side, before).await);
         self.read(move |tx, chat| speech_before(tx, chat, side, before, &BTreeMap::new()))
             .await
     }
 
     pub async fn marks(&self, before: i64) -> Result<Read> {
+        in_session!(self, side = self.side; |kept| kept.between(side, 0, before, &[Kind::End, Kind::Notice]).await);
         self.read_entries(
             "chat = ? AND seq < ? AND kind IN (?, ?) ORDER BY seq",
             vec![before.into(), name(Kind::End), name(Kind::Notice)],
@@ -802,6 +853,7 @@ impl Chat {
 
     /// The ends of the runs that ended after the entry at that place.
     pub async fn ends(&self, after: i64) -> Result<Read> {
+        in_session!(self, side = self.side; |kept| kept.between(side, after, NEWEST, &[Kind::End]).await);
         self.read_entries(
             "chat = ? AND seq > ? AND kind = ? ORDER BY seq",
             vec![after.into(), name(Kind::End)],
@@ -811,6 +863,7 @@ impl Chat {
 
     /// The newest entry before that place whose id starts with the prefix.
     pub async fn entry_before(&self, before: i64, prefix: &str) -> Result<Option<Entry>> {
+        in_session!(self, side = self.side; prefix = prefix.to_string(); |kept| kept.entry_before(side, before, &prefix).await);
         self.read_entry(
             "chat = ? AND seq < ? AND substr(id, 1, ?) = ? ORDER BY seq DESC LIMIT 1",
             vec![
@@ -827,6 +880,7 @@ impl Chat {
         let Some(bound) = prefix_upper_bound(prefix) else {
             return Err(format!("no input id starts with {}", quote(prefix)).into());
         };
+        in_session!(self, prefix = prefix.to_string(); |kept| kept.inputs_with_prefix(&prefix).await);
         self.read_inputs(
             "chat = ? AND id >= ? AND id < CAST(? AS TEXT)",
             vec![prefix.to_string().into(), bound],
@@ -838,6 +892,7 @@ impl Chat {
     /// prompt after the entry at that place counts, such as the owed one of the head: a harness that comes back to the chat
     /// read none after it. One that is new to the chat is told of it from the start, so the chat's first prompt counts.
     pub async fn bot_told(&self, until: Option<i64>) -> Result<BotTold> {
+        in_session!(self, |kept| Ok(kept.bot_told(until)));
         let last = |column: &str| {
             let sent = format!(
                 "(SELECT i.{column} FROM input i JOIN entry e ON e.chat = i.chat AND e.id = ?3 || i.id AND e.aside = 0 WHERE i.chat = ?1 AND i.state = ?2 AND i.{column} IS NOT NULL"
@@ -868,6 +923,7 @@ impl Chat {
     }
 
     pub async fn ends_after(&self, after: i64) -> Result<bool> {
+        in_session!(self, side = self.side; |kept| Ok(kept.last_end(side, NEWEST) > after));
         self.exists(
             "SELECT EXISTS (SELECT 1 FROM @entry WHERE chat = ? AND seq > ? AND kind = ?)",
             vec![after.into(), name(Kind::End)],
@@ -877,6 +933,7 @@ impl Chat {
 
     /// The end of the newest run that ended, 0 when none has.
     pub async fn last_end(&self) -> Result<i64> {
+        in_session!(self, side = self.side; |kept| Ok(kept.last_end(side, NEWEST)));
         let side = self.side;
         let read = move |tx: &Transaction, chat: &str| {
             Ok(tx.query_row(
@@ -890,6 +947,7 @@ impl Chat {
 
     /// Whether a run that shows has ended after the entry at that place.
     pub async fn shown_end_after(&self, seq: i64) -> Result<bool> {
+        in_session!(self, side = self.side; |kept| kept.shown_end_after(side, seq).await);
         self.exists(
             "SELECT EXISTS (SELECT 1 FROM @entry WHERE chat = ? AND seq > ? AND kind = ? AND json_extract(data, '$.outcome') != ?)",
             vec![
@@ -912,6 +970,7 @@ impl Chat {
 
     /// The entry that began the run open at that place, if one was.
     pub async fn run_before(&self, before: i64) -> Result<Option<Entry>> {
+        in_session!(self, side = self.side; |kept| kept.run_before(side, before).await);
         self.read_entry(RUN_START, run_start_args(&self.id, before))
             .await
     }
@@ -970,6 +1029,7 @@ impl Chat {
     }
 
     pub async fn read_step(&self) -> Result<StepState> {
+        in_session!(self, |kept| kept.read_step().await);
         let read = |tx: &Transaction, chat: &str| {
             Ok(StepState {
                 head: read_head(tx, chat)?,
@@ -983,11 +1043,13 @@ impl Chat {
     }
 
     pub async fn stored(&self) -> Result<Vec<Input>> {
+        in_session!(self, |kept| kept.stored().await);
         self.read_inputs(STORED_INPUTS, stored_args()).await
     }
 
     /// The inputs that went to the agent in the prompt that this one began.
     pub async fn carried_by(&self, id: &str) -> Result<Vec<String>> {
+        in_session!(self, id = id.to_string(); |kept| Ok(kept.carried_by(&id)));
         let id = id.to_string();
         let read = move |tx: &Transaction, chat: &str| {
             let mut carried = tx.prepare(
@@ -1000,6 +1062,7 @@ impl Chat {
     }
 
     pub async fn unsettled_rings(&self) -> Result<Vec<Input>> {
+        in_session!(self, |kept| kept.unsettled_rings().await);
         self.read_inputs(
             "chat = ? AND ring != '' AND ring_settled = 0 AND state IN (?, ?)",
             vec![
@@ -1011,6 +1074,7 @@ impl Chat {
     }
 
     pub async fn outbox(&self) -> Result<Vec<Line>> {
+        in_session!(self, |kept| Ok(kept.outbox()));
         let read = |tx: &Transaction, chat: &str| {
             let mut owed =
                 tx.prepare("SELECT seq, line FROM outbox WHERE chat = ? ORDER BY seq")?;
@@ -1026,10 +1090,12 @@ impl Chat {
     }
 
     pub async fn waiting(&self) -> Result<Vec<Wait>> {
+        in_session!(self, |kept| Ok(kept.waiting()));
         self.read(waiting).await
     }
 
     pub async fn held(&self) -> Result<Vec<Hold>> {
+        in_session!(self, |kept| kept.held());
         self.read(held).await
     }
 

@@ -1,0 +1,283 @@
+use std::rc::Rc;
+use std::sync::Arc;
+
+use super::super::{
+    Data, Entry, HANDED_ENTRY, Hold, Input, InputState, Kind, Line, Outcome, Read, Result, Speech,
+    StepState, from_text,
+};
+use super::{Kept, LIVE, Placed};
+use crate::RawJson;
+use crate::harness::BotTold;
+
+impl Kept {
+    async fn entry_of(&self, seq: i64, placed: &Placed) -> Result<Entry> {
+        Ok(Entry {
+            seq,
+            id: placed.id.to_string(),
+            changed: placed.changed,
+            data: Arc::new(self.data_of(placed).await?),
+            point: self.point(seq, placed),
+            replaced: self.replaced(seq, placed).await?,
+        })
+    }
+
+    async fn read<'a>(&'a self, rows: impl Iterator<Item = (i64, &'a Placed)>) -> Result<Read> {
+        let mut entries = Vec::new();
+        for (seq, placed) in rows {
+            entries.push(self.entry_of(seq, placed).await?);
+        }
+        let head = &self.small.head;
+        Ok(Read {
+            position: head.position,
+            entries,
+            desired: head.desired.clone(),
+            applied: head.applied.clone(),
+            applied_agent_runs: head.applied_agent_runs(),
+            background: head.background.clone(),
+            turned_at: head.turned_at,
+        })
+    }
+
+    async fn first_of<'a>(&'a self, row: Option<(i64, &'a Placed)>) -> Result<Option<Entry>> {
+        match row {
+            Some((seq, placed)) => Ok(Some(self.entry_of(seq, placed).await?)),
+            None => Ok(None),
+        }
+    }
+
+    pub(in super::super) fn head(&self) -> super::Head {
+        self.small.head.clone()
+    }
+
+    pub(in super::super) fn state(&self) -> Vec<u8> {
+        self.small.state.clone().into_bytes()
+    }
+
+    pub(in super::super) fn count(
+        &self,
+        side: i64,
+        after: i64,
+        before: i64,
+        kinds: &[Kind],
+    ) -> i64 {
+        let rows = self.timeline.after(side, after);
+        let rows = rows.take_while(|(seq, _)| *seq < before);
+        rows.filter(|(_, row)| kinds.contains(&row.kind)).count() as i64
+    }
+
+    pub(in super::super) async fn first(
+        &self,
+        side: i64,
+        after: i64,
+        kind: Kind,
+    ) -> Result<Option<Entry>> {
+        let mut rows = self.timeline.after(side, after);
+        self.first_of(rows.find(|(_, row)| row.kind == kind)).await
+    }
+
+    pub(in super::super) async fn changed(&self, side: i64, after: i64) -> Result<Read> {
+        let changes = self.timeline.changes.range((after.saturating_add(1), 0)..);
+        let mut changed: Vec<_> = changes
+            .map(|(_, seq)| (*seq, &self.timeline.rows[seq]))
+            .filter(|(_, row)| row.aside == side)
+            .collect();
+        changed.sort_by_key(|(seq, _)| *seq);
+        self.read(changed.into_iter()).await
+    }
+
+    pub(in super::super) async fn page(&self, side: i64, before: i64, limit: i64) -> Result<Read> {
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        let mut page: Vec<_> = self.timeline.before(side, before).take(limit).collect();
+        page.reverse();
+        self.read(page.into_iter()).await
+    }
+
+    pub(in super::super) async fn from(&self, side: i64, from: i64, limit: i64) -> Result<Read> {
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        let rows = self.timeline.after(side, from.saturating_sub(1));
+        self.read(rows.take(limit)).await
+    }
+
+    pub(in super::super) async fn entry(&self, id: &str) -> Result<Option<Entry>> {
+        self.first_of(self.timeline.at(id)).await
+    }
+
+    pub(in super::super) async fn every_end(&self) -> Result<Read> {
+        let rows = self.timeline.rows.iter().map(|(seq, row)| (*seq, row));
+        self.read(rows.filter(|(_, row)| row.kind == Kind::End))
+            .await
+    }
+
+    pub(in super::super) async fn entries_with_prefix(
+        &self,
+        side: i64,
+        prefix: &str,
+    ) -> Result<Read> {
+        let from = self.timeline.places.range(Rc::<str>::from(prefix)..);
+        let named = from.take_while(|(id, _)| id.starts_with(prefix));
+        let named = named.map(|(_, seq)| (*seq, &self.timeline.rows[seq]));
+        let mut named: Vec<_> = named.filter(|(_, row)| row.aside == side).collect();
+        named.sort_by_key(|(seq, _)| *seq);
+        self.read(named.into_iter()).await
+    }
+
+    /// What the run open at that place had said by then. It holds nothing said when a person's message or the agent started
+    /// the run.
+    pub(in super::super) async fn speech_before(&self, side: i64, before: i64) -> Result<Speech> {
+        if let Some((_, opener)) = self.timeline.run_start(side, before)
+            && opener.kind != Kind::Attn
+        {
+            return Ok(Speech::begun(opener.kind == Kind::User));
+        }
+        let heard = [Kind::Notice, Kind::Attn, Kind::User, Kind::Assistant];
+        let mut speech = Speech::default();
+        for (_, row) in self.timeline.run(side, before) {
+            if heard.contains(&row.kind) {
+                speech.hear(&self.data_of(row).await?);
+            }
+        }
+        Ok(speech)
+    }
+
+    /// The entries of the kinds between two places.
+    pub(in super::super) async fn between(
+        &self,
+        side: i64,
+        after: i64,
+        before: i64,
+        kinds: &[Kind],
+    ) -> Result<Read> {
+        let rows = self.timeline.after(side, after);
+        let rows = rows.take_while(|(seq, _)| *seq < before);
+        self.read(rows.filter(|(_, row)| kinds.contains(&row.kind)))
+            .await
+    }
+
+    pub(in super::super) async fn entry_before(
+        &self,
+        side: i64,
+        before: i64,
+        prefix: &str,
+    ) -> Result<Option<Entry>> {
+        let mut rows = self.timeline.before(side, before);
+        self.first_of(rows.find(|(_, row)| row.id.starts_with(prefix)))
+            .await
+    }
+
+    pub(in super::super) fn last_end(&self, side: i64, before: i64) -> i64 {
+        self.timeline.last_end(side, before)
+    }
+
+    pub(in super::super) async fn shown_end_after(&self, side: i64, seq: i64) -> Result<bool> {
+        for (_, row) in self.timeline.after(side, seq) {
+            if row.kind == Kind::End
+                && let Data::End(end) = self.data_of(row).await?
+                && end.outcome != Outcome::NO_REPLY
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub(in super::super) async fn run_before(
+        &self,
+        side: i64,
+        before: i64,
+    ) -> Result<Option<Entry>> {
+        self.first_of(self.timeline.run_start(side, before)).await
+    }
+
+    async fn inputs_of(
+        &self,
+        holds: impl Fn(&str, &super::InputPlace) -> bool,
+    ) -> Result<Vec<Input>> {
+        let rows = self.inputs_where(holds).await?.into_iter();
+        Ok(rows.map(|row| row.input).collect())
+    }
+
+    pub(in super::super) async fn stored(&self) -> Result<Vec<Input>> {
+        self.inputs_of(|_, at| at.state == InputState::STORED && !at.goes_back)
+            .await
+    }
+
+    pub(in super::super) async fn inputs_with_prefix(&self, prefix: &str) -> Result<Vec<Input>> {
+        self.inputs_of(|id, _| id.starts_with(prefix)).await
+    }
+
+    pub(in super::super) async fn unsettled_rings(&self) -> Result<Vec<Input>> {
+        let ended = [InputState::WITHDRAWN, InputState::UNSENT];
+        self.inputs_of(|_, at| at.owes_ring && ended.contains(&at.state))
+            .await
+    }
+
+    pub(in super::super) fn carried_by(&self, id: &str) -> Vec<String> {
+        let inputs = self.inputs.now.iter();
+        let carried = inputs.filter(|(input, at)| *input == id || at.prompt == id);
+        let mut carried: Vec<_> = carried.map(|(input, at)| (at.seq, input)).collect();
+        carried.sort();
+        carried.into_iter().map(|(_, id)| id.clone()).collect()
+    }
+
+    pub(in super::super) fn bot_told(&self, until: Option<i64>) -> BotTold {
+        let sent = self.inputs.now.iter();
+        let sent = sent.filter(|(_, at)| at.state == InputState::SENT);
+        let handed = sent.filter_map(|(id, at)| {
+            let (seq, row) = self.timeline.at(&[HANDED_ENTRY, id].concat())?;
+            (row.aside == LIVE).then_some((seq, at.bot_told))
+        });
+        let mut handed: Vec<_> = handed.collect();
+        handed.sort_by_key(|(seq, _)| *seq);
+        let last = |of: fn(&BotTold) -> Option<i64>| {
+            let mut read = handed.iter().rev();
+            let read = read.find_map(|(seq, told)| {
+                let in_time = until.is_none_or(|until| *seq <= until);
+                of(told).filter(|_| in_time)
+            });
+            read.or_else(|| handed.iter().find_map(|(_, told)| of(told)))
+        };
+        BotTold {
+            instructions: last(|told| told.instructions),
+            routine_changes: last(|told| told.routine_changes),
+        }
+    }
+
+    pub(in super::super) fn outbox(&self) -> Vec<Line> {
+        let lines = self.small.outbox.iter();
+        let line = |(seq, text): (&i64, &String)| Line {
+            seq: *seq,
+            text: text.clone(),
+        };
+        lines.map(line).collect()
+    }
+
+    pub(in super::super) fn waiting(&self) -> Vec<super::Wait> {
+        self.small.waits.values().cloned().collect()
+    }
+
+    pub(in super::super) fn held(&self) -> Result<Vec<Hold>> {
+        let hold = |held: &super::Held| {
+            Ok(Hold {
+                call: held.call.clone(),
+                request: RawJson::new(held.request.clone()),
+                answer: super::super::Answer {
+                    call: held.call.clone(),
+                    choice: held.choice.clone(),
+                    words: held.words.clone(),
+                    rule: from_text(&held.rule, "a held call's rule")?,
+                },
+            })
+        };
+        self.small.holds.iter().map(hold).collect()
+    }
+
+    pub(in super::super) async fn read_step(&self) -> Result<StepState> {
+        Ok(StepState {
+            head: self.head(),
+            stored: self.stored().await?,
+            waiting: self.waiting(),
+            held: self.held()?,
+            going_back: self.is_going_back(),
+        })
+    }
+}

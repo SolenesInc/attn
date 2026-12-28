@@ -37,7 +37,6 @@ use crate::home_move::checks::{Plan, SSH};
 use crate::home_move_wrap_up::{MoveEnding, waits_for_letter_of, wire_agents};
 use crate::prelude::*;
 use attnd_base::home::home_move::{Answer, Answered, exit_for_move, home_move_result};
-use attnd_base::home::home_move_unit::is_there;
 use attnd_base::pausepoints;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -932,7 +931,7 @@ impl Daemon {
         let live = Path::new(&config::db_path()).with_file_name(chatlog::FILE_NAME);
         let live = live.to_string_lossy().into_owned();
         files::run(move |fs| {
-            if !is_there(fs, &live) {
+            if !chatlog::is_there(fs, &live) {
                 return Ok(None);
             }
             let copied = chatlog::snapshot(fs, &live, &to);

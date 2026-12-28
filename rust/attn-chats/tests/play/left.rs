@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use attn_ptyhost::harnesshost::{Host, Watch, journal_path};
 use attn_rt::CancelCtx;
-use rusqlite::Connection;
 use serde_json::json;
 
 use super::{STUCK, Stage};
@@ -23,7 +22,7 @@ struct Left {
 
 impl Left {
     async fn of(stage: &Stage) -> Left {
-        let db = Connection::open(format!("{}/chatlog.db", stage.root)).unwrap();
+        let db = stage.stored().unwrap();
         let mark: String = db
             .query_row("SELECT journal_host FROM chat", [], |row| row.get(0))
             .unwrap();

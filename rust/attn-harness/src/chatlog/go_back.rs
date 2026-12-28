@@ -6,9 +6,10 @@ use serde::{Deserialize, Serialize};
 
 use super::entry::SENT_ALONE;
 use super::{
-    Applied, Chat, Data, Head, Input, InputState, Kind, Log, Mark, MovedFiles, Notice, NoticeEvent,
-    Result, WentBack, Withdrawn, Writer, applied_in_session, conflict, from_text, inputs_where,
-    last_seq, of_chat, optional_text, read_head, stored_args, text, text_or_empty,
+    Applied, Chat, Data, Head, Input, InputState, Kept, Kind, Log, Mark, MovedFiles, Notice,
+    NoticeEvent, Result, Store, WentBack, Withdrawn, Writer, applied_in_session, change_session,
+    conflict, from_text, in_session, inputs_where, last_seq, of_chat, optional_text, read_head,
+    stored_args, text, text_or_empty,
 };
 use crate::harness;
 
@@ -16,7 +17,7 @@ use crate::harness;
 pub(super) const LIVE: i64 = 0;
 
 /// Starts the id of the entry that shows where the chat went back. The input that did it follows.
-const WENT_BACK_ENTRY: &str = "back/";
+pub(super) const WENT_BACK_ENTRY: &str = "back/";
 
 /// A place in one of the harness's sessions, in the harness's own words.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,7 +67,7 @@ pub struct Place {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionMark {
     pub place: SessionRef,
-    applied: String,
+    pub(super) applied: String,
 }
 
 /// Whether a chat can go back to a user's message.
@@ -120,13 +121,14 @@ impl fmt::Display for CannotGoBack {
 
 impl std::error::Error for CannotGoBack {}
 
-const STILL_GOING_BACK: CannotGoBack =
+pub(super) const STILL_GOING_BACK: CannotGoBack =
     CannotGoBack("the chat is still going back: try again once it has");
-const SWITCHING: CannotGoBack =
+pub(super) const SWITCHING: CannotGoBack =
     CannotGoBack("the chat is switching to another agent: try again once it has");
-const NOT_IN_CHAT: CannotGoBack = CannotGoBack("that message is not in the chat any more");
-const UNMARKED: CannotGoBack = CannotGoBack("the chat cannot go back to that message");
-const NOT_KEPT: CannotGoBack = CannotGoBack("those turns cannot be brought back");
+pub(super) const NOT_IN_CHAT: CannotGoBack =
+    CannotGoBack("that message is not in the chat any more");
+pub(super) const UNMARKED: CannotGoBack = CannotGoBack("the chat cannot go back to that message");
+pub(super) const NOT_KEPT: CannotGoBack = CannotGoBack("those turns cannot be brought back");
 
 /// Puts the entries of one side of a chat where the query says @entry.
 pub(super) fn on_side(side: i64, query: &str) -> String {
@@ -151,7 +153,7 @@ pub(super) fn point() -> String {
 const WORDS: &str = "CASE COALESCE(data ->> 'shown', '') WHEN '' THEN COALESCE(data ->> 'text', '') ELSE data ->> 'shown' END";
 
 /// How much a go-back tells of the message that it replaced: more than one line of the desktop's column of 700 points.
-const REPLACED_CHARS: usize = 200;
+pub(super) const REPLACED_CHARS: usize = 200;
 
 /// For the entry of a go-back, how the first of the user's messages that stand aside begins. '' for every other entry.
 pub(super) fn replaced() -> String {
@@ -339,7 +341,13 @@ impl Log {
                 })?,
             )
         };
-        let known: bool = chat.read(known).await?;
+        let known = match &chat.log.store {
+            Store::Sessions(kernel) => {
+                let known = async move |kept: &mut Kept| Ok(kept.has_go_back(go_back));
+                kernel.read(&chat.id, known).await?
+            }
+            Store::Log(_) => chat.read(known).await?,
+        };
         Ok(known.then(|| Chat {
             side: go_back,
             ..chat
@@ -355,12 +363,14 @@ impl Chat {
 
     /// The input that takes the chat back, while it has not yet.
     pub async fn going_back(&self) -> Result<Option<Input>> {
+        in_session!(self, |kept| kept.going_back().await);
         let read = |tx: &Transaction, chat: &str| Ok(going_back(tx, chat)?.into_iter().next());
         self.read(read).await
     }
 
     /// What would leave if the chat went back to that message now, refused as going back is.
     pub async fn leaving(&self, point: i64) -> Result<Leaving> {
+        in_session!(self, |kept| kept.leaving(point).await);
         self.read(move |tx, chat| {
             let to = GoBack {
                 to: point,
@@ -380,6 +390,7 @@ impl Chat {
 
     /// The input that was the user's message at a point, refused as going back to it is.
     pub async fn point_input(&self, point: i64) -> Result<String> {
+        in_session!(self, |kept| kept.point_input(point).await);
         self.read(move |tx, chat| {
             if let Point::Unmarked = point_at(tx, chat, point)? {
                 return Err(UNMARKED.into());
@@ -396,6 +407,10 @@ impl Chat {
     /// The notes of the go-backs after which no agent has said anything yet, oldest first. Going back to the message that
     /// carried a note takes the note from the agent again.
     pub async fn untold_notes(&self) -> Result<Vec<String>> {
+        in_session!(self, |kept| {
+            let notes = kept.untold().await?.into_iter().map(|went| went.note);
+            Ok(notes.filter(|note| !note.is_empty()).collect())
+        });
         self.read(|tx, chat| {
             let mut untold = tx.prepare_cached(
                 "SELECT data ->> '$.went_back.note' FROM entry WHERE chat = ?1 AND aside = 0 AND substr(id, 1, length(?2)) = ?2 AND COALESCE(data ->> '$.went_back.note', '') != ''
@@ -409,6 +424,7 @@ impl Chat {
 
     /// The files that moved with the turns of that go-back.
     pub async fn moved_files(&self, go_back: i64) -> Result<Option<MovedFiles>> {
+        in_session!(self, |kept| kept.moved_files(go_back).await);
         self.read(move |tx, chat| {
             require_go_back(tx, chat, go_back)?;
             let files: String = tx.query_row(
@@ -426,6 +442,10 @@ impl Chat {
 
     /// What the agent is to be told of the files at the go-backs after which no agent has said anything yet.
     pub async fn untold_files(&self) -> Result<Vec<String>> {
+        in_session!(self, |kept| {
+            let told = kept.untold().await?.into_iter().map(|went| went.told_files);
+            Ok(told.filter(|told| !told.is_empty()).collect())
+        });
         self.read(|tx, chat| {
             let mut untold = tx.prepare_cached(
                 "SELECT data ->> '$.went_back.told_files' FROM entry WHERE chat = ?1 AND aside = 0 AND substr(id, 1, length(?2)) = ?2 AND COALESCE(data ->> '$.went_back.told_files', '') != ''
@@ -439,6 +459,7 @@ impl Chat {
 
     /// The mark right before a user's message. None for the chat's first.
     pub async fn mark_before(&self, point: i64) -> Result<Option<SessionMark>> {
+        in_session!(self, |kept| kept.mark_before(point));
         self.read(move |tx, chat| match point_at(tx, chat, point)? {
             Point::First => Ok(None),
             Point::Unmarked => Err(UNMARKED.into()),
@@ -449,6 +470,7 @@ impl Chat {
 
     /// Where the harness kept the turns that a go-back set aside, when they do not simply go on in its session.
     pub async fn kept_turns(&self, go_back: i64, harness: &str) -> Result<Option<SessionRef>> {
+        in_session!(self, harness = harness.to_string(); |kept| kept.kept_turns(go_back, &harness));
         let harness = harness.to_string();
         self.read(move |tx, chat| {
             let held = held_before(tx, chat, go_back, &harness)?;
@@ -467,6 +489,7 @@ impl Chat {
         at: i64,
     ) -> Result<Option<Turned>> {
         let (input, harness) = (input.to_string(), harness.to_string());
+        change_session!(self, |kept| kept.turn(&input, &harness, ready, at).await);
         let turn = move |tx: &Transaction, chat: &str| {
             let going = going_back(tx, chat)?.into_iter();
             let Some(input) = going.into_iter().find(|going| going.id == input) else {
@@ -826,7 +849,7 @@ impl Turn<'_> {
     }
 }
 
-fn withdrawn_words(input: &Input) -> Withdrawn {
+pub(super) fn withdrawn_words(input: &Input) -> Withdrawn {
     Withdrawn {
         input: input.id.clone(),
         author: input.author.clone(),

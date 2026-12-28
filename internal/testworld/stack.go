@@ -432,11 +432,17 @@ func (s *Stack) env() []string {
 	if gogc, set := os.LookupEnv("GOGC"); set {
 		env = append(env, "GOGC="+gogc)
 	}
+	if inSessions, set := os.LookupEnv(chatsInSessionsEnv); set {
+		env = append(env, chatsInSessionsEnv+"="+inSessions)
+	}
 	if len(s.onPath) == 0 {
 		return env
 	}
 	return append(env, "PATH="+strings.Join(append(slices.Clone(s.onPath), pathOf(env)), string(os.PathListSeparator)))
 }
+
+// chatsInSessionsEnv reaches the daemon from a test run that sets it, so that run keeps its chats in sessions.
+const chatsInSessionsEnv = "ATTN_CHATS_IN_SESSIONS"
 
 func (s *Stack) startingEnv() []string {
 	var env []string

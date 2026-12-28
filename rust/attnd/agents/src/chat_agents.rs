@@ -121,7 +121,9 @@ impl Daemon {
 
     /// The open chats whose log holds the conversation.
     pub async fn chats_holding(&self, conversation: &str) -> Vec<String> {
-        if conversation.is_empty() || !files::run(|fs| fs.metadata(chat_log_path()).is_ok()).await {
+        if conversation.is_empty()
+            || !files::run(|fs| chatlog::is_there(fs, &chat_log_path())).await
+        {
             return Vec::new();
         }
         let holding = async { self.open_chat_log().await?.holding(conversation).await };

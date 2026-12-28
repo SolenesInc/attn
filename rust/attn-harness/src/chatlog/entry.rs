@@ -105,15 +105,19 @@ impl Data {
         }
     }
 
+    /// The text that grows while the agent speaks or a call runs.
+    pub(super) fn grows(&mut self) -> Option<&mut String> {
+        match self {
+            Data::Assistant(said) => Some(&mut said.text),
+            Data::Reasoning(thought) => Some(&mut thought.text),
+            Data::Call(call) => Some(&mut call.output.text),
+            _ => None,
+        }
+    }
+
     /// False for an entry that has no text to append to.
     pub(super) fn append(&mut self, text: &str) -> bool {
-        match self {
-            Data::Assistant(said) => said.text.push_str(text),
-            Data::Reasoning(thought) => thought.text.push_str(text),
-            Data::Call(call) => call.output.text.push_str(text),
-            _ => return false,
-        }
-        true
+        self.grows().map(|held| held.push_str(text)).is_some()
     }
 }
 

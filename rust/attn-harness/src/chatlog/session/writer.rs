@@ -1,0 +1,583 @@
+use attn_rt::golang::quote;
+
+use super::super::entry::SENT_ALONE;
+use super::super::{
+    Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, Data, Desired, End, Head,
+    Hold, InputChange, InputState, Kind, Mark as JournalMark, NEWEST, NotRunning, Notice,
+    NoticeEvent, Outcome, PersonWrote, Result, Wait, applied_in_session, conflict, optional_text,
+    replace, sent_alone_end,
+};
+use super::{Held, InputRow, Kept, LIVE, Mark, Parked, Placed, SessionRef, Stored};
+use crate::harness::Choice;
+
+impl Kept {
+    /// The position of the change that runs.
+    pub(super) fn next(&self) -> i64 {
+        self.small.head.position + 1
+    }
+
+    /// Gives the chat's head after the batch.
+    pub(in super::super) async fn commit(&mut self, batch: Batch) -> Result<(Head, bool)> {
+        let changed = self.apply(batch).await?;
+        if changed {
+            self.small.head.position += 1;
+        }
+        Ok((self.small.head.clone(), changed))
+    }
+
+    /// Whether the batch changed anything.
+    async fn apply(&mut self, batch: Batch) -> Result<bool> {
+        let mut changed = false;
+        if let Some(entry) = batch.running {
+            self.running(entry).await?;
+        }
+        let head = &mut self.small.head;
+        if let Some(desired) = batch.desired {
+            let expected = batch.desired_expected_gen;
+            if expected.is_some_and(|expected| head.desired_gen != expected) {
+                return Err(conflict(""));
+            }
+            if replace(&mut head.desired, desired) {
+                head.desired_gen += 1;
+                changed = true;
+            }
+        }
+        let applies = batch.applied.is_some();
+        let mut settled = None;
+        if let Some(settle) = batch.settle_model
+            && head.leaving_for.is_none()
+            && head.desired_gen == settle.expected_gen
+            && (head.desired.harness.is_empty() || head.desired.harness == settle.harness)
+        {
+            let next = Desired {
+                harness: settle.harness.clone(),
+                model: settle.model,
+                effort: settle.effort,
+                ..head.desired.clone()
+            };
+            if replace(&mut head.desired, next) {
+                head.desired_gen += 1;
+                settled = Some((settle.expected_gen, settle.harness));
+                changed = true;
+            }
+            if let Some(notice) = settle.notice {
+                self.add(notice)?;
+                changed = true;
+            }
+        }
+        changed |= !batch.entries.is_empty();
+        for change in batch.entries {
+            self.entry_change(change).await?;
+        }
+        for change in batch.inputs {
+            changed |= self.input_change(change).await?;
+        }
+        if let Some(journal) = batch.journal {
+            if journal.host != self.small.head.journal.host {
+                self.small.state.clear();
+                self.small.head.journal_ended.clear();
+            }
+            changed |= replace(&mut self.small.head.journal, journal);
+        }
+        if !batch.journal_ended.is_empty() {
+            changed |= replace(&mut self.small.head.journal_ended, batch.journal_ended);
+        }
+        if let Some(state) = batch.state {
+            let state = attn_rt::golang::tolerant_text(&state).into();
+            changed |= replace(&mut self.small.state, state);
+        }
+        changed |= self.calls(batch.out, batch.passed, batch.waits, &batch.answered)?;
+        changed |= self.holds(
+            batch.hold,
+            batch.answers,
+            batch.cancel_holds,
+            &batch.released,
+        )?;
+        if batch.forget_agent_session {
+            self.forget_marks(&self.small.head.agent_session.clone());
+            if let Some(from) = self.small.head.open_from.clone() {
+                self.forget_marks(&from.session);
+            }
+            let head = &mut self.small.head;
+            changed |= replace(&mut head.agent_session, String::new());
+            changed |= replace(&mut head.open_from, None);
+        }
+        if !batch.agent_session.is_empty() {
+            let head = &mut self.small.head;
+            changed |= replace(&mut head.agent_session, batch.agent_session);
+            changed |= replace(&mut head.open_from, None);
+        }
+        for place in batch.places {
+            changed |= self.mark(&place);
+        }
+        let head = &mut self.small.head;
+        if !batch.agent_config.is_empty() {
+            changed |= replace(&mut head.agent_config, batch.agent_config);
+        }
+        if batch.leaving.is_some() {
+            changed |= replace(&mut head.leaving_for, batch.leaving);
+        }
+        if batch.stays {
+            changed |= replace(&mut head.leaving_for, None);
+        }
+        if batch.caught_up {
+            changed |= replace(&mut head.owed, None);
+        }
+        if let Some(applied) = batch.applied {
+            changed |= replace(&mut head.applied, applied);
+        }
+        if let Some(background) = batch.background {
+            changed |= replace(&mut head.background, background);
+        }
+        if let Some(stopped_at) = batch.stopped_at {
+            changed |= replace(&mut head.stopped_at, stopped_at);
+        }
+        if let Some((expected, harness)) = settled
+            && head.applied.harness == harness
+            && (applies || head.applied.desired_gen == expected)
+        {
+            head.applied.desired_gen = head.desired_gen;
+        }
+        Ok(changed)
+    }
+
+    async fn running(&self, entry: i64) -> Result<()> {
+        match self.timeline.run_start(LIVE, NEWEST) {
+            Some((open, _)) if open == entry => return Ok(()),
+            Some(_) => return Err(NotRunning.into()),
+            None => {}
+        }
+        let Some(placed) = self.timeline.rows.get(&entry) else {
+            return Err(NotRunning.into());
+        };
+        match self.data_of(placed).await? {
+            Data::Notice(notice) if notice.compacting() => Ok(()),
+            _ => Err(NotRunning.into()),
+        }
+    }
+
+    pub(super) fn add_at(&mut self, seq: i64, add: Add) -> Result<()> {
+        if self.timeline.at(&add.id).is_some() {
+            return Err(conflict(format!("entry {} exists", quote(&add.id))));
+        }
+        let placed = Placed {
+            id: add.id.as_str().into(),
+            kind: add.data.kind(),
+            changed: self.next(),
+            aside: LIVE,
+            stored: Stored::Nowhere,
+        };
+        self.timeline.put(seq, placed);
+        self.new_data.insert(add.id, add.data);
+        Ok(())
+    }
+
+    fn add(&mut self, add: Add) -> Result<()> {
+        self.add_at(self.timeline.last_seq() + 1, add)
+    }
+
+    pub(super) fn set(&mut self, id: String, data: Data) {
+        if let Some((seq, placed)) = self.timeline.at(&id) {
+            let changed = self.next();
+            let placed = Placed {
+                changed,
+                ..placed.clone()
+            };
+            self.timeline.put(seq, placed);
+            self.new_data.insert(id, data);
+        }
+    }
+
+    async fn entry_change(&mut self, change: Change) -> Result<()> {
+        match change {
+            Change::Send { key, said } => self.send(&key, said),
+            Change::Place { id, card } => {
+                let run = self.timeline.run_start(LIVE, NEWEST);
+                let run = run.map(|(_, placed)| placed.id.to_string());
+                let run = run.unwrap_or_default();
+                self.add(Add {
+                    id,
+                    data: Data::Card(Card { run, ..card }),
+                })
+            }
+            Change::Add(mut add) => {
+                if let Data::End(end) = &mut add.data
+                    && end.outcome == Outcome::ANSWERED
+                    && self.speech_before(LIVE, NEWEST).await?.silent()
+                {
+                    end.outcome = Outcome::NO_REPLY;
+                }
+                self.add(add)
+            }
+            Change::Append { id, text } => {
+                let mut data = self.load_data(&id).await?;
+                if !data.append(&text) {
+                    let (id, kind) = (quote(&id), data.kind());
+                    return Err(conflict(format!(
+                        "entry {id} is a {kind}, which has no text to append to"
+                    )));
+                }
+                self.set(id, data);
+                Ok(())
+            }
+            Change::Set { id, data } => {
+                let (held, next) = (self.load_data(&id).await?.kind(), data.kind());
+                if held != next {
+                    let id = quote(&id);
+                    return Err(conflict(format!("entry {id} is a {held}, not a {next}")));
+                }
+                self.set(id, data);
+                Ok(())
+            }
+            Change::Note(notice) => self.note(notice).await,
+        }
+    }
+
+    fn send(&mut self, key: &str, said: Assistant) -> Result<()> {
+        if self.timeline.run_start(LIVE, NEWEST).is_some() {
+            return self.add(Add {
+                id: format!("say/{key}"),
+                data: Data::Assistant(said),
+            });
+        }
+        let end = End {
+            outcome: Outcome::ANSWERED,
+            harness: self.small.head.applied.harness.clone(),
+            at: said.at,
+            ..End::default()
+        };
+        self.add(Add {
+            id: format!("{SENT_ALONE}{key}"),
+            data: Data::Assistant(said),
+        })?;
+        self.add(Add {
+            id: sent_alone_end(key),
+            data: Data::End(end),
+        })
+    }
+
+    async fn note(&mut self, notice: Notice) -> Result<()> {
+        let Some((_, run)) = self.timeline.run_start(LIVE, NEWEST) else {
+            return Err(NotRunning.into());
+        };
+        let id = format!("{}/{}", notice.event, run.id);
+        if notice.event == NoticeEvent::HIDDEN {
+            let speech = self.speech_before(LIVE, NEWEST).await?;
+            if speech.wrote {
+                return Err(PersonWrote.into());
+            }
+            if !speech.by_attn() {
+                return Err(NotRunning.into());
+            }
+        }
+        let data = Data::Notice(notice);
+        match self.timeline.at(&id) {
+            Some((_, placed)) if placed.kind != Kind::Notice => {
+                let (id, held) = (quote(&id), placed.kind);
+                Err(conflict(format!("entry {id} is a {held}, not a notice")))
+            }
+            Some(_) => {
+                self.set(id, data);
+                Ok(())
+            }
+            None => self.add(Add { id, data }),
+        }
+    }
+
+    async fn input_change(&mut self, change: InputChange) -> Result<bool> {
+        match change {
+            InputChange::Take(input) => {
+                if self.inputs.now.contains_key(&input.id) {
+                    return Ok(false);
+                }
+                if let Some(to) = &input.go_back {
+                    self.may_go_back(to)?;
+                }
+                let seqs = self.inputs.now.values().map(|input| input.seq);
+                let mut input = *input;
+                input.state = InputState::STORED;
+                self.set_input(InputRow {
+                    seq: seqs.max().unwrap_or_default() + 1,
+                    ring_settled: input.ring.is_none(),
+                    input,
+                    ..InputRow::default()
+                });
+                Ok(true)
+            }
+            InputChange::Move(to) => {
+                let known = [InputState::SENT, InputState::WITHDRAWN, InputState::UNSENT];
+                if !known.contains(&to.to) {
+                    let to = quote(to.to.as_str());
+                    return Err(format!(
+                        "chatlog: an input moves to sent, withdrawn or unsent, not {to}"
+                    )
+                    .into());
+                }
+                let place = self.inputs.now.get(&to.id);
+                if place.is_none_or(|place| place.state != InputState::STORED) {
+                    let id = quote(&to.id);
+                    return Err(conflict(format!("input {id} is not stored")));
+                }
+                let mut row = self.input(&to.id).await?;
+                if to.to == InputState::SENT {
+                    row.prompt = to.prompt;
+                    row.input.bot_instructions = to.bot_told.instructions;
+                    row.bot_routines = to.bot_told.routine_changes;
+                    row.ring_settled = true;
+                } else {
+                    row.ring_settled = row.input.ring.is_none();
+                }
+                row.input.state = to.to;
+                self.set_input(row);
+                Ok(true)
+            }
+            InputChange::MarkUnsent(id) => {
+                let carried = self.inputs_where(|input, at| {
+                    (input == id || at.prompt == id) && at.state == InputState::SENT
+                });
+                let carried = carried.await?;
+                let marked = !carried.is_empty();
+                for mut row in carried {
+                    row.input.state = InputState::UNSENT;
+                    row.ring_settled = row.input.ring.is_none();
+                    self.set_input(row);
+                }
+                Ok(marked)
+            }
+            InputChange::SettleRing(id) => {
+                let place = self.inputs.now.get(&id);
+                if !place.is_some_and(|place| place.owes_ring) {
+                    return Ok(false);
+                }
+                let mut row = self.input(&id).await?;
+                row.ring_settled = true;
+                self.set_input(row);
+                Ok(true)
+            }
+            InputChange::Keep { id, kept } => {
+                let place = self.inputs.now.get(&id);
+                if !place.is_some_and(|at| at.goes_back && at.state == InputState::STORED) {
+                    return Ok(false);
+                }
+                let mut row = self.input(&id).await?;
+                if let Some(to) = &mut row.input.go_back {
+                    to.begun = true;
+                    to.kept = kept;
+                }
+                self.set_input(row);
+                Ok(true)
+            }
+        }
+    }
+
+    /// The lines attn owes the agent, and the calls it waits for the agent to answer.
+    fn calls(
+        &mut self,
+        out: Vec<String>,
+        passed: i64,
+        waits: Vec<Wait>,
+        answered: &[i64],
+    ) -> Result<bool> {
+        let small = &mut self.small;
+        let mut changed = !(out.is_empty() && waits.is_empty() && answered.is_empty());
+        for line in out {
+            small.head.out_seq += 1;
+            small.outbox.insert(small.head.out_seq, line);
+        }
+        if passed > 0 {
+            let owed = small.outbox.len();
+            small.outbox.retain(|seq, _| *seq > passed);
+            changed |= small.outbox.len() < owed;
+        }
+        for wait in waits {
+            let rpc = wait.rpc;
+            if small.waits.insert(rpc, wait).is_some() {
+                return Err(conflict(format!("call {rpc} is already waited on")));
+            }
+        }
+        for rpc in answered {
+            if small.waits.remove(rpc).is_none() {
+                return Err(conflict(format!("call {rpc} is not waited on")));
+            }
+        }
+        Ok(changed)
+    }
+
+    /// The agent's calls that wait for the person's approval.
+    fn holds(
+        &mut self,
+        hold: Vec<Hold>,
+        answers: Vec<Answer>,
+        cancel: bool,
+        released: &[String],
+    ) -> Result<bool> {
+        let holds = &mut self.small.holds;
+        let mut changed = !(hold.is_empty() && answers.is_empty() && released.is_empty());
+        for hold in hold {
+            if holds.iter().any(|held| held.call == hold.call) {
+                return Err(conflict(format!("call {} is already held", hold.call)));
+            }
+            holds.push(Held {
+                call: hold.call,
+                request: hold.request.text().into(),
+                ..Held::default()
+            });
+        }
+        for answer in answers {
+            let mut open = holds.iter_mut().filter(|held| held.choice.is_empty());
+            let Some(held) = open.find(|held| held.call == answer.call) else {
+                return Err(conflict(format!("call {} waits on no answer", answer.call)));
+            };
+            held.rule = optional_text(answer.rule.as_ref())?;
+            (held.choice, held.words) = (answer.choice, answer.words);
+        }
+        if cancel {
+            for held in holds.iter_mut().filter(|held| held.choice.is_empty()) {
+                held.choice = ApprovalChoice::CANCELLED;
+                changed = true;
+            }
+        }
+        for call in released {
+            let Some(at) = holds.iter().position(|held| held.call == *call) else {
+                return Err(conflict(format!("call {call} is not held")));
+            };
+            holds.remove(at);
+        }
+        Ok(changed)
+    }
+
+    /// The harness no longer has the session, so no mark in it can be opened.
+    fn forget_marks(&mut self, session: &str) {
+        let marks = self.marks.now.iter();
+        let gone = marks.filter(|(_, mark)| mark.place.session == session);
+        let gone: Vec<_> = gone.map(|(id, _)| id.clone()).collect();
+        for id in gone {
+            self.marks.set(&id, None);
+        }
+    }
+
+    fn mark(&mut self, place: &super::super::Place) -> bool {
+        let head = &self.small.head;
+        if head.agent_session.is_empty() {
+            return false;
+        }
+        let row = match place.entry.is_empty() {
+            true => self.timeline.before(LIVE, NEWEST).next(),
+            false => self.timeline.at(&place.entry),
+        };
+        let Some((_, row)) = row.filter(|(_, row)| row.aside == LIVE) else {
+            return false;
+        };
+        let mut applied = applied_in_session(head);
+        applied.instructed &= !place.before_instructions;
+        let mark = Mark {
+            harness: head.harness.clone(),
+            place: SessionRef {
+                session: head.agent_session.clone(),
+                at: place.at.clone(),
+            },
+            applied,
+        };
+        self.marks.set(&row.id, Some(mark));
+        true
+    }
+
+    pub(in super::super) fn hold(&mut self, harness: &str) -> (Option<JournalMark>, bool) {
+        let head = &self.small.head;
+        if head.harness == harness {
+            return (Some(JournalMark::default()), false);
+        }
+        if head.taken_from(harness) {
+            return (None, false);
+        }
+        let mut left = JournalMark::default();
+        let was = (head.agent_session.clone(), head.agent_config.clone());
+        let applied = head.applied.clone();
+        if !head.harness.is_empty() {
+            left = head.journal.clone();
+            self.park_harness();
+        }
+        let (session, config, owed, applied) = match self.small.parked.is_empty() {
+            true => (was.0, was.1, None, applied),
+            false => {
+                let parked = self.small.parked.remove(harness).unwrap_or_default();
+                let Parked {
+                    session,
+                    config,
+                    seen,
+                    applied,
+                } = parked;
+                (session, config, Some(seen), applied)
+            }
+        };
+        let head = &mut self.small.head;
+        head.harness = harness.into();
+        head.agent_session = session;
+        head.agent_config = config;
+        head.leaving_for = None;
+        head.owed = owed;
+        head.applied = applied;
+        head.position += 1;
+        (Some(left), true)
+    }
+
+    pub(in super::super) fn park(
+        &mut self,
+        harness: &str,
+    ) -> ((JournalMark, Option<Choice>), bool) {
+        let stays = ((JournalMark::default(), None), false);
+        let head = &self.small.head;
+        let leaving = head.leaving_for.clone();
+        let Some(pick) = leaving.filter(|pick| pick.harness != harness) else {
+            return stays;
+        };
+        if head.harness.is_empty() {
+            let parked = &self.small.parked;
+            let parked_by_another = !parked.is_empty() && !parked.contains_key(harness);
+            let to = (!parked_by_another).then_some(pick);
+            return ((JournalMark::default(), to), false);
+        }
+        if head.harness != harness {
+            return stays;
+        }
+        let left = head.journal.clone();
+        self.park_harness();
+        self.small.head.position += 1;
+        ((left, Some(pick)), true)
+    }
+
+    /// Sets the harness that holds the chat aside, with what it needs to come back to it. A session that it has not opened yet
+    /// is kept only whole, not when it opens from a place in it.
+    fn park_harness(&mut self) {
+        let last = self.timeline.last_seq();
+        let small = &mut self.small;
+        let head = &mut small.head;
+        let session = match &head.open_from {
+            Some(from) if from.at.is_empty() => from.session.clone(),
+            _ => head.agent_session.clone(),
+        };
+        let seen = match session.is_empty() && head.open_from.is_some() {
+            true => 0,
+            false => head.owed.unwrap_or(last),
+        };
+        let parked = Parked {
+            session,
+            config: std::mem::take(&mut head.agent_config),
+            seen,
+            applied: applied_in_session(head),
+        };
+        small
+            .parked
+            .insert(std::mem::take(&mut head.harness), parked);
+        small.outbox.clear();
+        small.waits.clear();
+        small.state.clear();
+        head.agent_session.clear();
+        head.open_from = None;
+        head.journal = JournalMark::default();
+        head.journal_ended.clear();
+        head.owed = None;
+        head.applied = Applied::default();
+        head.background.clear();
+    }
+}

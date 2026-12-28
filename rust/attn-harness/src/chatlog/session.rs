@@ -1,0 +1,687 @@
+//! One chat in its session: where each part of it is stored, and what is kept in memory to find it.
+//!
+//! What is one for the chat, and each row that can still change, is a document. A row of the timeline becomes an entry when its
+//! run has ended. An entry never changes, so a later change to the row is a new entry with the row's id, and the newest counts.
+
+mod reads;
+mod rows;
+mod turns;
+mod writer;
+
+pub use rows::{Row as KeptRow, Rows as KeptRows};
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+use attn_rt::golang::quote;
+use attnx_kernel::{
+    Document, DocumentQuery, EntryId, EntryQuery, History, LatestFork, NewEntry, Place, Point,
+    ROOT_CONVERSATION, ScanOrder, Scope, Session, SessionError, delta,
+};
+use serde::{Deserialize, Serialize};
+
+use super::go_back::{LIVE, SessionRef};
+use super::kernel::Holders;
+use super::{Applied, ApprovalChoice, Data, Head, Input, InputState, Kind, Result, Wait, conflict};
+use crate::Named;
+use crate::harness::{self, BotTold};
+
+/// Changes of a document until it is stored whole again. An answer of 10,000 lines wrote 653 MB with 16, 298 with 64, 207 with
+/// 256 and 228 with 1,024 (oma, 2026-12-28).
+const WHOLE_AFTER: usize = 256;
+
+macro_rules! documents {
+    ($($(#[$meta:meta])* $name:ident($value:ty) = $kind:literal, $of:ty, $key:expr;)*) => {$(
+        $(#[$meta])*
+        #[derive(Default, Serialize, Deserialize)]
+        struct $name {
+            kept: $value,
+        }
+
+        impl Document for $name {
+            const KIND: &'static str = $kind;
+            const VERSION: u32 = 1;
+            type Of = $of;
+
+            fn place(of: $of) -> Place {
+                let history = History::Latest(LatestFork::Initial);
+                let place = Place::conversation(ROOT_CONVERSATION, history);
+                let key: fn($of) -> Option<String> = $key;
+                match key(of) {
+                    Some(key) => place.member(key),
+                    None => place,
+                }
+            }
+
+            fn checkpoint(&self, _: &[delta::Op], changes_since_whole: usize) -> bool {
+                changes_since_whole >= WHOLE_AFTER
+            }
+        }
+    )*};
+}
+
+documents! {
+    HeadDoc(Head) = "chat.head", (), |()| None;
+    /// What the mapper keeps, as the text that it gave.
+    StateDoc(String) = "chat.mapper", (), |()| None;
+    OutboxDoc(BTreeMap<i64, String>) = "chat.outbox", (), |()| None;
+    WaitsDoc(BTreeMap<i64, Wait>) = "chat.waits", (), |()| None;
+    HoldsDoc(Vec<Held>) = "chat.holds", (), |()| None;
+    ParkedDoc(BTreeMap<harness::ID, Parked>) = "chat.parked", (), |()| None;
+    AsidesDoc(Vec<Aside>) = "chat.asides", (), |()| None;
+    /// By the id of the row that it marks.
+    MarkDoc(Mark) = "chat.mark", String, Some;
+    /// A row of the timeline that is no entry yet, by its id.
+    RowDoc(Row) = "chat.row", String, Some;
+    InputDoc(InputRow) = "chat.input", String, Some;
+}
+
+/// One entry of the chat, as it is stored.
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Row {
+    seq: i64,
+    id: String,
+    kind: String,
+    changed: i64,
+    aside: i64,
+    data: String,
+    /// The text of the data that grows. It is apart from the rest so that only what it grew by is stored.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    text: String,
+}
+
+impl Row {
+    fn holds(&mut self, mut data: Data) -> Result<()> {
+        self.kind = data.kind().to_string();
+        self.text = data.grows().map(std::mem::take).unwrap_or_default();
+        self.data = data.text()?;
+        Ok(())
+    }
+
+    fn data(&self) -> Result<Data> {
+        let read = Data::decode(&self.kind, self.data.as_bytes());
+        let mut data = read.map_err(|err| format!("entry {}: {err}", quote(&self.id)))?;
+        data.append(&self.text);
+        Ok(data)
+    }
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct InputRow {
+    seq: i64,
+    input: Input,
+    /// The input whose prompt carried it to the agent, when that is another.
+    prompt: String,
+    ring_settled: bool,
+    bot_routines: Option<i64>,
+}
+
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+struct Held {
+    call: String,
+    request: String,
+    choice: ApprovalChoice,
+    words: String,
+    /// The JSON of a rule, or empty.
+    rule: String,
+}
+
+/// The session of a harness that does not hold the chat now.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+struct Parked {
+    session: String,
+    config: String,
+    seen: i64,
+    applied: Applied,
+}
+
+/// A session that knows turns which a go-back set aside.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+struct Aside {
+    go_back: i64,
+    harness: harness::ID,
+    parked: Parked,
+    open_from: Option<SessionRef>,
+    held_chat: bool,
+}
+
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+struct Mark {
+    harness: harness::ID,
+    place: SessionRef,
+    applied: Applied,
+}
+
+/// What is small enough to copy for each change.
+#[derive(Clone, Default, PartialEq)]
+struct Small {
+    head: Head,
+    state: String,
+    outbox: BTreeMap<i64, String>,
+    waits: BTreeMap<i64, Wait>,
+    holds: Vec<Held>,
+    parked: BTreeMap<harness::ID, Parked>,
+    asides: Vec<Aside>,
+}
+
+impl Small {
+    fn agent_sessions(&self) -> BTreeSet<String> {
+        let parked = self.parked.values();
+        let parked = parked.chain(self.asides.iter().map(|aside| &aside.parked));
+        let sessions = parked.map(|parked| &parked.session);
+        let sessions = sessions.chain([&self.head.agent_session]);
+        sessions.filter(|id| !id.is_empty()).cloned().collect()
+    }
+}
+
+/// Where the newest form of a row is.
+#[derive(Clone, Copy, PartialEq)]
+enum Stored {
+    Nowhere,
+    Document,
+    Entry(EntryId),
+}
+
+#[derive(Clone)]
+struct Placed {
+    id: Rc<str>,
+    kind: Kind,
+    changed: i64,
+    aside: i64,
+    stored: Stored,
+}
+
+/// Every row by its place, by its id and by its last change.
+#[derive(Default)]
+struct Timeline {
+    rows: BTreeMap<i64, Placed>,
+    places: BTreeMap<Rc<str>, i64>,
+    changes: BTreeSet<(i64, i64)>,
+    /// The rows that are in documents.
+    open: BTreeSet<Rc<str>>,
+    before: Vec<(Rc<str>, Option<(i64, Placed)>)>,
+}
+
+impl Timeline {
+    fn at(&self, id: &str) -> Option<(i64, &Placed)> {
+        let seq = *self.places.get(id)?;
+        Some((seq, &self.rows[&seq]))
+    }
+
+    fn insert(&mut self, seq: i64, placed: Placed) {
+        self.places.insert(placed.id.clone(), seq);
+        self.changes.insert((placed.changed, seq));
+        if placed.stored == Stored::Document {
+            self.open.insert(placed.id.clone());
+        }
+        self.rows.insert(seq, placed);
+    }
+
+    fn take(&mut self, id: &str) -> Option<(i64, Placed)> {
+        let seq = self.places.remove(id)?;
+        let placed = self.rows.remove(&seq)?;
+        self.changes.remove(&(placed.changed, seq));
+        self.open.remove(id);
+        Some((seq, placed))
+    }
+
+    /// Puts a row in place of the one with its id, until the change is undone.
+    fn put(&mut self, seq: i64, placed: Placed) {
+        let id = placed.id.clone();
+        let before = self.take(&id);
+        self.before.push((id, before));
+        self.insert(seq, placed);
+    }
+
+    fn undo(&mut self) {
+        while let Some((id, before)) = self.before.pop() {
+            self.take(&id);
+            if let Some((seq, placed)) = before {
+                self.insert(seq, placed);
+            }
+        }
+    }
+
+    fn last_seq(&self) -> i64 {
+        self.rows.last_key_value().map_or(0, |(seq, _)| *seq)
+    }
+
+    /// The rows of a side before that place, the newest first.
+    fn before(&self, side: i64, before: i64) -> impl Iterator<Item = (i64, &Placed)> {
+        let rows = self.rows.range(..before).rev();
+        let rows = rows.map(|(seq, placed)| (*seq, placed));
+        rows.filter(move |(_, placed)| placed.aside == side)
+    }
+
+    /// The rows of a side after that place, the oldest first.
+    fn after(&self, side: i64, after: i64) -> impl Iterator<Item = (i64, &Placed)> {
+        let rows = self.rows.range(after.saturating_add(1)..);
+        let rows = rows.map(|(seq, placed)| (*seq, placed));
+        rows.filter(move |(_, placed)| placed.aside == side)
+    }
+
+    fn last_end(&self, side: i64, before: i64) -> i64 {
+        let mut rows = self.before(side, before);
+        let end = rows.find(|(_, placed)| placed.kind == Kind::End);
+        end.map_or(0, |(seq, _)| seq)
+    }
+
+    /// What the run open at that place has so far, the oldest first.
+    fn run(&self, side: i64, before: i64) -> Vec<(i64, &Placed)> {
+        let rows = self.before(side, before);
+        let mut run: Vec<_> = rows
+            .take_while(|(_, placed)| placed.kind != Kind::End)
+            .collect();
+        run.reverse();
+        run
+    }
+
+    fn run_start(&self, side: i64, before: i64) -> Option<(i64, &Placed)> {
+        let run = self.run(side, before).into_iter();
+        run.into_iter()
+            .find(|(_, placed)| super::RUN_KINDS.contains(&placed.kind))
+    }
+}
+
+/// A map that can take back what changed since it was last settled.
+struct Undoable<V> {
+    now: BTreeMap<String, V>,
+    before: BTreeMap<String, Option<V>>,
+}
+
+impl<V> Default for Undoable<V> {
+    fn default() -> Self {
+        Undoable {
+            now: BTreeMap::new(),
+            before: BTreeMap::new(),
+        }
+    }
+}
+
+impl<V> Undoable<V> {
+    fn set(&mut self, key: &str, value: Option<V>) {
+        let before = match value {
+            Some(value) => self.now.insert(key.into(), value),
+            None => self.now.remove(key),
+        };
+        self.before.entry(key.into()).or_insert(before);
+    }
+
+    fn undo(&mut self) {
+        for (key, before) in std::mem::take(&mut self.before) {
+            match before {
+                Some(value) => self.now.insert(key, value),
+                None => self.now.remove(&key),
+            };
+        }
+    }
+}
+
+/// What finds an input without reading it.
+#[derive(Clone)]
+struct InputPlace {
+    seq: i64,
+    state: InputState,
+    prompt: String,
+    goes_back: bool,
+    owes_ring: bool,
+    bot_told: BotTold,
+}
+
+impl InputPlace {
+    fn of(row: &InputRow) -> InputPlace {
+        InputPlace {
+            seq: row.seq,
+            state: row.input.state.clone(),
+            prompt: row.prompt.clone(),
+            goes_back: row.input.go_back.is_some(),
+            owes_ring: row.input.ring.is_some() && !row.ring_settled,
+            bot_told: BotTold {
+                instructions: row.input.bot_instructions,
+                routine_changes: row.bot_routines,
+            },
+        }
+    }
+}
+
+pub(super) struct Kept {
+    chat: String,
+    session: Session,
+    holders: Rc<Holders>,
+    small: Small,
+    timeline: Timeline,
+    marks: Undoable<Mark>,
+    inputs: Undoable<InputPlace>,
+    /// What the change that runs gave rows and inputs.
+    new_data: BTreeMap<String, Data>,
+    new_inputs: BTreeMap<String, InputRow>,
+}
+
+// pi-durable reads as many at a time.
+const PAGE: usize = 256;
+
+impl Kept {
+    pub(super) async fn load(chat: &str, session: Session, holders: Rc<Holders>) -> Result<Kept> {
+        let one = &session;
+        let small = Small {
+            head: one.snapshot::<HeadDoc>(()).await?.unwrap_or_default().kept,
+            state: one.snapshot::<StateDoc>(()).await?.unwrap_or_default().kept,
+            outbox: one
+                .snapshot::<OutboxDoc>(())
+                .await?
+                .unwrap_or_default()
+                .kept,
+            waits: one.snapshot::<WaitsDoc>(()).await?.unwrap_or_default().kept,
+            holds: one.snapshot::<HoldsDoc>(()).await?.unwrap_or_default().kept,
+            parked: one
+                .snapshot::<ParkedDoc>(())
+                .await?
+                .unwrap_or_default()
+                .kept,
+            asides: one
+                .snapshot::<AsidesDoc>(())
+                .await?
+                .unwrap_or_default()
+                .kept,
+        };
+        let mut timeline = Timeline::default();
+        let mut place = |row: &Row, stored| -> Result<()> {
+            let id: Rc<str> = row.id.as_str().into();
+            timeline.take(&id);
+            let kind = Kind::read(&row.kind)
+                .ok_or_else(|| format!("unknown entry kind {}", quote(&row.kind)))?;
+            let (changed, aside) = (row.changed, row.aside);
+            timeline.insert(
+                row.seq,
+                Placed {
+                    id,
+                    kind,
+                    changed,
+                    aside,
+                    stored,
+                },
+            );
+            Ok(())
+        };
+        let query = EntryQuery {
+            conversation: ROOT_CONVERSATION,
+            oldest: None,
+            newest: None,
+            order: Some(ScanOrder::Ascending),
+        };
+        let mut cursor = None;
+        loop {
+            let page = session.read(|records| records.scan_entries(query, PAGE, cursor));
+            let page = page.await?;
+            for entry in page.items {
+                let row = serde_json::from_value(entry.data.unwrap_or_default())?;
+                place(&row, Stored::Entry(entry.id))?;
+            }
+            cursor = page.next;
+            if cursor.is_none() {
+                break;
+            }
+        }
+        each::<RowDoc>(&session, |_, RowDoc { kept: row }| {
+            place(&row, Stored::Document)
+        })
+        .await?;
+        let mut marks = BTreeMap::new();
+        each::<MarkDoc>(&session, |id, MarkDoc { kept: mark }| {
+            marks.insert(id, mark);
+            Ok(())
+        })
+        .await?;
+        let mut inputs = BTreeMap::new();
+        each::<InputDoc>(&session, |id, InputDoc { kept: row }| {
+            inputs.insert(id, InputPlace::of(&row));
+            Ok(())
+        })
+        .await?;
+        holders.keep(chat, &small.agent_sessions())?;
+        Ok(Kept {
+            chat: chat.into(),
+            session,
+            holders,
+            small,
+            timeline,
+            marks: Undoable {
+                now: marks,
+                before: BTreeMap::new(),
+            },
+            inputs: Undoable {
+                now: inputs,
+                before: BTreeMap::new(),
+            },
+            new_data: BTreeMap::new(),
+            new_inputs: BTreeMap::new(),
+        })
+    }
+
+    /// Runs the rules, which say whether they changed anything, and stores what they did in one commit. Gives the new
+    /// position with it. After an error nothing has changed.
+    pub(super) async fn change<T>(
+        &mut self,
+        rules: impl AsyncFnOnce(&mut Kept) -> Result<(T, bool)>,
+    ) -> Result<(T, Option<i64>)> {
+        let small = self.small.clone();
+        let done = match rules(self).await {
+            Ok((value, true)) => {
+                let stored = self.store(&small).await;
+                stored.map(|()| (value, Some(self.small.head.position)))
+            }
+            Ok((value, false)) => Ok((value, None)),
+            Err(err) => Err(err),
+        };
+        if !matches!(done, Ok((_, Some(_)))) {
+            self.small = small;
+            self.timeline.undo();
+            self.marks.undo();
+            self.inputs.undo();
+        }
+        self.timeline.before.clear();
+        self.marks.before.clear();
+        self.inputs.before.clear();
+        self.new_data.clear();
+        self.new_inputs.clear();
+        done
+    }
+
+    /// The rows that the change touched, as they are to be stored. True for one that no longer changes with its run.
+    async fn touched_rows(&mut self) -> Result<Vec<(Row, bool)>> {
+        let ended = self.timeline.rows.iter().rev();
+        let mut ended = ended.filter(|(_, placed)| placed.kind == Kind::End);
+        let ended = ended.next().map_or(0, |(seq, _)| *seq);
+        let changed = self.timeline.before.iter().map(|(id, _)| id.clone());
+        let has_ended = |id: &&Rc<str>| self.timeline.places[*id] <= ended;
+        let closing = self.timeline.open.iter().filter(has_ended).cloned();
+        let ids: BTreeSet<Rc<str>> = changed.chain(closing).collect();
+        let mut rows = Vec::with_capacity(ids.len());
+        for id in ids {
+            let (seq, placed) = self.timeline.at(&id).expect("a touched row has a place");
+            let (changed, aside, stored) = (placed.changed, placed.aside, placed.stored);
+            let mut row = match self.new_data.remove(&*id) {
+                Some(data) => {
+                    let mut row = Row {
+                        id: id.to_string(),
+                        ..Row::default()
+                    };
+                    row.holds(data)?;
+                    row
+                }
+                None => self.stored_row(&id, stored).await?,
+            };
+            (row.seq, row.changed, row.aside) = (seq, changed, aside);
+            rows.push((row, seq <= ended || matches!(stored, Stored::Entry(_))));
+        }
+        rows.sort_by_key(|(row, _)| row.seq);
+        Ok(rows)
+    }
+
+    async fn store(&mut self, was: &Small) -> Result<()> {
+        let rows = self.touched_rows().await?;
+        let sessions = self.small.agent_sessions();
+        if sessions != was.agent_sessions() {
+            let both = sessions.union(&was.agent_sessions()).cloned().collect();
+            self.holders.keep(&self.chat, &both)?;
+        }
+        let small = &self.small;
+        let marks: Vec<_> = self.marks.before.keys().cloned().collect();
+        let (marked, new_inputs) = (&self.marks.now, std::mem::take(&mut self.new_inputs));
+        let open = &self.timeline.open;
+        let commit = async |tx: &mut attnx_kernel::Tx<'_>| {
+            macro_rules! keep {
+                ($part:ident in $doc:ident) => {
+                    if small.$part != was.$part {
+                        tx.doc::<$doc>((), $doc::default).await?.kept = small.$part.clone();
+                    }
+                };
+            }
+            keep!(head in HeadDoc);
+            keep!(state in StateDoc);
+            keep!(outbox in OutboxDoc);
+            keep!(waits in WaitsDoc);
+            keep!(holds in HoldsDoc);
+            keep!(parked in ParkedDoc);
+            keep!(asides in AsidesDoc);
+            for id in marks {
+                match marked.get(&id) {
+                    Some(mark) => {
+                        tx.doc::<MarkDoc>(id, MarkDoc::default).await?.kept = mark.clone();
+                    }
+                    None => tx.retire_doc::<MarkDoc>(id).await?,
+                }
+            }
+            for (id, input) in new_inputs {
+                tx.doc::<InputDoc>(id, InputDoc::default).await?.kept = input;
+            }
+            let mut stored = Vec::with_capacity(rows.len());
+            for (row, is_final) in rows {
+                let id = row.id.clone();
+                if !is_final {
+                    tx.doc::<RowDoc>(id.clone(), RowDoc::default).await?.kept = row;
+                    stored.push((id, Stored::Document));
+                    continue;
+                }
+                if open.contains(&*id) {
+                    tx.retire_doc::<RowDoc>(id.clone()).await?;
+                }
+                let entry = NewEntry {
+                    kind: format!("chat.{}", row.kind),
+                    data: Some(serde_json::to_value(&row).map_err(|err| {
+                        SessionError::Rejected(format!("entry {}: {err}", quote(&id)))
+                    })?),
+                    ..NewEntry::default()
+                };
+                let entry = tx.append_entry(ROOT_CONVERSATION, entry).await?;
+                stored.push((id, Stored::Entry(entry)));
+            }
+            Ok::<_, SessionError>(stored)
+        };
+        let stored = self.session.commit(commit).await?;
+        for (id, stored) in stored {
+            let (seq, mut placed) = self.timeline.take(&id).expect("a stored row has a place");
+            placed.stored = stored;
+            self.timeline.insert(seq, placed);
+        }
+        if sessions != was.agent_sessions() {
+            self.holders.keep(&self.chat, &sessions)?;
+        }
+        Ok(())
+    }
+
+    async fn stored_row(&self, id: &str, stored: Stored) -> Result<Row> {
+        let row = match stored {
+            Stored::Nowhere => None,
+            Stored::Document => {
+                let row = self.session.snapshot::<RowDoc>(id.into()).await?;
+                row.map(|RowDoc { kept: row }| row)
+            }
+            Stored::Entry(entry) => {
+                let entry = self.session.read(|records| records.entry(entry)).await?;
+                let data = entry.and_then(|stored| stored.entry.data);
+                data.map(serde_json::from_value).transpose()?
+            }
+        };
+        row.ok_or_else(|| format!("chatlog: entry {} is not stored", quote(id)).into())
+    }
+
+    async fn data_of(&self, placed: &Placed) -> Result<Data> {
+        match self.new_data.get(&*placed.id) {
+            Some(data) => Ok(data.clone()),
+            None => self.stored_row(&placed.id, placed.stored).await?.data(),
+        }
+    }
+
+    /// The data of a row on any side.
+    async fn load_data(&self, id: &str) -> Result<Data> {
+        match self.timeline.at(id) {
+            Some((_, placed)) => self.data_of(placed).await,
+            None => Err(conflict(format!("no entry {}", quote(id)))),
+        }
+    }
+
+    async fn input(&self, id: &str) -> Result<InputRow> {
+        if let Some(input) = self.new_inputs.get(id) {
+            return Ok(input.clone());
+        }
+        let input = self.session.snapshot::<InputDoc>(id.into()).await?;
+        let input = input.map(|InputDoc { kept: input }| input);
+        input.ok_or_else(|| format!("chatlog: input {} is not stored", quote(id)).into())
+    }
+
+    fn set_input(&mut self, row: InputRow) {
+        let id = row.input.id.clone();
+        self.inputs.set(&id, Some(InputPlace::of(&row)));
+        self.new_inputs.insert(id, row);
+    }
+
+    /// The inputs that the condition holds for, in their order.
+    async fn inputs_where(
+        &self,
+        holds: impl Fn(&str, &InputPlace) -> bool,
+    ) -> Result<Vec<InputRow>> {
+        let found = self.inputs.now.iter().filter(|(id, at)| holds(id, at));
+        let mut found: Vec<_> = found.map(|(id, at)| (at.seq, id)).collect();
+        found.sort();
+        let mut inputs = Vec::with_capacity(found.len());
+        for (_, id) in found {
+            inputs.push(self.input(id).await?);
+        }
+        Ok(inputs)
+    }
+
+    pub(super) async fn close(&self) -> Result<(), SessionError> {
+        self.session.close().await
+    }
+}
+
+/// Reads every document of the kind, past the session's own memory of documents.
+async fn each<T: Document>(
+    session: &Session,
+    mut take: impl FnMut(String, T) -> Result<()>,
+) -> Result<()> {
+    let query = DocumentQuery {
+        scope: Scope::Conversation {
+            conversation_id: ROOT_CONVERSATION,
+        },
+        at: Point::Current,
+        kind: Some(T::KIND.into()),
+    };
+    let mut cursor = None;
+    loop {
+        let page = session.read(|records| records.scan_documents(query.clone(), PAGE, cursor));
+        let page = page.await?;
+        for record in page.items {
+            let document = record.document;
+            let stored = session.read(|records| records.document(document.id, Point::Current));
+            if let Some((key, stored)) = document.key.zip(stored.await?) {
+                take(key, serde_json::from_value(stored.value)?)?;
+            }
+        }
+        cursor = page.next;
+        if cursor.is_none() {
+            return Ok(());
+        }
+    }
+}

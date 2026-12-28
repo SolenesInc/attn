@@ -1,5 +1,8 @@
 //! Plays a chat that Go wrote down against the chat log and its timeline, and says what each step answered.
 
+#[path = "../support/log_of_sessions.rs"]
+mod log_of_sessions;
+
 use std::path::Path;
 use std::sync::Arc;
 
@@ -17,6 +20,7 @@ use attn_protocol::{ApprovalRule, ChatFrom, ChatPermission, ChatPicture, InboxRi
 use attn_rt::CancelCtx;
 use attn_rt::files::here;
 use attn_rt::golang::json;
+use log_of_sessions::log_of_sessions;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -327,8 +331,15 @@ fn screen(chat: &Chat) -> Source {
 }
 
 /// Fails at the first line that differs from what Go answered.
+/// Plays the scenario with the chat in the log, and with it in a session.
 pub async fn agrees(scenario: &str, want: &str) {
-    let got = play(scenario).await;
+    for in_sessions in [false, true] {
+        agrees_in(scenario, want, in_sessions).await;
+    }
+}
+
+async fn agrees_in(scenario: &str, want: &str, in_sessions: bool) {
+    let got = play(scenario, in_sessions).await;
     let mut lines = got.lines().zip(want.lines()).enumerate();
     if let Some((line, (got, want))) = lines.find(|(_, (got, want))| got != want) {
         let apart = got
@@ -343,7 +354,7 @@ pub async fn agrees(scenario: &str, want: &str) {
             .into_owned()
         };
         panic!(
-            "line {line} of {:.300}\nRust: {}\n  Go: {}",
+            "line {line}, in sessions: {in_sessions}, of {:.300}\nRust: {}\n  Go: {}",
             scenario,
             near(got),
             near(want)
@@ -356,11 +367,15 @@ pub async fn agrees(scenario: &str, want: &str) {
     );
 }
 
-async fn play(scenario: &str) -> String {
+async fn play(scenario: &str, in_sessions: bool) -> String {
     let ctx = CancelCtx::background();
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("chatlog.db");
-    let log = here(|fs| Log::open(fs, path.to_str().unwrap(), Arc::new(|_| {}))).unwrap();
+    let open = match in_sessions {
+        true => Log::open_in_sessions,
+        false => Log::open,
+    };
+    let log = here(|fs| open(fs, path.to_str().unwrap(), Arc::new(|_| {}))).unwrap();
     let chat = log.chat("c");
     let mut watching = screen(&chat);
     let mut said = Vec::new();
@@ -415,7 +430,16 @@ async fn play(scenario: &str) -> String {
             Step::Read(at) => reads(&log, &chat, at).await,
         });
     }
-    let shown = said.join("\n") + "\n" + &chat_dump(&path);
+    let stored = match in_sessions {
+        true => {
+            assert!(!path.exists(), "the chat log was opened");
+            let copy = folder.path().join("copy.db");
+            assert!(log_of_sessions(&path, &copy));
+            copy
+        }
+        false => path,
+    };
+    let shown = said.join("\n") + "\n" + &chat_dump(&stored);
     log.close().await;
     shown
 }

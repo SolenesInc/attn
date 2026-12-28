@@ -365,10 +365,6 @@ impl Daemon {
                     journal.host
                 ]));
             }
-            "stores" => {
-                let [log, session] = chat.in_both_stores().await?.unwrap();
-                return Ok(json!([log, session]));
-            }
             "wait" => {
                 chat.wait(ctx, order.position).await?;
                 return Ok(Value::Null);

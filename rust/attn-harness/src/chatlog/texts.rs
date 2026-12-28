@@ -1,6 +1,6 @@
 use attn_foundation::statemarker;
 
-use super::{Chat, Data, Entry, Kind, NEWEST, Outcome, name};
+use super::{Chat, Data, Entry, Kind, NEWEST, Outcome, Read, in_session, name};
 use crate::Error;
 
 /// Tells which texts of one run are messages for the person, from every entry of the run that it heard.
@@ -100,8 +100,20 @@ impl Chat {
         if !texts.bots_own {
             return Ok(texts);
         }
-        let told = self
-            .read_entries(
+        let told = self.told_before(before).await?;
+        for entry in &told.entries {
+            texts.hear(entry);
+        }
+        Ok(texts)
+    }
+
+    async fn told_before(&self, before: i64) -> Result<Read, Error> {
+        in_session!(self, side = self.side; |kept| {
+            let run = kept.last_end(side, before);
+            let told = [Kind::Assistant, Kind::Card];
+            kept.between(side, run, before, &told).await
+        });
+        self.read_entries(
                 "chat = ?1 AND seq < ?2 AND kind IN (?3, ?4) AND seq > COALESCE((SELECT seq FROM @entry WHERE chat = ?1 AND seq < ?2 AND kind = ?5 ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq",
                 vec![
                     before.into(),
@@ -110,11 +122,7 @@ impl Chat {
                     name(Kind::End),
                 ],
             )
-            .await?;
-        for entry in &told.entries {
-            texts.hear(entry);
-        }
-        Ok(texts)
+            .await
     }
 
     /// What the open run tells of its texts.

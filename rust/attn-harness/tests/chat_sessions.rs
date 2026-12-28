@@ -1,4 +1,4 @@
-//! The kernel sessions that a chat log keeps beside itself.
+//! Chats that are kept in kernel sessions in place of the chat log.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::fs;
@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use attn_harness::chatlog::{
-    Add, Assistant, Batch, Change, Chat, Data, End, FILE_NAME, KeptRows, Log, Outcome, User,
+    Add, Assistant, Batch, Change, Chat, Data, End, FILE_NAME, Log, Outcome, User,
     is_storage_failure,
 };
 use attn_rt::files::here;
@@ -50,67 +50,84 @@ fn grows(name: &str) -> Batch {
     Batch {
         entries: vec![Change::Append {
             id: format!("open/{name}"),
-            text: "more".into(),
+            text: "more ".into(),
         }],
         ..Batch::default()
     }
 }
 
-/// The rows of the chat, which its session must have too.
-async fn in_both(chat: &Chat) -> KeptRows {
-    let [log, session] = chat.in_both_stores().await.unwrap().unwrap();
-    assert_eq!(log, session);
-    log
-}
-
-#[tokio::test]
-async fn a_chat_that_went_on_without_its_session_is_whole_in_it_with_the_next_change() {
-    let (_folder, path, log) = new_log();
-    log.chat("c").commit(runs("1")).await.unwrap();
-    in_both(&log.chat("c")).await;
-    log.close().await;
-    drop(log);
-
-    let without = here(|fs| Log::open(fs, path.to_str().unwrap(), Arc::new(|_| {}))).unwrap();
-    without.chat("c").commit(runs("2")).await.unwrap();
-    without.chat("old").commit(runs("1")).await.unwrap();
-    without.close().await;
-
-    let log = in_sessions(&path);
-    for (chat, entries) in [("c", 6), ("old", 3)] {
-        let chat = log.chat(chat);
-        chat.commit(grows("1")).await.unwrap();
-        assert_eq!(in_both(&chat).await["entry"].len(), entries);
+fn runs_as(agent_session: &str) -> Batch {
+    Batch {
+        agent_session: agent_session.into(),
+        ..Batch::default()
     }
 }
 
+async fn entries(chat: &Chat) -> Vec<(i64, String, String)> {
+    let read = chat.changed(0).await.unwrap();
+    let words = |data: &Data| match data {
+        Data::Assistant(said) => said.text.clone(),
+        _ => String::new(),
+    };
+    let entries = read.entries.into_iter();
+    entries
+        .map(|entry| (entry.seq, words(&entry.data), entry.id))
+        .collect()
+}
+
 #[tokio::test]
-async fn a_change_that_the_session_refuses_is_in_neither_store_and_the_next_one_is_in_both() {
+async fn an_answer_that_grew_reads_the_same_after_a_restart() {
+    let (_folder, path, log) = new_log();
+    let chat = log.chat("c");
+    chat.commit(runs("1")).await.unwrap();
+    for _ in 0..200 {
+        chat.commit(grows("1")).await.unwrap();
+    }
+    let before = entries(&chat).await;
+    assert_eq!(before[2].1, "more ".repeat(200));
+    log.close().await;
+
+    let log = in_sessions(&path);
+    assert_eq!(entries(&log.chat("c")).await, before);
+    assert!(!path.exists(), "the chat log was made");
+}
+
+#[tokio::test]
+async fn a_change_that_the_disk_refuses_is_not_there_and_the_next_one_is() {
     let (folder, _, log) = new_log();
     let chat = log.chat("c");
     chat.commit(runs("1")).await.unwrap();
-    let before = in_both(&chat).await;
+    let before = entries(&chat).await;
 
     let file = Connection::open(folder.path().join("chat-sessions/c.db")).unwrap();
-    let on_each_table = |sql: &str| {
-        let make = format!(
-            "SELECT group_concat(replace('{sql}', '?', name), ' ') FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
-        );
-        let batch: String = file.query_row(&make, [], |row| row.get(0)).unwrap();
-        file.execute_batch(&batch).unwrap();
-    };
-    on_each_table(
-        "CREATE TRIGGER refuse_? BEFORE INSERT ON ? BEGIN SELECT RAISE(ABORT, ''refused''); END;",
-    );
+    file.execute_batch(
+        "CREATE TRIGGER refuses BEFORE INSERT ON document_contents BEGIN SELECT RAISE(ABORT, 'refused'); END",
+    )
+    .unwrap();
     let refused = chat.commit(runs("2")).await.unwrap_err();
     assert!(refused.to_string().contains("refused"), "{refused}");
     assert!(is_storage_failure(&refused));
-    on_each_table("DROP TRIGGER refuse_?;");
+    file.execute_batch("DROP TRIGGER refuses").unwrap();
     drop(file);
 
-    assert_eq!(in_both(&chat).await, before);
+    assert_eq!(entries(&chat).await, before);
     chat.commit(runs("2")).await.unwrap();
-    assert_eq!(in_both(&chat).await["entry"].len(), 6);
+    assert_eq!(entries(&chat).await.len(), 6);
+}
+
+#[tokio::test]
+async fn a_batch_that_contradicts_the_chat_leaves_nothing_of_itself() {
+    let (_folder, _, log) = new_log();
+    let chat = log.chat("c");
+    chat.commit(runs("1")).await.unwrap();
+    let (head, before) = (chat.head().await.unwrap(), entries(&chat).await);
+    let mut batch = runs("2");
+    batch.agent_session = "another".into();
+    batch.answered = vec![7];
+    let refused = chat.commit(batch).await.unwrap_err();
+    assert!(!is_storage_failure(&refused));
+    assert_eq!(entries(&chat).await, before);
+    assert_eq!(chat.head().await.unwrap(), head);
 }
 
 #[tokio::test]
@@ -130,8 +147,16 @@ async fn a_closed_log_has_no_session_open() {
 }
 
 #[tokio::test]
+async fn reading_a_chat_that_is_not_there_makes_no_session() {
+    let (folder, _, log) = new_log();
+    assert_eq!(log.chat("c").head().await.unwrap().position, 0);
+    let sessions = fs::read_dir(folder.path().join("chat-sessions")).unwrap();
+    assert_eq!(sessions.count(), 0);
+}
+
+#[tokio::test]
 async fn a_removed_chat_leaves_no_session_and_a_new_one_of_its_name_begins_empty() {
-    let (folder, path, log) = new_log();
+    let (folder, _, log) = new_log();
     log.chat("c").commit(runs("1")).await.unwrap();
     let sessions = folder.path().join("chat-sessions");
     let files = || fs::read_dir(&sessions).unwrap().count();
@@ -141,11 +166,21 @@ async fn a_removed_chat_leaves_no_session_and_a_new_one_of_its_name_begins_empty
 
     let chat = log.chat("c");
     chat.commit(runs("2")).await.unwrap();
-    assert_eq!(in_both(&chat).await["entry"].len(), 3);
-    log.close().await;
-    drop((chat, log));
+    assert_eq!(entries(&chat).await.len(), 3);
+}
 
-    let without = here(|fs| Log::open(fs, path.to_str().unwrap(), Arc::new(|_| {}))).unwrap();
-    without.remove("c").await.unwrap();
-    assert!(!sessions.join("c.db").exists());
+#[tokio::test]
+async fn the_chats_of_an_agents_session_are_found_until_they_leave_it() {
+    let (_folder, path, log) = new_log();
+    for chat in ["c", "d", "e"] {
+        log.chat(chat).commit(runs_as("held")).await.unwrap();
+    }
+    log.chat("d").commit(runs_as("other")).await.unwrap();
+    log.remove("e").await.unwrap();
+    assert_eq!(log.holding("held").await.unwrap(), ["c"]);
+    log.close().await;
+
+    let log = in_sessions(&path);
+    assert_eq!(log.holding("held").await.unwrap(), ["c"]);
+    assert_eq!(log.holding("other").await.unwrap(), ["d"]);
 }

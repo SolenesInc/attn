@@ -1,19 +1,19 @@
 //! The chat log refuses to keep that a program started, so the chat ends the program that nothing can find again.
 
 use attn_rt::CancelCtx;
-use rusqlite::Connection;
 use serde_json::json;
 
 use super::{STUCK, Stage, daemon};
 
 pub async fn play(stage: &mut Stage) {
     stage.again(None).await;
-    let db = Connection::open(format!("{}/chatlog.db", stage.root)).unwrap();
-    db.execute_batch(
+    stage.on_store(
         "CREATE TRIGGER refuses BEFORE INSERT ON chat WHEN NEW.journal_host != ''
          BEGIN SELECT RAISE(ABORT, 'the disk is full'); END",
-    )
-    .unwrap();
+        r#"CREATE TRIGGER refuses BEFORE INSERT ON document_contents
+         WHEN NEW.content GLOB '*"host":"?*' OR NEW.content GLOB '*"host"[]]*'
+         BEGIN SELECT RAISE(ABORT, 'the disk is full'); END"#,
+    );
     let harness = stage.harness.clone();
     let deliver =
         json!({"do": "deliver", "harness": harness, "input": "input-1", "text": "Say hello."});

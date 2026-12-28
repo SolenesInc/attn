@@ -18,6 +18,9 @@ pub mod stops;
 pub mod storm;
 pub mod unkept;
 
+#[path = "../../../attn-harness/tests/support/log_of_sessions.rs"]
+mod log_of_sessions;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::{Path, PathBuf};
@@ -26,6 +29,7 @@ use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use self::daemon::LOGIN_ENV_ASKED;
+use self::log_of_sessions::log_of_sessions;
 use attn_adapters::chatdef::definitions;
 use attn_harness::chatlog::IN_SESSIONS;
 use attn_harness::harness::CHAT_RETRY_TIMER;
@@ -207,7 +211,6 @@ pub struct Stage {
     /// The daemon keeps each chat in a session too, and after each step the session must have what the log has.
     pub in_sessions: bool,
     /// The play changed the log itself at that position, so the session has the change with the next one.
-    log_alone_until: i64,
     /// What a play compares of the log includes the places that the chat can go back to.
     compares_places: bool,
     /// Has the program answer a line by itself, with one message or a list, while an order waits for that.
@@ -668,7 +671,6 @@ impl Stage {
             held_ends: Vec::new(),
             env: Vec::new(),
             in_sessions: std::env::var(IN_SESSIONS).is_ok(),
-            log_alone_until: -1,
             compares_places: false,
             replies: None,
         }
@@ -798,10 +800,7 @@ impl Stage {
             }
         }
         if let Some(state) = state {
-            let db = Connection::open(format!("{}/chatlog.db", self.root)).unwrap();
-            db.execute("UPDATE chat SET journal_state = ?1", [state.as_bytes()])
-                .unwrap();
-            self.log_alone_until = self.position();
+            self.put_state(state);
         }
         self.spawn().await;
         let harness = self.harness.clone();
@@ -1278,9 +1277,6 @@ impl Stage {
                 .await;
         }
         let at = self.at().await.unwrap_or_default();
-        if self.in_sessions && at.0 > self.log_alone_until {
-            self.compare_stores(&did).await;
-        }
         let mut rows = self.dump();
         self.align_offsets(&mut rows);
         let mut changed = changes(&self.rows, &rows);
@@ -1310,19 +1306,6 @@ impl Stage {
         }
         self.steps.push(step);
         self.tick().await;
-    }
-
-    async fn compare_stores(&mut self, did: &str) {
-        let answer = self.tell(json!({"do": "stores"})).await.unwrap();
-        let [log, session] = [0, 1].map(|of| answer["gives"][of].as_object());
-        let (log, session) = log
-            .zip(session)
-            .unwrap_or_else(|| panic!("{did}: {answer}"));
-        for (table, rows) in log {
-            let kept = &session[table];
-            assert_eq!(rows, kept, "{did}: the session has other rows of {table}");
-        }
-        assert_eq!(log.len(), session.len());
     }
 
     /// The host stamps a line with the millisecond that it falls in, so the one of the tick is over before the next line.
@@ -1427,15 +1410,58 @@ impl Stage {
         format!("<time after {far}>")
     }
 
+    /// What the daemon stored of the chat, as a chat log. None before it stored anything.
+    fn stored(&self) -> Option<Connection> {
+        let log = PathBuf::from(format!("{}/chatlog.db", self.root));
+        let path = match self.in_sessions {
+            true => {
+                assert!(!log.exists(), "the daemon made a chat log");
+                let copy = log.with_file_name("copy-of-sessions.db");
+                if !log_of_sessions(&log, &copy) {
+                    return None;
+                }
+                copy
+            }
+            false => log,
+        };
+        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+        db.busy_timeout(STUCK).unwrap();
+        Some(db)
+    }
+
+    /// Runs SQL on the file that the daemon keeps the chat in: the first on a chat log, the second on a session.
+    fn on_store(&self, log: &str, session: &str) {
+        let (file, sql) = match self.in_sessions {
+            true => (format!("chat-sessions/{SESSION}.db"), session),
+            false => ("chatlog.db".into(), log),
+        };
+        let db = Connection::open(format!("{}/{file}", self.root)).unwrap();
+        db.busy_timeout(STUCK).unwrap();
+        db.execute_batch(sql).unwrap();
+    }
+
+    fn put_state(&self, state: &str) {
+        let quoted = |text: &str| format!("'{}'", text.replace('\'', "''"));
+        let log = format!(
+            "UPDATE chat SET journal_state = CAST({} AS BLOB)",
+            quoted(state)
+        );
+        let kept = json!({"kept": state}).to_string();
+        let of = "document = (SELECT id FROM documents WHERE kind = 'chat.mapper')";
+        let session = format!(
+            "DELETE FROM document_contents WHERE {of} AND is_base = 0;
+             UPDATE document_contents SET content = {} WHERE {of}",
+            quoted(&kept)
+        );
+        self.on_store(&log, &session);
+    }
+
     /// What the daemon stored. Where a chat can go back to is session_mark and the newest message in the state of a Claude
     /// chat.
     fn dump(&self) -> Vec<Row> {
-        let path = format!("{}/chatlog.db", self.root);
-        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
-        let Ok(db) = Connection::open_with_flags(path, flags) else {
+        let Some(db) = self.stored() else {
             return Vec::new();
         };
-        db.busy_timeout(STUCK).unwrap();
         let mut tables = db
             .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('schema_migrations', 'sqlite_sequence') ORDER BY name")
             .unwrap();
@@ -1649,17 +1675,14 @@ impl Stage {
     }
 
     fn position(&self) -> i64 {
-        let path = format!("{}/chatlog.db", self.root);
-        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-        db.busy_timeout(STUCK).unwrap();
+        let db = self.stored().unwrap();
         db.query_row("SELECT position FROM chat", [], |row| row.get(0))
             .unwrap()
     }
 
     /// The calls that wait for the person, in the order of the log.
     pub fn cards(&self) -> Vec<String> {
-        let path = format!("{}/chatlog.db", self.root);
-        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let db = self.stored().unwrap();
         let mut read = db
             .prepare("SELECT id, data FROM entry ORDER BY seq")
             .unwrap();
@@ -1676,9 +1699,7 @@ impl Stage {
     }
 
     pub fn db(&self) -> Connection {
-        let db = Connection::open(format!("{}/chatlog.db", self.root)).unwrap();
-        db.busy_timeout(STUCK).unwrap();
-        db
+        self.stored().unwrap()
     }
 
     /// The newest entry of that kind in the chat log.

@@ -1,5 +1,6 @@
 //! attnx's kernel over attn's own SQLite, and the one thread that has its sessions.
 
+use std::collections::BTreeSet;
 use std::ffi::c_int;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -16,16 +17,20 @@ use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, LocalBoxFuture, ready};
 use rusqlite::hooks::Wal;
 use rusqlite::types::{Null, ValueRef};
-use rusqlite::{Connection, ToSql, Transaction, params_from_iter};
+use rusqlite::{Connection, ToSql, params, params_from_iter};
 use tokio::sync::{mpsc, oneshot};
 
-use super::writer::{Changes, Kept, Rows, Touched};
+use super::session::{Kept, KeptRows};
 use super::{Result, no_home_setting};
 use crate::Error;
-use crate::error::cause;
+use crate::error::{cause, errors};
 
 /// SQLite's own default for how many pages a log gathers before they go into the file.
 const WAL_PAGES: c_int = 1000;
+
+/// A chat that writes without a pause waits for the disk here, or its log grows with every page it writes: 26,000 pages in 3.3 s.
+/// An answer of 46 lines a second, the fastest measured, gets to 1,600 (oma, 2026-12-28).
+const WAL_PAGES_AT_MOST: c_int = 4 * WAL_PAGES;
 
 /// The kernel's storage over a connection of attn's. A commit does not wait for the disk, as in the chat log: a crash of the
 /// daemon loses nothing, and a power cut can lose the last commits.
@@ -115,13 +120,24 @@ struct Open {
 }
 
 impl Open {
-    async fn at(path: &Path) -> Result<Open> {
+    async fn at(chat: &str, path: &Path, holders: Rc<Holders>) -> Result<Open> {
         let wal_pages = Arc::<AtomicI32>::default();
         let (file, pages) = (path.to_path_buf(), wal_pages.clone());
-        let db = Rc::new(files::run(move |fs| open_file(fs, &file, pages)).await?);
+        let db = files::run(move |fs| open_file(fs, &file, pages)).await?;
+        Open::over(chat, db, wal_pages, holders).await
+    }
+
+    async fn over(
+        chat: &str,
+        db: Connection,
+        wal_pages: Arc<AtomicI32>,
+        holders: Rc<Holders>,
+    ) -> Result<Open> {
+        let db = Rc::new(db);
         let storage = SqliteStorage::open(File { db: db.clone() })?;
+        let session = Session::open(storage, HostClock).await?;
         Ok(Open {
-            kept: Kept::load(Session::open(storage, HostClock).await?).await?,
+            kept: Kept::load(chat, session, holders).await?,
             db,
             wal_pages,
             checkpoint: None,
@@ -130,15 +146,19 @@ impl Open {
 
     /// Syncs the disk on a file thread, never on the one that has the sessions. One that fails leaves the pages in the log,
     /// where the next one finds them, and says nothing of the commits, which are stored.
-    fn checkpoint_when_due(&mut self, path: &Path, logf: &Logf) {
-        if self.wal_pages.load(Ordering::Relaxed) < WAL_PAGES {
+    async fn checkpoint_when_due(&mut self, path: &Path, logf: &Logf) {
+        let pages = self.wal_pages.load(Ordering::Relaxed);
+        if pages < WAL_PAGES {
             return;
         }
-        if let Some(mut running) = self.checkpoint.take()
-            && (&mut running).now_or_never().is_none()
-        {
-            self.checkpoint = Some(running);
-            return;
+        let waits = pages >= WAL_PAGES_AT_MOST;
+        if let Some(mut running) = self.checkpoint.take() {
+            if waits {
+                running.await;
+            } else if (&mut running).now_or_never().is_none() {
+                self.checkpoint = Some(running);
+                return;
+            }
         }
         let (path, logf) = (path.to_path_buf(), logf.clone());
         let checkpoints = move |fs: &Fs| {
@@ -146,7 +166,11 @@ impl Open {
                 logf(format!("checkpoint {}: {err}", path.display()));
             }
         };
-        self.checkpoint = Some(files::start(checkpoints).boxed());
+        let running = files::start(checkpoints);
+        match waits {
+            true => running.await,
+            false => self.checkpoint = Some(running.boxed()),
+        }
     }
 
     /// Returns once no connection to the file is left. SQLite deletes the file's log by its name when it closes the last one,
@@ -191,9 +215,60 @@ pub(super) fn remove_session(fs: &Fs, path: &Path) -> std::io::Result<()> {
 /// 2026-12-28 on oma: an open session of a short chat held 230 kB and three files. More chats than this do not work at once.
 const OPEN_SESSIONS: usize = 64;
 
+const HOLDERS_NAME: &str = "chat-holders.db";
+
+errors! {
+    Ended = "chatlog: the thread of the chat sessions has ended";
+}
+
+/// Which chats hold which sessions of agents, in a file beside the sessions of the chats, because no session tells of another.
+/// It is never behind: a chat's row is there before the chat's own session tells of it, and opening a chat puts it right.
+pub(super) struct Holders(Connection);
+
+impl Holders {
+    fn new(db: Connection) -> rusqlite::Result<Holders> {
+        db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS holder (session TEXT NOT NULL, chat TEXT NOT NULL, PRIMARY KEY (session, chat)) WITHOUT ROWID;
+             CREATE INDEX IF NOT EXISTS holder_chat ON holder (chat);",
+        )?;
+        Ok(Holders(db))
+    }
+
+    fn column(&self, query: &str, of: &str) -> rusqlite::Result<Vec<String>> {
+        let mut found = self.0.prepare_cached(query)?;
+        found.query_map([of], |row| row.get(0))?.collect()
+    }
+
+    fn of(&self, session: &str) -> rusqlite::Result<Vec<String>> {
+        self.column(
+            "SELECT chat FROM holder WHERE session = ? ORDER BY 1",
+            session,
+        )
+    }
+
+    /// Makes these the sessions that the chat holds.
+    pub(super) fn keep(&self, chat: &str, sessions: &BTreeSet<String>) -> rusqlite::Result<()> {
+        let held = self.column("SELECT session FROM holder WHERE chat = ?", chat)?;
+        let held = BTreeSet::from_iter(held);
+        if held == *sessions {
+            return Ok(());
+        }
+        let tx = self.0.unchecked_transaction()?;
+        for gone in held.difference(sessions) {
+            let forget = "DELETE FROM holder WHERE session = ? AND chat = ?";
+            tx.execute(forget, params![gone, chat])?;
+        }
+        for new in sessions.difference(&held) {
+            tx.execute("INSERT INTO holder VALUES (?, ?)", params![new, chat])?;
+        }
+        tx.commit()
+    }
+}
+
 struct Sessions {
     log_dir: String,
     logf: Logf,
+    holders: Rc<Holders>,
     /// The one used last is at the end.
     open: Vec<(String, Open)>,
 }
@@ -204,55 +279,57 @@ impl Sessions {
         Some(self.open.remove(at).1)
     }
 
-    async fn opened(&mut self, chat: &str) -> Result<Open> {
-        match self.remove(chat) {
+    /// Does the work on the chat's session. An error of the session ends it, and the next work opens it again from what is
+    /// stored. What only reads makes no file for a chat that has none.
+    async fn work(&mut self, chat: &str, changes: bool, work: Work) {
+        let path = session_path(&self.log_dir, chat);
+        let open = match self.remove(chat) {
             Some(open) => Ok(open),
-            None => Open::at(&session_path(&self.log_dir, chat)).await,
+            None => {
+                let file = path.clone();
+                if changes || files::run(move |fs| fs.metadata(&file).is_ok()).await {
+                    Open::at(chat, &path, self.holders.clone()).await
+                } else {
+                    return self.work_on_nothing(chat, work).await;
+                }
+            }
+        };
+        let mut open = match open {
+            Ok(open) => open,
+            Err(err) => {
+                work(Err(err)).await;
+                return;
+            }
+        };
+        if !work(Ok(&mut open.kept)).await {
+            open.close().await;
+            return;
         }
-    }
-
-    async fn leave_open(&mut self, chat: &str, open: Open) {
+        open.checkpoint_when_due(&path, &self.logf).await;
         self.open.push((chat.into(), open));
         if self.open.len() > OPEN_SESSIONS {
             self.open.remove(0).1.close().await;
         }
     }
 
-    async fn keep(&mut self, chat: &str, changes: Changes) -> Result<bool> {
-        let open = self.opened(chat).await?;
-        if !open.kept.continues_in(&changes) {
-            open.close().await;
-            return Ok(false);
-        }
-        self.take(chat, open, changes).await.map(|()| true)
+    async fn work_on_nothing(&self, chat: &str, work: Work) {
+        let empty = async {
+            let db = in_memory()?;
+            Open::over(chat, db, Arc::default(), self.holders.clone()).await
+        };
+        match empty.await {
+            Ok(mut open) => work(Ok(&mut open.kept)).await,
+            Err(err) => work(Err(err)).await,
+        };
     }
 
-    /// An error ends the session, and the next commit opens it again from what is stored.
-    async fn take(&mut self, chat: &str, mut open: Open, changes: Changes) -> Result<()> {
-        if let Err(err) = open.kept.keep(changes).await {
+    async fn forget(&mut self, chat: &str) -> Result<()> {
+        if let Some(open) = self.remove(chat) {
             open.close().await;
-            return Err(err.into());
         }
-        open.checkpoint_when_due(&session_path(&self.log_dir, chat), &self.logf);
-        self.leave_open(chat, open).await;
-        Ok(())
-    }
-
-    async fn begin(&mut self, chat: &str, whole: Changes) -> Result<()> {
-        self.close(chat).await;
         let path = session_path(&self.log_dir, chat);
-        let file = path.clone();
-        let removed = files::run(move |fs| remove_session(fs, &file)).await;
-        removed.map_err(|err| StorageError::Failed(err.to_string()))?;
-        let open = Open::at(&path).await?;
-        self.take(chat, open, whole).await
-    }
-
-    async fn rows(&mut self, chat: &str) -> Result<Rows> {
-        let open = self.opened(chat).await?;
-        let rows = open.kept.rows().await;
-        self.leave_open(chat, open).await;
-        Ok(rows?)
+        files::run(move |fs| remove_session(fs, &path)).await?;
+        Ok(self.holders.keep(chat, &BTreeSet::new())?)
     }
 
     async fn end(&mut self) {
@@ -260,47 +337,41 @@ impl Sessions {
             open.close().await;
         }
     }
-
-    async fn close(&mut self, chat: &str) {
-        if let Some(open) = self.remove(chat) {
-            open.close().await;
-        }
-    }
 }
 
 type Answer<T> = oneshot::Sender<T>;
 
+/// Work on a session, or on the error that kept it from opening. False when the session failed in it.
+type Work = Box<dyn for<'a> FnOnce(Result<&'a mut Kept>) -> LocalBoxFuture<'a, bool> + Send>;
+
 enum Job {
-    Keep(String, Changes, Answer<Result<bool>>),
-    Begin(String, Changes, Answer<Result<()>>),
-    Rows(String, Answer<Result<Rows>>),
-    Close(String, Answer<()>),
+    Work {
+        chat: String,
+        changes: bool,
+        work: Work,
+    },
+    Forget(String, Answer<Result<()>>),
+    Holding(String, Answer<Result<Vec<String>>>),
     End(Answer<()>),
 }
 
-async fn serve(log_dir: String, logf: Logf, mut jobs: mpsc::UnboundedReceiver<Job>) {
-    let mut sessions = Sessions {
-        log_dir,
-        logf,
-        open: Vec::new(),
-    };
+async fn serve(mut sessions: Sessions, mut jobs: mpsc::UnboundedReceiver<Job>) {
     while let Some(job) = jobs.recv().await {
         match job {
-            Job::Keep(chat, changes, answer) => {
-                let _ = answer.send(sessions.keep(&chat, changes).await);
+            Job::Work {
+                chat,
+                changes,
+                work,
+            } => sessions.work(&chat, changes, work).await,
+            Job::Forget(chat, answer) => {
+                let _ = answer.send(sessions.forget(&chat).await);
             }
-            Job::Begin(chat, whole, answer) => {
-                let _ = answer.send(sessions.begin(&chat, whole).await);
-            }
-            Job::Rows(chat, answer) => {
-                let _ = answer.send(sessions.rows(&chat).await);
-            }
-            Job::Close(chat, answer) => {
-                sessions.close(&chat).await;
-                let _ = answer.send(());
+            Job::Holding(session, answer) => {
+                let _ = answer.send(sessions.holders.of(&session).map_err(Error::from));
             }
             Job::End(answer) => {
                 sessions.end().await;
+                drop(sessions);
                 let _ = answer.send(());
                 return;
             }
@@ -309,61 +380,140 @@ async fn serve(log_dir: String, logf: Logf, mut jobs: mpsc::UnboundedReceiver<Jo
     sessions.end().await;
 }
 
-/// The thread that has the sessions, which cannot leave it. This handle can. The writer of the chat log waits for its answers,
-/// so it is asked from there alone.
+/// The thread that has the sessions, which cannot leave it. This handle can.
 pub(super) struct Kernel(mpsc::UnboundedSender<Job>);
 
 impl Kernel {
     pub(super) fn start(fs: &Fs, log_dir: &str, logf: Logf) -> Result<Kernel> {
         let folder = session_path(log_dir, "");
         filepath::mkdir_all(fs, &filepath::dir(&folder.to_string_lossy()), 0o700)?;
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_time()
-            .build()?;
+        let holders = filepath::join(&[log_dir, HOLDERS_NAME]);
+        let holders = db::connect(fs, Path::new(&holders), no_home_setting)?;
+        let runtime = one_thread()?;
         let (send, jobs) = mpsc::unbounded_channel();
-        let sessions = log_dir.to_string();
+        let log_dir = log_dir.to_string();
+        let holders = Holders::new(holders)?;
+        let run = move || {
+            let sessions = Sessions {
+                log_dir,
+                logf,
+                holders: Rc::new(holders),
+                open: Vec::new(),
+            };
+            runtime.block_on(serve(sessions, jobs));
+        };
         #[expect(
             clippy::disallowed_methods,
             reason = "a session cannot leave its thread, which ends with the log"
         )]
         std::thread::Builder::new()
             .name("chat-sessions".into())
-            .spawn(move || runtime.block_on(serve(sessions, logf, jobs)))?;
+            .spawn(run)?;
         Ok(Kernel(send))
     }
 
-    fn ask<T>(&self, job: impl FnOnce(Answer<T>) -> Job) -> Result<T> {
+    async fn ask<T>(&self, job: impl FnOnce(Answer<T>) -> Job) -> Result<T> {
         let (answer, answered) = oneshot::channel();
         let _ = self.0.send(job(answer));
-        let answered = answered.blocking_recv();
-        Ok(answered.map_err(|_| "chatlog: the thread of the chat sessions has ended")?)
+        Ok(answered.await.map_err(|_| Ended)?)
     }
 
-    /// Puts what a transaction of the chat log changed into the chat's session, in one commit. A session that did not take the
-    /// change before this one, or that is not there yet, is made anew from all that the log has.
-    pub(super) fn keep(&self, tx: &Transaction, chat: &str, touched: &Touched) -> Result<()> {
-        let changes = Changes::touched(tx, chat, touched)?;
-        if !self.ask(|answer| Job::Keep(chat.into(), changes, answer))?? {
-            let whole = Changes::whole(tx, chat)?;
-            self.ask(|answer| Job::Begin(chat.into(), whole, answer))??;
-        }
-        Ok(())
+    async fn work<T: Send + 'static>(
+        &self,
+        chat: &str,
+        changes: bool,
+        work: impl AsyncFnOnce(&mut Kept) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let job = |answer: Answer<Result<T>>| {
+            let work: Work = Box::new(move |kept| {
+                async move {
+                    let done = match kept {
+                        Ok(kept) => work(kept).await,
+                        Err(err) => Err(err),
+                    };
+                    let failed = done.as_ref().is_err_and(super::is_storage_failure);
+                    let _ = answer.send(done);
+                    !failed
+                }
+                .boxed_local()
+            });
+            Job::Work {
+                chat: chat.into(),
+                changes,
+                work,
+            }
+        };
+        self.ask(job).await?
     }
 
-    pub(super) fn rows(&self, chat: &str) -> Result<Rows> {
-        self.ask(|answer| Job::Rows(chat.into(), answer))?
+    pub(super) async fn read<T: Send + 'static>(
+        &self,
+        chat: &str,
+        read: impl AsyncFnOnce(&mut Kept) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        self.work(chat, false, read).await
+    }
+
+    /// Runs the rules in one commit, when they changed anything, and tells the new position before the answer.
+    pub(super) async fn change<T: Send + 'static>(
+        &self,
+        chat: &str,
+        rules: impl AsyncFnOnce(&mut Kept) -> Result<(T, bool)> + Send + 'static,
+        committed: impl FnOnce(i64) + Send + 'static,
+    ) -> Result<T> {
+        let change = async move |kept: &mut Kept| {
+            let (value, position) = kept.change(rules).await?;
+            if let Some(position) = position {
+                committed(position);
+            }
+            Ok(value)
+        };
+        self.work(chat, true, change).await
+    }
+
+    /// Deletes the chat's session.
+    pub(super) async fn forget(&self, chat: &str) -> Result<()> {
+        self.ask(|answer| Job::Forget(chat.into(), answer)).await?
+    }
+
+    pub(super) async fn holding(&self, session: &str) -> Result<Vec<String>> {
+        let job = |answer| Job::Holding(session.into(), answer);
+        self.ask(job).await?
     }
 
     /// Returns once every session is closed. Nothing may be asked after it.
     pub(super) async fn end(&self) {
-        let (answer, ended) = oneshot::channel();
-        let _ = self.0.send(Job::End(answer));
-        let _ = ended.await;
+        let _ = self.ask(Job::End).await;
     }
+}
 
-    pub(super) fn close(&self, chat: &str) -> Result<()> {
-        self.ask(|answer| Job::Close(chat.into(), answer))
+#[expect(
+    clippy::disallowed_methods,
+    reason = "it stays on the thread that asks for it"
+)]
+fn in_memory() -> rusqlite::Result<Connection> {
+    Connection::open_in_memory()
+}
+
+fn one_thread() -> std::io::Result<tokio::runtime::Runtime> {
+    let mut runtime = tokio::runtime::Builder::new_current_thread();
+    runtime.enable_time().build()
+}
+
+/// The rows of a chat whose session another process may have open. Blocks its thread, which may have no runtime. None when the
+/// chat has no session.
+pub fn rows_in_session(fs: &Fs, log_dir: &str, chat: &str) -> Result<Option<KeptRows>> {
+    let path = session_path(log_dir, chat);
+    if fs.metadata(&path).is_err() {
+        return Ok(None);
     }
+    let db = open_file(fs, &path, Arc::default())?;
+    let holders = Rc::new(Holders::new(in_memory()?)?);
+    let read = async {
+        let open = Open::over(chat, db, Arc::default(), holders).await?;
+        open.kept.rows().await
+    };
+    one_thread()?.block_on(read).map(Some)
 }
 
 #[cfg(test)]
