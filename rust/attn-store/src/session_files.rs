@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use attn_rt::golang::{self, parse_rfc3339, rfc3339_local};
+use attn_rt::golang::{self, parse_rfc3339, sortable};
 use rusqlite::params;
 
 use crate::error::Result;
@@ -56,8 +56,8 @@ impl Files<'_> {
         let query = "INSERT INTO session_files (session_id, path, how, at)
 		SELECT s.id, p.value, ?, ? FROM sessions s, json_each(?) p WHERE s.id = ? AND s.host = ?
 		ON CONFLICT(session_id, path) DO UPDATE SET how = excluded.how, at = excluded.at
-		WHERE excluded.how != 'named' AND (how = 'named' OR excluded.at >= at)";
-        let stamp = rfc3339_local(at);
+		WHERE excluded.how != 'named' AND (how = 'named' OR julianday(excluded.at) >= julianday(at))";
+        let stamp = sortable(at);
         let of = params![how.name(), stamp, golang::json(&paths)?, session, machine];
         self.home().exec(query, of)?;
         Ok(())
