@@ -24,7 +24,7 @@ func approvedText(t *testing.T, name string) string {
 // botText is one of the approved texts that only a bot reads.
 func botText(t *testing.T, name string) string {
 	t.Helper()
-	return approvedText(t, "session/bot-"+name)
+	return approvedText(t, "bots/bot-"+name)
 }
 
 func standingText(t *testing.T, form string, b protocol.Bot) string {
@@ -98,7 +98,7 @@ func TestARoutineRunOfABotWithNoInstructionsReadsNothingAboutAnInterview(t *test
 func TestOnlyABotsOwnChatReadsItsOwnRulesForAsksAndSeedsInPlaceOfAttnsRulesForEveryAgent(t *testing.T) {
 	r := newRoutineWorld(t)
 	setSetting(t, r.app, "asks_enabled", "true")
-	linked, bySlug := approvedText(t, "link-rule"), approvedText(t, "garden/mention-terminal")
+	linked, bySlug := approvedText(t, "everyone/link-rule"), approvedText(t, "agents/garden/mention-terminal")
 	reads := func(who, read string, own bool) {
 		t.Helper()
 		if strings.Count(read, linked) != 1 || strings.Contains(read, bySlug) {

@@ -16,7 +16,7 @@ func workersSection(t *testing.T, b protocol.Bot) string {
 
 func workerIdentity(t *testing.T, b protocol.Bot) string {
 	t.Helper()
-	return strings.NewReplacer("{{bot}}", b.Name, "{{folder}}", b.Folder).Replace(approvedText(t, "delegation/worker"))
+	return strings.NewReplacer("{{bot}}", b.Name, "{{folder}}", b.Folder).Replace(approvedText(t, "bot-workers/worker"))
 }
 
 func TestOnlyABotsOwnChatReadsToStartWorkersUnaskedInPlaceOfTheDelegationRulesOfEveryAgent(t *testing.T) {
@@ -26,7 +26,7 @@ func TestOnlyABotsOwnChatReadsToStartWorkersUnaskedInPlaceOfTheDelegationRulesOf
 		if strings.Contains(read, workersSection(t, r.bot)) != own {
 			t.Errorf("%s reads %q, want the section on workers: %v", who, read, own)
 		}
-		for _, rule := range strings.Split(approvedText(t, "delegation-boundary"), "\n\n") {
+		for _, rule := range strings.Split(approvedText(t, "agents/delegation-boundary"), "\n\n") {
 			rule, _, _ = strings.Cut(rule, "{{")
 			if strings.Contains(read, rule) == own {
 				t.Errorf("%s reads %q, want the rule %q: %v", who, read, rule, !own)
