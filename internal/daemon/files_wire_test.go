@@ -56,16 +56,14 @@ func ticketStatus(w *world, ticket string, header map[string]string) int {
 }
 
 func TestAPathThatStartsAtTheHomeFolderOpensThere(t *testing.T) {
-	home := t.TempDir()
-	w := &world{World: prepareWorld(t)}
-	w.Vars = append(w.Vars, "HOME="+home)
-	w.start()
+	w := newWorld(t)
 	app := w.TrustedApp()
-	writeFileAt(t, filepath.Join(home, "notes", "plan.txt"), []byte("plan"))
+	plan := filepath.Join(w.UserHome, "notes", "plan.txt")
+	writeFileAt(t, plan, []byte("plan"))
 
 	opened := openedFile(t, app, testworld.PathOn("", "~/notes/plan.txt"))
-	if want := filepath.Join(home, "notes", "plan.txt"); protocol.Deref(opened.PathHere) != want || opened.Place == nil || opened.Place.Path != want {
-		t.Errorf("~/notes/plan.txt opened as %+v, want it at %s", opened, want)
+	if protocol.Deref(opened.PathHere) != plan || opened.Place == nil || opened.Place.Path != plan {
+		t.Errorf("~/notes/plan.txt opened as %+v, want it at %s", opened, plan)
 	}
 }
 

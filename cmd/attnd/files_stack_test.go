@@ -147,10 +147,6 @@ func TestANotebooksFilesOpenOnlyInTheProfilesThatUseItAtTheHomeAndOnAnOutpost(t 
 	requireStdout(t, pair.Home.Attn("settings", "set", "notebook.root", sideNotebook, "--profile", "Side"))
 	pair.Connect()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	userHome, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	apps := map[string]*testworld.Peer{"Default": pair.Home.TrustedApp(), "Side": pair.Home.TrustedApp(created.Profile.ID)}
 	refused := func(asking string, named protocol.FileAddress) {
@@ -179,7 +175,7 @@ func TestANotebooksFilesOpenOnlyInTheProfilesThatUseItAtTheHomeAndOnAnOutpost(t 
 		if err := os.Symlink(kept, linked); err != nil {
 			t.Fatal(err)
 		}
-		fromUserHome, err := filepath.Rel(userHome, copied)
+		fromUserHome, err := filepath.Rel(pair.Outpost.UserHome, copied)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -216,30 +212,29 @@ func TestALinkInTheProfilesOwnNotebookOpensWhereItLeadsButNotIntoAnotherNotebook
 	requireStdout(t, pair.Home.Attn("settings", "set", "notebook.root", sideNotebook, "--profile", "Side"))
 	pair.Connect()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	userHome, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
 	copyOf := func(owner string) string {
 		return reportedCopy(t, pair.Outpost, plant(t, pair.Home, owner+" report", "--profile", owner).ID, "--profile", owner)
 	}
 
 	app := pair.Home.TrustedApp()
-	for machine, on := range map[string]struct{ host, own, others, data string }{
-		"the home":    {"", pair.Home.Notebook, sideNotebook, pair.Home.Dir},
-		"the outpost": {pair.Host, copyOf("Default"), copyOf("Side"), pair.Outpost.Dir},
+	for machine, on := range map[string]struct {
+		host, own, others string
+		stack             *testworld.Stack
+	}{
+		"the home":    {"", pair.Home.Notebook, sideNotebook, pair.Home},
+		"the outpost": {pair.Host, copyOf("Default"), copyOf("Side"), pair.Outpost},
 	} {
 		for name, leads := range map[string]struct{ to, refused string }{
 			"repository.pdf": {filepath.Join(t.TempDir(), "design.pdf"), ""},
 			"others.pdf":     {filepath.Join(on.others, "design.pdf"), "another profile's Notebook"},
-			"data.pdf":       {filepath.Join(on.data, "design.pdf"), "attn's own data folder"},
+			"data.pdf":       {filepath.Join(on.stack.Dir, "design.pdf"), "attn's own data folder"},
 		} {
 			writeFileAt(t, leads.to, name)
 			link := filepath.Join(on.own, name)
 			if err := os.Symlink(leads.to, link); err != nil {
 				t.Fatal(err)
 			}
-			fromUserHome, err := filepath.Rel(userHome, link)
+			fromUserHome, err := filepath.Rel(on.stack.UserHome, link)
 			if err != nil {
 				t.Fatal(err)
 			}

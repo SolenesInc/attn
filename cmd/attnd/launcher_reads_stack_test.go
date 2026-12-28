@@ -74,12 +74,8 @@ func TestLauncherReadsRunOnTheNamedOutpost(t *testing.T) {
 
 	browsed := testworld.Request(app, protocol.BrowseDirectoryMessage{Cmd: protocol.CmdBrowseDirectory, Host: onOutpost, InputPath: outpost.Path() + "/sh", RequestID: protocol.Ptr("browse")},
 		protocol.EventBrowseDirectoryResult, func(r protocol.BrowseDirectoryResultMessage) bool { return protocol.Deref(r.RequestID) == "browse" })
-	machineHome, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !browsed.Success || protocol.Deref(browsed.HomePath) != machineHome || len(browsed.Entries) != 2 || !protocol.Deref(browsed.Entries[0].IsRepo) {
-		t.Errorf("browse on the outpost = %+v; want shop and shop--feat with the outpost's home_path %s", browsed, machineHome)
+	if !browsed.Success || protocol.Deref(browsed.HomePath) != outpost.UserHome || len(browsed.Entries) != 2 || !protocol.Deref(browsed.Entries[0].IsRepo) {
+		t.Errorf("browse on the outpost = %+v; want shop and shop--feat with the outpost's home_path %s", browsed, outpost.UserHome)
 	}
 
 	inspected := testworld.Request(app, protocol.InspectPathMessage{Cmd: protocol.CmdInspectPath, Host: onOutpost, Path: worktree, RequestID: protocol.Ptr("inspect")},
@@ -127,8 +123,8 @@ func TestLauncherReadsRunOnTheNamedOutpost(t *testing.T) {
 
 	lost := app.EventCount()
 	pair.Disconnect()
-	if lostRow := outpostStateSince(app, "outpost", protocol.OutpostStateLost, lost); protocol.Deref(lostRow.Home) != machineHome {
-		t.Errorf("the lost outpost's home = %q; want the home it reported, %s", protocol.Deref(lostRow.Home), machineHome)
+	if lostRow := outpostStateSince(app, "outpost", protocol.OutpostStateLost, lost); protocol.Deref(lostRow.Home) != outpost.UserHome {
+		t.Errorf("the lost outpost's home = %q; want the home it reported, %s", protocol.Deref(lostRow.Home), outpost.UserHome)
 	}
 	unreachable := "outpost is unreachable"
 	failed := map[string]string{}
@@ -162,8 +158,8 @@ func TestLauncherReadsRunOnTheNamedOutpost(t *testing.T) {
 	}
 	home.Stop()
 	home.Start()
-	if rows := home.App().Initial.Outposts; len(rows) != 1 || protocol.Deref(rows[0].Home) != machineHome {
-		t.Errorf("after a home restart the outposts = %+v; want one with home %s", rows, machineHome)
+	if rows := home.App().Initial.Outposts; len(rows) != 1 || protocol.Deref(rows[0].Home) != outpost.UserHome {
+		t.Errorf("after a home restart the outposts = %+v; want one with home %s", rows, outpost.UserHome)
 	}
 	t.Logf("outpost reads answered; with the outpost lost: %v", failed)
 }

@@ -30,6 +30,7 @@ import (
 type World struct {
 	T         testing.TB
 	Dir       string
+	UserHome  string
 	Notebook  string
 	Socket    string
 	Vars      []string
@@ -86,11 +87,15 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	userHome, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	harnessDir, notebooks := filepath.Dir(dir), dir
 	if setup.besideNotebooks {
 		notebooks = harnessDir
 	}
-	w := &World{T: t, Dir: dir, Notebook: filepath.Join(notebooks, "notebook"), Socket: filepath.Join(dir, "attn.sock")}
+	w := &World{T: t, Dir: dir, UserHome: userHome, Notebook: filepath.Join(notebooks, "notebook"), Socket: filepath.Join(dir, "attn.sock")}
 	t.Cleanup(func() { codenav.Reap(nil, filepath.Join(dir, "code-navigation", "servers")) })
 	t.Cleanup(func() {
 		for _, outside := range append(unixsock.SocketDirs(dir), w.outsideDirs...) {

@@ -445,6 +445,7 @@ func (s *Stack) startingEnv() []string {
 			env = append(env, pair)
 		}
 	}
+	env = append(env, "HOME="+s.UserHome)
 	if s.inherit {
 		for _, pair := range setBetween(startEnv, runEnv) {
 			if strings.HasPrefix(pair, "ATTN_") {
