@@ -1,4 +1,5 @@
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use attn_protocol::{DelegateResult, DelegateResultMessage, SeedContinuation};
 use attn_testkit::{Request, Target, World};
@@ -179,6 +180,7 @@ fn places_a_handover_where_the_user_says_when_the_saved_folder_cannot_be_reused(
             &json!("claude")
         )
     );
+    world.advance(Duration::from_millis(400));
     assert!(world.comes_to_rest());
 }
 
