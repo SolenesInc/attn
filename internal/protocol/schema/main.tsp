@@ -14260,6 +14260,7 @@ model ChatConnection {
   logo?: string;
   serves: string[];
   state: string;                       // none, connected, ended or refused
+  since?: string;
   payer?: string;
   payers?: ChatPayer[];
   key_starts?: string[];

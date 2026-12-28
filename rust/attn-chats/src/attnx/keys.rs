@@ -7,7 +7,8 @@ use attn_harness::Error;
 use attn_harness::chatlog::{Failure, FailureKind};
 use attn_protocol::{ChatConnection, ChatLimit, ChatPayer};
 use attn_rt::{CancelCtx, golang};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::time::SystemTime;
 
 use super::Attnx;
 use super::accounts::{Account, ReadAccount, SIGN_IN_ENDED};
@@ -18,12 +19,37 @@ pub(super) const OPEN_AI: &str = "openai";
 pub(super) const OPEN_CODE: &str = "opencode";
 pub(super) const GO: &str = "opencode-go";
 
+#[derive(Clone, Copy)]
+pub(super) enum KeyState {
+    Accepted(SystemTime),
+    Refused(SystemTime),
+}
+
+impl KeyState {
+    fn since(&self) -> String {
+        let (Self::Accepted(at) | Self::Refused(at)) = self;
+        golang::rfc3339_nano(*at)
+    }
+}
+
 #[derive(Default, Clone)]
 pub(super) struct Standing {
-    pub refused: HashSet<String>,
+    keys: HashMap<&'static str, KeyState>,
     pub unavailable: HashSet<String>,
     pub plan: Plan,
     pub last_failure: u64,
+}
+
+impl Standing {
+    fn refused(&self, id: &str) -> bool {
+        matches!(self.keys.get(id), Some(KeyState::Refused(_)))
+    }
+
+    pub(super) fn observe(&mut self, id: &'static str, state: KeyState) {
+        if self.refused(id) != matches!(state, KeyState::Refused(_)) {
+            self.keys.insert(id, state);
+        }
+    }
 }
 
 /// Who answers for a model.
@@ -221,9 +247,16 @@ impl Attnx {
                 }
             }
         }
+        let set = self.has_key(p).await;
         let mut facts = self.standing.lock();
         self.connections.changed(p.id);
-        facts.refused.remove(p.id);
+        if set {
+            facts
+                .keys
+                .insert(p.id, KeyState::Accepted(self.host.clock().now()));
+        } else {
+            facts.keys.remove(p.id);
+        }
         if p.id == OPEN_CODE {
             facts.plan = plan.unwrap_or_default();
         }
@@ -271,12 +304,15 @@ impl Attnx {
                     .map(|plan| plan.email.clone())
                     .filter(|email| !email.is_empty());
             }
+            if set && !signed {
+                connection.since = facts.keys.get(p.id).map(KeyState::since);
+            }
             if !p.answers_with(account, set) {
                 if signed {
                     connection.state = "ended".into();
                 }
                 connection.message = Some(p.needs(account));
-            } else if !signed && facts.refused.contains(p.id) {
+            } else if !signed && facts.refused(p.id) {
                 connection.state = "refused".into();
                 connection.message = Some(format!(
                     "{} refused the key. Replace it in Settings → Chat.",
@@ -314,7 +350,7 @@ impl Attnx {
         for provider in &PROVIDERS {
             let signed = provider.id == OPEN_AI && account.is_signed_in();
             if provider.answers_with(account, self.has_key(provider).await)
-                && (signed || !self.standing.lock().refused.contains(provider.id))
+                && (signed || !self.standing.lock().refused(provider.id))
             {
                 answering.push(provider);
             }

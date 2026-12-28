@@ -1,42 +1,43 @@
+use std::time::Duration;
+
+use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
-    ChatProvidersMessage, ChatProvidersResultMessage, HarnessModelsChangedMessage,
-    SetSettingMessage, SettingsUpdatedMessage,
+    ChatConnection, ChatProvidersMessage, ChatProvidersResultMessage, HarnessModelsChangedMessage,
+    HarnessModelsMessage, HarnessModelsResultMessage,
 };
-use attn_testworld::World;
+use attn_testworld::{App, Gate, World};
+use jiff::Timestamp;
+
+const OPEN_CODE: &str = "attnx.opencode_key";
+const OPEN_AI: &str = "attnx.openai_key";
+
+fn enable_attnx(world: &mut World) -> App {
+    let app = world.app();
+    app.set("chat_agents_enabled", "true");
+    app.set("attnx_chat_enabled", "true");
+    app
+}
+
+fn connections(app: &App) -> Vec<ChatConnection> {
+    let get = ChatProvidersMessage {
+        agent: "attnx".into(),
+        request_id: "account".into(),
+        ..ChatProvidersMessage::new()
+    };
+    let reply = app.request(
+        &get,
+        "chat_providers_result",
+        |m: &ChatProvidersResultMessage| m.request_id == get.request_id,
+    );
+    assert!(reply.success, "{:?}", reply.error);
+    reply.provider.unwrap().connections.unwrap()
+}
 
 #[test]
 fn attnx_names_each_keys_start_and_which_models_the_plan_and_balance_pay_for() {
     let mut world = World::with_attnx_providers();
-    let app = world.app();
-    let set = |key: &str, value: &str| {
-        let change = SetSettingMessage {
-            key: key.into(),
-            value: value.into(),
-            request_id: Some(key.into()),
-            ..SetSettingMessage::new()
-        };
-        let reply = app.request(&change, "settings_updated", |m: &SettingsUpdatedMessage| {
-            m.request_id == change.request_id
-        });
-        assert_eq!(reply.success, Some(true), "{:?}", reply.error);
-    };
-    set("chat_agents_enabled", "true");
-    set("attnx_chat_enabled", "true");
-    let connections = || {
-        let get = ChatProvidersMessage {
-            agent: "attnx".into(),
-            request_id: "account".into(),
-            ..ChatProvidersMessage::new()
-        };
-        let reply = app.request(
-            &get,
-            "chat_providers_result",
-            |m: &ChatProvidersResultMessage| m.request_id == get.request_id,
-        );
-        assert!(reply.success, "{:?}", reply.error);
-        reply.provider.unwrap().connections.unwrap()
-    };
-    let signed_out = connections();
+    let app = enable_attnx(&mut world);
+    let signed_out = connections(&app);
     for c in &signed_out[..2] {
         let hash = c
             .logo
@@ -73,12 +74,12 @@ fn attnx_names_each_keys_start_and_which_models_the_plan_and_balance_pay_for() {
         ]
     );
     let payers_for = |key| {
-        set("attnx.opencode_key", key);
+        app.set(OPEN_CODE, key);
         app.await_event(
             "harness_models_changed",
             |m: &HarnessModelsChangedMessage| m.harness == "attnx",
         );
-        connections()
+        connections(&app)
             .into_iter()
             .find(|c| c.id == "opencode")
             .unwrap()
@@ -104,4 +105,110 @@ fn attnx_names_each_keys_start_and_which_models_the_plan_and_balance_pay_for() {
     let only = payers_for("balance");
     assert_eq!(only.len(), 1);
     assert_eq!(only[0].label, "OpenCode balance");
+}
+
+fn since(app: &App, provider: &str, state: &str) -> Option<Timestamp> {
+    let connections = connections(app);
+    let connection = connections.iter().find(|c| c.id == provider).unwrap();
+    assert_eq!(connection.state, state, "{connection:?}");
+    connection.since.as_ref().map(|time| time.parse().unwrap())
+}
+
+fn refresh(app: &App) {
+    let get = HarnessModelsMessage {
+        harness: "attnx".into(),
+        kind: "chat".into(),
+        refresh: Some(true),
+        request_id: "refresh".into(),
+        ..HarnessModelsMessage::new()
+    };
+    let reply = app.request(
+        &get,
+        "harness_models_result",
+        |m: &HarnessModelsResultMessage| m.request_id == get.request_id,
+    );
+    assert!(reply.success, "{:?}", reply.error);
+}
+
+#[test]
+fn attnx_keeps_the_key_acceptance_time_across_refreshes_and_changes_to_another_key() {
+    let mut world = World::with_attnx_providers();
+    let app = enable_attnx(&mut world);
+    app.set(OPEN_CODE, "subscribed");
+    let accepted = world.now();
+    world.advance(Duration::from_mins(1));
+    app.set(OPEN_AI, "sk-new");
+    world.settle();
+    refresh(&app);
+    assert_eq!(since(&app, "opencode", "connected"), Some(accepted));
+    assert_eq!(since(&app, "openai", "connected"), Some(world.now()));
+    app.set(OPEN_CODE, "");
+    assert_eq!(since(&app, "opencode", "none"), None);
+}
+
+#[test]
+fn attnx_keeps_the_first_refusal_time_until_a_refresh_accepts_the_key() {
+    let mut world = World::with_attnx_providers();
+    let app = enable_attnx(&mut world);
+    app.set(OPEN_CODE, "subscribed");
+    world.advance(Duration::from_mins(1));
+    world.refuse_opencode(true);
+    refresh(&app);
+    let refused = world.now();
+    assert_eq!(since(&app, "opencode", "refused"), Some(refused));
+    world.advance(Duration::from_mins(1));
+    app.set(OPEN_AI, "sk-new");
+    world.settle();
+    refresh(&app);
+    assert_eq!(since(&app, "opencode", "refused"), Some(refused));
+    world.refuse_opencode(false);
+    refresh(&app);
+    assert_eq!(since(&app, "opencode", "connected"), Some(world.now()));
+}
+
+fn refused_run(world: &World, app: &App, before_reply: impl FnOnce()) {
+    let chat = world.spawn(app, "attnx", &world.path("shop"), |m| {
+        m.kind = Some("chat".into());
+        m.model = Some("openai/gpt-6.1-terra".into());
+    });
+    let idle = app.await_session(&chat, |s| s.state == STATE_IDLE);
+    let gate = Gate::new(world, "refuse");
+    app.say_to_chat(&chat, &gate.failure_words());
+    world.await_chat_prompt(&gate.failure_words());
+    let working = app.await_state_after(&idle, |s| s.state == STATE_WORKING);
+    before_reply();
+    gate.open();
+    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+}
+
+#[test]
+fn attnx_dates_a_run_refusal_but_forgets_both_key_times_on_restart() {
+    let mut world = World::with_attnx_providers();
+    let app = enable_attnx(&mut world);
+    app.set(OPEN_AI, "sk-refused");
+    app.set(OPEN_CODE, "subscribed");
+    world.advance(Duration::from_mins(1));
+    refused_run(&world, &app, || {});
+    assert_eq!(since(&app, "openai", "refused"), Some(world.now()));
+    world.restart();
+    let app = world.app();
+    world.settle();
+    refresh(&app);
+    for id in ["openai", "opencode"] {
+        assert_eq!(since(&app, id, "connected"), None);
+    }
+}
+
+#[test]
+fn attnx_ignores_a_refusal_that_arrives_after_accepting_a_replacement_key() {
+    let mut world = World::with_attnx_providers();
+    let app = enable_attnx(&mut world);
+    app.set(OPEN_AI, "sk-refused");
+    world.advance(Duration::from_mins(1));
+    let replacement = world.now();
+    refused_run(&world, &app, || {
+        app.set(OPEN_AI, "sk-replacement");
+        world.advance(Duration::from_mins(1));
+    });
+    assert_eq!(since(&app, "openai", "connected"), Some(replacement));
 }

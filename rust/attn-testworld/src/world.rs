@@ -90,7 +90,7 @@ pub struct World {
     terminals: Option<Terminals>,
     root: TempDir,
     _home: TempDir,
-    _providers: Option<Providers>,
+    providers: Option<Providers>,
 }
 
 impl World {
@@ -118,8 +118,12 @@ impl World {
         let providers = Providers::serve();
         let url = providers.url();
         let mut world = World::start_with(&["attnx"], false, &[("ATTN_ATTNX_TEST_SERVER", &url)]);
-        world._providers = Some(providers);
+        world.providers = Some(providers);
         world
+    }
+
+    pub fn refuse_opencode(&self, refused: bool) {
+        self.providers.as_ref().unwrap().refuse_opencode(refused);
     }
 
     fn start_with(harnesses: &[&str], fake_terminals: bool, more: &[(&str, &str)]) -> World {
@@ -173,7 +177,7 @@ impl World {
             terminals,
             root,
             _home: home,
-            _providers: None,
+            providers: None,
         };
         world.start();
         world

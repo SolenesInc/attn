@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 use super::accounts::ReadAccount;
 use super::check::Problem;
+use super::keys::KeyState::{Accepted, Refused};
 use super::keys::{GO, OPEN_AI, OPEN_CODE, PROVIDERS, Provider, only_from_attn};
 use super::wire::Offer;
 use super::{Attnx, Harness};
@@ -98,11 +99,11 @@ impl Attnx {
                 if facts.last_failure == last_failure {
                     match usage {
                         Ok(plan) => {
-                            facts.refused.remove(p.id);
+                            facts.observe(p.id, Accepted(self.host.clock().now()));
                             facts.plan = plan;
                         }
                         Err(Problem::Refused) => {
-                            facts.refused.insert(p.id.into());
+                            facts.observe(p.id, Refused(self.host.clock().now()));
                         }
                         Err(Problem::Config(error)) => return Err(error),
                         Err(_) => self.host.logf("could not read OpenCode Go usage"),
@@ -126,7 +127,7 @@ impl Attnx {
         }
         for id in keys {
             if !result.failed.contains_key(id) {
-                facts.refused.remove(id);
+                facts.observe(id, Accepted(self.host.clock().now()));
             }
         }
         facts.unavailable.retain(|model| {
@@ -262,16 +263,15 @@ impl Attnx {
                 return;
             }
             match failure {
-                "signedOut" if provider.id == OPEN_AI => {
-                    if let Some(plan) = known.as_mut().and_then(|account| account.chatgpt.as_mut())
-                    {
-                        plan.ended = true;
-                    } else {
-                        facts.refused.insert(provider.id.into());
-                    }
+                "signedOut"
+                    if provider.id == OPEN_AI
+                        && let Some(plan) =
+                            known.as_mut().and_then(|account| account.chatgpt.as_mut()) =>
+                {
+                    plan.ended = true;
                 }
                 "signedOut" | "keyRefused" => {
-                    facts.refused.insert(provider.id.into());
+                    facts.observe(provider.id, Refused(self.host.clock().now()));
                 }
                 "notOffered" => {
                     facts.unavailable.insert(model.into());

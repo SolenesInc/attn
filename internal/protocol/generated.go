@@ -3584,6 +3584,9 @@ type ChatConnection struct {
 	// SignInName corresponds to the JSON schema field "sign_in_name".
 	SignInName *string `json:"sign_in_name,omitempty,omitzero"`
 
+	// Since corresponds to the JSON schema field "since".
+	Since *string `json:"since,omitempty,omitzero"`
+
 	// State corresponds to the JSON schema field "state".
 	State string `json:"state"`
 

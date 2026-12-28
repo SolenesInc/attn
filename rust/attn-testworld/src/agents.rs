@@ -285,7 +285,12 @@ fn answer(
         }),
         "transcript_written" => clock.fire(TRANSCRIPT_POLL),
         "world_time" => return Ok(clock.wall().to_string().into()),
-        "acp_read" if params["method"] == "session/prompt" => {
+        "acp_read"
+            if matches!(
+                params["method"].as_str(),
+                Some("session/prompt" | "attnx submit")
+            ) =>
+        {
             let text = params["text"].as_str().unwrap_or_default().to_string();
             state.change(|state| state.chat_prompts.push(text));
         }

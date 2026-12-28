@@ -95,7 +95,10 @@ For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
   memory until the key changes or a refresh succeeds for that provider.
   For OpenCode the usage answer decides, not the list. A refusal from an
   older process cannot block a new key. attn never falls back from the
-  plan to a key.
+  plan to a key. For a key, `chat_providers` gives the time of acceptance
+  or first refusal in `since` (RFC 3339). A refresh keeps that time unless
+  the state changes. After a daemon restart, attn omits `since` until it
+  observes a change.
 - **Tools:** `read`, `write`, `edit` and `bash`, `stop`, which ends a command
   in the background `[73f237f]`, `codemode`, which runs a program that calls the
   others `[283cc66]`, and those of the MCP servers in

@@ -33,6 +33,10 @@ impl Gate {
         format!("gate {}", self.0.display())
     }
 
+    pub fn failure_words(&self) -> String {
+        format!("fail {}", self.0.display())
+    }
+
     /// Returns once the agent has gone on.
     pub fn open(&self) {
         let (path, (told, opened)) = (self.0.clone(), channel());
@@ -115,7 +119,7 @@ impl World {
 }
 
 impl App {
-    fn set(&self, key: &str, value: &str) {
+    pub fn set(&self, key: &str, value: &str) {
         let request = format!("set-{key}");
         let setting = SetSettingMessage {
             request_id: Some(request.clone()),
