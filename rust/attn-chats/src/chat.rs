@@ -592,9 +592,10 @@ impl Chat {
             }
             let head = self.log.head().await?;
             if head.open_journal() != Some(&journal) {
-                let has_ended = agent.has_ended().await.unwrap_or(false);
-                if !has_ended && exists(&agent.dir()).await? {
+                if !agent.has_ended().await.unwrap_or(false) && exists(&agent.dir()).await? {
                     self.after_given_up(ctx, agent, &head).await;
+                } else {
+                    self.end_given_up(ctx, agent).await;
                 }
                 return Ok(());
             }
@@ -792,7 +793,7 @@ impl Chat {
         }
         self.beside.drop_question(&why.to_string());
         self.compaction(false).await;
-        self.report_paused(why).await;
+        self.report_paused(None, why).await;
         let _ = ctx.wait(asked).await;
         true
     }
@@ -867,14 +868,15 @@ impl Chat {
             };
             let agent = journal_of(&journal).map_or("", |(_, agent)| agent);
             chat.logf(&format!("stop agent {agent}: {err}"));
-            let head = chat.log.head().await;
-            if head.is_ok_and(|head| head.open_journal() != Some(&journal)) {
-                return;
-            }
+            let read = match chat.log.head().await {
+                Ok(head) if head.open_journal() != Some(&journal) => return,
+                Ok(head) => Some(head.position),
+                Err(_) => None,
+            };
             if chat.log.due().await.is_ok_and(|due| !due.is_empty()) {
                 chat.fail_to_start(&err).await;
             } else {
-                chat.report_paused(&err).await;
+                chat.report_paused(read, &err).await;
             }
         });
     }
@@ -1204,9 +1206,13 @@ impl Chat {
         host.events().turn(&from, host.clock().wall(), event).await;
     }
 
-    /// Reports a run as failed that the log cannot say so of.
-    async fn report_paused(&self, why: &Error) {
+    /// Reports a run as failed that the log cannot say so of. What is known from the log as it was at a position is not
+    /// reported once something newer was. There is no position when the log cannot be read, and the agent is still the chat's.
+    async fn report_paused(&self, read: Option<i64>, why: &Error) {
         let mut reported = self.reported.lock().await;
+        if read.is_some_and(|read| reported.position > read) {
+            return;
+        }
         let told_of_work = reported.working || reported.waiting || reported.background;
         let first = reported.position == 0;
         if !told_of_work && (!first || rests(&self.shown_state().await)) {

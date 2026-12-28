@@ -3,6 +3,7 @@
 
 use std::fs::OpenOptions;
 use std::io::Write;
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
@@ -554,6 +555,27 @@ pub async fn on_a_journal_whose_agent_has_ended(stage: &mut Stage) {
     play.is_found("working").await;
     play.until("the chat is shown as at work", |play| {
         last_turn(play.stage) == FAILED
+    })
+    .await;
+    assert_eq!((play.rows("end"), play.stored()), (1, 1));
+}
+
+/// The step that a daemon left fails while the next daemon already watches its agent, which has ended.
+pub async fn on_a_step_that_a_daemon_left_of_an_agent_that_ended(stage: &mut Stage) {
+    let mut play = Play::begun(stage).await;
+    play.until("the run never began", |play| play.attnx.works())
+        .await;
+    let journal = play.journal().await;
+    play.stage.kill().await;
+    play.attnx.says_text("on it");
+    play.flush().await;
+    play.dies_at("chat-batch-committing").await;
+    play.breaks_the_journal(&journal);
+    play.exits().await;
+    play.is_found("launching").await;
+    let folder = Path::new(&journal).parent().unwrap();
+    play.until("the folder of the attnx was left", |play| {
+        last_turn(play.stage) == FAILED && !folder.exists()
     })
     .await;
     assert_eq!((play.rows("end"), play.stored()), (1, 1));
