@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -24,13 +25,14 @@ func (b *workerWorld) sent(harness fakeagent.Harness, dispatcher, task string, k
 	return string(delegated.SessionID), delegated.SeedID
 }
 
-func (b *workerWorld) botTalks(words string) {
+// answersIn waits until the chat has answered one more prompt than the last time.
+func (b *workerWorld) answersIn(chat string) {
 	b.t.Helper()
-	bot := string(b.bot.SessionID)
-	mark := len(b.app.Log())
-	sendAgentMessage(b.t, b.cli, b.userShell(), bot, words)
-	testworld.AwaitSessionSince(b.app, mark, bot, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	testworld.AwaitSessionSince(b.app, mark, bot, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	b.screens++
+	screen := watchChat(b.t, b.app, chat, fmt.Sprintf("screen-%d", b.screens), nil)
+	b.answered[chat] = screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Entry > b.answered[chat] }).Entry
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	b.settle()
 }
 
 func (b *workerWorld) userShell() string {
@@ -62,14 +64,17 @@ func TestAFinishedWorkerClosesOnlyAfterItsBotReadTheResultAndComesBackForEachMes
 			first.Prompted()
 			moveDelegationSeed(t, b.cli, worker, seed, "harvest", "The first table is migrated.")
 			first.Reply("The first table is migrated. <!-- attn:state=idle -->")
-			b.settle()
+			b.answersIn(bot)
 
 			b.advance(2 * attentionStopWait)
 			if !b.open(worker) {
 				t.Fatal("the worker closed before its bot read the result")
 			}
+			b.answersIn(bot)
 			readInbox(t, b.cli, bot, 0)
-			b.botTalks("how did it go?")
+			sendAgentMessage(t, b.cli, b.userShell(), bot, "how did it go?")
+			b.answersIn(bot)
+			readInbox(t, b.cli, bot, 0)
 			b.advance(attentionStopWait)
 			closed := awaitClosed(b.app, worker)
 			if protocol.Deref(closed.ClosedBy) != "supervisor" {

@@ -23,6 +23,9 @@ type workerWorld struct {
 	cli *client.Client
 	bot protocol.Bot
 	cwd string
+
+	answered map[string]int64
+	screens  int
 }
 
 func newWorkerWorld(t *testing.T, others ...fakeagent.Harness) *workerWorld {
@@ -39,7 +42,7 @@ func newWorkerWorld(t *testing.T, others ...fakeagent.Harness) *workerWorld {
 		}
 		task.Answer("Done.")
 	})
-	b := &workerWorld{world: w, t: t, cwd: w.Path("shop")}
+	b := &workerWorld{world: w, t: t, cwd: w.Path("shop"), answered: map[string]int64{}}
 	if err := os.MkdirAll(b.cwd, 0o755); err != nil {
 		t.Fatal(err)
 	}
