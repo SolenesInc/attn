@@ -3,6 +3,7 @@ mod frontmatter;
 mod instance_root;
 mod layout;
 mod links;
+mod shelf;
 mod store;
 mod tree;
 mod watcher;
@@ -13,6 +14,7 @@ pub use instance_root::instance_root;
 pub(crate) use layout::below_root;
 pub use layout::*;
 pub use links::links;
+pub use shelf::{Found, Shelf, Shelved};
 pub use store::{Store, appended_journal, ensure_within_resolved_root, journal_path};
 pub use watcher::{SelfWrite, WATCH_DEBOUNCE, WATCH_DEBOUNCE_TIMER, Watcher};
 

@@ -46,10 +46,12 @@ using TypeSpec.JsonSchema;
 // Since api 46, a chat keeps every branch: chat_tree reads its places, and
 // submit_prompt, chat_rows, chat_note and chat_point_files take place.
 // chat_file_diff reads how one file changes.
+// Since api 47, the phone reads its profile's Notebook with notebook_folder and
+// notebook_notes, and opens a file there, or what a note links, with file_open.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 46;
+const HOME_GATEWAY_API_VERSION = 47;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -1010,8 +1012,8 @@ model HomeGatewayChatDraftSaveResult {
 }
 
 // Where the phone shows the link it follows: an ask, one message of a chat's
-// agent, a seed, a surface or a module's card. Exactly one of ask_id, session_id,
-// seed_id, surface_id and module is set.
+// agent, a seed, a surface, a module's card or the Notebook. Exactly one of
+// ask_id, session_id, seed_id, surface_id, module and notebook is set.
 // entry_id goes with session_id: the message's id in the chat's rows.
 model HomeGatewayFileShownBy {
   ask_id?: string;
@@ -1027,6 +1029,11 @@ model HomeGatewayFileShownBy {
   // module's own, and the phone must be watching the module with card_watch.
   module?: string;
   module_data?: string;
+  // Since api 47: the path of the note whose link is the target, or empty when
+  // the target is the path of an entry that the home listed. The home resolves
+  // the link from the note's folder, and opens nothing hidden or outside the
+  // Notebook of the pairing's profile.
+  notebook?: string;
 }
 
 // Since api 36: opens the file behind a link. The phone names the link and never
@@ -1071,6 +1078,8 @@ model HomeGatewayFileOpened {
   bytes: safeint;
   version: string;
   copy_made_at?: utcDateTime;
+  // Since api 47: the file's path in the Notebook, when it was opened there.
+  notebook_path?: string;
 }
 
 // Reads length bytes of an opened file from offset: at least 1, and no more than
@@ -1096,6 +1105,43 @@ model HomeGatewayFileError {
   event: "file_error";
   request_id: string;
   message: string;
+}
+
+// Since api 47: lists one folder of the Notebook of the pairing's profile. An
+// empty folder is the Notebook itself. The home answers with notebook_result:
+// folders first, then by name.
+model HomeGatewayNotebookFolder {
+  cmd: "notebook_folder";
+  request_id: string;
+  folder: string;
+}
+
+// Since api 47: finds the notes whose path or title holds every one of words,
+// those with the words in their name or title first, then the latest changed.
+// Without words, these are the notes that changed last. The home answers with
+// notebook_result.
+model HomeGatewayNotebookNotes {
+  cmd: "notebook_notes";
+  request_id: string;
+  words: string;
+}
+
+// path is from the Notebook's root. title is a note's first heading, absent
+// when it has none.
+model HomeGatewayNotebookEntry {
+  path: string;
+  is_folder: boolean;
+  title?: string;
+  changed_at?: utcDateTime;
+}
+
+// more says that the home left entries out. error is absent on success.
+model HomeGatewayNotebookResult {
+  event: "notebook_result";
+  request_id: string;
+  entries: HomeGatewayNotebookEntry[];
+  more: boolean;
+  error?: string;
 }
 
 // Since api 18: reads one chunk of an artifact an ask links as

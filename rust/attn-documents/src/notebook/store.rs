@@ -99,7 +99,7 @@ impl Store {
         Ok(entries)
     }
 
-    fn note(&self, fs: &Fs, root: &str, path: &str) -> Option<Entry> {
+    pub(super) fn note(&self, fs: &Fs, root: &str, path: &str) -> Option<Entry> {
         let name = filepath::base(path);
         if name.starts_with('.') || !is_note_ext(name) {
             return None;

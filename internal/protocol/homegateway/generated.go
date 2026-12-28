@@ -1395,6 +1395,9 @@ type HomeGatewayFileOpened struct {
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
+	// NotebookPath corresponds to the JSON schema field "notebook_path".
+	NotebookPath *string `json:"notebook_path,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 
@@ -1414,6 +1417,9 @@ type HomeGatewayFileShownBy struct {
 
 	// ModuleData corresponds to the JSON schema field "module_data".
 	ModuleData *string `json:"module_data,omitempty,omitzero"`
+
+	// Notebook corresponds to the JSON schema field "notebook".
+	Notebook *string `json:"notebook,omitempty,omitzero"`
 
 	// SeedID corresponds to the JSON schema field "seed_id".
 	SeedID *string `json:"seed_id,omitempty,omitzero"`
@@ -1593,6 +1599,59 @@ type HomeGatewayModuleWrite struct {
 
 	// Value corresponds to the JSON schema field "value".
 	Value interface{} `json:"value,omitempty,omitzero"`
+}
+
+type HomeGatewayNotebookEntry struct {
+	// ChangedAt corresponds to the JSON schema field "changed_at".
+	ChangedAt *time.Time `json:"changed_at,omitempty,omitzero"`
+
+	// IsFolder corresponds to the JSON schema field "is_folder".
+	IsFolder bool `json:"is_folder"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title *string `json:"title,omitempty,omitzero"`
+}
+
+type HomeGatewayNotebookFolder struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Folder corresponds to the JSON schema field "folder".
+	Folder string `json:"folder"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayNotebookNotes struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Words corresponds to the JSON schema field "words".
+	Words string `json:"words"`
+}
+
+type HomeGatewayNotebookResult struct {
+	// Entries corresponds to the JSON schema field "entries".
+	Entries []HomeGatewayNotebookEntry `json:"entries"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// More corresponds to the JSON schema field "more".
+	More bool `json:"more"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
 }
 
 type HomeGatewayPairingRevoke struct {

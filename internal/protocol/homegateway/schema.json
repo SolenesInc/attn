@@ -2341,6 +2341,9 @@
       "name": {
         "type": "string"
       },
+      "notebook_path": {
+        "type": "string"
+      },
       "request_id": {
         "type": "string"
       },
@@ -2372,6 +2375,9 @@
         "type": "string"
       },
       "module_data": {
+        "type": "string"
+      },
+      "notebook": {
         "type": "string"
       },
       "seed_id": {
@@ -2695,6 +2701,98 @@
       "request_id",
       "module",
       "path"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayNotebookEntry": {
+    "properties": {
+      "changed_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "is_folder": {
+        "type": "boolean"
+      },
+      "path": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "path",
+      "is_folder"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayNotebookFolder": {
+    "properties": {
+      "cmd": {
+        "const": "notebook_folder",
+        "type": "string"
+      },
+      "folder": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "folder"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayNotebookNotes": {
+    "properties": {
+      "cmd": {
+        "const": "notebook_notes",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "words": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "words"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayNotebookResult": {
+    "properties": {
+      "entries": {
+        "items": {
+          "$ref": "HomeGatewayNotebookEntry.json"
+        },
+        "type": "array"
+      },
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "notebook_result",
+        "type": "string"
+      },
+      "more": {
+        "type": "boolean"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "entries",
+      "more"
     ],
     "type": "object"
   },

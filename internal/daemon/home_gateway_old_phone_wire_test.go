@@ -369,7 +369,7 @@ func (c *oldPhoneConversation) awaitShape(line json.RawMessage) {
 		c.t.Fatalf("recording line %s: %v", line, err)
 	}
 	event, _ := want["event"].(string)
-	read := c.await(string(line), func(frame []byte) string {
+	c.await(string(line), func(frame []byte) string {
 		if eventOf(frame) != event {
 			return "another kind"
 		}
@@ -377,9 +377,9 @@ func (c *oldPhoneConversation) awaitShape(line json.RawMessage) {
 		if err := json.Unmarshal(frame, &got); err != nil {
 			return err.Error()
 		}
+		c.keepsFile(frame)
 		return c.shapeMismatch(event, want, got)
 	})
-	c.keepsFile(read)
 }
 
 func readOldPhone(t *testing.T, path string) []oldPhoneLine {

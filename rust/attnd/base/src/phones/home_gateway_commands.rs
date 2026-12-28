@@ -160,6 +160,7 @@ unread! {
     chat_draft_save_unread: HomeGatewayChatDraftSaveResult { request_id: request };
     crew_start_unread: HomeGatewayCrewStartResult { request_id: request, crew_member: member };
     file_unread: HomeGatewayFileError { request_id: request }, message;
+    notebook_unread: HomeGatewayNotebookResult { request_id: request };
     pairing_revoke_unread: HomeGatewayPairingRevokeResult { request_id: request };
     push_bell_clear_unread: HomeGatewayPushBellClearResult { request_id: request, session_id: session };
     push_bell_set_unread: HomeGatewayPushBellSetResult { request_id: request, session_id: session };

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use attn_asks::ask::link_targets;
-use attn_documents::files::{Content, Error, File, Info};
+use attn_documents::files::{Address, Content, Error, File, Info};
 use attn_foundation::filetypes;
 use attn_foundation::protocol::{FRAME_FILE_CHUNK, RequestFrame};
 use attn_foundation::setting::MODULES_ENABLED;
@@ -157,7 +157,7 @@ impl Daemon {
         asked: &HomeGatewayFileOpen,
     ) -> Result<HomeGatewayFileOpened, Error> {
         let opened = self.open_linked_file(conn, &asked.shown_by, &asked.target);
-        let OpenFile { mut file, kept, .. } = opened.await?;
+        let OpenFile { at, mut file, kept } = opened.await?;
         let mut kind = phone_file_kind(file.info());
         if kind == HOME_GATEWAY_FILE_KIND_PICTURE {
             (file, kind) = self.phone_sized_picture(&conn.ctx, file).await?;
@@ -171,6 +171,10 @@ impl Daemon {
             kind: kind.into(),
             bytes: info.bytes as i64,
             version: info.version,
+            notebook_path: match (&asked.shown_by.notebook, at) {
+                (Some(_), Address::NotebookFile { path, .. }) => Some(path),
+                _ => None,
+            },
             copy_made_at: kept.map(|kept| {
                 let made = golang::parse_rfc3339(&kept.made);
                 made.unwrap_or_else(golang::zero_time).into()
@@ -191,36 +195,40 @@ impl Daemon {
             entry_id,
             module,
             module_data,
+            notebook,
             seed_id,
             session_id,
             surface_id,
         } = shown_by;
-        let shown = match (ask_id, session_id, seed_id, surface_id, module) {
-            (Some(ask), None, None, None, None) => {
+        let shown = match (ask_id, session_id, seed_id, surface_id, module, notebook) {
+            (Some(ask), None, None, None, None, None) => {
                 return self.open_ask_link(&conn.ctx, profile, ask, target).await;
             }
-            (None, Some(session), None, None, None) if let Some(entry) = entry_id => {
+            (None, Some(session), None, None, None, None) if let Some(entry) = entry_id => {
                 let opened = self.open_chat_link(&conn.ctx, profile, session, entry, target);
                 return opened.await;
             }
-            (None, None, Some(seed), None, None) => {
+            (None, None, Some(seed), None, None, None) => {
                 let seed = self.home_gateway_profile_seed(conn, seed).await;
                 let seed = seed.map_err(refused)?.id;
                 seed_link(&seed, target)?
             }
-            (None, None, None, Some(surface), None) => {
+            (None, None, None, Some(surface), None, None) => {
                 let shown = self.surface_shows_file(profile, surface, target);
                 shown.map_err(refused)?.address()
             }
-            (None, None, None, None, Some(module)) => match module_data {
+            (None, None, None, None, Some(module), None) => match module_data {
                 None => return self.open_card_picture(conn, module, target).await,
                 Some(data) => {
                     let shown = self.module_shows_file(profile, module, data, target).await;
                     shown.map_err(refused)?.address()
                 }
             },
+            (None, None, None, None, None, Some(note)) => {
+                self.notebook_link(profile, note, target).await?
+            }
             _ => {
-                let why = "file_open names one ask, one message of a chat, one seed, one surface, or one module";
+                let why = "file_open names one ask, one message of a chat, one seed, one surface, one module, or the Notebook";
                 return Err(Error::Other(why.into()));
             }
         };

@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 46;
+pub const API_VERSION: i64 = 47;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -1010,6 +1010,8 @@ gojson::from_json! {
         pub kind: HomeGatewayFileKind,
         pub media_type: String,
         pub name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub notebook_path: Option<String>,
         pub request_id: String,
         pub version: String,
     }
@@ -1024,6 +1026,8 @@ gojson::from_json! {
         pub module: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub module_data: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub notebook: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub seed_id: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -1137,6 +1141,40 @@ gojson::from_json! {
         pub request_id: String,
         #[serde(skip_serializing_if = "Value::is_null")]
         pub value: Value,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayNotebookEntry {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub changed_at: Option<Time>,
+        pub is_folder: bool,
+        pub path: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub title: Option<String>,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayNotebookFolder {
+        pub cmd: String,
+        pub folder: String,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayNotebookNotes {
+        pub cmd: String,
+        pub request_id: String,
+        pub words: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayNotebookResult {
+        pub entries: Vec<HomeGatewayNotebookEntry>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub more: bool,
+        pub request_id: String,
     }
 
     #[derive(Clone, PartialEq, Serialize)]
@@ -1857,6 +1895,10 @@ gojson::to_json!(HomeGatewayModuleRun);
 gojson::to_json!(HomeGatewayModuleScreen);
 gojson::to_json!(HomeGatewayModuleSources);
 gojson::to_json!(HomeGatewayModuleWrite);
+gojson::to_json!(HomeGatewayNotebookEntry);
+gojson::to_json!(HomeGatewayNotebookFolder);
+gojson::to_json!(HomeGatewayNotebookNotes);
+gojson::to_json!(HomeGatewayNotebookResult);
 gojson::to_json!(HomeGatewayPairingRevoke);
 gojson::to_json!(HomeGatewayPairingRevokeResult);
 gojson::to_json!(HomeGatewayPing);
@@ -2622,6 +2664,39 @@ impl HomeGatewayModuleWrite {
         HomeGatewayModuleWrite {
             cmd: HomeGatewayModuleWrite::CMD.into(),
             ..HomeGatewayModuleWrite::default()
+        }
+    }
+}
+
+impl HomeGatewayNotebookFolder {
+    pub const CMD: &'static str = "notebook_folder";
+
+    pub fn new() -> HomeGatewayNotebookFolder {
+        HomeGatewayNotebookFolder {
+            cmd: HomeGatewayNotebookFolder::CMD.into(),
+            ..HomeGatewayNotebookFolder::default()
+        }
+    }
+}
+
+impl HomeGatewayNotebookNotes {
+    pub const CMD: &'static str = "notebook_notes";
+
+    pub fn new() -> HomeGatewayNotebookNotes {
+        HomeGatewayNotebookNotes {
+            cmd: HomeGatewayNotebookNotes::CMD.into(),
+            ..HomeGatewayNotebookNotes::default()
+        }
+    }
+}
+
+impl HomeGatewayNotebookResult {
+    pub const EVENT: &'static str = "notebook_result";
+
+    pub fn new() -> HomeGatewayNotebookResult {
+        HomeGatewayNotebookResult {
+            event: HomeGatewayNotebookResult::EVENT.into(),
+            ..HomeGatewayNotebookResult::default()
         }
     }
 }
