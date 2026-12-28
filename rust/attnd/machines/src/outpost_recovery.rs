@@ -71,6 +71,7 @@ impl Daemon {
             };
             report.live.insert(terminal, live);
         }
+        report.programs = self.programs_held_for_home();
         pausepoint::at(OUTPOST_MACHINE_READ).await;
         self.monitors.index.views_changed.send_replace(());
         report
@@ -141,6 +142,7 @@ impl Daemon {
         let report = conn.call(ctx, RECOVER, &Nothing {}, &route).await?;
         let report: Report = serde_json::from_str(report.text())?;
         pausepoint::at(OUTPOST_RECOVERY_REPORTED).await;
+        self.stop_unwanted_programs(host, &report.programs);
         self.recover_records(host, &report, &previous, &placed)
             .await;
         let running = report.running();

@@ -273,6 +273,7 @@ impl Daemon {
             }
         }
         let before = self.setting_values();
+        let former = self.enrollment_status().copied_from().to_owned();
         let status = self.read_enrollment().await?;
         self.forget_shared_build_of_former_home().await;
         if status.adopting() {
@@ -284,6 +285,9 @@ impl Daemon {
             && (home.is_empty() || session.conn().peer().home_id != home)
         {
             session.close().await;
+        }
+        if former != home {
+            self.end_programs_for_home().await;
         }
         let dropped = self.store.mirror().drop_copy_not_from(home).await;
         dropped.map_err(|err| err.to_string())?;

@@ -177,6 +177,7 @@ impl Daemon {
         self.close_outpost_command(id).await;
         self.close_outpost_sessions(id).await?;
         self.cancel_outpost_update(id).await;
+        self.end_programs_on_outpost(id).await;
         self.stop_outpost_dial(id).await;
         let mut stopped = Ok(());
         if row.reverse() {

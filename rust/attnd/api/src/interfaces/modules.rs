@@ -57,6 +57,10 @@ pub trait ModulesInterface {
         module: &str,
     ) -> Result<String, HandlerError>;
     async fn sync_module_programs_in_turn(self: &Arc<Self>, profile: &str, module: &str);
+    fn programs_held_for_home(&self) -> Vec<String>;
+    async fn end_programs_for_home(&self);
+    fn stop_unwanted_programs(self: &Arc<Self>, machine: &str, held: &[String]);
+    async fn end_programs_on_outpost(&self, machine: &str);
     fn module_program_processes(&self) -> Vec<(ProgramKey, i32)>;
     async fn runs_a_module_program(&self, profile: &str, source: &Source) -> bool;
     async fn module_programs_event(&self, profile: &str, source: &Source) -> ModuleProgramsEvent;

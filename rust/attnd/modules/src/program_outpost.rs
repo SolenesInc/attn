@@ -5,12 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::OpenOptions;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::process::Stdio;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, OnceLock};
 
 use attn_documents::notebook::{Watcher, hash};
 use attn_links::bridge::{Conn, NewChannel};
-use attn_machine::supervise::Exit;
 use attn_modules::modules::{Executables, Files, fill_run_folder};
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
@@ -29,7 +28,7 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::{End, Features};
 use attnd_state::modules::module_programs::{
-    AT_HOME, LocalProcess, Place, ProgramKey, ProgramsForHome,
+    AT_HOME, HeldNow, HeldProgram, LocalProcess, Place, ProgramKey, ProgramsForHome,
 };
 
 // A sixteenth of what a bulk stream may have on its way (BULK_CREDIT, 1 MiB), so the program's lines pass between two
@@ -37,6 +36,8 @@ use attnd_state::modules::module_programs::{
 const ERRORS_PIECE: u64 = 64 << 10;
 
 const TAKEN_OVER: &str = "a later start of the program took its place";
+
+const NOT_HELD: &str = "no such program is held here";
 
 const GIVEN_UP: &str = "the home stopped the program before it started";
 
@@ -99,7 +100,12 @@ fn read_errors(fs: &Fs, path: &str, from: u64) -> std::io::Result<Vec<u8>> {
 #[methods]
 impl ProgramsForHome {
     /// Gives the place to the newest start and tells the one that held it to end. None when a newer start has it.
-    fn take(&self, key: &ProgramKey, opened: u64) -> Option<(Arc<Place>, Option<Arc<Place>>)> {
+    fn take(
+        &self,
+        key: &ProgramKey,
+        opened: u64,
+        token: &str,
+    ) -> Option<(Arc<Place>, Option<Arc<Place>>)> {
         let mut places = self.places.lock();
         let before = places.get(key).cloned();
         if before.as_ref().is_some_and(|before| before.opened > opened) {
@@ -110,6 +116,8 @@ impl ProgramsForHome {
         }
         let place = Arc::new(Place {
             opened,
+            token: token.into(),
+            program: OnceLock::new(),
             ends: CancellationToken::new(),
             gone: CancellationToken::new(),
         });
@@ -124,12 +132,78 @@ impl ProgramsForHome {
         }
         place.gone.cancel();
     }
+
+    fn started_as(&self, token: &str) -> Option<Arc<Place>> {
+        let places = self.places.lock();
+        let mut places = places.values();
+        places.find(|place| place.token == token).cloned()
+    }
+}
+
+#[methods]
+impl HeldProgram {
+    /// Lets a channel of the home carry the program's lines in the place of the one before. Gives its number, and the home's
+    /// last line that this machine has.
+    fn attach(&self, got: u64, err: u64) -> (u64, u64) {
+        let mut attached = (0, 0);
+        self.now.send_modify(|now| {
+            now.channel += 1;
+            now.lines.take(got);
+            now.told = Some(got);
+            now.errors_told = err;
+            now.errors_taken = err;
+            attached = (now.channel, now.arrived);
+        });
+        attached
+    }
+
+    fn detach(&self, channel: u64) {
+        self.now.send_if_modified(|now| {
+            let is_its = now.channel == channel;
+            if is_its {
+                now.told = None;
+            }
+            is_its
+        });
+    }
+
+    async fn until(&self, is_so: impl FnMut(&HeldNow) -> bool) {
+        let _ = self.now.subscribe().wait_for(is_so).await;
+    }
+
+    /// Waits until the home has something. Once the program is to end, being told is enough, and so is having no channel.
+    async fn until_home_has(
+        &self,
+        place: &Place,
+        is_had: impl Fn(&HeldNow) -> bool,
+        is_told: impl Fn(&HeldNow) -> bool,
+    ) {
+        let ending = async {
+            place.ends.cancelled().await;
+            self.until(|now| now.told.is_none() || is_told(now)).await;
+        };
+        tokio::select! {
+            () = self.until(is_had) => {}
+            () = ending => {}
+        }
+    }
+}
+
+/// What the home is told next on the channel of that number, with the number of the line or of the end.
+fn next_for_home(now: &HeldNow, channel: u64) -> Option<(u64, ToHome)> {
+    let told = now.told.filter(|_| now.channel == channel)?;
+    if let Some((n, line)) = now.lines.after(told) {
+        let line = line.to_string();
+        return Some((n, ToHome::Out { n, line }));
+    }
+    let (n, exit) = now.end.clone().filter(|(n, _)| *n > told)?;
+    let exit = exit.into();
+    Some((n, ToHome::Ended { n, exit }))
 }
 
 #[methods]
 impl Daemon {
-    /// Runs one program from its start to its end. It belongs to the daemon: when the channel closes, it ends the process
-    /// and still sees to what the process leaves.
+    /// Answers a channel of the home, which starts a program, goes on with one, or stops one.
     async fn run_program_for_home(
         self: Arc<Self>,
         ctx: CancelCtx,
@@ -138,13 +212,58 @@ impl Daemon {
         opened: u64,
     ) {
         let (channel, requests) = incoming.accept();
-        let (mut home, to) = ends_of(conn.bulk(&ctx, channel, requests));
-        let Some(FromHome::Start(start)) = home.next().await else {
+        let (mut home, to) = ends_of::<FromHome>(conn.bulk(&ctx, channel, requests));
+        match home.next().await {
+            Some(FromHome::Start(start)) => self.start_for_home(start, opened, home, to).await,
+            Some(FromHome::Attach { token, got, err }) => {
+                self.attach_home(&token, (got, err), home, to).await;
+            }
+            Some(FromHome::Stop { token }) => {
+                if let Some(place) = self.modules.programs.for_home.started_as(&token) {
+                    place.ends.cancel();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Goes on with a program whose channel closed.
+    async fn attach_home(
+        self: &Arc<Self>,
+        token: &str,
+        (got, err): (u64, u64),
+        mut home: Hears<FromHome>,
+        to: Tells,
+    ) {
+        let place = self.modules.programs.for_home.started_as(token);
+        let place = place.filter(|place| !place.ends.is_cancelled());
+        let held = place
+            .as_ref()
+            .and_then(|place| Some((place, place.program.get()?)));
+        let Some((place, program)) = held else {
+            let gone = NoStart::Failed(NOT_HELD.to_owned());
+            to.tell(ToHome::from(gone)).await;
             return;
         };
+        let (channel, got) = program.attach(got, err);
+        let ended = program.now.borrow().is_reaped;
+        to.tell(ToHome::Attached { got, ended }).await;
+        self.carry_lines(program, place, channel, &mut home, &to)
+            .await;
+    }
+
+    /// Runs one program from its start until nothing is left of it. It belongs to the daemon: a channel that closes leaves
+    /// the process as it is, until the home attaches again or stops it.
+    async fn start_for_home(
+        self: &Arc<Self>,
+        start: ProgramStart,
+        opened: u64,
+        mut home: Hears<FromHome>,
+        to: Tells,
+    ) {
         let key = ProgramKey::on(&start.profile, &start.module, &start.program, AT_HOME);
         let places = &self.modules.programs.for_home;
-        let Some((place, before)) = places.take(&key, opened) else {
+        let Some((place, before)) = places.take(&key, opened, &start.token) else {
             to.tell(ToHome::from(NoStart::Failed(TAKEN_OVER.to_owned())))
                 .await;
             return;
@@ -214,7 +333,7 @@ impl Daemon {
             };
             let (named, content) = match heard {
                 Some(FromHome::File { hash, content }) => (hash, content),
-                Some(FromHome::Stop) | None => return Err(GIVEN_UP.into()),
+                Some(FromHome::Stop { .. }) | None => return Err(GIVEN_UP.into()),
                 Some(_) => continue,
             };
             let content = golang::decode_base64(&content)?;
@@ -243,8 +362,8 @@ impl Daemon {
         Ok((contents, executables))
     }
 
-    /// Runs the program's process in the place that its start holds. Nothing is left of it when the home hears that it ended
-    /// or was refused.
+    /// Runs the program's process in the place that its start holds. Nothing is left of it on disk when the home hears that
+    /// it ended or was refused.
     async fn run_in_place(
         self: &Arc<Self>,
         key: &ProgramKey,
@@ -257,26 +376,37 @@ impl Daemon {
         let runs = self.modules.store.outpost_folder();
         let folder = RunFolder(filepath::join(&[&runs, "run", &key.child()]));
         let started = self.start_in_run_folder(key, start, files, &folder).await;
-        let last = match started {
-            Ok((process, out)) => {
-                let pid = process.pid;
-                to.tell(ToHome::Started { pid }).await;
-                let passed = self.pass_lines(&process, out, &folder, place, home, to);
-                let (exit, lines) = passed.await;
-                if let Err(err) = process.remove_record().await {
-                    self.log_of_program(key, &format!("removing its process record: {err}"));
-                }
-                ToHome::Ended {
-                    n: lines + 1,
-                    exit: exit.into(),
-                }
+        let (process, out) = match started {
+            Ok(started) => started,
+            Err(why) => {
+                self.remove_run_folder(key, &folder).await;
+                to.tell(ToHome::from(why)).await;
+                return;
             }
-            Err(why) => why.into(),
         };
+        let (stdin, queued) = mpsc::unbounded_channel();
+        let program = place.program.get_or_init(|| {
+            Arc::new(HeldProgram {
+                stdin,
+                errors: folder.errors(),
+                now: watch::Sender::default(),
+            })
+        });
+        let (channel, _) = program.attach(0, 0);
+        let pid = process.pid;
+        if !to.tell(ToHome::Started { pid }).await {
+            place.ends.cancel();
+        }
+        tokio::join!(
+            self.hold_program(key, process, (out, queued), &folder, place, program),
+            self.carry_lines(program, place, channel, home, to),
+        );
+    }
+
+    async fn remove_run_folder(&self, key: &ProgramKey, folder: &RunFolder) {
         if let Err(err) = folder.remove().await {
             self.log_of_program(key, &err);
         }
-        to.tell(last).await;
     }
 
     async fn start_in_run_folder(
@@ -299,41 +429,17 @@ impl Daemon {
             .await
     }
 
-    /// Passes lines on until the process is reaped and the home has been sent all that it wrote. Gives the number of its last
-    /// line too.
-    async fn pass_lines(
-        self: &Arc<Self>,
-        process: &LocalProcess,
-        out: ChildStdout,
+    /// Keeps the process and what it writes until it has ended and the home has all of it. It reads the next line only once
+    /// the home was told the one before, so without a channel the program waits. A program that is to end waits for no home.
+    async fn hold_program(
+        &self,
+        key: &ProgramKey,
+        process: LocalProcess,
+        (out, mut queued): (ChildStdout, mpsc::UnboundedReceiver<String>),
         folder: &RunFolder,
         place: &Place,
-        home: &mut Hears<FromHome>,
-        to: &Tells,
-    ) -> (Exit, u64) {
-        let over = CancellationToken::new();
-        let (lines, mut queued) = mpsc::unbounded_channel::<String>();
-        let (arrived, mut newest) = watch::channel(0);
-        let (acknowledged, taken) = watch::channel(0);
-        let hears = async {
-            loop {
-                match home.next().await {
-                    Some(FromHome::In { n, line }) => {
-                        let _ = lines.send(line + "\n");
-                        arrived.send_replace(n);
-                    }
-                    Some(FromHome::Got { err }) => {
-                        acknowledged.send_if_modified(|place| {
-                            let is_further = err > *place;
-                            *place = err.max(*place);
-                            is_further
-                        });
-                    }
-                    Some(FromHome::Stop) => place.ends.cancel(),
-                    None => return place.ends.cancel(),
-                    Some(FromHome::Start(_) | FromHome::File { .. }) => {}
-                }
-            }
-        };
+        program: &HeldProgram,
+    ) {
         let feeds = async {
             while let Some(line) = queued.recv().await {
                 let _ = process.write(line.as_bytes()).await;
@@ -343,71 +449,154 @@ impl Daemon {
             place.ends.cancelled().await;
             process.end(&self.transports, &self.clock);
         };
-        let acknowledges = async {
-            loop {
-                tokio::select! {
-                    biased;
-                    () = over.cancelled() => return,
-                    changed = newest.changed() => if changed.is_err() { return },
+        let reaps = async {
+            let exit = process.wait().await;
+            program.now.send_modify(|now| now.is_reaped = true);
+            if let Err(err) = process.remove_record().await {
+                self.log_of_program(key, &format!("removing its process record: {err}"));
+            }
+            exit
+        };
+        let runs = async { tokio::join!(reaps, self.read_held_program(out, place, program)).0 };
+        let exit = tokio::select! {
+            exit = runs => exit,
+            _ = async { tokio::join!(biased; feeds, ends, std::future::pending::<()>()) } => {
+                unreachable!("it waits for the process to end")
+            }
+        };
+        program.now.send_modify(|now| now.is_over = true);
+        let errors = folder.errors();
+        let written = files::run(move |fs| fs.metadata(&errors).map_or(0, |errors| errors.len()));
+        let written = written.await;
+        let has_errors = |now: &HeldNow| now.errors_taken >= written;
+        let was_told_errors = |now: &HeldNow| now.errors_told >= written;
+        program
+            .until_home_has(place, has_errors, was_told_errors)
+            .await;
+        self.remove_run_folder(key, folder).await;
+        let mut end = 0;
+        program.now.send_modify(|now| {
+            end = now.lines.last() + 1;
+            now.end = Some((end, exit));
+        });
+        let has_end = |now: &HeldNow| now.lines.taken >= end;
+        let was_told_end = |now: &HeldNow| now.told >= Some(end);
+        program.until_home_has(place, has_end, was_told_end).await;
+        program.now.send_modify(|now| now.is_let_go = true);
+    }
+
+    async fn read_held_program(&self, out: ChildStdout, place: &Place, program: &HeldProgram) {
+        let mut said = ProgramLines::new(out);
+        loop {
+            let was_told = |now: &HeldNow| now.told == Some(now.lines.last());
+            program.until_home_has(place, was_told, was_told).await;
+            match said.next().await {
+                Ok(Some(line)) => {
+                    let is_ending = place.ends.is_cancelled();
+                    program.now.send_modify(|now| {
+                        if now.told.is_some() || !is_ending {
+                            now.lines.keep(&line);
+                        }
+                    });
                 }
-                let n = *newest.borrow_and_update();
-                to.tell(ToHome::Got { n }).await;
+                Ok(None) => return,
+                Err(why) => {
+                    let errors = program.errors.clone();
+                    files::run(move |fs| {
+                        if let Ok(mut errors) = open_errors(fs, &errors) {
+                            let _ = writeln!(errors, "attn: {why}");
+                        }
+                    })
+                    .await;
+                    return place.ends.cancel();
+                }
+            }
+        }
+    }
+
+    /// Carries what the program and the home write over one channel, until that closes, the home attaches another one, or
+    /// nothing is left of the program.
+    async fn carry_lines(
+        self: &Arc<Self>,
+        program: &HeldProgram,
+        place: &Place,
+        channel: u64,
+        home: &mut Hears<FromHome>,
+        to: &Tells,
+    ) {
+        let hears = async {
+            while let Some(heard) = home.next().await {
+                match heard {
+                    FromHome::In { n, line } => {
+                        program.now.send_if_modified(|now| {
+                            let is_new = now.channel == channel && n > now.arrived;
+                            if is_new {
+                                now.arrived = n;
+                                let _ = program.stdin.send(line + "\n");
+                            }
+                            is_new
+                        });
+                    }
+                    FromHome::Got { n, err } => program.now.send_modify(|now| {
+                        now.lines.take(n);
+                        now.errors_taken = now.errors_taken.max(err);
+                    }),
+                    FromHome::Stop { .. } => place.ends.cancel(),
+                    FromHome::Start(_) | FromHome::Attach { .. } | FromHome::File { .. } => {}
+                }
             }
         };
         let says = async {
-            let (mut said, mut n) = (ProgramLines::new(out), 0);
+            let mut news = program.now.subscribe();
             loop {
-                match said.next().await {
-                    Ok(Some(line)) => {
-                        n += 1;
-                        to.tell(ToHome::Out { n, line }).await;
-                    }
-                    Ok(None) => return n,
-                    Err(why) => {
-                        let errors = folder.errors();
-                        files::run(move |fs| {
-                            if let Ok(mut errors) = open_errors(fs, &errors) {
-                                let _ = writeln!(errors, "attn: {why}");
-                            }
-                        })
-                        .await;
-                        place.ends.cancel();
-                        return n;
-                    }
+                let next = next_for_home(&news.borrow_and_update(), channel);
+                let Some((n, message)) = next else {
+                    let _ = news.changed().await;
+                    continue;
+                };
+                if !to.tell(message).await {
+                    return;
                 }
+                program.now.send_if_modified(|now| {
+                    let is_its = now.channel == channel;
+                    if is_its {
+                        now.told = Some(n);
+                    }
+                    is_its
+                });
             }
         };
-        let runs = async {
-            let ended = tokio::join!(process.wait(), says);
-            over.cancel();
-            ended
+        let acknowledges = async {
+            let mut news = program.now.subscribe();
+            let mut told = news.borrow().arrived;
+            loop {
+                let arrived = match news.wait_for(|now| now.arrived > told).await {
+                    Ok(now) => now.arrived,
+                    Err(_) => return,
+                };
+                to.tell(ToHome::Got { n: arrived }).await;
+                told = arrived;
+            }
         };
-        let passes = async {
-            let errors = self.pass_errors(folder.errors(), taken, &over, to);
-            tokio::join!(runs, acknowledges, errors).0
-        };
-        let listens = async {
-            tokio::join!(biased; hears, feeds, ends);
-            std::future::pending::<()>().await;
+        let carries = async {
+            let errors = self.pass_errors(program, channel, to);
+            tokio::join!(says, acknowledges, errors, std::future::pending::<()>());
         };
         tokio::select! {
-            ended = passes => ended,
-            () = listens => unreachable!("it waits for the process to end"),
+            () = hears => {}
+            () = carries => {}
+            () = program.until(|now| now.channel != channel || now.is_let_go) => {}
         }
+        program.detach(channel);
     }
 
     /// Sends what is new in the program's stderr, a piece once the home has the one before. When the process is over it sends
     /// the rest and waits for nobody.
-    async fn pass_errors(
-        &self,
-        path: String,
-        mut taken: watch::Receiver<u64>,
-        over: &CancellationToken,
-        to: &Tells,
-    ) {
+    async fn pass_errors(&self, program: &HeldProgram, channel: u64, to: &Tells) {
         let written = Arc::new(Notify::new());
         let writes = written.clone();
-        let told = Watcher::new_for_file(&self.life, &self.clock, &path, move |_| {
+        let path = &program.errors;
+        let told = Watcher::new_for_file(&self.life, &self.clock, path, move |_| {
             writes.notify_one();
             Box::pin(async {})
         });
@@ -418,14 +607,12 @@ impl Daemon {
                 None
             }
         };
-        let mut sent = 0;
+        let mut sent = program.now.borrow().errors_told;
         loop {
-            tokio::select! {
-                biased;
-                () = over.cancelled() => {}
-                _ = taken.wait_for(|taken| *taken >= sent) => {}
-            }
-            let is_all_written = over.is_cancelled();
+            program
+                .until(|now| now.is_over || now.errors_taken >= sent)
+                .await;
+            let is_all_written = program.now.borrow().is_over;
             let at = path.clone();
             let piece = files::run(move |fs| read_errors(fs, &at, sent)).await;
             let piece = piece.unwrap_or_default();
@@ -434,7 +621,7 @@ impl Daemon {
                     return;
                 }
                 tokio::select! {
-                    () = over.cancelled() => {}
+                    () = program.until(|now| now.is_over) => {}
                     () = written.notified() => {}
                 }
                 continue;
@@ -449,6 +636,34 @@ impl Daemon {
                 return;
             }
             sent = end;
+            program.now.send_if_modified(|now| {
+                let is_its = now.channel == channel;
+                if is_its {
+                    now.errors_told = end;
+                }
+                is_its
+            });
+        }
+    }
+
+    /// The programs that this machine runs for its home, by the home's name for each start.
+    pub fn programs_held_for_home(&self) -> Vec<String> {
+        let places = self.modules.programs.for_home.places.lock();
+        let held = places.values().filter(|place| !place.ends.is_cancelled());
+        held.map(|place| place.token.clone()).collect()
+    }
+
+    /// Ends each program that this machine runs for its home, and returns once nothing is left of them.
+    pub async fn end_programs_for_home(&self) {
+        let places: Vec<Arc<Place>> = {
+            let places = self.modules.programs.for_home.places.lock();
+            places.values().cloned().collect()
+        };
+        for place in &places {
+            place.ends.cancel();
+        }
+        for place in places {
+            place.gone.cancelled().await;
         }
     }
 

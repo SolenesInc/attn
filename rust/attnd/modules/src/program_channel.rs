@@ -2,10 +2,13 @@
 
 use std::collections::BTreeSet;
 use std::marker::PhantomData;
+use std::sync::Arc;
 
 use attn_links::bridge::BulkStream;
 use attn_machine::supervise::Exit;
 use attn_rt::{gojson, golang};
+use attnd_macros::methods;
+use attnd_state::modules::module_programs::Kept;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, ReadHalf, WriteHalf};
@@ -16,11 +19,18 @@ use crate::module_programs::NoStart;
 /// Carries one JSON object on each line, in both directions.
 pub(super) const PROGRAM_CHANNEL: &str = "module-program";
 
-/// The home sends one start, then the files that this machine needs. Until it hears of the process it may only stop.
+/// A channel begins with a start, an attach, or a stop that names a token. After a start the home sends the files that this
+/// machine needs, and until it hears of the process it may only stop.
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(super) enum FromHome {
     Start(ProgramStart),
+    /// Goes on with a process whose channel closed, after the last line and the place in its stderr that the home has.
+    Attach {
+        token: String,
+        got: u64,
+        err: u64,
+    },
     File {
         hash: String,
         content: String,
@@ -30,15 +40,31 @@ pub(super) enum FromHome {
         line: String,
     },
     Got {
+        /// The program's last line that the home has handled.
+        #[serde(default)]
+        n: u64,
         /// The place in the program's stderr up to which the home has it.
         #[serde(default)]
         err: u64,
     },
-    Stop,
+    Stop {
+        /// Names the program when the channel has none of its own.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        token: String,
+    },
+}
+
+impl FromHome {
+    pub(super) fn stop() -> FromHome {
+        FromHome::Stop {
+            token: String::new(),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct ProgramStart {
+    pub(super) token: String,
     pub(super) profile: String,
     pub(super) module: String,
     pub(super) program: String,
@@ -61,6 +87,11 @@ pub(super) enum ToHome {
     },
     Started {
         pid: i32,
+    },
+    /// Names the last line of the home that this machine has, and says whether the process has ended.
+    Attached {
+        got: u64,
+        ended: bool,
     },
     Refused {
         reason: String,
@@ -131,6 +162,31 @@ impl From<Ending> for Exit {
     }
 }
 
+#[methods]
+impl Kept {
+    /// The number of the last line, taken or not.
+    pub fn last(&self) -> u64 {
+        self.taken + self.lines.len() as u64
+    }
+
+    pub fn keep(&mut self, line: &str) {
+        self.lines.push_back(line.into());
+    }
+
+    /// Lets go of each line up to there, because the other end has them.
+    pub fn take(&mut self, n: u64) {
+        let let_go = n.saturating_sub(self.taken).min(self.lines.len() as u64);
+        self.lines.drain(..let_go as usize);
+        self.taken = self.taken.max(n);
+    }
+
+    /// The line after that number.
+    pub fn after(&self, n: u64) -> Option<(u64, Arc<str>)> {
+        let at = usize::try_from(n.checked_sub(self.taken)?).ok()?;
+        Some((n + 1, self.lines.get(at)?.clone()))
+    }
+}
+
 /// The two halves of one end of the channel. The channel closes once both are dropped.
 pub(super) fn ends_of<T>(stream: BulkStream) -> (Hears<T>, Tells) {
     let (from, to) = tokio::io::split(stream);
@@ -160,7 +216,7 @@ impl<T: DeserializeOwned> Hears<T> {
 impl Hears<FromHome> {
     /// Returns once the home wants no process any more.
     pub(super) async fn gives_up(&mut self) {
-        while !matches!(self.next().await, None | Some(FromHome::Stop)) {}
+        while !matches!(self.next().await, None | Some(FromHome::Stop { .. })) {}
     }
 }
 
