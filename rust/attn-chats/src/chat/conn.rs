@@ -519,7 +519,7 @@ impl Conn {
             harness: self.chat.h.id().clone(),
             at: step.now(),
             ..End::failed(Failure {
-                model: step.applied.model.clone(),
+                model: self.model_run(&step.applied),
                 ..Failure::new(FailureKind::AttnFailed, why)
             })
         };
@@ -544,6 +544,14 @@ impl Conn {
             turned: true,
         });
         self.commit(ctx, step, None, 0, true).await
+    }
+
+    /// The model that this agent runs, or none while it has not said that it runs one.
+    fn model_run(&self, applied: &Applied) -> String {
+        match applied.agent == self.agent.id {
+            true => applied.model.clone(),
+            false => String::new(),
+        }
     }
 
     async fn withdraw(&self, step: &mut Step, call: &str) -> Result<(), Error> {

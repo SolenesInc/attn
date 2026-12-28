@@ -536,6 +536,13 @@ async fn a_claude_that_asks_the_model_again_shows_it_and_the_run_still_answers()
     stage.end().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_that_fails_before_its_session_opens_is_not_given_the_model_of_the_one_before() {
+    let mut stage = Stage::new("opencode", None);
+    given_up::before_the_agent_of_another_model_opened_its_session(&mut stage).await;
+    stage.end().await;
+}
+
 macro_rules! chats_that_give_up {
     ($($name:ident: $play:ident;)*) => {$(
         #[tokio::test(flavor = "multi_thread")]

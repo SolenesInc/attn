@@ -8,14 +8,35 @@ use std::time::Duration;
 use attn_harness::harness::CHAT_RETRY_TIMER;
 use attn_ptyhost::harnesshost::journal_path;
 use rusqlite::Connection;
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
 use super::attnx::{Attnx, offers};
-use super::{STUCK, Stage};
+use super::{STUCK, Stage, recorded};
 
 /// One less than the restart limit, which counts the first cut-off too.
 const RETRIES: usize = 4;
+
+async fn journal_of(stage: &Stage) -> String {
+    let mark: String = (stage.db())
+        .query_row("SELECT journal_host FROM chat", [], |row| row.get(0))
+        .unwrap();
+    let (host, agent) = mark.split_once('/').unwrap();
+    let host = stage.hosts().find(host).await.unwrap();
+    journal_path(&host.agent_dir(agent))
+}
+
+fn rows_of(stage: &Stage, kind: &str) -> i64 {
+    let count = "SELECT count(*) FROM entry WHERE kind = ?";
+    (stage.db())
+        .query_row(count, [kind], |row| row.get(0))
+        .unwrap()
+}
+
+fn cut_offs_of(stage: &Stage) -> usize {
+    let is_cut_off = |line: &&String| line.contains(": agent ");
+    stage.log.iter().filter(is_cut_off).count()
+}
 
 struct Play<'a> {
     stage: &'a mut Stage,
@@ -84,13 +105,8 @@ impl Play<'_> {
         self.stage.db()
     }
 
-    async fn journal(&mut self) -> String {
-        let mark: String = (self.db())
-            .query_row("SELECT journal_host FROM chat", [], |row| row.get(0))
-            .unwrap();
-        let (host, agent) = mark.split_once('/').unwrap();
-        let host = self.stage.hosts().find(host).await.unwrap();
-        journal_path(&host.agent_dir(agent))
+    async fn journal(&self) -> String {
+        journal_of(self.stage).await
     }
 
     async fn is_told_that_the_run_failed(&mut self, why: &str) {
@@ -102,10 +118,7 @@ impl Play<'_> {
     }
 
     fn rows(&self, kind: &str) -> i64 {
-        let count = "SELECT count(*) FROM entry WHERE kind = ?";
-        self.db()
-            .query_row(count, [kind], |row| row.get(0))
-            .unwrap()
+        rows_of(self.stage, kind)
     }
 
     fn stored(&self) -> i64 {
@@ -114,8 +127,7 @@ impl Play<'_> {
     }
 
     fn cut_offs(&self) -> usize {
-        let is_cut_off = |line: &&String| line.contains(": agent ");
-        self.stage.log.iter().filter(is_cut_off).count()
+        cut_offs_of(self.stage)
     }
 
     async fn retries(&mut self) {
@@ -180,6 +192,50 @@ impl Play<'_> {
         );
         assert_eq!(self.rows("end"), 1, "the failed run went on");
     }
+}
+
+async fn next(stage: &mut Stage, else_says: &str) {
+    let event = tokio::time::timeout(STUCK, stage.events.recv()).await;
+    let event = event.unwrap_or_else(|_| panic!("{else_says}: {:?}", stage.log));
+    stage.take(event.unwrap()).await;
+}
+
+/// The second agent opens no session, so what the chat ran last is still the first one's model.
+pub async fn before_the_agent_of_another_model_opened_its_session(stage: &mut Stage) {
+    let harness = stage.harness.clone();
+    recorded::play(stage, &recorded::acp("opencode"), None).await;
+    stage.exit(0, "").await;
+    let (ends, programs, cut_offs) = (rows_of(stage, "end"), stage.started(), cut_offs_of(stage));
+    let model = json!({"do": "model", "harness": harness, "model": "opencode/flint-40b-free"});
+    stage.tell(model).await;
+    let deliver =
+        json!({"do": "deliver", "harness": harness, "input": "input-next", "text": "go on"});
+    stage.tell(deliver).await;
+    while stage.started() == programs {
+        next(stage, "the next message started no agent").await;
+    }
+    let journal = OpenOptions::new()
+        .append(true)
+        .open(journal_of(stage).await);
+    journal
+        .unwrap()
+        .write_all(b"no line of a journal\n")
+        .unwrap();
+    let said = format!("{}\n", json!({"write": "{}\n"}));
+    let program = stage.running().expect("no agent runs");
+    program.says.write_all(said.as_bytes()).await.unwrap();
+    for nth in 1..=RETRIES {
+        while !(stage.awaits_retry() && cut_offs_of(stage) == cut_offs + nth) {
+            next(stage, "the chat never waits to try again").await;
+        }
+        stage.pass(Duration::from_secs(1)).await;
+    }
+    while rows_of(stage, "end") == ends {
+        next(stage, "the run never ended").await;
+    }
+    let end = stage.newest("end");
+    assert_eq!(end["failure"]["kind"], "attn_failed", "{end}");
+    assert_eq!(end["failure"]["model"], Value::Null, "{end}");
 }
 
 pub async fn on_a_journal_it_cannot_read(stage: &mut Stage) {

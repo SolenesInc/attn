@@ -151,11 +151,18 @@ export const dayName = (at: number, now: number): string => {
   return `${weekdays[day.getDay()]}, ${day.getDate()} ${months[day.getMonth()]}${year}`
 }
 
-const limitReset = ({ reason, rateLimit }: ChatEndRow, now: number): string | undefined => {
-  if (reason !== 'rate_limited' || !rateLimit) return undefined
-  const name = rateLimit.name || 'Usage limit'
-  if (rateLimit.resetsAt === undefined) return `${name} reached`
-  const at = rateLimit.resetsAt * 1000
+/** The limit that stopped a run. A home before api 45 names it beside the failure's reason. */
+const limitOf = ({ failure, reason, rateLimit }: ChatEndRow) => {
+  if (failure === undefined) return reason === 'rate_limited' ? rateLimit : undefined
+  return failure.kind === 'rate_limited' ? { name: failure.limit, resetsAt: failure.resets_at } : undefined
+}
+
+const limitReset = (end: ChatEndRow, now: number): string | undefined => {
+  const limit = limitOf(end)
+  if (limit === undefined) return undefined
+  const name = limit.name || 'Usage limit'
+  if (limit.resetsAt === undefined) return `${name} reached`
+  const at = limit.resetsAt * 1000
   const when = sameDay(at, now) ? clockTime(at) : `${dayName(at, now)}, ${clockTime(at)}`
   return `${name} resets at ${when}`
 }
