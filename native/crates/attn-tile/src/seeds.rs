@@ -1,5 +1,5 @@
-//! What a screen reads of the profile's garden with `read.seeds`. The host looks for each ask that the
-//! last render made, and puts what it found into the module data at [`SeedsAsk::path`].
+//! What a screen reads of the profile's garden with `read.seeds` and `read.seed`. The host looks for each
+//! ask that the last render made, and puts what it found into the module data at [`GardenAsk::path`].
 
 use std::cell::{Cell, RefCell};
 
@@ -11,6 +11,19 @@ use crate::store::Path;
 const MOST: i64 = 200;
 const DEFAULT: i64 = 50;
 const FIELDS: [&str; 6] = ["search", "closed", "worker_of", "ids", "first", "after"];
+/// The most notes the home reads of one seed at once. On 28 December 2026 two of 1,002 seeds had more: 11,009 and
+/// 1,706. The newest 1,000 of the longest logs were 0.5 to 0.8 MB and took 0.3 to 0.8 s to read.
+const MOST_NOTES: i64 = attn_protocol::go_values::DOC_MAX_LIMIT;
+const DEFAULT_NOTES: i64 = 50;
+
+/// What a call asks the garden for.
+pub trait GardenAsk: Clone + PartialEq {
+    /// Where the module data has the answer.
+    fn path(&self) -> Path;
+
+    /// Whether the answer to `former` may stand until this ask has its own.
+    fn follows(&self, former: &Self) -> bool;
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SeedsAsk {
@@ -92,37 +105,106 @@ impl SeedsAsk {
             )
         )
     }
+}
 
-    pub fn path(&self) -> Path {
+impl GardenAsk for SeedsAsk {
+    fn path(&self) -> Path {
         vec!["attn".into(), "found_seeds".into(), self.key()]
+    }
+
+    fn follows(&self, _: &SeedsAsk) -> bool {
+        true
     }
 }
 
-/// One call of `read.seeds` in a render, by its place among the calls.
-#[derive(Clone)]
-struct Call {
-    ask: SeedsAsk,
-    /// The ask whose answer the call last gave, which stands until its own is there.
-    given: Option<SeedsAsk>,
+/// One whole seed, with as many of its newest notes as `notes` says.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SeedAsk {
+    pub id: String,
+    pub notes: i64,
 }
 
-/// The calls of `read.seeds` in a screen's last render.
-#[derive(Default)]
-pub(crate) struct SeedReads {
-    calls: RefCell<Vec<Call>>,
+impl SeedAsk {
+    pub(crate) fn of(id: Value, ask: Option<Table>) -> mlua::Result<SeedAsk> {
+        let wrong = |why: String| mlua::Error::runtime(format!("read.seed: {why}"));
+        let Value::String(id) = id else {
+            return Err(wrong("pass the seed's id first".into()));
+        };
+        let mut notes = DEFAULT_NOTES;
+        for pair in ask.iter().flat_map(Table::pairs::<Value, Value>) {
+            let (name, value) = pair?;
+            if name.as_string().is_none_or(|name| name != "notes") {
+                let name = name.to_string()?;
+                return Err(wrong(format!("unknown field \"{name}\". Use only notes")));
+            }
+            notes = match value {
+                Value::Integer(notes) => notes,
+                Value::Number(notes) if notes.fract() == 0.0 => notes as i64,
+                _ => return Err(wrong("notes is not a whole number".into())),
+            };
+        }
+        if !(0..=MOST_NOTES).contains(&notes) {
+            return Err(wrong(format!(
+                "notes must be from 0 to {MOST_NOTES}, got {notes}"
+            )));
+        }
+        Ok(SeedAsk {
+            id: id.to_str()?.to_owned(),
+            notes,
+        })
+    }
+
+    /// The part that names the ask in the module data.
+    pub fn key(&self) -> String {
+        format!("{} {}", self.notes, self.id)
+    }
+}
+
+impl GardenAsk for SeedAsk {
+    fn path(&self) -> Path {
+        vec!["attn".into(), "whole_seeds".into(), self.key()]
+    }
+
+    fn follows(&self, former: &SeedAsk) -> bool {
+        self.id == former.id
+    }
+}
+
+/// One call of a read in a render, by its place among the calls of that read.
+#[derive(Clone)]
+struct Call<A> {
+    ask: A,
+    /// The ask whose answer the call last gave, which stands until its own is there.
+    given: Option<A>,
+}
+
+/// The calls of one read of the garden in a screen's last render.
+pub(crate) struct SeedReads<A> {
+    calls: RefCell<Vec<Call<A>>>,
     made: Cell<usize>,
     rendering: Cell<bool>,
     asks_anew: Cell<bool>,
 }
 
-/// What a screen's last render asked of the garden, and the asks whose answers it shows.
-#[derive(Clone, Debug, Default)]
-pub struct SeedsWanted {
-    pub asked: Vec<SeedsAsk>,
-    pub given: Vec<SeedsAsk>,
+impl<A> Default for SeedReads<A> {
+    fn default() -> Self {
+        SeedReads {
+            calls: RefCell::default(),
+            made: Cell::default(),
+            rendering: Cell::default(),
+            asks_anew: Cell::default(),
+        }
+    }
 }
 
-impl SeedReads {
+/// What a screen's last render asked of the garden, and the asks whose answers it shows.
+#[derive(Clone, Debug)]
+pub struct Wanted<A> {
+    pub asked: Vec<A>,
+    pub given: Vec<A>,
+}
+
+impl<A: GardenAsk> SeedReads<A> {
     pub(crate) fn rendering(&self) {
         self.made.set(0);
         self.rendering.set(true);
@@ -147,10 +229,11 @@ impl SeedReads {
     }
 
     /// Notes the call, and says whose answer it gives.
-    pub(crate) fn called(&self, ask: SeedsAsk, is_found: impl Fn(&SeedsAsk) -> bool) -> SeedsAsk {
+    pub(crate) fn called(&self, ask: A, is_found: impl Fn(&A) -> bool) -> A {
         let at = self.made.replace(self.made.get() + 1);
         let mut calls = self.calls.borrow_mut();
         let former = calls.get(at).and_then(|call| call.given.clone());
+        let former = former.filter(|former| ask.follows(former));
         let found = is_found(&ask).then(|| ask.clone());
         let given = found.or(former);
         let gives = given.clone().unwrap_or_else(|| ask.clone());
@@ -165,9 +248,9 @@ impl SeedReads {
         gives
     }
 
-    pub(crate) fn wanted(&self) -> SeedsWanted {
+    pub(crate) fn wanted(&self) -> Wanted<A> {
         let calls = self.calls.borrow();
-        SeedsWanted {
+        Wanted {
             asked: calls.iter().map(|call| call.ask.clone()).collect(),
             given: calls.iter().filter_map(|call| call.given.clone()).collect(),
         }

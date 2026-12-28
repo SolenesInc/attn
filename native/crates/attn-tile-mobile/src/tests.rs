@@ -525,3 +525,22 @@ fn a_card_reads_the_garden_through_the_phone_app_and_again_once_seeds_change() {
     frames(&mut view);
     assert_eq!(asked(&mut view)["seeds"], ask["seeds"]);
 }
+
+#[test]
+fn a_card_that_reads_one_whole_seed_hears_that_the_phone_cannot() {
+    let mut view = card(
+        "whole",
+        r#"
+local ui = require("@rune/ui")
+local read = require("@attn/store").of("attn").read
+return {
+	render = function()
+		local whole = read.seed("s-gate")
+		return ui.text(if whole then `{#whole.checks} of {whole.notes_total}: {whole.error}` else "not yet")
+	end,
+}
+"#,
+    );
+    assert!(says(&view, "0 of 0: Could not read the seed"));
+    assert_eq!(view.take_asks(), None);
+}

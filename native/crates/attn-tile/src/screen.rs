@@ -27,7 +27,7 @@ use crate::inks::Inks;
 use crate::order::{Ordered, Part, Position, Readers, Run};
 use crate::pictures::{self, Drawn, Pictures, Shown};
 use crate::places::Places;
-use crate::seeds::{SeedReads, SeedsAsk};
+use crate::seeds::{GardenAsk, SeedAsk, SeedReads, SeedsAsk};
 use crate::steps::{Move, Progress};
 use crate::store::{Change, Path, Store, Touched};
 use crate::surface::Surfaces;
@@ -667,7 +667,8 @@ pub(crate) struct Screen {
     drawing: RefCell<Drawn>,
     asks: Asks,
     places: Places,
-    seed_reads: SeedReads,
+    seeds_reads: SeedReads<SeedsAsk>,
+    seed_reads: SeedReads<SeedAsk>,
     /// The items a press's change left waiting, by their list, until each has its place.
     pressed: RefCell<BTreeSet<(usize, String)>>,
     /// The parts that open something of the host's, as the last build of each function drew them.
@@ -760,6 +761,7 @@ impl Screen {
             drawing: RefCell::default(),
             countdowns: RefCell::default(),
             asks: Asks::default(),
+            seeds_reads: SeedReads::default(),
             seed_reads: SeedReads::default(),
             places: Places::default(),
             pressed: RefCell::default(),
@@ -1339,6 +1341,7 @@ impl Screen {
             list.drawn.clear();
         }
         self.reads.borrow_mut().clear();
+        self.seeds_reads.rendering();
         self.seed_reads.rendering();
         self.drawn_parts.borrow_mut().remove(&BuiltBy::Render);
         *self.wake_at.borrow_mut() = None;
@@ -1351,6 +1354,7 @@ impl Screen {
     /// tells the window when the render came to show other pictures.
     pub(crate) fn rendered(&self) {
         *self.render_reads.borrow_mut() = std::mem::take(&mut *self.reads.borrow_mut());
+        self.seeds_reads.rendered();
         self.seed_reads.rendered();
         *self.render_wake_at.borrow_mut() = self.wake_at.borrow_mut().take();
         self.render_clocked.set(self.read_clock.take());
@@ -1993,27 +1997,37 @@ impl Screen {
     }
 
     /// What the garden holds for `ask`, or what it held for the ask this call made before, until attn
-    /// has looked.
-    fn read_seeds(&self, lua: &Lua, owner: &str, ask: Option<Table>) -> mlua::Result<Value> {
+    /// has looked. `name` is the read that a module calls.
+    fn read_garden<A: GardenAsk>(
+        &self,
+        lua: &Lua,
+        (owner, name): (&str, &str),
+        reads: &SeedReads<A>,
+        ask: impl FnOnce() -> mlua::Result<A>,
+    ) -> mlua::Result<Value> {
         if owner != "attn" {
-            return Err(mlua::Error::runtime(
-                "read.seeds: only attn's store has seeds. Call store.of(\"attn\").read.seeds",
-            ));
+            return Err(mlua::Error::runtime(format!(
+                "read.{name}: only attn's store has seeds. Call store.of(\"attn\").read.{name}"
+            )));
         }
-        if !self.seed_reads.in_a_render() || self.builds_a_list() {
-            return Err(mlua::Error::runtime(
-                "read.seeds: call only while render runs, not in handlers or in order, row, or head functions",
-            ));
+        if !reads.in_a_render() || self.builds_a_list() {
+            return Err(mlua::Error::runtime(format!(
+                "read.{name}: call only while render runs, not in handlers or in order, row, or head functions"
+            )));
         }
-        let ask = SeedsAsk::of(ask)?;
+        let ask = ask()?;
         let path = ask.path();
         let store = &self.shared.store;
-        let given = (self.seed_reads).called(ask, |ask| store.borrow().get(&ask.path()).is_some());
+        let given = reads.called(ask, |ask| store.borrow().get(&ask.path()).is_some());
         self.reading(path);
         self.read(lua, given.path())
     }
 
-    pub(crate) fn seed_reads(&self) -> &SeedReads {
+    pub(crate) fn seeds_reads(&self) -> &SeedReads<SeedsAsk> {
+        &self.seeds_reads
+    }
+
+    pub(crate) fn seed_reads(&self) -> &SeedReads<SeedAsk> {
         &self.seed_reads
     }
 
@@ -2245,10 +2259,21 @@ pub(crate) fn bind(
                 s.read(lua, path)
             })?,
         )?;
-        let s = s_reader.clone();
+        let (s, of) = (s_reader.clone(), owner.clone());
         read.raw_set(
             "seeds",
-            lua.create_function(move |lua, ask: Option<Table>| s.read_seeds(lua, &owner, ask))?,
+            lua.create_function(move |lua, ask: Option<Table>| {
+                s.read_garden(lua, (&of, "seeds"), &s.seeds_reads, || SeedsAsk::of(ask))
+            })?,
+        )?;
+        let s = s_reader.clone();
+        read.raw_set(
+            "seed",
+            lua.create_function(move |lua, (id, ask): (Value, Option<Table>)| {
+                s.read_garden(lua, (&owner, "seed"), &s.seed_reads, || {
+                    SeedAsk::of(id, ask)
+                })
+            })?,
         )?;
         read.raw_set("passed", read_passed.clone())?;
         read.raw_set("since", read_since.clone())?;

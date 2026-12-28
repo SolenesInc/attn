@@ -266,6 +266,13 @@ pub(crate) fn who_name(reference: &str, name: &str, names: &SessionNames) -> Str
     reference.to_owned()
 }
 
+pub(crate) fn author(by: &attn_protocol::ActorView, names: &SessionNames) -> String {
+    if by.r#ref == "user" {
+        return "you".into();
+    }
+    who_name(&by.r#ref, &by.name, names)
+}
+
 pub(crate) fn tender_of(seed: &Seed, names: &SessionNames) -> String {
     seed.tender
         .as_ref()

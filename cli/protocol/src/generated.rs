@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "cb42500512b0";
+pub const PROTOCOL_VERSION: &str = "372b1b488db1";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -12888,6 +12888,8 @@ pub struct GardenSeedsChangedMessage {
     pub profile_id: String,
     pub seeds: Vec<Seed>,
     pub total: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub touched: Option<Vec<String>>,
 }
 
 impl Default for GardenSeedsChangedMessage {
@@ -12899,11 +12901,12 @@ impl Default for GardenSeedsChangedMessage {
             profile_id: Default::default(),
             seeds: Default::default(),
             total: Default::default(),
+            touched: Default::default(),
         }
     }
 }
 
-read_object!(GardenSeedsChangedMessage requires [1, 2, 3, 4, 5] reads [0 "closed_counts" closed_counts plain, 1 "event" event required, 2 "order" order many, 3 "profile_id" profile_id required, 4 "seeds" seeds many, 5 "total" total required]);
+read_object!(GardenSeedsChangedMessage requires [1, 2, 3, 4, 5] reads [0 "closed_counts" closed_counts plain, 1 "event" event required, 2 "order" order many, 3 "profile_id" profile_id required, 4 "seeds" seeds many, 5 "total" total required, 6 "touched" touched many_or_none]);
 
 impl GardenSeedsChangedMessage {
     #[must_use]
@@ -23470,18 +23473,24 @@ pub struct SeedDocument {
     pub ancestors: Option<Vec<Seed>>,
     pub children: Vec<Seed>,
     pub files: Vec<SeedFile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
     pub notes: Vec<SeedNote>,
     pub notes_total: i64,
     pub references: Vec<SeedLinkedDocument>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub related: Option<Vec<Seed>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relations: Option<Vec<SeedRelation>>,
     pub seed: Seed,
 }
 
-read_object!(SeedDocument requires [1, 2, 3, 4, 5, 7] reads [0 "ancestors" ancestors many_or_none, 1 "children" children many, 2 "files" files many, 3 "notes" notes many, 4 "notes_total" notes_total required, 5 "references" references many, 6 "related" related many_or_none, 7 "seed" seed required]);
+read_object!(SeedDocument requires [1, 2, 4, 5, 6, 9] reads [0 "ancestors" ancestors many_or_none, 1 "children" children many, 2 "files" files many, 3 "folder" folder plain, 4 "notes" notes many, 5 "notes_total" notes_total required, 6 "references" references many, 7 "related" related many_or_none, 8 "relations" relations many_or_none, 9 "seed" seed required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct SeedDocumentGetMessage {
     pub cmd: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes_limit: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
     pub request_id: String,
@@ -23494,6 +23503,7 @@ impl Default for SeedDocumentGetMessage {
     fn default() -> Self {
         Self {
             cmd: "seed_document_get".to_string(),
+            notes_limit: Default::default(),
             profile_id: Default::default(),
             request_id: Default::default(),
             seed_id: Default::default(),
@@ -23502,7 +23512,7 @@ impl Default for SeedDocumentGetMessage {
     }
 }
 
-read_object!(SeedDocumentGetMessage requires [0, 2, 3] reads [0 "cmd" cmd required, 1 "profile_id" profile_id plain, 2 "request_id" request_id required, 3 "seed_id" seed_id required, 4 "source_session_id" source_session_id plain]);
+read_object!(SeedDocumentGetMessage requires [0, 3, 4] reads [0 "cmd" cmd required, 1 "notes_limit" notes_limit plain, 2 "profile_id" profile_id plain, 3 "request_id" request_id required, 4 "seed_id" seed_id required, 5 "source_session_id" source_session_id plain]);
 
 impl SeedDocumentGetMessage {
     #[must_use]

@@ -1,6 +1,6 @@
 //! What each client holds of the garden, and what it is sent when the garden changes: only the seeds that differ.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -33,7 +33,7 @@ pub struct Window {
 
 #[methods]
 impl Held {
-    fn unchanged(&self) -> GardenSeedsChangedMessage {
+    fn unchanged(&self, touched: Option<&BTreeSet<String>>) -> GardenSeedsChangedMessage {
         GardenSeedsChangedMessage {
             event: SEEDS_CHANGED.into(),
             profile_id: self.profile_id.clone(),
@@ -41,6 +41,7 @@ impl Held {
             seeds: Vec::new(),
             total: self.total,
             closed_counts: self.closed_counts.clone(),
+            touched: touched.map(|touched| touched.iter().cloned().collect()),
         }
     }
 }
@@ -127,7 +128,12 @@ impl Daemon {
         }
     }
 
-    async fn garden_changes(&self, window: &Window, held: &Held) -> GardenSeedsChangedMessage {
+    async fn garden_changes(
+        &self,
+        window: &Window,
+        held: &Held,
+        touched: Option<&BTreeSet<String>>,
+    ) -> GardenSeedsChangedMessage {
         let prints = &window.held.prints;
         let changed = window.seeds.iter();
         let changed = changed.filter(|seed| held.prints.get(&seed.id) != prints.get(&seed.id));
@@ -135,7 +141,7 @@ impl Daemon {
         self.add_bodies(&mut seeds).await;
         GardenSeedsChangedMessage {
             seeds,
-            ..window.held.unchanged()
+            ..window.held.unchanged(touched)
         }
     }
 
@@ -163,7 +169,12 @@ impl Daemon {
         }
     }
 
-    async fn send_garden_changes(&self, client: &Arc<WsClient>, window: &Window) {
+    async fn send_garden_changes(
+        &self,
+        client: &Arc<WsClient>,
+        window: &Window,
+        touched: Option<&BTreeSet<String>>,
+    ) {
         let mut held = client.garden.0.lock().await;
         let profile = &window.held.profile_id;
         if client.selected_profile() != *profile {
@@ -172,7 +183,7 @@ impl Daemon {
         let known = held.as_ref().filter(|held| held.profile_id == *profile);
         let sent = match known {
             Some(known) => {
-                let changes = self.garden_changes(window, known).await;
+                let changes = self.garden_changes(window, known, touched).await;
                 self.send_to_client(client, &changes)
             }
             None => self.send_to_client(client, &self.whole_garden(window).await),
@@ -182,16 +193,22 @@ impl Daemon {
         }
     }
 
-    async fn send_garden_unchanged(&self, client: &Arc<WsClient>) {
+    async fn send_garden_unchanged(
+        &self,
+        client: &Arc<WsClient>,
+        touched: &HashMap<String, BTreeSet<String>>,
+    ) {
         let held = client.garden.0.lock().await;
         if let Some(held) = held.as_ref()
             && held.profile_id == client.selected_profile()
         {
-            self.send_to_client(client, &held.unchanged());
+            let touched = touched.get(&held.profile_id);
+            self.send_to_client(client, &held.unchanged(touched));
         }
     }
 
     async fn send_garden_to_clients(self: &Arc<Self>) {
+        let touched = std::mem::take(&mut *self.garden.touched.lock());
         let changed = self.garden.seeds_changed.swap(false, Ordering::AcqRel);
         let mut windows: HashMap<String, Window> = HashMap::new();
         #[expect(
@@ -201,7 +218,7 @@ impl Daemon {
         let clients = self.hub.clients();
         for client in clients {
             if !changed {
-                self.send_garden_unchanged(&client).await;
+                self.send_garden_unchanged(&client, &touched).await;
                 continue;
             }
             let profile = client.selected_profile();
@@ -209,7 +226,8 @@ impl Daemon {
                 let window = self.garden_window(&profile).await;
                 windows.insert(profile.clone(), window);
             }
-            self.send_garden_changes(&client, &windows[&profile]).await;
+            self.send_garden_changes(&client, &windows[&profile], touched.get(&profile))
+                .await;
         }
     }
 
@@ -232,11 +250,20 @@ impl Daemon {
         self.queue_garden().await;
     }
 
-    /// Tells each client that something happened in the garden, for those that read more than the seeds they hold.
-    pub async fn project_garden_unchanged(self: &Arc<Self>) {
-        if self.hub.has_clients() {
-            self.queue_garden().await;
+    /// Tells each client that something happened to a seed, for those that read more than the seeds they hold.
+    pub async fn project_garden_touched(self: &Arc<Self>, seed: &str) {
+        if !self.hub.has_clients() {
+            return;
         }
+        match self.read_seed(seed).await {
+            Ok((read, _)) => {
+                let mut touched = self.garden.touched.lock();
+                let touched = touched.entry(read.profile_id).or_default();
+                touched.insert(read.id);
+            }
+            Err(err) => self.logf(&format!("garden push: reading seed {seed}: {err}")),
+        }
+        self.queue_garden().await;
     }
 
     async fn send_beds_to_clients(&self) {

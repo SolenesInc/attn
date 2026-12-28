@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use attn_tile::store::Change;
-use attn_tile::{AskPart, AsksOf, Called, Data, Given, NoVideos, Outcome, Scripts};
+use attn_tile::{AskPart, AsksOf, Called, Data, GardenAsk, Given, NoVideos, Outcome, Scripts};
 use attn_ui::blocks::Stack;
 use attn_ui::colors::scheme_for;
 use attn_ui::system::{Button, RING_REACH, Type, words};
@@ -121,6 +121,7 @@ impl Phone {
         for called in follow.called {
             self.carry_out(called);
         }
+        self.refuse_whole_seeds(tx);
         for report in self.scripts.reports() {
             if let Some(problem) = report.problem {
                 log(&format!("{TILE}: {problem}"));
@@ -136,6 +137,35 @@ impl Phone {
         let wanted = self.scripts.seeds_wanted();
         let wanted = wanted.into_iter().map(|(_, wanted)| wanted).collect();
         self.asked.extend(self.seeds.ask(wanted, ask_id));
+    }
+
+    /// Answers each new `read.seed` with an error, because the phone app does not ask the home for one.
+    fn refuse_whole_seeds(&mut self, tx: &mut Tx) {
+        let lists = [
+            "checks",
+            "notes",
+            "children",
+            "parents",
+            "related",
+            "references",
+            "files",
+        ];
+        let lists = lists.map(|name| (name.to_owned(), Data::List(Vec::new())));
+        let rest = [
+            ("notes_total".to_owned(), Data::Integer(0)),
+            ("error".to_owned(), Data::from("Could not read the seed")),
+        ];
+        let refused = Data::Map(lists.into_iter().chain(rest).collect());
+        let wanted = self.scripts.whole_seeds_wanted();
+        let changes: Vec<Change> = (wanted.iter())
+            .flat_map(|(_, wanted)| wanted.asked.iter().map(move |ask| (ask, &wanted.given)))
+            .filter(|(ask, given)| !given.contains(ask))
+            .map(|(ask, _)| Change::put(ask.path(), refused.clone()))
+            .collect();
+        if !changes.is_empty() {
+            self.scripts.apply(changes);
+            tx.wake_after(std::time::Duration::ZERO);
+        }
     }
 
     /// Asks the phone app for the pictures the screen came to draw, `{"id", "picture"}`, which it

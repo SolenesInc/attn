@@ -9735,6 +9735,8 @@ model SeedDocumentGetMessage {
   "cmd": "seed_document_get";
   "seed_id": string;
   "request_id": string;
+  // How many of the newest notes to send; absent for all that one read holds.
+  "notes_limit"?: int32;
 }
 
 model SeedDocument {
@@ -9744,8 +9746,12 @@ model SeedDocument {
   "ancestors"?: Seed[];
   // Seeds connected by outbound or inbound non-part-of edges, without bodies.
   "related"?: Seed[];
+  // Every edge that touches this seed, in both directions, as seed show lists them.
+  "relations"?: SeedRelation[];
   "notes": SeedNote[];
   "notes_total": int32;
+  // The seed's folder on the home, which exists once the seed holds a file.
+  "folder"?: string;
   // Direct visible regular files in the seed's folder.
   "files": SeedFile[];
   // Attach-minus-detach associations retained separately from owned files.
@@ -10441,6 +10447,9 @@ model GardenSeedsChangedMessage {
   seeds: Seed[];
   total: int32;
   closed_counts?: GardenClosedCounts;
+  // The seeds of the profile that something happened to since the last push, such as a
+  // note or a new file, whether or not `seeds` or `order` names them.
+  touched?: string[];
 }
 
 // ============================================================================

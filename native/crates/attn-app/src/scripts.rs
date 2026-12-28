@@ -142,6 +142,7 @@ pub(crate) fn follow(
     state.scripts.draw_unseen(unseen);
     let follow = (state.scripts).follow(&shown, now, update_ms, tx);
     crate::module::ask_seeds(state, &seen, tx);
+    crate::module::ask_whole_seeds(state, &seen, tx);
     if !follow.called.is_empty() {
         tx.wake_after(std::time::Duration::ZERO);
     }

@@ -319,8 +319,8 @@ fn projections(f: &mut Features) {
             }
         },
     );
-    rules.on([SEED_EVENTS], |d, _| async move {
-        d.project_garden_unchanged().await
+    rules.on([SEED_EVENTS], |d, event| async move {
+        d.project_garden_touched(&event.subject).await
     });
     rules.on([SEED_WAIT_VIEW_CHANGED], |d, event| async move {
         d.project_wait_view_changed(&event.subject).await

@@ -9657,6 +9657,9 @@ type GardenSeedsChangedMessage struct {
 
 	// Total corresponds to the JSON schema field "total".
 	Total int `json:"total"`
+
+	// Touched corresponds to the JSON schema field "touched".
+	Touched []string `json:"touched,omitempty,omitzero"`
 }
 
 type GardenSeedsLookupMessage struct {
@@ -17941,6 +17944,9 @@ type SeedDocument struct {
 	// Files corresponds to the JSON schema field "files".
 	Files []SeedFile `json:"files"`
 
+	// Folder corresponds to the JSON schema field "folder".
+	Folder *string `json:"folder,omitempty,omitzero"`
+
 	// Notes corresponds to the JSON schema field "notes".
 	Notes []SeedNote `json:"notes"`
 
@@ -17953,6 +17959,9 @@ type SeedDocument struct {
 	// Related corresponds to the JSON schema field "related".
 	Related []Seed `json:"related,omitempty,omitzero"`
 
+	// Relations corresponds to the JSON schema field "relations".
+	Relations []SeedRelation `json:"relations,omitempty,omitzero"`
+
 	// Seed corresponds to the JSON schema field "seed".
 	Seed Seed `json:"seed"`
 }
@@ -17960,6 +17969,9 @@ type SeedDocument struct {
 type SeedDocumentGetMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// NotesLimit corresponds to the JSON schema field "notes_limit".
+	NotesLimit *int `json:"notes_limit,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID *string `json:"profile_id,omitempty,omitzero"`

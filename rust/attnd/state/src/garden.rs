@@ -26,4 +26,7 @@ pub struct Garden {
     pub files: std::sync::Arc<tokio::sync::Mutex<()>>,
     /// Whether the next send to the clients has to look for seeds that changed.
     pub seeds_changed: std::sync::atomic::AtomicBool,
+    /// The seeds that something happened to since the last send to the clients, by profile.
+    pub touched:
+        parking_lot::Mutex<std::collections::HashMap<String, std::collections::BTreeSet<String>>>,
 }

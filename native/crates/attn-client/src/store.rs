@@ -620,6 +620,8 @@ pub struct Garden {
     pub closed_counts: Option<GardenClosedCounts>,
     pub revision: u64,
     pub full_push: u64,
+    /// The revision at which something last happened to each seed since the whole garden came.
+    pub touched: Arc<HashMap<String, u64>>,
 }
 
 impl Garden {
@@ -1148,6 +1150,7 @@ impl Store {
                 closed_counts: state.garden_closed_counts,
                 revision: facts.garden.revision + 1,
                 full_push: facts.garden.full_push + 1,
+                touched: Arc::default(),
             });
             facts.asks = Arc::new(state.asks.unwrap_or_default());
             facts.drafts = Arc::new(Drafts::all(
@@ -1314,6 +1317,7 @@ impl Store {
                 closed_counts,
                 revision: facts.garden.revision + 1,
                 full_push: facts.garden.full_push + 1,
+                touched: Arc::default(),
             });
             Slices::GARDEN
         });
@@ -1342,6 +1346,7 @@ impl Store {
                 closed_counts,
                 revision: facts.garden.revision + 1,
                 full_push: facts.garden.full_push,
+                touched: facts.garden.touched.clone(),
             });
             Slices::GARDEN
         });
@@ -1357,6 +1362,7 @@ impl Store {
         changed: Vec<Seed>,
         total: i64,
         closed_counts: Option<GardenClosedCounts>,
+        touched: Vec<String>,
     ) {
         self.change(|facts| {
             if facts.garden.profile != profile || facts.profiles.selected != profile {
@@ -1389,14 +1395,21 @@ impl Store {
                     missing.join(", ")
                 );
             }
+            let revision = facts.garden.revision + 1;
+            let mut touched_at = facts.garden.touched.clone();
+            let changed = changed.iter().map(|seed| seed.id.clone());
+            for id in changed.chain(touched) {
+                Arc::make_mut(&mut touched_at).insert(id, revision);
+            }
             facts.garden = Arc::new(Garden {
                 profile,
                 seeds,
                 total,
                 beds: facts.garden.beds.clone(),
                 closed_counts: closed_counts.or_else(|| facts.garden.closed_counts.clone()),
-                revision: facts.garden.revision + 1,
+                revision,
                 full_push: facts.garden.full_push,
+                touched: touched_at,
             });
             Slices::GARDEN
         });

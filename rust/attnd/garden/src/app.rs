@@ -358,7 +358,7 @@ impl Daemon {
         let Some(m) = self.scoped_for_app(&from, m, true).await else {
             return;
         };
-        let (document, error) = outcome(self.seed_document(&m.seed_id).await);
+        let (document, error) = outcome(self.seed_document(&m.seed_id, m.notes_limit).await);
         let reply = SeedDocumentGetResultMessage {
             event: SeedDocumentGetMessage::RESULT.into(),
             request_id: m.request_id,

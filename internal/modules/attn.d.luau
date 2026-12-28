@@ -10,7 +10,8 @@
 --   asks          key: ask id          Ask: each open ask of the profile
 --   seeds         key: seed id         Seed: each seed an agent's seed_id names, the seed it tends; and the seed that a
 --                                      shown screen's subject has as seed, with every seed below it, also closed ones.
---                                      To list or search all seeds of the profile, call store.of("attn").read.seeds(ask)
+--                                      To list or search all seeds of the profile, call store.of("attn").read.seeds(ask).
+--                                      To read one whole seed by its id, call store.of("attn").read.seed(id)
 --   waits         key: seed id         Wait: each growing seed with an open wait
 --   beds          key: bed id          Bed: every bed of the profile
 --   settings      key: setting name    string: "true" or "false" for a switch, read with
@@ -279,6 +280,13 @@ export type AttnRead = Read & {
 	-- the new one arrives. Call only while render runs, not in handlers or in order, row, or head
 	-- functions. When the garden changes, attn looks again by itself, but only while the screen is shown.
 	seeds: (ask: SeedsAsk) -> SeedsFound?,
+	-- Reads one seed of the profile, whole, including closed ones. Returns nil until attn has
+	-- looked for id. When only notes changes for the same id, read.seed returns the previous answer
+	-- until the new one arrives. notes is a whole number from 0 to 1000: how many of the seed's
+	-- newest notes to read, 50 when absent and none for 0. Call only while render runs, as with
+	-- read.seeds. While the screen is shown, attn looks again by itself when this seed, a seed in
+	-- its answer, or a link to it changes. On the phone, error is always set for now.
+	seed: (id: string, ask: { notes: number? }?) -> SeedFound?,
 }
 
 export type SeedsAsk = {
@@ -294,6 +302,84 @@ export type SeedsFound = {
 	seeds: { Seed }, -- without search, newest by created_at first. Found seeds omit answers and result
 	total: number, -- how many seeds match in all
 	error: string?, -- why attn could not look. When set, seeds holds this ask's previous answer, or is empty when there is none
+}
+
+export type SeedFound = {
+	seed: Seed?, -- without answers and result. Nil only when error is set
+	body: string?, -- markdown
+	planted_by: string?, -- who planted it, by name, or "you" for the user
+	tender: string?, -- who tends it, by name
+	authorization: SeedAuthorization?, -- what the user allowed for this seed
+	wait: Wait?, -- while its tender waits
+	checks: { SeedCheck }, -- the checks it must prove: its own, then, when it has no children, those that plots above it share. A check that this seed itself shares with the seeds below it is left out, and so are removed ones
+	notes: { SeedNote }, -- newest first
+	notes_total: number, -- how many notes the seed has in all
+	children: { Seed }, -- the seeds directly in its plot, including closed ones, without answers and result
+	parents: { Seed }, -- the plots above it, outermost first, without answers and result
+	related: { SeedRelated }, -- links to other seeds besides plot links, one entry per link
+	references: { SeedReference }, -- documents linked to it
+	files: { SeedFile }, -- the files in its folder
+	error: string?, -- why attn could not read it, such as an unknown id or a seed of another profile. When set, all lists are empty, notes_total is 0, and the other optional fields are nil. An error on a later read replaces the previous answer
+}
+
+export type SeedCheck = {
+	id: string, -- such as "C3"
+	text: string,
+	state: string, -- open, reported, confirmed, or rejected
+	from_plot: string?, -- the id of the plot that shares this check, or nil for the seed's own
+	report: SeedCheckReport?, -- the current report. Nil when state is "open", and may be nil when confirmed or rejected without one
+	verdict: SeedCheckVerdict?, -- present only when state is "confirmed" or "rejected". Use state to tell which
+}
+
+export type SeedCheckReport = {
+	summary: string,
+	by: string, -- who reported it, by name, or "you" for the user
+	reported_at: string,
+	commit: string?, -- the commit the evidence came from, as a full hash
+	evidence: { SeedEvidence },
+}
+
+export type SeedEvidence = {
+	file: string?, -- a seed file's name, or a linked document's path, Notebook id, or web address
+	url: string?, -- a web address. Each entry has either file or url
+	changed: boolean, -- true when a cited seed file was changed or removed after the report. Always false for linked documents and web addresses
+}
+
+export type SeedCheckVerdict = {
+	by: string, -- who confirmed or rejected it, by name, or "you" for the user
+	decided_at: string,
+	reason: string?,
+}
+
+export type SeedNote = {
+	id: string,
+	kind: string, -- note, handoff, answer, edit, move, link, attach, detach, check, or authorization
+	by: string, -- who wrote it, by name, or "you" for the user
+	body: string, -- markdown
+	created_at: string,
+}
+
+export type SeedAuthorization = {
+	text: string,
+	by: string, -- who set it, by name, or "you" for the user
+	set_at: string,
+}
+
+export type SeedRelated = {
+	relation: string, -- blocks, blocked-by, discovered-from (this seed came from work on the other), or discovered (the other came from work on this one)
+	seed: Seed, -- without answers and result
+}
+
+export type SeedReference = {
+	name: string, -- a file's name, a Notebook document's id, or a web address
+	path: string?, -- absolute path on the home, for file.open. Nil for a Notebook document, a web address, or a file without an absolute path (such as one in a repository that is only named)
+	url: string?, -- a web address, for link.open
+}
+
+export type SeedFile = {
+	name: string,
+	path: string, -- absolute path on the home, for file.open. A screen cannot read the file's contents
+	size: number, -- in bytes
 }
 
 -- A position is a list compared part by part. Its first part names the item's section.

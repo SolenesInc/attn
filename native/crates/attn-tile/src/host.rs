@@ -22,7 +22,7 @@ use crate::nodes::{self, Dragged, FieldEscape, TileKeys};
 use crate::pictures::{Drawn, Pictures};
 use crate::places::{self, PlacesOf};
 use crate::screen::{self, LookAt, Screen, Shared};
-use crate::seeds::SeedsWanted;
+use crate::seeds::{SeedAsk, SeedsAsk, Wanted};
 use crate::store::{Change, Touched};
 use crate::surface;
 use crate::times::{ChangeSummary, ChangeTimes};
@@ -539,11 +539,20 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         }
     }
 
-    /// What each running screen's last render asked of the garden, for those that asked.
-    pub fn seeds_wanted(&self) -> Vec<(K, SeedsWanted)> {
+    /// What each running screen's last render asked of the garden with `read.seeds`, for those that asked.
+    pub fn seeds_wanted(&self) -> Vec<(K, Wanted<SeedsAsk>)> {
+        self.wanted(|screen| screen.seeds_reads().wanted())
+    }
+
+    /// As `seeds_wanted`, with `read.seed`.
+    pub fn whole_seeds_wanted(&self) -> Vec<(K, Wanted<SeedAsk>)> {
+        self.wanted(|screen| screen.seed_reads().wanted())
+    }
+
+    fn wanted<A>(&self, of: impl Fn(&Screen) -> Wanted<A>) -> Vec<(K, Wanted<A>)> {
         (self.tiles.borrow().iter())
             .filter(|(_, tile)| tile.running())
-            .map(|(key, tile)| (key.clone(), tile.screen.seed_reads().wanted()))
+            .map(|(key, tile)| (key.clone(), of(&tile.screen)))
             .filter(|(_, wanted)| !wanted.asked.is_empty())
             .collect()
     }
@@ -815,7 +824,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let asks = tile.doors.borrow().asks();
         let other_videos = tile.doors.borrow_mut().videos.take_differs();
         let said_old = tile.doors.borrow_mut().videos.take_said_old();
-        let asks_for_seeds = tile.screen.seed_reads().take_asks_anew();
+        let asks_for_seeds =
+            tile.screen.seeds_reads().take_asks_anew() | tile.screen.seed_reads().take_asks_anew();
         if said_old {
             tile.screen.moved();
             tile.owes_draw.set(true);

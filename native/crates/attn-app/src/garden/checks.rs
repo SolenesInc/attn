@@ -1,5 +1,5 @@
 use attn_protocol::{
-    ActorView, Seed, SeedCheck, SeedCheckEvidence, SeedCheckMessage, SeedDocument, SeedSharedCheck,
+    Seed, SeedCheck, SeedCheckEvidence, SeedCheckMessage, SeedDocument, SeedSharedCheck,
 };
 use attn_ui::GlyphButton;
 use attn_ui::blocks::{Block, Inline, Refusal, Stack, rail};
@@ -7,7 +7,7 @@ use attn_ui::system::{FieldState, TextInput, Type, line_box, words};
 use rune::{El, KeyEvent, Tx};
 
 use super::CheckFocus;
-use super::model::{self, SessionNames};
+use super::model;
 use super::sheet::Sheet;
 use super::spot::{Sends, Spot};
 use super::view::quiet;
@@ -27,13 +27,6 @@ const CHECK_BOX: f32 = 22.0;
 
 fn judgeable(state: &str) -> bool {
     !matches!(state, "confirmed" | "rejected")
-}
-
-fn author(by: &ActorView, names: &SessionNames) -> String {
-    if by.r#ref == "user" {
-        return "you".into();
-    }
-    model::who_name(&by.r#ref, &by.name, names)
 }
 
 fn short_commit(commit: &str) -> &str {
@@ -197,7 +190,7 @@ impl Sheet<'_> {
             if let Some(commit) = &report.commit {
                 words.push_str(&format!(" · @{}", short_commit(commit)));
             }
-            words.push_str(&format!(" · {}", author(&report.by, self.names)));
+            words.push_str(&format!(" · {}", model::author(&report.by, self.names)));
             main = main.child(
                 attn_ui::system::words(words, Type::Small, t.text_secondary)
                     .key(self.key(&format!("check.{}.report", check.id)))
@@ -215,7 +208,7 @@ impl Sheet<'_> {
                 } else {
                     "rejected"
                 },
-                author(&verdict.by, self.names)
+                model::author(&verdict.by, self.names)
             );
             if let Some(reason) = verdict.reason.as_ref().filter(|r| !r.is_empty()) {
                 words.push_str(&format!(": {reason}"));

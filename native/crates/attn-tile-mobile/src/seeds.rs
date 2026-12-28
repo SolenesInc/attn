@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use attn_tile::store::Change;
-use attn_tile::{Data, SeedsAsk, SeedsWanted};
+use attn_tile::{Data, GardenAsk, SeedsAsk, Wanted};
 use serde_json::{Value, json};
 
 const FAILED: &str = "Could not search the garden";
@@ -28,7 +28,11 @@ impl Seeds {
     }
 
     /// What to ask the phone app for, `{"id", "seeds": {"search", "closed"?, "worker_of"?, "ids"?, "first"}}`.
-    pub fn ask(&mut self, wanted: Vec<SeedsWanted>, mut id: impl FnMut() -> String) -> Vec<Value> {
+    pub fn ask(
+        &mut self,
+        wanted: Vec<Wanted<SeedsAsk>>,
+        mut id: impl FnMut() -> String,
+    ) -> Vec<Value> {
         let looked_at: BTreeSet<SeedsAsk> = (wanted
             .iter()
             .flat_map(|wanted| wanted.asked.iter().cloned()))

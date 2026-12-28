@@ -158,6 +158,7 @@ mod wire {
     mod module_titled;
     mod module_unseen;
     mod module_videos;
+    mod module_whole_seed;
     mod modules;
     mod new_agent;
     mod notebook;

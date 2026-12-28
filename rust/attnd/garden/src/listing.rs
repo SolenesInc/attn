@@ -209,7 +209,11 @@ impl Daemon {
     }
 
     /// The seed as its page in the app shows it.
-    pub async fn seed_document(self: &Arc<Self>, id: &str) -> Result<SeedDocument> {
+    pub async fn seed_document(
+        self: &Arc<Self>,
+        id: &str,
+        notes_limit: Option<i64>,
+    ) -> Result<SeedDocument> {
         let (seed, stamp) = self.read_seed(id).await?;
         let read = self.read_garden(&seed.profile_id).await?;
         let is_child = |child: &&Arc<Seed>| {
@@ -217,7 +221,9 @@ impl Daemon {
             edges.any(|edge| edge.kind == EDGE_PART_OF && edge.to == seed.id)
         };
         let children: Seeds = read.seeds().iter().filter(is_child).cloned().collect();
-        let (notes, notes_total) = self.read_notes(&seed.id, "", DOC_MAX_LIMIT).await?;
+        let wanted = notes_limit.unwrap_or(DOC_MAX_LIMIT).clamp(0, DOC_MAX_LIMIT);
+        let (mut notes, notes_total) = self.read_notes(&seed.id, "", wanted.max(1)).await?;
+        notes.truncate(wanted as usize);
         let mut wire = self.seed_details(&read, &seed, stamp).await;
         if let Some(json) = &wire.body_doc_json {
             if let ParseOutcome::Parsed { doc, .. } = parse_tolerant(json)
@@ -231,6 +237,7 @@ impl Daemon {
         let files = self.seed_files(&seed.id).await;
         let files = files.map_err(|err| Error::Other(format!("read seed files: {err}")))?;
         mark_evidence_changed_since_report(wire.checks.as_deref_mut(), &files);
+        let folder = self.seed_folder(&seed.id).await?;
         let ancestors = ancestors_of(&seed, read.plots());
         let related = related_of(&seed, read.seeds(), read.plots());
         let ancestors = self.seeds_without_bodies(&read, &ancestors).await;
@@ -239,10 +246,12 @@ impl Daemon {
             ancestors: Some(ancestors).filter(|seeds| !seeds.is_empty()),
             children: self.seeds_with_bodies(&read, &children).await,
             files,
+            folder: Some(folder),
             notes,
             notes_total,
             references: self.seed_file_references(&seed.id).await,
             related: Some(related).filter(|seeds| !seeds.is_empty()),
+            relations: Some(relations_wire(&read, &seed.id)).filter(|all| !all.is_empty()),
             seed: wire,
         })
     }

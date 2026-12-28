@@ -1057,6 +1057,7 @@ impl Task {
                     message.seeds,
                     message.total,
                     message.closed_counts,
+                    message.touched.unwrap_or_default(),
                 );
                 None
             }

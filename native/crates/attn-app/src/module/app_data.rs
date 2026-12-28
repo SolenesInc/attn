@@ -248,34 +248,37 @@ fn conditions(wait: &SeedWaitView) -> String {
 /// Every open wait of a growing seed, by seed id.
 pub(super) fn waits(facts: &Facts) -> BTreeMap<String, Data> {
     (facts.garden.of(&facts.profiles.selected).iter())
-        .filter_map(|seed| {
-            let wait = growing_wait(seed)?;
-            let tender = waiter_name(facts, seed, wait);
-            let next = wait.note.trim().lines().next();
-            let mut fields = BTreeMap::from([
-                ("title".to_owned(), Data::from(seed.title.as_str())),
-                ("step_slug".to_owned(), Data::from(seed.step_slug.as_str())),
-                ("tender".to_owned(), Data::from(tender.as_str())),
-                ("note".to_owned(), Data::from(wait.note.as_str())),
-                ("next".to_owned(), Data::from(next.unwrap_or_default())),
-                ("deadline".to_owned(), Data::from(wait.deadline.as_str())),
-                ("wakes".to_owned(), Data::from(wait.wakes.as_str())),
-            ]);
-            let mut said = |name: &str, value: Option<&str>| {
-                if let Some(value) = value.filter(|v| !v.is_empty()) {
-                    fields.insert(name.to_owned(), Data::from(value));
-                }
-            };
-            said("conditions", Some(&conditions(wait)));
-            said("check", wait.check.as_ref().map(|c| c.state.as_str()));
-            said(
-                "check_reason",
-                wait.check.as_ref().and_then(|c| c.reason.as_deref()),
-            );
-            said("resume_blocked", wait.resume_blocked.as_deref());
-            Some((seed.id.clone(), Data::Map(fields)))
-        })
+        .filter_map(|seed| Some((seed.id.clone(), wait_of(facts, seed)?)))
         .collect()
+}
+
+/// The open wait of a growing seed.
+pub(super) fn wait_of(facts: &Facts, seed: &Seed) -> Option<Data> {
+    let wait = growing_wait(seed)?;
+    let tender = waiter_name(facts, seed, wait);
+    let next = wait.note.trim().lines().next();
+    let mut fields = BTreeMap::from([
+        ("title".to_owned(), Data::from(seed.title.as_str())),
+        ("step_slug".to_owned(), Data::from(seed.step_slug.as_str())),
+        ("tender".to_owned(), Data::from(tender.as_str())),
+        ("note".to_owned(), Data::from(wait.note.as_str())),
+        ("next".to_owned(), Data::from(next.unwrap_or_default())),
+        ("deadline".to_owned(), Data::from(wait.deadline.as_str())),
+        ("wakes".to_owned(), Data::from(wait.wakes.as_str())),
+    ]);
+    let mut said = |name: &str, value: Option<&str>| {
+        if let Some(value) = value.filter(|v| !v.is_empty()) {
+            fields.insert(name.to_owned(), Data::from(value));
+        }
+    };
+    said("conditions", Some(&conditions(wait)));
+    said("check", wait.check.as_ref().map(|c| c.state.as_str()));
+    said(
+        "check_reason",
+        wait.check.as_ref().and_then(|c| c.reason.as_deref()),
+    );
+    said("resume_blocked", wait.resume_blocked.as_deref());
+    Some(Data::Map(fields))
 }
 
 pub(super) fn drag(drag: Option<&(String, Option<String>)>) -> BTreeMap<String, Data> {

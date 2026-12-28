@@ -29,11 +29,13 @@ pub(crate) mod offered;
 mod problems;
 mod programs;
 pub(crate) mod typing;
+mod whole_seeds;
 
 pub(crate) use escape::unfocused as escape_unfocused;
 pub(crate) use file_drop::dragged_over;
 pub(crate) use found_seeds::ask_seeds;
 pub(crate) use programs::{Refusals, notices_read, unfocused as start_unfocused};
+pub(crate) use whole_seeds::ask_whole_seeds;
 
 pub(crate) fn escape_order(drawn: El, place: TileKey, leave_tile: bool) -> El {
     escape::order(
@@ -948,6 +950,7 @@ pub(crate) struct Feed {
     /// What the garden and the sessions showed of each plot when the app last asked for it.
     plots_asked: BTreeMap<String, u64>,
     found_seeds: found_seeds::FoundSeeds,
+    whole_seeds: whole_seeds::WholeSeeds,
     asks_drawn: BTreeMap<TileKey, BTreeSet<String>>,
     bots_enabled: bool,
     automations_at: (usize, usize),
@@ -1238,6 +1241,9 @@ impl Feed {
         }
         if std::mem::take(&mut self.found_seeds.moved) {
             self.slice("found_seeds", self.found_seeds.slice(), &mut changes);
+        }
+        if std::mem::take(&mut self.whole_seeds.moved) {
+            self.slice("whole_seeds", self.whole_seeds.slice(), &mut changes);
         }
         self.sessions_at = at(&facts.sessions);
         changes
@@ -1817,6 +1823,7 @@ pub(crate) fn reconnected(state: &mut State) {
     state.modules.asks_asked.clear();
     state.modules.plots_asked.clear();
     state.modules.found_seeds.reconnected();
+    state.modules.whole_seeds.reconnected();
 }
 
 /// Lets go of this window's screens, for a window that closes or shows another tile.
