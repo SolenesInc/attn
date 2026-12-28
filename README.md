@@ -104,7 +104,7 @@ if I'm having a bad day, maybe banned.
 
 ## Built with
 
-[Rust](https://www.rust-lang.org) / [Rune](https://github.com/SolenesInc/rune) /
+[Rust](https://www.rust-lang.org) / [Rune](https://github.com/anomalyco/rune) /
 [Go](https://go.dev) / [SQLite](https://sqlite.org)
 
 ## License

@@ -12,10 +12,10 @@ trap 'rm -rf "$job_conclusions_dir"' EXIT
 limits="$(dirname "${BASH_SOURCE[0]}")/check-limits"
 read -r hour minute < <(date -u '+%Y-%m-%dT%H %M')
 today="${hour%T*}"
-tracks=('ci.yml push' 'ci.yml full' 'ci-macos.yml every' 'fork-tests.yml push SolenesInc/rune')
+tracks=('ci.yml push' 'ci.yml full' 'ci-macos.yml every')
 
 report_failures() {
-  local workflow="$1" kind="$2" repo="${3:-}" runs batch scanned=0 run attempt conclusion failed_run job_conclusions
+  local workflow="$1" kind="$2" runs batch scanned=0 run attempt conclusion failed_run job_conclusions
   local fields=databaseId,attempt,status,conclusion,startedAt,updatedAt events event listing
   local row='[.databaseId, .attempt, .conclusion] | @tsv'
   local current="" passed_after=""
@@ -26,7 +26,7 @@ report_failures() {
   esac
   listing="$(
     for event in "${events[@]}"; do
-      GH_REPO="$repo" gh run list --workflow "$workflow" --branch main --event "$event" \
+      gh run list --workflow "$workflow" --branch main --event "$event" \
         --limit "$listing_limit" --json "$fields" || exit
     done
   )"
@@ -41,7 +41,7 @@ report_failures() {
     [ -n "$batch" ] || break
     scanned=$((scanned + batch_size))
     while IFS=$'\t' read -r run attempt conclusion; do
-      [ "$conclusion" = success ] || fetch_job_conclusions "$run" "$attempt" "$conclusion" "$repo" &
+      [ "$conclusion" = success ] || fetch_job_conclusions "$run" "$attempt" "$conclusion" &
     done <<<"$batch"
     wait
     while IFS=$'\t' read -r run attempt conclusion; do
@@ -69,22 +69,22 @@ report_failures() {
         { [ -n "$failed_run" ] && [ -z "$job_conclusions" ]; } ||
         continue
       if [ -n "$passed_after" ]; then
-        printf 'recovered %s%s %s\n' "${repo:+$repo }" "$run" "$attempt"
+        printf 'recovered %s %s\n' "$run" "$attempt"
       elif [ -z "$current" ]; then
-        printf '%s%s %s\n' "${repo:+$repo }" "$run" "$attempt"
+        printf '%s %s\n' "$run" "$attempt"
         current=red
         found_red=1
       fi
     done <<<"$batch"
   done
   [ -n "$current" ] && return 0
-  echo "ci-main-red: none of main's last $(wc -l <<<"$runs" | tr -d ' ') completed $kind $workflow runs${repo:+ in $repo} passed or failed a job; raise listing_limit in scripts/ci-main-red.sh" >&2
+  echo "ci-main-red: none of main's last $(wc -l <<<"$runs" | tr -d ' ') completed $kind $workflow runs passed or failed a job; raise listing_limit in scripts/ci-main-red.sh" >&2
   undecided=1
 }
 
 fetch_job_conclusions() {
-  local run="$1" attempt="$2" run_conclusion="$3" repo="$4" jobs
-  if jobs="$(GH_REPO="$repo" gh api --paginate \
+  local run="$1" attempt="$2" run_conclusion="$3" jobs
+  if jobs="$(gh api --paginate \
     "repos/{owner}/{repo}/actions/runs/$run/attempts/$attempt/jobs?per_page=100" \
     --jq '.jobs[]')"; then
     if [ "$run_conclusion" = cancelled ]; then
@@ -100,7 +100,7 @@ jobs_started_before_the_cancel() {
 }
 
 report_over_limit() {
-  local workflow="$1" kind="$2" repo="${3:-}" limit long_runs run attempt started time_taken
+  local workflow="$1" kind="$2" limit long_runs run attempt started time_taken
   limit="$(awk -v check="$workflow" '$1 == check { print $2 }' "$limits")"
   long_runs="$(
     jq -rs --arg today "$today" --argjson limit "$limit" '
@@ -113,16 +113,16 @@ report_over_limit() {
   )" || return
   while IFS=$'\t' read -r run attempt started; do
     [ -n "$run" ] || continue
-    time_taken="$(time_over_limit "$run" "$attempt" "$started" "$limit" "$repo")" || return
+    time_taken="$(time_over_limit "$run" "$attempt" "$started" "$limit")" || return
     [ -n "$time_taken" ] || continue
-    printf 'slow %s%s %s %s %s\n' "${repo:+$repo }" "$run" "$attempt" "$workflow" "$time_taken"
+    printf 'slow %s %s %s %s\n' "$run" "$attempt" "$workflow" "$time_taken"
     return
   done <<<"$long_runs"
 }
 
 time_over_limit() {
-  local run="$1" attempt="$2" started="$3" limit="$4" repo="$5"
-  GH_REPO="$repo" gh api --paginate "repos/{owner}/{repo}/actions/runs/$run/attempts/$attempt/jobs?per_page=100" \
+  local run="$1" attempt="$2" started="$3" limit="$4"
+  gh api --paginate "repos/{owner}/{repo}/actions/runs/$run/attempts/$attempt/jobs?per_page=100" \
     --jq '.jobs[] | select(.conclusion != "skipped" and .started_at and .completed_at)' |
     jq -rs --arg started "$started" --argjson limit "$limit" '
       map(select(.started_at >= $started) | {name, start: (.started_at | fromdate), end: (.completed_at | fromdate)})
@@ -134,16 +134,16 @@ time_over_limit() {
 }
 
 for track in "${tracks[@]}"; do
-  read -r workflow kind repo <<<"$track"
-  report_failures "$workflow" "$kind" "$repo"
+  read -r workflow kind <<<"$track"
+  report_failures "$workflow" "$kind"
 done
 
 if [ -n "$found_red" ]; then
   printf 'window %s:%02dZ\n' "$hour" $((10#$minute / sheriff_takeover_minutes * sheriff_takeover_minutes))
 fi
 for track in "${tracks[@]}"; do
-  read -r workflow kind repo <<<"$track"
-  report_over_limit "$workflow" "$kind" "$repo" || {
+  read -r workflow kind <<<"$track"
+  report_over_limit "$workflow" "$kind" || {
     echo "ci-main-red: could not tell whether $workflow's $kind runs went over their limit" >&2
     undecided=1
   }

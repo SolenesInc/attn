@@ -1,7 +1,7 @@
 # Native app
 
-The desktop app lives in `native/` (its own Cargo workspace on attn's
-[Rune fork](rune-fork.md), pinned to `rust-toolchain.toml`).
+The desktop app lives in `native/` (its own Cargo workspace on
+[Rune](rune.md), pinned to `rust-toolchain.toml`).
 
 ## Builds and worktree caches
 

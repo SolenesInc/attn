@@ -85,4 +85,4 @@ defect. Keep the experience frictionless, keyboard-friendly, and simple.
   code/YAML/allowlists, or probe diaries (raw probe output belongs on the seed).
 - Internal reference docs live under `docs/internal/` (testing, native app,
   instances, DB migrations, harness contract & quirks, performance, VM/Linux
-  runners, Rune fork, Cloud Relay contract, releases).
+  runners, Rune, Cloud Relay contract, releases).

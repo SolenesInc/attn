@@ -1,84 +1,57 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="usage: scripts/rune-upstream digest | scorecard [<upstream-commit>]
+usage="usage: scripts/rune-upstream
 
-digest prints what the next sync brings: the commits on upstream's dev after
-its merge base with the fork's main, oldest first, each with the changelog
-entries it added under changelog/unreleased. A commit is listed under the first
-area it fits:
+Prints what moving attn's Rune pin to upstream's dev brings: the commits on dev
+after the upstream commit native/Cargo.toml pins, oldest first, each with the
+changelog entries it added under changelog/unreleased. When the pin is a branch
+with a fix of attn's own, it counts from the upstream commit under that fix. A
+commit is listed under the first area it fits:
 
   Text and IME        text, fonts, editing, carets, selection, input methods
   Linux and Wayland   Linux, Wayland, X11
   Frame pacing        frames, presenting, redraws, idle
-  Files the fork changed
-                      any other commit that changes a file the fork's main
-                      changed since the merge base
   Elsewhere           everything else
 
-The first three areas are read from words in the commit's subject, its
-conventional-commit scope included. A commit that changes a file the fork's main changed
-names those files after \"touches\", in any area: the sync may conflict there.
-The first line names upstream's dev and the merge base.
-
-scorecard prints the columns of docs/internal/rune-syncs.md that git computes,
-for merging the upstream commit (upstream's dev by default) into the fork's
-main:
-
-  commits           upstream's commits after the merge base, merges left out
-  conflicted files  the files git merge-tree --write-tree reports in conflict
-  fork delta        the upstream files the fork's main modified since the
-                    merge base, and the lines it added and removed in them"
+The areas are read from words in the commit's subject, its conventional-commit
+scope included. The first line names upstream's dev and the pinned commit."
 
 upstream="${RUNE_UPSTREAM:-https://github.com/anomalyco/rune.git}"
-fork="${RUNE_FORK:-git@github.com:SolenesInc/rune.git}"
+copy="${RUNE_COPY:-git@github.com:SolenesInc/rune.git}"
 clone="${RUNE_CLONE:-$HOME/projects/rune}"
 upstream_dev=refs/rune-upstream/upstream/dev
-trunk=refs/rune-upstream/fork/main
 
 die() { echo "rune-upstream: $*" >&2; exit 1; }
 
 case "${1-}" in
-  digest) [ "$#" -eq 1 ] || { echo "$usage" >&2; exit 2; } ;;
-  scorecard) [ "$#" -le 2 ] || { echo "$usage" >&2; exit 2; } ;;
+  "") ;;
   -h | --help) echo "$usage"; exit 0 ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
 
+manifest="$(git rev-parse --show-toplevel)/native/Cargo.toml"
+pin="$(grep -oE 'rev = "[0-9a-f]{40}"' "$manifest" | cut -d'"' -f2 | sort -u)"
+[ "$(wc -l <<<"$pin")" -eq 1 ] && [ -n "$pin" ] ||
+  die "native/Cargo.toml must pin exactly one Rune commit; it has: ${pin:-none}"
+
 git -C "$clone" rev-parse --git-dir >/dev/null 2>&1 ||
-  die "no Rune clone at $clone; clone $fork there or set RUNE_CLONE"
+  die "no Rune clone at $clone; clone $copy there or set RUNE_CLONE"
 git -C "$clone" fetch -q --no-tags "$upstream" "+refs/heads/dev:$upstream_dev"
-git -C "$clone" fetch -q --no-tags "$fork" "+refs/heads/main:$trunk"
+git -C "$clone" fetch -q --no-tags "$copy" "$pin"
 
 g() { git -C "$clone" -c core.quotepath=false "$@"; }
 described() { g log -1 --format='%h (%as)' --abbrev=8 "$1"; }
 
-scorecard() {
-  local upstream base conflicts
-  upstream="$(g rev-parse --verify -q "${1:-$upstream_dev}^{commit}")" ||
-    die "${1} is not a commit in $clone"
-  base="$(g merge-base "$trunk" "$upstream")" ||
-    die "the fork's main and $upstream share no commit"
-  conflicts="$(g merge-tree --write-tree --name-only --no-messages "$trunk" "$upstream")" ||
-    [ "$?" -eq 1 ] || die "git merge-tree failed"
-  echo "upstream          $(described "$upstream")"
-  echo "fork main         $(described "$trunk")"
-  echo "merge base        $(described "$base")"
-  echo "commits           $(g rev-list --count --no-merges "$base..$upstream")"
-  echo "conflicted files  $(tail -n +2 <<<"$conflicts" | grep -c . || true)"
-  g diff --numstat --no-renames --diff-filter=M "$base" "$trunk" |
-    awk '{ files++; if ($1 != "-") { added += $1; removed += $2 } }
-      END { printf "fork delta        %d upstream files, +%d -%d lines\n", files, added, removed }'
-}
-if [ "$1" = scorecard ]; then scorecard "${2-}"; exit; fi
+base="$(g merge-base "$pin" "$upstream_dev")" ||
+  die "the pinned $pin and upstream's dev share no commit"
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/rune-upstream.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
-areas="text linux frames ours elsewhere"
+areas="text linux frames elsewhere"
 title() {
   case "$1" in
-    ours) echo "Files the fork changed" ;;
     text) echo "Text and IME" ;;
     linux) echo "Linux and Wayland" ;;
     frames) echo "Frame pacing" ;;
@@ -93,26 +66,20 @@ words_of() {
   esac
 }
 area_of() {
-  local commit="$1" touched="$2" words area
-  words="$(g log -1 --format=%s "$commit")"
+  local words area
+  words="$(g log -1 --format=%s "$1")"
   for area in text linux frames; do
     if grep -qiE "(^|[^a-z0-9])($(words_of "$area"))([^a-z0-9]|$)" <<<"$words"; then echo "$area"; return; fi
   done
-  if [ -n "$touched" ]; then echo ours; else echo elsewhere; fi
+  echo elsewhere
 }
 
-base="$(g merge-base "$trunk" "$upstream_dev")" ||
-  die "the fork's main and upstream's dev share no commit"
-g diff --name-only "$base" "$trunk" >"$tmp/fork-files"
 commits=0 entries=0
 for commit in $(g rev-list --reverse --no-merges "$base..$upstream_dev"); do
   commits=$((commits + 1))
-  files="$(g diff-tree --no-commit-id --name-only -r "$commit" | grep -v '^changelog/' || true)"
-  touched="$(grep -Fxf "$tmp/fork-files" <<<"$files" | paste -sd, - | sed 's/,/, /g' || true)"
-  area="$(area_of "$commit" "$touched")"
+  area="$(area_of "$commit")"
   {
     g log -1 --format='%h %as %s' --abbrev=8 "$commit"
-    [ -z "$touched" ] || echo "    touches $touched"
     for entry in $(g diff-tree --no-commit-id --name-only --diff-filter=A -r "$commit" -- changelog/unreleased); do
       echo "$entry" >>"$tmp/entries"
       g show "$commit:$entry" | sed 's/^/    /'
@@ -123,7 +90,7 @@ for commit in $(g rev-list --reverse --no-merges "$base..$upstream_dev"); do
 done
 [ -e "$tmp/entries" ] && entries="$(wc -l <"$tmp/entries" | tr -d ' ')"
 
-echo "Upstream's dev is at $(described "$upstream_dev"): $commits commits and $entries changelog entries after $(described "$base"), its merge base with the fork's main."
+echo "Upstream's dev is at $(described "$upstream_dev"): $commits commits and $entries changelog entries after $(described "$base"), which attn pins."
 for area in $areas; do
   [ -e "$tmp/area-$area" ] || continue
   echo

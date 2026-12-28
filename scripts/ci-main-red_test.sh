@@ -26,7 +26,7 @@ while [ "$#" -gt 0 ]; do
     *) shift ;;
   esac
 done
-runs="$FAKE_RUNS${GH_REPO:+/$GH_REPO}"
+runs="$FAKE_RUNS"
 if [ -n "${run:-}" ]; then
   jq -r "$jq_filter" "$runs/$run.json"
 else
@@ -284,21 +284,6 @@ fixture unacquired-macos-push-and-full \
     {"name":"Full macOS run","conclusion":"failure","runner_name":"GitHub Actions 3","steps":[{}]}
   ]}'
 expect unacquired-macos-push-and-full 0 "73 1
-window 2026-11-23T22:00Z"
-
-fixture red-rune-fork-beside-green-attn \
-  ci.yml-push '[{"databaseId":91,"attempt":1,"conclusion":"success"}]' \
-  91 '{"attempt":1,"conclusion":"success","jobs":[]}' \
-  SolenesInc/rune/fork-tests.yml-push '[
-    {"databaseId":94,"attempt":1,"conclusion":"failure"},
-    {"databaseId":93,"attempt":1,"conclusion":"success"},
-    {"databaseId":92,"attempt":1,"conclusion":"failure"}
-  ]' \
-  SolenesInc/rune/94 '{"attempt":1,"conclusion":"failure","jobs":[{"conclusion":"success"},{"conclusion":"failure"}]}' \
-  SolenesInc/rune/93 '{"attempt":1,"conclusion":"success","jobs":[]}' \
-  SolenesInc/rune/92 '{"attempt":1,"conclusion":"failure","jobs":[{"conclusion":"failure"},{"conclusion":"success"}]}'
-expect red-rune-fork-beside-green-attn 0 "SolenesInc/rune 94 1
-recovered SolenesInc/rune 92 1
 window 2026-11-23T22:00Z"
 
 fixture startup-failure ci.yml-push '[

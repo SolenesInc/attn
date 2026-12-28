@@ -5,7 +5,7 @@ usage="usage: scripts/rune-build-peak [--max-gb <limit>] <rune-worktree>
 
 Measures the memory a cold build of Rune with the crates and features attn uses
 needs, the number each sync checks against the limit in
-docs/internal/rune-fork.md. It builds in a target directory of its own inside
+docs/internal/rune.md. It builds in a target directory of its own inside
 the worktree, removed before and after each build, in a systemd user unit, and
 reads the unit's anonymous memory every 0.3 s. It measures three times, because
 one build's peak varies from run to run. Every build runs with -j 8, sccache and
