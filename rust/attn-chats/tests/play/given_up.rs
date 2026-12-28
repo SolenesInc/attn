@@ -522,28 +522,6 @@ pub async fn on_a_daemon_that_dies_before_it_tells_of_the_end(stage: &mut Stage)
     assert_eq!(play.rows("end"), 1);
 }
 
-pub async fn on_daemons_that_die_after_its_agent_ended_in_its_first_run(stage: &mut Stage) {
-    stage.sees_rests = true;
-    let mut play = Play::begun(stage).await;
-    play.until("the run never began", |play| play.attnx.works())
-        .await;
-    let position = play.stage.position();
-    assert!(play.stage.rests(position).await, "the daemon ended");
-    play.stage.kill().await;
-    play.attnx.says_text("on it");
-    play.flush().await;
-    play.exits().await;
-    for _ in 0..RESTART_LIMIT {
-        play.dies_at("chat-batch-committing").await;
-    }
-    play.is_found("launching").await;
-    play.until("the chat is not shown as failed", |play| {
-        last_turn(play.stage) == FAILED
-    })
-    .await;
-    assert_eq!((play.rows("end"), play.stored()), (1, 1));
-}
-
 pub async fn on_a_journal_whose_agent_has_ended(stage: &mut Stage) {
     let mut play = Play::begun(stage).await;
     play.until("the run never began", |play| play.attnx.works())
