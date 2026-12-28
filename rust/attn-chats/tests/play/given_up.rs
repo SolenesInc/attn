@@ -482,6 +482,8 @@ async fn die_in_a_step(stage: &mut Stage, shown: &str) {
     let position = play.stage.position();
     assert!(play.stage.rests(position).await, "the daemon ended");
     play.stage.kill().await;
+    play.until("the run never began", |play| play.attnx.works())
+        .await;
     play.attnx.says_text("on it");
     play.flush().await;
     for _ in 0..RESTART_LIMIT {
