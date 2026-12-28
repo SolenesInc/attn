@@ -104,7 +104,12 @@ async fn on_a_step_clock_a_limit_shows_its_deadline_and_fired_work_belongs_to_th
     hub.expect("fired work");
 
     let held = clock.hold();
+    let taken_at = line!() - 1;
     hub.expect("busy");
+    hub.send("holders");
+    let holders = hub.line();
+    let named = format!("holders [\"{}:{taken_at}:", file!());
+    assert!(holders.starts_with(&named), "{holders}");
     let owns_a_hold = life.after_func(&clock, "holding", Duration::from_secs(1), move || {
         Box::pin(async move { drop(held) })
     });

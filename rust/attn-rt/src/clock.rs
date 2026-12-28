@@ -5,8 +5,10 @@
 )]
 
 use std::collections::HashMap;
+use std::fmt::Display;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
+use std::panic::Location;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -60,8 +62,14 @@ struct State {
     steps: Vec<(SystemTime, Step)>,
     next_id: u64,
     pending: HashMap<u64, Armed>,
-    holds: usize,
+    last_hold: u64,
+    holds: HashMap<u64, Holder>,
     report: Option<UnixStream>,
+}
+
+struct Holder {
+    by: String,
+    since: Instant,
 }
 
 struct Armed {
@@ -122,14 +130,14 @@ impl Due {
     }
 }
 
-pub struct Hold(Option<Arc<Stepped>>);
+pub struct Hold(Option<(Arc<Stepped>, u64)>);
 
 impl Drop for Hold {
     fn drop(&mut self) {
-        if let Some(clock) = &self.0 {
+        if let Some((clock, id)) = &self.0 {
             let mut state = clock.state.lock();
-            state.holds -= 1;
-            if state.holds == 0 {
+            state.holds.remove(id);
+            if state.holds.is_empty() {
                 state.report("idle");
             }
         }
@@ -171,25 +179,39 @@ impl Clock {
         }
     }
 
+    /// A test that waits in vain for the clock is told which line holds it.
+    #[track_caller]
     pub fn hold(&self) -> Hold {
-        if let Some(clock) = &self.0 {
+        self.hold_for(Location::caller())
+    }
+
+    fn hold_for(&self, by: impl Display) -> Hold {
+        Hold(self.0.as_ref().map(|clock| {
             let mut state = clock.state.lock();
-            state.holds += 1;
-            if state.holds == 1 {
+            state.last_hold += 1;
+            let id = state.last_hold;
+            let holder = Holder {
+                by: by.to_string(),
+                since: Instant::now(),
+            };
+            state.holds.insert(id, holder);
+            if state.holds.len() == 1 {
                 state.report("busy");
             }
-        }
-        Hold(self.0.clone())
+            (clock.clone(), id)
+        }))
     }
 
     /// Holds the clock for work that runs under the context it returns, and under those made from it. `let_go` gives up
     /// that hold while the work waits for something outside the process.
+    #[track_caller]
     pub fn hold_under(&self, ctx: &CancelCtx) -> (CancelCtx, HeldWork) {
         if self.0.is_none() {
             return (ctx.clone(), HeldWork(None));
         }
         let held = Arc::new(ContextHold {
             clock: self.clone(),
+            by: Location::caller(),
             holds: Mutex::new(Some(Shared {
                 hold: Some(self.hold()),
                 let_go: 0,
@@ -299,6 +321,7 @@ impl Clock {
 /// The hold that a context carries: none once its work has ended.
 pub(crate) struct ContextHold {
     clock: Clock,
+    by: &'static Location<'static>,
     holds: Mutex<Option<Shared>>,
 }
 
@@ -344,7 +367,7 @@ impl Drop for LetGo {
         if let Some(shared) = held.holds.lock().as_mut() {
             shared.let_go -= 1;
             if shared.let_go == 0 {
-                shared.hold = Some(held.clock.hold());
+                shared.hold = Some(held.clock.hold_for(held.by));
             }
         }
     }
@@ -527,6 +550,16 @@ impl State {
         self.report(&line);
     }
 
+    /// The oldest first, with how long each has held on the machine's own clock.
+    fn holders(&self) -> Vec<String> {
+        let mut holders: Vec<&Holder> = self.holds.values().collect();
+        holders.sort_by_key(|holder| holder.since);
+        let told = holders
+            .into_iter()
+            .map(|Holder { by, since }| format!("{by} for {:.1}s", since.elapsed().as_secs_f64()));
+        told.collect()
+    }
+
     fn report(&mut self, line: &str) {
         if let Some(conn) = self.report.as_mut() {
             writeln!(conn, "{line}").unwrap_or_else(|err| panic!("stepclock send {line:?}: {err}"));
@@ -617,6 +650,11 @@ impl Stepped {
                 let now = golang::rfc3339_nano(state.now);
                 state.report(&format!("now {now}"));
             }
+            ("holders", "") => {
+                let mut state = self.state.lock();
+                let holders = state.holders();
+                state.report(&format!("holders {}", serde_json::json!(holders)));
+            }
             ("fire", name) if !name.is_empty() => {
                 let callbacks = self.state.lock().take_due(|armed| armed.name == name);
                 self.run(callbacks, format!("fired {name}"));
@@ -691,7 +729,8 @@ fn connect(socket: &str) -> Arc<Stepped> {
         steps,
         next_id: 0,
         pending: HashMap::new(),
-        holds: 0,
+        last_hold: 0,
+        holds: HashMap::new(),
         report: Some(conn),
     };
     let clock = Arc::new(Stepped {
