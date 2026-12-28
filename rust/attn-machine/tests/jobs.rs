@@ -589,6 +589,47 @@ async fn a_start_counts_the_job_whose_panic_stopped_the_daemon_and_queues_the_ot
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_start_tells_of_the_job_whose_panic_used_its_last_attempt() {
+    let mut clock = step_clock().await;
+    let store = Memory::default();
+    let dir = tempfile::tempdir().unwrap();
+    let record = dir.path().join(panics::RECORD);
+    let runner = runner_in(&store, clock.clock(), dir.path().to_str().unwrap());
+    runner.register("work", nothing()).unwrap();
+    let options = EnqueueOptions {
+        max_attempts: 1,
+        ..EnqueueOptions::default()
+    };
+    let id = runner.enqueue("work", options).await.unwrap().id;
+    store.change(&id, |job| (job.state, job.attempts) = (State::Running, 1));
+    fs::write(&record, format!(r#"{{"job":"{id}","error":"oh"}}"#)).unwrap();
+    let (told, mut dead) = mpsc::unbounded_channel();
+    runner.on_terminal_failure(Arc::new(move |job| {
+        told.send((job.id, job.last_error)).unwrap();
+        Box::pin(std::future::ready(()))
+    }));
+    runner.start().await.unwrap();
+    clock.settled().await;
+    assert_eq!(job(&runner, &id).await.state, State::Dead);
+    assert_eq!(dead.try_recv().unwrap(), (id, "oh".into()));
+    runner.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_removes_a_record_of_a_panic_that_cannot_be_read() {
+    let mut clock = step_clock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let record = dir.path().join(panics::RECORD);
+    fs::write(&record, "half a rec").unwrap();
+    let data_dir = dir.path().to_str().unwrap();
+    let runner = runner_in(&Memory::default(), clock.clock(), data_dir);
+    runner.start().await.unwrap();
+    clock.settled().await;
+    assert!(!record.exists());
+    runner.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn whoever_follows_a_job_hears_of_its_first_run_or_that_the_queue_stopped() {
     let mut clock = step_clock().await;
     let store = Memory::default();

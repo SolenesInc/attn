@@ -719,7 +719,6 @@ impl Inner {
             (self.log)(format!("jobs: read which job a panic stopped: {err}"));
             None
         });
-        let forget = panicked.is_some();
         if let Some(panicked) = &panicked
             && same_build
         {
@@ -733,15 +732,10 @@ impl Inner {
                 .filter_map(|(kind, entry)| Some((kind.clone(), entry.interval?)))
                 .collect()
         };
-        let (now, log) = (self.now(), self.log.clone());
-        let recover = move |job: Job| match &panicked {
+        let (now, stopped_it) = (self.now(), panicked.clone());
+        let recover = move |job: Job| match &stopped_it {
             Some(panicked) if panicked.job == job.id => {
-                let (id, error) = (&job.id, &panicked.error);
-                log(format!(
-                    "jobs: {id} ({}) stopped the daemon: {error}",
-                    job.kind
-                ));
-                let failed = Err(Failure::from(error.clone()));
+                let failed = Err(Failure::from(panicked.error.clone()));
                 match crons.get(&job.kind) {
                     Some(interval) => cron_ended(job, failed, *interval, now),
                     None => ended(job, failed, now),
@@ -756,13 +750,29 @@ impl Inner {
                 return (self.log)(format!("jobs: recover orphan running jobs: {err}"));
             }
         }
-        if !forget {
-            return;
+        if let Some(panicked) = panicked {
+            self.tell_of_panicked(&panicked.job, &Failure::from(panicked.error))
+                .await;
         }
         let dir = self.data_dir.clone();
         let cleared = files::run(move |fs| panics::clear(fs, dir.as_ref())).await;
         if let Err(err) = cleared {
             (self.log)(format!("jobs: forget which job a panic stopped: {err}"));
+        }
+    }
+
+    /// The daemon can stop here too, and then the next start tells it again.
+    async fn tell_of_panicked(&self, id: &str, failure: &Failure) {
+        match self.store.load(id).await {
+            Ok(Some(job)) => {
+                self.log_failure(&job, failure);
+                self.notify_work_change(&job.kind, id).await;
+                if job.state == State::Dead {
+                    self.notify_terminal_failure(job).await;
+                }
+            }
+            Ok(None) => {}
+            Err(err) => (self.log)(format!("jobs: load {id}, which a panic stopped: {err}")),
         }
     }
 

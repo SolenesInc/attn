@@ -24,7 +24,7 @@ tokio::task_local! {
 }
 
 /// The job that was running when a panic stopped the daemon, with the error Go's runner gives a handler's panic.
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PanickedJob {
     pub job: String,
     pub error: String,
