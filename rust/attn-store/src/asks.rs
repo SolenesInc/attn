@@ -563,13 +563,19 @@ impl Store {
     }
 
     /// Lets a worker's question reach the user. False when it has already, or is open no more.
-    pub async fn pass_ask(&self, id: &str, at: SystemTime, facts: Vec<Event>) -> Result<bool> {
-        let id = id.to_string();
+    pub async fn pass_ask(
+        &self,
+        id: &str,
+        at: SystemTime,
+        default_due_at: Option<SystemTime>,
+        facts: Vec<Event>,
+    ) -> Result<bool> {
+        let (id, due_at) = (id.to_string(), turn_stamp(default_due_at));
         self.0
             .locked(move |files| {
                 let tx = files.begin()?;
-                let query = format!("UPDATE asks SET passed_at = ? WHERE id = ? AND bot_id != '' AND passed_at = '' AND {OPEN_ASK}");
-                if tx.exec(&query, params![golang::sortable(at), id])? == 0 {
+                let query = format!("UPDATE asks SET passed_at = ?, default_due_at = ? WHERE id = ? AND bot_id != '' AND passed_at = '' AND {OPEN_ASK}");
+                if tx.exec(&query, params![golang::sortable(at), due_at, id])? == 0 {
                     return Ok(false);
                 }
                 append(&tx, &facts, files.store.clock.wall())?;

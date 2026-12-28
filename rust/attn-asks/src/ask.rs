@@ -20,8 +20,8 @@ use attn_documents::document::{
 };
 use attn_foundation::shortid;
 use attn_protocol::go_values::ASK_MAX_MARKDOWN_BYTES;
-use attn_protocol::{AskPart, AskQuestion};
-use attn_rt::golang::{quote, rfc3339};
+use attn_protocol::{AskDefault, AskPart, AskQuestion};
+use attn_rt::golang::{parse_rfc3339, quote, rfc3339};
 
 pub use answer::{
     ArtifactNames, MAX_ANSWER_BYTES, Sent, answered, awaits_answer, dismissed, files_by_question,
@@ -153,6 +153,15 @@ fn question_keys(blocks: &[Block], reading: Reading) -> Result<Vec<Option<String
         keys.push(Some(key));
     }
     Ok(keys)
+}
+
+/// The question that names a default, and its default.
+pub fn defaulted(parts: &[AskPart]) -> Option<(&AskQuestion, &AskDefault)> {
+    questions(parts).find_map(|question| Some((question, question.default.as_ref()?)))
+}
+
+pub fn default_due_at(parts: &[AskPart]) -> Option<SystemTime> {
+    parse_rfc3339(&defaulted(parts)?.1.due_at)
 }
 
 pub fn questions(parts: &[AskPart]) -> impl Iterator<Item = &AskQuestion> {

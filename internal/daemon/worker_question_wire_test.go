@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -170,6 +171,28 @@ func (b *botsWorker) requireWorkerReads(words string) {
 	b.run.Reply("Waiting. <!-- attn:state=waiting_input -->")
 	if got := b.run.DeliveredPrompt(); !strings.Contains(got, words) {
 		b.t.Fatalf("the worker was given %q, want it to hold %q", got, words)
+	}
+}
+
+func TestAWorkersDefaultComesDueOnlyAfterTheUserHadItsTime(t *testing.T) {
+	b := sendWorker(t)
+	withDefault := strings.TrimSuffix(strings.TrimSpace(firstJobAsk), ":::") + "Default: Find renewals after 30m\n:::\n"
+	asked := askFrom(t, b.cli, b.session, "", withDefault, "What first?", b.Path("worker"))
+	note := b.HeadlessTask()
+	b.advance(31 * time.Minute)
+	note.Answer(noWords)
+	b.phone.expect("ask", "What first?")
+
+	shown := readAsk(b.app, asked.ID).Parts[0].Question.Default
+	due, err := time.Parse(time.RFC3339, shown.DueAt)
+	if left := due.Sub(b.wall()); err != nil || left < 29*time.Minute || left > 30*time.Minute {
+		t.Fatalf("the default of a question that just reached the user is due in %s (%v), want its 30 minutes", left, err)
+	}
+	b.run.Reply("Waiting. <!-- attn:state=waiting_input -->")
+	b.advance(31 * time.Minute)
+	b.run.DeliveredPrompt()
+	if got := inboxContents(readInbox(t, b.cli, string(b.session), 1).Items); !strings.Contains(got, "The user has not answered the ask \"What first?\"") {
+		t.Errorf("the worker was given %q, want its default once the time is up", got)
 	}
 }
 

@@ -10,7 +10,7 @@ use attn_foundation::who::Party;
 use attn_harness::chatlog::{CARD_ENTRY, Chat, HANDED_ENTRY, Input, InputState};
 use attn_protocol::ChatFrom;
 use attn_rt::bus::Event;
-use attn_rt::{BoxFuture, pausepoint};
+use attn_rt::{BoxFuture, files, pausepoint};
 use attn_session_monitor::{Attempt, Delivery, InputError, Placement, Stage};
 use attn_store::Ask;
 
@@ -134,7 +134,7 @@ impl Daemon {
             return match (&asked.reply, bot) {
                 (Some(_), _) => Ok(()),
                 (None, Some(bot)) => self.settle_held_question(settling, &bot, asked).await,
-                (None, None) => self.pass_question(&asked.id).await.map(drop),
+                (None, None) => self.pass_question(&asked).await.map(drop),
             };
         }
         match (&asked.reply, bot) {
@@ -254,7 +254,7 @@ impl Daemon {
         bot: &Bot,
         asked: Ask,
     ) -> Result<bool, HandlerError> {
-        let passed = self.pass_question(&asked.id).await?;
+        let passed = self.pass_question(&asked).await?;
         if passed {
             pausepoint::at(pausepoints::WORKER_QUESTION_PASSED).await;
             self.show_worker_question(bot, asked).await?;
@@ -262,9 +262,12 @@ impl Daemon {
         Ok(passed)
     }
 
-    async fn pass_question(self: &Arc<Self>, ask: &str) -> Result<bool, HandlerError> {
-        let facts = vec![Event::new(ASK_PASSED, ask)];
-        let passed = self.store.pass_ask(ask, self.clock.wall(), facts).await?;
+    async fn pass_question(self: &Arc<Self>, asked: &Ask) -> Result<bool, HandlerError> {
+        let (markdown, at) = (asked.markdown.clone(), self.clock.wall());
+        let parts = files::run(move |_| ask::read(&markdown, at)).await?;
+        let facts = vec![Event::new(ASK_PASSED, &asked.id)];
+        let due_at = ask::default_due_at(&parts);
+        let passed = self.store.pass_ask(&asked.id, at, due_at, facts).await?;
         if passed {
             self.announce_committed().await;
         }

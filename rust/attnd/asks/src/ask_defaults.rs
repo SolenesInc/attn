@@ -3,13 +3,12 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use attn_asks::ask::questions;
+use attn_asks::ask::defaulted;
 use attn_foundation::command::HandlerError;
 use attn_garden::inbox::{Item, NOTICE};
 use attn_machine::jobs::{Failure, HandlerConfig, Job};
-use attn_protocol::{AskDefault, AskQuestion};
 use attn_rt::CancelCtx;
-use attn_rt::golang::{parse_rfc3339, quote};
+use attn_rt::golang::quote;
 use attn_transcript::prompts::render_text;
 use uuid::Uuid;
 
@@ -46,17 +45,10 @@ pub fn register(f: &mut Features) {
     );
 }
 
-fn defaulted(asked: &attn_protocol::Ask) -> Option<(&AskQuestion, &AskDefault)> {
-    questions(&asked.parts).find_map(|question| Some((question, question.default.as_ref()?)))
-}
-
-pub fn default_due_at(asked: &attn_protocol::Ask) -> Option<SystemTime> {
-    parse_rfc3339(&defaulted(asked)?.1.due_at)
-}
-
 fn default_notice(shown: &ShownAsk) -> Result<Item, HandlerError> {
     let asked = &shown.wire;
-    let (question, default) = defaulted(asked).ok_or("its markdown no longer names a default")?;
+    let (question, default) =
+        defaulted(&asked.parts).ok_or("its markdown no longer names a default")?;
     let text = render_text(
         "ask",
         "default-due",

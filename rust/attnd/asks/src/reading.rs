@@ -29,8 +29,12 @@ pub async fn awaits_answer(asked: &Ask) -> bool {
 #[methods]
 impl Daemon {
     pub async fn read_ask(&self, stored: Ask) -> Result<ShownAsk, HandlerError> {
-        let opened_at = parse_rfc3339(&stored.created_at).ok_or_else(|| {
-            let at = quote(&stored.created_at);
+        let to_user_at = match &stored.passed_at[..] {
+            "" => &stored.created_at,
+            passed_at => passed_at,
+        };
+        let opened_at = parse_rfc3339(to_user_at).ok_or_else(|| {
+            let at = quote(to_user_at);
             format!("ask {} opened at {at}, which is no time", stored.id)
         })?;
         let markdown = stored.markdown.clone();

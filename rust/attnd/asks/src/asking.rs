@@ -23,7 +23,6 @@ use attn_rt::receive::{Recovery, within_profile};
 use attn_store::{Ask, AskAmendment, Kind};
 use uuid::Uuid;
 
-use crate::ask_defaults::default_due_at;
 use crate::ask_images::parse_ask_images;
 use crate::prelude::*;
 use crate::reach::Reach;
@@ -190,7 +189,7 @@ impl Daemon {
             .await
             .map_err(|err| format!("keep the ask's images: {err}"))?;
         let fact = Event::new(ASK_OPENED, &id);
-        let due_at = default_due_at(&opened.wire);
+        let due_at = ask::default_due_at(&opened.wire.parts).filter(|_| works_for.is_none());
         if let Err(err) = self.store.add_ask(opened.stored, due_at, vec![fact]).await {
             self.forget_ask_images(&[id]).await;
             return Err(match err.kind() {
