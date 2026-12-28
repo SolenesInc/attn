@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A phone comment on a shell session's file says it was sent, and nothing ever reads it",
+  "at": "2026-12-28T19:23:50.497Z",
+  "detail": "Trigger: the user opens a file from a shell session's files on the phone and comments on it.\n\nWhat happens: the shell session is offered as the receiver (no_receiver stays empty) and file_comment answers sent_to with no error. The comment is queued for an inbox that is never rung and that agent_inbox does not return. For a text or outpost file no thread keeps it either, so what the user typed is gone from every view.\n\nShown by the reviewer's scratch test TestScratchFinding3ShellSessionComment (./internal/daemon, not committed) at eed19e3f5b.\n\nWhat a fix needs: a session that does not read inbox doorbells is no comment receiver: file_comments says so in no_receiver and file_comment refuses.\n"
+}
