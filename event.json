@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "revert: two Rust chat tests (streamed line commit)",
+  "at": "2026-12-28T18:25:38.643Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52347855764",
+  "repairs": "39291842d0"
+}
