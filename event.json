@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: phone file list ordered by path within one second",
+  "at": "2026-12-28T18:06:08.487Z",
+  "fixesBug": "e7c378fe91f57d5273c5fcd760cce1626e880362"
+}
