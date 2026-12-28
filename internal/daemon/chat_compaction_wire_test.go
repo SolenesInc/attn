@@ -1206,7 +1206,7 @@ func TestAStoredInputWaitingApprovalOrBackgroundTaskKeepsAnIdleClaudeChatFromCom
 
 		setSetting(t, app, "chat_idle_compaction", "never")
 		setSetting(t, app, "chat_idle_compaction", "before_cache_expires")
-		w.advance(3*time.Minute + 30*time.Second)
+		w.elapse(3*time.Minute + 30*time.Second)
 		committing.Release()
 
 		next := w.HeadlessTask()

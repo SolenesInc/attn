@@ -66,11 +66,22 @@ func (b *botsWorker) listed() []string {
 }
 
 // requirePassedOnce checks that the question is one card in the bot's chat and rang the phone once: the phone hears
-// nothing more of it until the user's answer clears it.
+// nothing more of it until the user's answer clears it. The bot is then told that answer.
 func (b *botsWorker) requirePassedOnce(ask string) {
 	b.t.Helper()
 	b.phone.expect("ask", "What first?")
 	b.requireOneCard(ask)
+	b.takesUsersAnswer(ask).Answer(noWords)
+}
+
+func (b *botsWorker) takesUsersAnswer(ask string) *fakeagent.HeadlessTask {
+	b.t.Helper()
+	told := b.HeadlessTask()
+	opens, closes := "<attn-note kind=\"answer\" ask=\""+ask+"\" worker=", ">\nThe user answered \"What first?\": Find renewals\n</attn-note>"
+	if !strings.Contains(told.Prompt, opens) || !strings.HasSuffix(told.Prompt, closes) {
+		b.t.Fatalf("the bot was given %q, want the note of the user's answer to %s", told.Prompt, ask)
+	}
+	return told
 }
 
 func (b *botsWorker) requireOneCard(ask string) {
@@ -299,13 +310,6 @@ func TestTheUsersAnswerToAPassedQuestionReachesTheWorkerAndItsBot(t *testing.T) 
 	asked := b.question()
 	b.takesQuestion(asked.ID).Answer(noWords)
 	b.requirePassedOnce(asked.ID)
-	told := b.HeadlessTask()
-	opens := "<attn-note kind=\"answer\" ask=\"" + asked.ID + "\" worker="
-	closes := ">\nThe user answered \"What first?\": Find renewals\n</attn-note>"
-	if !strings.Contains(told.Prompt, opens) || !strings.HasSuffix(told.Prompt, closes) {
-		t.Errorf("the bot was given %q, want the note of the user's answer to %s", told.Prompt, asked.ID)
-	}
-	told.Answer(noWords)
 	b.requireWorkerReads("Answer: Find renewals")
 }
 
