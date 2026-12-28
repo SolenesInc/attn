@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: macOS Daemons (2) outpost tests starved the runner",
+  "at": "2026-12-28T15:25:58.195Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52285878953",
+  "repairs": "a9c1bf2763"
+}
