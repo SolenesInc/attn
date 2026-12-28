@@ -107,6 +107,7 @@ setting() {
 }
 id_in() { grep -oE -m 1 "$1" <<< "$OUT" | head -1 | grep . || _fail "nothing matches: $1" "$OUT"; }
 session() { wsctl list 2> /dev/null | jq -r --arg id "$1" ".sessions[] | select(.id == \$id) | $2"; }
+desktop_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[] | select(any(.panes[]; .session_id == $id)) | .id'; }
 there() { _until test -e "$1" || _fail "missing: $1"; }
 gone() { _until test ! -e "$1" || _fail "still there: $1"; }
 
@@ -114,7 +115,12 @@ _bridge() { OUT=$(bridge "$@" 2>&1); }
 _target() { jq -nc --arg key "$1" --argjson more "${2:-null}" '{target: {key: $key}} + $more'; }
 _state_is() { _bridge state "{\"of\": \"$1\"}" && jq -e "$2" <<< "$OUT" > /dev/null; }
 _name_is() { _bridge find "$(_target "$1")" && [[ "$(jq -r .name <<< "$OUT")" == $2 ]]; }
-_is_marked() { _bridge tree && jq -e --arg key "$1" 'any(.. | objects; .key == $key and ((.states // []) | index("selected")))' <<< "$OUT" > /dev/null; }
+_has_state() { _bridge tree && jq -e --arg key "$1" --arg state "$2" 'any(.. | objects; .key == $key and ((.states // []) | index($state)))' <<< "$OUT" > /dev/null; }
+_value() { jq -er --arg key "$1" 'first(.. | objects | select(.key == $key)) | .value // ""' <<< "$OUT"; }
+_reads() {
+  local value
+  _bridge tree && value=$(_value "$1") && [[ "$value" == $2 ]]
+}
 
 app() {
   _bridge --wait-ready ping || _fail "the app does not answer; launch it with: bridge --launch --wait-ready ping" "$OUT"
@@ -139,19 +145,33 @@ relaunch() {
   if declare -F opened > /dev/null; then opened; fi
 }
 
+restart_daemon() {
+  local installed
+  installed=$("$attn_cli" instance resolve --field appCli)
+  WITHIN=60 becomes '"status": "started"' eval "'$installed' daemon stop && env $* '$installed' daemon ensure"
+  [ -z "$APP" ] || WITHIN=15 state connection '. == "Connected"'
+}
+
 key() {
   local chord=$1
   if [[ $1 =~ ^[a-z][A-Za-z]*\.[a-z][A-Za-z0-9]*$ ]]; then chord=$(_chord "$1") || _fail "$1 has no key on $(uname -s)"; fi
   _bridge key "$(jq -nc --arg chord "$chord" '{chord: $chord}')" || _fail "key $1" "$OUT"
 }
 text() { _bridge type "$(jq -nc --arg text "$1" '{text: $text}')" || _fail "text $1" "$OUT"; }
+pick() {
+  key ui.commandPalette
+  text "$1"
+  press "palette.row.command:$2"
+}
 press() { _bridge press "$(_target "$1" '{"timeout_ms": 5000}')" || _fail "press $1" "$OUT"; }
 hover() { _bridge hover "$(_target "$1" '{"timeout_ms": 5000}')" || _fail "hover $1" "$OUT"; }
 drag() { _bridge drag "$(_target "$1" "{\"by\": [$2, $3], \"timeout_ms\": 5000}")" || _fail "drag $1" "$OUT"; }
 shows() { _bridge wait "$(_target "$1" '{"timeout_ms": 5000}')" || _fail "not shown: $1" "$OUT"; }
 hides() { _bridge wait "$(_target "$1" '{"gone": true, "timeout_ms": 5000}')" || _fail "still shown: $1" "$OUT"; }
 named() { WITHIN=${WITHIN:-5} _until _name_is "$1" "$2" || _fail "$1 is not named: $2" "$OUT"; }
-marked() { WITHIN=${WITHIN:-5} _until _is_marked "$1" || _fail "not the highlighted row: $1" "$(jq -c '[.. | objects | select((.states // []) | index("selected")) | .key]' <<< "$OUT")"; }
+marked() { WITHIN=${WITHIN:-5} _until _has_state "$1" selected || _fail "not the highlighted row: $1" "$(jq -c '[.. | objects | select((.states // []) | index("selected")) | .key]' <<< "$OUT")"; }
+is() { WITHIN=${WITHIN:-5} _until _has_state "$1" "$2" || _fail "$1 is not $2" "$(jq -c --arg state "$2" '[.. | objects | select((.states // []) | index($state)) | .key]' <<< "$OUT")"; }
+reads() { WITHIN=${WITHIN:-5} _until _reads "$1" "$2" || _fail "$1 does not read: $2" "$(_value "$1")"; }
 above() { WITHIN=${WITHIN:-5} _until _is_above "$1" "$2" || _fail "$1 is not above $2" "$(jq -c "[.. | objects | .key? // empty | select(. == \"$1\" or . == \"$2\")]" <<< "$OUT")"; }
 state() { WITHIN=${WITHIN:-5} _until _state_is "$1" "$2" || _fail "the $1 state is not: $2" "$OUT"; }
 onscreen() { _bridge state "$(jq -nc --arg id "$1" '{of: "window", expect: {on_screen: $id}, timeout_ms: 5000}')" || _fail "$1 is not on screen" "$OUT"; }

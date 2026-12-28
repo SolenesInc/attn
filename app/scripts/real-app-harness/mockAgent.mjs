@@ -778,6 +778,7 @@ export function answerAppServerLine(line) {
 }
 export function answerStreamJsonLine(line) {
   const request = JSON.parse(line);
+  if (request.type === 'user') throw new Error('the mock agent answers no prompt over stream-json');
   if (request.type !== 'control_request') return null;
   if (request.request?.subtype === 'get_settings') {
     return { type: 'control_response', response: { subtype: 'success', request_id: request.request_id,
@@ -788,7 +789,7 @@ export function answerStreamJsonLine(line) {
       error: `Unsupported control request subtype: ${request.request?.subtype}`, error_code: 'unsupported_request' } };
   }
   return { type: 'control_response', response: { subtype: 'success', request_id: request.request_id,
-    response: { models: [{ value: MOCK_AGENT_MODEL, displayName: 'Mock agent 1', supportsEffort: true,
+    response: { claude_code_version: '2.1.353', models: [{ value: MOCK_AGENT_MODEL, displayName: 'Mock agent 1', supportsEffort: true,
       supportedEffortLevels: ['low', 'medium', 'high'] }] } } };
 }
 function mockCodexDoctorReport() {
@@ -796,7 +797,7 @@ function mockCodexDoctorReport() {
     checks: { 'updates.status': { id: 'updates.status', status: 'ok', details: { 'latest version': mockCodexLatest() } } } };
 }
 function isStreamJsonDiscovery(args) {
-  return args.includes('--print') && args.includes('--input-format') && args.includes('stream-json');
+  return args.includes('--input-format') && args.includes('stream-json');
 }
 function isHeadlessPrint(args) {
   return args.includes('--print') && !args.includes('--input-format');

@@ -1,0 +1,685 @@
+app
+W=$(folder)
+cat > "$W/.attn-mock-agent.json" <<J
+{"version": 1, "minimumWorkingMs": 300, "turns": [
+  {"includes": "question", "actions": [{"type": "reply", "text": "Which option do you want?"}]},
+  {"includes": "finish-up", "actions": [{"type": "reply", "text": "All is done.", "state": "idle"}]},
+  {"includes": "longrun", "actions": [{"type": "wait_for_file", "path": "$W/finish"}, {"type": "reply", "text": "long run done"}]},
+  {"includes": "give-back", "actions": [{"type": "attn", "args": ["turn", "settle"]}, {"type": "wait_for_file", "path": "$W/finish"}]},
+  {"includes": "ask-for-you", "actions": [{"type": "attn", "args": ["turn", "open"]}, {"type": "wait_for_file", "path": "$W/finish"}]},
+  {"includes": "change-my-mind", "actions": [{"type": "attn", "args": ["turn", "open"]}, {"type": "attn", "args": ["turn", "settle"]}]},
+  {"includes": "unsnooze-it", "actions": [{"type": "capture", "name": "who", "pattern": "unsnooze-it (\\\\S+)"}, {"type": "attn", "args": ["session", "unsnooze", "{{who}}"]}]},
+  {"includes": "snooze-it", "actions": [{"type": "capture", "name": "who", "pattern": "snooze-it (\\\\S+)"}, {"type": "attn", "args": ["session", "snooze", "{{who}}", "--until", "1h"]}]},
+  {"includes": "prioritize", "actions": [{"type": "capture", "name": "who", "pattern": "prioritize (\\\\S+)"}, {"type": "attn", "args": ["session", "priority", "on", "--session", "{{who}}"]}]},
+  {"includes": "hand-off", "actions": [{"type": "attn", "args": ["delegate", "--agent", "claude", "--model", "default", "--brief", "Queue drive", "--cwd", "$W", "--name", "queue-worker"]}]},
+  {"includes": "exit-now", "actions": [{"type": "exec", "cmd": "sh", "args": ["-c", "kill -TERM \$PPID"]}]},
+  {"includes": "unread items", "actions": [{"type": "attn", "args": ["agent", "inbox"]}, {"type": "reply", "text": "Nothing to add."}]}
+]}
+J
+A=$(agent queue-a "$W")
+B=$(agent queue-b "$W")
+C=$(agent queue-c "$W")
+owed() { becomes true session "$1" .turn_owed; }
+not_owed() { becomes null session "$1" '.turn_owed | if . then . else null end'; }
+settles() { wsctl send --json "{\"cmd\": \"settle_turn\", \"session_id\": \"$1\"}" > /dev/null; }
+owe() {
+  local id
+  setting queue_mode_enabled false
+  for id in $(wsctl list 2> /dev/null | jq -r '.sessions[] | select(.turn_snoozed_until) | .id'); do attn session unsnooze "$id"; done
+  for id in $(wsctl list 2> /dev/null | jq -r '.sessions[] | select(.turn_owed) | .id'); do
+    settles "$id"
+    not_owed "$id"
+  done
+  for id in "$@"; do
+    attn session snooze "$id" --until 1h
+    attn session unsnooze "$id"
+    owed "$id"
+  done
+  setting queue_mode_enabled true
+  shows sidebar.queue
+  for id in "$@"; do shows "queue-turn.$id"; done
+}
+opens() {
+  press "queue-turn.$1"
+  onscreen "$1"
+}
+goes_home() {
+  key session.goToDashboard
+  state window '.view == "Home"'
+}
+until_is() { becomes true session "$1" "(.turn_snoozed_until // \"2000-01-01T00:00:00Z\" | sub(\"\\\\.[0-9]+\"; \"\") | fromdateiso8601) as \$at | $2"; }
+hours() { echo "(\$at - now) / 3600 | . > $1 - 0.05 and . < $1 + 0.05"; }
+long_run() {
+  rm -f "$W/finish"
+  trap 'touch "$W/finish"' EXIT
+  say "$1" "$2"
+}
+
+drive "The palette, the title bar and the setting each turn attention queue flow on and off"
+  setting queue_mode_enabled false
+  hides sidebar.queue
+  pick "turn on the agent queue" toggle-queue-mode
+  shows sidebar.queue
+  becomes true ./attn settings get queue_mode_enabled
+  pick "turn off the agent queue" toggle-queue-mode
+  hides sidebar.queue
+  becomes false ./attn settings get queue_mode_enabled
+  named titlebar.flow "Switch to queue flow"
+  press titlebar.flow
+  shows sidebar.queue
+  named titlebar.flow "Switch to desktop flow"
+  press titlebar.flow
+  hides sidebar.queue
+  attn settings set queue_mode_enabled true
+  shows sidebar.queue
+  attn settings set queue_mode_enabled false
+  hides sidebar.queue
+
+drive "In desktop flow turns still open, but settle and snooze leave them alone"
+  owe "$A"
+  setting queue_mode_enabled false
+  hides sidebar.queue
+  press "sidebar.session.$A"
+  onscreen "$A"
+  key session.settle
+  key session.snooze
+  key session.priority
+  becomes true session "$A" .priority
+  key session.priority
+  becomes null session "$A" .priority
+  owed "$A"
+  hides snooze.menu.snooze-menu
+  say "$B" "question"
+  sees "$B" "Which option"
+  owed "$B"
+
+drive "In desktop flow, the jump key goes to a waiting agent, never to an idle one"
+  owe
+  setting queue_mode_enabled false
+  say "$A" "finish-up"
+  sees "$A" "All is done"
+  becomes idle session "$A" .state
+  owed "$A"
+  say "$B" "question"
+  becomes waiting_input session "$B" .state
+  press "sidebar.session.$C"
+  onscreen "$C"
+  key session.jumpToWaiting
+  onscreen "$B"
+
+drive "Turns stand in the order they opened, and a priority turn goes first"
+  owe "$C" "$A" "$B"
+  above "queue-turn.$C" "queue-turn.$A"
+  above "queue-turn.$A" "queue-turn.$B"
+  attn session priority on --session "$B"
+  prints "priority on"
+  above "queue-turn.$B" "queue-turn.$C"
+  attn session priority off --session "$B"
+  prints "priority off"
+  above "queue-turn.$A" "queue-turn.$B"
+  opens "$B"
+  key session.priority
+  above "queue-turn.$B" "queue-turn.$A"
+  key session.priority
+  above "queue-turn.$A" "queue-turn.$B"
+
+drive "The jump key, the waiting line, and the palette open the turn at the head of the queue"
+  owe "$B" "$A"
+  goes_home
+  key session.jumpToWaiting
+  onscreen "$B"
+  opens "$A"
+  press queue.waiting-head
+  onscreen "$B"
+  opens "$A"
+  pick "jump to the oldest turn" jump-to-waiting
+  onscreen "$B"
+
+drive "The previous and next keys walk the turns, then the settled agents, then the snoozed ones, and wrap"
+  owe "$A"
+  attn session snooze "$C" --until 1h
+  goes_home
+  key session.next
+  onscreen "$A"
+  key session.next
+  onscreen "$B"
+  key session.next
+  onscreen "$C"
+  key session.next
+  onscreen "$A"
+  key session.prev
+  onscreen "$C"
+  goes_home
+  key session.prev
+  onscreen "$C"
+
+drive "Settling a turn by key, row, or palette moves the user to the turn after it, and home after the last owed turn"
+  owe "$A" "$B" "$C"
+  opens "$B"
+  key session.settle
+  onscreen "$C"
+  not_owed "$B"
+  hover "queue-turn.$C"
+  press "queue-turn.$C.settle"
+  onscreen "$A"
+  not_owed "$C"
+  pick "settle this agent" settle-active-session
+  state window '.view == "Home"'
+  not_owed "$A"
+  shows home.all-settled
+  is home.follow checked
+
+drive "A priority turn comes next after a settle, wherever the settled one stood"
+  owe "$A" "$B" "$C"
+  attn session priority on --session "$A"
+  above "queue-turn.$A" "queue-turn.$B"
+  opens "$B"
+  key session.settle
+  onscreen "$A"
+  attn session priority off --session "$A"
+
+drive "Settling another agent from its row leaves the user where they are"
+  owe "$A" "$B" "$C"
+  opens "$A"
+  hover "queue-turn.$B"
+  press "queue-turn.$B.settle"
+  hides "queue-turn.$B"
+  not_owed "$B"
+  onscreen "$A"
+
+drive "The settle key on an agent that is owed nothing goes to the head of the queue, or home"
+  owe "$C" "$B"
+  key sidebar.agentList
+  press "queue-settled.$A"
+  onscreen "$A"
+  key session.settle
+  onscreen "$C"
+  owed "$C"
+  owed "$B"
+  settles "$C"
+  onscreen "$B"
+  settles "$B"
+  shows home.all-settled
+  press "queue-settled.$A"
+  onscreen "$A"
+  key session.settle
+  state window '.view == "Home"'
+  is home.follow checked
+  key sidebar.agentList
+
+drive "Home takes the user to the next turn when a settle brought them there, and not when they went by themselves"
+  owe "$A"
+  opens "$A"
+  key session.settle
+  shows home.all-settled
+  is home.follow checked
+  say "$B" "question"
+  becomes working session "$B" .state
+  becomes waiting_input session "$B" .state
+  onscreen "$B"
+  key session.settle
+  shows home.all-settled
+  key sidebar.agentList
+  press "queue-settled.$C"
+  onscreen "$C"
+  key sidebar.agentList
+  goes_home
+  say "$B" "question"
+  shows "queue-turn.$B"
+  state window '.view == "Home"'
+
+drive "In the agent list, the keys act on the row selected with the keyboard, not on the agent on screen"
+  owe "$A" "$B"
+  opens "$B"
+  key sidebar.agentList
+  key down
+  marked "queue-turn.$A"
+  key session.priority
+  becomes true session "$A" .priority
+  becomes null session "$B" .priority
+  key session.priority
+  becomes null session "$A" .priority
+  key session.snooze
+  named snooze.menu.snooze-menu "Snooze queue-a"
+  key escape
+  hides snooze.menu.snooze-menu
+  key session.settle
+  not_owed "$A"
+  owed "$B"
+  onscreen "$B"
+  key sidebar.agentList
+
+drive "Each choice in the snooze menu snoozes until the time it says and moves the user on"
+  choice() {
+    owe "$A" "$B"
+    opens "$A"
+    key session.snooze
+    named snooze.menu.snooze-menu "Snooze queue-a"
+    press "snooze.menu.snooze.$1"
+    until_is "$A" "$2"
+    onscreen "$B"
+    not_owed "$A"
+  }
+  choice 30m "$(hours 0.5)"
+  choice 1h "$(hours 1)"
+  choice 2h "$(hours 2)"
+  choice 4h "$(hours 4)"
+  choice 8h "$(hours 8)"
+  choice tomorrow '($at | strflocaltime("%F %H:%M")) == (now + 86400 | strflocaltime("%F 09:00"))'
+  choice saturday '($at | strflocaltime("%u %H:%M")) == "6 09:00" and $at - now < 7 * 86400 + 3600'
+  choice monday '($at | strflocaltime("%u %H:%M")) == "1 09:00" and $at - now < 7 * 86400 + 3600'
+
+drive "The snooze key, the palette, and the row open the snooze menu on 30 minutes, and Enter picks it"
+  owe "$A" "$B"
+  opens "$A"
+  pick "snooze this agent" snooze-active-session
+  is snooze.menu.snooze.30m focused
+  key escape
+  hides snooze.menu.snooze-menu
+  owed "$A"
+  hover "queue-turn.$B"
+  press "queue-turn.$B.snooze"
+  named snooze.menu.snooze-menu "Snooze queue-b"
+  is snooze.menu.snooze.30m focused
+  key down
+  key enter
+  becomes true session "$B" '.turn_snoozed_until != null'
+  onscreen "$A"
+  key session.snooze
+  is snooze.menu.snooze.30m focused
+  key enter
+  until_is "$A" "$(hours 0.5)"
+  state window '.view == "Home"'
+
+drive "Unsnoozing an agent from its row puts it at the back of the queue"
+  owe "$A" "$B"
+  attn session snooze "$A" --until 1h
+  hides "queue-turn.$A"
+  key sidebar.agentList
+  hover "queue-snoozed.$A"
+  press "queue-snoozed.$A.unsnooze"
+  above "queue-turn.$B" "queue-turn.$A"
+  key sidebar.agentList
+
+drive "The shell snoozes several agents for a duration, until a day, or until an instant, and refuses a time in the past"
+  owe "$A" "$B"
+  attn session snooze "$A" "$B" --until 30m
+  exits 0
+  prints "snoozed until"
+  not_owed "$A"
+  not_owed "$B"
+  ends_at() { becomes true session "$A" "(.turn_snoozed_until | sub(\"\\\\.[0-9]+\"; \"\") | fromdateiso8601 | strflocaltime(\"%u %H:%M\")) == \"$1\""; }
+  TOMORROW=$(jq -nr 'now + 86400 | strflocaltime("%u")')
+  attn session snooze "$A" --until "tomorrow 14:00"
+  ends_at "$TOMORROW 14:00"
+  attn session snooze "$A" --until tomorrow
+  ends_at "$TOMORROW 09:00"
+  attn session snooze "$A" --until saturday
+  ends_at "6 09:00"
+  attn session snooze "$A" --until monday
+  ends_at "1 09:00"
+  INSTANT=$(jq -nr 'now + 3 * 86400 | floor | todateiso8601')
+  attn session snooze "$A" --until "$INSTANT"
+  until_is "$A" "\$at == (\"$INSTANT\" | fromdateiso8601)"
+  attn session snooze "$A" --until 2020-01-01T00:00:00Z
+  exits 2
+  prints "is in the past"
+  attn session snooze "$A" --until someday
+  exits 2
+  prints "must be an RFC3339 instant, a duration like 1h, or tomorrow, saturday or monday"
+  attn session unsnooze "$A"
+  prints "unsnoozed"
+  owed "$A"
+
+drive "A snooze ends by itself at its time, and the turn opens again"
+  owe "$A"
+  attn session snooze "$A" --until 4s
+  becomes true session "$A" '.turn_snoozed_until != null'
+  not_owed "$A"
+  hides "queue-turn.$A"
+  owed "$A"
+  shows "queue-turn.$A"
+
+drive "An agent that stops while it is snoozed stays snoozed"
+  owe "$A"
+  attn session snooze "$A" --until 1h
+  say "$A" "question"
+  sees "$A" "Which option"
+  becomes waiting_input session "$A" .state
+  not_owed "$A"
+  becomes true session "$A" '.turn_snoozed_until != null'
+
+drive "An agent whose process ends leaves its snooze and is owed a turn"
+  D=$(agent queue-d "$W")
+  owed "$D"
+  attn session snooze "$D" --until 1h
+  not_owed "$D"
+  say "$D" "exit-now"
+  sees "$D" "process_exited"
+  owed "$D"
+  becomes null session "$D" .turn_snoozed_until
+
+drive "An agent snoozes itself and the agents that it delegated to, and no other"
+  owe
+  say "$A" "snooze-it queue-b"
+  sees "$A" "delegation-chain rule"
+  becomes null session "$B" .turn_snoozed_until
+  say "$A" "hand-off"
+  WORKER=
+  _worker() { WORKER=$(wsctl list 2> /dev/null | jq -r '.sessions[] | select(.label == "queue-worker") | .id'); [ -n "$WORKER" ]; }
+  WITHIN=30 _until _worker || _fail "the delegate does not start"
+  closes "$WORKER"
+  settle "$A"
+  settle "$WORKER"
+  say "$WORKER" "snooze-it queue-a"
+  sees "$WORKER" "delegation-chain rule"
+  becomes null session "$A" .turn_snoozed_until
+  say "$A" "snooze-it queue-worker"
+  becomes true session "$WORKER" '.turn_snoozed_until != null'
+  say "$A" "unsnooze-it queue-worker"
+  becomes null session "$WORKER" .turn_snoozed_until
+  say "$A" "snooze-it queue-a"
+  becomes true session "$A" '.turn_snoozed_until != null'
+  say "$A" "prioritize queue-b"
+  becomes true session "$B" .priority
+  attn session priority off --session "$B"
+
+drive "An agent settles a turn that it opened itself, but not one that opened when it stopped"
+  owe "$A"
+  rm -f "$W/finish"
+  say "$A" "give-back"
+  sees "$A" "this turn opened when you stopped"
+  owed "$A"
+  O=$(folder)
+  cat > "$O/.attn-mock-agent.json" <<J
+{"version": 1, "minimumWorkingMs": 300, "turns": [
+  {"includes": "unread items", "actions": [{"type": "attn", "args": ["agent", "inbox"]}, {"type": "attn", "args": ["turn", "open"]}]},
+  {"includes": "give-back", "actions": [{"type": "attn", "args": ["turn", "settle"]}, {"type": "wait_for_file", "path": "$O/finish"}]}
+]}
+J
+  D=$(agent queue-d "$O")
+  settles "$D"
+  not_owed "$D"
+  attn agent msg "$D" "are you done?" --source-session "$B"
+  sees "$D" "Your turn opens when you stop"
+  owed "$D"
+  say "$D" "give-back"
+  sees "$D" "Your turn is settled."
+  not_owed "$D"
+  becomes working session "$D" .state
+  touch "$O/finish"
+
+drive "A turn that an agent asked for and took back does not open when a notification run ends"
+  owe
+  O=$(folder)
+  cat > "$O/.attn-mock-agent.json" <<J
+{"version": 1, "minimumWorkingMs": 300, "turns": [
+  {"includes": "unread items", "actions": [{"type": "attn", "args": ["agent", "inbox"]}, {"type": "attn", "args": ["turn", "open"]}, {"type": "attn", "args": ["turn", "settle"]}]}
+]}
+J
+  D=$(agent queue-d "$O")
+  settles "$D"
+  not_owed "$D"
+  attn agent msg "$D" "are you done?" --source-session "$B"
+  sees "$D" "Your turn will not open when you stop."
+  settle "$D"
+  not_owed "$D"
+
+drive "An agent that a message started owes no turn when it stops, and leaves the queue if it was owed one"
+  owe "$A" "$B"
+  opens "$A"
+  attn agent msg "$A" "for your information" --source-session "$B"
+  sees "$A" "for your information"
+  sees "$A" "Nothing to add."
+  settle "$A"
+  not_owed "$A"
+  hides "queue-turn.$A"
+  onscreen "$A"
+  setting queue_quiet_notifications false
+  attn agent msg "$A" "for your information again" --source-session "$B"
+  sees "$A" "for your information again"
+  owed "$A"
+
+drive "Auto-settle counts down once the user's prompt keeps the agent working, settles, and moves on"
+  setting auto_settle_enabled true
+  setting auto_settle_arm_seconds 5
+  setting auto_settle_countdown_seconds 5
+  owe "$A" "$B"
+  opens "$A"
+  TILE=$(bridge state '{"of": "desktops"}' | jq -r --arg id "$A" '.[].panes[] | select(.session_id == $id) | .pane_id')
+  long_run "$A" "longrun"
+  owed "$A"
+  WITHIN=15 named "tile.$TILE.settling" "Keep this turn"
+  not_owed "$A"
+  becomes working session "$A" .state
+  onscreen "$B"
+
+drive "The countdown stops when its key or chip is pressed, starts again on a second press, and pauses while the user types"
+  setting auto_settle_enabled true
+  setting auto_settle_arm_seconds 5
+  setting auto_settle_countdown_seconds 60
+  owe "$A"
+  opens "$A"
+  TILE=$(bridge state '{"of": "desktops"}' | jq -r --arg id "$A" '.[].panes[] | select(.session_id == $id) | .pane_id')
+  CHIP=tile.$TILE.settling
+  long_run "$A" "longrun"
+  WITHIN=15 named "$CHIP" "Keep this turn"
+  becomes true session "$A" '.auto_settle_fires_at != null'
+  key session.cancelCountdown
+  named "$CHIP" "Turn kept*"
+  becomes null session "$A" .auto_settle_fires_at
+  key session.cancelCountdown
+  WITHIN=15 named "$CHIP" "Keep this turn"
+  press "$CHIP"
+  named "$CHIP" "Turn kept*"
+  press "$CHIP"
+  becomes true session "$A" '.auto_settle_fires_at != null'
+  types "$A" "x"
+  becomes true session "$A" .auto_settle_held
+  becomes true session "$A" '.auto_settle_fires_at != null'
+  goes_home
+  shows "queue-turn.$A.settling"
+  owed "$A"
+
+drive "Settings turns auto-settle on, accepts its wait and countdown times, and refuses a value that is out of range"
+  setting auto_settle_enabled false
+  setting auto_settle_arm_seconds ""
+  setting auto_settle_countdown_seconds ""
+  key ui.openSettings
+  press settings.nav.hygiene
+  press settings.switch.auto_settle_enabled
+  becomes true ./attn settings get auto_settle_enabled
+  press settings.setting.auto_settle_arm_seconds
+  key mod+a
+  text "6"
+  key enter
+  becomes 6 ./attn settings get auto_settle_arm_seconds
+  press settings.setting.auto_settle_countdown_seconds
+  key mod+a
+  text "60"
+  key enter
+  becomes 60 ./attn settings get auto_settle_countdown_seconds
+  press settings.setting.auto_settle_arm_seconds
+  key mod+a
+  text "4"
+  key enter
+  becomes "must be" bridge tree
+  is settings.setting.auto_settle_arm_seconds invalid
+  becomes 6 ./attn settings get auto_settle_arm_seconds
+  key mod+a
+  text "7"
+  key enter
+  becomes 7 ./attn settings get auto_settle_arm_seconds
+  key escape
+  hides settings-dialog
+  for refused in "auto_settle_arm_seconds 4" "auto_settle_arm_seconds 3601" "auto_settle_countdown_seconds 2" "auto_settle_countdown_seconds 601"; do
+    attn settings set ${refused}
+    exits 1
+    prints "must be"
+  done
+  becomes 7 ./attn settings get auto_settle_arm_seconds
+
+drive "Closing the agent on screen goes to the head of the queue, and closing another one does not move the user"
+  owe
+  D=$(agent queue-d "$W")
+  E=$(agent queue-e "$W")
+  F=$(agent queue-f "$W")
+  owe "$A" "$B" "$D" "$E" "$F"
+  opens "$D"
+  key terminal.close
+  onscreen "$A"
+  opens "$E"
+  hover "queue-turn.$F"
+  press "queue-turn.$F.actions"
+  press session.menu.close
+  hides "queue-turn.$F"
+  onscreen "$E"
+  hover "queue-turn.$E"
+  press "queue-turn.$E.actions"
+  press session.menu.close
+  onscreen "$A"
+
+drive "An automation run waits in its own queue, and settling it leaves the user in place in desktop flow and moves to the attention queue in attention queue flow"
+  T=$(agent queue-trust "$W" codex)
+  say "$T" "question"
+  sees "$T" "Which option"
+  printf '%s\n' "api_version: attn.dev/automations/v1alpha1" "name: Queue drive" "trigger: {type: manual}" "prompt: Ask one question." "launch: {driver: codex}" "join_queue: false" "location: {type: directory, path: $W}" > "$W/run.yaml"
+  attn automation apply --file "$W/run.yaml" --launch-desktop own
+  AUTOMATION=$(jq -r .id <<< "${OUT#*]}")
+  trap './attn automation delete "$AUTOMATION" > /dev/null 2>&1' EXIT
+  attn automation run "$AUTOMATION"
+  JOB=$(jq -r .session_id <<< "${OUT#*]}")
+  closes "$JOB"
+  settle "$JOB"
+  owe "$A" "$B"
+  say "$JOB" "question"
+  owed "$JOB"
+  shows "queue-run.$JOB"
+  hides "queue-turn.$JOB"
+  goes_home
+  key session.jumpToWaiting
+  onscreen "$A"
+  key session.nextRun
+  onscreen "$JOB"
+  key session.settle
+  not_owed "$JOB"
+  onscreen "$A"
+  say "$JOB" "question"
+  owed "$JOB"
+  key session.nextRun
+  onscreen "$JOB"
+  hover "queue-run.$JOB"
+  press "queue-run.$JOB.settle"
+  onscreen "$A"
+  say "$JOB" "question"
+  owed "$JOB"
+  setting queue_mode_enabled false
+  key session.nextRun
+  onscreen "$JOB"
+  key session.settle
+  not_owed "$JOB"
+  onscreen "$JOB"
+
+drive "On Linux a sound plays for an owed turn and for the test button once sounds are on, and none while they are off"
+  [ "$(uname -s)" = Linux ] || exit 0
+  trap 'PATH=$KEPT_PATH relaunch' EXIT
+  KEPT_PATH=$PATH
+  mkdir "$W/player"
+  printf '#!/bin/sh\necho "$@" >> "%s/played"\n' "$W" > "$W/player/pw-play"
+  chmod +x "$W/player/pw-play"
+  : > "$W/played"
+  played() { wc -l < "$W/played"; }
+  export PATH=$W/player:$KEPT_PATH
+  relaunch
+  setting desktop_audio_enabled false
+  setting desktop_audio_channels '{"turn_owed":{"when":"always"}}'
+  owe "$B"
+  say "$A" "question"
+  shows "queue-turn.$A"
+  key ui.openSettings
+  press settings.nav.hygiene
+  press settings.desktop-audio.test.approval
+  press settings.feature.desktop_audio_enabled
+  becomes true ./attn settings get desktop_audio_enabled
+  [ "$(played)" = 0 ] || _fail "a sound played while sounds were off"
+  press settings.desktop-audio.test.approval
+  becomes 1 played
+  key escape
+  settles "$A"
+  not_owed "$A"
+  say "$A" "question"
+  becomes 2 played
+
+drive "The decision models answer attn's own test and other programs at the listen address until the routing list is empty"
+  cat > "$W/model.mjs" <<'J'
+import http from 'node:http';
+import { writeFileSync } from 'node:fs';
+const server = http.createServer((request, response) => {
+  let body = '';
+  request.on('data', (part) => { body += part; });
+  request.on('end', () => {
+    const answers = {};
+    for (const [name, question] of Object.entries(JSON.parse(body).questions)) {
+      const names = Object.keys(question.criteria);
+      const choice = names.at(-1);
+      answers[name] = { type: 'choice', choice, confidence: 0.9, probabilities: Object.fromEntries(names.map((n) => [n, n === choice ? 0.9 : 0.1 / (names.length - 1)])) };
+    }
+    response.end(JSON.stringify({ model: 'fake-1', answers, usage: { input_tokens: 10, output_tokens: 1 } }));
+  });
+});
+server.listen(0, '127.0.0.1', () => writeFileSync(process.argv[2], String(server.address().port)));
+J
+  echo 'routing = []' > "$W/none.toml"
+  node "$W/model.mjs" "$W/port" > /dev/null 2>&1 &
+  MODEL=$!
+  trap './attn brout apply "$W/none.toml" > /dev/null 2>&1; kill $MODEL' EXIT
+  there "$W/port"
+  setting brout.listen 127.0.0.1:0
+  printf '%s\n' 'routing = ["fake/fake-latest"]' '[providers.fake]' 'protocol = "systemone"' "base_url = \"http://127.0.0.1:$(cat "$W/port")\"" 'api_key = "drive-secret"' > "$W/models.toml"
+  attn brout apply "$W/models.toml"
+  exits 0
+  attn brout show
+  prints "fake/fake-latest"
+  lacks "drive-secret"
+  attn brout test
+  prints "answered 200"
+  becomes "serving 127.0.0.1:" ./attn settings get brout.state
+  AT=$(grep -oE '127\.0\.0\.1:[0-9]+' <<< "$OUT")
+  run curl -sS "http://$AT/v1/systemone" -d '{"state": "Late parcel.", "questions": {"next": {"type": "choice", "instructions": "What now?", "criteria": {"refund": "Refund it.", "wait": "Wait."}}}}'
+  prints '"choice":"wait"'
+  key ui.openSettings
+  press settings.nav.decision
+  shows settings.brout.route.0
+  press settings.brout.test-all
+  becomes "answered in" bridge tree
+  key escape
+  sed -i 's/^routing.*/routing = ["nobody\/fake-latest"]/' "$W/models.toml"
+  attn brout apply "$W/models.toml"
+  exits 1
+  attn brout test
+  prints "answered 200"
+  attn settings set brout.listen 0.0.0.0:7979
+  exits 1
+  prints "must be a loopback address"
+  attn brout apply "$W/none.toml"
+  becomes "off: no routing entry" ./attn settings get brout.state
+  run curl -sS "http://$AT/v1/models"
+  exits 7
+
+drive "Turns, their order, snoozes and priority survive a daemon restart"
+  owe "$A" "$B"
+  attn session snooze "$C" --until 1h
+  attn session priority on --session "$B"
+  UNTIL=$(session "$C" .turn_snoozed_until)
+  run "$(./attn instance resolve --field appDaemon)" daemon stop
+  exits 0
+  state connection '. != "Connected"'
+  run "$(./attn instance resolve --field appCli)" daemon ensure
+  prints started
+  WITHIN=15 state connection '. == "Connected"'
+  owed "$A"
+  owed "$B"
+  becomes "$UNTIL" session "$C" .turn_snoozed_until
+  above "queue-turn.$B" "queue-turn.$A"
+  attn session priority off --session "$B"
+  above "queue-turn.$A" "queue-turn.$B"

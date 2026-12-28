@@ -177,8 +177,7 @@ reading terminals. Attn tracks each agent's state and shows the state as a dot:
 | ------------------- | -------------- | ------------------------------------------------------------------- |
 | 🟢 Green            | Working        | Busy. Leave it alone.                                               |
 | 🟡 Amber            | Waiting        | It ended its turn asking you something, or it stopped on an error.  |
-| 🟡 Yellow, flashing | Needs approval | Blocked on a prompt you must answer, like a tool approval. Go answer it. |
-| 🔵 Blue, slow pulse | Scheduled      | Parked on a schedule it set. It will continue by itself.            |
+| 🟡 Yellow           | Needs approval | Blocked on a prompt you must answer, like a tool approval. Go answer it. |
 | ⚪ Gray             | Idle           | Finished, with nothing to ask you.                                  |
 | ⚪ Gray             | Recoverable    | Stopped, and Attn can bring it back.                                |
 | 🟣 Purple           | Unknown        | Attn can't tell what the agent is doing, and the state may be an error. Hover the dot to see why. |

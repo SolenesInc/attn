@@ -1,0 +1,559 @@
+app
+widen() { _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 2000, "height": 1000}}' || _fail "the window keeps its size" "$OUT"; }
+opened() { widen; }
+widen
+_state_is window '.current_desktop | endswith("desktop_1")' || key desktop.select1
+state window '.current_desktop | endswith("desktop_1")'
+W=$(folder)
+cat > "$W/ask.md" <<'J'
+Home drive
+
+:::question
+Which cache?
+- [ ] Memory
+- [ ] Disk
+:::
+J
+cat > "$W/.attn-mock-agent.json" <<J
+{"version": 1, "turns": [
+  {"includes": "unread items", "actions": [{"type": "attn", "args": ["agent", "inbox"]}]},
+  {"includes": "question", "actions": [{"type": "reply", "text": "Which option do you want?"}]},
+  {"includes": "open-ask", "actions": [{"type": "attn", "args": ["ask", "--file", "$W/ask.md"]}]},
+  {"includes": "tend", "actions": [{"type": "capture", "name": "seed", "pattern": "(s-[a-z0-9]+)"}, {"type": "attn", "args": ["seed", "tend", "{{seed}}"]}]},
+  {"includes": "later", "actions": [{"type": "capture", "name": "seed", "pattern": "(s-[a-z0-9]+)"}, {"type": "attn", "args": ["seed", "wait", "{{seed}}", "-m", "Look again", "--in", "2h", "--stay"]}]},
+  {"includes": "sooner", "actions": [{"type": "capture", "name": "seed", "pattern": "(s-[a-z0-9]+)"}, {"type": "attn", "args": ["seed", "wait", "{{seed}}", "-m", "Look again", "--in", "1h", "--stay"]}]}
+]}
+J
+A=$(agent home-a "$W")
+B=$(agent home-b "$W")
+shows "sidebar.session.$B"
+press "sidebar.session.$B"
+onscreen "$B"
+key desktop.send2
+FIRST=$(desktop_of "$A")
+state window ".current_desktop != \"$FIRST\""
+SECOND=$(desktop_of "$B")
+HOME_DESKTOP=$(wsctl list 2> /dev/null | jq -r '.desktops[0].profile_id')/home
+SESSIONS=tile.tile-module-sessions-home
+PREFS=${XDG_CONFIG_HOME:-$HOME/.config}
+if [ "$(uname -s)" = Darwin ]; then PREFS="$HOME/Library/Application Support"; fi
+PREFS=$PREFS/$(./attn instance resolve --field bundleId)/prefs.json
+go_home() {
+  key session.goToDashboard
+  state window '.view == "Home"'
+}
+_owed() { OUT=$(session "$1" '"\(.state), owed: \(.turn_owed)"') && [[ "$OUT" == *"owed: true" && "$OUT" != working* ]]; }
+asks() {
+  say "$1" "question"
+  becomes working session "$1" .state
+  _until _owed "$1" || _fail "$1 is owed no turn" "$OUT"
+}
+owes() { _owed "$1" || asks "$1"; }
+settles() {
+  hover "queue-turn.$1"
+  press "queue-turn.$1.settle"
+  hides "queue-turn.$1"
+}
+all_settled() {
+  setting queue_mode_enabled true
+  owes "$A"
+  owes "$B"
+  go_home
+  press "home.session.$A"
+  onscreen "$A"
+  key session.settle
+  onscreen "$B"
+  key session.settle
+  state window '.view == "Home"'
+  shows home.all-settled
+}
+_holds() { _bridge tree && jq -e --arg group "$1" --arg row "$2" 'any(.. | objects | select(.key == $group) | .. | objects; .key == $row)' <<< "$OUT" > /dev/null; }
+_keys() { jq -r '[.. | objects | .key? // empty | select(startswith("home."))] | join("\n")' <<< "$OUT"; }
+within() { WITHIN=${WITHIN:-5} _until _holds "$1" "$2" || _fail "$2 is not in $1" "$(_keys)"; }
+_has_no_state() { _bridge find "$(_target "$1")" && ! _has_state "$1" "$2"; }
+is_not() { WITHIN=${WITHIN:-5} _until _has_no_state "$1" "$2" || _fail "$1 is still $2" "$OUT"; }
+all_read() {
+  _reads titlebar.notifications 0 && return
+  press titlebar.notifications
+  is_not notifications.mark-all disabled
+  press notifications.mark-all
+  is notifications.mark-all disabled
+  key escape
+  reads titlebar.notifications 0
+}
+row_of() {
+  _bridge tree
+  jq -r --arg words "$1" 'first(.. | objects | select(.role == "list-item" and (.key // "" | startswith("notifications.row.")) and (.name | contains($words))) | .key)' <<< "$OUT" | grep . || _fail "no notification says: $1" "$OUT"
+}
+uproot() { for id in $PLANTED; do ./attn seed wither "$id" -m "Home drive" --force || :; done; }
+waits() {
+  local tender
+  TITLE="Home drive $RANDOM"
+  attn seed plant "$TITLE"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  PLANTED="$PLANTED $SEED"
+  trap uproot EXIT
+  tender=$(agent home-tender "$W")
+  say "$tender" "tend $SEED"
+  sees "$tender" "is growing"
+  say "$tender" "${1:-later} $SEED"
+  sees "$tender" "waits until"
+  settle "$tender"
+  TENDER=$tender
+}
+stranded() {
+  waits
+  attn agent close --self -m "Home drive" --source-session "$TENDER"
+  exits 0
+  attn seed wait "$SEED" --wake-now
+  becomes "resume blocked" ./attn seed show "$SEED"
+}
+close_tile() {
+  hover "sidebar.tile.$1.tile-module-$2"
+  press "sidebar.tile.$1.tile-module-$2.close"
+  hides "sidebar.tile.$1.tile-module-$2"
+}
+home_desktop() {
+  setting surfaces_enabled true
+  setting modules_enabled true
+  state desktops 'any(.[]; .kind == "home")'
+  key session.goToDashboard
+  state window ".view == \"Desktop\" and .current_desktop == \"$HOME_DESKTOP\""
+}
+to_sessions() {
+  press "sidebar.tile.$HOME_DESKTOP.tile-module-sessions-home"
+  state window '.keyboard.pane == "tile-module-sessions-home"'
+}
+desktop_holds() { state desktops "any(.[]; .id == \"$1\" and ([.tree_json | fromjson | .. | .tile_id? // empty] | $2))"; }
+
+drive "What's new opens by itself once per release, and its banner on Home plays it again until the banner is dismissed"
+  jq 'del(."attn.whats_new.last_seen", ."attn.whats_new.banner_dismissed")' "$PREFS" > "$W/prefs.json"
+  cp "$W/prefs.json" "$PREFS"
+  relaunch
+  shows whats-new-dialog
+  named whats-new.count "1 of *"
+  key escape
+  hides whats-new-dialog
+  state window '.view == "Home"'
+  press home.intro-banner.replay
+  named whats-new.count "1 of *"
+  key escape
+  hides whats-new-dialog
+  press home.intro-banner.dismiss
+  hides home.intro-banner
+  relaunch
+  shows "home.session.$A"
+  state window '.layer == null'
+  hides home.intro-banner
+
+drive "Arrow keys step through What's new and stop at either end, and the final button closes the dialog"
+  pick "whats new" whats-new
+  named whats-new.count "1 of *"
+  LAST=$(bridge find "$(_target whats-new.count)" | jq -r '.name | split(" ") | last')
+  key left
+  for step in $(seq 2 "$LAST"); do
+    key right
+    named whats-new.count "$step of $LAST"
+  done
+  named whats-new.primary "Got it"
+  key right
+  key left
+  named whats-new.count "$((LAST - 1)) of $LAST"
+  press whats-new.dot.0
+  named whats-new.count "1 of $LAST"
+  for step in $(seq 2 "$LAST"); do
+    key enter
+    named whats-new.count "$step of $LAST"
+  done
+  key enter
+  hides whats-new-dialog
+
+drive "What's new lets the user try a color scheme and open the launcher and the shortcuts"
+  setting color_scheme ""
+  pick "whats new" whats-new
+  named whats-new.scheme "Switch back to Classic"
+  press whats-new.scheme
+  named whats-new.scheme "Use the new colors"
+  becomes classic ./attn settings get color_scheme
+  press whats-new.scheme
+  named whats-new.scheme "Switch back to Classic"
+  key right
+  key right
+  press whats-new.launcher
+  hides whats-new-dialog
+  shows new-session
+  key escape
+  hides new-session
+  pick "whats new" whats-new
+  press whats-new.shortcuts
+  hides whats-new-dialog
+  shows shortcuts-dialog
+  key escape
+  hides shortcuts-dialog
+
+drive "The shortcut, the palette, the sidebar, and the rail open Home, and a row on Home opens its agent"
+  go_home
+  for way in "key session.goToDashboard" "pick Home home" "press sidebar.home"; do
+    press "home.session.$A"
+    onscreen "$A"
+    state window '.view == "Desktop"'
+    $way
+    state window '.view == "Home" and .on_screen == null'
+  done
+  press "home.session.$A"
+  onscreen "$A"
+  key session.toggleSidebar
+  press rail.home
+  state window '.view == "Home"'
+  key session.toggleSidebar
+  shows sidebar
+
+drive "In desktop flow, Home lists each agent under its current state"
+  setting queue_mode_enabled true
+  owes "$A"
+  say "$B" "silence"
+  settle "$B"
+  go_home
+  settles "$A"
+  within home.group.turns "home.session.$B"
+  shows home.settled
+  setting queue_mode_enabled false
+  within home.group.idle "home.session.$B"
+  say "$B" "question"
+  within home.group.working "home.session.$B"
+  within home.group.waiting "home.session.$B"
+  hides home.group.turns
+  hides home.settled
+
+drive "Snoozed agents collapse on Home with the soonest first, and return when the user presses the unsnooze button or when the snooze ends"
+  setting queue_mode_enabled false
+  go_home
+  shows "home.session.$A"
+  trap 'for id in "$A" "$B"; do ./attn session unsnooze "$id" || :; done' EXIT
+  attn session snooze "$A" --until 2h
+  attn session snooze "$B" --until 1h
+  is home.group.snoozed.toggle collapsed
+  hides "home.session.$A"
+  press home.group.snoozed.toggle
+  within home.group.snoozed "home.session.$A"
+  within home.group.snoozed "home.session.$B"
+  above "home.session.$B" "home.session.$A"
+  named "home.session.$A.when" "*:*"
+  press "home.session.$A.unsnooze"
+  becomes null session "$A" .turn_snoozed_until
+  hides "home.session.$A.unsnooze"
+  shows "home.session.$A"
+  press home.group.snoozed.toggle
+  hides "home.session.$B"
+  attn session snooze "$B" --until 3s
+  hides home.group.snoozed
+  shows "home.session.$B"
+
+drive "In attention queue flow Home puts owed turns first, the oldest on top, and settled agents below"
+  setting queue_mode_enabled true
+  owes "$A"
+  owes "$B"
+  go_home
+  settles "$A"
+  owes "$A"
+  above "home.session.$B" "home.session.$A"
+  settles "$B"
+  owes "$B"
+  above "home.session.$A" "home.session.$B"
+  within home.group.turns "home.session.$A"
+  within home.group.turns "home.session.$B"
+  press "home.session.$A"
+  onscreen "$A"
+  key session.settle
+  onscreen "$B"
+  go_home
+  within home.group.turns "home.session.$B"
+  above home.group.turns home.settled
+  above home.settled "home.session.$A"
+  hides home.all-settled
+
+drive "Settling the last turn opens Home, shows which agents are still running, and takes the user to the next agent that needs them"
+  all_settled
+  named home.all-settled.running "Nothing is running."
+  is home.follow checked
+  say "$B" "question"
+  named home.all-settled.running "1 working"
+  onscreen "$B"
+
+drive "With the box on Home unchecked, the user stays on Home, and going Home any other way leaves the box unchecked"
+  all_settled
+  is home.follow checked
+  press home.follow
+  is_not home.follow checked
+  asks "$B"
+  within home.group.turns "home.session.$B"
+  state window '.view == "Home" and .on_screen == null'
+  press "home.session.$B"
+  onscreen "$B"
+  key session.settle
+  is home.follow checked
+  press "home.session.$A"
+  onscreen "$A"
+  go_home
+  shows home.all-settled
+  is_not home.follow checked
+
+drive "New on Home opens the launcher, and the gear opens Settings"
+  go_home
+  press home.new
+  shows new-session
+  key escape
+  hides new-session
+  press home.settings
+  shows settings-dialog
+  key escape
+  hides settings-dialog
+  state window '.view == "Home"'
+
+drive "An open ask appears on Home with the agent that sent it until closed, and pressing the row opens the ask"
+  go_home
+  say "$A" "open-ask"
+  sees "$A" "Asked "
+  ASK=$(id_in 'a-[a-z0-9]{6}')
+  within home.group.asks "home.ask.$ASK"
+  named "home.ask.$ASK" "home-a: Which cache?"
+  press "home.ask.$ASK"
+  shows asks.sheet
+  key escape
+  hides asks.sheet
+  attn ask close "$ASK" --session "$A"
+  exits 0
+  hides "home.ask.$ASK"
+
+drive "A critical notification appears at the top of the sidebar and in the attention queue bar until read, and opens its seed"
+  setting queue_mode_enabled true
+  all_read
+  stranded
+  named sidebar.critical "1 unread critical notification: $SEED could not resume its tender. *"
+  above sidebar.critical sidebar.home
+  key session.toggleSidebar
+  hides sidebar
+  shows sidebar.critical
+  key session.toggleSidebar
+  shows sidebar
+  press sidebar.critical
+  shows notifications.panel
+  ROW=$(row_of "$SEED")
+  reads "$ROW" "critical, unread"
+  hides "$ROW.detail"
+  press "$ROW.head"
+  shows "$ROW.detail"
+  reads "$ROW" "critical"
+  named "$ROW.action.0" "Open seed"
+  press "$ROW.action.0"
+  hides notifications.panel
+  named garden.head.title "$TITLE"
+  key escape
+  state window '.drawers == []'
+  hides sidebar.critical
+  reads titlebar.notifications 0
+
+drive "The newest notification is on top, the bell counts unread notifications, and Mark all read marks them all read"
+  restart_daemon
+  all_read
+  stranded
+  reads titlebar.notifications 1
+  attn update request --reason "Home drive"
+  exits 0
+  reads titlebar.notifications 2
+  pick "show notifications" notifications
+  shows notifications.panel
+  STRANDED=$(row_of "$SEED")
+  UPDATE=$(row_of "Update attn?")
+  above "$UPDATE" "$STRANDED"
+  reads "$UPDATE" "info, unread"
+  press notifications.mark-all
+  reads "$UPDATE" "info"
+  reads "$STRANDED" "critical"
+  is notifications.mark-all disabled
+  press "$UPDATE.head"
+  named "$UPDATE.action.0" "Update"
+  named "$UPDATE.action.1" "Decline"
+  press "$UPDATE.action.1"
+  hides "$UPDATE.action.1"
+  key escape
+  hides notifications.panel
+  is titlebar.notifications focused
+  reads titlebar.notifications 0
+
+drive "A notice with an offer disappears on its own, but stays open while the pointer rests on it"
+  keep_order
+  pick "sort desktops" sort-desktops
+  named notice.offer "Desktops sorted Undo"
+  hover notice.offer
+  ! WITHIN=8 _until _state_is window '.notice == null' || _fail "the notice went under the pointer" "$OUT"
+  hover titlebar.commands
+  WITHIN=8 state window '.notice == null'
+
+drive "With surfaces and modules on, Home is a desktop that cannot be closed, and its three tiles cannot pop out"
+  shows sidebar.home
+  home_desktop
+  hides sidebar.home
+  attn module open sessions sessions --desktop "$HOME_DESKTOP"
+  press "sidebar.tile.$HOME_DESKTOP.tile-module-sessions-sessions"
+  hover tile.tile-module-sessions-sessions.header
+  shows tile.tile-module-sessions-sessions.popout
+  for tile in about-attn sessions-home pull-requests-pull-requests; do
+    press "sidebar.tile.$HOME_DESKTOP.tile-module-$tile"
+    hover "tile.tile-module-$tile.header"
+    shows "tile.tile-module-$tile.close"
+    hides "tile.tile-module-$tile.popout"
+    key tile.popOut
+  done
+  press "sidebar.tile.$HOME_DESKTOP.tile-module-sessions-sessions"
+  key tile.popOut
+  popped() { state desktops "any(.[]; .id == \"$HOME_DESKTOP\" and ([.tree_json | fromjson | .. | objects | select(.window) | .tile_id] == $1))"; }
+  popped '["tile-module-sessions-sessions"]'
+  key tile.popOut
+  popped '[]'
+  close_tile "$HOME_DESKTOP" sessions-sessions
+  hover "sidebar.desktop.$FIRST"
+  shows "sidebar.desktop.$FIRST.close"
+  hover "sidebar.desktop.$HOME_DESKTOP"
+  hides "sidebar.desktop.$HOME_DESKTOP.close"
+  key ui.commandPalette
+  text "desktop"
+  shows palette.row.command:put-home-back
+  hides palette.row.command:close-desktop
+  key escape
+  press "sidebar.session.$A"
+  onscreen "$A"
+  key ui.commandPalette
+  text "desktop"
+  shows palette.row.command:close-desktop
+  key escape
+  hides palette
+
+drive "Put Home back restores a closed tile and returns Home to its place, while keeping tiles the user added"
+  home_desktop
+  keep_order
+  to_end "$HOME_DESKTOP"
+  state desktops "max_by(.order_key).id == \"$HOME_DESKTOP\""
+  attn module open sessions sessions --desktop "$HOME_DESKTOP"
+  exits 0
+  desktop_holds "$HOME_DESKTOP" 'length == 4'
+  hover tile.tile-module-about-attn.header
+  press tile.tile-module-about-attn.close
+  desktop_holds "$HOME_DESKTOP" 'length == 3 and index("tile-module-about-attn") == null'
+  pick "put home back" put-home-back
+  desktop_holds "$HOME_DESKTOP" '. == ["tile-module-about-attn", "tile-module-sessions-home", "tile-module-pull-requests-pull-requests", "tile-module-sessions-sessions"]'
+  state desktops "min_by(.order_key).id == \"$HOME_DESKTOP\""
+  close_tile "$HOME_DESKTOP" sessions-sessions
+  desktop_holds "$HOME_DESKTOP" 'length == 3'
+
+drive "Turning surfaces or modules off brings the home screen back, and the user's tile goes to the current desktop"
+  home_desktop
+  attn module open sessions sessions --desktop "$HOME_DESKTOP"
+  desktop_holds "$HOME_DESKTOP" 'index("tile-module-sessions-sessions") != null'
+  press "sidebar.session.$B"
+  onscreen "$B"
+  setting modules_enabled false
+  shows sidebar.home
+  desktop_holds "$SECOND" 'index("tile-module-sessions-sessions") != null'
+  state desktops 'all(.[]; .kind != "home")'
+  go_home
+  shows home.sessions
+  setting modules_enabled true
+  desktop_holds "$HOME_DESKTOP" 'length == 3'
+  close_tile "$SECOND" sessions-sessions
+
+drive "Turning surfaces or modules off while Home is on screen shows the first desktop with the user's tile"
+  home_desktop
+  attn module open sessions sessions --desktop "$HOME_DESKTOP"
+  desktop_holds "$HOME_DESKTOP" 'index("tile-module-sessions-sessions") != null'
+  setting surfaces_enabled false
+  state window ".view == \"Desktop\" and .current_desktop == \"$FIRST\""
+  desktop_holds "$FIRST" 'index("tile-module-sessions-sessions") != null'
+  setting surfaces_enabled true
+  setting modules_enabled true
+  close_tile "$FIRST" sessions-sessions
+
+drive "Home's modules open in tiles on another desktop, at most once each"
+  setting surfaces_enabled true
+  setting modules_enabled true
+  press "sidebar.session.$A"
+  onscreen "$A"
+  pick "show attn in a tile" module-tile-about/attn
+  desktop_holds "$FIRST" 'index("tile-module-about-attn") != null'
+  pick "show sessions: home in a tile" module-tile-sessions/home
+  desktop_holds "$FIRST" 'index("tile-module-sessions-home") != null'
+  press "sidebar.session.$A"
+  onscreen "$A"
+  pick "show sessions: home in a tile" module-tile-sessions/home
+  state window '.keyboard.pane == "tile-module-sessions-home"'
+  desktop_holds "$FIRST" 'map(select(. == "tile-module-sessions-home")) | length == 1'
+  press "sidebar.tile.$FIRST.tile-module-about-attn"
+  press tile.tile-module-about-attn:settings
+  shows settings-dialog
+  key escape
+  hides settings-dialog
+  pick "show pull requests in a tile" module-tile-pull-requests/pull-requests
+  desktop_holds "$FIRST" 'index("tile-module-pull-requests-pull-requests") != null'
+  for tile in about-attn sessions-home pull-requests-pull-requests; do
+    close_tile "$FIRST" "$tile"
+    desktop_holds "$FIRST" "index(\"tile-module-$tile\") == null"
+  done
+
+drive "The Home desktop takes the user to the next agent like the home screen, and O and N work while the Sessions tile is active"
+  home_desktop
+  to_sessions
+  setting queue_mode_enabled true
+  owes "$A"
+  owes "$B"
+  press "$SESSIONS:agent.$A"
+  onscreen "$A"
+  key session.settle
+  onscreen "$B"
+  key session.settle
+  state window ".current_desktop == \"$HOME_DESKTOP\""
+  is "$SESSIONS:follow" checked
+  shows "$SESSIONS:all-settled"
+  asks "$B"
+  onscreen "$B"
+  key session.settle
+  state window ".current_desktop == \"$HOME_DESKTOP\""
+  press "$SESSIONS:all-settled"
+  key o
+  is_not "$SESSIONS:follow" checked
+  say "$B" "question"
+  shows "$SESSIONS:turns.head"
+  state window ".current_desktop == \"$HOME_DESKTOP\""
+  key n
+  shows new-session
+  key escape
+  hides new-session
+
+drive "The Home desktop lists waiting seeds with the soonest deadline first and lets the user wake, cancel, or hand over a wait"
+  home_desktop
+  waits
+  LATER=$SESSIONS:wait.$SEED
+  waits sooner
+  to_sessions
+  WAIT=$SESSIONS:wait.$SEED
+  above "$WAIT" "$LATER"
+  named "$WAIT" "home-tender: Look again"
+  named "$WAIT.under" "$SEED Home drive * · rings its open session"
+  press "$WAIT.wake"
+  sees "$TENDER" "The user woke the wait"
+  hides "$WAIT"
+  stranded
+  to_sessions
+  WAIT=$SESSIONS:wait.$SEED
+  named "$WAIT.under" "* · resume blocked: *"
+  hides "$WAIT.wake"
+  shows "$WAIT.resume"
+  press "$WAIT.hand-over"
+  shows garden.handover.form
+  press garden.handover.cancel
+  hides garden.handover.form
+  key escape
+  state window '.drawers == []'
+  press "$WAIT.cancel"
+  shows garden.wait.cancel-dialog
+  press garden.wait.cancel.yes
+  hides "$WAIT"

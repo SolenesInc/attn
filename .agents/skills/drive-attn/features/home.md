@@ -1,118 +1,57 @@
 # Home screen
 
-The home screen is the dashboard of what asks for the user's attention across
-agents, with notifications. Its Sessions card lists the profile's sessions by
-what they need: in attention queue flow the agents that are owed a turn come
-first, and in desktop flow sessions are grouped by state. Snoozed agents wait in
-their own group until they are due. Home also shows open asks, the chief, and
-pull requests waiting on the user, while the notifications popover holds what
-attn itself needs the user to know. The app opens on home; with the experimental settings `surfaces_enabled` and `modules_enabled` both on, home is the Home desktop instead (`home-desktop`).
+Home shows what needs the user's attention across all agents in a profile: agents that wait for an answer, open asks, pull requests, and agents that are running or snoozed. attn's own notifications, notices, and What's new belong here too. Home has two forms: the usual home screen, and the Home desktop that replaces it when the experimental settings `surfaces_enabled` and `modules_enabled` are both on. The Home desktop is a desktop with the id `<profile>/home`, where three modules draw the same content in tiles.
 
-## Sub-features
+- **People:**
+  - To open Home, people use `session.goToDashboard`, "Home" in the palette or in the sidebar, or the house button in the rail. The app also opens Home by itself when the user settles or snoozes the last owed attention turn.
+  - On Home, each row opens its agent, ask, or pull request. "New" opens the launcher ([agent-launch.md](agent-launch.md)), and the gear button opens Settings.
+  - Notifications open from the bell in the title bar, from "Show notifications" in the palette, or from the strip that a critical notification puts in the sidebar. While the attention queue sidebar is collapsed, the strip is in the queue bar. The collapsed sidebar of desktop flow has no strip.
+  - What's new opens from "What's new" in the palette and from the button on Home's banner, which reads "Show me" on the home screen and "What's new" on the Home desktop.
+  - People can open Home's modules on other desktops from the palette. "Show Sessions: Home in a tile" needs `modules_enabled`, and "Show attn in a tile" and "Show Pull requests in a tile" need `surfaces_enabled` too. "Show Sessions in a tile" opens a different screen: the Sessions module's sidebar.
+  - For the Home desktop, the palette offers "Put Home back to its default".
+- **Agents:** agents reach Home through what they do.
+  - `attn ask` adds a row to Home ([asks.md](asks.md)), `attn turn open` puts the agent under "Your turn" ([queue-flow.md](queue-flow.md)), and `attn seed wait` adds a seed to the waiting list.
+  - `attn module open` with `--desktop <profile>/home` puts a screen on the Home desktop, and `attn module push`, `undo`, and `restore` change the modules on the Home desktop ([modules.md](modules.md)).
+  - `attn callout` can point at Home and at its gear button ([callouts.md](callouts.md)).
+- **Triggers:** What's new opens by itself on the first start after a release that includes it. attn raises a notification in these cases:
+  - **Critical:** a plugin or module program that attn stopped restarting, and a seed whose tender could not be resumed.
+  - **Warning:** a failed background task, a stalled reader of attn's event log, a conflict in the Notebook or in an attn doc, a login environment that could not be read, a refused PTY host, conversations that attn could not keep whole, and the first cleanup of idle, unmerged worktrees on a machine ([worktrees.md](worktrees.md)).
+  - **Information:** a newer release, an update that an agent asked for, a session that the attention supervisor closed, and an update of Codex.
 
-- `dashboard`: the Sessions card grouped by state, or "Your turn" followed by "Settled" in attention queue flow.
-- `all-settled`: attention queue flow's "All settled" banner showing running agents and the "Take me to the next agent that needs you" switch.
-- `snoozed-group`: snoozed agents ordered soonest first, each with its due time and an unsnooze button.
-- `home-cards`: the Asks group and Pull Requests card ([asks.md](asks.md) and [pull-requests.md](pull-requests.md)).
-- `notifications`: popover of attn's own notifications, newest first, with unread markers, expandable details and actions, and "Mark all read".
-- `critical-strip`: an unread critical notification banner pinned at the top of the sidebar.
-- `whats-new`: the release intro dialog shown on a new version and the home banner that replays it.
-- `toasts`: short-lived error notices and undo offers in a corner of the window with clickable action buttons.
-- `waiting-section`: the Waiting list of open seed waits in the Sessions module's `home` screen, soonest deadline first, with Wake now, Cancel, Resume here, and Hand over controls.
-- `home-desktop`: the dedicated Home desktop with island tiles that replaces the legacy home screen while `surfaces_enabled` and `modules_enabled` are both on, with the module tiles `about/attn`, `sessions/home` and `pull-requests/pull-requests`.
+## Differs
 
-## How to get to it
+- **Flow:** in desktop flow, Home groups agents by state. In attention queue flow, "Your turn" comes first and settled agents follow by state. Snoozed agents have their own group in both flows.
+- **At the start:** the app starts on the home screen. When the Home desktop replaces it, the app starts on a desktop.
+- **Who is listed:** Home lists agents that have a tile on a desktop. In attention queue flow, Home also lists hidden agents while `queue_show_hidden_sessions` is on. A crew member can be owed an attention turn only while `queue_crew_enabled` is on.
+- **"Take me to the next agent that needs you":** attn checks this box only when settling or snoozing the last owed attention turn opens Home. The user can also check or clear the box, on the Home desktop with the Sessions tile's O key too. Going Home in any other way or opening an agent clears the box, and its state is not kept across a restart. On the Home desktop, this option works while the Sessions tile is on the desktop shown.
+- **Activity line:** on the home screen, an agent's activity line dims once it is older than three refresh intervals, and its label for screen readers says "as of" with a time. The Home desktop shows an old line like a new one.
+- **`waiting-section`:** the Sessions module's `home` screen lists waiting seeds with the soonest deadline first. The home screen has no waiting list.
+- **What's new:** on this machine, the app records which release of What's new it has shown and whether the home screen's banner was dismissed. The banner in the Home desktop's attn tile tracks its dismissal separately as a home setting, so dismissing one banner does not dismiss the other.
+- **Notices:** a notice disappears after 6 seconds, or after 10 seconds when it offers to bring back a session that the attention supervisor closed or text that attn could not keep. Resting the pointer on a notice keeps it on screen only when the notice offers something, and the timer starts over when the pointer leaves.
+- **Profiles:** Home shows the selected profile's agents, asks, and pull requests. A notification about one profile's agent, seed, or Notebook appears only in that profile, while a notification about attn itself appears in all profiles. The bell's count includes only notifications shown in the selected profile.
+- **Outposts:** while an outpost is offline, an agent on that outpost stays last under "Your turn" and the home screen counts it separately as unreachable. A snoozed agent on an offline outpost has no unsnooze button.
+- **The Home desktop:** the Home desktop has no number, stays when empty, and cannot be closed or renamed. Its own three tiles cannot pop out. In every other way, the Home desktop works like any other desktop ([desktops.md](desktops.md)).
+- **Island tiles:** the Home desktop always uses island tiles. While `surfaces_enabled` and `modules_enabled` are both on, people can choose island tiles for other desktops with "Tile look" in **Settings → Appearance** or in the palette.
+- **Sidebar:** in the desktop sidebar, the Home desktop's row replaces the Home button. The attention queue sidebar keeps its Home button.
+- **Idle cost:** for an attention turn's age or a deadline, the app wakes only when the displayed text changes. While the notice about GitHub's rate limit is showing, that notice wakes the app every second.
 
-### People
+## Traps
 
-- Shortcut: ⌘⇧H (`session.goToDashboard`, `native/crates/attn-app/src/keymap.rs`).
-- Palette (`native/crates/attn-app/src/palette/commands.rs`): `home` ("Home"), `notifications` ("Show notifications" / "Hide notifications"), `whats-new` ("What's new"). With `surfaces_enabled` and `modules_enabled` on: `module-tile-about/attn` ("Show attn in a tile"), `module-tile-sessions/home` ("Show Sessions: Home in a tile"; "Show Sessions in a tile" is the module's sidebar screen), `module-tile-pull-requests/pull-requests` ("Show Pull requests in a tile") ([modules.md](modules.md)), `put-home-back`, `tile-look-islands`, and `tile-look-flush` (`close-desktop` is omitted on Home).
-- Sidebar & title bar: `sidebar.home` (`native/crates/attn-app/src/sidebar/mod.rs`; replaced in the desktop sidebar by `sidebar.desktop.<profile>/home` while the Home desktop is enabled), `rail.home` (`native/crates/attn-app/src/sidebar/chips.rs`), bell `titlebar.notifications` ("Show Notifications", value is unread count), and critical strip `sidebar.critical`.
-- Legacy home screen (`native/crates/attn-app/src/home/mod.rs`): session rows `home.session.<session>`, snoozed toggle `home.group.snoozed.toggle`, `home.session.<session>.unsnooze`, follow checkbox `home.follow`, intro banner `home.intro-banner.replay` / `home.intro-banner.dismiss`, "New" (`home.new`, [agent-launch.md](agent-launch.md)), and settings gear `home.settings` ([settings.md](settings.md)).
-- Home desktop (`surfaces_enabled` and `modules_enabled`, `native/crates/attn-app/src/home/`): `<profile>/home` holds the island tiles (`tile.<id>.edge`) `tile-module-about-attn`, `tile-module-sessions-home` and `tile-module-pull-requests-pull-requests`; Settings → Appearance → Tile look (`settings.row.tile-look`) chooses Islands or Flush on other desktops. A part's key is `tile.<tile id>:<key>`: `settings`, `whats-new.open` and `whats-new.dismiss` in about; `new-session`, `follow`, `ask.<id>`, `agent.<id>`, `wait.<seed>` and `snoozed.head` in Sessions; `refresh`, `pr.<id>` and its `.approve`, `.merge`, `.new`, `.harness`, `.mute` and `.mute-author` in Pull requests. Home's three built-in tiles cannot pop out (⇧⌘O leaves them in place).
-- Notifications panel (`notifications.panel`, `native/crates/attn-app/src/notifications/view.rs`): click a row head to expand and mark read, click row action buttons, or click "Mark all read" (`notifications.mark-all`).
-- What's new (`whats-new-dialog`, `native/crates/attn-app/src/whats_new/mod.rs`): ← / → step through slides, Enter advances, and Escape closes for this release.
-- Toasts (`notice.text`, `notice.offer`, `native/crates/attn-app/src/shell.rs`): click an offer's button to run its action (such as Undo).
-- Where people see what agents do: each row's state, activity line, turn age, due time, waiting list, and running agents under "All settled".
-- Their own shell: `attn settings set surfaces_enabled true` and `attn settings set modules_enabled true` ([settings.md](settings.md)), and `attn module show about` ([modules.md](modules.md)).
+- Once an instance has shown this release's What's new, the instance does not open What's new by itself again, even after `make install` or a cleaned data folder. The app stores that state in its `prefs.json`, and the first check removes the two What's new entries.
+- After a first start, What's new covers the app, so pressing anything on Home does nothing until you press Escape. The word `app` closes What's new.
+- The bell's count is the `value` of `titlebar.notifications`. `bridge tree` shows values and states, but `bridge find` does not. While the notifications panel is open, the bell is not in the tree.
+- With `surfaces_enabled` and `modules_enabled` both on, `state window` reads `view == "Desktop"` on Home, and each element's key starts with its tile key, such as `tile.tile-module-sessions-home:follow`.
+- On the Home desktop, the Sessions tile's own keys, such as N and O, work only while the Sessions tile is active. On a Home desktop that has never been used, no tile is active, so press the Sessions tile first. The attn tile has keys of its own in the same way: W or Enter opens What's new, D dismisses its banner, and T opens Settings.
+- In a narrow window, the Home desktop's last tiles sit off screen, so pressing them fails. Widen the window, or press the tile's row in the sidebar.
+- The callout anchor `settings-button` exists only on the home screen, because the Home desktop's gear button belongs to a module.
+- A seed's notification says that its tender could not be resumed, but does not give the reason. Run `attn seed show` to find the reason.
+- Known fault: an agent that was quiet for more than a minute can show as idle for an instant when it receives a prompt. That brief idle state opens an attention turn, so the agent appears under "Your turn" while it works, and its answer opens another attention turn after a settle. Wait for `working`, and then wait until the agent stops working, before a step that settles the agent.
 
-### Agents
+## By hand
 
-`attn module open <module> <screen> --desktop <profile>/home` docks a screen on the Home desktop, and `attn module push`, `undo` and `restore` change the built-in modules it shows ([modules.md](modules.md)). What agents do also shows here: Home groups agents by state ([agent-state.md](agent-state.md)), `attn ask` adds a row to Asks ([asks.md](asks.md)), and `attn turn open` puts the agent under "Your turn" ([queue-flow.md](queue-flow.md)). `attn callout` can point at the `home` and `settings-button` anchors ([callouts.md](callouts.md)).
-
-### Triggers
-
-- attn raises a notification when a duty needs the user: failed background task (`rust/attnd/home/src/notifications.rs`), stalled durable event-log consumer (`rust/attnd/daemon/src/bus_pin_alarm.rs`), parked plugin (critical, `rust/attnd/plugins/src/runtime.rs`), notebook conflict copy (`rust/attnd/documents/src/notebook_sync.rs`), unresumable tender (critical, `rust/attnd/agents/src/tender_resume.rs`), failed login-environment capture (`rust/attnd/daemon/src/login_env.rs`), rejected PTY host (`rust/attnd/daemon/src/pty_settings.rs`), first cleanup of idle, unmerged worktrees on a machine (`rust/attnd/repositories/src/worktree_sweep_start.rs`), requested update (`rust/attnd/home/src/update_run.rs`), newer release (`rust/attnd/home/src/update_status.rs`), attention-supervisor close with "Resume" (`rust/attnd/conversations/src/supervisor_close_notification.rs`, [ledger.md](ledger.md)), Codex update (`rust/attn-adapters/src/codex/update.rs`), incomplete kept conversation (`rust/attnd/conversations/src/conversation_keep.rs`), and a parked module program, "Program stopped: <program> of <module>" (critical, `rust/attnd/modules/src/module_programs.rs`).
-- The app opens What's new automatically when the current release's intro has not been shown (`native/crates/attn-app/src/whats_new/mod.rs`).
-
-## Driving it
-
-Preconditions:
-
-- Use the baseline instance with its app, launched fresh as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
-- The steps press the macOS chords. On Linux press `mod+alt+k` for `mod+shift+k`, `mod+alt+h` for `mod+shift+h`, `mod+alt+e` for `mod+shift+e` and `mod+alt+b` for `mod+b`.
-- The app keeps What's new and its banner in its own prefs, `~/.config/<bundle id>/` on Linux, apart from the instance's data. A freshly installed instance greets with What's new. One that already showed this release does not, and the first step is unreached there.
-- Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-home.XXXX) && echo "export P=$P" >> $DRIVE_ENV`. Make an agent folder with `A=$(mktemp -d /tmp/drive-attn-home-agent.XXXX) && echo "export A=$A" >> $DRIVE_ENV`. Save this fixture as `$A/.attn-mock-agent.json`:
-
-```json
-{"version": 1, "turns": [
-  {"includes": "question", "actions": [{"type": "reply", "text": "Which option do you want?"}]}
-]}
-```
-
-- Start the agent after the What's new steps: `wsctl add-session --cwd $A --agent claude --label home-a --id home-a --place`.
-
-`<terminal>` is the agent's terminal id from `wsctl list`.
-
-- **What's new on a fresh app.** Before anything else, `bridge wait '{"target":{"key":"whats-new-dialog"}}'` answers, a dialog named "What's new". `whats-new.count` reads "1 of 3" and `whats-new.title` "A new look". `whats-new.scene` is an image named for the step. Press `Right`: "2 of 3", titled "More colors". Press `Right` again: "3 of 3", titled "A new launcher", with the button "Got it"; one more `Right` stays there. Press `Left`: "2 of 3". Press `Escape`: the dialog goes and `home.intro-banner` shows on home.
-- **Replay and dismiss the banner.** Run `bridge press '{"target":{"key":"home.intro-banner.replay"}}'`: the tour opens on "1 of 3". Press `Escape`, then press `home.intro-banner.dismiss`: `home.intro-banner` goes. Quit and launch the app again: neither the tour nor the banner shows.
-- **What's new from the palette.** Press `mod+shift+k`, run `bridge type '{"text":"whats new"}'` and press `Enter`: `whats-new-dialog` shows on "1 of 3". Press `whats-new.shortcuts`: the tour closes and the keyboard shortcuts dialog shows. Press `Escape`.
-- **Home groups agents by state.** `bridge wait '{"target":{"key":"home.session.home-a"}}'` answers inside `home.group.waiting`, or the group for the state `wsctl list` shows.
-- **Open an agent from home, and home with the key.** Run `bridge press '{"target":{"key":"home.session.home-a"}}'`: `bridge state '{"of":"window"}'` shows `view: "Desktop"` and `on_screen: "home-a"`. Press `bridge key '{"chord":"mod+shift+h"}'`: `view` is `Home`.
-- **Home from the palette, the sidebar and the rail.** Open `home-a`, press `mod+shift+k`, type `Home` and press `Enter`: `view` is `Home`. Open `home-a` again and run `bridge press '{"target":{"key":"sidebar.home"}}'`: `view` is `Home`. Open it again, press `mod+b` and run `bridge press '{"target":{"key":"rail.home"}}'`: `view` is `Home`. Press `mod+b` to expand.
-- **Snoozed agents.** Run `./attn session snooze home-a --until 1h`. It prints `home-a snoozed until <instant>`. `bridge wait '{"target":{"key":"home.group.snoozed.toggle"}}'` answers, and `bridge tree` shows it collapsed. Press it: the tree shows it expanded, and `home.session.home-a` shows with its due time in `home.session.home-a.when`. Run `bridge press '{"target":{"key":"home.session.home-a.unsnooze"}}'`: `./attn session list --tree` no longer shows `snoozed until` for `home-a`, and the snoozed group goes.
-- **Your turn.** Run `./attn settings set queue_mode_enabled true`: `home.session.home-a` shows inside `home.group.turns`. attn opened the agent's turn again when the snooze ended.
-- **All settled, then the next turn.** Open `home-a` and press `mod+shift+e` ([queue-flow.md](queue-flow.md)). The app goes home: `bridge wait '{"target":{"key":"home.all-settled"}}'` answers and `bridge tree` shows `home.follow` checked. Run `wsctl input --id <terminal> --text "question" --enter`. When the agent stops, `bridge state '{"of":"window","expect":{"on_screen":"home-a"}}'` answers.
-- **Stay home instead.** Settle `home-a` again, then run `bridge press '{"target":{"key":"home.follow"}}'`: the tree shows it unchecked. Send `question` again. The user stays home, and the row returns under `home.group.turns`.
-- **The notifications panel.** `bridge find '{"target":{"key":"titlebar.notifications"}}'` is the bell, named "Show Notifications", its value the unread count. Press `mod+shift+k`, run `bridge type '{"text":"show notifications"}'` and press `Enter`: `bridge wait '{"target":{"key":"notifications.panel"}}'` answers, and on the baseline `notifications.state` reads "No notifications.". Press `Escape`: the panel goes and the bell has the keyboard. While the panel is open the window is inert behind it, so the bell is not in `bridge tree`. A click outside the panel closes it.
-- **Read a notification.** Raise a critical notification with a plugin that attn gives up restarting.
-  1. Run `C=$(mktemp -d /tmp/drive-attn-home-crash.XXXX) && echo "export C=$C" >> $DRIVE_ENV`.
-  2. Write `$C/attn-plugin.toml` with `name = "home-crash"`, `version = "0.0.1"`, `attn_api_version = 7`, and a `[plugin]` table that holds `kind = "executable"` and `path = "crash.sh"`.
-  3. Write `$C/crash.sh` as `#!/bin/sh` followed by `exit 1`, and make it executable.
-  4. Write `$C/package.json` as `{"name":"home-crash","version":"0.0.1","private":true}`.
-  5. Run `./attn plugin install --path $C`.
-
-  About two minutes later `./attn plugin list` shows `home-crash` with `runtime_phase` `parked` and `restart_attempt` 10, and `bridge wait '{"target":{"key":"sidebar.critical"}}'` answers above `sidebar.home`, named "1 unread critical notification: Plugin stopped: home-crash. Open notifications.". A wait gives up after 30 s, so repeat it. Press the strip: the panel opens, and its row `notifications.row.<id>` has the value "critical, unread". Press `notifications.row.<id>.head`: `notifications.row.<id>.detail` shows, the row's value turns "critical", and the strip goes.
-- **Mark all read.** Run `./attn plugin uninstall home-crash`, then install the plugin again. When the strip comes back, press the bell, then `notifications.mark-all`: every row loses "unread" and "Mark all read" is disabled. Press `Escape`: the bell's value is 0. Run `./attn plugin uninstall home-crash`.
-- **A toast.** Press `mod+shift+k`, type `Sort desktops` and press `Enter`. `bridge wait '{"target":{"key":"notice.offer"}}'` answers, named `Desktops sorted Undo`. Press it: its name ends in `✓ Done`. Undo puts the desktops back in the order they had before the sort ([desktops.md](desktops.md)). With one or two desktops, that order may already be the sorted one, so the order proves nothing there.
-- **Settings and a new agent from home.** Run `bridge press '{"target":{"key":"home.settings"}}'` and `bridge press '{"target":{"key":"home.new"}}'`: each opens its feature, whose recipe is in its own file ([settings.md](settings.md), [agent-launch.md](agent-launch.md)).
-- **Home's modules in tiles.** This step needs the mock GitHub's pull requests ([pull-requests.md](pull-requests.md)). Run `./attn settings set queue_mode_enabled true`, settle `home-a`, and open its desktop. Four tiles need a wide window: start Xvfb with `-screen 0 2560x1300x24` and run `bridge set_window_bounds '{"logicalBounds":{"x":0,"y":0,"width":2400,"height":1200}}'`. Run `./attn settings set surfaces_enabled true` and `./attn settings set modules_enabled true`. Press `mod+shift+k`, type `Show attn in a tile`, and press `Enter`. Do the same for `Show Sessions: Home in a tile` and `Show Pull requests in a tile`. Each docks to the right of the active tile. `bridge state '{"of":"desktops"}'` shows three `module` tiles with `{"module":…,"screen":…}` params beside the terminal. Press `mod+alt+=` until every tile is on screen. `bridge tree` holds `tile.tile-module-about-attn:settings`, `tile.tile-module-sessions-home:follow`, and a `tile.tile-module-pull-requests-pull-requests:pr.<id>.approve` on each pull request row. Press each: `Settings` opens its dialog, Follow toggles, and Approve adds a `POST` to that pull request's `/reviews` to `requests` in `/__control`. `Merge` asks "Merge PR #<n>?" first. With Follow on, send `question` to `home-a`: when the agent stops, `on_screen` is `home-a`, as from home. Run `Show Sessions: Home in a tile` again: the window's `keyboard.pane` is `tile-module-sessions-home`, and no second tile docks.
-- **The Home desktop comes and goes.** With both settings on, press `mod+shift+h`: `sidebar.desktop.<profile>/home` is current and holds the three module tiles. Run `./attn module open sessions sessions --desktop <profile>/home`, go to `home-a`'s desktop, and run `./attn settings set modules_enabled false`: `sidebar.home` is back, `mod+shift+h` shows the home screen, and `tile-module-sessions-sessions` is on `home-a`'s desktop. Turn `modules_enabled` on again: Home holds its three module tiles. Turning `surfaces_enabled` off and on hides and shows Home the same way.
-- **Proof.** In `$P`, keep `bridge state '{"of":"window"}'` after each way home, the `./attn` commands' output and exit codes, and `bridge tree` after each step on home. Capture `bridge shot '{"path":"<P>/home.png"}'` with the agent in a state group, `<P>/home-all-settled.png` with "All settled", `<P>/critical-strip.png` with the strip, `<P>/notifications.png` with the panel open and `<P>/whats-new.png` with the tour open, with `<P>` written out. Name each file for its way in, such as `home-key-window.json`.
-
-## Contexts
-
-- **Durability across restarts**: sessions, turns, snoozes, and notification read state persist in the daemon. The app stores What's new dismissal and tile-look preference locally. The follow checkbox is not kept: attn checks it only when settling or snoozing the last turn, and clears it on navigation. Turning `surfaces_enabled` or `modules_enabled` off moves the tiles the person placed on Home, a docked `sessions/sessions` included, to the current desktop, or to the first one when the person is on Home. With both on again, Home has its three built-in tiles.
-- **Linux**: `session.goToDashboard` is Ctrl+Alt+H (`native/crates/attn-app/src/keymap.rs`).
-- **Outposts**: an agent on an offline outpost is marked offline on home, never appears under "Your turn", and has no unsnooze button.
-- **Profiles**: home lists the selected profile's sessions and asks. Profile-scoped notifications appear only in their owning profile; daemon-wide notifications (such as a stopped plugin) appear in every profile, and the unread count follows the selected profile.
-- **Performance and idle cost**: home refreshes turn ages every 30 seconds, waiting deadlines every minute, and the GitHub rate-limit banner every second only while shown. Check rendering changes for idle repaints with `docs/internal/perf-testing.md`.
-- **Keyboard and native input**: ⌘⇧H reaches home from anywhere, including text fields. What's new takes ←, →, Enter, and Escape (→ stops on the last slide; Enter or Got it closes it).
-- **Flow**: desktop flow groups Sessions by state; attention queue flow puts "Your turn" first, "Settled" below, and "All settled" when no turn is owed. Snoozed agents show in both.
-
-## Tests
-
-- Wire: `native/crates/attn-app/tests/wire/home_desktop.rs`, `native/crates/attn-app/tests/wire/home.rs`, `native/crates/attn-app/tests/wire/notifications.rs`, `native/crates/attn-app/tests/wire/module_about.rs`, `native/crates/attn-app/tests/wire/module_pull_requests.rs`, `native/crates/attn-app/tests/wire/module_sessions_home.rs`, `internal/daemon/module_source_wire_test.go`.
-- Scenario: `native-agent-queue` (All settled and wake).
-
-## Gotchas
-
-- Cleaning and reinstalling an instance does not reset the app's own What's new preference, so a reused instance skips the fresh intro and its replay banner. Opening it from the palette does not prove automatic opening or banner controls; keep those steps and report them as unreached when the release was already seen.
-- The baseline raises no notification, and the panel reads "No notifications.". The read steps raise one with a plugin that exits at once. Other notification sources require real conditions (outposts, release installs, stalled consumers, background task failures, or supervisor closes), so row action buttons like Retry or "Resume" stay undriven on the baseline.
-- No toast carries a session today, so a toast's button only runs its action.
-- The attention queue bar has no bell. Open the panel from the palette. Only a critical notification shows on the bar, as the strip.
-- ⌘⇧H, the Home row, and the palette's Home leave the follow checkbox clear. Only settling or snoozing the last turn ticks it, so a test of "the next turn takes me there" starts from a settle.
-- A toast fades six seconds after it appears unless the pointer rests on it. Press it right away, or read it with `bridge wait` first.
-- The palette title "What's new" has an apostrophe, which breaks the single-quoted JSON as written. Typing `whats new` matches the command through its keywords.
-- The mock GitHub has no rate-limit mode, so the rate-limit notice in the Pull requests tile shows only in `module_pull_requests.rs`.
-- Working but wrong: the bell's label is "Show Notifications" while the palette says "Show notifications".
+- **Parked plugin or module program:** install a plugin whose program exits at once. After ten restarts (about two minutes), `attn plugin list` shows the plugin as parked and the critical strip names it. Run `attn plugin uninstall` to remove the plugin.
+- **"Retry" and "Open session" on a failed activity summary, and "Resume" on an attention supervisor close:** each action needs a real model call or a real close by the attention supervisor ([model-calls.md](model-calls.md), [ledger.md](ledger.md)). "Retry" reads "Retrying…" while it runs, and the other two close the panel and open the session.
+- **"Update" on a newer release:** pressing "Update" installs over the instance, so press this button only on a machine made for that ([instances.md](instances.md)).
+- **"Resume here" on a wait:** this action needs a tender whose conversation can be resumed on this machine. The agent comes back in a tile, and the wait stays on its seed.
+- **Offline outpost:** connect an outpost, open an attention turn for an agent on that outpost, and stop the outpost ([outposts.md](outposts.md)). The agent's row moves to the end, and on the home screen "unreachable" shows in the group's heading.
+- **GitHub's rate limit:** the mock GitHub has no rate-limit mode, so the rate-limit notice needs a real GitHub rate limit.

@@ -8,7 +8,6 @@ shows "sidebar.session.$B"
 press "sidebar.session.$B"
 onscreen "$B"
 key desktop.send2
-desktop_of() { bridge state '{"of": "desktops"}' | jq -r --arg id "$1" '.[] | select(any(.panes[]; .session_id == $id)) | .id'; }
 D1=$(desktop_of "$A")
 D2=$(desktop_of "$B")
 center_y() { bridge find "{\"target\": {\"key\": \"$1\"}}" | jq '.rect[1] + .rect[3] / 2 | floor'; }
@@ -48,13 +47,9 @@ drive "The key and the title bar button collapse the sidebar to the rail and bac
   hides rail
 
 drive "The palette hides the sidebar and shows it again"
-  key ui.commandPalette
-  text "hide the sidebar"
-  press palette.row.command:toggle-sidebar
+  pick "hide the sidebar" toggle-sidebar
   shows rail
-  key ui.commandPalette
-  text "show the sidebar"
-  press palette.row.command:toggle-sidebar
+  pick "show the sidebar" toggle-sidebar
   hides rail
 
 drive "The bell opens and closes the notifications"

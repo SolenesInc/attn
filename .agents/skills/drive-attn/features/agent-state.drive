@@ -1,0 +1,395 @@
+app
+W=$(folder)
+MOCK=$PWD/app/scripts/real-app-harness/mockAgent.mjs
+cat > "$W/.attn-mock-agent.json" <<'E'
+{"version": 1, "turns": [
+  {"includes": "hold ", "actions": [
+    {"type": "capture", "name": "file", "pattern": "hold (\\S+)"},
+    {"type": "exec", "cmd": "sh", "args": ["-c", "until [ -e {{file}} ]; do sleep 0.1; done"]},
+    {"type": "reply", "text": "let go"}
+  ]},
+  {"includes": "permit ", "actions": [
+    {"type": "capture", "name": "file", "pattern": "permit (\\S+)"},
+    {"type": "exec", "cmd": "sh", "args": ["-c", "printf '\\033]7501;state=blocked:kind=permission:msg=deploy?\\007' > /dev/tty; until [ -e {{file}} ]; do sleep 0.1; done; printf '\\033]7501;state=working\\007' > /dev/tty"]},
+    {"type": "exec", "cmd": "sh", "args": ["-c", "until [ -e {{file}}.done ]; do sleep 0.1; done; printf '\\033]7501;state=clear\\007' > /dev/tty"]},
+    {"type": "reply", "text": "deployed"}
+  ]},
+  {"includes": "suggest", "actions": [
+    {"type": "exec", "cmd": "sh", "args": ["-c", "printf '\\n❯ \\033[7mr\\033[0;2mun the tests\\033[0m\\n' > /dev/tty"]}
+  ]},
+  {"includes": "hello", "actions": [{"type": "reply", "text": "hello back"}]},
+  {"includes": "quiet", "actions": []},
+  {"includes": "who", "actions": [{"type": "attn", "args": ["agent", "list"]}]}
+]}
+E
+in_state() { becomes "state: $2" ./attn agent peek "$1"; }
+row_says() { named "sidebar.session.$1.state" "$2"; }
+_is_in_group() { _bridge tree && jq -e --arg group "home.group.$1" --arg row "home.session.$2" 'any(.. | objects | select(.key? == $group) | .. | objects; .key? == $row)' <<< "$OUT" > /dev/null; }
+in_group() { WITHIN=${WITHIN:-5} _until _is_in_group "$1" "$2" || _fail "$2 is not in the group $1" "$(jq -c '[.. | objects | .key? // empty | select(startswith("home.group.") or startswith("home.session."))]' <<< "$OUT")"; }
+terminal_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.terminal_bindings[] | select(.session_id == $id) | .terminal_id'; }
+hook() {
+  run eval "printf '%s' '$3' | ./attn $1 $(terminal_of "$2") ${4:-}"
+  exits 0
+}
+explains() { becomes "$2" eval "./attn state explain '$1' | tr -s ' '"; }
+STUCK=$(agent state-stuck "$W")
+hook _hook-state "$STUCK" '{}' working
+in_state "$STUCK" working
+SILENT_SINCE=$(session "$STUCK" .state_since)
+
+drive "An agent shows as launching while its harness starts, waiting while the harness asks to trust the folder, and idle once the harness is ready"
+  D=$(folder)
+  printf '#!/bin/sh\necho "Yes, I trust this folder"\nuntil [ -e "%s/go" ]; do sleep 0.1; done\nexec "%s" "$@"\n' "$D" "$MOCK" > "$D/claude"
+  chmod +x "$D/claude"
+  setting claude_terminal_executable "$D/claude"
+  OUT=$(wsctl add-session --label state-trust --cwd "$D" --agent claude 2>&1)
+  A=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  closes "$A"
+  in_state "$A" launching
+  row_says "$A" "Claude Code · launching"
+  key session.goToDashboard
+  in_group launching "$A"
+  WITHIN=20 in_state "$A" "waiting_input (folder_trust_question)"
+  row_says "$A" "Claude Code · waiting input"
+  in_group waiting "$A"
+  touch "$D/go"
+  in_state "$A" idle
+  row_says "$A" "Claude Code · idle"
+
+drive "On Claude Code and Codex, an agent shows as working during a turn and then waiting with an attention turn owed"
+  for harness in claude codex; do
+    A=$(agent "state-$harness" "$W" "$harness")
+    NAME="Claude Code"
+    if [ "$harness" = codex ]; then NAME=Codex; fi
+    say "$A" "hold $W/go-$harness"
+    in_state "$A" working
+    row_says "$A" "$NAME · working"
+    key session.goToDashboard
+    in_group working "$A"
+    touch "$W/go-$harness"
+    in_state "$A" waiting_input
+    prints "turn: owed to this session"
+    prints "let go"
+    row_says "$A" "$NAME · waiting input"
+    in_group waiting "$A"
+    becomes "waiting_input owed" eval "./attn agent list | grep 'state-$harness ' | tr -s ' '"
+  done
+
+drive "An agent whose turn ends without a reply shows as idle"
+  A=$(agent state-quiet "$W")
+  say "$A" hello
+  in_state "$A" waiting_input
+  say "$A" quiet
+  in_state "$A" working
+  in_state "$A" idle
+  row_says "$A" "Claude Code · idle"
+  key session.goToDashboard
+  in_group idle "$A"
+
+drive "When a permission prompt blocks a turn, the agent shows as needs approval everywhere until the prompt is answered"
+  A=$(agent state-permit "$W")
+  say "$A" "permit $W/yes"
+  in_state "$A" "pending_approval (program_blocked)"
+  row_says "$A" "Claude Code · pending approval"
+  key session.goToDashboard
+  in_group pending "$A"
+  key ui.actionMenu
+  text state-permit
+  named "palette.row.agent:$A.status" approval
+  key escape
+  explains "$A" "resolver pending_approval applied"
+  touch "$W/yes"
+  in_state "$A" working
+  row_says "$A" "Claude Code · working"
+  touch "$W/yes.done"
+  in_state "$A" waiting_input
+  key ui.actionMenu
+  text state-permit
+  named "palette.row.agent:$A.status" waiting
+  key escape
+
+drive "A harness permission hook sets an agent to needs approval, and attn state explain names each source"
+  A=$(agent state-hook "$W")
+  say "$A" hello
+  in_state "$A" waiting_input
+  hook _hook-notification "$A" '{"notification_type": "permission_prompt", "message": "Allow edit?"}'
+  in_state "$A" "pending_approval (approval_open)"
+  row_says "$A" "Claude Code · pending approval"
+  explains "$A" 'hook_notify approval observed "Allow edit?"'
+  prints "resolver pending_approval applied"
+  say "$A" hello
+  in_state "$A" working
+  in_state "$A" waiting_input
+  run eval "./attn state explain '$A' --json | jq -r '.observations | last | \"\(.source) \(.claim) \(.outcome)\"'"
+  exits 0
+  prints "waiting_input"
+
+drive "An agent whose turn left a command running stays working until the command ends"
+  A=$(agent state-background "$W")
+  hook _hook-state "$A" '{}' working
+  hook _hook-stop "$A" '{"background_tasks": [{"id": "b1", "type": "shell", "status": "running", "command": "make test"}]}'
+  in_state "$A" "working (background_work)"
+  row_says "$A" "Claude Code · working"
+  hook _hook-stop "$A" '{"background_tasks": []}'
+  in_state "$A" idle
+
+drive "An agent shows as working while it compacts, then returns to its previous state"
+  A=$(agent state-compact "$W")
+  say "$A" hello
+  in_state "$A" waiting_input
+  hook _hook-compact "$A" '{"trigger": "manual"}' start
+  in_state "$A" "working (compacting)"
+  hook _hook-compact "$A" '{"trigger": "manual"}' end
+  in_state "$A" waiting_input
+
+drive "When a turn fails in the harness, the agent shows as waiting and attn state explain says why"
+  A=$(agent state-failed "$W")
+  hook _hook-stop-failure "$A" '{"error_type": "rate_limit", "error_message": "Try again later"}'
+  in_state "$A" "waiting_input (stop_failed)"
+  explains "$A" "stop_failed: rate_limit: Try again later"
+
+drive "An agent with a schedule still to run shows as idle"
+  A=$(agent state-cron "$W")
+  hook _hook-stop "$A" '{"session_crons": [{"id": "c1", "schedule": "15 9 20 6 *"}]}'
+  in_state "$A" "idle (cron_pending)"
+
+drive "A shell shows as working while a command runs, and as needs approval while a program in it asks for permission or an answer"
+  A=$(shell state-shell "$W")
+  in_state "$A" idle
+  wsctl input --id "$A" --text "sh -c 'until [ -e $W/shell ]; do sleep 0.1; done'" --enter
+  in_state "$A" working
+  touch "$W/shell"
+  in_state "$A" idle
+  for kind in permission question; do
+    wsctl input --id "$A" --text "sh -c \"printf '\\033]7501;state=blocked:kind=$kind:msg=deploy?\\007'; until [ -e $W/$kind ]; do sleep 0.1; done\"" --enter
+    in_state "$A" "pending_approval (program_blocked)"
+    row_says "$A" "* · pending approval"
+    touch "$W/$kind"
+    in_state "$A" idle
+  done
+
+drive "A chat shows as working while its turn runs, and as idle after the turn is stopped"
+  setting chat_agents_enabled true
+  OUT=$(wsctl add-session --label state-chat --cwd "$W" --agent claude --chat 2>&1)
+  A=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  closes "$A"
+  in_state "$A" idle
+  wsctl send --json "$(jq -nc --arg id "$A" '{cmd: "chat_send", request_id: "drive", session_id: $id, text: "hold on"}')"
+  in_state "$A" working
+  row_says "$A" "Claude Code · working"
+  becomes "holding on" ./attn agent peek "$A"
+  prints "screen unavailable"
+  wsctl send --json "$(jq -nc --arg id "$A" '{cmd: "chat_stop", request_id: "drive", session_id: $id}')"
+  in_state "$A" idle
+  row_says "$A" "Claude Code · idle"
+
+drive "A killed agent shows as idle, and attn agent peek says how its process ended"
+  A=$(agent state-killed "$W")
+  say "$A" hello
+  in_state "$A" waiting_input
+  wsctl kill-session --id "$A"
+  in_state "$A" "idle (process_exited)"
+  prints "process exited with code"
+  prints "screen at exit"
+  prints "hello back"
+  row_says "$A" "Claude Code · idle"
+  explains "$A" 'resolver idle applied "process_exited"'
+
+drive "In the palette, a waiting agent shows as idle once its attention turn is settled, though its state stays waiting"
+  setting queue_mode_enabled true
+  A=$(agent state-settled "$W")
+  say "$A" hello
+  in_state "$A" waiting_input
+  key ui.actionMenu
+  text state-settled
+  named "palette.row.agent:$A.status" waiting
+  key session.settle
+  named "palette.row.agent:$A.status" idle
+  key escape
+  hides palette
+  in_state "$A" waiting_input
+  lacks "turn: owed"
+
+drive "An agent sees only the agents in its own profile, while the user's shell sees all profiles"
+  leave() {
+    ./attn agent close --self --source-session "$FAR" -m "The check is done"
+    wsctl request --event profile_action_result --json "$(jq -nc --arg id "$OTHER" '{cmd: "profile_delete", request_id: "drive", profile_id: $id, expected_revision: 1}')"
+  }
+  run wsctl request --event profile_action_result --json '{"cmd": "profile_create", "request_id": "drive", "name": "State B"}'
+  OTHER=$(id_in 'profile-[0-9a-f-]{36}')
+  OUT=$(wsctl add-session --label state-far --cwd "$W" --agent shell --profile "$OTHER" 2>&1)
+  FAR=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27} ')
+  FAR=${FAR% }
+  trap leave EXIT
+  A=$(agent state-near "$W")
+  becomes state-far ./attn agent list
+  prints state-near
+  prints "State B"
+  say "$A" "who else"
+  in_state "$A" waiting_input
+  prints MEMBER
+  id_in 'state-near +claude'
+  lacks state-far
+  attn agent peek state-far --source-session "$A"
+  exits 1
+  prints "no session or crew member matches"
+  attn agent peek "$FAR"
+  exits 0
+
+drive "attn agent peek accepts a name, a short id, or a full or partial id, and refuses anything that matches no agent"
+  A=$(agent state-named "$W")
+  SHORT=$(./attn agent list 2> /dev/null | awk '$2 == "state-named" {print $1}')
+  for target in state-named STATE-NAMED "$SHORT" "${A:0:13}" "$A"; do
+    attn agent peek "$target"
+    exits 0
+    prints "session $SHORT (claude) — state-named"
+  done
+  attn agent peek nobody-here
+  exits 1
+  prints 'no session or crew member matches "nobody-here"'
+
+drive "attn agent peek leaves the agent unchanged and distinguishes a typed draft from a Claude Code suggestion"
+  A=$(agent state-draft "$W")
+  types "$A" hel
+  sees "$A" "❯ hel"
+  BEFORE=$(session "$A" '"\(.state_since) \(.last_seen)"')
+  attn agent peek "$A"
+  lacks "composer:"
+  attn agent peek "$A" --json
+  lacks composer_suggestion
+  becomes "$BEFORE" session "$A" '"\(.state_since) \(.last_seen)"'
+  wsctl input --id "$A" --text lo --enter
+  sees "$A" "hello back"
+  say "$A" suggest
+  sees "$A" "composer: the text on the ❯ line is Claude's suggestion, not typed by the user"
+  run eval "./attn agent peek '$A' --json | jq .screen.composer_suggestion"
+  prints true
+
+drive "Activity lines start off, their switch stays disabled until a model is chosen, and they cannot run if the model is cleared"
+  setting activity.enabled ""
+  setting activity.config ""
+  attn activity
+  prints "activity: off (Settings › Background agents › Session activity)"
+  key ui.openSettings
+  press settings.nav.backgroundAgents
+  is settings.activity.toggle disabled
+  press settings.route.activity
+  press settings.route-picker.source.claude.claude
+  named settings.route-picker.model.0 "Mock agent 1"
+  press settings.route-picker.model.0
+  hides settings.route-picker
+  becomes '"agent":"claude"' ./attn settings get activity.config
+  press settings.activity.toggle
+  is settings.activity.toggle checked
+  becomes "[true]" eval 'echo "[$(./attn settings get activity.enabled 2> /dev/null)]"'
+  attn activity
+  prints state-stuck
+  attn settings set activity.config ""
+  becomes "activity: on, but not runnable: session activity has no agent selected" ./attn activity
+  key escape
+
+drive "The two activity refresh times accept 30 to 3600 seconds and reject values outside that range"
+  setting activity.intervals ""
+  key ui.openSettings
+  press settings.nav.backgroundAgents
+  for part in watching present; do
+    press "settings.setting.activity.intervals#$part"
+    for seconds in 30 3600; do
+      key mod+a
+      text "$seconds"
+      key enter
+      becomes "\"$part\":$seconds" ./attn settings get activity.intervals
+    done
+    for seconds in 29 3601; do
+      key mod+a
+      text "$seconds"
+      key enter
+      becomes "$part refresh must be a whole number from 30 to 3600 seconds; entered $seconds." bridge tree
+      attn settings get activity.intervals
+      prints "\"$part\":3600"
+    done
+    key mod+a
+    text 3600
+    key enter
+  done
+  key escape
+
+drive "attn activity reports whether the user is viewing Home or working elsewhere in the app"
+  A=$(shell state-presence "$W")
+  key session.goToDashboard
+  becomes "presence: watching" ./attn activity
+  press "sidebar.session.$A"
+  onscreen "$A"
+  becomes "presence: present" ./attn activity
+
+drive "An agent that reports nothing for 90 seconds during a turn shows as unknown until it reports again"
+  WITHIN=100 in_state "$STUCK" "unknown (stuck)"
+  SILENT=$(($(date -d "$(session "$STUCK" .state_since)" +%s) - $(date -d "$SILENT_SINCE" +%s)))
+  [ "$SILENT" -ge 89 ] || _fail "the agent became unknown after $SILENT seconds of silence"
+  row_says "$STUCK" "Claude Code · Stuck — *"
+  key session.goToDashboard
+  in_group unknown "$STUCK"
+  say "$STUCK" hello
+  in_state "$STUCK" waiting_input
+
+drive "With background tasks on, a model judges how a turn ended and writes the activity line, and attn activity clear removes it"
+  D=$(folder)
+  cat > "$D/claude.mjs" <<E
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import readline from 'node:readline';
+const args = process.argv.slice(2);
+const say = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
+const answers = (line) => {
+  const { type, request_id } = JSON.parse(line);
+  if (type === 'control_request') say({ type: 'control_response', response: { subtype: 'success', request_id, response: { models: [{ value: 'stand-in', displayName: 'Stand-in' }] } } });
+  if (type !== 'user') return;
+  const judges = args.some((arg) => arg.startsWith('--json-schema'));
+  const verdict = judges ? { verdict: readFileSync('$D/verdict', 'utf8').trim() } : undefined;
+  say({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, duration_ms: 1, duration_api_ms: 1, total_cost_usd: 0, session_id: 'stand-in', uuid: 'stand-in', usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: {}, permission_denials: [], result: judges ? JSON.stringify(verdict) : readFileSync('$D/line', 'utf8').trim(), structured_output: verdict });
+};
+if (args.includes('--input-format')) readline.createInterface({ input: process.stdin }).on('line', answers);
+else spawn('$MOCK', args, { stdio: 'inherit' }).on('exit', (code) => process.exit(code ?? 1));
+E
+  chmod +x "$D/claude.mjs"
+  setting claude_terminal_executable "$D/claude.mjs"
+  trap 'restart_daemon ATTN_HEADLESS_TASKS=off' EXIT
+  restart_daemon ATTN_HEADLESS_TASKS=on
+  setting activity.config '{"agent":"claude","model":"stand-in"}'
+  setting activity.enabled true
+  A=$(agent state-judged "$W")
+  echo DONE > "$D/verdict"
+  echo "Greeting the user" > "$D/line"
+  say "$A" hello
+  in_state "$A" working
+  in_state "$A" "idle (classifier_verdict)"
+  echo WAITING > "$D/verdict"
+  say "$A" hello
+  in_state "$A" working
+  in_state "$A" "waiting_input (classifier_verdict)"
+  key session.goToDashboard
+  WITHIN=50 named "home.session.$A.activity" "Greeting the user"
+  attn activity
+  prints "Greeting the user (just now)"
+  echo "Second look" > "$D/line"
+  attn activity clear "$A"
+  prints "cleared the activity line for $A"
+  attn activity
+  lacks "Greeting the user"
+
+drive "Each agent keeps its state across a daemon restart"
+  A=$(agent state-kept "$W")
+  B=$(agent state-asks "$W")
+  say "$A" hello
+  say "$B" "permit $W/later"
+  in_state "$A" waiting_input
+  in_state "$B" pending_approval
+  SINCE=$(session "$A" .state_since)
+  restart_daemon ATTN_HEADLESS_TASKS=off
+  in_state "$A" waiting_input
+  in_state "$B" pending_approval
+  [ "$(session "$A" .state_since)" = "$SINCE" ] || _fail "the state of $A began again"
+  row_says "$B" "Claude Code · pending approval"
+  touch "$W/later" "$W/later.done"
+  in_state "$B" waiting_input

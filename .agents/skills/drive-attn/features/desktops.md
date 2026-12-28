@@ -40,7 +40,6 @@ A desktop is an arrangement of tiles, like a macOS Space, and several desktops k
 - When two desktops have the same tile id, `attn tile` names each tile `<desktop id>/<tile id>`.
 - Reusing a desktop's number reuses its id, so an old id can name a new desktop.
 - Setting `ATTN_EMPTY_DESKTOP_GRACE` (such as `2s`) when the daemon starts shortens the 30-second wait before empty desktops are removed.
-- Known fault: after running "Sort desktops" or dragging to reorder desktops, creating a new desktop right after desktop 1 fails with `rankkey: empty interval`, because the hidden Home desktop holds the same place as desktop 1. Move desktop 1 to the end of the order to get past this fault.
 
 ## By hand
 

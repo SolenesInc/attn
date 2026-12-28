@@ -75,10 +75,6 @@ columns() {
     columns == \"$*\""
 }
 under() { does desktop_move_leaf "$(jq -nc --arg desktop "$D" --arg leaf "$1" --arg anchor "$2" '{source_desktop_id: $desktop, target_desktop_id: $desktop, leaf_id: $leaf, anchor_id: $anchor, edge: "bottom"}')"; }
-_reads() { _bridge tree && jq -e --arg key "$1" --arg value "$2" 'any(.. | objects; .key == $key and (.value // "" | test($value)))' <<< "$OUT" > /dev/null; }
-reads() { WITHIN=${WITHIN:-5} _until _reads "$1" "$2" || _fail "$1 does not read: $2" "$(jq -c --arg key "$1" '.. | objects | select(.key == $key) | .value' <<< "$OUT")"; }
-_has_focus() { _bridge tree && jq -e --arg key "$1" 'any(.. | objects; .key == $key and ((.states // []) | index("focused")))' <<< "$OUT" > /dev/null; }
-focused() { WITHIN=${WITHIN:-5} _until _has_focus "$1" || _fail "$1 does not have the keyboard" "$(jq -c '[.. | objects | select((.states // []) | index("focused")) | .key]' <<< "$OUT")"; }
 cat > "$W/spread.mjs" <<'J'
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
@@ -139,11 +135,6 @@ tall() { WITHIN=5 _until _sized "$1" "$2" "\$a[3] $3 \$b[3]" || _fail "$1 is not
 ordered() { state desktops "sort_by(.order_key) | map(.id) as \$ids | [$1] | map(. as \$id | \$ids | index(\$id)) | . == sort and all(. != null)"; }
 drop() { _bridge drag "$(_target "$1" "{\"to\": {\"key\": \"$2\"}}")" || _fail "drop $1 on $2" "$OUT"; }
 hold() { _bridge hold "{\"mods\": \"$1\"}" || _fail "hold $1" "$OUT"; }
-pick() {
-  key ui.commandPalette
-  text "$1"
-  key enter
-}
 SHOWN=$(bridge state '{"of": "window"}' | jq -r .current_desktop)
 for id in $(desktops 'select(.kind == "desktop" and .name == "" and .panes == [] and .id != $id) | .id' "$SHOWN"); do remove "$id"; done
 
@@ -165,17 +156,17 @@ drive "In desktop flow the previous and next keys step desktops, but not from an
   to_end "$D"
   to_end "$NINE"
   go "$NINE"
-  focused launcher.path.field
+  is launcher.path.field focused
   key session.prev
   key session.prev
   key session.next
-  focused launcher.path.field
+  is launcher.path.field focused
   current "$NINE"
   C=$(shell nine)
-  focused "terminal.$(terminal_of "$C")"
+  is "terminal.$(terminal_of "$C")" focused
   key session.prev
   current "$D"
-  focused "terminal.$(terminal_of "$left_id")"
+  is "terminal.$(terminal_of "$left_id")" focused
   key session.next
   current "$NINE"
 
@@ -208,13 +199,13 @@ drive "A digit sends the active tile to a desktop, and the window stays or follo
 
 drive "The palette makes a desktop, goes to one, and moves the active tile to one"
   row left right
-  pick "New desktop"
+  pick "New desktop" new-desktop
   leaves "$D"
   shows launcher.path.field
   MADE=$(bridge state '{"of": "window"}' | jq -r .current_desktop)
-  pick "Go to Desktop ${D##*_}"
+  pick "Go to Desktop ${D##*_}" "desktop-$D"
   current "$D"
-  pick "Move to desktop"
+  pick "Move to desktop" move-to-desktop
   named palette.dialog "Move right to desktop"
   press "palette.row.move-desktop:$MADE"
   holds "$MADE" "$right"
@@ -280,18 +271,18 @@ drive "The active tile is marked by spotlight, rail or dim, each dims the other 
   hides "tile.$right.spotlight.top"
   dimmer "$R" "$L"
   press "tile.$right.header"
-  pick "Tile focus: rail"
+  pick "Tile focus: rail" tile-focus-rail
   shows "tile.$right.rail"
   hides "tile.$right.spotlight.top"
   dimmer "$L" "$R"
   relaunch
   go "$D"
   shows "tile.$right.rail"
-  pick "Tile focus: dim"
+  pick "Tile focus: dim" tile-focus-dim
   hides "tile.$right.rail"
   hides "tile.$right.spotlight.top"
   dimmer "$L" "$R"
-  pick "Tile focus: spotlight"
+  pick "Tile focus: spotlight" tile-focus-spotlight
   shows "tile.$right.spotlight.top"
 
 drive "Dragging a divider gives its columns widths, and the palette clears them"
@@ -299,7 +290,7 @@ drive "Dragging a divider gives its columns widths, and the palette clears them"
   drag "divider.row:$left" 90 0
   tree '.children[0].wanted_cols > .children[1].wanted_cols'
   wide "tile.$left" "tile.$right" ">"
-  pick "Clear dragged widths"
+  pick "Clear dragged widths" shelf-clear-dragged-widths
   tree 'all(.children[]; has("wanted_cols") | not)'
   wide "tile.$left" "tile.$right" "=="
 
@@ -321,7 +312,7 @@ drive "Arrange mode keeps keys from the terminal, follows the walk keys, and end
   shows arrange.hints
   key arrange.toggle
   hides arrange.hints
-  pick "Arrange tiles"
+  pick "Arrange tiles" arrange-tiles
   shows arrange.hints
   key enter
   hides arrange.hints
@@ -385,34 +376,34 @@ drive "An accordion folds every tile of a stack but the one in use, until it is 
   key shelf.equalizeStack
   tree 'all(.. | objects; .accordion != true)'
   tall "tile.$b" "tile.$c" "=="
-  pick "Fold accordion stack"
+  pick "Fold accordion stack" tile-accordion-stack
   tall "tile.$b" "tile.$c" "> 5 *"
-  pick "Unfold accordion stack"
+  pick "Unfold accordion stack" tile-accordion-stack
   tall "tile.$b" "tile.$c" "=="
 
 drive "The palette arranges the active tile without the mode"
   row a b
-  pick "Stack into the left column"
+  pick "Stack into the left column" tile-stack-left
   columns "$a/$b"
-  pick "Move tile up in stack"
+  pick "Move tile up in stack" tile-move-up-in-stack
   columns "$b/$a"
-  pick "Move tile down in stack"
+  pick "Move tile down in stack" tile-move-down-in-stack
   columns "$a/$b"
-  pick "Make tile taller"
+  pick "Make tile taller" tile-taller
   tall "tile.$b" "tile.$a" ">"
-  pick "Equalize stacked tiles"
+  pick "Equalize stacked tiles" shelf-equalize-stack
   tall "tile.$b" "tile.$a" "=="
-  pick "Make tile shorter"
+  pick "Make tile shorter" tile-shorter
   tall "tile.$b" "tile.$a" "<"
-  pick "Unstack tile"
+  pick "Unstack tile" tile-unstack
   columns "$a" "$b"
-  pick "Make tile wider"
+  pick "Make tile wider" tile-wider
   wide "tile.$b" "tile.$a" ">"
-  pick "Clear dragged widths"
+  pick "Clear dragged widths" shelf-clear-dragged-widths
   wide "tile.$b" "tile.$a" "=="
   key terminal.focusLeft
   active "$a"
-  pick "Stack into the right column"
+  pick "Stack into the right column" tile-stack-right
   columns "$b/$a"
 
 drive "Zoom widens the active tile, and focus shows it alone, each until pressed again"
@@ -456,8 +447,8 @@ drive "The shelf names every column, and an entry slides the row to its tile"
   row a b c d
   shows "shelf.entry.$a"
   shows "shelf.entry.$b"
-  reads "shelf.entry.$c" "^on screen$"
-  reads "shelf.entry.$d" "^current$"
+  reads "shelf.entry.$c" "on screen"
+  reads "shelf.entry.$d" "current"
   hides "tile.$a"
   press "shelf.entry.$a"
   active "$a"
@@ -478,7 +469,7 @@ drive "Carry moves the active column along the row, and send puts it off screen"
   columns "$a" "$b" "$c" "$d"
   key shelf.sendToShelf
   hides "tile.$a"
-  reads "shelf.entry.$a" "^$"
+  reads "shelf.entry.$a" ""
   active "$b"
   columns "$b" "$c" "$d" "$a"
 
@@ -517,7 +508,7 @@ drive "Fewer and more tiles give one desktop a width of its own, until it follow
   hover shelf.frame
   press shelf.width.fewer
   hides "tile.$left"
-  pick "Use the default tile width"
+  pick "Use the default tile width" shelf-use-default-tile-width
   shows "tile.$left"
   state desktops 'all(.[]; .narrowest_cols == null)'
   key ui.commandPalette
@@ -549,7 +540,7 @@ drive "A half-typed reply holds the peek open and goes with the user to the tile
     hover "shelf.entry.$a"
     named shelf.peek "a"
     _bridge type "$(_target "shelf.peek.$a.field" '{"text": "half"}')"
-    reads "shelf.peek.$a.field" "^half$"
+    reads "shelf.peek.$a.field" "half"
   }
   _peeks() { _bridge tree && jq -e --arg text "$1" 'any(.. | objects | select(.key == "shelf.peek.screen") | .. | .name? // empty; contains($text))' <<< "$OUT" > /dev/null; }
   peeks() {
@@ -562,14 +553,14 @@ drive "A half-typed reply holds the peek open and goes with the user to the tile
   hover "tile.$d.header"
   hover "shelf.entry.$a"
   named shelf.peek "a"
-  reads "shelf.peek.$a.field" "^$"
+  reads "shelf.peek.$a.field" ""
   hover "tile.$d.header"
   hides shelf.peek
   half
   hover "tile.$d.header"
   peeks "first read"
   peeks "next read"
-  reads "shelf.peek.$a.field" "^half$"
+  reads "shelf.peek.$a.field" "half"
   press shelf.peek.open
   active "$a"
   shows "tile.unsent.$T.copy"
@@ -591,16 +582,16 @@ drive "A tile pops out into a window, keeps its place, and comes back"
   tree '.children[1].window.width > 0'
   run bridge native_windows
   prints '"tile-window-1"'
-  pick "Bring back tile"
+  pick "Bring back tile" tile-bring-back
   shows "tile.$right"
   tree '.children[1] | has("window") | not'
   key tile.popOut
   hides "tile.$right"
   key tile.popOut
   shows "tile.$right"
-  pick "Pop out tile"
+  pick "Pop out tile" tile-pop-out
   hides "tile.$right"
-  pick "Bring back tile"
+  pick "Bring back tile" tile-bring-back
   shows "tile.$right"
   press "terminal.$(terminal_of "$right_id")"
   text "echo typed"
@@ -654,12 +645,12 @@ drive "In the overview the highlight moves alone, Escape changes nothing, and En
   row a b c
   key desktop.overview
   named overview "Desktop overview"
-  reads "overview.miniature.$c" "highlighted"
+  reads "overview.miniature.$c" "*highlighted*"
   run bridge tree
   prints "\"activeDescendant\": \"overview.miniature.$c\""
   key left
-  reads "overview.miniature.$b" "highlighted"
-  reads "shelf.entry.$b" "current"
+  reads "overview.miniature.$b" "*highlighted*"
+  reads "shelf.entry.$b" "*current*"
   active "$c"
   key escape
   hides overview
@@ -667,7 +658,7 @@ drive "In the overview the highlight moves alone, Escape changes nothing, and En
   key desktop.overview
   key left
   key terminal.focusLeft
-  reads "overview.miniature.$a" "highlighted"
+  reads "overview.miniature.$a" "*highlighted*"
   key enter
   hides overview
   active "$a"
@@ -690,7 +681,7 @@ drive "The overview opens from every way in"
   shows overview
   press "shelf.entry.$f"
   hides overview
-  pick "Desktop overview"
+  pick "Desktop overview" desktop-overview
   shows overview
   key escape
   hides overview
@@ -787,11 +778,11 @@ drive "Holding the walk keys past the screen opens the overview only when that i
   key terminal.focusRight
   shows overview
   hides overview.new
-  reads "overview.miniature.$c" "highlighted"
+  reads "overview.miniature.$c" "*highlighted*"
   active "$b"
   key terminal.focusLeft
   key terminal.focusLeft
-  reads "overview.miniature.$a" "highlighted"
+  reads "overview.miniature.$a" "*highlighted*"
   active "$b"
   hold ""
   hides overview
@@ -831,10 +822,10 @@ drive "A desktop is renamed from the sidebar, and closing it asks first"
   hides close_desktop-dialog
   holds "$D" "$left"
   holds "$D" "$right"
-  pick "Close desktop"
+  pick "Close desktop" close-desktop
   press close_desktop.cancel
   hides close_desktop-dialog
-  pick "Close desktop"
+  pick "Close desktop" close-desktop
   press close_desktop.confirm
   state desktops "all(.[]; .name != \"Drive\")"
   run wsctl list
@@ -919,7 +910,7 @@ drive "Sorting puts numbered desktops first, then names, and Undo puts the order
   A=$(named_desktop "Drive A")
   does desktop_reorder "{\"desktop_id\": \"$D\", \"previous_desktop_id\": \"$A\"}"
   ordered "\"$B\", \"$A\", \"$D\""
-  pick "Sort desktops"
+  pick "Sort desktops" sort-desktops
   named notice.offer "Desktops sorted Undo"
   ordered "\"$D\", \"$A\", \"$B\""
   press notice.offer
@@ -992,7 +983,7 @@ drive "An agent moves with its delegates from the palette, and with Option held 
   new_nine
   press "sidebar.session.$BOSS"
   onscreen "$BOSS"
-  pick "Move with delegates to Desktop 9"
+  pick "Move with delegates to Desktop 9" "move-with-delegates-$NINE"
   for id in "$BOSS" "$ONE" "$TWO"; do state desktops "any(.[]; .id == \"$NINE\" and any(.panes[]; .session_id == \"$id\"))"; done
   go "$D"
   hold alt
@@ -1022,7 +1013,7 @@ drive "A document an agent opens off screen marks its entry, and closing it brin
   SEED=$(id_in 's-[a-z0-9]{6}')
   attn open "$SEED" --session "$a_id"
   columns "$a" "tile-seed-$SEED" "$b" "$c" "$d"
-  reads "shelf.entry.tile-seed-$SEED" "needs you"
+  reads "shelf.entry.tile-seed-$SEED" "*needs you*"
   hides "tile.tile-seed-$SEED"
   active "$d"
   key session.jumpToWaiting
@@ -1091,7 +1082,7 @@ drive "The narrowest tile width applies to every desktop without its own"
   asks desktop_set_narrowest_cols "{\"desktop_id\": \"$NINE\", \"cols\": 57}"
   key ui.openSettings
   press settings.nav.general
-  reads settings.setting.narrowest_tile_cols "^66$"
+  reads settings.setting.narrowest_tile_cols "66"
   press settings.setting.narrowest_tile_cols
   key mod+a
   text "100"

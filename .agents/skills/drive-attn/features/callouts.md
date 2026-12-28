@@ -1,87 +1,40 @@
 # Callouts
 
-An agent points at part of the app window with a short text, like a guided
-tour. When the user asks where something is, or an agent wants the user to
-look at another agent or a desktop, the agent shows a callout: a card beside
-the named part of the window, one step at a time. The user steps through the
-callout with Enter or →, goes to the agent or desktop the last step names, and
-ends the callout with Esc, once the card has the keyboard. Callouts are always on.
+Callouts let an agent point at a part of the app window with short text, like a guided tour. An agent uses a callout when the user asks where something is, or when the agent wants the user to go to another agent. A ring highlights the part the agent points at, and a card appears beside that part. The user steps through the card, and the last step can take the user to an agent or a desktop. Callouts are always on.
 
-## Sub-features
+- **People:**
+  - The card names the agent showing the callout and the step number. Its first button reads "Next" on earlier steps, "Done" on the last step, or "Go there" when the last step names an agent or a desktop. Its other button ends the callout.
+  - Enter and → do what the first button does, and Escape ends the callout, but only while the card has keyboard focus. The first button then shows "↵".
+  - Pressing `session.details` gives keyboard focus to the card, and pressing `session.details` again gives focus back.
+  - In their own shell, people run `attn callout show --session <id>` to show a callout in the name of that session.
+- **Agents:** agents run `attn callout anchors` to list the parts a callout can point at, and `attn callout show` to show a callout. The tools `callout_anchors` and `callout_show` do the same. A crew member's name works in place of an agent's. `attn skill --reference callouts` teaches agents when to point. The chief's onboarding gives its tour of the app with callouts ([crew.md](crew.md)).
 
-- `callout-show`: up to 20 steps of an anchor and at most 160 characters each, replacing any callout already showing.
-- `callout-anchors`: the fixed anchors (`sidebar`, `home`, `commands`, `garden`, `asks`, `desktops`, `queue`, `crew`, `settings-button`) with which are on screen now, and the `agent:<who>` and `desktop:<which>` anchors.
-- `callout-stepping`: Enter and → advance each step and jump to the last step's agent or desktop, while Esc (or clicking outside a one-step callout) ends it.
+## Differs
 
-## How to get to it
+- **What the agent learns:** `attn callout show` returns when the app has accepted the callout. attn never tells the agent whether the user finished, ended, or missed the callout.
+- **Off-screen anchors:** if a fixed anchor is not on screen, attn refuses the whole callout. If an agent or a desktop is not on screen, attn still shows the callout: that step places the card in the middle of the window and says that the agent or desktop is not on screen. "Go there" still works.
+- **Order of steps:** "Go there" appears only on the last step. On an earlier step that names an agent or a desktop, pressing Enter moves to the next step.
+- **Keyboard:** when a callout opens, the card takes keyboard focus if nothing else holds it, as on Home, or if a web page holds it. A terminal or a text field keeps keyboard focus. While a text field has focus, `session.details` does nothing, so the user must click the card instead. When the callout ends, typing returns to the terminal that had keyboard focus.
+- **One step or several:** clicking outside the card or opening another dialog ends a one-step callout. A multi-step callout does not end on a click elsewhere, so the user can try what the callout points at. While a dialog such as the palette is open, a multi-step callout hides and returns on the same step afterward.
+- **Flow:** `queue` is on screen only in attention queue flow. In attention queue flow, a step pointing at an agent that waits for nothing opens the sidebar's agent list to show that agent.
+- **Sidebar and views:** when the sidebar is collapsed, `sidebar` and `desktops` point at the rail or the attention queue bar, and `home` is not on screen on the attention queue bar. `settings-button` is on screen only on Home.
+- **Profiles:** a callout needs an app showing the profile of the agent that sends the callout, and can name only agents and desktops in that profile. Switching to another profile ends the callout.
+- **Several apps:** when more than one app shows the profile, attn sends the callout to the app that connected last. A phone never shows a callout.
+- **Restart:** a callout ends when the app quits, and attn does not tell the agent.
+- **Browser and asks:** the page in a browser tile and the page in the Asks panel hide while a callout card is showing, and return once the card is gone ([browser.md](browser.md)).
+- **Idle cost:** an open callout card draws nothing new until something changes.
 
-### People
+## Traps
 
-- The callout card (`native/crates/attn-app/src/callouts.rs`), `callout`, is a dialog named "Callout from <agent>". It shows the pointing agent's name and the step count ("<i> of <n>", `callout.count`), the text (`callout.text`), and "Next", or on the last step "Done", or "Go there" when that step names an agent or desktop (`callout.next`), with "↵" while the card has the keyboard. It also shows "End callout" (`callout.end`). A step whose anchor is not on screen says "<anchor> isn't on screen" (`callout.unanchored`).
-- Where people see what agents do: the card names the agent that points, and the ring (`callout.ring`) marks what it points at.
-- Their own shell: `attn callout show --session <id>` to point from a session.
+- While a dialog such as Settings, the palette, or What's new is open, attn refuses every callout with `on screen now: none`. The refusal also lists `agent` or `desktop` as not on screen when the callout uses them, even though those anchors work once the dialog is closed.
+- `--session` takes a session id, not a session name.
+- A callout card on `commands` covers the top of the sidebar, so pressing `sidebar.home` lands on the card instead.
+- `callout.ring` does not appear in `bridge tree`, so compare the box of `callout` with the box of the anchored part, or take a screenshot instead.
+- Known fault: attn never treats `crew` as on screen, even though the sidebar shows the crew, so attn always refuses a callout that names `crew`.
+- Known fault: in attention queue flow and on the rail, a step pointing at a desktop says that the desktop isn't on screen even though the desktop's chip is showing. "Go there" still works.
+- Known fault: the fullscreen garden does not block a callout pointing at an agent or a desktop. The callout's ring then appears over the garden, where none of the sidebar is showing.
 
-### Agents
+## By hand
 
-- `attn callout anchors [--json]` and `attn callout show <anchor> <text> [<anchor> <text>]... [--json] [--session <id>]` (`cli/attn/src/commands/callout/mod.rs`).
-- Tools: `callout_anchors` and `callout_show` over `/mcp`. `callout_show` takes `steps`, a list of `{anchor, text}`.
-- Prompts: `attn skill --reference callouts` covers when to point, the anchors and the limits. The catalog generates it (`internal/prompts/content/everyone/references/callouts.md`). The attn map names it in a row of its own (`internal/catalog/content/callout.yaml`).
-
-## Driving it
-
-Preconditions:
-
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, and stay in desktop flow. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`, and use the Linux chords: `mod+alt+k` for the command palette, `mod+shift+i` to focus the callout card, and `mod+shift+2` for desktop 2.
-- When another tile or control holds focus, pressing the card or `bridge key '{"chord":"mod+i"}'` (`mod+shift+i` on Linux) toggles keyboard focus on the card. `callout.ring` is drawn outside the accessibility tree (not in `bridge tree`); verify it in a `bridge shot`.
-- Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-callouts-proof.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
-- Make an agent folder with `A=$(mktemp -d /tmp/drive-attn-callouts.XXXX) && echo "export A=$A" >> $DRIVE_ENV`, and save this fixture as `$A/.attn-mock-agent.json`:
-
-```json
-{"version": 1, "turns": [
-  {"includes": "list-anchors", "actions": [
-    {"type": "attn", "args": ["callout", "anchors"]}]},
-  {"includes": "point-garden", "actions": [
-    {"type": "attn", "args": ["callout", "show", "garden", "Work you and your agents track"]}]},
-  {"includes": "point-tour", "actions": [
-    {"type": "attn", "args": ["callout", "show", "sidebar", "Your agents live here", "commands", "Everything attn can do", "desktop:1", "Your first desktop"]}]},
-  {"includes": "point-agent", "actions": [
-    {"type": "attn", "args": ["callout", "show", "agent:co-shell", "This shell waits for you"]}]},
-  {"includes": "point-queue", "actions": [
-    {"type": "attn", "args": ["callout", "show", "queue", "Waiting turns come first"]}]}
-]}
-```
-
-- Start the agent and a shell on the current desktop with `wsctl add-session --cwd $A --agent claude --label co-agent --id co-agent --place` and `wsctl add-session --cwd $A --agent shell --label co-shell --id co-shell --place`. `<agent>` is the agent's `runtime_id` in `wsctl list`.
-
-- **Always on.** On a fresh instance, run `wsctl input --id <agent> --text "point-garden" --enter`. `./attn agent peek co-agent` shows the callout showing.
-- **List anchors.** Run `wsctl input --id <agent> --text "list-anchors" --enter`. Peek lists each anchor with `on screen` or `not on screen` and its description. On home in desktop flow, `sidebar`, `home`, `commands`, `garden`, `asks`, `desktops` and `settings-button` are on screen, and `queue` and `crew` are not.
-- **Show a tour and step through it.** Press `mod+2` (`desktop.select2`; `mod+shift+2` on Linux) with `bridge key '{"chord":"mod+2"}'` first, so the window is not on desktop 1. Run `wsctl input --id <agent> --text "point-tour" --enter`, then `bridge wait '{"target":{"key":"callout","name":"Callout from co-agent"}}'`. Press `mod+i` (`session.details`; `mod+shift+i` on Linux) so the card has the keys. Peek shows `showing a callout with 3 steps; the user steps through it`, and `callout.count` reads "1 of 3". Press `Enter` with `bridge key '{"chord":"Enter"}'`: `callout.text` reads "Everything attn can do". Press `Right`: `callout.text` reads "Your first desktop" and `callout.next` is named "↵ Go there". Press `Enter`: `callout` goes and the window shows desktop 1.
-- **Point at an agent.** Type into the shell first, then run `wsctl input --id <agent> --text "point-agent" --enter`: the card shows beside `sidebar.session.co-shell`, and what you type next still reaches the shell. Press `mod+i`, then `Enter`: the callout ends and the shell's desktop shows.
-- **End it.** Show `point-garden`, press `mod+i` and then `Escape`: `callout` goes. Show it and press `callout.end` (`bridge press '{"target":{"key":"callout.end"}}'`): `callout` goes. Show it and open the palette with `bridge run '{"name":"ui.commandPalette"}'`: the one-step callout ends as the palette opens. Show a one-step callout on `sidebar` and press `sidebar.home` beside it: the callout ends. The garden card sits over the top of the sidebar, so a press aimed at `sidebar.home` then lands on the card. Show `point-tour`, open the palette with the palette key and close it with `Escape`: the card comes back on the same step with the keyboard. Press `sidebar.home`: the card stays, and `Enter` goes to the window until you press `callout.text`.
-- **A missing anchor refuses the whole callout.** Run `wsctl input --id <agent> --text "point-queue" --enter` in desktop flow. Peek shows the command failing with `not on screen: queue; on screen now:` and the anchors that are. No card shows.
-- **From the person's shell.** Run `./attn callout show --session co-agent garden "Pointed from the shell"`. It prints `showing a callout with 1 step; the user steps through it` and exits 0, and `callout.from` reads `co-agent`. `./attn callout show garden` exits 1 with `callout show: each anchor needs its text: "garden" is the last argument` and the usage line.
-- **No app.** Quit the app with `./attn instance stop-app`, then run `./attn callout anchors --session co-agent`. It lists the anchors and exits 1 with `callout anchors: the attn app is not showing your profile`. `./attn callout show --session co-agent garden "x"` exits 1 with the same reason. Launch the app again as [../SKILL.md](../SKILL.md) says.
-- **Proof.** In `$P`, keep each `./attn` command's output and exit code, `./attn agent peek co-agent` after each agent call, and `bridge tree` with the card open. Capture `bridge shot '{"path":"<P>/callouts-tour.png"}'` on the first step and `<P>/callouts-agent.png` with the agent ring, `<P>` written out. Name each file for its way in, such as `callouts-agent-tour-peek.txt`.
-
-## Contexts
-
-- **Durability across restarts**: a showing callout ends when the app relaunches, and attn does not tell the agent.
-- **Linux**: `attn callout` works the same where the daemon and CLI run on Linux, needing an app showing the profile wherever that app runs. In the app, `session.details` (card focus) is Ctrl+Shift+I, `ui.commandPalette` is Ctrl+Alt+K, and `desktop.select2` is Ctrl+Shift+2.
-- **Profiles**: a callout reaches only an app showing the caller's profile. `agent:` and `desktop:` resolve only in that profile, so another profile's agent is refused as `is not an agent in your profile`. A profile switch ends the callout.
-- **Performance and idle cost**: an open card runs no animations once placed. A browser tile's page and the Asks panel's page hide while a callout shows and return when the callout ends.
-- **Harnesses**: every harness points with the same `attn callout` verbs and reads the same reference.
-- **Keyboard and native input**: Enter, → and Esc drive the card once it has the keyboard. A press on it or ⌘I gives it the keyboard, unless nothing held it when the card arrived. Any shortcut that opens another overlay ends a one-step callout and hides a longer one until the overlay closes. When the card ends, the app leaves nothing focused, so typing reaches the terminal that holds the keyboard.
-- **Flow**: which fixed anchors are on screen follows the sidebar's shape. `queue` is there only in attention queue flow. With the attention queue bar or the collapsed sidebar, `sidebar` and `desktops` point at the strip, and an agent step reveals the agent list when it can.
-
-## Tests
-
-- Wire: `native/crates/attn-app/tests/wire/callouts.rs`, and `native/crates/attn-app/tests/wire/sidebar.rs` for a callout on the sidebar.
-
-## Gotchas
-
-- While another overlay is open (Settings, the palette, What's new, the notebook), `callout show` is refused with `not on screen:` naming every anchor of the callout and `on screen now:` empty. Close the overlay and call again.
-- `callout show` returns as soon as the app accepts the card, before the user reads the card. There is no completion. Prove the stepping from the app with `bridge`, not from the CLI.
-- An agent anchor whose agent no tile shows still gets its step. The step says the agent isn't on screen, and Enter on the last step still goes to the agent.
-- In attention queue flow `queue` is on screen and `desktops` may not be. List anchors before choosing them in a recipe.
-- `crew` is never on screen: the app does not anchor it to the sidebar's crew row yet, so a callout that names it is refused.
-- If a callout has a step over 160 characters or a 21st step, attn refuses the whole callout, naming the limit and the count. The callout already showing stays.
+- **The ring:** show a callout on `garden` and take a `bridge shot`. The ring surrounds the garden button in the title bar, and the card appears under that button.
+- **A finished automation run:** in the desktop sidebar or in attention queue flow, finish an automation run, fold the finished runs, and show a callout pointing at that run's agent. The finished runs open, and the card stands beside that agent's row. This check needs an automation that has run ([automations.md](automations.md)).

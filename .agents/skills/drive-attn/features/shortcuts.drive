@@ -1,0 +1,404 @@
+app
+W=$(folder)
+cat > "$W/.attn-mock-agent.json" <<'J'
+{"version": 1, "turns": [
+  {"includes": "rebind", "actions": [{"type": "attn", "args": ["settings", "set", "keybindings_config", "{\"version\":1,\"overrides\":{\"ui.showShortcuts\":{\"key\":\"y\",\"meta\":true,\"shift\":true}}}"]}]}
+]}
+J
+A=$(agent keys-a "$W")
+to_agent() {
+  press "sidebar.session.$A"
+  onscreen "$A"
+}
+defaults() { setting keybindings_config ""; }
+saved() { ./attn settings get keybindings_config 2> /dev/null | jq -c "$1"; }
+real_keys() {
+  local window
+  [ "$(uname -s)" = Linux ] || _fail "recording hears only real keys, which this check presses on Linux alone"
+  window=$(bridge native_windows | jq -r '.windows[] | select(.label == "main") | .id')
+  xdotool windowfocus --sync "$window" key --delay 20 "$@"
+}
+unchanged() { becomes "[]" eval 'echo "[$(./attn settings get keybindings_config 2> /dev/null)]"'; }
+open_sheet() {
+  key ui.showShortcuts
+  shows shortcuts-dialog
+}
+open_editor() {
+  open_sheet
+  press shortcuts.edit
+  shows shortcut-editor-dialog
+}
+record() {
+  press "shortcut-editor.keys.$1"
+  real_keys "$2"
+}
+done_editing() {
+  press shortcut-editor.done
+  hides shortcut-editor-dialog
+}
+does_nothing() {
+  key "$1"
+  key ui.commandPalette
+  shows palette
+  key escape
+  hides palette
+}
+
+drive "The shortcut opens and closes the cheat sheet, and the palette and What's new also open it"
+  open_sheet
+  key ui.showShortcuts
+  hides shortcuts-dialog
+  pick "keyboard shortcuts" keyboard-shortcuts
+  shows shortcuts-dialog
+  key escape
+  hides shortcuts-dialog
+  pick "what's new" whats-new
+  press whats-new.shortcuts
+  shows shortcuts-dialog
+  hides whats-new-dialog
+  key escape
+  hides shortcuts-dialog
+
+drive "The cheat sheet lists the vim keys only while vim mode is on"
+  setting vim_mode_enabled true
+  open_sheet
+  shows shortcut.vim.j
+  attn settings set vim_mode_enabled false
+  hides shortcut.vim.j
+  shows shortcut.ui.showShortcuts
+  key escape
+  hides shortcuts-dialog
+
+drive "The editor opens from the cheat sheet and the palette, and filters by name and by keys"
+  open_sheet
+  named shortcut.session.toggleSidebar "Toggle sidebar, *"
+  KEYS=$(jq -r '.name | sub("^Toggle sidebar, "; "")' <<< "$OUT")
+  press shortcuts.edit
+  shows shortcut-editor-dialog
+  hides shortcuts-dialog
+  shows shortcut-editor.row.ui.showShortcuts
+  text "toggle side"
+  shows shortcut-editor.row.session.toggleSidebar
+  hides shortcut-editor.row.ui.showShortcuts
+  key escape
+  hides shortcut-editor-dialog
+  pick "customize keyboard shortcuts" customize-shortcuts
+  shows shortcut-editor.row.ui.showShortcuts
+  text "$KEYS"
+  shows shortcut-editor.row.session.toggleSidebar
+  hides shortcut-editor.row.ui.showShortcuts
+  text "zzz"
+  shows shortcut-editor.no-matches
+  key escape
+  hides shortcut-editor-dialog
+
+drive "Recorded keys replace the old ones at once, and the app keeps them when it starts again"
+  defaults
+  open_editor
+  hides shortcut-editor.reset.ui.showShortcuts
+  record ui.showShortcuts ctrl+shift+y
+  shows shortcut-editor.badge.ui.showShortcuts.customized
+  becomes '"y"' saved '.overrides["ui.showShortcuts"].key'
+  done_editing
+  does_nothing ui.showShortcuts
+  key mod+shift+y
+  named shortcut.ui.showShortcuts "Keyboard shortcuts, *Y"
+  key mod+shift+y
+  hides shortcuts-dialog
+  relaunch
+  shows sidebar
+  does_nothing ui.showShortcuts
+  key mod+shift+y
+  shows shortcuts-dialog
+  key escape
+
+drive "The editor asks before taking keys from another shortcut, and Reassign leaves that shortcut unbound"
+  defaults
+  open_editor
+  record ui.showShortcuts ctrl+alt+b
+  named shortcut-editor.pending.text "* is “Toggle sidebar”."
+  press shortcut-editor.cancel
+  hides shortcut-editor.pending
+  unchanged
+  record ui.showShortcuts ctrl+alt+b
+  press shortcut-editor.reassign
+  becomes null saved '.overrides["session.toggleSidebar"]'
+  shows shortcut-editor.badge.session.toggleSidebar.customized
+  hides shortcut-editor.unbind.session.toggleSidebar
+  done_editing
+  key mod+alt+b
+  shows shortcuts-dialog
+  key escape
+  hides shortcuts-dialog
+  state window '.sidebar_hidden | not'
+
+drive "The editor refuses the Settings shortcut while recording, and Settings does not open"
+  defaults
+  open_editor
+  record session.toggleSidebar ctrl+shift+comma
+  becomes "is reserved by “Settings” and can’t be reassigned." bridge tree
+  state window '.layer == "ShortcutEditor"'
+  real_keys Escape
+  shows shortcut-editor-dialog
+  done_editing
+  key ui.openSettings
+  state window '.layer == "Settings"'
+  key escape
+  unchanged
+
+drive "Keys with Super are refused on Linux, and the row keeps its keys"
+  defaults
+  open_editor
+  record session.toggleSidebar ctrl+super+y
+  becomes "Super isn’t available as a shortcut modifier. Use Ctrl, Alt, or Shift." bridge tree
+  real_keys Escape
+  reads shortcut-editor.keys.session.toggleSidebar "* B"
+  unchanged
+  done_editing
+
+drive "The editor does not unbind Settings, Keyboard shortcuts and Quit"
+  defaults
+  open_editor
+  shows shortcut-editor.unbind.session.toggleSidebar
+  for id in ui.openSettings ui.showShortcuts app.quit; do
+    shows "shortcut-editor.badge.$id.required"
+    hides "shortcut-editor.unbind.$id"
+  done
+  record app.quit BackSpace
+  becomes "is required, so it can’t be unbound." bridge tree
+  real_keys Escape
+  done_editing
+
+drive "Unbind frees the keys, and Reset gives them back"
+  defaults
+  open_editor
+  press shortcut-editor.unbind.session.toggleSidebar
+  hides shortcut-editor.unbind.session.toggleSidebar
+  becomes null saved '.overrides["session.toggleSidebar"]'
+  done_editing
+  does_nothing session.toggleSidebar
+  state window '.sidebar_hidden | not'
+  open_editor
+  press shortcut-editor.reset.session.toggleSidebar
+  shows shortcut-editor.unbind.session.toggleSidebar
+  becomes "{}" saved .overrides
+  done_editing
+  key session.toggleSidebar
+  shows rail
+  key session.toggleSidebar
+  hides rail
+
+drive "Escape and clicking the filter cancel recording, and pressing Backspace while recording unbinds the shortcut"
+  defaults
+  open_editor
+  press shortcut-editor.keys.session.toggleSidebar
+  reads shortcut-editor.keys.session.toggleSidebar "Press shortcut"
+  real_keys Escape
+  reads shortcut-editor.keys.session.toggleSidebar "* B"
+  press shortcut-editor.keys.session.toggleSidebar
+  reads shortcut-editor.keys.session.toggleSidebar "Press shortcut"
+  press shortcut-editor.filter
+  real_keys t o g g l e
+  hides shortcut-editor.row.ui.openSettings
+  reads shortcut-editor.keys.session.toggleSidebar "* B"
+  unchanged
+  record session.toggleSidebar BackSpace
+  reads shortcut-editor.keys.session.toggleSidebar "Unassigned"
+  becomes null saved '.overrides["session.toggleSidebar"]'
+  done_editing
+
+drive "A chord runs its action when the second key follows, and any other key cancels the chord"
+  defaults
+  open_editor
+  press shortcut-editor.chord.ui.showShortcuts
+  real_keys ctrl+shift+y
+  named shortcut-editor.then.lead "* then…"
+  real_keys j
+  named shortcut-editor.then-key.ui.showShortcuts "then J"
+  becomes '"j"' saved '.overrides["ui.showShortcuts"].then.key'
+  done_editing
+  real_keys ctrl+shift+y j
+  shows shortcuts-dialog
+  key escape
+  hides shortcuts-dialog
+  real_keys ctrl+shift+y x j
+  does_nothing ui.showShortcuts
+
+drive "A hint shows the first keys of a chord and disappears when no second key follows"
+  setting keybindings_config '{"version":1,"overrides":{"ui.showShortcuts":{"leader":{"key":"y","meta":true,"shift":true},"then":{"key":"j"}}}}'
+  bridge wait '{"target": {"key": "leader.text"}, "timeout_ms": 5000}' > "$W/hint" 2>&1 &
+  HINT=$!
+  while kill -0 "$HINT" 2> /dev/null; do key mod+shift+y; done
+  run cat "$W/hint"
+  prints " then…"
+  hides leader.text
+  does_nothing j
+
+drive "A chord does not start in a text field, while a single-press shortcut still works"
+  setting keybindings_config '{"version":1,"overrides":{"ui.showShortcuts":{"leader":{"key":"y","meta":true,"shift":true},"then":{"key":"j"}}}}'
+  setting queue_mode_enabled true
+  shows sidebar.queue
+  key sidebar.agentList
+  shows queue.filter.field
+  real_keys ctrl+shift+y j
+  reads queue.filter.field "j"
+  state window '.layer == null'
+  key sessions.open
+  state window '.layer == "Ledger"'
+  key escape
+  state window '.layer == null'
+  key escape
+  key escape
+
+drive "A shortcut without a modifier shows a warning in the editor and runs on Home, while its key still types in a terminal"
+  defaults
+  S=$(shell keys-shell "$W")
+  open_editor
+  record session.toggleSidebar y
+  named shortcut-editor.risky.session.toggleSidebar "No * modifier*typing in the terminal"
+  done_editing
+  press "sidebar.session.$S"
+  onscreen "$S"
+  text "yyyy"
+  sees "$S" "yyyy"
+  state window '.sidebar_hidden | not'
+  key session.goToDashboard
+  state window '.view == "Home"'
+  text "y"
+  state window .sidebar_hidden
+  text "y"
+  state window '.sidebar_hidden | not'
+
+drive "The sidebar dock updates to match the shortcuts and order set in the editor"
+  defaults
+  to_agent
+  above sidebar.dock.chip.terminal.splitVertical sidebar.dock.chip.terminal.splitHorizontal
+  shows sidebar.dock.chip.session.toggleSidebar
+  open_editor
+  press shortcut-editor.dock.down.terminal.splitVertical
+  above shortcut-editor.dock.terminal.splitHorizontal shortcut-editor.dock.terminal.splitVertical
+  press shortcut-editor.dock.remove.session.toggleSidebar
+  named shortcut-editor.dock-pin.session.toggleSidebar "Add to dock"
+  press shortcut-editor.dock-pin.dock.asks
+  named shortcut-editor.dock-pin.dock.asks "Remove from dock"
+  done_editing
+  above sidebar.dock.chip.terminal.splitHorizontal sidebar.dock.chip.terminal.splitVertical
+  above sidebar.dock.chip.terminal.splitVertical sidebar.dock.chip.dock.asks
+  hides sidebar.dock.chip.session.toggleSidebar
+  open_editor
+  press shortcut-editor.dock.up.terminal.splitVertical
+  above shortcut-editor.dock.terminal.splitVertical shortcut-editor.dock.terminal.splitHorizontal
+  press shortcut-editor.dock-pin.dock.asks
+  named shortcut-editor.dock-pin.dock.asks "Add to dock"
+  done_editing
+  above sidebar.dock.chip.terminal.splitVertical sidebar.dock.chip.terminal.splitHorizontal
+  hides sidebar.dock.chip.dock.asks
+
+drive "The dock's split and zoom chips appear only while an agent is on screen"
+  defaults
+  to_agent
+  shows sidebar.dock.chip.terminal.splitVertical
+  shows sidebar.dock.chip.terminal.splitHorizontal
+  shows sidebar.dock.chip.terminal.toggleZoom
+  key session.goToDashboard
+  hides sidebar.dock.chip.terminal.splitVertical
+  hides sidebar.dock.chip.terminal.splitHorizontal
+  hides sidebar.dock.chip.terminal.toggleZoom
+  shows sidebar.dock.chip.session.toggleSidebar
+
+drive "Hide dock collapses the dock and hides its chips, and Show dock restores them"
+  defaults
+  shows sidebar.dock.chip.session.toggleSidebar
+  named sidebar.dock.toggle "Hide dock"
+  press sidebar.dock.toggle
+  named sidebar.dock.toggle "Show dock"
+  hides sidebar.dock.chip.session.toggleSidebar
+  becomes true saved .dock.collapsed
+  press sidebar.dock.toggle
+  shows sidebar.dock.chip.session.toggleSidebar
+
+drive "Restore Defaults drops every rebind and puts the default dock back"
+  setting keybindings_config '{"version":1,"overrides":{"ui.showShortcuts":null,"session.new":{"key":"y","meta":true,"shift":true}},"dock":{"collapsed":true,"items":["session.new"]}}'
+  to_agent
+  named sidebar.dock.toggle "Show dock"
+  pick "customize keyboard shortcuts" customize-shortcuts
+  shows shortcut-editor.badge.session.new.customized
+  press shortcut-editor.restore
+  hides shortcut-editor.badge.session.new.customized
+  becomes "{}" saved .overrides
+  done_editing
+  named sidebar.dock.toggle "Hide dock"
+  shows sidebar.dock.chip.terminal.splitVertical
+  hides sidebar.dock.chip.session.new
+  open_sheet
+  key escape
+
+drive "attn settings updates and resets shortcuts in the running app, and refuses invalid JSON"
+  defaults
+  attn settings set keybindings_config '{"version":1,"overrides":{"ui.showShortcuts":{"key":"y","meta":true,"shift":true}}}'
+  exits 0
+  key mod+shift+y
+  shows shortcuts-dialog
+  named shortcut.ui.showShortcuts "Keyboard shortcuts, *Y"
+  attn settings set keybindings_config '{not json'
+  exits 1
+  prints "keybindings config must be valid JSON"
+  attn settings set keybindings_config ""
+  exits 0
+  key escape
+  hides shortcuts-dialog
+  does_nothing mod+shift+y
+  open_sheet
+  key escape
+
+drive "An agent changes a shortcut with attn settings"
+  defaults
+  say "$A" "rebind"
+  becomes '"y"' saved '.overrides["ui.showShortcuts"].key'
+  key mod+shift+y
+  shows shortcuts-dialog
+  key escape
+  hides shortcuts-dialog
+
+drive "A module command cannot use one of attn's keys, and once bound to a free key it appears in the cheat sheet and runs when that key is pressed"
+  defaults
+  setting modules_enabled true
+  setting tile_calls_enabled true
+  setting module.keys ""
+  mkdir "$W/drive-keys"
+  cat > "$W/drive-keys/module.toml" <<'J'
+name = "drive-keys"
+title = "Drive keys"
+
+[program.counter]
+run = ["python3", "-u", "counter.py"]
+when = "on-call"
+
+[command.count]
+title = "Count the rows"
+program = "counter"
+effect = "act"
+allow = ["person"]
+result = { rows = "integer" }
+J
+  cat > "$W/drive-keys/counter.py" <<'J'
+import json, sys
+for line in sys.stdin:
+    run = json.loads(line)["run"]
+    print(json.dumps({"run": run, "outcome": "ok", "result": {"rows": 3}}))
+J
+  trap './attn module remove drive-keys > /dev/null 2>&1' EXIT
+  attn module push "$W/drive-keys"
+  exits 0
+  open_editor
+  record module.drive-keys/count ctrl+alt+b
+  becomes "runs “Toggle sidebar” in every profile. Unbind that first." bridge tree
+  real_keys ctrl+alt+y
+  becomes '"drive-keys/count"' ./attn settings get module.keys
+  done_editing
+  open_sheet
+  named shortcut.module.drive-keys.count "Drive keys: Count the rows, *Y"
+  key escape
+  hides shortcuts-dialog
+  key mod+alt+y
+  named notice.text "Count the rows: rows 3"

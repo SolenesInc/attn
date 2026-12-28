@@ -279,14 +279,18 @@ drive "Typing narrows the list, and Enter goes to the agent"
 | `prints <text>`, `lacks <text>`, `exits <code>` | Judge that output or exit code. Use them right after the command, because the other words replace the output |
 | `id_in <regular expression>` | Prints the first match in the last output, such as the screen that `sees` read |
 | `becomes <text> <command>` | Runs the command again until it prints the text |
+| `restart_daemon [NAME=value]` | Stops the instance's daemon and starts it again, with those variables in its environment, and waits for the app to connect |
 | `keep_order`, `to_end <desktop id>` | Puts the order of the desktops back after the check, or moves a desktop to the end of the order |
 | `session <id> <jq path>` | Prints a field of a session in `wsctl list`. A field that is not set prints `null`, and so does a misspelled one |
+| `desktop_of <id>` | Prints the id of the desktop that a session is on |
 | `setting <name> <value>` | Sets a setting, and puts it back after the check, or at the end of the run when the setup set it |
 | `closes <id>` | Adds a session that attn started, such as a delegate, to those that the end of the run closes |
 | `there <path>`, `gone <path>` | The file exists, or does not |
 | `key <action id or chord>`, `text <text>` | Press a shortcut, or type |
 | `press <key>`, `hover <key>`, `drag <key> <dx> <dy>` | Use the pointer on an element. Point at a row with `hover` before you press a button that shows only then |
+| `pick <text> <command id>` | Types the text in the command palette and presses the row of that command |
 | `shows <key>`, `hides <key>`, `named <key> <glob>`, `marked <key>`, `above <key> <key>` | An element is there, is gone, has a name that the whole glob matches, is the highlighted row, or comes before another. `hides` also holds for a key that never existed, so show the element first |
+| `is <key> <state>`, `reads <key> <glob>` | The element has the state, such as `focused`, `checked` or `disabled`, or has a value that the whole glob matches |
 | `state <slice> <jq filter>` | The filter holds for `bridge state` of that slice, such as `state window '.view == "Home"'` |
 | `onscreen <id>`, `relaunch` | The session is on screen. Quit the app and start it again |
 
@@ -412,7 +416,7 @@ HEAD.
 
 ### Attention
 
-- [Queue flow](queue-flow.md) (both): attn brings you the next agent that needs attention and moves you on after each prompt, like working an inbox to zero.
+- [Attention queue flow](queue-flow.md) (both): attn brings you the next agent that needs attention and moves you on after each prompt, like working an inbox to zero.
 - [Sidebar](sidebar.md) (people): See your desktops and agents beside the tiles and go to any of them. The sidebar's shape depends on the flow.
 - [Home screen](home.md) (people): A dashboard showing what asks for your attention across agents, along with notifications.
 - [Palette](palette.md) (people): Search and run commands, or jump to agents and tiles, from the keyboard, like the VS Code command palette. The palette learns what you pick.

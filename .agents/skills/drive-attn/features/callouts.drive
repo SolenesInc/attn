@@ -1,0 +1,371 @@
+app
+W=$(folder)
+B=$(shell call-b "$W")
+shows "sidebar.session.$B"
+_state_is window '.current_desktop | endswith("desktop_1")' || key desktop.select1
+press "sidebar.session.$B"
+onscreen "$B"
+key desktop.send2
+becomes desktop_2 desktop_of "$B"
+D2=$(desktop_of "$B")
+key desktop.select1
+state window '.current_desktop | endswith("desktop_1")'
+jq -n --arg second "desktop:$D2" '{version: 1, turns: [
+  {includes: "list-anchors", actions: [{type: "attn", args: ["callout", "anchors"]}]},
+  {includes: "point-queue", actions: [{type: "attn", args: ["callout", "show", "queue", "Waiting turns come first"]}]},
+  {includes: "point-tour", actions: [{type: "attn", args: ["callout", "show", "sidebar", "Your agents live here", "commands", "Everything attn can do", $second, "Your second desktop"]}]}
+]}' > "$W/.attn-mock-agent.json"
+A=$(agent call-a "$W")
+D1=$(desktop_of "$A")
+point() {
+  attn callout show --session "$A" "$@"
+  exits 0
+  prints "showing a callout with $(($# / 2)) step"
+}
+refused() {
+  local why=$1
+  shift
+  attn callout show --session "$A" "$@"
+  exits 1
+  prints "$why"
+}
+visible() { ./attn callout anchors --session "$A" --json 2> /dev/null | jq -r --arg name "$1" '.anchors[] | select(.name == $name) | .on_screen'; }
+rect() { bridge find "{\"target\": {\"key\": \"$1\"}}" | jq -c .rect; }
+_is_beside() {
+  OUT="card $(rect callout), anchor $(rect "$1")"
+  jq -en --argjson card "$(rect callout)" --argjson at "$(rect "$1")" '
+    def near($a; $b): ($a - $b | fabs) < 2;
+    (near($card[0]; $at[0] + $at[2] + 14) and near($card[1]; $at[1]))
+    or (near($card[1]; $at[1] + $at[3] + 14) and near($card[0]; $at[0]))' > /dev/null
+}
+beside() { WITHIN=${WITHIN:-5} _until _is_beside "$1" || _fail "the card is not beside $1" "$OUT"; }
+go() {
+  press "sidebar.session.$1"
+  onscreen "$1"
+}
+
+drive "An agent's multi-step callout moves across parts of the window, and its last step goes to the desktop it names"
+  go "$A"
+  say "$A" point-tour
+  named callout "Callout from call-a"
+  named callout.text "Your agents live here"
+  named callout.count "1 of 3"
+  beside sidebar
+  sees "$A" "showing a callout with 3 steps"
+  key session.details
+  named callout.next "↵ Next"
+  key enter
+  named callout.text "Everything attn can do"
+  beside titlebar.commands
+  key right
+  named callout.text "Your second desktop"
+  named callout.next "↵ Go there"
+  beside "sidebar.desktop.$D2"
+  state window ".current_desktop == \"$D1\""
+  key enter
+  hides callout
+  state window ".current_desktop == \"$D2\""
+
+drive "attn callout anchors reports which anchors are on screen for the current view, flow, and sidebar state"
+  go "$A"
+  say "$A" list-anchors
+  sees "$A" "The waiting-turns card in queue flow"
+  becomes true visible sidebar
+  becomes true visible desktops
+  becomes false visible queue
+  becomes false visible settings-button
+  press sidebar.home
+  becomes true visible settings-button
+  setting queue_mode_enabled true
+  shows sidebar.queue
+  becomes true visible queue
+  becomes true visible home
+  key session.toggleSidebar
+  shows queue-bar.pill
+  becomes false visible home
+  becomes true visible queue
+  becomes true visible sidebar
+  key session.toggleSidebar
+  shows sidebar.queue
+  setting queue_mode_enabled false
+  hides sidebar.queue
+  key session.toggleSidebar
+  shows rail
+  becomes true visible sidebar
+  becomes true visible desktops
+  becomes true visible home
+  key session.toggleSidebar
+  hides rail
+
+drive "A callout leaves keyboard focus in the terminal until the user focuses the card, and returns focus when the callout ends"
+  go "$B"
+  point garden "First" asks "Second"
+  named callout.next "Next"
+  text "echo one-\$((40 + 1))"
+  key enter
+  sees "$B" one-41
+  key right
+  named callout.count "1 of 2"
+  key session.details
+  named callout.next "↵ Next"
+  key session.details
+  named callout.next "Next"
+  text "echo two-\$((40 + 2))"
+  key enter
+  sees "$B" two-42
+  named callout.count "1 of 2"
+  press callout.text
+  named callout.next "↵ Next"
+  key right
+  named callout.count "2 of 2"
+  key escape
+  hides callout
+  text "echo three-\$((40 + 3))"
+  key enter
+  sees "$B" three-43
+
+drive "A text field keeps keyboard focus until the user clicks the card"
+  go "$A"
+  press titlebar.garden
+  press garden.search.field
+  point sidebar "Your agents" asks "Questions"
+  text "call"
+  key session.details
+  text "field"
+  becomes 'callfield"' bridge tree
+  named callout.next "Next"
+  press callout.text
+  named callout.next "↵ Next"
+  key escape
+  hides callout
+  press garden.search.field
+  key mod+a
+  key backspace
+  press garden.close
+  hides garden.search.field
+
+drive "A callout card takes keyboard focus when nothing else holds it"
+  press sidebar.home
+  state window '.view == "Home"'
+  point garden "Work you and your agents track"
+  named callout.next "↵ Done"
+  key enter
+  hides callout
+  state window '.view == "Home"'
+
+drive "When the last step points at an agent, Go there switches to that agent on its desktop"
+  go "$A"
+  point "agent:$B" "This shell waits for you"
+  named callout.next "Go there"
+  beside "sidebar.session.$B"
+  onscreen "$A"
+  press callout.next
+  hides callout
+  onscreen "$B"
+  state window ".current_desktop == \"$D2\""
+  text "echo there-\$((40 + 4))"
+  key enter
+  sees "$B" there-44
+
+drive "An agent is found by name, short id or id, and a desktop by number, name or id"
+  go "$A"
+  SHORT=$(./attn agent list 2> /dev/null | awk '$2 == "call-b" {print $1}')
+  for who in call-b "$SHORT" "$B"; do
+    point "agent:$who" "By $who"
+    named callout.text "By $who"
+    beside "sidebar.session.$B"
+  done
+  for which in 2 "Desktop 2" "$D2"; do
+    point "desktop:$which" "By $which"
+    named callout.text "By $which"
+    beside "sidebar.desktop.$D2"
+  done
+  press callout.end
+  hides callout
+
+drive "When two agents share a name, attn refuses a callout by name and lists their short ids"
+  C=$(shell call-twin "$W")
+  D=$(shell call-twin "$W")
+  refused '"call-twin" names 2 live sessions' "agent:call-twin" "Which one"
+  TWINS=$(./attn agent list 2> /dev/null | awk '$2 == "call-twin" {print $1}')
+  [ "$(wc -w <<< "$TWINS")" = 2 ] || _fail "the list does not have two agents named call-twin" "$TWINS"
+  for id in $TWINS; do prints "$id"; done
+  for twin in "$C" "$D"; do
+    point "agent:$twin" "This one"
+    beside "sidebar.session.$twin"
+  done
+  press callout.end
+  hides callout
+
+drive "A one-step callout ends when the user clicks elsewhere or opens the palette"
+  go "$A"
+  point desktops "Your desktops"
+  shows callout
+  press titlebar.garden
+  hides callout
+  shows garden.close
+  press garden.close
+  point garden "Work you track"
+  shows callout
+  key ui.commandPalette
+  shows palette
+  key escape
+  hides palette
+  hides callout
+
+drive "A multi-step callout hides while the palette is open, returns to the same step afterward, and stays open after a click elsewhere"
+  go "$A"
+  point sidebar "First" asks "Second" garden "Third"
+  key session.details
+  key enter
+  named callout.count "2 of 3"
+  key ui.commandPalette
+  shows palette
+  hides callout
+  key escape
+  named callout.count "2 of 3"
+  named callout.next "↵ Next"
+  press "sidebar.session.$B"
+  onscreen "$B"
+  named callout.next "Next"
+  text "echo tour-\$((40 + 5))"
+  key enter
+  sees "$B" tour-45
+  named callout.count "2 of 3"
+  press callout.next
+  named callout.count "3 of 3"
+  named callout.next "↵ Done"
+  press callout.end
+  hides callout
+
+drive "A new callout replaces the one on screen"
+  go "$A"
+  point sidebar "Old one" asks "Old two"
+  named callout.text "Old one"
+  point commands "New"
+  named callout.text "New"
+  named callout.count "1 of 1"
+  beside titlebar.commands
+  press callout.end
+  hides callout
+
+drive "When an agent points at an off-screen anchor, attn refuses the callout and lists the anchors on screen"
+  go "$A"
+  say "$A" point-queue
+  sees "$A" "mock agent error: attn callout show queue"
+  point commands "Keep me"
+  refused "not on screen: queue; on screen now: sidebar, home, commands, garden, asks, desktops" garden "Fine" queue "Not there"
+  named callout.text "Keep me"
+  press callout.end
+  hides callout
+
+drive "A callout past a limit, missing text, or naming an unknown anchor is refused, and the current callout stays on screen"
+  go "$A"
+  point garden "Keep me"
+  named callout.text "Keep me"
+  refused "step 2 is 161 characters; the limit is 160" sidebar "One" garden "$(printf 'x%.0s' {1..161})"
+  STEPS=()
+  for step in {1..20}; do STEPS+=(asks "Step $step"); done
+  refused "a callout has at most 20 steps; this one has 21" "${STEPS[@]}" asks "Step 21"
+  refused "step 1 needs its text" asks ""
+  refused 'each anchor needs its text: "asks" is the last argument' asks
+  refused 'unknown anchor "nope"; anchors: sidebar, home' nope "Nowhere"
+  refused "agent:nobody-here is not an agent in your profile" agent:nobody-here "Who"
+  refused "desktop:9 is not a desktop in your profile" desktop:9 "Where"
+  named callout.text "Keep me"
+  point asks "$(printf 'y%.0s' {1..160})"
+  named callout.text "$(printf 'y%.0s' {1..160})"
+  point "${STEPS[@]}"
+  named callout.count "1 of 20"
+  press callout.end
+  hides callout
+
+drive "While Settings is open a callout is refused"
+  go "$A"
+  key ui.openSettings
+  state window '.layer == "Settings"'
+  refused "not on screen: garden; on screen now: none" garden "Work you track"
+  key escape
+  state window '.layer == null'
+  hides callout
+  point garden "Work you track"
+  press callout.end
+  hides callout
+
+drive "With the sidebar collapsed, a step pointing at an agent says the agent is not on screen, and Go there still switches to it"
+  go "$A"
+  key session.toggleSidebar
+  shows rail
+  point sidebar "The rail"
+  beside rail
+  point "agent:$B" "This shell waits for you"
+  named callout.unanchored "call-b isn't on screen"
+  press callout.next
+  hides callout
+  onscreen "$B"
+  key session.toggleSidebar
+  hides rail
+
+drive "In attention queue flow, a callout points at the attention queue or an agent, and opens the sidebar's agent list for a settled agent"
+  setting queue_mode_enabled true
+  shows "queue-turn.$A"
+  point queue "Waiting turns come first"
+  beside sidebar.queue
+  press callout.end
+  point "agent:$A" "Waits for you"
+  beside "queue-turn.$A"
+  press callout.end
+  hover "queue-turn.$A"
+  press "queue-turn.$A.settle"
+  hides "queue-turn.$A"
+  hides "queue-settled.$A"
+  point "agent:$A" "Waits for nothing"
+  shows "queue-settled.$A"
+  beside "queue-settled.$A"
+  press callout.end
+  hides callout
+  key sidebar.agentList
+  hides "queue-settled.$A"
+
+drive "A callout stays within its agent's profile and ends when the user switches profiles"
+  go "$A"
+  HERE=$(bridge state '{"of": "profiles"}' | jq -r .selected)
+  OTHER=$(wsctl request --event profile_action_result --json '{"cmd": "profile_create", "request_id": "drive", "name": "Callout B"}' | jq -r .profile.id)
+  leave() {
+    WSCTL_PROFILE=$OTHER wsctl rm-session --id "$FAR"
+    becomes true wsctl request --event profile_action_result --json "$(jq -nc --arg id "$OTHER" '{cmd: "profile_delete", request_id: "drive", profile_id: $id, expected_revision: 1}')"
+  }
+  trap leave EXIT
+  OUT=$(wsctl add-session --label call-far --cwd "$W" --agent shell --profile "$OTHER" 2>&1)
+  FAR=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  switch_to() {
+    key profile.switch
+    press "profile-switcher.choose.$1"
+    state profiles ".selected == \"$1\""
+    state window '.layer == null'
+  }
+  refused "agent:$FAR is not an agent in your profile" "agent:$FAR" "Over there"
+  point sidebar "First" asks "Second"
+  key profile.switch
+  shows "profile-switcher.choose.$OTHER"
+  key escape
+  named callout.count "1 of 2"
+  switch_to "$OTHER"
+  refused "the attn app is not showing your profile" garden "Not here"
+  switch_to "$HERE"
+  shows "sidebar.session.$A"
+  hides callout
+
+drive "When the app is closed, attn still lists anchors and refuses callouts, and an open callout does not survive a restart"
+  go "$A"
+  point sidebar "First" asks "Second"
+  shows callout
+  ./attn instance stop-app
+  WITHIN=15 becomes "is not showing your profile" ./attn callout anchors --session "$A"
+  exits 1
+  prints "Work tracked in the garden"
+  lacks "on screen  "
+  refused "the attn app is not showing your profile" garden "Nobody sees this"
+  relaunch
+  shows "sidebar.session.$A"
+  hides callout
