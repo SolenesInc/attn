@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A routine worker's close notice went to the bot's own chat",
+  "at": "2026-12-28T18:34:29.769Z",
+  "fixesBug": "e04c61108e870772a845457cbe0113103c78c88b"
+}
