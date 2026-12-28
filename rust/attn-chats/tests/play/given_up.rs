@@ -459,7 +459,10 @@ impl Play<'_> {
 }
 
 pub async fn on_daemons_that_die_in_a_step(stage: &mut Stage) {
+    stage.sees_rests = true;
     let mut play = Play::begun(stage).await;
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
     play.stage.kill().await;
     play.attnx.says_text("on it");
     play.flush().await;
@@ -543,8 +546,8 @@ pub async fn on_a_model_that_fails(stage: &mut Stage) {
     .await;
 }
 
-pub async fn on_a_host_that_goes_on_refusing_to_stop_its_agent(stage: &mut Stage) {
-    let mut play = Play::launched(stage).await;
+/// A chat that rests, whose host has refused to stop its agent. Gives the host's socket and where it is meanwhile.
+async fn refused_a_stop(play: &mut Play<'_>) -> (String, String) {
     play.deliver(false).await;
     play.until("the run never began", |play| play.attnx.works())
         .await;
@@ -567,6 +570,12 @@ pub async fn on_a_host_that_goes_on_refusing_to_stop_its_agent(stage: &mut Stage
         log.any(|line| line.contains("stop agent"))
     })
     .await;
+    (socket, away)
+}
+
+pub async fn on_a_host_that_goes_on_refusing_to_stop_its_agent(stage: &mut Stage) {
+    let mut play = Play::launched(stage).await;
+    let (socket, away) = refused_a_stop(&mut play).await;
     play.deliver(false).await;
     play.until("the message never failed", |play| {
         play.rows("end") == 2 && last_turn(play.stage) == FAILED
@@ -579,6 +588,29 @@ pub async fn on_a_host_that_goes_on_refusing_to_stop_its_agent(stage: &mut Stage
         programs.any(|program| program.reads.concat().contains("input-3"))
     })
     .await;
+}
+
+/// The step that saw the message ends after the message has failed.
+pub async fn on_a_host_that_refuses_to_stop_its_agent_during_a_step(stage: &mut Stage) {
+    stage.sees_rests = true;
+    let mut play = Play::launched(stage).await;
+    refused_a_stop(&mut play).await;
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
+    play.stage.holds_steps = true;
+    play.deliver(false).await;
+    play.until("the message never failed during a step", |play| {
+        let is_told = play.rows("end") == 2 && last_turn(play.stage) == FAILED;
+        is_told && !play.stage.held_steps.is_empty()
+    })
+    .await;
+    play.stage.holds_steps = false;
+    for mut held in std::mem::take(&mut play.stage.held_steps) {
+        held.write_all(b"go\n").await.unwrap();
+    }
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
+    assert_eq!(last_turn(play.stage), FAILED, "{:?}", play.stage.step.said);
 }
 
 /// Has the next daemon wait for a host that never comes up. Gives the pipe that has a reader once it does.

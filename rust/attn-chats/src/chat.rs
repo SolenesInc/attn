@@ -426,7 +426,7 @@ impl Chat {
                 ends |= files::outside(move |fs| found(fs, &dir)).await?;
             }
             if ends {
-                self.end_agent(true).await?;
+                self.end_agent(launch.is_some()).await?;
             }
             return Ok(());
         }
@@ -1055,9 +1055,23 @@ impl Chat {
     }
 
     async fn report(&self, head: &Head, working: bool, turned: bool, waiting: bool) {
+        self.report_read_at(head.position, head, working, turned, waiting)
+            .await;
+    }
+
+    /// Reports what a step made of the log as it was at the position. The step after it reports instead when something newer
+    /// was reported meanwhile.
+    async fn report_read_at(
+        &self,
+        read: i64,
+        head: &Head,
+        working: bool,
+        turned: bool,
+        waiting: bool,
+    ) {
         let mut reported = self.reported.lock().await;
         let position = head.position;
-        if position <= 0 {
+        if position <= 0 || (reported.position > read && !turned) {
             return;
         }
         let background = !working && !waiting && !head.background.is_empty();

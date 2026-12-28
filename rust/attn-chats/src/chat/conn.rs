@@ -672,7 +672,7 @@ impl Conn {
         passed: i64,
         ended: bool,
     ) -> Result<(), Error> {
-        let awaits_answer = step.awaits_answer();
+        let (awaits_answer, read) = (step.awaits_answer(), step.head.position);
         let mut batch = std::mem::take(&mut step.batch);
         batch.journal = journaled.map(|offset| Mark {
             host: self.agent.journal(),
@@ -749,7 +749,8 @@ impl Conn {
             chat.compaction(false).await;
         }
         if let Some(Activity { working, turned }) = step.activity {
-            chat.report(&head, working, turned, awaits_answer).await;
+            chat.report_read_at(read, &head, working, turned, awaits_answer)
+                .await;
         }
         if step.compacting == Some(true) {
             chat.compaction(true).await;

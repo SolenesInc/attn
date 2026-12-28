@@ -207,6 +207,9 @@ pub struct Stage {
     /// Keeps the daemon from handling the end of a program until the play lets it.
     pub holds_ends: bool,
     held_ends: Vec<UnixStream>,
+    /// Keeps each step of the chat from storing what it did until the play lets it.
+    holds_steps: bool,
+    held_steps: Vec<UnixStream>,
     /// What the daemon has in its environment beside what each play gives it.
     env: Vec<(&'static str, String)>,
     /// What a play compares of the log includes the places that the chat can go back to.
@@ -667,6 +670,8 @@ impl Stage {
             paused: None,
             holds_ends: false,
             held_ends: Vec::new(),
+            holds_steps: false,
+            held_steps: Vec::new(),
             env: Vec::new(),
             compares_places: false,
             replies: None,
@@ -1003,6 +1008,10 @@ impl Stage {
                         (self.passed_at, self.is_passing) = (self.position(), true);
                     }
                     _ => {}
+                }
+                if self.holds_steps && COMMITTING.contains(&&point[..]) {
+                    self.held_steps.push(conn);
+                    return false;
                 }
                 let is_there = self.dies_at == Some(&point[..]) && !self.is_spared;
                 if !is_there || !self.step.died.is_empty() {
