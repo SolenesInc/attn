@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "36591a785178b08c6caf3b16f34a59097f95ca14",
+  "head": "ec40318a58d8f519a9ae5220775df9bbd18a27c5",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 14.277,
+    "ranOn": "ec40318a58d8f519a9ae5220775df9bbd18a27c5"
+  },
+  "noMediaReason": "The native clippy jobs compile their dependencies from nothing on every run, because nobody saves their build since 27 December",
+  "recordings": []
+}
