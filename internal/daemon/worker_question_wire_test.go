@@ -277,3 +277,36 @@ func TestWhatAWorkerTellsTheUserGoesToItsBot(t *testing.T) {
 		t.Errorf("the app lists %q, want nothing a worker told", got)
 	}
 }
+
+func TestClosingAWorkerEndsTheQuestionThatItsBotHolds(t *testing.T) {
+	for name, closes := range map[string]func(b *botsWorker, close func()){
+		"before the bot has the note": func(b *botsWorker, close func()) {
+			handing := b.PauseAt(pausepoint.WorkerQuestionHanding)
+			asked := b.question()
+			handing.Await()
+			close()
+			handing.Release()
+			b.takesQuestion(asked.ID).Answer(noWords)
+		},
+		"while the bot reads the note": func(b *botsWorker, close func()) {
+			note := b.takesQuestion(b.question().ID)
+			close()
+			note.Answer(noWords)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := sendWorker(t)
+			registerSessions(t, b.world, b.cli, "lead")
+			closes(b, func() { closeFromApp(b.app, string(b.session)) })
+			b.settle()
+			if got := questionCards(t, b.app, b.bot.SessionID); len(got) != 0 {
+				t.Errorf("the bot's chat holds the cards %q, want none of a closed worker", got)
+			}
+			if got := b.listed(); len(got) != 0 {
+				t.Errorf("the app lists the asks %q, want none of a closed worker", got)
+			}
+			askFrom(t, b.cli, "lead", "", firstJobAsk, "Still here?", b.Path("worker"))
+			b.phone.expect("ask", "Still here?")
+		})
+	}
+}

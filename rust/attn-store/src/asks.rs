@@ -87,10 +87,11 @@ pub(crate) fn changed_asks(
     Ok(tx.column(query, params)?)
 }
 
-/// Deletes the asks to the session, and the answered ones that it or its workers asked when it is a bot's chat.
+/// Deletes the asks to the session, its questions that its bot still holds, and the answered ones that it or its workers
+/// asked when it is a bot's chat.
 pub(crate) fn close_session_asks(tx: &Connection, session_id: &str) -> Result<Vec<String>> {
     let query = format!(
-        "DELETE FROM asks WHERE address = ?1 OR (NOT {OPEN_ASK} AND EXISTS (SELECT 1 FROM bots WHERE bots.session_id = ?2 AND (bots.session_id = asks.session_id OR bots.id = asks.bot_id))) RETURNING id"
+        "DELETE FROM asks WHERE address = ?1 OR (session_id = ?2 AND {OPEN_ASK} AND {HELD_BY_BOT}) OR (NOT {OPEN_ASK} AND EXISTS (SELECT 1 FROM bots WHERE bots.session_id = ?2 AND (bots.session_id = asks.session_id OR bots.id = asks.bot_id))) RETURNING id"
     );
     let address = Address::session(session_id).to_string();
     changed_asks(tx, &query, [address.as_str(), session_id])
@@ -107,6 +108,7 @@ pub(crate) fn expect_open_ask(changed: rusqlite::Result<usize>) -> Result<()> {
         _ => Ok(()),
     }
 }
+const HELD_BY_BOT: &str = "bot_id != '' AND passed_at = ''";
 const SHOWN_ASK: &str = "put_away = 0";
 const ASKED_OF_A_BOT: &str =
     "(bot_id IN (SELECT id FROM bots) OR session_id IN (SELECT session_id FROM bots))";
@@ -574,7 +576,7 @@ impl Store {
         self.0
             .locked(move |files| {
                 let tx = files.begin()?;
-                let query = format!("UPDATE asks SET passed_at = ?, default_due_at = ? WHERE id = ? AND bot_id != '' AND passed_at = '' AND {OPEN_ASK}");
+                let query = format!("UPDATE asks SET passed_at = ?, default_due_at = ? WHERE id = ? AND {HELD_BY_BOT} AND {OPEN_ASK}");
                 if tx.exec(&query, params![golang::sortable(at), due_at, id])? == 0 {
                     return Ok(false);
                 }
