@@ -9730,7 +9730,7 @@ impl IrisChat {
         let mut bots = built_in_screen(
             "bots",
             "workers",
-            built_in_files!("bots": "workers.luau", "question.luau", "page.luau", "routines.luau", "when.luau"),
+            built_in_files!("bots": "workers.luau", "worker.luau", "question.luau", "page.luau", "routines.luau", "when.luau"),
         );
         bots.screens.push(ModuleScreen {
             name: "page".into(),
