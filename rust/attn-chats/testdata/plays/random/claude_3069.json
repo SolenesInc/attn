@@ -298,7 +298,7 @@
     ],
     "rows": [
       "chat chat: position=10 | leaving_for.harness=attnx | desired.harness=attnx | desired_gen=3 | journal_host= | journal_offset= | harness= | journal_state.core.begun= | journal_state.core.control.holds= | journal_state.core.control.request.appendSystemPrompt= | journal_state.core.control.request.mcpServers.attn.headers.Authorization= | journal_state.core.control.request.mcpServers.attn.type= | journal_state.core.control.request.mcpServers.attn.url= | journal_state.core.control.request.subtype= | journal_state.core.control.request.systemPromptSnapshot= | journal_state.core.control.request.title= | journal_state.core.ended= | journal_state.core.input_closed= | journal_state.core.interrupt.start= | journal_state.core.mcp.sent_servers= | journal_state.core.minted= | journal_state.core.rev= | journal_state.core.schema= | journal_state.core.seed= | journal_state.core.startup= | journal_state.core.waits_for_idle= | journal_state.schema= | desired.tools_hash= | applied.agent= | applied.agent_mode= | applied.desired_gen= | applied.harness= | applied.instructed= | applied.instructions_in_session= | applied.instructions_version= | applied.tools_hash= | journal_ended=",
-      "new table=entry | chat=chat | seq=2 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"true\" | data.event=model | data.model.harness=attnx | data.model.id= | data.text=true switched from Claude Code to attnx | changed=9",
+      "new table=entry | chat=chat | seq=2 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"true\" | data.event=model | data.model.harness=attnx | data.model.id= | data.text=true switched from Claude Code to Attnx | changed=9",
       "new table=harness_session | chat=chat | harness=claude | session= | config= | seen=2 | applied.harness=claude | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1"
     ],
     "at": [
@@ -336,7 +336,7 @@
   },
   {
     "did": "{\"do\":\"timeline\"}",
-    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"true switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"true switched from Claude Code to attnx\"}],\"state\":{\"model\":{\"harness\":\"attnx\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"true switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"true switched from Claude Code to Attnx\"}],\"state\":{\"model\":{\"harness\":\"attnx\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
     "at": [
       11,
       0
@@ -425,7 +425,7 @@
   },
   {
     "did": "{\"do\":\"rows\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"true switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"true switched from Claude Code to attnx\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"true switched the model\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"true switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"true switched from Claude Code to Attnx\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"true switched the model\"}]}",
     "at": [
       14,
       0
@@ -444,7 +444,7 @@
   },
   {
     "did": "{\"do\":\"timeline\"}",
-    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"true switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"true switched from Claude Code to attnx\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"true switched the model\"}],\"state\":{\"model\":{\"effort\":\"no-such-effort\",\"harness\":\"attnx\",\"model\":\"default\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"true switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"true switched from Claude Code to Attnx\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"true switched the model\"}],\"state\":{\"model\":{\"effort\":\"no-such-effort\",\"harness\":\"attnx\",\"model\":\"default\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
     "at": [
       14,
       0

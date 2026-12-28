@@ -536,7 +536,7 @@
     "did": "{\"do\":\"leave\",\"to\":{\"effort\":\"\",\"harness\":\"codex\",\"model\":\"opus\"}}",
     "rows": [
       "chat chat: position=25 | leaving_for.harness=codex | leaving_for.model=opus | desired.harness=codex | desired.model=opus | desired_gen=5 | desired.effort=",
-      "new table=entry | chat=chat | seq=7 | id=<notice3> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"false\" | data.event=model | data.model.harness=codex | data.model.id=opus | data.text=false switched from attnx · anthropic/claude-opus-5-6 · high to Codex · opus | changed=25"
+      "new table=entry | chat=chat | seq=7 | id=<notice3> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"false\" | data.event=model | data.model.harness=codex | data.model.id=opus | data.text=false switched from Attnx · anthropic/claude-opus-5-6 · high to Codex · opus | changed=25"
     ],
     "at": [
       25,

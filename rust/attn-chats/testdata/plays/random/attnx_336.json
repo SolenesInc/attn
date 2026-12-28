@@ -68,7 +68,7 @@
   },
   {
     "did": "{\"do\":\"model\",\"effort\":\"low\",\"model\":\"openai/gpt-6.2-codex\"}",
-    "err": "attnx offers no model \"openai/gpt-6.2-codex\"",
+    "err": "Attnx offers no model \"openai/gpt-6.2-codex\"",
     "at": [
       7,
       413
@@ -183,7 +183,7 @@
   },
   {
     "did": "{\"do\":\"model\",\"effort\":\"no-such-effort\",\"model\":\"no-such-model\"}",
-    "err": "attnx offers no model \"no-such-model\"",
+    "err": "Attnx offers no model \"no-such-model\"",
     "at": [
       18,
       1928
@@ -538,7 +538,7 @@
     ],
     "rows": [
       "chat chat: position=3 | leaving_for.harness=agy | leaving_for.model=opus | desired.harness=agy | desired.model=opus | desired_gen=3 | desired.tools_hash=",
-      "new table=entry | chat=chat | seq=2 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.harness=agy | data.model.id=opus | data.text=Ada switched from attnx to agy · opus | changed=3"
+      "new table=entry | chat=chat | seq=2 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.harness=agy | data.model.id=opus | data.text=Ada switched from Attnx to agy · opus | changed=3"
     ],
     "at": [
       3,
@@ -610,7 +610,7 @@
   },
   {
     "did": "{\"do\":\"rows\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched from attnx to agy · opus\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched the model\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched from Attnx to agy · opus\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched the model\"}]}",
     "at": [
       10,
       366
@@ -618,7 +618,7 @@
   },
   {
     "did": "{\"do\":\"timeline\"}",
-    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched from attnx to agy · opus\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched the model\"}],\"state\":{\"model\":{\"effort\":\"high\",\"harness\":\"agy\",\"model\":\"openai/gpt-6.1-terra\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched from Attnx to agy · opus\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched the model\"}],\"state\":{\"model\":{\"effort\":\"high\",\"harness\":\"agy\",\"model\":\"openai/gpt-6.1-terra\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
     "at": [
       10,
       366

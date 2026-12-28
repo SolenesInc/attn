@@ -1039,7 +1039,7 @@
   },
   {
     "did": "{\"do\":\"model\",\"effort\":\"\",\"model\":\"opus\"}",
-    "err": "attnx offers no model \"opus\"",
+    "err": "Attnx offers no model \"opus\"",
     "at": [
       84,
       14740

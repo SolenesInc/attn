@@ -299,7 +299,7 @@ var Pi = Definition{
 var Attnx = Definition{
 	Protocol:        AttnxServe,
 	Feature:         setting.AttnxChatEnabled,
-	Harness:         harness.Harness{ID: "attnx", DisplayName: "attnx", SkillDirs: agentsSkills},
+	Harness:         harness.Harness{ID: "attnx", DisplayName: "Attnx", SkillDirs: agentsSkills},
 	Executable:      harness.Executable{Default: "attnx", Env: "ATTN_ATTNX_CHAT_EXECUTABLE", Own: "attnx"},
 	HTTPTools:       true,
 	MapAtLaunch:     true,

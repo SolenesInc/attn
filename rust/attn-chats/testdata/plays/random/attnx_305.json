@@ -321,7 +321,7 @@
   },
   {
     "did": "{\"do\":\"model\",\"effort\":\"low\",\"model\":\"opus\"}",
-    "err": "attnx offers no model \"opus\"",
+    "err": "Attnx offers no model \"opus\"",
     "at": [
       18,
       1774
@@ -364,7 +364,7 @@
   },
   {
     "did": "{\"do\":\"model\",\"effort\":\"no-such-effort\",\"model\":\"opus\"}",
-    "err": "attnx offers no model \"opus\"",
+    "err": "Attnx offers no model \"opus\"",
     "at": [
       21,
       2852
@@ -666,7 +666,7 @@
   },
   {
     "did": "{\"do\":\"model\",\"effort\":\"\",\"model\":\"haiku\"}",
-    "err": "attnx offers no model \"haiku\"",
+    "err": "Attnx offers no model \"haiku\"",
     "at": [
       12,
       1699
@@ -719,7 +719,7 @@
   },
   {
     "did": "{\"do\":\"model\",\"effort\":\"\",\"model\":\"openai/gpt-6.2-codex\"}",
-    "err": "attnx offers no model \"openai/gpt-6.2-codex\"",
+    "err": "Attnx offers no model \"openai/gpt-6.2-codex\"",
     "at": [
       16,
       2135

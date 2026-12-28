@@ -96,7 +96,7 @@
     []
    ],
    "flags": "false|true|false|true|true|false|false|true|false|false|false",
-   "harness": "attnx|attnx||||||/home/me/.agents/skills|attnx",
+   "harness": "attnx|Attnx||||||/home/me/.agents/skills|attnx",
    "kinds": {
     "": "",
     "$review": "",

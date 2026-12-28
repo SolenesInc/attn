@@ -438,7 +438,7 @@
   },
   {
     "did": "{\"do\":\"model\",\"effort\":\"\",\"model\":\"openai/gpt-6.2-codex\"}",
-    "err": "attnx offers no model \"openai/gpt-6.2-codex\"",
+    "err": "Attnx offers no model \"openai/gpt-6.2-codex\"",
     "at": [
       43,
       2991
@@ -927,7 +927,7 @@
   },
   {
     "did": "{\"do\":\"model\",\"effort\":\"max\",\"model\":\"haiku\"}",
-    "err": "attnx offers no model \"haiku\"",
+    "err": "Attnx offers no model \"haiku\"",
     "at": [
       88,
       2509
@@ -1169,7 +1169,7 @@
   },
   {
     "did": "{\"do\":\"model\",\"effort\":\"\",\"model\":\"opus\"}",
-    "err": "attnx offers no model \"opus\"",
+    "err": "Attnx offers no model \"opus\"",
     "at": [
       111,
       6742

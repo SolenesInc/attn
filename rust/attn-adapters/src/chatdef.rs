@@ -520,7 +520,7 @@ fn attnx() -> Definition {
         modes: BTreeMap::from([(ACCEPT_EDITS, "files"), (YOLO, "*")]),
         ..definition(
             Protocol::AttnxServe,
-            agents_harness("attnx", "attnx"),
+            agents_harness("attnx", "Attnx"),
             executable,
         )
     }
