@@ -146,3 +146,63 @@ return {
     world.settle();
     assert!(world.runtime_is_at_rest(), "the dots stand still");
 }
+
+/// The light around a picture 36 points wide, where the last frame shows it: how far it reaches
+/// and how far it may.
+fn glows(world: &World) -> Vec<([f32; 4], [f32; 4])> {
+    let scale = world.runtime().env.scale;
+    (attn_testkit::drawn(world.runtime()).iter())
+        .filter(|drawn| drawn.params[2] > 0.0)
+        .map(|drawn| {
+            (
+                drawn.rect.map(|px| px / scale),
+                drawn.clip.map(|px| px / scale),
+            )
+        })
+        .filter(|([_, _, wide, high], _)| wide == high && (37.0..60.0).contains(wide))
+        .collect()
+}
+
+#[test]
+fn a_bot_s_picture_glows_only_while_something_runs_for_it_and_holds_the_glow_still_under_reduced_motion()
+ {
+    let picture = |props: &str| {
+        let mut world = in_a_tile_beside_an_agent(module(
+            "picture",
+            &format!(
+                r#"
+local ui = require("@rune/ui")
+return {{
+	render = function()
+		return ui.col({{ gap = 40, align = "center" }}, {{
+			ui.text("Above"),
+			ui.monogram({{ key = "picture", name = "Iris", size = "regular"{props} }}),
+			ui.text("Iris", {{ key = "title" }}),
+		}})
+	end,
+}}
+"#
+            ),
+        ));
+        world.settle_until("the screen draws in its tile", |world| {
+            says(world, "title").is_some()
+        });
+        world
+    };
+    let calm = picture("");
+    assert!(glows(&calm).is_empty());
+    assert!(calm.runtime_is_at_rest(), "a picture with no sign rests");
+
+    let mut world = picture(", glow = true");
+    assert!(!world.runtime_is_at_rest(), "the glow breathes");
+    world.reduce_motion();
+    world.settle();
+    assert!(world.runtime_is_at_rest(), "the glow stands still");
+    let [([x, y, wide, high], [left, top, right, bottom])] = glows(&world)[..] else {
+        panic!("one glow, got {:?}", glows(&world));
+    };
+    assert!(
+        left <= x && top <= y && right >= x + wide && bottom >= y + high,
+        "the light around the picture is not cut off"
+    );
+}

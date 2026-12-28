@@ -75,7 +75,7 @@ impl Lead {
 }
 
 /// The colour under a mark, which its ring and its desktop's number stand on.
-fn ground(args: &NodeArgs, t: &Tokens) -> Result<Color, String> {
+pub(crate) fn ground(args: &NodeArgs, t: &Tokens) -> Result<Color, String> {
     match args.string("on") {
         None | Some("panel") => Ok(t.bg_panel),
         Some("well") => Ok(ListRow::well_surface(t)),

@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use attn_client::Facts;
-use attn_protocol::{BotLineMention, SessionShowMessage, SessionShowResultMessage};
+use attn_protocol::{SessionShowMessage, SessionShowResultMessage};
 use attn_ui::Tokens;
 use attn_ui::blocks::{AgentState, MarkIn, MentionMark};
 use rune::{El, LinkPaint, ShownLink, Span, Tx};
@@ -66,17 +66,6 @@ pub(crate) fn mention(href: &str) -> Option<Mention> {
     subject
         .map(Mention::Subject)
         .or_else(|| id(WRITTEN_BOT).map(Mention::Bot))
-}
-
-/// What a bot's line names, by the kind its mention gives. Nothing for a kind attn does not know.
-pub(crate) fn in_line(named: &BotLineMention) -> Option<Mention> {
-    let id = named.id.clone();
-    Some(match named.kind.as_str() {
-        "seed" => Mention::Subject(Subject::Seed(id)),
-        "session" => Mention::Subject(Subject::Session(id)),
-        "bot" => Mention::Bot(id),
-        _ => return None,
-    })
 }
 
 pub(crate) fn is_mention(href: &str) -> bool {

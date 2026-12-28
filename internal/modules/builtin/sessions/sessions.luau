@@ -250,8 +250,8 @@ local bots = from_attn.list("bots", {
 		local s = read.value("sessions", b.session_id)
 		return ui.botRow({
 			key = "sidebar.bot." .. b.id, name = b.name, subtitle = b.last_line or b.description,
-			mentions = if b.last_line then b.last_line_mentions else nil,
-			state = if s then s.state else "idle", asks = b.open_asks, unread = s ~= nil and s.turn_owed == true,
+			state = if s then s.state else "idle", running = b.running, asks = b.open_asks,
+			lastLineAt = if b.last_line then b.last_line_at else nil, unread = b.unread,
 			inView = s ~= nil and rules.active(s, read), atCursor = at.selected,
 		})
 	end,
@@ -445,7 +445,7 @@ local function bots_section(): any
 			end,
 		}) or nil,
 		any_bots and ui.list({
-			key = "sidebar.bots.list", label = "Bots", from = bots, scrollY = false, rowHeight = 47,
+			key = "sidebar.bots.list", label = "Bots", from = bots, scrollY = false, rowHeight = 55,
 			onOpen = function(event)
 				local bot = read.value("bots", event.key)
 				if bot then

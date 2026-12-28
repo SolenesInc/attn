@@ -8,6 +8,8 @@ const LINE_GAP: Space = Space::S8;
 /// The gap between the controls a row keeps in view.
 const CONTROL_GAP: Space = Space::S4;
 const LEAD: f32 = 16.0;
+/// Between a row's picture and its lines, with room for what reaches past the picture.
+const PICTURE_GAP: f32 = 14.0;
 /// The brand bar down the start of the row in view, as long as a regular icon.
 const BAR: (f32, f32) = (2.0, 16.0);
 /// How faint quiet controls stand on a row that is not selected.
@@ -66,6 +68,8 @@ pub struct ListRow {
     value: Option<String>,
     subtitle: Option<El>,
     subtitle_key: Option<String>,
+    subtitle_asides: Vec<El>,
+    picture: Option<El>,
     detail: Option<Said>,
     tags: Vec<El>,
     asides: Vec<El>,
@@ -131,6 +135,8 @@ impl ListRow {
             value: None,
             subtitle: None,
             subtitle_key: None,
+            subtitle_asides: Vec::new(),
+            picture: None,
             detail: None,
             tags: Vec::new(),
             asides: Vec::new(),
@@ -426,6 +432,12 @@ impl ListRow {
         2.0 * Space::S6.pt() + Self::title_band() + Space::S2.pt() + door::line_height(Type::Small)
     }
 
+    /// How tall a row with a [`Self::picture`] stands: its two lines, as far from its edges as a
+    /// sign on the picture's corner reaches below it.
+    pub fn pictured_height() -> f32 {
+        Self::two_line_height() + Space::S8.pt()
+    }
+
     /// How tall a [`Self::compact`] row of one line stands.
     pub fn compact_height() -> f32 {
         Size::Compact.height()
@@ -526,6 +538,19 @@ impl ListRow {
     /// A line under the title built by its feature, such as facts with a part marked.
     pub fn subtitle_el(mut self, line: El) -> Self {
         self.subtitle = Some(line);
+        self
+    }
+
+    /// Something the row says about itself at the end of the line under its title.
+    pub fn subtitle_aside(mut self, aside: impl Into<El>) -> Self {
+        self.subtitle_asides.push(aside.into());
+        self
+    }
+
+    /// A picture before both lines of a row of two, in place of a lead. The row stands
+    /// [`Self::pictured_height`].
+    pub fn picture(mut self, picture: El) -> Self {
+        self.picture = Some(picture);
         self
     }
 
@@ -890,6 +915,13 @@ impl ListRow {
                 Space::S4,
                 Size::Compact,
             )
+        } else if self.picture.is_some() {
+            (
+                Self::height(),
+                Self::pictured_height(),
+                Space::S8,
+                Size::Regular,
+            )
         } else {
             (
                 Self::height(),
@@ -970,6 +1002,14 @@ impl ListRow {
         let subtitle = self
             .subtitle
             .map(|line| one_line(line.key(subtitle_key)).min_w(0.0));
+        let subtitle_asides = self.subtitle_asides;
+        let subtitle = subtitle.map(|line| match subtitle_asides.is_empty() {
+            true => line,
+            false => door::gap(row().w_full().min_w(0.0).items_center(), Space::S6)
+                .h(door::line_height(Type::Small))
+                .child(line.grow(1.0))
+                .children(subtitle_asides),
+        });
         let has_lead = self.lead.is_some();
         let lead = self.lead.map(|lead| {
             part(
@@ -1295,6 +1335,15 @@ impl ListRow {
         .min_w(0.0)
         .child(part(band_line, "band"))
         .children(lower);
+        let rows = match self.picture {
+            Some(picture) => row()
+                .grow(1.0)
+                .min_w(0.0)
+                .items_center()
+                .child(door::room_after(picture, PICTURE_GAP))
+                .child(rows),
+            None => rows,
+        };
         let keyboards = self.cursor && self.mark == Mark::Selected;
         let bar = (self.mark == Mark::Chosen || keyboards).then(|| {
             let top = (height - BAR.1) / 2.0;

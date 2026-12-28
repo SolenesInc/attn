@@ -17,7 +17,6 @@ use attn_ui::blocks::{Block, Reader, cut_past_badge};
 use rune::{El, Tx, col};
 
 use crate::State;
-use crate::markdown::ids;
 use crate::setting;
 use crate::shell::Holder;
 
@@ -1636,25 +1635,6 @@ pub(crate) fn feed(
             .map(|member| (member.id.clone(), MemberIcon::of(member)))
             .filter(|(_, icon)| !icon.is_default())
             .map(|(id, icon)| (id, icon.glyph(&state.pictures)))
-            .collect()
-    });
-    let mentions_at = {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::hash::DefaultHasher::new();
-        let on = crate::sidebar::bots::enabled(&state.facts);
-        (on, at(&state.facts.bots), &state.readings.ids).hash(&mut h);
-        h.finish()
-    };
-    state.scripts.set_mentions(mentions_at, || {
-        if !crate::sidebar::bots::enabled(&state.facts) {
-            return Default::default();
-        }
-        (state.facts.bots.iter())
-            .flat_map(|bot| bot.last_line_mentions.iter().flatten())
-            .filter_map(|named| {
-                let mark = state.readings.ids.mark(&ids::in_line(named)?)?;
-                Some(((named.kind.clone(), named.id.clone()), mark))
-            })
             .collect()
     });
     (state.scripts).set_hour_cycle(crate::calendar::hour_cycle());

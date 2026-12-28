@@ -648,12 +648,15 @@ impl Daemon {
                 .or(of_routine)
         };
         let named = subject_names(subjects, &["bot"]);
+        let running = self.running_for_bots(profile).await;
         for (index, bot) in self.bots_for(profile).await.iter().enumerate() {
             let mut fields = as_fields(bot);
             fields.insert("index".into(), json!(index));
             let brought = |ask: &&Ask| asked_by(&ask.session_id) == Some(&bot.id);
             let asks = facts.asks.iter().filter(brought).count();
             fields.insert("open_asks".into(), json!(asks));
+            let running = running.get(&bot.id).copied().unwrap_or_default();
+            fields.insert("running".into(), json!(running));
             if named.contains(&bot.id) {
                 let versions = self.store.for_profile(profile).bot_versions(&bot.id).await;
                 let versions = versions.unwrap_or_else(|err| {

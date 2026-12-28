@@ -478,7 +478,7 @@ fn sublines(
                     true => vec![
                         HEADLINE_DOT,
                         super::fit::TITLE_MINIMUM,
-                        attn_ui::blocks::MonogramSize::Regular.side(),
+                        attn_ui::blocks::MonogramSize::Header.side(),
                         Size::Compact.height(),
                     ],
                     false => vec![HEADLINE_DOT, super::fit::TITLE_MINIMUM],
@@ -1987,7 +1987,7 @@ fn bot_header(
         .leading(cx.chrome_leading)
         .mark(attn_ui::blocks::monogram(
             &bot.name,
-            attn_ui::blocks::MonogramSize::Regular,
+            attn_ui::blocks::MonogramSize::Header,
             t,
         ))
         .title_control(title)

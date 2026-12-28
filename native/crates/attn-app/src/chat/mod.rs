@@ -555,6 +555,14 @@ fn typical(item: &Item) -> f32 {
     }
 }
 
+/// Whether the chat works on the person's newest message and has said nothing about it yet.
+fn reply_to_come(chat: &Chat, tile: &Tile) -> bool {
+    let newest = (tile.items.iter().rev())
+        .filter_map(|item| item.row.kind())
+        .find(|kind| matches!(kind, RowKind::User | RowKind::Assistant));
+    newest == Some(RowKind::User) && talk::working(chat) && !approval::waits(tile)
+}
+
 fn covered_by_home(state: &State) -> bool {
     state.window.tile.is_none()
         && (state.window.view == crate::shell::View::Home
@@ -828,6 +836,9 @@ fn view_key(pane: &str) -> String {
     format!("tile.{pane}.chat")
 }
 
+/// The row after the last one, where a bot's reply will come.
+const REPLY_DOTS: &str = "reply_dots";
+
 fn list_key(pane: &str) -> String {
     format!("tile.{pane}.chat.rows")
 }
@@ -861,10 +872,16 @@ pub(crate) fn body(
     let owned_pane = pane.to_owned();
     let keyed = owned_session.clone();
     let doc_ctx = Rc::new(rows::DocContext::for_session(facts, session));
+    let bot = facts
+        .sessions
+        .iter()
+        .find(|s| s.id == session)
+        .and_then(|s| crate::sidebar::bots::bot_for_session(facts, s));
+    let dots = bot.is_some() && chat.looked().is_none() && reply_to_come(chat, tile);
     let list = attn_ui::blocks::chat_rows(list_key(pane))
         .growth(GrowthSpec::default())
         .virtual_rows(
-            tile.items.len(),
+            tile.items.len() + usize::from(dots),
             tile.estimate,
             move |s: &State, i| {
                 let item = s
@@ -874,14 +891,14 @@ pub(crate) fn body(
                     .tiles
                     .get(&keyed)
                     .and_then(|tile| tile.items.get(i));
-                Cow::Borrowed(item.map_or("", |item| item.key.as_str()))
+                Cow::Borrowed(item.map_or(REPLY_DOTS, |item| item.key.as_str()))
             },
             {
                 let t = *t;
                 move |s: &State, i| rows::build(s, &owned_pane, &owned_session, i, &doc_ctx, &t)
             },
         )
-        .virtual_rows_version(tile.generation)
+        .virtual_rows_version(2 * tile.generation + u64::from(dots))
         .on_visible_rows({
             let session = session.to_owned();
             move |s: &mut State, range| cards::seen(s, &session, range)
@@ -889,11 +906,6 @@ pub(crate) fn body(
     let live_card = (chat.looked().is_none())
         .then(|| state_line::live_card((pane, session), chat, tile, (now_ms, still), t))
         .flatten();
-    let bot = facts
-        .sessions
-        .iter()
-        .find(|s| s.id == session)
-        .and_then(|s| crate::sidebar::bots::bot_for_session(facts, s));
     let nothing_said =
         (tile.items.iter()).all(|item| item.left_behind || failed_run::continued(&item.row));
     let empty_bot = (nothing_said && live_card.is_none() && chat.looked().is_none())

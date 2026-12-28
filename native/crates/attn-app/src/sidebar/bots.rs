@@ -7,7 +7,7 @@ use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
 
 use super::model::AgentState;
 use crate::State;
-use crate::markdown::ids;
+use crate::calendar;
 use crate::requests::Answer;
 use crate::setting;
 use crate::shell::Layer;
@@ -63,6 +63,30 @@ pub(crate) fn chat_that_brought<'a>(facts: &'a Facts, ask: &str) -> Option<&'a s
     let brings = |bot: &&Bot| asks_brought(facts, bot).iter().any(|a| a.id == ask);
     let bot = facts.bots.iter().find(brings)?;
     Some(&bot.session_id)
+}
+
+/// When the time of a last line turns into its day: the end of today, while a bot wrote today.
+pub(super) fn next_change(facts: &Facts, now_ms: i64) -> Option<i64> {
+    let today = calendar::local_day(now_ms);
+    let wrote_today = (facts.bots.iter())
+        .filter_map(last_line_ms)
+        .any(|at| calendar::local_day(at) == today);
+    (enabled(facts) && wrote_today).then(|| calendar::local_instant(today + 1, 0))
+}
+
+fn last_line_ms(bot: &Bot) -> Option<i64> {
+    calendar::ms_of_rfc3339(bot.last_line_at.as_deref()?)
+}
+
+/// How many workers and routines are running for the bot.
+pub(crate) fn running_for(facts: &Facts, bot: &Bot) -> usize {
+    let of_routine = |s: &Session| {
+        s.routine.is_some() && bot_running_in(facts, s).is_some_and(|b| b.id == bot.id)
+    };
+    (facts.sessions.iter())
+        .filter(|s| s.state == AgentState::Working.wire())
+        .filter(|s| s.worker_of.as_ref() == Some(&bot.id) || of_routine(s))
+        .count()
 }
 
 /// The state that attn shows for the session. The chat of a bot that brought the user an ask waits.
@@ -572,20 +596,19 @@ fn bot_row(
 ) -> El {
     let said = bot.last_line.as_deref().filter(|line| !line.is_empty());
     let described = || bot.description.as_deref().filter(|line| !line.is_empty());
-    let named = said.and(bot.last_line_mentions.as_deref());
-    let ids = &state.readings.ids;
     let row = BotRow {
         key: format!("sidebar.bot.{}", bot.id),
         name: &bot.name,
         subtitle: said.or_else(described),
-        mentions: (named.unwrap_or_default().iter())
-            .filter_map(|m| Some((m.at, ids.mark(&ids::in_line(m)?)?)))
-            .collect(),
+        time: said.and(last_line_ms(bot)).map(|at| {
+            attn_ui::calendar::clock_or_date(at, state.window.now_ms, calendar::hour_cycle())
+        }),
         state: session
             .map(|s| AgentState::parse(&s.state))
             .unwrap_or(AgentState::Idle),
+        running: running_for(&state.facts, bot),
         asks: asks_brought(&state.facts, bot).len(),
-        unread: session.is_some_and(|s| s.turn_owed == Some(true)),
+        unread: bot.unread.map_or(0, |count| count.max(0) as usize),
         in_view: selected,
         at_cursor: false,
         in_list: false,

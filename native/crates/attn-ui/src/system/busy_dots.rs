@@ -9,8 +9,6 @@ const ROUND: f64 = 1.15;
 /// How long after the dot before it each dot starts.
 const LATER: f64 = 0.14;
 const FPS: f32 = 30.0;
-/// How wide and how high the pill is.
-const PILL: (f32, f32) = (27.0, 16.0);
 const EASE: Easing = Easing::cubic(0.4, 0.0, 0.35, 1.0);
 
 /// Where the busy dots stand, which sets how large they are.
@@ -43,6 +41,9 @@ const fn hop(high: f32) -> [Beat; 4] {
 }
 
 impl BusyDots {
+    /// How wide and how high the pill is.
+    pub(crate) const PILL: (f32, f32) = (27.0, 16.0);
+
     pub fn named(size: &str) -> Option<BusyDots> {
         Some(match size {
             "small" => BusyDots::Small,
@@ -86,7 +87,7 @@ impl BusyDots {
                     true => (0.22, t.text_primary),
                     false => (0.7, t.bg_panel),
                 };
-                door::corner(el().size(PILL.0, PILL.1), Radius::Round)
+                door::corner(el().size(Self::PILL.0, Self::PILL.1), Radius::Round)
                     .center()
                     .fill(mix_srgb(t.bg_panel, t.text_primary, depth))
                     .child(self.drawn(ink))

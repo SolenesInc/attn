@@ -7,8 +7,8 @@ use super::checklist::error_box;
 use crate::Tokens;
 use crate::colors::{READS, moved_until_it_reads};
 use crate::system::{
-    IconSize, Radius, Said, Space, Type, door, focus, glyph, icon, layers, meter_of, meter_ticked,
-    shimmer_words, tonal_chip, words,
+    BusyDots, IconSize, Radius, Said, Space, Type, door, focus, glyph, icon, layers, meter_of,
+    meter_ticked, shimmer_words, tonal_chip, words,
 };
 
 pub const CHAT_MEASURE: f32 = 736.0;
@@ -86,6 +86,21 @@ pub fn chat_measure(inner: El) -> El {
         .max_w(CHAT_MEASURE)
         .self_center()
         .child(inner)
+}
+
+/// The busy dots where the first line of a reply will stand, a turn below the last row.
+pub fn chat_reply_dots(key: impl Into<String>, t: &Tokens) -> El {
+    let dots = row()
+        .key(key.into())
+        .h(24.0)
+        .items_center()
+        .child(BusyDots::Large.build(None, t));
+    door::frame(
+        col().w_full().child(chat_measure(dots)),
+        Space::S12,
+        Space::S32,
+        Space::S16,
+    )
 }
 
 pub fn spaced_row(inner: El, gap: RowGap) -> El {
