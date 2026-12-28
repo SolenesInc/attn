@@ -176,7 +176,6 @@ pub struct Shared {
     member_icons_at: Cell<Option<u64>>,
     hour_cycle: Cell<HourCycle>,
     inks: Rc<Inks>,
-    surfaces: Cell<bool>,
     files_out: Cell<bool>,
     drew: Cell<u64>,
     card: RefCell<CardShown>,
@@ -223,10 +222,6 @@ impl Shared {
     pub(crate) fn logo(&self, harness: &str) -> Option<rune::IconSource> {
         let logos = self.logos.borrow();
         logos.of.get(harness).or(logos.other.as_ref()).cloned()
-    }
-
-    pub(crate) fn show_surfaces(&self, shown: bool) {
-        self.surfaces.set(shown);
     }
 
     pub(crate) fn let_files_out(&self, out: bool) {
@@ -851,10 +846,6 @@ impl Screen {
 
     pub(crate) fn lets_files_out(&self) -> bool {
         self.shared.files_out.get()
-    }
-
-    pub(crate) fn shows_surfaces(&self) -> bool {
-        self.shared.surfaces.get()
     }
 
     pub(crate) fn store(&self) -> std::cell::Ref<'_, Store> {

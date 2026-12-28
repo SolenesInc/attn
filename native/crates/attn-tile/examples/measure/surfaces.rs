@@ -224,11 +224,7 @@ enum Drawn {
 
 impl Drawn {
     fn rust() -> Drawn {
-        Drawn::Tile(Box::new(Window::screens(
-            &[("kanban", RUST)],
-            SIZE,
-            |world| world.scripts.show_surfaces(true),
-        )))
+        Drawn::Tile(Box::new(Window::screens(&[("kanban", RUST)], SIZE, |_| {})))
     }
 
     fn luau() -> Drawn {

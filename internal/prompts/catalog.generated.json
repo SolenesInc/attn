@@ -1012,7 +1012,7 @@
                                               "field": {
                                                 "name": "modules_enabled",
                                                 "kind": "flag",
-                                                "description": "Offer module screens in the ask guidance when the session launched with modules_enabled on."
+                                                "description": "Offer module screens and surfaces in the ask guidance when the session launched with modules_enabled on."
                                               },
                                               "test": "enabled"
                                             },
@@ -1031,9 +1031,9 @@
                                             "kind": "when",
                                             "condition": {
                                               "field": {
-                                                "name": "surfaces_enabled",
+                                                "name": "modules_enabled",
                                                 "kind": "flag",
-                                                "description": "Offer surfaces in the ask guidance when the session launched with surfaces_enabled on."
+                                                "description": "Offer module screens and surfaces in the ask guidance when the session launched with modules_enabled on."
                                               },
                                               "test": "enabled"
                                             },
@@ -10036,7 +10036,7 @@
                           "field": {
                             "name": "modules_enabled",
                             "kind": "flag",
-                            "description": "Offer module screens in the ask guidance when the session launched with modules_enabled on."
+                            "description": "Offer module screens and surfaces in the ask guidance when the session launched with modules_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -10055,9 +10055,9 @@
                         "kind": "when",
                         "condition": {
                           "field": {
-                            "name": "surfaces_enabled",
+                            "name": "modules_enabled",
                             "kind": "flag",
-                            "description": "Offer surfaces in the ask guidance when the session launched with surfaces_enabled on."
+                            "description": "Offer module screens and surfaces in the ask guidance when the session launched with modules_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -10159,7 +10159,7 @@
                           "field": {
                             "name": "modules_enabled",
                             "kind": "flag",
-                            "description": "Offer module screens in the ask guidance when the session launched with modules_enabled on."
+                            "description": "Offer module screens and surfaces in the ask guidance when the session launched with modules_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -10178,9 +10178,9 @@
                         "kind": "when",
                         "condition": {
                           "field": {
-                            "name": "surfaces_enabled",
+                            "name": "modules_enabled",
                             "kind": "flag",
-                            "description": "Offer surfaces in the ask guidance when the session launched with surfaces_enabled on."
+                            "description": "Offer module screens and surfaces in the ask guidance when the session launched with modules_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -14126,5 +14126,5 @@
       ]
     }
   ],
-  "definitions_hash": "57769aedf009bf575a6a392055f4f1ceb5fee5e3e08daf5bb6ec3a74459a3457"
+  "definitions_hash": "87fc525b40b4453f2ad67241d50c5005c69314041a4883f900669fd9d2531a63"
 }

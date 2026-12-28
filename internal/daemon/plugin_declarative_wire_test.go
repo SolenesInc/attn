@@ -467,7 +467,6 @@ func TestMixedRPCAndDeclarativePluginRunsProcessAndExposesDeclarativeSurfaces(t 
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "surfaces_enabled", "true")
 	setSetting(t, app, "modules_enabled", "true")
 
 	checkout := writeDeclarativePlugin(t, w.Path("checkouts", "hybrid-kit"), `name = "hybrid-kit"
@@ -621,19 +620,14 @@ path = "modules/acme-status"
 		"modules/acme-status/module.toml": manifestV1,
 	})
 
+	mark := len(app.Log())
 	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: checkout, Link: protocol.Ptr(true)}, "link", "acme-mod-kit")
 	pluginsListed(app, "acme-mod-kit loaded with modules surface", func(plugins []protocol.PluginInfo) bool {
 		p, ok := pluginsNamed(plugins, "acme-mod-kit")
 		return ok && p.RuntimeState == "loaded" && !p.Running && slices.Equal(p.Surfaces, []string{"modules"})
 	})
 
-	if _, ok := listedModule(t, cli, "acme-status"); ok {
-		t.Fatal("acme-status is listed while surfaces_enabled is off")
-	}
-
-	mark := len(app.Log())
-	setSetting(t, app, "surfaces_enabled", "true")
-	src := awaitLoadedModule(app, mark, "acme-status", 0)
+	src := awaitModuleSource(app, mark, "acme-status", 0)
 	if protocol.Deref(src.BuiltIn) || src.Title != "Acme Status v1" {
 		t.Fatalf("plugin module source = %+v, want built_in=false Acme Status v1", src)
 	}
@@ -710,9 +704,9 @@ path = "modules/acme-status"
 	}
 
 	mark = len(app.Log())
-	setSetting(t, app, "surfaces_enabled", "false")
-	testworld.AwaitSince(app, mark, protocol.EventModuleRemoved, func(m protocol.ModuleRemovedEvent) bool {
-		return m.Module == "acme-status"
+	setSetting(t, app, "modules_enabled", "false")
+	testworld.AwaitSince(app, mark, protocol.EventModuleSources, func(m protocol.ModuleSourcesEvent) bool {
+		return len(m.Modules) == 0
 	})
 }
 
@@ -937,7 +931,6 @@ func TestModulesOfAPluginWaitForAStartWhenARestoreBringsTheirVersionBack(t *test
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
-		setSetting(t, app, "surfaces_enabled", "true")
 		linkFeedPlugin(t, w, app)
 
 		own := w.Path("own-feed")

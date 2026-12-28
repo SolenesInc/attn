@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::asks::OpenAsks;
 use crate::desktop::chain::Dispatchers;
-use crate::tile_kinds::TileKind;
+use crate::tile_kinds::{Mark, TileKind};
 
 use super::tab_folds::TabFolds;
 
@@ -144,6 +144,7 @@ pub struct TileRow {
     pub desktop: String,
     pub id: String,
     pub kind: String,
+    pub(crate) mark: Option<Mark>,
     pub title: String,
     pub selected: bool,
     pub tabs: Option<TabsUnder>,
@@ -176,16 +177,20 @@ impl TabsUnder {
 
 impl TileRow {
     pub fn word(&self) -> &'static str {
-        TileKind::parse(&self.kind).map_or("TILE", TileKind::word)
+        self.mark.map_or("TILE", Mark::word)
     }
 
     pub fn icon(&self) -> &'static rune::Icon {
-        tile_icon(&self.kind)
+        icon_of(self.mark)
     }
 }
 
-pub fn tile_icon(kind: &str) -> &'static rune::Icon {
-    TileKind::parse(kind).map_or(&attn_ui::icon::NOTEBOOK, TileKind::icon)
+pub fn tile_icon(kind: &str, params: &str) -> &'static rune::Icon {
+    icon_of(Mark::of(kind, params))
+}
+
+fn icon_of(mark: Option<Mark>) -> &'static rune::Icon {
+    mark.map_or(&attn_ui::icon::NOTEBOOK, Mark::icon)
 }
 
 fn web_site(url: &str) -> String {
@@ -262,7 +267,6 @@ pub(crate) fn tile_title_with_draft(
         Some(TileKind::Notebook) => crate::notebook::Params::parse(params)
             .path
             .map_or_else(|| "Editor".into(), |path| basename(&path)),
-        Some(TileKind::Video) => basename(&path_in(params)),
         Some(TileKind::Markdown) => {
             let path = content
                 .map(|c| c.path.clone())
@@ -741,6 +745,7 @@ pub fn desktop_lines(
                     let folded = folds.has(&desktop.id, &leaf.id);
                     children.push(Line::Tile(TileRow {
                         desktop: desktop.id.clone(),
+                        mark: Mark::of(kind, params),
                         title: tile_title_with_draft(
                             kind,
                             params,

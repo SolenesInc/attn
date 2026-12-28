@@ -1,6 +1,6 @@
 # Surface screens
 
-A `[screen.<name>]` with `surface = "<data>"` draws a tree of built-in nodes written by a module program to `[data.<data>]`, with no Luau script. Requires `surfaces_enabled`. See `examples/modules/kanban` for a complete Python example.
+A `[screen.<name>]` with `surface = "<data>"` draws a tree of built-in nodes written by a module program to `[data.<data>]`, with no Luau script. See `examples/modules/kanban` for a complete Python example.
 
 Only surface lines change a surface's `[data.<data>]` (`attn module data put`, screen `store.put`/`store.remove`, and program `put`/`remove` lines are refused on it).
 
@@ -16,7 +16,7 @@ Each node is `{"id": "c1", "k": "card", "p": {...}, "c": [...]}`: an id unique i
   - `["move", id, parent, before]`
   - `["del", id]`
 
-Each frame reaches screens as one update. Invalid ops (unknown kind, cycle, conflicting existing id) are skipped and reported on stdin as `{"refused": {"surface": "board", "op": 2, "id": "c9", "reason": "..."}}`. Write `{"hello": 1}` to read `{"hello": 1, "version": <n>, "kinds": [...]}` with the supported kinds (`[]` while `surfaces_enabled` is off).
+Each frame reaches screens as one update. Invalid ops (unknown kind, cycle, conflicting existing id) are skipped and reported on stdin as `{"refused": {"surface": "board", "op": 2, "id": "c9", "reason": "..."}}`. Write `{"hello": 1}` to read `{"hello": 1, "version": <n>, "kinds": [...]}` with the supported kinds.
 
 ## Actions
 

@@ -36,7 +36,7 @@ func newSurfaceWorld(t *testing.T, sessions ...string) surfaceWorld {
 	w := newWorld(t)
 	s := surfaceWorld{t: t, w: w, app: w.App(), cli: w.Client()}
 	placeSessions(t, w, s.app, s.cli, sessions...)
-	for _, key := range []string{"phone_access_enabled", "asks_enabled", "surfaces_enabled"} {
+	for _, key := range []string{"phone_access_enabled", "asks_enabled", "modules_enabled"} {
 		setSetting(t, s.app, key, "true")
 	}
 	return s
@@ -272,9 +272,9 @@ func TestAPhoneGetsALongSurfaceWholeAndIsToldWhenOneIsTooLargeOrSurfacesAreOff(t
 	if large := phone.opensSurface(script.id); protocol.Deref(large.TooLargeBytes) <= 9*line || large.Nodes != nil || large.Closed != nil {
 		t.Fatalf("a surface too large to send = %+v, want only its size", large)
 	}
-	setSetting(t, s.app, "surfaces_enabled", "false")
+	setSetting(t, s.app, "modules_enabled", "false")
 	phone.showsSurface("that surfaces are off", func(c homegateway.HomeGatewaySurfaceChanged) bool { return protocol.Deref(c.Off) })
-	phone.actionFails(phone.acts(opened.Surface, "t", "press", nil), "surfaces_enabled")
+	phone.actionFails(phone.acts(opened.Surface, "t", "press", nil), "modules_enabled")
 }
 
 func surfaceWorldWithAgent(t *testing.T) (surfaceWorld, string, *fakeagent.Run) {
@@ -282,7 +282,7 @@ func surfaceWorldWithAgent(t *testing.T) (surfaceWorld, string, *fakeagent.Run) 
 	w := newWorld(t, fakeagent.Claude)
 	s := surfaceWorld{t: t, w: w, app: w.App(), cli: w.Client()}
 	setSetting(t, s.app, "phone_access_enabled", "true")
-	setSetting(t, s.app, "surfaces_enabled", "true")
+	setSetting(t, s.app, "modules_enabled", "true")
 	asker := w.Spawn(s.app, fakeagent.Claude, w.Path("docs"))
 	agent := w.Launched(asker)
 	s.app.TypeLine(asker, "open the form")

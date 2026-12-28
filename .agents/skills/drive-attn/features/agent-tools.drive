@@ -181,11 +181,11 @@ drive "Launch instructions and each subagent carry the full map, so the server o
   prints "$MAP"
 
 drive "The map names a feature's commands only while its setting is on"
-  setting surfaces_enabled false
+  setting modules_enabled false
   instructions
   lacks surface_open
   prints seed_note
-  setting surfaces_enabled true
+  setting modules_enabled true
   instructions
   prints surface_open
 
@@ -317,7 +317,7 @@ drive "A plugin's harness calls the tools as its session"
 
 drive "A picture comes back as an image to Claude Code, and as a file to another harness"
   app
-  setting tile_calls_enabled true
+  setting modules_enabled true
   setting chat_agents_enabled true
   setting codex_chat_executable "$W/codex-chat"
   F=$(folder)

@@ -25,7 +25,6 @@ func TestAnAgentOnAnOutpostCallsTheHomesTilesByTheEffectTheHomeDecides(t *testin
 		return ran
 	}
 	person("settings", "set", "modules_enabled", "true")
-	person("settings", "set", "tile_calls_enabled", "true")
 	var made protocol.ModuleResult
 	person("module", "new", "mail", "--json").JSON(t, &made)
 	if err := os.Remove(filepath.Join(*made.Module.Folder, "mail.luau")); err != nil {
@@ -56,7 +55,7 @@ func TestAnAgentOnAnOutpostCallsTheHomesTilesByTheEffectTheHomeDecides(t *testin
 	}
 	tools := claudeToolEndpoint(t, claude)
 	for _, tc := range []struct{ name, tool, script, want string }{
-		{"the home's tiles", "attn_record", `return tile_ls().tiles.map(t => t.tile).filter(t => t.startsWith("tile-")).sort().join()`, "tile-mail,tile-seed"},
+		{"the home's tiles", "attn_record", `return tile_ls().tiles.filter(t => t.desktop !== "Home").map(t => t.tile).filter(t => t.startsWith("tile-")).sort().join()`, "tile-mail,tile-seed"},
 		{"a module's read", "attn_record", `return "count " + tile_call({tile: "tile-mail", method: "unread"}).count`, "count 1"},
 		{"a module's act through attn_record", "attn_record", `return "count " + tile_call({tile: "tile-mail", method: "send"}).count`, "attn_do"},
 		{"a module's act through attn_do", "attn_do", `return "count " + tile_call({tile: "tile-mail", method: "send"}).count`, "count 2"},

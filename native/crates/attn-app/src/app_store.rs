@@ -145,7 +145,6 @@ pub struct AppStore {
     pub(crate) garden: Mutex<SharedGarden>,
     pub(crate) places: Mutex<crate::places::Kept>,
     pub(crate) videos: Mutex<crate::files::videos::Videos>,
-    pub(crate) video_faces: Mutex<crate::files::player::Faces>,
     hub: Mutex<WindowHub>,
     last_window_showing: Mutex<HashMap<TileKey, Option<String>>>,
 }

@@ -34,7 +34,6 @@ pub const TILE_KIND_MACHINES: &str = "machines";
 pub const TILE_KIND_ARTIFACT: &str = "artifact";
 pub const TILE_KIND_MODULE: &str = "module";
 pub const TILE_KIND_SURFACE: &str = "surface";
-pub const TILE_KIND_VIDEO: &str = "video";
 
 /// What a column was asked for. The first leaf of its stack carries it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

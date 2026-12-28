@@ -43,7 +43,6 @@ impl InstructionSnapshot {
         field("tool_vents", flag(self.tool_vents));
         let named = [
             ("modules", &setting::MODULES_ENABLED),
-            ("surfaces", &setting::SURFACES_ENABLED),
             ("artifacts", &setting::ARTIFACTS_ENABLED),
         ];
         for (name, setting) in named {

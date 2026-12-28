@@ -8,7 +8,7 @@ Documents open in a single rendered, editable tile on the home or an outpost in 
 
 The user can mark up the document in place and send their notes to you as one message.
 
-To show a form, items one by one, a table or live status, open a surface instead (`attn surface guide`), when the setting `surfaces_enabled` is on.
+To show a form, items one by one, a table or live status, open a surface instead (`attn surface guide`), when the setting `modules_enabled` is on.
 
 ## Opening a document
 

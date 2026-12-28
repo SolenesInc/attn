@@ -1,0 +1,222 @@
+#![allow(clippy::disallowed_methods)]
+
+use std::collections::BTreeMap;
+
+use attn_protocol::{
+    Desktop, DesktopDockTileMessage, DesktopUpdateTileMessage, ModuleLoaded, ModuleSourcesEvent,
+    OpenResult, ProfileActionResultMessage, SettingsUpdatedMessage,
+};
+use attn_testworld::{App, CLAUDE, World};
+use rusqlite::Connection;
+use serde_json::{Value, json};
+
+const MODULES: &str = "modules_enabled";
+const RECORDINGS: [&str; 3] = ["m4v", "mov", "mp4"];
+
+#[test]
+fn recordings_open_in_the_video_module_while_modules_are_on() {
+    let mut w = World::new(&[]);
+    let (app, cli) = (w.app(), w.client());
+    assert!(loaded(&app).is_empty());
+    let by_the_module = RECORDINGS.map(|of| (of.to_owned(), "video/player".to_owned()));
+    assert!(openers(&app, MODULES, "true").eq(&by_the_module.into()));
+    let running = loaded(&app);
+    assert!(running.iter().any(|module| module.module == "video"));
+    let refusal = cli.refusal("module open", json!({"module": "video"}));
+    assert!(refusal.message.contains("needs a file"), "{refusal:?}");
+    let chosen = openers(&app, "file_openers", r#"{"mp4":"system"}"#);
+    assert_eq!(chosen["mp4"], "");
+
+    assert!(openers(&app, MODULES, "false").is_empty());
+    assert!(loaded(&app).is_empty());
+    for (command, args) in [
+        ("module open", json!({"module": "video"})),
+        ("tile ls", json!({})),
+    ] {
+        let refusal = cli.refusal(command, args);
+        assert!(refusal.message.contains(MODULES), "{command}: {refusal:?}");
+    }
+}
+
+#[test]
+fn an_agent_opens_a_recording_in_a_tile_that_keeps_its_file_over_a_restart() {
+    let mut w = World::with_fake_terminals();
+    let app = w.app();
+    let cli = w.client();
+    let session = w.spawn(&app, CLAUDE, &w.path("shop"), |_| {});
+    app.set(MODULES, "true");
+    let folder = w.write_folder("shop", &[("a.mp4", "a"), ("b.mp4", "b")]);
+    let open = |name: &str| {
+        let path = json!({"path": folder.join(name)});
+        let _: OpenResult = cli.run_in(&session, "open", path);
+    };
+    for name in ["a.mp4", "b.mp4", "a.mp4"] {
+        open(name);
+    }
+    let shown = |app: &App| -> Vec<Value> {
+        let tiles = tiles_of(&only_desktop(app));
+        let params = tiles
+            .iter()
+            .map(|tile| tile["tile_params"].as_str().unwrap());
+        params
+            .map(|text| serde_json::from_str(text).unwrap())
+            .collect()
+    };
+    let on = |name: &str| json!({"module": "video", "screen": "player", "subject": {"path": folder.join(name)}});
+    let app = w.app();
+    let mut both = shown(&app);
+    both.sort_by_key(Value::to_string);
+    assert_eq!(both, [on("a.mp4"), on("b.mp4")]);
+
+    let listed: Value = cli.run_in(&session, "tile ls", json!({}));
+    for title in ["video/player a.mp4", "video/player b.mp4"] {
+        let tiles = listed["tiles"].as_array().unwrap();
+        assert!(tiles.iter().any(|tile| tile["title"] == title), "{listed}");
+    }
+    let recording = (listed["tiles"].as_array().unwrap().iter())
+        .find(|tile| tile["title"] == "video/player a.mp4")
+        .unwrap();
+    let about: Value = cli.run_in(&session, "tile show", json!({"tile": recording["tile"]}));
+    assert_eq!(about["opens"], json!(["mp4", "mov", "m4v"]), "{about}");
+
+    let desktop = only_desktop(&app);
+    let far = json!({"module": "video", "screen": "player", "subject": {"machine": "box", "path": "/far/c.mp4"}});
+    let dock = docking(&desktop, "tile-far", "module", &far.to_string());
+    assert!(acted(&app, &dock).success);
+    let other = DesktopUpdateTileMessage {
+        desktop_id: desktop.id,
+        request_id: "tile-far".into(),
+        tile_id: "tile-far".into(),
+        tile_params: Some(on("a.mp4").to_string()),
+        ..DesktopUpdateTileMessage::new()
+    };
+    let told = |told: &ProfileActionResultMessage| told.request_id == "tile-far";
+    let told: ProfileActionResultMessage = app.request(&other, "profile_action_result", told);
+    assert!(!told.success, "a tile of a recording took another file");
+
+    w.restart();
+    let after = shown(&w.app());
+    assert_eq!(after.len(), 3);
+    for file in [on("a.mp4"), on("b.mp4"), far] {
+        assert!(after.contains(&file), "{file} is not among {after:?}");
+    }
+}
+
+#[test]
+fn a_desktop_saved_with_a_tile_of_the_former_player_opens_with_its_other_tiles() {
+    let mut w = World::with_fake_terminals();
+    let app = w.app();
+    w.spawn(&app, CLAUDE, &w.path("shop"), |_| {});
+    let app = w.app();
+    let desktop = only_desktop(&app);
+    for id in ["tile-former", "tile-machines"] {
+        assert!(acted(&app, &docking(&desktop, id, "machines", "")).success);
+    }
+    w.stop();
+    let saved = Connection::open(w.data().join("home.db")).unwrap();
+    let mut tree: Value = serde_json::from_str(&saved_tree(&saved, &desktop.id)).unwrap();
+    let tile = tile_named(&mut tree, "tile-former").unwrap();
+    tile["tile_kind"] = "video".into();
+    tile["tile_params"] = "/recordings/demo.mp4".into();
+    let changed = "UPDATE desktops SET tree_json = ? WHERE id = ?";
+    saved
+        .execute(changed, (tree.to_string(), &desktop.id))
+        .unwrap();
+    drop(saved);
+
+    w.start();
+    let app = w.app();
+    let desktop = only_desktop(&app);
+    assert_eq!(desktop.panes.len(), 1);
+    let mut ids: Vec<String> = (tiles_of(&desktop).iter())
+        .map(|tile| tile["tile_id"].as_str().unwrap().to_owned())
+        .collect();
+    ids.sort();
+    assert_eq!(ids, ["tile-former", "tile-machines"]);
+}
+
+/// Sets the setting and gives what then opens each file type, "" being the system's app.
+fn openers(app: &App, setting: &str, value: &str) -> BTreeMap<String, String> {
+    app.take_events::<SettingsUpdatedMessage>("settings_updated");
+    app.set(setting, value);
+    let told: SettingsUpdatedMessage = app
+        .await_event("settings_updated", |told: &SettingsUpdatedMessage| {
+            told.changed_key.as_deref() == Some(setting)
+        });
+    let of = told
+        .settings
+        .unwrap_or_default()
+        .remove("file_openers.effective");
+    let of: BTreeMap<String, Value> =
+        serde_json::from_str(&of.unwrap_or_default()).unwrap_or_default();
+    (of.into_iter())
+        .map(|(file_type, of)| {
+            (
+                file_type,
+                of["opener"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn loaded(app: &App) -> Vec<ModuleLoaded> {
+    let sent: ModuleSourcesEvent = app.await_event("module_sources", |_| true);
+    sent.modules
+}
+
+fn docking(desktop: &Desktop, id: &str, kind: &str, params: &str) -> DesktopDockTileMessage {
+    DesktopDockTileMessage {
+        desktop_id: desktop.id.clone(),
+        edge: "right".into(),
+        request_id: id.into(),
+        tile_id: id.into(),
+        tile_kind: kind.into(),
+        tile_params: Some(params.into()),
+        ..DesktopDockTileMessage::new()
+    }
+}
+
+fn acted(app: &App, dock: &DesktopDockTileMessage) -> ProfileActionResultMessage {
+    let request = &dock.request_id;
+    app.request(
+        dock,
+        "profile_action_result",
+        |told: &ProfileActionResultMessage| told.request_id == *request,
+    )
+}
+
+fn only_desktop(app: &App) -> Desktop {
+    let mut desktops = app.initial.desktops.iter().flatten();
+    let with_a_session = desktops.find(|desktop| !desktop.panes.is_empty());
+    with_a_session.expect("the session's desktop").clone()
+}
+
+fn saved_tree(saved: &Connection, desktop: &str) -> String {
+    let read = "SELECT tree_json FROM desktops WHERE id = ?";
+    saved.query_row(read, [desktop], |row| row.get(0)).unwrap()
+}
+
+fn tiles_of(desktop: &Desktop) -> Vec<Value> {
+    fn gather(node: &Value, tiles: &mut Vec<Value>) {
+        if node["tile_id"].is_string() {
+            tiles.push(node.clone());
+        }
+        for child in node["children"].as_array().into_iter().flatten() {
+            gather(child, tiles);
+        }
+    }
+    let mut tiles = Vec::new();
+    gather(
+        &serde_json::from_str(&desktop.tree_json).unwrap(),
+        &mut tiles,
+    );
+    tiles
+}
+
+fn tile_named<'a>(node: &'a mut Value, id: &str) -> Option<&'a mut Value> {
+    if node["tile_id"] == id {
+        return Some(node);
+    }
+    let children = node.get_mut("children")?.as_array_mut()?;
+    children.iter_mut().find_map(|child| tile_named(child, id))
+}

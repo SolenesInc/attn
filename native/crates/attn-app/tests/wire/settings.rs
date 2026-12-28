@@ -951,22 +951,21 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
         );
     }
 
-    for setting in ["modules_enabled", "surfaces_enabled"] {
-        let switch = format!("settings.feature.{setting}");
-        assert!(!world.screen().get(Target::key(&switch)).is("checked"));
-        click(&mut world, &switch);
-        assert_eq!(
-            writes(&world).last().unwrap(),
-            &(setting.to_owned(), "true".to_owned())
-        );
-        assert!(world.screen().get(Target::key(&switch)).is("checked"));
-        assert_eq!(named(&world, "settings.autosave").as_deref(), Some("Saved"));
-        click(&mut world, &switch);
-        assert_eq!(
-            writes(&world).last().unwrap(),
-            &(setting.to_owned(), "false".to_owned())
-        );
-    }
+    let setting = "modules_enabled";
+    let switch = format!("settings.feature.{setting}");
+    assert!(!world.screen().get(Target::key(&switch)).is("checked"));
+    click(&mut world, &switch);
+    assert_eq!(
+        writes(&world).last().unwrap(),
+        &(setting.to_owned(), "true".to_owned())
+    );
+    assert!(world.screen().get(Target::key(&switch)).is("checked"));
+    assert_eq!(named(&world, "settings.autosave").as_deref(), Some("Saved"));
+    click(&mut world, &switch);
+    assert_eq!(
+        writes(&world).last().unwrap(),
+        &(setting.to_owned(), "false".to_owned())
+    );
     rest(&mut world);
 }
 

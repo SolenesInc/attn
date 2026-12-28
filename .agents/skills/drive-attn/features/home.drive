@@ -114,7 +114,6 @@ close_tile() {
   hides "sidebar.tile.$1.tile-module-$2"
 }
 home_desktop() {
-  setting surfaces_enabled true
   setting modules_enabled true
   state desktops 'any(.[]; .kind == "home")'
   key session.goToDashboard
@@ -462,19 +461,17 @@ drive "Turning surfaces or modules off brings the home screen back, and the user
   desktop_holds "$HOME_DESKTOP" 'length == 3'
   close_tile "$SECOND" sessions-sessions
 
-drive "Turning surfaces or modules off while Home is on screen shows the first desktop with the user's tile"
+drive "Turning modules off while Home is on screen shows the first desktop with the user's tile"
   home_desktop
   attn module open sessions sessions --desktop "$HOME_DESKTOP"
   desktop_holds "$HOME_DESKTOP" 'index("tile-module-sessions-sessions") != null'
-  setting surfaces_enabled false
+  setting modules_enabled false
   state window ".view == \"Desktop\" and .current_desktop == \"$FIRST\""
   desktop_holds "$FIRST" 'index("tile-module-sessions-sessions") != null'
-  setting surfaces_enabled true
   setting modules_enabled true
   close_tile "$FIRST" sessions-sessions
 
 drive "Home's modules open in tiles on another desktop, at most once each"
-  setting surfaces_enabled true
   setting modules_enabled true
   press "sidebar.session.$A"
   onscreen "$A"

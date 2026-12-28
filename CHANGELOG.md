@@ -71,6 +71,16 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   automation, a default or the activity summary keeps the version you picked,
   such as Opus 5.6, also when it was the harness's default. Before, picking the
   default saved no model, so a later release could change it.
+- **Modules now covers surfaces, recordings, tile calls and file openers.** The
+  experimental **Surfaces**, **Video player** and **Tile calls and file
+  openers** settings are gone. **Modules** in Settings → Experimental is now the
+  one switch for modules, surfaces, the Home desktop, recordings, tile calls and
+  file openers. If your home had **Modules** on without **Surfaces**, it now
+  gets surfaces and the Home desktop. Without **Modules**, a home that had
+  **Surfaces**, **Video player** or **Tile calls and file openers** on loses
+  those features until you turn on **Modules**. With **Modules** on,
+  `attn open <file>` on the Mac opens an MP4, MOV or M4V recording in a tile,
+  paused at its first frame.
 - **The attention supervisor is on by default.** Every home starts with it on,
   even if you had it off while it was experimental, and you can turn it off in
   Settings → Decision. Attn watches agents that stop quietly, puts them in your

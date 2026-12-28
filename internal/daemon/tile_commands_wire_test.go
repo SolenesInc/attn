@@ -42,7 +42,6 @@ func listedTiles(t *testing.T, cli *client.Client) map[string]protocol.TileListi
 func newTilesWorld(t *testing.T) (*mailWorld, protocol.Desktop) {
 	t.Helper()
 	m := newMailWorld(t, mailManifest)
-	setSetting(t, m.app, "tile_calls_enabled", "true")
 	desktop, _ := placedPane(t, m.world, "s1")
 	return m, desktop
 }
@@ -61,13 +60,12 @@ func TestAnAgentReadsAndCallsATileByWhatItShows(t *testing.T) {
 		"tile-doc":      {"markdown", doc},
 		"tile-machines": {"machines", ""},
 		"tile-mail":     {"module", `{"module":"mail","screen":"inbox"}`},
-		"tile-video":    {"video", "/recordings/demo.mp4"},
 	} {
 		dockTile(t, m.app, desktop, id, tile[0], tile[1])
 	}
 	listed := listedTiles(t, m.cli)
 	for id, want := range map[string][2]string{
-		"tile-seed": {"seed", "Fix the flaky checkout test"}, "tile-doc": {"markdown", "plan.md"}, "tile-video": {"video", "demo.mp4"},
+		"tile-seed": {"seed", "Fix the flaky checkout test"}, "tile-doc": {"markdown", "plan.md"},
 		"tile-machines": {"machines", "Machines"}, "tile-mail": {"module", "mail/inbox"},
 		"tile-bot": {"module", "bots/page Ledger"}, "tile-bot-gone": {"module", "bots/page"},
 	} {
@@ -116,7 +114,6 @@ program = "adapter"
 read_only = true
 result  = "string"
 `)
-	setSetting(t, m.app, "tile_calls_enabled", "true")
 	desktop, _ := placedPane(t, m.world, "s1")
 	dockTile(t, m.app, desktop, "tile-mail", "module", `{"module":"mail","screen":"inbox"}`)
 	for _, script := range []string{`tile_call({tile: "tile-mail", method: "quote"})`, `module_run({module: "mail", command: "quote"})`} {
@@ -158,7 +155,7 @@ func TestABrowserCommandActsOnTheTileItNamesAndOnTheSessionsOwnWithoutOne(t *tes
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "tile_calls_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
 	here, _ := placedPane(t, w, "s1")
 	elsewhere := createDesktop(app, app.SelectedProfile())
 	dockTile(t, app, here, browserTile, "browser", "https://example.com/first")
@@ -263,7 +260,7 @@ func TestATileIsPicturedPressedAndClosedByItsName(t *testing.T) {
 	}
 }
 
-func TestWithTileCallsOffNoAgentHearsOfTilesAndBrowserCommandsKeepTheirText(t *testing.T) {
+func TestWithModulesOffNoAgentHearsOfTilesAndBrowserCommandsKeepTheirText(t *testing.T) {
 	s := newSessionTools(t)
 	probe := `return JSON.stringify({
 		functions: ["tile_ls", "tile_show", "tile_call", "tile_shot", "tile_press", "tile_close"].filter(name => name in globalThis),
@@ -300,12 +297,12 @@ func TestWithTileCallsOffNoAgentHearsOfTilesAndBrowserCommandsKeepTheirText(t *t
 	}
 	for name, args := range map[string]any{"tile ls": command.TileLsArgs{}, "browser snapshot": command.BrowserSnapshotArgs{Tile: "tile-browser"}} {
 		err := s.w.Client().RunCommand(name, protocol.SessionID(s.session), args, &map[string]any{})
-		if _, message := docRefusal(err); !strings.Contains(message, "tile_calls_enabled") {
+		if _, message := docRefusal(err); !strings.Contains(message, "modules_enabled") {
 			t.Errorf("%s with the setting off: %v, want it to name the setting", name, err)
 		}
 	}
 
-	setSetting(t, s.app, "tile_calls_enabled", "true")
+	setSetting(t, s.app, "modules_enabled", "true")
 	on, text := hears()
 	if len(on.Functions) != 6 || !slices.Contains(on.Found, "tile_call") || !strings.Contains(text, "tile_ls") || !strings.Contains(text, "tile?") {
 		t.Errorf("with the setting on an agent is offered %+v and reads:\n%s", on, text)
@@ -313,7 +310,7 @@ func TestWithTileCallsOffNoAgentHearsOfTilesAndBrowserCommandsKeepTheirText(t *t
 }
 
 func TestATerminalTileRunsTerminalMethodsAndEndsItsShellWhenClosed(t *testing.T) {
-	s := newSessionTools(t, "tile_calls_enabled")
+	s := newSessionTools(t, "modules_enabled")
 	_, desktop, pane := s.w.RequestSpawn(s.app, shellHarness, s.w.Path("shop"))
 	for _, script := range []string{
 		fmt.Sprintf("return 'read ' + typeof tile_call({tile: %q, method: 'read'}).text", pane),

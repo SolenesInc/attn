@@ -3,6 +3,7 @@ use attn_testkit::World;
 use serde_json::json;
 
 use super::{accepting, click, named, open, writes};
+use crate::wire::mac;
 
 fn tables() -> ModuleSourceEvent {
     let screen = |name: &str, title: &str| ModuleScreen {
@@ -31,7 +32,6 @@ fn a_file_type_a_module_opens_has_a_row_that_chooses_its_opener_and_goes_back_to
     });
     let (daemon, _) = accepting(&[
         ("modules_enabled", "true"),
-        ("tile_calls_enabled", "true"),
         ("file_openers", r#"{"log":"gone/tail"}"#),
         ("file_openers.effective", &effective.to_string()),
     ]);
@@ -69,4 +69,21 @@ fn a_file_type_a_module_opens_has_a_row_that_chooses_its_opener_and_goes_back_to
         .map(|(_, value)| ("file_openers".to_owned(), (*value).to_owned()))
         .collect();
     assert_eq!(writes(&world), wrote);
+}
+
+#[test]
+fn a_video_type_has_a_row_only_where_the_video_module_plays() {
+    let effective = json!({
+        "mp4": {"opener": "video/player", "default": "video/player", "options": ["video/player", "system"]},
+    });
+    let (daemon, _) = accepting(&[
+        ("modules_enabled", "true"),
+        ("file_openers.effective", &effective.to_string()),
+    ]);
+    let mut world = World::start(daemon);
+    open(&mut world);
+    click(&mut world, "settings.nav.desktop");
+
+    let row = named(&world, "settings.file-opener.mp4.default");
+    assert_eq!(row.is_some(), mac(), "{row:?}");
 }

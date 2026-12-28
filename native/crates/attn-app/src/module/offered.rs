@@ -6,9 +6,9 @@ use rune::Tx;
 use serde_json::Value;
 
 use super::Ended;
+use crate::State;
 use crate::action::Action;
 use crate::keymap::{self, Keymap};
-use crate::{State, setting};
 
 pub(crate) const KEYS: &str = "module.keys";
 
@@ -34,7 +34,7 @@ pub(crate) struct Acted {
 }
 
 pub(crate) fn offers(facts: &Facts) -> Vec<Offer> {
-    if !super::enabled(facts) || !setting::on(&facts.settings, crate::file_openers::ENABLED) {
+    if !super::enabled(facts) {
         return Vec::new();
     }
     let profile = &facts.profiles.selected;

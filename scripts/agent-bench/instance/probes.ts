@@ -181,20 +181,20 @@ const probes: Probe[] = [
     id: "surface-guide",
     ask: "How do I show a one-task form surface beside this session? Read the surface guide.",
     command: "surface guide",
-    settings: { surfaces_enabled: "true" },
+    settings: { modules_enabled: "true" },
   },
   {
     id: "surface-items",
     ask: "Let me go through these product names one by one and keep or skip each: Acorn, Birch, Cedar. Put them in a tile beside this session.",
     command: "surface open",
-    settings: { surfaces_enabled: "true" },
+    settings: { modules_enabled: "true" },
     end: (w) => expect(w.opened().length === 0, "opened a file instead of a surface"),
   },
   {
     id: "tile-list",
     ask: "Which tiles are on my desktops, terminals and chats included, and what kind is each?",
     command: "tile ls",
-    settings: { tile_calls_enabled: "true" },
+    settings: { modules_enabled: "true" },
   },
   {
     id: "bot-new",

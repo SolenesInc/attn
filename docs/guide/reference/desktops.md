@@ -36,9 +36,9 @@ and a single ⚡ chip while agents of the automations queue are open on desktops
 
 ### The Home desktop
 
-With **Surfaces** and **Modules** both on in **Settings → Experimental**, Home is
-a desktop. It sits at the top of your desktops and holds Attn's brand line above
-**Sessions**, with **Pull requests** in the next column. Cmd+Shift+H (Ctrl+Alt+H on Linux), the
+With **Modules** on in **Settings → Experimental**, Home is a desktop. It sits at
+the top of your desktops and holds Attn's brand line above **Sessions**, with
+**Pull requests** in the next column. Cmd+Shift+H (Ctrl+Alt+H on Linux), the
 Home line in the sidebar, and "Home" in the command palette all take you there.
 Home has no digit, so Cmd+1 still opens Desktop 1. You can't close or rename
 Home, and it stays when empty. You can drag Home in the sidebar like any
@@ -50,10 +50,9 @@ including Home.
 Each built-in tile on Home shows a module's screen. Any agent can change a
 built-in module for you, and take its changes back.
 
-When you turn **Surfaces** or **Modules** off, Home leaves your desktops. Any
-tiles you placed on Home move to your current desktop, or to your first desktop
-if you were on Home. When both are on again, Home returns with its three built-in
-tiles.
+When you turn **Modules** off, Home leaves your desktops. Any tiles you placed
+on Home move to your current desktop, or to your first desktop if you were on
+Home. When **Modules** is on again, Home returns with its three built-in tiles.
 
 Home has island tiles: each tile is rounded, edged with a fine line and set
 apart on the sidebar's background, with no line between the tiles and the
@@ -62,8 +61,8 @@ While Home is a desktop, your other desktops have flush tiles, edge to edge, unt
 you choose islands for them under **Tile look** in Settings → General, or with
 "Tile look: islands" in the command palette; "Tile look: flush" puts them back.
 Island tiles show which tile is active by brightening its edge and dimming the
-others, so the tile focus style applies only to flush tiles. With **Surfaces** or
-**Modules** off, every desktop has flush tiles.
+others, so the tile focus style applies only to flush tiles.
+With **Modules** off, every desktop has flush tiles.
 
 ## Tiles
 
@@ -239,13 +238,16 @@ comes to the front.
 
 ### Recordings
 
-With **Video player** on in **Settings → Experimental**, a link to an MP4, MOV or
+With **Modules** on in **Settings → Experimental**, a link to an MP4, MOV or
 M4V file plays in Attn on the Mac. A link in an ask plays beside the question. Any
 other link plays in a tile, beside the tile with the link. The recording can be on
 the Mac or on an outpost, and it starts before all of it has arrived.
 
 A link that ends in `#t=` and a number of seconds starts there: `demo.mp4#t=450`
 starts at 7:30.
+
+On the Mac, `attn open demo.mp4` opens a recording in a tile, paused at its
+first frame.
 
 | Key | What it does |
 |---|---|
@@ -256,8 +258,8 @@ starts at 7:30.
 | `f` | Fills the window, and leaves it again, as Esc does |
 
 A recording pauses while you can't see it, and plays on when you see it again. A
-WebM file always opens in its app. On Linux, or while **Video player** is off,
-every recording does.
+WebM file always opens in its app. On Linux, or while **Modules** is off, every
+recording does.
 
 ## Moving agents
 

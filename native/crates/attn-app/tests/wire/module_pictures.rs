@@ -80,7 +80,6 @@ fn started() -> World {
     let mut state = one_desktop(vec![session("a1", "working")]);
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
     settings.insert("modules_enabled".into(), "true".into());
-    settings.insert("surfaces_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), "album/album".into());
     settings.insert("queue_mode_enabled".into(), "true".into());
     World::start(Daemon::scripted().state(state))
@@ -332,7 +331,6 @@ fn sidebar_screen(screen: &str) -> SettingsUpdatedMessage {
         settings: Some(
             [
                 ("modules_enabled".into(), "true".into()),
-                ("surfaces_enabled".into(), "true".into()),
                 ("queue_mode_enabled".into(), "true".into()),
                 ("sidebar.screen".into(), screen.into()),
             ]

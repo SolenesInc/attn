@@ -17,7 +17,7 @@ use super::shelf::Shelf;
 use crate::State;
 use crate::requests::Answer;
 use crate::sidebar::bots::shown_state;
-use crate::tile_kinds::TileKind;
+use crate::tile_kinds::Mark;
 
 const OPEN_DELAY: f64 = 0.18;
 const SWITCH_DELAY: f64 = 0.06;
@@ -747,8 +747,8 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
         .map(|s| shown_state(&state.facts, s));
     let kind = match tree.find_leaf(&open.leaf) {
         Some(Node::Leaf(l)) => match &l.kind {
-            LeafKind::Tile { kind, .. } => Some(
-                TileKind::parse(kind)
+            LeafKind::Tile { kind, params, .. } => Some(
+                Mark::of(kind, params.as_deref().unwrap_or(""))
                     .map_or_else(|| kind.clone(), |known| known.label().to_owned()),
             ),
             LeafKind::Pane => None,

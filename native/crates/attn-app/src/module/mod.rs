@@ -97,6 +97,7 @@ pub(crate) struct Screen {
     pub(crate) title: String,
     pub(crate) place: String,
     at: At,
+    opens_files: bool,
     draws: Draws,
     files: Arc<BTreeMap<String, String>>,
 }
@@ -115,6 +116,11 @@ impl Screen {
 
     pub(crate) fn opens_in_a_tile(&self) -> bool {
         self.place == TILE_PLACE || self.place == SIDEBAR_PLACE
+    }
+
+    /// Whether it shows something without a file, so the palette offers it.
+    pub(crate) fn opens_alone_in_a_tile(&self) -> bool {
+        self.opens_in_a_tile() && !self.opens_files
     }
 
     fn draw(&self, state: &State, key: &TileKey, name: &str, subject: Data, t: &Tokens) -> El {
@@ -155,14 +161,13 @@ pub(crate) fn screens(facts: &Facts) -> Vec<Screen> {
     if !enabled(facts) {
         return Vec::new();
     }
-    let surfaces = crate::surface::enabled(facts);
     (facts.modules.iter())
         .flat_map(|(module, source)| {
-            source.screens.iter().filter_map(move |screen| {
+            source.screens.iter().filter_map(|screen| {
                 let draws = match (&screen.script, &screen.surface) {
                     (Some(script), _) => Draws::Script(script.clone()),
-                    (None, Some(surface)) if surfaces => Draws::Surface(surface.clone()),
-                    _ => return None,
+                    (None, Some(surface)) => Draws::Surface(surface.clone()),
+                    (None, None) => return None,
                 };
                 Some(Screen {
                     module: module.clone(),
@@ -170,6 +175,7 @@ pub(crate) fn screens(facts: &Facts) -> Vec<Screen> {
                     title: titled(source, screen),
                     place: screen.place.clone(),
                     at: At::of(screen.at.as_deref()),
+                    opens_files: screen.opens.is_some(),
                     draws,
                     files: source.files.clone(),
                 })
@@ -595,15 +601,18 @@ fn tile_subject(params: &str) -> Option<serde_json::Value> {
     named.get_mut("subject").map(serde_json::Value::take)
 }
 
+/// The path of the file that the tile with `params` was opened for.
+pub(crate) fn file_shown(params: &str) -> Option<String> {
+    let subject = tile_subject(params)?;
+    Some(subject.get("path")?.as_str()?.to_owned())
+}
+
 /// The title of a tile that shows a module screen: the name of the file or the bot it was opened for,
 /// else the screen's title while its module runs.
 pub(crate) fn tile_title(modules: &Modules, bots: &[attn_protocol::Bot], params: &str) -> String {
     let named: serde_json::Value = serde_json::from_str(params).unwrap_or_default();
-    let file = (named
-        .pointer("/subject/path")
-        .and_then(|path| path.as_str()))
-    .and_then(|path| std::path::Path::new(path).file_name()?.to_str());
-    if let Some(file) = file {
+    let shown = file_shown(params).unwrap_or_default();
+    if let Some(file) = (std::path::Path::new(&shown).file_name()).and_then(|name| name.to_str()) {
         return file.to_owned();
     }
     let bot = named.pointer("/subject/bot").and_then(|id| id.as_str());
@@ -675,7 +684,7 @@ pub(crate) fn panel_body(state: &State, place: &TileKey, params: &str, t: &Token
 
 fn in_its_place(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Tokens) -> El {
     match fill::fills(state, &key) {
-        true => fill::stand_in(t),
+        true => fill::stand_in(&key, t),
         false => body(state, key, params, last, t),
     }
 }
@@ -683,6 +692,7 @@ fn in_its_place(state: &State, key: TileKey, params: &str, last: escape::Last, t
 fn body(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Tokens) -> El {
     let leaf = key.tile.clone();
     let leaf = leaf.as_str();
+    let ground = fill::ground(state, &key, t);
     match tile_screen(&state.facts, params) {
         Ok(screen) => {
             let subject = tile_subject(params);
@@ -709,7 +719,7 @@ fn body(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Token
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .fill(t.bg_tile)
+                .fill(ground)
                 .children(above(notices, t))
                 .child(
                     col()
@@ -731,7 +741,7 @@ fn body(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Token
             .key(body_key(leaf))
             .w_full()
             .grow(1.0)
-            .fill(t.bg_tile)
+            .fill(ground)
             .center()
             .child(attn_ui::system::words(
                 why,
@@ -783,31 +793,27 @@ fn module_tiles(facts: &Facts) -> impl Iterator<Item = (TileKey, &str)> + '_ {
 /// The places of module screens to keep.
 pub(crate) fn places(state: &State) -> Vec<TileKey> {
     let facts = &state.facts;
-    let mut out: Vec<TileKey> = if enabled(facts) {
-        (sidebar_screen(facts).map(|s| sidebar_key(&s)).into_iter())
-            .chain(
-                [At::Start, At::Middle, At::End]
-                    .into_iter()
-                    .flat_map(|at| title_bar_screens(state, at))
-                    .map(|s| title_bar_key(&s)),
-            )
-            .chain(shelf_screen(facts).map(|s| shelf_key(&s)))
-            .chain(
-                module_tiles(facts)
-                    .filter(|(_, params)| tile_screen(facts, params).is_ok())
-                    .map(|(key, _)| key),
-            )
-            .chain(ask_screens(state).map(|(key, _)| key))
-            .chain(crate::chat::cards_in_view(state))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    if crate::surface::enabled(facts) {
-        out.extend(crate::surface::tiles(facts).map(|(key, _)| key));
-        out.extend(crate::asks::panel::surface_places(state));
+    if !enabled(facts) {
+        return Vec::new();
     }
-    out
+    (sidebar_screen(facts).map(|s| sidebar_key(&s)).into_iter())
+        .chain(
+            [At::Start, At::Middle, At::End]
+                .into_iter()
+                .flat_map(|at| title_bar_screens(state, at))
+                .map(|s| title_bar_key(&s)),
+        )
+        .chain(shelf_screen(facts).map(|s| shelf_key(&s)))
+        .chain(
+            module_tiles(facts)
+                .filter(|(_, params)| tile_screen(facts, params).is_ok())
+                .map(|(key, _)| key),
+        )
+        .chain(ask_screens(state).map(|(key, _)| key))
+        .chain(crate::chat::cards_in_view(state))
+        .chain(crate::surface::tiles(facts).map(|(key, _)| key))
+        .chain(crate::asks::panel::surface_places(state))
+        .collect()
 }
 
 fn ask_screens(state: &State) -> impl Iterator<Item = (TileKey, String)> {
@@ -894,21 +900,17 @@ pub(crate) fn shown(state: &State, vis: &crate::visibility::SurfaceVisibility) -
                     .filter(|(_, params)| tile_screen(&state.facts, params).is_ok())
                     .map(|(key, _)| key),
             );
+            shown.extend(
+                crate::surface::tiles(&state.facts)
+                    .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
+                    .map(|(key, _)| key),
+            );
         }
         if vis.window_visible
             && let Some((place, _)) = crate::asks::panel::shown_screen(state)
             && opened_at(state, &place).is_some()
         {
             shown.insert(place);
-        }
-    }
-    if crate::surface::enabled(&state.facts) {
-        if let Some((desktop, leaves)) = vis.bodies(&state.facts) {
-            shown.extend(
-                crate::surface::tiles(&state.facts)
-                    .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
-                    .map(|(key, _)| key),
-            );
         }
         if let Some((place, _)) = crate::asks::panel::shown_surface(state) {
             shown.insert(place);
@@ -1029,20 +1031,6 @@ impl Feed {
             changes.push(Change::remove(path(&["attn", name, key])));
         }
         *old = now;
-    }
-
-    fn feed_surfaces(&mut self, facts: &Facts) -> Vec<Change> {
-        let mut changes = Vec::new();
-        if self.profile.as_deref() != Some(facts.profiles.selected.as_str()) {
-            self.profile = Some(facts.profiles.selected.clone());
-            self.own_data(&BTreeMap::new(), &mut changes);
-            self.module_data_at = 0;
-        }
-        if at(&facts.module_data) != self.module_data_at {
-            self.module_data_at = at(&facts.module_data);
-            self.own_data(&facts.module_data, &mut changes);
-        }
-        changes
     }
 
     fn feed(&mut self, facts: &Facts, seen: Seen) -> Vec<Change> {
@@ -1510,21 +1498,13 @@ pub(crate) fn feed(
     vis: &crate::visibility::SurfaceVisibility,
     ran_attns: bool,
 ) -> bool {
-    let modules_on = enabled(&state.facts);
     let bots = &state.facts.bots;
     (state.modules.versions_asked).retain(|id, _| bots.iter().any(|bot| bot.id == *id));
-    let surfaces_on = crate::surface::enabled(&state.facts);
-    if !modules_on && !surfaces_on {
+    if !enabled(&state.facts) {
         return false;
     }
-    (state.scripts).show_surfaces(surfaces_on);
-    let calls_on = setting::on(&state.facts.settings, crate::file_openers::ENABLED);
     let at_home = crate::machine::Machines::of(&state.facts).on_app_machine(None);
-    (state.scripts).let_files_out(calls_on && at_home);
-    if !modules_on {
-        let changes = state.modules.feed_surfaces(&state.facts);
-        return apply(state, changes, ran_attns);
-    }
+    (state.scripts).let_files_out(at_home);
     let chats_global_key = (
         at(&state.facts.harnesses),
         at(&state.facts.settings),

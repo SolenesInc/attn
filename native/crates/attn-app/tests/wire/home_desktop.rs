@@ -70,7 +70,6 @@ fn start_with_desktops(current: &str, queue: bool, desktops: Vec<Desktop>) -> Wo
             desktops: Some(desktops),
             settings: Some(
                 [
-                    ("surfaces_enabled".to_owned(), "true".to_owned()),
                     ("modules_enabled".to_owned(), "true".to_owned()),
                     ("queue_mode_enabled".to_owned(), queue.to_string()),
                 ]

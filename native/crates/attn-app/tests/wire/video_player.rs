@@ -1,25 +1,81 @@
-use attn_protocol::SettingsUpdatedMessage;
+use std::collections::BTreeMap;
+
+use attn_protocol::{ModuleScreen, ModuleSourceEvent, SettingsUpdatedMessage};
 use attn_testkit::{Target, World};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::file_links::{Shown, follow, linking};
 use crate::wire::mac;
 
-const PANEL: &str = "asks.panel.video";
+const PLAYER_LUAU: &str = include_str!("../../../../../internal/modules/builtin/video/player.luau");
 
-/// The app with attn's video player on, showing a link to each of `files`.
-fn playing(shown: Shown, files: &[&str]) -> World {
+/// Where the ask's panel holds the module's screen, and where it fills the window.
+const PANEL: &str = "asks.panel.script";
+#[cfg(target_os = "macos")]
+const FILLING: &str = "module.fill";
+
+/// Where `part`, a key of the module's script, shows in the window.
+#[cfg(target_os = "macos")]
+fn rect_of(world: &mut World, part: &str) -> [f64; 4] {
+    let time = world.screen().get(Target::key("time")).key.unwrap();
+    let drawn = format!("{}{part}", time.strip_suffix("time").unwrap());
+    world.rect(&drawn)
+}
+
+/// The app with Modules on, showing a link to each of `files`.
+fn linked(shown: Shown, files: &[&str]) -> World {
     let mut world = linking(shown, files);
     turn_on(&mut world);
     world
 }
 
+/// What the daemon says of its settings while Modules is on.
+pub(super) fn modules_on() -> BTreeMap<String, String> {
+    let opener = json!({"opener": "video/player", "default": "video/player", "options": ["video/player", "system"]});
+    let openers = json!({"mp4": opener, "mov": opener, "m4v": opener});
+    BTreeMap::from([
+        ("modules_enabled".into(), "true".into()),
+        ("file_openers.effective".into(), openers.to_string()),
+    ])
+}
+
+/// Has the daemon turn Modules on for an app that shows the profile.
 fn turn_on(world: &mut World) {
+    let settings = modules_on();
+    world.daemon.keep_settings(settings.clone());
     world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some([("video_player_enabled".to_owned(), "true".to_owned())].into()),
+        settings: Some(settings),
         ..SettingsUpdatedMessage::new()
     });
+    world.daemon.emit(video_module());
     world.settle();
+}
+
+fn params(host: Option<&str>, path: &str) -> Value {
+    let mut file = json!({"path": path});
+    if let Some(host) = host {
+        file["machine"] = host.into();
+    }
+    json!({"module": "video", "screen": "player", "subject": file})
+}
+
+pub(super) fn video_module() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "video".into(),
+        title: "Video".into(),
+        profile_id: "work".into(),
+        version: 0,
+        built_in: Some(true),
+        files: BTreeMap::from([("player.luau".to_owned(), PLAYER_LUAU.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "player".into(),
+            place: "tile".into(),
+            script: Some("player.luau".into()),
+            opens: Some(vec!["mp4".into(), "mov".into(), "m4v".into()]),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
 }
 
 fn said(world: &World, key: &str) -> Option<String> {
@@ -50,7 +106,7 @@ pub(super) fn no_file() -> serde_json::Value {
 
 #[test]
 fn a_recording_opens_beside_the_ask_and_one_that_cannot_play_says_why_and_is_tried_again() {
-    let mut world = playing(Shown::Ask, &["clip.mp4"]);
+    let mut world = linked(Shown::Ask, &["clip.mp4"]);
     world.daemon.on_file_open(|_| Ok(b"not a video".to_vec()));
     follow(&mut world, Shown::Ask, "clip.mp4", 0);
     if !mac() {
@@ -62,12 +118,12 @@ fn a_recording_opens_beside_the_ask_and_one_that_cannot_play_says_why_and_is_tri
     assert!(world.screen().find(Target::key(PANEL)).is_some());
     assert!(world.opened_links().is_empty());
     world.settle_until("the player says it could not play", |world| {
-        said(world, "player.asks.failed")
+        said(world, "clip.failed")
             .is_some_and(|said| said.starts_with("Could not play this video: "))
     });
 
     let asked = world.daemon.sent_of("file_open").len();
-    world.gesture(|app| app.click(Target::key("player.asks.retry")));
+    world.gesture(|app| app.click(Target::key("clip.retry")));
     world.settle();
     let opened = world.daemon.sent_of("file_open");
     assert_eq!(opened.len(), asked + 1);
@@ -80,7 +136,7 @@ fn a_recording_opens_beside_the_ask_and_one_that_cannot_play_says_why_and_is_tri
 #[test]
 fn a_recording_linked_outside_an_ask_docks_a_tile_beside_the_link() {
     for shown in [Shown::Chat, Shown::Document, Shown::Terminal] {
-        let mut world = playing(shown, &["clip.mov"]);
+        let mut world = linked(shown, &["clip.mov"]);
         world.daemon.on("desktop_dock_tile", |asked| {
             json!({"event": "profile_action_result", "request_id": asked["request_id"], "success": true})
         });
@@ -96,24 +152,42 @@ fn a_recording_linked_outside_an_ask_docks_a_tile_beside_the_link() {
         }
 
         let docked = world.daemon.sent_of("desktop_dock_tile").remove(0);
-        assert_eq!(docked["tile_kind"], "video", "{shown:?}");
+        assert_eq!(docked["tile_kind"], "module", "{shown:?}");
         assert!(
             shown == Shown::Chat || docked["anchor_id"].is_string(),
             "{shown:?}: {docked}"
         );
-        let params: serde_json::Value =
-            serde_json::from_str(docked["tile_params"].as_str().unwrap()).unwrap();
-        assert_eq!(params, json!({"host": "box", "path": "/far/clip.mov"}));
+        let shows: Value = serde_json::from_str(docked["tile_params"].as_str().unwrap()).unwrap();
+        assert_eq!(shows, params(Some("box"), "/far/clip.mov"));
         assert!(world.opened_links().is_empty(), "{shown:?}");
     }
 }
 
 #[test]
 fn webm_opens_in_the_systems_app_though_attn_plays_other_recordings() {
-    let mut world = playing(Shown::Ask, &["clip.webm"]);
+    let mut world = linked(Shown::Ask, &["clip.webm"]);
     follow(&mut world, Shown::Ask, "clip.webm", 0);
     assert_eq!(world.opened_links(), ["file:///far/clip.webm"]);
     assert!(world.screen().find(Target::key(PANEL)).is_none());
+}
+
+#[test]
+fn a_second_recording_docks_a_tile_of_its_own_and_the_same_one_goes_to_its_tile() {
+    if !mac() {
+        return;
+    }
+    let mut world = linked(Shown::Chat, &["a.mp4", "b.mp4"]);
+    world.daemon.on("desktop_dock_tile", |asked| {
+        json!({"event": "profile_action_result", "request_id": asked["request_id"], "success": true})
+    });
+    for file in ["a.mp4", "b.mp4", "a.mp4"] {
+        follow(&mut world, Shown::Chat, file, 0);
+    }
+    let docked: Vec<Value> = (world.daemon.sent_of("desktop_dock_tile").into_iter())
+        .map(|docked| docked["tile_id"].clone())
+        .collect();
+    assert_ne!(docked[0], docked[1]);
+    assert_eq!(docked[0], docked[2]);
 }
 
 #[cfg(target_os = "macos")]
@@ -132,8 +206,6 @@ pub(super) mod on_the_mac {
     use super::*;
     use crate::wire::markdown;
 
-    const TIME: &str = "player.asks.time";
-    const PLAY: &str = "player.asks.play";
     const THUMB: f64 = 12.0;
     const A_JUMP: Duration = Duration::from_millis(100);
     const UNTIL_NEXT_SECOND: Duration = Duration::from_secs(1);
@@ -152,7 +224,7 @@ pub(super) mod on_the_mac {
     }
 
     fn watching(link: &str) -> World {
-        let mut world = playing(Shown::Ask, &[link]);
+        let mut world = linked(Shown::Ask, &[link]);
         world
             .daemon
             .on_file_open(|_| Ok(include_bytes!("../fixtures/twenty-seconds.mp4").to_vec()));
@@ -181,10 +253,10 @@ pub(super) mod on_the_mac {
         assert!(answer["png"].is_string(), "{answer}");
     }
 
-    fn tile() -> serde_json::Value {
+    fn tile() -> Value {
         json!({
-            "type": "tile", "tile_id": "m", "tile_kind": "video",
-            "tile_params": json!({"path": "/far/clip.mp4"}).to_string(),
+            "type": "tile", "tile_id": "m", "tile_kind": "module",
+            "tile_params": params(None, "/far/clip.mp4").to_string(),
         })
     }
 
@@ -264,16 +336,16 @@ pub(super) mod on_the_mac {
         world.reconnect();
         turn_on(&mut world);
         assert_eq!(world.daemon.sent_of("file_open").len(), asked + 1);
-        assert_eq!(said(&world, TIME).as_deref(), Some("0:12 / 0:20"));
-        assert_eq!(said(&world, PLAY).as_deref(), Some("Play"));
-        world.gesture(|app| app.click(Target::key(PLAY)));
+        assert_eq!(said(&world, "time").as_deref(), Some("0:12 / 0:20"));
+        assert_eq!(said(&world, "play").as_deref(), Some("Play"));
+        world.gesture(|app| app.click(Target::key("play")));
         play_for(&mut world, 3);
-        assert_eq!(said(&world, TIME).as_deref(), Some("0:15 / 0:20"));
+        assert_eq!(said(&world, "time").as_deref(), Some("0:15 / 0:20"));
 
         world.reconnect();
         turn_on(&mut world);
         play_for(&mut world, 2);
-        assert_eq!(said(&world, TIME).as_deref(), Some("0:17 / 0:20"));
+        assert_eq!(said(&world, "time").as_deref(), Some("0:17 / 0:20"));
     }
 
     #[test]
@@ -285,9 +357,7 @@ pub(super) mod on_the_mac {
             ..OutpostInfo::default()
         };
         let mut far = tile();
-        far["tile_params"] = json!({"host": "box", "path": "/far/clip.mp4"})
-            .to_string()
-            .into();
+        far["tile_params"] = params(Some("box"), "/far/clip.mp4").to_string().into();
         let mut world = markdown::start_with_state(
             row(vec![pane("a"), far]),
             InitialStateMessage {
@@ -297,7 +367,7 @@ pub(super) mod on_the_mac {
         );
         world.daemon.on_file_open(|_| Err("box is away".into()));
         turn_on(&mut world);
-        let why = said(&world, "player.m.failed").unwrap();
+        let why = said(&world, "clip.failed").unwrap();
         assert!(why.contains("box is away"), "{why}");
 
         world
@@ -308,17 +378,13 @@ pub(super) mod on_the_mac {
             ..OutpostsUpdatedMessage::new()
         });
         world.settle();
-        assert_eq!(
-            said(&world, "player.m.time").as_deref(),
-            Some("0:00 / 0:20")
-        );
+        assert_eq!(said(&world, "time").as_deref(), Some("0:00 / 0:20"));
     }
 
     #[test]
     fn a_tile_plays_on_in_its_own_window_without_asking_for_its_file_again() {
-        const PLAY: &str = "player.m.play";
         let mut world = tiled();
-        world.gesture(|app| app.click(Target::key(PLAY)));
+        world.gesture(|app| app.click(Target::key("play")));
         play_for(&mut world, 3);
         let asked = world.daemon.sent_of("file_open").len();
 
@@ -327,43 +393,38 @@ pub(super) mod on_the_mac {
         let popped = markdown::desktop(row(vec![pane("a"), apart]), 2);
         arrange(&mut world, vec![popped], vec![]);
         let window = world.tile_windows()[0].key.clone();
-        let there = |world: &World, key| world.tile_screen(&window).find(Target::key(key));
-        assert_eq!(said(&world, "player.m.time"), None);
-        assert!(there(&world, "player.m.time").is_some());
-        assert!(there(&world, PLAY).is_none());
+        let there = |world: &World, key: &str| world.tile_screen(&window).find(Target::key(key));
+        assert_eq!(said(&world, "time"), None);
+        assert!(there(&world, "time").is_some());
+        assert!(there(&world, "play").is_none());
         world.tile_gesture(&window, |app| app.press("space"));
         world.settle();
-        assert_eq!(there(&world, PLAY).unwrap().name.as_deref(), Some("Play"));
+        assert_eq!(there(&world, "play").unwrap().name.as_deref(), Some("Play"));
 
         let back = markdown::desktop(row(vec![pane("a"), tile()]), 3);
         arrange(&mut world, vec![back], vec![]);
-        assert_eq!(said(&world, PLAY).as_deref(), Some("Play"));
+        assert_eq!(said(&world, "play").as_deref(), Some("Play"));
         assert_eq!(world.daemon.sent_of("file_open").len(), asked);
     }
 
     #[test]
     fn a_tile_keeps_its_place_while_the_window_shows_another_profile() {
         let mut world = tiled();
-        world.gesture(|app| app.click(Target::key("player.m.play")));
+        world.gesture(|app| app.click(Target::key("play")));
         play_for(&mut world, 5);
-        world.gesture(|app| app.click(Target::key("player.m.play")));
+        world.gesture(|app| app.click(Target::key("play")));
         let asked = world.daemon.sent_of("file_open").len();
 
         show_other_profile(&mut world);
-        assert_eq!(said(&world, "player.m.time"), None);
+        assert_eq!(said(&world, "time"), None);
         let back = markdown::desktop(row(vec![pane("a"), tile()]), 2);
         arrange(&mut world, vec![back], vec![]);
+        turn_on(&mut world);
         assert_eq!(world.daemon.sent_of("file_open").len(), asked + 1);
-        assert_eq!(
-            said(&world, "player.m.time").as_deref(),
-            Some("0:05 / 0:20")
-        );
-        world.gesture(|app| app.click(Target::key("player.m.play")));
+        assert_eq!(said(&world, "time").as_deref(), Some("0:05 / 0:20"));
+        world.gesture(|app| app.click(Target::key("play")));
         play_for(&mut world, 2);
-        assert_eq!(
-            said(&world, "player.m.time").as_deref(),
-            Some("0:07 / 0:20")
-        );
+        assert_eq!(said(&world, "time").as_deref(), Some("0:07 / 0:20"));
     }
 
     #[test]
@@ -375,67 +436,52 @@ pub(super) mod on_the_mac {
             show_other_profile(&mut world);
             let back = markdown::desktop(row(vec![pane("a"), tile()]), seq);
             arrange(&mut world, vec![back], vec![]);
+            turn_on(&mut world);
         }
         let waits = world.daemon.sent_of("file_open").split_off(asked);
         assert_eq!(waits.len(), 2);
         world.daemon.reply_to(&waits[0], no_file());
         world.settle();
-        assert_eq!(said(&world, "player.m.failed"), None);
+        assert_eq!(said(&world, "clip.failed"), None);
 
         move_to_another_desktop(&mut world);
         world.daemon.reply_to(&waits[1], the_first_file());
         world.settle();
-        assert_eq!(
-            said(&world, "player.m.time").as_deref(),
-            Some("0:00 / 0:20")
-        );
+        assert_eq!(said(&world, "time").as_deref(), Some("0:00 / 0:20"));
     }
 
     #[test]
     fn full_screen_ends_as_the_window_leaves_the_recordings_profile() {
         let mut world = tiled();
-        world.gesture(|app| app.click(Target::key("player.m.screen")));
+        world.gesture(|app| app.click(Target::key("screen")));
         world.settle();
-        assert!(
-            world
-                .screen()
-                .find(Target::key("player.full-screen"))
-                .is_some()
-        );
+        assert!(fills(&world));
         show_other_profile(&mut world);
-        assert!(
-            world
-                .screen()
-                .find(Target::key("player.full-screen"))
-                .is_none()
-        );
+        assert!(!fills(&world));
     }
 
     #[test]
     fn a_tile_keeps_its_place_when_it_moves_to_another_desktop() {
         let mut world = tiled();
-        world.gesture(|app| app.click(Target::key("player.m.play")));
+        world.gesture(|app| app.click(Target::key("play")));
         play_for(&mut world, 5);
-        world.gesture(|app| app.click(Target::key("player.m.play")));
+        world.gesture(|app| app.click(Target::key("play")));
 
         move_to_another_desktop(&mut world);
-        assert_eq!(
-            said(&world, "player.m.time").as_deref(),
-            Some("0:05 / 0:20")
-        );
+        assert_eq!(said(&world, "time").as_deref(), Some("0:05 / 0:20"));
     }
 
     #[test]
     fn a_recording_starts_at_the_links_second_and_the_keys_pause_jump_step_and_change_its_speed() {
         let mut world = watching("clip.mp4#t=12");
-        assert_eq!(said(&world, TIME).as_deref(), Some("0:12 / 0:20"));
-        assert_eq!(said(&world, PLAY).as_deref(), Some("Pause"));
+        assert_eq!(said(&world, "time").as_deref(), Some("0:12 / 0:20"));
+        assert_eq!(said(&world, "play").as_deref(), Some("Pause"));
         play_for(&mut world, 3);
-        assert_eq!(said(&world, TIME).as_deref(), Some("0:15 / 0:20"));
+        assert_eq!(said(&world, "time").as_deref(), Some("0:15 / 0:20"));
 
         press(&mut world, "space");
-        assert_eq!(said(&world, PLAY).as_deref(), Some("Play"));
-        for (key, time) in [
+        assert_eq!(said(&world, "play").as_deref(), Some("Play"));
+        for (chord, time) in [
             ("left", "0:10 / 0:20"),
             ("right", "0:15 / 0:20"),
             (".", "0:15.10 / 0:20"),
@@ -443,14 +489,55 @@ pub(super) mod on_the_mac {
             ("[", "0.5× · 0:15.00 / 0:20"),
             ("]", "0:15.00 / 0:20"),
         ] {
-            press(&mut world, key);
-            assert_eq!(said(&world, TIME).as_deref(), Some(time), "after {key}");
-            let [_, _, along, _] = world.rect("player.asks.scrubber");
-            let [_, _, played, _] = world.rect("player.asks.scrubber.gone");
+            press(&mut world, chord);
+            assert_eq!(said(&world, "time").as_deref(), Some(time), "after {chord}");
+            let [_, _, along, _] = rect_of(&mut world, "position");
+            let [_, _, played, _] = rect_of(&mut world, "position.gone");
             let at = if time.contains("0:10") { 10.0 } else { 15.0 };
             assert!(
                 (played / (along - THUMB) - at / 20.0).abs() < 0.02,
-                "after {key} the bar shows {played} of {along}"
+                "after {chord} the bar shows {played} of {along}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_link_in_a_document_plays_from_its_second_in_the_tile_it_opens_in_the_main_window() {
+        for has_own_window in [false, true] {
+            let mut world = linked(Shown::Document, &["clip.mp4#t=12"]);
+            world
+                .daemon
+                .on_file_open(|_| Ok(include_bytes!("../fixtures/twenty-seconds.mp4").to_vec()));
+            world.daemon.on("desktop_dock_tile", |asked| {
+                    json!({"event": "profile_action_result", "request_id": asked["request_id"], "success": true})
+                });
+            let mut document = markdown::document_tile("m", "/far/notes.md");
+            if has_own_window {
+                document["window"] = json!({"x": 100, "y": 80, "width": 640, "height": 480});
+                let popped = markdown::desktop(row(vec![pane("a"), document.clone()]), 2);
+                arrange(&mut world, vec![popped], vec![]);
+                let window = world.tile_windows()[0].key.clone();
+                let link = Target::role("link").name("clip.mp4#t=12");
+                world.tile_gesture(&window, |app| app.click(link));
+                world.settle();
+            } else {
+                follow(&mut world, Shown::Document, "clip.mp4#t=12", 0);
+            }
+
+            let docked = world.daemon.sent_of("desktop_dock_tile").remove(0);
+            let opened = json!({
+                "type": "tile", "tile_id": docked["tile_id"], "tile_kind": docked["tile_kind"],
+                "tile_params": docked["tile_params"],
+            });
+            let mut both = markdown::desktop(row(vec![pane("a"), document, opened]), 3);
+            both.active_pane_id = docked["tile_id"].as_str().unwrap().into();
+            arrange(&mut world, vec![both], vec![]);
+            let case = format!("In its own window: {has_own_window}");
+            play_for(&mut world, 2);
+            assert_eq!(
+                said(&world, "time").as_deref(),
+                Some("0:14 / 0:20"),
+                "{case}"
             );
         }
     }
@@ -458,17 +545,11 @@ pub(super) mod on_the_mac {
     #[test]
     fn a_tile_restored_with_the_window_loads_its_recording_and_waits_for_play() {
         let mut world = tiled();
-        assert_eq!(
-            said(&world, "player.m.time").as_deref(),
-            Some("0:00 / 0:20")
-        );
-        assert_eq!(said(&world, "player.m.play").as_deref(), Some("Play"));
-        world.gesture(|app| app.click(Target::key("player.m.play")));
+        assert_eq!(said(&world, "time").as_deref(), Some("0:00 / 0:20"));
+        assert_eq!(said(&world, "play").as_deref(), Some("Play"));
+        world.gesture(|app| app.click(Target::key("play")));
         play_for(&mut world, 3);
-        assert_eq!(
-            said(&world, "player.m.time").as_deref(),
-            Some("0:03 / 0:20")
-        );
+        assert_eq!(said(&world, "time").as_deref(), Some("0:03 / 0:20"));
     }
 
     #[test]
@@ -476,7 +557,7 @@ pub(super) mod on_the_mac {
         let mut world = unplayed();
         toggle_maximize(&mut world);
         turn_on(&mut world);
-        assert_eq!(said(&world, "player.m.time"), None);
+        assert_eq!(said(&world, "time"), None);
         assert!(world.daemon.sent_of("file_open").is_empty());
         let desktop = markdown::desktop(serde_json::Value::Null, 1).id;
         picture_its_video(&mut world, &desktop, "m");
@@ -484,11 +565,8 @@ pub(super) mod on_the_mac {
         play_for(&mut world, 3);
         toggle_maximize(&mut world);
         assert_eq!(world.daemon.sent_of("file_open").len(), 1);
-        assert_eq!(
-            said(&world, "player.m.time").as_deref(),
-            Some("0:00 / 0:20")
-        );
-        assert_eq!(said(&world, "player.m.play").as_deref(), Some("Play"));
+        assert_eq!(said(&world, "time").as_deref(), Some("0:00 / 0:20"));
+        assert_eq!(said(&world, "play").as_deref(), Some("Play"));
     }
 
     #[test]
@@ -503,41 +581,39 @@ pub(super) mod on_the_mac {
         world.cover(true);
         world.advance(Duration::from_secs(1));
         assert!(world.runtime_rests_for(QUIET));
-        let hidden = said(&world, TIME);
+        let hidden = said(&world, "time");
         world.advance(Duration::from_secs(5));
         world.cover(false);
         world.settle();
-        assert_eq!(said(&world, TIME), hidden);
+        assert_eq!(said(&world, "time"), hidden);
         play_for(&mut world, 2);
-        assert_ne!(said(&world, TIME), hidden);
+        assert_ne!(said(&world, "time"), hidden);
     }
 
     #[test]
     fn full_screen_shows_the_recording_over_the_window_and_escape_returns_to_the_ask() {
         let mut world = watching("clip.mp4#t=3");
         press(&mut world, "f");
-        let [x, y, w, h] = world.rect("player.full-screen");
-        let [_, _, width, height] = world.rect("player.asks.full.picture");
+        let [x, y, w, h] = world.rect(FILLING);
+        let [_, _, width, height] = rect_of(&mut world, "clip");
         assert_eq!([x, y], [0.0, 0.0]);
         assert!(width == w || height == h, "{width}×{height} in {w}×{h}");
         play_for(&mut world, 4);
-        let strip = Target::key("player.asks.full.strip");
+        let strip = Target::key("strip");
         assert!(world.screen().find(strip.clone()).is_none());
         press(&mut world, "space");
         assert!(world.screen().find(strip).is_some());
         press(&mut world, "escape");
-        assert!(
-            world
-                .screen()
-                .find(Target::key("player.full-screen"))
-                .is_none()
-        );
-        assert!(world.screen().get(Target::key(PANEL)).is("focused"));
+        assert!(!fills(&world));
+        assert_eq!(said(&world, "play").as_deref(), Some("Play"));
+        press(&mut world, "space");
+        assert_eq!(said(&world, "play").as_deref(), Some("Pause"));
     }
 
     fn fills(world: &World) -> bool {
-        let full = world.screen().find(Target::key("player.full-screen"));
-        full.is_some()
+        let screen = world.screen();
+        assert!(!screen.to_string().contains("Stopped drawing"), "{screen}");
+        screen.find(Target::key(FILLING)).is_some()
     }
 
     #[test]
@@ -560,7 +636,7 @@ pub(super) mod on_the_mac {
     #[test]
     fn arrange_ends_a_video_filling_the_window_and_has_its_keys() {
         let mut world = tiled();
-        world.gesture(|app| app.click(Target::key("player.m.screen")));
+        world.gesture(|app| app.click(Target::key("screen")));
         world.settle();
         assert!(fills(&world));
 
@@ -573,8 +649,40 @@ pub(super) mod on_the_mac {
         assert!(arranging(&world));
         assert!(!fills(&world));
         press(&mut world, "space");
-        assert_eq!(said(&world, "player.m.play").as_deref(), Some("Play"));
+        assert_eq!(said(&world, "play").as_deref(), Some("Play"));
         press(&mut world, "escape");
         assert!(!arranging(&world));
+    }
+
+    #[test]
+    fn two_recordings_play_side_by_side() {
+        let of = |id: &str, path: &str| {
+            json!({
+                "type": "tile", "tile_id": id, "tile_kind": "module",
+                "tile_params": params(None, path).to_string(),
+            })
+        };
+        let tiles = row(vec![of("m", "/far/a.mp4"), of("n", "/far/b.mp4")]);
+        let mut world = markdown::start_with_state(tiles, InitialStateMessage::new());
+        world
+            .daemon
+            .on_file_open(|_| Ok(include_bytes!("../fixtures/twenty-seconds.mp4").to_vec()));
+        turn_on(&mut world);
+        for _ in 0..2 {
+            let play = Target::role("button").name("Play");
+            world.gesture(|app| app.click(play));
+            play_for(&mut world, 3);
+        }
+        let times = world.screen().all(Target::key("time"));
+        let times: Vec<String> = times.into_iter().filter_map(|time| time.name).collect();
+        assert_eq!(times, ["0:06 / 0:20", "0:03 / 0:20"]);
+    }
+
+    #[test]
+    fn shift_with_an_arrow_does_not_jump() {
+        let mut world = watching("clip.mp4#t=12");
+        press(&mut world, "space");
+        press(&mut world, "shift+right");
+        assert_eq!(said(&world, "time").as_deref(), Some("0:12 / 0:20"));
     }
 }

@@ -591,7 +591,7 @@ ag-3fk8wq  dispatcher  claude  idle     owed  -
 └─ ag-dj08wn  merger   claude  waiting  -     merger · PR #123, until 16:50
 ```
 
-With **Surfaces** and **Modules** on, the **Waiting** section of **Sessions** on Home lists every
+With **Modules** on, the **Waiting** section of **Sessions** on Home lists every
 open wait, soonest deadline first: the agent that waits and the note's first line, the seed, the seeds and pull requests it waits on, how the
 wake reaches the agent, and how long until the deadline. A wait whose wake is at
 risk says why.

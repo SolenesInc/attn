@@ -13593,6 +13593,9 @@ type ModuleScreen struct {
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
+	// Opens corresponds to the JSON schema field "opens".
+	Opens []string `json:"opens,omitempty,omitzero"`
+
 	// Place corresponds to the JSON schema field "place".
 	Place ModulePlace `json:"place"`
 
@@ -13652,6 +13655,9 @@ type ModuleScreenShown struct {
 
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
+
+	// Opens corresponds to the JSON schema field "opens".
+	Opens []string `json:"opens,omitempty,omitzero"`
 
 	// Place corresponds to the JSON schema field "place".
 	Place ModulePlace `json:"place"`

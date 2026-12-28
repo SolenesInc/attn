@@ -47,7 +47,7 @@ func runSurface[T any](t *testing.T, cli *client.Client, session protocol.Sessio
 func TestSessionSurfaceOpensFromFileSubmitsToInboxAndClosesWithSession(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "surfaces_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
 	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := w.Launched(asker)
 	app.TypeLine(asker, "open the deploy form")
@@ -160,7 +160,7 @@ func TestSessionSurfaceStreamHelloOpsRunAndClosedOnTileRemoval(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "surfaces_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
 
 	conn, err := w.DialUnix()
 	if err != nil {
@@ -349,14 +349,14 @@ func TestSessionSurfacesStayIsolatedAcrossProfilesAndRefuseWhenDisabled(t *testi
 	}
 
 	var dummy map[string]any
-	if err := cli.RunCommand("surface open", "s1", command.SurfaceOpenArgs{Path: file}, &dummy); err == nil || !strings.Contains(err.Error(), "surfaces_enabled") {
-		t.Fatalf("surface open with surfaces_enabled off: got %v, want surfaces_enabled refusal", err)
+	if err := cli.RunCommand("surface open", "s1", command.SurfaceOpenArgs{Path: file}, &dummy); err == nil || !strings.Contains(err.Error(), "modules_enabled") {
+		t.Fatalf("surface open with modules_enabled off: got %v, want modules_enabled refusal", err)
 	}
-	if err := cli.RunCommand("surface guide", "", command.SurfaceGuideArgs{}, &dummy); err == nil || !strings.Contains(err.Error(), "surfaces_enabled") {
-		t.Fatalf("surface guide with surfaces_enabled off: got %v, want surfaces_enabled refusal", err)
+	if err := cli.RunCommand("surface guide", "", command.SurfaceGuideArgs{}, &dummy); err == nil || !strings.Contains(err.Error(), "modules_enabled") {
+		t.Fatalf("surface guide with modules_enabled off: got %v, want modules_enabled refusal", err)
 	}
 
-	setSetting(t, app, "surfaces_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
 	mark := len(app.Log())
 	opened := runSurface[protocol.SurfaceOpenResult](t, cli, "s1", "surface open", command.SurfaceOpenArgs{Path: file})
 
@@ -399,7 +399,7 @@ func TestSurfaceStreamWithStalledReaderNeverBlocksAppTileClose(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "surfaces_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
 
 	conn, err := w.DialUnix()
 	if err != nil {
@@ -480,7 +480,7 @@ func TestSurfaceTilesAreSweptOnDaemonRestartAndAcrossAllDockedCopies(t *testing.
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "surfaces_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
 
 	file := filepath.Join(t.TempDir(), "copy.json")
 	if err := os.WriteFile(file, []byte(`{"title":"Copies","nodes":[{"id":"t","k":"text","p":{"text":"hello"}}]}`), 0o644); err != nil {
@@ -552,7 +552,7 @@ func TestOwnerlessSurfaceSubmitRefusesWhenNoStreamOrSessionListens(t *testing.T)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "surfaces_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
 
 	conn, err := w.DialUnix()
 	if err != nil {
@@ -646,7 +646,7 @@ func TestOutpostSessionSurfaceKeepsHostAndTitleAcrossLinksAndReconnect(t *testin
 
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "surfaces_enabled", "true")
+		setSetting(t, app, "modules_enabled", "true")
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected

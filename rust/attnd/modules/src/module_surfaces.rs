@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use attn_foundation::setting::{MODULES_ENABLED, SURFACES_ENABLED};
 use attn_modules::modules::{Change, format_path};
 use attn_modules::surface::{Refusal, Surface, catalog};
 use attn_modules::{modules, surface};
@@ -14,7 +13,7 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::modules::module_programs::ProgramProcess;
 
-/// The kinds that this attn draws, none while surfaces are off, so the program falls back for each kind it lacks.
+/// The kinds that this attn draws, so the program falls back for each kind it lacks.
 #[derive(Serialize)]
 pub(super) struct HelloReply {
     pub hello: i64,
@@ -52,19 +51,11 @@ fn refusal(reason: String) -> Vec<Refusal> {
 
 #[methods]
 impl Daemon {
-    fn draws_surfaces(&self) -> bool {
-        self.on(&MODULES_ENABLED) && self.on(&SURFACES_ENABLED)
-    }
-
     pub(super) async fn program_hello(&self, p: &Arc<ProgramProcess>) {
-        let kinds = match self.draws_surfaces() {
-            true => surface::KINDS,
-            false => &[],
-        };
         let reply = HelloReply {
             hello: 1,
             version: catalog::VERSION,
-            kinds,
+            kinds: surface::KINDS,
         };
         if let Err(err) = p.say(&reply).await {
             self.complain(p, &format!("answering hello: {err}")).await;
@@ -80,10 +71,7 @@ impl Daemon {
         ops: Option<Vec<Raw>>,
         nodes: Raw,
     ) {
-        let refused = if !self.draws_surfaces() {
-            let key = &SURFACES_ENABLED.key;
-            refusal(format!("surfaces are off: the person turns on {key}"))
-        } else if ops.is_none() != nodes.is_present() {
+        let refused = if ops.is_none() != nodes.is_present() {
             refusal("a surface line gives ops or nodes, not both or neither".into())
         } else {
             self.draw_surface(p, data.clone(), ops, nodes).await

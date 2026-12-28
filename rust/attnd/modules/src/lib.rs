@@ -22,9 +22,7 @@ mod surface_stream;
 use std::path::Path;
 use std::sync::{Arc, Weak};
 
-use attn_foundation::setting::{
-    BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, SURFACES_ENABLED, Setting,
-};
+use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, Setting};
 use attn_modules::modules::{Error, Gate, Store};
 use attn_rt::files::Fs;
 use attn_rt::{Clock, files};
@@ -39,12 +37,8 @@ use attnd_state::modules::Modules;
 impl Modules {
     pub fn new(d: &Weak<Daemon>, data_root: &Path, clock: Clock) -> Modules {
         let store = Store::new(&data_root.join("modules").to_string_lossy());
-        let surfaces = needs(d, [&SURFACES_ENABLED]);
         let bots = needs(d, [&BOTS_ENABLED, &CHAT_AGENTS_ENABLED, &MODULES_ENABLED]);
         store.set_built_in_gate("bots", bots);
-        store.set_built_in_gate("about", surfaces.clone());
-        store.set_built_in_gate("pull-requests", surfaces.clone());
-        store.set_plugin_module_gate(surfaces);
         let home = d.clone();
         store.set_before_run(Arc::new(move |fs, profile, to| {
             let home = home.upgrade();

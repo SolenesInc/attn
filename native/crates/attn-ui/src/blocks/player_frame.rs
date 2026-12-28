@@ -2,10 +2,7 @@ use rune::{El, col, el, row};
 
 use super::{Inline, Refusal, Stack};
 use crate::Tokens;
-use crate::system::{Button, Look, Radius, Size, Space, Type, door, words};
-
-/// How wide the controls stand over a picture that fills the window.
-const OVER: f32 = 640.0;
+use crate::system::{Button, Look, Size, Space, Type, door, words};
 
 /// How tall the hint of a key stands, its cap beside its words.
 const HINT: f32 = 15.0;
@@ -13,9 +10,8 @@ const HINT: f32 = 15.0;
 /// How wide the picture stands to its height before the recording says so.
 const USUAL_SIZE: (u32, u32) = (16, 9);
 
-/// The parts around a player's picture: its controls, on one line over the hints of its keys,
-/// and what it says while there is no picture. The controls stand as tall under the picture as
-/// over it, so a picture that starts, pauses or fills the window never moves them.
+/// The parts of a player: the room of its picture, what it says there while there is no picture,
+/// and the hints of its keys.
 pub struct PlayerFrame;
 
 impl PlayerFrame {
@@ -75,14 +71,6 @@ impl PlayerFrame {
             .into()
     }
 
-    /// What acts on the recording, on one line: play, the position and the time.
-    pub fn line(parts: impl IntoIterator<Item = El>) -> El {
-        door::gap(row().items_center(), Space::S8)
-            .w_full()
-            .min_w(0.0)
-            .children(parts)
-    }
-
     /// The hints of the player's keys, on one line: a narrow player leaves out the last ones whole.
     pub fn hints(key: impl Into<String>, hints: impl IntoIterator<Item = El>) -> El {
         let line = row()
@@ -99,24 +87,6 @@ impl PlayerFrame {
         .children(hints)
     }
 
-    /// The controls under the picture.
-    pub fn under(key: impl Into<String>, line: El, hints: El, t: &Tokens) -> El {
-        controls(key, line, hints).w_full().fill(t.bg_panel)
-    }
-
-    /// The controls over the foot of a picture that fills the window.
-    pub fn over(key: impl Into<String>, line: El, hints: El, t: &Tokens) -> El {
-        let card = controls(key, line, hints)
-            .w(OVER)
-            .max_w_frac(1.0)
-            .fill(t.bg_elevated)
-            .border(1.0, t.border);
-        row()
-            .pin(Some(0.0), None, Some(0.0), Some(Space::S24.pt()))
-            .justify_center()
-            .child(door::corner(card, Radius::Card))
-    }
-
     /// What the player says where its picture goes: that it is loading, or why it can't play.
     pub fn said(said: El, t: &Tokens) -> El {
         door::inset(
@@ -126,13 +96,4 @@ impl PlayerFrame {
         )
         .child(col().max_w_frac(1.0).child(said))
     }
-}
-
-fn controls(key: impl Into<String>, line: El, hints: El) -> El {
-    door::gap(
-        door::inset(col().key(key.into()), Space::S12, Space::S8),
-        Space::S8,
-    )
-    .child(line)
-    .child(hints)
 }

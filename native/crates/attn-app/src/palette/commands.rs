@@ -509,7 +509,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         .shortcut(Some(Action::NotebookOpenTile)),
     );
     for screen in crate::module::screens(facts) {
-        if screen.opens_in_a_tile() && facts.current_desktop().is_some() {
+        if screen.opens_alone_in_a_tile() && facts.current_desktop().is_some() {
             commands.push(
                 Command::new(
                     &format!("module-tile-{}", screen.named()),

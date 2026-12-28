@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -295,6 +295,14 @@ impl Daemon {
     /// state answers the next connection.
     pub fn answer_hello_with(&self, initial_state: InitialStateMessage) {
         self.shared.script.lock().unwrap().initial_state = initial_state;
+    }
+
+    /// Adds `settings` to what `client_hello` answers with from now on, as a daemon that kept
+    /// them answers the next connection.
+    pub fn keep_settings(&self, settings: BTreeMap<String, String>) {
+        let mut script = self.shared.script.lock().unwrap();
+        let kept = script.initial_state.settings.get_or_insert_default();
+        kept.extend(settings);
     }
 
     /// The harness catalog pushed right after `initial_state` on `client_hello`.

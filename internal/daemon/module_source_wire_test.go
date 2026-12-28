@@ -208,7 +208,6 @@ func TestTheModuleGuideTeachesScreensAndTheTypesOfWhatTheyRead(t *testing.T) {
 				t.Errorf("the module guide's types lack %q", want)
 			}
 		}
-		setSetting(t, app, "surfaces_enabled", "true")
 		surfaceGuide := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "surface"})
 		for name, text := range map[string]string{"overview": guide, "luau": luau, "programs": programs, "surface": surfaceGuide} {
 			toAgents := toolWords(t, text)
@@ -435,7 +434,7 @@ func TestModulesThatAreBuiltInPassTheCheckTheirFoldersGetWhenAPersonEditsThem(t 
 	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		for _, feature := range []string{"modules_enabled", "surfaces_enabled", "chat_agents_enabled", "bots_enabled"} {
+		for _, feature := range []string{"modules_enabled", "chat_agents_enabled", "bots_enabled"} {
 			setSetting(t, app, feature, "true")
 		}
 		listed := runModule[protocol.ModuleListResult](t, cli, "module ls", command.ModuleLsArgs{}).Modules
@@ -703,49 +702,26 @@ func TestAModuleTileKeepsItsSubjectAndRefusesAnotherOrAnOversizedOne(t *testing.
 	})
 }
 
-func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
+func TestTheAttnAndPullRequestsModulesAreBuiltIn(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		mark := len(app.Log())
 		setSetting(t, app, "modules_enabled", "true")
-		awaitLoadedModule(app, mark, "sessions", 0)
-		if _, ok := listedModule(t, cli, "about"); ok {
-			t.Fatal("about is listed while surfaces_enabled is off")
-		}
-		if _, ok := listedModule(t, cli, "pull-requests"); ok {
-			t.Fatal("pull-requests is listed while surfaces_enabled is off")
-		}
-		for _, name := range []string{"about", "pull-requests"} {
-			for _, check := range []struct {
-				cmd  string
-				args any
-			}{
-				{"module show", command.ModuleShowArgs{Module: name}},
-				{"module pull", command.ModulePullArgs{Module: name}},
-				{"module new", command.ModuleNewArgs{Module: name}},
-			} {
-				if _, message := refusedModule(t, cli, check.cmd, check.args); !strings.Contains(message, "surfaces_enabled") {
-					t.Fatalf("%s %s while surfaces_enabled is off = %q, want refusal naming surfaces_enabled", check.cmd, name, message)
-				}
-			}
-		}
-
-		mark = len(app.Log())
-		setSetting(t, app, "surfaces_enabled", "true")
-		about := awaitModuleSource(app, mark, "about", 0)
+		loaded := awaitEveryModule(app, mark)
+		about := loadedModule(t, loaded, "about", 0)
 		if !protocol.Deref(about.BuiltIn) || about.Title != "attn" || len(about.Screens) != 1 || about.Screens[0].Name != "attn" {
 			t.Fatalf("about source = %+v, want built_in title attn with screen attn", about)
 		}
-		prs := awaitModuleSource(app, mark, "pull-requests", 0)
+		prs := loadedModule(t, loaded, "pull-requests", 0)
 		if !protocol.Deref(prs.BuiltIn) || prs.Title != "Pull requests" || len(prs.Screens) != 1 || prs.Screens[0].Name != "pull-requests" {
 			t.Fatalf("pull-requests source = %+v, want built_in title Pull requests with screen pull-requests", prs)
 		}
 		if _, ok := listedModule(t, cli, "about"); !ok {
-			t.Fatal("about is not listed while surfaces_enabled is on")
+			t.Fatal("about is not listed while modules_enabled is on")
 		}
 		if _, ok := listedModule(t, cli, "pull-requests"); !ok {
-			t.Fatal("pull-requests is not listed while surfaces_enabled is on")
+			t.Fatal("pull-requests is not listed while modules_enabled is on")
 		}
 
 		if logo := openedFile(t, w.TrustedApp(), testworld.ModuleFile("about", "logo.png")); logo.MediaType != "image/png" {
@@ -756,25 +732,10 @@ func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
 		if got := w.App().Initial.Settings["whats_new.dismissed"]; got != "2026-12" {
 			t.Fatalf("whats_new.dismissed = %v, want 2026-12", got)
 		}
-
-		mark = len(app.Log())
-		setSetting(t, app, "surfaces_enabled", "false")
-		testworld.AwaitSince(app, mark, protocol.EventModuleRemoved, func(m protocol.ModuleRemovedEvent) bool {
-			return m.Module == "about"
-		})
-		testworld.AwaitSince(app, mark, protocol.EventModuleRemoved, func(m protocol.ModuleRemovedEvent) bool {
-			return m.Module == "pull-requests"
-		})
-		if _, ok := listedModule(t, cli, "about"); ok {
-			t.Fatal("about is still listed after surfaces_enabled turned off")
-		}
-		if _, ok := listedModule(t, cli, "pull-requests"); ok {
-			t.Fatal("pull-requests is still listed after surfaces_enabled turned off")
-		}
 	})
 }
 
-func TestHomeIsADesktopOfModuleScreensOnlyWhileSurfacesAndModulesAreOn(t *testing.T) {
+func TestHomeIsADesktopOfModuleScreensOnlyWhileModulesAreOn(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
@@ -805,10 +766,9 @@ func TestHomeIsADesktopOfModuleScreensOnlyWhileSurfacesAndModulesAreOn(t *testin
 			return home
 		}
 
-		setSetting(t, app, "surfaces_enabled", "true")
 		requireHome("with modules_enabled off", nil)
 		setSetting(t, app, "modules_enabled", "true")
-		home := requireHome("with both settings on", ownTiles)
+		home := requireHome("with modules_enabled on", ownTiles)
 
 		const sidebar = "tile-module-sessions-sessions"
 		docked := dockOnDesktop(app, home, protocol.DesktopDockTileMessage{
@@ -836,8 +796,6 @@ func TestHomeIsADesktopOfModuleScreensOnlyWhileSurfacesAndModulesAreOn(t *testin
 
 		setSetting(t, app, "modules_enabled", "true")
 		requireHome("with modules_enabled on again", ownTiles)
-		setSetting(t, app, "surfaces_enabled", "false")
-		requireHome("with surfaces_enabled off", nil)
 	})
 }
 

@@ -132,11 +132,11 @@ drive "attn skill prints each listed reference, works without a daemon, and list
   [ "$(cat "$W/listed")" = "$LIST" ] || _fail "an agent reads another list" "$(cat "$W/listed")"
 
 drive "A setting that adds a capability adds its commands for agents that start later, and a running terminal agent reads them after a reload"
-  setting surfaces_enabled false
+  setting modules_enabled false
   starts guide-before
   told launch_told seed_tend
-  [[ "$TOLD" != *surface_open* ]] || _fail "a launch names surface_open while surfaces are off"
-  attn settings set surfaces_enabled true
+  [[ "$TOLD" != *surface_open* ]] || _fail "a launch names surface_open while Modules is off"
+  attn settings set modules_enabled true
   attn agent reload "$A" --session "$A"
   exits 0
   told launch_told surface_open
@@ -167,7 +167,7 @@ drive "Codex receives attn's guidance for the conversation it opens, and receive
 drive "A Claude Code chat reads attn's guidance when it starts, and reads the new guidance before its next message after a setting changes"
   setting chat_agents_enabled true
   setting claude_chat_executable "$W/claude-chat"
-  setting surfaces_enabled false
+  setting modules_enabled false
   D=$(folder)
   OUT=$(wsctl add-session --label guide-chat --cwd "$D" --agent claude --chat 2>&1)
   A=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
@@ -175,7 +175,7 @@ drive "A Claude Code chat reads attn's guidance when it starts, and reads the ne
   chat_told() { jq -rs '[.[] | .request?.appendSystemPrompt // empty] | last // empty' "$W/chat-input"; }
   told chat_told seed_tend
   [[ "$TOLD" != *surface_open* ]]
-  attn settings set surfaces_enabled true
+  attn settings set modules_enabled true
   attn agent msg "$A" hello --as-user --session "$(shell guide-sender)"
   exits 0
   chat_heard() { jq -rs 'map(if .request?.appendSystemPrompt then (if .request.appendSystemPrompt | contains("surface_open") then "new" else "old" end) elif .type == "user" then "message" else empty end) | "heard: " + join(", ") + "."' "$W/chat-input"; }

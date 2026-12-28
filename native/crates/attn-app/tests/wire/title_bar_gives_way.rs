@@ -521,6 +521,7 @@ return {
 
 fn listing(start: &str) -> ModuleSourceEvent {
     let screen = |name: &str, place: &str, at: Option<&str>| ModuleScreen {
+        opens: None,
         title: None,
         name: name.into(),
         place: place.into(),

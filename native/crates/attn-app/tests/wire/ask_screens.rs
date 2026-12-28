@@ -94,8 +94,6 @@ fn half_answered(host: Option<&str>) -> World {
     let openers = openers.to_string();
     let settings = [
         ("modules_enabled", "true"),
-        ("tile_calls_enabled", "true"),
-        ("surfaces_enabled", "false"),
         ("file_openers.effective", openers.as_str()),
     ];
     let mut state = super::queue::one_desktop(vec![super::asks::api_working()]);

@@ -74,13 +74,13 @@ func TestModulesOpenTheFileTypesTheirScreensDeclare(t *testing.T) {
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
 	path := writeWords(t, filepath.Join(t.TempDir(), "cities.csv"))
-	setSetting(t, app, "tile_calls_enabled", "true")
 	folder := newModuleFolder(t, cli, "tables")
 	mark := len(app.Log())
 	writeModuleFiles(t, folder, map[string]string{"module.toml": tablesManifest})
 	runFolder(t, cli, "tables")
 	testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return m.Settings["file_openers.effective"] == `{"csv":{"opener":"tables/chart","default":"tables/chart","options":["tables/chart","tables/grid","notebook"]}}`
+		effective, _ := m.Settings["file_openers.effective"].(string)
+		return strings.HasPrefix(effective, `{"csv":{"opener":"tables/chart","default":"tables/chart","options":["tables/chart","tables/grid","notebook"]}`)
 	})
 	screen := func(name string) map[string]any {
 		return map[string]any{"module": "tables", "screen": name, "subject": map[string]any{"path": path}}
@@ -114,7 +114,7 @@ func TestAFileOpensInTheTileThatFileOpenersNames(t *testing.T) {
 	placeSessions(t, w, app, cli, "s1")
 	folder := t.TempDir()
 	script := writeWords(t, filepath.Join(folder, "setup.sh"))
-	setSetting(t, app, "tile_calls_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
 	for _, refused := range []string{`["csv"]`, `{"CSV":"notebook"}`, `{"exe":"system"}`, `{"exe":"notebook"}`, `{"csv":"browser"}`, `{"csv":"grid"}`} {
 		if result := trySetSetting(app, "file_openers", refused); protocol.Deref(result.Success) {
 			t.Errorf("file_openers took %s", refused)
@@ -123,8 +123,8 @@ func TestAFileOpensInTheTileThatFileOpenersNames(t *testing.T) {
 
 	setSetting(t, app, "file_openers", `{"sh":"notebook"}`)
 	assertTile(t, w, cli, script, "notebook", map[string]any{"root": folder, "path": "setup.sh"})
-	setSetting(t, app, "tile_calls_enabled", "false")
+	setSetting(t, app, "modules_enabled", "false")
 	if tile, docked := openedTile(t, w, cli, script); !docked || tile.TileKind != "markdown" {
-		t.Errorf("with tile_calls_enabled off, open docked %q, want a markdown tile", tile.TileKind)
+		t.Errorf("with modules_enabled off, open docked %q, want a markdown tile", tile.TileKind)
 	}
 }

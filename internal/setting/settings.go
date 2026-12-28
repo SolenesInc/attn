@@ -114,32 +114,14 @@ var (
 		Since:   "2026-12-18",
 		Search:  "attn docs attndoc block editor seeds launcher notes tables columns callouts",
 	})
-	ModulesEnabled = feature("modules_enabled", "Let a profile's modules run: folders declared by module.toml that add screens, data, commands and programs, made and changed with attn module: true or false. With surfaces_enabled on too, Home is a desktop whose tiles modules draw. Experimental and in progress; off by default.", Info{
+	ModulesEnabled = feature("modules_enabled", "Let a profile's modules run: folders declared by module.toml that add screens, data, commands and programs, made and changed with attn module: true or false. Agents, scripts and modules' programs draw surfaces, trees of attn's own parts described as data, with attn surface or as a module's screen. The phone draws a surface that an ask or a chat links. Home is a desktop of tiles that modules draw, at the top of the desktops. Agents can call tiles with attn tile, and files open in the module screen that declares their type or in the opener chosen in file_openers. On the Mac, the built-in Video module plays MP4, MOV and M4V recordings beside an ask, in a tile and across the window, from a link or with attn open. A module command with a title is in the palette and can have a shortcut, and a screen can let the person drag files out. Experimental and in progress; off by default.", Info{
 		Name:    "Modules",
-		Summary: "Make and change modules, folders in your profile that add screens, data, commands and programs to attn, with attn module. In progress: attn checks, runs, undoes and sends a module's source to the app, and the desktop app draws a module's sidebar and tile screens, such as the built-in Sessions. With Surfaces on too, Home is a desktop of tiles that modules draw.",
+		Summary: "Run modules and surfaces in your profile, and turn Home into a desktop of tiles that modules draw. Make and change modules, folders that add screens, data, commands and programs, with attn module. Modules open files by type and add palette commands with shortcuts, and the built-in Video module plays MP4, MOV and M4V recordings on the Mac. Agents, scripts and modules draw surfaces, such as forms, tables and boards, and agents call tiles with attn tile.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   Experimental,
 		Since:   "2026-12-19",
-		Search:  "modules module.toml screens sessions sidebar pull push undo restore luau",
-	})
-	SurfacesEnabled = feature("surfaces_enabled", "Let agents, scripts and modules' programs draw surfaces, trees of attn's own parts described as data, with attn surface or as a module's screen, and make Home a desktop at the top of the desktops: true or false. A module's surfaces and the Home desktop also need modules_enabled. Experimental and in progress; off by default.", Info{
-		Name:    "Surfaces",
-		Summary: "Let agents and scripts show surfaces, such as forms, tables, steps and boards, drawn from attn's own parts in a tile. With Modules on, Home is a desktop of tiles that modules draw, and modules draw surfaces too, as the Kanban module draws its board. In progress: the desktop app draws surfaces, and the phone draws those that an ask or a chat links.",
-		Group:   Interface,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-12-20",
-		Search:  "surfaces tiles home dashboard sessions pull requests asp kanban board program screen cards drag drop",
-	})
-	VideoPlayerEnabled = feature("video_player_enabled", "Play MP4, MOV and M4V recordings in attn on the Mac, beside an ask, in a tile and across the window, when you open one from a link: true or false. While it is off, and on Linux, a recording opens in the system's player, as WebM always does. Experimental; off by default.", Info{
-		Name:    "Video player",
-		Summary: "Play MP4, MOV and M4V recordings inside attn on the Mac, beside an ask or in a tile, when you open one from a link. While it is off, and on Linux, they open in your system's player, as WebM always does.",
-		Group:   Interface,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-12-24",
-		Search:  "video player recording mp4 mov m4v webm play movie",
+		Search:  "modules module.toml screens sessions sidebar pull push undo restore luau video player recording mp4 mov m4v movie tiles tile calls methods file openers file types open with csv surfaces home dashboard pull requests asp kanban board program cards drag drop",
 	})
 	BotsEnabled = feature("bots_enabled", "Let you make bots: permanent agents you message at any time, each with its own chat, instructions and folder, made and changed with attn bot. Needs chat_agents_enabled and modules_enabled: true or false. Experimental and in progress; off by default.", Info{
 		Name:    "Bots",
@@ -149,15 +131,6 @@ var (
 		Stage:   Experimental,
 		Since:   "2026-12-20",
 		Search:  "bots bot assistant permanent agent chat instructions",
-	})
-	TileCallsEnabled = feature("tile_calls_enabled", "Let agents, people and modules call the tiles on a desktop, and let tiles say which files they open: a file opens in the module screen that declares its type, or in the opener chosen in file_openers, from attn open, a link, a module and a file dropped on that screen. A module command with a title is in the palette and can have a shortcut, and a screen can let the person drag files out: true or false. Module screens also need modules_enabled. Experimental and in progress; off by default.", Info{
-		Name:    "Tile calls and file openers",
-		Summary: "Let agents, people and modules call tiles, and let tiles open files by their type. In progress: agents call tiles with attn tile, a module's screen can open the file types it declares, Settings → Files and locations picks the opener for each type, a module's titled commands are in the palette and take shortcuts, and files drag into and out of a screen. Needs Modules for module screens.",
-		Group:   Interface,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-12-22",
-		Search:  "tiles tile calls methods file openers file types open with csv modules",
 	})
 	ArtifactsEnabled = feature("artifacts_enabled", "Let agents publish artifacts, self-contained web pages the user opens from an ask on any machine and on the phone, with attn artifact publish: true or false. On by default.", Info{
 		Name:    "Artifacts",
@@ -267,10 +240,10 @@ var (
 	PhonePushRoles               = add(&Setting{Key: "phone_push.roles", Class: Home, Kind: Checked, Scope: PerProfile, Description: "Which agents of this profile notify its paired phones: all, none, or a comma list of crew (the Chief and crew), orchestrator, builder, pathfinder, prototyper and other (any other agent). A session's own phone notification setting overrides it. Empty means all, the default."})
 	SidebarScreen                = add(&Setting{Key: "sidebar.screen", Class: Home, Kind: Checked, Scope: PerProfile, Description: "The module screen this profile's attention queue flow shows in place of attn's own sidebar, as <module>/<screen>, such as sessions/sessions, while modules_enabled is on; the desktop flow always shows attn's own. Empty shows attn's own sidebar."})
 	ShelfScreen                  = add(&Setting{Key: "shelf.screen", Class: Home, Kind: Checked, Scope: PerProfile, Description: "The module screen this profile's title bar shows as its shelf, as <module>/<screen>, while modules_enabled is on, in attn's own title bar and in a module's that has a place for the shelf. Empty shows attn's own shelf."})
-	FileOpeners                  = add(&Setting{Key: "file_openers", Class: Home, Kind: Checked, Scope: PerProfile, Description: "What opens each file type in this profile while tile_calls_enabled is on, as JSON from the type to its opener, such as {\"csv\": \"tables/grid\"}: a module's screen as <module>/<screen>, notebook for an Editor tile, or system for the system's app, which takes only pdf, rst, text, txt and images. A type left out, or whose opener is gone, opens in its default. Empty leaves every type on its default."})
-	FileOpenersEffective         = add(&Setting{Key: "file_openers.effective", Class: Home, Kind: Computed, Scope: PerProfile, Description: "The file types that a module's screen opens in this profile, or that file_openers names, each with its opener, default and options as JSON. Empty while tile_calls_enabled is off."})
+	FileOpeners                  = add(&Setting{Key: "file_openers", Class: Home, Kind: Checked, Scope: PerProfile, Description: "What opens each file type in this profile while modules_enabled is on, as JSON from the type to its opener, such as {\"csv\": \"tables/grid\"}: a module's screen as <module>/<screen>, notebook for an Editor tile, or system for the system's app, which takes only pdf, rst, text, txt, images and recordings. A type left out, or whose opener is gone, opens in its default. Empty leaves every type on its default."})
+	FileOpenersEffective         = add(&Setting{Key: "file_openers.effective", Class: Home, Kind: Computed, Scope: PerProfile, Description: "The file types that a module's screen opens in this profile, or that file_openers names, each with its opener, default and options as JSON. Empty while modules_enabled is off."})
 	PhonePushAsksAlways          = add(&Setting{Key: "phone_push.asks_always", Class: Home, Kind: Checked, Scope: PerProfile, Description: "Whether asks notify this profile's paired phones even from agents phone_push.roles leaves out: on or off. A session's own phone notification setting still applies. Empty means on, the default."})
-	ModuleKeys                   = add(&Setting{Key: "module.keys", Class: Home, Kind: Checked, Scope: PerProfile, Description: "The keyboard shortcuts of this profile's module commands while tile_calls_enabled is on, as JSON from <module>/<command> to a shortcut written as in keybindings_config, such as {\"tables/export\": {\"key\": \"e\", \"meta\": true, \"shift\": true}}. Customize Shortcuts writes it. Empty gives no module command a shortcut."})
+	ModuleKeys                   = add(&Setting{Key: "module.keys", Class: Home, Kind: Checked, Scope: PerProfile, Description: "The keyboard shortcuts of this profile's module commands while modules_enabled is on, as JSON from <module>/<command> to a shortcut written as in keybindings_config, such as {\"tables/export\": {\"key\": \"e\", \"meta\": true, \"shift\": true}}. Customize Shortcuts writes it. Empty gives no module command a shortcut."})
 	BrowserFavorites             = add(&Setting{Key: "browser.favorites", Class: Home, Kind: Checked, Scope: PerProfile, Description: "The favorites in the bar of this profile's browser tiles, in order, as JSON, such as [{\"url\": \"https://example.com/\", \"name\": \"Example\"}]. A favorite the person renamed also has the page's own \"title\". The star in a browser tile's header writes it. Empty hides the bar."})
 	KeybindingsConfig            = add(&Setting{Key: "keybindings_config", Class: Home, Kind: Checked, Description: "Keyboard shortcut overrides as JSON. Empty restores default shortcuts."})
 	SessionsFilters              = add(&Setting{Key: "sessions.filters", Class: Home, Kind: Checked, Description: "Saved ledger filters as JSON. Empty restores default filters."})

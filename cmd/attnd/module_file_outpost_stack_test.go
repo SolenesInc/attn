@@ -52,9 +52,7 @@ func TestAModuleScreenShowsAnOutpostsFileFromThere(t *testing.T) {
 			t.Fatalf("attn %q exited %d: %s", args, ran.Code, ran.Stderr)
 		}
 	}
-	for _, enabled := range []string{"modules_enabled", "tile_calls_enabled", "surfaces_enabled"} {
-		person("settings", "set", enabled, "true")
-	}
+	person("settings", "set", "modules_enabled", "true")
 	writeFileAt(t, filepath.Join(folder, "module.toml"), tablesManifest)
 	person("module", "push", folder)
 

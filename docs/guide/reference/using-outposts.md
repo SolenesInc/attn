@@ -339,16 +339,15 @@ Other files on an outpost open from a link or a Cmd-clicked path too. A picture
 opens in Attn's gallery. Text and code open in an editor tile, at the line the
 link names, such as `main.go:42`. The tile's header names the machine and the
 folder, and your edits save to the file on that machine. If the file changed
-there since you opened it, Attn doesn't save over it: choose **Reload from disk**
-or **Overwrite anyway**. Attn copies any other file to the Mac first, read-only:
-a PDF or a video opens in its app, and a file Attn knows no app for is shown in
-its folder. With the experimental [Video player](desktops.md#recordings) on, a
-recording plays in Attn from the outpost, with no copy first. With **Modules**
-and **Tile calls and file openers** on in Settings → Experimental, a module can
-open a file on an outpost, also with no copy first: its program runs there, next
-to the file. **Open in editor** on an outpost's folder still fails and names the
-outpost. With an outpost shell in front, the editor tile and the palette (Cmd+P)
-start at your notebook root.
+there since you opened it, Attn doesn't save over it: choose **Reload from
+disk** or **Overwrite anyway**. Attn copies any other file to the Mac first,
+read-only: a PDF or a video opens in its app, and a file Attn knows no app for
+is shown in its folder. With **Modules** on in **Settings → Experimental**, a
+[recording](desktops.md#recordings) plays in Attn from the outpost with no copy
+first, and a module can open a file on an outpost the same way. The module's
+program runs there, next to the file. **Open in editor** on an outpost's folder
+still fails and names the outpost. With an outpost shell in front, the editor
+tile and the palette (Cmd+P) start at your notebook root.
 
 Attn keeps a copy at the home of each file that an ask links, and of each file
 that an agent links in a chat, up to 256 MiB a file. While the outpost can't be

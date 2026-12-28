@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use attn_foundation::setting::{MODULES_ENABLED, SURFACES_ENABLED, Setting, parse_bool};
+use attn_foundation::setting::MODULES_ENABLED;
 use attn_garden::layouttree;
 use attn_garden::layouttree::{DIRECTION_VERTICAL, Node};
 use attn_garden::profiles::{Profile, home_built_in_tile};
@@ -16,11 +16,9 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::steps::Step;
 
-static LISTING_SETTINGS: [&Setting; 2] = [&MODULES_ENABLED, &SURFACES_ENABLED];
-
 pub fn register(f: &mut Features) {
     f.step(Step::ListHomeDesktops, |d, _| async move {
-        d.store.list_home_desktop(d.home_desktop_listed());
+        d.store.list_home_desktop(d.on(&MODULES_ENABLED));
         Ok(())
     });
     f.step(Step::SettleHiddenHomeDesktops, |d, _| async move {
@@ -31,7 +29,7 @@ pub fn register(f: &mut Features) {
         d.home_desktops_listing_changed().await;
         Ok(())
     });
-    f.setting_changed(LISTING_SETTINGS, |d, _| async move {
+    f.setting_changed([&MODULES_ENABLED], |d, _| async move {
         d.home_desktops_listing_changed().await;
     });
     profile_action!(
@@ -54,12 +52,8 @@ fn home_work(tree: &Node) -> Vec<String> {
 
 #[methods]
 impl Daemon {
-    fn home_desktop_listed(&self) -> bool {
-        parse_bool(&self.setting(&SURFACES_ENABLED)) && parse_bool(&self.setting(&MODULES_ENABLED))
-    }
-
     async fn home_desktops_listing_changed(&self) {
-        self.store.list_home_desktop(self.home_desktop_listed());
+        self.store.list_home_desktop(self.on(&MODULES_ENABLED));
         self.settle_hidden_home_desktops().await;
         let profiles = self.profiles_with_home().await.into_iter();
         let profiles: Vec<String> = profiles.map(|profile| profile.id).collect();
@@ -76,7 +70,7 @@ impl Daemon {
 
     /// A Home that is no longer listed gives what the user put there to a desktop that is.
     async fn settle_hidden_home_desktops(&self) {
-        if self.home_desktop_listed() {
+        if self.on(&MODULES_ENABLED) {
             return;
         }
         for profile in self.profiles_with_home().await {

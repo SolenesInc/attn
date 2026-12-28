@@ -5,11 +5,11 @@ use std::time::SystemTime;
 
 use attn_foundation::command::{CODE_NO_TARGET, Caller, HandlerError, OpenArgs, Then, refuse};
 use attn_foundation::filetypes;
-use attn_foundation::setting::{OPEN_SENT_FILES_ENABLED, TILE_CALLS_ENABLED};
+use attn_foundation::setting::{MODULES_ENABLED, OPEN_SENT_FILES_ENABLED};
 use attn_foundation::who::Party;
 use attn_garden::layouttree;
 use attn_garden::layouttree::{
-    Node, TILE_KIND_MARKDOWN, TILE_KIND_MODULE, TILE_KIND_NOTEBOOK, TILE_KIND_SEED, TILE_KIND_VIDEO,
+    Node, TILE_KIND_MARKDOWN, TILE_KIND_MODULE, TILE_KIND_NOTEBOOK, TILE_KIND_SEED,
 };
 use attn_garden::profiles::Desktop;
 use attn_protocol::{
@@ -260,7 +260,7 @@ impl Daemon {
     pub fn wire_tree(&self, mut tree: Node) -> Node {
         for leaf in layouttree::tile_leaves(&tree) {
             let params = match leaf.tile_kind.as_str() {
-                TILE_KIND_MARKDOWN | TILE_KIND_VIDEO => {
+                TILE_KIND_MARKDOWN => {
                     let document = self.file_tile_document(&leaf.tile_params);
                     document
                         .ok()
@@ -477,7 +477,7 @@ impl Daemon {
         let (path, found) = self.caller_path(&ctx, &caller, asked).await?;
         let host = self.origin_host(&ctx);
         let now = self.clock.wall();
-        if self.on(&TILE_CALLS_ENABLED) {
+        if self.on(&MODULES_ENABLED) {
             let (session, profile) = (&caller.session, &caller.profile);
             let opening = self.open_in_chosen_tile(&ctx, &host, &path, session, profile);
             if opening.await.map_err(|err| format!("open: {err}"))? {

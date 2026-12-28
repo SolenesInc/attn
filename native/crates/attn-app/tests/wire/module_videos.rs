@@ -69,26 +69,19 @@ fn clips(version: i64) -> ModuleSourceEvent {
     }
 }
 
-/// The app on a desktop that holds the clip's screen in a tile beside an agent, with attn's video
-/// player off.
-fn unplayed(size: (f32, f32)) -> World {
-    let settings = [
-        ("video_player_enabled", "false"),
-        ("tile_calls_enabled", "true"),
-    ];
-    in_a_window_beside_an_agent(clips(1), &settings, size)
+/// The app on a desktop that holds the clip's screen in a tile beside an agent.
+fn beside_an_agent(settings: &[(&str, &str)], size: (f32, f32)) -> World {
+    in_a_window_beside_an_agent(clips(1), settings, size)
 }
 
 #[test]
 fn a_screen_whose_video_attn_does_not_play_says_so_and_opens_it_in_the_persons_player() {
-    let mut world = unplayed((1600.0, 1000.0));
+    if crate::wire::mac() {
+        return;
+    }
+    let mut world = beside_an_agent(&[], (1600.0, 1000.0));
     let screen = world.screen().to_string();
-    let why = if crate::wire::mac() {
-        "The video player is off in Settings"
-    } else {
-        "attn plays video on the Mac"
-    };
-    assert!(screen.contains(why), "{screen}");
+    assert!(screen.contains("attn plays video on the Mac"), "{screen}");
     assert_eq!(
         says(&world, "said").as_deref(),
         Some("failed rests 0/0 at 1")
@@ -109,6 +102,9 @@ fn a_screen_whose_video_attn_does_not_play_says_so_and_opens_it_in_the_persons_p
 
 #[test]
 fn only_a_video_of_a_screen_reaches_the_systems_app_whoever_presses() {
+    if crate::wire::mac() {
+        return;
+    }
     let button = || Target::role("button").name("Open in your player");
     let press = |world: &mut World, by_agent: bool| {
         if !by_agent {
@@ -138,7 +134,7 @@ fn only_a_video_of_a_screen_reaches_the_systems_app_whoever_presses() {
     for (machine, folder) in places {
         for by_agent in [false, true] {
             for (name, is_video) in files {
-                let mut world = unplayed((1600.0, 1000.0));
+                let mut world = beside_an_agent(&[], (1600.0, 1000.0));
                 world.daemon.on_file_open(|_| Ok(b"\0packed".to_vec()));
                 let mut shows = clips(2);
                 let source = shows.files.get_mut("player.luau").unwrap();
@@ -166,16 +162,12 @@ fn only_a_video_of_a_screen_reaches_the_systems_app_whoever_presses() {
 }
 
 fn started(size: (f32, f32)) -> World {
-    let mut world = unplayed(size);
+    let mut world = beside_an_agent(&[("modules_enabled", "false")], size);
     world
         .daemon
         .on_file_open(|_| Ok(include_bytes!("../fixtures/twenty-seconds.mp4").to_vec()));
     world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some(BTreeMap::from([
-            ("modules_enabled".into(), "true".into()),
-            ("tile_calls_enabled".into(), "true".into()),
-            ("video_player_enabled".into(), "true".into()),
-        ])),
+        settings: Some(BTreeMap::from([("modules_enabled".into(), "true".into())])),
         ..SettingsUpdatedMessage::new()
     });
     world.settle();
@@ -426,7 +418,6 @@ mod on_the_mac {
             world.daemon.emit(SettingsUpdatedMessage {
                 settings: Some(BTreeMap::from([
                     ("modules_enabled".into(), "true".into()),
-                    ("video_player_enabled".into(), "true".into()),
                     ("file_openers.effective".into(), openers.to_string()),
                 ])),
                 ..SettingsUpdatedMessage::new()

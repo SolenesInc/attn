@@ -632,7 +632,7 @@ func TestADeletedProfilesModuleFoldersDoNotComeBackWhenTheHomeStarts(t *testing.
 func TestAnUntouchedCopyOfAPluginsModuleFollowsThePluginAndAChangedOneStays(t *testing.T) {
 	useStandInChecker(t)
 	w, app, cli := newModulesWorld(t)
-	setSetting(t, app, "surfaces_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
 	manifest := func(title string) string {
 		return fmt.Sprintf("name = \"acme\"\ntitle = %q\n\n[screen.acme]\nscript = \"acme.luau\"\nplace = \"tile\"\n", title)
 	}

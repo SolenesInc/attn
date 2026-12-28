@@ -19,13 +19,8 @@ fn daemon() -> Daemon {
          [the layouts]({ARTIFACT}) and [the notes]({PAGE})"
     );
     let parts = vec![prose(&words), question("q1", "text", "Ready?", &[])];
-    let mut state = initial_state(
-        attn_testkit::tree::pane("a"),
-        &[
-            ("surfaces_enabled", "true"),
-            ("video_player_enabled", "true"),
-        ],
-    );
+    let mut state = initial_state(attn_testkit::tree::pane("a"), &[]);
+    (state.settings.get_or_insert_default()).extend(super::video_player::modules_on());
     let mut asked = ask("a-1", "s-a", "First", 5, parts);
     asked.base_dir = "/far".into();
     state.asks = Some(vec![asked]);
@@ -54,6 +49,8 @@ fn daemon() -> Daemon {
 
 fn half_answered() -> World {
     let (mut world, _engine) = start_on(daemon());
+    world.daemon.emit(super::video_player::video_module());
+    world.settle();
     open_sheet(&mut world);
     type_into(&mut world, ANSWER, "half a ");
     world
@@ -80,7 +77,7 @@ fn links() -> Vec<(&'static str, &'static str, &'static str)> {
         (PAGE, "example.com", "browser"),
     ];
     if mac() {
-        links.push(("/far/clip.mp4", "clip.mp4", "video"));
+        links.push(("/far/clip.mp4", "clip.mp4", "module"));
     }
     links
 }
@@ -151,11 +148,7 @@ fn a_surface_an_ask_links_takes_the_keyboard_and_escape_gives_it_back_to_the_que
 fn an_answer_typed_after_a_surface_opened_stays_in_the_answer_when_the_daemon_reports_something() {
     let mut world = with_a_drawn_surface();
     world.gesture(|app| app.click(Target::key(ANSWER)));
-    let settings = [
-        ("surfaces_enabled", "true"),
-        ("video_player_enabled", "true"),
-        ("theme", "dark"),
-    ];
+    let settings = [("modules_enabled", "true"), ("theme", "dark")];
     world.daemon.emit(SettingsUpdatedMessage {
         settings: Some(settings.map(|(k, v)| (k.to_owned(), v.to_owned())).into()),
         ..SettingsUpdatedMessage::new()

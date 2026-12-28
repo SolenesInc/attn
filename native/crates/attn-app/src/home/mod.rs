@@ -64,8 +64,7 @@ pub(crate) fn shown(state: &State) -> bool {
 }
 
 pub(crate) fn desktop_enabled(settings: &std::collections::BTreeMap<String, String>) -> bool {
-    crate::setting::on(settings, crate::surface::ENABLED)
-        && crate::setting::on(settings, crate::module::ENABLED)
+    crate::setting::on(settings, crate::module::ENABLED)
 }
 
 fn module_screen(leaf: &attn_client::layout::Leaf) -> Option<(String, String)> {

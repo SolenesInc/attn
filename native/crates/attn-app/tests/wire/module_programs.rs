@@ -485,8 +485,7 @@ const LINE: &str = "module-tile/note.note/line";
 
 #[test]
 fn r_typed_in_a_surface_field_goes_into_the_field_and_escape_lets_go_of_it_in_the_tile() {
-    let mut world =
-        in_a_tile_beside_an_agent_with(the_note_module(), &[("surfaces_enabled", "true")]);
+    let mut world = in_a_tile_beside_an_agent_with(the_note_module(), &[]);
     starts_answering(&world, None);
     world.daemon.emit(a_note_field());
     world

@@ -51,7 +51,7 @@ func TestAnAgentOnAnOutpostWaitsForAnEventOfAHomeTileUntilItsLimitOrTheLinkDrops
 		}
 	}
 	for _, args := range [][]string{
-		{"settings", "set", "modules_enabled", "true"}, {"settings", "set", "tile_calls_enabled", "true"},
+		{"settings", "set", "modules_enabled", "true"},
 		{"module", "push", folder}, {"module", "start", "files"},
 	} {
 		if ran := o.home.Run(testworld.Invocation{Args: args}); ran.Code != 0 {

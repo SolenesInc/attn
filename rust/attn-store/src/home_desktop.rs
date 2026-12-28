@@ -10,8 +10,7 @@ use crate::profiles::{
 use crate::sql::Sql;
 use crate::store::{Shared, Store};
 
-pub(crate) const HOME_UNLISTED: &str =
-    "Home is a desktop only while surfaces_enabled and modules_enabled are on";
+pub(crate) const HOME_UNLISTED: &str = "Home is a desktop only while modules_enabled is on";
 
 impl Shared {
     pub(crate) fn listed_desktops(&self, desktops: Vec<Desktop>) -> Vec<Desktop> {

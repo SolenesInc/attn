@@ -206,7 +206,7 @@ impl Daemon {
         }
         self.set_up_again(active).await;
         self.every_card_module_changed();
-        if !self.on(&setting::MODULES_ENABLED) || !self.on(&setting::SURFACES_ENABLED) {
+        if !self.on(&setting::MODULES_ENABLED) {
             return;
         }
         #[expect(

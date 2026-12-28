@@ -292,9 +292,7 @@ fn a_call_that_reads_no_folder_answers_while_the_store_is_held() {
             .built_in_refusal(name)
             .expect("the built-in module is on");
         store.set_built_in_gate(name, gate.clone());
-        store.set_plugin_module_gate(gate.clone());
         store.set_plugin_modules(BTreeMap::new());
-        assert_eq!(store.plugin_module_names(), Vec::<String>::new());
         assert_eq!(store.problems("work", name), Vec::new());
 
         release.wait();

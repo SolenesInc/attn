@@ -575,7 +575,6 @@ drive "A daemon that does not poll GitHub says so on Home and in Settings, and k
 
 drive "On the Home desktop, the Pull requests tile lists the same rows and approves with a key"
   repo tile
-  setting surfaces_enabled true
   setting modules_enabled true
   state desktops 'any(.[]; .kind == "home")'
   key session.goToDashboard

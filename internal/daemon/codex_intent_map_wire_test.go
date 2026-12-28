@@ -168,7 +168,7 @@ func TestACodexConversationKeepsAnOlderIntentMapUntilItCompacts(t *testing.T) {
 	conversation, cwd := codex.ConversationID, w.Path("shop")
 	older := w.CodexServer().DeveloperTexts(conversation)
 
-	setSetting(t, app, "surfaces_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
 	codex = respawn(w, app, fakeagent.Codex, session, cwd)
 	app.TypeLine(session, "run the tests")
 	codex.Prompted()

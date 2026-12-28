@@ -363,7 +363,6 @@ drive "An agent changes a shortcut with attn settings"
 drive "A module command cannot use one of attn's keys, and once bound to a free key it appears in the cheat sheet and runs when that key is pressed"
   defaults
   setting modules_enabled true
-  setting tile_calls_enabled true
   setting module.keys ""
   mkdir "$W/drive-keys"
   cat > "$W/drive-keys/module.toml" <<'J'

@@ -65,7 +65,6 @@ fn opening(file_type: &str, opener: &str) -> BTreeMap<String, String> {
     }});
     BTreeMap::from([
         ("modules_enabled".into(), "true".into()),
-        ("tile_calls_enabled".into(), "true".into()),
         ("file_openers.effective".into(), openers.to_string()),
     ])
 }
@@ -570,20 +569,5 @@ fn an_app_on_another_machine_than_the_home_opens_files_in_a_module_s_screen() {
     world.settle();
     let subject = json!({"path": format!("{folder}/cities.csv"), "machine": "mac-1"});
     assert_eq!(docked(&world), [in_grid(subject)]);
-    assert!(!drags_out(&mut world));
-}
-
-#[test]
-fn with_tile_calls_off_a_screen_takes_no_drop_and_drags_nothing_out() {
-    let (_held, folder) = folder_with(&["cities.csv"]);
-    let mut off = opening("csv", "tables/grid");
-    off.insert("tile_calls_enabled".into(), "false".into());
-    off.insert("file_openers.effective".into(), String::new());
-    let mut world = start_on_grid(&folder, "cities.csv", off);
-    let at = middle(&world, "said");
-    let file = std::path::PathBuf::from(format!("{folder}/cities.csv"));
-    world.gesture(|app| app.runtime.drop_files(vec![file], Some(at)));
-    world.settle();
-    assert!(docked(&world).is_empty());
     assert!(!drags_out(&mut world));
 }

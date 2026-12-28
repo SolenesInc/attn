@@ -184,7 +184,6 @@ func TestAProgramsOpsReachTheAppAsTheSameSurfaceAsOneSentWhole(t *testing.T) {
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
-	setSetting(t, app, "surfaces_enabled", "true")
 	newBoardModule(t, app, cli, map[string]string{
 		"build": `{"surface": "ops", "ops": [
 			["add", "main", null, null, {"id": "main", "k": "row"}],
@@ -250,21 +249,10 @@ func TestAnOpWithAnUnknownKindIsRefusedWithItsIndexAndTheRestOfTheFrameApplies(t
 	play(t, app, cli, "hello")
 	play(t, app, cli, "mixed")
 	awaitHeard(app, 2)
-	if said := programHeard(held(t, app)); len(said) != 2 || fmt.Sprint(said[0]["kinds"]) != "[]" || !strings.Contains(fmt.Sprint(said[1]["refused"]), "surfaces_enabled") {
-		t.Fatalf("with surfaces off the program heard %v, want a hello with no kinds and its frame refused naming surfaces_enabled", said)
-	}
-
-	mark := len(app.Log())
-	setSetting(t, app, "surfaces_enabled", "true")
-	play(t, app, cli, "hello")
-	play(t, app, cli, "mixed")
-	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-		return m.Module == "board" && len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "heard/2"
-	})
 	tree := held(t, app)
 	said := programHeard(tree)
 	if len(said) != 2 || !slices.Contains(anyStrings(said[0]["kinds"]), "card") {
-		t.Fatalf("with surfaces on, the program started again heard %v, want a hello listing the kinds, then one refusal", said)
+		t.Fatalf("the program heard %v, want a hello listing the kinds, then one refusal", said)
 	}
 	refused, _ := said[1]["refused"].(map[string]any)
 	if refused["surface"] != "ops" || fmt.Sprint(refused["op"]) != "1" || !strings.Contains(fmt.Sprint(refused["reason"]), `"gauge" is not a kind attn draws`) || !strings.Contains(fmt.Sprint(refused["reason"]), "card") {
@@ -289,7 +277,6 @@ func TestAFrameReachesTheAppAsOneEventAndOpsThatBreakTheTreeAreRefused(t *testin
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
-	setSetting(t, app, "surfaces_enabled", "true")
 	newBoardModule(t, app, cli, map[string]string{
 		"build": `{"surface": "ops", "ops": [
 			["add", "todo", null, null, {"id": "todo", "k": "col", "c": [
@@ -427,69 +414,15 @@ func TestAProgramsChangesLineAppliesAllAsOneEventOrNone(t *testing.T) {
 	}
 }
 
-func TestTheModuleGuideListsTheSurfaceKindsWhileSurfacesAreOn(t *testing.T) {
+func TestTheModuleGuideListsTheSurfaceKinds(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
-	if _, message := refusedModule(t, cli, "module guide", command.ModuleGuideArgs{Part: "surface"}); !strings.Contains(message, "surfaces_enabled") {
-		t.Fatalf("module guide surface while surfaces are off was refused with %q, want it to name surfaces_enabled", message)
-	}
-	setSetting(t, app, "surfaces_enabled", "true")
 	kinds := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "surface"})
 	for _, kind := range surface.Kinds {
 		if !strings.Contains(kinds, "\n## "+kind+"\n") {
 			t.Fatalf("module guide surface does not list the kind %s:\n%s", kind, kinds)
 		}
 	}
-}
-
-const drawnProgram = `#!/bin/sh
-printf '%s\n' '{"surface": "board", "nodes": [{"id": "main", "k": "text", "p": {"text": "Drawn"}}]}'
-n=0
-while IFS= read -r line; do
-  n=$((n+1))
-  printf '{"put":["heard","%s"],"value":%s}\n' "$n" "$line"
-done
-`
-
-const drawnManifest = `name  = "drawn"
-title = "Drawn"
-
-[screen.board]
-surface = "board"
-place   = "tile"
-
-[data.board]
-[data.heard]
-
-[program.drawn]
-run  = ["./drawn"]
-when = "always"
-`
-
-func TestTurningSurfacesOnDrawsTheSurfaceOfAProgramAlreadyRunning(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
-	folder := newModuleFolder(t, cli, "drawn")
-	if err := os.Remove(filepath.Join(folder, "drawn.luau")); err != nil {
-		t.Fatal(err)
-	}
-	writeModuleFiles(t, folder, map[string]string{"module.toml": drawnManifest, "drawn": drawnProgram})
-	mark := len(app.Log())
-	runFolder(t, cli, "drawn")
-	awaitModuleSource(app, mark, "drawn", 1)
-	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-		return m.Module == "drawn" && len(m.Changes) > 0 && m.Changes[0].Path[0] == "heard"
-	})
-
-	mark = len(app.Log())
-	setSetting(t, app, "surfaces_enabled", "true")
-	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-		return m.Module == "drawn" && slices.ContainsFunc(m.Changes, func(c protocol.ModuleDataChange) bool {
-			return strings.Join(c.Path, "/") == "board/nodes/main"
-		})
-	})
 }

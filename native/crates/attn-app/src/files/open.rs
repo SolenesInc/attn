@@ -9,7 +9,6 @@ use attn_protocol::{
 use rune::Tx;
 
 use super::place::{self, From, Thing};
-use super::videos::Recording;
 use crate::State;
 use crate::asks::panel::ScreenFile;
 use crate::file_openers::{EDITOR, Openers};
@@ -84,7 +83,6 @@ pub(crate) enum With {
     Tile,
     Reader,
     Gallery,
-    Player,
     Editor,
     SystemApp,
     ItsFolder,
@@ -100,8 +98,6 @@ impl With {
             With::SystemApp
         } else if links::is_image(name) {
             With::Gallery
-        } else if openers.plays(name) {
-            With::Player
         } else if matches!(file_kind(name), FileKind::Text | FileKind::AttnDoc) {
             With::Editor
         } else if links::is_one_of(name, DOCUMENT_FILE_TYPES)
@@ -260,14 +256,6 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
             say(state, from_copy, tx);
         }
         With::Gallery => gallery::open_file(state, place.host, place.path, copied, tx),
-        With::Player => {
-            let recording = Recording {
-                host: place.host,
-                path: place.path,
-            };
-            place::show(state, Thing::Video { recording, start }, from, tx);
-            say(state, from_copy, tx);
-        }
         With::Tile => {
             let Some(opener) = state.readings.openers.tile(&file.name) else {
                 return;

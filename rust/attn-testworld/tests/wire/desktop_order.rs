@@ -38,9 +38,7 @@ fn a_numbered_desktop_opens_after_one_that_took_the_place_of_a_hidden_home() {
 }
 
 fn show_home(app: &App, shown: bool) {
-    for setting in ["surfaces_enabled", "modules_enabled"] {
-        app.set(setting, &shown.to_string());
-    }
+    app.set("modules_enabled", &shown.to_string());
 }
 
 fn moved_after(desktop: &str, previous: &str) -> DesktopReorderMessage {

@@ -8048,20 +8048,45 @@ enum Clip {
 
 const RECORDING: &str = "/repo/routines-seven-scenes.mp4";
 
+fn video_module() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "video".into(),
+        title: "Video".into(),
+        profile_id: "work".into(),
+        built_in: Some(true),
+        files: BTreeMap::from([(
+            "player.luau".to_owned(),
+            include_str!("../../../../internal/modules/builtin/video/player.luau").to_owned(),
+        )]),
+        screens: vec![ModuleScreen {
+            name: "player".into(),
+            place: "tile".into(),
+            script: Some("player.luau".into()),
+            opens: Some(vec!["mp4".into(), "mov".into(), "m4v".into()]),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
 fn video_world(dark: bool, clip: Clip, in_ask: bool) -> World {
     let tile = if in_ask {
         document_tile("m", "/repo/plan.md")
     } else {
         json!({
-            "type": "tile", "tile_id": "m", "tile_kind": "video",
-            "tile_params": json!({ "path": RECORDING }).to_string(),
+            "type": "tile", "tile_id": "m", "tile_kind": "module",
+            "tile_params": json!({"module": "video", "screen": "player", "subject": {"path": RECORDING}}).to_string(),
         })
     };
     let mut state = initial(dark, tile, Vec::new());
     state.desktops.as_mut().expect("desktops")[0].active_pane_id = "m".into();
     if clip != Clip::Off {
         (state.settings.as_mut().expect("settings"))
-            .insert("video_player_enabled".into(), "true".into());
+            .insert("modules_enabled".into(), "true".into());
+        (state.settings.as_mut().expect("settings")).insert(
+            "file_openers.effective".into(),
+            json!({"mp4": {"opener": "video/player"}}).to_string(),
+        );
     }
     if in_ask {
         state.asks = Some(vec![Ask {
@@ -8096,6 +8121,8 @@ fn video_world(dark: bool, clip: Clip, in_ask: bool) -> World {
             .on_file_open(|_| Ok(include_bytes!("../tests/fixtures/twenty-seconds.mp4").to_vec())),
     };
     let mut world = start(daemon);
+    world.daemon.emit(video_module());
+    world.settle();
     if in_ask {
         press(&mut world, Action::DockAsks);
         world.gesture(|app| app.click(Target::role("link").name("routines-seven-scenes.mp4")));
@@ -8115,11 +8142,8 @@ fn video_player(dark: bool) {
             if drawing(&name) && (!in_ask || clip == Clip::Unplayable) {
                 let mut world = video_world(dark, clip, in_ask);
                 if clip == Clip::Unplayable {
-                    let part = if in_ask { "asks" } else { "m" };
                     world.settle_until("the recording turns out unplayable", |world| {
-                        (world.screen())
-                            .find(Target::key(format!("player.{part}.failed")))
-                            .is_some()
+                        (world.screen()).find(Target::key("clip.failed")).is_some()
                     });
                 }
                 world.advance(std::time::Duration::from_secs(1));
@@ -8133,23 +8157,24 @@ fn video_player(dark: bool) {
 }
 
 fn video_plays(dark: bool) {
-    for (in_ask, place, part) in [(false, "tile", "player.m"), (true, "panel", "player.asks")] {
+    for (in_ask, place) in [(false, "tile"), (true, "panel")] {
         if !drawing(&format!("video-{place}-paused")) {
             continue;
         }
         let mut world = video_world(dark, Clip::Plays, in_ask);
         world.settle_until("the recording has its length", |world| {
-            (world.screen().find(Target::key(format!("{part}.time"))))
+            (world.screen().find(Target::key("time")))
                 .and_then(|time| time.name)
                 .is_some_and(|said| said.ends_with("/ 0:20"))
         });
         if !in_ask {
-            world.gesture(|app| app.click(Target::key(format!("{part}.play"))));
+            world.gesture(|app| app.click(Target::key("play")));
         }
         world.gesture(|app| app.move_to((2.0, 2.0)));
         world.advance(std::time::Duration::from_secs(1));
         snap(&mut world, &format!("video-{place}-away"), dark);
-        let [x, y, w, h] = world.rect(&format!("{part}.picture"));
+        let clip = world.screen().get(Target::key("clip")).key.unwrap();
+        let [x, y, w, h] = world.rect(&clip);
         let middle = ((x + w / 2.0) as f32, (y + h / 2.0) as f32);
         world.gesture(|app| app.move_to(middle));
         world.settle();
@@ -10833,7 +10858,6 @@ fn home_desktop(dark: bool) {
         ..profile()
     }]);
     let settings = state.settings.get_or_insert_default();
-    settings.insert("surfaces_enabled".into(), "true".into());
     settings.insert("modules_enabled".into(), "true".into());
     let mut prefs = rune::prefs::Prefs::memory();
     prefs
@@ -10884,7 +10908,7 @@ fn desktop_islands(dark: bool) {
         state
             .settings
             .get_or_insert_default()
-            .insert("surfaces_enabled".into(), "true".into());
+            .insert("modules_enabled".into(), "true".into());
         let mut prefs = rune::prefs::Prefs::memory();
         prefs
             .set("attn.workspace.tileLook", &"islands".to_owned())

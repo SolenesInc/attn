@@ -574,13 +574,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         Some(self.tiles.borrow().get(key)?.asks_named())
     }
 
-    /// Lets module screens draw surfaces, `ui.surface`, and the kinds as `ui.<kind>`, from the
-    /// next screen that starts. While `shown` is false, `ui.surface` draws nothing and its
-    /// actions run nothing, in screens already running too.
-    pub fn show_surfaces(&self, shown: bool) {
-        self.shared.show_surfaces(shown);
-    }
-
     /// Lets the person drag files out of tiles into other apps: what `ui.dragFile` and a surface
     /// node's `file` hold. Off until a host turns it on, since the files are the home machine's.
     pub fn let_files_out(&self, out: bool) {
@@ -1905,13 +1898,10 @@ pub(crate) fn options<S: 'static>(
     for node in nodes::nodes::<S>(doors, screen, hooks) {
         options = options.node(node);
     }
-    if screen.shows_surfaces() {
-        for node in kinds::nodes::<S>(doors, screen) {
-            options = options.node(node);
-        }
-        options = options.node(surface::node::<S>(screen.clone(), doors.clone(), fields));
+    for node in kinds::nodes::<S>(doors, screen) {
+        options = options.node(node);
     }
-    options
+    options.node(surface::node::<S>(screen.clone(), doors.clone(), fields))
 }
 
 fn surface<S: 'static, K>(
@@ -1934,7 +1924,6 @@ fn surface<S: 'static, K>(
         tile.account.borrow().strikes.len(),
         tile.screen.revision(),
         tile.screen.look_at(),
-        tile.screen.shows_surfaces(),
         tile.screen.lets_files_out(),
         &typed,
         asks_read,

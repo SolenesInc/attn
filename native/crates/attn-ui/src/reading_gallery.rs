@@ -12,8 +12,8 @@ use crate::blocks::{
 };
 use crate::colors::{scheme_for, stream_inks};
 use crate::system::{
-    Button, IconSize, Join, Link, ListRow, Look, Size, SliderLine, SliderLook, Space, Tone, Type,
-    door, dot_on_line, icon_button, keys_hint, meter, slider, sparkline, split, tag, words,
+    Button, IconSize, Join, Link, ListRow, Look, Size, Space, Tone, Type, door, dot_on_line,
+    icon_button, keys_hint, meter, sparkline, split, tag, words,
 };
 
 /// What a reading story shows: the state its variant sets.
@@ -77,7 +77,7 @@ pub const READING_SUBJECTS: &[(&str, &[&str], &[&str])] = &[
     ("Blocks/Figure", &["figure"], &[]),
     (
         "Blocks/PlayerFrame",
-        &["player", "player.under", "player.over", "player.said"],
+        &["player", "player.said", "player.hints"],
         &[],
     ),
     ("Blocks/Toolbar", &["toolbar"], &[]),
@@ -844,36 +844,16 @@ fn figure_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
 /// the picture's place.
 fn player_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
     let t = tokens(cx);
-    let line = |at: &str| {
-        let button = |part: &str, glyph: &'static rune::Icon, label: &str| -> El {
-            icon_button(format!("{at}.{part}"), label, glyph, IconSize::Large)
-                .on_press(noop)
-                .build(&t)
-                .into()
-        };
-        let mut stands = SliderLine::default();
-        stands.lay_out(92.0);
-        stands.stand(0.82, SliderLook::Thumb);
-        let position = slider(format!("{at}.position"), "Position", &stands, false, &t);
-        PlayerFrame::line([
-            button("play", &crate::icon::PLAY, "Play"),
-            position,
-            words("7:30 / 9:15", Type::Mono, t.text_secondary),
-            button("screen", &crate::icon::FULL_SCREEN, "Full screen"),
-        ])
-    };
-    let hints = |at: &str| {
-        PlayerFrame::hints(
-            format!("{at}.hints"),
-            [
-                keys_hint(["space"], "play", &t),
-                keys_hint(["←", "→"], "5 s", &t),
-                keys_hint([",", "."], "frame", &t),
-                keys_hint(["[", "]"], "speed", &t),
-                keys_hint(["f"], "full screen", &t),
-            ],
-        )
-    };
+    let hints = PlayerFrame::hints(
+        "player.hints",
+        [
+            keys_hint(["space"], "play", &t),
+            keys_hint(["←", "→"], "5 s", &t),
+            keys_hint([",", "."], "frame", &t),
+            keys_hint(["[", "]"], "speed", &t),
+            keys_hint(["f"], "full screen", &t),
+        ],
+    );
     let why = words(
         said(s, "Could not play this video"),
         Type::Body,
@@ -883,31 +863,14 @@ fn player_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
     let player = Stack::apart()
         .key("player")
         .w_full()
-        .child(PlayerFrame::under(
-            "player.under",
-            line("player.under"),
-            hints("player.under"),
-            &t,
-        ))
-        .child(
-            col()
-                .w_full()
-                .h(120.0)
-                .fill(t.bg_app)
-                .child(PlayerFrame::over(
-                    "player.over",
-                    line("player.over"),
-                    hints("player.over"),
-                    &t,
-                )),
-        )
         .child(
             col()
                 .key("player.said")
                 .w_full()
                 .h(120.0)
                 .child(PlayerFrame::said(why, &t)),
-        );
+        )
+        .child(hints);
     stage(s, cx, &t, player)
 }
 

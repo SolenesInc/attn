@@ -30,9 +30,7 @@ func TestModulesInExamplesBrowseFilesAndShowATableThroughTheirTiles(t *testing.T
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	for _, key := range []string{"modules_enabled", "tile_calls_enabled"} {
-		setSetting(t, app, key, "true")
-	}
+	setSetting(t, app, "modules_enabled", "true")
 	person := cli.WithGardenProfile(app.SelectedProfile(), "")
 	examples, err := filepath.Abs(filepath.Join("..", "..", "examples", "modules"))
 	if err != nil {

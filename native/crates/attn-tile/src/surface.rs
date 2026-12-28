@@ -1344,7 +1344,7 @@ fn dispatch_action(
     keyed: Option<String>,
     fields: Vec<(&'static str, Data)>,
 ) {
-    if !screen.shows_surfaces() || screen.surfaces().busy(surface, id) {
+    if screen.surfaces().busy(surface, id) {
         return;
     }
     let dragged = field_text(&fields, "dragged");
@@ -1600,9 +1600,6 @@ pub(crate) fn node<S: 'static>(
             .filter(|name| !name.is_empty())
             .ok_or("ui.surface needs from = this module's data name, such as \"board\"")?
             .to_owned();
-        if !screen.shows_surfaces() {
-            return Ok(col());
-        }
         Ok(draw::<S>(&screen, &doors, fields, &from, args.dark()))
     })
     .props(|n| n == "from")

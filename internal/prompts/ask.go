@@ -1,7 +1,7 @@
 package prompts
 
 var (
-	askVisuals    = Use("ask.visuals", "content/agents/ask/visuals.md", Bind("artifact", When(Enabled(artifactsEnabled), Use("ask.visuals-artifact", "content/agents/ask/visuals-artifact.md"))), Bind("module", When(Enabled(modulesEnabled), Use("ask.visuals-module", "content/agents/ask/visuals-module.md"))), Bind("surface", When(Enabled(surfacesEnabled), Use("ask.visuals-surface", "content/agents/ask/visuals-surface.md"))))
+	askVisuals    = Use("ask.visuals", "content/agents/ask/visuals.md", Bind("artifact", When(Enabled(artifactsEnabled), Use("ask.visuals-artifact", "content/agents/ask/visuals-artifact.md"))), Bind("module", When(Enabled(modulesEnabled), Use("ask.visuals-module", "content/agents/ask/visuals-module.md"))), Bind("surface", When(Enabled(modulesEnabled), Use("ask.visuals-surface", "content/agents/ask/visuals-surface.md"))))
 	askQuestion   = Use("ask.example-question", "content/agents/ask/example-question.md")
 	askExample    = Use("ask.example", "content/agents/ask/example.md", Bind("question", askQuestion))
 	askRules      = Use("ask.rules", "content/agents/ask/rules.md", Bind("visuals", askVisuals))

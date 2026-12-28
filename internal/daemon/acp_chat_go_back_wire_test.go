@@ -51,7 +51,7 @@ func TestABranchOfACodexChatReadsInstructionsAgainThatStayedOnTheOther(t *testin
 	for _, words := range []string{"first", "second"} {
 		g.acpReads(w, protocol.ChatSendMessage{Text: words})
 	}
-	setSetting(t, g.app, "surfaces_enabled", "true")
+	setSetting(t, g.app, "modules_enabled", "true")
 	g.acpReads(w, protocol.ChatSendMessage{Text: "third"})
 	for _, words := range []string{"another way", "a third way"} {
 		read := g.acpReads(w, g.from("first", words))

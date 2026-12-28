@@ -6,13 +6,11 @@ use attn_ui::system::{Segment, Segmented};
 use rune::Tx;
 
 use super::autosave;
+use crate::State;
 use crate::file_openers::{self, CHOSEN, EDITOR, FileType, SYSTEM};
-use crate::{State, setting};
 
 pub(super) fn section(state: &State, t: &Tokens) -> Option<Block> {
-    if !setting::on(&state.facts.settings, file_openers::ENABLED)
-        || !state.facts.profile_settings_ready
-    {
+    if !crate::module::enabled(&state.facts) || !state.facts.profile_settings_ready {
         return None;
     }
     let types = file_openers::types(state);

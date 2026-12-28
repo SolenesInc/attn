@@ -7,7 +7,7 @@ Read the part you need before editing:
 - `attn module guide luau` — Luau screens, `store.list`, `attn.*`, `@rune/ui`, attn's elements, and screen data writes
 - `attn module guide types` — Luau types for attn's data and every `attn.run` action
 - `attn module guide programs` — background and on-call programs, JSON stdio protocol, command types, `ATTN_MODULE_FILES`, module data, and events
-- `attn module guide surface` — program-driven surface screens and node kinds (requires `surfaces_enabled`)
+- `attn module guide surface` — program-driven surface screens and node kinds
 
 ## Change a module
 

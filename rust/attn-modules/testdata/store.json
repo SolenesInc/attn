@@ -2050,6 +2050,15 @@
       "problems": [],
       "running": 0,
       "versions": 0
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "video",
+      "problems": [],
+      "running": 0,
+      "versions": 0
      }
     ],
     "refusal": null
@@ -2690,6 +2699,15 @@
       "problems": [],
       "running": 0,
       "versions": 0
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "video",
+      "problems": [],
+      "running": 0,
+      "versions": 0
      }
     ],
     "refusal": null
@@ -3106,6 +3124,15 @@
       "changed": false,
       "folder": "<root>/work/sessions",
       "name": "sessions",
+      "problems": [],
+      "running": 0,
+      "versions": 0
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "video",
       "problems": [],
       "running": 0,
       "versions": 0
@@ -3530,6 +3557,15 @@
       "changed": false,
       "folder": "",
       "name": "sessions",
+      "problems": [],
+      "running": 0,
+      "versions": 0
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "video",
       "problems": [],
       "running": 0,
       "versions": 0

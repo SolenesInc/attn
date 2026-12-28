@@ -56,7 +56,6 @@ pub(crate) enum Overlay {
     AutomationForm,
     LaunchDesktop,
     ImagePreview,
-    VideoPlayer,
     MachinesCard,
     DeskPeek,
     BarPeek,
@@ -114,7 +113,6 @@ impl Overlay {
                 | Overlay::ChatPermission
                 | Overlay::ChatSheet
                 | Overlay::ImagePreview
-                | Overlay::VideoPlayer
                 | Overlay::ModuleConfirm
                 | Overlay::Snooze
                 | Overlay::HarnessMenu

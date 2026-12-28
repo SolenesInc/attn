@@ -468,11 +468,19 @@ impl Daemon {
     ) -> Result<String, HandlerError> {
         let source = self.running_module(profile, module).await;
         let source = source?;
-        let screens = source.manifest.screens.iter();
-        let opens: Vec<&str> = screens
-            .filter(|screen| screen.opens_in_a_tile())
-            .map(|screen| screen.name.as_str())
-            .collect();
+        let in_tiles = (source.manifest.screens.iter()).filter(|screen| screen.opens_in_a_tile());
+        let (bare, of_files): (Vec<_>, Vec<_>) =
+            in_tiles.partition(|screen| screen.opens.is_empty());
+        let opens: Vec<&str> = bare.iter().map(|screen| screen.name.as_str()).collect();
+        let of_a_file = match screen {
+            "" if opens.is_empty() => of_files.first(),
+            _ => of_files.iter().find(|of| of.name == screen),
+        };
+        if let Some(of) = of_a_file {
+            let of = &of.name;
+            let message = format!("{module}/{of} needs a file. Run {{attn open}} <file> instead");
+            return Err(refuse(codes::NOT_ALLOWED, message).into());
+        }
         if !screen.is_empty() {
             if opens.contains(&screen) {
                 return Ok(screen.into());

@@ -115,7 +115,7 @@ fn choose(world: &mut World, file_type: &str, opener: &str) {
         "options": ["notebook", "system"],
     }});
     let mut settings = std::collections::BTreeMap::new();
-    settings.insert("tile_calls_enabled".into(), "true".into());
+    settings.insert("modules_enabled".into(), "true".into());
     settings.insert("file_openers.effective".into(), openers.to_string());
     world.daemon.emit(SettingsUpdatedMessage {
         settings: Some(settings),

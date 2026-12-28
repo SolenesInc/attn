@@ -591,12 +591,6 @@ fn open_link(state: &mut State, tile: &TileKey, args: &Args, tx: &mut Tx) -> Res
 }
 
 fn open_file(state: &mut State, tile: &TileKey, args: &Args, tx: &mut Tx) -> Result<(), String> {
-    if !crate::setting::on(&state.facts.settings, crate::file_openers::ENABLED) {
-        return Err(format!(
-            "attn.run(\"{FILE_OPEN}\") needs the setting {} on",
-            crate::file_openers::ENABLED
-        ));
-    }
     let Some(path) = args.text("path").filter(|path| path.starts_with('/')) else {
         return Err(format!(
             "attn.run(\"{FILE_OPEN}\") needs path, a file's absolute path"

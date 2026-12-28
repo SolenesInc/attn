@@ -1,0 +1,7 @@
+name  = "video"
+title = "Video"
+
+[screen.player]
+script = "player.luau"
+place  = "tile"
+opens  = ["mp4", "mov", "m4v"]

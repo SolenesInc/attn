@@ -12,7 +12,6 @@ use attn_foundation::command::{
 use attn_foundation::config;
 use attn_foundation::setting::{
     BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, SHELF_SCREEN, SIDEBAR_SCREEN,
-    SURFACES_ENABLED,
 };
 use attn_garden::profiles;
 use attn_garden::profiles::Code;
@@ -128,6 +127,7 @@ pub fn module_screen(screen: &modules::Screen) -> ModuleScreen {
         surface: filled(&screen.surface),
         title: filled(&screen.title),
         at: screen.at.map(|at| at.text().into()),
+        opens: (!screen.opens.is_empty()).then(|| screen.opens.clone()),
     }
 }
 
@@ -445,7 +445,6 @@ impl Daemon {
             "luau" => Then::teach(modules::LUAU_GUIDE),
             "programs" => Then::teach(modules::PROGRAMS_GUIDE),
             "types" => Then::teach(modules::types()),
-            "surface" if !self.on(&SURFACES_ENABLED) => Err(SURFACES_ENABLED.refusal().into()),
             "surface" => Then::teach(format!(
                 "{}\n{}",
                 modules::SURFACE_GUIDE,
@@ -529,6 +528,7 @@ impl Daemon {
                 surface: declared.surface,
                 place: declared.place,
                 at: declared.at,
+                opens: declared.opens,
                 shown: state.shown,
                 problems: state.problems,
                 warnings: state.warnings,
@@ -797,28 +797,13 @@ impl Daemon {
     async fn modules_turned(self: &Arc<Self>, on: bool) {
         if !on {
             self.stop_modules().await;
+            self.close_surfaces(|_, _| true).await;
         }
         self.send_module_sources_to_all().await;
         self.every_card_module_changed();
         if on {
             self.set_up_modules().await;
         }
-    }
-
-    async fn sync_surface_modules(self: &Arc<Self>, on: bool) {
-        self.built_in_module_changed("about").await;
-        self.built_in_module_changed("pull-requests").await;
-        let of_plugins = self.modules.store.plugin_module_names();
-        if self.on(&MODULES_ENABLED) && !of_plugins.is_empty() {
-            match on {
-                true => {
-                    self.send_module_sources_to_all().await;
-                    self.set_up_again(&of_plugins).await;
-                }
-                false => self.drop_plugin_modules(&of_plugins).await,
-            }
-        }
-        self.every_card_module_changed();
     }
 
     /// Tells the client which modules of plugins its profile no longer has, and what it runs of the others.
@@ -849,35 +834,6 @@ impl Daemon {
         }
     }
 
-    async fn drop_plugin_modules(self: &Arc<Self>, names: &[String]) {
-        match self.store.list_profiles(true).await {
-            Ok(profiles) => {
-                for profile in profiles {
-                    for name in names {
-                        self.sync_module_programs_in_turn(&profile.id, name).await;
-                    }
-                }
-            }
-            Err(err) => self.logf(&format!("list profiles to sync surface modules: {err}")),
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "each client loses the modules that the profile it shows no longer runs"
-        )]
-        let clients = self.hub.clients();
-        for client in clients {
-            let profile = client.selected_profile();
-            if profile.is_empty() {
-                continue;
-            }
-            for name in names {
-                if self.running_module(&profile, name).await.is_err() {
-                    self.send_while_on(&client, &profile, &module_removed(&profile, name));
-                }
-            }
-        }
-    }
-
     pub fn to_profile_clients(&self, profile: &str, message: &impl Serialize) {
         #[expect(
             clippy::disallowed_methods,
@@ -901,15 +857,11 @@ impl Daemon {
         }
     }
 
-    pub fn needs_on(
-        &self,
-        tile: &str,
-        setting: &attn_foundation::setting::Setting,
-    ) -> Result<(), StoreError> {
-        if self.on(setting) {
+    pub fn needs_modules(&self, tile: &str) -> Result<(), StoreError> {
+        if self.on(&MODULES_ENABLED) {
             return Ok(());
         }
-        let reason = format!("a {tile} tile needs the setting {} on", setting.key);
+        let reason = format!("a {tile} tile needs the setting {} on", MODULES_ENABLED.key);
         Err(profiles::Error::new(Code::Invalid, reason).into())
     }
 
@@ -943,7 +895,7 @@ impl Daemon {
 
     /// The params that a module's tile keeps. A tile opens on a screen that no module has yet, as in Go.
     pub fn module_tile_params(&self, params: &str) -> Result<String, StoreError> {
-        self.needs_on("module", &MODULES_ENABLED)?;
+        self.needs_modules("module")?;
         let invalid =
             |reason: String| StoreError::from(profiles::Error::new(Code::Invalid, reason));
         let tile = module_tile_of(params).ok_or_else(|| {
@@ -981,11 +933,6 @@ pub fn register(f: &mut Features) {
     }
     f.setting_changed([&MODULES_ENABLED], |d, _| async move {
         d.modules_turned(d.on(&MODULES_ENABLED)).await;
-    });
-    f.setting_changed([&SURFACES_ENABLED], |d, _| async move {
-        d.sync_surface_modules(d.on(&SURFACES_ENABLED)).await;
-        d.restart_surface_programs().await;
-        d.surfaces_setting_changed(d.on(&SURFACES_ENABLED)).await;
     });
     f.setting_changed([&BOTS_ENABLED, &CHAT_AGENTS_ENABLED], |d, _| async move {
         d.built_in_module_changed("bots").await;

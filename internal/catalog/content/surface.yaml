@@ -4,7 +4,7 @@ groups:
     usage: "<command>"
     summary: "open, read, check, press and close one-task surfaces"
     map:
-      setting: surfaces_enabled
+      setting: modules_enabled
       lead: "When the user wants items one by one, a form, a table, media or live status, show a surface (`surface_guide()`)."
       rows:
         - {need: "Show or read a surface", tools: [surface_open, surface_read], cli_extra: [surface guide, surface shot]}
@@ -50,7 +50,7 @@ commands:
     errors:
       - {code: not_found, fix: "Check the file path or surface id."}
       - {code: bad_value, fix: "Fix the JSON or frame syntax in the input."}
-      - {code: refused, fix: "Check the message; turn on surfaces_enabled if surfaces are off."}
+      - {code: refused, fix: "Check the message; turn on modules_enabled if surfaces are off."}
 
   - name: surface ls
     summary: list open session surfaces in this profile
@@ -85,7 +85,7 @@ commands:
     effect: act
     upfront: true
     doc: |
-      Saves a PNG of the tile showing the surface or module screen, in its state now, and returns the file and its size. The tile can be out of the user's view on their desktop. Through attn's tools it returns the picture too when your harness displays tool images. The picture is one pixel a point, matching the coordinates `surface_press` takes. Pass a session surface id (such as `sf-7k3f9m`, needs `surfaces_enabled`) or `<module>/<screen>` (needs `modules_enabled`). An open menu is not in the picture.
+      Saves a PNG of the tile showing the surface or module screen, in its state now, and returns the file and its size. The tile can be out of the user's view on their desktop. Through attn's tools it returns the picture too when your harness displays tool images. The picture is one pixel a point, matching the coordinates `surface_press` takes. Pass a session surface id (such as `sf-7k3f9m`) or `<module>/<screen>`. An open menu is not in the picture.
     args:
       - {name: surface, type: name, required: true, cli: pos, placeholder: "<id|module/screen>", doc: "a session surface id or <module>/<screen>"}
       - {name: to, type: path, cli: "--to", placeholder: "<file.png>", doc: "where to save the PNG"}

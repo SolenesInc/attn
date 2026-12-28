@@ -1,8 +1,6 @@
 use attn_client::TileKey;
 use rune::Tx;
 
-use super::player;
-use super::videos::Recording;
 use crate::State;
 use crate::asks::panel::{self, Reference, ScreenFile, TextFile};
 use crate::markdown::links;
@@ -26,10 +24,6 @@ pub(crate) enum Thing {
         host: Option<String>,
         path: String,
         line: Option<u32>,
-    },
-    Video {
-        recording: Recording,
-        start: Option<f64>,
     },
     ModuleScreen {
         file: ScreenFile,
@@ -118,9 +112,6 @@ fn in_panel(state: &mut State, ask: &str, thing: Thing, tx: &mut Tx) {
         Thing::Artifact { id, at } if hosts_pages => {
             return panel::open_artifact(state, ask, id, at, tx);
         }
-        Thing::Video { recording, start } => {
-            return player::open_in_ask(state, ask, recording, start, tx);
-        }
         Thing::Text { host, path, line } => {
             return panel::open_text(state, ask, TextFile { host, path }, line, tx);
         }
@@ -155,7 +146,6 @@ fn dock(state: &mut State, thing: Thing, beside: Option<TileKey>, tx: &mut Tx) {
             crate::shell::uncover_tiles(state, tx);
             crate::notebook::open_file_tile(state, host, &path, line, tx);
         }
-        Thing::Video { recording, start } => player::open(state, recording, start, beside, tx),
         Thing::ModuleScreen { file, start } => {
             crate::file_openers::show(state, file, start, beside, tx)
         }

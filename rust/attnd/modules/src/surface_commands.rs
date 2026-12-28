@@ -7,7 +7,7 @@ use attn_foundation::command::{
     SurfaceCloseArgs, SurfaceGuideArgs, SurfaceLsArgs, SurfaceOpenArgs, SurfacePressArgs,
     SurfaceReadArgs, SurfaceShotArgs, Then, TilePressArgs, refuse, usage,
 };
-use attn_foundation::setting::{MODULES_ENABLED, SURFACES_ENABLED};
+use attn_foundation::setting::MODULES_ENABLED;
 use attn_garden::layouttree::{TILE_KIND_MODULE, TILE_KIND_SURFACE};
 use attn_modules::modules::{Error, Place};
 use attn_modules::surface;
@@ -90,8 +90,8 @@ impl Daemon {
         _: Caller,
         a: SurfaceGuideArgs,
     ) -> Result<Then, HandlerError> {
-        if !self.on(&SURFACES_ENABLED) {
-            return Err(SURFACES_ENABLED.refusal().into());
+        if !self.on(&MODULES_ENABLED) {
+            return Err(MODULES_ENABLED.refusal().into());
         }
         match a.part.as_str() {
             "" => Then::teach(surface::guide()),
@@ -258,9 +258,6 @@ impl Daemon {
             });
         }
         if let Some((module, data)) = a.surface.split_once('/') {
-            if !self.on(&MODULES_ENABLED) {
-                return Err(MODULES_ENABLED.refusal().into());
-            }
             let manifest = self.running_module(&profile, module).await?.manifest;
             if !manifest.surface(data) {
                 let reason = format!("{module} has no surface {data}");
@@ -321,28 +318,13 @@ impl Daemon {
         })
     }
 
-    async fn surface_tile_profile(
-        &self,
-        caller: &Caller,
-        target: &str,
-    ) -> Result<String, HandlerError> {
-        if !target.contains('/') {
-            return Ok(self.surfaces_profile(caller).await?.id);
-        }
-        if !self.on(&MODULES_ENABLED) {
-            return Err(MODULES_ENABLED.refusal().into());
-        }
-        let profile = self.resolve_garden_profile(&caller.session, &caller.profile, "");
-        Ok(profile.await?.id)
-    }
-
     async fn run_surface_shot(
         self: Arc<Self>,
         ctx: CancelCtx,
         caller: Caller,
         a: SurfaceShotArgs,
     ) -> Result<Then, HandlerError> {
-        let profile = self.surface_tile_profile(&caller, &a.surface).await?;
+        let profile = self.surfaces_profile(&caller).await?.id;
         let beside = format!("{}.shot.png", a.surface.replace('/', "-"));
         let to = caller_destination("to", or(&a.to, &beside));
         let (file, _) = self.caller_path(&ctx, &caller, to).await?;
@@ -366,7 +348,7 @@ impl Daemon {
         caller: Caller,
         a: SurfacePressArgs,
     ) -> Result<Then, HandlerError> {
-        let profile = self.surface_tile_profile(&caller, &a.surface).await?;
+        let profile = self.surfaces_profile(&caller).await?.id;
         let mut request = tile_press_request(TilePressArgs {
             keys: a.keys,
             hover: a.hover,

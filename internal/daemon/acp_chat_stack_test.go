@@ -720,7 +720,7 @@ func TestChangedInstructionsAnAgentDiedBeforeReadingGoWithTheNextWordsAndOnlyThe
 			}
 			say("words-1", "hello")
 
-			setSetting(t, app, "surfaces_enabled", "true")
+			setSetting(t, app, "modules_enabled", "true")
 			dying := len(app.Log())
 			requireTalked(t, "a send as the host dies", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "are you there?"}))
 			owed.Await()

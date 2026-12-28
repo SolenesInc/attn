@@ -129,7 +129,7 @@ fn file_on(host: &str, path: &str) -> FileAddress {
 #[methods]
 impl Daemon {
     async fn file_openers_of(&self, profile: &str) -> BTreeMap<String, FileOpeners> {
-        if profile.is_empty() || !setting::parse_bool(&self.setting(&setting::TILE_CALLS_ENABLED)) {
+        if profile.is_empty() || !self.on(&setting::MODULES_ENABLED) {
             return BTreeMap::new();
         }
         let declared = self.module_screens_by_file_type(profile).await;
@@ -149,20 +149,13 @@ impl Daemon {
     }
 
     async fn module_screens_by_file_type(&self, profile: &str) -> BTreeMap<String, Vec<String>> {
-        if !setting::parse_bool(&self.setting(&setting::MODULES_ENABLED)) {
-            return BTreeMap::new();
-        }
         let sources = self.running_modules(profile).await.unwrap_or_else(|err| {
             self.logf(&format!("modules of profile {profile}: {err}"));
             Vec::new()
         });
-        let shows_surfaces = setting::parse_bool(&self.setting(&setting::SURFACES_ENABLED));
         let mut by_type: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for source in &sources {
             for screen in &source.manifest.screens {
-                if !screen.surface.is_empty() && !shows_surfaces {
-                    continue;
-                }
                 for file_type in &screen.opens {
                     let screens = by_type.entry(file_type.clone()).or_default();
                     screens.push(format!("{}/{}", source.name, screen.name));
@@ -184,7 +177,7 @@ impl Daemon {
 
     /// Tells the apps which tiles open which files, after the screens of the modules changed.
     pub async fn send_file_openers(self: &Arc<Self>) {
-        if self.on(&setting::TILE_CALLS_ENABLED) {
+        if self.on(&setting::MODULES_ENABLED) {
             let key = &setting::FILE_OPENERS_EFFECTIVE.key;
             self.project_settings_updated(key).await;
         }

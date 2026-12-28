@@ -18,8 +18,7 @@ var (
 	asksEnabled            = FlagField("asks_enabled", "Include ask guidance when the session launched with asks.")
 	ventEnabled            = FlagField("vent_enabled", "Include vent guidance when the session launched with usage analytics on.")
 	toolVentsEnabled       = FlagField("tool_vents_enabled", "Offer tool vents when the session launched with analytics.tool_vents on.")
-	modulesEnabled         = FlagField("modules_enabled", "Offer module screens in the ask guidance when the session launched with modules_enabled on.")
-	surfacesEnabled        = FlagField("surfaces_enabled", "Offer surfaces in the ask guidance when the session launched with surfaces_enabled on.")
+	modulesEnabled         = FlagField("modules_enabled", "Offer module screens and surfaces in the ask guidance when the session launched with modules_enabled on.")
 	artifactsEnabled       = FlagField("artifacts_enabled", "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on.")
 	botName                = Trimmed(TextField("bot_name", "The bot whose bot chat this session is, by its name."))
 	botID                  = Trimmed(TextField("bot_id", "That bot's id, which stays through a rename."))
@@ -212,7 +211,6 @@ func (l Launch) Values() Values {
 		ventEnabled.Name:            strconv.FormatBool(l.Vent),
 		toolVentsEnabled.Name:       strconv.FormatBool(l.ToolVents),
 		modulesEnabled.Name:         strconv.FormatBool(l.on(modulesEnabled.Name)),
-		surfacesEnabled.Name:        strconv.FormatBool(l.on(surfacesEnabled.Name)),
 		artifactsEnabled.Name:       strconv.FormatBool(l.on(artifactsEnabled.Name)),
 		shellHints.Name:             l.ShellHints(),
 		chatSession.Name:            strconv.FormatBool(l.Chat),

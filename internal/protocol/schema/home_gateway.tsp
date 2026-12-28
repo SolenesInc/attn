@@ -1422,7 +1422,7 @@ model HomeGatewaySurfaceChanged {
   nodes?: Record<unknown>;
   // The profile has no such surface: it closed, or it never was.
   closed?: boolean;
-  // The setting surfaces_enabled is off on this home.
+  // The setting modules_enabled is off on this home.
   off?: boolean;
   // The size of the surface's message, which is too large to send.
   too_large_bytes?: int32;

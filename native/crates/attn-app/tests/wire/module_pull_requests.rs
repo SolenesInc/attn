@@ -53,7 +53,6 @@ fn open_prs(prs: Vec<PR>) -> World {
     let mut state = one_desktop(vec![session("a1", "working")]);
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
     settings.insert("modules_enabled".into(), "true".into());
-    settings.insert("surfaces_enabled".into(), "true".into());
     state.prs = Some(prs);
     let desktop = &mut state.desktops.as_mut().expect("desktops")[0];
     let tile = json!({
@@ -320,10 +319,10 @@ fn home_keeps_its_own_tiles_in_the_window_and_lets_a_docked_sessions_module_pop_
             ..Profile::default()
         }]),
         desktops: Some(vec![home]),
-        settings: Some(BTreeMap::from([
-            ("modules_enabled".to_owned(), "true".to_owned()),
-            ("surfaces_enabled".to_owned(), "true".to_owned()),
-        ])),
+        settings: Some(BTreeMap::from([(
+            "modules_enabled".to_owned(),
+            "true".to_owned(),
+        )])),
         ..InitialStateMessage::new()
     });
     let mut world = World::start_sized(daemon, (2400.0, 900.0));
@@ -336,7 +335,7 @@ fn home_keeps_its_own_tiles_in_the_window_and_lets_a_docked_sessions_module_pop_
     ] {
         assert!(
             world.screen().find(Target::key(id)).is_some(),
-            "Home desktop should draw {id} while modules_enabled and surfaces_enabled are on"
+            "Home desktop should draw {id} while modules_enabled is on"
         );
         assert!(
             world
@@ -644,7 +643,6 @@ return {
     let mut state = one_desktop(vec![session("a1", "working")]);
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
     settings.insert("modules_enabled".into(), "true".into());
-    settings.insert("surfaces_enabled".into(), "true".into());
     state.prs = Some(vec![ent]);
     let desktop = &mut state.desktops.as_mut().expect("desktops")[0];
     let tile = json!({

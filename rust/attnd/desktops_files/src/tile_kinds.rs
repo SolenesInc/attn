@@ -128,7 +128,6 @@ pub const TILE_KINDS: &[TileKindRules] = &[
         methods: methods("surface", "surface"),
         ..plain(TILE_KIND_SURFACE)
     },
-    plain(TILE_KIND_VIDEO),
 ];
 
 pub fn rules_of_tile_kind(kind: &str) -> Option<&'static TileKindRules> {
@@ -172,7 +171,7 @@ impl Daemon {
         params: &str,
     ) -> Result<String, StoreError> {
         match kind {
-            TILE_KIND_MARKDOWN | TILE_KIND_VIDEO => self.file_tile_params(params),
+            TILE_KIND_MARKDOWN => self.file_tile_params(params),
             TILE_KIND_BROWSER if params.is_empty() => Ok(String::new()),
             TILE_KIND_BROWSER => {
                 validate_browser_url(params).map_err(|err| refused(Code::Invalid, err))
@@ -205,7 +204,7 @@ impl Daemon {
             return Ok(tile.tile_params.clone());
         }
         match tile.tile_kind.as_str() {
-            TILE_KIND_MARKDOWN | TILE_KIND_VIDEO => self.kept_tile_file(tile, requested),
+            TILE_KIND_MARKDOWN => self.kept_tile_file(tile, requested),
             TILE_KIND_MODULE => self.kept_module_screen(tile, requested),
             kind if kind != TILE_KIND_MACHINES && rules_of_tile_kind(kind).is_some() => {
                 self.validated_new_tile_params(profile, kind, requested)

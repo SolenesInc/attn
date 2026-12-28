@@ -8,7 +8,6 @@ use rune::{Player, PlayerState, Tx};
 
 use crate::State;
 
-const SPEEDS: [f64; 5] = [0.25, 0.5, 1.0, 1.5, 2.0];
 const AS_RECORDED: f64 = 1.0;
 /// A jump on the Mac landed in 0.02 to 0.07 s from the disk and in 0.5 to 1.0 s at 250 kB/s.
 const JUMP_IS_SLOW: f64 = 0.2;
@@ -22,57 +21,16 @@ pub(crate) struct Recording {
 }
 
 impl Recording {
-    pub(super) fn of_params(params: &str) -> Option<Recording> {
-        Some(Recording {
-            host: crate::markdown::host_from_params(params),
-            path: crate::markdown::path_from_params(params)?,
-        })
-    }
-
-    pub(super) fn params(&self) -> String {
-        match &self.host {
-            Some(host) => serde_json::json!({ "host": host, "path": self.path }).to_string(),
-            None => self.path.clone(),
-        }
-    }
-
-    pub(super) fn tile(&self) -> String {
-        use std::hash::{Hash, Hasher};
-        let mut hasher = std::hash::DefaultHasher::new();
-        self.hash(&mut hasher);
-        format!("tile-video-{:016x}", hasher.finish())
-    }
-
     pub(super) fn address(&self) -> FileAddress {
         super::on_machine(self.host.clone(), self.path.clone())
     }
 }
 
+/// The `ui.video` that a module's screen keyed `key`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Place {
-    Tile(TileKey),
-    Ask {
-        ask: String,
-        recording: Recording,
-    },
-    /// The `ui.video` that a module's screen keyed `key`.
-    Part {
-        screen: TileKey,
-        key: String,
-    },
-}
-
-impl Place {
-    fn moved(&self, from: &TileKey, to: &TileKey) -> Option<Place> {
-        match self {
-            Place::Tile(tile) if tile == from => Some(Place::Tile(to.clone())),
-            Place::Part { screen, key } if screen == from => Some(Place::Part {
-                screen: to.clone(),
-                key: key.clone(),
-            }),
-            _ => None,
-        }
-    }
+pub(crate) struct Place {
+    pub(super) screen: TileKey,
+    pub(super) key: String,
 }
 
 /// A video that the person opened in a module's screen, which its script has yet to draw.
@@ -115,18 +73,7 @@ pub(super) struct Playback {
     pub(super) playing: bool,
     pub(super) waiting: bool,
     pub(super) stepped: bool,
-    pub(super) speed: f64,
     pub(super) moves: u64,
-}
-
-impl Playback {
-    pub(super) fn share(&self) -> f32 {
-        if self.length > 0.0 {
-            (self.at / self.length) as f32
-        } else {
-            0.0
-        }
-    }
 }
 
 pub(super) struct Video {
@@ -249,12 +196,6 @@ impl Video {
         }
     }
 
-    pub(super) fn toggle(&mut self) {
-        if let Some(player) = self.ready() {
-            self.set_playing(!player.is_playing());
-        }
-    }
-
     /// Plays or pauses, or keeps which for once it has loaded.
     pub(super) fn set_playing(&mut self, plays: bool) {
         self.wanted = plays;
@@ -281,12 +222,6 @@ impl Video {
             since: None,
             slow: false,
         });
-    }
-
-    pub(super) fn change_speed(&mut self, by: isize) {
-        let now = SPEEDS.partition_point(|speed| *speed < self.speed);
-        let next = now.saturating_add_signed(by).min(SPEEDS.len() - 1);
-        self.set_speed(SPEEDS[next]);
     }
 
     pub(super) fn set_speed(&mut self, speed: f64) {
@@ -408,7 +343,6 @@ impl Video {
             playing: player.is_playing(),
             waiting: self.jump.as_ref().is_some_and(|jump| jump.slow) || player.is_buffering(),
             stepped: self.stepped,
-            speed: self.speed,
             moves: self.moves,
         })
     }
@@ -427,14 +361,6 @@ impl Video {
     pub(super) fn speed(&self) -> f64 {
         self.speed
     }
-
-    pub(super) fn is_dragging(&self) -> bool {
-        self.dragging
-    }
-
-    pub(super) fn is_of_profile(&self, profile: &str) -> bool {
-        self.profile.as_deref().is_none_or(|own| own == profile)
-    }
 }
 
 impl Videos {
@@ -448,22 +374,14 @@ impl Videos {
     }
 
     fn take_opening(&mut self, place: &Place, recording: &Recording) -> Option<Opening> {
-        let Place::Part { screen, .. } = place else {
-            return None;
-        };
-        let is_of_it = self.openings.get(screen)?.recording == *recording;
-        is_of_it.then(|| self.openings.remove(screen)).flatten()
+        let is_of_it = self.openings.get(&place.screen)?.recording == *recording;
+        is_of_it
+            .then(|| self.openings.remove(&place.screen))
+            .flatten()
     }
 
     pub(super) fn is_empty(&self) -> bool {
         self.by_place.is_empty()
-    }
-
-    pub(super) fn of_window<'a>(
-        &'a self,
-        state: &'a State,
-    ) -> impl Iterator<Item = (&'a Place, &'a Video)> {
-        (self.by_place.iter()).filter(|(place, _)| is_of_this_window(state, place))
     }
 
     fn forget_closed(&mut self, holds: impl Fn(&Place) -> bool) {
@@ -483,12 +401,6 @@ impl Videos {
 
 pub(super) fn videos(state: &State) -> MutexGuard<'_, Videos> {
     state.shared.videos.lock().unwrap()
-}
-
-pub(super) fn open(state: &State, place: Place, at: Option<f64>, tx: &mut Tx) {
-    (videos(state).by_place.entry(place.clone())).or_default();
-    control(state, &place, |video| video.start(at));
-    tx.wake_after(Duration::ZERO);
 }
 
 /// Has the first `ui.video` of `recording` that `screen` draws start at `at` and play.
@@ -511,15 +423,11 @@ pub(super) fn control(state: &State, place: &Place, act: impl FnOnce(&mut Video)
     }
 }
 
-pub(super) fn is_of_this_window(state: &State, place: &Place) -> bool {
-    match (place, &state.window.tile) {
-        (Place::Tile(tile) | Place::Part { screen: tile, .. }, Some(window)) => {
-            window.desktop == tile.desktop && window.leaf == tile.tile
-        }
-        (Place::Tile(tile) | Place::Part { screen: tile, .. }, None) => {
-            !crate::desktop::is_popped(state, &tile.desktop, &tile.tile)
-        }
-        (Place::Ask { .. }, window) => window.is_none(),
+fn is_of_this_window(state: &State, place: &Place) -> bool {
+    let screen = &place.screen;
+    match &state.window.tile {
+        Some(window) => window.desktop == screen.desktop && window.leaf == screen.tile,
+        None => !crate::desktop::is_popped(state, &screen.desktop, &screen.tile),
     }
 }
 
@@ -551,12 +459,14 @@ pub(crate) fn moved(state: &State) {
         if let Some(opening) = videos.openings.remove(from) {
             videos.openings.insert(to.clone(), opening);
         }
-        let carried: Vec<(Place, Place)> = (videos.by_place.keys())
-            .filter_map(|place| Some((place.clone(), place.moved(from, to)?)))
+        let carried: Vec<Place> = (videos.by_place.keys())
+            .filter(|place| place.screen == *from)
+            .cloned()
             .collect();
-        for (was, is) in carried {
+        for was in carried {
             if let Some(video) = videos.by_place.remove(&was) {
-                videos.by_place.insert(is, video);
+                let screen = to.clone();
+                videos.by_place.insert(Place { screen, ..was }, video);
             }
         }
     }
@@ -576,14 +486,8 @@ pub(super) fn take_up(state: &State, shown: &[Shown]) {
     }
 }
 
-/// Loads what `shown` names, lets go of what `holds` no longer knows, and says when to look again.
-pub(super) fn follow(
-    state: &mut State,
-    shown: &[Shown],
-    holds: impl Fn(&State, &Place) -> bool,
-    now: f64,
-    tx: &mut Tx,
-) -> Option<f64> {
+/// Loads what `shown` names, lets go of what no screen draws any more, and says when to look again.
+pub(super) fn follow(state: &mut State, shown: &[Shown], now: f64, tx: &mut Tx) -> Option<f64> {
     let mut asked = Vec::new();
     let mut next: Option<f64> = None;
     {
@@ -601,7 +505,8 @@ pub(super) fn follow(
             is_of_this_window(state, place) && super::parts::is_undrawn(state, place)
         });
         if state.window.tile.is_none() {
-            videos.forget_closed(|place| holds(state, place));
+            let screens = crate::module::places(state);
+            videos.forget_closed(|place| screens.contains(&place.screen));
         }
         if connected {
             for Shown {

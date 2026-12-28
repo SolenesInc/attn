@@ -44,7 +44,7 @@ enum LayoutPaneKind {
   chat, // A session that is a chat; the pane holds no terminal
 }
 
-// Every profile has one desktop of kind home; the daemon lists it only while surfaces_enabled is on.
+// Every profile has one desktop of kind home; the daemon lists it only while modules_enabled is on.
 enum DesktopKind {
   desktop,
   home,
@@ -5183,9 +5183,10 @@ model ModuleScreen {
   name: string;
   title?: string; // The title module.toml gives it; absent when it gives none
   script?: string; // Its path in the module's folder; absent on a surface screen
-  surface?: string; // The data name of the surface it draws in place of a script; the app shows such a screen only while surfaces_enabled is on
+  surface?: string; // The data name of the surface it draws in place of a script
   place: ModulePlace;
   at?: ModuleAt; // Where a title-bar screen stands in the title bar: start, middle or end
+  opens?: string[]; // The file types it opens; absent when it opens none. The app offers such a screen through a file alone
 }
 
 // The line is in the screen's script, and 0 when the problem names none.

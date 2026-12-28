@@ -3,7 +3,7 @@
 
 use attn_client::TileKey;
 use attn_ui::Tokens;
-use rune::{Cx, El, Key, KeyEvent, Tx, col};
+use rune::{Color, Cx, El, Key, KeyEvent, Tx, col};
 
 use super::escape::{self, Last};
 use crate::State;
@@ -156,7 +156,7 @@ pub(crate) fn layer(state: &State, cx: &Cx<State>, t: &Tokens) -> Option<El> {
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
-            .fill(t.bg_tile)
+            .fill(t.bg_app)
             .focusable(true)
             .no_focus_ring()
             .modal_tx(false, move |state: &mut State, tx: &mut Tx| {
@@ -168,7 +168,23 @@ pub(crate) fn layer(state: &State, cx: &Cx<State>, t: &Tokens) -> Option<El> {
     )
 }
 
+/// The ground of the tile or the tab at `place`.
+fn beneath(place: &TileKey, t: &Tokens) -> Color {
+    match is_beside_an_ask(place) {
+        true => Color::TRANSPARENT,
+        false => t.bg_tile,
+    }
+}
+
+/// The ground that the screen at `place` stands on: the window's while the screen fills it.
+pub(super) fn ground(state: &State, place: &TileKey, t: &Tokens) -> Color {
+    match fills(state, place) {
+        true => t.bg_app,
+        false => beneath(place, t),
+    }
+}
+
 /// What stands in the tile or the tab whose screen fills the window.
-pub(super) fn stand_in(t: &Tokens) -> El {
-    col().w_full().grow(1.0).min_h(0.0).fill(t.bg_tile)
+pub(super) fn stand_in(place: &TileKey, t: &Tokens) -> El {
+    col().w_full().grow(1.0).min_h(0.0).fill(beneath(place, t))
 }

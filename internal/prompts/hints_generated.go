@@ -6,7 +6,7 @@ var catalogHints = Hints{
 	Leads: []Hint{
 		{Family: "ask", Setting: "", Shell: "When you need a decision or an answer from the user, open an ask (`attn ask`), not text or a surface: it reaches app and phone, with pictures and GIFs.", Tool: "When you need a decision or an answer from the user, open an ask (`ask`), not text or a surface: it reaches app and phone, with pictures and GIFs."},
 		{Family: "artifact", Setting: "artifacts_enabled", Shell: "For a web page to try, icons or a scroll area, use `attn artifact publish`, not your harness's Artifact tool unless the user asks.", Tool: "For a web page to try, icons or a scroll area, use attn's `artifact_publish`, not your harness's Artifact tool unless the user asks."},
-		{Family: "surface", Setting: "surfaces_enabled", Shell: "When the user wants items one by one, a form, a table, media or live status, show a surface (`attn surface guide`).", Tool: "When the user wants items one by one, a form, a table, media or live status, show a surface (`surface_guide()`)."},
+		{Family: "surface", Setting: "modules_enabled", Shell: "When the user wants items one by one, a form, a table, media or live status, show a surface (`attn surface guide`).", Tool: "When the user wants items one by one, a form, a table, media or live status, show a surface (`surface_guide()`)."},
 	},
 	Rows: []Hint{
 		{Family: "activity", Setting: "", Shell: "- See what each agent is doing: `attn activity`", Tool: "- See what each agent is doing: activity"},
@@ -48,10 +48,10 @@ var catalogHints = Hints{
 		{Family: "settings", Setting: "", Shell: "- Read or change settings: `attn settings <list|get|set>`", Tool: "- Read or change settings: settings_list, settings_get, settings_set"},
 		{Family: "skill", Setting: "", Shell: "- Write more than a few sentences for a reader: `attn skill` (showing). Run `attn skill --reference showing`.", Tool: "- Write more than a few sentences for a reader: skill (showing)"},
 		{Family: "state", Setting: "", Shell: "- Explain a session's state: `attn state explain`", Tool: "- Explain a session's state: state_explain"},
-		{Family: "surface", Setting: "surfaces_enabled", Shell: "- Show or read a surface: `attn surface <open|read|guide|shot>`", Tool: "- Show or read a surface: surface_open, surface_read"},
+		{Family: "surface", Setting: "modules_enabled", Shell: "- Show or read a surface: `attn surface <open|read|guide|shot>`", Tool: "- Show or read a surface: surface_open, surface_read"},
 		{Family: "tell", Setting: "", Shell: "- Inform the user: `attn tell`. It puts markdown that needs no answer in the user's queue.", Tool: "- Inform the user: tell"},
 		{Family: "terminal", Setting: "", Shell: "- Open, run in or read a terminal; move between desktops: `attn terminal <open|run|read|move>` (terminal)", Tool: "- Open, run in or read a terminal; move between desktops: terminal_open, terminal_run, terminal_read, terminal_move (terminal)"},
-		{Family: "tile", Setting: "tile_calls_enabled", Shell: "- List, call or picture any tile: `attn tile <ls|show|call>`. A terminal, a browser page and a module's screen are tiles too.", Tool: "- List, call or picture any tile: tile_ls, tile_show, tile_call"},
+		{Family: "tile", Setting: "modules_enabled", Shell: "- List, call or picture any tile: `attn tile <ls|show|call>`. A terminal, a browser page and a module's screen are tiles too.", Tool: "- List, call or picture any tile: tile_ls, tile_show, tile_call"},
 		{Family: "turn", Setting: "", Shell: "- Bring the user to you after a notification: `attn turn open`", Tool: "- Bring the user to you after a notification: turn_open"},
 		{Family: "vent", Setting: "", Shell: "- Report what got in your way: `attn vent`", Tool: "- Report what got in your way: vent"},
 	},

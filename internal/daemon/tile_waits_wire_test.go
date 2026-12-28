@@ -105,9 +105,7 @@ func newFilesWorld(t *testing.T) *filesWorld {
 	w := newWorld(t, fakeagent.Claude)
 	f := &filesWorld{world: w, app: w.App()}
 	placeSessions(t, w, f.app, w.Client(), "s1")
-	for _, key := range []string{"modules_enabled", "tile_calls_enabled"} {
-		setSetting(t, f.app, key, "true")
-	}
+	setSetting(t, f.app, "modules_enabled", "true")
 	f.filesModule = startFilesModule(t, w.Client().WithGardenProfile(f.app.SelectedProfile(), ""), "files")
 	f.desktop, _ = placedPane(t, w, "s1")
 	f.dock(t, f.app, f.desktop)
@@ -290,9 +288,9 @@ func TestAWaitForATilesEventEndsVisiblyWhenNoEventCanCome(t *testing.T) {
 		{"a version without the event", "no_event",
 			func() { f.push(t, strings.Replace(filesManifest, "[event.selected]", "[event.chosen]", 1)) },
 			func() { f.push(t, filesManifest) }},
-		{"the setting off", "tile_calls_enabled",
-			func() { setSetting(t, f.app, "tile_calls_enabled", "false") },
-			func() { setSetting(t, f.app, "tile_calls_enabled", "true") }},
+		{"the setting off", "modules_enabled",
+			func() { setSetting(t, f.app, "modules_enabled", "false") },
+			func() { setSetting(t, f.app, "modules_enabled", "true") }},
 		{"a tile that moves to another desktop", "moved to another desktop",
 			func() {
 				move := uuid.NewString()

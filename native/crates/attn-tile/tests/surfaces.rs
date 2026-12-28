@@ -126,7 +126,6 @@ fn boards(names: &[&str]) -> Window {
 fn boards_sized(names: &[&str], cell: (f32, f32)) -> Window {
     let screens: Vec<(&str, &str)> = names.iter().map(|name| (*name, BOARD)).collect();
     Window::module_screens("kanban", &screens, cell, |world| {
-        world.scripts.show_surfaces(true);
         world.scripts.keep_fields(fields);
     })
 }
@@ -874,41 +873,6 @@ fn a_check_whose_action_runs_ignores_a_second_press_and_shows_a_refusal() {
 }
 
 #[test]
-fn a_running_screen_draws_no_surface_and_runs_no_action_while_surfaces_are_off() {
-    let _turn = pointer();
-    let mut window = boards(&["board"]);
-    let mut changes = start();
-    changes.push(check("c1.done", "c1", "Done", false));
-    apply(&mut window, changes);
-    let (x, y) = window
-        .rt
-        .find("board/kanban.board/c1.done")
-        .expect("the check is drawn while surfaces are on");
-
-    window.update(|world| world.scripts.show_surfaces(false));
-    window.frames(3);
-    assert!(
-        window.rt.find("board/kanban.board/c1").is_none(),
-        "the surface still draws while surfaces are off: {}",
-        said(&window)
-    );
-    window.rt.pointer_down(x, y);
-    window.rt.pointer_up(x, y);
-    assert!(
-        calls(&mut window).is_empty(),
-        "a press where the check was runs nothing while surfaces are off"
-    );
-
-    window.update(|world| world.scripts.show_surfaces(true));
-    window.frames(3);
-    assert!(
-        window.rt.find("board/kanban.board/c1.done").is_some(),
-        "the surface draws again once surfaces are on: {}",
-        said(&window)
-    );
-}
-
-#[test]
 fn a_kept_node_with_an_empty_id_is_not_drawn() {
     let mut window = boards(&["board"]);
     let mut changes = start();
@@ -1122,7 +1086,6 @@ fn a_scripts_form_hands_its_submit_what_the_inputs_inside_it_hold_at_the_press()
     let _turn = pointer();
     let screens = [("left", POST), ("right", POST)];
     let mut window = Window::module_screens("post", &screens, (500.0, 600.0), |world| {
-        world.scripts.show_surfaces(true);
         world.scripts.keep_fields(fields);
     });
     window.frames(3);
@@ -1220,7 +1183,6 @@ fn a_scripts_choice_keeps_the_persons_picks_and_its_form_hands_them_on() {
     let source = PICKS.replace("INKS", r#"{ "Teal", "Ochre" }"#);
     let screens = [("left", source.as_str()), ("right", source.as_str())];
     let mut window = Window::module_screens("post", &screens, (500.0, 700.0), |world| {
-        world.scripts.show_surfaces(true);
         world.scripts.keep_fields(fields);
     });
     window.frames(3);
@@ -1324,9 +1286,7 @@ fn a_shortcut_with_a_digit_leaves_the_picks_of_the_choice_that_has_the_keyboard(
 
     let source = PICKS.replace("INKS", r#"{ "Teal", "Ochre" }"#);
     let screens = [("left", source.as_str())];
-    let mut screen = Window::module_screens("post", &screens, (500.0, 700.0), |world| {
-        world.scripts.show_surfaces(true);
-    });
+    let mut screen = Window::module_screens("post", &screens, (500.0, 700.0), |_| {});
     screen.frames(3);
     press_at(&mut screen, &attn_tile::part_key("left", "reach"));
     type_with_each_modifier(&mut screen, "2");
@@ -1359,9 +1319,7 @@ return { render = function()
 	})
 end }
 "#;
-    let mut window = Window::module_screens("post", &[("left", source)], (500.0, 500.0), |world| {
-        world.scripts.show_surfaces(true);
-    });
+    let mut window = Window::module_screens("post", &[("left", source)], (500.0, 500.0), |_| {});
     window.frames(3);
     press_at(&mut window, &attn_tile::part_key("left", "reach"));
     type_text(&mut window, "2 ");
@@ -1437,7 +1395,6 @@ fn reviews(screens: &[&str], order: &str) -> Window {
         .map(|name| (*name, source.as_str()))
         .collect();
     let mut window = Window::module_screens("post", &screens, (900.0, 500.0), |world| {
-        world.scripts.show_surfaces(true);
         world.scripts.keep_fields(fields);
     });
     window.frames(3);
@@ -1860,9 +1817,7 @@ return { render = function()
 	})
 end }
 "#;
-    let mut window = Window::module_screens("post", &[("left", source)], (900.0, 500.0), |world| {
-        world.scripts.show_surfaces(true);
-    });
+    let mut window = Window::module_screens("post", &[("left", source)], (900.0, 500.0), |_| {});
     window.frames(3);
     let modals = |window: &mut Window| {
         let mut modals = 0;
@@ -2097,7 +2052,6 @@ return {{ render = function() return ui.col({{ grow = 1 }}, {{ {} }}) end }}
         );
         let screens = [("board", source.as_str())];
         let mut window = Window::module_screens("post", &screens, (300.0, 800.0), |world| {
-            world.scripts.show_surfaces(true);
             world.scripts.keep_fields(fields);
         });
         window.frames(3);

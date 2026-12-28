@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
-use attn_foundation::setting::{MODULES_ENABLED, SURFACES_ENABLED};
+use attn_foundation::setting::MODULES_ENABLED;
 use attn_links::homegateway::*;
 use attn_markdown::json::Value;
 use attn_modules::surface::Surface;
@@ -71,7 +71,7 @@ impl Daemon {
             surface: id.into(),
             ..HomeGatewaySurfaceChanged::new()
         };
-        if !self.on(&SURFACES_ENABLED) {
+        if !self.on(&MODULES_ENABLED) {
             return frame_of(&HomeGatewaySurfaceChanged {
                 off: Some(true),
                 ..changed
@@ -154,8 +154,8 @@ impl Daemon {
         id: &str,
         target: &str,
     ) -> Result<LinkedFile, HandlerError> {
-        if !self.on(&SURFACES_ENABLED) {
-            return Err(SURFACES_ENABLED.refusal().into());
+        if !self.on(&MODULES_ENABLED) {
+            return Err(MODULES_ENABLED.refusal().into());
         }
         let (host, shown) = self.surface_files(profile, id)?;
         file_of(&shown, host, target)

@@ -20,7 +20,6 @@ use crate::State;
 use crate::artifact::Shown;
 use crate::browser::PageId;
 use crate::files::place::{self, From, Thing};
-use crate::files::videos::Recording;
 use crate::markdown::links;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -28,7 +27,6 @@ pub(crate) enum Reference {
     Seed(String),
     Markdown { host: Option<String>, path: String },
     Text(TextFile),
-    Video(Recording),
     Web(String),
     Artifact(String),
     Terminal(String),
@@ -106,7 +104,6 @@ impl Reference {
             Reference::Seed(_)
             | Reference::Markdown { .. }
             | Reference::Text(_)
-            | Reference::Video(_)
             | Reference::Web(_)
             | Reference::Terminal(_)
             | Reference::Screen(_) => None,
@@ -221,7 +218,6 @@ impl Panels {
                 Reference::Seed(_)
                 | Reference::Markdown { .. }
                 | Reference::Text(_)
-                | Reference::Video(_)
                 | Reference::Web(_)
                 | Reference::Artifact(_)
                 | Reference::Surface { .. }
@@ -265,7 +261,6 @@ impl Panels {
                 Reference::Markdown { host, path } => Some((host.clone(), path.clone())),
                 Reference::Seed(_)
                 | Reference::Text(_)
-                | Reference::Video(_)
                 | Reference::Web(_)
                 | Reference::Artifact(_)
                 | Reference::Terminal(_)
@@ -324,7 +319,6 @@ pub(crate) fn shown_seed(state: &State) -> Option<String> {
         Reference::Seed(id) => Some(id.clone()),
         Reference::Markdown { .. }
         | Reference::Text(_)
-        | Reference::Video(_)
         | Reference::Web(_)
         | Reference::Artifact(_)
         | Reference::Terminal(_)
@@ -353,7 +347,6 @@ pub(crate) fn shown_web(state: &State) -> Option<String> {
         Reference::Seed(_)
         | Reference::Markdown { .. }
         | Reference::Text(_)
-        | Reference::Video(_)
         | Reference::Terminal(_)
         | Reference::Surface { .. }
         | Reference::Screen(_) => None,
@@ -440,7 +433,7 @@ fn shown_script(state: &State) -> Option<TileKey> {
 fn runs(state: &State, place: &TileKey) -> bool {
     match shown_screen(state) {
         Some((screen, _)) if screen == *place => crate::module::running_at(state, place).is_some(),
-        _ => crate::surface::enabled(&state.facts),
+        _ => crate::module::enabled(&state.facts),
     }
 }
 
@@ -642,7 +635,7 @@ fn holds_keys(state: &State, tx: &Tx) -> bool {
 }
 
 pub(super) fn view_holds_keys(tx: &Tx) -> bool {
-    tx.focus_within(crate::files::player::PANEL) || tx.focus_within(TEXT)
+    tx.focus_within(TEXT)
 }
 
 pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
@@ -655,7 +648,7 @@ pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
         }
         return true;
     }
-    crate::files::player::give_panel_keys(state, tx)
+    false
 }
 
 pub(crate) fn text_tiles(state: &State) -> Vec<(String, TextFile)> {
@@ -707,20 +700,6 @@ pub(crate) fn open_text(
     }
 }
 
-pub(crate) fn shown_video(state: &State) -> Option<(String, Recording)> {
-    let ask = shown_ask(state)?;
-    let Reference::Video(recording) = state.window.asks.panels.of(&ask)?.shown()? else {
-        return None;
-    };
-    Some((ask, recording.clone()))
-}
-
-pub(crate) fn holds_video(state: &State, ask: &str, recording: &Recording) -> bool {
-    (state.window.asks.panels.of(ask)).is_some_and(|panel| {
-        (panel.tabs.iter()).any(|tab| matches!(tab, Reference::Video(held) if held == recording))
-    })
-}
-
 pub(crate) fn open_in(state: &mut State, ask: &str, reference: Reference, tx: &mut Tx) {
     let in_sight = shown_ask(state).as_deref() == Some(ask);
     let was_keys = in_sight && holds_keys(state, tx);
@@ -748,8 +727,7 @@ pub(crate) fn open_in(state: &mut State, ask: &str, reference: Reference, tx: &m
         Reference::Markdown { host, path } => read(state, host, path, tx),
         Reference::Text(_) => crate::notebook::read_text_again(state),
         Reference::Seed(_) => crate::garden::follow(state, tx),
-        Reference::Video(_)
-        | Reference::Web(_)
+        Reference::Web(_)
         | Reference::Artifact(_)
         | Reference::Surface { .. }
         | Reference::Screen(_) => {}
@@ -1029,10 +1007,6 @@ fn thing_of(state: &State, ask: &str, tab: Reference) -> Option<Thing> {
             host,
             path,
             line: None,
-        },
-        Reference::Video(recording) => Thing::Video {
-            start: crate::files::player::position_in_ask(state, ask, &recording),
-            recording,
         },
         Reference::Web(url) => Thing::Web(url),
         Reference::Artifact(id) => Thing::Artifact {
@@ -1324,10 +1298,12 @@ fn icon_of(tab: &Reference) -> &'static rune::Icon {
         Reference::Seed(_) => &attn_ui::icon::GARDEN,
         Reference::Markdown { .. } => &attn_ui::icon::MARKDOWN,
         Reference::Text(_) => &attn_ui::icon::NOTEBOOK,
-        Reference::Video(_) => &attn_ui::icon::VIDEO,
         Reference::Web(_) | Reference::Artifact(_) => &attn_ui::icon::BROWSER,
         Reference::Terminal(_) => &attn_ui::icon::TERMINAL,
         Reference::Surface { .. } => &attn_ui::icon::BOARD,
+        Reference::Screen(file) if crate::tile_kinds::is_recording(&file.path) => {
+            &attn_ui::icon::VIDEO
+        }
         Reference::Screen(_) => &attn_ui::icon::BOARD,
     }
 }
@@ -1489,12 +1465,6 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
                 false => sheet,
             }
         }
-        Reference::Video(recording) => sheet.drawing(
-            crate::files::player::panel_body(state, ask, recording, t)
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0),
-        ),
         Reference::Surface { id } => {
             let place = surface_place(ask, id);
             let sheet = sheet.drawing(
@@ -1712,7 +1682,6 @@ fn tab_name(state: &State, machines: &crate::machine::Machines, tab: &Reference)
             .unwrap_or_else(|| "Terminal".to_owned()),
         Reference::Markdown { host, path }
         | Reference::Text(TextFile { host, path })
-        | Reference::Video(Recording { host, path })
         | Reference::Screen(ScreenFile { host, path, .. }) => {
             let name = path.rsplit('/').next().unwrap_or(path).to_owned();
             match machines.away(host.as_deref()) {

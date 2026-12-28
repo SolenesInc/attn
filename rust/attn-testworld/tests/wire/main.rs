@@ -35,3 +35,4 @@ mod terminal_model;
 mod uninstalled_plugins;
 mod unknown_arguments;
 mod unused_chat;
+mod video_module;

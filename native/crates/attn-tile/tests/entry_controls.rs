@@ -771,7 +771,6 @@ fn a_step_not_shown_opens_nothing_in_a_row_or_around_a_list() {
         )
     };
     let mut window = Window::screens(&[("s", REVIEWS)], (600.0, 700.0), |world| {
-        world.scripts.show_surfaces(true);
         world
             .scripts
             .keep_fields(|world| world.scripts.fields_mut());

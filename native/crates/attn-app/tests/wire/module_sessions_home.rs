@@ -97,7 +97,7 @@ fn opened(sessions: Vec<Session>, seeds: Vec<Seed>) -> World {
 
 fn opened_with(mut state: InitialStateMessage, seeds: Vec<Seed>) -> World {
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
-    for key in ["modules_enabled", "surfaces_enabled", "asks_enabled"] {
+    for key in ["modules_enabled", "asks_enabled"] {
         settings.insert(key.into(), "true".into());
     }
     let desktop = &mut state.desktops.as_mut().expect("desktops")[0];
@@ -477,7 +477,6 @@ fn a_bots_turn_its_routine_chat_and_its_worker_show_on_homes_sessions_screen_onl
     for key in [
         "queue_mode_enabled",
         "modules_enabled",
-        "surfaces_enabled",
         "bots_enabled",
         "chat_agents_enabled",
     ] {

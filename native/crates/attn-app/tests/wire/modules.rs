@@ -53,6 +53,7 @@ pub(super) fn the_sessions_module() -> ModuleSourceEvent {
                 ..ModuleScreen::default()
             },
             ModuleScreen {
+                opens: None,
                 title: None,
                 name: "bar".into(),
                 place: "title-bar".into(),

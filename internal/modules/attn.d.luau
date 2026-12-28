@@ -547,7 +547,7 @@ declare attn: {
 	--   file.open                { path, machine? }  opens the file at an absolute path (on the home, or on
 	--                                              machine when set) as a document's link does; ok once
 	--                                              attn asked, and attn shows why when the file cannot
-	--                                              open; needs tile_calls_enabled
+	--                                              open
 	--   module.showScreen        { screen, module?, subject? }  shows the screen in a tile opened for
 	--                                              subject; module: the screen's own when absent
 	--   session.follow           { on? }          sets whether this window goes to the next agent that needs
@@ -640,7 +640,7 @@ declare attn: {
 	-- shapes give an absolute path on the file's machine. The machine field is the outpost's
 	-- machine id, matching store.of("attn")'s machines key, not a display name.
 	-- A file opens here when opens in module.toml names its lower-case extension, such as "csv",
-	-- and the user chose no other opener in Settings. File openers need tile_calls_enabled.
+	-- and the user chose no other opener in Settings.
 	-- When the tile runs a command of its module, the program runs on the file's machine and can
 	-- open path directly. To hand the file to ui.video or attn.run("file.open", ...), pass the
 	-- whole subject. If you pass only path without machine, attn looks for the file on the home.
@@ -724,15 +724,22 @@ declare ui: {
 	refusal: (text: string, props: Props) -> any, -- { key }: why attn refused what a control holds, on the line under it
 	errorBox: (text: string, props: Props) -> any, -- { key }: an error as it came, its lines kept, in the box of attn's launch card; a long one scrolls
 	field: (props: Props) -> any, -- { key, label, placeholder, lines, look, clears, failed, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n; look = "search" draws the one that filters a list, and failed = true, which that one does not take, marks a field whose text was refused
+	surface: (props: { from: string }) -> any, -- the surface this module keeps under its data name from
+	card: (props: Props?, children: { Child }?) -> any, -- { onPress }: its children on attn's raised card
+	md: (props: { text: string, [string]: any }) -> any, -- markdown: prose, lists, links and code
+	badge: (props: { text: string, tone: string?, [string]: any }) -> any, -- a short label in a pill, such as a tag
+	date: (props: { value: string, tone: string?, [string]: any }) -> any, -- a day, as YYYY-MM-DD, drawn short, such as Mar 1
+	facts: (props: { rows: { { string } }, [string]: any }) -> any, -- label and value pairs, aligned in two columns
+	table: (props: { caption: string?, head: { string }, rows: { { string } }, [string]: any }) -> any, -- rows of cells under column headings
 	-- A mark that stays as checked says. To let the person change it, store event.checked in onChange and pass
-	-- it back as checked. Needs surfaces_enabled.
+	-- it back as checked.
 	check: (props: { key: string, label: string?, checked: boolean?, onChange: ((event: { checked: boolean }) -> ())?, [string]: any }) -> any,
 	-- A question whose options the person picks from, with a press, or with a digit key while it has the keyboard.
 	-- Unlike ui.check, it keeps the pick itself, in this drawing and across reloads, by key: give a new question a
 	-- new key. value is picked until the person picks, and recommended only marks an option. onChange hears
 	-- event.value, the picked option, or with multiple = true event.values, all of them. In a ui.form's values the
 	-- pick is a string, absent while nothing is picked, or with multiple = true a list, empty while nothing is
-	-- picked. Needs surfaces_enabled.
+	-- picked.
 	choice: (props: {
 		key: string,
 		options: { string },
@@ -746,7 +753,7 @@ declare ui: {
 	-- Its children, one under another, over a button that submit labels. onSubmit hears event.values: by key,
 	-- the string in each ui.field, the boolean of each ui.check and the pick of each ui.choice inside the form at
 	-- any depth, except in a ui.list, ui.virtualList or ui.popover, as they are at the press. A ui.button inside keeps its own onPress, which
-	-- hears no values. Needs surfaces_enabled.
+	-- hears no values.
 	form: (props: {
 		key: string,
 		submit: string?,
@@ -761,7 +768,7 @@ declare ui: {
 	-- gives the steps the keyboard. They keep the person's place and verdicts by key, in this drawing and across
 	-- reloads, submitted or not: give a new review a new key. onSubmit hears event.items, by child key, and
 	-- event.values, what ui.form hears, of every child, skipped ones too. Two inputs with one key share their value,
-	-- so key each by its item. Needs surfaces_enabled.
+	-- so key each by its item.
 	steps: (props: {
 		key: string,
 		submit: string?, -- "Send answers" when absent
@@ -988,7 +995,6 @@ declare ui: {
 	screen: (props: { key: string, place: "shelf" }) -> any,
 	steady: (props: Props, children: { Child }) -> any, -- shows its first child in the room of the tallest of them, so what stands below stays put as the shown one changes; the others are never seen, and each child takes keys of its own
 	image: (props: Props) -> any, -- { key, src, w, h, fit, radius, alt, help, onPress }: a picture from the module's files folder
-	-- Needs surfaces_enabled.
 	media: (props: {
 		key: string?,
 		src: string,

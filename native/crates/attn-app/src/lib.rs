@@ -411,7 +411,7 @@ pub fn bind(
             if tiles_moved {
                 state.scripts.moved(&state.facts.moved_tiles);
                 state.module_pastes.moved(&state.facts.moved_tiles);
-                files::player::moved(state);
+                files::videos::moved(state);
                 sidebar::tab_folds::moved(state);
                 places::moved(state);
             }

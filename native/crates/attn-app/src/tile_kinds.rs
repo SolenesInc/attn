@@ -1,6 +1,7 @@
+use attn_protocol::go_values::PLAYER_FILE_TYPES;
 use attn_ui::icon;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum TileKind {
     Markdown,
     Browser,
@@ -10,7 +11,6 @@ pub(crate) enum TileKind {
     Artifact,
     Module,
     Surface,
-    Video,
 }
 
 impl TileKind {
@@ -24,7 +24,6 @@ impl TileKind {
             crate::artifact::tile::KIND => TileKind::Artifact,
             crate::module::KIND => TileKind::Module,
             crate::surface::KIND => TileKind::Surface,
-            crate::files::player::KIND => TileKind::Video,
             _ => return None,
         })
     }
@@ -39,7 +38,6 @@ impl TileKind {
             TileKind::Artifact => "Artifact",
             TileKind::Module => "Module",
             TileKind::Surface => "Surface",
-            TileKind::Video => "Video",
         }
     }
 
@@ -53,7 +51,6 @@ impl TileKind {
             TileKind::Artifact => "ART",
             TileKind::Module => "MOD",
             TileKind::Surface => "SRF",
-            TileKind::Video => "VIDEO",
         }
     }
 
@@ -66,7 +63,51 @@ impl TileKind {
             TileKind::Machines => &icon::MACHINES,
             TileKind::Artifact => &icon::ARTIFACT,
             TileKind::Module | TileKind::Surface => &icon::BOARD,
-            TileKind::Video => &icon::VIDEO,
         }
     }
+}
+
+/// How a tile is marked wherever attn lists it: as its kind, or as the recording that a module's
+/// screen shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Mark {
+    Kind(TileKind),
+    Recording,
+}
+
+impl Mark {
+    pub(crate) fn of(kind: &str, params: &str) -> Option<Mark> {
+        let kind = TileKind::parse(kind)?;
+        let recording = kind == TileKind::Module
+            && crate::module::file_shown(params).is_some_and(|path| is_recording(&path));
+        Some(match recording {
+            true => Mark::Recording,
+            false => Mark::Kind(kind),
+        })
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Mark::Kind(kind) => kind.label(),
+            Mark::Recording => "Video",
+        }
+    }
+
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Mark::Kind(kind) => kind.word(),
+            Mark::Recording => "VIDEO",
+        }
+    }
+
+    pub(crate) fn icon(self) -> &'static rune::Icon {
+        match self {
+            Mark::Kind(kind) => kind.icon(),
+            Mark::Recording => &icon::VIDEO,
+        }
+    }
+}
+
+pub(crate) fn is_recording(path: &str) -> bool {
+    crate::markdown::links::is_one_of(path, PLAYER_FILE_TYPES)
 }

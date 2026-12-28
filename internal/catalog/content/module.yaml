@@ -29,7 +29,7 @@ commands:
     grant: any
     effect: read
     doc: |
-      Returns the module guide overview, workflow, and `module.toml` reference. Pass `part` for a focused guide: `luau` (Luau screens and `@rune/ui`), `programs` (programs, JSON stdio protocol, and module data), `types` (Luau types and `attn.run` actions), or `surface` (program-driven surfaces and node kinds; requires `surfaces_enabled`).
+      Returns the module guide overview, workflow, and `module.toml` reference. Pass `part` for a focused guide: `luau` (Luau screens and `@rune/ui`), `programs` (programs, JSON stdio protocol, and module data), `types` (Luau types and `attn.run` actions), or `surface` (program-driven surfaces and node kinds).
     args:
       - {name: part, type: name, cli: pos, placeholder: "luau|programs|types|surface", doc: "focused guide part: luau, programs, types, or surface"}
     errors:
@@ -130,7 +130,7 @@ commands:
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls, a screen module_show lists for it, and a desktop in your profile."}
       - {code: no_target, fix: "When the message lists screens, pass one of them as {screen}. Otherwise none of the module's screens opens in a tile."}
-      - {code: not_allowed, fix: "Pass a {screen} whose place is tile or sidebar."}
+      - {code: not_allowed, fix: "Pass a {screen} whose place is tile or sidebar and that declares no opens. For a screen that opens files, open a file of a type module_show lists."}
 
   - name: module undo
     summary: make the version that ran before run again

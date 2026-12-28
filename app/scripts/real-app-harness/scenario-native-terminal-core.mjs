@@ -113,8 +113,8 @@ try {
   });
 
   await runner.step('text_reaches_the_tile_shot', async () => {
-    queueDaemonSettingRestore(observer, 'tile_calls_enabled');
-    attn('settings', 'set', 'tile_calls_enabled', 'true');
+    queueDaemonSettingRestore(observer, 'modules_enabled');
+    attn('settings', 'set', 'modules_enabled', 'true');
     const { tiles } = JSON.parse(attn('tile', 'ls', '--json'));
     const { tile } = tiles.find(({ kind, title }) => kind === 'terminal' && title === 'shop');
     const shot = path.join(runner.runDir, 'native-terminal-tile.png');

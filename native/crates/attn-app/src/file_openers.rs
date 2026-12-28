@@ -3,7 +3,6 @@ use std::path::Path;
 use std::rc::Rc;
 
 use attn_client::TileKey;
-use attn_protocol::go_values::PLAYER_FILE_TYPES;
 use rune::Tx;
 use serde::Deserialize;
 
@@ -12,9 +11,9 @@ use crate::asks::panel::ScreenFile;
 
 pub(crate) const CHOSEN: &str = "file_openers";
 const EFFECTIVE: &str = "file_openers.effective";
-pub(crate) const ENABLED: &str = "tile_calls_enabled";
 pub(crate) const SYSTEM: &str = "system";
 pub(crate) const EDITOR: &str = "notebook";
+const VIDEO_PLAYER: &str = "video/player";
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Hash)]
 #[serde(default)]
@@ -28,15 +27,13 @@ pub(crate) struct FileType {
 #[derive(Clone, Default, PartialEq, Eq, Hash)]
 pub(crate) struct Openers {
     told: String,
-    plays_video: bool,
     types: Rc<BTreeMap<String, FileType>>,
 }
 
 impl Openers {
-    fn of(told: &str, plays_video: bool) -> Openers {
+    fn of(told: &str) -> Openers {
         Openers {
             told: told.to_owned(),
-            plays_video,
             types: Rc::new(read(told)),
         }
     }
@@ -44,10 +41,6 @@ impl Openers {
     pub(crate) fn tile(&self, path: &str) -> Option<&str> {
         let opener = self.types.get(&file_type(path)?)?.opener.as_str();
         (!opener.is_empty()).then_some(opener)
-    }
-
-    pub(crate) fn plays(&self, path: &str) -> bool {
-        self.plays_video && crate::markdown::links::is_one_of(path, PLAYER_FILE_TYPES)
     }
 
     pub(crate) fn chose_system(&self, path: &str) -> bool {
@@ -73,7 +66,28 @@ fn read(told: &str) -> BTreeMap<String, FileType> {
     if told.is_empty() {
         return BTreeMap::new();
     }
-    serde_json::from_str(told).unwrap_or_default()
+    let mut types = serde_json::from_str(told).unwrap_or_default();
+    if !crate::files::player::on_a_mac() {
+        leave_out(VIDEO_PLAYER, &mut types);
+    }
+    types
+}
+
+fn leave_out(screen: &str, types: &mut BTreeMap<String, FileType>) {
+    for known in types.values_mut() {
+        known.options.retain(|option| option != screen);
+        let next = (known.options.iter().find(|option| *option != SYSTEM))
+            .cloned()
+            .unwrap_or_default();
+        for opener in [&mut known.default, &mut known.opener] {
+            if opener == screen {
+                opener.clone_from(&next);
+            }
+        }
+    }
+    types.retain(|_, known| {
+        known.options.iter().any(|option| option != SYSTEM) || !known.chosen.is_empty()
+    });
 }
 
 fn file_type(path: &str) -> Option<String> {
@@ -83,12 +97,11 @@ fn file_type(path: &str) -> Option<String> {
 
 pub(crate) fn follow(state: &mut State) {
     let told = (state.facts.settings.get(EFFECTIVE)).map_or("", String::as_str);
-    let plays_video = crate::files::player::enabled(state);
     let known = &state.readings.openers;
-    if known.told == told && known.plays_video == plays_video {
+    if known.told == told {
         return;
     }
-    state.readings.openers = Openers::of(told, plays_video);
+    state.readings.openers = Openers::of(told);
     state.readings.revision += 1;
 }
 

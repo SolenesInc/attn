@@ -6,7 +6,7 @@ pub(super) static CATALOG_HINTS: Hints = Hints {
     leads: &[
         Hint { family: "ask", setting: "", shell: "When you need a decision or an answer from the user, open an ask (`attn ask`), not text or a surface: it reaches app and phone, with pictures and GIFs.", tool: "When you need a decision or an answer from the user, open an ask (`ask`), not text or a surface: it reaches app and phone, with pictures and GIFs." },
         Hint { family: "artifact", setting: "artifacts_enabled", shell: "For a web page to try, icons or a scroll area, use `attn artifact publish`, not your harness's Artifact tool unless the user asks.", tool: "For a web page to try, icons or a scroll area, use attn's `artifact_publish`, not your harness's Artifact tool unless the user asks." },
-        Hint { family: "surface", setting: "surfaces_enabled", shell: "When the user wants items one by one, a form, a table, media or live status, show a surface (`attn surface guide`).", tool: "When the user wants items one by one, a form, a table, media or live status, show a surface (`surface_guide()`)." },
+        Hint { family: "surface", setting: "modules_enabled", shell: "When the user wants items one by one, a form, a table, media or live status, show a surface (`attn surface guide`).", tool: "When the user wants items one by one, a form, a table, media or live status, show a surface (`surface_guide()`)." },
     ],
     rows: &[
         Hint { family: "activity", setting: "", shell: "- See what each agent is doing: `attn activity`", tool: "- See what each agent is doing: activity" },
@@ -48,10 +48,10 @@ pub(super) static CATALOG_HINTS: Hints = Hints {
         Hint { family: "settings", setting: "", shell: "- Read or change settings: `attn settings <list|get|set>`", tool: "- Read or change settings: settings_list, settings_get, settings_set" },
         Hint { family: "skill", setting: "", shell: "- Write more than a few sentences for a reader: `attn skill` (showing). Run `attn skill --reference showing`.", tool: "- Write more than a few sentences for a reader: skill (showing)" },
         Hint { family: "state", setting: "", shell: "- Explain a session's state: `attn state explain`", tool: "- Explain a session's state: state_explain" },
-        Hint { family: "surface", setting: "surfaces_enabled", shell: "- Show or read a surface: `attn surface <open|read|guide|shot>`", tool: "- Show or read a surface: surface_open, surface_read" },
+        Hint { family: "surface", setting: "modules_enabled", shell: "- Show or read a surface: `attn surface <open|read|guide|shot>`", tool: "- Show or read a surface: surface_open, surface_read" },
         Hint { family: "tell", setting: "", shell: "- Inform the user: `attn tell`. It puts markdown that needs no answer in the user's queue.", tool: "- Inform the user: tell" },
         Hint { family: "terminal", setting: "", shell: "- Open, run in or read a terminal; move between desktops: `attn terminal <open|run|read|move>` (terminal)", tool: "- Open, run in or read a terminal; move between desktops: terminal_open, terminal_run, terminal_read, terminal_move (terminal)" },
-        Hint { family: "tile", setting: "tile_calls_enabled", shell: "- List, call or picture any tile: `attn tile <ls|show|call>`. A terminal, a browser page and a module's screen are tiles too.", tool: "- List, call or picture any tile: tile_ls, tile_show, tile_call" },
+        Hint { family: "tile", setting: "modules_enabled", shell: "- List, call or picture any tile: `attn tile <ls|show|call>`. A terminal, a browser page and a module's screen are tiles too.", tool: "- List, call or picture any tile: tile_ls, tile_show, tile_call" },
         Hint { family: "turn", setting: "", shell: "- Bring the user to you after a notification: `attn turn open`", tool: "- Bring the user to you after a notification: turn_open" },
         Hint { family: "vent", setting: "", shell: "- Report what got in your way: `attn vent`", tool: "- Report what got in your way: vent" },
     ],

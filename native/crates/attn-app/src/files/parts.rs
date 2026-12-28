@@ -6,11 +6,13 @@ use attn_protocol::go_values::PLAYER_FILE_TYPES;
 use attn_tile::{NoVideos, VideoAct, VideoFile, VideoNow, VideoStage};
 use rune::Tx;
 
-use super::player::{self, LEAP};
+use super::player;
 use super::videos::{self, Place, Recording, Shown, Stage, Video, videos};
 use crate::State;
 use crate::asks::panel::ScreenFile;
 use crate::visibility::SurfaceVisibility;
+
+const LEAP: f64 = 5.0;
 
 fn recording_of(file: &VideoFile) -> Recording {
     Recording {
@@ -32,7 +34,7 @@ pub(super) fn shown(state: &State, vis: &SurfaceVisibility) -> Vec<Shown> {
                 recording: recording_of(&drawn.file),
                 seen: !unseen.contains(&screen),
                 points: drawn.points,
-                place: Place::Part {
+                place: Place {
                     screen: screen.clone(),
                     key: drawn.key,
                 },
@@ -45,9 +47,7 @@ pub(super) fn shown(state: &State, vis: &SurfaceVisibility) -> Vec<Shown> {
 /// Whether the last drawing of the part's screen in this window has it no more. A screen that has
 /// yet to draw, as after its script restarts, still counts as having it.
 pub(super) fn is_undrawn(state: &State, place: &Place) -> bool {
-    let Place::Part { screen, key } = place else {
-        return false;
-    };
+    let Place { screen, key } = place;
     (state.scripts.videos(screen)).is_some_and(|drawn| !drawn.iter().any(|part| part.key == *key))
 }
 
@@ -61,7 +61,7 @@ pub(super) fn carry_out(state: &mut State, tx: &mut Tx) {
             }
             continue;
         }
-        videos::control(state, &Place::Part { screen, key }, |video| match act {
+        videos::control(state, &Place { screen, key }, |video| match act {
             VideoAct::Play => video.set_playing(true),
             VideoAct::Pause => video.set_playing(false),
             VideoAct::Seek(seconds) => video.leap_to(seconds),
@@ -101,12 +101,10 @@ pub(super) fn give(state: &mut State, shown: &[Shown]) -> bool {
     let given: Vec<(TileKey, String, VideoNow)> = {
         let videos = videos(state);
         (shown.iter())
-            .filter_map(|shown| {
-                let Place::Part { screen, key } = &shown.place else {
-                    return None;
-                };
+            .map(|shown| {
+                let Place { screen, key } = shown.place.clone();
                 let now = videos.get(&shown.place).map(now_of).unwrap_or_default();
-                Some((screen.clone(), key.clone(), now))
+                (screen, key, now)
             })
             .collect()
     };
@@ -119,7 +117,7 @@ pub(super) fn give(state: &mut State, shown: &[Shown]) -> bool {
 
 /// Tells the screens why attn plays no videos, while it plays none.
 pub(super) fn say_why_not(state: &mut State) {
-    let why = player::why_not(state).map(|said| NoVideos {
+    let why = player::why_not().map(|said| NoVideos {
         said,
         opens_elsewhere: true,
     });
@@ -130,9 +128,9 @@ pub(super) fn say_why_not(state: &mut State) {
 pub(crate) fn loading(state: &State, screen: &TileKey) -> bool {
     let drawn = state.scripts.videos(screen).unwrap_or_default();
     let videos = videos(state);
-    player::enabled(state)
+    player::on_a_mac()
         && drawn.into_iter().any(|part| {
-            let place = Place::Part {
+            let place = Place {
                 screen: screen.clone(),
                 key: part.key,
             };
@@ -156,7 +154,7 @@ pub(crate) fn open(
     at: Option<f64>,
     tx: &mut Tx,
 ) {
-    if player::enabled(state) && crate::markdown::links::is_one_of(&file.path, PLAYER_FILE_TYPES) {
+    if player::on_a_mac() && crate::markdown::links::is_one_of(&file.path, PLAYER_FILE_TYPES) {
         videos::open_in_screen(state, screen, recording_in(file), at, tx);
     }
 }
@@ -166,7 +164,7 @@ pub(crate) fn position(state: &State, screen: &TileKey, file: &ScreenFile) -> Op
     let opened = recording_in(file);
     let drawn = state.scripts.videos(screen)?;
     let part = (drawn.into_iter()).find(|part| recording_of(&part.file) == opened)?;
-    let place = Place::Part {
+    let place = Place {
         screen: screen.clone(),
         key: part.key,
     };

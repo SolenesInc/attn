@@ -21,14 +21,14 @@ desktop                 one arrangement of tiles; like a macOS Space or a
                         virtual desktop
 ├─ Home desktop (at most 1 per profile)  the desktop of the module screens
 │                       attn, Sessions and Pull requests; like a phone's home
-│                       screen. It shows only while surfaces and modules are on
+│                       screen. It shows only while modules are on
 ├─ tile look (1)        island tiles: rounded, with gaps between them, like
 │                       gaps in a tiling window manager; or flush tiles: edge
 │                       to edge. Home always has island tiles
 ├─ tile (0..n)          one rectangle on a desktop; like a tile in a tiling
 │  │                    window manager
 │  ├─ terminal tile     shows 1 terminal
-│  ├─ browser, markdown, seed, editor, artifact or video tile
+│  ├─ browser, markdown, seed, editor or artifact tile
 │  ├─ tile method (0..n)  something an agent or a person can ask the tile to
 │  │                    do, such as going to a page; like an RPC method
 │  └─ tile event (0..n)  something the tile reports when it happens, such as
@@ -577,8 +577,7 @@ setting                 a daemon option, read and set with attn settings
 ```text
 window (1..n)           one macOS app window
 ├─ home screen          the dashboard: what asks for attention, across agents;
-│                       the Home desktop takes its place while surfaces and
-│                       modules are on
+│                       the Home desktop takes its place while modules are on
 ├─ sidebar (1)          its shape follows the profile's flow
 │  ├─ attention queue sidebar  attention queue flow: crew, the oldest
 │  │                    attention turns, the rest of the agents, automations,

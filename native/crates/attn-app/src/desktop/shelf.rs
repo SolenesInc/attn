@@ -125,9 +125,9 @@ pub(super) fn member(
     }
     let icon = match tree.find_leaf(leaf) {
         Some(Node::Leaf(layout::Leaf {
-            kind: LeafKind::Tile { kind, .. },
+            kind: LeafKind::Tile { kind, params, .. },
             ..
-        })) => crate::sidebar::tile_icon(kind),
+        })) => crate::sidebar::tile_icon(kind, params.as_deref().unwrap_or("")),
         _ => &attn_ui::icon::TERMINAL,
     };
     ShelfMember {

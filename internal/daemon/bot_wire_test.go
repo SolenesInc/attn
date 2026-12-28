@@ -420,7 +420,7 @@ func TestABotChatClosesOnceBotsAreTurnedOffAndTakesItsBotWithIt(t *testing.T) {
 func TestEveryClaudeChatVersionsInstructionsAndReconcilesInstructionDrift(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	turnBotsOn(t, app)
+	setSetting(t, app, "chat_agents_enabled", "true")
 	idle := func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle }
 
 	plain := acpChat(t, w, app, fakeagent.Claude, "")
@@ -434,7 +434,7 @@ func TestEveryClaudeChatVersionsInstructionsAndReconcilesInstructionDrift(t *tes
 	first.Answer("hi")
 	turnEnded(app, plain, mark)
 
-	setSetting(t, app, "surfaces_enabled", "true")
+	turnBotsOn(t, app)
 	first.AwaitExited()
 
 	mark = sendToChat(t, app, plain, "plain-2", "after views")
@@ -443,7 +443,7 @@ func TestEveryClaudeChatVersionsInstructionsAndReconcilesInstructionDrift(t *tes
 		t.Errorf("resumed plain chat launched Claude with systemPromptSnapshot=%v, want false", second.Snapshot)
 	}
 	if second.Instructions == initialInstructions || second.Prompt != "after views" {
-		t.Fatalf("non-bot chat after surfaces_enabled change: instructions changed=%v prompt=%q, want updated instructions and plain prompt", second.Instructions != initialInstructions, second.Prompt)
+		t.Fatalf("non-bot chat after modules_enabled change: instructions changed=%v prompt=%q, want updated instructions and plain prompt", second.Instructions != initialInstructions, second.Prompt)
 	}
 	second.Answer("updated")
 	turnEnded(app, plain, mark)
@@ -469,14 +469,14 @@ func TestNonBotACPChatReconcilesInstructionDriftAcrossSettingChanges(t *testing.
 	}
 	idleRows(t, app, session, 0)
 
-	setSetting(t, app, "surfaces_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
 	talkUntilIdle(t, app, session, "words-2", "after views")
 	resumed := w.AwaitACPRead("session/resume").Instructions
 	if !strings.Contains(resumed, "surface_open") {
 		t.Errorf("session/resume appended %q, want attn's intent map with the setting's rows", resumed)
 	}
 	if resumed == initial {
-		t.Fatalf("non-bot Codex ACP chat did not receive updated instructions on session/resume after surfaces_enabled changed")
+		t.Fatalf("non-bot Codex ACP chat did not receive updated instructions on session/resume after modules_enabled changed")
 	}
 	if second := w.AwaitACPRead(acpPrompt).Text; second != resumed+"after views" {
 		t.Fatalf("second prompt = %q, want the updated instructions in front of 'after views'", second)

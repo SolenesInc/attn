@@ -140,6 +140,7 @@ fn drawn(script: &str, mode: &str) -> World {
         version: 1,
         files: BTreeMap::from([("top.luau".to_owned(), script.to_owned())]),
         screens: vec![ModuleScreen {
+            opens: None,
             title: None,
             name: "top".into(),
             place: "title-bar".into(),

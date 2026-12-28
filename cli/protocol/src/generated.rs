@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "b7ee54196504";
+pub const PROTOCOL_VERSION: &str = "75726271b4fe";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -17905,6 +17905,8 @@ pub struct ModuleScreen {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub at: Option<ModuleAt>,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opens: Option<Vec<String>>,
     pub place: ModulePlace,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
@@ -17914,7 +17916,7 @@ pub struct ModuleScreen {
     pub title: Option<String>,
 }
 
-read_object!(ModuleScreen requires [1, 2] reads [0 "at" at plain, 1 "name" name required, 2 "place" place required, 3 "script" script plain, 4 "surface" surface plain, 5 "title" title plain]);
+read_object!(ModuleScreen requires [1, 3] reads [0 "at" at plain, 1 "name" name required, 2 "opens" opens many_or_none, 3 "place" place required, 4 "script" script plain, 5 "surface" surface plain, 6 "title" title plain]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleScreenProgram {
     pub program: String,
@@ -17973,6 +17975,8 @@ pub struct ModuleScreenShown {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub at: Option<ModuleAt>,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opens: Option<Vec<String>>,
     pub place: ModulePlace,
     pub problems: Vec<ScreenProblem>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -17985,7 +17989,7 @@ pub struct ModuleScreenShown {
     pub warnings: Vec<String>,
 }
 
-read_object!(ModuleScreenShown requires [1, 2, 3, 5, 8] reads [0 "at" at plain, 1 "name" name required, 2 "place" place required, 3 "problems" problems many, 4 "script" script plain, 5 "shown" shown required, 6 "surface" surface plain, 7 "title" title plain, 8 "warnings" warnings many]);
+read_object!(ModuleScreenShown requires [1, 3, 4, 6, 9] reads [0 "at" at plain, 1 "name" name required, 2 "opens" opens many_or_none, 3 "place" place required, 4 "problems" problems many, 5 "script" script plain, 6 "shown" shown required, 7 "surface" surface plain, 8 "title" title plain, 9 "warnings" warnings many]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleShowResult {
     pub commands: Vec<ModuleCommand>,

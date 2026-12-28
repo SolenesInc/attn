@@ -33,10 +33,9 @@ fn the_board_module() -> ModuleSourceEvent {
     }
 }
 
-fn with_the_board_sidebar(mut message: InitialStateMessage, surfaces: bool) -> InitialStateMessage {
+fn with_the_board_sidebar(mut message: InitialStateMessage) -> InitialStateMessage {
     let settings = message.settings.get_or_insert_with(BTreeMap::new);
     settings.insert("modules_enabled".into(), "true".into());
-    settings.insert("surfaces_enabled".into(), surfaces.to_string());
     settings.insert("sidebar.screen".into(), "board/board".into());
     message
 }
@@ -69,7 +68,7 @@ fn shows(world: &World, text: &str) -> bool {
 #[test]
 fn a_surface_screen_draws_its_modules_data_and_a_press_runs_the_modules_own_command() {
     let world = World::start(
-        Daemon::scripted().state(with_the_board_sidebar(queue(one_desktop(Vec::new())), true)),
+        Daemon::scripted().state(with_the_board_sidebar(queue(one_desktop(Vec::new())))),
     );
     world.daemon.emit(the_board_module());
     world.daemon.emit(a_board());
@@ -112,51 +111,31 @@ fn a_surface_screen_draws_its_modules_data_and_a_press_runs_the_modules_own_comm
 }
 
 #[test]
-fn a_node_that_names_a_file_drags_it_out_only_while_tile_calls_are_on() {
+fn a_node_that_names_a_file_drags_it_out() {
     let folder = tempfile::tempdir().unwrap();
     let report = folder.path().join("report.pdf");
     std::fs::write(&report, "a report").unwrap();
-    for on in [true, false] {
-        let mut state = with_the_board_sidebar(queue(one_desktop(Vec::new())), true);
-        (state.settings.as_mut().expect("settings"))
-            .insert("tile_calls_enabled".into(), on.to_string());
-        let mut world = World::start(Daemon::scripted().state(state));
-        world.daemon.emit(the_board_module());
-        world.daemon.emit(ModuleDataChangedEvent {
-            module: "board".into(),
-            profile_id: "work".into(),
-            changes: vec![ModuleDataChange {
-                path: vec!["board".into()],
-                value: Some(json!({"nodes": {
-                    "report": {"k": "text", "parent": "", "at": "a0",
-                        "p": {"text": "The report", "file": report.to_str()}},
-                }})),
-            }],
-            ..ModuleDataChangedEvent::new()
-        });
-        world.settle_until("the surface draws", |world| shows(world, "The report"));
-        let drags = (world.runtime().elements().iter()).any(|element| element.drag_out);
-        assert_eq!(drags, on);
-    }
-}
-
-#[test]
-fn a_surface_screen_draws_nothing_while_surfaces_are_off() {
-    let world = World::start(Daemon::scripted().state(with_the_board_sidebar(
-        queue(one_desktop(Vec::new())),
-        false,
-    )));
+    let state = with_the_board_sidebar(queue(one_desktop(Vec::new())));
+    let mut world = World::start(Daemon::scripted().state(state));
     world.daemon.emit(the_board_module());
-    world.daemon.emit(a_board());
-    let mut world = world;
-    world.settle();
-    assert!(
-        !shows(&world, "Write the changelog"),
-        "the board stays hidden while surfaces_enabled is off"
-    );
+    world.daemon.emit(ModuleDataChangedEvent {
+        module: "board".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: vec!["board".into()],
+            value: Some(json!({"nodes": {
+                "report": {"k": "text", "parent": "", "at": "a0",
+                    "p": {"text": "The report", "file": report.to_str()}},
+            }})),
+        }],
+        ..ModuleDataChangedEvent::new()
+    });
+    world.settle_until("the surface draws", |world| shows(world, "The report"));
+    let drags = (world.runtime().elements().iter()).any(|element| element.drag_out);
+    assert!(drags);
 }
 
-fn with_a_session_surface_tile(surface: &str) -> World {
+fn with_a_session_surface_tile(surface: &str, modules: bool) -> World {
     let params = json!({"surface": surface, "title": "Release form"}).to_string();
     let tile = json!({
         "type": "tile",
@@ -178,8 +157,7 @@ fn with_a_session_surface_tile(surface: &str) -> World {
     };
     let mut initial = super::sidebar::state(Vec::new(), vec![desktop]);
     let settings = initial.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "false".into());
-    settings.insert("surfaces_enabled".into(), "true".into());
+    settings.insert("modules_enabled".into(), modules.to_string());
 
     let mut world = World::start(Daemon::scripted().state(initial));
     world.open_desktop();
@@ -195,8 +173,14 @@ fn drawing_of(world: &World, surface: &str) -> Option<String> {
 }
 
 #[test]
+fn a_session_surface_tile_names_the_setting_it_needs_while_modules_are_off() {
+    let world = with_a_session_surface_tile("sf-demo01", false);
+    assert!(shows(&world, "Surfaces show while modules_enabled is on"));
+}
+
+#[test]
 fn a_session_surface_tile_draws_and_sends_surface_action_without_running_a_module_command() {
-    let mut world = with_a_session_surface_tile("sf-demo01");
+    let mut world = with_a_session_surface_tile("sf-demo01", true);
     let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
     world.daemon.emit(ModuleDataChangedEvent {
         module: "_surface".into(),
@@ -251,7 +235,7 @@ fn a_session_surface_tile_draws_and_sends_surface_action_without_running_a_modul
 
 #[test]
 fn an_agents_clicks_work_in_a_sessions_surface_and_what_they_send_names_the_agent() {
-    let mut world = with_a_session_surface_tile("sf-demo01");
+    let mut world = with_a_session_surface_tile("sf-demo01", true);
     let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
     world.daemon.emit(ModuleDataChangedEvent {
         module: "_surface".into(),
@@ -375,7 +359,7 @@ fn a_late_form(module: &str, data: &str) -> ModuleDataChangedEvent {
 #[test]
 fn a_late_answer_keeps_newer_typing_and_a_refused_pick_goes_back_in_a_modules_surface() {
     let mut world = World::start(
-        Daemon::scripted().state(with_the_board_sidebar(queue(one_desktop(Vec::new())), true)),
+        Daemon::scripted().state(with_the_board_sidebar(queue(one_desktop(Vec::new())))),
     );
     world.daemon.emit(the_board_module());
     world.daemon.emit(a_late_form("board", "board"));
@@ -406,7 +390,7 @@ fn a_late_answer_keeps_newer_typing_and_a_refused_pick_goes_back_in_a_modules_su
 
 #[test]
 fn a_late_answer_keeps_newer_typing_and_a_refused_pick_goes_back_in_a_sessions_surface() {
-    let mut world = with_a_session_surface_tile("sf-demo01");
+    let mut world = with_a_session_surface_tile("sf-demo01", true);
     world.daemon.emit(a_late_form("_surface", "sf-demo01"));
     let values = answers_late(
         &mut world,
@@ -442,7 +426,7 @@ fn a_session_surface_linked_from_an_ask_draws_beside_the_question() {
         vec![super::asks::api_working(), super::asks::web_waiting()],
     );
     world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
-        settings: Some(BTreeMap::from([("surfaces_enabled".into(), "true".into())])),
+        settings: Some(BTreeMap::from([("modules_enabled".into(), "true".into())])),
         ..attn_protocol::SettingsUpdatedMessage::new()
     });
     let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
@@ -521,7 +505,7 @@ fn an_outpost_session_surface_in_the_asks_panel_reads_pictures_from_its_host_and
         vec![super::asks::api_working(), super::asks::web_waiting()],
     );
     world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
-        settings: Some(BTreeMap::from([("surfaces_enabled".into(), "true".into())])),
+        settings: Some(BTreeMap::from([("modules_enabled".into(), "true".into())])),
         ..attn_protocol::SettingsUpdatedMessage::new()
     });
     world.daemon.on_file_open(|at| {
@@ -585,7 +569,7 @@ fn an_outpost_session_surface_in_the_asks_panel_reads_pictures_from_its_host_and
 #[test]
 fn a_press_on_a_link_in_a_surfaces_markdown_opens_the_agent_the_bot_the_seed_or_the_page_it_names()
 {
-    let mut state = with_the_board_sidebar(queue(one_desktop(vec![turn("a", 30)])), true);
+    let mut state = with_the_board_sidebar(queue(one_desktop(vec![turn("a", 30)])));
     let sessions = state.sessions.get_or_insert_default();
     sessions.push(bot_session("s-ledger", "ledger", "Ledger", "idle"));
     state.bots = Some(vec![bot("ledger", "Ledger", "s-ledger")]);

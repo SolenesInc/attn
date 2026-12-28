@@ -419,10 +419,8 @@ func TestALaunchWithoutAttnsToolsListsAFeaturesCommandsOnlyWhileItsSettingIsOn(t
 	app := w.App()
 	awaitTerminalOffered(app, "plug")
 	features := map[string][]string{
-		"bots_enabled":       {"`attn bot <new|set|remove>`"},
-		"modules_enabled":    {"`attn module <guide|pull|push|show>`", "`attn chat place`"},
-		"tile_calls_enabled": {"`attn tile <ls|show|call>`"},
-		"surfaces_enabled":   {"show a surface (`attn surface guide`)", "`attn surface <open|read|guide|shot>`"},
+		"bots_enabled":    {"`attn bot <new|set|remove>`"},
+		"modules_enabled": {"`attn module <guide|pull|push|show>`", "`attn chat place`", "`attn tile <ls|show|call>`", "show a surface (`attn surface guide`)", "`attn surface <open|read|guide|shot>`"},
 	}
 	check := func(folder, on string) {
 		t.Helper()
@@ -462,7 +460,7 @@ func TestAttnsInstructionsSendAnAgentThatNeedsADecisionToAnAskBeforeTheyOfferASu
 	if off := opening(); !strings.HasPrefix(off, ask) || strings.Contains(off, "show a surface") {
 		t.Fatalf("with surfaces off, the instructions do not open with the ask alone:\n%s", off)
 	}
-	setSetting(t, app, "surfaces_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
 	if on := opening(); !strings.HasPrefix(on, ask) || !strings.Contains(on, "show a surface") {
 		t.Fatalf("with surfaces on, the instructions do not open with the ask and then offer a surface:\n%s", on)
 	}
@@ -480,7 +478,7 @@ func TestAttnsInstructionsOfferAnArtifactBetweenTheAskAndTheSurfaceOnlyWhileArti
 		return session.InitializeResult().Instructions
 	}
 	const artifact = "For a web page to try, icons or a scroll area, use attn's `artifact_publish`, not your harness's Artifact tool unless the user asks."
-	setSetting(t, app, "surfaces_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
 
 	on := instructions()
 	opening := strings.SplitN(on, "\n", 2)[0]

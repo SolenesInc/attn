@@ -1298,27 +1298,6 @@ impl Daemon {
         }
     }
 
-    /// Starts each running program of a module that draws a surface again, so it says hello and draws under the surfaces
-    /// setting it now has.
-    pub async fn restart_surface_programs(self: &Arc<Self>) {
-        let mut restarted = BTreeSet::new();
-        for key in self.modules.programs.keys(|_| true) {
-            let source = self.running_module(&key.profile, &key.module).await;
-            let draws = source.is_ok_and(|source| {
-                let mut screens = source.manifest.screens.iter();
-                screens.any(|screen| !screen.surface.is_empty())
-            });
-            if draws {
-                self.stop_program(&key).await;
-                restarted.insert(ModuleKey::new(&key.profile, &key.module));
-            }
-        }
-        for key in restarted {
-            self.sync_module_programs_in_turn(&key.profile, &key.module)
-                .await;
-        }
-    }
-
     async fn reap_module_programs(&self) {
         let records = self.modules.store.process_records();
         let results = procreap::reap_dir(&Clock::default(), &records, STOP_GRACE).await;

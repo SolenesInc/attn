@@ -834,7 +834,7 @@ drive "A desktop is renamed from the sidebar, and closing it asks first"
 
 drive "A chat splits like a terminal, another tile does not, and only the chat's agent closes it"
   setting chat_agents_enabled true
-  setting tile_calls_enabled true
+  setting modules_enabled true
   row left
   OUT=$(wsctl add-session --label chatty --cwd "$W" --agent claude --chat 2>&1) || _fail "the chat did not start" "$OUT"
   C=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
@@ -1104,13 +1104,13 @@ drive "A saved width gives way when there is less room, and an old one without i
   saved 400 0
   shows "tile.$left"
 
-drive "With tile calls on, any tile is listed, called, pictured and closed"
+drive "With modules on, any tile is listed, called, pictured and closed"
   row left right
-  setting tile_calls_enabled false
+  setting modules_enabled false
   attn tile ls
   exits 1
-  prints "tile_calls_enabled"
-  setting tile_calls_enabled true
+  prints "modules_enabled"
+  setting modules_enabled true
   attn seed plant "Desktops drive"
   SEED=tile-seed-$(id_in 's-[a-z0-9]{6}')
   attn open "${SEED#tile-seed-}" --session "$left_id"

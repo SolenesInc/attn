@@ -656,7 +656,7 @@ fn a_chat_on_the_home_desktop_in_front_is_followed() {
         for desktop in state.desktops.iter_mut().flatten() {
             desktop.kind = "home".into();
         }
-        state.settings = Some([("surfaces_enabled".to_owned(), "true".to_owned())].into());
+        state.settings = Some([("modules_enabled".to_owned(), "true".to_owned())].into());
         state
     });
 

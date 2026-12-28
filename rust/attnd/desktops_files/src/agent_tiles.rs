@@ -1,9 +1,7 @@
 //! Where an agent is, and opening a tile beside it.
 
 use attn_garden::layouttree;
-use attn_garden::layouttree::{
-    TILE_KIND_MARKDOWN, TILE_KIND_MODULE, TILE_KIND_NOTEBOOK, TILE_KIND_VIDEO,
-};
+use attn_garden::layouttree::{TILE_KIND_MARKDOWN, TILE_KIND_MODULE, TILE_KIND_NOTEBOOK};
 use attn_garden::profiles::{Code, Desktop, PANE_KIND_AGENT};
 use attn_rt::gojson;
 use attn_rt::golang::quote;
@@ -176,7 +174,7 @@ impl Daemon {
 
     fn open_tile_id(&self, desktop: &Desktop, tile: &AgentTile) -> String {
         let keeps_content = match tile.kind.as_str() {
-            TILE_KIND_MARKDOWN | TILE_KIND_VIDEO | TILE_KIND_MODULE => true,
+            TILE_KIND_MARKDOWN | TILE_KIND_MODULE => true,
             TILE_KIND_NOTEBOOK => false,
             _ => return tile.id.clone(),
         };

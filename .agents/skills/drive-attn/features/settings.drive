@@ -85,12 +85,12 @@ drive "attn settings list prints each key with its scope, value and description,
   id_in '^update_install_kind +this machine, read-only +named_instance'
 
 drive "attn settings list --features prints each feature and whether it is on, and takes no other flag"
-  setting video_player_enabled true
+  setting modules_enabled true
   attn settings list --features
-  id_in '^video_player_enabled +on +experimental '
-  setting video_player_enabled ""
+  id_in '^modules_enabled +on +experimental '
+  setting modules_enabled ""
   attn settings list --features
-  id_in '^video_player_enabled +off +experimental '
+  id_in '^modules_enabled +off +experimental '
   attn settings list --features --json
   exits 2
 
@@ -261,20 +261,20 @@ drive "GitHub hosts lists the hosts that attn found"
   close_settings
 
 drive "Experimental counts how many features are on, and its switch turns a feature on, and the palette turns it off"
-  setting video_player_enabled false
+  setting modules_enabled false
   page experimental
   on() { bridge tree | jq -r '.. | objects | select(.key? == "settings.feature-group.Interface") | [.. | objects | .name // empty | capture("^(?<on>[0-9]+) of [0-9]+ on$").on][0]'; }
   BEFORE=$(on)
-  is settings.feature.video_player_enabled unchecked
-  press settings.feature.video_player_enabled
-  is settings.feature.video_player_enabled checked
-  kept video_player_enabled true
+  is settings.feature.modules_enabled unchecked
+  press settings.feature.modules_enabled
+  is settings.feature.modules_enabled checked
+  kept modules_enabled true
   becomes "$((BEFORE + 1))" on
   close_settings
-  pick "video player" feature-video_player_enabled
-  kept video_player_enabled false
+  pick "modules" feature-modules_enabled
+  kept modules_enabled false
   page experimental
-  is settings.feature.video_player_enabled unchecked
+  is settings.feature.modules_enabled unchecked
   becomes "$BEFORE" on
   close_settings
 
@@ -407,8 +407,7 @@ drive "The width of wide blocks in documents, id labels, the overview hold, and 
   hides settings.refusal.document_block_width
   close_settings
 
-drive "With surfaces and modules on, Tile look sets tiles apart or edge to edge"
-  setting surfaces_enabled true
+drive "With modules on, Tile look sets tiles apart or edge to edge"
   setting modules_enabled true
   S=$(shell set-look "$W")
   press "sidebar.session.$S"

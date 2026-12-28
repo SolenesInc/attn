@@ -453,7 +453,7 @@
       "profile-work/home"
      ],
      "answer": {
-      "error": "Home is a desktop only while surfaces_enabled and modules_enabled are on"
+      "error": "Home is a desktop only while modules_enabled is on"
      }
     },
     {
@@ -4154,7 +4154,7 @@
       "profile-work"
      ],
      "answer": {
-      "error": "Home is a desktop only while surfaces_enabled and modules_enabled are on"
+      "error": "Home is a desktop only while modules_enabled is on"
      }
     },
     {
@@ -4862,7 +4862,7 @@
       "x"
      ],
      "answer": {
-      "error": "Home is a desktop only while surfaces_enabled and modules_enabled are on"
+      "error": "Home is a desktop only while modules_enabled is on"
      }
     },
     {

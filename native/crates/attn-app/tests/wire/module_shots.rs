@@ -79,10 +79,7 @@ fn a_board() -> ModuleDataChangedEvent {
 
 /// A module's screen in a tile beside an agent, under the notice of a crashed program.
 fn crashed_beside_an_agent(drawn_by: DrawnBy, theme: &str) -> World {
-    let mut world = in_a_tile_beside_an_agent_with(
-        the_module(drawn_by),
-        &[("surfaces_enabled", "true"), ("theme", theme)],
-    );
+    let mut world = in_a_tile_beside_an_agent_with(the_module(drawn_by), &[("theme", theme)]);
     world.daemon.on("module_program_set", |_| {
         message(ModuleProgramSetResultEvent {
             success: true,
@@ -258,21 +255,13 @@ fn drawn_with(script: &str, size: (f32, f32)) -> World {
         "options": ["board/board"]}});
     in_a_window_beside_an_agent(
         module,
-        &[
-            ("surfaces_enabled", "true"),
-            ("tile_calls_enabled", "true"),
-            ("file_openers.effective", &openers.to_string()),
-        ],
+        &[("file_openers.effective", &openers.to_string())],
         size,
     )
 }
 
 fn a_surface_with(size: (f32, f32)) -> World {
-    let mut world = in_a_window_beside_an_agent(
-        the_module(DrawnBy::Surface),
-        &[("surfaces_enabled", "true")],
-        size,
-    );
+    let mut world = in_a_window_beside_an_agent(the_module(DrawnBy::Surface), &[], size);
     world.daemon.emit(a_board());
     world.settle();
     world

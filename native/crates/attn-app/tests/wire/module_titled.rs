@@ -48,10 +48,7 @@ fn tables(profile: &str, title: &str) -> ModuleSourceEvent {
 /// is the active pane or tile.
 fn showing(tiles: &[&str], active: &str) -> InitialStateMessage {
     let mut state = super::terminal::showing(vec![super::terminal::pane("t1", "r1")], "daemon-1");
-    state.settings = Some(BTreeMap::from([
-        ("modules_enabled".into(), "true".into()),
-        ("tile_calls_enabled".into(), "true".into()),
-    ]));
+    state.settings = Some(BTreeMap::from([("modules_enabled".into(), "true".into())]));
     let desktop = (state.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let screens = tiles.iter().map(|tile| {
         json!({"type": "tile", "tile_id": tile, "tile_kind": "module",
@@ -247,10 +244,10 @@ fn a_command_and_its_key_stay_in_their_profile_even_with_the_palette_open() {
 }
 
 #[test]
-fn no_command_of_a_module_is_offered_while_tile_calls_are_off() {
+fn no_command_of_a_module_is_offered_while_modules_are_off() {
     let mut state = showing(&["g1"], "g1");
     let settings = state.settings.as_mut().unwrap();
-    settings.insert("tile_calls_enabled".into(), "false".into());
+    settings.insert("modules_enabled".into(), "false".into());
     settings.insert(
         "module.keys".into(),
         json!({"tables/count": {"key": "y", "meta": true, "alt": true}}).to_string(),

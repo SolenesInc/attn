@@ -39,7 +39,7 @@ func (s sessionTools) notes(seed string) []string {
 var actsAsWhatItRunsDeclares = []string{"module_run", "tile_call"}
 
 func TestAttnRecordRunsEveryRecordAndRefusesEveryAct(t *testing.T) {
-	s := newSessionTools(t, "tile_calls_enabled")
+	s := newSessionTools(t, "modules_enabled")
 	var record, act []string
 	for _, cmd := range builtinCatalog(t).Commands {
 		switch {

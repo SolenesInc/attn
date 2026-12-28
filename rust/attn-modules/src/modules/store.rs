@@ -204,7 +204,6 @@ pub(super) struct FoundFolder {
 #[derive(Clone, Default)]
 pub(super) struct Shipped {
     plugin_modules: BTreeMap<String, Arc<ShippedModule>>,
-    plugin_gate: Option<Gate>,
     gates: BTreeMap<String, Gate>,
 }
 
@@ -239,12 +238,7 @@ impl Shipped {
     }
 
     fn plugin_module(&self, name: &str) -> Option<&ShippedModule> {
-        if built_in(name)
-            || self
-                .plugin_gate
-                .as_ref()
-                .is_some_and(|gate| gate().is_err())
-        {
+        if built_in(name) {
             return None;
         }
         self.plugin_modules.get(name).map(Arc::as_ref)
@@ -321,10 +315,6 @@ impl Store {
         before_run.map_or(Ok(()), |hear| hear(fs, profile, to))
     }
 
-    pub fn set_plugin_module_gate(&self, gate: Gate) {
-        self.shipped.write().plugin_gate = Some(gate);
-    }
-
     pub fn set_built_in_gate(&self, name: &str, gate: Gate) {
         self.shipped.write().gates.insert(name.to_owned(), gate);
     }
@@ -354,10 +344,6 @@ impl Store {
         };
         let modules = provided.into_iter().map(shipped).collect();
         self.shipped.write().plugin_modules = modules;
-    }
-
-    pub fn plugin_module_names(&self) -> Vec<String> {
-        self.shipped.read().plugin_modules.keys().cloned().collect()
     }
 
     pub fn folder(&self, profile: &str, name: &str) -> String {

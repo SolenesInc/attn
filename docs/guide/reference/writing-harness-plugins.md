@@ -325,8 +325,8 @@ time.
   relative `path` to a folder with a `module.toml`, checked when the plugin's
   manifest loads. The folder may not hold symlinked directories, and its files may
   add up to at most 4 MiB. Attn's built-in module wins over a plugin's module of
-  the same name. The modules of enabled plugins run while both **Surfaces** and
-  **Modules** are on in **Settings → Experimental**. `attn module ls` lists
+  the same name. The modules of enabled plugins run while **Modules** is
+  on in **Settings → Experimental**. `attn module ls` lists
   them, and `attn module open` shows a screen. A module follows plugin updates until
   it is changed: an agent copies it with `attn module pull`, changes the copy and
   runs it with `attn module push`. From then on the profile's version runs, and

@@ -125,6 +125,7 @@ fn the_notes_module(version: i64, said: &str) -> ModuleSourceEvent {
                 ..ModuleScreen::default()
             },
             ModuleScreen {
+                opens: None,
                 title: None,
                 name: "save".into(),
                 place: "title-bar".into(),
@@ -1301,6 +1302,7 @@ return {
 
 fn the_probe_module(version: i64, script: &str) -> ModuleSourceEvent {
     let screen = |name: &str, place: &str, at: Option<&str>| ModuleScreen {
+        opens: None,
         title: None,
         name: name.into(),
         place: place.into(),
@@ -1636,6 +1638,7 @@ return {
 
 fn the_watch_module() -> ModuleSourceEvent {
     let screen = |name: &str, place: &str, at: Option<&str>| ModuleScreen {
+        opens: None,
         title: None,
         name: name.into(),
         place: place.into(),
@@ -1770,6 +1773,7 @@ fn the_runs_module() -> ModuleSourceEvent {
         profile_id: "work".into(),
         files: BTreeMap::from([("runs.luau".to_owned(), RUNS.to_owned())]),
         screens: vec![ModuleScreen {
+            opens: None,
             title: None,
             name: "runs".into(),
             place: "title-bar".into(),
@@ -2009,7 +2013,15 @@ fn a_module_screens_tile_and_palette_command_carry_the_modules_title() {
         "the tile carries the module's and the screen's titles",
         |world| world.screen().to_string().contains("Glance: Inbox"),
     );
+    let mut reader = titled_module("reader", "Reader", &[("page", None)]);
+    reader.screens[0].opens = Some(vec!["epub".into()]);
+    world.daemon.emit(reader);
+    world.settle();
     let titles = offered(&mut world);
+    assert!(
+        !titles.iter().any(|title| title.contains("Reader")),
+        "the palette offers a screen that shows nothing without a file: {titles:?}"
+    );
     for want in [
         "Show Glance: Inbox in a tile",
         "Show Glance: Unread list in a tile",

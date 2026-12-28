@@ -68,7 +68,17 @@ impl Client {
 
     /// Runs a command of the CLI as the person, such as `module push`.
     pub fn run<T: DeserializeOwned>(&self, command: &str, args: Value) -> T {
+        self.run_from(None, command, args)
+    }
+
+    /// Runs a command of the CLI as the agent of the session.
+    pub fn run_in<T: DeserializeOwned>(&self, session: &str, command: &str, args: Value) -> T {
+        self.run_from(Some(session), command, args)
+    }
+
+    fn run_from<T: DeserializeOwned>(&self, from: Option<&str>, command: &str, args: Value) -> T {
         let answer = self.send(&RunCommandMessage {
+            session_id: from.map(Into::into),
             command: command.into(),
             args: Some(serde_json::from_value(args).unwrap()),
             ..RunCommandMessage::new()

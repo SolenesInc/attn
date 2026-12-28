@@ -1,13 +1,13 @@
 # Home screen
 
-Home shows what needs the user's attention across all agents in a profile: agents that wait for an answer, open asks, pull requests, and agents that are running or snoozed. attn's own notifications, notices, and What's new belong here too. Home has two forms: the usual home screen, and the Home desktop that replaces it when the experimental settings `surfaces_enabled` and `modules_enabled` are both on. The Home desktop is a desktop with the id `<profile>/home`, where three modules draw the same content in tiles.
+Home shows what needs the user's attention across all agents in a profile: agents that wait for an answer, open asks, pull requests, and agents that are running or snoozed. attn's own notifications, notices, and What's new belong here too. Home has two forms: the usual home screen, and the Home desktop that replaces it when the experimental setting `modules_enabled` is on. The Home desktop is a desktop with the id `<profile>/home`, where three modules draw the same content in tiles.
 
 - **People:**
   - To open Home, people use `session.goToDashboard`, "Home" in the palette or in the sidebar, or the house button in the rail. The app also opens Home by itself when the user settles or snoozes the last owed attention turn.
   - On Home, each row opens its agent, ask, or pull request. "New" opens the launcher ([agent-launch.md](agent-launch.md)), and the gear button opens Settings.
   - Notifications open from the bell in the title bar, from "Show notifications" in the palette, or from the strip that a critical notification puts in the sidebar. While the attention queue sidebar is collapsed, the strip is in the queue bar. The collapsed sidebar of desktop flow has no strip.
   - What's new opens from "What's new" in the palette and from the button on Home's banner, which reads "Show me" on the home screen and "What's new" on the Home desktop.
-  - People can open Home's modules on other desktops from the palette. "Show Sessions: Home in a tile" needs `modules_enabled`, and "Show attn in a tile" and "Show Pull requests in a tile" need `surfaces_enabled` too. "Show Sessions in a tile" opens a different screen: the Sessions module's sidebar.
+  - People can open Home's modules on other desktops from the palette. "Show Sessions: Home in a tile", "Show attn in a tile" and "Show Pull requests in a tile" need `modules_enabled`. "Show Sessions in a tile" opens a different screen: the Sessions module's sidebar.
   - For the Home desktop, the palette offers "Put Home back to its default".
 - **Agents:** agents reach Home through what they do.
   - `attn ask` adds a row to Home ([asks.md](asks.md)), `attn turn open` puts the agent under "Your turn" ([queue-flow.md](queue-flow.md)), and `attn seed wait` adds a seed to the waiting list.
@@ -31,7 +31,7 @@ Home shows what needs the user's attention across all agents in a profile: agent
 - **Profiles:** Home shows the selected profile's agents, asks, and pull requests. A notification about one profile's agent, seed, or Notebook appears only in that profile, while a notification about attn itself appears in all profiles. The bell's count includes only notifications shown in the selected profile.
 - **Outposts:** while an outpost is offline, an agent on that outpost stays last under "Your turn" and the home screen counts it separately as unreachable. A snoozed agent on an offline outpost has no unsnooze button.
 - **The Home desktop:** the Home desktop has no number, stays when empty, and cannot be closed or renamed. Its own three tiles cannot pop out. In every other way, the Home desktop works like any other desktop ([desktops.md](desktops.md)).
-- **Island tiles:** the Home desktop always uses island tiles. While `surfaces_enabled` and `modules_enabled` are both on, people can choose island tiles for other desktops with "Tile look" in **Settings → Appearance** or in the palette.
+- **Island tiles:** the Home desktop always uses island tiles. While `modules_enabled` is on, people can choose island tiles for other desktops with "Tile look" in **Settings → Appearance** or in the palette.
 - **Sidebar:** in the desktop sidebar, the Home desktop's row replaces the Home button. The attention queue sidebar keeps its Home button.
 - **Idle cost:** for an attention turn's age or a deadline, the app wakes only when the displayed text changes. While the notice about GitHub's rate limit is showing, that notice wakes the app every second.
 
@@ -40,7 +40,7 @@ Home shows what needs the user's attention across all agents in a profile: agent
 - Once an instance has shown this release's What's new, the instance does not open What's new by itself again, even after `make install` or a cleaned data folder. The app stores that state in its `prefs.json`, and the first check removes the two What's new entries.
 - After a first start, What's new covers the app, so pressing anything on Home does nothing until you press Escape. The word `app` closes What's new.
 - The bell's count is the `value` of `titlebar.notifications`. `bridge tree` shows values and states, but `bridge find` does not. While the notifications panel is open, the bell is not in the tree.
-- With `surfaces_enabled` and `modules_enabled` both on, `state window` reads `view == "Desktop"` on Home, and each element's key starts with its tile key, such as `tile.tile-module-sessions-home:follow`.
+- With `modules_enabled` on, `state window` reads `view == "Desktop"` on Home, and each element's key starts with its tile key, such as `tile.tile-module-sessions-home:follow`.
 - On the Home desktop, the Sessions tile's own keys, such as N and O, work only while the Sessions tile is active. On a Home desktop that has never been used, no tile is active, so press the Sessions tile first. The attn tile has keys of its own in the same way: W or Enter opens What's new, D dismisses its banner, and T opens Settings.
 - In a narrow window, the Home desktop's last tiles sit off screen, so pressing them fails. Widen the window, or press the tile's row in the sidebar.
 - The callout anchor `settings-button` exists only on the home screen, because the Home desktop's gear button belongs to a module.
