@@ -113,7 +113,7 @@ func TestSettingsSetChecksTheAttnxKeyBeforeSavingAndConnectionsNamesOnlyThePayer
 	var listed protocol.ConnectionsResult
 	s.Attn("connections", "--json").JSON(t, &listed)
 	if !slices.ContainsFunc(listed.Connections, func(c protocol.ConnectionRow) bool {
-		return c.Agent == "attnx" && c.Provider == "OpenCode" && c.Machine != "" && c.State == "connected" && protocol.Deref(c.Payer) == "OpenCode Go"
+		return c.Agent == "Attnx" && c.Provider == "OpenCode" && c.Machine != "" && c.State == "connected" && protocol.Deref(c.Payer) == "OpenCode Go"
 	}) || !slices.ContainsFunc(listed.Connections, func(c protocol.ConnectionRow) bool {
 		return c.Agent == "OpenCode" && c.Provider == "OpenCode" && c.Payer == nil
 	}) {
