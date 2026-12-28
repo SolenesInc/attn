@@ -242,7 +242,7 @@ fn steps(session: &Session, launch: &SessionLaunch, facts: &Facts, now_ms: i64) 
         if mark == StepMark::Running
             && let Some(warning) = &warning
         {
-            list = list.warning(warning.clone());
+            list = list.warning(warning.said.clone());
         }
         if mark == StepMark::Failed {
             list = list.error(format!("launch.{}.failed", session.id), error_of(step));

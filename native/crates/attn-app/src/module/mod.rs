@@ -583,6 +583,12 @@ fn tile_screen(facts: &Facts, params: &str) -> Result<Screen, String> {
     screen(facts, &named).ok_or_else(|| format!("No module screen {named} in this profile"))
 }
 
+/// What the tile with `params` says while the link to the machine that its programs run on is away.
+pub(crate) fn link_notice(facts: &Facts, params: &str) -> Option<crate::outpost::LinkNotice> {
+    let screen = tile_screen(facts, params).ok()?;
+    programs::link_notice(facts, &screen.module, tile_subject(params).as_ref())
+}
+
 /// What the tile with `params` was opened for, when it was opened for something.
 fn tile_subject(params: &str) -> Option<serde_json::Value> {
     let mut named: serde_json::Value = serde_json::from_str(params).ok()?;
@@ -680,7 +686,7 @@ fn body(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Token
     match tile_screen(&state.facts, params) {
         Ok(screen) => {
             let subject = tile_subject(params);
-            let away = programs::away(state, &screen.module, subject.as_ref(), leaf, t);
+            let away = programs::link_notice(&state.facts, &screen.module, subject.as_ref());
             let subject = subject.map_or(Data::Nil, |s| crate::scripts::data_of(&s));
             let drawn = screen.draw(state, &key, leaf, subject, t);
             let drawn = typing::composing(state, drawn, &key);
@@ -705,8 +711,19 @@ fn body(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Token
                 .min_h(0.0)
                 .fill(t.bg_tile)
                 .children(above(notices, t))
-                .child(escape::order(drawn, key.clone(), last))
-                .children(away);
+                .child(
+                    col()
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .child(escape::order(drawn, key.clone(), last))
+                        .children(
+                            (away.as_ref())
+                                .filter(|away| away.is_cut)
+                                .map(|_| crate::desktop::away_veil(leaf, t)),
+                        ),
+                )
+                .children(away.map(|away| programs::strip(leaf, away, t)));
             let body = programs::keys(body, key.clone());
             file_drop::taken(state, body, key, &screen, t)
         }

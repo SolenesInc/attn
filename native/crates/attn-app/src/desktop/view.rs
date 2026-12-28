@@ -1157,6 +1157,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         pane: leaf.id.clone(),
     };
     let folded = cx.folded.contains(&leaf.id);
+    let is_away = is_away(leaf, cx);
     let body = (!folded).then(|| match (&leaf.kind, pane_of(desktop, &leaf.id)) {
         (LeafKind::Pane, Some(pane))
             if let Some(session) = cx.sessions.iter().find(|s| s.id == pane.session_id)
@@ -1180,6 +1181,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 pointing_link,
                 (cx.terminal_colors, cx.scale),
             );
+            let slot = slot.children(is_away.then(|| super::away_veil(runtime, t)));
             let drops = &cx.state.window.desk.file_drops;
             let terminal = (runtime, pane.session_id.as_str());
             let slot = super::file_drop::zone(slot, terminal, holder.clone(), drops, t);
@@ -1420,6 +1422,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         matches!(leaf.kind, LeafKind::Pane),
         active,
         cx.dragging == Some(leaf.id.as_str()),
+        is_away,
         cx.screen,
     );
     let recorded = format!("tile.{}", leaf.id);
@@ -1600,7 +1603,21 @@ fn unreachable_host(cx: &TileCx, pane: &Pane) -> Option<String> {
         .flatten()
 }
 
-fn reach_strip(cx: &TileCx, pane: &Pane) -> (Option<String>, Option<String>) {
+/// Whether nothing that a person does in the tile's terminal or module arrives at its machine.
+fn is_away(leaf: &Leaf, cx: &TileCx) -> bool {
+    let notice = match (&leaf.kind, pane_of(cx.desktop, &leaf.id)) {
+        (LeafKind::Pane, Some(pane)) if pane.terminal().is_some() => (cx.sessions.iter())
+            .find(|s| s.id == pane.session_id && s.launch.is_none())
+            .and_then(|s| crate::outpost::tile_notice(s, cx.facts)),
+        (LeafKind::Tile { kind, params, .. }, _) if kind == crate::module::KIND => {
+            crate::module::link_notice(cx.facts, params.as_deref().unwrap_or(""))
+        }
+        _ => None,
+    };
+    notice.is_some_and(|notice| notice.is_cut)
+}
+
+fn reach_strip(cx: &TileCx, pane: &Pane) -> (Option<crate::outpost::LinkNotice>, Option<String>) {
     let Some(session) = cx.sessions.iter().find(|s| s.id == pane.session_id) else {
         return (None, None);
     };
@@ -1616,7 +1633,7 @@ fn reach_strip(cx: &TileCx, pane: &Pane) -> (Option<String>, Option<String>) {
 fn reaches(
     state: &State,
     desktop: Option<&Desktop>,
-) -> Vec<(String, Option<String>, Option<bool>)> {
+) -> Vec<(String, Option<crate::outpost::LinkNotice>, Option<bool>)> {
     let facts = &state.facts;
     desktop
         .into_iter()

@@ -5,6 +5,9 @@ use rune::{Color, Curve, Easing, El, Shadow, el};
 /// active tile most of the row.
 const VEIL: f32 = 0.42;
 const ZOOMED_VEIL: f32 = 0.28;
+/// How strongly the content of a tile whose machine is away is veiled, active or not, in place of
+/// the veil or the fade of an inactive tile.
+const AWAY_VEIL: f32 = 0.5;
 /// How a tile that is not an agent fades while another tile is active, and less while zoom
 /// gives the active tile most of the row.
 const FADED: f32 = 0.58;
@@ -160,15 +163,27 @@ pub(super) struct Look {
     active: bool,
     agent: bool,
     dragged: bool,
+    away: bool,
     screen: Screen,
 }
 
+/// The veil over the content of a tile whose machine is away. It lies in the content, so the tile's
+/// header and the strip that says why stay at full strength.
+pub(crate) fn away_veil(tile: &str, t: &Tokens) -> El {
+    el().key(format!("tile.{tile}.away"))
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .inert()
+        .fill(t.bg_tile)
+        .opacity(AWAY_VEIL)
+}
+
 impl Look {
-    pub(super) fn of(agent: bool, active: bool, dragged: bool, screen: Screen) -> Look {
+    pub(super) fn of(agent: bool, active: bool, dragged: bool, away: bool, screen: Screen) -> Look {
         Look {
             active: active || screen.lone,
             agent,
             dragged,
+            away,
             screen,
         }
     }
@@ -195,13 +210,18 @@ impl Look {
     }
 
     fn dimmed(&self) -> bool {
-        (self.agent || self.screen.islands) && !self.active && !self.dragged
+        (self.agent || self.screen.islands) && !self.active && !self.dragged && !self.away
     }
 
     pub(super) fn frame(&self, tile: El, t: &Tokens) -> El {
         let opacity = if self.dragged {
             DRAGGED
-        } else if !self.agent && !self.screen.islands && !self.active && !self.screen.arranging {
+        } else if !self.agent
+            && !self.away
+            && !self.screen.islands
+            && !self.active
+            && !self.screen.arranging
+        {
             if self.screen.zoomed {
                 ZOOMED_FADED
             } else {

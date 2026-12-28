@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
-use attn_client::TileKey;
+use attn_client::{Facts, TileKey};
 use attn_protocol::{ModuleProgramSetMessage, ModuleProgramSetResultEvent};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Notice, machine_status};
@@ -8,7 +8,7 @@ use attn_ui::system::{Button, Part, Said, Size};
 use rune::{El, Key, KeyEvent, Tx};
 
 use crate::State;
-use crate::outpost;
+use crate::outpost::{self, LinkNotice};
 
 /// The home's refusal of the last start of a module's programs, by module. It shows until the next
 /// press, or until a program of the module changes state.
@@ -114,25 +114,28 @@ pub(super) fn notice(state: &State, module: &str, tile: &str, t: &Tokens) -> Opt
     Some(shown.action(start_button).build(t))
 }
 
-/// The strip under the screen of `module` in `tile` while the link to the outpost that has its
-/// `subject`, where the module's programs run for it, is away.
-pub(super) fn away(
-    state: &State,
+/// What the tile of `module` says while the link to the outpost that has its `subject`, where the
+/// module's programs run for it, is away.
+pub(super) fn link_notice(
+    facts: &Facts,
     module: &str,
     subject: Option<&serde_json::Value>,
-    tile: &str,
-    t: &Tokens,
-) -> Option<El> {
+) -> Option<LinkNotice> {
     let has_programs =
-        (state.facts.module_programs.get(module)).is_some_and(|programs| !programs.is_empty());
+        (facts.module_programs.get(module)).is_some_and(|programs| !programs.is_empty());
     let machine = subject?.get("machine")?.as_str()?;
-    let said = outpost::link_notice(machine, &state.facts.outposts).filter(|_| has_programs)?;
-    Some(machine_status(
+    outpost::link_notice(machine, &facts.outposts).filter(|_| has_programs)
+}
+
+/// The strip under the screen in `tile` that says `notice`.
+pub(super) fn strip(tile: &str, notice: LinkNotice, t: &Tokens) -> El {
+    machine_status(
         format!("tile.{tile}.status"),
-        said.clone(),
-        vec![(format!("tile.{tile}.reach"), said)],
+        notice.said.clone(),
+        vec![(format!("tile.{tile}.reach"), notice.said)],
+        notice.is_cut,
         t,
-    ))
+    )
 }
 
 fn start(state: &mut State, module: &str, tx: &mut Tx) {

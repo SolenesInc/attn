@@ -68,6 +68,7 @@ pub(crate) use shelf::{
     SLOT as SHELF_SLOT, columns as shelf_columns, own as own_shelf, settle, slot as shelf_slot,
     title as leaf_title, width_control_layer, width_label,
 };
+pub(crate) use tile_look::away_veil;
 pub use tile_look::{FocusStyle, TileLook};
 pub(crate) use view::{Room, area, paint_order_in_row, session_of_leaf};
 pub use windows::{

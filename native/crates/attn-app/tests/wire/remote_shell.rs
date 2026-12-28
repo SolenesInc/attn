@@ -334,6 +334,42 @@ fn a_stalled_shell_says_it_is_not_responding_still_takes_typing_and_clears_on_re
     assert!(world.runtime_is_at_rest());
 }
 
+/// Whether the content of `tile` is dimmed because its machine is away.
+pub(super) fn is_dimmed(world: &World, tile: &str) -> bool {
+    (world.runtime())
+        .presented(&format!("tile.{tile}.away"))
+        .is_some()
+}
+
+pub(super) fn strip_fill(world: &World, tile: &str) -> Option<rune::Color> {
+    let key = format!("tile.{tile}.status");
+    (world.runtime().elements().into_iter())
+        .find(|e| !e.exiting && e.key.as_deref() == Some(key.as_str()))
+        .map(|e| e.fill)
+}
+
+#[test]
+fn a_shell_dims_and_its_strip_fills_while_typing_is_not_sent_and_not_while_its_machine_is_silent() {
+    let mut world = start(vec![stalled()]);
+    world.open_desktop();
+    let quiet = strip_fill(&world, "r1").expect("the strip of a silent machine");
+    output(&mut world, "r1", 1, b"last remote screen");
+    for (outpost, dimmed) in [
+        (stalled(), false),
+        (lost(), true),
+        (connecting(), true),
+        (connected(), false),
+    ] {
+        let state = outpost.state.clone();
+        outposts(&mut world, vec![outpost]);
+        assert_eq!(is_dimmed(&world, "r1"), dimmed, "{state}");
+        let filled = strip_fill(&world, "r1").is_some_and(|fill| fill != quiet);
+        assert_eq!(filled, dimmed, "{state}");
+        world.advance(Duration::from_secs(1));
+        assert!(world.runtime_is_at_rest(), "{state}");
+    }
+}
+
 #[test]
 fn a_connecting_shell_says_typing_is_not_sent_and_attaches_once_reachable() {
     let mut world = start(vec![connecting()]);

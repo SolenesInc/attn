@@ -422,7 +422,7 @@ fn status_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
         .map(|(_, said)| said.as_str())
         .collect::<Vec<_>>()
         .join(" ");
-    let strip = machine_status("story.tile.status", label, said, &t);
+    let strip = machine_status("story.tile.status", label, said, true, &t);
     terminal(
         s,
         &t,

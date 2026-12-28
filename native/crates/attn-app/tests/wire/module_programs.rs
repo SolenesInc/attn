@@ -12,6 +12,7 @@ use super::module_screens::{
     in_a_tile_beside_an_agent, in_a_tile_beside_an_agent_with, in_a_tile_for, says,
 };
 use super::queue::one_desktop;
+use super::remote_shell::{is_dimmed, strip_fill};
 use super::sidebar::session;
 
 const WATCH: &str = r#"
@@ -246,7 +247,7 @@ fn link(world: &World, state: &str, reach: &str) {
 }
 
 #[test]
-fn a_tile_whose_program_runs_on_an_outpost_says_what_its_link_waits_for_until_it_is_back() {
+fn a_tile_whose_program_runs_on_an_outpost_names_it_and_dims_while_nothing_arrives_there() {
     let subject = serde_json::json!({"machine": "studio-id", "path": "/data/a.csv"});
     let mut world = in_a_tile_for(the_watch_module("tile"), &subject);
     let said = |world: &World| says(world, "tile.module-tile.status");
@@ -261,13 +262,19 @@ fn a_tile_whose_program_runs_on_an_outpost_says_what_its_link_waits_for_until_it
     );
 
     world.daemon.emit(programs(&[("feed", "started")]));
-    for (state, reach, words) in [
-        ("stalled", "reachable", Some("studio not responding")),
-        ("connected", "reachable", None),
-        ("lost", "unreachable", Some("studio unreachable")),
-        ("connecting", "connecting", Some("Connecting to studio")),
-        ("refused", "unreachable", Some("studio unreachable")),
-        ("connected", "reachable", None),
+    let mut quiet = None;
+    for (state, reach, words, dimmed) in [
+        ("stalled", "reachable", Some("studio not responding"), false),
+        ("connected", "reachable", None, false),
+        ("lost", "unreachable", Some("studio unreachable"), true),
+        (
+            "connecting",
+            "connecting",
+            Some("Connecting to studio"),
+            true,
+        ),
+        ("refused", "unreachable", Some("studio unreachable"), true),
+        ("connected", "reachable", None, false),
     ] {
         link(&world, state, reach);
         world.settle_until(state, |world| said(world).as_deref() == words);
@@ -275,6 +282,11 @@ fn a_tile_whose_program_runs_on_an_outpost_says_what_its_link_waits_for_until_it
             says(&world, "watch.heard").is_some(),
             "the screen stays while {state}"
         );
+        assert_eq!(is_dimmed(&world, "module-tile"), dimmed, "{state}");
+        let fill = strip_fill(&world, "module-tile");
+        let quiet = *quiet.get_or_insert(fill);
+        assert_eq!(fill.is_some() && fill != quiet, dimmed, "{state}");
+        assert!(world.runtime_is_at_rest(), "{state}");
     }
 }
 

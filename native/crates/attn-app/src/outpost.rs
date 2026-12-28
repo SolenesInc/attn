@@ -52,37 +52,59 @@ pub(crate) fn offline(session: &Session, facts: &Facts) -> bool {
     of(session, facts).offline()
 }
 
-pub(crate) fn notice(session: &Session, facts: &Facts) -> Option<String> {
-    let name = crate::desktop::host::outpost_of(session, &facts.outposts)?;
-    let reach = of(session, facts);
-    let said = link_words(&name, reach)?;
-    Some(match reach.streams() {
-        true => said,
-        false => format!("{said} · typing is not sent"),
-    })
+/// What a tile says while the link to its machine is away.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct LinkNotice {
+    pub(crate) said: String,
+    /// Nothing that a person does in the tile arrives, so its content is dimmed and its strip is
+    /// filled.
+    pub(crate) is_cut: bool,
 }
 
-/// What a tile says of the outpost `id`, for which the home does the work, while its link is away.
-pub(crate) fn link_notice(id: &str, outposts: &[OutpostInfo]) -> Option<String> {
-    let name = &outposts.iter().find(|o| o.id == id)?.name;
-    link_words(name, home_reach(Some(id), outposts))
-}
-
-fn link_words(name: &str, reach: Reach) -> Option<String> {
-    match reach {
-        Reach::Unreachable => Some(format!("{name} unreachable")),
-        Reach::Connecting => Some(format!("Connecting to {name}")),
-        Reach::Stalled => Some(format!("{name} not responding")),
-        Reach::Reachable => None,
+impl LinkNotice {
+    fn of_typing(self) -> LinkNotice {
+        match self.is_cut {
+            true => LinkNotice {
+                said: format!("{} · typing is not sent", self.said),
+                ..self
+            },
+            false => self,
+        }
     }
 }
 
-pub(crate) fn tile_notice(session: &Session, facts: &Facts) -> Option<String> {
+pub(crate) fn notice(session: &Session, facts: &Facts) -> Option<LinkNotice> {
+    let name = crate::desktop::host::outpost_of(session, &facts.outposts)?;
+    link(&name, of(session, facts)).map(LinkNotice::of_typing)
+}
+
+/// What a tile says of the outpost `id`, for which the home does the work, while its link is away.
+pub(crate) fn link_notice(id: &str, outposts: &[OutpostInfo]) -> Option<LinkNotice> {
+    let name = &outposts.iter().find(|o| o.id == id)?.name;
+    link(name, home_reach(Some(id), outposts))
+}
+
+fn link(name: &str, reach: Reach) -> Option<LinkNotice> {
+    let said = match reach {
+        Reach::Unreachable => format!("{name} unreachable"),
+        Reach::Connecting => format!("Connecting to {name}"),
+        Reach::Stalled => format!("{name} not responding"),
+        Reach::Reachable => return None,
+    };
+    let is_cut = !reach.streams();
+    Some(LinkNotice { said, is_cut })
+}
+
+pub(crate) fn tile_notice(session: &Session, facts: &Facts) -> Option<LinkNotice> {
     if facts.machine.runs(session.host.as_deref()) {
         return None;
     }
     if let Connection::HomeUnreachable(away) = &facts.connection {
-        return Some(format!("Lost {} · typing is not sent", away.home));
+        let lost = LinkNotice {
+            said: format!("Lost {}", away.home),
+            is_cut: true,
+        };
+        return Some(lost.of_typing());
     }
     notice(session, facts)
 }
