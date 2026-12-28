@@ -342,7 +342,7 @@ pub(crate) fn table_ghost_row(e: rune::El, t: &Tokens) -> rune::El {
 }
 
 pub(crate) fn table_raw_overlay(e: rune::El) -> rune::El {
-    e.pin(Some(Space::S4.pt()), Some(Space::S4.pt()), None, None)
+    e.pin(None, Some(Space::S4.pt()), Some(Space::S4.pt()), None)
 }
 
 pub(crate) fn inline_code_ink(t: &Tokens) -> Color {

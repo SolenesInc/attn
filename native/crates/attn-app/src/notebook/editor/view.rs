@@ -643,6 +643,7 @@ fn line_row(
                     .child(el().w_full().h(1.0).fill(t.border.alpha(0.3)))
                     .children(selection_ring(selected, t))
                     .children(hidden_mark(editor, i..i + 1, false, t))
+                    .label("Edit divider")
                     .on_press(move |state: &mut State, tx: &mut Tx| {
                         if let Some(editor) = access(state, &open_key) {
                             editor.open_block_at(i, Pos::new(i, 0));

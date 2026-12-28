@@ -3371,3 +3371,22 @@ fn a_markdown_tile_gives_the_keyboard_back_to_the_agent_and_keeps_the_text() {
         }
     }
 }
+
+#[test]
+fn a_divider_is_a_button_that_names_itself_and_opens_its_source() {
+    let disk = Disk::with(&[("knowledge/parts.md", "Above\n\n---\n\nBelow\n")]);
+    let mut world = start_with(
+        &disk,
+        Some(row(vec![pane("a"), editor_tile("n", "knowledge/parts.md")])),
+    );
+    let divider = || Target::role("button").name("Edit divider");
+
+    world.gesture(|d| d.click(divider()));
+    world.settle();
+
+    assert!(
+        world.screen().find(divider()).is_none() && shows_line(&world, "---"),
+        "pressing the divider shows its source:\n{}",
+        world.screen()
+    );
+}
