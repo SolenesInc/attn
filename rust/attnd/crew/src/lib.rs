@@ -29,6 +29,7 @@ mod crew_create;
 mod crew_documents;
 mod crew_handoff;
 mod crew_home;
+mod crew_jobs;
 mod crew_paths;
 mod crew_rename;
 mod crew_resume;
@@ -111,6 +112,7 @@ pub fn register(f: &mut Features) {
     crew_apply::register(f);
     crew_close::register(f);
     crew_handoff::register(f);
+    crew_home::register(f);
     crew_rename::register(f);
     crew_retire::register(f);
     crew_set::register(f);
@@ -119,6 +121,7 @@ pub fn register(f: &mut Features) {
     automation_states::register(f);
     automation_retention::register(f);
     automations_broadcast::register(f);
+    automations_deliver::register(f);
     automations_recover::register(f);
     automations_schedule::register(f);
     commands_automation::register(f);

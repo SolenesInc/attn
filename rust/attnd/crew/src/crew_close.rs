@@ -50,8 +50,13 @@ pub fn register(f: &mut Features) {
 
 /// What attn tells the agent of a session.
 pub(super) fn notice(session: &str, text: String) -> Item {
+    notice_with_id(session, text, &uuid::Uuid::new_v4().to_string())
+}
+
+/// Sending it again with the same id sends nothing.
+fn notice_with_id(session: &str, text: String, id: &str) -> Item {
     Item {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: id.into(),
         to: Address::session(session),
         kind: NOTICE.into(),
         text,
@@ -93,6 +98,16 @@ impl Daemon {
     ) -> Result<CrewCloseResult, HandlerError> {
         let _starting = self.crew.starts.lock().await;
         let member = self.crew_asked_member(asker, named).await?;
+        let request = uuid::Uuid::new_v4().to_string();
+        self.close_crew_member(member, &request).await
+    }
+
+    /// Asks once for each `request`. The caller holds the lock of the starts.
+    pub(super) async fn close_crew_member(
+        &self,
+        member: Member,
+        request: &str,
+    ) -> Result<CrewCloseResult, HandlerError> {
         let session = match self.crew_live_session(&member).await? {
             Ok(session) => session,
             Err(between) => {
@@ -105,7 +120,8 @@ impl Daemon {
                 });
             }
         };
-        let receipt = self.request_crew_close(&member, &session).await?;
+        let asked = self.ask_crew_to_close(&member, &session, request);
+        let receipt = asked.await?;
         let (status, detail) = match receipt.rang {
             true => (
                 AGENT_MSG_STATUS_NOTIFIED,
@@ -132,10 +148,22 @@ impl Daemon {
         member: &Member,
         session: &SessionID,
     ) -> Result<Receipt, HandlerError> {
+        let request = uuid::Uuid::new_v4().to_string();
+        self.ask_crew_to_close(member, session, &request).await
+    }
+
+    async fn ask_crew_to_close(
+        &self,
+        member: &Member,
+        session: &SessionID,
+        request: &str,
+    ) -> Result<Receipt, HandlerError> {
         self.clear_crew_switching(&member.id).await;
         let carries = self.session_carries_agent_tools(session).await.to_string();
         let prompt = render_text("crew", "close-requested", &[("agent_tools", &carries)]);
-        let sent = self.send_to_inbox(notice(session, prompt)).await;
+        let sent = self
+            .send_to_inbox(notice_with_id(session, prompt, request))
+            .await;
         sent.map_err(|err| {
             attnd_base::crew::failed(&format!("record {}'s close request", member.name), err)
         })

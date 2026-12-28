@@ -1,8 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::time::SystemTime;
 
+use attn_foundation::crashpoint;
 use attn_foundation::who::{MemberKey, Party};
 use attn_garden::crew::{CHIEF_NAME, name_from_key, unused_name, validate_name};
+use attn_machine::jobs::NewJob;
 use attn_protocol::SessionID;
 use attn_rt::bus::Event;
 use attn_rt::docstore::{self, DocError, Write, Written};
@@ -13,6 +15,7 @@ use crate::asks::close_asks_to;
 use crate::bus::{append, append_facts_for_ids};
 use crate::error::{Doing, Result, StoreError};
 use crate::files::Files;
+use crate::job_store::enqueue_in;
 use crate::launch_desktops::{rename_ephemeral_launch_desktop, start_on_own_desktop};
 use crate::profiles::{Arranging, load_live_profile};
 use crate::sql::Sql;
@@ -49,6 +52,7 @@ pub struct CrewHomeMove {
     pub to: String,
 }
 
+const CREW_MEMBER_IDENTIFIED: &str = "crew-member-identified";
 const HOME_SESSIONS_IN_DIRECTORY: &str =
     "host = ? AND (directory = ? OR substr(directory, 1, length(?) + 1) = ? || '/')";
 const INSERT_MEMBER: &str =
@@ -237,17 +241,32 @@ impl Store {
         .await
     }
 
-    pub async fn create_crew_member(&self, identity: CrewIdentity) -> Result<()> {
+    /// Saves the member's identity and its record together, so that neither is there without the other.
+    pub async fn create_crew_member(
+        &self,
+        identity: CrewIdentity,
+        record: Vec<Write>,
+        now: SystemTime,
+        facts: Vec<Event>,
+    ) -> Result<()> {
         validate_name(&identity.name)?;
-        self.crew_write(move |tx, _| {
-            load_live_profile(tx, &identity.profile_id)?;
-            tx.exec(
-                INSERT_MEMBER,
-                params![identity.key, identity.profile_id, identity.name],
-            )?;
-            start_on_own_desktop(tx, "crew", &identity.key)
-        })
-        .await
+        self.0
+            .profiles_tx(move |at| {
+                let tx = at.tx;
+                load_live_profile(tx, &identity.profile_id)?;
+                tx.exec(
+                    INSERT_MEMBER,
+                    params![identity.key, identity.profile_id, identity.name],
+                )?;
+                start_on_own_desktop(tx, "crew", &identity.key)?;
+                crashpoint::at_blocking(CREW_MEMBER_IDENTIFIED);
+                if !record.is_empty() {
+                    at.store.documents.writing().commit(tx, &record, now)?;
+                }
+                append(tx, &facts, now)?;
+                Ok(())
+            })
+            .await
     }
 
     /// The key of each live profile's Chief, empty for a profile that has none.
@@ -285,25 +304,14 @@ impl Store {
             .await
     }
 
-    pub async fn delete_crew_member(&self, key: &str) -> Result<()> {
-        let key = key.to_string();
-        self.crew_write(move |tx, _| {
-            tx.exec(
-                "DELETE FROM launch_desktops WHERE kind = 'crew' AND item_id = ?",
-                [&key],
-            )?;
-            tx.exec("DELETE FROM crew_members WHERE member_key = ?", [&key])?;
-            Ok(())
-        })
-        .await
-    }
-
     pub async fn retire_crew_member(
         &self,
         key: &MemberKey,
         at: SystemTime,
         facts: Option<CrewRetireFacts>,
+        following: Option<NewJob>,
     ) -> Result<CrewRetirement> {
+        let due = self.0.clock.now();
         let key = key.clone();
         self.crew_write(move |tx, _| {
             let changed = tx.exec(
@@ -321,6 +329,9 @@ impl Store {
                     append(tx, &[Event::new(&facts.updated, key.as_str())], at)?;
                 }
                 append_facts_for_ids(tx, &facts.ask_closed, &closed_asks, at)?;
+            }
+            if let Some(job) = following {
+                enqueue_in(tx, job, due)?;
             }
             Ok(CrewRetirement {
                 already_retired: changed == 0,

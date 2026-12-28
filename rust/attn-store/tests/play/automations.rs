@@ -474,14 +474,14 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             });
             let (release, now) = (given.take(), at(given));
             let done = store
-                .mark_automation_run_failed(&id, &message, fix, release, now, Vec::new())
+                .mark_automation_run_failed(&id, &message, fix, release, now, Vec::new(), None)
                 .await;
             done.and_then(told)
         }
         "MarkAutomationRunCancelled" => {
             let (id, reason, now) = (given.text(), given.text(), at(given));
             let done = store
-                .mark_automation_run_cancelled(&id, &reason, now, Vec::new())
+                .mark_automation_run_cancelled(&id, &reason, now, Vec::new(), None)
                 .await;
             done.and_then(told)
         }

@@ -2511,20 +2511,6 @@
      "answer": false
     },
     {
-     "op": "DeleteCrewMember",
-     "args": [
-      "zed"
-     ],
-     "answer": null
-    },
-    {
-     "op": "DeleteCrewMember",
-     "args": [
-      "zed"
-     ],
-     "answer": null
-    },
-    {
      "op": "CrewIdentities",
      "args": [],
      "answer": {
@@ -2561,6 +2547,13 @@
        "key": "chief-work",
        "name": "Chief",
        "profile_id": "profile-work",
+       "retired": false
+      },
+      "zed": {
+       "chief": false,
+       "key": "zed",
+       "name": "Bob",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "retired": false
       }
      }
@@ -2658,6 +2651,13 @@
       "member_key": "chief-work",
       "name": "Chief",
       "profile_id": "profile-work",
+      "retired_at": ""
+     },
+     {
+      "latest_session": "",
+      "member_key": "zed",
+      "name": "Bob",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "retired_at": ""
      }
     ],
@@ -3140,13 +3140,6 @@
      "answer": "Cat"
     },
     {
-     "op": "DeleteCrewMember",
-     "args": [
-      "bob"
-     ],
-     "answer": null
-    },
-    {
      "op": "Rows",
      "args": [
       "home.desktops"
@@ -3209,6 +3202,13 @@
       "latest_session": "",
       "member_key": "ann",
       "name": "Ann",
+      "profile_id": "profile-work",
+      "retired_at": ""
+     },
+     {
+      "latest_session": "",
+      "member_key": "bob",
+      "name": "Bob",
       "profile_id": "profile-work",
       "retired_at": ""
      },
@@ -3282,6 +3282,12 @@
       "confirmed": 0,
       "desktop_id": "desktop-id",
       "item_id": "ann",
+      "kind": "crew"
+     },
+     {
+      "confirmed": 0,
+      "desktop_id": "desktop-id",
+      "item_id": "bob",
       "kind": "crew"
      },
      {

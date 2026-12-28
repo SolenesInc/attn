@@ -662,6 +662,33 @@ async fn whoever_follows_a_job_hears_of_its_first_run_or_that_the_queue_stopped(
     assert!(soon("no queue", late.ended()).await.is_none());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_ends_while_a_running_job_follows_one_that_will_not_start() {
+    let mut clock = step_clock().await;
+    let store = Memory::default();
+    let runner = runner(&store, clock.clock());
+    runner.register("followed", nothing()).unwrap();
+    let (asked, mut asks) = mpsc::unbounded_channel();
+    let queue = runner.clone();
+    let follower = handler(move |_, _| {
+        let (queue, asked) = (queue.clone(), asked.clone());
+        async move {
+            let waiting = queue.enqueue("followed", named("", 0, HOUR)).await;
+            let followed = queue.follow(&waiting.unwrap().id);
+            asked.send(()).unwrap();
+            Ok(followed.ended().await.is_some().to_string())
+        }
+    });
+    runner.register("follower", follower).unwrap();
+    runner.start().await.unwrap();
+    let follower = runner.enqueue("follower", EnqueueOptions::default()).await;
+    soon("the follower", asks.recv()).await.unwrap();
+    soon("the stop", runner.stop()).await;
+    let ended = store.0.lock().jobs[&follower.unwrap().id].clone();
+    assert_eq!((ended.state, &ended.result[..]), (State::Done, "false"));
+    clock.settled().await;
+}
+
 /// A start of the daemon that is stopped while the job runs: the store is copied then, as a kill leaves it.
 async fn stopped_while_it_runs(store: &Memory, clock: Clock, data_dir: &str) -> Memory {
     let runner = runner_in(store, clock, data_dir);

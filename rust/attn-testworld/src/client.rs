@@ -32,11 +32,15 @@ impl Client {
     }
 
     fn answer(&self, message: &impl Serialize) -> Response {
+        self.ended(message).expect("an answer").unwrap()
+    }
+
+    fn ended(&self, message: &impl Serialize) -> Option<serde_json::Result<Response>> {
         let conn = UnixStream::connect(&self.socket).unwrap();
         let request = serde_json::to_string(message).unwrap();
         send_line(&conn, &request).unwrap();
         let mut answers = Deserializer::from_reader(BufReader::new(conn)).into_iter::<Response>();
-        answers.next().expect("an answer").unwrap()
+        answers.next()
     }
 
     pub fn update_state(&self, terminal: &str, state: &str) {
@@ -79,6 +83,21 @@ impl Client {
             ..RunCommandMessage::new()
         });
         serde_json::from_value(answer.command_result.unwrap()).unwrap()
+    }
+
+    /// Runs a command of the CLI that leads the daemon to its crash point.
+    pub fn run_into_crash(&self, command: &str, args: Value) {
+        let ended = self.ended(&RunCommandMessage {
+            command: command.into(),
+            args: Some(serde_json::from_value(args).unwrap()),
+            ..RunCommandMessage::new()
+        });
+        if let Some(Ok(answer)) = ended {
+            panic!(
+                "{command} was answered before the crash: {:?}",
+                answer.error
+            );
+        }
     }
 
     /// Why the daemon refuses a command of the CLI. An accepted one fails the test.

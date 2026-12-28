@@ -111,7 +111,7 @@ impl Daemon {
     }
 
     async fn rename_crew_member(&self, key: &str, name: &str) -> Result<Renaming, HandlerError> {
-        let (member, revision) = self.crew_member_record(key).await?;
+        let member = self.crew_member(key).await?;
         let home_fits = member.in_data_dir() || crew_home_named_for(&member.home, name);
         if home_fits || self.crew_binding_live(&member).await {
             let updated = vec![Event::new(CREW_UPDATED, &member.id)];
@@ -137,7 +137,7 @@ impl Daemon {
         }
         let parent = filepath::dir(&member.home);
         let moved = self
-            .relocate_crew_home(&member, revision, &parent, name, Some(name))
+            .relocate_crew_home(&member, &parent, name, Some(name))
             .await?;
         Ok(Renaming {
             previous: moved.previous_name,

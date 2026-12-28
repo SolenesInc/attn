@@ -788,6 +788,15 @@ impl Inner {
         }
     }
 
+    /// No job starts any more, and one that runs may follow one that waits.
+    fn leave_followers_of_waiting_jobs(&self) {
+        let mut state = self.state.lock();
+        let Registry {
+            followers, runs, ..
+        } = &mut *state;
+        followers.retain(|id, _| runs.contains_key(id));
+    }
+
     async fn stop(&self) {
         let mut turn = self.turn.lock().await;
         if turn.token.is_none() {
@@ -796,6 +805,7 @@ impl Inner {
         turn.stopped = true;
         self.done.cancel();
         self.loop_over.done().await;
+        self.leave_followers_of_waiting_jobs();
         self.life.end();
         let still = |_: &str| {
             let running = self.life.stragglers();

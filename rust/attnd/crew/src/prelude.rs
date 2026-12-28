@@ -36,6 +36,7 @@ pub(crate) use crate::crew_apply::DaemonMethods as _;
 pub(crate) use crate::crew_close::DaemonMethods as _;
 pub(crate) use crate::crew_create::DaemonMethods as _;
 pub(crate) use crate::crew_home::DaemonMethods as _;
+pub(crate) use crate::crew_jobs::DaemonMethods as _;
 pub(crate) use crate::crew_paths::DaemonMethods as _;
 pub(crate) use crate::crew_rename::DaemonMethods as _;
 pub(crate) use crate::crew_resume::DaemonMethods as _;

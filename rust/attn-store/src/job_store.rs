@@ -107,6 +107,21 @@ pub(crate) fn enqueue_in(tx: &Connection, asked: NewJob, now: SystemTime) -> Res
     Ok(())
 }
 
+impl Store {
+    /// Saves a job by itself. Whoever saves it wakes the queue.
+    pub async fn save_job(&self, asked: NewJob) -> Result<()> {
+        let now = self.0.clock.now();
+        self.0
+            .locked(move |files| {
+                let tx = files.begin()?;
+                enqueue_in(&tx, asked, now)?;
+                tx.commit()?;
+                Ok(())
+            })
+            .await
+    }
+}
+
 impl jobs::Store for JobStore {
     /// Brings the jobs that waited while no queue could run.
     fn init(&self) -> BoxFuture<std::result::Result<(), String>> {

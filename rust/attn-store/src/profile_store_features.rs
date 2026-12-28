@@ -294,7 +294,10 @@ impl ProfileStore {
             profile_id: self.required()?.into(),
             ..identity
         };
-        self.store.create_crew_member(identity).await
+        let now = self.store.0.clock.wall();
+        self.store
+            .create_crew_member(identity, Vec::new(), now, Vec::new())
+            .await
     }
 
     pub async fn record_command_usage(&self, command_id: &str) -> Result<()> {

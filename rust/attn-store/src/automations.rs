@@ -3,6 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use attn_asks::automation::{DefinitionSpec, ScheduleSpec, Snapshot, Target};
 use attn_documents::bot;
+use attn_machine::jobs::NewJob;
 use attn_protocol::SessionID;
 use attn_rt::bus::Event;
 use attn_rt::golang::text::to_lower;
@@ -14,6 +15,7 @@ use crate::automation_guards::{AutomationGuardCheck, record_automation_guard_lau
 use crate::automation_versions::{keep_unversioned_automation_spec, record_automation_version};
 use crate::bus;
 use crate::error::{Kind, Result, StoreError};
+use crate::job_store::enqueue_in;
 use crate::launch_desktops::{
     LaunchDesktopSetting, rename_ephemeral_launch_desktop, save_launch_setting,
     start_on_own_desktop,
@@ -1844,6 +1846,7 @@ impl Store {
             .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn mark_automation_run_failed(
         &self,
         id: &str,
@@ -1852,8 +1855,10 @@ impl Store {
         release_unstarted_binding: bool,
         now: SystemTime,
         facts: Vec<Event>,
+        following: Option<NewJob>,
     ) -> Result<()> {
         let id = id.to_string();
+        let due = self.0.clock.now();
         let message = message.to_string();
         let first_line = bot::first_line(&message).text;
         self.0
@@ -1880,6 +1885,9 @@ impl Store {
                         params![AUTOMATION_BINDING_STATUS_RELEASED, AUTOMATION_BINDING_RELEASED_LAUNCH_FAILED, stamp, stamp, AUTOMATION_BINDING_STATUS_ACTIVE, id],
                     )?;
                 }
+                if let Some(job) = following {
+                    enqueue_in(&tx, job, due)?;
+                }
                 files.append_home_facts(&facts)?;
                 tx.commit()?;
                 Ok(())
@@ -1893,11 +1901,14 @@ impl Store {
         reason: &str,
         now: SystemTime,
         facts: Vec<Event>,
+        following: Option<NewJob>,
     ) -> Result<()> {
         let (id, reason) = (id.to_string(), reason.to_string());
+        let due = self.0.clock.now();
         self.0
             .locked(move |files| {
-                files.exec_with_facts(
+                let tx = files.begin()?;
+                tx.exec(
                     "UPDATE automation_runs SET state=?,cancel_reason=?,updated_at=? WHERE id=?",
                     params![
                         AUTOMATION_RUN_STATE_CANCELLED,
@@ -1905,8 +1916,12 @@ impl Store {
                         golang::rfc3339(now),
                         id
                     ],
-                    &facts,
                 )?;
+                if let Some(job) = following {
+                    enqueue_in(&tx, job, due)?;
+                }
+                files.append_home_facts(&facts)?;
+                tx.commit()?;
                 Ok(())
             })
             .await

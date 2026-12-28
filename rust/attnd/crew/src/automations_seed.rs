@@ -108,6 +108,9 @@ impl Daemon {
             ensured.map_err(|err| failed("record automation outcome: ensure seed", err))?;
         }
         let (seed, _) = self.read_seed(seed_id).await?;
+        if closed(&seed.status) && seed.reason == trim_reason(comment) {
+            return Ok(());
+        }
         let withers = !continues && !closed(&seed.status);
         if !withers || trim_reason(comment) != comment.trim() {
             self.note_automation_outcome(run, comment, continues)

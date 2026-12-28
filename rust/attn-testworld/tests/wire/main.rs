@@ -1,11 +1,13 @@
 mod attnx_chat;
 mod attnx_keys;
+mod automations_after_stop;
 mod bot_branches;
 mod browser_names;
 mod command_automations;
 mod connections;
 mod continuing_automations;
 mod converted_chat;
+mod crew_after_stop;
 mod desktop_order;
 mod dropped_launches;
 mod ended_sessions;

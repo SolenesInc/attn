@@ -82,6 +82,16 @@ fn no_member_with_key(key: &str) -> RosterError {
     .into()
 }
 
+pub(super) fn member_write(member: &Member, expected: i64) -> Result<Write, StoreError> {
+    Ok(Write {
+        namespace: NAMESPACE.into(),
+        collection: COLLECTION_MEMBERS.into(),
+        id: member.id.clone(),
+        change: Change::Put(member.encode()?),
+        expected: Some(expected),
+    })
+}
+
 #[methods]
 impl Daemon {
     pub(super) fn data_root_text(&self) -> String {
@@ -224,13 +234,7 @@ impl Daemon {
         setting: Option<LaunchDesktopSetting>,
         extra: Vec<Event>,
     ) -> Result<i64, StoreError> {
-        let write = Write {
-            namespace: NAMESPACE.into(),
-            collection: COLLECTION_MEMBERS.into(),
-            id: member.id.clone(),
-            change: Change::Put(member.encode()?),
-            expected: Some(expected),
-        };
+        let write = member_write(member, expected)?;
         let mut facts = vec![Event::new(CREW_UPDATED, &member.id)];
         facts.extend(extra);
         let now = self.clock.wall();

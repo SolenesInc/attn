@@ -68,6 +68,16 @@ pub const SAVED_CHECKOUT_PUTTING_BACK: &str = "saved-checkout-putting-back";
 
 pub const WORKTREE_SESSIONS_CLOSED: &str = "worktree-sessions-closed";
 
+pub const CREW_MEMBER_RETIRED: &str = "crew-member-retired";
+
+pub const CREW_CLAIM_RELEASING: &str = "crew-claim-releasing";
+
+pub const CREW_CLOSE_REQUESTED: &str = "crew-close-requested";
+
+pub const CREW_HOME_MOVED: &str = "crew-home-moved";
+
+pub const AUTOMATION_OUTCOME_RECORDED: &str = "automation-outcome-recorded";
+
 pub const WORKTREE_RETURN_CLAIMING: &str = "worktree-return-claiming";
 
 pub const WORKTREE_RETURN_STARTING: &str = "worktree-return-starting";

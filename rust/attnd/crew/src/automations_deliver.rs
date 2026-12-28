@@ -4,24 +4,31 @@ use std::sync::Arc;
 
 use attn_asks::automation::{DeliveryIds, DeliveryResult, Snapshot, WorkRequest};
 use attn_foundation::command::HandlerError;
+use attn_foundation::crashpoint;
 use attn_garden::garden::events::{Occurrence, WORK_READY, WorkReadyPayload};
 use attn_harness::cause;
 use attn_harness::harness::FixableError;
+use attn_machine::jobs::{NewJob, State};
 use attn_protocol::SessionID;
 use attn_rt::golang::text::to_lower;
 use attn_rt::{CancelCtx, pausepoint};
-use attn_store::{AUTOMATION_RUN_STATE_PENDING, AutomationRun, AutomationRunFix};
+use attn_store::{AUTOMATION_RUN_STATE_PENDING, AutomationRun, AutomationRunFix, StoreError};
 use futures_util::future::BoxFuture;
 use serde_json::value::RawValue;
 
 use crate::automations_broadcast::automation_changed;
+use crate::crew_jobs::{job_of, unlimited};
 use crate::joined;
 use crate::prelude::*;
+use attnd_base::crew::crew_jobs::{EndedRun, RUN_ENDED_KIND};
 use attnd_base::crew::failed;
 use attnd_base::garden::log::SeedChange;
-use attnd_base::pausepoints::{AUTOMATION_AGENT_STARTED, AUTOMATION_RUN_FINALIZING};
+use attnd_base::pausepoints::{
+    AUTOMATION_AGENT_STARTED, AUTOMATION_OUTCOME_RECORDED, AUTOMATION_RUN_FINALIZING,
+};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
+use attnd_state::daemon::features::{Features, Runs};
 use attnd_state::sessions::launch_watch::LaunchWatch;
 
 /// A delivery that is tried again at the next start or look, because nothing about the run is wrong.
@@ -72,6 +79,19 @@ pub(super) fn context_of(request: &WorkRequest) -> &str {
         .unwrap_or_default()
 }
 
+pub fn register(f: &mut Features) {
+    f.job(
+        RUN_ENDED_KIND,
+        Runs::AtHome,
+        unlimited(),
+        |d, _, job| async move {
+            let reported = d.report_ended_run(job.decode_payload()?).await;
+            reported.map_err(|err| err.to_string())?;
+            Ok(String::new())
+        },
+    );
+}
+
 #[methods]
 impl Daemon {
     /// The caller holds the automations.
@@ -110,23 +130,65 @@ impl Daemon {
             self.announce_committed().await;
             return with(err, failures);
         }
-        let told = self.routine_run_failed_to_start(run, &message).await;
-        failures.extend(told.err());
-        let comment = failure_comment(run, &message);
-        failures.extend(self.record_automation_outcome(run, &comment).await.err());
         let fix = cause::<FixableError>(&*err).map(|fixable| AutomationRunFix {
             agent: fixable.fix.harness.to_string(),
             directory: fixable.fix.dir.clone(),
         });
-        let now = self.clock.wall();
-        let marked = self
-            .store
-            .mark_automation_run_failed(&run.id, &message, fix, disk_full, now, facts);
-        if let Err(err) = marked.await {
-            failures.push(failed("mark run failed", err.into()));
-        }
-        self.announce_committed().await;
+        let comment = failure_comment(run, &message);
+        let ended = self.end_automation_run(run, comment, Some(message.clone()), |job| {
+            let now = self.clock.wall();
+            self.store.mark_automation_run_failed(
+                &run.id,
+                &message,
+                fix,
+                disk_full,
+                now,
+                facts,
+                Some(job),
+            )
+        });
+        failures.extend(ended.await.err());
         with(err, failures)
+    }
+
+    /// Saves how a run ended together with the job that reports it, and waits for the report.
+    async fn end_automation_run<S>(
+        &self,
+        run: &AutomationRun,
+        comment: String,
+        not_started: Option<String>,
+        mark: impl FnOnce(NewJob) -> S + Send,
+    ) -> Result<(), HandlerError>
+    where
+        S: Future<Output = Result<(), StoreError>> + Send,
+    {
+        let ended = EndedRun {
+            profile: run.profile_id.clone(),
+            run: run.id.clone(),
+            comment,
+            not_started,
+        };
+        let job = job_of(RUN_ENDED_KIND, &ended)?;
+        let id = job.id.clone();
+        let saved = self.save_and_follow(&id, mark(job)).await;
+        match saved.map_err(|err| failed("mark how the run ended", err.into()))? {
+            ((), Some(job)) if job.state != State::Done => Err(job.last_error.into()),
+            _ => Ok(()),
+        }
+    }
+
+    async fn report_ended_run(self: &Arc<Self>, ended: EndedRun) -> Result<(), HandlerError> {
+        let Some(run) = self.store.automation_run(&ended.run).await? else {
+            return Ok(());
+        };
+        let mut failures = Vec::new();
+        if let Some(why) = &ended.not_started {
+            failures.extend(self.routine_run_failed_to_start(&run, why).await.err());
+        }
+        let recorded = self.record_automation_outcome(&run, &ended.comment).await;
+        failures.extend(recorded.err());
+        crashpoint::at(AUTOMATION_OUTCOME_RECORDED).await;
+        joined(failures)
     }
 
     /// Saves the deliveries whose agents started and that could not be saved then. The caller holds the automations.
@@ -161,19 +223,13 @@ impl Daemon {
         if self.cancel_command_run(&run.id, reason).await || run.launched_at.is_some() {
             return Ok(());
         }
-        let now = self.clock.wall();
-        let mut failures = Vec::new();
         let comment = failure_comment(run, message);
-        failures.extend(self.record_automation_outcome(run, &comment).await.err());
-        let facts = automation_changed(run.definition_id);
-        let cancelled = self
-            .store
-            .mark_automation_run_cancelled(&run.id, reason, now, facts);
-        if let Err(err) = cancelled.await {
-            failures.push(failed("mark run cancelled", err.into()));
-        }
-        self.announce_committed().await;
-        joined(failures)
+        let ended = self.end_automation_run(run, comment, None, |job| {
+            let (now, facts) = (self.clock.wall(), automation_changed(run.definition_id));
+            self.store
+                .mark_automation_run_cancelled(&run.id, reason, now, facts, Some(job))
+        });
+        ended.await
     }
 
     /// Whether the run goes on with the seed and the session of an earlier one.

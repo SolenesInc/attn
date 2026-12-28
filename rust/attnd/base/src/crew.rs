@@ -5,6 +5,7 @@ pub mod bot_commands;
 pub mod bot_turns;
 pub mod bots;
 pub mod crew_documents;
+pub mod crew_jobs;
 pub mod crew_paths;
 pub mod crew_set;
 pub mod crew_start;

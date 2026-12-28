@@ -15,9 +15,10 @@ use attn_rt::golang::{filepath, quote};
 use attn_store::CrewIdentity;
 
 use crate::crew_home::reserve_crew_home;
+use crate::members::member_write;
 use crate::prelude::*;
 use attnd_base::crew::crew_paths::require_crew_files;
-use attnd_base::daemon::facts::CREW_REGISTERED;
+use attnd_base::daemon::facts::{CREW_REGISTERED, CREW_UPDATED};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 
@@ -100,18 +101,16 @@ impl Daemon {
             name: member.name.clone(),
             ..CrewIdentity::default()
         };
-        self.store.create_crew_member(identity).await?;
-        let registered = vec![Event::new(CREW_REGISTERED, key)];
-        let written = self.write_crew_member(member, EXPECT_ABSENT, registered);
-        let Err(err) = written.await else {
-            return Ok(());
-        };
-        if let Err(undo) = self.store.delete_crew_member(key).await {
-            self.logf(&format!(
-                "crew: removing {key}'s identity after its record failed: {undo}"
-            ));
-        }
-        Err(err.into())
+        let record = vec![member_write(member, EXPECT_ABSENT)?];
+        let facts = vec![
+            Event::new(CREW_UPDATED, key),
+            Event::new(CREW_REGISTERED, key),
+        ];
+        let now = self.clock.wall();
+        let created = self.store.create_crew_member(identity, record, now, facts);
+        self.changing_garden_roles(created).await?;
+        self.announce_committed().await;
+        Ok(())
     }
 
     /// A new folder with an empty charter, in the profile's Notebook.

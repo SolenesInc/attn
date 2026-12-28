@@ -39,6 +39,8 @@ pub struct RunningCommand {
 pub struct Crew {
     /// Held while a member starts, ends, moves or changes between a session and none, so that it is never in two.
     pub starts: tokio::sync::Mutex<()>,
+    /// The jobs that move a home for somebody who holds `starts` until they end.
+    pub moves_under_starts: Mutex<HashSet<String>>,
     /// Held while automations are written, and what they need is read.
     pub automations: tokio::sync::Mutex<()>,
     /// What each run started, from its agent's first turn until the run is saved as delivered.

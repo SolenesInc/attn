@@ -330,8 +330,10 @@ async fn member_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option
             ensured.map(identity)
         }
         "CreateCrewMember" => {
-            let created = store.create_crew_member(new_member(given.take())).await;
-            created.and_then(told)
+            let member = new_member(given.take());
+            let created =
+                store.create_crew_member(member, Vec::new(), SystemTime::UNIX_EPOCH, Vec::new());
+            created.await.and_then(told)
         }
         "ProfileChiefMembers" => store.profile_chief_members().await.and_then(told),
         "CreateChiefMember" => {
@@ -344,11 +346,6 @@ async fn member_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option
             let started = store.start_chief_on_own_desktop(&key).await;
             started.and_then(told)
         }
-        "DeleteCrewMember" => {
-            let key = given.text();
-            let deleted = store.delete_crew_member(&key).await;
-            deleted.and_then(told)
-        }
         "RetireCrewMember" => {
             let key = MemberKey::parse(&given.text()).expect("a member key");
             let at = given.time().expect("a time");
@@ -356,7 +353,7 @@ async fn member_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option
                 updated: text(facts, "Updated"),
                 ask_closed: text(facts, "AskClosed"),
             });
-            let retired = store.retire_crew_member(&key, at, facts).await;
+            let retired = store.retire_crew_member(&key, at, facts, None).await;
             retired.map(|retired| {
                 json!({
                     "already_retired": retired.already_retired,
