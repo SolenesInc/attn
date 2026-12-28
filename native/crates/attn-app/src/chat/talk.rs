@@ -33,6 +33,7 @@ use crate::draft_keeping::Kept;
 use crate::markdown::images;
 use crate::requests::{Answer, Failure, Refused};
 use crate::settings::route::ChipWords;
+use crate::settings::route::providers::{self, Availability};
 use crate::settings::{Route, RouteHarness, RouteTarget, Rules};
 use crate::sync_queue::PendingMutations;
 
@@ -1190,16 +1191,20 @@ fn says_nothing_yet(state: &State, session: &str) -> bool {
 }
 
 fn set_up(state: &mut State, session: &str, tx: &mut Tx) -> bool {
-    if !crate::accounts::waits(state, session) {
+    let Some((host, agent)) = machine_and_picked_harness(state, session) else {
         return false;
+    };
+    let harness = crate::accounts::Harness { host, agent };
+    let model = running_model(state, session).unwrap_or_default();
+    match providers::availability(state, &harness, &model) {
+        Some(Availability::Answer(..)) => return false,
+        None if !crate::accounts::waits(state, session) => return false,
+        _ => {}
     }
-    let harness = crate::accounts::of_chat(&state.facts, session).map(|h| h.agent);
     let composer = pane_of(state, session).map(|pane| composer_key(&pane));
-    if let Some(harness) = harness
-        && state.window.settings.route_picker.is_none()
-    {
+    if state.window.settings.route_picker.is_none() {
         let target = model_target(session);
-        crate::settings::open_route_picker_on(state, target, &harness, composer, tx);
+        crate::settings::open_route_picker_on(state, target, &harness.agent, composer, tx);
     }
     true
 }
@@ -1208,6 +1213,11 @@ pub(super) fn set_up_new_chat(state: &mut State, session: &str, tx: &mut Tx) {
     let new = says_nothing_yet(state, session);
     let asked = talk_of(state, session).set_up_on_open;
     if !new || asked || !crate::accounts::waits(state, session) {
+        return;
+    }
+    if crate::accounts::of_chat(&state.facts, session)
+        .is_some_and(|h| !providers::connections(state, &h).is_empty())
+    {
         return;
     }
     talk_of(state, session).set_up_on_open = true;

@@ -300,6 +300,7 @@ fn load(state: &mut State, key: Key, mode: Load, tx: &mut Tx) -> bool {
             }
         }
         catalogs.revision += 1;
+        super::route::follow_choices(state, tx);
         crate::chief::setup::on_catalog_settled(state, tx);
     };
     let id = harness;

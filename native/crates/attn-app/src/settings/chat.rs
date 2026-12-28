@@ -210,6 +210,10 @@ fn row_key(harness: &Harness) -> String {
     format!("settings.chat.{host}.{}", harness.agent)
 }
 
+pub(super) fn providers_key(h: &Harness) -> String {
+    format!("{}.providers", row_key(h))
+}
+
 fn draws_setup(state: &State, harness: &Harness) -> bool {
     !matches!(
         state.window.accounts.card(harness),
@@ -268,6 +272,29 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
                 );
             }
             _ if draws_setup(state, harness) => return (signing.to_owned(), Vec::new()),
+            (_, Some(status))
+                if status != "not_installed"
+                    && !route::providers::connections(state, harness).is_empty() =>
+            {
+                let connections = route::providers::connections(state, harness);
+                let summary = connections
+                    .iter()
+                    .map(|c| {
+                        let (status, _) = route::providers::status(c, state.window.now_ms);
+                        format!("{}: {}", c.name, status)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                (
+                    summary,
+                    vec![(
+                        "Providers".into(),
+                        Look::Plain,
+                        "providers",
+                        route::manage as Run,
+                    )],
+                )
+            }
             (_, Some("ready")) => (
                 [
                     listed
@@ -342,7 +369,7 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
             accounts::remove as Run,
         ));
     }
-    if listed.can_sign_out == Some(true) {
+    if listed.can_sign_out == Some(true) && listed.connections.is_none() {
         actions.push((
             "Sign out".to_owned(),
             Look::Plain,

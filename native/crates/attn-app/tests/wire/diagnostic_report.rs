@@ -94,7 +94,7 @@ fn answering(daemon: Daemon) -> Daemon {
 }
 
 /// A daemon whose `support_snapshot` reports `input_traces`.
-fn snapshotting(daemon: &Daemon, input_traces: Value) {
+pub(super) fn snapshotting(daemon: &Daemon, input_traces: Value) {
     daemon.on("support_snapshot", move |_| {
         json!({
             "event": "support_snapshot_result",
@@ -340,14 +340,20 @@ fn saved_text(world: &World) -> String {
     std::fs::read_to_string(&found[0]).unwrap()
 }
 
-fn report_without_output(world: &mut World) -> Value {
+pub(super) fn report_without_output(world: &mut World) -> Value {
     create_report(world);
-    click(world, "diagnostic-report.clear");
+    if world
+        .screen()
+        .find(Target::key("diagnostic-report.empty"))
+        .is_none()
+    {
+        click(world, "diagnostic-report.clear");
+    }
     save(world);
     only_report(world)
 }
 
-fn input_log(world: &World) -> PathBuf {
+pub(super) fn input_log(world: &World) -> PathBuf {
     world.data_dir().join("debug/terminal-diagnostics.jsonl")
 }
 

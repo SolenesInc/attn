@@ -267,5 +267,6 @@ pub(crate) fn next_change(state: &State, now_ms: i64, window_visible: bool) -> O
     working_next_change(state, now_ms, window_visible)
         .into_iter()
         .chain(super::talk::next_change(state, now_ms, window_visible))
+        .chain(state.window.accounts.next_reset(now_ms))
         .min()
 }

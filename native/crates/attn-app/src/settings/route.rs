@@ -1,3 +1,5 @@
+pub(crate) use pane::{account_arriving, signed_in};
+mod pane;
 pub(crate) mod providers;
 
 use attn_protocol::{ChatConnection, HarnessModel, ModelPrice};
@@ -20,6 +22,7 @@ use crate::State;
 use crate::accounts::{Card, Harness};
 use crate::harness::catalog::{CHAT_KIND, TERMINAL_KIND};
 use crate::held_shell::Owner;
+use providers::Availability;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Route {
@@ -679,6 +682,8 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
         );
         rows.push(SourceRow {
             alone: !rules.model_required
+                && !(h.chat
+                    && !providers::connections(state, &harness_at(rules, &h.id)).is_empty())
                 && (!h.model_pin
                     || !h.discovery
                     || discovered.error.is_some()
@@ -1070,6 +1075,7 @@ struct Typed {
 
 #[derive(Clone, PartialEq, Eq)]
 enum Mark {
+    Empty,
     Model(String),
     More(String),
 }
@@ -1107,12 +1113,23 @@ struct Found {
 enum Column {
     Sources,
     Providers,
+    Pane,
     Models,
     Efforts,
     Setup,
 }
 
+#[derive(PartialEq, Eq)]
+enum Purpose {
+    Pick,
+    Send,
+    Choose,
+    Manage,
+}
+
 pub(crate) struct Picker {
+    purpose: Purpose,
+    pane: pane::Pane,
     target: Target,
     layer: Option<crate::Layer>,
     anchor: Option<String>,
@@ -1166,8 +1183,46 @@ impl Open<'_> {
         self.sources.iter().find(|r| r.source == self.source)
     }
 
+    fn harness(&self) -> Harness {
+        harness_at(self.rules, self.source.harness())
+    }
+
+    fn message(&self, state: &State) -> Option<String> {
+        if self.searching() || self.connections.is_empty() {
+            return None;
+        }
+        if self.p.purpose == Purpose::Choose {
+            return Some("Choose a model.".into());
+        }
+        if self.p.purpose != Purpose::Send {
+            return None;
+        }
+        if matches!(
+            providers::availability(
+                state,
+                &harness_at(self.rules, &self.value.harness),
+                &self.value.model
+            ),
+            Some(Availability::Gone)
+        ) {
+            return Some(format!(
+                "{} is no longer offered. Choose another model.",
+                view(state, &self.value, self.rules).model_label
+            ));
+        }
+        Some("Choose a model to send your message.".into())
+    }
+
     fn setup(&self) -> Option<Setup> {
         self.source_row().and_then(|r| r.setup)
+    }
+
+    fn unmarked(&self) -> bool {
+        self.p.purpose == Purpose::Send
+            && self.shown.view.selected.is_none()
+            && self.p.provider.is_none()
+            && self.connection.is_some()
+            && self.model.is_none()
     }
 
     fn searching(&self) -> bool {
@@ -1205,6 +1260,7 @@ impl Open<'_> {
         let models = self.source != Source::None && !self.choices.is_empty();
         match self.p.column {
             Column::Sources if self.shows_sources() => Column::Sources,
+            Column::Pane if self.connection.is_some() => Column::Pane,
             Column::Providers if self.connection.is_some() => Column::Providers,
             Column::Efforts if models && !self.efforts.is_empty() => Column::Efforts,
             _ if models => Column::Models,
@@ -1219,6 +1275,14 @@ impl Open<'_> {
     }
 
     fn keys_in(&self, state: &State) -> String {
+        if self.searching() {
+            return FILTER.into();
+        }
+        if self.column() == Column::Pane
+            && let Some(c) = self.connection
+        {
+            return pane::keys_in(state, self, c);
+        }
         let provider = self.setting_up().filter(|_| self.column() == Column::Setup);
         match provider
             .as_ref()
@@ -1244,10 +1308,11 @@ impl Open<'_> {
         }
         match self.column() {
             Column::Sources => Some(self.source.key()),
+            Column::Providers if self.unmarked() => None,
             Column::Providers => self.connection.map(provider_key),
             Column::Models => self.model.map(model_key),
             Column::Efforts => self.effort.map(effort_key),
-            Column::Setup => None,
+            Column::Setup | Column::Pane => None,
         }
     }
 }
@@ -1541,6 +1606,7 @@ pub(crate) struct ChipSaid {
     kind: Option<&'static str>,
     setup: Option<Setup>,
     missing: bool,
+    payer: Option<String>,
     open: bool,
 }
 
@@ -1555,6 +1621,9 @@ impl ChipSaid {
             (Some(model), _) => said.push_str(&format!(" › {model}")),
             (None, Some(effort)) => said.push_str(&format!(" · {effort}")),
             (None, None) => {}
+        }
+        if let Some(payer) = &self.payer {
+            said.push_str(&format!(" · {payer}"));
         }
         if let Some(kind) = self.kind {
             said.push_str(&format!(" · {}", kind_label(kind)));
@@ -1586,18 +1655,36 @@ fn chip_words(state: &State, value: &Route, rules: &Rules, target: &str) -> Chip
         _ => view.harness_name.clone(),
     };
     let effort = view.effort_shown().filter(|e| e != "default");
+    let start = target == super::chat::target().id;
+    let payment = if (start || crate::chat::session_of_target(target).is_some())
+        && row.is_some_and(|r| r.setup.is_none())
+    {
+        providers::availability(state, &harness_at(rules, &view.effective), &value.model)
+    } else {
+        None
+    };
+    let ask = start && value.model.is_empty() && (payment.is_some() || value.harness.is_empty());
+    let mut model = (!view.effective.is_empty() && !view.model_label.is_empty())
+        .then(|| view.model_label.clone());
+    if ask {
+        model = Some("Ask in each chat".into());
+    } else if matches!(payment, Some(Availability::Choose)) {
+        model = Some("Choose a model".into());
+    }
+    let (payer, warning) =
+        payment.map_or_else(|| (String::new(), false), |p| p.words(state.window.now_ms));
     ChipWords {
         mark: row
             .filter(|_| !view.effective.is_empty())
             .and_then(|r| r.mark.clone()),
         said: ChipSaid {
             name,
-            model: (!view.effective.is_empty() && !view.model_label.is_empty())
-                .then(|| view.model_label.clone()),
-            effort,
+            model,
+            payer: (!payer.is_empty()).then_some(payer),
+            effort: effort.filter(|_| !ask),
             kind: value.kind.filter(|_| rules.switches_kind),
             setup: row.and_then(|r| r.setup),
-            missing: view.missing,
+            missing: view.missing || warning,
             open: picker(state).is_some_and(|p| p.target.id == target),
         },
     }
@@ -1615,7 +1702,7 @@ fn trigger(
     let said = chip_words(state, &value, &rules, &target.id);
     let key = target.chip_key();
     let unset = view.effective.is_empty();
-    let content = chip_content(&said, false, t);
+    let content = chip_content(&said, target.id == super::chat::target().id, t);
     let recommended = (field && view.above_tier)
         .then_some(rules.tier)
         .flatten()
@@ -1699,7 +1786,9 @@ fn chip_content(chip: &ChipWords, omit_harness_with_mark: bool, t: &Tokens) -> E
             words(
                 model.clone(),
                 Type::Body,
-                if said.missing {
+                if model == "Choose a model" {
+                    t.accent
+                } else if said.missing {
                     t.warning
                 } else {
                     t.text_primary
@@ -1713,6 +1802,19 @@ fn chip_content(chip: &ChipWords, omit_harness_with_mark: bool, t: &Tokens) -> E
         line = line
             .child(words("·", Type::Body, t.text_tertiary))
             .child(words(effort.clone(), Type::Body, t.text_secondary));
+    }
+    if let Some(payer) = &said.payer {
+        line = line
+            .child(words("·", Type::Body, t.text_tertiary))
+            .child(words(
+                payer.clone(),
+                Type::Body,
+                if said.missing {
+                    t.warning
+                } else {
+                    t.text_secondary
+                },
+            ));
     }
     if let Some(kind) = said.kind {
         line = line
@@ -1882,7 +1984,14 @@ fn open_at(
         .clone()
         .map(|key| crate::focus::FocusReturn::Control { key, ring: true })
         .unwrap_or_else(|| crate::focus::FocusReturn::from_tx(tx));
+    let waiting = harness.is_some() && crate::chat::session_of_target(&target.id).is_some();
     state.window.settings.route_picker = Some(Picker {
+        pane: pane::Pane::default(),
+        purpose: if waiting {
+            Purpose::Send
+        } else {
+            Purpose::Pick
+        },
         target,
         layer: state.window.layer(),
         anchor,
@@ -1905,6 +2014,12 @@ fn open_at(
         let column = match row {
             Some(r) if r.disabled || r.source == Source::None => Column::Sources,
             Some(r) if r.setup.is_some() => Column::Setup,
+            Some(_)
+                if o.connection.is_some_and(|c| c.state != "connected")
+                    && o.shown.view.selected.is_some() =>
+            {
+                Column::Pane
+            }
             Some(_) if o.connection.is_some() && o.model.is_none() => Column::Providers,
             Some(_) => Column::Models,
             None => Column::Sources,
@@ -1919,8 +2034,41 @@ fn open_at(
     state
         .window
         .open_overlay_focus(crate::focus::Overlay::RoutePicker, FILTER, true, ret, tx);
-    sync_focus(state, tx);
+    follow_choices(state, tx);
     super::invalidate(state);
+}
+
+pub(super) fn manage(state: &mut State, h: Harness, tx: &mut Tx) {
+    let opener = super::chat::providers_key(&h);
+    let target = Target {
+        id: format!("{}:{}", h.agent, h.host),
+        read: |state, id| {
+            let (agent, host) = id.split_once(':')?;
+            let harness = state.facts.harnesses.iter().find(|h| h.id == agent)?;
+            Some((
+                Route::new(agent, "", ""),
+                Rules {
+                    host: host.into(),
+                    fixed_harness: true,
+                    harnesses: vec![RouteHarness::through(harness, CHAT_KIND)],
+                    ..Rules::default()
+                },
+            ))
+        },
+        write: |_, _, _, _| {},
+    };
+    open_at(
+        state,
+        target,
+        Some(opener.clone()),
+        (None, Some(opener)),
+        tx,
+    );
+    if let Some(p) = picker_mut(state) {
+        p.purpose = Purpose::Manage;
+        p.column = Column::Providers;
+    }
+    sync_focus(state, tx);
 }
 
 fn refresh_catalogs(state: &mut State, tx: &mut Tx) {
@@ -1976,6 +2124,78 @@ pub(crate) fn on_layer_changed(
         settings.route_picker = None;
         focus.leave_overlay(crate::focus::Overlay::RoutePicker);
     }
+}
+
+pub(crate) fn follow_choices(state: &mut State, tx: &mut Tx) {
+    let Some(p) = picker(state) else { return };
+    if matches!(p.purpose, Purpose::Send | Purpose::Choose)
+        && let Some(id) = crate::chat::session_of_target(&p.target.id)
+    {
+        if crate::chat::active_chat_session(state).as_deref() != Some(id) {
+            state.window.settings.route_picker = None;
+            state
+                .window
+                .leave_overlay(crate::focus::Overlay::RoutePicker);
+            return;
+        }
+        if !with_open(state, |o| {
+            pane::signing(state, o) && o.column() == Column::Pane
+        })
+        .unwrap_or_default()
+            && let Some((value, rules)) = (p.target.read)(state, &p.target.id)
+            && matches!(
+                providers::availability(state, &harness_at(&rules, &value.harness), &value.model),
+                Some(Availability::Answer(..))
+            )
+        {
+            close(state, tx);
+            return;
+        }
+    }
+    let Some((provider, mark, effort, expand, active, missing_hit)) = with_open(state, |o| {
+        let c = o.connection;
+        let mark = o.model.map(|i| o.choices[i].mark(&o.shown.rows));
+        let effort = o.effort.map(|i| o.efforts[i].clone());
+        let expand = o.row().filter(|r| r.more).and_then(|_| c).map(|c| {
+            (
+                o.source.clone(),
+                providers::choice_group(o, c, &o.choices[o.model.unwrap()]).to_owned(),
+            )
+        });
+        let known = c.is_some()
+            && (o.shown.view.selected.is_some()
+                || o.value.model.is_empty()
+                || o.shown.view.discovered.catalog.is_some());
+        (
+            c.filter(|_| known && !o.unmarked()).map(|c| c.id.clone()),
+            mark,
+            effort,
+            expand,
+            o.active(),
+            o.searching() && o.result().is_none(),
+        )
+    }) else {
+        return;
+    };
+    if let Some(p) = picker_mut(state) {
+        if let Some(provider) = provider {
+            p.provider = Some(provider);
+            p.model = Some(mark.unwrap_or(Mark::Empty));
+            p.effort = effort;
+        }
+        if let Some(group) = expand
+            && !p.unfolded.contains(&group)
+        {
+            p.unfolded.push(group);
+        }
+        if missing_hit {
+            p.found = None;
+        }
+    }
+    if let Some(active) = active {
+        tx.scroll_into_view(active);
+    }
+    sync_focus(state, tx);
 }
 
 pub(crate) fn sync_focus(state: &mut State, tx: &mut Tx) {
@@ -2090,7 +2310,7 @@ fn act_of(o: &Open) -> Act {
             )),
             _ => Act::Nothing,
         },
-        Column::Setup => Act::Nothing,
+        Column::Setup | Column::Pane => Act::Nothing,
     }
 }
 
@@ -2145,10 +2365,20 @@ fn provider(state: &mut State, source: Source, id: String, enter: bool, tx: &mut
         p.column = Column::Providers;
         p.source = Some(source);
         p.provider = Some(id);
+        p.pane = pane::Pane::default();
         p.model = None;
         p.effort = None;
     }
-    if enter {
+    if enter
+        && with_open(state, |o| {
+            o.p.purpose == Purpose::Manage
+                || o.connection.is_some_and(|c| c.state != "connected")
+                || pane::signing(state, o)
+        })
+        .unwrap_or_default()
+    {
+        pane::toggle(state, tx);
+    } else if enter {
         let mark = with_open(state, |o| {
             o.choices
                 .get(o.model.unwrap_or(0))
@@ -2171,6 +2401,7 @@ fn enter(state: &mut State, source: Source, tx: &mut Tx) {
     if let Some(p) = picker_mut(state) {
         if p.source.as_ref() != Some(&source) {
             p.provider = None;
+            p.pane = pane::Pane::default();
             p.model = None;
             p.effort = None;
         }
@@ -2214,6 +2445,7 @@ fn switch_kind(state: &mut State, kind: &'static str, tx: &mut Tx) {
     if let (Some(source), Some(p)) = (elsewhere, picker_mut(state)) {
         p.source = Some(source);
         p.provider = None;
+        p.pane = pane::Pane::default();
         p.model = None;
         p.effort = None;
         p.column = Column::Sources;
@@ -2226,6 +2458,7 @@ fn browse(state: &mut State, source: Source, tx: &mut Tx) {
     if let Some(p) = picker_mut(state) {
         p.source = Some(source);
         p.provider = None;
+        p.pane = pane::Pane::default();
         p.model = None;
         p.effort = None;
     }
@@ -2233,6 +2466,17 @@ fn browse(state: &mut State, source: Source, tx: &mut Tx) {
 }
 
 fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
+    if key.is_command('e')
+        && !key.mods.shift
+        && !key.mods.alt
+        && with_open(state, |o| {
+            o.connection.is_some() && !o.searching() && o.setup().is_none()
+        })
+        .unwrap_or_default()
+    {
+        pane::toggle(state, tx);
+        return true;
+    }
     let Some((step, column)) = with_open(state, |o| (keyed(o, key), o.column())) else {
         return false;
     };
@@ -2329,6 +2573,9 @@ fn keyed(o: &Open, key: &KeyEvent) -> Step {
         });
     }
     if key.key == Key::Enter {
+        if o.unmarked() && !o.searching() && o.column() == Column::Providers {
+            return Step::Act(Act::Nothing);
+        }
         return Step::Act(act_of(o));
     }
     let by: isize = match key.key {
@@ -2442,7 +2689,21 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
             })
             .child(search_row(state, &o, t))
             .children(kind_row(&o, t))
+            .children(o.message(state).map(|text| {
+                attn_ui::finder::control_row(
+                    words(text, Type::Body, t.text_secondary).key(format!("{PICKER}.why")),
+                    row(),
+                )
+            }))
             .children(account_problem(state, &o, t))
+            .children(pane::notice(state, &o).map(|message| {
+                attn_ui::finder::control_row(
+                    words(message.clone(), Type::Body, t.text_secondary)
+                        .wrap()
+                        .key(format!("{PICKER}.notice")),
+                    row(),
+                )
+            }))
             .child(
                 system::ring_scroll_beside_bar(columns(state, &o, scale, narrow, t))
                     .scroll(rune::ScrollSpec {
@@ -2491,12 +2752,27 @@ fn search_row(state: &State, o: &Open, t: &Tokens) -> El {
             .plain()
             .width(None)
             .label("Search models")
-            .placeholder("Search models")
+            .placeholder(if o.p.purpose == Purpose::Manage {
+                "Paste a key"
+            } else {
+                "Search models"
+            })
             .active_descendant(o.active())
             .on_edit(|state: &mut State| &mut picker_mut(state).unwrap().query)
+            .on_input_paste(pane::paste)
             .on_change(|state: &mut State, tx: &mut Tx| {
                 let hit = with_open(state, |o| o.hit(0)).flatten();
                 if let Some(p) = picker_mut(state) {
+                    if p.query.text.is_empty() && p.column == Column::Pane {
+                        return;
+                    }
+                    p.pane = pane::Pane::default();
+                    if p.column == Column::Pane {
+                        p.column = Column::Providers;
+                    }
+                    if p.purpose == Purpose::Manage {
+                        p.query = TextEdit::default();
+                    }
                     p.found = hit;
                 }
                 tx.scroll_into_view(found_key(0));
@@ -2608,6 +2884,14 @@ fn columns(state: &State, o: &Open, scale: f32, narrow: bool, t: &Tokens) -> El 
             .border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle),
         );
     }
+    if let Some(c) = o.connection
+        && pane::shown(o, c)
+    {
+        if pane::signing(state, o) {
+            return line.child(setup_pane(state, o, &o.harness(), scale, t));
+        }
+        return line.child(pane::draw(state, o, c, t));
+    }
     let mut models = model_rows(o, state.window.now_ms, t);
     models.extend(unconfirmed_sign_in(state, o, t));
     line = line.child(
@@ -2711,6 +2995,7 @@ fn source_rows(o: &Open, icons: bool, t: &Tokens) -> Vec<El> {
         if let Some(group) = r.group.as_deref()
             && r.group.as_deref() != previous
             && group != r.name
+            && (o.connections.is_empty() || o.rules.switches_kind)
         {
             rows.push(heading(group, t));
         }
@@ -2792,7 +3077,7 @@ fn provider_rows(o: &Open, now: i64, t: &Tokens) -> Vec<El> {
             } else {
                 t.accent
             };
-            let selected = o.connection.is_some_and(|here| here.id == c.id);
+            let selected = !o.unmarked() && o.connection.is_some_and(|here| here.id == c.id);
             let act = Act::Provider(o.source.clone(), c.id.clone());
             option(
                 provider_key(c),
@@ -2999,7 +3284,11 @@ fn setup_pane(state: &State, o: &Open, provider: &Harness, scale: f32, t: &Token
         .unwrap_or_else(|| note(SETUP, "", t))
         .grow(1.0)
         .min_w(0.0);
-    if o.rules.one_shot || o.rules.model_required || o.shown.view.pins_unavailable {
+    if o.rules.one_shot
+        || o.rules.model_required
+        || o.shown.view.pins_unavailable
+        || !o.connections.is_empty()
+    {
         return setup;
     }
     let route = Route {
@@ -3022,9 +3311,14 @@ fn setup_pane(state: &State, o: &Open, provider: &Harness, scale: f32, t: &Token
 }
 
 pub(crate) fn setup_shown(state: &State) -> Option<(String, Harness)> {
-    with_open(state, |o| o.setting_up())
-        .flatten()
-        .map(|provider| (SETUP.to_owned(), provider))
+    with_open(state, |o| {
+        o.setting_up().or_else(|| {
+            (!o.searching() && pane::signing(state, o) && o.column() == Column::Pane)
+                .then(|| o.harness())
+        })
+    })
+    .flatten()
+    .map(|provider| (SETUP.to_owned(), provider))
 }
 
 pub(crate) fn setup_outside_chat(state: &State) -> Option<Harness> {
@@ -3032,7 +3326,7 @@ pub(crate) fn setup_outside_chat(state: &State) -> Option<Harness> {
     if crate::chat::session_of_target(&p.target.id).is_some() {
         return None;
     }
-    with_open(state, |o| o.setting_up()).flatten()
+    setup_shown(state).map(|(_, h)| h)
 }
 
 pub(crate) fn take_back_from_shell(state: &mut State, owner: &Owner, tx: &mut Tx) -> bool {
@@ -3050,6 +3344,16 @@ pub(crate) fn shell_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool 
         return false;
     };
     let shows = setup_shown(state).is_some_and(|(_, provider)| provider.shell() == keys);
+    if shows
+        && picker(state).is_some_and(|p| p.column == Column::Pane)
+        && matches!(key.key, Key::Escape | Key::Left)
+    {
+        if let Some((_, h)) = setup_shown(state) {
+            crate::accounts::stop(state, &h, tx);
+        }
+        sync_focus(state, tx);
+        return true;
+    }
     shows && picker_keeps(key) && on_key(state, key, tx)
 }
 
@@ -3070,7 +3374,13 @@ fn footer(state: &State, o: &Open, t: &Tokens) -> El {
         && (o.setting_up().as_ref())
             .and_then(|p| state.window.accounts.card(p))
             .is_some_and(|card| matches!(card, Card::Shell { .. }));
-    let hints = if in_shell {
+    let hints = if o.column() == Column::Pane && !pane::signing(state, o) {
+        vec![
+            Hint::keys("", "⇥", " next"),
+            Hint::keys("", "↵", " press"),
+            Hint::keys("", "esc", " back").at_end(),
+        ]
+    } else if in_shell || pane::signing(state, o) {
         vec![
             Hint::keys("", "↑↓ ↵", " in the terminal"),
             Hint::keys("", "←", " cancel"),
@@ -3080,7 +3390,19 @@ fn footer(state: &State, o: &Open, t: &Tokens) -> El {
         vec![
             Hint::keys("", "↑↓ ←→", " move"),
             Hint::keys("", "↵", " choose"),
-            Hint::keys("", "⌘↑↓", if chat { " provider" } else { " agent" }),
+            if o.connection.is_some() {
+                Hint::keys(
+                    "",
+                    if attn_ui::platform() == rune::KeyPlatform::Mac {
+                        "⌘E"
+                    } else {
+                        "Ctrl+E"
+                    },
+                    " connection",
+                )
+            } else {
+                Hint::keys("", "⌘↑↓", if chat { " provider" } else { " agent" })
+            },
         ]
         .into_iter()
         .chain((o.rules.switches_kind).then(|| Hint::keys("", "⇥", " terminal or chat")))

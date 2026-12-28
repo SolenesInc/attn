@@ -912,12 +912,20 @@ const OTHER_COMPOSER: &str = "tile.d.chat.composer";
 /// Two chats on one desktop, `c` shelved and `d` shown, that ask the same provider on the
 /// home, with words waiting in `d`'s composer.
 fn two_chats_waiting(daemon: Daemon) -> World {
-    let mut world = start_as(with_opencode(daemon), chat_session(None));
+    waiting_on(with_opencode(daemon), idle())
+}
+
+fn waiting_on(daemon: Daemon, state: Value) -> World {
+    let session = Session {
+        agent: state["model"]["harness"].as_str().unwrap().into(),
+        ..chat_session(None)
+    };
+    let mut world = start_as(daemon, session.clone());
     world.daemon.emit(SessionRegisteredMessage {
         session: Session {
             id: OTHER.into(),
             label: "Other".into(),
-            ..chat_session(None)
+            ..session
         },
         ..SessionRegisteredMessage::new()
     });
@@ -957,12 +965,12 @@ fn two_chats_waiting(daemon: Daemon) -> World {
         ..ProfileArrangementChangedMessage::new()
     });
     world.settle();
-    emit(&mut world, 1, true, timeline(rows(), idle()));
+    emit(&mut world, 1, true, timeline(rows(), state.clone()));
     world.daemon.deliver(
         &format!("wire-client/{OTHER}"),
         1,
         true,
-        &timeline(rows(), idle()),
+        &timeline(rows(), state.clone()),
     );
     world.settle();
     click(&mut world, OTHER_COMPOSER);

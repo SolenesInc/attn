@@ -28,6 +28,7 @@ impl Harness {
 
 #[derive(Default)]
 pub(crate) struct Accounts {
+    pub(crate) checks: HashMap<String, Result<String, String>>,
     listed: HashMap<Harness, ChatProvider>,
     reads: HashMap<Harness, Read>,
     signing: HashMap<Harness, Signing>,
@@ -84,6 +85,16 @@ impl Accounts {
         (self.signing.iter())
             .filter(|(_, signing)| matches!(signing, Signing::Waiting(_)))
             .map(|(harness, _)| harness)
+    }
+
+    pub(crate) fn next_reset(&self, now_ms: i64) -> Option<i64> {
+        self.listed
+            .values()
+            .flat_map(|account| account.connections.iter().flatten())
+            .flat_map(|c| c.limits.iter().flatten())
+            .map(|l| l.resets_at * 1000)
+            .filter(|at| *at > now_ms)
+            .min()
     }
 
     pub(crate) fn logos(&self) -> impl Iterator<Item = &str> {
@@ -277,12 +288,19 @@ fn read(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
             else {
                 return;
             };
+            crate::settings::route::account_arriving(state, &harness, &account);
             let accounts = accounts(state);
             accounts.keep(harness.clone(), account);
             accounts.changed();
             if refresh {
                 rediscover_models(state, &harness, tx);
             }
+            if state.window.tile.is_some() {
+                state.tick_tile_window(tx);
+            } else {
+                state.tick(tx);
+            }
+            crate::settings::route::follow_choices(state, tx);
             follow_ready(state, tx);
             crate::chat::set_up_new(state, tx);
         },
@@ -554,7 +572,7 @@ fn follow_ready(state: &mut State, tx: &mut Tx) {
         .filter(|(harness, account)| {
             account.status == "ready"
                 && !answers_without_its_sign_in(account)
-                && !accounts.signing_out(harness)
+                && !accounts.signing.contains_key(*harness)
         })
         .map(|(harness, _)| harness.clone())
         .collect();
@@ -640,6 +658,9 @@ fn signed(state: &mut State, harness: Harness, answer: Answer, tx: &mut Tx) {
     }
     if let Some(account) = signed_in {
         accounts(state).ready(&harness, account);
+        if !signing_out {
+            crate::settings::route::signed_in(state, &harness);
+        }
     }
     if let Some(why) = refused {
         (accounts(state).failed).insert(harness.clone(), format!("Sign out failed: {why}"));

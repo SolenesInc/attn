@@ -130,7 +130,7 @@ pub(crate) fn view(state: &State, place: &Place, harness: &Harness, t: &Tokens) 
     Some(pane.build(t))
 }
 
-fn machine(harness: &Harness, facts: &Facts) -> String {
+pub(crate) fn machine(harness: &Harness, facts: &Facts) -> String {
     if harness.host.is_empty() {
         crate::machine::Machines::of(facts).home_place()
     } else {

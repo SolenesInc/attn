@@ -78,7 +78,7 @@ pub(super) fn used(l: &ChatLimit) -> String {
     format!("{}% of {period}", l.percent)
 }
 
-pub(super) fn status(c: &ChatConnection, now: i64) -> (String, bool) {
+pub(crate) fn status(c: &ChatConnection, now: i64) -> (String, bool) {
     match c.state.as_str() {
         "ended" => ("Ended".into(), true),
         "refused" => ("Refused".into(), true),
@@ -190,4 +190,76 @@ pub(super) fn choice_group<'a>(o: &'a Open, c: &'a ChatConnection, choice: &'a C
         Choice::Model(_) => &c.id,
         Choice::More(group, _) => group,
     }
+}
+
+pub(crate) enum Availability<'a> {
+    Choose,
+    Checking,
+    Gone,
+    Connect(&'a ChatConnection),
+    Answer(&'a ChatConnection, &'a HarnessModel),
+}
+
+impl Availability<'_> {
+    pub(crate) fn words(&self, now: i64) -> (String, bool) {
+        match self {
+            Self::Choose => (String::new(), false),
+            Self::Checking => ("checking models…".into(), false),
+            Self::Gone => ("no longer offered".into(), true),
+            Self::Connect(c) => (
+                match c.state.as_str() {
+                    "refused" => "key refused",
+                    "ended" => "sign-in ended",
+                    _ => "not connected",
+                }
+                .into(),
+                true,
+            ),
+            Self::Answer(c, m) => {
+                if limit(c, &m.provider, now).is_some() {
+                    let short = payer(c, &m.provider).map_or("Plan", |p| p.short.as_str());
+                    return (format!("{short} limit"), true);
+                }
+                (pays(c, &m.provider).unwrap_or(&c.name).into(), false)
+            }
+        }
+    }
+}
+
+pub(crate) fn availability<'a>(
+    state: &'a State,
+    harness: &Harness,
+    id: &str,
+) -> Option<Availability<'a>> {
+    let connections = connections(state, harness);
+    if connections.is_empty() {
+        return None;
+    }
+    if id.is_empty() {
+        return Some(Availability::Choose);
+    }
+    let entry = super::catalogs::at(
+        state,
+        &harness.host,
+        false,
+        &harness.agent,
+        super::CHAT_KIND,
+        true,
+    );
+    let Some(catalog) = entry.catalog else {
+        return Some(Availability::Checking);
+    };
+    let Some(model) = catalog.models.iter().find(|m| m.id == id) else {
+        return Some(Availability::Gone);
+    };
+    let Some(c) = serving(connections, &model.provider) else {
+        return Some(Availability::Gone);
+    };
+    Some(if c.state != "connected" {
+        Availability::Connect(c)
+    } else if model.access == "unsupported" || pays(c, &model.provider).is_none() {
+        Availability::Gone
+    } else {
+        Availability::Answer(c, model)
+    })
 }
