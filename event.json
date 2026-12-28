@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Rust chat tests dies_after_a_batch_is_kept and reading_a_chat_that_wrote_much fail",
+  "at": "2026-12-28T18:25:47.559Z",
+  "fixesBug": "c5a72f10845e24c9b6610f527426082204a02253"
+}
